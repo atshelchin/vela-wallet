@@ -10,9 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import app.getvela.wallet.BuildConfig
-import uniffi.vela_core_uniffi.prefsDebugMode
-import uniffi.vela_core_uniffi.prefsDebugModeValue
 import uniffi.vela_core_uniffi.prefsLocaleJson
 import uniffi.vela_core_uniffi.prefsMigrations
 import uniffi.vela_core_uniffi.prefsRead
@@ -20,33 +17,11 @@ import uniffi.vela_core_uniffi.refuseBlindSigning
 import uniffi.vela_core_uniffi.refuseBlindSigningKey
 
 /**
- * Settings' debug mode (spec 091) as the core names it (`prefsDebugMode`):
- * `hidden` until About's version is tapped seven times, then `off` / `on`.
- * Hidden is off. What is STORED is the core's ([Preferences.setDebugMode]).
- *
- * Debug builds only (owner, 2026-10-02): in a release build the core reads it
- * as hidden whatever is stored and no tap reveals it — this app hands the core
- * `BuildConfig.DEBUG` and nothing else.
- */
-enum class DebugMode(val wire: String) {
-    Hidden("hidden"), Off("off"), On("on");
-
-    /** About draws the switch. */
-    val revealed: Boolean get() = this != Hidden
-
-    /** The in-app browser offers the wallet to http pages on this device's own network. */
-    val on: Boolean get() = this == On
-
-    companion object { fun of(wire: String?): DebugMode = entries.firstOrNull { it.wire == wire } ?: Hidden }
-}
-
-/**
  * The person's preferences that have no machine (spec 028's ruling, kept in
- * 047): language, the three format presets, the text scale, and (spec 091)
- * Settings' debug mode. The record format is the core's (`vela_core::prefs`,
- * spec 072): `vela.language` a tag or `auto`, `vela.localePrefs` the three
- * formats, `vela.textScale` a bare string, `vela.debugMode` absent until
- * revealed — the same record on every Vela. This shell once wrote `system` and
+ * 047): language, the three format presets and the text scale. The record
+ * format is the core's (`vela_core::prefs`, spec 072): `vela.language` a tag
+ * or `auto`, `vela.localePrefs` the three formats, `vela.textScale` a bare
+ * string — the same record on every Vela. This shell once wrote `system` and
  * kept the text size inside `vela.localePrefs`; the core reads that and
  * [load] rewrites it once. The avatar style is retired (spec 074: every avatar
  * is the identicon); [load] hands the core a stored `vela.avatarStyle` so its
@@ -59,8 +34,6 @@ data class PrefsView(
     val dateFormat: DateFormatKey = DateFormatKey.Auto,
     val timeFormat: TimeFormatKey = TimeFormatKey.Auto,
     val textScale: TextScaleLevel = TextScaleLevel.Standard,
-    /** Spec 091: the hidden developer switch. */
-    val debugMode: DebugMode = DebugMode.Hidden,
     /**
      * R22: Settings' "Refuse blind signing" (`vela.refuseBlindSigning`,
      * `on`/`off`, the core's `refuse_blind_signing`) — default off. On, a
@@ -71,10 +44,9 @@ data class PrefsView(
 )
 
 /**
- * R22: the person's "Refuse blind signing", where the two signing surfaces
- * read it — the dApp sheet's gate (`signConfirmState`'s `refuse_blind`) and
- * the multisig sign door (`review.door`'s `refuseBlind`). Published by
- * [Preferences] on every change; off until it is read.
+ * R22: the person's "Refuse blind signing", where the signing sheet's gate
+ * reads it (`signConfirmState`'s `refuse_blind`). Published by [Preferences]
+ * on every change; off until it is read.
  */
 object SigningPrefs {
     val refuseBlind = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -86,8 +58,6 @@ class Preferences(
     private val locale: () -> Locale = { Locale.getDefault() },
     /** Called on every change with the formats to draw with; the default publishes `Formats.current`. */
     private val onFormats: (Formats) -> Unit = { Formats.current = it },
-    /** Spec 091: the build fact the core reads debug mode with — the `debug` variant. */
-    private val developerBuild: Boolean = BuildConfig.DEBUG,
 ) {
     private val _view = MutableStateFlow(PrefsView())
     val view: StateFlow<PrefsView> = _view
@@ -111,7 +81,6 @@ class Preferences(
                     dateFormat = DateFormatKey.of(read.dateFormat),
                     timeFormat = TimeFormatKey.of(read.timeFormat),
                     textScale = TextScaleLevel.of(read.textScale),
-                    debugMode = DebugMode.of(prefsDebugMode(entries, developerBuild)),
                     refuseBlind = refuseBlindSigning(entries[KEY_REFUSE_BLIND]),
                     loaded = true,
                 ),
@@ -138,27 +107,6 @@ class Preferences(
         scope.launch { publish(_view.value.copy(refuseBlind = refuseBlindSigning(store.read(KEY_REFUSE_BLIND)))) }
     }
 
-    /** Spec 091: seven taps on About's version revealed the switch — it shows from now on, off. */
-    fun revealDebugMode() = setDebugMode(false)
-
-    /** Spec 091: the revealed switch, set. The value stored is the core's spelling, read back through the core's rule. */
-    fun setDebugMode(on: Boolean) {
-        val value = prefsDebugModeValue(on)
-        update(_view.value.copy(debugMode = readDebugMode(value))) { store.write(KEY_DEBUG_MODE, value) }
-    }
-
-    /**
-     * Spec 091: the store changed under this view — an erase removed every
-     * `vela.` key, this one with them, so the switch is hidden again and off.
-     * Read back rather than assumed: a partial erase may have kept it.
-     */
-    fun reloadDebugMode() {
-        scope.launch { publish(_view.value.copy(debugMode = readDebugMode(store.read(KEY_DEBUG_MODE)))) }
-    }
-
-    private fun readDebugMode(stored: String?): DebugMode =
-        DebugMode.of(prefsDebugMode(buildMap { stored?.let { put(KEY_DEBUG_MODE, it) } }, developerBuild))
-
     private fun update(next: PrefsView, persist: suspend (PrefsView) -> Unit) {
         publish(next)
         scope.launch { persist(next) }
@@ -181,9 +129,6 @@ class Preferences(
         const val KEY_LOCALE_PREFS = "vela.localePrefs"
         const val KEY_TEXT_SCALE = "vela.textScale"
 
-        /** Spec 091: the core's `prefs::keys::DEBUG_MODE`. */
-        const val KEY_DEBUG_MODE = "vela.debugMode"
-
         /** R22: the core's `prefs::keys::REFUSE_BLIND_SIGNING`. */
         val KEY_REFUSE_BLIND: String = refuseBlindSigningKey()
 
@@ -198,7 +143,6 @@ class Preferences(
             KEY_LANGUAGE,
             KEY_LOCALE_PREFS,
             KEY_TEXT_SCALE,
-            KEY_DEBUG_MODE,
             KEY_REFUSE_BLIND,
             "vela.formats",
             RETIRED_AVATAR_STYLE,

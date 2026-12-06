@@ -93,7 +93,7 @@ val BOARDS = listOf(
     "elume-wait-no-plan", "elume-wait-signed-out", "elume-wait-read-only",
     "elume-send-offer", "elume-send-wait-shown", "elume-code-shown",
     "elume-settings-row", "elume-settings-disconnected",
-) + app.getvela.wallet.feature.multisig.AIRKEYS_BOARDS
+)
 
 private fun line(state: SignerIntegrityState, opens: Boolean, key: String = "") =
     SignerIntegrityLine(state = state, version = "", checkedAtMs = null, key = key, opens = opens)
@@ -193,8 +193,7 @@ private fun Board(name: String, strings: VelaStrings) {
         "recovery-on-screen" -> Bottom { RecoveryModeScreen(strings, rpId = "getvela.app", onClose = {}) }
         "standing-mark" -> Column { RecoveryModeMark(strings, "getvela.app", back = false, topInset = false, onOpen = {}) }
         "standing-mark-signthis-back" -> Column { RecoveryModeMark(strings, "getvela.app", back = true, topInset = false, onOpen = {}) }
-        // Spec 110 I4: an AirKeys owner, by Lumen Code.
-        else -> if (name.startsWith("airkeys-")) app.getvela.wallet.feature.multisig.AirKeysBoard(name, strings) else if (name.startsWith("elume-")) ElumeBoard(name, strings, passed) else Sheet(SigningLive.shortSheetBoard(sheet(SigningScreenState.CS1), passed, strings))
+        else -> if (name.startsWith("elume-")) ElumeBoard(name, strings, passed) else Sheet(SigningLive.shortSheetBoard(sheet(SigningScreenState.CS1), passed, strings))
     }
 }
 

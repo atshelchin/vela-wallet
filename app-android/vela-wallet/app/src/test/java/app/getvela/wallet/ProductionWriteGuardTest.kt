@@ -198,7 +198,6 @@ class ProductionWriteGuardTest {
         assertEquals(defaults.getString("bundlerServiceUrl"), core.bundlerServiceUrl)
         assertEquals(defaults.getString("bugReportUrl"), core.bugReportUrl)
         assertEquals(core.passkeyIndexUrl, RegistryClient.DEFAULT_REGISTRY_URL)
-        assertEquals(core.genesisServiceUrl, app.getvela.wallet.feature.multisig.MultisigWiring.DEFAULT_SERVICE)
         assertEquals(core.bugReportUrl, app.getvela.wallet.core.diagnostics.BugReport.ENDPOINT)
     }
 

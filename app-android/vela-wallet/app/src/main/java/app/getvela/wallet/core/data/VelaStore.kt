@@ -64,9 +64,6 @@ interface KeyValueStore {
 
     /** The keys spec 040's machines own. Names are the contract — see [VelaStore]. */
     object Keys {
-        const val CONTACTS = "vela.contacts"
-        const val CONTACTS_DISMISSED = "vela.contacts.dismissed"
-        const val CONTACT_GROUPS = "vela.contactGroups"
         const val DISPLAY_CURRENCY = "vela.displayCurrency"
 
         /** The default transaction speed (spec 068; Android's since 069). Survives sign-out. */

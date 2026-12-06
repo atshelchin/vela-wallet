@@ -56,8 +56,6 @@ import app.getvela.wallet.core.designsystem.tokens.VelaRadius
 import app.getvela.wallet.core.designsystem.tokens.VelaSizing
 import app.getvela.wallet.core.designsystem.tokens.VelaSpacing
 import app.getvela.wallet.core.designsystem.tokens.VelaTextSize
-import app.getvela.wallet.feature.explore.components.ExploreMetrics
-import app.getvela.wallet.feature.explore.components.LetterAvatar
 import app.getvela.wallet.feature.signing.AllowanceChip
 import app.getvela.wallet.feature.signing.AmountLine
 import app.getvela.wallet.feature.signing.BalanceDeltaRow
@@ -108,8 +106,8 @@ fun SigningHeader(
         horizontalArrangement = Arrangement.spacedBy(VelaSpacing.lg),
     ) {
         // The site's own icon; its initial until one lands, and when it has none.
-        RemoteLogo(urls = iconUrls, size = ExploreMetrics.signingAvatar) {
-            LetterAvatar(letter, tint, size = ExploreMetrics.signingAvatar)
+        RemoteLogo(urls = iconUrls, size = SIGNING_AVATAR) {
+            LetterAvatar(letter, tint)
         }
         // Issue #438: the chain's chip sits under the name, as on iOS since
         // spec 082 RE13. Inline, the chip and the ✕ left the name ~100 dp, and
@@ -142,7 +140,7 @@ fun SigningHeader(
             Row(
                 modifier = Modifier
                     .padding(top = VelaSpacing.sm)
-                    .height(ExploreMetrics.networkChip)
+                    .height(NETWORK_CHIP)
                     .background(colors.bgSunken, CircleShape)
                     .padding(horizontal = VelaSpacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1153,7 +1151,6 @@ fun SignerRow(label: String, name: String, seed: String, modifier: Modifier = Mo
     }
 }
 
-
 /**
  * The Trusted Signer's page is open (spec 071): what to do there, a way back to
  * it (a tab closed by mistake), and a way out. It stands where the confirm was —
@@ -1354,6 +1351,35 @@ private fun HandoffFeeRow(model: app.getvela.wallet.feature.signing.HandoffFeeMo
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
             minLines = if (worthRoom) 2 else 1,
             modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** The requester's avatar in the signing header, and the network chip beside it (mock CS1). */
+private val SIGNING_AVATAR = VelaSizing.controlSm
+private val NETWORK_CHIP = VelaSpacing.xl3 + VelaSpacing.xs
+
+/**
+ * A requester's mark until its own icon loads: its first letter on a wash of
+ * its own colour. Deliberately NOT a fetched favicon — a wallet that downloads
+ * an icon from the site it is about to warn you about has handed that site a
+ * tracking pixel and a way to impersonate a brand.
+ */
+@Composable
+private fun LetterAvatar(letter: String, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(SIGNING_AVATAR)
+            .background(tint.copy(alpha = 0.16f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            color = tint,
+            fontFamily = VelaFontFamily,
+            fontWeight = VelaFontWeight.bold,
+            fontSize = VelaTextSize.xl,
+            maxLines = 1,
         )
     }
 }

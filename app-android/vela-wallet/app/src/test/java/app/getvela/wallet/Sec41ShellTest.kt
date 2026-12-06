@@ -5,12 +5,7 @@ import app.getvela.wallet.core.crux.CoreHost
 import app.getvela.wallet.core.crux.JsonShell
 import app.getvela.wallet.core.crux.Wire
 import app.getvela.wallet.core.crux.asBridge
-import app.getvela.wallet.core.i18n.I18nCatalogs
 import app.getvela.wallet.core.i18n.I18nRuntime
-import app.getvela.wallet.feature.multisig.MsProposalModel
-import app.getvela.wallet.feature.multisig.MultisigWords
-import app.getvela.wallet.feature.multisig.core.MsAccountsView
-import app.getvela.wallet.feature.multisig.core.MsProposalsView
 import app.getvela.wallet.feature.signing.BalanceDeltaRow
 import app.getvela.wallet.feature.signing.SigningBlock
 import app.getvela.wallet.feature.signing.SigningLive
@@ -67,11 +62,8 @@ import uniffi.vela_core_uniffi.SignRequestCore
 class Sec41ShellTest {
     private val repoRoot = File(System.getProperty("vela.repo.root") ?: error("vela.repo.root not set — run via Gradle"))
     private val assets = File(repoRoot, "assets/i18n")
-    private val strings: I18nRuntime = I18nRuntime(
-        readOnDemand = { namespace, tag -> File(assets, I18nCatalogs.assetPath(tag, namespace).removePrefix("i18n/")).takeIf { it.isFile }?.readBytes() },
-    ) { tag -> File(assets, "$tag.json").readBytes() }.apply {
+    private val strings: I18nRuntime = I18nRuntime { tag -> File(assets, "$tag.json").readBytes() }.apply {
         initialize("en")
-        include(I18nCatalogs.MULTISIG)
     }
     private val ctx = SigningLive.Context(strings, "Gnosis", Color.Red, "XDAI", "Parallel space", ME)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -217,77 +209,7 @@ class Sec41ShellTest {
         )
     }
 
-    // -- P2-5: the multisig presses -------------------------------------------------------------
-
-    @Test
-    fun `every multisig signing press says whether it was the "anyway" one and the pref`() {
-        val plain = proposal(anyway = false, refuseBlind = false)
-        assertFalse(plain.signAnyway)
-        for (event in listOf(plain.approveEvent(ALICE), plain.approveOutsideEvent, plain.executeEvent(ALICE, oneTap = false), plain.executeEvent(ALICE, oneTap = true))) {
-            assertEquals("$event", false, event["anyway_confirmed"]!!.jsonPrimitive.boolean)
-            assertEquals("$event", false, event["refuse_blind"]!!.jsonPrimitive.boolean)
-        }
-        val anyway = proposal(anyway = true, refuseBlind = false)
-        assertTrue("the door says \"… anyway\"", anyway.signAnyway)
-        for (event in listOf(anyway.approveEvent(ALICE), anyway.approveOutsideEvent, anyway.executeEvent(ALICE, oneTap = false), anyway.executeEvent(ALICE, oneTap = true))) {
-            assertEquals("$event", true, event["anyway_confirmed"]!!.jsonPrimitive.boolean)
-        }
-        assertEquals("approve", anyway.approveEvent(ALICE)["type"]!!.jsonPrimitive.content)
-        assertEquals("approve_outside", anyway.approveOutsideEvent["type"]!!.jsonPrimitive.content)
-        // With Refuse blind signing on the pref travels with the press (the core refuses it).
-        val refused = proposal(anyway = true, refuseBlind = true)
-        assertEquals(true, refused.approveEvent(ALICE)["refuse_blind"]!!.jsonPrimitive.boolean)
-
-        // The draft's presses (`confirm_draft`, `propose_execute`) carry the same two fields.
-        val review = File(repoRoot, "app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/multisig/MultisigReview.kt").readText()
-        assertTrue(review.contains("ev(\"propose_execute\", \"as_member\" to by, \"anyway_confirmed\" to pressedAnyway, \"refuse_blind\" to refuseBlind)"))
-        assertTrue(review.contains("hub.confirmDraft(by, anywayConfirmed = pressedAnyway, refuseBlind = refuseBlind)"))
-        val hub = File(repoRoot, "app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/multisig/core/MultisigHub.kt").readText()
-        assertTrue(hub.contains("ev(\"confirm_draft\", \"as_member\" to asMember, \"anyway_confirmed\" to anywayConfirmed, \"refuse_blind\" to refuseBlind)"))
-    }
-
-    @Test
-    fun `the multisig review says an NFT, a grant and an unread change in the sheet's words, never as a coin figure`() {
-        fun said(json: String) = app.getvela.wallet.feature.multisig.deltaText(Wire.json.parseToJsonElement(json), 100, words, emptyMap())
-        assertEquals("NFT #7 +", said("""{"kind":"erc721","token":"$NFT","delta":"1","token_id":"7"}"""))
-        assertEquals("NFT #42 −3", said("""{"kind":"erc1155","token":"$NFT","delta":"-3","token_id":"42"}"""))
-        val short = MultisigWords.short(SPENDER)
-        assertEquals(
-            "Unlimited spending approval for $short",
-            said("""{"kind":"approval","token":"$NFT","delta":"115792089237316195423570985008687907853269984665640564039457584007913129639935","spender":"$SPENDER"}"""),
-        )
-        assertEquals("Spending approval for $short", said("""{"kind":"approval","token":"$NFT","delta":"1000","spender":"$SPENDER"}"""))
-        assertEquals("This changes something Vela can’t read", said("""{"kind":"unread","token":"$NFT","delta":"1"}"""))
-        // A coin is said as it always was.
-        assertEquals("−1.5 USDC", said("""{"kind":"native","delta":"-1500000000000000000"}"""))
-    }
-
     // -- helpers -------------------------------------------------------------------------------
-
-    private val words = MultisigWords(
-        strings = strings,
-        accounts = MsAccountsView(),
-        localNames = emptyMap(),
-        networkName = { if (it == 5042002) "Arc Testnet" else null },
-        nativeSymbol = { "USDC" },
-    )
-
-    private fun proposal(anyway: Boolean, refuseBlind: Boolean): MsProposalModel {
-        val review = """{"sign":{"allowed":true,"anyway":$anyway},"concerns":[],"recipients":[],"simulation":{"kind":"deltas","deltas":[]},"state":{"verdict":{"kind":"unchanged"}}}"""
-        val view = MsProposalsView.of(
-            Wire.json.parseToJsonElement(
-                """
-                {"followed":"$SAFE","standings":{},"reviews":{"5042002:$HASH":$review},"review_states":{"5042002:$HASH":{"kind":"ready"}},
-                 "approve_execute":{"5042002:$HASH":["$ALICE"]},
-                 "items":[{"chainId":5042002,"safeTxHash":"$HASH","nonce":"0","proposer":"$BOB","approvals":[{"owner":"$BOB"}],"approved":1,"threshold":2,
-                  "status":"pending","canApprove":["$ALICE"],"canExecute":["$ALICE"],"cancelledBy":null,"sameNonce":[],"executing":false,"createdMs":1,
-                  "unsent":false,"renameUndeployed":false,"review":{"action":{"kind":"call","to":"$BOB","value":"0","data":"0x"},"sign":{"allowed":true,"anyway":$anyway}}}],
-                 "chains":[{"chainId":5042002,"members":{"deployed":false,"owners":["$ALICE","$BOB"],"threshold":2,"nonce":"0"},"items":[],"mailbox":true}]}
-                """.trimIndent(),
-            ),
-        )
-        return MsProposalModel(view.items.single(), view, words, null, refuseBlind = refuseBlind)
-    }
 
     /** A `personal_sign` through the REAL `sign_request` machine, approved with [opts]: whether it went to the signer. */
     private suspend fun signs(opts: SignApproveOpts): Boolean {

@@ -2,22 +2,18 @@ package app.getvela.wallet
 
 import app.getvela.wallet.core.crux.Wire
 import app.getvela.wallet.core.i18n.I18nKeys
-import app.getvela.wallet.feature.multisig.core.MultisigShellFailure
 import app.getvela.wallet.feature.send.core.FeeFailure
 import app.getvela.wallet.feature.send.core.FeeView
 import app.getvela.wallet.feature.send.core.RefusalReason
 import app.getvela.wallet.feature.send.core.SendEstimateFailure
 import app.getvela.wallet.feature.send.core.SendSubmitFailure
 import app.getvela.wallet.feature.send.core.SendTxErrorKey
-import app.getvela.wallet.feature.send.core.UserOpSpine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uniffi.vela_core_uniffi.RelayRejection
 import uniffi.vela_core_uniffi.feeFailureReasonKey
 import uniffi.vela_core_uniffi.feeRequoteDelayMs
-import uniffi.vela_core_uniffi.classifyRelayRejection
 import uniffi.vela_core_uniffi.sendEstimateFailureBodyKey
 
 /**
@@ -56,16 +52,5 @@ class R21DoorsWireTest {
         assertEquals(SendSubmitFailure.Expired, Wire.json.decodeFromString(SendSubmitFailure.serializer(), """{"type":"expired"}"""))
         assertEquals(SendTxErrorKey.Expired, Wire.json.decodeFromString(SendTxErrorKey.serializer(), "\"expired\""))
         assertEquals(RefusalReason.Expired, Wire.json.decodeFromString(RefusalReason.serializer(), "\"expired\""))
-    }
-
-    @Test
-    fun `the EntryPoint's AA22 is the core's Expired, and a multisig execution says it honestly`() {
-        val rejection = classifyRelayRejection("AA22 expired or not due")
-        assertEquals(RelayRejection.Expired, rejection)
-        // r21-1 (§36): its own kind, which the core says in the Send's words.
-        val failure = MultisigShellFailure.of(UserOpSpine.Failure.Expired)
-        assertTrue(failure.toString(), failure is MultisigShellFailure.Expired)
-        assertEquals("""{"kind":"expired"}""", failure.detail)
-        assertEquals("expired", app.getvela.wallet.feature.multisig.core.MsRules.failureSaid(failure.detail).kind)
     }
 }

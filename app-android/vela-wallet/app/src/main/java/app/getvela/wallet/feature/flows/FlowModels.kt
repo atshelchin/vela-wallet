@@ -27,7 +27,7 @@ enum class FlowState {
     S1,
     A1, A2, A3,
     T1, T2, T3, T3B, T4, T5, T5B,
-    SD1, SD1B, SD2, SD2B, SD2C, SD2D, SD2E, SD2F,
+    SD1, SD1B, SD2, SD2B, SD2C, SD2D, SD2F,
     SD3, SD3B, SD3C,
     SD4A, SD4B, SD4C,
 
@@ -606,8 +606,6 @@ data class RecipientCardModel(
     val duplicateNote: String? = null,
     /** The core says the typed amount cannot be sent. */
     val amountNote: String? = null,
-    /** The row's 通讯录 door's accessible name (`send.recipientPickAria`). */
-    val pickLabel: String = "",
     /** Issue #471: the row's scan door's accessible name (`send.scanAria`). */
     val scanLabel: String = "",
 )
@@ -737,8 +735,7 @@ data class RecipientFieldModel(
     val label: String,
     val lines: Pair<String, String>,
     val identiconSeed: String,
-    val pickLabel: String,
-    /** Sweep shows a scan button beside the picker; single does not. */
+    /** The field's scan door's accessible name (`send.scanAria`). */
     val scanLabel: String? = null,
     /** Sweep's "every token goes to the same address". */
     val note: String? = null,
@@ -748,7 +745,7 @@ data class RecipientFieldModel(
     val raw: String? = null,
 )
 
-enum class RecipientAction { Add, Contacts, Import }
+enum class RecipientAction { Add, Import }
 
 @Immutable
 data class RecipientActionModel(val id: RecipientAction, val label: String)
@@ -804,37 +801,6 @@ data class SendFormModel(
 /** The web's `model.fillEmpty`: the words, and the figure exactly as it was typed. */
 @Immutable
 data class FillEmptyModel(val label: String, val amount: String)
-
-/** SD2e — the contact picker. */
-@Immutable
-data class ContactGroupModel(val name: String, val count: String, val colors: Pair<Color, Color>)
-
-@Immutable
-data class ContactEntryModel(
-    val name: String,
-    val group: String? = null,
-    val addressDisplay: String,
-    val identiconSeed: String,
-    /**
-     * Issue #467: which person this row IS — the full address the pick sends.
-     * A tap used to send the row's POSITION, looked up again in the book at
-     * tap time; the core re-sorts the book (favourites, recency, display
-     * names that change as ENS and registry names resolve), so a reorder
-     * between drawing and tapping paid the neighbour.
-     */
-    val address: String = identiconSeed,
-)
-
-@Immutable
-data class ContactPickModel(
-    val title: String,
-    val closeLabel: String,
-    val searchPlaceholder: String,
-    val groupsTitle: String,
-    val groups: List<ContactGroupModel>,
-    val contactsTitle: String,
-    val contacts: List<ContactEntryModel>,
-)
 
 /** SD2f — the fee-token picker. */
 @Immutable
@@ -1097,7 +1063,6 @@ sealed interface FlowSheet {
     data class TxDetail(val model: TxDetailModel) : FlowSheet
     data class TokenDetail(val model: TokenDetailModel) : FlowSheet
     data class AddToken(val model: AddTokenModel) : FlowSheet
-    data class ContactPick(val model: ContactPickModel) : FlowSheet
     data class FeeToken(val model: FeeTokenPickModel) : FlowSheet
     data class BatchImport(val model: BatchImportModel) : FlowSheet
 }

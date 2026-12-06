@@ -63,7 +63,6 @@ object FlowFixtures {
     /** The importer boards' second payee (SD2P / SD2Q). */
     private const val SECOND_PAYEE = "0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141"
     private const val A_HAO_FULL = "0x77Bd59A302cC93D23dB0d0BA6a45C6830EF74F02"
-    private const val HOLD_ON_DISPLAY = "0xCafe…F00d"
     private const val HOLD_ON_FULL = "0xCafe9078B1c2A04d33Ff21B0BC934eB8A812F00d"
 
     private const val TX_HASH_RECEIVED = "0x8f3a…c21d"
@@ -681,7 +680,6 @@ object FlowFixtures {
                     label = s.t(I18nKeys.Flows.RECIPIENT_LABEL),
                     lines = ALICE_DISPLAY to "",
                     identiconSeed = ALICE_FULL,
-                    pickLabel = s.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
                     scanLabel = s.t(I18nKeys.Flows.SCAN_ARIA),
                     note = s.t(I18nKeys.Flows.MULTI_SEND_SAME_RECIPIENT),
                 ),
@@ -711,7 +709,6 @@ object FlowFixtures {
                         ALICE_FULL,
                         "50",
                         s.t(I18nKeys.Flows.REMOVE_RECIPIENT),
-                        pickLabel = s.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
                         scanLabel = s.t(I18nKeys.Flows.SCAN_ARIA),
                     ),
                     RecipientCardModel(
@@ -720,7 +717,6 @@ object FlowFixtures {
                         A_HAO_FULL,
                         "30",
                         s.t(I18nKeys.Flows.REMOVE_RECIPIENT),
-                        pickLabel = s.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
                         scanLabel = s.t(I18nKeys.Flows.SCAN_ARIA),
                     ),
                     RecipientCardModel(
@@ -729,16 +725,11 @@ object FlowFixtures {
                         HOLD_ON_FULL,
                         "40",
                         s.t(I18nKeys.Flows.REMOVE_RECIPIENT),
-                        pickLabel = s.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
                         scanLabel = s.t(I18nKeys.Flows.SCAN_ARIA),
                     ),
                 ),
                 recipientActions = listOf(
                     RecipientActionModel(RecipientAction.Add, s.t(I18nKeys.Flows.ADD_RECIPIENT)),
-                    RecipientActionModel(
-                        RecipientAction.Contacts,
-                        s.t(I18nKeys.Flows.FROM_CONTACTS),
-                    ),
                     RecipientActionModel(RecipientAction.Import, s.t(I18nKeys.Flows.BATCH_IMPORT)),
                 ),
                 summary = SummaryLineModel(
@@ -760,7 +751,6 @@ object FlowFixtures {
                 label = s.t(I18nKeys.Flows.RECIPIENT_LABEL),
                 lines = addressLines(ALICE_FULL),
                 identiconSeed = ALICE_FULL,
-                pickLabel = s.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
                 // Issue #468: the live single form has the QR door; so does its picture.
                 scanLabel = s.t(I18nKeys.Flows.SCAN_ARIA),
             ),
@@ -769,31 +759,6 @@ object FlowFixtures {
             cta = s.t(I18nKeys.Flows.CONTINUE),
         )
     }
-
-    private fun contactPick(s: VelaStrings) = ContactPickModel(
-        title = s.t(I18nKeys.Flows.PICK_CONTACT_TITLE),
-        closeLabel = s.t(I18nKeys.Flows.CLOSE),
-        searchPlaceholder = s.t(I18nKeys.Flows.PICK_CONTACT_SEARCH),
-        groupsTitle = s.t(I18nKeys.Flows.CONTACTS_GROUPS),
-        groups = listOf(
-            ContactGroupModel(
-                "家人",
-                s.t(I18nKeys.Flows.GROUP_MEMBERS, mapOf("count" to "3")),
-                WalletFixtures.ChainColors.polygon to WalletFixtures.ChainColors.bnb,
-            ),
-            ContactGroupModel(
-                "工作",
-                s.t(I18nKeys.Flows.GROUP_MEMBERS, mapOf("count" to "5")),
-                WalletFixtures.ChainColors.gnosis to WalletFixtures.ChainColors.arbitrum,
-            ),
-        ),
-        contactsTitle = s.t(I18nKeys.Flows.CONTACTS_TITLE),
-        contacts = listOf(
-            ContactEntryModel("Alice", "家人", ALICE_DISPLAY, ALICE_FULL),
-            ContactEntryModel("阿豪", null, "0x77Bd…4F02", A_HAO_FULL),
-            ContactEntryModel("hold on", null, HOLD_ON_DISPLAY, HOLD_ON_FULL),
-        ),
-    )
 
     private fun feeTokenPick(s: VelaStrings) = FeeTokenPickModel(
         title = s.t(I18nKeys.Flows.FEE_TOKEN_LABEL),
@@ -1082,10 +1047,6 @@ object FlowFixtures {
             FlowState.SD2C -> screen(
                 FlowBase.SendForm(sendForm(s, SendFormMode.Split)),
                 FlowSheet.BatchImport(batchImport(s)),
-            )
-            FlowState.SD2E -> screen(
-                FlowBase.SendForm(sendForm(s, SendFormMode.Single)),
-                FlowSheet.ContactPick(contactPick(s)),
             )
             FlowState.SD2F -> screen(
                 FlowBase.SendForm(sendForm(s, SendFormMode.Single)),

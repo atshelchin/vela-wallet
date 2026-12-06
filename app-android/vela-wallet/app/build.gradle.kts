@@ -317,17 +317,6 @@ android {
         getByName("debug") {
             kotlin.srcDir(velaRepoRoot.resolve("rust/bindings/kotlin-dev"))
         }
-        // The multisig's simulated world (MultisigWorld.kt), shared by the JVM
-        // flow tests (testDebug: the host dylib) and the instrumented ones (the
-        // app's own .so) — both sign with the dev-fixtures keyset, debug only.
-        // On a device it reads Safe's canonical code from the test APK's assets.
-        getByName("testDebug") {
-            kotlin.srcDir("src/sharedTest/java")
-        }
-        getByName("androidTest") {
-            kotlin.srcDir("src/sharedTest/java")
-            assets.srcDir(velaRepoRoot.resolve("rust/crates/vela-core/tests/vectors/safe-code"))
-        }
         // Phase 4: the baseline-profile plugin's build types are release with
         // another name — so they take release's own sources (the no-op
         // parallel-space and launch-input bindings), plus the one thing a
@@ -524,23 +513,8 @@ val syncVelaI18nAssets = tasks.register<Sync>("syncVelaI18nAssets") {
     description = "Copies generated locale catalogs (assets/i18n) into build assets (research D3)."
     from(velaRepoRoot.resolve("assets/i18n")) {
         include("*.json")
-        // P2.6: the on-demand namespaces (gen-i18n's ON_DEMAND, e.g.
-        // multisig/<lng>.json = home.multisig), packaged beside the main
-        // catalogs and deep-merged in by I18nRuntime.include when a screen
-        // that draws them opens. A glob, so a new namespace needs no edit here.
-        include("*/*.json")
     }
     into(layout.buildDirectory.dir("generated/velaI18n/i18n"))
-    // An app that silently shipped without a namespace would show raw keys on
-    // the screens that need it — fail the build instead.
-    doLast {
-        val missing = listOf("multisig").filter { name ->
-            (destinationDir.resolve(name).listFiles { f -> f.name.endsWith(".json") }?.size ?: 0) == 0
-        }
-        check(missing.isEmpty()) {
-            "on-demand i18n namespaces missing from $destinationDir: $missing — is assets/i18n/<name>/ generated (npm --prefix scripts run gen:i18n)?"
-        }
-    }
 }
 
 // AGP compiles against a jlink'd image of the platform's system modules, and
@@ -635,7 +609,6 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     // Native parity Phase 3: the home-screen balance widget (no network on it).
     implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.webkit)
     // Spec 046: the scanner.
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
@@ -657,6 +630,8 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    // Spec 076 probe P2 (SignerPageEscapeProbeTest): WebViewCompat in the instrumented test only.
+    androidTestImplementation(libs.androidx.webkit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

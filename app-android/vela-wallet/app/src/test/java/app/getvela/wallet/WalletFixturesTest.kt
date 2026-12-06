@@ -75,7 +75,6 @@ class WalletFixturesTest {
         assertEquals(AssetFiatModel.Value("$496.46"), model.assetRows[0].fiat)
 
         assertEquals("钱包", model.tabs.wallet)
-        assertEquals("通讯录", model.tabs.contacts)
     }
 
     @Test

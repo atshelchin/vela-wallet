@@ -1,8 +1,6 @@
 package app.getvela.wallet
 
-import app.getvela.wallet.feature.wallet.core.AppLinks
-import app.getvela.wallet.feature.wallet.core.AppLinks.Route
-import app.getvela.wallet.feature.wallet.core.AppLinks.WebKind
+import app.getvela.wallet.feature.wallet.core.PayLink
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -12,9 +10,8 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 /**
- * The verified App Links (native parity Phase 3): what each claimed link
- * routes to, read with the REAL core's link codec (`multisig_link_call` over
- * JNA) — the links below are the web's own shapes (`tests/vectors/multisig/links.json`).
+ * The verified App Links (native parity Phase 3): the `/pay` link on either
+ * claimed host is a payment request; nothing else of the web wallet's is ours.
  */
 class AppLinksTest {
     private val safe = "0x0cb9aEF9713c4a2eA2995FCa68d7355Ce5E27d83"
@@ -23,80 +20,24 @@ class AppLinksTest {
 
     @Test
     fun `a pay link on either host is a payment request`() {
-        val a = AppLinks.classify("https://getvela.app/pay?to=$founder&chain=100&amount=0.001") as Route.Pay
-        assertEquals(founder, a.link.to)
-        assertEquals("100", a.link.chain)
-        val b = AppLinks.classify("https://wallet.getvela.app/pay?to=$founder&chain=1&sym=USDC") as Route.Pay
-        assertEquals("USDC", b.link.sym)
-    }
-
-    @Test
-    fun `a transaction to approve goes to the web wallet as a proposal`() {
-        val url = "https://wallet.getvela.app/zh/wallet#ms=100.$safe.$txHash"
-        assertEquals(Route.Web(url, WebKind.Proposal), AppLinks.classify(url))
-        // The web's own tolerance: an encoded `=` still reads.
-        val encoded = "https://wallet.getvela.app/en/wallet#ms%3D100.$safe.$txHash"
-        assertEquals(WebKind.Proposal, (AppLinks.classify(encoded) as Route.Web).kind)
-    }
-
-    @Test
-    fun `a multisig to add goes to the web wallet as an invite, any locale`() {
-        val url = "https://wallet.getvela.app/pt-BR/wallet#msa=100,137:$safe"
-        assertEquals(Route.Web(url, WebKind.Invite), AppLinks.classify(url))
-        val bare = "https://wallet.getvela.app/en/wallet#msa=$safe"
-        assertEquals(WebKind.Invite, (AppLinks.classify(bare) as Route.Web).kind)
-    }
-
-    @Test
-    fun `a damaged multisig link still goes to the web, which says what is wrong`() {
-        val shortHash = "https://wallet.getvela.app/en/wallet#ms=100.$safe.0x12"
-        assertEquals(WebKind.Broken, (AppLinks.classify(shortHash) as Route.Web).kind)
-        val badChecksum = "https://wallet.getvela.app/en/wallet#msa=0x0cb9aef9713c4a2ea2995fca68d7355ce5e27D83"
-        assertEquals(WebKind.Broken, (AppLinks.classify(badChecksum) as Route.Web).kind)
-    }
-
-    @Test
-    fun `the outside signer's connect page goes to the browser`() {
-        val url = "https://wallet.getvela.app/en/connect#wss%3A%2F%2Frelay.example%23abc&for=$founder"
-        assertEquals(Route.Web(url, WebKind.Connect), AppLinks.classify(url))
-    }
-
-    @Test
-    fun `the front page's carried multisig link is one too, and nothing else of the front page is ours`() {
-        val url = "https://wallet.getvela.app/en#msa=$safe"
-        assertEquals(Route.Web(url, WebKind.Invite), AppLinks.classify(url))
-        assertEquals(WebKind.Proposal, (AppLinks.classify("https://wallet.getvela.app/zh#ms=100.$safe.$txHash") as Route.Web).kind)
-        assertNull(AppLinks.classify("https://wallet.getvela.app/en"))
-        assertNull(AppLinks.classify("https://wallet.getvela.app/en#settings"))
-    }
-
-    @Test
-    fun `the wallet page with nothing to act on just opens the app`() {
-        assertEquals(Route.Home, AppLinks.classify("https://wallet.getvela.app/en/wallet"))
-        assertEquals(Route.Home, AppLinks.classify("https://wallet.getvela.app/zh/wallet#settings"))
+        val a = PayLink.parse("https://getvela.app/pay?to=$founder&chain=100&amount=0.001") as PayLink.Pay
+        assertEquals(founder, a.to)
+        assertEquals("100", a.chain)
+        val b = PayLink.parse("https://wallet.getvela.app/pay?to=$founder&chain=1&sym=USDC") as PayLink.Pay
+        assertEquals("USDC", b.sym)
     }
 
     @Test
     fun `anything else is not ours`() {
-        assertNull(AppLinks.classify(null))
-        assertNull(AppLinks.classify("not a url"))
-        assertNull(AppLinks.classify("http://wallet.getvela.app/en/wallet#ms=100.$safe.$txHash"))
-        assertNull(AppLinks.classify("https://evil.example/en/wallet#ms=100.$safe.$txHash"))
+        assertNull(PayLink.parse(null))
+        assertNull(PayLink.parse("not a url"))
+        // The web wallet's own pages — a multisig link once — open in the browser, not here.
+        assertNull(PayLink.parse("https://wallet.getvela.app/en/wallet#ms=100.$safe.$txHash"))
+        assertNull(PayLink.parse("https://wallet.getvela.app/en/connect#abc"))
+        assertNull(PayLink.parse("http://wallet.getvela.app/pay?to=$founder"))
+        assertNull(PayLink.parse("https://evil.example/pay?to=$founder"))
         // getvela.app is the marketing site: only its /pay is the wallet's.
-        assertNull(AppLinks.classify("https://getvela.app/en/wallet#ms=100.$safe.$txHash"))
-        assertNull(AppLinks.classify("https://wallet.getvela.app/en/settings"))
-        assertNull(AppLinks.classify("https://wallet.getvela.app/wallet"))
-        assertNull(AppLinks.classify("https://wallet.getvela.app/english/wallet"))
-        assertNull(AppLinks.classify("https://wallet.getvela.app/en/wallet/extra"))
-        // velawallet:// stays PayLink's.
-        assertNull(AppLinks.classify("velawallet://pay?to=$founder"))
-    }
-
-    @Test
-    fun `a codec that refuses reads as a broken link, never a crash`() {
-        val refusing = AppLinks.LinkCodec { method, _ -> if (method == "isMultisigLink") "true" else error("refused") }
-        val url = "https://wallet.getvela.app/en/wallet#ms=100.$safe.$txHash"
-        assertEquals(Route.Web(url, WebKind.Broken), AppLinks.classify(url, refusing))
+        assertNull(PayLink.parse("https://getvela.app/en/wallet"))
     }
 
     private val ns = "http://schemas.android.com/apk/res/android"
@@ -128,44 +69,14 @@ class AppLinksTest {
             assertTrue(categories.containsAll(listOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE")))
             hosts.single() to data.flatMap { d -> PATH_ATTRS.mapNotNull { a -> d.getAttributeNS(ns, a).takeIf(String::isNotEmpty) } }.toSet()
         }
-        assertEquals(AppLinks.HOSTS, claims.keys)
+        assertEquals(setOf("getvela.app", "wallet.getvela.app"), claims.keys)
         assertEquals(setOf("/pay"), claims["getvela.app"])
         assertEquals(setOf("/pay"), claims["wallet.getvela.app"])
         assertTrue(
-            "the connect page is claimed nowhere",
-            manifest().children("data").none { d -> PATH_ATTRS.any { "connect" in d.getAttributeNS(ns, it) } },
+            "no web-wallet page is claimed anywhere, by any activity or alias",
+            manifest().children("data").none { d -> PATH_ATTRS.any { d.getAttributeNS(ns, it).let { v -> "connect" in v || "wallet" in v } } },
         )
-    }
-
-    /**
-     * The multisig links are matched on the fragment (Android 15's
-     * `uri-relative-filter-group`) by an alias that is OFF before API 35 —
-     * where the groups are ignored and the path alone would claim every
-     * wallet page.
-     */
-    @Test
-    fun `multisig links are claimed on the fragment, on Android 15 and later only`() {
-        val alias = manifest().children("activity-alias").single { it.getAttributeNS(ns, "name") == ".MultisigLinks" }
-        assertEquals(".MainActivity", alias.getAttributeNS(ns, "targetActivity"))
-        assertEquals("@bool/vela_fragment_links", alias.getAttributeNS(ns, "enabled"))
-        val res = File(System.getProperty("vela.repo.root"), "app-android/vela-wallet/app/src/main/res")
-        assertTrue(res.resolve("values/bools.xml").readText().contains("""<bool name="vela_fragment_links">false</bool>"""))
-        assertTrue(res.resolve("values-v35/bools.xml").readText().contains("""<bool name="vela_fragment_links">true</bool>"""))
-        val filter = alias.children("intent-filter").single()
-        assertEquals("true", filter.getAttributeNS(ns, "autoVerify"))
-        val groups = filter.children("uri-relative-filter-group")
-        assertEquals(4, groups.size)
-        val pages = mutableSetOf<String>()
-        groups.forEach { group ->
-            val data = group.children("data")
-            assertTrue("every group names a fragment", data.any { it.getAttributeNS(ns, "fragmentPrefix") in setOf("ms=", "msa=") })
-            pages += data.mapNotNull { it.getAttributeNS(ns, "pathAdvancedPattern").takeIf(String::isNotEmpty) }
-        }
-        // The two pages the classifier reads: a locale's wallet page and its front page.
-        val wallet = Regex(pages.single { it.endsWith("/wallet") })
-        val front = Regex(pages.single { !it.endsWith("/wallet") })
-        assertTrue(wallet.matches("/en/wallet") && wallet.matches("/pt-BR/wallet") && !wallet.matches("/en/connect"))
-        assertTrue(front.matches("/zh") && front.matches("/zh-TW") && !front.matches("/en/wallet"))
+        assertTrue("no activity alias", manifest().children("activity-alias").isEmpty())
     }
 
     /** The file the owner hosts names this package and the keys getvela.app's already names. */

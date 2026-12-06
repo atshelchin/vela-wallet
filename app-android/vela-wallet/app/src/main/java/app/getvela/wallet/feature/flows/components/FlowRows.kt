@@ -57,7 +57,6 @@ import app.getvela.wallet.core.designsystem.tokens.VelaSizing
 import app.getvela.wallet.core.designsystem.tokens.VelaSpacing
 import app.getvela.wallet.core.designsystem.tokens.VelaTextSize
 import app.getvela.wallet.core.identicon.IdenticonImage
-import app.getvela.wallet.feature.flows.ContactEntryModel
 import app.getvela.wallet.feature.flows.FactLead
 import app.getvela.wallet.feature.flows.FactRowModel
 import app.getvela.wallet.feature.flows.FeeTokenRowModel
@@ -355,10 +354,10 @@ fun StatusChip(chip: StatusChipModel, modifier: Modifier = Modifier) {
  *
  * The ordinal ("Recipient 2") is the card's top line rather than a number
  * beside the name, because in a split the ROW is the person and the number is
- * only there to keep three otherwise-similar cards apart. The row's two doors
- * — 通讯录 and scan (issue #471), the single field's pair, same discs — sit at
- * the end of that line: on the line below, beside the address, the amount and
- * the ✕, they would leave the address a few characters.
+ * only there to keep three otherwise-similar cards apart. The row's scan door
+ * (issue #471), the single field's disc, sits at the end of that line: on the
+ * line below, beside the address, the amount and the ✕, it would leave the
+ * address a few characters.
  */
 @Composable
 fun RecipientCard(
@@ -367,8 +366,6 @@ fun RecipientCard(
     onRemove: () -> Unit = {},
     onAmountChange: ((String) -> Unit)? = null,
     onAddressChange: ((String) -> Unit)? = null,
-    /** Spec 048: this row's own 通讯录 pick (the web's `pickContactFor(i)`). */
-    onPick: (() -> Unit)? = null,
     /** Issue #471: this row's own scan — the code's address lands in THIS row. */
     onScan: (() -> Unit)? = null,
 ) {
@@ -395,11 +392,7 @@ fun RecipientCard(
                 .clip(CircleShape)
                 .background(colors.bgBase, CircleShape)
                 .border(1.dp, colors.borderBase, CircleShape)
-            if (onPick != null) {
-                FlowIconButton(icon = VelaIcons.UserRound, label = recipient.pickLabel, modifier = door, tint = colors.fgBase, onClick = onPick)
-            }
             if (onScan != null) {
-                Spacer(modifier = Modifier.width(VelaSpacing.sm))
                 FlowIconButton(icon = VelaIcons.QrCode, label = recipient.scanLabel, modifier = door, tint = colors.fgBase, onClick = onScan)
             }
         }
@@ -622,74 +615,3 @@ fun FeeTokenRow(
     }
 }
 
-/**
- * SD2e's contact row (component 12).
- *
- * Close cousin of spec 018's `ContactRow`, and deliberately not it: that row
- * MANAGES a contact (swipe to reveal edit and delete, a favourite star, a send
- * count). This one PICKS one, so it carries a chevron and nothing else — every
- * affordance it does not have is one that cannot fire by accident while someone
- * is halfway through a transfer.
- */
-@Composable
-fun ContactPickRow(
-    contact: ContactEntryModel,
-    modifier: Modifier = Modifier,
-    onSelect: () -> Unit = {},
-) {
-    val colors = VelaTheme.colors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
-            .padding(vertical = VelaSpacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IdenticonImage(seed = contact.identiconSeed, size = VelaIconSize.xl2)
-        Spacer(modifier = Modifier.width(VelaSpacing.lg))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = contact.name,
-                    color = colors.fgBase,
-                    fontFamily = VelaFontFamily,
-                    fontWeight = VelaFontWeight.semibold,
-                    fontSize = VelaTextSize.lg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                contact.group?.let { group ->
-                    Spacer(modifier = Modifier.width(VelaSpacing.sm))
-                    Box(
-                        modifier = Modifier
-                            .background(colors.bgRaised, RoundedCornerShape(VelaRadius.sm))
-                            .padding(horizontal = VelaSpacing.sm),
-                    ) {
-                        Text(
-                            text = group,
-                            color = colors.fgMuted,
-                            fontFamily = VelaFontFamily,
-                            fontSize = VelaTextSize.xs,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-            Text(
-                text = contact.addressDisplay,
-                color = colors.fgSubtle,
-                fontFamily = VelaMonoFontFamily,
-                fontSize = VelaTextSize.sm,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            imageVector = VelaIcons.ChevronRight,
-            contentDescription = null,
-            tint = colors.fgSubtle,
-            modifier = Modifier.size(VelaIconSize.sm),
-        )
-    }
-}

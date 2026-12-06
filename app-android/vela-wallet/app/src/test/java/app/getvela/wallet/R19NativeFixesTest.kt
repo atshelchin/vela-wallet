@@ -3,7 +3,6 @@ package app.getvela.wallet
 import app.getvela.wallet.core.crux.CoreHost
 import app.getvela.wallet.core.crux.JsonShell
 import app.getvela.wallet.core.crux.asBridge
-import app.getvela.wallet.core.i18n.I18nCatalogs
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.feature.settings.core.CurrencyView
 import app.getvela.wallet.feature.settings.core.NetNetworkRow
@@ -61,11 +60,8 @@ class R19NativeFixesTest {
 
     private val repoRoot = File(System.getProperty("vela.repo.root") ?: error("vela.repo.root not set"))
     private val assets = File(repoRoot, "assets/i18n")
-    private val strings: I18nRuntime = I18nRuntime(
-        readOnDemand = { namespace, tag -> File(assets, I18nCatalogs.assetPath(tag, namespace).removePrefix("i18n/")).takeIf { it.isFile }?.readBytes() },
-    ) { tag -> File(assets, "$tag.json").readBytes() }.apply {
+    private val strings: I18nRuntime = I18nRuntime { tag -> File(assets, "$tag.json").readBytes() }.apply {
         initialize("en")
-        include(I18nCatalogs.MULTISIG)
     }
 
     private val scopes = mutableListOf<CoroutineScope>()
@@ -243,151 +239,50 @@ class R19NativeFixesTest {
         assertTrue(nameless, !nameless.contains("987654321"))
     }
 
-    // -- r18-3: a cold start with a multisig in front ------------------------
+    // -- r18-3: a cold start draws no screen before the store is read -------
 
     private val ann = """{"id":"cred-1","name":"Ann","address":"0x88cCA0EeDbF2C4426110bbFc998F048689266894","public_key_hex":"04ab","created_at_iso":"2026-08-25T10:00:00.000Z","keys":[{"credential_id":"cred-1","public_key_hex":"04ab","name":"Ann"}]}"""
-    private val multisig = "0x5afe00000000000000000000000000000000cafe"
 
     /**
      * The launch as the app runs it: the real session machine over a real
-     * store, the stored front read before it boots, the hub loading
-     * [hubAfterMs] after the session says Wallet, the NavHost settling on the
-     * wallet [navAfterMs] after it. Every screen the root would draw, in order.
+     * store, the NavHost settling on the wallet [navAfterMs] after the session
+     * says Wallet. Every screen the root would draw, in order.
      */
-    private fun launch(store: FakeStore, hubAfterMs: Long = 400, navAfterMs: Long = 150): List<LaunchFront.Screen> = runBlocking {
+    private fun launch(store: FakeStore, navAfterMs: Long = 150): List<LaunchFront.Screen> = runBlocking {
         val session = app.getvela.wallet.feature.onboarding.core.SessionController(
             app.getvela.wallet.feature.onboarding.core.AccountStore(store),
             scope(),
         )
-        val stored = MutableStateFlow<LaunchFront.Stored>(LaunchFront.Stored.Unread)
-        val hubLoaded = MutableStateFlow(false)
         val settled = MutableStateFlow(false)
         val screens = CopyOnWriteArrayList<LaunchFront.Screen>()
         val sampler = scope().launch {
-            combine(session.view, stored, hubLoaded, settled) { s, f, h, n -> LaunchFront.screen(s.allowedRoute, f, h, expired = false, walletSettled = n) }
+            combine(session.view, settled) { s, n -> LaunchFront.screen(s.allowedRoute, expired = false, walletSettled = n) }
                 .collect { screens += it }
         }
-        // The app's order (VelaWalletApplication): the front read, then the boot.
-        stored.value = LaunchFront.read(store)
         session.boot()
         withTimeout(10_000) { session.view.first { it.allowedRoute != SessionRoute.Loading } }
         if (session.view.value.allowedRoute == SessionRoute.Wallet) {
             scope().launch { kotlinx.coroutines.delay(navAfterMs); settled.value = true }
-            scope().launch { kotlinx.coroutines.delay(hubAfterMs); hubLoaded.value = true }
         }
-        kotlinx.coroutines.delay(maxOf(hubAfterMs, navAfterMs) + 300)
+        kotlinx.coroutines.delay(navAfterMs + 300)
         sampler.cancel()
         screens.toList().distinct()
     }
 
     @Test
-    fun `r18-3 a cold start with a multisig in front never draws Welcome or the Vela account's home`() {
-        val store = FakeStore(mapOf("vela.accounts" to "[$ann]", LaunchFront.ACTIVE_KEY to multisig))
-        val screens = launch(store)
-        assertEquals("ground until the hub has the multisig, then the wallet: $screens", listOf(LaunchFront.Screen.Ground, LaunchFront.Screen.Wallet), screens)
-        // Hub loaded before the NavHost settled: still the ground until it has.
-        assertEquals(listOf(LaunchFront.Screen.Ground, LaunchFront.Screen.Wallet), launch(FakeStore(mapOf("vela.accounts" to "[$ann]", LaunchFront.ACTIVE_KEY to multisig)), hubAfterMs = 50, navAfterMs = 300))
-    }
-
-    @Test
     fun `r18-3 a Vela account in front waits only for the store, and no account is Welcome after the ground`() {
-        assertEquals(listOf(LaunchFront.Screen.Ground, LaunchFront.Screen.Wallet), launch(FakeStore(mapOf("vela.accounts" to "[$ann]")), hubAfterMs = 5_000))
+        assertEquals(listOf(LaunchFront.Screen.Ground, LaunchFront.Screen.Wallet), launch(FakeStore(mapOf("vela.accounts" to "[$ann]"))))
         assertEquals(listOf(LaunchFront.Screen.Ground, LaunchFront.Screen.Welcome), launch(FakeStore()))
     }
 
     @Test
-    fun `r18-3 the rule - Loading is ground, the hold is bounded, a stored value is read as the core wrote it`() {
-        val ms = LaunchFront.Stored.Multisig(multisig)
-        for (stored in listOf(LaunchFront.Stored.Unread, LaunchFront.Stored.Vela, ms)) {
-            assertEquals(LaunchFront.Screen.Ground, LaunchFront.screen(SessionRoute.Loading, stored, hubLoaded = true, expired = true))
-            assertEquals(LaunchFront.Screen.Welcome, LaunchFront.screen(SessionRoute.Onboarding, stored, hubLoaded = false, expired = false))
-        }
-        assertEquals(LaunchFront.Screen.Ground, LaunchFront.screen(SessionRoute.Wallet, ms, hubLoaded = false, expired = false))
-        assertEquals("bounded", LaunchFront.Screen.Wallet, LaunchFront.screen(SessionRoute.Wallet, ms, hubLoaded = false, expired = true))
-        assertEquals(LaunchFront.Screen.Ground, LaunchFront.screen(SessionRoute.Wallet, LaunchFront.Stored.Unread, hubLoaded = true, expired = false))
-        assertEquals(LaunchFront.Screen.Ground, LaunchFront.screen(SessionRoute.Wallet, LaunchFront.Stored.Vela, hubLoaded = true, expired = false, walletSettled = false))
-        assertEquals(ms, LaunchFront.stored(multisig))
-        assertEquals(ms, LaunchFront.stored("\"$multisig\"\n"))
-        assertEquals(LaunchFront.Stored.Vela, LaunchFront.stored(null))
-        assertEquals(LaunchFront.Stored.Vela, LaunchFront.stored("  "))
+    fun `r18-3 the rule - Loading is ground, and the hold is bounded`() {
+        assertEquals(LaunchFront.Screen.Ground, LaunchFront.screen(SessionRoute.Loading, expired = true))
+        assertEquals(LaunchFront.Screen.Welcome, LaunchFront.screen(SessionRoute.Onboarding, expired = false))
+        assertEquals(LaunchFront.Screen.Ground, LaunchFront.screen(SessionRoute.Wallet, expired = false, walletSettled = false))
+        assertEquals("bounded", LaunchFront.Screen.Wallet, LaunchFront.screen(SessionRoute.Wallet, expired = true, walletSettled = false))
+        assertEquals(LaunchFront.Screen.Wallet, LaunchFront.screen(SessionRoute.Wallet, expired = false))
         assertEquals(2_000L, LaunchFront.HOLD_MS)
-    }
-
-    // -- r18-16: the chip and the body change in the same frame --------------
-
-    private val alice = "0xD400866e00B055B20752a826CD5C89b811de130b"
-    private val bob = "0x031d7D57c99CAF891e1C250554691Fd12D84772b"
-    private val safe = "0x7f3cE90000000000000000000000000000A0de87"
-    private val hash = "0x" + "cd".repeat(32)
-    private val tx = "0x" + "ab".repeat(32)
-
-    private val msWords = app.getvela.wallet.feature.multisig.MultisigWords(
-        strings = strings,
-        accounts = app.getvela.wallet.feature.multisig.core.MsAccountsView(),
-        localNames = mapOf(alice.lowercase() to "Interleave"),
-        networkName = { if (it == 5042002) "Arc Testnet" else null },
-        nativeSymbol = { "USDC" },
-    )
-
-    /** One transaction's sheet model, the proposals view at one moment of an execution from here. */
-    private fun sheet(status: String, approvers: List<String>, extra: String, unsent: Boolean = false): app.getvela.wallet.feature.multisig.MsProposalModel {
-        val approvals = approvers.joinToString(",") { """{"owner":"$it"}""" }
-        val view = app.getvela.wallet.feature.multisig.core.MsProposalsView.of(
-            app.getvela.wallet.core.crux.Wire.json.parseToJsonElement(
-                """
-                {"followed":"$safe","standings":{},$extra
-                 "items":[{"chainId":5042002,"safeTxHash":"$hash","nonce":"5","proposer":"$bob","approvals":[$approvals],"approved":${approvers.size},"threshold":2,
-                  "status":"$status","canApprove":[],"canExecute":${if (status == "done") "[]" else "[\"$alice\"]"},"cancelledBy":null,"sameNonce":[],"executing":false,"createdMs":1,
-                  "unsent":$unsent,"renameUndeployed":false,"review":{"action":{"kind":"call","to":"$bob","value":"0","data":"0x"},"sign":{"allowed":true,"anyway":false}}}],
-                 "chains":[{"chainId":5042002,"members":{"deployed":true,"owners":["$alice","$bob"],"threshold":2,"nonce":"5"},"items":[],"mailbox":true}]}
-                """.trimIndent(),
-            ),
-        )
-        return app.getvela.wallet.feature.multisig.MsProposalModel(view.items.single(), view, msWords, null)
-    }
-
-    private val executing get() = msWords.t("status.executing")
-    private val executed get() = msWords.t("proposal.executed")
-
-    /** What the chip says and what the body says, as the sheet draws them. */
-    private fun agree(frame: String, m: app.getvela.wallet.feature.multisig.MsProposalModel) {
-        val bodySaysExecuted = m.saysExecuted && m.executedTx != null ||
-            m.sheetNotes.any { it.id == "executed" } ||
-            m.approvalsCount == executed ||
-            m.executedFacts != null
-        if (m.statusLine == executing) {
-            assertTrue("$frame: the chip says Executing… over an Executed body (${m.executedFacts}, ${m.approvalsCount})", !bodySaysExecuted)
-            assertTrue("$frame: never 'isn't recorded' while it is being executed here", m.executedFacts == null)
-            assertEquals("$frame: the members, never a stripped list", listOf(alice, bob), m.listedMembers)
-        } else {
-            assertTrue("$frame: the chip moved on (${m.statusLine}) but the body did not", bodySaysExecuted)
-        }
-    }
-
-    @Test
-    fun `r18-16 from the press to the receipt, the chip and the body say the same, and change together`() {
-        val press = """"actions":{"execute:$hash":{"kind":"working"}},"""
-        // 1. The press is out; the mailbox still counts 1 (the one press carries the last approval).
-        agree("press", sheet("ready", listOf(bob), press))
-        // 2. The mailbox says done and the timeline has the executed transaction, but this
-        //    device's flight is still waiting on its receipt and the frozen facts are not in.
-        val timeline = """"timelines":{"5042002:$hash":[{"kind":"executed","tx_hash":"$tx","who":"$alice"}]},"""
-        val waiting = """"executions":{"5042002:$hash":{"kind":"waiting","txHash":"$tx"}},"""
-        val mid = sheet("done", listOf(bob), press + timeline + waiting)
-        assertEquals(executing, mid.statusLine)
-        agree("mailbox done, receipt out", mid)
-        // 2b. The press settled, the receipt still waiting.
-        agree("press settled, receipt out", sheet("done", listOf(bob), """"actions":{"execute:$hash":{"kind":"done"}},""" + timeline + waiting))
-        // 2c. The receipt judged executed while the press's action is still working: the verdict speaks.
-        val judged = """"executions":{"5042002:$hash":{"kind":"executed","txHash":"$tx"}},"""
-        val frozen = """"frozen":{"5042002:$hash":{"executor":"$alice","approvers":["$alice","$bob"],"threshold":2,"executorApproved":true}},"""
-        val resolvedWorking = sheet("done", listOf(bob), press + timeline + judged + frozen)
-        assertNotEquals(executing, resolvedWorking.statusLine)
-        agree("judged, press still working", resolvedWorking)
-        // 3. Resolved: Executed on the chip and in the body, in the same frame.
-        val done = sheet("done", listOf(alice, bob), """"actions":{"execute:$hash":{"kind":"done"}},""" + timeline + judged + frozen)
-        assertEquals(executed, done.statusLine)
-        agree("executed", done)
     }
 
     // -- r18-9: no fiat and no currency in the testnet space -----------------
@@ -479,55 +374,6 @@ class R19NativeFixesTest {
     // -- §32 adoption: the fee being signed (r18-5), the test build's refusal (r18-8, r18-18) --
 
     private val refusedWords get() = strings.t("common.testBuild.productionWriteRefused")
-
-    @Test
-    fun `r18-5 the pressed look the core serves signing is marked as the figure being signed`() {
-        val look = """{"kind":"priced","fee":{"amount":"248201775000000000"},"canPay":true}"""
-        val key = "5042002:$hash:${alice.lowercase()}"
-        val signing = sheet("ready", listOf(bob), """"previews":{"$key":${look.dropLast(1)},"signing":true}},"actions":{"execute:$hash":{"kind":"working"}},""")
-        val lines = signing.executionLines(alice, null)
-        assertEquals(listOf("fee", "feeSigning"), lines.map { it.id })
-        // r21-2 (§36): the core's fee figure, rounded UP — never below the charge (0.248201775).
-        assertTrue(lines.first().text, lines.first().text.contains("0.248202"))
-        assertEquals(msWords.t("proposal.feeSigning"), lines[1].text)
-        assertEquals("Signing at this fee — it stays fixed until you confirm or cancel.", lines[1].text)
-        // Not pressed: the fee line alone.
-        val idle = sheet("ready", listOf(bob), """"previews":{"$key":$look},""")
-        assertEquals(listOf("fee"), idle.executionLines(alice, null).map { it.id })
-    }
-
-    @Test
-    fun `r18-8 a write this test build refused is said as that - the multisig service, the outbox, the record`() = runBlocking {
-        // The shell tells the core: a refused write is `refused`, never the network.
-        val ports = object : app.getvela.wallet.feature.multisig.core.MultisigPorts by MultisigShellTest.FakePorts() {
-            override suspend fun http(method: String, url: String, body: String?, timeoutMs: Long): app.getvela.wallet.feature.multisig.core.HttpAnswer =
-                throw app.getvela.wallet.core.net.ProductionWriteRefused("safe-genesis.getvela.app")
-        }
-        val executor = app.getvela.wallet.feature.multisig.core.MultisigExecutor(ports)
-        val refused = executor.answer(app.getvela.wallet.feature.multisig.core.MultisigOperation.Http("POST", "https://safe-genesis.getvela.app/api/import", "{}", 10_000))
-        val wire = app.getvela.wallet.core.crux.Wire.json.encodeToString(app.getvela.wallet.feature.multisig.core.MultisigShellResult.serializer(), refused)
-        assertTrue(wire, wire.contains("\"type\":\"http_unreachable\"") && wire.contains("\"refused\":true"))
-        val away = object : app.getvela.wallet.feature.multisig.core.MultisigPorts by MultisigShellTest.FakePorts() {
-            override suspend fun http(method: String, url: String, body: String?, timeoutMs: Long): app.getvela.wallet.feature.multisig.core.HttpAnswer =
-                throw java.io.IOException("connection reset")
-        }
-        val down = app.getvela.wallet.feature.multisig.core.MultisigExecutor(away).answer(app.getvela.wallet.feature.multisig.core.MultisigOperation.Http("GET", "http://127.0.0.1:1/x", null, 10_000))
-        val downWire = app.getvela.wallet.core.crux.Wire.json.encodeToString(app.getvela.wallet.feature.multisig.core.MultisigShellResult.serializer(), down)
-        assertTrue(downWire, !downWire.contains("refused"))
-        // The outbox entry the core kept as refused, and the record the service never got.
-        val outbox = sheet(
-            "pending", listOf(bob),
-            """"outbox":{"5042002:$safe:$hash:${alice.lowercase()}":{"why":"production_write_refused"}},""",
-            unsent = true,
-        )
-        assertEquals(refusedWords, outbox.notes.single { it.id == "outbox" }.text)
-        // §32: kept with no retry of the core's own (`retry_at: null`) — Send again is the person's.
-        assertTrue("Send again is the person's way on", outbox.offersSendAgain)
-        assertEquals(refusedWords, app.getvela.wallet.feature.multisig.createdSharedLine(msWords, shared = false, refused = "production_write_refused", working = false, solo = false).first)
-        assertNotEquals(refusedWords, app.getvela.wallet.feature.multisig.createdSharedLine(msWords, shared = false, refused = "refused", working = false, solo = false).first)
-        // A failed action of that kind, in the catalog's words.
-        assertEquals(refusedWords, msWords.failureText("""{"kind":"production_write_refused"}"""))
-    }
 
     @Test
     fun `r18-18 a kept key is said by its one cause - offline, the index's silence, the test build's refusal`() {

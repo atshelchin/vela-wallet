@@ -42,12 +42,6 @@ class NetworkAdminExecutor(
     /** Spec 043: forget what the relay client learned (`RelayClient.clearCaches`). */
     private val clearBundlerCache: () -> Unit = {},
     /**
-     * Spec 100: a page's add-network request is over — carry the ending to the
-     * browser machine (`add_network_answered`). Read when it happens, so the
-     * container can wire it after this executor exists.
-     */
-    private val dappAddSettled: () -> ((tab: String, id: String, outcome: app.getvela.wallet.feature.browser.core.DappAddOutcome) -> Unit)? = { null },
-    /**
      * The core's one-time settling of `vela.shownNetworks`
      * (`shown_networks_settle`): the stored bytes (`""`: none) and the
      * evidence JSON, answered as a `NetShownSettled`. A seam for tests.
@@ -255,10 +249,8 @@ class NetworkAdminExecutor(
             NetShellResult.BundlerCacheCleared
         }
 
-        is NetOperation.DappAddSettled -> {
-            dappAddSettled()?.invoke(operation.tab, operation.id, operation.outcome)
-            NetShellResult.Written
-        }
+        // Spec 100: no page here asks to add a network; nothing to carry back.
+        is NetOperation.DappAddSettled -> NetShellResult.Written
     }
 
     /**

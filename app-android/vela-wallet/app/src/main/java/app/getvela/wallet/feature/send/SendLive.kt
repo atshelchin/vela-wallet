@@ -8,13 +8,11 @@ import app.getvela.wallet.feature.flows.FundAddressModel
 import app.getvela.wallet.feature.flows.FeeSpeedOptionModel
 import app.getvela.wallet.feature.send.core.FeeSpeedView
 import app.getvela.wallet.feature.send.core.FeeTier
-import app.getvela.wallet.feature.flows.ContactGroupModel
 import androidx.compose.ui.graphics.Color
 import app.getvela.wallet.core.diagnostics.VelaLog
 import app.getvela.wallet.core.i18n.AppLanguage
 import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.feature.contacts.core.ContactsView
 import app.getvela.wallet.feature.flows.AmountFieldModel
 import app.getvela.wallet.feature.send.core.BatchUnit as WireBatchUnit
 import app.getvela.wallet.feature.send.core.BatchView
@@ -39,8 +37,6 @@ import app.getvela.wallet.feature.flows.FillEmptyModel
 import app.getvela.wallet.feature.flows.RecipientCardModel
 import app.getvela.wallet.feature.flows.RecipientActionModel
 import app.getvela.wallet.feature.flows.RecipientAction
-import app.getvela.wallet.feature.flows.ContactEntryModel
-import app.getvela.wallet.feature.flows.ContactPickModel
 import app.getvela.wallet.feature.flows.FactLead
 import app.getvela.wallet.feature.flows.FactRowModel
 import app.getvela.wallet.feature.flows.FeeRowModel
@@ -102,7 +98,6 @@ object SendLive {
     /** r8-18: how often an open token picker asks for the holdings again. */
     const val PICKER_REFRESH_MS: Long = 30_000L
 
-
     /** The pieces every builder needs beyond the view. */
     internal class Context(
         val strings: VelaStrings,
@@ -127,12 +122,6 @@ object SendLive {
          * symbol guessed from the network's display name.
          */
         val nativeSymbols: Map<Int, String> = emptyMap(),
-        /**
-         * r9-15 (the web's `membersOn`): the multisig's rule on a network as
-         * the proposals machine last read its members there — `threshold` of
-         * `owners` — or `null` when it did not; then the multisig's own rule.
-         */
-        val multisigMembersOn: (Int) -> Pair<Int, Int>? = { null },
     )
 
     /** Which drawn state the live view is in — the flow host renders by this. */
@@ -142,7 +131,6 @@ object SendLive {
         SendStage.SelectToken, SendStage.LockResolving, SendStage.LockError -> FlowState.SD1
         SendStage.EnterDetails -> when {
             view.show_batch_import -> FlowState.SD2C
-            view.show_contact_picker -> FlowState.SD2E
             feeSheetOpen -> FlowState.SD2F
             else -> FlowState.SD2
         }
@@ -602,7 +590,7 @@ object SendLive {
                 recipientModel(view, ctx).copy(note = s.t(I18nKeys.Flows.MULTI_SEND_SAME_RECIPIENT))
             },
             fee = feeRow(fallback.fee, view.fee ?: fee.fee, view.estimating_gas || view.fee_busy || fee.busy || fee.provisional, view, fee, ctx, speed),
-            speed = speed?.takeIf { view.multisig == null }?.let { speedModel(it, view, ctx) },
+            speed = speed?.let { speedModel(it, view, ctx) },
             cta = formCta(view, ctx, s.t(I18nKeys.Flows.CONTINUE)),
             // The core's gate, the whole of it (issue #424): while a relay
             // stop is up the button is its retry, and the core arms it.
@@ -678,7 +666,6 @@ object SendLive {
             recipientActions = if (view.split_mode) {
                 listOf(
                     RecipientActionModel(RecipientAction.Add, s.t(I18nKeys.Flows.ADD_RECIPIENT)),
-                    RecipientActionModel(RecipientAction.Contacts, s.t(I18nKeys.Flows.FROM_CONTACTS)),
                     RecipientActionModel(RecipientAction.Import, s.t(I18nKeys.Flows.BATCH_IMPORT)),
                 )
             } else {
@@ -686,9 +673,7 @@ object SendLive {
             },
             summary = if (view.split_mode) splitSummary(view, symbol, ctx) else null,
             fee = feeRow(fallback.fee, view.fee ?: fee.fee, view.estimating_gas || view.fee_busy || fee.busy || fee.provisional, view, fee, ctx, speed),
-            // r8-18: a multisig's proposal has no speed of its own — the
-            // executing member's transaction is priced when it runs.
-            speed = speed?.takeIf { view.multisig == null }?.let { speedModel(it, view, ctx) },
+            speed = speed?.let { speedModel(it, view, ctx) },
             cta = formCta(view, ctx, fallback.cta),
             // The core's gate, the whole of it (issue #424): while a relay
             // stop is up the button is its retry, and the core arms it.
@@ -791,7 +776,6 @@ object SendLive {
         label = ctx.strings.t(I18nKeys.Flows.RECIPIENT_LABEL),
         lines = addressLines(view.recipient),
         identiconSeed = view.recipient.takeIf { ADDRESS.matches(it) } ?: "0x0000000000000000000000000000000000000000",
-        pickLabel = ctx.strings.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
         // Issue #468: the QR door beside the person, as on iOS, web and
         // desktop. It was null only because this row was written the day
         // before Android had a scanner; its tap was already wired to
@@ -841,8 +825,7 @@ object SendLive {
             addressNote = if (issue?.address == SendRowFieldState.Invalid) s.t(I18nKeys.Flows.BATCH_BAD_ADDRESS) else null,
             duplicateNote = repeat?.let { s.t(I18nKeys.Flows.RECIPIENT_DUPLICATE, mapOf("n" to it.first_ordinal.toString())) },
             amountNote = if (issue?.amount == SendRowFieldState.Invalid) s.t(I18nKeys.Flows.BAD_AMOUNT) else null,
-            // Issue #471: every row has the single field's two doors.
-            pickLabel = s.t(I18nKeys.Flows.RECIPIENT_PICK_ARIA),
+            // Issue #471: every row has the single field's scan door.
             scanLabel = s.t(I18nKeys.Flows.SCAN_ARIA),
         )
     }
@@ -952,21 +935,6 @@ object SendLive {
         ctx: Context,
         speed: SpeedInputs? = null,
     ): FeeRowModel {
-        // Native multisig M2: a multisig pays no fee of its own — the member
-        // who executes it does — so its row says that, with no control.
-        if (view.multisig != null) {
-            // r8-18: and nothing that offers a choice it does not have — no
-            // coin chip, no chevron into the coins (nothing to pay in here).
-            // r9-15: the web's row — "Approvals · Needs 2 of 4 members", and
-            // who pays the fee said calmly under it (`home.multisig`'s words).
-            return fallback.copy(
-                label = ctx.strings.t("home.multisig.proposal.approvals"),
-                value = multisigRule(view, ctx),
-                refreshLabel = null, refreshing = false,
-                staleNote = ctx.strings.t("home.multisig.proposal.feeNote"), reason = null,
-                opens = false, showMark = false,
-            )
-        }
         // NEVER ANOTHER TIER'S FIGURE WEARING THIS TIER'S NAME (issue 681):
         // on the path where a pick re-measures, the estimate in hand still
         // belongs to the speed just left — the send machine keeps it across a
@@ -1261,28 +1229,6 @@ object SendLive {
         },
     )
 
-    // -- SD2E --------------------------------------------------------------------
-
-    fun contactSheet(fallback: ContactPickModel, book: ContactsView): ContactPickModel = fallback.copy(
-        // Spec 048: the book's groups, each a door to the whole group as split rows.
-        groups = book.groups.map { g ->
-            ContactGroupModel(
-                name = g.name,
-                count = g.members.size.toString(),
-                colors = fallback.groups.firstOrNull()?.colors ?: (Color.Gray to Color.White),
-            )
-        },
-        contacts = book.contacts.map { contact ->
-            ContactEntryModel(
-                name = contact.name ?: contact.resolved_name ?: shortAddress(contact.address),
-                group = null,
-                addressDisplay = shortAddress(contact.address),
-                identiconSeed = contact.address,
-                address = contact.address,
-            )
-        },
-    )
-
     /**
      * The chain the fee coins are on: the send's own (a sweep's, else the
      * picked coin's), then the estimate's. Never chain 0 — the list opens
@@ -1300,43 +1246,6 @@ object SendLive {
     // -- SD3 ---------------------------------------------------------------------
 
     internal fun confirm(fallback: SendConfirmModel, view: SendView, ctx: Context, fee: FeeView? = null, speed: FeeSpeedView? = null): SendConfirmModel {
-        if (view.multisig == null) return confirmBase(fallback, view, ctx, fee, speed)
-        // Native multisig M2: a multisig pays no fee of its own (the member who
-        // executes it does), and its confirm proposes and approves.
-        // r9-15 (the web's `liveSendConfirm`): no fee figure and no speed at
-        // all — who must approve stands where the fee would, the fee note
-        // under it. Built without the fee session: nothing it priced is a
-        // multisig proposal's (an "Est. Fee ~0.08 ETH" on a proposal was the
-        // proposer's own account's quote).
-        val s = ctx.strings
-        val model = confirmBase(fallback, view, ctx, fee = null, speed = null)
-        val feeLabel = s.t(I18nKeys.Flows.EST_FEE)
-        val approvals = FactRowModel(
-            label = s.t("home.multisig.proposal.approvals"),
-            value = multisigRule(view, ctx),
-            note = s.t("home.multisig.proposal.feeNote"),
-        )
-        return model.copy(
-            cta = s.t("home.multisig.send.propose"),
-            facts = model.facts.map { if (it.label == feeLabel) approvals else it },
-        )
-    }
-
-    /**
-     * r9-15 (the web's `multisigRule`): "Needs 2 of 4 members" on the send's
-     * network — its members there now when the proposals machine read them,
-     * else the multisig's own rule; "Needs its only member's approval" for one.
-     */
-    internal fun multisigRule(view: SendView, ctx: Context): String {
-        val own = view.multisig ?: return ""
-        val there = formChain(view)?.let(ctx.multisigMembersOn)
-        val m = there?.first ?: own.threshold
-        val n = there?.second ?: own.owners
-        return if (n == 1) ctx.strings.t("home.multisig.panel.titleSolo")
-        else ctx.strings.t("home.multisig.panel.title", mapOf("m" to m.toString(), "n" to n.toString()))
-    }
-
-    private fun confirmBase(fallback: SendConfirmModel, view: SendView, ctx: Context, fee: FeeView?, speed: FeeSpeedView?): SendConfirmModel {
         val s = ctx.strings
         val token = view.selected_token
         val symbol = token?.symbol ?: ""
@@ -1812,7 +1721,7 @@ object SendLive {
     /**
      * Who was paid, on the receipt, as the confirm said it (vis-24, the web's
      * `liveSendReceipt`): the core's name with its tag and the short address
-     * beside it — "Landlord (0xaaaa…aaaa)" — or the address alone. A contact
+     * beside it — "Landlord (0xaaaa…aaaa)" — or the address alone. A payee
      * the confirm named must not turn back into hex once the money left.
      */
     internal fun receiptPayee(view: SendView, receipt: SendReceiptView, s: VelaStrings): String {

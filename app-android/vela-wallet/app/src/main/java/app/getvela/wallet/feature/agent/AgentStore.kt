@@ -62,8 +62,7 @@ class AgentStore(
     /**
      * A screen the agent asked to show, beyond the route the navigation host
      * has already opened: an asset, an activity record, a network's code (the
-     * wallet route's), a contact or a group (the contacts route's). Taken once
-     * by whichever is composed.
+     * wallet route's). Taken once by whichever is composed.
      */
     val detail = MutableStateFlow<JSONObject?>(null)
 
@@ -216,7 +215,7 @@ class AgentStore(
     val adviceHeard: StateFlow<Long> = _adviceHeard
 
     /**
-     * Spec 103: the agent's opinion for the dApp request on the signing sheet
+     * Spec 103: the agent's opinion for the request on the signing sheet
      * now, as its card draws it (`AgentCore.advice`: `{advice, standing,
      * fee_when_given}`) — `null` with the agent off, no request on the sheet,
      * or no opinion on this one. The standing is the core's against the sheet

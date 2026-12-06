@@ -28,16 +28,6 @@ import app.getvela.wallet.core.diagnostics.CrashReport
 import app.getvela.wallet.core.diagnostics.CrashSheet
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.LocalVelaStrings
-import app.getvela.wallet.feature.browser.ExternalPageSheet
-import app.getvela.wallet.feature.browser.core.BrowserController
-import app.getvela.wallet.feature.contacts.ActionMenuModel
-import app.getvela.wallet.feature.contacts.ContactNoticeModel
-import app.getvela.wallet.feature.contacts.ContactsIcon
-import app.getvela.wallet.feature.contacts.DeleteConfirmModel
-import app.getvela.wallet.feature.contacts.MenuItemModel
-import app.getvela.wallet.feature.contacts.components.ActionMenuSheet
-import app.getvela.wallet.feature.contacts.components.ContactNoticeSheet
-import app.getvela.wallet.feature.contacts.components.DeleteConfirmSheet
 import app.getvela.wallet.feature.onboarding.ThemeSettingsSheet
 import app.getvela.wallet.feature.onboarding.core.HYBRID_PRODUCT
 import app.getvela.wallet.feature.onboarding.core.PromptKind
@@ -118,49 +108,6 @@ class SheetOpensWholeFitTest {
     fun theCrashSheet() {
         CrashReport.recordFault(context, "pr4-fit", IllegalStateException("a fault, for the sheet's sake"), "0.0.0")
         opensWhole("crash") { CrashSheet(strings = strings, version = "0.0.0") }
-    }
-
-    @Test
-    fun theExternalPageSheet() = opensWhole("external-page") {
-        ExternalPageSheet(
-            page = BrowserController.ExternalPage(url = "https://app.example.org/a/long/path?with=a&query=that&goes=on", host = "app.example.org"),
-            strings = strings,
-            onAnswer = {},
-        )
-    }
-
-    @Test
-    fun theActionMenuSheet() = opensWhole("action-menu") {
-        ActionMenuSheet(
-            model = ActionMenuModel(
-                items = listOf(
-                    MenuItemModel("contacts.add", ContactsIcon.AddContact, "添加联系人"),
-                    MenuItemModel("contacts.import", ContactsIcon.Import, "导入"),
-                    MenuItemModel("contacts.export", ContactsIcon.Export, "导出"),
-                    MenuItemModel("contacts.edit", ContactsIcon.Edit, "编辑"),
-                    MenuItemModel("contacts.move", ContactsIcon.MoveGroup, "移动到分组"),
-                    MenuItemModel("contacts.delete", ContactsIcon.Delete, "删除", destructive = true, dividerBefore = true),
-                ),
-                cancel = "取消",
-            ),
-            onDismiss = {},
-        )
-    }
-
-    @Test
-    fun theDeleteConfirmSheet() = opensWhole("delete-confirm") {
-        DeleteConfirmSheet(
-            model = DeleteConfirmModel(title = "删除联系人？", body = "「jxjjx测试」将从通讯录中移除。这不会影响任何交易记录。", confirm = "删除", cancel = "取消"),
-            onDismiss = {},
-        )
-    }
-
-    @Test
-    fun theContactNoticeSheet() = opensWhole("contact-notice") {
-        ContactNoticeSheet(
-            model = ContactNoticeModel(title = "导入完成", body = List(12) { "第 ${it + 1} 行：已导入 0x7000…000${it % 10}" }.joinToString("\n"), close = "关闭"),
-            onDismiss = {},
-        )
     }
 
     @Test

@@ -92,22 +92,13 @@ object AgentWords {
     )
 
     /**
-     * What a request names, as the person knows it: a contact's or a wallet's
-     * name, the store, the preference — and, the core's, the network, URL or
-     * record it changes (`intentApprovalDetail`).
+     * What a request names, as the person knows it: a wallet's name, the
+     * store, the preference — and, the core's, the network, URL or record it
+     * changes (`intentApprovalDetail`).
      */
     fun detail(request: AgentRequest, wallet: AgentWallet, strings: VelaStrings): String? {
         val action = request.action
         return when (request.kind) {
-            "delete_contact" -> {
-                val address = action.optString("address")
-                wallet.contacts.view.value.contacts.firstOrNull { it.address.equals(address, ignoreCase = true) }
-                    ?.name?.takeIf { it.isNotBlank() } ?: address
-            }
-            "delete_group" -> {
-                val id = action.optString("id")
-                wallet.contacts.view.value.groups.firstOrNull { it.id == id }?.name ?: id
-            }
             "remove_wallet" -> {
                 val address = action.optString("address")
                 wallet.session.view.value.accounts.firstOrNull { it.address.equals(address, ignoreCase = true) }
@@ -121,8 +112,7 @@ object AgentWords {
                 if (action.optString("space") == "testnet") I18nKeys.NetworkSpace.TESTNET else I18nKeys.NetworkSpace.MAINNET,
             )
             // The core's: the network, URL or record it changes — and, read
-            // against the wallet, a site's networks and wallet, or the wallet
-            // a switch leaves (spec 107).
+            // against the wallet, the wallet a switch leaves (spec 107).
             else -> runCatching {
                 JSONTokener(intentApprovalDetailIn(action.toString(), AgentWorld.json(wallet))).nextValue() as? String
             }.getOrNull()

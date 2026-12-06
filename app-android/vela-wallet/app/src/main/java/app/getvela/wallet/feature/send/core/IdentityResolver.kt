@@ -1,4 +1,4 @@
-package app.getvela.wallet.feature.contacts.core
+package app.getvela.wallet.feature.send.core
 
 import app.getvela.wallet.core.data.KeyValueStore
 import kotlinx.coroutines.async
@@ -12,9 +12,7 @@ import uniffi.vela_core_uniffi.keccak256
  * A name for an address — the waterfall behind a counterparty's label (spec
  * 043 T048, the arm the 042 merge left marked for this spec).
  *
- * The contacts machine's `ResolveIdentity` and the send machine's
- * `resolve_identity` ask the same question about the same address, so they
- * ask it here. The desktop's `executor/identity.rs` is the twin; the web's
+ * The send machine's `resolve_identity` asks it here. The desktop's `executor/identity.rs` is the twin; the web's
  * `services/recipient-identity.ts` the original.
  *
  * ## The order is the order

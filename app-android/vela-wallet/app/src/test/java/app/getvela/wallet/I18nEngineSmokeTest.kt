@@ -273,14 +273,12 @@ class I18nEngineSmokeTest {
         runtime.initialize("en")
         for (tag in LocaleResolver.SUPPORTED) {
             runtime.setLocale(tag)
-            for (key in listOf(I18nKeys.Flows.SIGN_MAYBE_SENT, I18nKeys.Explore.LOAD_PROXY)) {
+            for (key in listOf(I18nKeys.Flows.SIGN_MAYBE_SENT)) {
                 val value = runtime.t(key)
                 assertNotEquals("key echoed for locale $tag", key, value)
                 assertTrue("blank translation of $key for locale $tag", value.isNotBlank())
             }
         }
-        runtime.setLocale("zh")
-        assertEquals("代理没有响应。", runtime.t(I18nKeys.Explore.LOAD_PROXY))
     }
 
     /**

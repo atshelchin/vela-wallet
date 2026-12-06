@@ -10,9 +10,8 @@ import org.json.JSONArray
 
 /**
  * Native parity Phase 4, benchmark build types only: the signing-sheet journey's
- * request. A release-shaped build cannot load the local test dApp (no cleartext,
- * no `vela.openUrl`), so this asks the sheet open the way a page's request does
- * — through [app.getvela.wallet.AppContainer.openSigningRequest] — with a
+ * request. A release-shaped build has no page to ask for a signature,
+ * so this asks the sheet open the way a request does — through [app.getvela.wallet.AppContainer.openSigningRequest] — with a
  * `personal_sign` from a fixed origin: offline, the same sheet every run. The
  * answer goes nowhere; the journey closes the sheet itself.
  *

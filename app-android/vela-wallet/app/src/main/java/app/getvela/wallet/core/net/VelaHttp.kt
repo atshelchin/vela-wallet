@@ -44,15 +44,14 @@ import okio.buffer
  * - **Connection reuse is the reason this is a client at all**: the pool races
  *   endpoints and re-reads the same hosts constantly.
  * - **No silent retry** (`retryOnConnectionFailure(false)`): okhttp's own
- *   retry would send a POST again — a submit, an approval to the mailbox —
+ *   retry would send a POST again — a submit, a bug report —
  *   after it may have been acted on. A read whose pooled connection was found
  *   dead is asked again on purpose ([execute], `RpcPoolExecutor`), a write
  *   goes on a connection of its own ([fresh]).
  *
  * r12-5 / r12-6 — a pooled connection is not kept past the point a server
  * may have closed it (the churn of "unexpected end of stream" on reused
- * connections: 169 gas-price and 58 estimate calls in round 12, and a
- * mailbox read on a dead socket counted as the multisig service away):
+ * connections: 169 gas-price and 58 estimate calls in round 12):
  *
  * - **An HTTP/1.0 answer closes its connection** ([Http10Close]): without
  *   `Connection: keep-alive` an HTTP/1.0 server closes after the answer (RFC

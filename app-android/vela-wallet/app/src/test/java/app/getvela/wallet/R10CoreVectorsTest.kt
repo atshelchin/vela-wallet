@@ -2,8 +2,6 @@ package app.getvela.wallet
 
 import app.getvela.wallet.core.crux.CoreScript
 import app.getvela.wallet.core.crux.asBridge
-import app.getvela.wallet.feature.multisig.core.MsRules
-import app.getvela.wallet.feature.multisig.core.str
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,20 +24,6 @@ class R10CoreVectorsTest {
     private val vectors = File(System.getProperty("vela.repo.root") ?: error("vela.repo.root not set"), "rust/crates/vela-core/tests/vectors")
 
     private fun read(path: String) = JSONObject(File(vectors, path).readText())
-
-    private fun JSONObject.toMap(): Map<String, Any?> = keys().asSequence().associateWith { k -> opt(k).let { if (it == JSONObject.NULL) null else it } }
-
-    /** §9.1: one name per address — the link door's `names.label`. */
-    @Test
-    fun names_vectors_hold_through_the_link_door() {
-        val cases = read("multisig/names.json").getJSONArray("cases")
-        assertTrue(cases.length() > 0)
-        for (i in 0 until cases.length()) {
-            val case = cases.getJSONObject(i)
-            val got = MsRules.call("names.label", case.getJSONObject("args").toMap()).str
-            assertEquals(case.getString("name"), case.getString("expect"), got)
-        }
-    }
 
     /** §9.7: the passkey error's words, never the system's English. */
     @Test

@@ -1017,7 +1017,6 @@ fun TokenHeaderCard(
 fun RecipientField(
     field: RecipientFieldModel,
     modifier: Modifier = Modifier,
-    onPick: () -> Unit = {},
     onScan: () -> Unit = {},
     /** Spec 043: present ⇒ the address is typed or pasted here. */
     onValueChange: ((String) -> Unit)? = null,
@@ -1104,15 +1103,7 @@ fun RecipientField(
                 .clip(CircleShape)
                 .background(colors.bgBase, CircleShape)
                 .border(1.dp, colors.borderBase, CircleShape)
-            FlowIconButton(
-                icon = VelaIcons.UserRound,
-                label = field.pickLabel,
-                modifier = door,
-                tint = colors.fgBase,
-                onClick = onPick,
-            )
             field.scanLabel?.let {
-                Spacer(modifier = Modifier.width(VelaSpacing.sm))
                 FlowIconButton(icon = VelaIcons.QrCode, label = it, modifier = door, tint = colors.fgBase, onClick = onScan)
             }
         }
@@ -1132,8 +1123,8 @@ fun RecipientField(
 }
 
 /**
- * SD2b's three ways to add a recipient (component 24): by hand, from contacts,
- * or from a spreadsheet.
+ * SD2b's two ways to add a recipient (component 24): by hand, or from a
+ * spreadsheet.
  *
  * Outline pills, never accent: they add a ROW to a form, and the accent in this
  * product is reserved for the button that actually moves the money.

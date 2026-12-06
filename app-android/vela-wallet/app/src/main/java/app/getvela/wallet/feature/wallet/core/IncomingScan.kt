@@ -49,10 +49,8 @@ class IncomingScan(
     private val nativeSymbol: (Int) -> String,
     /**
      * r9-17 (core §9.4): the rest of the facts the core plans a scan from —
-     * the networks [address] lives on (a multisig's), the space in front's
-     * networks in order, the networks the person added.
+     * the space in front's networks in order, the networks the person added.
      */
-    private val accountNetworks: (address: String) -> List<Int> = { emptyList() },
     private val spaceChainIds: () -> List<Int> = { emptyList() },
     private val addedChainIds: () -> List<Int> = { emptyList() },
     /** Where an account's scan coverage is kept (`vela.scanCursors.<address>`), across restarts. */
@@ -100,13 +98,10 @@ class IncomingScan(
         val held = heldChains().distinct()
         // r9-17 (core §9.4): the networks, the windows, the backfill and the
         // cadence are the core's. This shell hands it facts — which networks
-        // the account holds something on, lives on, the space's and the
-        // person's own — and the coverage it kept; it no longer picks the
-        // chains itself (it fell back to mainnet chains only, so a multisig on
-        // Arc Testnet never heard of money arriving).
+        // the account holds something on, the space's and the person's own —
+        // and the coverage it kept; it no longer picks the chains itself.
         val facts = TrustScanFacts(
             held_chain_ids = held,
-            account_networks = accountNetworks(address).distinct().map { TrustAccountNetwork(it) },
             space_chain_ids = spaceChainIds(),
             added_chain_ids = addedChainIds(),
         )

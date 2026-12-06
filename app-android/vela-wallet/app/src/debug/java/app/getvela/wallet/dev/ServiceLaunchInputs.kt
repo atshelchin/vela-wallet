@@ -18,11 +18,10 @@ import org.json.JSONObject
  *   adb shell am start -n app.getvela.wallet/.MainActivity \
  *     --es vela.serviceEndpoints '{"bundlerServiceURL":"http://127.0.0.1:8990","genesisServiceURL":"http://127.0.0.1:8987"}' \
  *     --es vela.rpcOverrides '{"100":"http://127.0.0.1:8945","8453":"http://127.0.0.1:8946"}' \
- *     --es vela.peerconnectRelay ws://127.0.0.1:8992 \
  *     --es vela.pageLaunch 674b7333…   # §38: the signing page version (VELA_PAGE_LAUNCH)
  *
  * Each is written to the store under the key every shell reads
- * (`vela.serviceEndpoints`, `vela.networkConfig`, `vela.peerconnectRelay`),
+ * (`vela.serviceEndpoints`, `vela.networkConfig`),
  * MERGED into what is there: an endpoint not named keeps its value, a network
  * override keeps its explorer, bundler and "Only use my node". When anything
  * changed the process restarts once (the machines read the store at boot, and
@@ -35,7 +34,6 @@ import org.json.JSONObject
 object ServiceLaunchInputs {
     const val SERVICE_ENDPOINTS = "vela.serviceEndpoints"
     const val RPC_OVERRIDES = "vela.rpcOverrides"
-    const val PEERCONNECT_RELAY = "vela.peerconnectRelay"
 
     /**
      * §38 (`VELA_PAGE_LAUNCH` on the other shells): the signing page version
@@ -53,9 +51,6 @@ object ServiceLaunchInputs {
      * and kept on the restarted one; never stored.
      */
     const val ALLOW_PRODUCTION_WRITES = "vela.allowProductionWrites"
-
-    /** The stored key the relay URL goes under (the web harness's). */
-    const val PEERCONNECT_KEY = "vela.peerconnectRelay"
 
     /** Snake-case spellings a script may use for the stored camelCase names. */
     private val ENDPOINT_ALIASES = mapOf(
@@ -124,10 +119,6 @@ object ServiceLaunchInputs {
         intent.getStringExtra(RPC_OVERRIDES)?.let {
             out[KeyValueStore.Keys.NETWORK_CONFIG] = mergeRpcOverrides(read(KeyValueStore.Keys.NETWORK_CONFIG), it)
         }
-        intent.getStringExtra(PEERCONNECT_RELAY)?.let { url ->
-            require(url.startsWith("ws://") || url.startsWith("wss://")) { "not a relay URL: $url" }
-            out[PEERCONNECT_KEY] = url
-        }
         return out
     }
 
@@ -143,7 +134,7 @@ object ServiceLaunchInputs {
             check(refused == null) { "$PAGE_LAUNCH=$version: $refused" }
             VelaLog.event("debug.launchInputs", "pageLaunch", "version" to version.take(8))
         }
-        if (listOf(SERVICE_ENDPOINTS, RPC_OVERRIDES, PEERCONNECT_RELAY).none { intent.hasExtra(it) }) return false
+        if (listOf(SERVICE_ENDPOINTS, RPC_OVERRIDES).none { intent.hasExtra(it) }) return false
         val store = VelaStore(activity.applicationContext)
         val changed = runBlocking {
             val planned = runCatching { writes(intent) { key -> store.read(key) } }
@@ -164,7 +155,6 @@ object ServiceLaunchInputs {
         val again = Intent(intent).apply {
             removeExtra(SERVICE_ENDPOINTS)
             removeExtra(RPC_OVERRIDES)
-            removeExtra(PEERCONNECT_RELAY)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
         activity.startActivity(again)

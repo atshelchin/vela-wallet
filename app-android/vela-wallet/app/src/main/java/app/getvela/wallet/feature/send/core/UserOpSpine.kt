@@ -336,40 +336,6 @@ class UserOpSpine(
     }
 
     /**
-     * A multisig member's own passkey over [challenge], in Vela (native
-     * multisig: an approval of a SafeTx, or the owner proof a creation asks).
-     * The key is the account's plan's, as for every signature; WHERE it signs
-     * — in Vela, on its page, or not from here — is the caller's to have
-     * asked the core first (`multisigApprovalRoute`, `signingRoute`). A plan
-     * that says nothing here can reach the keys is refused as it is for a send.
-     */
-    suspend fun assertInVela(account: String, challenge: ByteArray): Assertion {
-        val keys = accounts.keysOf(account)
-        val pinned = keys.firstOrNull() ?: other("No passkey credential for this account")
-        val picked = routeFor(account, pinned, "")
-        picked.blocked?.let { block ->
-            throw Refused(
-                VenueBlock.of(block)?.let(Failure::VenueBlocked)
-                    ?: Failure.Signer(FailureKind.Other, VenueWords.block(block, words)),
-            )
-        }
-        val member = routeFor(account, pinned, MULTISIG_APPROVE_METHOD)
-        member.recovery?.let { rpId -> return assertRecovery(member, challenge, keys, rpId) }
-        // Spec 110: a `getvela.app` member approves on SignThis (the caller's),
-        // never in the app's own sheet; only the parallel space's fixture keys
-        // sign here (R7, a developer build's).
-        if (!member.inVela) throw Refused(Failure.PageFailed(app.getvela.wallet.feature.signing.core.PageFailure.NotOpened))
-        val raised = clock()
-        return try {
-            withTimeoutOrNull(signDeadlineMs) {
-                signer().sign(challenge, picked.credentialId, picked.transports, picked.method)
-            } ?: throw PasskeyFailure(FailureKind.Cancelled, "the passkey prompt ran out of time")
-        } catch (failure: PasskeyFailure) {
-            throw Refused(ceremonyFailure(failure, clock() - raised))
-        }
-    }
-
-    /**
      * Spec 110 D14, B14: one assertion over [challenge] for [rpId], in the
      * app, by the key the account signs with — through the core's own
      * authenticator (a phone by hybrid; a security key over USB), never the
@@ -415,34 +381,6 @@ class UserOpSpine(
      */
     suspend fun venueFor(account: String, method: String = ""): SigningRoute? =
         venueOf(runCatching { accounts.accountJson(account) }.getOrNull(), method)
-
-    /**
-     * A multisig member's owner proof (§16): [challenge] — the genesis
-     * service's sponsor challenge — signed where the core routes
-     * `vela_multisigCreate` for this account: in Vela, or on its trusted page,
-     * handed [paramsJson] (the core's `PasskeyPurpose::Record.params`: the
-     * genesis, the member, the networks), from which the page reads the
-     * address, the members and the rule itself. A page's answer is accepted
-     * only over [challenge] (`trustedSignerSignatureAccept`, whose bytes the
-     * core derives from the genesis). Nothing is signed behind a page the
-     * person chose.
-     */
-    suspend fun signOwnerProof(account: String, chainId: Int, challenge: ByteArray, paramsJson: String): Assertion {
-        val keys = accounts.keysOf(account)
-        val pinned = keys.firstOrNull() ?: other("No passkey credential for this account")
-        return ceremony(challenge, chainId, account, pinned, keys, OWNER_PROOF_METHOD) { labels, allowed, keyRoute ->
-            SpineAsk(
-                TrustedSignerInput(
-                    method = OWNER_PROOF_METHOD, paramsJson = paramsJson, origin = "",
-                    originSeenByBrowser = false,
-                    chainId = chainId.toUInt(), chainName = labels.chainName, nativeSymbol = labels.nativeSymbol,
-                    account = account, accountName = labels.accountName,
-                    credentialIdsHex = allowed.map { it.credentialId }, keyRouteJson = keyRoute, calls = emptyList(),
-                ),
-                null,
-            )
-        }
-    }
 
     /**
      * Spec 110 I3: the sign-in to Elume — the core's `personal_sign` of its
@@ -612,12 +550,6 @@ class UserOpSpine(
         /** The corpus lines a page that cannot be reached, or will not sign, is told in. */
         const val SIGNER_DOWN = "componentsUi.signing.signerDown"
         const val SIGNER_REFUSED = "componentsUi.signing.trustedSignerRefused"
-
-        /** §16: a multisig member's owner proof (vela-core `MULTISIG_CREATE_METHOD`). */
-        const val OWNER_PROOF_METHOD = "vela_multisigCreate"
-
-        /** A multisig member's approval (vela-core's `vela_multisigApprove`). */
-        const val MULTISIG_APPROVE_METHOD = "vela_multisigApprove"
 
         /** Spec 110 I3: the sign-in to Elume is a message (the core's `personal_sign`). */
         const val ELUME_METHOD = "personal_sign"

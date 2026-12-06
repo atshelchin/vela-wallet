@@ -1,16 +1,12 @@
 package app.getvela.wallet
 
-import app.getvela.wallet.core.i18n.I18nCatalogs
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.net.ProductionWriteGuard
-import app.getvela.wallet.feature.multisig.MultisigWords
-import app.getvela.wallet.feature.multisig.core.MultisigShellFailure
 import app.getvela.wallet.feature.onboarding.core.FailureKind
 import app.getvela.wallet.feature.onboarding.core.OnboardingExecutor
 import app.getvela.wallet.feature.onboarding.core.PasskeyFailure
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.vela_core_uniffi.PasskeyErrorKind
@@ -27,11 +23,8 @@ import java.io.File
  */
 class PasskeyTestDomainWordsTest {
     private val root: String = System.getProperty("vela.repo.root") ?: error("vela.repo.root not set — run via Gradle")
-    private val strings = I18nRuntime(
-        readOnDemand = { namespace, tag -> File(root, "assets/" + I18nCatalogs.assetPath(tag, namespace)).takeIf { it.isFile }?.readBytes() },
-    ) { tag -> File(root, "assets/i18n/$tag.json").readBytes() }.apply {
+    private val strings = I18nRuntime { tag -> File(root, "assets/i18n/$tag.json").readBytes() }.apply {
         initialize("en")
-        include(I18nCatalogs.MULTISIG)
     }
     private val association = "[50152] RP ID cannot be validated."
     private val testKey = "onboarding.common.passkeyError.testDomainNotAssociated"
@@ -60,15 +53,5 @@ class PasskeyTestDomainWordsTest {
         assertEquals(ProductionWriteGuard.testBuild, facts.getBoolean("test_build"))
         assertTrue("a unit test runs the debug build", facts.getBoolean("test_build"))
         assertEquals(association, facts.getString("message"))
-    }
-
-    @Test
-    fun `a multisig action's passkey failure is worded for the build it runs in`() {
-        val detail = MultisigShellFailure.Passkey("other", message = association).detail
-        val onTest = MultisigWords(strings = strings, testBuild = true).failureText(detail)
-        val onRelease = MultisigWords(strings = strings, testBuild = false).failureText(detail)
-        assertEquals(strings.t(testKey), onTest)
-        assertEquals(strings.t(releaseKey), onRelease)
-        assertFalse(onTest == onRelease)
     }
 }

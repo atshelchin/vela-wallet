@@ -24,9 +24,6 @@ class AddressBreaksTest {
         assertNull(AddressBreaks.halves("Interleave"))
         assertTrue(AddressBreaks.isShortForm("0x777E98…61875a"))
         assertFalse(AddressBreaks.isShortForm("Interleave · Vela account"))
-        assertTrue(AddressBreaks.isAddressLike(full))
-        assertTrue(AddressBreaks.isAddressLike("0xD40086…de130b"))
-        assertFalse(AddressBreaks.isAddressLike("vela://multisig?x=0x777E989C821a7F1b031696f044a2fF114261875a"))
     }
 
     @Test

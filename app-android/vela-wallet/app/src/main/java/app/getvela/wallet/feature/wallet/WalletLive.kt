@@ -6,7 +6,7 @@ import app.getvela.wallet.core.format.RelativeTime
 import app.getvela.wallet.feature.wallet.core.BalanceSwitcherView
 import app.getvela.wallet.feature.settings.AccountsSheetRowModel
 import app.getvela.wallet.feature.settings.AccountsSheetModel
-import app.getvela.wallet.feature.browser.ExploreLive
+import app.getvela.wallet.core.format.ShortAddress
 import androidx.compose.ui.graphics.Color
 import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.feature.flows.TokenMarkModel
@@ -69,42 +69,6 @@ object WalletLive {
 
     /** The hero's mask, one glyph wider (`privacy::BALANCE_MASK`). */
     const val BALANCE_MASK = "••••••"
-
-    /**
-     * r13-7: where the shown multisig's history stands (the core's
-     * `ProposalsView.history`: `reading` / `read` / `unread`), with the words
-     * its Activity says when it could not be read — the panel's line, and
-     * Try again.
-     */
-    data class MultisigHistory(val stand: String, val unreadText: String, val retryText: String)
-
-    /**
-     * r13-7 (the web's `withLiveWallet` `multisigHistory`): a multisig's
-     * Activity over no rows says what its history is — being read (loading,
-     * never "No activity yet"), or not read (the panel's line with Try again,
-     * never "No activity yet"). Read, or rows already there: the home as it is.
-     */
-    fun withMultisigHistory(model: WalletHomeModel, history: MultisigHistory?): WalletHomeModel {
-        if (history == null || model.activityGroups.isNotEmpty()) return model
-        return when (history.stand) {
-            "reading" -> model.copy(activitySection = model.activitySection.copy(mode = SectionMode.Loading))
-            "unread" -> model.copy(
-                activitySection = model.activitySection.copy(
-                    mode = SectionMode.Empty,
-                    empty = EmptyStateModel(title = history.unreadText, caption = "", retry = history.retryText),
-                ),
-            )
-            else -> model
-        }
-    }
-
-    /**
-     * §18 item 3: Activity's empty state says the shown multisig's history
-     * could not be read, with Try again ([withMultisigHistory]) — so the card
-     * does not say it again (`cardNote`). Pure.
-     */
-    fun historySaidInActivity(model: WalletHomeModel): Boolean =
-        model.activitySection.mode == SectionMode.Empty && model.activitySection.empty?.retry != null
 
     // A masked amount written WITH its unit ("•••• xDAI") is the core's own
     // function — `maskedAmount(unit)`, the export of `privacy::masked_amount`
@@ -191,7 +155,7 @@ object WalletLive {
                 // Round 16 leftover 5: a network not read is said in its place,
                 // never "No activity yet" over it.
                 empty = fallback.activitySection.empty?.let { drawn ->
-                    if (unread != null) drawn.copy(title = unread, caption = "", retry = null) else drawn.copy(title = strings.t(feed.home_empty_key))
+                    if (unread != null) drawn.copy(title = unread, caption = "") else drawn.copy(title = strings.t(feed.home_empty_key))
                 },
                 note = unread?.takeIf { mode == SectionMode.Rows },
             ),
@@ -244,10 +208,6 @@ object WalletLive {
      * list, else its id), or "… on {{n}} networks …". `null` when every
      * network was read.
      */
-    /** The core's catalog name for [chainId] (`networks.name`); `null` when it does not know it, or cannot be asked. */
-    private fun catalogName(chainId: Int): String? =
-        runCatching { app.getvela.wallet.feature.multisig.core.MsRules.networkName(chainId) }.getOrNull()?.takeIf { it.isNotBlank() }
-
     fun unreadLine(
         feed: FeedView,
         strings: VelaStrings,
@@ -264,7 +224,7 @@ object WalletLive {
         // r17-4 / r18-1 (core §29): the one network by this device's name,
         // else the core's (`unread_network`, then its catalog) — and with no
         // name anywhere, the many-networks words, never a raw chain id.
-        val name = first?.let { chainNames[it] ?: allNames[it] ?: feed.unread_network?.takeIf(String::isNotBlank) ?: catalogName(it) }
+        val name = first?.let { chainNames[it] ?: allNames[it] ?: feed.unread_network?.takeIf(String::isNotBlank) ?: app.getvela.wallet.core.format.CatalogNetworkName.of(it) }
         val words = if (key == I18nKeys.Wallet.ACTIVITY_UNREAD_ONE && name == null) I18nKeys.Wallet.ACTIVITY_UNREAD_MANY else key
         return strings.t(
             words,
@@ -309,21 +269,6 @@ object WalletLive {
         }
         return groups.filter { it.second.isNotEmpty() }.map { (label, rows) -> ActivityGroupModel(label, rows) }
     }
-
-    /**
-     * Spec 093: rows with no headers — a contact's page draws the core's
-     * `contact_rows` with the very builder Activity uses, so a dApp's payment
-     * to that person reads as its verb there too. Their second line carries
-     * the day instead.
-     */
-    fun rows(
-        items: List<FeedItem>,
-        strings: VelaStrings,
-        chainNames: Map<Int, String> = emptyMap(),
-        now: Long = System.currentTimeMillis(),
-        /** The feed's `hidden` — a contact's page masks as Activity does. */
-        hidden: Boolean = false,
-    ): List<ActivityRowModel> = items.map { activityRow(it, strings, chainNames, now, hidden) }
 
     /**
      * "Today", "Yesterday", or the date.
@@ -937,7 +882,7 @@ object WalletLive {
                     ?: count.trimEnd(' ', '·')
             },
             rows = accounts.mapIndexed { i, (name, address) ->
-                val short = ExploreLive.shortAddress(address)
+                val short = ShortAddress.of(address)
                 val usd = switcher.balances.firstOrNull { it.address.equals(address, ignoreCase = true) }?.usd
                 AccountsSheetRowModel(
                     name = name.ifBlank { short },

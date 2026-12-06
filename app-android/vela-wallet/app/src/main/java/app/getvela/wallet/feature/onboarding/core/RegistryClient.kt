@@ -436,7 +436,7 @@ class RegistryClient(
      * index cannot be asked that directly — `?walletRef=` answers 400, which is
      * what `nameForAddress` here asked for two specs — so the name is reached
      * through the chain, and the walk is the core's
-     * (`feature/contacts/core/RegistryNameLookup`, issue 191). Best-effort by
+     * (`feature/send/core/RegistryNameLookup`, issue 191). Best-effort by
      * construction: nothing here throws.
      */
     suspend fun rawGet(path: String): Pair<Int, String>? = withContext(Dispatchers.IO) {

@@ -99,33 +99,16 @@ fun WalletScreen(
     onSpace: () -> Unit = {},
     /** ob-2 (P2.4): the header's sync line "try now". */
     onSyncRetry: (() -> Unit)? = null,
-    /**
-     * Native multisig: the multisig shown's own lines (its rule, what waits on
-     * it, its first steps), under the actions. `null` for a Vela account.
-     */
-    multisigCard: (@Composable () -> Unit)? = null,
-    /**
-     * r11-3: the multisig shown lives in the other space — said here in
-     * place of the figure, the actions, Activity and Assets, which would be
-     * this space's empty reading of it ("$0.00", "No activity yet"). `null`:
-     * the home as it is.
-     */
-    otherSpace: (@Composable () -> Unit)? = null,
-    /**
-     * r13-7: Activity's Try again — a multisig's history that could not be
-     * read, read again (the empty state's `retry`). `null`: none drawn.
-     */
-    onActivityRetry: (() -> Unit)? = null,
 ) {
     if (model.textScale != 1f) {
         val density = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density.density, density.fontScale * model.textScale),
         ) {
-            WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onSyncRetry, multisigCard, otherSpace, onActivityRetry)
+            WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onSyncRetry)
         }
     } else {
-        WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onSyncRetry, multisigCard, otherSpace, onActivityRetry)
+        WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onSyncRetry)
     }
 
     model.sheet?.let { sheet ->
@@ -157,9 +140,6 @@ private fun WalletHomeContent(
     onRefresh: (() -> Unit)? = null,
     onSpace: () -> Unit = {},
     onSyncRetry: (() -> Unit)? = null,
-    multisigCard: (@Composable () -> Unit)? = null,
-    otherSpace: (@Composable () -> Unit)? = null,
-    onActivityRetry: (() -> Unit)? = null,
 ) {
     val colors = VelaTheme.colors
     val strings = LocalVelaStrings.current
@@ -235,15 +215,6 @@ private fun WalletHomeContent(
                         onSyncRetry = onSyncRetry,
                     )
                     Spacer(modifier = Modifier.height(VelaSpacing.xl3))
-                    if (otherSpace != null) {
-                        otherSpace()
-                        multisigCard?.let { card ->
-                            Spacer(modifier = Modifier.height(VelaSpacing.xl))
-                            card()
-                        }
-                        Spacer(modifier = Modifier.height(VelaSpacing.xl3))
-                        return@Column
-                    }
                     BalanceDisplay(
                         model = model.balance,
                         onToggleVisibility = onToggleVisibility,
@@ -258,10 +229,6 @@ private fun WalletHomeContent(
                         onSend = { onFlow(WalletFlowEntry.Send, null) },
                         onScan = { onFlow(WalletFlowEntry.Scan, null) },
                     )
-                    multisigCard?.let { card ->
-                        Spacer(modifier = Modifier.height(VelaSpacing.xl))
-                        card()
-                    }
                     Spacer(modifier = Modifier.height(VelaSpacing.xl4))
 
                     SectionHeader(
@@ -284,17 +251,7 @@ private fun WalletHomeContent(
                             }
                         }
                         SectionMode.Empty -> model.activitySection.empty?.let { empty ->
-                            val retry = empty.retry?.takeIf { onActivityRetry != null }
-                            if (retry == null) {
-                                EmptyState(icon = VelaIcons.Inbox, model = empty, modifier = Modifier.testTag("home.activity.empty"))
-                            } else {
-                                // r13-7: a history not read is said as that, with Try again.
-                                EmptyState(icon = VelaIcons.Inbox, model = empty) {
-                                    app.getvela.wallet.core.designsystem.components.VelaSecondaryButton(
-                                        retry, { onActivityRetry?.invoke() }, Modifier.testTag("home.activity.retry"),
-                                    )
-                                }
-                            }
+                            EmptyState(icon = VelaIcons.Inbox, model = empty, modifier = Modifier.testTag("home.activity.empty"))
                         }
                         SectionMode.Loading -> {
                             Spacer(modifier = Modifier.height(VelaSpacing.md))

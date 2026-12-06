@@ -96,7 +96,7 @@ import app.getvela.wallet.core.diagnostics.ScreenshotViewerRules.UNZOOMED
 import app.getvela.wallet.core.diagnostics.ScreenshotViewerRules.Zoom
 import app.getvela.wallet.core.platform.VelaHaptic
 import app.getvela.wallet.core.platform.rememberVelaHaptic
-import app.getvela.wallet.feature.contacts.components.rememberReducedMotion
+import app.getvela.wallet.core.designsystem.motion.rememberReducedMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

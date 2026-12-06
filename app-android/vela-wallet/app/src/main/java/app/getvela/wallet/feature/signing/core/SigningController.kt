@@ -34,49 +34,16 @@ import uniffi.vela_core_uniffi.ApprovalGuardCore
 import uniffi.vela_core_uniffi.ClearSigningCore
 import uniffi.vela_core_uniffi.SignRequestCore
 
-/** One request from a page, with the shell's facts attached. */
+/** One request for a signature, with the shell's facts attached. */
 data class IncomingRequest(
     val id: String,
     val method: String,
     val paramsJson: String,
     val origin: String,
-    /** The tab that asked; the answer goes there and nowhere else. */
+    /** Who asked; the answer goes there and nowhere else. */
     val transportId: String,
     val chainId: Int,
-    /**
-     * The address the site was shown (spec 070): the signer is pinned to it,
-     * and `sign_request` refuses (4100) rather than sign as anyone else.
-     * `null` for the wallet's own requests.
-     */
-    val grantedAddress: String? = null,
-    /**
-     * r10 follow-up (core §10.4): the network a space switch moved the asking
-     * site to since its last request (`DbrSigningView.space_note`) — the
-     * sheet says so once. `null` for every other request.
-     */
-    val spaceNoteChainId: Int? = null,
-) {
-    companion object {
-        /**
-         * The in-app browser's forwarded request (`dapp_browser`'s
-         * `forward_to_signing`), as the signing machines are opened for it —
-         * the one translation the app and its entry-point tests share.
-         */
-        fun fromBrowser(
-            operation: app.getvela.wallet.feature.browser.core.DbrOperation.ForwardToSigning,
-            spaceNoteChainId: Int? = null,
-        ) = IncomingRequest(
-            id = operation.id,
-            method = operation.method,
-            paramsJson = operation.params_json,
-            origin = operation.origin,
-            transportId = operation.tab,
-            chainId = operation.chain_id,
-            grantedAddress = operation.granted_address,
-            spaceNoteChainId = spaceNoteChainId,
-        )
-    }
-}
+)
 
 /**
  * The signing sheet's journey — four machines, one sheet (spec 044 T032;
@@ -327,15 +294,6 @@ class SigningController(
          * account with one on its chain waits for it. `null` = no tracker.
          */
         fun inFlightOps(): StateFlow<List<app.getvela.wallet.feature.send.core.InFlightOp>>? = null
-
-        /**
-         * §31: every multisig on this device (the multisig accounts list, any
-         * member), live — told to this request's machine at boot beside the
-         * accounts and on every change: a site's request that would act for
-         * one is refused at once. `null` = no list here; the core then reads
-         * every such Safe on chain (`read_safe_owner`) — slower, never laxer.
-         */
-        fun multisigs(): StateFlow<List<String>>? = null
 
         /** The descriptor endpoint base. */
         fun dataBase(): String
@@ -630,7 +588,6 @@ class SigningController(
     /** The request was answered: the sheet may go, and this controller with it. */
     val closed: StateFlow<Boolean> = _closed
 
-
     private fun dispatchSign(event: SignEvent) = signHost.dispatch(event, SignEvent.serializer())
 
     fun open(request: IncomingRequest) {
@@ -662,25 +619,17 @@ class SigningController(
         }
         dispatchSign(SignEvent.NetworksChanged(knownChains()))
         dispatchSign(SignEvent.AccountsChanged(signers, 0))
-        // §31: the device's multisigs, before the request lands — so one on
-        // the list is refused at arrival, never read first — and every change
-        // after (the machine re-judges the request on the sheet).
-        ports.multisigs()?.let { list ->
-            dispatchSign(SignEvent.MultisigsChanged(list.value))
-            multisigWatch = scope.launch { list.collect { dispatchSign(SignEvent.MultisigsChanged(it)) } }
-        }
         dispatchSign(
             SignEvent.RequestArrived(
                 id = request.id, method = request.method, params_json = request.paramsJson, origin = request.origin,
                 transport_id = request.transportId, dedicated_transport = true, per_request_chain = request.chainId,
-                dapp = null, granted_address = request.grantedAddress, requested_address = null, request_ts_ms = null, now_ms = now(),
+                dapp = null, granted_address = null, requested_address = null, request_ts_ms = null, now_ms = now(),
                 // The one place the wallet's own request is told apart: its
                 // transport, which only `openEthereumBackup` uses — a page's
                 // request carries its tab's id and is never first-party.
                 first_party = request.transportId == app.getvela.wallet.feature.signing.SigningLive.WALLET_TRANSPORT,
             ),
         )
-        request.spaceNoteChainId?.takeIf { it > 0 }?.let { chain -> dispatchSign(SignEvent.SpaceNoted(id = request.id, chain_id = chain)) }
         // What it does. A transaction decodes from its call; typed data and a
         // plain message are their own rungs of the same ladder. The BROWSER's
         // fact about who is asking, never the page's claim.
@@ -931,15 +880,11 @@ class SigningController(
         _closed.value = true
     }
 
-    /** §31: this request's ear on the device's multisig list ([Ports.multisigs]); ends with it. */
-    @Volatile
-    private var multisigWatch: kotlinx.coroutines.Job? = null
-
     init {
         // One request, one controller: its fee sessions end with it — their
         // re-pricing and the core's re-asks after a failure — and so does its
         // ear on the tracker.
-        scope.launch { closed.first { it }; speedControl.dispose(); following?.cancel(); nodeWatch?.cancel(); multisigWatch?.cancel() }
+        scope.launch { closed.first { it }; speedControl.dispose(); following?.cancel(); nodeWatch?.cancel() }
     }
 
     /**

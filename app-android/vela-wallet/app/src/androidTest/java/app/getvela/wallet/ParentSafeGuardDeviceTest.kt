@@ -23,7 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import uniffi.vela_core_uniffi.SignRequestCore
-import uniffi.vela_core_uniffi.parentSafeCheck
 
 /**
  * §31 on a device, through the app's OWN core library (the .so this APK
@@ -41,30 +40,6 @@ class ParentSafeGuardDeviceTest {
     private val parent = "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe"
     private val unknown = "0x7777777777777777777777777777777777777777"
     private val chain = 8453
-
-    /** The vector's case (a): `parent.execTransaction(swapOwner(…, signer → 0xbad…))`, signature `{r = signer, v = 1}`. */
-    /** Copied from `tests/vectors/rules/parent-safe-guard.json` case (a) — the test APK carries no vectors. */
-    private val takeoverData = "0x6a761202" + listOf(
-        "0000000000000000000000005afe5afe5afe5afe5afe5afe5afe5afe5afe5afe",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000140",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "00000000000000000000000000000000000000000000000000000000000001e0",
-        "0000000000000000000000000000000000000000000000000000000000000064",
-        "e318b52b00000000000000000000000000000000000000000000000000000000",
-        "00000001000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "aaaaaaaa000000000000000000000000badbadbadbadbadbadbadbadbadbadba",
-        "dbadbad000000000000000000000000000000000000000000000000000000000",
-        "0000000000000000000000000000000000000000000000000000000000000041",
-        "000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        "0100000000000000000000000000000000000000000000000000000000000000",
-    ).joinToString("")
 
     private val strings = InstrumentationRegistry.getInstrumentation().targetContext.let { context ->
         I18nRuntime { tag -> context.assets.open("i18n/$tag.json").use { it.readBytes() } }.apply { initialize("en") }
@@ -105,33 +80,6 @@ class ParentSafeGuardDeviceTest {
 
     private fun sheetWords(view: SignView) =
         SigningLive.statusBlocks(view, strings).filterIsInstance<SigningBlock.Warning>().single().text
-
-    @Test
-    fun the_takeover_of_a_multisig_on_the_list_is_refused_by_this_phones_core() {
-        val verdict = JSONObject(
-            parentSafeCheck(
-                JSONObject().put("method", "eth_sendTransaction").put("params", tx(parent, takeoverData)).put("signer", signer)
-                    .put("chain_id", chain).put("known", JSONArray().put(parent)).put("answers", JSONArray()).put("at_submit", false).toString(),
-            ),
-        )
-        assertEquals("refuse", verdict.getString("verdict"))
-        assertEquals("member", verdict.getString("reason"))
-
-        val script = machine(listOf(parent))
-        arrive(script, tx(parent, takeoverData))
-        val view = view(script)
-        val blocked = view.blocked!!
-        assertEquals(parent, blocked.parent)
-        assertEquals(ParentReason.Member, blocked.reason)
-        assertEquals("execTransaction", blocked.function)
-        assertFalse(view.confirm_gate_open)
-        assertFalse("no read for a multisig on the list", script.waiting().contains("read_safe_owner"))
-        assertEquals(
-            strings.t("componentsUi.signing.parentSafeBlocked", mapOf("function" to "execTransaction", "safe" to ShortAddress.of(parent))),
-            sheetWords(view),
-        )
-        assertAnsweredRefused(script)
-    }
 
     @Test
     fun a_safe_nobody_could_read_is_refused_couldnt_check() {

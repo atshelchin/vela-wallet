@@ -131,7 +131,6 @@ enum class FlowStep {
     SendForm,
     SendConfirm,
     SendReceipt,
-    ContactPick,
     FeeToken,
     BatchImport,
     SendMulti,
@@ -253,14 +252,12 @@ private fun FlowHostContent(
             is FlowBase.SendForm -> FlowScaffold(header = base.model.header, onBack = onBack) {
                 SendFormBody(
                     model = base.model,
-                    onPickRecipient = { onNavigate(FlowStep.ContactPick) },
                     onScan = { send?.onScanOpen?.invoke() ?: onNavigate(FlowStep.Scan) },
                     onFee = { onNavigate(FlowStep.FeeToken) },
                     onRecipientAction = { action ->
                         send?.onRecipientAction?.invoke(action) ?: onNavigate(
                             when (action) {
                                 RecipientAction.Import -> FlowStep.BatchImport
-                                RecipientAction.Contacts -> FlowStep.ContactPick
                                 RecipientAction.Add -> FlowStep.AddRecipient
                             }
                         )
@@ -269,9 +266,8 @@ private fun FlowHostContent(
                     onRemoveRecipient = { index -> send?.onRemoveRecipient?.invoke(index) },
                     onRecipientAmount = send?.let { it.onRecipientAmount },
                     onRecipientAddress = send?.let { it.onRecipientAddress },
-                    // The gallery's split board draws each row's two doors (issue
-                    // #471) as the live form does; there they open the boards.
-                    onRecipientPick = if (send == null) { _ -> onNavigate(FlowStep.ContactPick) } else send.onRecipientPick,
+                    // The gallery's split board draws each row's scan door (issue
+                    // #471) as the live form does; there it opens the board.
                     onRecipientScan = if (send == null) { _ -> onNavigate(FlowStep.Scan) } else send.onRecipientScan,
                     onFillEmpty = send?.onFillEmpty,
                     onContinue = { send?.onContinue?.invoke() ?: onNavigate(FlowStep.SendConfirm) },
@@ -402,11 +398,6 @@ private fun FlowSheetHost(sheet: FlowSheet, onNavigate: (FlowStep) -> Unit, onOp
                     onSubmit = { addToken?.onSubmit?.invoke() },
                     onTab = { id -> addToken?.onTab?.invoke(id) },
                 )
-                is FlowSheet.ContactPick -> ContactPickBody(
-                    model = sheet.model,
-                    onGroup = { index -> send?.onGroup?.invoke(index) },
-                    onSelect = { address -> send?.onContactSelect?.invoke(address) },
-                )
                 is FlowSheet.FeeToken -> FeeTokenBody(
                     model = sheet.model,
                     onSelect = { index -> send?.onFeeSelect?.invoke(index) },
@@ -441,7 +432,6 @@ private fun sheetTitle(sheet: FlowSheet): String? = when (sheet) {
     // body, so the sheet chrome would say it twice.
     is FlowSheet.ReceiveQr, is FlowSheet.TxDetail, is FlowSheet.TokenDetail -> null
     is FlowSheet.AddToken -> sheet.model.title
-    is FlowSheet.ContactPick -> sheet.model.title
     is FlowSheet.FeeToken -> sheet.model.title
     is FlowSheet.BatchImport -> sheet.model.title
 }
@@ -451,7 +441,6 @@ private fun sheetClose(sheet: FlowSheet): String = when (sheet) {
     is FlowSheet.TxDetail -> sheet.model.closeLabel
     is FlowSheet.TokenDetail -> sheet.model.closeLabel
     is FlowSheet.AddToken -> sheet.model.closeLabel
-    is FlowSheet.ContactPick -> sheet.model.closeLabel
     is FlowSheet.FeeToken -> sheet.model.closeLabel
     is FlowSheet.BatchImport -> sheet.model.closeLabel
 }
@@ -539,8 +528,6 @@ class SendCallbacks(
     val onContinue: () -> Unit,
     val onConfirm: () -> Unit,
     val onFeeSelect: (Int) -> Unit,
-    /** Issue #467: the address of the person picked — not their row's position. */
-    val onContactSelect: (String) -> Unit,
     val onSheetDismissed: () -> Unit,
     val onReceiptCta: () -> Unit,
     val onExplorer: () -> Unit,
@@ -572,10 +559,6 @@ class SendCallbacks(
     val onChangeToken: (() -> Unit)? = null,
     /** Spec 048: the SD1 class chips — 全部 / 稳定币 / Gas 币 / 其他. */
     val onFilter: (String) -> Unit = {},
-    /** Spec 048: a group row in the recipient picker — the whole group as split rows. */
-    val onGroup: (Int) -> Unit = {},
-    /** Spec 048: a split row's own 通讯录 pick. */
-    val onRecipientPick: ((Int) -> Unit)? = null,
     /** Issue #471: a split row's own scan — the code lands in that row. */
     val onRecipientScan: ((Int) -> Unit)? = null,
     val scan: ScanCallbacks? = null,

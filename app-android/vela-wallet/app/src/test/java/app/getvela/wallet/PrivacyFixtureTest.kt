@@ -4,12 +4,6 @@ import androidx.compose.ui.graphics.Color
 import app.getvela.wallet.core.crux.Wire
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.feature.browser.ExploreLive
-import app.getvela.wallet.feature.contacts.ContactsFixtures
-import app.getvela.wallet.feature.contacts.ContactsLive
-import app.getvela.wallet.feature.contacts.ContactsScreenState
-import app.getvela.wallet.feature.contacts.core.Contact
-import app.getvela.wallet.feature.contacts.core.ContactsView
 import app.getvela.wallet.feature.flows.FlowBase
 import app.getvela.wallet.feature.flows.FlowFixtures
 import app.getvela.wallet.feature.flows.FlowLive
@@ -23,7 +17,6 @@ import app.getvela.wallet.feature.settings.SettingsFixtures
 import app.getvela.wallet.feature.settings.SettingsLive
 import app.getvela.wallet.feature.settings.SettingsScreenState
 import app.getvela.wallet.feature.settings.core.CurrencyView
-import app.getvela.wallet.feature.settings.core.NetNetworkRow
 import app.getvela.wallet.feature.signing.SigningBlock
 import app.getvela.wallet.feature.signing.SigningLive
 import app.getvela.wallet.feature.signing.core.SigningController
@@ -94,7 +87,6 @@ class PrivacyFixtureTest {
     private val splitId = "0x" + "ef".repeat(32)
     private val splitTotal = "683"
     private val splitShares = listOf("214", "469")
-    private val bea = "0xdddddddddddddddddddddddddddddddddddddddd"
 
     // -- the surfaces, each as the figures it draws ------------------------------
 
@@ -130,14 +122,6 @@ class PrivacyFixtureTest {
             FlowLive.txDetail(txFallback, feed, id, strings, chains, money = WalletLive.Money.of(usd))!!
         }
         val dappIds = feed.rows.filterIsInstance<FeedRow.Item>().filter { it.item.dapp != null }.map { it.item.id }.toSet()
-        val contact = ContactsLive.detail(
-            ContactsFixtures.buildMobileState(ContactsScreenState.C2, strings).detail!!,
-            Contact(address = bea, name = "Bea"),
-            ContactsView(loaded = true, contacts = listOf(Contact(address = bea, name = "Bea"))),
-            feed = feed,
-            strings = strings,
-            chainNames = chains,
-        )
         val switcher = WalletLive.accountSwitcher(
             listOf("Main" to view.address.orEmpty(), "Other" to other),
             0,
@@ -148,8 +132,6 @@ class PrivacyFixtureTest {
         val settings = SettingsFixtures.buildState(SettingsScreenState.ST1, strings)
         val detail = SettingsLive.balanceDetail(settings.balanceDetail, view, usd, chains, strings)
         val unreachable = SettingsLive.unreachable(view, usd, chains, strings)
-        val nets = listOf(1L, 100L, 56L).map { NetNetworkRow(id = it.toString(), chain_id = it, display_name = chains[it.toInt()].orEmpty(), native_symbol = "ETH") }
-        val picker = ExploreLive.networkOptions(nets, chains, siteChain = 100, balances = view, fiat = { WalletLive.Money.of(usd).fiat(it) })
         return mapOf(
             "home_total" to listOfNotNull(home.balance.integer, home.balance.decimals, home.balance.status?.text),
             "holdings" to home.assetRows.flatMap(::assetFigures),
@@ -159,11 +141,9 @@ class PrivacyFixtureTest {
             "history" to history.groups.flatMap { it.rows }.flatMap(::rowFigures),
             "transfer_detail" to details.filterKeys { it !in dappIds }.values.flatMap(::detailFigures),
             "dapp_detail" to details.filterKeys { it in dappIds }.values.flatMap(::detailFigures),
-            "contact_activity" to contact.activity.rows.flatMap(::rowFigures),
             "account_switcher" to listOf(switcher.summary) + switcher.rows.map { it.amount },
             "balance_detail" to listOf(detail.summary) + (detail.pending + detail.done + detail.unpriced).flatMap { listOfNotNull(it.amount, it.status) } +
                 unreachable.rows.map { it.line },
-            "network_picker" to picker.mapNotNull { it.amount },
             // The core withholds the toast itself; Android draws whatever it sends.
             "receipt_toast" to listOfNotNull(feed.toast?.value),
         )
@@ -209,9 +189,11 @@ class PrivacyFixtureTest {
         for (run in forbidden) {
             assertTrue("shown: \"$run\" is on no surface — the fixture did not reach a builder:\n$surfaces", all.any { it.contains(run) })
         }
-        // Every surface the fixture names is one this shell built.
+        // Every surface the fixture names is one this shell built — but the
+        // address book's page and the in-app browser's network picker, which
+        // this app no longer has (spec 111).
         val named = fixture.getJSONArray("masked_surfaces").let { a -> (0 until a.length()).map(a::getString) }.toSet()
-        assertEquals(named, surfaces.keys)
+        assertEquals(named - setOf("contact_activity", "network_picker"), surfaces.keys)
     }
 
     // -- (2) hidden: no masked surface holds a figure -----------------------------
@@ -331,16 +313,6 @@ class PrivacyFixtureTest {
         for (figure in rowFigures(splitRow(feed)) + detailFigures(detail)) {
             assertNull("the split leaks \"$figure\" while hidden", holdsForbidden(figure))
         }
-        // The contact's page (Bea was paid by it) draws no share either.
-        val contact = ContactsLive.detail(
-            ContactsFixtures.buildMobileState(ContactsScreenState.C2, strings).detail!!,
-            Contact(address = bea, name = "Bea"),
-            ContactsView(loaded = true, contacts = listOf(Contact(address = bea, name = "Bea"))),
-            feed = feed,
-            strings = strings,
-            chainNames = chains,
-        )
-        for (figure in contact.activity.rows.flatMap(::rowFigures)) assertNull("the contact page leaks \"$figure\"", holdsForbidden(figure))
     }
 
     // -- (3) hidden: Send and the signing sheet keep their figures ----------------

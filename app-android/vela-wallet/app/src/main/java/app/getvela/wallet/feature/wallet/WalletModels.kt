@@ -260,11 +260,6 @@ enum class SectionMode { Rows, Empty, Loading }
 data class EmptyStateModel(
     val title: String,
     val caption: String,
-    /**
-     * r13-7: a Try again under the line, when what is empty is a read that
-     * failed (a multisig's history not read) — its words; null: none.
-     */
-    val retry: String? = null,
 )
 
 @Immutable
@@ -297,8 +292,6 @@ data class SheetModel(val title: String, val rows: List<ChainRowModel>)
 @Immutable
 data class TabsModel(
     val wallet: String,
-    val contacts: String,
-    val explore: String,
     val settings: String,
 )
 

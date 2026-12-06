@@ -279,25 +279,10 @@ class MainActivity : ComponentActivity() {
     private fun signingState(): String? = LaunchExtras.honoured("vela.signingState", intent?.getStringExtra("vela.signingState"))
 
     /**
-     * The explore gallery's state pin (E1–E7, the web boards'), the same family:
-     *
-     *   adb shell am start -n app.getvela.wallet/.MainActivity \
-     *     --es vela.startDestination explore --es vela.exploreState E4
-     */
-    private fun exploreState(): String? = LaunchExtras.honoured("vela.exploreState", intent?.getStringExtra("vela.exploreState"))
-
-    /**
      * The notification's door (spec 043 phase 4): a send's verdict landed while
      * the app was away; open the wallet on that row.
      */
     private fun receiptRequested(): String? = intent?.getStringExtra("vela.receipt")?.takeIf { it.startsWith("0x") }
-
-    /** A tapped multisig notification (M6): its chain, transaction and multisig. */
-    private fun multisigTapped(intent: android.content.Intent?): Triple<Int, String, String?>? {
-        val hash = intent?.getStringExtra(app.getvela.wallet.feature.multisig.MultisigNotifier.EXTRA_HASH)?.takeIf { it.startsWith("0x") } ?: return null
-        val chain = intent.getIntExtra(app.getvela.wallet.feature.multisig.MultisigNotifier.EXTRA_CHAIN, 0).takeIf { it > 0 } ?: return null
-        return Triple(chain, hash, intent.getStringExtra(app.getvela.wallet.feature.multisig.MultisigNotifier.EXTRA_ADDRESS))
-    }
 
     /**
      * The parallel space's door (spec 043, research D2). Debug builds only —
@@ -311,10 +296,6 @@ class MainActivity : ComponentActivity() {
         "vela.parallelSpace",
         if (intent?.hasExtra("vela.parallelSpace") == true) intent?.getBooleanExtra("vela.parallelSpace", false) else null,
     )
-
-    /** The device pass's page door: loads with no question asked, so debug builds only (spec 088). */
-    private fun debugOpenUrl(intent: android.content.Intent?): String? =
-        LaunchExtras.honoured("vela.openUrl", intent?.getStringExtra("vela.openUrl"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -359,11 +340,7 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             val container = (application as VelaWalletApplication).container
             app.getvela.wallet.feature.scan.LumenDebugFeed.onFeed = {
-                runOnUiThread {
-                    container.signThis.scanAnswer()
-                    // Spec 110 I4: an AirKeys code on screen moves on to its camera too.
-                    if (container.multisigBuilt) container.multisig.airkeys.shown?.scanAnswer()
-                }
+                runOnUiThread { container.signThis.scanAnswer() }
             }
             app.getvela.wallet.feature.scan.LumenDebugFeed.register(this)
         }
@@ -436,8 +413,6 @@ class MainActivity : ComponentActivity() {
         // on again, a cold start on link #3 re-opened #2's sheet over it.
         if (app.getvela.wallet.core.platform.LaunchIntent.firstDelivery(savedInstanceState == null, intent?.flags ?: 0)) {
             receiptRequested()?.let { container.pendingReceipt.value = it }
-            multisigTapped(intent)?.let { container.pendingMultisigOpen.value = it }
-            debugOpenUrl(intent)?.let { container.browser.open(it, fromOutside = true) }
             routeDeepLink(intent, container)
             routeLaunch(intent, container)
         } else {
@@ -630,7 +605,6 @@ class MainActivity : ComponentActivity() {
                                     settingsState = settingsState(),
                                     settingsDark = settingsDark(),
                                     signingState = signingState(),
-                                    exploreState = exploreState(),
                                     signthisBoard = LaunchExtras.honoured("vela.signthisBoard", intent?.getStringExtra("vela.signthisBoard")),
                                 )
                             }
@@ -672,40 +646,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val container = (application as VelaWalletApplication).container
-        multisigTapped(intent)?.let { container.pendingMultisigOpen.value = it }
-        debugOpenUrl(intent)?.let { container.browser.open(it, fromOutside = true) }
         routeDeepLink(intent, container)
         routeLaunch(intent, container)
-        // Spec 070: the page in front's renderer dies on purpose — debug builds only.
-        if (BuildConfig.DEBUG && intent.getBooleanExtra("vela.crashRenderer", false)) container.browser.debugCrashRenderer()
-    }
-
-    /**
-     * A web-wallet link this build does not act on (a multisig link, an
-     * outside signer's connect page): the person's browser opens it, in a
-     * named browser — never the chooser, and never back into this app.
-     */
-    /**
-     * A web-wallet link (native multisig M1/M2): a proposal, an invite or a
-     * damaged multisig link opens the native flow — the accounts machine's
-     * one link flow, once the wallet is in front; the outside signer's
-     * connect page is for ANOTHER wallet's browser, and goes there.
-     */
-    internal fun routeWebLink(url: String, container: AppContainer) {
-        val route = app.getvela.wallet.feature.wallet.core.AppLinks.classify(url) as? app.getvela.wallet.feature.wallet.core.AppLinks.Route.Web
-        app.getvela.wallet.core.diagnostics.VelaLog.event("applink", "web link", "kind" to route?.kind?.name)
-        if (route == null || route.kind == app.getvela.wallet.feature.wallet.core.AppLinks.WebKind.Connect) {
-            openInBrowser(url, container)
-            return
-        }
-        val fragment = url.substringAfter('#', "")
-        if (fragment.isEmpty()) return
-        container.pendingMultisigLink.value = "#$fragment"
-    }
-
-    internal fun openInBrowser(url: String, container: AppContainer) {
-        val opened = container.trustedSignerTab?.open(url) == true
-        if (!opened) container.browser.askToOpen(url)
     }
 
     /**
@@ -727,18 +669,13 @@ class MainActivity : ComponentActivity() {
             is app.getvela.wallet.core.platform.LaunchEntry.Ask.Open -> container.pendingLaunch.value = ask.flow
             is app.getvela.wallet.core.platform.LaunchEntry.Ask.PayLinkShared -> container.pendingPayLink.value = android.net.Uri.parse(ask.url)
             is app.getvela.wallet.core.platform.LaunchEntry.Ask.PaymentShared -> container.pendingShare.value = ask.text
-            is app.getvela.wallet.core.platform.LaunchEntry.Ask.WebLinkShared -> routeWebLink(ask.url, container)
             null -> Unit
         }
         // Read once: a configuration change replays the same intent.
         if (ask != null) setIntent(android.content.Intent(intent).setAction(android.content.Intent.ACTION_MAIN).also { it.removeExtra(android.content.Intent.EXTRA_TEXT) })
     }
 
-    /**
-     * Spec 047 D8: `velawallet://` and `/pay` links, tokenized here, validated by the core on the wallet route.
-     * Spec 088 FR-004: an `open` link only ASKS — the person sees the host first, and the core
-     * decides whether the link may be opened at all (https only).
-     */
+    /** Spec 047 D8: `velawallet://pay` and `/pay` links, tokenized here, validated by the core on the wallet route. */
     private fun routeDeepLink(intent: android.content.Intent?, container: AppContainer) {
         val data = intent?.data ?: return
         // Spec 106: clientmcp.dev's return, with the code — the sign-in that started it finishes it.
@@ -746,24 +683,8 @@ class MainActivity : ComponentActivity() {
             container.agent.clientmcp.returned(data.toString())
             return
         }
-        // Phase 3: the verified App Links — read with the core's link codec.
-        when (val route = app.getvela.wallet.feature.wallet.core.AppLinks.classify(data.toString())) {
-            is app.getvela.wallet.feature.wallet.core.AppLinks.Route.Pay -> {
-                container.pendingPayLink.value = data
-                return
-            }
-            is app.getvela.wallet.feature.wallet.core.AppLinks.Route.Web -> {
-                routeWebLink(route.url, container)
-                return
-            }
-            app.getvela.wallet.feature.wallet.core.AppLinks.Route.Home -> return
-            null -> Unit
-        }
-        when (val link = PayLink.parse(data.toString())) {
-            is PayLink.Open -> container.browser.askToOpen(link.url)
-            is PayLink.Pay -> container.pendingPayLink.value = data
-            null -> Unit
-        }
+        // Phase 3: the verified App Links and `velawallet://pay` alike.
+        if (PayLink.parse(data.toString()) is PayLink.Pay) container.pendingPayLink.value = data
     }
 }
 

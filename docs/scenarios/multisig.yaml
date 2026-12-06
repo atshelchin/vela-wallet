@@ -57,10 +57,8 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/signing/sign-challenge.test.ts, test: 'a multisig member’s owner proof (§16): the genesis goes to the page, and only the sponsor challenge for the address it makes comes back', ci: required, note: 'the web, the Chrome extension and the Safari package hand the proof to the page' }
       web-e2e:
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'a 2-of-3 multisig on one device: create, fund, propose, approve and execute', ci: nightly }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigShellTest.kt, test: the_create_sheets_threshold_is_the_machines_and_steps_on_its_word, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/MultisigFlowDeviceTest.kt, test: aMultisigIsCreatedFromItsSheetAndRecordedOnTheIndexChain, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); no instrumented job in CI' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigFlowTests.swift, test: aCreatedMultisigIsRecordedOnTheIndexChainWithOnePasskey, ci: required, note: 'the real machines over MsSimWorld' }
       ios-ui:
@@ -87,9 +85,7 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/multisig/core/link.test.ts, test: 'round-trip a multisig to add, with its networks and members', ci: required }
       web-e2e:
         - { file: app-web/vela-wallet/e2e/multisig-world.e2e.ts, test: 'an invite link: its network and members by kind before anything is added, then added', ci: nightly, note: 'hermetic multisig world (stub-multisig.ts); chromium, firefox, webkit' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: a_scanned_invite_opens_the_add_sheet_never_send, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: the_invite_is_the_cores_members_through_add_link, ci: required }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
       android-instrumented: { gap: 'no instrumented multisig test' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/NativeStrengthsP3Tests.swift, test: anInviteNamesItsNetworksAndMembers, ci: required }
@@ -116,11 +112,8 @@ scenarios:
       web-e2e:
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'a 2-of-3 multisig on one device: create, fund, propose, approve and execute', ci: nightly }
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'two devices: one proposes, the other opens the link, approves and executes', ci: nightly }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigViewsTest.kt, test: the_sheet_model_says_the_executor_fee_and_who_is_still_to_approve, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R8ShellFixesTest.kt, test: a_ready_transactions_main_button_is_execute_never_approve, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/MultisigFlowDeviceTest.kt, test: aTransferIsProposedApprovedAndExecutedFromItsSheetAndIsAnActivityRowAtOnce, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); no instrumented job in CI; three presses: propose, approve, execute' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigViewsTests.swift, test: aReadyProposalOffersExecuteWithTheMachinesLook, ci: required }
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigViewsTests.swift, test: anExecutionsEndingIsSaidAsItWas, ci: required }
@@ -151,11 +144,8 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/multisig/ui/ProposalSheet.svelte.test.ts, test: 'approves nothing, and says why beside the press — never "approved, not executed"', ci: required, note: 'r16-4 / round 16 leftover 2: the r4-11 partial path is gone' }
       web-e2e:
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'a network the genesis service does not read: propose, approve and execute there', ci: nightly, note: 'presses Approve and execute' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R10ShellFixesTest.kt, test: executed_by_its_own_one_press_says_executed_and_who_sent_it, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R10ShellFixesTest.kt, test: an_approve_that_would_complete_it_says_why_it_cannot_also_execute, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/R16NativeDeviceTest.kt, test: aOnePressWhoseFeeIsUnknownAtThePressSignsNothingAndSaysWhyWithCheckAgain, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); r16-4: no passkey, no approval, the stop and one Check again' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR9FixTests.swift, test: theOnePressSaysItsFeeBeforeThePasskey, ci: required }
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR9FixTests.swift, test: noOnePressNoExecutor, ci: required }
@@ -182,11 +172,8 @@ scenarios:
       web-e2e:
         - { file: app-web/vela-wallet/e2e/multisig-world.e2e.ts, test: 'a rejection: a cancellation at the same number, read as one; only one of the two can run', ci: nightly, note: 'two devices, hermetic world; the cancellation reviewed before its passkey (r9-13), withdrawn there signs nothing; chromium, firefox, webkit' }
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'a rejection on chain: the cancellation reviewed, then executed first; the send can never run', ci: nightly, note: 'fork harness: the cancellation executed, the send said replaced, its funds never moved' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: ones_own_proposal_is_withdrawn_anothers_rejected, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: a_cancellation_waiting_is_said_beside_the_actions_with_the_conflict, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/MultisigFlowDeviceTest.kt, test: anotherMembersProposalIsRejectedWithASameNumberCancellation, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); no instrumented job in CI' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigFlowTests.swift, test: rejectingProposesTheSameNumberCancellationApprovedByThatMember, ci: required }
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigFlowTests.swift, test: rejectingShowsTheCancellationsReviewBeforeItsPasskey, ci: required, note: 'r9-13 through MultisigHub.reject: the cancellation drawn for its review, no passkey or send until proposed there, the rejecting member offered first' }
@@ -216,12 +203,8 @@ scenarios:
       web-e2e:
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'members changed from Settings: one proposal per deployed network, executed on each', ci: nightly }
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'an owner added on one network: its approval is taken by the mailbox and counted there', ci: nightly }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/testDebug/java/app/getvela/wallet/MultisigMemberChangeFlowTest.kt, test: a_member_removed_in_settings_is_proposed_approved_executed_and_read_back, ci: required, note: 'the real machines over MultisigWorld: plan, review, passkey, mailbox, approve, execute, members read back' }
-        - { file: app-android/vela-wallet/app/src/testDebug/java/app/getvela/wallet/MultisigMemberChangeFlowTest.kt, test: the_approvals_needed_changed_in_settings_is_one_change_threshold_proposal, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigViewsTest.kt, test: a_transactions_one_line_is_the_cores_action_in_words, ci: required, note: 'the addOwner/changeThreshold titles' }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/MultisigFlowDeviceTest.kt, test: aMemberRemovedInSettingsIsProposedOnEveryDeployedNetwork, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); no instrumented job in CI; two deployed networks; found the members sheet proposing on the first only' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigFlowTests.swift, test: removingAMemberProposesOnceOnEachDeployedNetworkAndNowhereElse, ci: required, note: 'two deployed networks and an undeployed one' }
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigFlowTests.swift, test: theStepperChangesTheRuleAndANetworkWithAChangeWaitingRefuses, ci: required }
@@ -249,11 +232,8 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/multisig/ui/ExternalSignSheet.svelte.test.ts, test: 'r4C-2: an approval that reaches the mailbox from the link alone ends the request', ci: required }
       web-e2e:
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'an outside owner signs with their own wallet, through the connect page', ci: nightly }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigPeerConnectTest.kt, test: twoTransportsPairThroughTheRelayAndCarryJson, ci: required, note: 'in-memory relay' }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R8ShellFixesTest.kt, test: an_outside_member_gets_the_connect_link_and_vela_members_the_vela_link, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/MultisigFlowDeviceTest.kt, test: anOutsideMemberIsShownTheConnectLinkForTheTransaction, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); no instrumented job in CI; the link and code shown; the PeerConnect signing is the JVM and live tests''' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigPeerRoomsTests.swift, test: testTwoTransportsPairThroughTheRelayAndCarryJson, ci: required, note: 'XCTest in the unit target; in-memory relay' }
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR8FixTests.swift, test: anOutsideOwnerWhoApprovedByExecutingIsCountedAndNamed, ci: required }
@@ -279,9 +259,7 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/multisig/ui/ProposalSheet.svelte.test.ts, test: 'is reviewed first: what the site asks, and nothing signed until Propose and approve', ci: required }
       web-e2e:
         - { file: app-web/vela-wallet/e2e/extension-multisig-dapp.e2e.ts, test: 'eth_sendTransaction and wallet_sendCalls are held until executed; getCallsStatus 100, then 200', ci: nightly, note: 'the packaged extension (chromium) against the hermetic world; an outside member executes on chain' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigShellTest.kt, test: a_sites_request_is_waiting_from_the_dispatch_until_the_site_is_answered, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R10ShellFixesTest.kt, test: a_multisig_connect_sheet_never_says_ask_you_to_sign, ci: required }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
       android-instrumented: { gap: 'no instrumented multisig test' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR10FixTests.swift, test: theConnectSheetNamesTheMultisigAndNeverSaysItCanBeAskedToSign, ci: required }
@@ -308,10 +286,7 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/multisig/ui/ProposalSheet.svelte.test.ts, test: 'r5reg-14: open on a waiting transaction, it holds the faster poll — and lets go', ci: required }
       web-e2e:
         - { file: app-web/vela-wallet/e2e/multisig-world.e2e.ts, test: 'what waits: one line on the home, the other multisig in the switcher, a new one counted', ci: nightly, note: 'the web has no OS notifications: what waits, said in the app; chromium, firefox, webkit' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: a_new_proposal_from_another_member_is_said_once_with_its_transaction, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: the_background_round_is_periodic_with_sensible_constraints_and_replaced_on_update, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R11ShellFixesTest.kt, test: a_proposal_posted_while_the_round_reads_is_said_once_with_the_real_count, ci: required }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
       android-instrumented: { gap: 'no instrumented notification test (WorkManager round, channel)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR8FixTests.swift, test: eachNewProposalNeedingYouIsItsOwnNotification, ci: required }
@@ -344,7 +319,6 @@ scenarios:
         - { file: app-web/vela-wallet/e2e/home-unanswered.e2e.ts, test: 'r12-2: three networks that never answer are said — never a Live zero', ci: nightly }
         - { file: app-web/vela-wallet/e2e/home-unanswered.e2e.ts, test: 'r12-3: a network that stops answering in a warm session is named without a reload', ci: nightly, note: 'nodes that hang, never a 500; red without pool_unreached' }
       android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigShellTest.kt, test: an_rpc_past_its_bound_is_unanswered_never_held, ci: required }
         - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/RpcPoolMachineTest.kt, test: aDeadEndpointIsRoutedAround, ci: required }
         - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R11ShellFixesTest.kt, test: the_testnet_hero_says_the_network_it_cannot_reach, ci: required }
       android-instrumented: { gap: 'no instrumented dead-RPC test' }
@@ -378,10 +352,8 @@ scenarios:
         - { file: app-web/vela-wallet/e2e/tx-detail-account-switch.e2e.ts, test: 'switching accounts under an open detail shows no drawn transaction', ci: nightly }
         - { file: app-web/vela-wallet/e2e/parallel-entry.e2e.ts, test: 'the space survives a reload, and the multi-key golden Safe is one of its wallets', ci: nightly }
       android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R11ShellFixesTest.kt, test: a_multisig_used_only_in_the_other_space_says_where_it_lives, ci: required }
         - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/ParallelSpaceExitTest.kt, test: a wallet switched to inside the space stays in front, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/ParallelSpaceSitesDeviceTest.kt, test: aWalkThroughTheSpaceLeavesThePersonsSitesByteForByte, ci: opt-in, note: 'device/emulator; no instrumented job in CI' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR11FixTests.swift, test: aMultisigOfTheOtherSpaceLivesElsewhere, ci: required }
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR8FixTests.swift, test: theBrowserIsToldTheMultisigsNetworksAfterTheSwitch, ci: required }
@@ -413,10 +385,7 @@ scenarios:
         - { file: app-web/vela-wallet/e2e/extension-signing.e2e.ts, test: 'a request that would hand over the wallet is refused, and says so', ci: nightly, note: 'an enableModule self-call' }
         - { file: app-web/vela-wallet/e2e/signing-scenarios.e2e.ts, test: 'an unlimited approval is kept as asked and said in danger; a cap is one chip away', ci: nightly }
         - { file: app-web/vela-wallet/e2e/onchain/multisig.onchain.ts, test: 'a genesis that hands the multisig to a module: refused; deployed, said and added only on a tap', ci: nightly }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/BrowserMachineTest.kt, test: a refused request tells the page what happened and why, ci: required, note: 'SelfCallBlocked (addOwnerWithThreshold)' }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt, test: a_refused_delegatecall_says_no_asset_changes_nowhere, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R8ShellFixesTest.kt, test: an_anyway_review_asks_again_with_its_danger_lines, ci: required }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
       android-instrumented: { gap: 'SignerPageEscapeProbeTest hardens the webview; no signing-payload test' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR8FixTests.swift, test: aReviewThatRefusesOffersNoSignatureAndNoOverride, ci: required }
@@ -470,15 +439,7 @@ scenarios:
       web-e2e:
         - { file: app-web/vela-wallet/e2e/multisig-review-recovery.e2e.ts, test: 'back from a refused network: failed → Reading → Approve, never an enabled "… anyway"', ci: required, note: 'r16-3: a DOM watcher on every mutation and frame' }
         - { file: app-web/vela-wallet/e2e/multisig-review-recovery.e2e.ts, test: 'back from a hung network: failed → Reading → Approve, never an enabled "… anyway"', ci: required }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_drafts_propose_is_shut_while_its_review_is_read, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_drafts_failed_review_blocks_and_offers_try_again, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_drafts_propose_opens_after_try_again_reads_it, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_draft_review_without_a_sign_rule_is_never_allowed, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_proposals_approve_and_execute_are_shut_while_its_review_is_read, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_proposals_failed_review_blocks_and_its_try_again_names_it, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: a_proposals_approve_opens_after_try_again_reads_it, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, test: the_real_machine_opens_the_drafts_door_only_once_read_and_again_after_try_again, ci: required, note: 'the real proposals machine over MultisigWorld' }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
       android-instrumented: { gap: 'no device test holds a review back' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigReviewStateTests.swift, test: proposeIsShutWhileTheDraftsReviewIsLoading, ci: required, note: 'the iOS lane''s find: an empty review read as allowed (?? true)' }
@@ -511,9 +472,7 @@ scenarios:
         - { file: app-web/vela-wallet/e2e/send-lands.e2e.ts, test: 'a send goes out and comes back confirmed, in the parallel space', ci: nightly }
       android-jvm:
         - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/FeedExecutorTest.kt, test: a written send row is a pending row the feed reads, ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigViewsTest.kt, test: an_execution_followed_here_is_said_as_it_ended, ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/MultisigFlowDeviceTest.kt, test: aTransferIsProposedApprovedAndExecutedFromItsSheetAndIsAnActivityRowAtOnce, ci: opt-in, note: 'device/emulator, hermetic (MultisigWorld); no instrumented job in CI; the executed transfer drawn as an Activity row by the real feed machine' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/MultisigR8FixTests.swift, test: anExecutedRowIsTheMultisigsTransactionNotALocalRecord, ci: required }
         - { file: app-ios/VelaWallet/VelaWalletTests/CoreWireDriftTests.swift, test: theWriteAheadAndItsAcceptanceDecode, ci: required, note: 'decode-level only' }
@@ -541,11 +500,8 @@ scenarios:
       web-e2e:
         - { file: app-web/vela-wallet/e2e/parent-safe-guard.e2e.ts, test: 'case (a) on a multisig of this device is refused, names it, and answers -32603', ci: required }
         - { file: app-web/vela-wallet/e2e/parent-safe-guard.e2e.ts, test: 'case (a) on a multisig of this device is refused in the window, and the site hears -32603', ci: required, note: 'the Chrome extension' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/ParentSafeEntryPointsTest.kt, test: "the browser's takeover of a multisig on the list is refused at once, never signed, answered -32603", ci: required }
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/ParentSafeEntryPointsTest.kt, test: "an owner read nobody could answer refuses the request as couldn't check", ci: required }
-      android-instrumented:
-        - { file: app-android/vela-wallet/app/src/androidTest/java/app/getvela/wallet/ParentSafeGuardDeviceTest.kt, test: the_takeover_of_a_multisig_on_the_list_is_refused_by_this_phones_core, ci: opt-in }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
+      android-instrumented: { gap: 'multisig removed from Android (spec 111)' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/ParentSafeGuardTests.swift, test: aTakeoverOfAMultisigOnTheListIsRefusedAtOnce, suite: ParentSafeSheetTests, ci: required }
         - { file: app-ios/VelaWallet/VelaWalletTests/ParentSafeGuardTests.swift, test: anUnreadableSafeIsRefusedUnchecked, suite: ParentSafeSheetTests, ci: required }
@@ -569,8 +525,7 @@ scenarios:
         - { file: app-web/vela-wallet/src/lib/multisig/core/activity-non-members.test.ts, test: 'left out: the list ends with "Show proposals from non-members (2)"', ci: required }
         - { file: app-web/vela-wallet/src/lib/multisig/core/activity-non-members.test.ts, test: 'shown: each carries the warning in the warning tone, and the last row hides them', ci: required }
       web-e2e: { gap: 'the disclosure needs a stranger''s post in a seeded mailbox; the unit tests drive the core''s view' }
-      android-jvm:
-        - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R22IdentityShellTest.kt, test: "the non-members' proposals sit behind their disclosure, each with its warning", ci: required }
+      android-jvm: { gap: 'multisig removed from Android (spec 111)' }
       android-instrumented: { gap: 'no device test seeds a stranger''s post' }
       ios-unit:
         - { file: app-ios/VelaWallet/VelaWalletTests/R22IdentityTests.swift, test: theDisclosureAndTheWarningAreTheCoresKeys, suite: R22MailboxWordsTests, ci: required }
@@ -591,7 +546,6 @@ vector_replays:
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R10CoreVectorsTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/FeeParityVectorTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/TransportFailureVectorTest.kt }
-    - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R8ReadingDrawnTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R9ShellFixesTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/R10ShellFixesTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MarksTest.kt }
@@ -599,7 +553,6 @@ vector_replays:
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/AppLinksTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/LaunchGateTest.kt }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/LaunchTimelineTest.kt, note: 'launch-timeline.vectors.json' }
-    - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/MultisigReviewStateTest.kt, note: 'review-state.json (§12)' }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/ProductionWriteGuardTest.kt, note: 'production-writes.json (§28)' }
     - { file: app-android/vela-wallet/app/src/test/java/app/getvela/wallet/ParentSafeGuardVectorTest.kt, note: 'parent-safe-guard.json (§31)' }
   ios:

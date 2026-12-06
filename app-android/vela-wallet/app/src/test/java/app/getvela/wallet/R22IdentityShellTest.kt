@@ -1,13 +1,10 @@
 package app.getvela.wallet
 
 import app.getvela.wallet.core.crux.Wire
-import app.getvela.wallet.core.i18n.I18nCatalogs
 import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.VelaStrings
 import app.getvela.wallet.feature.flows.FlowLive
-import app.getvela.wallet.feature.multisig.MultisigWords
-import app.getvela.wallet.feature.multisig.core.MsProposalsView
 import app.getvela.wallet.feature.onboarding.core.AccountStore
 import app.getvela.wallet.feature.onboarding.core.IdentityCheck
 import app.getvela.wallet.feature.onboarding.core.RegistryClient
@@ -34,7 +31,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,11 +52,8 @@ import java.net.InetSocketAddress
  */
 class R22IdentityShellTest {
     private val root: String = System.getProperty("vela.repo.root") ?: error("vela.repo.root not set — run via Gradle")
-    private val strings: VelaStrings = I18nRuntime(
-        readOnDemand = { namespace, tag -> File(root, "assets/" + I18nCatalogs.assetPath(tag, namespace)).takeIf { it.isFile }?.readBytes() },
-    ) { tag -> File(root, "assets/i18n/$tag.json").readBytes() }.apply {
+    private val strings: VelaStrings = I18nRuntime { tag -> File(root, "assets/i18n/$tag.json").readBytes() }.apply {
         initialize("en")
-        include(I18nCatalogs.MULTISIG)
     }
     private val chains: JSONObject by lazy {
         JSONObject(File(root, "app-web/vela-wallet/src/lib/onboarding/core/__fixtures__/registry-chain.json").readText())
@@ -284,42 +277,5 @@ class R22IdentityShellTest {
         // The self-call refusal is untouched.
         val selfCall = SigningLive.statusBlocks(sign.copy(blocked = sign.blocked!!.copy(function = "enableModule", sign_in = null)), strings)
         assertEquals(strings.t("componentsUi.signing.selfCallBlockedTitle"), selfCall.filterIsInstance<SigningBlock.Intent>().single().text)
-    }
-
-    // -- D. the multisig mailbox ---------------------------------------------
-
-    private val safe = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
-    private val bob = "0x031d7D57c99CAF891e1C250554691Fd12D84772b"
-    private val words = MultisigWords(strings = strings, networkName = { if (it == 100) "Gnosis" else null })
-
-    private fun proposals(nonMembers: Int, showing: Boolean, fromNonMember: Boolean) = MsProposalsView.of(
-        Wire.json.parseToJsonElement(
-            """{"followed":"$safe","non_members":$nonMembers,"showing_non_members":$showing,
-               "items":[{"chainId":100,"safeTxHash":"0x${"ab".repeat(32)}","nonce":"7","proposer":"$bob","approvals":[],"approved":0,"threshold":2,
-                 "status":"pending","canApprove":[],"canExecute":[],"cancelledBy":null,"sameNonce":[],"executing":false,"createdMs":1,
-                 "unsent":false,"renameUndeployed":false,"fromNonMember":$fromNonMember}]}""",
-        ),
-    )
-
-    @Test
-    fun `the non-members' proposals sit behind their disclosure, each with its warning`() {
-        val closed = proposals(nonMembers = 2, showing = false, fromNonMember = false)
-        assertEquals(2, closed.nonMembers)
-        assertEquals(strings.t("home.multisig.panel.nonMembersShow", mapOf("total" to "2")), words.nonMembersDisclosure(closed))
-        assertNull(words.nonMemberWarning(closed.items.single()))
-        val open = proposals(nonMembers = 2, showing = true, fromNonMember = true)
-        assertTrue(open.showingNonMembers)
-        assertEquals(strings.t("home.multisig.panel.nonMembersHide"), words.nonMembersDisclosure(open))
-        assertEquals(strings.t("home.multisig.panel.nonMembersWarning"), words.nonMemberWarning(open.items.single()))
-        assertNull("none left out: no row", words.nonMembersDisclosure(proposals(nonMembers = 0, showing = false, fromNonMember = false)))
-        // The words are the corpus's, not keys.
-        assertNotNull(words.nonMembersDisclosure(closed)?.takeIf { !it.startsWith("home.") })
-    }
-
-    @Test
-    fun `a member nothing binds to its creation is worded like the other authority refusals`() {
-        val finding = Wire.json.parseToJsonElement("""{"from":"genesis","chainId":100,"reason":{"kind":"ownerNotBound","address":"$bob"}}""")
-        assertEquals(strings.t("home.multisig.authority.ownerNotBound", mapOf("network" to "Gnosis", "address" to bob)), words.finding(finding))
-        assertTrue(words.finding(finding).contains(bob))
     }
 }

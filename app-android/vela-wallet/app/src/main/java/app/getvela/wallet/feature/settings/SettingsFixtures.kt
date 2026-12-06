@@ -5,7 +5,6 @@ import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.NetBoards
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.onboarding.core.CreateKeyRow
-import app.getvela.wallet.core.data.DebugMode
 import app.getvela.wallet.feature.settings.core.CurrencyView
 import app.getvela.wallet.feature.wallet.core.BalanceView
 import app.getvela.wallet.feature.wallet.core.UnreachableNetwork
@@ -726,13 +725,6 @@ object SettingsFixtures {
             ),
         ),
         footer = s.t(I18nKeys.SettingsUi.ABOUT_FOOTER),
-        debugMode = DebugModeRowModel(
-            title = s.t(I18nKeys.SettingsUi.ABOUT_DEBUG_MODE),
-            body = s.t(I18nKeys.SettingsUi.ABOUT_DEBUG_MODE_BODY),
-            revealedNotice = s.t(I18nKeys.SettingsUi.ABOUT_DEBUG_MODE_REVEALED),
-            // ST14B: revealed and on — the switch in both of its looks is a tap apart.
-            mode = if (state == SettingsScreenState.ST14B) DebugMode.On else DebugMode.Hidden,
-        ),
     )
 
     // --- Overlays ------------------------------------------------------------
@@ -817,7 +809,6 @@ object SettingsFixtures {
 
     /** The row that opens Settings → AI agent (spec 103). */
     const val AGENT_ROW = "agent"
-
 
     /**
      * The default speed's sheet: the three speeds, fastest first, each with
@@ -1121,7 +1112,7 @@ object SettingsFixtures {
         SettingsScreenState.ST13 -> Shape(SettingsPage.Storage, SettingsOverlay.None)
         SettingsScreenState.ST13B ->
             Shape(SettingsPage.Storage, SettingsOverlay.ClearCaches, backdrop = "storage")
-        SettingsScreenState.ST14, SettingsScreenState.ST14B -> Shape(SettingsPage.About, SettingsOverlay.None)
+        SettingsScreenState.ST14 -> Shape(SettingsPage.About, SettingsOverlay.None)
         SettingsScreenState.ST15 -> Shape(SettingsPage.Home, SettingsOverlay.Feedback)
         SettingsScreenState.ST16 -> Shape(SettingsPage.Home, SettingsOverlay.EraseDevice)
         SettingsScreenState.ST17, SettingsScreenState.ST17B, SettingsScreenState.ST17C -> Shape(SettingsPage.Venue, SettingsOverlay.None)
@@ -1407,8 +1398,6 @@ object SettingsFixtures {
             selectedTab = if (shape.rescue) "wallet" else "settings",
             tabs = TabsModel(
                 wallet = s.t(I18nKeys.SettingsUi.NAV_WALLET),
-                contacts = s.t(I18nKeys.SettingsUi.NAV_CONTACTS),
-                explore = s.t(I18nKeys.SettingsUi.NAV_EXPLORE),
                 settings = s.t(I18nKeys.SettingsUi.NAV_SETTINGS),
             ),
             account = AccountRowModel(

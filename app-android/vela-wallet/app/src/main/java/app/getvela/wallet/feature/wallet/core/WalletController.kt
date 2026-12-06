@@ -172,8 +172,6 @@ class WalletController(
     backgroundPoll: () -> Unit = {},
     /** Spec 105: the testnet space is in front — no saved total is read or written. */
     private val testnet: () -> Boolean = { false },
-    /** r9-17 (core §9.4): the networks [address] lives on — a multisig's record's; empty for a Vela account. */
-    private val accountNetworks: (address: String) -> List<Int> = { emptyList() },
     /**
      * r17-15: the first holdings round of this device was just noted
      * ([KeyValueStore.Keys.HELD_CHAIN_IDS] written for the first time) — the
@@ -330,7 +328,6 @@ class WalletController(
                 ?.native_symbol
                 .orEmpty()
         },
-        accountNetworks = accountNetworks,
         spaceChainIds = { networks.value.networks.map { it.chain_id.toInt() } },
         addedChainIds = { networks.value.networks.filter { it.is_custom }.map { it.chain_id.toInt() } },
         store = store,
@@ -952,14 +949,14 @@ class WalletController(
      * Safe to call on every entry: the core supersedes an in-flight read rather
      * than stacking another one.
      */
-    suspend fun open(address: String, livesOn: List<Int> = emptyList()) {
+    suspend fun open(address: String) {
         pool.start()
         val hidden = executor.storedPrivacy()
         balanceHost.dispatch(BalanceEvent.PrivacyHydrated(hidden), BalanceEvent.serializer())
         val changed = balanceHost.view.value.address != address
-        // r10-1 (core §9.3): where it lives first, so the stamp of this
-        // account moves only when those networks answered.
-        balanceHost.dispatch(BalanceEvent.LivesOn(address, livesOn), BalanceEvent.serializer())
+        // r10-1 (core §9.3): where it lives first — a Vela account lives on no
+        // record's networks of its own.
+        balanceHost.dispatch(BalanceEvent.LivesOn(address, emptyList()), BalanceEvent.serializer())
         balanceHost.dispatch(BalanceEvent.AccountChanged(address), BalanceEvent.serializer())
         // P2.4: the first frame of another account is what it held last time
         // (web `setAccount` → `#restoreRows`). Queued after the switch, so the
@@ -1084,25 +1081,6 @@ class WalletController(
     fun unreachableListClosed() =
         balanceHost.dispatch(BalanceEvent.UnreachableListClosed, BalanceEvent.serializer())
 
-    /**
-     * r13 S4: a multisig execution landed (its Activity rows are written).
-     * The multisig's holdings moved: read them now, past the background gate
-     * — what the tracker's `holdingsMoved` does for an op of a Vela account's
-     * (Assets kept 0.5 USDC ~2.5 min while the chain said 0.49). And the
-     * feed hears `sent` (core §9.4): the scan looks for what came back.
-     * Read once more a few seconds on: an endpoint a block behind the one
-     * that gave the receipt answers the old figure, and nothing else would
-     * read it again before the next poll.
-     */
-    fun multisigExecuted() {
-        refresh(force = true)
-        if (followingCadence) presence(FeedPresenceChange.Sent)
-        scope.launch {
-            kotlinx.coroutines.delay(LANDED_REREAD_MS)
-            refresh(force = true)
-        }
-    }
-
     fun refresh(force: Boolean = false, pull: Boolean = false) =
         balanceHost.dispatch(
             BalanceEvent.RefreshRequested(force = force, pull = pull),
@@ -1158,10 +1136,6 @@ class WalletController(
     fun filterChain(chainId: Int?) =
         feedHost.dispatch(FeedEvent.ChainFilterChanged(chainId), FeedEvent.serializer())
 
-    /** Spec 093: a contact's page opened (its address) or closed (`null`); the feed then carries its rows. */
-    fun filterContact(address: String?) =
-        feedHost.dispatch(FeedEvent.ContactFilterChanged(address), FeedEvent.serializer())
-
     /** Remove one row: optimistic in the core, persisted by the executor. */
     fun deleteActivity(id: String) =
         feedHost.dispatch(FeedEvent.DeleteRequested(id), FeedEvent.serializer())
@@ -1180,8 +1154,6 @@ class WalletController(
 
         /** An interaction is said to the core at most this often (the cadence's active window is two minutes). */
         private const val INTERACTION_SAID_MS = 5_000L
-        /** r13 S4: a landed multisig execution's balances are read again this long after the first read. */
-        private const val LANDED_REREAD_MS = 6_000L
         /**
          * How long a receipt scan waits for the balance read that tells it
          * which chains to watch. Long enough for a dozen chains on a phone

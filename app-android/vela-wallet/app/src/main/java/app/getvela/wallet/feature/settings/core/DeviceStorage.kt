@@ -98,11 +98,12 @@ object DeviceStorage {
      * wallet store so that signing out cannot reach it), the **crash record**
      * from their last bad session (`vela_crash` SharedPreferences), the
      * **logs**, the **logo cache** — and, worst of the five, every site they
-     * had visited in the in-app browser, because WebView keeps its cookies,
-     * localStorage, IndexedDB and cache in `app_webview/` where nothing in
-     * this file had ever looked. "Erase this device" that leaves a dApp
-     * session cookie behind is not a partial erase; it is a false statement
-     * about a destructive action somebody chose.
+     * had visited in the in-app browser an earlier version had, because
+     * WebView keeps its cookies, localStorage, IndexedDB and cache in
+     * `app_webview/` where nothing in this file had ever looked. "Erase this
+     * device" that leaves a dApp session cookie behind is not a partial
+     * erase; it is a false statement about a destructive action somebody
+     * chose.
      *
      * ## The order
      *
@@ -132,8 +133,9 @@ object DeviceStorage {
         // 3. The last crash, kept so the sheet can show it once on relaunch.
         if (!CrashReport.eraseAll(appContext)) left.add(CrashReport.FILE)
 
-        // 4. The in-app browser: cookies, DOM storage, and the directories
-        //    WebView keeps them in. The two managers must be touched on the
+        // 4. What an earlier version's in-app browser left: cookies, DOM
+        //    storage, and the directories WebView keeps them in. The two
+        //    managers must be touched on the
         //    main thread — WebView refuses off it, and a silently skipped
         //    cookie jar is exactly the bug this step exists for.
         withContext(Dispatchers.Main) {

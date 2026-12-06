@@ -54,7 +54,6 @@ class RecipientFieldFitTest {
                             label = "Recipient",
                             lines = address.take(21) to address.drop(21),
                             identiconSeed = address,
-                            pickLabel = "Choose recipient",
                             scanLabel = "Scan a QR code",
                             raw = address,
                         ),

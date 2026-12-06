@@ -83,7 +83,7 @@ class LiteralFaceTest {
                 }
             }
         }
-        assertTrue("the scan found the styles it is about ($seen)", seen >= 20)
+        assertTrue("the scan found the styles it is about ($seen)", seen >= 15)
         assertEquals("text styles that draw the UI face with its contextual alternates ON", emptyList<String>(), offenders)
         // The tabular spelling keeps the rule off as well.
         assertTrue(app.getvela.wallet.core.designsystem.tokens.VelaFontFeaturesTabular.split(",").map { it.trim() }.containsAll(listOf("tnum", VelaFontFeatures)))
@@ -92,7 +92,7 @@ class LiteralFaceTest {
     @Test
     fun `the theme hands that scale to every screen, and the text fields carry it`() {
         assertTrue("the theme's MaterialTheme takes the scale", source("core/designsystem/theme/VelaTheme.kt").contains("typography = VelaTypography,"))
-        for (field in listOf("core/designsystem/components/VelaTextField.kt", "feature/contacts/components/ContactsSearchField.kt")) {
+        for (field in listOf("core/designsystem/components/VelaTextField.kt")) {
             assertTrue("$field types in the face with its alternates on", source(field).contains("fontFeatureSettings = VelaFontFeatures"))
         }
     }

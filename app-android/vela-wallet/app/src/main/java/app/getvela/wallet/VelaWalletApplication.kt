@@ -1,16 +1,10 @@
 package app.getvela.wallet
 
 import app.getvela.wallet.feature.send.SendLive
-import app.getvela.wallet.navigation.LaunchFront
 import app.getvela.wallet.feature.wallet.WalletLive
-import app.getvela.wallet.feature.multisig.MultisigWiring
-import app.getvela.wallet.feature.multisig.MultisigNotifier
-import app.getvela.wallet.feature.multisig.MultisigWords
-import app.getvela.wallet.feature.multisig.core.MultisigHub
 import app.getvela.wallet.core.format.Formats
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.getvela.wallet.feature.settings.SettingsPage
-import app.getvela.wallet.feature.send.core.SendRecipientDraft
 import app.getvela.wallet.feature.flows.WalletFlowEntry
 import app.getvela.wallet.feature.send.core.SendOpenParams
 import app.getvela.wallet.core.marks.Marks
@@ -55,17 +49,14 @@ import app.getvela.wallet.feature.send.core.UserOpSpine
 import app.getvela.wallet.feature.settings.RecoveryMode
 import app.getvela.wallet.feature.send.core.SendHapticKind
 import app.getvela.wallet.feature.send.core.SendController
-import app.getvela.wallet.feature.browser.core.BrowserController
-import app.getvela.wallet.feature.contacts.core.ContactIdentity
-import app.getvela.wallet.feature.contacts.core.IdentityResolver
-import app.getvela.wallet.feature.contacts.core.RegistryNameLookup
+import app.getvela.wallet.feature.send.core.IdentityResolver
+import app.getvela.wallet.feature.send.core.RegistryNameLookup
 import app.getvela.wallet.feature.send.core.SendRecipientIdentity
 import org.json.JSONObject
 import app.getvela.wallet.feature.signing.core.SigningController
 import app.getvela.wallet.feature.signing.core.IncomingRequest
 import app.getvela.wallet.feature.signing.core.SignAccountRef
 import app.getvela.wallet.feature.send.core.StoreAccountPort
-import app.getvela.wallet.feature.browser.core.DbrOperation
 import app.getvela.wallet.feature.signing.core.SignErrorKind
 import app.getvela.wallet.feature.signing.core.SignResponsePayload
 import app.getvela.wallet.feature.settings.core.NetEndpointField
@@ -77,9 +68,7 @@ import app.getvela.wallet.dev.ParallelSpaceHook
 import app.getvela.wallet.dev.ParallelSpaceBinding
 import app.getvela.wallet.core.i18n.AppLanguage
 import app.getvela.wallet.core.i18n.I18nRuntime
-import app.getvela.wallet.core.i18n.I18nCatalogs
 import app.getvela.wallet.core.i18n.LocaleResolver
-import app.getvela.wallet.feature.contacts.core.ContactsController
 import app.getvela.wallet.feature.onboarding.core.AccountStore
 import app.getvela.wallet.feature.onboarding.core.RegistryClient
 import app.getvela.wallet.feature.onboarding.core.SessionController
@@ -122,13 +111,6 @@ class AppContainer(private val app: Application) {
 
     val i18nRuntime = I18nRuntime(
         onLanguage = { AppLanguage.tag = it },
-        // P2.6: an on-demand namespace (`assets/i18n/<name>/<tag>.json`), read
-        // only when a screen that draws it asks (I18nRuntime.include).
-        readOnDemand = { namespace, tag ->
-            runCatching {
-                app.assets.open(I18nCatalogs.assetPath(tag, namespace)).use { it.readBytes() }
-            }.getOrNull()
-        },
     ) { tag ->
         app.assets.open("i18n/$tag.json").use { it.readBytes() }
     }
@@ -146,25 +128,23 @@ class AppContainer(private val app: Application) {
 
     /** A validated `/pay` request waiting for the send flow to open (locked), consumed once. */
     val pendingSendParams = MutableStateFlow<SendOpenParams?>(null)
-    /** Spec 048: a wallet flow another route asked for (contacts: 转账 / 收款 / 群发转账), entered once the wallet is back on top. */
+    /** Spec 048: a wallet flow another route asked for (an agent's send, a launcher shortcut), entered once the wallet is back on top. */
     val pendingFlow = MutableStateFlow<WalletFlowEntry?>(null)
     /** Phase 3: the flow a launcher shortcut or the Scan tile asked for — entered once a wallet is in front. */
     val pendingLaunch = MutableStateFlow<app.getvela.wallet.core.platform.LaunchEntry.Flow?>(null)
     /** Phase 3: an address or `ethereum:` request shared into Vela — Send's `scan_resolved` reads it once a wallet is in front. */
     val pendingShare = MutableStateFlow<String?>(null)
-    /** Spec 048: split rows to seed into the send machine right after it opens (a group's 群发转账). */
-    val pendingSplitSeed = MutableStateFlow<List<SendRecipientDraft>?>(null)
 
     /**
-     * A code scanned from 探索 that is a payment (an address, an `ethereum:`
-     * request — spec 070): the send opens on it as if its own scanner had read
-     * it, so the core's `scan_resolved` decides what it means.
+     * Text shared into Vela that is a payment (an address, an `ethereum:`
+     * request): the send opens on it as if its own scanner had read it, so the
+     * core's `scan_resolved` decides what it means.
      */
     val pendingScan = MutableStateFlow<String?>(null)
 
     /**
-     * Spec 078 round 3: a payment request from outside Send (a `/pay` link, a
-     * code scanned in 探索) reaches Send once — now, if Send is open; parked
+     * Spec 078 round 3: a payment request from outside Send (a `/pay` link,
+     * text shared into Vela) reaches Send once — now, if Send is open; parked
      * for the open otherwise.
      */
     val paymentHandOff = PaymentHandOff(pendingSendParams, pendingScan)
@@ -324,22 +304,22 @@ class AppContainer(private val app: Application) {
     }
 
     /**
-     * A name for an address (spec 043 T048): own accounts → cache → the
-     * passkey index → the name services. Contacts and send ask the same one.
-     */
-    /**
-     * [identity]'s waterfall on a background dispatcher. Its callers (the
-     * contacts and send machines' executors) run on the main thread; the
+     * [identity]'s waterfall on a background dispatcher. Its caller (the send
+     * machine's executor) runs on the main thread; the
      * lookup's namehash and verdict steps are core calls, and measured at
      * launch they were a tenth of the main thread's time (Phase 4).
      */
     private suspend fun resolveIdentity(address: String): IdentityResolver.Identity? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { identity.resolve(address) }
 
+    /**
+     * A name for an address (spec 043 T048): own accounts → cache → the
+     * passkey index → the name services.
+     */
     val identity: IdentityResolver by lazy {
         IdentityResolver(
             store = VelaStore(app),
-            ownAccounts = { session.view.value.accounts.map { it.address to (memberLabel(it.address) ?: it.name) } },
+            ownAccounts = { session.view.value.accounts.map { it.address to it.name } },
             registryName = { address -> registryNames.nameFor(address) },
             ethCall = { chainId, to, data ->
                 (pool.call(chainId, "eth_call", listOf(JSONObject().put("to", to).put("data", data), "latest")) as? RpcResult.Body)
@@ -411,7 +391,7 @@ class AppContainer(private val app: Application) {
             ownAccounts = {
                 session.view.value.accounts.map {
                     // r9-12 (core §9.1): Activity names an own account as everything does.
-                    FeedExecutor.FeedOwnAccount(address = it.address, name = memberLabel(it.address) ?: it.name)
+                    FeedExecutor.FeedOwnAccount(address = it.address, name = it.name)
                 }
             },
             haptic = { Haptics.moneyIn(app) },
@@ -427,11 +407,6 @@ class AppContainer(private val app: Application) {
             },
             backgroundPoll = { TrackerWorker.enqueue(app) },
             testnet = { networkSpace.space.value.testnet },
-            // r9-17 (core §9.4): a multisig lives on its record's networks — its
-            // first receipt on one where it holds nothing yet is still seen.
-            accountNetworks = { address ->
-                if (multisigBuilt) multisig.accountsView.value.row(address)?.account?.chainIds.orEmpty() else emptyList()
-            },
             // r17-15: the first holdings round is noted — read the network record
             // again now, so the core settles the shown networks this session
             // (every list was every Vela network until the next launch).
@@ -452,7 +427,6 @@ class AppContainer(private val app: Application) {
     /** The wallet controller when it exists — never built for a touch. */
     fun walletIfBuilt(): WalletController? = if (walletOnce.isInitialized()) wallet else null
 
-    /** The address book, on the same terms as [settings]. */
     /**
      * Spec 043: the relay as the send path talks to it — through the pool,
      * so the relay's endpoints are banned and cooled down like a chain's.
@@ -664,85 +638,12 @@ class AppContainer(private val app: Application) {
     }
 
     /**
-     * Native multisig (M1–M6): the core's multisig machines over one shell —
-     * the same core the web drives, over uniffi. Built on first use; booted
-     * once a wallet is signed in (the wallet route), so a link that opened the
-     * app, the switcher and the notifications find it loaded.
-     */
-    /**
-     * r18-3 (§33): the account in front when the app last ran — a multisig's
-     * address under `vela.activeMultisig`, read once at launch. Until the hub
-     * has loaded that multisig the root holds its ground ([LaunchFront]).
-     */
-    val launchFront = kotlinx.coroutines.flow.MutableStateFlow<LaunchFront.Stored>(
-        LaunchFront.Stored.Unread,
-    )
-
-    val multisig: MultisigHub by lazy { MultisigWiring.build(this, app).also { MultisigWiring.attachNotifier(this, app, it); multisigBuilt = true } }
-
-    /** The multisig hub was built (read without building it: the debug camera feed). */
-    @Volatile
-    var multisigBuilt = false
-        private set
-
-    /**
-     * §31: every multisig on this device, by address (the multisig accounts
-     * list, whoever its members are) — what each signing request's machine is
-     * told as `multisigs_changed`, at its boot and on every change. A site's
-     * request that would make a Vela account act for one is refused at once.
-     */
-    val multisigAddresses: StateFlow<List<String>> by lazy {
-        val list = { view: app.getvela.wallet.feature.multisig.core.MsAccountsView -> view.accounts.map { it.account.address } }
-        multisig.accountsView
-            .let { flow -> kotlinx.coroutines.flow.flow { flow.collect { emit(list(it)) } } }
-            .distinctUntilChanged()
-            .stateIn(
-                CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
-                SharingStarted.Eagerly,
-                list(multisig.accountsView.value),
-            )
-    }
-
-    /** A page's request, as the proposals machine holds it: one id across tabs. */
-    private fun multisigDappId(tab: String, id: String) = "$tab:$id"
-
-    /** M6: what changed while the app was away, said (local polling; no push service). */
-    val multisigNotifier: MultisigNotifier by lazy {
-        MultisigNotifier(
-            store = VelaStore(app),
-            words = { MultisigWiring.words(this) },
-            post = { note -> MultisigNotifier.postToSystem(app, MultisigWiring.words(this), note) },
-        )
-    }
-
-    /**
-     * r9-12 (core §9.1): the one name of [address] — the accounts machine's
-     * `member_labels` (the published name, a multisig's kept label, the
-     * local name). `null` before the multisig layer is built, or with no label.
-     */
-    fun memberLabel(address: String): String? =
-        if (multisigBuilt) multisig.accountsView.value.memberLabels[address.lowercase()]?.takeIf { it.isNotBlank() } else null
-
-    /** An activity of this app is on screen (a notification is noise then: the screens say it). */
-    fun inForeground(): Boolean = foregroundActivities > 0
-
-    /**
      * r11-1: an activity of this app is RESUMED — in front of the person, not
      * merely started. What the views hold now is what the person can see;
      * Home pauses at once, the stop comes later, and a read landing in
      * between was recorded "seen" by a screen nobody was looking at.
      */
     fun onScreen(): Boolean = resumedActivities > 0
-
-    /**
-     * A multisig link (`#ms=…` / `#msa=…`, the fragment with its `#`) that
-     * reached the app — a verified App Link, text shared in, a code scanned —
-     * for the accounts machine's one link flow once the wallet is in front.
-     */
-    val pendingMultisigLink = MutableStateFlow<String?>(null)
-
-    /** A tapped multisig notification (M6): chain, safeTxHash, the multisig. */
-    val pendingMultisigOpen = MutableStateFlow<Triple<Int, String, String?>?>(null)
 
     /** Spec 045: the platform's documents (picker, creator, share sheet); the activity attaches them in onCreate. */
     @Volatile
@@ -782,17 +683,13 @@ class AppContainer(private val app: Application) {
             // Phase 4: off the main thread — the reverse lookup hashes through the core.
             identity = { address -> resolveIdentity(address)?.let { SendRecipientIdentity(name = it.name, source = it.source) } },
             // r4a-18 / vis-24 (the web's `knownName` / `ownAddress`): one of the
-            // person's accounts on this device, else a contact they named — a
-            // resolved name is a service's word, not theirs.
+            // person's accounts on this device — a resolved name is a
+            // service's word, not theirs.
             knownName = { address ->
                 session.view.value.accounts.firstOrNull { it.address.equals(address, ignoreCase = true) }?.name?.ifBlank { null }
-                    ?: contacts.view.value.contacts.firstOrNull { it.address.equals(address, ignoreCase = true) }?.name?.ifBlank { null }
             },
-            // r10 S4: a multisig on this device is one of the person's own too —
-            // sending to it was labelled "first time sending here".
             ownAddress = { address ->
-                session.view.value.accounts.any { it.address.equals(address, ignoreCase = true) } ||
-                    (multisigBuilt && multisig.isMultisig(address))
+                session.view.value.accounts.any { it.address.equals(address, ignoreCase = true) }
             },
             // The importer is opened in the person's currency when that is known —
             // committed, or the stored choice on its way (F8); only before either
@@ -838,18 +735,9 @@ class AppContainer(private val app: Application) {
             CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).launch {
                 wallet.inFlightOps.collect { ops -> controller.inFlightOps(ops) }
             }
-            // P2.5: a send opening reads the book's send history again — the
-            // picker's suggestions come from it and a send may have landed
-            // since (web `openSend` → `history_changed`). The book stays.
-            CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).launch {
-                controller.opens.collect { opened -> if (opened > 0) contacts.historyChanged() }
-            }
             // The passkey's ceremony, for the AI agent's transfers to follow:
             // a transfer is awaiting its passkey once the prompt is up.
             controller.onCeremony = { event -> agent.ceremony(event) }
-            // Native multisig M2: a multisig's confirm proposes — the proposals
-            // machine's draft, its review, then one passkey.
-            controller.onProposeSafeTx = { op -> MultisigWiring.proposeFromSend(multisig, op) }
         }
     }
 
@@ -869,7 +757,6 @@ class AppContainer(private val app: Application) {
     /** What the agent reaches, here — resolved as it is asked for, so nothing is built early. */
     private val agentWallet = object : AgentWallet {
         override val session get() = this@AppContainer.session
-        override val contacts get() = this@AppContainer.contacts
         override val wallet get() = this@AppContainer.wallet
         override val settings get() = this@AppContainer.settings
         override val send get() = this@AppContainer.send
@@ -881,8 +768,6 @@ class AppContainer(private val app: Application) {
         // The request with its sheet's facts (spec 103): what the agent reviews,
         // and the fee its opinion is bound to.
         override fun signingJson(): String? = signing.value?.agentSigningJson()
-        override val browser get() = this@AppContainer.browser
-        override fun signingSheet() = signing.value
         override fun agentWallets() = agent.config.value.wallets
         override suspend fun erase(): List<String> = eraseDevice()
         override suspend fun clearStorageItem(item: String) = this@AppContainer.clearStorageItem(item)
@@ -902,20 +787,15 @@ class AppContainer(private val app: Application) {
      * Erase This Device: what survived (empty when everything went). What an
      * erase removes is the CORE's rule (`is_erasable_key`); what it sweeps is
      * `eraseDevice`'s — the second theme store, the crash record, the logs, the
-     * caches and every browsed site's data (spec 081 FR-017). Live pages hear
-     * their sites disconnected first. On a clean sweep the session ends.
+     * caches (spec 081 FR-017). On a clean sweep the session ends.
      */
     suspend fun eraseDevice(): List<String> {
-        browser.revokeAll()
         val left = DeviceStorage.eraseDevice(app, VelaStore(app))
         // The AI agent's token: its sealed bytes went with the sweep; its key
         // leaves the Keystore.
         agent.forgetToken()
         // Spec 110 I3: Elume's credentials, the same way.
         elume.forgetAll()
-        // Spec 091: the debug-mode key went with the rest — About hides the
-        // switch again, and the browser follows.
-        preferences.reloadDebugMode()
         // R22: "Refuse blind signing" too — read back (off once erased).
         preferences.reloadRefuseBlind()
         // Spec 105: and the space with it — the device starts over in mainnet.
@@ -929,18 +809,7 @@ class AppContainer(private val app: Application) {
 
     /** One of the storage page's items, cleared (spec 058). */
     suspend fun clearStorageItem(itemId: String) {
-        when {
-            // One connected site (spec 070): the core revokes it, writes the
-            // store and tells any open page.
-            "://" in itemId -> browser.revoke(itemId)
-            // Every grant: gone from the store AND from the live core, which
-            // used to keep them until a restart.
-            itemId == "dapps" -> {
-                DeviceStorage.clear(VelaStore(app), itemId)
-                browser.revokeAll()
-            }
-            else -> DeviceStorage.clear(VelaStore(app), itemId)
-        }
+        DeviceStorage.clear(VelaStore(app), itemId)
     }
 
     /** The caches this app can rebuild, cleared; the balances read again. */
@@ -949,111 +818,7 @@ class AppContainer(private val app: Application) {
         wallet.refresh()
     }
 
-    /** Set once [browser] exists: a memory warning has no engines to let go of before that. */
-    @Volatile
-    private var browserBuilt = false
-
-    /**
-     * The system asked for memory back (spec 099 FR-004): the browser lets go
-     * of the engines the core's plan under pressure says to. Never builds the
-     * browser to do it.
-     */
-    fun memoryPressure() {
-        if (browserBuilt) browser.memoryPressure()
-    }
-
-    /** The in-app browser (spec 044, on the core's `dapp_browser` since 070): the tab engines and what they carry. */
-    val browser: BrowserController by lazy {
-        BrowserController(
-            context = app,
-            scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
-            store = VelaStore(app),
-            pool = pool,
-            feed = wallet.feedExecutor,
-            relay = relay,
-            debuggable = BuildConfig.DEBUG,
-            debugMode = preferences.view.value.debugMode.on,
-        ).also { controller ->
-            browserBuilt = true
-            // The core forwards one signature at a time: the four signing
-            // machines are born for it, answer it, and die with it.
-            controller.onForwardToSigning = { operation ->
-                // M5: a request to a multisig is the proposals machine's, never the
-                // Vela signing pipeline's — held until executed, answered as it formed it.
-                if (multisig.isMultisig(operation.granted_address)) {
-                    val params = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(operation.params_json) }
-                        .getOrDefault(kotlinx.serialization.json.JsonNull)
-                    multisig.dappRequest(
-                        id = multisigDappId(operation.tab, operation.id), address = operation.granted_address,
-                        method = operation.method, params = params, origin = operation.origin, chainId = operation.chain_id,
-                    ) { answer -> controller.multisigAnswered(operation.tab, operation.id, answer) }
-                } else {
-                    openSigning(controller, operation)
-                }
-            }
-            // The page behind the open sheet is gone and already answered.
-            controller.onCancelSigning = { tab, id ->
-                signing.value?.takeIf { open -> open.request.value?.let { it.transportId == tab && it.id == id } == true }?.cancel()
-                if (multisigBuilt) multisig.dappGone(multisigDappId(tab, id))
-            }
-            // core-ms-2: a multisig batch's status is the proposals machine's.
-            controller.onMultisigCallsStatus = { chainId, batch -> multisig.callsStatus(chainId, batch) }
-            // Spec 100: a page asks to add a network. The sheet is
-            // `network_admin`'s (the same check and save as Settings'); this
-            // container only carries the request there and its ending back.
-            controller.onForwardToAddNetwork = { operation ->
-                // The core holds the request until the ledger is read; make
-                // sure it is being read.
-                if (!settings.networks.value.loaded) settings.startNetworks()
-                settings.dappAddRequested(operation.tab, operation.id, operation.origin, operation.ask)
-            }
-            controller.onCancelAddNetwork = { tab, id -> settings.dappAddCancelled(tab, id) }
-            settings.onDappAddSettled = { tab, id, outcome -> controller.addNetworkAnswered(tab, id, outcome) }
-            val follow = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
-            // Every wallet address and the active one: every grant follows it.
-            follow.launch {
-                // A multisig shown is the account sites see, as on the wallet (M5).
-                kotlinx.coroutines.flow.combine(session.view, multisig.accountsView, accountChains()) { view, ms, own -> Triple(view, ms, own) }
-                    .collect { (view, ms, own) ->
-                        if (!view.loading) {
-                            val shown = ms.activeRow?.account?.address
-                            controller.accountsChanged(
-                                view.accounts.map { it.address } + ms.accounts.map { it.account.address },
-                                shown ?: view.address.takeIf { it.isNotBlank() },
-                                // r8-21: a multisig's own networks (its record's), so a site starts on one.
-                                // r9 (core `site_start_chain_for`): a Vela account's are where it
-                                // holds something or has sent from — a new site starts on the first
-                                // of them the space offers, never Sepolia for an Arc-only wallet.
-                                networks = ms.activeRow?.account?.chainIds ?: own,
-                            )
-                        }
-                    }
-            }
-            // The chains a page may switch to are the space in front's
-            // networks, live (spec 105): a switch of space is a change of them.
-            // r10 follow-up (core §10.3): said with the space and every network
-            // Vela has, so the other space's network is refused by name and a
-            // space switch moves the sites it leaves behind.
-            follow.launch {
-                combine(settings.networks, networkSpace.space) { all, space -> all to space }
-                    .collect { (all, space) ->
-                        controller.spaceNetworksChanged(
-                            space = space,
-                            chainIds = NetworkSpaces.view(space, all).networks.map { it.chain_id.toInt() },
-                            knownChainIds = all.networks.map { it.chain_id.toInt() },
-                        )
-                    }
-            }
-            // Spec 091: Settings' debug mode, live — revealed, switched, or
-            // hidden again by an erase, it is the preferences' to store and
-            // reaches the core's page gate and every open tab from here.
-            follow.launch {
-                preferences.view.collect { view -> controller.debugModeChanged(view.debugMode.on) }
-            }
-        }
-    }
-
-    /** The signing sheet's controller while a page's request is open (spec 044). */
+    /** The signing sheet's controller while a request is open (spec 044). */
     val signing = kotlinx.coroutines.flow.MutableStateFlow<SigningController?>(null)
 
     /**
@@ -1063,25 +828,6 @@ class AppContainer(private val app: Application) {
     val signingAftercare = kotlinx.coroutines.flow.MutableStateFlow<SigningAftercare?>(null)
 
     private val signingScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
-
-    private fun openSigning(browser: BrowserController, operation: DbrOperation.ForwardToSigning) {
-        // The user operation this request submitted, if any: the core translates
-        // the page's later receipt lookups by it.
-        var userOpHash: String? = null
-        openSigningRequest(
-            request = IncomingRequest.fromBrowser(
-                operation,
-                // r10 follow-up (core §10.4): a space switch moved this site
-                // since its last request — the browser's view of the request
-                // it forwards says so, committed before the forward runs.
-                spaceNoteChainId = browser.dapp.value.signing
-                    ?.takeIf { it.tab == operation.tab && it.id == operation.id }
-                    ?.space_note?.chain_id,
-            ),
-            answer = { payload -> browser.signingAnswered(operation.tab, operation.id, payload, userOpHash) },
-            rememberUserOp = { userOpHash = it },
-        )
-    }
 
     /**
      * The Ethereum backup (spec 062): ONE transaction the wallet asks ITSELF to
@@ -1219,9 +965,8 @@ class AppContainer(private val app: Application) {
                 answer(SignResponsePayload.Err(4100, SignErrorKind.UnauthorizedAccount, "No wallet account available"))
                 return@launch
             }
-            // The browser core forwards one page request at a time; what can
-            // still be open here is the wallet's OWN request (the Ethereum
-            // backup). The page is refused plainly rather than queued behind it.
+            // One request at a time: a second one while the sheet is up is
+            // refused plainly rather than queued behind it.
             signing.value?.let { open ->
                 answer(SignResponsePayload.Err(-32002, SignErrorKind.SubmitFailed, "Another request is open"))
                 return@launch
@@ -1300,9 +1045,6 @@ class AppContainer(private val app: Application) {
                     override fun trackerView() = wallet.tracker
                     // One in flight per account and network (the core's read of the tracker's own JSON).
                     override fun inFlightOps() = wallet.inFlightOps
-                    // §31: every multisig on this device — a site's request that
-                    // would make this account act for one is refused by the core.
-                    override fun multisigs() = multisigAddresses
                     // §31: the core's `isOwner` read, through the pool, its answer
                     // as it came (the executor bounds it and hands it back).
                     override suspend fun safeOwnerCall(chainId: Int, safe: String, data: String): RpcResult =
@@ -1345,25 +1087,6 @@ class AppContainer(private val app: Application) {
             }
             controller.closed.collect { closed -> if (closed) { if (signing.value === controller) signing.value = null; throw kotlinx.coroutines.CancellationException("answered") } }
         }
-    }
-
-    val contacts: ContactsController by lazy {
-        ContactsController(
-            context = app,
-            scope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
-            // Paying another Vela user should show their name, not forty hex
-            // characters. The index this asks is the same one onboarding
-            // publishes to, through the same client.
-            registryName = { address -> registryNames.nameFor(address) },
-            // Phase 4: off the main thread (this controller runs on it) — a history
-            // of 200 counterparties is 200 reverse lookups as the wallet opens.
-            identity = { address -> resolveIdentity(address)?.let { ContactIdentity(name = it.name, source = it.source) } },
-            code = { chainId, address ->
-                (pool.call(chainId, "eth_getCode", listOf(address, "latest")) as? RpcResult.Body)
-                    ?.json?.optString("result")?.takeIf { it.startsWith("0x") }
-            },
-            documents = { documents },
-        )
     }
 
     private val i18nExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -1415,12 +1138,6 @@ class AppContainer(private val app: Application) {
                 wallet.backgrounded()
                 // In the background it hangs up, and what waited is withdrawn.
                 agent.sceneActive(false)
-                // M6 (r10): put away with a multisig to follow — one expedited
-                // round now, the one a restrictive scheduler still runs.
-                if (multisigBuilt && multisig.accountsView.value.accounts.isNotEmpty()) {
-                    runCatching { MultisigNotifier.checkOnLeaving(app) }
-                        .onFailure { VelaLog.failure("multisig.poll", "leaving round", it) }
-                }
             }
         }
 
@@ -1469,7 +1186,6 @@ class AppContainer(private val app: Application) {
         app.registerActivityLifecycleCallbacks(activityCounter)
         i18nExecutor.execute {
             i18nRuntime.initialize(LocaleResolver.resolve(currentLocales()))
-            multisigChannels()
         }
         // Spec 110: "another host the wallet already talks to" is the RPC
         // pool (B16), never the relay or the registry — asked only when the
@@ -1485,14 +1201,12 @@ class AppContainer(private val app: Application) {
                 DebugSeed.apply(app, VelaStore(app))
                 // Spec 110 D14: Recovery mode, read before any route is asked.
                 RecoveryMode.load(VelaStore(app))
-                launchFront.value = LaunchFront.read(VelaStore(app))
                 session.boot()
                 startAgent()
             }
         } else {
             CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 RecoveryMode.load(VelaStore(app))
-                launchFront.value = LaunchFront.read(VelaStore(app))
             }
             session.boot()
             startAgent()
@@ -1507,38 +1221,10 @@ class AppContainer(private val app: Application) {
      */
     private fun startAgent() = agent.start(agentWallet)
 
-    /**
-     * r9-8: the multisig's notification channels, made at the app's start and
-     * named again in a new language (on the i18n thread, after its catalog):
-     * there before the first post, and listed in the system's settings.
-     */
-    private fun multisigChannels() {
-        runCatching {
-            i18nRuntime.include(I18nCatalogs.MULTISIG)
-            MultisigNotifier.ensureChannels(app, MultisigWords(i18nRuntime))
-        }.onFailure { VelaLog.failure("multisig.notify", "channels", it) }
-    }
-
-    /**
-     * r9 (`site_start_chain_for`'s `account_chains`): the networks the Vela
-     * account in front lives on, most telling first — where it holds
-     * something, by worth, then where it has sent from. Facts the wallet
-     * read; where a site starts is the browser machine's.
-     */
-    private fun accountChains(): kotlinx.coroutines.flow.Flow<List<Int>> =
-        kotlinx.coroutines.flow.combine(wallet.balances, wallet.feed) { balances, feed ->
-            val held = balances.tokens
-                .filter { !it.spam && (it.balance.toBigDecimalOrNull()?.signum() ?: 0) > 0 }
-                .sortedByDescending { (it.balance.toDoubleOrNull() ?: 0.0) * (it.price_usd ?: 0.0) }
-                .map { it.chain_id }
-            (held + feed.transactions.map { it.chain_id }).filter { it > 0 }.distinct()
-        }.distinctUntilChanged()
-
     /** Re-resolves the system locale (activity recreation on locale change). */
     fun applySystemLocale() {
         i18nExecutor.execute {
             i18nRuntime.setLocale(LocaleResolver.resolve(currentLocales()))
-            multisigChannels()
         }
     }
 
@@ -1548,7 +1234,6 @@ class AppContainer(private val app: Application) {
         i18nExecutor.execute {
             runCatching { i18nRuntime.setLocale(LocaleResolver.resolve(listOf(java.util.Locale.forLanguageTag(choice)))) }
                 .onFailure { VelaLog.failure("i18n", "language preference failed", it) }
-            multisigChannels()
         }
     }
 
@@ -1600,31 +1285,6 @@ class VelaWalletApplication : Application() {
                 android.os.Trace.endSection()
             }
         }, "vela-core-warm").start()
-    }
-
-    /**
-     * Spec 099 FR-004: memory is short — the in-app browser keeps only the
-     * tab on screen and the busy ones (the core's plan under pressure).
-     * `UI_HIDDEN` is not shortage, only the app leaving the screen: a person
-     * who steps out for a moment comes back to every tab as it was.
-     */
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        @Suppress("DEPRECATION")
-        val short = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
-            level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
-        if (short && ::container.isInitialized) {
-            VelaLog.event("app.memory", "trim", "level" to level)
-            container.memoryPressure()
-        }
-    }
-
-    override fun onLowMemory() {
-        super.onLowMemory()
-        if (::container.isInitialized) {
-            VelaLog.event("app.memory", "low memory")
-            container.memoryPressure()
-        }
     }
 }
 

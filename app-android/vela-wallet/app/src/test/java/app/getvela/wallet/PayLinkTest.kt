@@ -22,9 +22,8 @@ class PayLinkTest {
     }
 
     @Test
-    fun `open names a page, and everything else is nothing`() {
-        assertEquals(PayLink.Open("https://app.uniswap.org/"), PayLink.parse("velawallet://open?url=https%3A%2F%2Fapp.uniswap.org%2F"))
-        assertNull(PayLink.parse("velawallet://open?url=javascript:alert(1)"))
+    fun `anything but a pay link is nothing`() {
+        assertNull(PayLink.parse("velawallet://open?url=https%3A%2F%2Fapp.uniswap.org%2F"))
         assertNull(PayLink.parse("https://getvela.app/"))
         assertNull(PayLink.parse("https://evil.example/pay?to=$founder"))
         assertNull(PayLink.parse("velawallet://settings"))

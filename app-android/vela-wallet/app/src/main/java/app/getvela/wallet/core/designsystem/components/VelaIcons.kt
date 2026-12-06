@@ -120,61 +120,6 @@ object VelaIcons {
         )
     }
 
-    val NavContactsOutline: ImageVector by lazy {
-        strokeIcon(
-            "VelaNavContactsOutline",
-            "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
-            "M16 3.128a4 4 0 0 1 0 7.744",
-            "M22 21v-2a4 4 0 0 0-3-3.87",
-            "M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0",
-        )
-    }
-
-    /** Mixed per the contract: filled body + head, the back-person arcs stay stroked. */
-    val NavContactsSolid: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "VelaNavContactsSolid",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            addPath(
-                pathData = addPathNodes("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2z"),
-                fill = SolidColor(Color.Black),
-            )
-            addPath(
-                pathData = addPathNodes("M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0"),
-                fill = SolidColor(Color.Black),
-            )
-            for (d in arrayOf("M16 3.128a4 4 0 0 1 0 7.744", "M22 21v-2a4 4 0 0 0-3-3.87")) {
-                addPath(
-                    pathData = addPathNodes(d),
-                    fill = null,
-                    stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                )
-            }
-        }.build()
-    }
-
-    val NavExploreOutline: ImageVector by lazy {
-        strokeIcon(
-            "VelaNavExploreOutline",
-            "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0",
-            "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z",
-        )
-    }
-
-    val NavExploreSolid: ImageVector by lazy {
-        evenOddFillIcon(
-            "VelaNavExploreSolid",
-            "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16.24 7.76l-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z",
-        )
-    }
-
     val NavSettingsOutline: ImageVector by lazy {
         strokeIcon(
             "VelaNavSettingsOutline",
@@ -347,18 +292,6 @@ object VelaIcons {
     // (lucide v1.11.0). <circle>/<rect> elements are expressed as the equivalent
     // arc/rounded-rect path data — Compose has no primitive-shape node.
 
-    /** lucide user-round-plus — header add-contact button · 新建联系人 row. */
-    val UserRoundPlus: ImageVector by lazy {
-        strokeIcon(
-            "VelaUserRoundPlus",
-            "M2 21a8 8 0 0 1 13.292-6",
-            // circle cx=10 cy=8 r=5
-            "M5 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0",
-            "M19 16v6",
-            "M22 19h-6",
-        )
-    }
-
     /** lucide users-round — group tile (GroupRow) · desktop rail rows. */
     val UsersRound: ImageVector by lazy {
         strokeIcon(
@@ -378,16 +311,6 @@ object VelaIcons {
             "M9 13h6",
             "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 " +
                 "7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
-        )
-    }
-
-    /** lucide download — 从文件导入 / 导入通讯录 / 导入到本组. */
-    val Download: ImageVector by lazy {
-        strokeIcon(
-            "VelaDownload",
-            "M12 15V3",
-            "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
-            "m7 10 5 5 5-5",
         )
     }
 
@@ -674,11 +597,6 @@ object VelaIcons {
     // path, not a remembered lucide one: a mis-recalled star draws a shape
     // nobody can name.
 
-    /** lucide arrow-right — the browser's Forward. */
-    val ArrowRight: ImageVector by lazy {
-        strokeIcon("VelaArrowRight", "M5 12h14", "m12 5 7 7-7 7")
-    }
-
     /** lucide arrow-down — the signing sheet's "what comes back" leg. */
     val ArrowDown: ImageVector by lazy {
         strokeIcon("VelaArrowDown", "M12 5v14", "m19 12-7 7-7-7")
@@ -688,15 +606,6 @@ object VelaIcons {
     val Star: ImageVector by lazy {
         strokeIcon(
             "VelaStar",
-            "M12.00 2.70 L14.35 8.76 L20.84 9.13 L15.80 13.24 L17.47 19.52 " +
-                "L12.00 16.00 L6.53 19.52 L8.20 13.24 L3.16 9.13 L9.65 8.76 Z",
-        )
-    }
-
-    /** The same star filled (the web's `star-filled`): the page in front already is a favourite. */
-    val StarFilled: ImageVector by lazy {
-        fillIcon(
-            "VelaStarFilled",
             "M12.00 2.70 L14.35 8.76 L20.84 9.13 L15.80 13.24 L17.47 19.52 " +
                 "L12.00 16.00 L6.53 19.52 L8.20 13.24 L3.16 9.13 L9.65 8.76 Z",
         )
@@ -721,29 +630,6 @@ object VelaIcons {
             "VelaShieldCheck",
             "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
             "m9 12 2 2 4-4",
-        )
-    }
-
-    /** lucide `lock-open` — a page NOT on https (spec 079: the lock alone says it, no words). */
-    val LockOpen: ImageVector by lazy {
-        strokeIcon(
-            "VelaLockOpen",
-            // rect x=3 y=11 w=18 h=11 rx=2
-            "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z",
-            "M7 11V7a5 5 0 0 1 9.9-1",
-        )
-    }
-
-    /** lucide share-2 — the site menu's share row. */
-    val Share2: ImageVector by lazy {
-        strokeIcon(
-            "VelaShare2",
-            // circles cx/cy 18,5 · 6,12 · 18,19, r=3
-            "M18 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z",
-            "M6 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z",
-            "M18 16a3 3 0 1 1 0 6 3 3 0 0 1 0-6z",
-            "M8.59 13.51 15.42 17.49",
-            "M15.41 6.51 8.59 10.49",
         )
     }
 

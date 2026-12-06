@@ -356,8 +356,6 @@ object WalletFixtures {
             assetRows = DEFAULT_ASSETS.map { assetRow(strings, it) },
             tabs = TabsModel(
                 wallet = strings.t(I18nKeys.Wallet.NAV_WALLET),
-                contacts = strings.t(I18nKeys.Wallet.NAV_CONTACTS),
-                explore = strings.t(I18nKeys.Wallet.NAV_EXPLORE),
                 settings = strings.t(I18nKeys.Wallet.NAV_SETTINGS),
             ),
             textScale = if (state == WalletScreenState.H7X) 1.35f else 1f,

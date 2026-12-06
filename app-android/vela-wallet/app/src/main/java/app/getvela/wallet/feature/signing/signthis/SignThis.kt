@@ -36,7 +36,6 @@ import uniffi.vela_core_uniffi.SignThisReminder
 import uniffi.vela_core_uniffi.SignerIntegrityLine
 import uniffi.vela_core_uniffi.SignerIntegrityState
 import uniffi.vela_core_uniffi.SignerRegistryDeployment
-import uniffi.vela_core_uniffi.TrustedSignerApprovalInput
 import uniffi.vela_core_uniffi.TrustedSignerInput
 import uniffi.vela_core_uniffi.UserOpDraft
 import uniffi.vela_core_uniffi.WalletKeyRecord
@@ -47,7 +46,6 @@ import uniffi.vela_core_uniffi.signthisAccept
 import uniffi.vela_core_uniffi.signthisAcceptCreate
 import uniffi.vela_core_uniffi.signthisAcceptDiscovery
 import uniffi.vela_core_uniffi.signthisAcceptMemberProof
-import uniffi.vela_core_uniffi.signthisApprovalRequest
 import uniffi.vela_core_uniffi.signthisCameraSender
 import uniffi.vela_core_uniffi.signthisCeremonyLineKey
 import uniffi.vela_core_uniffi.signthisCeremonyRequest
@@ -72,8 +70,7 @@ import uniffi.vela_core_uniffi.signthisWebCheckUrl
  * needs no domain bound to the app (D2).
  *
  * What is the core's, and only the core's (`signthis_bridge.rs`): the request
- * (`signthisSignatureRequest`, `signthisApprovalRequest`,
- * `signthisCeremonyRequest` — a request whose `expect` is not the digest this
+ * (`signthisSignatureRequest`, `signthisCeremonyRequest` — a request whose `expect` is not the digest this
  * app signs with the answer is never built), whether the page this phone
  * fetched opens (`signthisWebAdmit`), the address (`signthisLaunch`: the
  * checked page with the request in its fragment, or why not — not admitted,
@@ -425,20 +422,12 @@ object SignThisAnswers {
 // The signer
 // ---------------------------------------------------------------------------
 
-/** SignThis as the spine, the multisig shell and the onboarding machines reach it — a port, so the money path can be tested without a browser. */
+/** SignThis as the spine and the onboarding machines reach it — a port, so the money path can be tested without a browser. */
 interface SignThisPort {
-    /** A transaction, a batch, a site's message or typed data, a multisig execution or an owner's proof, over exactly [digest], by one of [keys]. */
+    /** A transaction, a batch, a message or typed data, over exactly [digest], by one of [keys]. */
     suspend fun sign(
         input: TrustedSignerInput,
         draft: UserOpDraft?,
-        digest: ByteArray,
-        keys: List<WalletKeyRecord>,
-        channel: String,
-    ): SignThisSigned
-
-    /** A multisig member's approval over exactly [digest]. */
-    suspend fun approve(
-        input: TrustedSignerApprovalInput,
         digest: ByteArray,
         keys: List<WalletKeyRecord>,
         channel: String,
@@ -689,18 +678,6 @@ class SignThisSigner(
         account = input.account,
         channel = channel,
         build = { id, ch -> signthisSignatureRequest(input, draft, id, digest, ch) },
-        accept = { kept, answer -> signthisAccept(kept, answer, keys, digest) },
-    )
-
-    override suspend fun approve(
-        input: TrustedSignerApprovalInput,
-        digest: ByteArray,
-        keys: List<WalletKeyRecord>,
-        channel: String,
-    ): SignThisSigned = signature(
-        account = null,
-        channel = channel,
-        build = { id, ch -> signthisApprovalRequest(input, id, digest, ch) },
         accept = { kept, answer -> signthisAccept(kept, answer, keys, digest) },
     )
 

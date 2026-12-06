@@ -64,7 +64,6 @@ class RecipientCardTouchTest {
                     onRemove = { removed++ },
                     onAmountChange = {},
                     onAddressChange = {},
-                    onPick = {},
                 )
             }
         }

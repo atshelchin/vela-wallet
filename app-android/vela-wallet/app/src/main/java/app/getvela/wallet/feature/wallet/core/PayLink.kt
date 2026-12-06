@@ -6,13 +6,11 @@ import java.net.URLDecoder
 /**
  * A deep link's shape (spec 047 D8), tokenized only: `velawallet://pay?…`,
  * `https://wallet.getvela.app/pay?…` and `https://getvela.app/pay?…` carry
- * the `/pay` query the core validates (`LinkOpened`); `velawallet://open?url=`
- * names a page for the in-app browser. Everything else is `null`. Plain
- * `java.net.URI` so the rule is testable on the JVM.
+ * the `/pay` query the core validates (`LinkOpened`). Everything else is
+ * `null`. Plain `java.net.URI` so the rule is testable on the JVM.
  */
 sealed class PayLink {
     data class Pay(val to: String?, val chain: String?, val token: String?, val amount: String?, val sym: String?, val dec: String?, val net: String?) : PayLink()
-    data class Open(val url: String) : PayLink()
 
     companion object {
         fun parse(raw: String?): PayLink? {
@@ -23,7 +21,6 @@ sealed class PayLink {
             val query = queryOf(uri.rawQuery)
             return when {
                 scheme == "velawallet" && host == "pay" -> pay(query)
-                scheme == "velawallet" && host == "open" -> query["url"]?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let(::Open)
                 scheme == "https" && (host == "wallet.getvela.app" || host == "getvela.app") && path == "/pay" -> pay(query)
                 else -> null
             }

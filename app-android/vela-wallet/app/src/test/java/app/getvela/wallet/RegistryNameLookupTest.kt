@@ -1,7 +1,7 @@
 package app.getvela.wallet
 
-import app.getvela.wallet.feature.contacts.core.RegistryNameLookup
-import app.getvela.wallet.feature.contacts.core.RegistryNameLookup.IndexAnswer
+import app.getvela.wallet.feature.send.core.RegistryNameLookup
+import app.getvela.wallet.feature.send.core.RegistryNameLookup.IndexAnswer
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject

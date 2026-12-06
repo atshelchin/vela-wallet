@@ -51,7 +51,6 @@ private val STEPS: Map<FlowStep, FlowState> = mapOf(
     FlowStep.SendForm to FlowState.SD2,
     FlowStep.SendConfirm to FlowState.SD3,
     FlowStep.SendReceipt to FlowState.SD4B,
-    FlowStep.ContactPick to FlowState.SD2E,
     FlowStep.FeeToken to FlowState.SD2F,
     FlowStep.BatchImport to FlowState.SD2C,
     FlowStep.SendMulti to FlowState.SD1B,

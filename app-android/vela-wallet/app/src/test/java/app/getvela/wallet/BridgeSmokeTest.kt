@@ -3,10 +3,6 @@ package app.getvela.wallet
 import app.getvela.wallet.core.crux.CoreHost
 import app.getvela.wallet.core.crux.JsonShell
 import app.getvela.wallet.core.crux.asBridge
-import app.getvela.wallet.feature.browser.core.BhistEvent
-import app.getvela.wallet.feature.browser.core.BhistOperation
-import app.getvela.wallet.feature.browser.core.BhistShellResult
-import app.getvela.wallet.feature.browser.core.BhistView
 import app.getvela.wallet.feature.send.core.BatchEvent
 import app.getvela.wallet.feature.send.core.BatchOperation
 import app.getvela.wallet.feature.send.core.BatchShellResult
@@ -14,14 +10,6 @@ import app.getvela.wallet.feature.send.core.BatchToken
 import app.getvela.wallet.feature.send.core.BatchUnit
 import app.getvela.wallet.feature.send.core.BatchView
 import uniffi.vela_core_uniffi.BatchImportCore
-import app.getvela.wallet.feature.browser.core.DbrEvent
-import app.getvela.wallet.feature.browser.core.DbrOperation
-import app.getvela.wallet.feature.browser.core.DbrShellResult
-import app.getvela.wallet.feature.browser.core.DbrView
-import app.getvela.wallet.feature.browser.core.ExploreEvent
-import app.getvela.wallet.feature.browser.core.ExploreOperation
-import app.getvela.wallet.feature.browser.core.ExploreShellResult
-import app.getvela.wallet.feature.browser.core.ExploreView
 import app.getvela.wallet.feature.signing.core.ClearOperation
 import app.getvela.wallet.feature.signing.core.ClearProbe
 import app.getvela.wallet.feature.signing.core.ClearShellResult
@@ -45,20 +33,15 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.vela_core_uniffi.ApprovalGuardCore
-import uniffi.vela_core_uniffi.BrowserHistoryCore
 import uniffi.vela_core_uniffi.ClearSigningCore
-import uniffi.vela_core_uniffi.DappBrowserCore
-import uniffi.vela_core_uniffi.ExploreSitesCore
 import uniffi.vela_core_uniffi.SignRequestCore
-import uniffi.vela_core_uniffi.dappOriginOf
 
 /**
- * Spec 044 T009: each of the six browser-and-signing machines is created,
- * receives its first event, answers a view, and faults on nothing. The
+ * Spec 044 T009: each of the signing machines (and the batch importer) is
+ * created, receives its first event, answers a view, and faults on nothing. The
  * executors are stubs that answer the neutral shape; the point is the
  * bridge and the wire, not the arms.
  */
@@ -88,9 +71,6 @@ class BridgeSmokeTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun <O : Any> dummyOf(op: KSerializer<O>): O = when (op.descriptor.serialName) {
-        DbrOperation.serializer().descriptor.serialName -> DbrOperation.ListSites as O
-        ExploreOperation.serializer().descriptor.serialName -> ExploreOperation.ReadExplore as O
-        BhistOperation.serializer().descriptor.serialName -> BhistOperation.ReadHistory as O
         SignOperation.serializer().descriptor.serialName -> SignOperation.SwitchActiveAccount(0) as O
         ClearOperation.serializer().descriptor.serialName -> ClearOperation.Now as O
         GuardOperation.serializer().descriptor.serialName -> GuardOperation.ReadTokenMetadata(1, emptyList()) as O
@@ -99,44 +79,7 @@ class BridgeSmokeTest {
     }
 
     @Test
-    fun `the six machines answer their first event without a fault`() = runBlocking {
-        val explore = host(ExploreSitesCore().asBridge(), ExploreView(), ExploreView.serializer(), ExploreOperation.serializer(), ExploreShellResult.serializer()) { op ->
-            when (op) {
-                ExploreOperation.ReadExplore -> ExploreShellResult.Loaded(null)
-                is ExploreOperation.WriteExplore -> ExploreShellResult.Written
-            }
-        }
-        explore.dispatch(ExploreEvent.Start, ExploreEvent.serializer())
-        assertTrue(withTimeout(10_000) { explore.view.first { it.ready } }.ready)
-
-        // The history machine records a visit only once its store has answered
-        // (Start → ReadHistory → Loaded); the view has no "ready" flag, so the
-        // executor's answer is the signal.
-        val historyLoaded = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val bhist = host(BrowserHistoryCore().asBridge(), BhistView(), BhistView.serializer(), BhistOperation.serializer(), BhistShellResult.serializer()) { op ->
-            when (op) {
-                BhistOperation.ReadHistory -> BhistShellResult.Loaded().also { historyLoaded.complete(Unit) }
-                is BhistOperation.WriteHistory -> BhistShellResult.Written
-                BhistOperation.RemoveHistory -> BhistShellResult.Written
-            }
-        }
-        bhist.dispatch(BhistEvent.Start, BhistEvent.serializer())
-        withTimeout(10_000) { historyLoaded.await() }
-        kotlinx.coroutines.delay(50)
-        bhist.dispatch(BhistEvent.VisitRecorded("https://app.uniswap.org/swap", "Uniswap", null, 1.0e12), BhistEvent.serializer())
-        val visited = withTimeout(10_000) { bhist.view.first { it.entries.isNotEmpty() } }
-        assertEquals("https://app.uniswap.org", visited.entries.single().origin)
-
-        val dbr = host(DappBrowserCore().asBridge(), DbrView(), DbrView.serializer(), DbrOperation.serializer(), DbrShellResult.serializer()) { op ->
-            when (op) {
-                DbrOperation.ListSites -> DbrShellResult.SitesListed(emptyList())
-                else -> DbrShellResult.Ack
-            }
-        }
-        dbr.dispatch(DbrEvent.Start, DbrEvent.serializer())
-        val listed = withTimeout(10_000) { dbr.view.first { it.ready } }
-        assertTrue(listed.sites.isEmpty())
-
+    fun `the signing machines and the batch importer answer their first event without a fault`() = runBlocking {
         val sign = host(SignRequestCore().asBridge(), SignView(), SignView.serializer(), SignOperation.serializer(), SignShellResult.serializer()) { op ->
             when (op) {
                 is SignOperation.SendResponse -> SignShellResult.Responded
@@ -202,13 +145,5 @@ class BridgeSmokeTest {
         assertEquals("3", parsed.total_token)
 
         assertTrue("no core faults: $faults", faults.isEmpty())
-    }
-
-    @Test
-    fun `the origin rule is the core's`() {
-        assertEquals("https://app.uniswap.org", dappOriginOf("https://app.uniswap.org/swap?a=1#x"))
-        assertEquals("http://127.0.0.1:8137", dappOriginOf("http://127.0.0.1:8137/?v=3"))
-        assertEquals("https://example.com", dappOriginOf("HTTPS://user@Example.com:443/"))
-        assertNull(dappOriginOf("about:blank"))
     }
 }

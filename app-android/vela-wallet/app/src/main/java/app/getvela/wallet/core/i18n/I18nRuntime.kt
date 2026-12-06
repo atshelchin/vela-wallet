@@ -22,45 +22,25 @@ class I18nRuntime(
      * a test's or a board's runtime speaks only for itself.
      */
     private val onLanguage: (String) -> Unit = {},
-    /**
-     * An on-demand namespace's catalog for a language (`assets/i18n/<name>/<tag>.json`,
-     * [I18nCatalogs]), or null where there is none. Read only once a screen
-     * that draws the namespace asks for it ([include]).
-     */
-    private val readOnDemand: (namespace: String, tag: String) -> ByteArray? = { _, _ -> null },
     private val readCatalog: (tag: String) -> ByteArray,
 ) : VelaStrings {
 
-    /**
-     * Replaced whole (never edited) when an on-demand namespace comes in —
-     * the core's `en` is a field fixed at construction, so a namespace can
-     * only reach the fallback through a new engine ([include]). Readers take
-     * whichever engine is current; each is complete when it is published.
-     */
     @Volatile
     private lateinit var engine: I18n
 
     private val _state = MutableStateFlow(State(ready = false, language = FALLBACK, direction = "ltr"))
     val state: StateFlow<State> = _state
 
-    /**
-     * [namespaces]: the on-demand namespaces resident now — a screen that
-     * draws one reads it here, so it redraws once its words are in.
-     */
     data class State(
         val ready: Boolean,
         val language: String,
         val direction: String,
-        val namespaces: Set<String> = emptySet(),
     )
-
-    /** The on-demand namespaces asked for so far; they stay resident across language changes. */
-    private val included = linkedSetOf<String>()
 
     /** Blocking engine construction — call off the main thread. */
     @Synchronized
     fun initialize(localeTag: String) {
-        engine = I18n(catalog(FALLBACK))
+        engine = I18n(readCatalog(FALLBACK))
         applyLocale(localeTag)
         onLanguage(engine.language())
         publish()
@@ -78,52 +58,17 @@ class I18nRuntime(
         snapshot()
     }
 
-    /**
-     * Loads an on-demand namespace ([I18nCatalogs.ON_DEMAND]) into the
-     * fallback and the active catalog, for a screen that draws it — the web's
-     * `catalogBytes` merge, done when it is first needed instead of at build
-     * time. Blocking file + FFI work (call off the main thread); a no-op when
-     * it is already resident. Before [initialize] it is only remembered, and
-     * the first catalog loads with it.
-     */
-    @Synchronized
-    fun include(namespace: String) {
-        if (!included.add(namespace)) return
-        if (!::engine.isInitialized) return
-        val active = engine.language()
-        // r10-2: the core's `en` is a field set at construction, and
-        // `load_catalog` fills only the ACTIVE slot. Loading the merged
-        // English there left the pinned fallback without the namespace: the
-        // next switch to English (or any key a language lacks) fell through
-        // to it and drew raw keys until a restart. A new engine, built with
-        // the merged English and then the active language, is published only
-        // once it is whole.
-        val next = I18n(catalog(FALLBACK))
-        if (active != FALLBACK) next.loadCatalog(active, catalog(active))
-        next.changeLanguage(active)
-        engine = next
-        plain = emptyMap()
-        filled = Filled()
-        publish()
-        snapshot()
-    }
-
     private fun publish() {
         _state.value = State(
             ready = true,
             language = engine.language(),
             direction = engine.dir(),
-            namespaces = included.toSet(),
         )
     }
 
-    /** The language's main catalog with every included namespace deep-merged in ([I18nCatalogs.merged]). */
-    private fun catalog(tag: String): ByteArray =
-        I18nCatalogs.merged(readCatalog(tag), included.mapNotNull { readOnDemand(it, tag) })
-
     private fun applyLocale(tag: String) {
         if (tag != FALLBACK) {
-            engine.loadCatalog(tag, catalog(tag))
+            engine.loadCatalog(tag, readCatalog(tag))
         }
         engine.changeLanguage(tag)
         // The old language's words go at once; until the new snapshot is in,

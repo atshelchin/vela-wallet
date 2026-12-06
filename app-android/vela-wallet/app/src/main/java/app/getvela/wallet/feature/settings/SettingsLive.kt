@@ -17,7 +17,7 @@ import app.getvela.wallet.feature.wallet.WalletLive
 import app.getvela.wallet.feature.wallet.components.tokenGlyph
 import app.getvela.wallet.feature.settings.core.NetNetworkRow
 import app.getvela.wallet.feature.settings.core.NetworkSpace
-import app.getvela.wallet.feature.browser.ExploreLive
+import app.getvela.wallet.core.format.ShortAddress
 import app.getvela.wallet.feature.send.core.SendTreasuryStatus
 import app.getvela.wallet.feature.send.core.SendTreasuryAsset
 import app.getvela.wallet.feature.send.SendLive
@@ -851,8 +851,6 @@ object SettingsLive {
         0xFFCF5C7A, 0xFF4A9BD1, 0xFF9B6CD1, 0xFF3FA37A,
     )
 
-
-
     /**
      * The row's right-hand value: the code and its sign, and nothing more —
      * a sample amount implies a rate, and while the choice is still on its
@@ -943,7 +941,7 @@ object SettingsLive {
             timeSheet = timeSheet,
             theme = model.theme.copy(selected = theme),
             textScale = model.textScale.copy(steps = TextScaleLevel.entries.size, index = prefs.textScale.ordinal),
-        ).let { withDebugMode(it, prefs.debugMode) }.let { withRefuseBlind(it, prefs.refuseBlind) }
+        ).let { withRefuseBlind(it, prefs.refuseBlind) }
     }
 
     /**
@@ -1030,10 +1028,6 @@ object SettingsLive {
             },
         )
 
-    /** Spec 091: About's debug-mode switch as the preferences hold it — not drawn until revealed. */
-    fun withDebugMode(model: SettingsScreenModel, mode: app.getvela.wallet.core.data.DebugMode): SettingsScreenModel =
-        model.copy(about = model.about.copy(debugMode = model.about.debugMode.copy(mode = mode)))
-
     /** The storage page from the device's own keys (spec 047 D4). */
     fun withStorage(model: SettingsScreenModel, report: DeviceStorage.Report, strings: VelaStrings): SettingsScreenModel {
         val total = report.totalBytes
@@ -1065,41 +1059,6 @@ object SettingsLive {
                     seg.copy(fraction = when (seg.id) { "user" -> user; "cache" -> cache; else -> sessions }.toFloat() / denom)
                 },
                 groups = groups,
-            ),
-        )
-    }
-
-    /**
-     * The Connections group, one row per connected site (spec 070 — the web's
-     * `withLiveConnections`, row for row). A grant is a standing permission, so
-     * a person has to see WHICH sites hold one, not only how many. `id` is the
-     * origin, so the row's clear names exactly the grant to revoke; the words
-     * say "Disconnect" (one site), never "Disconnect all". With no site
-     * connected the drawn "dApp permissions · 0" row stands.
-     */
-    fun withConnections(
-        model: SettingsScreenModel,
-        sites: List<app.getvela.wallet.feature.browser.core.DbrSiteView>,
-        strings: VelaStrings,
-    ): SettingsScreenModel {
-        if (sites.isEmpty()) return model
-        val label = strings.t(I18nKeys.SettingsUi.STORAGE_CONNECTIONS)
-        return model.copy(
-            storage = model.storage.copy(
-                groups = model.storage.groups.map { group ->
-                    if (group.label != label) return@map group
-                    group.copy(
-                        items = sites.map { site ->
-                            StorageItemModel(
-                                id = site.origin,
-                                label = site.origin.substringAfter("://"),
-                                meta = app.getvela.wallet.feature.browser.ExploreLive.shortAddress(site.address),
-                                action = strings.t("explore.disconnect"),
-                                destructive = true,
-                            )
-                        },
-                    )
-                },
             ),
         )
     }
@@ -1198,11 +1157,10 @@ object SettingsLive {
                 mark = ChainMarkModel(tokenGlyph(symbol), WalletLive.badge(chainId.toLong()).value.toLong() and 0xFFFFFFFFL, Marks.chainLogoUrl(chainId.toInt())),
                 name = chainName,
                 amountHint = strings.t(I18nKeys.SettingsUi.RELAYER_AMOUNT_HINT, mapOf("amount" to amount, "symbol" to (if (status.asset == SendTreasuryAsset.PathUsd) "pathUSD" else symbol))),
-                addressDisplay = ExploreLive.shortAddress(status.address),
+                addressDisplay = ShortAddress.of(status.address),
             ),
         )
     }
-
 
     /**
      * The saved RPC answered its probe: a save went out from the sheet, nothing
@@ -1505,7 +1463,7 @@ object SettingsLive {
         listOf: (List<String>) -> String = { it.joinToString(", ") },
     ): SettingsScreenModel {
         if (unsynced.isEmpty()) return model
-        val names = unsynced.map { wallet -> wallet.name.trim().ifEmpty { app.getvela.wallet.feature.browser.ExploreLive.shortAddress(wallet.address) } }
+        val names = unsynced.map { wallet -> wallet.name.trim().ifEmpty { app.getvela.wallet.core.format.ShortAddress.of(wallet.address) } }
         return model.copy(
             eraseSheet = model.eraseSheet.copy(
                 warning = strings.t(I18nKeys.SettingsUi.ERASE_UNSYNCED, mapOf("names" to listOf(names))),
@@ -1533,15 +1491,9 @@ object SettingsLive {
         unsynced: List<app.getvela.wallet.feature.onboarding.core.SessionUnsynced> = emptyList(),
         /** §18 item 2: stored records this device cannot read. */
         unreadable: Int = 0,
-        /**
-         * r16-12 (iOS r15-9's rule, §23): a multisig is in front — its row in
-         * the multisig section wears the one check, so no Vela account row
-         * does (the header's switcher already drew it so).
-         */
-        multisigShown: Boolean = false,
     ): SettingsScreenModel = model.copy(
         accountsSheet = app.getvela.wallet.feature.wallet.WalletLive.accountSwitcher(
-            accounts, if (multisigShown) -1 else activeIndex, switcher, currency, strings, unsynced, unreadable,
+            accounts, activeIndex, switcher, currency, strings, unsynced, unreadable,
         ),
     )
 

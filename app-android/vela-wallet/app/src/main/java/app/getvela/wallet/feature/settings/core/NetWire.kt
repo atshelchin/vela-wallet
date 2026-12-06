@@ -1,7 +1,5 @@
 package app.getvela.wallet.feature.settings.core
 
-import app.getvela.wallet.feature.browser.core.DappAddOutcome
-import app.getvela.wallet.feature.browser.core.DappChainAsk
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -170,52 +168,8 @@ data class NetView(
     val wizard: NetWizardView = NetWizardView(),
     val endpoints: List<NetEndpointView> = emptyList(),
     val last_added_chain_id: Long? = null,
-    /** Spec 100: the add-network sheet a page opened. */
-    val dapp_add: NetDappAddView? = null,
     /** The Vela networks out of the person's lists: Add network shows one again, as the Vela network it is. */
     val hidden_vela_chain_ids: List<Long> = emptyList(),
-)
-
-/** Spec 100: where a page's add-network request stands (`NetDappAddPhase`). */
-@Serializable
-enum class NetDappAddPhase {
-    @SerialName("checking") Checking,
-
-    @SerialName("ready") Ready,
-
-    @SerialName("not_compatible") NotCompatible,
-
-    @SerialName("check_failed") CheckFailed,
-
-    @SerialName("wrong_rpc") WrongRpc,
-
-    @SerialName("no_rpc") NoRpc,
-}
-
-/** Spec 100: the add-network sheet — who asks, for what, and the check. Every judgement is the core's. */
-@Serializable
-data class NetDappAddView(
-    val tab: String,
-    val id: String,
-    val origin: String,
-    val host: String,
-    val chain_id: Long,
-    /** The catalog's name; the page's when [from_site]; empty until the catalog answered. */
-    val name: String = "",
-    val native_symbol: String = "",
-    val rpc_host: String? = null,
-    val explorer_host: String? = null,
-    val from_site: Boolean = false,
-    val phase: NetDappAddPhase = NetDappAddPhase.Checking,
-    val reported_chain_id: Long? = null,
-    val compat: NetCompatibility? = null,
-    val can_add: Boolean = false,
-    /** The RPC is the page's own (not the catalog's). */
-    val rpc_from_site: Boolean = false,
-    /** The check could not finish: the person may add it anyway, said as unverified (`dapp_add_approved_unverified`). */
-    val can_add_unverified: Boolean = false,
-    /** A Vela network out of the lists: adding it shows it again. */
-    val vela_network: Boolean = false,
 )
 
 /**
@@ -591,32 +545,6 @@ sealed class NetEvent {
     @SerialName("only_mine_changed")
     data class OnlyMineChanged(val chain_id: Long, val on: Boolean) : NetEvent()
 
-    /** Spec 100: the browser machine's `forward_to_add_network`, carried here untouched. */
-    @Serializable
-    @SerialName("dapp_add_requested")
-    data class DappAddRequested(val tab: String, val id: String, val origin: String, val ask: DappChainAsk) : NetEvent()
-
-    @Serializable
-    @SerialName("dapp_add_approved")
-    data class DappAddApproved(val now_iso: String) : NetEvent()
-
-    /** Spec 100: the check could not finish and the person adds it anyway (`can_add_unverified`). */
-    @Serializable
-    @SerialName("dapp_add_approved_unverified")
-    data class DappAddApprovedUnverified(val now_iso: String) : NetEvent()
-
-    @Serializable
-    @SerialName("dapp_add_declined")
-    data object DappAddDeclined : NetEvent()
-
-    @Serializable
-    @SerialName("dapp_add_retried")
-    data object DappAddRetried : NetEvent()
-
-    /** Spec 100: the browser machine's `cancel_add_network`. */
-    @Serializable
-    @SerialName("dapp_add_cancelled")
-    data class DappAddCancelled(val tab: String, val id: String) : NetEvent()
 }
 
 // ---------------------------------------------------------------------------
@@ -705,7 +633,7 @@ sealed class NetOperation {
     @SerialName("clear_bundler_cache")
     data class ClearBundlerCache(val chain_id: Long) : NetOperation()
 
-    /** Spec 100: a page's add-network request is over — carry [outcome] to the browser machine. Answer `written`. */
+    /** Spec 100: a page's add-network request is over. Answer `written`. */
     @Serializable
     @SerialName("dapp_add_settled")
     data class DappAddSettled(val tab: String, val id: String, val outcome: DappAddOutcome) : NetOperation()
@@ -834,4 +762,32 @@ sealed class NetHealthBody {
     @Serializable
     @SerialName("rates")
     data class Rates(val rate_count: Long) : NetHealthBody()
+}
+
+/**
+ * Spec 100: how a page's add-network request ended (`dapp_rpc::DappAddOutcome`).
+ * This app has no page that asks, so [NetOperation.DappAddSettled] is only
+ * acknowledged; the type is here so the operation still decodes.
+ */
+@Serializable
+sealed class DappAddOutcome {
+    @Serializable
+    @SerialName("added")
+    data class Added(val chain_id: Int) : DappAddOutcome()
+
+    @Serializable
+    @SerialName("declined")
+    data object Declined : DappAddOutcome()
+
+    @Serializable
+    @SerialName("not_compatible")
+    data object NotCompatible : DappAddOutcome()
+
+    @Serializable
+    @SerialName("bad_rpc")
+    data object BadRpc : DappAddOutcome()
+
+    @Serializable
+    @SerialName("busy")
+    data object Busy : DappAddOutcome()
 }

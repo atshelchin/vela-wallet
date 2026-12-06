@@ -4,7 +4,6 @@ import android.os.Looper
 import app.getvela.wallet.core.crux.Wire
 import app.getvela.wallet.core.data.Preferences
 import app.getvela.wallet.core.data.ThemePreference
-import app.getvela.wallet.feature.contacts.core.ContactsController
 import app.getvela.wallet.feature.onboarding.core.SessionController
 import app.getvela.wallet.feature.send.core.SendAlertKind
 import app.getvela.wallet.feature.send.core.SendController
@@ -23,7 +22,6 @@ import uniffi.vela_core_uniffi.AgentShell
 /** The app's own controllers and doors, as the agent reaches them — the container's. */
 interface AgentWallet {
     val session: SessionController
-    val contacts: ContactsController
     val wallet: WalletController
     val settings: SettingsController
     val send: SendController
@@ -39,17 +37,11 @@ interface AgentWallet {
     /** Apply a language preference (a tag, or `auto`) now. */
     fun applyLanguage(tag: String)
 
-    /** The dApp signing request on its sheet (`SignRequestView` JSON), if any. */
+    /** The signing request on its sheet (`SignRequestView` JSON), if any. */
     fun signingJson(): String?
-
-    /** Explore, the dApp browser (spec 107). */
-    val browser: app.getvela.wallet.feature.browser.core.BrowserController
 
     /** Spec 107 E8: the wallets the person lets the agent use. */
     fun agentWallets(): List<String>
-
-    /** The signing sheet in front, if one is (a dApp's request answered there). */
-    fun signingSheet(): app.getvela.wallet.feature.signing.core.SigningController?
 
     /** Erase This Device; what survived (empty when everything went). */
     suspend fun erase(): List<String>
@@ -79,7 +71,7 @@ internal class AgentShellBridge(private val agent: AgentStore) : AgentShell {
 
     // -- the wallet, read --------------------------------------------------------
 
-    override fun views(): String = AgentWorld.json(wallet, onMain { agent.page?.name() ?: "welcome" })
+    override fun views(): String = AgentWorld.json(wallet)
 
     override fun page(): String = onMain { agent.page?.name() ?: "welcome" }
 
@@ -177,10 +169,9 @@ internal object AgentWorld {
      * views, whole. While nobody is signed in only the session: the other
      * machines belong to an account.
      */
-    fun json(wallet: AgentWallet, page: String = "welcome"): String {
+    fun json(wallet: AgentWallet): String {
         val parts = mutableListOf("\"session\":${wallet.session.viewJson.value ?: "null"}")
         if (wallet.session.view.value.address.isNotEmpty()) {
-            parts += "\"contacts\":${wallet.contacts.viewJson.value ?: "null"}"
             parts += "\"balance\":${wallet.wallet.balanceJson.value ?: "null"}"
             parts += "\"feed\":${wallet.wallet.feedJson.value ?: "null"}"
             // The ledger has not read its stores yet: nothing to judge by.
@@ -189,8 +180,6 @@ internal object AgentWorld {
             }
             parts += "\"currency\":${wallet.settings.currencyJson.value ?: "null"}"
             parts += "\"fee_tier\":${wallet.settings.feeTierJson.value ?: "null"}"
-            // Spec 107: Explore — the tabs, the lists, a dApp's request.
-            parts += "\"explore\":${wallet.browser.agentFacts(sheet(wallet, page))}"
         }
         parts += "\"preferences\":${preferences(wallet)}"
         // Spec 107 E8: the wallets the person lets the agent use.
@@ -199,23 +188,6 @@ internal object AgentWorld {
         // balances to the agent, and refuses a transfer on the other's.
         parts += "\"network_space\":\"${wallet.networkSpace.space.value.wire}\""
         return "{${parts.joinToString(",")}}"
-    }
-
-    /**
-     * The dApp request whose sheet the person sees: a connect's sheet is
-     * Explore's, over its tab; a signature's is the signing sheet; a network's
-     * is Settings' add-network sheet, up while the request is.
-     */
-    private fun sheet(wallet: AgentWallet, page: String): String? {
-        val dapp = wallet.browser.dapp.value
-        dapp.consent?.let { consent ->
-            val selected = wallet.browser.explore.value.selected_tab
-            return if (page == "explore" && selected == consent.tab) "connect:${consent.tab}" else null
-        }
-        dapp.signing?.let { signing ->
-            return if (wallet.signingSheet() != null) "sign:${signing.tab}:${signing.id}" else null
-        }
-        return dapp.adding_network?.let { "add_network:${it.tab}:${it.id}" }
     }
 
     /** The preferences in the catalog's spellings. The phone shares no usage statistics. */

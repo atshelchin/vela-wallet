@@ -87,7 +87,6 @@ import app.getvela.wallet.core.marks.RemoteLogo
 import app.getvela.wallet.feature.flows.components.AddressCard
 import app.getvela.wallet.feature.flows.components.AmountHero
 import app.getvela.wallet.feature.flows.components.AmountInput
-import app.getvela.wallet.feature.flows.components.ContactPickRow
 import app.getvela.wallet.feature.flows.components.FactRow
 import app.getvela.wallet.feature.flows.components.FeeRow
 import app.getvela.wallet.feature.flows.components.FeeSpeedControl
@@ -1398,7 +1397,6 @@ fun SendPickBody(
 fun SendFormBody(
     model: SendFormModel,
     modifier: Modifier = Modifier,
-    onPickRecipient: () -> Unit = {},
     onScan: () -> Unit = {},
     onRecipientAction: (RecipientAction) -> Unit = {},
     onRemoveRecipient: (Int) -> Unit = {},
@@ -1413,7 +1411,6 @@ fun SendFormBody(
     onRecipientChange: ((String) -> Unit)? = null,
     onRecipientAmount: ((Int, String) -> Unit)? = null,
     onRecipientAddress: ((Int, String) -> Unit)? = null,
-    onRecipientPick: ((Int) -> Unit)? = null,
     /** Issue #471: a split row's own scan. */
     onRecipientScan: ((Int) -> Unit)? = null,
     onFillEmpty: ((String) -> Unit)? = null,
@@ -1515,7 +1512,6 @@ fun SendFormBody(
         model.recipient?.let {
             RecipientField(
                 field = it,
-                onPick = onPickRecipient,
                 onScan = onScan,
                 onValueChange = onRecipientChange,
             )
@@ -1541,7 +1537,6 @@ fun SendFormBody(
                 onRemove = { onRemoveRecipient(index) },
                 onAmountChange = onRecipientAmount?.let { edit -> { text -> edit(index, text) } },
                 onAddressChange = onRecipientAddress?.let { edit -> { text -> edit(index, text) } },
-                onPick = onRecipientPick?.let { pick -> { pick(index) } },
                 onScan = onRecipientScan?.let { scan -> { scan(index) } },
             )
             Spacer(modifier = Modifier.height(VelaSpacing.sm))
@@ -1610,94 +1605,6 @@ fun SendFormBody(
             modifier = Modifier.fillMaxWidth().testTag("send-continue"),
             enabled = model.ctaEnabled,
         )
-    }
-}
-
-/**
- * SD2e — choosing who gets the money: the saved people and groups, nothing
- * else. Scanning a code is the recipient row's own door, beside 通讯录 (issue
- * #471) — it was a row here, two taps away and easy to miss.
- */
-@Composable
-fun ContactPickBody(
-    model: ContactPickModel,
-    modifier: Modifier = Modifier,
-    onGroup: (Int) -> Unit = {},
-    /** Issue #467: the picked person's ADDRESS — never a position in a list the core re-sorts. */
-    onSelect: (String) -> Unit = {},
-) {
-    val colors = VelaTheme.colors
-    var query by remember { mutableStateOf("") }
-    val shown = remember(query, model.contacts) {
-        if (query.isBlank()) {
-            model.contacts
-        } else {
-            model.contacts.filter {
-                "${it.name} ${it.addressDisplay}".contains(query.trim(), true)
-            }
-        }
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        FlowSearchField(
-            placeholder = model.searchPlaceholder,
-            value = query,
-            onValueChange = { query = it },
-        )
-        if (model.groups.isNotEmpty() && query.isBlank()) {
-            SectionCaption(model.groupsTitle)
-            model.groups.forEachIndexed { index, group ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onGroup(index) }
-                        .padding(vertical = VelaSpacing.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // Two overlapping discs stand for "several people" without
-                    // drawing any of them — a group has no single face to show.
-                    Box(
-                        modifier = Modifier
-                            .size(VelaIconSize.xl2)
-                            .background(group.colors.first, CircleShape),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(VelaIconSize.xl2)
-                            .background(group.colors.second, CircleShape),
-                    )
-                    Spacer(modifier = Modifier.width(VelaSpacing.lg))
-                    Text(
-                        text = group.name,
-                        color = colors.fgBase,
-                        fontFamily = VelaFontFamily,
-                        fontWeight = VelaFontWeight.semibold,
-                        fontSize = VelaTextSize.lg,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = group.count,
-                        color = colors.fgSubtle,
-                        fontFamily = VelaFontFamily,
-                        fontSize = VelaTextSize.sm,
-                    )
-                    Spacer(modifier = Modifier.width(VelaSpacing.sm))
-                    Icon(
-                        imageVector = VelaIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.fgSubtle,
-                        modifier = Modifier.size(VelaIconSize.sm),
-                    )
-                }
-            }
-        }
-        SectionCaption(model.contactsTitle)
-        shown.forEach { entry ->
-            // Keyed by the person, so a row that moves keeps its own state.
-            key(entry.address) {
-                ContactPickRow(contact = entry, onSelect = { onSelect(entry.address) })
-            }
-        }
     }
 }
 
@@ -2562,16 +2469,5 @@ internal fun HairlineDivider(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(VelaBorder.hairline)
             .background(VelaTheme.colors.borderBase),
-    )
-}
-
-@Composable
-private fun SectionCaption(text: String) {
-    Text(
-        text = text,
-        color = VelaTheme.colors.fgSubtle,
-        fontFamily = VelaFontFamily,
-        fontSize = VelaTextSize.sm,
-        modifier = Modifier.padding(top = VelaSpacing.lg, bottom = VelaSpacing.sm),
     )
 }

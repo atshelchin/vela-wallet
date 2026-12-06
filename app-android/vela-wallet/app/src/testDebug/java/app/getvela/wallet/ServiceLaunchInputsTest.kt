@@ -61,7 +61,7 @@ class ServiceLaunchInputsTest {
 
     @Test
     fun `the launch inputs are debug-only extras`() {
-        for (name in listOf(ServiceLaunchInputs.SERVICE_ENDPOINTS, ServiceLaunchInputs.RPC_OVERRIDES, ServiceLaunchInputs.PEERCONNECT_RELAY)) {
+        for (name in listOf(ServiceLaunchInputs.SERVICE_ENDPOINTS, ServiceLaunchInputs.RPC_OVERRIDES)) {
             assertTrue(name, name in LaunchExtras.DEBUG_ONLY)
             assertEquals(null, LaunchExtras.honoured(name, "x", debug = false))
         }

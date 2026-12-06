@@ -82,10 +82,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.getvela.wallet.core.data.DebugMode
 import app.getvela.wallet.feature.settings.components.VelaSwitchRow
-import uniffi.vela_core_uniffi.VersionTaps
-import uniffi.vela_core_uniffi.prefsVersionTapped
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -186,7 +183,6 @@ import app.getvela.wallet.feature.wallet.components.VelaTabBar
 data class SettingsActions(
     val onSelectTab: (VelaTab) -> Unit = {},
     val onSignOut: () -> Unit = {},
-    val onOpenContacts: () -> Unit = {},
     /** The Ethereum backup row (spec 062); the caller decides whether there is anything to do. */
     val onEthereumBackup: () -> Unit = {},
     /**
@@ -283,43 +279,11 @@ data class SettingsActions(
     val onPageShown: (SettingsPage) -> Unit = {},
     /** Spec 072: a sheet came up (or went: `None`) — the account sheet asks for every account's total. */
     val onOverlayShown: (SettingsOverlay) -> Unit = {},
-    /** Spec 091: seven taps on About's version revealed the debug-mode switch — store it. The notice and the haptic are the screen's. */
-    val onDebugModeRevealed: () -> Unit = {},
-    /** Spec 091: the revealed debug-mode switch, turned. */
-    val onDebugMode: (on: Boolean) -> Unit = {},
     /** Spec 110 I3: the Elume row's "Manage on Elume" (Elume's own page). */
     val onElumeManage: () -> Unit = {},
     /** Spec 110 I3: the Elume row's Disconnect — forgotten here first, then Elume is asked. */
     val onElumeDisconnect: () -> Unit = {},
-    /**
-     * r14-1 parity (§21): Switch account's multisig part — every multisig
-     * here, Create multisig and Add multisig, as the header's switcher draws
-     * it (web, iOS, desktop alike). [close] closes the sheet first: one sheet
-     * at a time. `null` draws none (the galleries).
-     */
-    val multisigSection: (@Composable (close: () -> Unit) -> Unit)? = null,
 )
-
-/**
- * About's hidden entry (spec 091): the taps on the version so far, kept while
- * About is on screen. What a tap means is the core's rule
- * (`prefsVersionTapped`: seven, each within a second of the one before,
- * nothing once the switch is revealed — and nothing ever in a release build,
- * whose build fact is all this hands over).
- */
-internal class VersionTapCounter(
-    private val now: () -> Double = { System.currentTimeMillis().toDouble() },
-    private val developerBuild: Boolean = app.getvela.wallet.BuildConfig.DEBUG,
-) {
-    private var taps = VersionTaps(0u, 0.0)
-
-    /** One tap, with the switch as it stands. `true` exactly when this tap revealed it. */
-    fun tap(mode: DebugMode): Boolean {
-        val answer = prefsVersionTapped(taps, now(), mode.wire, developerBuild)
-        taps = answer.taps
-        return answer.revealed
-    }
-}
 
 @Composable
 fun SettingsRoute(
@@ -362,12 +326,6 @@ fun SettingsRoute(
         if (result == SnackbarResult.ActionPerformed) actions.onOpenLink(notice.url)
         actions.onFeedbackNoticeShown()
     }
-    // Spec 091: About's hidden entry. Revealing says so once — the haptic and
-    // the page's notice — and the switch is the preferences' from then on.
-    val versionTaps = remember(page) { VersionTapCounter() }
-    val tapHaptic = rememberVelaHaptic()
-    val noticeScope = rememberCoroutineScope()
-    val debugMode = model.about.debugMode
     Box(modifier = modifier.fillMaxSize()) {
     SettingsScreen(
         // The remove question is the row's own (the web's
@@ -386,7 +344,6 @@ fun SettingsRoute(
         ),
         onRow = { id ->
             when (id) {
-                "contacts" -> actions.onOpenContacts()
                 SettingsLive.ETHEREUM_BACKUP_ROW -> actions.onEthereumBackup()
                 "networks" -> page = SettingsPage.Networks
                 "rpc-providers" -> page = SettingsPage.RpcProviders
@@ -492,7 +449,6 @@ fun SettingsRoute(
         onAccountSelect = { index -> actions.onAccountSelect(index); overlay = SettingsOverlay.None },
         onAccountPrimary = actions.onAccountPrimary,
         onAccountSecondary = actions.onAccountSecondary,
-        accountsMultisig = actions.multisigSection?.let { section -> @Composable { section { overlay = SettingsOverlay.None } } },
         onRpcFixField = actions.onRpcFixField,
         onRpcFixPrimary = {
             // Save & Retry keeps the sheet up to show the probe's answer;
@@ -517,14 +473,6 @@ fun SettingsRoute(
         },
         onSigningPageTrust = actions.onSigningPageTrust,
         onFeedbackOpened = actions.onFeedbackOpened,
-        onVersionTap = {
-            if (versionTaps.tap(debugMode.mode)) {
-                actions.onDebugModeRevealed()
-                tapHaptic(VelaHaptic.Success)
-                noticeScope.launch { noticeHost.showSnackbar(debugMode.revealedNotice) }
-            }
-        },
-        onDebugMode = actions.onDebugMode,
         onElumeManage = actions.onElumeManage,
         onElumeDisconnect = actions.onElumeDisconnect,
     )
@@ -650,8 +598,6 @@ fun SettingsScreen(
     onAccountSelect: (Int) -> Unit = {},
     onAccountPrimary: () -> Unit = {},
     onAccountSecondary: () -> Unit = {},
-    /** r14-1 parity: Switch account's multisigs, Create and Add (the sheet closes first). */
-    accountsMultisig: (@Composable () -> Unit)? = null,
     onRpcFixField: (String) -> Unit = {},
     onRpcFixPrimary: () -> Unit = {},
     onVenuePick: (String) -> Unit = {},
@@ -663,10 +609,6 @@ fun SettingsScreen(
     onSigningPageRemove: (String) -> Unit = {},
     onConfirmRemoveSigningPage: () -> Unit = {},
     onSigningPageTrust: (String, String) -> Unit = { _, _ -> },
-    /** Spec 091: a tap on About's version — the hidden entry. */
-    onVersionTap: () -> Unit = {},
-    /** Spec 091: About's debug-mode switch, turned. */
-    onDebugMode: (Boolean) -> Unit = {},
     onElumeManage: () -> Unit = {},
     onElumeDisconnect: () -> Unit = {},
 ) {
@@ -775,8 +717,6 @@ fun SettingsScreen(
                             onRecheckNetwork = onRecheckNetwork,
                             onProviderTest = onProviderTest,
                             onAddNetwork = { onRow("add-network") },
-                            onVersionTap = onVersionTap,
-                            onDebugMode = onDebugMode,
                             onSigningPageAdd = onSigningPageAdd,
                             onSigningPageRenameOpen = onSigningPageRenameOpen,
                             onSigningPageRemove = onSigningPageRemove,
@@ -818,7 +758,6 @@ fun SettingsScreen(
                 onAccountSelect = onAccountSelect,
                 onAccountPrimary = onAccountPrimary,
                 onAccountSecondary = onAccountSecondary,
-                accountsMultisig = accountsMultisig,
                 onRpcFixField = onRpcFixField,
                 onRpcFixPrimary = onRpcFixPrimary,
                 editingPage = editingPage,
@@ -1043,8 +982,6 @@ private fun SettingsPageBody(
     onRecheckNetwork: () -> Unit = {},
     onProviderTest: (String) -> Unit = {},
     onAddNetwork: () -> Unit = {},
-    onVersionTap: () -> Unit = {},
-    onDebugMode: (Boolean) -> Unit = {},
     onSigningPageAdd: (String) -> Unit = {},
     onSigningPageRenameOpen: (String) -> Unit = {},
     onSigningPageRemove: (String) -> Unit = {},
@@ -1479,13 +1416,6 @@ private fun SettingsPageBody(
                     color = colors.fgSubtle,
                     fontFamily = VelaMonoFontFamily,
                     fontSize = VelaTextSize.base,
-                    // Spec 091: the hidden entry — seven quick taps reveal debug
-                    // mode. Nothing marks it as a control: no ripple.
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onVersionTap,
-                    ),
                 )
             }
             Text(
@@ -1496,17 +1426,6 @@ private fun SettingsPageBody(
                 modifier = Modifier.padding(bottom = VelaSpacing.md),
             )
             model.about.rows.forEach { VelaKeyValueRow(it) }
-            // Spec 091: once revealed, the switch stays here — so it can be
-            // turned off again.
-            val debugMode = model.about.debugMode
-            if (debugMode.mode.revealed) {
-                VelaSwitchRow(
-                    title = debugMode.title,
-                    body = debugMode.body,
-                    checked = debugMode.mode.on,
-                    onCheckedChange = onDebugMode,
-                )
-            }
             Spacer(modifier = Modifier.height(VelaSpacing.xl3))
             model.about.links.forEach { VelaKeyValueRow(it, modifier = Modifier.clickable { onOpenLink(it.value) }) }
             Text(
@@ -1678,8 +1597,6 @@ internal fun SettingsSheet(
     onAccountSelect: (Int) -> Unit = {},
     onAccountPrimary: () -> Unit = {},
     onAccountSecondary: () -> Unit = {},
-    /** r14-1 parity: Switch account's multisigs, Create and Add (the sheet closes first). */
-    accountsMultisig: (@Composable () -> Unit)? = null,
     onRpcFixField: (String) -> Unit = {},
     onRpcFixPrimary: () -> Unit = {},
     editingPage: String? = null,
@@ -1741,10 +1658,8 @@ internal fun SettingsSheet(
                 .padding(bottom = VelaSpacing.xl3),
         ) {
             when (overlay) {
-                SettingsOverlay.Accounts -> {
+                SettingsOverlay.Accounts ->
                     AccountsSheetBody(model.accountsSheet, onSelect = onAccountSelect, onPrimary = onAccountPrimary, onSecondary = onAccountSecondary)
-                    accountsMultisig?.invoke()
-                }
                 SettingsOverlay.SignOut -> ConfirmSheetBody(
                     model.signOutSheet,
                     onConfirm = onSignOut,

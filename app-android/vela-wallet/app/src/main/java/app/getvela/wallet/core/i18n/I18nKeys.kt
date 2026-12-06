@@ -329,8 +329,6 @@ object I18nKeys {
     object Wallet {
         // Main navigation (tab bar).
         const val NAV_WALLET = "componentsUi.mainNav.wallet"
-        const val NAV_CONTACTS = "componentsUi.mainNav.contacts"
-        const val NAV_EXPLORE = "componentsUi.mainNav.explore"
         const val NAV_SETTINGS = "componentsUi.mainNav.settings"
 
         // Balance display.
@@ -435,95 +433,11 @@ object I18nKeys {
     }
 
     /**
-     * Contacts vocabulary (spec 018, contracts/i18n-keys.md — the normative key
-     * map). The 21 additions plus the two updated values already live in the
-     * corpus; keys shared with the wallet map are re-exported here so contacts
-     * code never reaches into [Wallet] for its own copy.
+     * The address book's import sentence a batch import reuses (Send's
+     * importer reads a file the same way, and fails on the same encoding).
      */
     object Contacts {
-        // Page / section chrome.
-        const val TITLE = "contacts.title"
-        const val SECTION_GROUPS = "contacts.sectionGroups"
-        const val SECTION_CONTACTS = "contacts.sectionContacts"
-        const val MANAGE = "contacts.manage"
-        const val COUNT_PEOPLE = "contacts.countPeople"
-        const val GROUP_MEMBERS = "contacts.groupMembers"
-        const val MEMBERS_COUNT = "contacts.membersCount"
-        const val ALL_CONTACTS = "contacts.allContacts"
-        const val SEARCH_PLACEHOLDER = "contacts.searchPlaceholder"
-        const val NO_RESULTS = "contacts.noResults"
-
-        // Empty state.
-        const val EMPTY = "contacts.empty"
-        const val EMPTY_HINT = "contacts.emptyHint"
-        const val ADD_CONTACT = "contacts.addContact"
-
-        // Detail.
-        const val ADDRESS_LABEL = "contacts.addressLabel"
-        const val RECENT_ACTIVITY = "contacts.recentActivity"
-        const val VIEW_ALL_ACTIVITY = "contacts.viewAllActivity"
-        const val DELETE_CONTACT = "contacts.deleteContact"
-        const val EDIT = "contacts.edit"
-        const val MOVE_GROUP = "contacts.moveGroup"
-
-        // Group detail.
-        const val ADD_MEMBER = "contacts.addMember"
-        const val GROUP_NO_CONTACTS = "contacts.groupNoContacts"
-        const val BATCH_SEND = "contacts.batchSend"
-        const val BATCH_SEND_HINT = "contacts.batchSendHint"
-        const val BATCH_SEND_HINT_TITLED = "contacts.batchSendHintTitled"
-        const val GROUP_NEW = "contacts.groupNew"
-        const val GROUP_EDIT = "contacts.groupEdit"
-        const val GROUP_RENAME = "contacts.groupRename"
-        const val GROUP_DELETE = "contacts.groupDelete"
-
-        // Menus (add / import / export).
-        const val ADD_TITLE = "contacts.addTitle"
-        const val IMPORT_FILE = "contacts.importFile"
-        const val IMPORT_ALL = "contacts.importAll"
-        const val EXPORT_TITLE = "contacts.exportTitle"
-        const val EXPORT_ALL = "contacts.exportAll"
-        const val IMPORT_GROUP = "contacts.importGroup"
-        const val EXPORT_GROUP = "contacts.exportGroup"
-
-        // Destructive confirmation.
-        const val DELETE_TITLE = "contacts.deleteTitle"
-        const val DELETE_BODY = "contacts.deleteBody"
-        const val DELETE = "contacts.delete"
-        const val CANCEL = "contacts.cancel"
-        // Spec 045: the add/edit form (018's vocabulary), the favourite control, inspection, the book's travel.
-        const val EDIT_TITLE = "contacts.editTitle"
-        const val NAME_LABEL = "contacts.nameLabel"
-        const val NAME_PLACEHOLDER = "contacts.namePlaceholder"
-        const val ADDRESS_PLACEHOLDER = "contacts.addressPlaceholder"
-        const val SAVE = "contacts.save"
-        const val INVALID_ADDRESS = "contacts.invalidAddress"
-        const val SECTION_FAVORITES = "contacts.sectionFavorites"
-        // P2.5: a contact's note — the form's field and the detail's section (web round 3).
-        const val NOTE_LABEL = "contacts.noteLabel"
-        const val NOTE_PLACEHOLDER = "contacts.notePlaceholder"
-        const val CONTRACT_TAG = "componentsUi.signing.contractTag"
-        const val WALLET_TAG = "componentsUi.signing.walletTag"
-        const val FIRST_TIME_TAG = "componentsUi.signing.firstTimeTagNeutral"
-        const val IMPORT_BTN = "contacts.importBtn"
-        const val EXPORT_BTN = "contacts.exportBtn"
-        const val IMPORT_DONE_TITLE = "contacts.importDoneTitle"
-        const val IMPORT_DONE_BODY = "contacts.importDoneBody"
-        const val IMPORT_DONE_INVALID = "contacts.importDoneInvalid"
-        const val IMPORT_FAIL_TITLE = "contacts.importFailTitle"
-        const val IMPORT_FAIL_BODY = "contacts.importFailBody"
         const val IMPORT_FAIL_ENCODING = "contacts.importFailEncoding"
-
-        // Reused from the spec-015 map (same keys, no corpus change).
-        const val ACTION_SEND = "componentsUi.dock.send"
-        const val COPY_ADDRESS = "componentsUi.identiconViewer.copyAddress"
-        const val LABEL_SENT = "history.labelSent"
-        const val LABEL_RECEIVED = "history.labelReceived"
-        const val FILTER_ALL = "history.filterAll"
-        const val NAV_WALLET = "componentsUi.mainNav.wallet"
-        const val NAV_CONTACTS = "componentsUi.mainNav.contacts"
-        const val NAV_EXPLORE = "componentsUi.mainNav.explore"
-        const val NAV_SETTINGS = "componentsUi.mainNav.settings"
     }
 
     /**
@@ -741,10 +655,8 @@ object I18nKeys {
         const val RECIPIENT_COUNT = "send.recipientCount_other"
         const val RECIPIENT_COUNT_ONE = "send.recipientCount_one"
         const val ADD_RECIPIENT = "send.addRecipient"
-        const val FROM_CONTACTS = "send.fromContacts"
         const val BATCH_IMPORT = "send.batchImport"
         const val REMOVE_RECIPIENT = "send.removeRecipient"
-        const val RECIPIENT_PICK_ARIA = "send.recipientPickAria"
         const val SCAN_ARIA = "send.scanAria"
         const val SPLIT_TOTAL = "send.splitTotalLabel"
         const val SPLIT_NEEDS_AMOUNT = "send.splitNeedsAmount"
@@ -760,13 +672,6 @@ object I18nKeys {
         const val FEE_TOKEN_LABEL = "send.feeTokenLabel"
         const val FEE_TOKEN_HINT = "send.feeTokenHint"
         const val FEE_TOKEN_ESTIMATE = "send.feeTokenEstimate"
-
-        // Send · contact picker.
-        const val PICK_CONTACT_TITLE = "send.pickContactTitle"
-        const val PICK_CONTACT_SEARCH = "send.pickContactSearch"
-        const val CONTACTS_GROUPS = "contacts.sectionGroups"
-        const val CONTACTS_TITLE = "contacts.title"
-        const val GROUP_MEMBERS = "contacts.groupMembers"
 
         // Send · batch import.
         const val BATCH_TITLE = "send.batchTitle"
@@ -971,9 +876,6 @@ object I18nKeys {
         /** §35 (review 1-6): the relay billed more gas than the operation can use — retried, then stopped. */
         const val FEE_REASON_SETTLEMENT_HIGH = "componentsUi.gas.reasonSettlementHigh"
         const val FEE_REASON_SETTLEMENT_HIGH_STOPPED = "componentsUi.gas.reasonSettlementHighStopped"
-        /** §35 (SEC-PARENT-2): a site asked a multisig to change who controls it — the title and the sentence. */
-        const val MULTISIG_SELF_CALL_TITLE = "componentsUi.signing.selfCallBlockedTitle"
-        const val MULTISIG_SELF_CALL_BLOCKED = "componentsUi.signing.multisigSelfCallBlocked"
         /** send-18 / round 3: the confirm opened without the recipient's check — said neutrally, with Check again. */
         const val RISK_UNFINISHED = "send.riskUnfinished"
         const val RISK_HISTORY_UNREAD = "send.riskHistoryUnread"
@@ -1273,10 +1175,6 @@ object I18nKeys {
         const val ABOUT_SIGNER_VALUE = "about.techSignerValue"
         const val ABOUT_NETWORKS_LABEL = "about.techNetworksLabel"
         const val ABOUT_NETWORKS_VALUE = "about.techNetworksValue"
-        /** Spec 091: the hidden developer switch, its one line, and the notice when it appears. */
-        const val ABOUT_DEBUG_MODE = "about.debugMode"
-        const val ABOUT_DEBUG_MODE_BODY = "about.debugModeBody"
-        const val ABOUT_DEBUG_MODE_REVEALED = "about.debugModeRevealed"
         const val ABOUT_LINK_WEBSITE = "about.linkWebsite"
         const val ABOUT_LINK_GITHUB = "about.linkGitHub"
         const val ABOUT_LINK_SAFE = "about.linkSafeWallet"
@@ -1404,29 +1302,12 @@ object I18nKeys {
         const val COMMON_TRY_AGAIN = "common.tryAgain"
         const val CLOSE = "componentsUi.identiconViewer.close"
         const val NAV_WALLET = "componentsUi.mainNav.wallet"
-        const val NAV_CONTACTS = "componentsUi.mainNav.contacts"
-        const val NAV_EXPLORE = "componentsUi.mainNav.explore"
         const val NAV_SETTINGS = "componentsUi.mainNav.settings"
         const val ACTION_SEND = "componentsUi.dock.send"
     }
 
-    /**
-     * Spec 099 FR-014: a tab's status entry and its panel. The page, wallet
-     * and reason lines arrive as the core's keys (`DbrFailureNote.key`, and
-     * the vocabulary's own on `DbrPageState` / `DbrProviderState` /
-     * `DbrReason`); these are the words code names itself.
-     */
+    /** Spec 099 R8: the signing sheet's words for a passkey that failed, by the core's signer kind. */
     object BrowserStatus {
-        /** The status line's Details, and the panel's title. */
-        const val TITLE = "componentsUi.browserStatus.title"
-        const val REQUESTS = "componentsUi.browserStatus.requests"
-        const val NO_REQUESTS = "componentsUi.browserStatus.noRequests"
-        const val COPY = "componentsUi.browserStatus.copy"
-        const val COPIED = "componentsUi.browserStatus.copied"
-        /** A suspended tab shown again (FR-004), until the person leaves it. */
-        const val RELOADED = "componentsUi.browserStatus.reloaded"
-
-        /** Spec 099 R8: the signing sheet's words for a passkey that failed, by the core's signer kind. */
         const val REASON_SIGNER_UNAVAILABLE = "componentsUi.browserStatus.reason.signerUnavailable"
         const val REASON_SIGNER_NOT_DISCOVERABLE = "componentsUi.browserStatus.reason.signerNotDiscoverable"
         const val REASON_SIGNER_FAILED = "componentsUi.browserStatus.reason.signerFailed"
@@ -1454,24 +1335,5 @@ object I18nKeys {
         const val WIZARD_MAINNET = "networkSpace.wizardMainnet"
         const val HEADING_MAINNET = "networkSpace.headingMainnet"
         const val HEADING_TESTNET = "networkSpace.headingTestnet"
-    }
-
-    /** The in-app browser's words that code names (the rest arrive as the core's `reason_key`). */
-    object Explore {
-        /**
-         * Spec 082 RD9: the page could not load because the proxy itself could
-         * not be used. The core's `browserLoadClassify` hands this as the
-         * `proxy` class's `reason_key`; named here so a test proves it resolves.
-         */
-        const val LOAD_PROXY = "explore.loadProxy"
-        const val LOAD_OFFLINE = "explore.loadOffline"
-        const val LOAD_RETRYING = "explore.loadRetrying"
-
-        /**
-         * Spec 088 FR-004: a page another app asked to open is shown by its
-         * host and opens on this — the /pay page's own "Open in Vela Wallet",
-         * reused rather than a new sentence (the ja + en budget is spent).
-         */
-        const val EXTERNAL_OPEN = "receive.pay.open"
     }
 }

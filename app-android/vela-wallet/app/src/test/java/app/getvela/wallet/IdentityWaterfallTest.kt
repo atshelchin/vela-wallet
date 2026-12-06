@@ -1,6 +1,6 @@
 package app.getvela.wallet
 
-import app.getvela.wallet.feature.contacts.core.IdentityResolver
+import app.getvela.wallet.feature.send.core.IdentityResolver
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

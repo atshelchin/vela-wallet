@@ -17,8 +17,8 @@ import uniffi.vela_core_uniffi.serviceDefaults
 
 /**
  * Every production service default — the core's (`service_defaults`, §28).
- * This app keeps no copy of its own: the key index, the multisig service,
- * the relay, the bug report and PeerConnect's addresses are read here.
+ * This app keeps no copy of its own: the key index, the relay and the bug
+ * report addresses are read here.
  */
 object CoreServiceDefaults {
     val value: ServiceDefaults by lazy { serviceDefaults() }
@@ -36,8 +36,8 @@ object CoreServiceDefaults {
  * message). Reads stay allowed.
  *
  * Where it stands: [VelaHttp]'s client carries this interceptor in a test
- * build, so every client derived from it does (the pool, the relay, the
- * multisig service and its mailbox, PeerConnect's token, the bug report);
+ * build, so every client derived from it does (the pool, the relay, the bug
+ * report);
  * `RegistryClient` — a connection of its own — asks [refusal] before it
  * writes. A release build installs nothing ([installed] is false).
  *

@@ -2,7 +2,7 @@
 #
 # What a release package must NOT carry (spec 043 D2, spec 088 FR-003, native
 # parity F0.5): the parallel space's fixed keyset and its door, and the
-# harness launch inputs that re-point endpoints / RPCs / the PeerConnect relay.
+# harness launch inputs that re-point endpoints and RPCs.
 #
 #   app-android/vela-wallet/scripts/check-release-apk.sh [path/to/app-release*.apk]
 #
@@ -34,7 +34,6 @@ fi
 #    dex as a type descriptor, compressed or not.
 for marker in \
   'Lapp/getvela/wallet/dev/ServiceLaunchInputs;' \
-  'Lapp/getvela/wallet/dev/MultisigPollTrigger;' \
   'vela.pageLaunch' \
   'Luniffi/vela_dev_fixtures/' \
   'Lapp/getvela/wallet/bench/' \
@@ -57,7 +56,6 @@ MAPPING="${VELA_RELEASE_MAPPING:-$HERE/app/build/outputs/mapping/release/mapping
 if [ -f "$MAPPING" ]; then
   for marker in \
     'app.getvela.wallet.dev.ServiceLaunchInputs' \
-    'app.getvela.wallet.dev.MultisigPollTrigger' \
     'uniffi.vela_dev_fixtures.' \
     'app.getvela.wallet.bench.' \
     'fixtureAssert'

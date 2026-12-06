@@ -45,7 +45,6 @@ class AgentCoverageTest {
 
     private companion object {
         const val FILE = "a file the person picks or saves on this device"
-        const val DAPP = "a dApp's own request, answered by the person to that dApp"
         const val ONBOARD = "signing in or creating a wallet: the passkey's own ceremony"
         const val BOUNDARY = "where this account signs is the signing boundary itself (spec 102)"
         const val SWEEP = "several tokens to one address (sweep)"
@@ -54,14 +53,12 @@ class AgentCoverageTest {
         const val CAMERA = "the camera, which an agent has no use for"
         const val CODE = "a code handed to the send — the camera's or a pay link's"
         const val FEE_TOKEN = "paying the fee in another token, per transfer"
-        const val DEBUG = "a developer's switch (spec 091), hidden in a release build"
         const val BOUNDARY_SIGNING = "Refuse blind signing is the person's own guard on what they sign (R22)"
         const val READ = "a read"
         const val BOOT = "boot"
         const val FEE = "the fee quote"
         const val ACCOUNT = "the account in front"
         const val FLOW = "a screen opened or left"
-        const val PICKER = "a picker; the recipient is the step"
         const val IMPORTER = "the list importer shown; the list is the step"
         const val NOTICE = "a notice dismissed"
         const val RETRY = "the review's own retry"
@@ -70,34 +67,6 @@ class AgentCoverageTest {
 
         /** The calls the screens make, by `receiver.method`. */
         val CALLS: Map<String, Place> = mapOf(
-            "browser.askChain" to Place.Intent("set_site_network"),
-            "browser.askToOpen" to Place.Step("open_site"),
-            "browser.back" to Place.Intent("browse"),
-            "browser.clearRecent" to Place.Intent("clear_recent_sites"),
-            "browser.close" to Place.View("the page left for Explore's start page"),
-            "browser.closeAllTabs" to Place.Intent("close_all_tabs"),
-            "browser.closeOtherTabs" to Place.Step("close_tab"),
-            "browser.closeTab" to Place.Intent("close_tab"),
-            "browser.closeTabsToRight" to Place.Step("close_tab"),
-            "browser.closedBy" to Place.Machine(READ),
-            "browser.consentApproved" to Place.None(DAPP),
-            "browser.consentRejected" to Place.Intent("reject_dapp_request"),
-            "browser.debugCrashRenderer" to Place.None(DEBUG),
-            "browser.forward" to Place.Intent("browse"),
-            "browser.inspectorClosed" to Place.View("a site's connection shown"),
-            "browser.landedHome" to Place.View("Explore's start page shown"),
-            "browser.networkCameBack" to Place.Machine("the network back"),
-            "browser.newTab" to Place.Step("open_site"),
-            "browser.open" to Place.Intent("open_site"),
-            "browser.putStatusAway" to Place.View("a page's status line seen"),
-            "browser.reload" to Place.Intent("browse"),
-            "browser.revoke" to Place.Intent("disconnect_site"),
-            "browser.selectTab" to Place.Later("switching to another open tab; open_site reopens a site in front instead"),
-            "browser.setSystemGroupHidden" to Place.View("a section of Explore's start page hidden or shown"),
-            "browser.start" to Place.Machine(BOOT),
-            "browser.stop" to Place.View("a page's load stopped; browse reloads it"),
-            "browser.toggleFavorite" to Place.Intent("set_site_favorite"),
-            "browser.waitingTab" to Place.Machine(READ),
             // Spec 110 I2, I3: Elume. The sign-in and Disconnect are the person's,
             // and no intent in the core's catalog commits them yet.
             "elume.signIn" to Place.Later("signing in to Elume: the person's own signature, through SignThis, on the sheet's offer"),
@@ -107,16 +76,7 @@ class AgentCoverageTest {
             "elume.signedIn" to Place.Machine(READ),
             "elume.accountOf" to Place.Machine(READ),
             "elume.accountUrl" to Place.Machine(READ),
-            "contacts.acknowledgeImport" to Place.None(FILE),
-            "contacts.exportBook" to Place.None(FILE),
-            "contacts.importBook" to Place.None(FILE),
-            "contacts.inspect" to Place.Step("show"),
-            "contacts.open" to Place.Machine(ACCOUNT),
-            // P2.5: the book read for the account in front, or only its history re-read.
-            "contacts.visit" to Place.Machine(ACCOUNT),
-            "contacts.toggleFavourite" to Place.Intent("set_contact_favorite"),
             "container.applyLanguage" to Place.Machine(BOOT),
-            "container.clearStorageItem" to Place.Intent("disconnect_site"),
             "container.deviceKeysOf" to Place.Machine(READ),
             "container.foundingKeyOf" to Place.Machine(READ),
             "container.openEthereumBackup" to Place.Later(
@@ -157,14 +117,11 @@ class AgentCoverageTest {
             "paymentHandOff.scan" to Place.None(CODE),
             "paymentHandOff.takeRequest" to Place.Machine(OPENING),
             "paymentHandOff.takeScan" to Place.None(CODE),
-            "preferences.revealDebugMode" to Place.None(DEBUG),
-            "preferences.setDebugMode" to Place.None(DEBUG),
             // R22: an agent loosening it would be the blind signing it refuses.
             "preferences.setRefuseBlind" to Place.None(BOUNDARY_SIGNING),
             "relay.probeTreasury" to Place.Machine(READ),
             // F6 / F27: a scanned request's network, added through the network machine's own add.
             "send.addNetworkTapped" to Place.Step("add_network"),
-            "send.appendSplit" to Place.Step("prepare_batch_transfer"),
             "send.back" to Place.Step("cancel_transfer"),
             "send.batchApply" to Place.Step("prepare_batch_transfer"),
             "send.batchFiatCode" to Place.Step("prepare_batch_transfer"),
@@ -179,7 +136,6 @@ class AgentCoverageTest {
             "send.changeToken" to Place.Step("prepare_transfer"),
             "send.pickFeeCoin" to Place.Later(FEE_TOKEN),
             "send.closeBatch" to Place.View(IMPORTER),
-            "send.closeContactPicker" to Place.View(PICKER),
             "send.closeScanner" to Place.None(CAMERA),
             "send.confirmSweep" to Place.Later(SWEEP),
             "send.continueTapped" to Place.Step("prepare_transfer"),
@@ -196,11 +152,8 @@ class AgentCoverageTest {
             "send.left" to Place.Machine(OPENING),
             "send.open" to Place.Machine(OPENING),
             "send.openBatch" to Place.View(IMPORTER),
-            "send.openContactPicker" to Place.View(PICKER),
-            "send.openRowPicker" to Place.View(PICKER),
             "send.openRowScanner" to Place.None(CAMERA),
             "send.openScanner" to Place.None(CAMERA),
-            "send.pickedAddress" to Place.Step("prepare_transfer"),
             "send.refreshFee" to Place.Machine(FEE),
             "send.retryAfterBootstrap" to Place.View(RETRY),
             "send.retryAfterError" to Place.View(RETRY),
@@ -208,7 +161,6 @@ class AgentCoverageTest {
             "send.retryRiskCheck" to Place.View(RETRY),
             "send.retryTokens" to Place.Machine("the token list read again (the picker's Try again)"),
             "send.scanned" to Place.None(CODE),
-            "send.seedSplit" to Place.Step("prepare_batch_transfer"),
             "send.selectAllValuable" to Place.Later(SWEEP),
             // send-5: back to the review of a payment proven never sent; the next confirm is the intent.
             "send.sendAgain" to Place.View(RETRY),
@@ -267,10 +219,9 @@ class AgentCoverageTest {
             "wallet.addTokenSave" to Place.Intent("add_token"),
             "wallet.assetPicked" to Place.Step("show"),
             "wallet.filterChain" to Place.View("the history filtered by a chain"),
-            "wallet.filterContact" to Place.View("a contact's page shown"),
             "wallet.fixChainResolved" to Place.Machine("a network's fix answered"),
             "wallet.includeNetwork" to Place.View("what the receive code says beside the address"),
-            // P2.4 (perf-10): Settings and Contacts note the account in front, no network read.
+            // P2.4 (perf-10): Settings notes the account in front, no network read.
             "wallet.noteAccount" to Place.Machine(ACCOUNT),
             "wallet.open" to Place.Machine(ACCOUNT),
             "wallet.openAddToken" to Place.Machine(BOOT),
@@ -289,10 +240,9 @@ class AgentCoverageTest {
         /** What the person's taps ask through the intents (spec 103 D3): the web's and the desktop's list. */
         val PERSON = setOf(
             "add_network", "clear_caches", "clear_storage_item", "configure_agent", "delete_activity",
-            "delete_contact", "delete_group", "erase_device", "refresh_balances", "remove_network",
-            "remove_wallet", "reset_service_endpoints", "save_contact", "save_group", "set_balance_privacy",
-            "set_contact_groups", "set_group_members", "set_network_space", "set_preference", "sign_out",
-            "submit_transfer", "switch_account",
+            "erase_device", "refresh_balances", "remove_network", "remove_wallet", "reset_service_endpoints",
+            "set_balance_privacy", "set_network_space", "set_preference", "sign_out", "submit_transfer",
+            "switch_account",
         )
 
         /**
@@ -301,7 +251,7 @@ class AgentCoverageTest {
          * read by the person test below.
          */
         val RECEIVERS = listOf(
-            "browser", "contacts", "controller", "elume", "feedback", "flows", "onboarding", "paymentHandOff",
+            "controller", "elume", "feedback", "flows", "onboarding", "paymentHandOff",
             "pool", "preferences", "prefsStore", "relay", "send", "session", "settings", "signing",
             "signingController", "themeRepository", "trustedSigner", "wallet", "walletKeys",
         )

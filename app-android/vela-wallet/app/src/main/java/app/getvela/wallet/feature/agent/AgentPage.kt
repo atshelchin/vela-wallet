@@ -10,7 +10,7 @@ import org.json.JSONObject
  * these while it is composed. Called on the main thread.
  */
 class AgentPage(
-    /** The page in front: `wallet`, `contacts`, `explore`, `settings`, or `welcome` while nobody is in. */
+    /** The page in front: `wallet`, `settings`, or `welcome` while nobody is in. */
     val name: () -> String,
     /** Open an intent's screen (`Screen` JSON) for the person; a refusal, in words, when it cannot be shown. */
     val show: (screen: JSONObject) -> String?,

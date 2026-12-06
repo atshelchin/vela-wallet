@@ -64,7 +64,7 @@ class SignExecutor(
     private val receiptPollMs: Long = 3_000L,
     /** The asking site's origin — what the Trusted Signer names as the requester (spec 071). */
     private val origin: () -> String = { "" },
-    /** Spec 079: whether [origin] was read from the in-app browser (a page), not the wallet's own request. */
+    /** Spec 079: whether [origin] is a page's (seen by the app itself), not the wallet's own request. */
     private val originSeenByBrowser: () -> Boolean = { false },
     /** Spec 082 RJ1: the write-ahead gate; tests pin its wait. */
     private val writeAhead: WriteAhead = WriteAhead(),

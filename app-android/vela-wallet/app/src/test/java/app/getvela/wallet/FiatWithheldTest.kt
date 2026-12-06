@@ -2,7 +2,6 @@ package app.getvela.wallet
 
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.feature.browser.ExploreLive
 import app.getvela.wallet.feature.flows.FlowBase
 import app.getvela.wallet.feature.flows.FlowFixtures
 import app.getvela.wallet.feature.flows.FlowLive
@@ -18,7 +17,6 @@ import app.getvela.wallet.feature.settings.SettingsFixtures
 import app.getvela.wallet.feature.settings.SettingsLive
 import app.getvela.wallet.feature.settings.SettingsScreenState
 import app.getvela.wallet.feature.settings.core.CurrencyView
-import app.getvela.wallet.feature.settings.core.NetNetworkRow
 import app.getvela.wallet.feature.signing.FeeModel
 import app.getvela.wallet.feature.signing.SigningFixtures
 import app.getvela.wallet.feature.signing.SigningScreenState
@@ -398,16 +396,5 @@ class FiatWithheldTest {
         assertEquals("", wait.rows.single().amount)
         val landed = SettingsLive.withAccounts(base, listOf("Main" to me), 0, switcher, committed, strings).accountsSheet
         assertEquals("CN¥5,643.01", landed.rows.single().amount)
-    }
-
-    // -- beyond the twelve: the dApp panel's network rows -------------------------
-
-    @Test
-    fun `the network picker says nothing rather than a placeholder figure`() {
-        val nets = listOf(1L, 100L).map { NetNetworkRow(id = it.toString(), chain_id = it, display_name = chains[it.toInt()].orEmpty(), native_symbol = "ETH") }
-        val wait = ExploreLive.networkOptions(nets, chains, siteChain = 100, balances = view, fiat = WalletLive.Money.of(waiting)::fiat)
-        assertTrue(wait.all { it.amount == null })
-        val landed = ExploreLive.networkOptions(nets, chains, siteChain = 100, balances = view, fiat = WalletLive.Money.of(committed)::fiat)
-        assertEquals(listOf("CN¥2,673.43", "CN¥2,969.57"), landed.map { it.amount })
     }
 }

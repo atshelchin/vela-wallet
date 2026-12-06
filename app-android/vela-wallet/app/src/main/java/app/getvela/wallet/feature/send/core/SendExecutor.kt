@@ -74,7 +74,7 @@ class SendExecutor(
     private val feeQuoter: FeeQuoter,
     private val ports: SendPorts,
     private val now: () -> Double = { System.currentTimeMillis().toDouble() },
-    /** Spec 043 T048: the identity waterfall the contacts machine also asks. */
+    /** Spec 043 T048: the identity waterfall (`IdentityResolver`). */
     private val identity: suspend (String) -> SendRecipientIdentity? = { null },
     /** Spec 071/102: the signing page, for an account whose venue is one. */
     private val trustedSigner: () -> TrustedSigner? = { null },
@@ -97,8 +97,8 @@ class SendExecutor(
     private val writeAhead: WriteAhead = WriteAhead(),
     /**
      * r4a-18 / vis-24: the person's own name for an address — one of their
-     * accounts here, else a contact they NAMED (a resolved name is a
-     * service's word, not theirs). Asked before any lookup.
+     * accounts here (a resolved name is a service's word, not theirs). Asked
+     * before any lookup.
      */
     private val knownName: suspend (String) -> String? = { null },
     /** r4a-18: [address] is one of the person's own accounts on this device — never a stranger. */
@@ -184,14 +184,6 @@ class SendExecutor(
 
         /** `fetch_tokens` is being answered from THIS settled round — later rounds follow as `HoldingsUpdated`. */
         fun holdingsHanded(round: HoldingsRound?) {}
-
-        /**
-         * A multisig's confirm (native multisig M2): the reviewed transfers
-         * proposed through the proposals machine — its review first, then one
-         * passkey — answered `proposed` / `propose_failed`. `null`: this shell
-         * has no proposals machine, said as it is (nothing signed, nothing sent).
-         */
-        suspend fun proposeSafeTx(operation: SendOperation.ProposeSafeTx): SendShellResult? = null
     }
 
     /**
@@ -302,20 +294,16 @@ class SendExecutor(
             ports.trackWithdrawn(operation.user_op_hash, operation.record_ids)
             SendShellResult.TrackHandedOff
         }
-        // The person's own names first (vis-24): one of their accounts, or a
-        // contact they named — local, no network, told as theirs (`self`).
+        // The person's own names first (vis-24): one of their accounts —
+        // local, no network, told as theirs (`self`).
         is SendOperation.ResolveIdentity -> SendShellResult.IdentityResolved(
             knownName(operation.address)?.trim()?.ifEmpty { null }?.let { SendRecipientIdentity(name = it, source = "self") }
                 ?: identity(operation.address),
         )
         is SendOperation.ResolveRisk -> SendShellResult.RiskResolved(risk(operation.chain_id, operation.address))
-        // A multisig's send becomes a proposal: the proposals machine's draft,
-        // its review, then one passkey (native multisig M2). A shell with no
-        // proposals machine says it as it is: not proposed, nothing signed.
-        is SendOperation.ProposeSafeTx -> ports.proposeSafeTx(operation) ?: run {
-            VelaLog.event("send.propose", "no multisig proposals machine", "chain" to operation.chain_id)
-            SendShellResult.ProposeFailed(cancelled = false, reason = SendProposeFailure.NotSupported)
-        }
+        // This app proposes nothing (no multisig): said as it is — not
+        // proposed, nothing signed.
+        is SendOperation.ProposeSafeTx -> SendShellResult.ProposeFailed(cancelled = false, reason = SendProposeFailure.NotSupported)
         // No simulation engine on this base (046).
         is SendOperation.SimulateCalls -> SendShellResult.SimResolved(null)
         is SendOperation.StartTimer -> {
@@ -346,9 +334,8 @@ class SendExecutor(
      *   hold the confirm, which waits for this answer a bounded while).
      * - `first_time`: never sent here from this device. `null` when the
      *   history could not be read (`history_unread`) — said, not guessed.
-     * - `own` / `known_name`: one of the person's accounts, or a contact they
-     *   named. Facts; the core decides that an own address is never a first
-     *   transfer.
+     * - `own` / `known_name`: one of the person's accounts. Facts; the core
+     *   decides that an own address is never a first transfer.
      *
      * Not an address: nothing to check, and never "first".
      */

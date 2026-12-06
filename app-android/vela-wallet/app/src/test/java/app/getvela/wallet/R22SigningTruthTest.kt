@@ -4,23 +4,15 @@ import app.getvela.wallet.core.crux.Wire
 import app.getvela.wallet.core.data.Preferences
 import app.getvela.wallet.core.data.SigningPrefs
 import app.getvela.wallet.core.designsystem.components.HoldGate
-import app.getvela.wallet.feature.multisig.MultisigWords
-import app.getvela.wallet.feature.multisig.core.MultisigExecutor
-import app.getvela.wallet.feature.multisig.core.MultisigOperation
-import app.getvela.wallet.feature.multisig.core.MultisigShellFailure
-import app.getvela.wallet.feature.multisig.core.MultisigShellResult
-import app.getvela.wallet.feature.multisig.core.MsRules
 import app.getvela.wallet.feature.onboarding.core.AccountStore
 import app.getvela.wallet.feature.onboarding.core.Assertion
 import app.getvela.wallet.feature.onboarding.core.FailureKind
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.onboarding.core.PasskeyFailure
-import app.getvela.wallet.feature.send.SendLive
 import app.getvela.wallet.feature.send.core.RelayClient
 import app.getvela.wallet.feature.send.core.StoreAccountPort
 import app.getvela.wallet.feature.send.core.UserOpSigner
 import app.getvela.wallet.feature.send.core.UserOpSpine
-import app.getvela.wallet.feature.signing.SigningLive
 import app.getvela.wallet.feature.signing.core.SignShellResult
 import app.getvela.wallet.feature.signing.core.SafeOwnerAnswer
 import app.getvela.wallet.feature.signing.core.SigningController
@@ -39,8 +31,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -166,23 +156,6 @@ class R22SigningTruthTest {
         assertFalse(old.own_node)
     }
 
-    // -- §2b/c: the multisig shell ---------------------------------------------------
-
-    @Test
-    fun `a corroborated multisig read answers rpc_corroborated with the envelope as an object`() = runBlocking {
-        val ports = MultisigShellTest.FakePorts()
-        val corroborated = MultisigExecutor(ports).answer(
-            Wire.json.decodeFromString(MultisigOperation.serializer(), """{"type":"rpc","chain_id":100,"method":"eth_getCode","params":["0x1","latest"],"corroborate":true}"""),
-        )
-        val json = Wire.json.encodeToJsonElement(MultisigShellResult.serializer(), corroborated).jsonObject
-        assertEquals("rpc_corroborated", json["type"]!!.jsonPrimitive.content)
-        assertTrue("the envelope is a JSON object", json["envelope"] is JsonObject)
-        val plain = MultisigExecutor(ports).answer(
-            Wire.json.decodeFromString(MultisigOperation.serializer(), """{"type":"rpc","chain_id":100,"method":"eth_getCode","params":["0x1","latest"]}"""),
-        )
-        assertTrue("corroborate false: exactly as before", plain is MultisigShellResult.RpcResult)
-    }
-
     // -- §2d: the unlisted Safe's isOwner ------------------------------------------
 
     @Test
@@ -221,23 +194,6 @@ class R22SigningTruthTest {
         assertNull(SigningController.SimOutcome.Pending.verdictJson)
     }
 
-    // -- §4: the multisig door -----------------------------------------------------
-
-    @Test
-    fun `refuse blind signing shuts a door that would sign only anyway, with its reason`() {
-        val review = Wire.json.parseToJsonElement("""{"sign":{"allowed":true,"anyway":true}}""")
-        val ready = Wire.json.parseToJsonElement("""{"kind":"ready"}""")
-        val open = MsRules.reviewDoor(ready, review, refuseBlind = false)
-        assertTrue(open.enabled && open.anyway)
-        assertEquals("an enabled anyway is held", 1_500, open.holdMs)
-        val refused = MsRules.reviewDoor(ready, review, refuseBlind = true)
-        assertFalse(refused.enabled)
-        assertEquals("home.multisig.review.blindRefused", refused.reasonKey)
-        assertTrue("said in the reason place above the review", refused.unchecked)
-        val plain = MsRules.reviewDoor(ready, Wire.json.parseToJsonElement("""{"sign":{"allowed":true,"anyway":false}}"""), refuseBlind = true)
-        assertTrue("a plain review is not blind", plain.enabled && plain.holdMs == 0)
-    }
-
     // -- §5: the pref ----------------------------------------------------------------
 
     @Test
@@ -248,7 +204,7 @@ class R22SigningTruthTest {
         assertTrue(uniffi.vela_core_uniffi.refuseBlindSigning("on"))
         val store = FakeStore()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default).also { scopes += it }
-        val prefs = Preferences(store, scope, onFormats = {}, developerBuild = true)
+        val prefs = Preferences(store, scope, onFormats = {})
         prefs.load()
         withTimeout(TIMEOUT) { prefs.view.first { it.loaded } }
         assertFalse("default off", prefs.view.value.refuseBlind)
@@ -256,7 +212,7 @@ class R22SigningTruthTest {
         assertTrue(SigningPrefs.refuseBlind.value)
         withTimeout(TIMEOUT) { while (store.read(Preferences.KEY_REFUSE_BLIND) != "on") kotlinx.coroutines.delay(10) }
         // Read back by a fresh launch, through the core's rule.
-        val again = Preferences(store, scope, onFormats = {}, developerBuild = true)
+        val again = Preferences(store, scope, onFormats = {})
         again.load()
         assertTrue(withTimeout(TIMEOUT) { again.view.first { it.loaded } }.refuseBlind)
     }
@@ -358,47 +314,7 @@ class R22SigningTruthTest {
         assertTrue("a drifted digest is refused", runCatching { uniffi.vela_core_uniffi.dappMessageHash(other, SAFE, review) }.isFailure)
     }
 
-    // -- 7b r21-1: expired says expired ------------------------------------------------
-
-    @Test
-    fun `an execute refused with AA22 says the Send's expired words, calmly`() {
-        val assets = File(repoRoot, "assets/i18n")
-        val strings = app.getvela.wallet.core.i18n.I18nRuntime(
-            readOnDemand = { namespace, tag ->
-                File(assets, app.getvela.wallet.core.i18n.I18nCatalogs.assetPath(tag, namespace).removePrefix("i18n/")).takeIf { it.isFile }?.readBytes()
-            },
-        ) { tag -> File(assets, "$tag.json").readBytes() }.apply {
-            initialize("en")
-            include(app.getvela.wallet.core.i18n.I18nCatalogs.MULTISIG)
-        }
-        val words = MultisigWords(
-            strings = strings,
-            accounts = app.getvela.wallet.feature.multisig.core.MsAccountsView(),
-            localNames = emptyMap(),
-            networkName = { if (it == 100) "Gnosis" else null },
-            nativeSymbol = { if (it == 100) "XDAI" else null },
-        )
-        val expired = MultisigShellFailure.of(UserOpSpine.Failure.Expired).detail
-        assertEquals("""{"kind":"expired"}""", JSONObject(expired).toString())
-        assertEquals("expired", MsRules.failureSaid(expired).kind)
-        assertEquals(strings.t("componentsUi.signing.expired"), words.failureText(expired))
-        // The relay's raw AA22 carried in an unknown detail is read the same.
-        val raw = MultisigShellFailure.of(UserOpSpine.Failure.Rejected("SUBMIT REFUSED by simulation: AA22 expired or not due")).detail
-        assertEquals(strings.t("componentsUi.signing.expired"), words.failureText(raw))
-        val state = Wire.json.parseToJsonElement(JSONObject().put("kind", "failed").put("detail", expired).toString())
-        assertEquals("calm: nothing went out", app.getvela.wallet.feature.multisig.MsTone.Warning, words.actionFailureTone(state))
-    }
-
     // -- 7c r21-2: a fee never reads below its charge ---------------------------------
-
-    @Test
-    fun `fee figures are the core's - rounded up at the shown places`() {
-        assertEquals("0.000411", SendLive.feeFromBase("410400290875302", 18))
-        assertEquals("0.00000000013", SendLive.feeFromBase("123456789", 18))
-        assertEquals("1.27", SendLive.feeFromBase("1270000", 6, SendLive.TOKEN_FEE_PLACES))
-        assertEquals("a token fee rounds up at four places", "1.2346", SendLive.feeFromBase("1234501", 6, SendLive.TOKEN_FEE_PLACES))
-        assertEquals("0.000412", MsRules.feeFigure("411000000000001"))
-    }
 
     private companion object {
         const val CHAIN = 100

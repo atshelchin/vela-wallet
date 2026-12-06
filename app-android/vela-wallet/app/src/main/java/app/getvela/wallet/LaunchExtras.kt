@@ -23,17 +23,14 @@ object LaunchExtras {
         "vela.startDestination",
         "vela.flowState",
         "vela.signingState",
-        "vela.exploreState",
         "vela.settingsState",
         "vela.settingsDark",
         "vela.gallery",
-        "vela.openUrl",
         "vela.parallelSpace",
-        // Native parity F0.5: the harness's endpoints, RPCs and PeerConnect
-        // relay (`dev/ServiceLaunchInputs`, debug source set only).
+        // Native parity F0.5: the harness's endpoints and RPCs
+        // (`dev/ServiceLaunchInputs`, debug source set only).
         "vela.serviceEndpoints",
         "vela.rpcOverrides",
-        "vela.peerconnectRelay",
         // §28: a test build's opt-in to production writes (off by default).
         "vela.allowProductionWrites",
         // Spec 110: the live proof's one signature or ceremony, and the

@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 
 /**
  * A payment request that arrives from outside Send — a `/pay` link, a payment
- * code scanned in 探索 — handed to Send exactly once (spec 078 round 3).
+ * shared into Vela — handed to Send exactly once (spec 078 round 3).
  *
  * The decision is made when the request arrives, not later:
  *

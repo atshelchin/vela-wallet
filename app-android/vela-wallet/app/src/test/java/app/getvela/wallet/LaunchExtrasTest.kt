@@ -38,7 +38,7 @@ class LaunchExtrasTest {
         // The galleries, the route, the page door and the parallel space are all on the list.
         // …and the harness's launch inputs (native parity F0.5): a release
         // build must never let an installed app re-point its endpoints or RPCs.
-        for (name in listOf("vela.gallery", "vela.startDestination", "vela.openUrl", "vela.parallelSpace", "vela.settingsState", "vela.flowState", "vela.signingState", "vela.exploreState", "vela.serviceEndpoints", "vela.rpcOverrides", "vela.peerconnectRelay")) {
+        for (name in listOf("vela.gallery", "vela.startDestination", "vela.parallelSpace", "vela.settingsState", "vela.flowState", "vela.signingState", "vela.serviceEndpoints", "vela.rpcOverrides")) {
             assert(name in LaunchExtras.DEBUG_ONLY) { name }
         }
     }

@@ -41,7 +41,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import uniffi.vela_core_uniffi.SignerRegistryDeployment
-import uniffi.vela_core_uniffi.TrustedSignerApprovalInput
 import uniffi.vela_core_uniffi.TrustedSignerInput
 import uniffi.vela_core_uniffi.UserOpDraft
 import uniffi.vela_core_uniffi.WalletKeyRecord
@@ -175,7 +174,6 @@ class SignThisPhoneTest {
             asked += input.method to channel
             return answer(digest, keys)
         }
-        override suspend fun approve(input: TrustedSignerApprovalInput, digest: ByteArray, keys: List<WalletKeyRecord>, channel: String) = answer(digest, keys)
         override suspend fun ceremony(operationJson: String, walletName: String, registry: String, deployment: SignerRegistryDeployment?, memberChallenge: ByteArray?, memberKey: WalletKeyRecord?): SignThisCeremonyStep =
             SignThisCeremonyStep.Failed(FailureKind.Other, "not here")
     }

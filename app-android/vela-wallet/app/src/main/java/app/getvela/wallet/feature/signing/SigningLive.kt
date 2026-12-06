@@ -4,7 +4,7 @@ import app.getvela.wallet.feature.wallet.core.TrustSimDirection
 import app.getvela.wallet.feature.wallet.core.TrustSimJudgment
 import androidx.compose.ui.graphics.Color
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.feature.browser.ExploreLive
+import app.getvela.wallet.core.format.ShortAddress
 import app.getvela.wallet.feature.send.SendLive
 import app.getvela.wallet.feature.wallet.WalletLive
 import app.getvela.wallet.feature.send.core.FeeEstimateView
@@ -468,8 +468,8 @@ object SigningLive {
         return fallback.copy(
             dappName = label?.name.orEmpty(),
             dappHost = label?.hostLine.orEmpty(),
-            dappLetter = ExploreLive.letterOf(host),
-            dappTint = ExploreLive.tintOf(host),
+            dappLetter = uniffi.vela_core_uniffi.browserSiteLetter(host),
+            dappTint = tintOf(host),
             dappOwn = own,
             headline = headline,
             // r10 follow-up: said once, under who is asking; never on the wallet's own request.
@@ -590,7 +590,7 @@ object SigningLive {
     fun guardBlocks(guard: GuardView, s: VelaStrings): List<SigningBlock> = when (guard.surface) {
         GuardSurface.None -> emptyList()
         GuardSurface.PermitSign -> buildList {
-            guard.detected?.let { add(SigningBlock.Party(s.a("spenderLabel"), ExploreLive.shortAddress(it.spender), it.spender)) }
+            guard.detected?.let { add(SigningBlock.Party(s.a("spenderLabel"), ShortAddress.of(it.spender), it.spender)) }
             // An unlimited permit is said like any unlimited approval (spec 094 S8).
             if (guard.unlimited_warning) add(SigningBlock.Warning(SigningTone.Danger, s.t(guard.unlimited_warning_key)))
             add(SigningBlock.Warning(SigningTone.Danger, s.a("permitCantCap")))
@@ -604,7 +604,7 @@ object SigningLive {
                     ),
                 )
             }
-            guard.detected?.let { add(SigningBlock.Party(s.a("spenderLabel"), ExploreLive.shortAddress(it.spender), it.spender)) }
+            guard.detected?.let { add(SigningBlock.Party(s.a("spenderLabel"), ShortAddress.of(it.spender), it.spender)) }
             // Kept as the site asked (2026-09-26) — allowed, never unsaid; the core decides when (094 S8).
             if (guard.unlimited_warning) add(SigningBlock.Warning(SigningTone.Danger, s.t(guard.unlimited_warning_key)))
         }
@@ -620,7 +620,7 @@ object SigningLive {
                         ),
                     )
                 }
-                leg.approval?.let { add(SigningBlock.Party(s.a("spenderLabel"), ExploreLive.shortAddress(it.spender), it.spender)) }
+                leg.approval?.let { add(SigningBlock.Party(s.a("spenderLabel"), ShortAddress.of(it.spender), it.spender)) }
             }
             if (guard.unlimited_warning) add(SigningBlock.Warning(SigningTone.Danger, s.t(guard.unlimited_warning_key)))
         }
@@ -1180,7 +1180,7 @@ object SigningLive {
                 // "couldn't check" when its ownership could not be read.
                 blocked.parent != null -> s.s(
                     if (blocked.reason == ParentReason.Unchecked) "parentSafeUnchecked" else "parentSafeBlocked",
-                    mapOf("function" to blocked.function, "safe" to ExploreLive.shortAddress(blocked.parent)),
+                    mapOf("function" to blocked.function, "safe" to ShortAddress.of(blocked.parent)),
                 )
                 blocked.function == "SafeTx" -> s.s("selfCallBlockedSafeTx")
                 blocked.leg_index != null -> s.s(
@@ -1282,7 +1282,7 @@ object SigningLive {
         return listOf(
             SigningBlock.Intent(s.s("intentSend"), SigningTone.Neutral),
             SigningBlock.Amount(AmountLine(sign = if (plain.no_value) "" else "−", value = plain.amount, symbol = ctx.nativeSymbol), card = true),
-            SigningBlock.Party(s.s("recipientLabel"), ExploreLive.shortAddress(plain.to), plain.to),
+            SigningBlock.Party(s.s("recipientLabel"), ShortAddress.of(plain.to), plain.to),
         )
     }
 
@@ -1420,7 +1420,7 @@ object SigningLive {
     /** An approve-all's collection: a list's name; else its own `name()` beside its short address; else the address. */
     private fun collectionOf(result: ClearSignResult): String {
         result.contract_name?.let { return it }
-        val short = result.contract_address?.let(ExploreLive::shortAddress).orEmpty()
+        val short = result.contract_address?.let(ShortAddress::of).orEmpty()
         return result.reading.collection_name?.let { "$it ($short)" } ?: short
     }
 
@@ -1484,7 +1484,7 @@ object SigningLive {
             val symbol = field.value.split(" (").first().trim().split(' ').last()
             add(
                 SigningBlock.Source(
-                    prefix + s.c("tokenByContract", mapOf("symbol" to symbol, "address" to ExploreLive.shortAddress(token))),
+                    prefix + s.c("tokenByContract", mapOf("symbol" to symbol, "address" to ShortAddress.of(token))),
                     SigningTone.Caution,
                 ),
             )
@@ -1499,7 +1499,7 @@ object SigningLive {
     internal fun contractBlock(result: ClearSignResult, ctx: Context): SigningBlock? {
         val address = result.contract_address?.takeIf { it.isNotBlank() } ?: return null
         val s = ctx.strings
-        val short = ExploreLive.shortAddress(address)
+        val short = ShortAddress.of(address)
         val name = result.contract_name?.takeIf { it.isNotBlank() }
             ?: return SigningBlock.Source(s.c("contractUnnamed", mapOf("address" to short)))
         val namedBy = result.reading.contract_named_by
@@ -2004,5 +2004,16 @@ object SigningLive {
             // The core's word for the rest ("Approve" → 授权), else the neutral verb.
             else -> confirm.intent_term?.let { s.s(it) } ?: s.s("confirmLabel")
         }
+    }
+
+    /** A stable hue per host (FNV-1a, the desktop's rule): the same site is the same colour everywhere. */
+    private fun tintOf(host: String): Color {
+        var hash = 2_166_136_261L.toInt()
+        for (byte in host.toByteArray(Charsets.UTF_8)) {
+            hash = hash xor (byte.toInt() and 0xff)
+            hash *= 16_777_619
+        }
+        val hue = ((hash.toLong() and 0xffff_ffffL) % 360L).toFloat()
+        return Color.hsl(hue, 0.72f, 0.55f)
     }
 }

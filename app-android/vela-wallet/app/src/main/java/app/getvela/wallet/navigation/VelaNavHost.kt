@@ -8,20 +8,12 @@ import app.getvela.wallet.feature.settings.SettingsPage
 import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.NetOverrideField
 import app.getvela.wallet.feature.wallet.core.BalanceToken
-import app.getvela.wallet.feature.contacts.core.ContactFileFormat
-import app.getvela.wallet.feature.contacts.components.ExportFormatSheet
 import app.getvela.wallet.core.marks.Marks
 import app.getvela.wallet.feature.flows.components.ChainFilterSheet
 import app.getvela.wallet.feature.flows.components.ChainFilterRow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import app.getvela.wallet.feature.send.core.FeeTier
-import app.getvela.wallet.feature.send.core.SendRecipientDraft
-import app.getvela.wallet.feature.contacts.core.ContactGroupInput
-import app.getvela.wallet.feature.contacts.components.GroupMenuSheet
-import app.getvela.wallet.feature.contacts.components.GroupEditSheet
-import app.getvela.wallet.feature.contacts.components.GroupDeleteConfirmSheet
-import app.getvela.wallet.feature.contacts.components.MultiPickSheet
 import app.getvela.wallet.core.platform.rememberVelaHaptic
 import app.getvela.wallet.core.platform.VelaHaptic
 import app.getvela.wallet.core.platform.Gallery
@@ -108,20 +100,9 @@ import app.getvela.wallet.feature.send.core.SendDisplayContext
 import app.getvela.wallet.feature.send.core.SendStage
 import app.getvela.wallet.feature.send.core.SendTxStatus
 import app.getvela.wallet.core.i18n.I18nKeys
-import app.getvela.wallet.feature.explore.ExploreFixtures
-import app.getvela.wallet.feature.explore.ExploreScreen
-import app.getvela.wallet.feature.explore.ExploreScreenState
-import app.getvela.wallet.feature.explore.withIdentity
 import app.getvela.wallet.feature.signing.SigningFixtures
 import app.getvela.wallet.feature.signing.SigningScreenState
 import app.getvela.wallet.feature.signing.withIdentity as withSignerIdentity
-import app.getvela.wallet.feature.contacts.ContactsActions
-import app.getvela.wallet.feature.contacts.ContactsFixtures
-import app.getvela.wallet.feature.contacts.ContactsLive
-import app.getvela.wallet.feature.contacts.ContactsRoute
-import app.getvela.wallet.feature.contacts.core.ContactSaveInput
-import app.getvela.wallet.feature.contacts.ContactsScreenState
-import app.getvela.wallet.feature.contacts.gallery.ContactsGalleryScreen
 import app.getvela.wallet.feature.onboarding.OnboardingIntent
 import app.getvela.wallet.feature.onboarding.OnboardingViewModel
 import app.getvela.wallet.feature.onboarding.ThemeSettingsSheet
@@ -205,13 +186,6 @@ object VelaDestinations {
     const val WALLET = "wallet"
     const val GALLERY = "gallery"
 
-    // Spec 018: fixture-driven contacts screens + their preview gallery (D1).
-    // Spec 022: the explore browser, reachable in the app from the Explore tab
-    // and directly by intent extra for review.
-    const val EXPLORE = "explore"
-    const val CONTACTS = "contacts"
-    const val CONTACTS_GALLERY = "contacts-gallery"
-
     /**
      * Spec 021: the wallet-flow preview gallery. The flows THEMSELVES are not
      * destinations — they are a stack inside [WALLET], because they are still
@@ -237,9 +211,6 @@ object VelaDestinations {
         IMPORT,
         WALLET,
         GALLERY,
-        CONTACTS,
-        CONTACTS_GALLERY,
-        EXPLORE,
         FLOWS_GALLERY,
         SETTINGS,
         SETTINGS_GALLERY,
@@ -259,8 +230,6 @@ fun VelaNavHost(
     settingsDark: Boolean? = null,
     /** The signing gallery's first state (`vela.signingState`, debug builds). */
     signingState: String? = null,
-    /** The explore gallery's state (`vela.exploreState`, debug builds): E1–E7, E2 when unnamed. */
-    exploreState: String? = null,
     /** Spec 110's board (`vela.signthisBoard`, debug builds). */
     signthisBoard: String? = null,
 ) {
@@ -270,20 +239,7 @@ fun VelaNavHost(
     val session by application.container.session.view.collectAsStateWithLifecycle()
     // §18 item 2: stored account records this device cannot read (kept as stored).
     val storedUnreadable by app.getvela.wallet.feature.onboarding.core.AccountStore.unreadable.collectAsStateWithLifecycle()
-    // r9-12 (core §9.1): every place an address is named draws the accounts
-    // machine's `member_labels` — this device's own accounts included (the
-    // name the account published, the same on every device); the local name
-    // only while the machine has none.
-    // Only once there is a Vela account here: the multisig layer is built
-    // (and booted) for a wallet, never for the welcome screens.
-    val namedBy: Map<String, String> = if (session.accounts.isNotEmpty()) {
-        application.container.multisig.accountsView.collectAsStateWithLifecycle().value.memberLabels
-    } else {
-        emptyMap()
-    }
-    fun labelOf(address: String, local: String): String =
-        namedBy[address.lowercase()]?.takeIf { it.isNotBlank() } ?: local
-    val activeLabel = labelOf(session.address, session.activeName)
+    val activeLabel = session.activeName
     val onboarding: OnboardingViewModel = viewModel()
 
     // The keys this device's own record gives the account in front, read as
@@ -304,61 +260,24 @@ fun VelaNavHost(
         deviceKeys = address to application.container.walletKeys.deviceOnly(device, application.container.signInCredentialOf(address), activeLabel)
     }
 
-    // Which body the signed-in shell shows. 钱包 and 探索 are SECTIONS of the
-    // wallet route; 通讯录 and 设置 are routes pushed over it. Hoisted out of
-    // the wallet route (spec 047) so a pushed route's tab bar can pick a
-    // section on its way back — before this, 探索 on 通讯录/设置 answered
-    // nothing at all (device-found 2026-09-12: 「点击探索没反应」). Survives
-    // rotation for the same reason the flow stack does.
-    var section by rememberSaveable { mutableStateOf(VelaTab.Wallet) }
-
     // r9-4: a scanned (or shared) text read by the core's link reading
-    // before it is anyone's recipient (`ScannedLink`): a multisig link to
-    // the accounts machine's one link flow, a payment request to `/pay`, the
-    // connect page to the browser. `true` when it went there ([closeScanner]
-    // first); `false`: Send reads it.
+    // before it is anyone's recipient (`ScannedLink`): a payment request to
+    // `/pay`. `true` when it went there ([closeScanner] first); `false`: Send
+    // reads it.
     fun routeScanned(text: String, closeScanner: () -> Unit): Boolean =
         when (val route = app.getvela.wallet.feature.wallet.core.ScannedLink.route(text)) {
-            is app.getvela.wallet.feature.wallet.core.ScannedLink.Route.Multisig -> {
-                VelaLog.event("scan", "multisig link")
-                closeScanner()
-                section = VelaTab.Wallet
-                application.container.pendingMultisigLink.value = route.hash
-                true
-            }
             is app.getvela.wallet.feature.wallet.core.ScannedLink.Route.Pay -> {
                 VelaLog.event("paylink", "scanned")
                 closeScanner()
-                section = VelaTab.Wallet
                 application.container.pendingPayLink.value = android.net.Uri.parse(route.link)
-                true
-            }
-            is app.getvela.wallet.feature.wallet.core.ScannedLink.Route.Connect -> {
-                VelaLog.event("scan", "connect page")
-                closeScanner()
-                val tab = application.container.trustedSignerTab
-                if (tab?.open(route.url) != true) application.container.browser.askToOpen(route.url)
                 true
             }
             is app.getvela.wallet.feature.wallet.core.ScannedLink.Route.Send -> false
         }
 
-    // Spec 099 navigation: what brought 探索 up — the core's `explore_landing`
-    // question — counted per visit, so a re-tap or a page opened from outside
-    // starts the screen again from the core's landing, and kept stable for the
-    // visit (a PageOpened is asked only once its open is in the view). Up here
-    // and saved, with where it landed: 设置 or 通讯录 pushed over the wallet and
-    // Back is the same visit, never landed again (ExploreVisit).
-    var exploreVisit by rememberSaveable(stateSaver = ExploreVisit.Saver) { mutableStateOf(ExploreVisit()) }
-    val enterExplore: (app.getvela.wallet.feature.browser.core.ExploreEntry) -> Unit = { entry ->
-        exploreVisit = exploreVisit.entered(entry, waiting = application.container.browser.waitingTab())
-        section = VelaTab.Explore
-    }
-
     /**
-     * A tab tapped on a route pushed over the wallet (通讯录, 设置). The two
-     * sections are reached by leaving the route; the other pushed route is
-     * swapped in, so the stack never grows past wallet + one.
+     * A tab tapped on a route pushed over the wallet (设置). The wallet is
+     * reached by leaving the route, so the stack never grows past wallet + one.
      *
      * `popBackStack(WALLET, …)` and not a bare `popBackStack()`: the bare one
      * pops whatever is on top, and a second tap during the exit fade — the
@@ -369,24 +288,15 @@ fun VelaNavHost(
      */
     val selectFromPushed: (VelaTab) -> Unit = { tab ->
         when (tab) {
-            VelaTab.Wallet -> {
-                section = tab
-                navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
-            }
-            // From another section: 探索 lands on its home (spec 099 navigation).
-            VelaTab.Explore -> {
-                enterExplore(app.getvela.wallet.feature.browser.core.ExploreEntry.Section)
-                navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
-            }
-            VelaTab.Contacts -> navController.swapOverWallet(VelaDestinations.CONTACTS)
+            VelaTab.Wallet -> navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
             VelaTab.Settings -> navController.swapOverWallet(VelaDestinations.SETTINGS)
         }
     }
 
     // The AI agent (spec 103, spec 104 phase 7): what only this host can do
     // for it — say which page is in front, open a screen, open a send. The
-    // screens a route keeps (an asset, a record, a contact) are left for that
-    // route to take (`AgentStore.detail`).
+    // screens a route keeps (an asset, a record) are left for that route to
+    // take (`AgentStore.detail`).
     val agent = application.container.agent
     DisposableEffect(navController) {
         agent.page = AgentPage(
@@ -396,9 +306,8 @@ fun VelaNavHost(
                     "welcome"
                 } else {
                     when (navController.currentDestination?.route) {
-                        VelaDestinations.CONTACTS -> "contacts"
                         VelaDestinations.SETTINGS -> "settings"
-                        else -> if (section == VelaTab.Explore) "explore" else "wallet"
+                        else -> "wallet"
                     }
                 }
             },
@@ -408,20 +317,8 @@ fun VelaNavHost(
                 } else {
                     when (screen.optString("type")) {
                         "home", "asset", "activity", "receive" -> {
-                            section = VelaTab.Wallet
                             navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
                             agent.detail.value = screen
-                            null
-                        }
-                        "contacts", "contact", "group" -> {
-                            navController.swapOverWallet(VelaDestinations.CONTACTS)
-                            agent.detail.value = screen
-                            null
-                        }
-                        // Spec 107: Explore, at its tab in front.
-                        "explore" -> {
-                            section = VelaTab.Explore
-                            navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
                             null
                         }
                         "settings" -> {
@@ -439,7 +336,6 @@ fun VelaNavHost(
                 // entered, the open taking what was handed in.
                 application.container.pendingSendParams.value = params
                 application.container.pendingFlow.value = WalletFlowEntry.Send
-                section = VelaTab.Wallet
                 navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
             },
         )
@@ -490,9 +386,6 @@ fun VelaNavHost(
                 // were three keys into (device-found 2026-08-26).
                 SessionRoute.Onboarding ->
                     if (onboarding.createView == null) {
-                        // The next wallet opens on 钱包, as it did when the
-                        // section lived (and died) with the wallet route.
-                        section = VelaTab.Wallet
                         navController.navigateSingleTop(VelaDestinations.WELCOME)
                     }
                 SessionRoute.Loading -> Unit
@@ -525,7 +418,6 @@ fun VelaNavHost(
             // whose session has not settled on `Wallet` is the route guard's
             // business, not this one's.
             if (session.allowedRoute == SessionRoute.Wallet) {
-                section = VelaTab.Wallet
                 onboarding.disposeCreate()
                 navController.navigateSingleTop(VelaDestinations.WALLET)
             }
@@ -561,7 +453,6 @@ fun VelaNavHost(
                 application.container.pendingShare.value = null
             }
             SessionRoute.Wallet -> {
-                section = VelaTab.Wallet
                 navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
                 pendingLaunch?.let { flow ->
                     application.container.pendingFlow.value = launchFlowEntry(flow)
@@ -719,19 +610,8 @@ fun VelaNavHost(
             composable(VelaDestinations.WALLET) {
 
                 val strings = LocalVelaStrings.current
-                // Native multisig: the multisig shown, when one is — the wallet
-                // wears its identity (its address's balance and activity; its
-                // send proposes). The session's own account stays in front
-                // underneath (the web's `shownIdentity`).
-                val multisigHub = application.container.multisig
-                val msAccounts by multisigHub.accountsView.collectAsStateWithLifecycle()
-                val multisigProposals by multisigHub.proposalsView.collectAsStateWithLifecycle()
-                val shownMultisig = msAccounts.activeRow
-                val msWords = remember(strings, msAccounts, session.accounts) {
-                    app.getvela.wallet.feature.multisig.MultisigWiring.words(application.container, multisigHub)
-                }
-                val shownAddress = shownMultisig?.account?.address ?: session.address
-                val shownName = shownMultisig?.let { msWords.name(it.account, it.name) } ?: activeLabel
+                val shownAddress = session.address
+                val shownName = activeLabel
                 // Fixture-driven still (spec 015 FR-005) apart from the two things
                 // that identify the wallet — its address and its name, both now the
                 // real ones. A home screen showing a fixture address after a real
@@ -792,7 +672,7 @@ fun VelaNavHost(
                 // Spec 105: the space in front's networks — receive, the chain
                 // filter and the assets' names are that space's alone.
                 val networks by application.container.spaceNetworks.collectAsStateWithLifecycle()
-                // r11-3: both spaces' networks — where a multisig shown lives, when not here.
+                // r17-4: both spaces' networks — a network the space does not list is named from the whole list.
                 val allNetworks by application.container.settings.networks.collectAsStateWithLifecycle()
                 // r18-9: the core's word for whether the space in front shows fiat.
                 val noValue = !space.showsFiat
@@ -818,13 +698,6 @@ fun VelaNavHost(
                 }
                 LaunchedEffect(shownAddress) {
                     if (shownAddress.isEmpty()) return@LaunchedEffect
-                    // Read the book as the wallet opens, not when 通讯录 is
-                    // first tapped: that tap used to meet an unloaded book and
-                    // draw title + search before the list popped in — the flash
-                    // iOS never had, because its store is read at sign-in. The
-                    // screen's own open is then the same account again, which
-                    // the core keeps as it is (only the history is re-read).
-                    application.container.contacts.open(session.address)
                     // ORDER MATTERS. The pool asks the network machine which
                     // endpoints a chain has, so a fetch dispatched before that
                     // machine has read storage finds no chains at all and settles
@@ -842,8 +715,7 @@ fun VelaNavHost(
                     // still has a display currency — and until this runs the core
                     // has no rate and the wallet shows dollars.
                     settings.refreshCurrency()
-                    // r10-1 (core §9.3): a multisig shown lives on its record's networks.
-                    wallet.open(shownAddress, livesOn = shownMultisig?.account?.chainIds.orEmpty())
+                    wallet.open(shownAddress)
                 }
 
                 // Spec 048: the 全部网络 pill and the SD1 class chips are shell render
@@ -876,8 +748,8 @@ fun VelaNavHost(
             // level entered settles in from its side — still under "Remove animations".
             val flowBack = app.getvela.wallet.core.designsystem.motion.rememberPredictiveBackState()
             val reducedMotion = app.getvela.wallet.core.designsystem.motion.rememberReducedMotion()
-            // Spec 048: a flow another route asked for (contacts: 转账 / 收款 / 群发转账)
-            // opens once the wallet is back on top. Entered first, cleared after —
+            // Spec 048: a flow another route asked for (an agent's send, a
+            // launcher shortcut) opens once the wallet is back on top. Entered first, cleared after —
             // clearing the trigger first would cancel this very effect.
             val pendingFlow by application.container.pendingFlow.collectAsStateWithLifecycle()
             LaunchedEffect(pendingFlow) {
@@ -897,8 +769,8 @@ fun VelaNavHost(
             LaunchedEffect(sharedPayment) {
                 val text = sharedPayment ?: return@LaunchedEffect
                 VelaLog.event("share", "payment", "top" to flows.top?.name)
-                // r9-4: a multisig link, a `/pay` link or the connect page shared
-                // in goes where it is for — read by the core first, as a scan is.
+                // r9-4: a `/pay` link shared in goes where it is for — read by
+                // the core first, as a scan is.
                 if (routeScanned(text, closeScanner = { if (flows.top in SEND_STATES) flows.close() })) {
                     application.container.pendingShare.value = null
                     return@LaunchedEffect
@@ -950,9 +822,8 @@ fun VelaNavHost(
                 // first answered one. The core's `netHealthStep` (spec 082 RE3,
                 // RJ14), fed per chain by the pool: one chain down is its own
                 // notice, and never flaps this refresh (G53). Coming
-                // back refreshes what went stale meanwhile, asks again for the
-                // logos a bad minute lost (RE10), and loads again the page the
-                // network failed (the core's `browserLoadRetryWhenNetworkReturns`).
+                // back refreshes what went stale meanwhile and asks again for the
+                // logos a bad minute lost (RE10).
                 val online by NetHealth.online.collectAsStateWithLifecycle()
                 var wasOffline by remember { mutableStateOf(false) }
                 LaunchedEffect(online) {
@@ -971,21 +842,15 @@ fun VelaNavHost(
                         wasOffline = false
                         wallet.refresh()
                         app.getvela.wallet.core.marks.LogoMisses.clearTransient()
-                        application.container.browser.networkCameBack()
                     }
                 }
                 // Who the send is for and the money it shows — one definition for
                 // the open below and for a payment request that re-opens a Send
                 // already on screen.
-                // A multisig shown sends by proposing (its confirm proposes; the
-                // members approve): its address, no passkey of its own, its rule.
                 fun sendAccount() = SendAccountRef(
                     id = shownAddress,
                     address = shownAddress,
                     name = shownName,
-                    multisig = shownMultisig?.let {
-                        app.getvela.wallet.feature.send.core.SendMultisigRef(threshold = it.account.threshold, owners = it.account.owners.size)
-                    },
                 )
                 fun sendDisplay(): SendDisplayContext {
                     val money = WalletLive.Money.of(currency, strings.language)
@@ -1113,9 +978,8 @@ fun VelaNavHost(
                 if (switcherOpen) {
                     AccountSwitcherSheet(
                         sheet = WalletLive.accountSwitcher(
-                            session.accounts.map { labelOf(it.address, it.name) to it.address },
-                            // A multisig shown: no Vela account row wears the check (its row does).
-                            if (shownMultisig != null) -1 else session.activeIndex,
+                            session.accounts.map { it.name to it.address },
+                            session.activeIndex,
                             // Spec 105: no account is worth anything in the testnet space.
                             if (space.testnet) balances.switcher.copy(balances = emptyList()) else balances.switcher,
                             currency,
@@ -1128,8 +992,6 @@ fun VelaNavHost(
                             switcherOpen = false
                             wallet.switcherClosed()
                             haptic(VelaHaptic.Select)
-                            // A Vela account picked: the multisig shown (if any) steps aside.
-                            multisigHub.activate(null)
                             session.addressAt(index)?.let { agent.person(intent("switch_account", "address" to it)) }
                         },
                         onPrimary = { switcherOpen = false; wallet.switcherClosed(); navController.push(VelaDestinations.CREATE) },
@@ -1143,37 +1005,11 @@ fun VelaNavHost(
                             wallet.switcherClosed()
                             session.addressAt(index)?.let { agent.person(intent("remove_wallet", "address" to it)) }
                         },
-                        // Native multisig M1: every multisig here, Create and Add.
-                        multisigSection = {
-                            app.getvela.wallet.feature.multisig.MultisigSwitcherSection(
-                                hub = multisigHub,
-                                words = msWords,
-                                onSelect = { address ->
-                                    switcherOpen = false
-                                    wallet.switcherClosed()
-                                    haptic(VelaHaptic.Select)
-                                    multisigHub.activate(address)
-                                },
-                                onCreate = { switcherOpen = false; wallet.switcherClosed(); multisigHub.sheet.value = app.getvela.wallet.feature.multisig.core.MultisigSheet.Create },
-                                onAdd = { switcherOpen = false; wallet.switcherClosed(); multisigHub.sheet.value = app.getvela.wallet.feature.multisig.core.MultisigSheet.Add() },
-                            )
-                        },
                     )
                 }
-                // Spec 044: a page opened from outside 探索 (a deep link, the
-                // external-page sheet, a scan, the dev seam) shows itself — the
-                // core's landing for a page opened (spec 099 navigation).
-                val browserOpenRequested by application.container.browser.openRequested.collectAsStateWithLifecycle()
-                LaunchedEffect(browserOpenRequested) {
-                    if (browserOpenRequested) {
-                        enterExplore(app.getvela.wallet.feature.browser.core.ExploreEntry.PageOpened)
-                        application.container.browser.openRequested.value = false
-                    }
-                }
-                // Back unwinds the flow stack first, then leaves 探索 for 钱包 —
-                // Back out of a browser should land on the wallet, not on Welcome.
+                // Back unwinds the flow stack first.
                 app.getvela.wallet.core.designsystem.motion.VelaBackHandler(enabled = flows.isOpen, state = flowBack) { flows.back() }
-                // Spec 044: a page asked for a signature — the sheet over whatever is
+                // Spec 044: a request for a signature — the sheet over whatever is
                 // showing, read from the four machines; dismissing is the refusal.
                 val signingController by application.container.signing.collectAsStateWithLifecycle()
                 // Spec 071: the Trusted Signer's page, open for whichever signature asked.
@@ -1283,7 +1119,7 @@ fun VelaNavHost(
                     val signCtx = app.getvela.wallet.feature.signing.SigningLive.Context(
                         strings = strings,
                         chainName = chainNames[signChain] ?: signChain.toString(),
-                        networkName = remember(chainNames) { { id: Int -> chainNames[id] ?: app.getvela.wallet.feature.multisig.core.MsRules.networkName(id) ?: id.toString() } },
+                        networkName = remember(chainNames) { { id: Int -> chainNames[id] ?: app.getvela.wallet.core.format.CatalogNetworkName.of(id) ?: id.toString() } },
                         chainDot = WalletLive.badge(signChain.toLong()),
                         nativeSymbol = networks.networks.firstOrNull { it.chain_id.toInt() == signChain }?.native_symbol ?: "ETH",
                         walletName = activeLabel,
@@ -1460,9 +1296,6 @@ fun VelaNavHost(
                         android.widget.Toast.makeText(toastContext, notice, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
-                BackHandler(enabled = !flows.isOpen && section == VelaTab.Explore) {
-                    section = VelaTab.Wallet
-                }
 
                 // Spec 043: the send is live. Its screens are drawn by the same
                 // fixtures as before, but which screen is on and every figure on
@@ -1475,7 +1308,6 @@ fun VelaNavHost(
                 val speedView by send.speed.collectAsStateWithLifecycle()
                 val sendClosed by send.closed.collectAsStateWithLifecycle()
                 val sendAlert by send.alert.collectAsStateWithLifecycle()
-                val contactsBook by application.container.contacts.view.collectAsStateWithLifecycle()
                 var feeSheetOpen by rememberSaveable { mutableStateOf(false) }
                 // Issue #466: the report a relay stop's "Report this" opened — the
                 // core's, as it stood at the tap (the stop closes itself once the
@@ -1508,17 +1340,8 @@ fun VelaNavHost(
                             account = sendAccount(),
                             display = sendDisplay(),
                         )
-                        // Spec 048: a group's 群发转账 arrives as split rows to seed right
-                        // after the machine opens (the web seeds the same way).
-                        application.container.pendingSplitSeed.value?.let { seed ->
-                            application.container.pendingSplitSeed.value = null
-                            send.seedSplit(seed)
-                        }
-                        // The picker lists this device's book, which only the
-                        // contacts screen used to load (device-found, phase 6).
-                        application.container.contacts.open(session.address)
                         // Spec 046 US3: the home's 扫码 enters here with the scanner on top.
-                        // Spec 070: a payment code scanned in 探索 arrives already read.
+                        // A payment shared into Vela arrives already read.
                         if (flows.top == FlowState.S1) {
                             send.openScanner()
                             application.container.paymentHandOff.takeScan()?.let { text -> send.scanned(text) }
@@ -1550,15 +1373,6 @@ fun VelaNavHost(
                 LaunchedEffect(sendClosed) {
                     if (sendClosed && flows.top in SEND_STATES) flows.close()
                 }
-                // Native multisig M2: a multisig's send proposed — the send closes
-                // and the transaction's own sheet takes over (approve, execute,
-                // ask the others).
-                val proposedNow = sendView.proposed
-                LaunchedEffect(proposedNow) {
-                    val proposed = proposedNow ?: return@LaunchedEffect
-                    if (flows.top in SEND_STATES) flows.close()
-                    multisigHub.sheet.value = app.getvela.wallet.feature.multisig.core.MultisigSheet.Proposal(proposed.chain_id, proposed.safe_tx_hash)
-                }
                 // The notification permission, asked at the first receipt and never at
                 // launch (research D6) — and once per install (087 F14): a refusal
                 // degrades to the in-app receipt, and neither the next send nor a
@@ -1576,7 +1390,7 @@ fun VelaNavHost(
                 }
                 // r8-18: the picker shows the asset list's holdings — read
                 // again while it is open, so a balance that moved since the
-                // last round (a multisig's spend, a payment) is the chain's
+                // last round (a payment) is the chain's
                 // now, not the one the home read minutes ago. Each new round
                 // reaches the picker as `HoldingsUpdated` (SendController).
                 val picking = sendView.stage == SendStage.SelectToken && flows.top in SEND_STATES
@@ -1595,7 +1409,7 @@ fun VelaNavHost(
                     }
                 }
                 // r10 follow-up (core §10.7): Send's alerts are Send's — drawn
-                // while Send is on screen and never over Explore, the home or
+                // while Send is on screen and never over the home or
                 // any other screen it was left for (leaving clears them too).
                 sendAlert?.takeIf { sendOpen }?.let { kind ->
                     // The selected token's chain, by name: a chain out of reach is said as that one (PR 2 note 13).
@@ -1652,11 +1466,10 @@ fun VelaNavHost(
 
                 val flowState = flows.top
                 // §37 (review 1-7): may the account in front be received at —
-                // the core's word on its record. A multisig in front is its own
-                // Safe's address, not a key group's: nothing to judge there.
+                // the core's word on its record.
                 val identityCheck = application.container.identityCheck
                 val checkingIdentity by identityCheck.checking.collectAsStateWithLifecycle()
-                val ownRecord = if (shownMultisig == null) session.activeRow?.accountJson.orEmpty() else ""
+                val ownRecord = session.activeRow?.accountJson.orEmpty()
                 val receiveStanding = remember(ownRecord) { ReceiveStanding.of(ownRecord) }
                 val receiveBlocked = remember(receiveStanding, checkingIdentity, strings, session.address) {
                     FlowLive.receiveStanding(receiveStanding, session.address.lowercase() in checkingIdentity, strings)
@@ -1704,29 +1517,18 @@ fun VelaNavHost(
                     val sendRelaySentAt = sendView.user_op_hash?.let { op ->
                         trackView.entries.firstOrNull { it.user_op_hash.equals(op, ignoreCase = true) }?.relay_sent_at_ms
                     }
-                    // r9-15: a multisig's send draws `home.multisig` words (its approvals,
-                    // its fee note): that on-demand catalog is in before the form is
-                    // built, and the form is built again once it is (its namespaces are
-                    // a key) — never a raw key on screen.
-                    val i18nNamespaces = application.container.i18nRuntime.state.collectAsStateWithLifecycle().value.namespaces
-                    val sendIsMultisig = sendView.multisig != null
-                    LaunchedEffect(sendIsMultisig) {
-                        if (sendIsMultisig) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            application.container.i18nRuntime.include(app.getvela.wallet.core.i18n.I18nCatalogs.MULTISIG)
-                        }
-                    }
                     // r13 (the ANR typing in Send): what does not move with a
                     // keystroke is not built again for one — the flow's frame
                     // (its fixture words, dozens of translations) and the money
                     // (the core's currency symbol) are built when THEIR inputs
                     // move; a keystroke rebuilds only the live form over them.
-                    val drawnFrame = remember(liveState, strings, i18nNamespaces) { FlowFixtures.build(liveState, strings) }
+                    val drawnFrame = remember(liveState, strings) { FlowFixtures.build(liveState, strings) }
                     // r17-14: the testnet space prices nothing — amounts, fees, receipts (spec 105).
                     val sendMoney = remember(currency, strings.language, space) { WalletLive.Money.of(currency, strings.language).inSpace(space) }
                     LaunchedEffect(liveState, drawnFrame.base::class) {
                         VelaLog.event("send.base", drawnFrame.base::class.simpleName ?: "?", "state" to liveState.name, "top" to flowState.name)
                     }
-                    val flowModel = remember(liveState, sendView, feeView, speedView, batchView, importReplaces, contactsBook, strings, currency, chainNames, explorers, shownAddress, sweepPicking, chainFilter, classFilter, Formats.current, sendRelaySentAt, nativeSymbols, multisigProposals, i18nNamespaces, drawnFrame, sendMoney) {
+                    val flowModel = remember(liveState, sendView, feeView, speedView, batchView, importReplaces, strings, currency, chainNames, explorers, shownAddress, sweepPicking, chainFilter, classFilter, Formats.current, sendRelaySentAt, nativeSymbols, drawnFrame, sendMoney) {
                         val drawn = drawnFrame
                         val ctx = SendLive.Context(
                             strings = strings,
@@ -1737,12 +1539,6 @@ fun VelaNavHost(
                             fromAddress = shownAddress,
                             relaySentAtMs = sendRelaySentAt,
                             nativeSymbols = nativeSymbols,
-                            // r9-15: the multisig's members on the send's network as the
-                            // proposals machine read them (the one it follows is the one shown).
-                            multisigMembersOn = { chainId ->
-                                multisigProposals.takeIf { it.followed.equals(shownAddress, ignoreCase = true) }
-                                    ?.chain(chainId)?.members?.let { it.threshold to it.owners.size }
-                            },
                         )
                         val base = when (val base = drawn.base) {
                             is FlowBase.SendPick -> FlowBase.SendPick(SendLive.pick(base.model, sendView, ctx, sweepPicking, sendView.multi_chain_id ?: chainFilter, classFilter))
@@ -1755,7 +1551,6 @@ fun VelaNavHost(
                         }
                         val sheet = when (val sheet = drawn.sheet) {
                             is FlowSheet.FeeToken -> FlowSheet.FeeToken(SendLive.feeSheet(sheet.model, feeView, sendView, ctx))
-                            is FlowSheet.ContactPick -> FlowSheet.ContactPick(SendLive.contactSheet(sheet.model, contactsBook))
                             // No currency is named before the person's is known (F8).
                             is FlowSheet.BatchImport -> FlowSheet.BatchImport(SendLive.batchImport(sheet.model, batchView, sendView, ctx, importReplaces, currencyUnknown = SendLive.batchCurrency(currency) == null))
                             else -> sheet
@@ -1870,7 +1665,6 @@ fun VelaNavHost(
                                 // another coin" opens the coins, a dash nothing; no failure,
                                 // the coins.
                                 FlowStep.FeeToken -> if (send.feeTapped() == app.getvela.wallet.feature.send.core.FeeFailureRow.Tap.OpenCoins) feeSheetOpen = true
-                                FlowStep.ContactPick -> send.openContactPicker()
                                 FlowStep.Chains -> chainSheetOpen = true
                                 else -> Unit
                             }
@@ -1891,24 +1685,13 @@ fun VelaNavHost(
                             onScanOpen = { send.openScanner() },
                             onChangeToken = { send.changeToken() },
                             onFilter = { id -> classFilter = id; haptic(VelaHaptic.Select) },
-                            onGroup = { index ->
-                                VelaLog.event("send", "group seed", "index" to index, "groups" to contactsBook.groups.size)
-                                // ADDED to whoever is already on the form, as on the web: a seed
-                                // replaced them, so a second group threw the first away (and a
-                                // typed recipient with it — the same loss as issue #271).
-                                contactsBook.groups.getOrNull(index)?.let { g ->
-                                    send.appendSplit(g.members.mapIndexed { k, member -> SendRecipientDraft(id = "group-${g.id}-$k", address = member.address, amount = "", name = member.name) })
-                                }
-                            },
-                            onRecipientPick = { index -> sendView.recipients.getOrNull(index)?.id?.let { send.openRowPicker(it) } },
                             onRecipientScan = { index -> sendView.recipients.getOrNull(index)?.id?.let { send.openRowScanner(it) } },
                             scan = ScanCallbacks(
                                 onDecoded = { text ->
                                     // r9-4: what it is FOR is read by the core's link reading
-                                    // first — a multisig invite or transaction opens its own
-                                    // sheet, a `/pay` link is the core's `payment_request` to
-                                    // rule on (as an App Link or a share is), the connect page
-                                    // the browser; only the rest is a recipient's text.
+                                    // first — a `/pay` link is the core's `payment_request` to
+                                    // rule on (as an App Link or a share is); only the rest is a
+                                    // recipient's text.
                                     // Closed as the scanner's own close is: entered from home's or
                                     // the tile's Scan with nothing chosen, the whole flow goes with it.
                                     val closeScanner = {
@@ -1952,15 +1735,8 @@ fun VelaNavHost(
                                 feeView.options.getOrNull(index)?.let { send.pickFeeCoin(it.contract) }
                                 feeSheetOpen = false
                             },
-                            // Issue #467: the row says WHO — its address. An index into
-                            // the book read at tap time could name someone else once
-                            // the core had re-sorted it.
-                            onContactSelect = { address ->
-                                if (address.isNotBlank()) send.pickedAddress(address)
-                            },
                             onSheetDismissed = {
                                 if (feeSheetOpen) feeSheetOpen = false
-                                if (sendView.show_contact_picker) send.closeContactPicker()
                                 if (sendView.show_batch_import) send.closeBatch()
                             },
                             // Spec 045 US3: the batch sheet's taps go to the batch machine.
@@ -1977,10 +1753,6 @@ fun VelaNavHost(
                             onRecipientAction = { action ->
                                 when (action) {
                                     RecipientAction.Add -> send.splitAdd()
-                                    // The book for the split as a whole: the core puts
-                                    // the pick in the first row with no address, else a
-                                    // new row (#467). Never add a blank row here to aim it.
-                                    RecipientAction.Contacts -> send.openContactPicker()
                                     RecipientAction.Import -> send.openBatch()
                                 }
                             },
@@ -2177,11 +1949,6 @@ fun VelaNavHost(
                         ),
                     )
                 } else {
-                    // Spec 022/029: 探索 is a real destination now rather than an
-                    // inert chip — the same signed-in shell with a different body,
-                    // which is why it is a SECTION of this route and not a route of
-                    // its own. A browser tab is not somewhere a person should be
-                    // able to deep-link into before they have a wallet.
                     val select: (VelaTab) -> Unit = { tab ->
                         when (tab) {
                             // 设置 has a screen now (spec 023), and the 退出登录 row
@@ -2190,840 +1957,101 @@ fun VelaNavHost(
                             // to change your language logged you out instead. That
                             // regression must not come back through this `when`.
                             VelaTab.Settings -> navController.push(VelaDestinations.SETTINGS)
-                            // Spec 099 navigation: from 钱包, 探索 lands on its home;
-                            // again while it is up (browsing a page), it goes home
-                            // with the tab kept alive — the core's landing either way.
-                            VelaTab.Explore -> enterExplore(
-                                if (section == VelaTab.Explore) app.getvela.wallet.feature.browser.core.ExploreEntry.Reselect
-                                else app.getvela.wallet.feature.browser.core.ExploreEntry.Section,
+                            VelaTab.Wallet -> Unit
+                        }
+                    }
+                    // The holdings, the feed and the currency are this device's
+                    // own (spec 041); the fixture `model` only carries the
+                    // labels the live builder cannot compute.
+                    // Issue 462: "Updated 2m" ages while the home is on screen — the
+                    // clock is read again every 30 s, and whenever the balance moves.
+                    val ageTick by produceState(0) {
+                        while (true) {
+                            delay(UPDATED_LABEL_TICK_MS)
+                            value += 1
+                        }
+                    }
+                    val syncRounds by application.container.session.syncRoundsSeen.collectAsStateWithLifecycle()
+                    val homeNow = remember(balances, ageTick) { System.currentTimeMillis() }
+                    // Phase 3: the home-screen widget repeats this hero — the whole
+                    // account's (no chain filter), as last drawn, with the core's
+                    // time of the read. Written off the frame; redrawn on change.
+                    val widgetContext = LocalContext.current.applicationContext
+                    LaunchedEffect(balances, currency, space.testnet, session.activeName, strings.language) {
+                        val hero = WalletLive.home(model, balances, feed, currency, strings, chainNames, now = homeNow, chainFilter = null).balance
+                        val write = app.getvela.wallet.core.widget.BalanceWidgetSnapshot.of(hero, balances.last_refreshed_at_ms, session.activeName, space.testnet)
+                        if (write is app.getvela.wallet.core.widget.BalanceWidgetSnapshot.Write.Save &&
+                            app.getvela.wallet.core.widget.BalanceWidgetSnapshot.save(widgetContext, write.snapshot)
+                        ) {
+                            app.getvela.wallet.core.widget.VelaBalanceWidget.refresh(widgetContext)
+                        }
+                    }
+                    val homeModel = WalletLive.home(
+                            model, balances, feed, currency, strings, chainNames, now = homeNow, chainFilter = chainFilter,
+                            noValue = strings.t(I18nKeys.NetworkSpace.NO_VALUE).takeIf { noValue },
+                            // r15-1: the feed's rows only under their own account.
+                            shownAccount = shownAddress,
+                            // r17-4: a network the space does not list is named from the whole list.
+                            allChainNames = allNetworks.networks.associate { it.chain_id.toInt() to it.display_name },
+                        ).let { home ->
+                            // Spec 047 D9: no network at all is said on the hero, not guessed from a slow pool.
+                            // S4 (r9): its "Updated" is the core's stamp, which a round
+                            // no network answered no longer moves (be3108b00; this
+                            // shell passes `read_chain_ids` in `fetch_settled`).
+                            if (online) home else home.copy(balance = home.balance.copy(status = BalanceStatusModel(BalanceStatusKind.Warning, strings.t(I18nKeys.SettingsUi.NETWORK_OFFLINE))))
+                        }.let { home ->
+                            // Spec 105: the space in front, beside the account name.
+                            home.copy(
+                                header = home.header.copy(
+                                    space = strings.t(if (space.testnet) I18nKeys.NetworkSpace.TESTNET else I18nKeys.NetworkSpace.MAINNET),
+                                    testnet = space.testnet,
+                                    // ob-2 (P2.4): saved here, not synced yet.
+                                    sync = WalletLive.syncLine(session.unsynced, session.address, strings, syncRounds),
+                                ),
                             )
-                            VelaTab.Wallet -> section = VelaTab.Wallet
-                            // 通讯录 refused to navigate for a good reason: it
-                            // would have shown a signed-in person six strangers.
-                            // That reason expired with spec 040 — the screen reads
-                            // this device's own book now — so the tab works.
-                            VelaTab.Contacts -> navController.push(VelaDestinations.CONTACTS)
                         }
+                    // Phase 4: the app is fully drawn (TTFD, `reportFullyDrawn`) once the
+                    // home stands on something — the last-known rows or a chain's
+                    // answer — rather than skeletons. Under the launch animation
+                    // that is already true: a tap there cuts straight to it (FR-016).
+                    ReportDrawnWhen {
+                        homeModel.activitySection.mode != app.getvela.wallet.feature.wallet.SectionMode.Loading &&
+                            homeModel.assetsSection.mode != app.getvela.wallet.feature.wallet.SectionMode.Loading
                     }
-                    if (section == VelaTab.Explore) {
-                        // The browser shows the SIGNED-IN account, never the
-                        // fixture one: a connection panel naming a stranger's
-                        // account would be the wallet lying about what it just
-                        // granted.
-                        val exploreModel = remember(strings, session.address, activeLabel) {
-                            ExploreFixtures.buildState(ExploreScreenState.E2, strings)
-                                .withIdentity(activeLabel, session.address)
-                        }
-                        // Spec 044/070: the tab is a browser with a memory — the core's
-                        // favourites, groups, tabs and recents — and every page's
-                        // requests are the core's `dapp_browser` to decide.
-                        val browser = application.container.browser
-                        val context = LocalContext.current
-                        LaunchedEffect(Unit) { browser.start() }
-                        val engine by browser.current.collectAsStateWithLifecycle()
-                        val pageComing by browser.pageComing.collectAsStateWithLifecycle()
-                        val engineState by (engine?.state ?: kotlinx.coroutines.flow.MutableStateFlow(app.getvela.wallet.feature.browser.core.EngineState())).collectAsStateWithLifecycle()
-                        val exploreView by browser.explore.collectAsStateWithLifecycle()
-                        val historyView by browser.history.collectAsStateWithLifecycle()
-                        val snapshots by browser.snapshots.collectAsStateWithLifecycle()
-                        val poolVerdicts by browser.poolView.collectAsStateWithLifecycle()
-                        val chainAsking by browser.chainAsking.collectAsStateWithLifecycle()
-                        val dapp by browser.dapp.collectAsStateWithLifecycle()
-                        // Spec 099: a tab back from a suspension, and the status lines put away.
-                        val reloadedTab by browser.reloadedTab.collectAsStateWithLifecycle()
-                        val statusSeen by browser.statusSeen.collectAsStateWithLifecycle()
-                        // Spec 105: the space in front's networks — the site's chain picker offers no other.
-                        val networks by application.container.spaceNetworks.collectAsStateWithLifecycle()
-                        val tabView = dapp.tabs.firstOrNull { it.tab == exploreView.selected_tab }
-                        val siteChain = tabView?.chain_id ?: app.getvela.wallet.feature.browser.core.DbrTabView("").chain_id
-                        // M5: a multisig shown is the account sites see — named as the wallet names it.
-                        val exploreMsHub = application.container.multisig
-                        val exploreMs by exploreMsHub.accountsView.collectAsStateWithLifecycle()
-                        val exploreShown = exploreMs.activeRow
-                        val exploreShownName = remember(exploreShown, strings) {
-                            exploreShown?.let { app.getvela.wallet.feature.multisig.MultisigWiring.words(application.container, exploreMsHub).name(it.account, it.name) }
-                        }
-                        val identity = app.getvela.wallet.feature.browser.ExploreLive.Identity(
-                            accountName = exploreShownName ?: activeLabel,
-                            accountAddress = exploreShown?.account?.address ?: session.address,
-                            chainName = chainNames[siteChain] ?: siteChain.toString(),
-                            chainDot = WalletLive.badge(siteChain.toLong()),
-                            chainId = siteChain,
-                            multisig = exploreShown != null,
-                        )
-                        val reloaded = reloadedTab != null && reloadedTab == exploreView.selected_tab
-                        val shownSeen = exploreView.selected_tab?.let { statusSeen[it] }
-                        val liveModel = remember(exploreModel, exploreView, historyView, engineState, engine, strings, tabView, identity, snapshots, poolVerdicts, chainAsking, reloaded, shownSeen) {
-                            app.getvela.wallet.feature.browser.ExploreLive.home(exploreModel, exploreView, historyView, engine?.let { engineState }, strings, tabView, identity, snapshots, poolVerdicts, chainAsking, reloaded, shownSeen)
-                        }
-                        // Spec 099 FR-014: the shown tab's record, while its status panel is open.
-                        val inspectorModel = remember(dapp.inspector, strings) {
-                            app.getvela.wallet.feature.browser.ExploreLive.inspector(dapp.inspector, strings)
-                        }
-                        val consentCard = dapp.consent?.let { c ->
-                            // Secure is the core's word (a loopback test page is), not a prefix check.
-                            app.getvela.wallet.feature.browser.ExploreLive.consent(exploreModel.connection, c, strings, identity.copy(chainName = chainNames[c.chain_id] ?: app.getvela.wallet.feature.multisig.core.MsRules.networkName(c.chain_id) ?: c.chain_id.toString(), chainDot = WalletLive.badge(c.chain_id.toLong())), networkName = { id -> chainNames[id] ?: app.getvela.wallet.feature.multisig.core.MsRules.networkName(id) ?: id.toString() })
-                        }
-                        // One-line notices the browser raises (a WalletConnect link, say).
-                        LaunchedEffect(browser) {
-                            browser.notices.collect { notice ->
-                                when (notice) {
-                                    app.getvela.wallet.feature.browser.core.BrowserController.Notice.WalletConnectUnsupported ->
-                                        android.widget.Toast.makeText(context, strings.t("explore.walletConnectUnsupported"), android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                        val pageUrl = engineState.url
-                        // Spec 099 navigation: where this visit lands — the core's
-                        // rule, re-read as its view changes until it settles, then
-                        // kept for the visit (saved with it, so this composition
-                        // coming back after 设置 is not a new landing); acted on
-                        // once (the tab it names is asked for; landing home asks
-                        // for none).
-                        val exploreLanding = remember(exploreView, exploreVisit) { exploreVisit.landing(exploreView) }
-                        LaunchedEffect(exploreVisit.number, exploreLanding, exploreView.ready) {
-                            // The controller's view as it is NOW: the composed copy can
-                            // be a frame behind an open that just landed, and a landing
-                            // read from it would name the page that was there before.
-                            val current = browser.explore.value
-                            if (!current.ready) return@LaunchedEffect
-                            val settled = exploreVisit.settle(current) ?: return@LaunchedEffect
-                            exploreVisit = settled
-                            when (val landing = settled.settled) {
-                                is app.getvela.wallet.feature.browser.core.ExploreLanding.Tab -> browser.selectTab(landing.id)
-                                app.getvela.wallet.feature.browser.core.ExploreLanding.Home -> browser.landedHome()
-                                null -> Unit
-                            }
-                        }
-                        ExploreScreen(
-                            model = liveModel,
-                            // The drawn CS12 sheet belongs to the demo page, which a
-                            // live route never draws (SC-007): a request's sheet is
-                            // raised from the container's signing state instead.
-                            signing = null,
-                            onSelectTab = select,
-                            // A live tab put back on screen is covered by its last
-                            // snapshot until the WebView has drawn (no white flash).
-                            page = engine?.let { e -> { app.getvela.wallet.feature.explore.components.BrowserPage(e, cover = snapshots[e.id]) } },
-                            landing = when (exploreLanding) {
-                                is app.getvela.wallet.feature.browser.core.ExploreLanding.Tab -> app.getvela.wallet.feature.explore.ExploreView.Browsing
-                                app.getvela.wallet.feature.browser.core.ExploreLanding.Home -> app.getvela.wallet.feature.explore.ExploreView.Start
-                            },
-                            visit = exploreVisit.number,
-                            // Typed on the home: an address, never over a live dApp.
-                            onOpenUrl = { browser.open(it) },
-                            // Typed into the bar of the page on screen: that page's tab.
-                            onOpenInPage = { browser.open(it, onPage = true) },
-                            // A scanned web address is a page handed in: 探索 lands on it.
-                            onOpenScanned = { browser.open(it, fromOutside = true) },
-                            onClosePage = { browser.close() },
-                            onPageBack = { browser.back() },
-                            onPageForward = { browser.forward() },
-                            onPageReload = { browser.reload() },
-                            // Spec 079 (owner): each network's logo and what the
-                            // account holds on it; each account's identicon.
-                            networkOptions = app.getvela.wallet.feature.browser.ExploreLive.networkOptions(
-                                networks = networks.networks,
-                                names = chainNames,
-                                siteChain = siteChain,
-                                balances = application.container.wallet.balances.value,
-                                fiat = WalletLive.Money.of(currency, strings.language).inSpace(space)::fiat,
-                            ),
-                            onPickNetwork = { id -> id.toIntOrNull()?.let(browser::pickSiteChain) },
-                            accountOptions = app.getvela.wallet.feature.browser.ExploreLive.accountOptions(session.accounts, session.address),
-                            // Every connected site follows the wallet's account (the
-                            // core re-pins each grant and tells the pages).
-                            onPickAccount = { id ->
-                                id.toIntOrNull()?.let { index -> session.addressAt(index) }
-                                    ?.let { agent.person(intent("switch_account", "address" to it)) }
-                            },
-                            signingOpen = signingController != null,
-                            inspector = inspectorModel,
-                            // An open or a resume on its way: the home or the switcher stays until its page is in front.
-                            pageComing = pageComing,
-                            live = app.getvela.wallet.feature.explore.ExploreCallbacks(
-                                // A favourite or a recent dApp is a SITE: a tab already
-                                // on it is resumed rather than opened twice.
-                                onOpenSite = { url -> browser.open(url, kind = app.getvela.wallet.feature.browser.core.ExploreOpenKind.Site) },
-                                onTabOpen = { id -> browser.selectTab(id) },
-                                onTabClose = { id -> browser.closeTab(id) },
-                                onTabNew = { browser.newTab() },
-                                onTabsCloseAll = { browser.closeAllTabs() },
-                                // Spec 099: a tab's long-press menu — which tabs each close takes is the core's.
-                                onTabsCloseOthers = { id -> browser.closeOtherTabs(id) },
-                                onTabsCloseRight = { id -> browser.closeTabsToRight(id) },
-                                tabCloses = { id ->
-                                    app.getvela.wallet.feature.explore.TabCloses(
-                                        others = browser.closedBy(app.getvela.wallet.feature.browser.core.TabCloseScope.Others(id)).isNotEmpty(),
-                                        right = browser.closedBy(app.getvela.wallet.feature.browser.core.TabCloseScope.Right(id)).isNotEmpty(),
-                                    )
-                                },
-                                onGroupToggle = { id, hidden ->
-                                    when (id) {
-                                        "favorites" -> browser.setSystemGroupHidden(app.getvela.wallet.feature.browser.core.ExploreSystemGroup.Favorites, hidden)
-                                        "recent" -> browser.setSystemGroupHidden(app.getvela.wallet.feature.browser.core.ExploreSystemGroup.Recent, hidden)
-                                    }
-                                },
-                                onSiteMenuPick = { id ->
-                                    when (id) {
-                                        "refresh" -> browser.reload()
-                                        app.getvela.wallet.feature.browser.ExploreLive.STOP -> browser.stop()
-                                        "favorite" -> browser.toggleFavorite()
-                                        "disconnect" -> browser.revoke()
-                                        "share" -> if (pageUrl.isNotBlank()) {
-                                            val share = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, pageUrl)
-                                            runCatching { context.startActivity(android.content.Intent.createChooser(share, null)) }
-                                        }
-                                        "copy" -> if (pageUrl.isNotBlank()) {
-                                            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
-                                                ?.setPrimaryClip(android.content.ClipData.newPlainText("url", pageUrl))
-                                            android.widget.Toast.makeText(context, strings.t("explore.linkCopied"), android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                        "system" -> if (pageUrl.isNotBlank()) {
-                                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(pageUrl))) }
-                                        }
-                                    }
-                                },
-                                onBookmark = { browser.toggleFavorite() },
-                                onRecentClear = { browser.clearRecent() },
-                                onDisconnect = { browser.revoke() },
-                                onConsent = { approved -> if (approved) browser.consentApproved() else browser.consentRejected() },
-                                onChainRetry = { browser.askChain(siteChain) },
-                                onStatusSeen = { seen -> exploreView.selected_tab?.let { tab -> browser.putStatusAway(tab, seen) } },
-                                onInspector = { open ->
-                                    if (open) exploreView.selected_tab?.let(browser::inspectorOpened) else browser.inspectorClosed()
-                                },
-                                // Spec 100: the sheet is `network_admin`'s; these only say what was pressed.
-                                onAddNetwork = { action ->
-                                    val settingsController = application.container.settings
-                                    when (action) {
-                                        app.getvela.wallet.feature.explore.AddNetworkAction.Approve -> settingsController.dappAddApproved()
-                                        app.getvela.wallet.feature.explore.AddNetworkAction.Decline -> settingsController.dappAddDeclined()
-                                        app.getvela.wallet.feature.explore.AddNetworkAction.Retry -> settingsController.dappAddRetried()
-                                    }
-                                },
-                                litTab = { onPage -> app.getvela.wallet.feature.browser.core.BrowserTabs.litTab(exploreView, exploreView.selected_tab, onPage) },
-                                // The core's link: Chain Setup opened on the refused chain.
-                                onChainSetupTool = { url ->
-                                    runCatching {
-                                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                                    }
-                                },
-                            ),
-                            consent = consentCard,
-                            addNetwork = networks.dapp_add?.let { add ->
-                                app.getvela.wallet.feature.browser.ExploreLive.addNetwork(add, strings)
-                            },
-                            // Issue #273, D1 option (b): a web address opens here; an
-                            // address or `ethereum:` request is a payment and goes to
-                            // Send; a WalletConnect code is named, not guessed at.
-                            scanner = { onUrl, onClose ->
-                                var refusal by remember { mutableStateOf<String?>(null) }
-                                LiveScanSurface(
-                                    model = remember(strings) { FlowFixtures.scan(strings) },
-                                    callbacks = ScanCallbacks(
-                                        onDecoded = { text ->
-                                            // r9-4: the core's link reading first, as every scanner does —
-                                            // a multisig link (on any page's address, or bare), a `/pay`
-                                            // link, the connect page; then what Explore reads itself.
-                                            if (!routeScanned(text, closeScanner = onClose)) when (val scanned = app.getvela.wallet.feature.browser.ExploreLive.scanned(text)) {
-                                                is app.getvela.wallet.feature.browser.ExploreLive.Scanned.Url -> onUrl(scanned.url)
-                                                is app.getvela.wallet.feature.browser.ExploreLive.Scanned.Payment -> {
-                                                    onClose()
-                                                    section = VelaTab.Wallet
-                                                    // Spec 078 round 3: a Send already open reads it
-                                                    // now; otherwise it opens on the scanner with it.
-                                                    application.container.paymentHandOff.scan(
-                                                        text = scanned.text,
-                                                        sendOpen = flows.top in SEND_STATES,
-                                                        scanNow = { text -> application.container.send.scanned(text) },
-                                                        enterScanner = { flows.push(FlowStep.Scan) },
-                                                    )
-                                                }
-                                                app.getvela.wallet.feature.browser.ExploreLive.Scanned.WalletConnect ->
-                                                    refusal = strings.t("explore.walletConnectUnsupported")
-                                                app.getvela.wallet.feature.browser.ExploreLive.Scanned.Unrecognized ->
-                                                    refusal = strings.t("explore.scanUnrecognized")
-                                            }
-                                        },
-                                        onClose = onClose,
-                                        requestPermission = { mainActivity?.requestCameraPermission() ?: false },
-                                        pickImage = { application.container.documents?.pick(listOf("image/*"))?.bytes },
-                                        permissionText = strings.t(I18nKeys.Flows.SCAN_PERMISSION_TEXT),
-                                        grantLabel = strings.t(I18nKeys.Flows.SCAN_GRANT),
-                                        settingsLabel = strings.t(I18nKeys.Flows.SCAN_OPEN_SETTINGS),
-                                        noQrFound = strings.t(I18nKeys.Flows.SCAN_NO_QR),
-                                        cameraUnavailable = strings.t(I18nKeys.Flows.SCAN_CAMERA_UNAVAILABLE),
-                                        decodeFailed = strings.t(I18nKeys.Flows.SCAN_ERROR_IMAGE),
-                                    ),
-                                    message = refusal,
-                                )
-                            },
-                            // The connection sheet's "Switch account": the same
-                            // switcher the wallet home opens, so the two can never
-                            // show different accounts. Switching re-pins the
-                            // connected site's grant — the session flow already
-                            // tells the permissions machine on every change.
-                            onSwitchAccount = {
-                                wallet.switcherOpened(session.accounts.map { it.address })
-                                switcherOpen = true
-                            },
-                        )
-                    } else {
-                        // The holdings, the feed and the currency are this device's
-                        // own (spec 041); the fixture `model` only carries the
-                        // labels the live builder cannot compute.
-                        // Issue 462: "Updated 2m" ages while the home is on screen — the
-                        // clock is read again every 30 s, and whenever the balance moves.
-                        val ageTick by produceState(0) {
-                            while (true) {
-                                delay(UPDATED_LABEL_TICK_MS)
-                                value += 1
-                            }
-                        }
-                        val syncRounds by application.container.session.syncRoundsSeen.collectAsStateWithLifecycle()
-                        val homeNow = remember(balances, ageTick) { System.currentTimeMillis() }
-                        // Phase 3: the home-screen widget repeats this hero — the whole
-                        // account's (no chain filter), as last drawn, with the core's
-                        // time of the read. Written off the frame; redrawn on change.
-                        val widgetContext = LocalContext.current.applicationContext
-                        LaunchedEffect(balances, currency, space.testnet, session.activeName, strings.language) {
-                            val hero = WalletLive.home(model, balances, feed, currency, strings, chainNames, now = homeNow, chainFilter = null).balance
-                            val write = app.getvela.wallet.core.widget.BalanceWidgetSnapshot.of(hero, balances.last_refreshed_at_ms, session.activeName, space.testnet)
-                            if (write is app.getvela.wallet.core.widget.BalanceWidgetSnapshot.Write.Save &&
-                                app.getvela.wallet.core.widget.BalanceWidgetSnapshot.save(widgetContext, write.snapshot)
-                            ) {
-                                app.getvela.wallet.core.widget.VelaBalanceWidget.refresh(widgetContext)
-                            }
-                        }
-                        val homeModel = WalletLive.home(
-                                model, balances, feed, currency, strings, chainNames, now = homeNow, chainFilter = chainFilter,
-                                noValue = strings.t(I18nKeys.NetworkSpace.NO_VALUE).takeIf { noValue },
-                                // r15-1: the feed's rows only under their own account.
-                                shownAccount = shownAddress,
-                                // r17-4: a network the space does not list is named from the whole list.
-                                allChainNames = allNetworks.networks.associate { it.chain_id.toInt() to it.display_name },
-                            ).let { home ->
-                                // Spec 047 D9: no network at all is said on the hero, not guessed from a slow pool.
-                                // S4 (r9): its "Updated" is the core's stamp, which a round
-                                // no network answered no longer moves (be3108b00; this
-                                // shell passes `read_chain_ids` in `fetch_settled`).
-                                if (online) home else home.copy(balance = home.balance.copy(status = BalanceStatusModel(BalanceStatusKind.Warning, strings.t(I18nKeys.SettingsUi.NETWORK_OFFLINE))))
-                            }.let { home ->
-                                // Spec 105: the space in front, beside the account name.
-                                home.copy(
-                                    header = home.header.copy(
-                                        space = strings.t(if (space.testnet) I18nKeys.NetworkSpace.TESTNET else I18nKeys.NetworkSpace.MAINNET),
-                                        testnet = space.testnet,
-                                        // ob-2 (P2.4): saved here, not synced yet.
-                                        sync = WalletLive.syncLine(session.unsynced, session.address, strings, syncRounds),
-                                    ),
-                                )
-                            }.let { home ->
-                                // r13-7: a multisig's Activity says what its history is —
-                                // being read, or not read (with Try again) — never "No
-                                // activity yet" over either; once the proposals machine
-                                // follows it (the web's `multisigHistory`).
-                                val row = shownMultisig
-                                val followed = row != null && multisigProposals.followed.equals(row.account.address, ignoreCase = true)
-                                if (row == null || !followed) {
-                                    home
-                                } else {
-                                    val chainId = multisigProposals.historyUnreadable.firstOrNull() ?: row.account.chainIds.firstOrNull()
-                                    WalletLive.withMultisigHistory(
-                                        home,
-                                        WalletLive.MultisigHistory(
-                                            stand = multisigProposals.history,
-                                            unreadText = msWords.t("panel.historyUnreadable", "network" to (chainId?.let(msWords::network) ?: "")),
-                                            retryText = strings.t("common.tryAgain"),
-                                        ),
-                                    )
-                                }
-                            }
-                        // Phase 4: the app is fully drawn (TTFD, `reportFullyDrawn`) once the
-                        // home stands on something — the last-known rows or a chain's
-                        // answer — rather than skeletons. Under the launch animation
-                        // that is already true: a tap there cuts straight to it (FR-016).
-                        ReportDrawnWhen {
-                            homeModel.activitySection.mode != app.getvela.wallet.feature.wallet.SectionMode.Loading &&
-                                homeModel.assetsSection.mode != app.getvela.wallet.feature.wallet.SectionMode.Loading
-                        }
-                        WalletScreen(
-                            // §37: no copy of an address the core says not to receive at.
-                            model = if (receiveStanding?.receivable == false) homeModel.copy(header = homeModel.header.copy(receivable = false)) else homeModel,
-                            onSyncRetry = { application.container.session.syncPending() },
-                            // r13-7: a multisig's history not read, read again (the
-                            // proposals machine's `retry`, as the card's note does).
-                            onActivityRetry = if (shownMultisig == null) null else ({ multisigHub.sendProposal(app.getvela.wallet.feature.multisig.core.ev("retry")) }),
-                            // Native multisig: the multisig shown's own lines.
-                            multisigCard = shownMultisig?.let { row ->
-                                {
-                                    val timeFormat = remember { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT) }
-                                    app.getvela.wallet.feature.multisig.MultisigHomeCard(
-                                        hub = multisigHub,
-                                        row = row,
-                                        words = msWords,
-                                        funded = balances.tokens.any { !it.spam && it.balance.any { c -> c in '1'..'9' } },
-                                        time = { ms -> timeFormat.format(java.util.Date(ms)) },
-                                        onOpen = { multisigHub.sheet.value = it },
-                                        onFund = { flows.enter(WalletFlowEntry.Receive) },
-                                        // §18 item 3: said there, with Try again — not twice.
-                                        historySaidInActivity = WalletLive.historySaidInActivity(homeModel),
-                                    )
-                                }
-                            },
-                            // r11-3: a multisig whose networks are all in the other
-                            // space — said, with the switch, in place of a false "$0.00".
-                            otherSpace = shownMultisig?.let { row ->
-                                // r13-1: the core's rule (`network_lives_elsewhere`), never a copy.
-                                val elsewhere = app.getvela.wallet.feature.multisig.OtherSpace.livesElsewhere(
-                                    row.account.chainIds,
-                                    here = app.getvela.wallet.feature.settings.core.NetworkSpaces.chainIds(space, allNetworks.networks),
-                                    other = app.getvela.wallet.feature.settings.core.NetworkSpaces.chainIds(space.other, allNetworks.networks),
-                                    front = space,
-                                )
-                                if (elsewhere == null) {
-                                    null
-                                } else {
-                                    {
-                                        app.getvela.wallet.feature.multisig.MultisigOtherSpaceNote(
-                                            line = app.getvela.wallet.feature.multisig.OtherSpace.line(msWords, elsewhere, strings.t(elsewhere.heading_key)),
-                                            switchLabel = strings.t(elsewhere.switch_key),
-                                            // A switch of space moves no value: the person's press, as the space sheet answers.
-                                            onSwitch = { agent.person(intent("set_network_space", "space" to elsewhere.target.wire)) },
-                                        )
-                                    }
-                                }
-                            },
-                            onSpace = { application.container.networkSpace.switcherOpen.value = true },
-                            onSelectTab = select,
-                            // The id says WHICH row was tapped. Without it every row
-                            // opened the same detail, so this person's own POL showed
-                            // somebody else's transaction.
-                            onFlow = { entry, id -> flows.enter(entry, id) },
-                            onSwitcher = {
-                                wallet.switcherOpened(session.accounts.map { it.address })
-                                switcherOpen = true
-                            },
-                            onToggleVisibility = {
-                                agent.person(intent("set_balance_privacy", "hidden" to !wallet.balances.value.hidden))
-                                haptic(VelaHaptic.Select)
-                            },
-                            // Issue 462: the hero's "↻ Updated" and the pull gesture.
-                            onRefresh = { agent.person(intent("refresh_balances")) },
-                            onStatusClick = {
-                                // Spec 048 + 092 (F08): the status line's rescue, over the wallet —
-                                // the list of EVERY network the wallet cannot reach (the core's
-                                // `unreachable_networks`, failed MINUS rate-limited, each row with
-                                // its own RPC fix) when any is; the per-chain detail otherwise. It
-                                // used to push Settings and open the first network's fix only.
-                                moveRescue(WalletRescue.opened(balances))
-                            },
-                        )
-                    }
+                    WalletScreen(
+                        // §37: no copy of an address the core says not to receive at.
+                        model = if (receiveStanding?.receivable == false) homeModel.copy(header = homeModel.header.copy(receivable = false)) else homeModel,
+                        onSyncRetry = { application.container.session.syncPending() },
+                        onSpace = { application.container.networkSpace.switcherOpen.value = true },
+                        onSelectTab = select,
+                        // The id says WHICH row was tapped. Without it every row
+                        // opened the same detail, so this person's own POL showed
+                        // somebody else's transaction.
+                        onFlow = { entry, id -> flows.enter(entry, id) },
+                        onSwitcher = {
+                            wallet.switcherOpened(session.accounts.map { it.address })
+                            switcherOpen = true
+                        },
+                        onToggleVisibility = {
+                            agent.person(intent("set_balance_privacy", "hidden" to !wallet.balances.value.hidden))
+                            haptic(VelaHaptic.Select)
+                        },
+                        // Issue 462: the hero's "↻ Updated" and the pull gesture.
+                        onRefresh = { agent.person(intent("refresh_balances")) },
+                        onStatusClick = {
+                            // Spec 048 + 092 (F08): the status line's rescue, over the wallet —
+                            // the list of EVERY network the wallet cannot reach (the core's
+                            // `unreachable_networks`, failed MINUS rate-limited, each row with
+                            // its own RPC fix) when any is; the per-chain detail otherwise. It
+                            // used to push Settings and open the first network's fix only.
+                            moveRescue(WalletRescue.opened(balances))
+                        },
+                    )
                 }
-            }
-
-            // Spec 022: the browser on its own route, for review. The in-app entry
-            // is the 探索 tab inside WALLET; this is the `vela.startDestination`
-            // door, which is why it is in DEVELOPER_ROUTES and exempt from the
-            // route guard.
-            composable(VelaDestinations.EXPLORE) {
-                val strings = LocalVelaStrings.current
-                val state = remember { ExploreScreenState.entries.firstOrNull { it.name.equals(exploreState, ignoreCase = true) } ?: ExploreScreenState.E2 }
-                val model = remember(strings) { ExploreFixtures.buildState(state, strings) }
-                val signing = remember(strings) {
-                    SigningFixtures.build(SigningScreenState.CS12, strings)
-                }
-                // E8 / E9: the add-network sheet over the page, for a refused chain.
-                val addNetwork = remember(strings) { ExploreFixtures.addNetwork(state, strings) }
-                ExploreScreen(model = model, signing = signing, addNetwork = addNetwork)
             }
 
             composable(VelaDestinations.GALLERY) {
                 GalleryScreen(systemDarkTheme = darkTheme)
-            }
-
-            composable(VelaDestinations.CONTACTS) {
-                val strings = LocalVelaStrings.current
-                val contacts = application.container.contacts
-                val book by contacts.view.collectAsStateWithLifecycle()
-                var menuOpen by rememberSaveable { mutableStateOf(false) }
-                var query by rememberSaveable { mutableStateOf("") }
-                // Spec 045 US5/US6: the form (null = closed, false = add, true = edit),
-                // its two fields, the open group, and the two pickers.
-                var formEdit by rememberSaveable { mutableStateOf<Boolean?>(null) }
-                var formName by rememberSaveable { mutableStateOf("") }
-                var formAddress by rememberSaveable { mutableStateOf("") }
-                // P2.5: the form's note (the web's round-3 field), seeded from the contact on edit.
-                var formNote by rememberSaveable { mutableStateOf("") }
-                var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
-                // Issue #437: the two pick lists hold their ticks until 保存 —
-                // `null` is closed. 添加成员's are addresses (ContactsLive.pickKey),
-                // 移入分组's are group ids.
-                var memberPick by remember { mutableStateOf<Set<String>?>(null) }
-                var groupPick by remember { mutableStateOf<Set<String>?>(null) }
-                var pickQuery by remember { mutableStateOf("") }
-                var openContact by rememberSaveable { mutableStateOf<String?>(null) }
-
-                // Read the book for THIS account: the core keys history-derived
-                // entries by whose wallet they belong to.
-                LaunchedEffect(session.address) {
-                    // P2.5: a visit to the book already read for this account
-                    // re-reads only its send history (`history_changed`).
-                    contacts.visit(session.address.takeIf { it.isNotEmpty() })
-                    // P2.4 (perf-10): this page draws no balance — the account
-                    // is noted (its cached total for the switcher), no network read.
-                    application.container.wallet.noteAccount(session.address)
-                }
-                // The AI agent's screen (spec 103): the book, a contact, a group.
-                val agentDetail by agent.detail.collectAsStateWithLifecycle()
-                LaunchedEffect(agentDetail) {
-                    val screen = agentDetail ?: return@LaunchedEffect
-                    when (screen.optString("type")) {
-                        "contacts" -> {
-                            openContact = null
-                            openGroup = null
-                        }
-                        "contact" -> {
-                            val address = screen.optString("address")
-                            openGroup = null
-                            openContact = contacts.view.value.contacts
-                                .firstOrNull { it.address.equals(address, ignoreCase = true) }?.address ?: address
-                        }
-                        "group" -> {
-                            openContact = null
-                            openGroup = screen.optString("id")
-                        }
-                        else -> return@LaunchedEffect
-                    }
-                    agent.detail.value = null
-                }
-
-                // The labels — titles, empty-state copy, the tab bar — come from
-                // the fixture builder, which has already resolved them through the
-                // i18n engine. The PEOPLE come from the core.
-                val labels = remember(strings, menuOpen) {
-                    ContactsFixtures.buildMobileState(
-                        if (menuOpen) ContactsScreenState.C5 else ContactsScreenState.C1,
-                        strings,
-                    )
-                }
-                // The NO-ACTIVITY detail variant, not C2. C2 is Alice-the-fixture
-                // and she has two transactions; a contact saved a minute ago has
-                // none, and until spec 041 there is no local store to ask.
-                val detailLabels = remember(strings) {
-                    ContactsFixtures.contactDetailNoActivity(strings)
-                }
-                // C3 is the empty book: the only fixture state that carries the
-                // "no contacts yet" copy and its two calls to action.
-                val emptyState = remember(strings) {
-                    ContactsFixtures.buildMobileState(ContactsScreenState.C3, strings).empty
-                }
-
-                var confirmingDelete by rememberSaveable { mutableStateOf(false) }
-                // Spec 048: the doors the contacts machine had no drawing for on the phone.
-                var groupEdit by remember { mutableStateOf<Pair<String?, String>?>(null) }
-                var groupMenu by remember { mutableStateOf(false) }
-                var confirmingGroupDelete by remember { mutableStateOf(false) }
-                var exportChoice by remember { mutableStateOf(false) }
-                val haptic = rememberVelaHaptic()
-                val openSendTo = { address: String ->
-                    VelaLog.event("contacts", "open send to", "address" to address.take(10))
-                    application.container.pendingSendParams.value = SendOpenParams(prefilled_recipient = address)
-                    application.container.pendingFlow.value = WalletFlowEntry.Send
-                    navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
-                }
-
-                // ONE lookup, and everything below reads it. The detail page, the
-                // confirm sheet's wording and the delete itself all take the same
-                // `selected` — the desktop sibling shipped a page that displayed
-                // contact A while its delete acted on contact B, because the target
-                // was looked up twice.
-                val selected = openContact?.let { address ->
-                    book.contacts.firstOrNull { it.address == address }
-                }
-                // Collected, not read once: the contact's rows arrive after the
-                // page tells the feed whose they are.
-                val contactFeed by application.container.wallet.feed.collectAsStateWithLifecycle()
-                val listModel = ContactsLive.home(labels, book, query, emptyState)
-                val model = if (selected != null) {
-                    listModel.copy(
-                        detail = ContactsLive.detail(
-                            fallback = detailLabels,
-                            contact = selected,
-                            view = book,
-                            // Spec 093: the feed's rows for this person — the
-                            // core filters them (`contact_filter_changed` below).
-                            feed = contactFeed,
-                            strings = strings,
-                            chainNames = application.container.settings.networks.value.networks.associate { it.chain_id.toInt() to it.display_name },
-                        ),
-                        deleteConfirm = if (confirmingDelete) {
-                            // Named after the contact on screen: a confirmation that
-                            // says "delete Alice?" while removing Bob is worse than
-                            // no confirmation at all.
-                            ContactsFixtures.deleteConfirm(
-                                strings,
-                                ContactsLive.displayName(selected),
-                            )
-                        } else {
-                            null
-                        },
-                    )
-                } else {
-                    listModel
-                }
-
-                // Spec 093: the feed carries the open contact's rows while the
-                // page is up — told the address on open, `null` on close or leave.
-                DisposableEffect(openContact) {
-                    application.container.wallet.filterContact(openContact)
-                    onDispose { application.container.wallet.filterContact(null) }
-                }
-                // Spec 045 US7: opening a contact asks the core about the address —
-                // the parallel space's chain, Gnosis, is where this wallet pays.
-                LaunchedEffect(openContact) {
-                    openContact?.let { contacts.inspect(chainId = 100, address = it) }
-                }
-                val group = openGroup?.let { id -> book.groups.firstOrNull { it.id == id } }
-                val groupLabels = remember(strings) { ContactsFixtures.groupDetail(strings) }
-                val formLabels = remember(strings, formEdit) { formEdit?.let { ContactsFixtures.contactForm(strings, edit = it, noted = true) } }
-                val shown = model.copy(
-                    groupDetail = if (selected == null && group != null) ContactsLive.groupDetail(groupLabels, group) else model.groupDetail,
-                    form = formLabels?.let { ContactsLive.form(it, edit = formEdit == true, name = formName, address = formAddress, note = formNote) },
-                    notice = ContactsLive.importNotice(book, strings, close = strings.t(I18nKeys.Flows.CLOSE)),
-                )
-                // A pick list belongs to the page that opened it: leaving the
-                // group or the contact closes it unsaved.
-                LaunchedEffect(openGroup) { memberPick = null }
-                LaunchedEffect(openContact) { groupPick = null }
-                // One "back" for the system gesture and the screens' ← alike:
-                // the form, then a contact, then a group. Issue #429: the ←
-                // had its own copy, which closed a contact only, so on a
-                // group's page it did nothing.
-                val contactsBack: () -> Unit = {
-                    when {
-                        formEdit != null -> formEdit = null
-                        openContact != null -> {
-                            confirmingDelete = false
-                            openContact = null
-                        }
-                        else -> openGroup = null
-                    }
-                }
-                BackHandler(enabled = openContact != null || openGroup != null || formEdit != null) { contactsBack() }
-
-                if (exportChoice) {
-                    ExportFormatSheet(
-                        title = strings.t(I18nKeys.Contacts.EXPORT_TITLE),
-                        cancelLabel = ContactsFixtures.addMenu(strings).cancel,
-                        onPick = { format ->
-                            exportChoice = false
-                            contacts.exportBook(format = if (format == "csv") ContactFileFormat.Csv else ContactFileFormat.Json)
-                        },
-                        onDismiss = { exportChoice = false },
-                    )
-                }
-                groupEdit?.let { (id, initial) ->
-                    GroupEditSheet(
-                        title = strings.t(if (id == null) I18nKeys.Contacts.GROUP_NEW else I18nKeys.Contacts.GROUP_RENAME),
-                        initialName = initial,
-                        nameLabel = strings.t(I18nKeys.Contacts.GROUP_EDIT),
-                        saveLabel = strings.t(I18nKeys.Flows.DONE),
-                        cancelLabel = ContactsFixtures.addMenu(strings).cancel,
-                        onSave = { name ->
-                            agent.person(intent("save_group", "id" to id, "name" to name))
-                            haptic(VelaHaptic.Select)
-                            groupEdit = null
-                        },
-                        onDismiss = { groupEdit = null },
-                    )
-                }
-                if (groupMenu) {
-                    GroupMenuSheet(
-                        title = group?.name ?: "",
-                        renameLabel = strings.t(I18nKeys.Contacts.GROUP_RENAME),
-                        deleteLabel = strings.t(I18nKeys.Contacts.GROUP_DELETE),
-                        cancelLabel = ContactsFixtures.addMenu(strings).cancel,
-                        onRename = { groupMenu = false; group?.let { groupEdit = it.id to it.name } },
-                        onDelete = { groupMenu = false; confirmingGroupDelete = true },
-                        onDismiss = { groupMenu = false },
-                    )
-                }
-                if (confirmingGroupDelete) {
-                    GroupDeleteConfirmSheet(
-                        title = strings.t(I18nKeys.Contacts.GROUP_DELETE) + (group?.let { " · " + it.name } ?: ""),
-                        confirmLabel = strings.t(I18nKeys.Contacts.GROUP_DELETE),
-                        cancelLabel = ContactsFixtures.addMenu(strings).cancel,
-                        onConfirm = {
-                            group?.let { agent.person(intent("delete_group", "id" to it.id)) }
-                            confirmingGroupDelete = false
-                            openGroup = null
-                        },
-                        onDismiss = { confirmingGroupDelete = false },
-                    )
-                }
-                // Issue #437: 添加成员 — the whole book, the group's members
-                // ticked; 保存 sets the membership in one event.
-                val memberTicks = memberPick
-                if (memberTicks != null && group != null) {
-                    MultiPickSheet(
-                        model = ContactsLive.memberPick(book, memberTicks, pickQuery, strings),
-                        onToggle = { address ->
-                            val key = ContactsLive.pickKey(address)
-                            memberPick = memberPick?.let { ticks -> if (key in ticks) ticks - key else ticks + key }
-                        },
-                        onQueryChange = { pickQuery = it },
-                        onSave = {
-                            agent.person(
-                                intent("set_group_members", "id" to group.id, "members" to ContactsLive.membersAfterPick(group, book, memberTicks)),
-                            )
-                            haptic(VelaHaptic.Select)
-                            memberPick = null
-                        },
-                        onDismiss = { memberPick = null },
-                    )
-                }
-                // 移入分组 — every group, the ones holding this contact ticked.
-                val groupTicks = groupPick
-                if (groupTicks != null && selected != null) {
-                    MultiPickSheet(
-                        model = ContactsLive.groupPick(book, groupTicks, pickQuery, strings),
-                        onToggle = { id ->
-                            groupPick = groupPick?.let { ticks -> if (id in ticks) ticks - id else ticks + id }
-                        },
-                        onQueryChange = { pickQuery = it },
-                        onSave = {
-                            agent.person(
-                                intent(
-                                    "set_contact_groups",
-                                    "address" to selected.address,
-                                    "group_ids" to book.groups.map { it.id }.filter { it in groupTicks },
-                                ),
-                            )
-                            haptic(VelaHaptic.Select)
-                            groupPick = null
-                        },
-                        onDismiss = { groupPick = null },
-                    )
-                }
-                ContactsRoute(
-                    model = shown,
-                    actions = ContactsActions(
-                        onAction = { id ->
-                        VelaLog.event("contacts", "action", "id" to id)
-                            when (id) {
-                                "contacts.addContact" -> menuOpen = true
-                                // Spec 045 US5: the form — add from the menu, edit from the detail.
-                                "contacts.addTitle" -> {
-                                    menuOpen = false
-                                    formName = ""
-                                    formAddress = ""
-                                    formNote = ""
-                                    formEdit = false
-                                }
-                                "contacts.edit" -> selected?.let { contact ->
-                                    formName = contact.name ?: contact.resolved_name ?: ""
-                                    formAddress = contact.address
-                                    formNote = contact.note.orEmpty()
-                                    formEdit = true
-                                }
-                                "contacts.form.save" -> {
-                                    // P2.5: the note rides along — an emptied one clears it (web `saveContact`).
-                                    agent.person(intent("save_contact", "address" to formAddress.trim(), "name" to ContactsLive.cleanName(formName), "note" to ContactsLive.cleanNote(formNote))) { outcome ->
-                                        if (outcome.done) formEdit = null
-                                    }
-                                }
-                                "contacts.form.cancel" -> formEdit = null
-                                "contacts.favourite" -> selected?.let { haptic(VelaHaptic.Select); contacts.toggleFavourite(it.address) }
-                                // Spec 045 US6: the book travels through the picker and the share sheet.
-                                "contacts.importFile" -> {
-                                    menuOpen = false
-                                    contacts.importBook()
-                                }
-                                "contacts.exportTitle" -> {
-                                    menuOpen = false
-                                    exportChoice = true
-                                }
-                                "contacts.notice.close" -> contacts.acknowledgeImport()
-                                // Groups, both ways.
-                                // Issue #437: a scrolling, searchable tick list — the
-                                // menu it replaces could not scroll past one screen.
-                                "contacts.addMember" -> group?.let { g ->
-                                    pickQuery = ""
-                                    memberPick = g.members.mapTo(HashSet()) { ContactsLive.pickKey(it.address) }
-                                }
-                                "contacts.moveGroup", "contacts.sectionGroups" -> selected?.let { contact ->
-                                    pickQuery = ""
-                                    groupPick = book.groups
-                                        .filter { g -> g.members.any { it.address.equals(contact.address, ignoreCase = true) } }
-                                        .mapTo(HashSet()) { it.id }
-                                }
-                                "contacts.deleteContact" -> confirmingDelete = true
-                                "contacts.delete" -> selected?.let { contact ->
-                                    agent.person(intent("delete_contact", "address" to contact.address))
-                                    confirmingDelete = false
-                                    openContact = null
-                                }
-                                "contacts.copyAddress" -> selected?.let { contact ->
-                                if (Clipboard.copy(context, "address", contact.address)) haptic(VelaHaptic.Select)
-                            }
-                            "contacts.action.Send" -> selected?.let { contact -> openSendTo(contact.address) }
-                            "contacts.batchSend" -> group?.let { g ->
-                                val members = g.members
-                                if (members.size == 1) {
-                                    openSendTo(members.first().address)
-                                } else {
-                                    application.container.pendingSplitSeed.value = members.mapIndexed { i, member ->
-                                        SendRecipientDraft(
-                                            id = "group-${g.id}-$i",
-                                            address = member.address,
-                                            amount = "",
-                                            name = member.name,
-                                        )
-                                    }
-                                    application.container.pendingSendParams.value = SendOpenParams(preselected_multi = "split")
-                                    application.container.pendingFlow.value = WalletFlowEntry.Send
-                                    navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
-                                }
-                            }
-                            "contacts.manage" -> groupEdit = null to ""
-                            "history.filterAll" -> {
-                                // The detail already lists every row with this person; 全部 opens the history itself.
-                                application.container.pendingFlow.value = WalletFlowEntry.Activity
-                                navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
-                            }
-                            "contacts.groupMenu" -> groupMenu = true
-                            "contacts.back" -> contactsBack()
-                                "contacts.searchClear" -> query = ""
-                                else -> when {
-                                    id.startsWith("contacts.swipeSend:") -> openSendTo(id.removePrefix("contacts.swipeSend:"))
-                                    id.startsWith("contacts.swipeDelete:") -> {
-                                        openContact = id.removePrefix("contacts.swipeDelete:")
-                                        confirmingDelete = true
-                                    }
-                                    else -> Unit
-                                }
-                            }
-                        },
-                        onContact = { contact -> openContact = contact.addressFull },
-                        onGroup = { row -> openGroup = book.groups.firstOrNull { it.name == row.name }?.id },
-                        onFormName = { formName = it },
-                        onFormAddress = { formAddress = it },
-                        onFormNote = { formNote = it },
-                        onQueryChange = { typed -> query = typed },
-                        onDismissMenu = {
-                            menuOpen = false
-                            confirmingDelete = false
-                        },
-                        onTab = selectFromPushed,
-                    ),
-                )
-            }
-
-            composable(VelaDestinations.CONTACTS_GALLERY) {
-                ContactsGalleryScreen(systemDarkTheme = darkTheme)
             }
 
             composable(VelaDestinations.SETTINGS) {
@@ -3118,11 +2146,6 @@ fun VelaNavHost(
                         .filter { row -> application.container.signerPages.checks.value[app.getvela.wallet.feature.signing.trustedsigner.SignerPageChecks.key(row.url)] == null }
                         .forEach { row -> scope.launch { runCatching { application.container.signerPages.ensure(row.url) } } }
                 }
-                // The connected sites, live from the browser core (spec 070).
-                val connectedSites by application.container.browser.dapp.collectAsStateWithLifecycle()
-                // r16-12: a multisig in front wears the one check in Switch account.
-                val settingsMsAccounts by application.container.multisig.accountsView.collectAsStateWithLifecycle()
-                val settingsMultisigShown = settingsMsAccounts.activeRow != null
                 LaunchedEffect(Unit) {
                     treasury = (application.container.relay.probeTreasury(100) as? SendTreasuryProbe.LowFloat)?.status
                 }
@@ -3162,12 +2185,11 @@ fun VelaNavHost(
                 val feedbackFacts = reportFacts(i18nState.language, SettingsLive.unreachableNetworks(poolView.failed_chains, chainNamesNow, strings))
                 val settingsRecoveryRp by app.getvela.wallet.feature.settings.RecoveryMode.rpId.collectAsStateWithLifecycle()
                 // Spec 110 I3, B39: the account's Elume row — for an account that
-                // signs on SignThis (not a multisig: its members sign in for
-                // themselves), only once it is signed in; the plan and points
+                // signs on SignThis, only once it is signed in; the plan and points
                 // read at most once a minute. Signing in is not offered here.
                 val elume = application.container.elume
                 val elumeSettingsState by elume.state.collectAsStateWithLifecycle()
-                val elumeOnAccount = !settingsMultisigShown &&
+                val elumeOnAccount =
                     sessionView.activeRow?.signingDomain.equals(uniffi.vela_core_uniffi.signthisRpId(), ignoreCase = true)
                 val elumeSignedIn = remember(elumeSettingsState, session.address) { elume.signedIn(session.address) }
                 var elumeDisconnected by remember(session.address) { mutableStateOf(false) }
@@ -3223,7 +2245,6 @@ fun VelaNavHost(
                     m = m.copy(elume = elumeRow)
                     m = SettingsLive.withRecoveryMode(m, settingsRecoveryRp, strings)
                     storageReport?.let { m = SettingsLive.withStorage(m, it, strings) }
-                    m = SettingsLive.withConnections(m, connectedSites.sites, strings)
                     m = SettingsLive.withWalletKeys(
                         m, walletKeys, backupCheck, strings, sessionView.activeRow?.signingDomain ?: "getvela.app",
                         // While the registry is asked: the device's own rows, where they will stand.
@@ -3239,7 +2260,7 @@ fun VelaNavHost(
                     m = SettingsLive.withAccounts(m, sessionView.accounts.map { it.name to it.address }, sessionView.activeIndex,
                         // Spec 105: no account is worth anything in the testnet space.
                         if (space.testnet) balanceView.switcher.copy(balances = emptyList()) else balanceView.switcher, currency, strings,
-                        unsynced = sessionView.unsynced, unreadable = storedUnreadable, multisigShown = settingsMultisigShown)
+                        unsynced = sessionView.unsynced, unreadable = storedUnreadable)
                     // Spec 048: the network detail is THIS network's, not the fixture's.
                     openNetworkId?.let { id ->
                         networks.networks.firstOrNull { it.id == id }?.let { row ->
@@ -3286,9 +2307,6 @@ fun VelaNavHost(
                             }
                         },
                         onTextScale = { index -> TextScaleLevel.entries.getOrNull(index)?.let { setPreference(agent, "text_scale", it.wire) } },
-                        // Spec 091: stored with the preferences; the browser follows them (the container).
-                        onDebugModeRevealed = { application.container.preferences.revealDebugMode() },
-                        onDebugMode = { on -> application.container.preferences.setDebugMode(on) },
                         // Spec 110 I3: Elume's own page — plans are bought there.
                         onElumeManage = {
                             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, elume.accountUrl().toUri())) }
@@ -3314,18 +2332,7 @@ fun VelaNavHost(
                                 application.container.session.chooseSigningVenue(sessionView.address, SettingsLive.signThisVenueJson(on))
                             }
                         },
-                        onStorageClear = { itemId ->
-                            if ("://" in itemId) {
-                                // One connected site (spec 070) is the browser's, not
-                                // one of the store's items: disconnected at once.
-                                scope.launch {
-                                    application.container.clearStorageItem(itemId)
-                                    storageTick++
-                                }
-                            } else {
-                                agent.person(intent("clear_storage_item", "item" to itemId))
-                            }
-                        },
+                        onStorageClear = { itemId -> agent.person(intent("clear_storage_item", "item" to itemId)) },
                         onClearCaches = { agent.person(intent("clear_caches")) },
                         // Erase This Device, through the intents (spec 103 D3): the
                         // container's `eraseDevice`, which the core's rule decides
@@ -3374,22 +2381,10 @@ fun VelaNavHost(
                         },
                         onAccountPrimary = { navController.push(VelaDestinations.CREATE) },
                         onAccountSecondary = { navController.push(VelaDestinations.WELCOME) },
-                        // r14-1 parity (§21): Switch account offers the multisigs and
-                        // Create / Add multisig, as the header's switcher does; the
-                        // multisig sheets draw over every route (MultisigAppLayer).
-                        multisigSection = { close ->
-                            val hub = application.container.multisig
-                            val msAccounts by hub.accountsView.collectAsStateWithLifecycle()
-                            val words = remember(strings, msAccounts, session.accounts) {
-                                app.getvela.wallet.feature.multisig.MultisigWiring.words(application.container, hub)
-                            }
-                            app.getvela.wallet.feature.multisig.MultisigSwitchAccountSection(hub, words, close)
-                        },
                         onSelectTab = selectFromPushed,
                         // The way out of a signed-in wallet, on the row a person
                         // would look for it.
                         onSignOut = { agent.person(intent("sign_out")) },
-                        onOpenContacts = { navController.push(VelaDestinations.CONTACTS) },
                         // Only while there is something to do — and in one state there
                         // are two things. With a call in hand the person is taken to the
                         // signing sheet, which is hosted on the wallet route, so they go
@@ -3555,41 +2550,9 @@ fun VelaNavHost(
         IdenticonViewerSheet(address = seed, onDismiss = { identiconViewer = null })
     }
 
-    // Native multisig (M1–M6): one layer over every route — booted once a
-    // wallet is in front, a link handed to its one link flow, its sheets.
-    if (startDestination !in DEVELOPER_ROUTES) {
-        app.getvela.wallet.feature.multisig.MultisigAppLayer(
-            container = application.container,
-            route = session.allowedRoute,
-            accountsKey = session.accounts.map { it.address },
-            onAddNetwork = { _ ->
-                // Settings → Add network; a link waiting for it opens again
-                // once it is there (the accounts machine keeps it).
-                application.container.multisig.sheet.value = null
-                application.container.pendingSettingsPage.value = app.getvela.wallet.feature.settings.SettingsPage.AddNetwork
-                navController.swapOverWallet(VelaDestinations.SETTINGS)
-            },
-            // §39 (r22-2): "Add your own node" under a review one node alone
-            // could check — that network's RPC settings ("Only use my node"),
-            // the signing sheet's own destination.
-            onOwnNode = { chainId ->
-                application.container.multisig.sheet.value = null
-                application.container.pendingNetworkDetail.value = chainId
-                navController.swapOverWallet(VelaDestinations.SETTINGS)
-            },
-            onFund = {
-                application.container.multisig.sheet.value = null
-                application.container.pendingFlow.value = WalletFlowEntry.Receive
-                section = VelaTab.Wallet
-                navController.popBackStack(VelaDestinations.WALLET, inclusive = false)
-            },
-        )
-    }
-
-    // r18-3 (§33): until the session has read the account store, and — a
-    // multisig in front at the last run — until the hub has loaded it, the
-    // root draws the page's own ground over the NavHost: no Welcome with
-    // live buttons, no other account's home. Bounded (LaunchFront.HOLD_MS
+    // r18-3 (§33): until the session has read the account store, the root
+    // draws the page's own ground over the NavHost: no Welcome with live
+    // buttons, no other account's home. Bounded (LaunchFront.HOLD_MS
     // from the session's Wallet); the developer routes are exempt.
     if (startDestination !in DEVELOPER_ROUTES) {
         LaunchGround(navController = navController, route = session.allowedRoute)
@@ -3602,16 +2565,6 @@ fun VelaNavHost(
     // an answer nobody can give.
     // Spec 047 D10: the last run's crash, or a core fault, raised once.
     CrashSheet(strings = LocalVelaStrings.current, version = BuildConfig.VERSION_NAME)
-    // Spec 088 FR-004: a page another app asked to open waits for the person —
-    // hosted out here for the same reason: a link can arrive on any screen.
-    val externalPage by application.container.browser.externalPage.collectAsStateWithLifecycle()
-    externalPage?.let { page ->
-        app.getvela.wallet.feature.browser.ExternalPageSheet(
-            page = page,
-            strings = LocalVelaStrings.current,
-            onAnswer = application.container.browser::answerExternal,
-        )
-    }
     onboarding.pending?.let { prompt ->
         FlowSheet(
             kind = prompt.kind,
@@ -3858,11 +2811,10 @@ fun VelaNavHost(
 }
 
 /**
- * The tab bar's routes. 钱包 and 探索 are sections of [VelaDestinations.WALLET]
- * and swap in place; 通讯录 and 设置 are routes of their own, and a move
- * between any two of these must look like the in-place swap.
+ * The tab bar's routes: 钱包 and 设置, and a move between the two must look
+ * like an in-place swap.
  */
-private val TAB_ROUTES = setOf(VelaDestinations.WALLET, VelaDestinations.CONTACTS, VelaDestinations.SETTINGS)
+private val TAB_ROUTES = setOf(VelaDestinations.WALLET, VelaDestinations.SETTINGS)
 
 /** navigation-compose's own default fade, kept for every move that is not a tab. */
 private const val ROUTE_FADE_MS = 700
@@ -3888,8 +2840,8 @@ private const val UPDATED_LABEL_TICK_MS = 30_000L
  * A tab to a tab — pushes, swaps and pops alike — cuts instead of fading.
  *
  * The NavHost default is a 700 ms crossfade, which drew both screens at once
- * for most of a second every time 通讯录 or 设置 was tapped, while 钱包 ⇄ 探索
- * swapped in a frame: the Android tab bar felt sluggish where iOS and the
+ * for most of a second every time 设置 was tapped: the Android tab bar felt
+ * sluggish where iOS and the
  * desktop did not (founder-found, 2026-09-26).
  */
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs(): Boolean =
@@ -3923,9 +2875,8 @@ private fun NavHostController.navigateSingleTop(route: String) {
 }
 
 /**
- * Replace whatever sits above the wallet with [route]: 通讯录 ⇄ 设置 from each
- * other's tab bar, without stacking one on the other. A no-op on the route
- * itself, like [push].
+ * Replace whatever sits above the wallet with [route], without stacking one
+ * route on another. A no-op on the route itself, like [push].
  */
 private fun NavHostController.swapOverWallet(route: String) {
     if (currentDestination?.route == route) return
@@ -3973,9 +2924,6 @@ private fun endpointField(fieldId: String): NetEndpointField? =
 /** Reached only by the `vela.startDestination` extra; the guard leaves them alone. */
 internal val DEVELOPER_ROUTES = setOf(
     VelaDestinations.GALLERY,
-    VelaDestinations.CONTACTS_GALLERY,
-    VelaDestinations.CONTACTS,
-    VelaDestinations.EXPLORE,
     VelaDestinations.FLOWS_GALLERY,
     VelaDestinations.SETTINGS_GALLERY,
     VelaDestinations.SIGNING_GALLERY,
@@ -3999,7 +2947,7 @@ private val RECEIVE_FLOW_STATES = setOf(FlowState.R1, FlowState.R2, FlowState.R2
 private val SEND_STATES = setOf(
     FlowState.S1,
     FlowState.SD1, FlowState.SD1B, FlowState.SD2, FlowState.SD2B, FlowState.SD2C, FlowState.SD2D,
-    FlowState.SD2E, FlowState.SD2F, FlowState.SD3, FlowState.SD3B, FlowState.SD3C, FlowState.SD3F,
+    FlowState.SD2F, FlowState.SD3, FlowState.SD3B, FlowState.SD3C, FlowState.SD3F,
     FlowState.SD4A, FlowState.SD4B, FlowState.SD4C,
 )
 

@@ -145,14 +145,7 @@ class SettingsController(
             if (chainId == null) pool?.invalidateAll() else pool?.refreshChain(chainId.toInt())
         },
         clearBundlerCache = clearBundlerCache,
-        dappAddSettled = { onDappAddSettled },
     )
-
-    /**
-     * Spec 100: set by the container — a page's add-network request is over;
-     * carry the ending to the browser machine (`add_network_answered`).
-     */
-    var onDappAddSettled: ((tab: String, id: String, outcome: app.getvela.wallet.feature.browser.core.DappAddOutcome) -> Unit)? = null
 
     /** The network ledger's view as the core wrote it — the AI agent reads the wallet whole (spec 104). */
     val networksJson: StateFlow<String?> get() = networkHost.viewJson
@@ -290,7 +283,6 @@ class SettingsController(
         }
     }
 
-
     /** The networks, endpoints and provider keys this device holds. */
     val networks: StateFlow<NetView> = networkHost.view
 
@@ -370,25 +362,6 @@ class SettingsController(
 
     /** Spec 105: "Move to the other space" on a network the person added. */
     fun moveNetwork(id: String, testnet: Boolean) = net(NetEvent.CustomSpaceChanged(id, testnet))
-
-    // -- spec 100: a page asks to add a network ------------------------------
-    //
-    // The browser machine forwards the request here; the sheet's answers come
-    // back as events. Every judgement is the core's.
-
-    fun dappAddRequested(tab: String, id: String, origin: String, ask: app.getvela.wallet.feature.browser.core.DappChainAsk) =
-        net(NetEvent.DappAddRequested(tab, id, origin, ask))
-
-    fun dappAddApproved() = net(NetEvent.DappAddApproved(nowIso()))
-
-    /** Spec 100: the check could not finish and the person adds it anyway (`can_add_unverified`). */
-    fun dappAddApprovedUnverified() = net(NetEvent.DappAddApprovedUnverified(nowIso()))
-
-    fun dappAddDeclined() = net(NetEvent.DappAddDeclined)
-
-    fun dappAddRetried() = net(NetEvent.DappAddRetried)
-
-    fun dappAddCancelled(tab: String, id: String) = net(NetEvent.DappAddCancelled(tab, id))
 
     fun deleteNetwork(id: String) = net(NetEvent.DeleteConfirmed(id))
 

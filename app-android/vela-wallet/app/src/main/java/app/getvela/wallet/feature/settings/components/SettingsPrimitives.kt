@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.getvela.wallet.feature.contacts.components.rememberReducedMotion
+import app.getvela.wallet.core.designsystem.motion.rememberReducedMotion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
@@ -105,7 +105,6 @@ import app.getvela.wallet.feature.settings.StatusPillModel
 
 /** Model glyph → drawable. Models stay UI-type free; this is the one bridge. */
 fun settingsIcon(icon: SettingsIcon): ImageVector = when (icon) {
-    SettingsIcon.Contacts -> VelaIcons.UsersRound
     SettingsIcon.Feedback -> VelaIcons.MessageSquareText
     SettingsIcon.Globe -> VelaIcons.Globe
     SettingsIcon.Coins -> VelaIcons.Coins

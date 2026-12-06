@@ -18,8 +18,6 @@ import app.getvela.wallet.core.i18n.VelaStrings
 private object WalletPreviewStrings : VelaStrings {
     private val sample = mapOf(
         I18nKeys.Wallet.NAV_WALLET to "钱包",
-        I18nKeys.Wallet.NAV_CONTACTS to "通讯录",
-        I18nKeys.Wallet.NAV_EXPLORE to "探索",
         I18nKeys.Wallet.NAV_SETTINGS to "设置",
         I18nKeys.Wallet.TOTAL_BALANCE to "总余额",
         I18nKeys.Wallet.LIVE_INDICATOR to "实时 · 监听收款中",

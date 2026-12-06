@@ -288,59 +288,6 @@ class DappActivityTest {
         assertNull(FlowLive.requestDisplay("haiku", SWAP_PARAMS))
     }
 
-    /**
-     * Spec 093: a contact's page draws the core's `contact_rows` — the feed
-     * filters by address, on every network — with Activity's row builder: a
-     * dApp's transfer to the contact reads as its verb, never "Sent", and the
-     * second line is the network and the day (no headers on that page).
-     */
-    @Test
-    fun `a contact's page draws the core's rows, a dApp transfer by its verb and each with its day`() = runBlocking {
-        val alice = "0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141"
-        val bob = "0x1111111111111111111111111111111111111111"
-        val transfer = "0xa9059cbb" + "0".repeat(24) + alice.removePrefix("0x").lowercase() + "0".repeat(58) + "0f4240"
-        val params = "[{\"to\":\"$USDC\",\"value\":\"0x0\",\"data\":\"$transfer\"}]"
-        val paid = swapRecord().copy(
-            record_id = "dapp-paid", params_json = params, stored_request = params, intent = "Transfer", balance_changes = null,
-            result = "0x" + "d1".repeat(32), user_op_hash = "",
-            summary = DappSummary(action = DappAction.Call, calls = 1, contract = USDC),
-        )
-        val now = System.currentTimeMillis()
-        fun send(id: String, to: String, hash: String) = JSONObject()
-            .put("id", id).put("type", "send").put("from", ME).put("to", to).put("value", "5").put("symbol", "USDC")
-            .put("decimals", 6).put("chainId", 1).put("timestamp", now / 1000).put("status", "confirmed").put("txHash", "0x" + hash.repeat(32))
-        val (view, _) = realFeed(
-            listOf(paid),
-            extra = listOf(send("send-alice", alice, "e1"), send("send-bob", bob, "e2")),
-            events = listOf(FeedEvent.ContactFilterChanged(alice)),
-        ) { view -> view.contact_rows.size == 2 }
-
-        assertTrue("only Alice's", view.contact_rows.all { it.counterparty.equals(alice, ignoreCase = true) })
-        val contact = app.getvela.wallet.feature.contacts.core.Contact(address = alice, name = "Alice")
-        val fallback = app.getvela.wallet.feature.contacts.ContactsFixtures.contactDetailNoActivity(en)
-        val rows = app.getvela.wallet.feature.contacts.ContactsLive.detail(
-            fallback, contact, app.getvela.wallet.feature.contacts.core.ContactsView(contacts = listOf(contact)),
-            feed = view, strings = en, chainNames = chains, now = now,
-        ).activity.rows.associateBy { it.id }
-        assertEquals(setOf("dapp-paid", "send-alice"), rows.keys)
-        val verb = en.t("componentsUi.signing.intentTransfer")
-        assertEquals(en.t(I18nKeys.Wallet.DAPP_ROW_TITLE, mapOf("intent" to verb, "place" to "app.uniswap.org")), rows.getValue("dapp-paid").title)
-        assertNotEquals(en.t(I18nKeys.Wallet.LABEL_SENT), rows.getValue("dapp-paid").title)
-        val today = en.t(I18nKeys.Wallet.DAY_TODAY)
-        assertEquals("the network and the day", "Ethereum · $today", rows.getValue("dapp-paid").subtitle)
-        assertEquals("Ethereum · $today", rows.getValue("send-alice").subtitle)
-        assertEquals(en.t(I18nKeys.Wallet.LABEL_SENT), rows.getValue("send-alice").title)
-
-        // Rows the core still holds for another contact are not drawn on this page.
-        val bobs = app.getvela.wallet.feature.contacts.core.Contact(address = bob, name = "Bob")
-        assertTrue(
-            app.getvela.wallet.feature.contacts.ContactsLive.detail(
-                fallback, bobs, app.getvela.wallet.feature.contacts.core.ContactsView(contacts = listOf(bobs)),
-                feed = view, strings = en, chainNames = chains, now = now,
-            ).activity.rows.isEmpty(),
-        )
-    }
-
     /** The day line is worded as the date headers word it: today, yesterday, else the date. */
     @Test
     fun `a row's day line says today, yesterday or the date`() {
@@ -902,5 +849,4 @@ class DappActivityTest {
         }
         assertEquals(null, WalletLive.dappTitleParts(dapp.copy(place = null), zh))
     }
-
 }

@@ -54,7 +54,7 @@ class SendController(
     feedChanged: () -> Unit = {},
     /** Spec 043 T048: a name for the recipient, through the app's waterfall. */
     identity: suspend (String) -> SendRecipientIdentity? = { null },
-    /** r4a-18: the person's own name for an address — one of their accounts, else a contact they named. */
+    /** r4a-18: the person's own name for an address — one of their accounts. */
     knownName: suspend (String) -> String? = { null },
     /** r4a-18: one of the person's own accounts on this device. */
     ownAddress: suspend (String) -> Boolean = { false },
@@ -135,16 +135,7 @@ class SendController(
     /** The speed control, as the core decided it — the send form draws this. */
     val speed: StateFlow<FeeSpeedView> = speedControl.speed
 
-    /**
-     * A multisig's confirm (native multisig M2): the app's proposals machine
-     * proposes the reviewed transfers. Unset: answered `propose_failed`.
-     */
-    @Volatile
-    var onProposeSafeTx: (suspend (SendOperation.ProposeSafeTx) -> SendShellResult?)? = null
-
     private val ports: SendExecutor.SendPorts = object : SendExecutor.SendPorts {
-        override suspend fun proposeSafeTx(operation: SendOperation.ProposeSafeTx): SendShellResult? = onProposeSafeTx?.invoke(operation)
-
         override suspend fun addNetwork(chainId: Long): SendAddNetworkOutcome = addNetwork(chainId)
         override fun signingStarted() {
             dispatch(SendEvent.SigningStarted)
@@ -674,12 +665,6 @@ class SendController(
 
     fun tapMax() = dispatch(SendEvent.TapMax)
 
-    fun openContactPicker() = dispatch(SendEvent.OpenContactPicker(null))
-
-    fun closeContactPicker() = dispatch(SendEvent.CloseContactPicker)
-
-    fun pickedAddress(address: String) = dispatch(SendEvent.PickedAddress(address))
-
     // -- Split (spec 045 US1): one token to several people; the rows are the
     // core's drafts and every edit goes back as the whole list.
     fun enterSplit() = dispatch(SendEvent.EnterSplitMode)
@@ -698,14 +683,11 @@ class SendController(
     fun splitFillEmpty(amount: String) =
         dispatch(SendEvent.RecipientsChanged(SplitRows.emptyFilled(send.value.recipients, amount)))
 
-    /** A whole list at once — a group, a batch; ids minted by the core. */
+    /** A whole list at once — a batch; ids minted by the core. */
     fun seedSplit(recipients: List<SendRecipientDraft>) = dispatch(SendEvent.SeedSplitRecipients(recipients))
 
     /** The rows ADDED after the ones already typed (issue #271); the core keeps the started rows and drops the blank ones. */
     fun appendSplit(recipients: List<SendRecipientDraft>) = dispatch(SendEvent.AppendSplitRecipients(recipients))
-
-    /** The picker for ONE split row: the picked address lands in that row. */
-    fun openRowPicker(id: String) = dispatch(SendEvent.OpenContactPicker(id))
 
     /** 导入表格: the sheet opens on the send's flag and the batch machine opens on the token. */
     // -- Scanner (spec 046 US3): the core's flag opens the surface; a decode

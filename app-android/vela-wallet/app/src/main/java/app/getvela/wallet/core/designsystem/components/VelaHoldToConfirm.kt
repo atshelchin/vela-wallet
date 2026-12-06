@@ -63,9 +63,8 @@ import kotlinx.coroutines.launch
 
 /**
  * R22 (review 1-3): the confirm's friction, as the core sets it
- * (`ConfirmState.hold_ms` / a multisig door's `hold_ms`) — the ONE component
- * the dApp signing sheet's confirm, the hand-off card's Open and every
- * multisig sign / propose / approve / execute button use.
+ * (`ConfirmState.hold_ms`) — the ONE component the signing sheet's confirm
+ * and the hand-off card's Open use.
  *
  * - [holdMs] `0`: a plain button, exactly as before ([VelaValueButton], or
  *   [VelaDangerButton] when [danger]).

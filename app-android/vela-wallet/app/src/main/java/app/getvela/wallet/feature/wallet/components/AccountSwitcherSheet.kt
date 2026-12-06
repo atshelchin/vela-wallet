@@ -33,8 +33,6 @@ fun AccountSwitcherSheet(
     onSecondary: () -> Unit,
     /** Taking ONE wallet off this device; `null` draws no affordance. */
     onRemove: ((Int) -> Unit)? = null,
-    /** Native multisig: every multisig here, Create and Add, under the Vela accounts. */
-    multisigSection: (@Composable () -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     VelaModalSheet(
@@ -57,7 +55,6 @@ fun AccountSwitcherSheet(
                 onSecondary = onSecondary,
                 onRemove = onRemove,
             )
-            multisigSection?.invoke()
         }
     }
 }

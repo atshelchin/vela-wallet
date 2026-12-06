@@ -138,7 +138,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="velawallet" android:host="pay" />
-                <data android:scheme="velawallet" android:host="open" />
             </intent-filter>
             <!-- Phase 3: text shared into Vela — an address, an `ethereum:`
                  request or a pay link (LaunchEntry.shared); the core rules on it. -->
@@ -190,46 +189,6 @@
                 <data android:path="/pay" />
             </intent-filter>
         </activity>
-        <!--
-            Phase 3: the multisig links — a transaction to approve
-            (`/{locale}/wallet#ms=…`) and a multisig to add (`#msa=…`, also on
-            the front page `/{locale}#msa=…` / `#ms=…`) — matched ON THE
-            FRAGMENT, which only Android 15's `uri-relative-filter-group` can
-            do. Enabled on API 35+ only (`@bool/vela_fragment_links`, true in
-            values-v35): an older Android ignores the groups and would claim
-            every wallet page. A URI that matches no group is not claimed, so a
-            plain `/{locale}/wallet` visit stays the browser's. AppLinks reads
-            what arrives with the core's link codec.
-        -->
-        <activity-alias
-            android:name=".MultisigLinks"
-            android:targetActivity=".MainActivity"
-            android:enabled="@bool/vela_fragment_links"
-            android:exported="true">
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" />
-                <data android:host="wallet.getvela.app" />
-                <uri-relative-filter-group>
-                    <data android:pathAdvancedPattern="/[A-Za-z]{2}(-[A-Za-z]{2})?/wallet" />
-                    <data android:fragmentPrefix="ms=" />
-                </uri-relative-filter-group>
-                <uri-relative-filter-group>
-                    <data android:pathAdvancedPattern="/[A-Za-z]{2}(-[A-Za-z]{2})?/wallet" />
-                    <data android:fragmentPrefix="msa=" />
-                </uri-relative-filter-group>
-                <uri-relative-filter-group>
-                    <data android:pathAdvancedPattern="/[A-Za-z]{2}(-[A-Za-z]{2})?" />
-                    <data android:fragmentPrefix="ms=" />
-                </uri-relative-filter-group>
-                <uri-relative-filter-group>
-                    <data android:pathAdvancedPattern="/[A-Za-z]{2}(-[A-Za-z]{2})?" />
-                    <data android:fragmentPrefix="msa=" />
-                </uri-relative-filter-group>
-            </intent-filter>
-        </activity-alias>
         <!-- Spec 076: the Trusted Signer's answer. Transparent, out of recents,
              and gone the moment it has handed the URL to the request waiting
              for it — so the wallet's own screen is never entered. -->

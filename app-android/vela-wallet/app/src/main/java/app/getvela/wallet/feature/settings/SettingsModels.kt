@@ -1,7 +1,6 @@
 package app.getvela.wallet.feature.settings
 
 import androidx.compose.runtime.Immutable
-import app.getvela.wallet.core.data.DebugMode
 import app.getvela.wallet.feature.wallet.TabsModel
 
 /**
@@ -20,7 +19,6 @@ import app.getvela.wallet.feature.wallet.TabsModel
 
 /**
  * Mobile gallery inventory — one id per mock in `design/settings/`, and
- * ST14B (spec 091, no mock): About with the debug-mode switch revealed.
  */
 enum class SettingsScreenState {
     ST1, ST1B, ST2,
@@ -82,7 +80,7 @@ enum class SettingsScreenState {
      * the service it claims, refused for its http:// address, slow, fine.
      */
     ST12B,
-    ST13, ST13B, ST14, ST14B, ST15, ST16,
+    ST13, ST13B, ST14, ST15, ST16,
     /**
      * Spec 102, the web's boards: "Where you review and sign" for an account
      * on `getvela.app` reviewing on the official page (ST17) and for one on
@@ -230,7 +228,7 @@ data class CalloutModel(val tone: CalloutTone, val text: String)
 
 /** Which glyph a settings row draws (models stay UI-type free). */
 enum class SettingsIcon {
-    Contacts, Feedback, Globe, Coins, Hash, Calendar, Clock,
+    Feedback, Globe, Coins, Hash, Calendar, Clock,
     Network, Server, Plus, Zap, HardDrive, Info, Sun, Moon, Monitor, Upload, LogOut,
     /** Spec 102: where you review and sign (the web's lucide `eye`), and the signing pages. */
     Eye, FileText,
@@ -707,21 +705,6 @@ data class AboutModel(
     val rows: List<KeyValueRowModel>,
     val links: List<KeyValueRowModel>,
     val footer: String,
-    val debugMode: DebugModeRowModel,
-)
-
-/**
- * Spec 091: About's hidden developer switch. Drawn only once revealed
- * ([DebugMode.revealed]) — seven taps on the version, the core's rule.
- */
-@Immutable
-data class DebugModeRowModel(
-    val title: String,
-    /** The one line under the title: what it does, and that it is for development only. */
-    val body: String,
-    /** The notice the revealing tap shows, once. */
-    val revealedNotice: String,
-    val mode: DebugMode = DebugMode.Hidden,
 )
 
 /**

@@ -100,7 +100,6 @@ class SettingsFixturesTest {
     @Test
     fun `the state inventory covers ST1-ST16 and SR1-SR6`() {
         val states = SettingsScreenState.entries
-        // ST14B (spec 091) has no mock: About with the debug-mode switch revealed.
         // ST17–ST18B are spec 102's: where you review and sign, and the signing pages.
         // SK1–SK4: the Keys block with its copy-to-Ethereum row in each state.
         // ST10D: Add network refused for no P-256 verifier (ST10C is missing contracts).
@@ -112,8 +111,8 @@ class SettingsFixturesTest {
         // ST9C–ST9F, ST10K/L, ST12B: the network ledger the real machine
         // writes (shown networks, own nodes, a Vela network shown again, the
         // endpoints with the multisig service).
-        assertEquals(60, states.size)
-        assertEquals(43, states.count { it.name.startsWith("ST") })
+        assertEquals(59, states.size)
+        assertEquals(42, states.count { it.name.startsWith("ST") })
         assertEquals(13, states.count { it.name.startsWith("SR") })
         assertEquals(4, states.count { it.name.startsWith("SK") })
     }
@@ -232,7 +231,6 @@ class SettingsFixturesTest {
             SettingsScreenState.ST12 to SettingsPage.Endpoints,
             SettingsScreenState.ST13 to SettingsPage.Storage,
             SettingsScreenState.ST14 to SettingsPage.About,
-            SettingsScreenState.ST14B to SettingsPage.About,
             SettingsScreenState.ST17 to SettingsPage.Venue,
             SettingsScreenState.ST17B to SettingsPage.Venue,
             SettingsScreenState.ST17C to SettingsPage.Venue,
@@ -242,17 +240,6 @@ class SettingsFixturesTest {
         for ((state, page) in pairs) {
             assertEquals(state.name, page, SettingsFixtures.buildState(state, s).page)
         }
-    }
-
-    /** Spec 091: About draws no debug-mode switch until it is revealed; ST14B shows it on. */
-    @Test
-    fun `ST14 hides the debug-mode switch and ST14B shows it on`() {
-        val s = strings("zh")
-        val hidden = SettingsFixtures.buildState(SettingsScreenState.ST14, s).about.debugMode
-        val shown = SettingsFixtures.buildState(SettingsScreenState.ST14B, s).about.debugMode
-        assertTrue(!hidden.mode.revealed)
-        assertTrue(shown.mode.revealed && shown.mode.on)
-        assertEquals("调试模式", shown.title)
     }
 
     /** F5: the gallery's Time format sheet draws the core's clock in the board's language. */

@@ -2,7 +2,6 @@ package app.getvela.wallet.feature.signing
 
 import androidx.compose.ui.graphics.Color
 import app.getvela.wallet.core.i18n.VelaStrings
-import app.getvela.wallet.feature.explore.ExploreFixtures
 import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.feature.flows.FeeSpeedModel
 import app.getvela.wallet.feature.flows.FeeSpeedOptionModel
@@ -35,7 +34,7 @@ import app.getvela.wallet.feature.signing.core.SignView
  */
 object SigningFixtures {
 
-    private val networkDot = ExploreFixtures.networkDot
+    private val networkDot = WalletFixtures.ChainColors.ethereum
     private const val NETWORK = "Ethereum"
     private const val FEE_VALUE = "~0.0021 ETH ≈ $5.40"
 
@@ -61,12 +60,12 @@ object SigningFixtures {
         val safe = listOf("Safe", "app.safe.global", "S")
         val ens = listOf("ENS", "app.ens.domains", "E")
         val phish = listOf("opensae-mint", "opensae-mint.xyz", "O")
-        val uniswapTint = ExploreFixtures.Brand.uniswap
+        val uniswapTint = Color(0xFFFF007A)
         val oneinchTint = Color(0xFFC2352D)
-        val openseaTint = ExploreFixtures.Brand.opensea
+        val openseaTint = Color(0xFF2081E2)
         val morphoTint = Color(0xFF2E5BFF)
         val safeTint = Color(0xFF12FF80)
-        val ensTint = ExploreFixtures.Brand.ens
+        val ensTint = Color(0xFF5284FF)
         val unknownTint = Color(0xFF6E6B62)
     }
 

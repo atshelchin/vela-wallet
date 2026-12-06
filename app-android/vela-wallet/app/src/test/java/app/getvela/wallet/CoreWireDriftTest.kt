@@ -1,27 +1,5 @@
 package app.getvela.wallet
 
-import app.getvela.wallet.feature.contacts.core.Contact
-import app.getvela.wallet.feature.contacts.core.ContactEvent
-import app.getvela.wallet.feature.contacts.core.ContactGroupInput
-import app.getvela.wallet.feature.contacts.core.ContactGroupView
-import app.getvela.wallet.feature.contacts.core.ContactIdentity
-import app.getvela.wallet.feature.contacts.core.ContactImportEntry
-import app.getvela.wallet.feature.contacts.core.ContactImportGroup
-import app.getvela.wallet.feature.contacts.core.ContactImportReport
-import app.getvela.wallet.feature.contacts.core.ContactKind
-import app.getvela.wallet.feature.contacts.core.ContactOperation
-import app.getvela.wallet.feature.contacts.core.ContactRecipientView
-import app.getvela.wallet.feature.contacts.core.ContactSaveInput
-import app.getvela.wallet.feature.contacts.core.ContactShellResult
-import app.getvela.wallet.feature.contacts.core.ContactSource
-import app.getvela.wallet.feature.contacts.core.ContactTombstone
-import app.getvela.wallet.feature.contacts.core.ContactTxKind
-import app.getvela.wallet.feature.contacts.core.ContactsView
-import app.getvela.wallet.feature.contacts.core.ContactExportFile
-import app.getvela.wallet.feature.contacts.core.ContactExportScope
-import app.getvela.wallet.feature.contacts.core.ContactFileFormat
-import app.getvela.wallet.feature.contacts.core.ContactImportFailure
-import app.getvela.wallet.feature.contacts.core.ContactSection
 import app.getvela.wallet.feature.send.core.BatchEvent
 import app.getvela.wallet.feature.send.core.BatchFileContent
 import app.getvela.wallet.feature.send.core.BatchOperation
@@ -41,7 +19,6 @@ import app.getvela.wallet.feature.send.core.FeeEstimateView
 import app.getvela.wallet.feature.send.core.FeeEvent
 import app.getvela.wallet.feature.send.core.FeeFailure
 import app.getvela.wallet.feature.send.core.FeeGasOutcome
-import app.getvela.wallet.feature.browser.core.*
 import app.getvela.wallet.feature.signing.core.*
 import app.getvela.wallet.feature.send.core.FeeOperation
 import app.getvela.wallet.feature.send.core.FeeOptionView
@@ -287,71 +264,6 @@ class CoreWireDriftTest {
     @Test
     fun currencyEventsExist() {
         assertVariantsExist<CurrencyEvent>("CurrencyEvent")
-    }
-
-    // -- contacts ------------------------------------------------------------
-
-    @Test
-    fun contactViewsMatchTheGeneratedMirrors() {
-        assertFieldsExist<ContactsView>("ContactsView")
-        assertFieldsExist<Contact>("Contact")
-        assertFieldsExist<ContactGroupView>("ContactGroupView")
-        assertFieldsExist<ContactRecipientView>("ContactRecipientView")
-        assertFieldsExist<ContactIdentity>("ContactIdentity")
-        assertFieldsExist<ContactImportReport>("ContactImportReport")
-        assertFieldsExist<ContactTombstone>("ContactTombstone")
-        assertFieldsExist<ContactSaveInput>("ContactSaveInput")
-        assertFieldsExist<ContactGroupInput>("ContactGroupInput")
-        assertFieldsExist<ContactImportEntry>("ContactImportEntry")
-        assertFieldsExist<ContactImportGroup>("ContactImportGroup")
-        assertFieldsExist<ContactSection>("ContactSection")
-        assertFieldsExist<ContactExportFile>("ContactExportFile")
-        assertVariantsExhaustive<ContactExportScope>("ContactExportScope")
-        assertVariantsExhaustive<ContactImportFailure>("ContactImportFailure")
-        assertEquals(listOf("json", "csv"), ContactFileFormat.serializer().descriptor.elementNames.toList())
-    }
-
-    @Test
-    fun contactOperationsAreExhaustive() {
-        assertVariantsExhaustive<ContactOperation>("ContactOperation")
-    }
-
-    @Test
-    fun contactResultsAreExhaustive() {
-        assertVariantsExhaustive<ContactShellResult>("ContactShellResult")
-    }
-
-    @Test
-    fun contactEventsExist() {
-        assertVariantsExist<ContactEvent>("ContactEvent")
-    }
-
-    @Test
-    fun contactEnumsMatchTheGeneratedMirrors() {
-        assertStringUnion<ContactKind>("ContactKind")
-        assertStringUnion<ContactSource>("ContactSource")
-        assertStringUnion<ContactTxKind>("ContactTxKind")
-    }
-
-    @Test
-    fun theMirrorCannotTellU32FromF64AndThisSaysSo() {
-        // A gate has to know what it does not check. ts-rs writes every Rust
-        // number as TypeScript `number`, so `tx_count: u32` and
-        // `last_used_ms: f64` are indistinguishable here — and serde is not
-        // indistinguishable about them: sending `0.0` for a u32 is rejected
-        // outright ("invalid type: floating point `0.0`, expected u32"), which
-        // is how the mistake was found in spec 040 phase 7, on the real
-        // machine rather than in this file.
-        //
-        // What this test pins is the SHAPE of that blind spot, so the next
-        // person to add a numeric field looks at the Rust rather than at the
-        // mirror.
-        assertEquals("number", tsFieldType("Contact", "tx_count"))
-        assertEquals("number", tsFieldType("Contact", "last_used_ms"))
-        val txCount = elementDescriptor<Contact>("tx_count")
-        val lastUsed = elementDescriptor<Contact>("last_used_ms")
-        assertEquals("the u32 is an Int in Kotlin", "kotlin.Int", txCount.serialName)
-        assertEquals("the f64 is a Double", "kotlin.Double", lastUsed.serialName)
     }
 
     // -- balance_dashboard (spec 041) ------------------------------------------
@@ -754,7 +666,6 @@ class CoreWireDriftTest {
         assertTrue("hidden_vela_chain_ids" in serializer<NetView>().descriptor.elementNames)
         assertTrue("only_mine" in serializer<NetNetworkRow>().descriptor.elementNames)
         assertTrue("own_rpc" in serializer<NetNetworkRow>().descriptor.elementNames)
-        assertFieldsExist<app.getvela.wallet.feature.settings.core.NetDappAddView>("NetDappAddView")
         // Every field: `error_key` is the sentence a stop is said in, and
         // `compat` rides beside an error on the scan path — a field left
         // unread here is a stop with the wrong words.
@@ -822,7 +733,6 @@ class CoreWireDriftTest {
         assertStringUnion<app.getvela.wallet.feature.settings.core.NetRpcField>("NetRpcField")
         assertStringUnion<NetRpcFailureKind>("NetRpcFailureKind")
     }
-
 
     // -- send / fee_policy / tx_tracker / manage_tokens (spec 043) ---------------
     //
@@ -1409,92 +1319,7 @@ class CoreWireDriftTest {
         assertTrue(objects.single(), objects.single().contains("\"chain_read\"") && objects.single().contains("rate_limited: boolean"))
     }
 
-    // -- assertions ----------------------------------------------------------
-
-
-    // -- spec 044: the in-app browser and what it signs --------------------
-
-    @Test
-    fun dappBrowserWiresMatchTheMirrors() {
-        assertFieldsExist<DbrView>("DbrView")
-        assertFieldsExist<DbrConsentView>("DbrConsentView")
-        assertFieldsExist<DbrTabView>("DbrTabView")
-        assertFieldsExist<DbrSiteView>("DbrSiteView")
-        assertFieldsExist<DbrSigningView>("DbrSigningView")
-        assertFieldsExist<DbrStoredSite>("DbrStoredSite")
-        assertFieldsExist<DpermGrant>("DpermGrant")
-        assertVariantsExhaustive<DbrOperation>("DbrOperation")
-        assertVariantsExhaustive<DbrShellResult>("DbrShellResult")
-        assertVariantsExist<DbrEvent>("DbrEvent")
-        assertVariantFields(DbrOperation.serializer(), "DbrOperation")
-        assertVariantFields(DbrEvent.serializer(), "DbrEvent")
-        assertVariantFields(DbrShellResult.serializer(), "DbrShellResult")
-        // Spec 099: the request record and its vocabulary. Every value the
-        // core can write must be named here — one it is not fails the whole
-        // browser view, every tab with it.
-        assertFieldsExist<DbrFailureNote>("DbrFailureNote")
-        assertFieldsExist<DbrRequestRow>("DbrRequestRow")
-        assertFieldsExist<DbrInspectorView>("DbrInspectorView")
-        assertStringUnion<DbrPageState>("DbrPageState")
-        assertStringUnion<DbrProviderState>("DbrProviderState")
-        assertStringUnion<DbrLayer>("DbrLayer")
-        assertStringUnion<DbrReason>("DbrReason")
-        assertStringUnion<DbrOutcome>("DbrOutcome")
-        assertStringUnion<DbrRequestClass>("DbrRequestClass")
-        assertStringUnion<DbrReadFailure>("DbrReadFailure")
-    }
-
-    /**
-     * Spec 099: the browser machine's new shapes as the core writes them — a
-     * tab's status, the inspected record, a read that timed out, the events
-     * that carry the clock and `consent_rejected`, now an object.
-     */
-    @Test
-    fun theBrowserRecordOf099Decodes() {
-        val tab = roundTrip<DbrTabView>(
-            """{"tab":"t1","origin":"https://app.example","connected_address":null,"chain_id":1,"secure":true,"crashed":false,
-               "busy":true,"page":"ready","provider":"no_hello","open_requests":1,"failed_recent":2,
-               "last_failure":{"layer":"network","reason":"timed_out","method":"eth_call","key":"componentsUi.browserStatus.reason.timedOut"}}""",
-        )
-        assertTrue(tab.busy)
-        assertEquals(DbrPageState.Ready, tab.page)
-        assertEquals(DbrProviderState.NoHello, tab.provider)
-        assertEquals(DbrFailureNote(DbrLayer.Network, DbrReason.TimedOut, "eth_call", DbrReason.TimedOut.key), tab.last_failure)
-        // A tab view from before 099 still reads, with nothing to say.
-        val old = roundTrip<DbrTabView>("""{"tab":"t1","origin":null,"connected_address":null,"chain_id":1,"secure":false,"crashed":false}""")
-        assertEquals(DbrPageState.Blank, old.page)
-        assertNull(old.last_failure)
-
-        val view = roundTrip<DbrView>(
-            """{"ready":true,"consent":null,"tabs":[],"sites":[],"signing":null,"queued_signing":0,
-               "inspector":{"tab":"t1","origin":"https://app.example","page":"loading","provider":"pending","connected":true,"chain_id":8453,
-                 "rows":[{"id":"7","method":"eth_call","class":"read","started_ms":1.0,"ended_ms":null,"outcome":"open","code":null,"layer":null,"reason":null},
-                         {"id":"8","method":"personal_sign","class":"signing","started_ms":2.0,"ended_ms":9.0,"outcome":"failed","code":-32603,"layer":"signer","reason":"signer_not_discoverable"}],
-                 "report":"Vela dApp browser — tab t1"}}""",
-        )
-        val inspector = view.inspector!!
-        assertEquals(DbrRequestClass.Read, inspector.rows[0].kind)
-        assertEquals(DbrOutcome.Failed, inspector.rows[1].outcome)
-        assertEquals(-32603L, inspector.rows[1].code)
-        assertEquals(DbrReason.SignerNotDiscoverable, inspector.rows[1].reason)
-
-        assertEquals(
-            DbrShellResult.ReadAnswered(null, now_ms = 5.0, failure = DbrReadFailure.TimedOut),
-            roundTrip<DbrShellResult>("""{"type":"read_answered","body_json":null,"now_ms":5.0,"failure":"timed_out"}"""),
-        )
-        val read = roundTrip<DbrOperation>(
-            """{"type":"read","tab":"t1","id":"1","chain_id":1,"method":"eth_call","params_json":"[]","bundler":false,"deadline_ms":30000.0}""",
-        )
-        assertEquals(30_000.0, (read as DbrOperation.Read).deadline_ms, 0.0)
-        assertEquals(DbrEvent.ConsentRejected(3.0), roundTrip<DbrEvent>("""{"type":"consent_rejected","now_ms":3.0}"""))
-        assertEquals(DbrEvent.InspectorClosed, roundTrip<DbrEvent>("""{"type":"inspector_closed"}"""))
-        assertEquals(
-            """{"type":"inspector_opened","tab":"t1"}""",
-            Wire.json.encodeToString(DbrEvent.serializer(), DbrEvent.InspectorOpened("t1")),
-        )
-        // The explore view's recency, which the engine plan keeps by.
-        assertEquals(listOf("b", "a"), roundTrip<ExploreView>("""{"tabs":[],"selected_tab":null,"ready":true,"recent_tabs":["b","a"]}""").recent_tabs)
-    }
+    // -- spec 044: what the signing sheet signs ------------------------------
 
     /**
      * Spec 099: the signing machine's new words — the gate's block in its
@@ -1531,34 +1356,6 @@ class CoreWireDriftTest {
             """{"user_op_hash":"0xaa","chain_id":42161,"record_ids":[],"status":"pending","tx_hash":null,"polling":true,"submitted_at_ms":1.0,"outcome":"landing","relay_tx_hash":null,"relay_sent_at_ms":4000.0}""",
         )
         assertEquals(4000.0, entry.relay_sent_at_ms!!, 0.0)
-    }
-
-    @Test
-    fun exploreAndHistoryWiresMatchTheMirrors() {
-        assertFieldsExist<ExploreView>("ExploreView")
-        // Stored THROUGH these classes (issue #425): a core field missing here
-        // is dropped on every write, so they must match the mirror exactly.
-        assertFieldsExhaustive<ExploreDoc>("ExploreDoc")
-        assertFieldsExhaustive<ExploreSite>("ExploreSite")
-        assertFieldsExist<ExploreTab>("ExploreTab")
-        assertVariantsExhaustive<ExploreOperation>("ExploreOperation")
-        assertVariantsExhaustive<ExploreShellResult>("ExploreShellResult")
-        assertStringUnion<ExploreSystemGroup>("ExploreSystemGroup")
-        assertVariantsExist<ExploreEvent>("ExploreEvent")
-        assertVariantFields(ExploreEvent.serializer(), "ExploreEvent")
-        // Spec 099 navigation: where 探索 lands and where an opened site goes.
-        assertStringUnion<app.getvela.wallet.feature.browser.core.ExploreEntry>("ExploreEntry")
-        assertStringUnion<app.getvela.wallet.feature.browser.core.ExploreOpenKind>("ExploreOpenKind")
-        assertVariantsExhaustive<app.getvela.wallet.feature.browser.core.ExploreLanding>("ExploreLanding")
-        assertVariantFieldsExhaustive(app.getvela.wallet.feature.browser.core.ExploreLanding.serializer(), "ExploreLanding")
-        assertVariantsExhaustive<app.getvela.wallet.feature.browser.core.ExploreOpenTarget>("ExploreOpenTarget")
-        assertVariantFieldsExhaustive(app.getvela.wallet.feature.browser.core.ExploreOpenTarget.serializer(), "ExploreOpenTarget")
-        assertFieldsExist<BhistView>("BhistView")
-        assertFieldsExist<BhistEntry>("BhistEntry")
-        assertVariantsExhaustive<BhistOperation>("BhistOperation")
-        assertVariantsExhaustive<BhistShellResult>("BhistShellResult")
-        assertVariantsExist<BhistEvent>("BhistEvent")
-        assertVariantFields(BhistEvent.serializer(), "BhistEvent")
     }
 
     /** The `batch_import` machine (spec 045): the wire the payroll batch crosses. */

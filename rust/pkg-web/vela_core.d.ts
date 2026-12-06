@@ -737,10 +737,10 @@ export function accountWithIdentity(account_json: string, identity: string): str
 
 /**
  * The home card while the wallet is not active on Ethereum (`{address,
- * chain_id, fee_wei, balance_wei, shortfall_wei, enabled}`), `undefined`
- * when there is none.
+ * chain_id, coins, enabled}`), `undefined` when there is none.
+ * `fee_view_json` is the activation quote's `FeeView`, absent before one.
  */
-export function activateCard(activation: string, address: string, fee_wei?: string | null, balance_wei?: string | null): string | undefined;
+export function activateCard(activation: string, address: string, fee_view_json?: string | null): string | undefined;
 
 /**
  * The activation's one call: `{chain_id: 1, to, value_wei: "0", data: "0x"}`.
@@ -2764,7 +2764,7 @@ export interface InitOutput {
     readonly abiEncodeUint256: (a: number, b: number) => [number, number, number, number];
     readonly accountWithActivation: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountWithIdentity: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly activateCard: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly activateCard: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly activationCall: (a: number, b: number) => [number, number];
     readonly activationFromAnswer: (a: number, b: number) => [number, number];
     readonly activationFromAnswers: (a: number, b: number) => [number, number];

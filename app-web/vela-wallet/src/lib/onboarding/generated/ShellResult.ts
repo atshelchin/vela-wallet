@@ -27,4 +27,4 @@ message: string | null,
  * `#[serde(default)]`: a shell that does not send it keeps the old
  * sheet.
  */
-error?: PasskeyErrorFacts, } | { "type": "accounts_loaded", accounts: Array<Account>, } | { "type": "account_saved" } | { "type": "storage_failed", message: string, } | { "type": "chain_answered", answer: ChainAnswer, } | { "type": "waited" } | { "type": "prompt_answered", accepted: boolean, } | { "type": "onboarding_completed" };
+error?: PasskeyErrorFacts, } | { "type": "accounts_loaded", accounts: Array<Account>, } | { "type": "account_saved" } | { "type": "storage_failed", message: string, } | { "type": "chain_answered", answer: ChainAnswer, } | { "type": "waited" } | { "type": "prompt_answered", accepted: boolean, } | { "type": "prompt_alternative" } | { "type": "onboarding_completed" };

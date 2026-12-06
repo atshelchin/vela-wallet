@@ -14,4 +14,4 @@ page: string | null,
  * an account this device knows is entered at once; any other asks
  * for the address ([`LoginView::needs_address`]).
  */
-address: string | null, } | { "type": "address_entered", address: string, } | { "type": "cancel" } | { "type": "add_wallet_key", method: KeyMethod, } | { "type": "stop_collecting" } | { "type": "recovery_known", rp_id: string | null, };
+address: string | null, } | { "type": "address_entered", address: string, } | { "type": "wallet_chosen", address: string, } | { "type": "cancel" } | { "type": "add_wallet_key", method: KeyMethod, } | { "type": "stop_collecting" } | { "type": "recovery_known", rp_id: string | null, };

@@ -2910,30 +2910,27 @@ export function accountWithIdentity(account_json, identity) {
 
 /**
  * The home card while the wallet is not active on Ethereum (`{address,
- * chain_id, fee_wei, balance_wei, shortfall_wei, enabled}`), `undefined`
- * when there is none.
+ * chain_id, coins, enabled}`), `undefined` when there is none.
+ * `fee_view_json` is the activation quote's `FeeView`, absent before one.
  * @param {string} activation
  * @param {string} address
- * @param {string | null} [fee_wei]
- * @param {string | null} [balance_wei]
+ * @param {string | null} [fee_view_json]
  * @returns {string | undefined}
  */
-export function activateCard(activation, address, fee_wei, balance_wei) {
+export function activateCard(activation, address, fee_view_json) {
     const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len1 = WASM_VECTOR_LEN;
-    var ptr2 = isLikeNone(fee_wei) ? 0 : passStringToWasm0(fee_wei, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var ptr2 = isLikeNone(fee_view_json) ? 0 : passStringToWasm0(fee_view_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len2 = WASM_VECTOR_LEN;
-    var ptr3 = isLikeNone(balance_wei) ? 0 : passStringToWasm0(balance_wei, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len3 = WASM_VECTOR_LEN;
-    const ret = wasm.activateCard(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-    let v5;
+    const ret = wasm.activateCard(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
     if (ret[0] !== 0) {
-        v5 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v5;
+    return v4;
 }
 
 /**

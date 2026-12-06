@@ -2,6 +2,7 @@
 export * from './Account';
 export * from './AccountKey';
 export * from './ActivateCard';
+export * from './ActivateCoin';
 export * from './Activation';
 export * from './ActivationAnswers';
 export * from './ActivationBasis';

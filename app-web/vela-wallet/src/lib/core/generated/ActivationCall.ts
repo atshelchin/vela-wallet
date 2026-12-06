@@ -4,7 +4,8 @@
  * The activation's one call: zero value to the account itself, no data. It
  * does nothing but carry the `initCode` that deploys and configures the Safe;
  * sent through the ordinary send path (quoted, previewed, signed, submitted
- * to the relay as a bundler, paid from the account's own ETH — D4).
+ * to the relay as a bundler, its fee paid from the account's own balance in
+ * ETH or a supported stablecoin, the fee machine's choice — D4).
  */
 export type ActivationCall = { chain_id: number, to: string, 
 /**

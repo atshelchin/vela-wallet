@@ -28,3 +28,4 @@ export * from './SignThisChannel';
 export * from './SigningVenue';
 export * from './StatusKey';
 export * from './SubmitLabel';
+export * from './WalletChoice';

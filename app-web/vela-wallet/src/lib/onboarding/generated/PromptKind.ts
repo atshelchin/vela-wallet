@@ -22,7 +22,14 @@ phone_link: boolean,
  * after `phone_link`'s own words. Omitted when absent, so a reader
  * that predates it reads the old sheet.
  */
-words_key?: string, } | { "type": "chain_unreachable" } | { "type": "sign_in_refused", refusal: SignInRefusal, title_key: string, body_key: string, owner?: string, } | { "type": "sign_in_failed", detail: string, 
+words_key?: string, } | { "type": "chain_unreachable", 
+/**
+ * The read was the legacy registry's, asked by the signing key alone
+ * before any address (spec 111 D6): the sheet also offers "Enter the
+ * address instead" ([`ShellResult::PromptAlternative`]), which goes on
+ * to the address question. Omitted when `false`.
+ */
+address_instead?: boolean, } | { "type": "sign_in_refused", refusal: SignInRefusal, title_key: string, body_key: string, owner?: string, } | { "type": "sign_in_failed", detail: string, 
 /**
  * As [`PromptKind::CreateFailed`]'s.
  */

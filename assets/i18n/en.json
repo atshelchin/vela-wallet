@@ -252,7 +252,9 @@
    "warning": "Your public key has not reached the sync server yet. It will be retried on the next launch, but until it succeeds you may not be able to sign in on another device — or here, if you remove the app.",
    "anyway": "Sign Out Anyway",
    "cancel": "Cancel",
-   "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted."
+   "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted.",
+   "notActive": "A multi-key wallet on this device is not active on Ethereum yet, and no device can add it until it is. Sign out now and you may lose access to it.",
+   "notActiveNamed": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — sign out now and you may lose access to it."
   },
   "eraseDevice": {
    "title": "Erase This Device",
@@ -265,7 +267,9 @@
    "failed": "The erase did not finish. Some data is still on this device and you are still signed in — try again.",
    "failedHeld": "Everything Vela stored here was deleted, but another tab still has Vela's storage open, so the erase could not finish. Close Vela in your other tabs and windows, then try again.",
    "unsynced": "Not finished syncing: {{names}}. Until a wallet syncs, no other device can find it — erasing now may lose it for good.",
-   "unsyncedAck": "I understand an unsynced wallet may be lost for good"
+   "unsyncedAck": "I understand an unsynced wallet may be lost for good",
+   "notActive": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — erase now and you may lose access to it.",
+   "notActiveAck": "I understand I may lose a wallet that isn’t active on Ethereum"
   },
   "formatNote": {
    "system": "System",
@@ -518,6 +522,7 @@
   "batchApplyEmpty": "Import recipients",
   "batchImportFailedTitle": "Could not read file",
   "batchImportFailedBody": "Please use a CSV, TSV, TXT, or Excel file.",
+  "batchImportFailedEncoding": "Save the file as UTF-8 (Excel: CSV UTF-8) and try again.",
   "batchCurrencyLabel": "Priced in",
   "batchOverBalance": "Total exceeds your {{sym}} balance.",
   "batchTokenHint": "Amounts in the sheet are read as {{sym}}, exactly as written.",
@@ -763,7 +768,12 @@
   "labelPrice": "Price",
   "priceValue": "1 {{symbol}} = {{value}}",
   "labelTransactions": "Transactions",
-  "viewOnExplorer": "View on Explorer"
+  "viewOnExplorer": "View on Explorer",
+  "unverified": "Unverified token",
+  "lookalike": "Not the real {{symbol}} — a different contract uses this name",
+  "tokenContract": "Token contract",
+  "copy": "Copy",
+  "explorer": "View on explorer"
  },
  "history": {
   "navTitle": "History",
@@ -982,6 +992,7 @@
    "keysTitle": "Add passkeys",
    "keysTitleBlocked": "One more key before you can create",
    "methodHybridBody": "Scan a code and create it on a nearby device",
+   "methodHybridSignInBody": "Scan a code",
    "methodHybridTitle": "Phone or tablet",
    "methodHybridUnavailable": "Coming soon",
    "methodPlatformBody": "Fingerprint, face or screen lock",

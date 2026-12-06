@@ -337,6 +337,11 @@ pub struct SessionSignOutView {
     /// Spec 111: this device holds a multi-key wallet not known to be active
     /// on Ethereum ([`SessionView::unrecoverable`]) — the dialog must show the
     /// warning and relabel the button ("Sign out anyway").
+    ///
+    /// The words are the shell's: `settings.signOut.notActiveNamed` with
+    /// `names` = [`SessionView::unrecoverable`]'s names as an and-list, or
+    /// `settings.signOut.notActive` where the names are not drawn. Not
+    /// `settings.signOut.warning`: that one is about the retired sync server.
     pub unrecoverable_warning: bool,
     /// How many wallets this device is signed into, so the dialog can say so.
     ///
@@ -371,7 +376,10 @@ pub struct SessionView {
     /// on Ethereum. Their address can be rebuilt from nothing but every one of
     /// their keys, which no chain holds yet — so no other device can add them
     /// until they are activated. Named, so the screens that could lose one
-    /// (signing out, erasing this device) say WHICH.
+    /// (signing out, erasing this device) say WHICH: erasing draws
+    /// `settings.eraseDevice.notActive` (`names`) and asks for
+    /// `settings.eraseDevice.notActiveAck` to be ticked; signing out, see
+    /// [`SessionSignOutView::unrecoverable_warning`].
     pub unrecoverable: Vec<SessionUnrecoverable>,
 }
 

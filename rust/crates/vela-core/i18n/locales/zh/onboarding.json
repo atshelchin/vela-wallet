@@ -193,6 +193,7 @@
       "keysTitle": "添加通行密钥",
       "keysTitleBlocked": "再加一把才能创建",
       "methodHybridBody": "扫码，用附近设备创建",
+      "methodHybridSignInBody": "扫码",
       "methodHybridTitle": "手机或平板",
       "methodHybridUnavailable": "即将支持",
       "methodPlatformBody": "指纹、面容或屏幕锁",

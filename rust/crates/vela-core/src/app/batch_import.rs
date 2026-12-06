@@ -171,8 +171,8 @@ pub enum BatchFileFailure {
     /// Text in an encoding this core does not read faithfully — not UTF-8,
     /// nor UTF-16 marked by its byte-order mark (a spreadsheet saved in a
     /// legacy code page). The sheet says how to save it
-    /// (`contacts.importFailEncoding`, the sentence the address book's import
-    /// used to share with it; the key outlived the book).
+    /// (`send.batchImportFailedEncoding`, the sentence the address book's
+    /// import used to share with it as `contacts.importFailEncoding`).
     UnsupportedEncoding,
 }
 

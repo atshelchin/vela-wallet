@@ -137,6 +137,7 @@
     "batchApplyEmpty": "导入收款人",
     "batchImportFailedTitle": "无法读取文件",
     "batchImportFailedBody": "请使用 CSV、TSV、TXT 或 Excel 文件。",
+    "batchImportFailedEncoding": "请将文件另存为 UTF-8（Excel 中选择「CSV UTF-8」）后重试。",
     "batchCurrencyLabel": "计价货币",
     "batchOverBalance": "总额超出 {{sym}} 余额。",
     "batchTokenHint": "表格金额按 {{sym}} 数量读取，不做换算。",

@@ -107,7 +107,12 @@ const CORPUS_BYTES: usize = 990_499;
 /// the owner's last approved 218,100, so this is a cut, not a raise. Deleting
 /// the retired keys once the shells stop reading them takes the measurement
 /// down again; move the line with it.
-const SC005_BUDGET: usize = 177_400;
+///
+/// Same day, TEMPORARY: the activation-era sign-out/erase copy and the keys
+/// moved out of `contacts`/`explore`/`home.multisig` (old copies kept while the
+/// web still reads them) measure 177,846. The line sits at 178,300 until the
+/// cleanup that deletes the old keys, which must bring it back to ≤ 177,400.
+const SC005_BUDGET: usize = 178_300;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///

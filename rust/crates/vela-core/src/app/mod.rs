@@ -1096,7 +1096,11 @@ pub enum FailureKind {
 }
 
 /// The transient line under the create form. Semantic — the shell owns the
-/// words, so 14 locales stay out of the wasm.
+/// words, so the languages stay out of the wasm.
+///
+/// Spec 111: `SyncingKey` went — nothing is published at creation, so no
+/// machine reported it. Its sentence (`onboarding.create.statusSyncingKey`)
+/// stays in the corpus until the shells stop naming it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -1105,7 +1109,6 @@ pub enum StatusKey {
     VerifyingIdentity,
     ExtractingKey,
     ComputingAddress,
-    SyncingKey,
     SetupCancelled,
     VerifyCancelled,
 }

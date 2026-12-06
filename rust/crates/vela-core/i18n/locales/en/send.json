@@ -137,6 +137,7 @@
     "batchApplyEmpty": "Import recipients",
     "batchImportFailedTitle": "Could not read file",
     "batchImportFailedBody": "Please use a CSV, TSV, TXT, or Excel file.",
+    "batchImportFailedEncoding": "Save the file as UTF-8 (Excel: CSV UTF-8) and try again.",
     "batchCurrencyLabel": "Priced in",
     "batchOverBalance": "Total exceeds your {{sym}} balance.",
     "batchTokenHint": "Amounts in the sheet are read as {{sym}}, exactly as written.",

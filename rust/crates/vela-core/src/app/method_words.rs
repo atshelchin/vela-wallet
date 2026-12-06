@@ -112,8 +112,11 @@ impl MethodWords {
 }
 
 /// "Scan a code" — the phone row's line wherever the phone creates nothing:
-/// the sign-in chooser, and the line under a phone's QR in a sign-in.
-pub const SCAN_LINE_KEY: &str = "explore.scan";
+/// the sign-in chooser, and the line under a phone's QR in a sign-in. Beside
+/// `methodHybridBody`, the create chooser's line for the same row (spec 111:
+/// it was `explore.scan`, the dapp browser's word, and moved here word for
+/// word when that namespace went).
+pub const SCAN_LINE_KEY: &str = "onboarding.create.methodHybridSignInBody";
 
 impl KeyMethod {
     /// This method's row, as `chooser` draws it on a device unlocked by

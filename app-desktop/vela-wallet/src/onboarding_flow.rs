@@ -124,9 +124,6 @@ pub fn status_key(status: StatusKey) -> &'static str {
         StatusKey::VerifyingIdentity => "onboarding.create.statusVerifyingIdentity",
         StatusKey::ExtractingKey => "onboarding.create.statusExtractingKey",
         StatusKey::ComputingAddress => "onboarding.create.statusComputingAddress",
-        // Spec 111: no core reports a sync any more (nothing is published at
-        // creation); should one, the last step it can be in is said.
-        StatusKey::SyncingKey => "onboarding.create.statusComputingAddress",
         StatusKey::SetupCancelled => "onboarding.create.statusSetupCancelled",
         StatusKey::VerifyCancelled => "onboarding.create.statusVerifyCancelled",
     }
@@ -1720,7 +1717,6 @@ mod tests {
             progress_for(Some(StatusKey::ComputingAddress)),
             Some((1, 100))
         );
-        assert_eq!(progress_for(Some(StatusKey::SyncingKey)), None);
         assert_eq!(progress_for(None), None);
         assert_eq!(PROGRESS_TASKS.len(), 2);
         assert!(!PROGRESS_TASKS.contains(&"onboarding.create.taskWriteIndex"));

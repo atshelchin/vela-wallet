@@ -25,6 +25,7 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | D5 | Sign-in on a new device is **address first**: the person enters the wallet's address; the wallet reads that Safe's passkey public keys from Ethereum mainnet (all of them); the person picks a local passkey; one assertion that verifies against one of those keys is the match. |
 | D6 | Wallets created before this change (recorded in the Gnosis registry) stay readable: when Ethereum holds no Safe at the address, the wallet reads the registry **contract** directly (no index service), read-only. Nothing new is ever written to the registry. |
 | D7 | (2026-12-06, later) Languages: **English and Simplified Chinese only**. Every other locale goes (de, es-MX, fr, id, it, ja, ko, pt-BR, ru, tr, vi, zh-TW, zh-HK) on every surface, including the website. |
+| D8 | (2026-12-06, later) **The iOS and Android apps go.** Vela ships as the web wallet, the desktop app and the browser extension. Everything that exists only for the phones goes with them: `app-ios/`, `app-android/`, the uniffi export crate and bindgen, the Kotlin/Swift harnesses, native build/parity scripts, CI/release jobs, app-link files, and core code no remaining surface reaches. Supersedes D1's "five surfaces" (now three). **Why (owner):** an app store must never be a precondition for a person to reach their assets — a value, not a cost decision. The same holds for what stays: the web wallet needs no store, the desktop app is downloaded directly, and the extension is **not listed on the Chrome Web Store** (owner, same day): it is distributed by Vela itself (release download, loaded unpacked) with clear install instructions. |
 
 ## Decisions taken by best practice (and why)
 
@@ -66,6 +67,7 @@ Each step lands on every surface before the next, and leaves every surface build
 5. Chainlink prices (vela-currency).
 6. Ethereum-first accounts (p256-index): activation, gate, address-first sign-in, Gnosis read-only fallback.
 7. Languages (D7): en + zh only.
+8. Phones (D8): remove iOS and Android and everything only they used.
 
 ## Appendix A — Chainlink feeds on Ethereum mainnet (verified 2026-12-06)
 

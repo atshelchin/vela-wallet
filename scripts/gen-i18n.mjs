@@ -1608,8 +1608,20 @@ for (let i = 1; i < PATHS.length; i++) {
 //   (12) and the `_few` forms of ru (13), plus ru's `contacts.groupMembers_*`
 //   (3, a key en and zh never pluralised). No branch went. 2493 − 28 = 2465
 //   paths, 2334 leaves, 131 branches.
-if (PATHS.length !== 2465) fail(`expected 2465 paths (2334 leaf + 131 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2334) fail(`expected 2334 leaf paths, got ${leafSet.size}`);
+// 2476 (spec 111 step 6 cleanup, 2026-12-06): + 11 leaves, added beside the
+//   keys they replace (the old ones stay until the shells stop reading them):
+//   `settings.signOut.{notActive,notActiveNamed}` and
+//   `settings.eraseDevice.{notActive,notActiveAck}` (the warning's new
+//   meaning: a multi-key wallet not active on Ethereum, which no device can
+//   add until it is); and moved copies, word for word —
+//   `send.batchImportFailedEncoding` (was `contacts.importFailEncoding`),
+//   `onboarding.create.methodHybridSignInBody` (was `explore.scan`), and
+//   `tokenDetail.{unverified,lookalike,tokenContract,copy,explorer}` (were
+//   `home.multisig.token.{unverified,lookalike,contract}` and
+//   `home.multisig.proposal.{copy,explorer}`, on demand; now compiled in).
+//   No new branch. 2465 + 11 = 2476 paths, 2345 leaves, 131 branches.
+if (PATHS.length !== 2476) fail(`expected 2476 paths (2345 leaf + 131 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2345) fail(`expected 2345 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 131) fail(`expected 131 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

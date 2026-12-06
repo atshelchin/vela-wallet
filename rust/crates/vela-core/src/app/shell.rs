@@ -163,6 +163,19 @@ pub enum ShellOperation {
     /// `eth_getCode` or `eth_call` at `latest`. Answered
     /// [`ShellResult::ChainAnswered`] with the node's result, its JSON-RPC
     /// error, or `unreachable`. The shell decides nothing from it.
+    ///
+    /// **Answer it whatever the person's network list says.** The sign-in
+    /// machine reads chain 1 (the wallet's keys) and, for a wallet made
+    /// before spec 111, chain 100 (the legacy Gnosis registry contract, D6)
+    /// — and a person who removed Gnosis from their networks must still be
+    /// able to sign into such a wallet. So the shell answers a `ReadChain`
+    /// for a chain Vela ships through that chain's built-in endpoints — its
+    /// built-in default ([`crate::app::network_admin::BUILTIN_CHAINS`]), its
+    /// curated public RPCs ([`crate::app::network_admin::public_rpc_urls`])
+    /// and the built-in public tier
+    /// ([`crate::app::chain_rpcs::builtin_rpc_urls`]) — plus the person's own
+    /// endpoint when they have one, never refusing because the chain is not
+    /// in their list. Only `unreachable` when none of them answered.
     ReadChain {
         chain_id: u32,
         read: ChainRead,

@@ -193,6 +193,7 @@
       "keysTitle": "Add passkeys",
       "keysTitleBlocked": "One more key before you can create",
       "methodHybridBody": "Scan a code and create it on a nearby device",
+      "methodHybridSignInBody": "Scan a code",
       "methodHybridTitle": "Phone or tablet",
       "methodHybridUnavailable": "Coming soon",
       "methodPlatformBody": "Fingerprint, face or screen lock",

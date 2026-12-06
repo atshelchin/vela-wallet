@@ -65,8 +65,9 @@ fn every_activation_vector_is_the_cores_answer() {
             "activate_card" => parsed(activate_card_json(
                 activation(),
                 text(input, "address").unwrap_or_default(),
-                text(input, "fee_wei"),
-                text(input, "balance_wei"),
+                (!input["fee_view"].is_null())
+                    .then(|| input["fee_view"].to_string())
+                    .as_deref(),
             )),
             "activation_call" => parsed(Some(activation_call_json(
                 text(input, "address").unwrap_or_default(),

@@ -791,22 +791,16 @@ pub fn activation_gate_view(chain_id: u32, activation: &str) -> Option<String> {
 }
 
 /// The home card while the wallet is not active on Ethereum (`{address,
-/// chain_id, fee_wei, balance_wei, shortfall_wei, enabled}`), `undefined`
-/// when there is none.
+/// chain_id, coins, enabled}`), `undefined` when there is none.
+/// `fee_view_json` is the activation quote's `FeeView`, absent before one.
 #[wasm_bindgen(js_name = activateCard)]
 #[must_use]
 pub fn activate_card(
     activation: &str,
     address: &str,
-    fee_wei: Option<String>,
-    balance_wei: Option<String>,
+    fee_view_json: Option<String>,
 ) -> Option<String> {
-    vela_core::app::activation::activate_card_json(
-        activation,
-        address,
-        fee_wei.as_deref(),
-        balance_wei.as_deref(),
-    )
+    vela_core::app::activation::activate_card_json(activation, address, fee_view_json.as_deref())
 }
 
 /// Spec 111 B14: what a wallet not known to be active may receive where, and

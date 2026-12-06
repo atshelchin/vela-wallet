@@ -242,6 +242,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     vela_core::app::activation::GateView::export_all(&config)?;
     vela_core::app::activation::ActivateCard::export_all(&config)?;
     vela_core::app::activation::PreActivation::export_all(&config)?;
+    vela_core::app::activation::ActivateCoin::export_all(&config)?;
     vela_core::app::activation::ActivationCall::export_all(&config)?;
     // `activationFromAnswers`: its input and its ruling.
     vela_core::app::activation::ActivationAnswers::export_all(&config)?;

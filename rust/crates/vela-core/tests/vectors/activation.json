@@ -1,5 +1,5 @@
 {
- "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own receipts on chain 1 when held: Active needs two independent providers (or the own deploying receipt, or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\").",
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own receipts on chain 1 when held: Active needs two independent providers (or the own deploying receipt, or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\"). `activate_card` (rewritten 2026-12-07) takes the activation quote's FeeView (`fee_view`, null before a quote) and answers each coin's fee and whether Save to Ethereum is shown (some coin's balance covers its fee) — no fee or amount is drawn on the card.",
  "cases": [
   {
    "name": "code-present",
@@ -764,8 +764,83 @@
    "input": {
     "activation": "active",
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
-    "fee_wei": "10",
-    "balance_wei": "20"
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
    },
    "expect": null
   },
@@ -775,8 +850,83 @@
    "input": {
     "activation": "unknown",
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
-    "fee_wei": "10",
-    "balance_wei": "20"
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
    },
    "expect": null
   },
@@ -786,70 +936,993 @@
    "input": {
     "activation": "not_active",
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
-    "fee_wei": null,
-    "balance_wei": "20"
+    "fee_view": null
    },
    "expect": {
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
     "chain_id": 1,
-    "fee_wei": null,
-    "balance_wei": "20",
-    "shortfall_wei": null,
+    "coins": [],
     "enabled": false
    }
   },
   {
-   "name": "card-short",
+   "name": "card-quote-failed",
    "fn": "activate_card",
    "input": {
     "activation": "not_active",
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
-    "fee_wei": "1500000000000000",
-    "balance_wei": "400000000000000"
+    "fee_view": {
+     "busy": false,
+     "failed": "estimate_failed",
+     "fee": null,
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": false,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
    },
    "expect": {
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
     "chain_id": 1,
-    "fee_wei": "1500000000000000",
-    "balance_wei": "400000000000000",
-    "shortfall_wei": "1100000000000000",
+    "coins": [],
     "enabled": false
    }
   },
   {
-   "name": "card-covered",
+   "name": "card-quote-for-another-chain",
    "fn": "activate_card",
    "input": {
     "activation": "not_active",
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
-    "fee_wei": "1500000000000000",
-    "balance_wei": "1500000000000000"
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 10,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
    },
    "expect": {
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
     "chain_id": 1,
-    "fee_wei": "1500000000000000",
-    "balance_wei": "1500000000000000",
-    "shortfall_wei": null,
+    "coins": [],
+    "enabled": false
+   }
+  },
+  {
+   "name": "card-nothing-held",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": false
+   }
+  },
+  {
+   "name": "card-eth-short",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932009",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "567610990932009",
+      "shortfall": "1"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": false
+   }
+  },
+  {
+   "name": "card-eth-covers",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932010",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "567610990932010",
+      "shortfall": null
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
     "enabled": true
    }
   },
   {
-   "name": "card-garbage-fee",
+   "name": "card-usdc-unmeasured-within-allowance",
    "fn": "activate_card",
    "input": {
     "activation": "not_active",
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
-    "fee_wei": "1e18",
-    "balance_wei": "5"
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "826812",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
    },
    "expect": {
     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
     "chain_id": 1,
-    "fee_wei": null,
-    "balance_wei": "5",
-    "shortfall_wei": null,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "826812",
+      "shortfall": "68607"
+     }
+    ],
     "enabled": false
+   }
+  },
+  {
+   "name": "card-usdc-unmeasured-covers-with-allowance",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "895419",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "895419",
+      "shortfall": null
+     }
+    ],
+    "enabled": true
+   }
+  },
+  {
+   "name": "card-usdc-measured-covers",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "0",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "erc20",
+       "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "amount": "826812",
+       "symbol": "USDC"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "826812",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "826812",
+      "balance": "826812",
+      "shortfall": null
+     }
+    ],
+    "enabled": true
+   }
+  },
+  {
+   "name": "card-dai-covers-with-allowance",
+   "fn": "activate_card",
+   "input": {
+    "activation": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "895418563498319712",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "895418563498319712",
+      "shortfall": null
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": true
    }
   },
   {

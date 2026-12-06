@@ -33,6 +33,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::app::fee_policy::{FeeAssetView, FeeEstimateView, FeeOptionView, FeeView};
+
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
 
@@ -478,9 +480,49 @@ pub fn gate_view(chain_id: u32, activation: Activation) -> Option<GateView> {
 // Activate (spec 111, "Activate")
 // ---------------------------------------------------------------------------
 
-/// The home card shown while the wallet is not active on Ethereum: its
-/// Ethereum address, the ETH the activation's quoted fee needs, and whether
-/// Activate may be pressed (the balance covers that fee).
+/// The gas an ERC-20 fee leg may add over the leg the quote measured.
+///
+/// The home card's quote measures ONE leg — the coin the fee machine picked,
+/// which on an account holding nothing is ETH (the relay simulates an
+/// undeployed Safe's token leg only when the Safe holds the token: an empty
+/// one's `transfer` reverts). Every other coin's figure is that measurement
+/// priced in the coin (`fee_policy`'s option rows), and a token `transfer` to
+/// the relay's recipient costs more than a value transfer. Measured on an
+/// Ethereum fork (block 26,572,400), the whole activation of a one-key Safe,
+/// as `handleOps` gas used: 486,256 paying in ETH; USDT 505,551, DAI 511,224,
+/// USDC 521,702, PYUSD 525,130 (the recipient holding none of the last three,
+/// so their `transfer` writes a fresh balance slot) — at most 38,874 more,
+/// 44,706 once the relay's 15% buffer bills it (`docs/fees.md` §1a). The card
+/// adds this much to a token's figure it did not measure, so the figure it
+/// tells a person to send still covers the fee the send measures with that
+/// coin's own leg.
+pub const TOKEN_LEG_GAS_ALLOWANCE: u128 = 50_000;
+
+/// One coin the activation's fee can be paid in, as the home card weighs it:
+/// the fee machine's own row for it ([`FeeOptionView`]), its fee raised by
+/// [`TOKEN_LEG_GAS_ALLOWANCE`] where the quote did not measure its leg.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct ActivateCoin {
+    pub symbol: String,
+    /// `None` = ETH.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub contract: Option<String>,
+    pub decimals: u32,
+    /// The fee in this coin, base units, decimal string.
+    pub fee: String,
+    /// What the account holds of it on Ethereum, base units (the relay's
+    /// row — the balance the send's own fee gate weighs).
+    pub balance: String,
+    /// `fee − balance` when the balance does not cover it.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub shortfall: Option<String>,
+}
+
+/// The home card shown while the wallet is not active on Ethereum, and
+/// whether its Activate button is shown. The card states no fee and no
+/// amount to send (the owner, 2026-12-07: a home card asking for money reads
+/// like a scam); the fee is shown at the send's confirm, as every fee is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct ActivateCard {
@@ -488,54 +530,96 @@ pub struct ActivateCard {
     pub address: String,
     /// Always [`ACTIVATION_CHAIN_ID`].
     pub chain_id: u32,
-    /// The activation's quoted fee, wei, decimal string; `None` until quoted.
-    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
-    pub fee_wei: Option<String>,
-    /// The account's ETH on Ethereum, wei, decimal string; `None` until read.
-    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
-    pub balance_wei: Option<String>,
-    /// What is still missing (`fee − balance`, wei), when the balance does not
-    /// cover the fee; `None` when it does or either is unknown.
-    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
-    pub shortfall_wei: Option<String>,
-    /// Activate may be pressed: the fee is quoted and the balance covers it.
+    /// Every coin the relay takes the fee in on Ethereum, in its order, with
+    /// what the activation costs in it (empty until quoted).
+    pub coins: Vec<ActivateCoin>,
+    /// Activate is shown: some coin's balance covers its fee — the send's
+    /// own gate (balance ≥ fee, the fee carrying the published price's
+    /// one-block headroom), and for a token whose leg the quote did not
+    /// measure, a fee raised by [`TOKEN_LEG_GAS_ALLOWANCE`]. The send leaves
+    /// the coin to the fee machine (`auto_fee_token`), which pays in a coin
+    /// that covers by its own rule (`auto_pick`: a stablecoin before ETH,
+    /// then the larger balance) — and a coin that covers here covers there,
+    /// where its own leg is measured.
     pub enabled: bool,
 }
 
-fn wei(value: Option<&str>) -> Option<u128> {
-    let value = value?.trim();
-    if value.is_empty() || !value.chars().all(|c| c.is_ascii_digit()) {
+fn units(text: &str) -> Option<u128> {
+    let text = text.trim();
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    value.parse().ok()
+    text.parse().ok()
+}
+
+/// One option row as the card weighs it, or `None` when it carries no fee.
+fn activate_coin(option: &FeeOptionView, estimate: &FeeEstimateView) -> Option<ActivateCoin> {
+    let quoted = units(option.amount.as_deref()?)?;
+    let balance = units(&option.balance)?;
+    let fee = match option.contract.as_deref() {
+        None => quoted,
+        Some(contract) => {
+            let measured = matches!(
+                &estimate.fee_asset,
+                FeeAssetView::Erc20 { token, .. } if token.eq_ignore_ascii_case(contract)
+            );
+            if measured {
+                quoted
+            } else {
+                // `quoted × (gas + allowance) / gas`, rounded up.
+                let gas = units(&estimate.total_gas).filter(|gas| *gas > 0)?;
+                let scaled = quoted.checked_mul(gas.checked_add(TOKEN_LEG_GAS_ALLOWANCE)?)?;
+                scaled.div_ceil(gas)
+            }
+        }
+    };
+    Some(ActivateCoin {
+        symbol: option.symbol.clone(),
+        contract: option.contract.clone(),
+        decimals: option.decimals,
+        fee: fee.to_string(),
+        balance: balance.to_string(),
+        shortfall: (balance < fee).then(|| (fee - balance).to_string()),
+    })
 }
 
 /// The home card's facts, or `None` when there is no card: the wallet is
 /// active (or its activation could not be read — the card never claims "not
 /// active" on a guess; the gate already says "can't confirm").
+///
+/// `fee` is the activation's live quote — the `fee_policy` session's view of
+/// [`activation_call`] on chain 1, the coin left to the machine — exactly what
+/// the send's own quote of it is: the same operation (initCode from every
+/// founding key, the fee leg), the same relay price, the same tier. A view
+/// without a figure for chain 1 is no figure: the card waits.
 #[must_use]
 pub fn activate_card(
     activation: Activation,
     address: &str,
-    fee_wei: Option<&str>,
-    balance_wei: Option<&str>,
+    fee: Option<&FeeView>,
 ) -> Option<ActivateCard> {
     if activation != Activation::NotActive {
         return None;
     }
-    let fee = wei(fee_wei);
-    let balance = wei(balance_wei);
-    let (enabled, shortfall) = match (fee, balance) {
-        (Some(fee), Some(balance)) if balance >= fee => (true, None),
-        (Some(fee), Some(balance)) => (false, Some((fee - balance).to_string())),
-        _ => (false, None),
-    };
+    let coins: Vec<ActivateCoin> = fee
+        .and_then(|view| {
+            let estimate = view
+                .fee
+                .as_ref()
+                .filter(|estimate| estimate.chain_id == ACTIVATION_CHAIN_ID)?;
+            Some(
+                view.options
+                    .iter()
+                    .filter_map(|option| activate_coin(option, estimate))
+                    .collect(),
+            )
+        })
+        .unwrap_or_default();
+    let enabled = coins.iter().any(|coin| coin.shortfall.is_none());
     Some(ActivateCard {
         address: address.trim().to_owned(),
         chain_id: ACTIVATION_CHAIN_ID,
-        fee_wei: fee.map(|f| f.to_string()),
-        balance_wei: balance.map(|b| b.to_string()),
-        shortfall_wei: shortfall,
+        coins,
         enabled,
     })
 }
@@ -543,7 +627,8 @@ pub fn activate_card(
 /// The activation's one call: zero value to the account itself, no data. It
 /// does nothing but carry the `initCode` that deploys and configures the Safe;
 /// sent through the ordinary send path (quoted, previewed, signed, submitted
-/// to the relay as a bundler, paid from the account's own ETH — D4).
+/// to the relay as a bundler, its fee paid from the account's own balance in
+/// ETH or a supported stablecoin, the fee machine's choice — D4).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct ActivationCall {
@@ -730,22 +815,18 @@ pub fn gate_view_json(chain_id: u32, activation: &str) -> Option<String> {
         .and_then(|view| serde_json::to_string(&view).ok())
 }
 
-/// [`activate_card`] as JSON (`{address, chain_id, fee_wei, balance_wei,
-/// shortfall_wei, enabled}`), `None` when there is no card.
+/// [`activate_card`] as JSON (`{address, chain_id, coins, enabled}`), `None` when there is no card. `fee_view_json` is the quote's
+/// `FeeView` as the session published it; one that does not parse is no
+/// quote.
 #[must_use]
 pub fn activate_card_json(
     activation: &str,
     address: &str,
-    fee_wei: Option<&str>,
-    balance_wei: Option<&str>,
+    fee_view_json: Option<&str>,
 ) -> Option<String> {
-    activate_card(
-        activation_of_wire(activation),
-        address,
-        fee_wei,
-        balance_wei,
-    )
-    .and_then(|card| serde_json::to_string(&card).ok())
+    let view = fee_view_json.and_then(|json| serde_json::from_str::<FeeView>(json).ok());
+    activate_card(activation_of_wire(activation), address, view.as_ref())
+        .and_then(|card| serde_json::to_string(&card).ok())
 }
 
 /// [`activation_call`] as JSON (`{chain_id, to, value_wei, data}`).
@@ -967,19 +1048,62 @@ mod tests {
 
     #[test]
     fn the_card() {
-        assert!(activate_card(Activation::Active, ADDR, Some("1"), Some("2")).is_none());
-        assert!(activate_card(Activation::Unknown, ADDR, Some("1"), Some("2")).is_none());
-        let card = activate_card(Activation::NotActive, ADDR, None, Some("5"))
+        // A quote of nothing held: ETH measured, USDC priced on ETH's leg.
+        let view = |eth: &str, usdc: &str| -> FeeView {
+            let option = |symbol: &str,
+                          contract: Option<&str>,
+                          decimals: u32,
+                          balance: &str,
+                          amount: &str| {
+                serde_json::json!({
+                    "symbol": symbol, "contract": contract, "decimals": decimals,
+                    "balance": balance, "recipient": ADDR, "usd_balance": "0",
+                    "usd_price": "1", "amount": amount, "insufficient": false,
+                    "selected": contract.is_none()
+                })
+            };
+            serde_json::from_value(serde_json::json!({
+                "busy": false, "failed": null, "stale": false, "fee_token": null,
+                "confirm_fee_ready": true,
+                "fee": {
+                    "chain_id": 1, "total_wei": "1000", "max_fee_per_gas": "0",
+                    "network_fee_per_gas": "1", "relayer_fee_per_gas": "0",
+                    "bundler_gas_price": "1", "in_band_gas_basis": "1",
+                    "effective_gas_price": null, "max_gas_price": null,
+                    "total_gas": "500000", "deployed": false, "tier": "standard",
+                    "quoted": true, "fee_asset": { "type": "native" }, "fee_recipient": ADDR
+                },
+                "options": [
+                    option("ETH", None, 18, eth, "1000"),
+                    option("USDC", Some("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"), 6, usdc, "500000"),
+                ]
+            }))
+            .unwrap_or_else(|e| unreachable!("{e}"))
+        };
+        let held = view("2000", "0");
+        assert!(activate_card(Activation::Active, ADDR, Some(&held)).is_none());
+        assert!(activate_card(Activation::Unknown, ADDR, Some(&held)).is_none());
+        let card = activate_card(Activation::NotActive, ADDR, None)
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(!card.enabled);
-        let card = activate_card(Activation::NotActive, ADDR, Some("10"), Some("4"))
+        assert!(card.coins.is_empty());
+        let card = activate_card(Activation::NotActive, ADDR, Some(&view("999", "0")))
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(!card.enabled);
-        assert_eq!(card.shortfall_wei.as_deref(), Some("6"));
-        let card = activate_card(Activation::NotActive, ADDR, Some("10"), Some("10"))
+        assert_eq!(card.coins[0].shortfall.as_deref(), Some("1"));
+        // USDC's leg was not measured: 500,000 × 550,000 / 500,000 = 550,000.
+        assert_eq!(card.coins[1].fee, "550000");
+        let card = activate_card(Activation::NotActive, ADDR, Some(&view("1000", "0")))
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(card.enabled);
         assert_eq!(card.chain_id, 1);
+        // The quoted USDC figure alone is not enough; with the allowance it is.
+        let card = activate_card(Activation::NotActive, ADDR, Some(&view("0", "500000")))
+            .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(!card.enabled);
+        let card = activate_card(Activation::NotActive, ADDR, Some(&view("0", "550000")))
+            .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(card.enabled);
     }
 
     /// The self-call guard lets the activation's no-op call through, from a

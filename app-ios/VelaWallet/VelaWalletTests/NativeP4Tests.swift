@@ -9,8 +9,7 @@
 //    sheet's fee, and the card words the core's standing.
 //  - "Check again" (dapp-15): only where the core says the could-not-check
 //    line is about the network (`SimOutcomeRecord.recheck`).
-//  - A spent nonce (`RelayRejection::NonceUsed`) and a proposal this app
-//    cannot make (`SendTxErrorKey::ProposalNotSupported`), worded.
+//  - A spent nonce (`RelayRejection::NonceUsed`), worded.
 //  - The passkey prompt's deadline (`passkey_ceremony_end`).
 //  - A refused `/pay` link, in the web's words for the core's reason.
 //
@@ -310,11 +309,11 @@ struct NativeP4Tests {
         #expect(AgentAdvice(json: "not json") == nil)
     }
 
-    // MARK: - A spent nonce, a proposal not made here, the passkey's deadline
+    // MARK: - A spent nonce, the passkey's deadline
 
     /// send-15: the core's `NonceUsed` is its own failure — Send hears
     /// `nonce_used` ("went first", Review again), never "other".
-    @Test func aSpentNonceIsWentFirstAndAProposalNotMadeHereIsSaid() throws {
+    @Test func aSpentNonceIsWentFirst() throws {
         #expect(SendExecutor.failureWire(.nonceUsed)["type"] as? String == "nonce_used")
         #expect(SendExecutor.failureWire(.passkeyTimedOut)["type"] as? String == "passkey_timed_out")
         #expect(userOpNonceUsedDetail().contains("went first"))
@@ -327,9 +326,6 @@ struct NativeP4Tests {
         }
         #expect(SendLive.confirmNotice(try view("nonce_used"), loc: en) == en.t("componentsUi.signing.wentFirst"))
         #expect(SendLive.confirmNoticeTitle(try view("nonce_used"), loc: en) == en.t("componentsTx.receipt.statusNotSent"))
-        let notSupported = try view("proposal_not_supported")
-        #expect(SendLive.confirmNotice(notSupported, loc: en)
-                == "This app can't propose multisig transactions yet, so nothing was signed or proposed.")
     }
 
     /// send-11: a cancel at the core's deadline is the deadline's; any other
@@ -384,26 +380,6 @@ struct NativeP4Tests {
         let good = try await verdict("https://getvela.app/pay?to=\(me)&chain=100&amount=1.5")
         #expect(good.refusal == nil && good.accepted?.amountBase == "1500000000000000000")
         #expect(PayLinkVerdict.refusalTitle(loc: en) == "Invalid payment link")
-    }
-
-    /// Every multisig link sheet says where the link is acted on — a damaged
-    /// one too, whose Open goes to the same web wallet.
-    @Test func theLinkSheetSaysMultisigOpensOnTheWeb() throws {
-        let url = try #require(URL(string: "https://wallet.getvela.app/en/wallet#ms=100.\(safe)"))
-        let proposal = MultisigProposalRef(chainId: 100, multisig: safe, safeTxHash: "0x" + String(repeating: "ab", count: 32))
-        for link in [AppLink.proposal(proposal, url: url), .broken(.proposal, url: url)] {
-            let model = try #require(MultisigLinkModel.of(link, loc: en, chainName: { _ in "Gnosis" }))
-            #expect(model.onWeb == "Multisig links open in the web wallet for now.")
-        }
-        let zhModel = try #require(MultisigLinkModel.of(.proposal(proposal, url: url), loc: zh, chainName: { _ in nil }))
-        #expect(zhModel.onWeb == "多签链接目前会在网页版钱包中打开。")
-    }
-
-    /// A Vela payment link scanned in Explore is a payment, not a page.
-    @Test func aScannedPayLinkIsAPayment() {
-        let link = "https://wallet.getvela.app/pay?to=\(safe)&chain=100"
-        #expect(ExploreScan.route(link) == .send(link))
-        #expect(ExploreScan.route("https://wallet.getvela.app/en/wallet") == .open("https://wallet.getvela.app/en/wallet"))
     }
 
     // MARK: - One rule for the person's node

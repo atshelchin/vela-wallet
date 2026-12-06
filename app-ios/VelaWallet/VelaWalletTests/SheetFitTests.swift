@@ -60,7 +60,7 @@ struct SheetFitTests {
                 "\(name) \(Int(size.width))×\(Int(size.height)): 「\(label)」 ends at \(action.maxY), under the floor \(sheet.floor) — cut, or behind the home indicator")
     }
 
-    // MARK: - The identicon viewer (the home's avatar, a contact row's)
+    // MARK: - The identicon viewer (the home's avatar)
 
     @Test(arguments: sizes)
     func theIdenticonViewerShowsItsCloseButton(size: CGSize) async throws {
@@ -76,70 +76,7 @@ struct SheetFitTests {
         }
     }
 
-    // MARK: - A site asks to connect; a connected site's panel (Explore)
-
-    private func connection(asking: Bool, _ loc: Loc) -> ConnectionModel {
-        let me = "0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c"
-        let origin = "https://app.uniswap.org"
-        let dbr = DbrViewWire(
-            ready: true,
-            consent: asking
-                ? DbrConsentViewWire(tab: "t1", origin: origin, methods: ["eth_requestAccounts"],
-                                     address: me, chainId: 100)
-                : nil,
-            tabs: [DbrTabViewWire(tab: "t1", origin: origin, connectedAddress: asking ? nil : me,
-                                  chainId: 100, secure: true, crashed: false)],
-            sites: [], signing: nil, queuedSigning: 0
-        )
-        return ExploreLive.connectionModel(
-            dbr: dbr, tab: dbr.tabs.first, engine: nil, identity: (name: "Parallel One", address: me),
-            chainIds: [1, 100, 8453], loc: loc
-        )
-    }
-
-    /// The real Explore screen, opening its connection sheet on `model` —
-    /// the drawn board that opens that sheet, with the panel swapped in.
-    private func explore(_ model: ConnectionModel, _ loc: Loc) -> some View {
-        var home = ExploreFixtures.buildMobileState(.e7, loc: loc)
-        home.menus.connection = model
-        return ExploreScreen(model: home, loc: loc, signing: SigningFixtures.build(.cs12, loc: loc))
-            .themed(.light)
-    }
-
-    @Test(arguments: sizes)
-    func theConsentSheetShowsItsAnswers(size: CGSize) async throws {
-        for language in Self.languages {
-            let loc = Loc(overrideTag: language, preferredLanguages: [])
-            let model = connection(asking: true, loc)
-            try await fit("consent-\(language)", last: try #require(model.consent?.approve), size: size,
-                          screen: explore(model, loc))
-        }
-    }
-
-    @Test(arguments: sizes)
-    func theConnectionPanelShowsDisconnect(size: CGSize) async throws {
-        for language in Self.languages {
-            let loc = Loc(overrideTag: language, preferredLanguages: [])
-            let model = connection(asking: false, loc)
-            try await fit("connection-\(language)", last: model.disconnect, size: size, screen: explore(model, loc))
-        }
-    }
-
-    // MARK: - A page from outside; the passkey index; a phone's approval
-
-    @Test(arguments: sizes)
-    func theExternalPageSheetShowsCancel(size: CGSize) async throws {
-        for language in Self.languages {
-            let loc = Loc(overrideTag: language, preferredLanguages: [])
-            let page = BrowserController.ExternalPage(
-                url: "https://app.uniswap.org/swap?inputCurrency=ETH&outputCurrency=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&chain=mainnet",
-                host: "app.uniswap.org"
-            )
-            try await fit("external-\(language)", last: loc.t(I18nKeys.ExternalPage.cancel), size: size) {
-                ExternalPageSheet(loc: loc, page: page, onAnswer: { _ in }).themed(.light)
-            }
-        }
-    }
+    // MARK: - The passkey index; a phone's approval
 
     @Test(arguments: sizes)
     func theEndpointSheetShowsReset(size: CGSize) async throws {

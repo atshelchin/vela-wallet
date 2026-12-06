@@ -85,12 +85,6 @@ final class ActivityExecutor {
     /// The chain, for a receipt's block time: the pool `token_trust` scans
     /// through (`TokenTrustStore.chainRead`), unless a test hands its own.
     private let read: ChainRead
-    /// r9-12 / r10: the multisig accounts machine's names (`member_labels`)
-    /// — one name per address, this device's own accounts included.
-    var labels: @MainActor () -> [String: String] = { [:] }
-    /// r9-17: the networks a multisig lives on, by address (`account_networks`
-    /// of the scan's facts) — none for a Vela account.
-    var accountNetworks: @MainActor (String) -> [Int] = { _ in [] }
 
     /// One scan per account at a time. The shell issues this from three places
     /// that can overlap — the account hand-off, the focus tick and the 10s
@@ -198,7 +192,7 @@ final class ActivityExecutor {
             return CoreJSON.string(["type": "receive_time_written", "id": id, "ok": written])
 
         default:
-            // See `ContactsExecutor`: logged, not trapped. An empty store load
+            // Logged, not trapped. An empty store load
             // leaves the core able to read again rather than stalled holding
             // the feed.
             print("[vela-wallet] activity_feed: unhandled operation \(operation["type"] ?? "?")")
@@ -221,13 +215,12 @@ final class ActivityExecutor {
     /// r9-17: what this device knows when it scans `address` — facts, no
     /// choice. Which networks are scanned, how far back and how often is the
     /// core's (`incoming_scan`), the same rule the web and the other apps run:
-    /// where it holds, where it lives (a multisig's networks — so its first
-    /// receipt on a network it holds nothing on yet is seen, Arc 8th in its
-    /// space or not), else the space's defaults.
-    static func scanFacts(held: [Int], accountNetworks: [Int], space: Space) -> [String: Any] {
+    /// where it holds, else the space's defaults. A Vela account names no
+    /// networks of its own (`account_networks`).
+    static func scanFacts(held: [Int], space: Space) -> [String: Any] {
         [
             "held_chain_ids": held,
-            "account_networks": accountNetworks.map { ["chain_id": $0, "deploy_block": NSNull()] as [String: Any] },
+            "account_networks": [Any](),
             "space_chain_ids": space.all,
             "added_chain_ids": space.added,
         ]
@@ -247,7 +240,7 @@ final class ActivityExecutor {
 
         // r9-17: the facts; the networks, windows and backfill are the core's.
         let facts = Self.scanFacts(
-            held: held.chainIds(address: address), accountNetworks: accountNetworks(address), space: spaceChains()
+            held: held.chainIds(address: address), space: spaceChains()
         )
         let scanned = await trust.scanned(address: address, facts: facts)
         return (ingest(scanned.incoming, address: address), scanned.unreadChains)
@@ -379,13 +372,6 @@ final class ActivityExecutor {
     /// the same resolver the address book uses, so one address has one name.
     private func ownAccountName(_ addr: String) async -> String? {
         let wanted = addr.lowercased()
-        // r9-12 / r10: the one name the accounts machine gives the address
-        // (published, kept, own, short) — never a different one here.
-        if let label = labels()[wanted], !label.isEmpty,
-           label.caseInsensitiveCompare(AddressText.short(addr)) != .orderedSame,
-           label != MsRules.string("names.short", ["address": addr]) {
-            return label
-        }
         for account in await accounts.loadAccounts() {
             guard let address = account["address"] as? String,
                   address.lowercased() == wanted,

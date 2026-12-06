@@ -31,24 +31,6 @@ extension SigningTone {
 
 // MARK: - Header
 
-/// r10 follow-up: "The network changed with the space: this site is now on
-/// {network}." — under the requester on the signing and connection sheets,
-/// once. A fact about the site, in the notice's quiet ink: not a warning.
-struct SpaceNoteLine: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.walletTextScale) private var textScale
-
-    let text: String
-
-    var body: some View {
-        Text(verbatim: text)
-            .typeRole(Typography.rowSub.scaled(textScale))
-            .foregroundStyle(theme.fgMuted)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("sheet.spaceNote")
-    }
-}
-
 struct SigningHeaderView: View {
     @Environment(\.theme) private var theme
     @Environment(\.walletTextScale) private var textScale
@@ -65,9 +47,6 @@ struct SigningHeaderView: View {
     var headline: (text: String, tone: SigningTone)?
     var iconUrls: [String] = []
     var networkLogoUrl: String?
-    /// r10 follow-up: a network-space switch moved this site since its last
-    /// request — one line under the network chip. `nil` otherwise.
-    var spaceNote: String?
     /// Spec 079: the sheet's one explicit close. It no longer closes on a
     /// swipe (owner ruling), so the close has to be drawn. `nil` in the
     /// gallery, which has nothing to close.
@@ -110,9 +89,9 @@ struct SigningHeaderView: View {
         let label = Self.label(name: dapp.name, host: dapp.host)
         return HStack(alignment: .top, spacing: Tokens.Space.s12) {
             // The site's own icon; its initial until one lands, and when it has none.
-            RemoteLogoView(urls: iconUrls, size: ExploreGeometry.signingAvatar) {
+            RemoteLogoView(urls: iconUrls, size: SigningGeometry.signingAvatar) {
                 LetterAvatarView(letter: dapp.letter, tint: dapp.tint,
-                                 size: ExploreGeometry.signingAvatar)
+                                 size: SigningGeometry.signingAvatar)
             }
             // Spec 082 RE13 (G12): at 375 pt the host was cut to
             // "192.168.50.9:…" and the chain chip to "Ethe…". Round 1 gave the
@@ -146,14 +125,10 @@ struct SigningHeaderView: View {
                         .foregroundStyle(theme.fgBase)
                 }
                 .padding(.horizontal, Tokens.Space.s12)
-                .frame(height: ExploreGeometry.networkChip)
+                .frame(height: SigningGeometry.networkChip)
                 .background(theme.bgSunken, in: Capsule())
                 .fixedSize()
                 .padding(.top, Tokens.Space.s4)
-                if let spaceNote {
-                    SpaceNoteLine(text: spaceNote)
-                        .padding(.top, Tokens.Space.s4)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             closeButton

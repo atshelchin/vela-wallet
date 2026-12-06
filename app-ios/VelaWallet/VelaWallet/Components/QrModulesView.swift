@@ -15,8 +15,7 @@
 //  fits — and the code is a bitmap of that size, shown at the screen's own
 //  scale with no interpolation. Every module is the same size, its edges
 //  are hard, and what is left over is quiet zone, never a fraction of a
-//  module. One renderer for every code the app shows: receive, the
-//  multisig's invite and proposal links, the outside-wallet link, and the
+//  module. One renderer for every code the app shows: receive and the
 //  caBLE code a phone scans.
 //
 

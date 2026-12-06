@@ -8,14 +8,10 @@
 //    1. every SafeOp expires (review 1-6): the spine stamps the FINAL
 //       operation with its window just before the hash, each attempt anew;
 //       the core refuses to hash an unstamped one; the relay's AA22 is
-//       `expired` — "Not sent", calmly, on Send, the signing sheet and the
-//       multisig's execution;
+//       `expired` — "Not sent", calmly, on Send and the signing sheet;
 //    2. a relay's settlementGas past the cap (`settlement_gas_too_high`) is a
 //       quote Vela won't accept, said in its own sentence;
-//    3. a site asking a multisig to change who controls it is said in its
-//       own sentence (the vector replay through the real machine is in
-//       `MultisigFlowTests`, beside the §31 ones);
-//    4. the relying party a build's passkeys live under is the core's rule
+//    3. the relying party a build's passkeys live under is the core's rule
 //       (`relying_party_id`, the shared vector `rules/rp-id.json`), and the
 //       shell hands it this build's facts.
 //
@@ -202,8 +198,7 @@ struct SafeOpWindowTests {
 
     /// Where `expired` goes: Send hears `{"type":"expired"}`; a page is
     /// answered the core's fixed sentence as a relay's refusal (the core
-    /// then says it calmly and offers Try again); a multisig's execution
-    /// says it honestly.
+    /// then says it calmly and offers Try again).
     @Test func expiredIsSaidByEverySurfaceThatSubmits() throws {
         #expect(SendExecutor.failureWire(.expired)["type"] as? String == "expired")
 
@@ -212,11 +207,6 @@ struct SafeOpWindowTests {
         #expect(outcome["message"] as? String == userOpExpiredDetail())
         #expect(outcome["refused"] as? Bool == true)
         #expect(!userOpExpiredDetail().isEmpty)
-
-        // r21-1: the multisig's execution says it in the Send's words — its
-        // own `expired` kind, which the core reads as `componentsUi.signing.expired`.
-        #expect(MultisigLive.shellFailure(.expired) == .expired)
-        #expect(MultisigLive.shellFailure(.expired).detail == #"{"kind":"expired"}"#)
     }
 
     /// The receipt of an operation that expired offers Review again, as one
@@ -263,42 +253,7 @@ struct SettlementGasCapTests {
     }
 }
 
-// MARK: - 3. A site asking a multisig to change who controls it
-
-@MainActor
-struct MultisigSelfCallWordsTests {
-    private let loc = Loc(overrideTag: "en", preferredLanguages: [])
-
-    /// The refusal's own words: its title, and its sentence with the
-    /// function the core names — never the parent-Safe sentence, never the
-    /// core's English message.
-    @Test func aSelfCallRefusalIsSaidInItsOwnSentence() {
-        let refusal = MsJSON(any: [
-            "code": -32603, "message": "core english",
-            "data": [
-                "reason": "self_call", "safe": "0x88cCA0EeDbF2C4426110bbFc998F048689266894",
-                "function": "addOwnerWithThreshold", "leg": 1,
-                "key": "componentsUi.signing.multisigSelfCallBlocked",
-            ] as [String: Any],
-        ] as [String: Any])
-        let words = MsWords(loc: loc, hub: nil)
-        let text = MultisigDappSheet.refusalText(refusal, words: words)
-        #expect(text == loc.t("componentsUi.signing.multisigSelfCallBlocked", vars: ["function": "addOwnerWithThreshold"]))
-        #expect(text.contains("addOwnerWithThreshold"))
-        #expect(text.contains("Nothing was proposed"))
-        #expect(MultisigDappSheet.refusalTitle(refusal, words: words) == loc.t("componentsUi.signing.selfCallBlockedTitle"))
-
-        // Any other refusal keeps the proposal's title and the core's words.
-        let other = MsJSON(any: ["code": -32603, "message": "core english", "data": NSNull()] as [String: Any])
-        #expect(MultisigDappSheet.refusalTitle(other, words: words) == words.t("proposal.title"))
-        #expect(MultisigDappSheet.refusalText(other, words: words) == "core english")
-        for key in [I18nKeys.CoreRound.multisigSelfCallBlocked, I18nKeys.CoreRound.selfCallBlockedTitle] {
-            #expect(loc.t(key) != key, "\(key) resolves")
-        }
-    }
-}
-
-// MARK: - 4. The relying party is the core's rule
+// MARK: - 3. The relying party is the core's rule
 
 @MainActor
 struct RelyingPartyTests {

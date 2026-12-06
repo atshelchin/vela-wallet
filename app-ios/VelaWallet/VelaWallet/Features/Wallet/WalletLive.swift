@@ -260,7 +260,7 @@ enum WalletLive {
     }
 
     /// Whether the balance view is the shown account's. Real-device S3: a
-    /// switch to a multisig drew the previous account's total for a moment —
+    /// switch of account drew the previous account's total for a moment —
     /// the home names the new account a frame before the balance machine
     /// has been told of it, and its view still holds the old one's figure.
     static func isFor(_ view: BalanceViewWire, address: String) -> Bool {
@@ -285,103 +285,6 @@ enum WalletLive {
             title: model.assetsSection.title, action: model.assetsSection.action,
             mode: .loading, empty: model.assetsSection.empty
         )
-        return copy
-    }
-
-    /// r11-3, r13-1: where a multisig lives when none of its networks
-    /// (`chainIds`, its record's) is in the space in front — the core's rule
-    /// (`network_space::lives_elsewhere`, uniffi `network_lives_elsewhere`,
-    /// the shared vector `vectors/multisig/other-space.json`); this shell
-    /// keeps no copy of it. `here` / `other`: the person's lists of the space
-    /// in front and of the other one. `nil`: nothing to say (or a core that
-    /// could not answer — the home as it is).
-    static func livesElsewhere(chainIds: [Int], here: [Int], other: [Int], front: NetworkSpaceKind) -> Elsewhere? {
-        guard !chainIds.isEmpty else { return nil }
-        let args = CoreJSON.string([
-            "chain_ids": chainIds, "here": here, "other": other, "front": front.rawValue,
-        ])
-        let answer = networkLivesElsewhere(argsJson: args)
-        guard answer != "null", let data = answer.data(using: .utf8) else { return nil }
-        return try? CoreJSON.decoder.decode(Elsewhere.self, from: data)
-    }
-
-    /// The core's `Elsewhere`: its networks of the other space, that space
-    /// (where the switch goes), and the keys of the note's line ("Used on
-    /// {{networks}}"), the other space's heading and the switch.
-    struct Elsewhere: Decodable, Equatable {
-        let chainIds: [Int]
-        let space: String
-        let lineKey: String
-        let headingKey: String
-        let switchKey: String
-
-        /// The space it lives in.
-        var target: NetworkSpaceKind { NetworkSpaceKind(rawValue: space) ?? .mainnet }
-    }
-
-    /// r13-7: where the shown multisig's history stands (the core's
-    /// `ProposalsView.history`), with the words its Activity says when it
-    /// could not be read: the panel's line and Try again.
-    struct MultisigHistory: Equatable {
-        /// `reading` / `read` / `unread`.
-        let stand: String
-        let unreadText: String
-        let retryText: String
-    }
-
-    /// r13-7 (the web's `withLiveWallet` `multisigHistory`): a multisig's
-    /// Activity over no rows says what its history is — being read (loading,
-    /// never "No activity yet"), or not read (the panel's line with Try
-    /// again, never "No activity yet"). Read, or rows already there: the
-    /// home as it is.
-    static func withMultisigHistory(_ model: WalletHomeModel, _ history: MultisigHistory?) -> WalletHomeModel {
-        guard let history, model.activityGroups.isEmpty else { return model }
-        var copy = model
-        let section = model.activitySection
-        switch history.stand {
-        case "reading":
-            copy.activitySection = SectionModel(title: section.title, action: section.action,
-                                                mode: .loading, empty: section.empty)
-        case "unread":
-            copy.activitySection = SectionModel(
-                title: section.title, action: section.action, mode: .empty,
-                empty: SectionEmptyModel(title: history.unreadText, caption: "", retry: history.retryText)
-            )
-        default:
-            break
-        }
-        return copy
-    }
-
-    /// §18 item 3: Activity's empty state says the shown multisig's history
-    /// could not be read, with Try again (`withMultisigHistory`) — so the
-    /// card does not say it again (`MultisigHomeCard.cardNote`). Pure.
-    static func historySaidInActivity(_ model: WalletHomeModel) -> Bool {
-        model.activitySection.mode == .empty && model.activitySection.empty?.retry != nil
-    }
-
-    /// r11-3: the home of a multisig whose money lives in the other space —
-    /// never a false "CN¥0.00", "Updated now", "No activity yet" or "Deposit
-    /// your first asset" for networks it never lived on. The figure's place
-    /// names the space its money is in (`heading`); the multisig's own card
-    /// says where and offers the switch. Hidden stays hidden.
-    static func livingElsewhere(_ model: WalletHomeModel, heading: String) -> WalletHomeModel {
-        var copy = model
-        if copy.balance.state != .hidden {
-            copy.balance = BalanceModel(
-                label: model.balance.label, currency: "", state: .noValue,
-                a11yHide: model.balance.a11yHide, a11yShow: model.balance.a11yShow,
-                refresh: nil, noValueText: heading
-            )
-        } else {
-            copy.balance.refresh = nil
-        }
-        copy.assetRows = []
-        copy.activityGroups = []
-        copy.assetsSection = SectionModel(title: model.assetsSection.title, action: model.assetsSection.action,
-                                          mode: .rows, empty: nil)
-        copy.activitySection = SectionModel(title: model.activitySection.title, action: model.activitySection.action,
-                                            mode: .rows, empty: nil)
         return copy
     }
 
@@ -819,23 +722,6 @@ enum WalletLive {
         // wherever the DEVICE's locale says, which is not what they chose.
         guard let figure = display.fiat(amount * price) else { return .pending }
         return .value(figure)
-    }
-
-    /// What the account holds on each network, in the display currency, from
-    /// the home screen's own figures (spec 079 — the browser's network picker:
-    /// "需要能看到这个网络上的余额吧"). Never fetched: a chain whose read
-    /// failed, an unpriced or spam token, a total under half a cent, or a
-    /// hidden balance shows NOTHING rather than a made-up zero.
-    static func networkHoldings(_ balance: BalanceViewWire?, display: Display) -> [Int: String] {
-        // Nothing while the currency is not known yet (`fiat` withholds), as
-        // for a hidden balance.
-        guard let balance, !balance.hidden else { return [:] }
-        var usd: [Int: Double] = [:]
-        for token in balance.tokens where !token.spam && !balance.failedChainIds.contains(token.chainId) {
-            guard let price = token.priceUsd, let amount = Double(token.balance) else { continue }
-            usd[token.chainId, default: 0] += amount * price
-        }
-        return usd.filter { $0.value >= 0.005 }.compactMapValues { display.fiat($0) }
     }
 
     /// The same brand colours the settings list uses, and the same neutral for a

@@ -97,18 +97,12 @@ struct SignThisQuietLine: View {
     }
 }
 
-/// The screen of a by-hand stage: the ✕ and one line at the top (and, for
-/// an AirKeys request, the address asked under it). Spec 110 I4's screens
-/// are drawn in it too, under their own identifiers.
+/// The screen of a by-hand stage: the ✕ and one line at the top.
 struct ByHandFrame<Content: View>: View {
     @Environment(\.theme) private var theme
     let title: String
     let closeLabel: String
     let onClose: () -> Void
-    /// Small, under the title: an address in full.
-    var sub: String? = nil
-    /// The prefix of the ✕'s and the title's identifiers.
-    var idPrefix = "signthis.hand"
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -122,27 +116,16 @@ struct ByHandFrame<Content: View>: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(closeLabel)
-                .accessibilityIdentifier("\(idPrefix).close")
+                .accessibilityIdentifier("signthis.hand.close")
                 Spacer()
             }
-            VStack(spacing: Tokens.Space.s4) {
-                Text(verbatim: title)
-                    .typeRole(Typography.title)
-                    .foregroundStyle(theme.fgBase)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("\(idPrefix).title")
-                if let sub {
-                    Text(verbatim: sub)
-                        .typeRole(Typography.monoSmall)
-                        .foregroundStyle(theme.fgMuted)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("\(idPrefix).sub")
-                }
-            }
+            Text(verbatim: title)
+                .typeRole(Typography.title)
+                .foregroundStyle(theme.fgBase)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("signthis.hand.title")
             content
         }
         .padding(.horizontal, Tokens.Layout.screenPaddingX)
@@ -242,19 +225,16 @@ final class SignThisFilm {
         var tip: LumenTip?
     }
 
-    /// The core's reader: SignThis's answer, or (spec 110 I4) an AirKeys
-    /// code (`airkeysReceiver`).
-    @ObservationIgnored let receiver: LumenReceiver
+    /// The core's reader of SignThis's answer.
+    @ObservationIgnored let receiver = signthisCameraReceiver(abilities: lumenCameraAbilitiesUnknown())
     private(set) var progress = Progress()
     /// A debug build's frames from a file stand in for the camera's.
     var picture: CGImage?
     var fed = false
     @ObservationIgnored var onFile: (String, Data) -> Void = { _, _ in }
 
-    init(progress: Progress = Progress(),
-         receiver: LumenReceiver = signthisCameraReceiver(abilities: lumenCameraAbilitiesUnknown())) {
+    init(progress: Progress = Progress()) {
         self.progress = progress
-        self.receiver = receiver
     }
 
     func took(_ reading: LumenReading) {
@@ -389,13 +369,6 @@ struct SignThisFilmStatus: View {
     let loc: Loc
     let said: String?
     let progress: SignThisFilm.Progress
-    /// Spec 110 I4: the AirKeys screens' own words — a transfer refused
-    /// unread, and how much is read (`{{percent}}`). `nil`: SignThis's.
-    var refusedKey: String? = nil
-    var readingKey: String? = nil
-    /// "On the computer, choose a slower speed" names a computer: not said
-    /// where the code is another phone's.
-    var slowerTip = true
 
     private var share: Double? {
         progress.needed > 0 ? min(1, max(0, Double(progress.received) / Double(progress.needed))) : nil
@@ -403,14 +376,11 @@ struct SignThisFilmStatus: View {
 
     private var line: String? {
         if let said, share == nil || share == 0 { return loc.t(said) }
-        if progress.refused { return loc.t(refusedKey ?? SignThisSigner.notTheAnswerKey) }
-        if let share {
-            guard let readingKey else { return loc.t(Keys.reading) }
-            return loc.t(readingKey, vars: ["percent": String(Int((share * 100).rounded(.down)))])
-        }
+        if progress.refused { return loc.t(SignThisSigner.notTheAnswerKey) }
+        if share != nil { return loc.t(Keys.reading) }
         switch progress.tip {
         case .cells(let closer, let turn)?: return loc.t(closer || !turn ? Keys.tipCloser : Keys.tipTurn)
-        case .slower?: return slowerTip ? loc.t(Keys.tipSlower) : nil
+        case .slower?: return loc.t(Keys.tipSlower)
         case nil: return nil
         }
     }

@@ -30,7 +30,6 @@ enum FlowStep {
     case sendForm
     case sendConfirm
     case sendReceipt
-    case contactPick
     case feeToken
     case batchImport
     case sendMulti
@@ -81,9 +80,6 @@ struct FlowHost: View {
     var onSelectActivity: ((Int, Int) -> Void)?
     /// The record behind the tapped history row, by id (never by position).
     var onSelectActivityItem: ((String?) -> Void)?
-    /// A row that opens as something else than a transaction detail — a
-    /// multisig transaction opens as its own sheet (r8-17). `true`: it did.
-    var opensElsewhere: ((String?) -> Bool)?
     /// r10 follow-up: the history started moving under a finger (`true`) or
     /// settled (`false`) — the incoming scan's quiet period. Absent in the
     /// gallery.
@@ -156,9 +152,8 @@ struct FlowHost: View {
     /// Split: a row was removed, or a row was added.
     var onRemoveRecipient: ((Int) -> Void)?
     var onAddRecipient: (() -> Void)?
-    /// Split (issue #471): a row's own address book and scanner, by the
-    /// core's row id. Absent where the form is a picture.
-    var onPickRecipientRow: ((String) -> Void)?
+    /// Split (issue #471): a row's own scanner, by the core's row id.
+    /// Absent where the form is a picture.
     var onScanRecipientRow: ((String) -> Void)?
     /// Split: "Use X for the empty rows".
     var onFillEmpty: ((String) -> Void)?
@@ -187,10 +182,6 @@ struct FlowHost: View {
     var onNoticeAction: (() -> Void)?
     var onNoticeSecondary: (() -> Void)?
     var onPickFeeToken: ((Int) -> Void)?
-    /// The picked person's address (issue #467), never a row position.
-    var onPickContact: ((String) -> Void)?
-    /// A whole group from the picker, by its id, added to the split.
-    var onPickGroup: ((String) -> Void)?
     /// The batch importer's four live edges — the unit toggle, the file
     /// picker, the template and the apply — plus its two fields. Absent
     /// everywhere the sheet is a picture, which is the gallery and the
@@ -288,8 +279,6 @@ struct FlowHost: View {
                         sheet: sheet,
                         onNavigate: onNavigate,
                         onPickFeeToken: onPickFeeToken,
-                        onPickContact: onPickContact,
-                        onPickGroup: onPickGroup,
                         // The importer's fields and its four edges. Declaring
                         // them on both hosts and forwarding NEITHER is what put
                         // a read-only paste box on a live sheet — the drawn
@@ -366,7 +355,6 @@ struct FlowHost: View {
                 HistoryBody(model: m, onSelect: { group, row in
                     let item = m.groups.indices.contains(group) && m.groups[group].rows.indices.contains(row)
                         ? m.groups[group].rows[row].itemId : nil
-                    if opensElsewhere?(item) == true { return }
                     onSelectActivityItem?(item)
                     onSelectActivity?(group, row)
                     onNavigate(.txDetail)
@@ -415,17 +403,14 @@ struct FlowHost: View {
             FlowScaffold(header: m.header, onBack: onBack) {
                 SendFormBody(
                     model: m,
-                    onPickRecipient: { onNavigate(.contactPick) },
                     onScan: { onNavigate(.scan) },
                     onRecipientAction: { action in
                         switch action {
                         case .importList: onNavigate(.batchImport)
-                        case .contacts: onNavigate(.contactPick)
                         case .add: onNavigate(.addRecipient)
                         }
                     },
                     onRemoveRecipient: { index in onRemoveRecipient?(index) },
-                    onPickRecipientRow: { id in onPickRecipientRow?(id) },
                     onScanRecipientRow: { id in onScanRecipientRow?(id) },
                     onFee: { onNavigate(.feeToken) },
                     onDenom: { onDenom?() },
@@ -603,10 +588,6 @@ private struct FlowSheetHost: View {
     var onNoticeAction: (() -> Void)?
     var onNoticeSecondary: (() -> Void)?
     var onPickFeeToken: ((Int) -> Void)?
-    /// The picked person's address (issue #467), never a row position.
-    var onPickContact: ((String) -> Void)?
-    /// A whole group from the picker, by its id, added to the split.
-    var onPickGroup: ((String) -> Void)?
     /// The batch importer's four live edges — the unit toggle, the file
     /// picker, the template and the apply — plus its two fields. Absent
     /// everywhere the sheet is a picture, which is the gallery and the
@@ -717,12 +698,6 @@ private struct FlowSheetHost: View {
                 onSubmit: { onAddToken?() },
                 input: addTokenInput,
                 errorText: addTokenError
-            )
-        case .contactPick(let m):
-            ContactPickBody(
-                model: m,
-                onGroup: { id in onPickGroup?(id) },
-                onSelect: { address in onPickContact?(address) }
             )
         case .feeToken(let m):
             FeeTokenBody(model: m, onSelect: { index in onPickFeeToken?(index) })

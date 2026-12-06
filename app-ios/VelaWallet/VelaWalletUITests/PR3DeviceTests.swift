@@ -5,9 +5,8 @@
 //  The UI batch's walk on a phone (PR 3 device round). Every test is
 //  read-only towards the person's real wallet: account-touching steps run in
 //  the parallel space's test wallet, nothing is ever confirmed, signed or
-//  sent — every dApp request and every sheet is closed with its ✕ or its
-//  Cancel — no wallet is created, no key registered, no report submitted,
-//  and no setting is moved.
+//  sent — every sheet is closed with its ✕ or its Cancel — no wallet is
+//  created, no key registered, no report submitted, and no setting is moved.
 //
 //  Two of the steps put something on the screen that must not be recorded:
 //  the scanner's live viewfinder (`testScannerOpens`) and the phone-link
@@ -25,13 +24,9 @@
 //  - `testHomeThreeAndHistory` (#469), `testSendRecipientRow` and
 //    `testScannerOpens` (#471), `testAddPasskeysScreen` (#475, no key added),
 //    `testReportAProblemKeyboard` (#478, nothing sent, nothing kept),
-//    `testContactPage` (#479, an existing contact), `testScanACodeSheet`
-//    (#480), `testSecurityKeyFallsToApplesSheet` (a Lightning iPhone reaches
-//    Apple's sheet; cancelled), `testCopyTheRecordRowAndSheet`.
-//  - `testSigningSheets` — the local test dApp's message, send and approval:
-//    the confirm, the fee row, the line under the confirm and the verdict's
-//    place, read from one snapshot of the tree per tick while the fee and
-//    the verdict land. Every request is declined.
+//    `testScanACodeSheet` (#480), `testSecurityKeyFallsToApplesSheet` (a
+//    Lightning iPhone reaches Apple's sheet; cancelled),
+//    `testCopyTheRecordRowAndSheet`.
 //  - `testVerdictBoards` — `VELA_PAGE=pr3c`: a tall verdict (four balance
 //    rows and the unverified-token warning) whole on the phone's own screen,
 //    landing late, with the ✕ and the confirm where they were.
@@ -40,13 +35,10 @@
 //  - `testLeaveSpace` — `VELA_PARALLEL_SPACE=0`: back to the wallet that was
 //    in front. `PR2PolishDeviceTests/testState` before and after must match.
 //
-//  The three last fixes (2026-10-11):
+//  The last fixes (2026-10-11):
 //  - `testReceiptsStandUnderTheirOwnDay` — LOOK ONLY, the person's own
 //    wallet: the home's Activity read per tick while the stored receipts'
 //    times are repaired, then History. Opens no sheet, starts no request.
-//  - `testConfirmWaitsForTheVerdict` — the space: the test dApp's message
-//    and its "Send dust", the confirm and the line under it sampled from the
-//    first frame. Both DECLINED.
 //  - `testConfirmWaitBoards` — `VELA_PAGE=pr3c`: the held confirm and the
 //    waited-out verdict on the phone's own screen. Nothing is tapped.
 //
@@ -59,29 +51,8 @@ import XCTest
 
 final class PR3DeviceTests: XCTestCase {
 
-    private var server: LocalDappServer?
-    /// The app as a test in the space launched it — so that a test which
-    /// stops half-way never leaves a request's sheet open behind it.
-    private var spaceApp: XCUIApplication?
-
     override func setUpWithError() throws {
         continueAfterFailure = true
-    }
-
-    override func tearDownWithError() throws {
-        // A request still on the sheet is REFUSED before anything else can
-        // happen to the app: the test dApp's "Send dust" pays the person's
-        // real address, and a sheet must never be left open unattended.
-        if let app = spaceApp, app.state == .runningForeground {
-            let close = app.buttons["signing.close"].firstMatch
-            if close.exists {
-                close.tap()
-                XCTFail("a signing sheet was still open when the test ended — it was closed by its ✕ (refused)")
-            }
-        }
-        spaceApp = nil
-        server?.stop()
-        server = nil
     }
 
     // MARK: - 1. Cold start: "Checking…" first, never a dollar
@@ -142,7 +113,7 @@ final class PR3DeviceTests: XCTestCase {
     // MARK: - 2. Issue #469: three on the home, all in History
 
     func testHomeThreeAndHistory() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         tapTab(["钱包", "Wallet"], in: app)
         settle(8)
         shoot(app, "469-1-home")
@@ -169,10 +140,10 @@ final class PR3DeviceTests: XCTestCase {
         app.terminate()
     }
 
-    // MARK: - 3. Issue #471: the recipient row's icons; the picker has no scan row
+    // MARK: - 3. Issue #471: the recipient row's scan icon
 
     func testSendRecipientRow() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         tapTab(["钱包", "Wallet"], in: app)
         settle(6)
         app.buttons["转账"].firstMatch.tap()
@@ -188,31 +159,9 @@ final class PR3DeviceTests: XCTestCase {
         dump(app, "471-1-send")
         let scanLabel = NSPredicate(format: "label == %@ OR identifier BEGINSWITH %@", "扫描二维码", "send.row.scan.")
         let scans = app.buttons.matching(scanLabel)
-        let picks = app.buttons.matching(NSPredicate(
-            format: "label == %@ OR label == %@ OR identifier BEGINSWITH %@", "通讯录", "从通讯录选择", "send.row.pick."
-        ))
-        note("471-1-icons", "pick \(picks.count) scan \(scans.count)")
+        note("471-1-icons", "scan \(scans.count)")
         XCTAssertEqual(scans.count, 1, "the recipient row has one scan icon")
-        XCTAssertEqual(picks.count, 1, "the recipient row has one contacts icon")
-        if scans.count > 0, picks.count > 0 {
-            let scan = scans.element(boundBy: 0).frame, pick = picks.element(boundBy: 0).frame
-            note("471-1-frames", "pick \(pick) scan \(scan)")
-            XCTAssertEqual(scan.midY, pick.midY, accuracy: 1, "the two icons are not on one line")
-        }
-
-        // The contacts icon: the picker, with no "scan to fill" row.
-        if picks.count > 0 {
-            picks.element(boundBy: 0).tap()
-            settle(2.5)
-            shoot(app, "471-2-picker")
-            dump(app, "471-2-picker")
-            XCTAssertFalse(app.staticTexts["扫码填写地址"].exists, "the picker still offers a scan row")
-            XCTAssertFalse(app.buttons["扫码填写地址"].exists, "the picker still offers a scan row")
-            closeTop(app)
-            settle(1)
-            shoot(app, "471-2-picker-closed")
-        }
-        // A second recipient: its row has both icons too.
+        // A second recipient: its row has its scan icon too.
         let add = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "添加收款人")).firstMatch
         note("471-3-add", add.exists ? add.label : "no add-recipient control found")
         if add.exists {
@@ -221,11 +170,9 @@ final class PR3DeviceTests: XCTestCase {
             settle(2.5)
             shoot(app, "471-3-multi")
             dump(app, "471-3-multi")
-            let rowPicks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "send.row.pick."))
             let rowScans = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "send.row.scan."))
-            note("471-3-icons", "pick \(rowPicks.count) scan \(rowScans.count)")
+            note("471-3-icons", "scan \(rowScans.count)")
             XCTAssertGreaterThanOrEqual(rowScans.count, 2, "a recipient row has no scan icon")
-            XCTAssertEqual(rowPicks.count, rowScans.count, "a row is missing one of its icons")
             swipePage(app, from: 0.7, to: 0.4)
             settle(1)
             shoot(app, "471-4-multi-lower")
@@ -245,7 +192,7 @@ final class PR3DeviceTests: XCTestCase {
     /// is up (run with screen capture off): it is checked by what the
     /// accessibility tree says is on screen, then closed.
     func testScannerOpens() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         tapTab(["钱包", "Wallet"], in: app)
         settle(6)
         app.buttons["转账"].firstMatch.tap()
@@ -293,7 +240,7 @@ final class PR3DeviceTests: XCTestCase {
     // MARK: - 4. Issue #475: Add passkeys
 
     func testAddPasskeysScreen() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         openSettings(app)
         let row = app.staticTexts["切换账户"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8), "no 切换账户")
@@ -365,7 +312,7 @@ final class PR3DeviceTests: XCTestCase {
     // MARK: - 5. Issue #478: "Report a problem" and the keyboard
 
     func testReportAProblemKeyboard() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         openSettings(app)
         let row = app.staticTexts["反馈"].firstMatch
         reachElement(row, in: app)
@@ -456,62 +403,10 @@ final class PR3DeviceTests: XCTestCase {
         app.terminate()
     }
 
-    // MARK: - 6. Issue #479: a contact's page is Send only
-
-    func testContactPage() throws {
-        let app = launchInSpace(page: false)
-        tapTab(["通讯录", "Contacts"], in: app)
-        settle(3)
-        shoot(app, "479-1-contacts")
-        dump(app, "479-1-contacts")
-        // A contact that is already there (none is written by the walk).
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "hzhs")).firstMatch
-        let fallback = app.staticTexts["hzhs"].firstMatch
-        guard row.exists || fallback.exists else {
-            note("479-no-contact", "the space has no contact: the board is the evidence")
-            app.terminate()
-            return
-        }
-        (row.exists ? row : fallback).tap()
-        settle(3)
-        shoot(app, "479-2-contact-page")
-        dump(app, "479-2-contact-page")
-        let actions = app.buttons.allElementsBoundByIndex.filter { $0.isHittable }.map { $0.label }
-        note("479-2-buttons", actions.joined(separator: " | "))
-        XCTAssertTrue(app.buttons["转账"].firstMatch.exists || app.staticTexts["转账"].firstMatch.exists, "no 转账")
-        for gone in ["收款", "二维码"] {
-            XCTAssertFalse(app.staticTexts[gone].exists || app.buttons[gone].exists, "\(gone) is on a contact's page")
-        }
-        swipePage(app, from: 0.7, to: 0.35)
-        settle(1)
-        shoot(app, "479-3-contact-page-lower")
-        // Read only: nothing on the page was tapped but the page itself, so
-        // it is left by ending the app.
-        app.terminate()
-    }
-
-    /// The board, when the space has no contact of its own (nothing is
-    /// written to the phone's contacts).
-    func testContactPageBoard() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
-        app.launchEnvironment["VELA_PAGE"] = "contacts-gallery"
-        app.launchEnvironment["VELA_STATE"] = "c2"
-        app.launch()
-        settle(4)
-        shoot(app, "479-2-contact-board")
-        dump(app, "479-2-contact-board")
-        XCTAssertTrue(app.staticTexts["转账"].firstMatch.exists || app.buttons["转账"].firstMatch.exists, "no 转账")
-        for gone in ["收款", "二维码"] {
-            XCTAssertFalse(app.staticTexts[gone].exists || app.buttons[gone].exists, "\(gone) is on a contact's page")
-        }
-        app.terminate()
-    }
-
     // MARK: - 7. Issue #480: the scan-a-code sheet (NO recording; the code is painted over)
 
     func testScanACodeSheet() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         openSettings(app)
         let row = app.staticTexts["切换账户"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8), "no 切换账户")
@@ -559,7 +454,7 @@ final class PR3DeviceTests: XCTestCase {
     // MARK: - 8. Note 29: a Lightning iPhone reaches Apple's security-key sheet
 
     func testSecurityKeyFallsToApplesSheet() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         openSettings(app)
         let row = app.staticTexts["切换账户"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8), "no 切换账户")
@@ -621,7 +516,7 @@ final class PR3DeviceTests: XCTestCase {
     // MARK: - 9. "Copy this wallet's record to Ethereum"
 
     func testCopyTheRecordRowAndSheet() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         openSettings(app)
         let title = app.staticTexts["在以太坊备份账户记录"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10), "no record row")
@@ -656,96 +551,6 @@ final class PR3DeviceTests: XCTestCase {
         }
         settle(1.5)
         shoot(app, "copy-9-left")
-        app.terminate()
-    }
-
-    // MARK: - 10. The signing sheet: the verdict's place, the fee, nothing moving
-
-    func testSigningSheets() throws {
-        startServer()
-        let app = launchInSpace()
-        openExplore(app)
-        XCTAssertTrue(app.webViews.staticTexts["Vela test dApp"].waitForExistence(timeout: 30), "the test dApp did not load")
-        connect(app)
-
-        // personal_sign: a message has no verdict and no fee.
-        app.webViews.buttons["Sign"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["signing.close"].waitForExistence(timeout: 30), "no sheet for personal_sign")
-        frames(app, "sign-message", seconds: 6)
-        shoot(app, "sign-1-message")
-        dump(app, "sign-1-message")
-        app.buttons["signing.close"].tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict personal_sign err 4001"), "closing did not refuse personal_sign")
-
-        // Send dust: the verdict's place from the first frame, the fee.
-        app.webViews.buttons["Send dust"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["signing.close"].waitForExistence(timeout: 30), "no sheet for the send")
-        frames(app, "sign-send", seconds: 24)
-        shoot(app, "sign-2-send")
-        dump(app, "sign-2-send")
-        swipePage(app, from: 0.7, to: 0.45)
-        settle(1)
-        shoot(app, "sign-3-send-lower")
-        dump(app, "sign-3-send-lower")
-        app.buttons["signing.close"].tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict eth_sendTransaction err 4001"), "closing did not refuse the send")
-
-        // An approval: what it moves is nothing — the verdict says so, if a node can check.
-        app.webViews.buttons["Approve unlimited"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["signing.close"].waitForExistence(timeout: 30), "no sheet for the approval")
-        frames(app, "sign-approve", seconds: 20)
-        shoot(app, "sign-4-approve")
-        dump(app, "sign-4-approve")
-        swipePage(app, from: 0.7, to: 0.4)
-        settle(1)
-        shoot(app, "sign-5-approve-lower")
-        app.buttons["signing.close"].tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict eth_sendTransaction err 4001"), "closing did not refuse the approval")
-        settle(1)
-        shoot(app, "sign-9-left")
-        app.terminate()
-    }
-
-    /// The confirm and the simulation's verdict, live, in the space: the test
-    /// dApp's message (no simulation: never held) and its "Send dust" (a
-    /// transaction: the confirm is shut, with one line, until the verdict is
-    /// in its place). Both are DECLINED by the ✕, and each refusal is read
-    /// back from the page (4001) before the next step. Nothing is confirmed:
-    /// the confirm is never tapped, and "Send dust" pays the person's real
-    /// address, so it is refused whatever else happens (`tearDownWithError`).
-    ///
-    /// Read from one snapshot of the tree per tick (`frames`): whether the
-    /// confirm is enabled, the line under it, the verdict's place, and where
-    /// the confirm is — which must be one position from the sheet's first
-    /// frame to its last.
-    func testConfirmWaitsForTheVerdict() throws {
-        startServer()
-        let app = launchInSpace()
-        openExplore(app)
-        XCTAssertTrue(app.webViews.staticTexts["Vela test dApp"].waitForExistence(timeout: 30), "the test dApp did not load")
-        connect(app)
-
-        // personal_sign: no simulation is started for a message.
-        app.webViews.buttons["Sign"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["signing.close"].waitForExistence(timeout: 30), "no sheet for personal_sign")
-        frames(app, "wait-message", seconds: 7)
-        shoot(app, "wait-1-message")
-        dump(app, "wait-1-message")
-        app.buttons["signing.close"].tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict personal_sign err 4001"), "closing did not refuse personal_sign")
-
-        // Send dust: sampled from the sheet's first frame, past the core's
-        // four seconds and the fee's own arrival.
-        app.webViews.buttons["Send dust"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["signing.close"].waitForExistence(timeout: 30), "no sheet for the send")
-        frames(app, "wait-send", seconds: 22)
-        shoot(app, "wait-2-send")
-        dump(app, "wait-2-send")
-        app.buttons["signing.close"].tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict eth_sendTransaction err 4001"), "closing did not refuse the send")
-        settle(1)
-        shoot(app, "wait-9-left")
-        XCTAssertFalse(app.buttons["signing.close"].exists, "a sheet is still up")
         app.terminate()
     }
 
@@ -980,7 +785,7 @@ final class PR3DeviceTests: XCTestCase {
     /// detail, History, a transfer's detail and the switcher. Hide balance is
     /// put back to what the person had (`KEPT_HIDDEN`, read before the walk).
     func testHiddenBalanceKeepsUnits() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         tapTab(["钱包", "Wallet"], in: app)
         settle(8)
         let keptHidden = ProcessInfo.processInfo.environment["KEPT_HIDDEN"] == "1"
@@ -1078,7 +883,7 @@ final class PR3DeviceTests: XCTestCase {
 
     /// Hide balance put back to the person's own setting, and nothing else.
     func testRestoreHidden() throws {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         tapTab(["钱包", "Wallet"], in: app)
         settle(4)
         let keptHidden = ProcessInfo.processInfo.environment["KEPT_HIDDEN"] == "1"
@@ -1281,63 +1086,15 @@ final class PR3DeviceTests: XCTestCase {
 
     // MARK: - Plumbing
 
-    private func startServer() {
-        guard server == nil else { return }
-        do {
-            let server = try LocalDappServer(html: try LocalDappServer.page())
-            server.start()
-            self.server = server
-        } catch {
-            XCTFail("the local dApp server: \(error)")
-        }
-    }
-
-    private func launchInSpace(extraArguments: [String] = [], page: Bool = true) -> XCUIApplication {
+    private func launchInSpace(extraArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
         app.launchEnvironment["VELA_PARALLEL_SPACE"] = "1"
         app.launchEnvironment["VELA_PARALLEL_SIGNER"] = "0"
-        if page { app.launchEnvironment["VELA_URL"] = LocalDappServer.url }
         app.launchArguments += extraArguments
         app.launch()
-        spaceApp = app
         XCTAssertTrue(app.staticTexts["PARALLEL SPACE"].waitForExistence(timeout: 30), "not in the parallel space")
         return app
-    }
-
-    private func openExplore(_ app: XCUIApplication) {
-        if app.buttons["explore.bar.back"].waitForExistence(timeout: 3) { return }
-        tapTab(["探索", "Explore"], in: app)
-        let row = app.buttons.matching(identifier: "explore.resume.row").firstMatch
-        if row.waitForExistence(timeout: 8) { row.tap() }
-    }
-
-    private func connect(_ app: XCUIApplication) {
-        app.webViews.buttons["Connect"].firstMatch.tap()
-        let approve = app.buttons.matching(
-            NSPredicate(format: "label == %@ OR label == %@ OR label == %@ OR label == %@",
-                        "连接", "批准", "Connect", "Approve")
-        ).firstMatch
-        if approve.waitForExistence(timeout: 12) { approve.tap() }
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict eth_requestAccounts ok"),
-                      "the page was never connected")
-        app.webViews.buttons["Switch to Gnosis"].firstMatch.tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict wallet_switchEthereumChain ok"),
-                      "the page could not switch itself to Gnosis")
-    }
-
-    private func waitForVerdict(
-        _ app: XCUIApplication, containing fragment: String, timeout: TimeInterval = 30
-    ) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let lines = app.webViews.staticTexts.matching(
-                NSPredicate(format: "label BEGINSWITH %@", "#verdict")
-            ).allElementsBoundByIndex
-            if lines.contains(where: { $0.label.contains(fragment) }) { return true }
-            settle(1)
-        }
-        return false
     }
 
     private func openSettings(_ app: XCUIApplication) {

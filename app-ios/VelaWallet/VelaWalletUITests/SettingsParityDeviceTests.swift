@@ -57,19 +57,14 @@ final class SettingsParityDeviceTests: XCTestCase {
         app.terminate()
     }
 
-    /// The tab bar under Settings: 通讯录 and 探索 leave for their sections, as
-    /// 钱包 always did. They took the tap and stayed on Settings.
+    /// The tab bar under Settings: 钱包 leaves for its section.
     func testTheTabBarLeavesSettingsForEverySection() {
         let app = launchInWallet(pin: true)
         openSettingsTab(in: app)
-
-        for tab in ["通讯录", "探索", "钱包"] {
-            tapTab(tab, in: app)
-            settle(1.5)
-            attach(app.screenshot(), named: "parity-tab-\(tab)")
-            XCTAssertFalse(app.staticTexts["高级"].exists, "\(tab) did not leave Settings")
-            openSettingsTab(in: app)
-        }
+        tapTab("钱包", in: app)
+        settle(1.5)
+        attach(app.screenshot(), named: "parity-tab-钱包")
+        XCTAssertFalse(app.staticTexts["高级"].exists, "钱包 did not leave Settings")
         app.terminate()
     }
 

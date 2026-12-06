@@ -2,11 +2,8 @@
 //  NativeP4UITests.swift
 //  VelaWalletUITests
 //
-//  iOS lane 4 on a simulator: the words Phase 3 owed, and a refused payment
-//  link said in the web's words.
+//  iOS lane 4 on a simulator: a refused payment link said in the web's words.
 //
-//  - The multisig link sheet says where the link is acted on: "Multisig
-//    links open in the web wallet for now."
 //  - A `/pay` link the core refuses is said — "Invalid payment link", and
 //    the core's reason (`pay_refusal`) in the web's sentence — never dropped.
 //
@@ -23,8 +20,6 @@ final class NativeP4UITests: XCTestCase {
     private var lang: String { ProcessInfo.processInfo.environment["VELA_P3_LANG"] ?? "en" }
     private func w(_ en: String, _ zh: String) -> String { lang == "zh" ? zh : en }
 
-    private let safe = "0x0cb9aEF9713c4a2eA2995FCa68d7355Ce5E27d83"
-    private let txHash = "0xed2132b0c8f16940fb0fa92a8fbaed407bed1ed264f61bd9c38e84d56ed0d8aa"
     private let me = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
 
     override func setUpWithError() throws {
@@ -41,23 +36,6 @@ final class NativeP4UITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", lang == "zh" ? "(zh-Hans)" : "(en)"]
         app.launch()
         return app
-    }
-
-    /// A proposal's link opens the native flow (native multisig M2): the
-    /// accounts machine's link stand — this device has none of the
-    /// multisig's members, so the transaction is read only, or not found —
-    /// never "opens in the web wallet".
-    func testAProposalLinkOpensTheNativeFlow() throws {
-        let app = launch(link: "https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(txHash)")
-        let native = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier IN %@",
-            ["multisig.link.opening", "multisig.link.failed", "multisig.link.broken", "multisig.link.missingNetwork",
-             "multisig.proposal.opening", "multisig.proposal.openFailed", "multisig.proposal.notInMailbox", "multisig.proposal.title"]
-        )).firstMatch
-        XCTAssertTrue(native.waitForExistence(timeout: 90), "the link's native sheet never opened")
-        XCTAssertFalse(app.staticTexts["applink.onWeb"].exists, "the sheet still sends multisig to the web wallet")
-        attach(app.screenshot(), named: "p4-link-native-\(lang)")
-        app.terminate()
     }
 
     /// A payment link whose amount cannot be read exactly: the core refuses

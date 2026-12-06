@@ -50,9 +50,6 @@ final class SendStore {
     /// The passkey's ceremony moved — `started` (its prompt is up) or
     /// `signed` — for the agent's transfers to follow (spec 104).
     var onCeremony: ((String) -> Void)?
-    /// A multisig's confirm proposed (native multisig M2): the chain and the
-    /// safeTxHash, for the transaction's own sheet.
-    var onProposed: ((_ chainId: Int, _ safeTxHash: String) -> Void)?
     /// r5reg-3: the network answered again after a submit it did not answer
     /// (`chain_answered`) — the app re-asks the fee, as the web does.
     var onChainAnswered: (() -> Void)?
@@ -158,7 +155,7 @@ final class SendStore {
     }
 
     /// The person left the journey by a door the core never heard about — a
-    /// 转账 from somewhere else, a pay link, a contact's 转账 — so the next
+    /// 转账 from somewhere else, a pay link — so the next
     /// `open` starts a NEW journey instead of resuming this one (087 F27).
     ///
     /// Only the core's own close re-armed `open` (`ports.closed` above), and
@@ -226,21 +223,14 @@ final class SendStore {
         name: String?,
         displayCode: String,
         displayRate: Double?,
-        fiatDecimals: Int,
-        multisig: (threshold: Int, owners: Int)? = nil
+        fiatDecimals: Int
     ) {
-        var accountObject: [String: Any] = [
-            "id": accountId, "address": address,
-            "name": name.map { $0 as Any } ?? NSNull(),
-        ]
-        // A multisig sends by proposing (its confirm proposes; the members
-        // approve): the core's `SendMultisigRef`.
-        if let multisig {
-            accountObject["multisig"] = ["threshold": multisig.threshold, "owners": multisig.owners]
-        }
         let event = CoreJSON.string([
             "type": "open",
-            "account": accountObject,
+            "account": [
+                "id": accountId, "address": address,
+                "name": name.map { $0 as Any } ?? NSNull(),
+            ] as [String: Any],
             "params": handedIn.map { Self.noParams.merging($0) { _, given in given } } ?? Self.noParams,
             "display": Self.display(code: displayCode, rate: displayRate, decimals: fiatDecimals),
         ])
@@ -326,13 +316,6 @@ final class SendStore {
     func setAmount(_ value: String) { dispatch(["type": "set_amount", "amount": value]) }
     func tapMax() { dispatch(["type": "tap_max"]) }
     func toggleFiatInput() { dispatch(["type": "toggle_fiat_input"]) }
-    func openContactPicker(target: String?) {
-        dispatch(["type": "open_contact_picker", "target": target.map { $0 as Any } ?? NSNull()])
-    }
-    func closeContactPicker() { dispatch(["type": "close_contact_picker"]) }
-    func pickedAddress(_ address: String) {
-        dispatch(["type": "picked_address", "address": address])
-    }
     // MARK: - Split (spec 054)
 
     /// Turn a single send into a list of them.
@@ -526,12 +509,7 @@ final class SendStore {
     /// verdict so far is handed over at once.
     private func commit(_ next: SendViewWire) {
         let before = view?.userOpHash
-        let proposedBefore = view?.proposed
         view = next
-        // A multisig's send proposed: the transaction's own sheet takes over.
-        if let proposed = next.proposed, proposedBefore == nil {
-            onProposed?(proposed.chainId, proposed.safeTxHash)
-        }
         watchChainRecovery(next)
         guard let op = next.userOpHash, !op.isEmpty,
               op.caseInsensitiveCompare(before ?? "") != .orderedSame,

@@ -121,7 +121,7 @@ final class ReceiveWatchStore {
             return CoreJSON.string(["type": "signalled"])
 
         default:
-            // See `ContactsExecutor`: logged, not trapped. `inactive` stops the
+            // Logged, not trapped. `inactive` stops the
             // watcher cleanly rather than leaving it waiting on an answer that
             // will never come.
             print("[vela-wallet] receive_watch: unhandled operation \(operation["type"] ?? "?")")

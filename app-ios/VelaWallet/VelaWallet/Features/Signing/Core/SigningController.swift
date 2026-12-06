@@ -45,8 +45,7 @@
 //
 //  ## The order the machine is told things
 //
-//  `networks_changed`, `accounts_changed` and `multisigs_changed` (§31)
-//  BEFORE `request_arrived`. A
+//  `networks_changed` and `accounts_changed` BEFORE `request_arrived`. A
 //  request that names a chain nobody vouched for is refused 4902 — which is
 //  correct, and looks exactly like a broken chain when the reason is that the
 //  shell spoke out of order.
@@ -55,26 +54,6 @@
 import Foundation
 import Observation
 import VelaCore
-
-extension SigningController.Incoming {
-    /// A page's request the in-app browser's core forwarded (spec 070), as the
-    /// sheet takes it: the browser's facts — the tab, the site's chain, the
-    /// address the site was shown — never the page's claims. The one place a
-    /// forward becomes a request (`RootView.openBrowserSigning`, and the
-    /// tests that drive that entry).
-    init(browser forward: DbrForward) {
-        self.init(
-            id: forward.id,
-            method: forward.method,
-            paramsJson: forward.paramsJson,
-            origin: forward.origin,
-            transportId: forward.tab,
-            chainId: forward.chainId,
-            grantedAddress: forward.grantedAddress,
-            spaceNote: forward.spaceNote
-        )
-    }
-}
 
 extension SignRequestCore: CoreBridge {}
 extension ClearSigningCore: CoreBridge {}
@@ -101,11 +80,6 @@ final class SigningController {
         /// raises one, `RootView.openEthereumBackup`, and nowhere else. A page
         /// never is, whatever bytes it submits.
         var firstParty: Bool = false
-        /// r10 follow-up: a network-space switch moved the asking site to
-        /// this chain since its last request (the browser's `space_note`).
-        /// Said to the core right after the request (`space_noted`); the
-        /// sheet draws the core's `space_note`.
-        var spaceNote: Int? = nil
     }
 
     struct Ports {
@@ -125,11 +99,6 @@ final class SigningController {
         var recordsPersisted: () -> Void = {}
         var nativeSymbol: (_ chainId: Int) -> String = { _ in "" }
         var knownChains: () -> [Int] = { [] }
-        /// §31: every multisig on this device (the multisig accounts list,
-        /// any member) — told to the core with the accounts, so a request
-        /// that would act for one of them is refused at once. Any other Safe
-        /// a request would act for is read on chain first (`read_safe_owner`).
-        var knownMultisigs: () -> [String] = { [] }
         /// §31: one `eth_call`, its answer as it came; `nil` = through the
         /// pool. A test seam (`SignExecutor.Ports.ethCall`).
         var ethCall: (@MainActor (_ chainId: Int, _ params: [Any]) async -> RpcCorroborated)? = nil
@@ -315,9 +284,6 @@ final class SigningController {
     /// the core once however often the tracker's view is rebuilt.
     private var lastTracked: String?
     private var answered = false
-    /// The page behind this request is gone (`transportDropped`): nothing
-    /// may be signed or sent for it any more (RB2).
-    private var askerGone = false
     /// When the confirm was tapped — the start of the answer window (RA12).
     private var approvedAtMs: Double?
     /// The operation the relay accepted for this request, once it has.
@@ -510,7 +476,6 @@ final class SigningController {
             ceremonyDone: { [weak self] id in
                 self?.dispatchSign(["type": "ceremony_done", "id": id])
             },
-            askerLive: { [weak self] in !(self?.askerGone ?? true) },
             approvedAtMs: { [weak self] in self?.approvedAtMs },
             recordsPersisted: { [weak self] in self?.ports.recordsPersisted() },
             recordWritten: { [weak self] id in self?.recordLanded(id) },
@@ -571,9 +536,6 @@ final class SigningController {
             "accounts": [["address": wallet.address, "credential_id": wallet.credentialId]],
             "active_index": 0,
         ])
-        // §31: this device's multisigs, with the accounts and before the
-        // request — one of them named by it is refused before anything else.
-        multisigsChanged(ports.knownMultisigs())
         dispatchSign([
             "type": "request_arrived",
             "id": incoming.id,
@@ -590,9 +552,6 @@ final class SigningController {
             "request_ts_ms": NSNull(),
             "now_ms": nowMs,
         ])
-        if let chainId = incoming.spaceNote {
-            dispatchSign(["type": "space_noted", "id": incoming.id, "chain_id": chainId])
-        }
 
         // What it does, in words. The BROWSER's fact about who is asking,
         // never the page's claim.
@@ -1073,12 +1032,6 @@ final class SigningController {
 
     func reject() { dispatchSign(["type": "reject_tapped"]) }
 
-    /// §31: the device's multisig list changed (one added, imported, found
-    /// as a member, removed) — told again, whole. A request on the sheet that
-    /// now names one is refused by the core.
-    func multisigsChanged(_ addresses: [String]) {
-        dispatchSign(["type": "multisigs_changed", "addresses": addresses])
-    }
     func dismiss() { dispatchSign(["type": "dismiss_tapped"]) }
     /// Spec 096 F8: Try again on a failure that sent nothing — the core takes
     /// the request back to review, still unanswered.
@@ -1121,15 +1074,6 @@ final class SigningController {
     /// its answer — but the ending is not brought back on screen: a sheet
     /// somebody closed does not reopen by itself (spec 079).
     private(set) var closedByPerson = false
-
-    /// The page behind this request is gone and has already been answered
-    /// (4900, by the browser core). The core clears the sheet; a pipeline
-    /// already past the commitment keeps running so its record is written.
-    func transportDropped() {
-        guard let request else { return }
-        askerGone = true
-        dispatchSign(["type": "transport_dropped", "transport_id": request.transportId])
-    }
 
     func fundingCancelled() { dispatchSign(["type": "funding_cancelled"]) }
 
@@ -1258,14 +1202,6 @@ final class SigningController {
             }
         }
         if view.surface == .hidden, view.request == nil, request != nil, answered {
-            closed = true
-            endFees()
-        }
-        // The page left and the pipeline has stopped with nothing sent
-        // (`asker_gone`, RB2): nobody will be answered, so nothing keeps this
-        // request alive either.
-        if askerGone, view.phase == .idle, !view.isSigning, !view.isSubmitting,
-           submittedHash == nil, request != nil {
             closed = true
             endFees()
         }

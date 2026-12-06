@@ -4,8 +4,8 @@
 //
 //  Every connection this app makes, through one fault proxy (spec 082).
 //
-//  `VELA_DEV_PROXY=<host>:<port>` sends the dApp browser's pages AND the
-//  wallet's own traffic — RPC, relay, registry, prices, logos, probes — through
+//  `VELA_DEV_PROXY=<host>:<port>` sends the wallet's own traffic — RPC,
+//  relay, registry, prices, logos, probes — through
 //  that HTTP CONNECT proxy (`scripts/device/chaos-proxy.py`), so a bad-network
 //  row hits this app and nothing else. The phone's own proxy setting is never
 //  touched: that would put every other app on the phone through the fault too.
@@ -33,7 +33,6 @@
 import Foundation
 #if DEBUG
 import Network
-import WebKit
 #endif
 
 extension URLSession {
@@ -91,13 +90,5 @@ nonisolated enum DevProxy {
 
     /// What `URLSession.velaShared` answers while the proxy is set.
     static let sharedSession: URLSession? = configuration.map { _ in URLSession.vela(.default) }
-
-    /// Called once from the app's init, before any web view exists. Every tab
-    /// uses `WKWebsiteDataStore.default()`, so this one store covers them all.
-    @MainActor static func install() {
-        guard let configuration, let address else { return }
-        WKWebsiteDataStore.default().proxyConfigurations = [configuration]
-        print("[vela-wallet] dev proxy: all traffic via \(address)")
-    }
 }
 #endif

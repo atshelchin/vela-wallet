@@ -4,17 +4,9 @@
 //
 //  The second device walk's fixes, on a phone (PR 4 device round). Every test
 //  is read-only towards the person's real wallet: nothing is ever confirmed,
-//  signed or sent — every dApp request and every sheet is closed with its ✕
-//  or its Cancel — no wallet is created, no key registered, no report
-//  submitted, no record deleted, no contact written.
-//
-//  The ONE approval this file ever gives is the connect consent of the local
-//  test dApp (`http://127.0.0.1:8137`), inside the parallel space, and only
-//  when ONE snapshot of the tree holds the space's badge, the asking site and
-//  the test wallet's address on the sheet (`connectInSpace`). Anything else
-//  that asks — on any account — is refused (`refuseAnythingAsked`), and
-//  `tearDownWithError` refuses whatever is still up when a test ends: the
-//  test dApp's "Send dust" pays the person's real address.
+//  signed or sent — every sheet is closed with its ✕ or its Cancel — no
+//  wallet is created, no key registered, no report submitted, no record
+//  deleted.
 //
 //  The one setting moved is hide balance (`testHiddenBalanceKeepsUnits`): it
 //  is read first, must equal `KEPT_HIDDEN`, and is put back at once.
@@ -42,26 +34,15 @@
 //    opened twice and left alone, with the clock of every tap noted.
 //  - `testIdenticonSheet` — both actions whole, above the home indicator.
 //  - `testHiddenBalanceKeepsUnits` — see above.
-//  - `testOwnerRecords` — the contacts, Settings' Advanced rows, and each
-//    Explore tab brought forward and read: its account chip, its site
-//    menu's line, its mark. `RECORDS_LABEL` names the pass (before / after
-//    the space); the two must read the same.
-//  - `testPutBackInFront` — the tab the person had in front, in front again:
-//    the app is attached to, never launched, so it outlives the test.
+//  - `testOwnerRecords` — Settings' Advanced rows. `RECORDS_LABEL` names the
+//    pass (before / after the space); the two must read the same.
 //
 //  In the parallel space (`VELA_PARALLEL_SPACE=1`):
-//  - `testSpaceConnectAndMarks` — the test dApp: the local mark (never a
-//    padlock) on the bar, the menu, the consent and the panel; "this site is
-//    not connected" under the bar after a refused personal_sign, gone once
-//    the site connects; the page answers the test wallet's account.
-//  - `testSpaceSigningSheetSteady` — "Send dust", one snapshot per tick from
-//    the sheet's first frame: the ✕, the header, the fee row, the signing
-//    account and the confirm keep one place each. DECLINED by the ✕.
 //  - `testSpaceSplitRemainder` — Send to several recipients: the remainder
 //    reads like the balance beside it. Left by back, nothing sent.
 //  - `testLeaveSpace` — `VELA_PARALLEL_SPACE=0`: the wallet that was in front.
-//  - `testRoundTrip1…6` — the records before, the three looks inside, the
-//    way out and the records after, in that order from ONE install.
+//  - `testRoundTrip1…4` — the records before, the look inside, the way out
+//    and the records after, in that order from ONE install.
 //
 //  `PR2PolishDeviceTests/testState` before and after must match.
 //
@@ -77,41 +58,10 @@ final class PR4DeviceTests: XCTestCase {
 
     /// The parallel space's test wallet, as a sheet writes it.
     private static let testWalletShort = "0x88cC…6894"
-    private static let testWalletFull = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
-    /// The site this walk may connect, and nothing else.
-    private static let testSite = "127.0.0.1:8137"
     private static let appId = "app.getvela.VelaWallet"
-
-    private var server: LocalDappServer?
-    /// The app as a test launched it — so that a test which stops half-way
-    /// never leaves a request's sheet open behind it.
-    private var launched: XCUIApplication?
-    /// Approvals given by this test (each is the test dApp's connect, in the
-    /// space) and anything refused that the walk did not ask for.
-    private var approvals: [String] = []
-    private var incidents: [String] = []
-    /// The Explore tabs' rows as the first records pass of this run found
-    /// them: a later pass brings the tabs forward so they end in this order.
-    private static var tabsAsFound: [String] = []
 
     override func setUpWithError() throws {
         continueAfterFailure = true
-    }
-
-    override func tearDownWithError() throws {
-        // Whatever still asks is REFUSED before anything else can happen to
-        // the app: a sheet must never be left open unattended.
-        if let app = launched, app.state == .runningForeground {
-            refuseAnythingAsked(app, context: "tearDown")
-        }
-        if !approvals.isEmpty { note("APPROVALS", approvals.joined(separator: "\n")) }
-        if !incidents.isEmpty {
-            note("INCIDENTS", incidents.joined(separator: "\n"))
-            XCTFail("incidents: \(incidents)")
-        }
-        launched = nil
-        server?.stop()
-        server = nil
     }
 
     // MARK: - 0. What is in front, before anything is launched
@@ -155,7 +105,6 @@ final class PR4DeviceTests: XCTestCase {
             if skipAnimation { app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1" }
             let started = Date()
             app.launch()
-            launched = app
 
             var lines: [String] = []
             var figureY = Set<CGFloat>(), rowY = Set<CGFloat>(), controlY = Set<CGFloat>(), controlBox = Set<String>()
@@ -260,7 +209,6 @@ final class PR4DeviceTests: XCTestCase {
             app.terminate()
             if skipAnimation { app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1" }
             app.launch()
-            launched = app
             let tab = app.buttons["设置"]
             XCTAssertTrue(tab.waitForExistence(timeout: 40), "no tab bar")
             tab.tap()
@@ -377,14 +325,6 @@ final class PR4DeviceTests: XCTestCase {
         }
         dump(app, "bar-home-scrolled")
         for _ in 0..<5 { safeDrag(app, from: 0.36, to: 0.70) }
-        tapTab(["探索", "Explore"], in: app)
-        settle(2)
-        shoot(app, "bar-explore-0")
-        for step in 1...2 {
-            safeDrag(app, from: 0.66, to: 0.40)
-            shoot(app, "bar-explore-\(step)")
-        }
-        for _ in 0..<4 { safeDrag(app, from: 0.36, to: 0.70) }
         app.terminate()
     }
 
@@ -898,19 +838,15 @@ final class PR4DeviceTests: XCTestCase {
         }
     }
 
-    // MARK: - 9. What the person's wallet shows about sites, contacts, defaults (item 5 a / c)
+    // MARK: - 9. What the person's wallet shows about defaults (item 5 c)
 
-    /// LOOK ONLY. The contacts, Settings' Advanced rows (unfolded for the
-    /// look: the fold is not kept), and each Explore tab brought forward —
-    /// last row first, so the rows end in the order they were found — with
-    /// its account chip, its site menu's line and its mark read. No page is
-    /// touched; whatever a page asks by itself is refused and reported.
+    /// LOOK ONLY. Settings' Advanced rows (unfolded for the look: the fold is
+    /// not kept).
     func testOwnerRecords() throws {
         ownerRecords(label: ProcessInfo.processInfo.environment["RECORDS_LABEL"] ?? "records")
     }
 
     private func ownerRecords(label: String) {
-        startServer()
         let app = launchOwner()
         guard !app.staticTexts["PARALLEL SPACE"].exists else {
             XCTFail("in the parallel space: the person's records are not read from there")
@@ -921,17 +857,6 @@ final class PR4DeviceTests: XCTestCase {
         settle(3)
         let account = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "0x")).firstMatch
         var lines = ["account in front: \(account.exists ? account.label : "(unread)")"]
-
-        // Contacts.
-        tapTab(["通讯录", "Contacts"], in: app)
-        settle(2.5)
-        shoot(app, "\(label)-1-contacts")
-        dump(app, "\(label)-1-contacts")
-        if let seen = see(app) {
-            let rows = seen.native.filter { $0.elementType == .button && $0.frame.width > 250 && $0.frame.minY > 100 }
-                .map { $0.label }
-            lines.append("contacts: \(rows.count) rows: \(rows.joined(separator: " | "))")
-        }
 
         // Settings → Advanced, unfolded.
         tapTab(["设置", "Settings"], in: app)
@@ -953,491 +878,10 @@ final class PR4DeviceTests: XCTestCase {
             lines.append("advanced: (no 高级 row found)")
         }
         for _ in 0..<8 { safeDrag(app, from: 0.36, to: 0.72) }
-
-        // Explore: the tabs, then each one in front.
-        tapTab(["探索", "Explore"], in: app)
-        settle(2.5)
-        shoot(app, "\(label)-3-explore")
-        dump(app, "\(label)-3-explore")
-        let header = app.staticTexts.matching(identifier: "explore.resume.header").firstMatch
-        let labels = app.buttons.matching(identifier: "explore.resume.row").allElementsBoundByIndex.map { $0.label }
-        // A row is known by its site — the last part of its label: a page's
-        // title can change once the page has loaded.
-        let rows = labels.map(Self.site)
-        lines.append("explore: \(header.exists ? header.label : "(no open tabs line)") · rows in order: \(labels.joined(separator: " | "))")
-        if Self.tabsAsFound.isEmpty { Self.tabsAsFound = rows }
-        // Last row first, so the rows end in the order they were found
-        // (the most recently shown tab is the first row).
-        let wanted = Self.tabsAsFound.filter { rows.contains($0) } + rows.filter { !Self.tabsAsFound.contains($0) }
-        var sites: [String] = []
-        for (index, name) in wanted.enumerated().reversed() {
-            let row = app.buttons.matching(identifier: "explore.resume.row")
-                .matching(NSPredicate(format: "label ENDSWITH %@", name)).firstMatch
-            guard row.waitForExistence(timeout: 6) else {
-                sites.append("\(name): the row is gone")
-                continue
-            }
-            row.tap()
-            let chip = app.buttons["explore.bar.account"].firstMatch
-            guard chip.waitForExistence(timeout: 15) else {
-                sites.append("\(name): no address bar came up")
-                shoot(app, "\(label)-4-\(index)-NO-BAR")
-                tapTab(["探索", "Explore"], in: app)
-                continue
-            }
-            settle(7)
-            refuseAnythingAsked(app, context: "\(label) \(name)")
-            var line = name
-            if let seen = see(app) {
-                let bar = seen.id("explore.bar.account")
-                let host = seen.texts.first { text in
-                    guard let bar else { return false }
-                    return abs(text.frame.midY - bar.frame.midY) < 14 && text.frame.maxX <= bar.frame.minX + 1
-                }
-                let banner = seen.texts.first { $0.identifier.hasPrefix("explore.status") || $0.label.contains("尚未连接") }
-                line += " · bar host [\(host?.label ?? "-")] chip [\(bar?.label ?? "-")] mark \(Self.mark(seen, "explore"))"
-                    + " tabs \(seen.id("explore.bar.tabs")?.value as? String ?? "-")"
-                    + (banner.map { " banner [\($0.label)]" } ?? "")
-            }
-            shoot(app, "\(label)-4-\(index)-bar")
-            // The site menu: who the site is, and whether it is connected.
-            let menu = app.buttons["explore.bar.menu"].firstMatch
-            if menu.exists, menu.isHittable {
-                menu.tap()
-                let closePage = app.buttons.matching(NSPredicate(format: "label == %@", "关闭网页")).firstMatch
-                if closePage.waitForExistence(timeout: 6) {
-                    settle(0.8)
-                    if let seen = see(app) {
-                        let status = seen.texts.first { $0.label == "已连接" || $0.label == "暂无活跃连接" }
-                        let items = seen.native.filter { node in
-                            node.elementType == .button && node.frame.width > 250 && node.frame.minY > (status?.frame.maxY ?? 0)
-                        }.map { $0.label }
-                        line += " · menu [\(status?.label ?? "-")] mark \(Self.mark(seen, "explore.menu")) items \(items)"
-                    }
-                    shoot(app, "\(label)-4-\(index)-menu")
-                    closeExploreSheet(app)
-                    // A menu that will not close ENDS the look: its rows
-                    // disconnect the site and close the tab, and nothing more
-                    // is tapped over it.
-                    guard closePage.waitForNonExistence(timeout: 6) else {
-                        XCTFail("the site menu is still up (\(name)): the app is ended, nothing more is tapped")
-                        shoot(app, "\(label)-4-\(index)-MENU-STUCK")
-                        sites.append(line + " · MENU STUCK")
-                        note("\(label)-records", (lines + sites.reversed()).joined(separator: "\n"))
-                        app.terminate()
-                        return
-                    }
-                } else {
-                    line += " · menu did not open"
-                }
-            }
-            refuseAnythingAsked(app, context: "\(label) \(name) after the menu")
-            sites.append(line)
-            // Back to the Explore home: the tab stays open, its page untouched.
-            guard tapTab(["探索", "Explore"], in: app) else {
-                shoot(app, "\(label)-4-\(index)-TAB-COVERED")
-                note("\(label)-records", (lines + sites.reversed()).joined(separator: "\n"))
-                app.terminate()
-                return
-            }
-            settle(1.5)
-        }
-        lines.append(contentsOf: sites.reversed())
-        shoot(app, "\(label)-5-explore-after")
-        let labelsAfter = app.buttons.matching(identifier: "explore.resume.row").allElementsBoundByIndex.map { $0.label }
-        let after = labelsAfter.map(Self.site)
-        lines.append("explore rows after the look: \(labelsAfter.joined(separator: " | "))")
         note("\(label)-records", lines.joined(separator: "\n"))
-        XCTAssertEqual(after, Self.tabsAsFound.isEmpty ? rows : Self.tabsAsFound,
-                       "the tabs do not end in the order they were found")
         tapTab(["钱包", "Wallet"], in: app)
         settle(1)
         app.terminate()
-    }
-
-    /// The tab the person had in front when the walk began (`FRONT_TAB`, a
-    /// fragment of its row's label), brought forward again and LEFT there.
-    ///
-    /// The app is attached to by its bundle identifier and never launched by
-    /// the test: an app a test launches ends with the test's session, and one
-    /// the system launched (`devicectl device process launch`) does not. Run
-    /// from an .xctestrun with no target application, after such a launch.
-    /// Nothing on the page is touched and nothing is typed; whatever the page
-    /// asks by itself is refused and reported.
-    func testPutBackInFront() throws {
-        let fragment = ProcessInfo.processInfo.environment["FRONT_TAB"] ?? ""
-        guard !fragment.isEmpty else {
-            XCTFail("FRONT_TAB is not set")
-            return
-        }
-        let app = XCUIApplication(bundleIdentifier: Self.appId)
-        guard app.state == .runningForeground || app.state == .runningBackground
-            || app.state == .runningBackgroundSuspended else {
-            XCTFail("the app is not running: it is launched by the system first, never by this test")
-            return
-        }
-        app.activate()
-        launched = app
-        guard app.buttons["探索"].waitForExistence(timeout: 30) else {
-            XCTFail("no tab bar")
-            shoot(app, "front-NO-TAB-BAR")
-            return
-        }
-        guard !app.staticTexts["PARALLEL SPACE"].exists else {
-            XCTFail("in the parallel space: nothing is tapped")
-            shoot(app, "front-IN-THE-SPACE")
-            return
-        }
-        refuseAnythingAsked(app, context: "before the tab is brought forward")
-        guard tapTab(["探索", "Explore"], in: app) else { return }
-        settle(2)
-        let rows = app.buttons.matching(identifier: "explore.resume.row")
-        _ = rows.firstMatch.waitForExistence(timeout: 8)
-        note("front-rows", rows.allElementsBoundByIndex.map { $0.label }.joined(separator: " | "))
-        let row = rows.matching(NSPredicate(format: "label CONTAINS %@", fragment)).firstMatch
-        if row.exists {
-            row.tap()
-        } else {
-            // The home lists the three tabs used last; the others are cards
-            // in the switcher. There, ONLY a card's own picture is tapped —
-            // its ✕ closes the tab, and the line under the grid closes all.
-            let switcher = app.buttons.matching(identifier: "explore.resume.header").firstMatch
-            guard switcher.exists, switcher.isHittable else {
-                XCTFail("no open tab called \(fragment), and no way to the switcher")
-                shoot(app, "front-NO-SUCH-TAB")
-                return
-            }
-            switcher.tap()
-            let done = app.buttons.matching(NSPredicate(format: "label == %@", "完成")).firstMatch
-            guard done.waitForExistence(timeout: 8) else {
-                XCTFail("the tab switcher did not open")
-                shoot(app, "front-NO-SWITCHER")
-                return
-            }
-            settle(1.2)
-            shoot(app, "front-switcher")
-            dump(app, "front-switcher")
-            let cards = see(app)?.native.filter { node in
-                node.elementType == .button && node.frame.height > 80 && node.identifier != "explore.tabs.new"
-                    && node.label != "关闭标签页" && !node.label.isEmpty
-            } ?? []
-            note("front-switcher-cards", cards.map { String(format: "%@ @%.0f,%.0f %.0fx%.0f", $0.label, $0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height) }
-                .joined(separator: "\n"))
-            let wanted = cards.filter { $0.label.contains(fragment) }
-            guard wanted.count == 1, let card = wanted.first,
-                  card.frame.minY > 60, card.frame.maxY < app.frame.height - 20 else {
-                // Out by 完成: nothing is opened and nothing closed.
-                XCTFail("the switcher has not exactly one card called \(fragment) on screen (\(wanted.count)): nothing was opened")
-                done.tap()
-                return
-            }
-            tap(card.frame, in: app)
-        }
-        XCTAssertTrue(app.buttons["explore.bar.account"].waitForExistence(timeout: 15), "the tab did not come forward")
-        settle(8)
-        refuseAnythingAsked(app, context: "the tab in front again")
-        shoot(app, "front-tab")
-        dump(app, "front-tab")
-        if let seen = see(app) {
-            note("front-tab-chip", "chip [\(seen.id("explore.bar.account")?.label ?? "-")] tabs \(seen.id("explore.bar.tabs")?.value as? String ?? "-")")
-        }
-    }
-
-    // MARK: - 10. In the space: the local mark, the banner, the connection (items 5 b, 7, 11)
-
-    func testSpaceConnectAndMarks() throws {
-        spaceConnectAndMarks()
-    }
-
-    private func spaceConnectAndMarks() {
-        startServer()
-        let app = launchInSpace()
-        openExplore(app)
-        guard testDappInFront(app) else {
-            XCTFail("the page in front is not the test dApp: nothing on it is tapped")
-            shoot(app, "space-1-NOT-THE-TEST-DAPP")
-            dump(app, "space-1-NOT-THE-TEST-DAPP")
-            app.terminate()
-            return
-        }
-        settle(1.5)
-        shoot(app, "space-1-page")
-        dump(app, "space-1-page")
-        var report: [String] = []
-        var connectedAtStart = false
-        if let seen = see(app) {
-            let chip = seen.id("explore.bar.account")?.label ?? "-"
-            connectedAtStart = chip.contains("已连接")
-            report.append("on arrival: chip [\(chip)] bar mark \(Self.mark(seen, "explore"))")
-            // Item 11: plain http on this device is a LOCAL page — no padlock.
-            XCTAssertNotNil(seen.id("explore.local"), "the address bar does not mark 127.0.0.1 a local page")
-            XCTAssertNil(seen.id("explore.insecure"), "the address bar warns about a local page")
-        }
-        XCTAssertFalse(connectedAtStart, "the space remembered a connection across a launch")
-
-        // The site menu, not connected.
-        report.append("menu before: " + readSiteMenu(app, shot: "space-2-menu-before"))
-
-        // Item 7: a refused personal_sign says "not connected" under the bar.
-        if !connectedAtStart {
-            app.webViews.buttons["Sign"].firstMatch.tap()
-            settle(3)
-            XCTAssertFalse(app.buttons["signing.close"].exists, "a page that is not connected reached the signing sheet")
-            refuseAnythingAsked(app, context: "personal_sign before connecting")
-            shoot(app, "space-3-banner")
-            dump(app, "space-3-banner")
-            let banner = bannerText(app)
-            report.append("after a refused personal_sign: banner [\(banner ?? "none")] · page: \(lastVerdict(app, "personal_sign") ?? "-")")
-            XCTAssertTrue(banner?.contains("此网站尚未连接") == true && banner?.contains("personal_sign") == true,
-                          "no 「此网站尚未连接 · personal_sign」 under the address bar: \(banner ?? "none")")
-        }
-
-        // The ONE approval: the test dApp, to the test wallet, in the space.
-        guard let account = connectInSpace(app, shot: "space-4-consent") else {
-            note("space-report", report.joined(separator: "\n"))
-            app.terminate()
-            return
-        }
-        report.append("the page's account: \(account)")
-
-        // The banner is GONE once the site is connected.
-        var banners: [String] = []
-        let began = Date()
-        while Date().timeIntervalSince(began) < 6 {
-            banners.append(String(format: "t=%.1f %@", Date().timeIntervalSince(began), bannerText(app) ?? "(none)"))
-            settle(0.8)
-        }
-        shoot(app, "space-5-connected")
-        dump(app, "space-5-connected")
-        report.append("banner after connecting: \(banners.joined(separator: " · "))")
-        XCTAssertNil(bannerText(app), "「此网站尚未连接」 is still under the address bar after the site connected")
-        if let seen = see(app) {
-            let chip = seen.id("explore.bar.account")?.label ?? "-"
-            report.append("after connecting: chip [\(chip)] bar mark \(Self.mark(seen, "explore"))")
-            XCTAssertTrue(chip.contains("已连接"), "the chip does not say the site is connected: \(chip)")
-        }
-
-        // The connection panel, connected: the local mark, the test wallet.
-        let chipButton = app.buttons["explore.bar.account"].firstMatch
-        if chipButton.exists, chipButton.isHittable { chipButton.tap() }
-        let disconnect = app.buttons.matching(NSPredicate(format: "label == %@", "断开连接")).firstMatch
-        if disconnect.waitForExistence(timeout: 6) {
-            settle(0.8)
-            if let seen = see(app) {
-                let words = seen.texts.filter { $0.frame.minY > 200 }.map { $0.label }.filter { !$0.isEmpty }
-                report.append("panel: mark \(Self.mark(seen, "explore.connection")) · \(words.prefix(10).joined(separator: " | "))")
-                XCTAssertNotNil(seen.id("explore.connection.local"), "the connection panel does not mark 127.0.0.1 a local page")
-                XCTAssertTrue(seen.texts.contains { $0.label == Self.testWalletShort }, "the panel does not name the test wallet")
-            }
-            shoot(app, "space-6-panel")
-            dump(app, "space-6-panel")
-            // 断开连接 is not tapped. Out by the ✕.
-            closeExploreSheet(app)
-            guard disconnect.waitForNonExistence(timeout: 6) else {
-                XCTFail("the connection panel is still up: the app is ended, nothing more is tapped")
-                note("space-report", report.joined(separator: "\n"))
-                app.terminate()
-                return
-            }
-        } else {
-            XCTFail("the connection panel did not open")
-            closeExploreSheet(app)
-        }
-        report.append("menu connected: " + readSiteMenu(app, shot: "space-7-menu-connected"))
-        note("space-report", report.joined(separator: "\n"))
-        shoot(app, "space-9-end")
-        app.terminate()
-    }
-
-    /// The page in front is the test dApp — its own heading on the page, its
-    /// own address in the bar. Nothing on a page is tapped before this holds:
-    /// the walk's buttons ("Connect", "Sign", "Send dust") are that page's.
-    private func testDappInFront(_ app: XCUIApplication) -> Bool {
-        guard app.webViews.staticTexts["Vela test dApp"].waitForExistence(timeout: 45) else { return false }
-        guard let seen = see(app), let bar = seen.id("explore.bar.account") else { return false }
-        return seen.texts.contains { text in
-            text.label == Self.testSite && abs(text.frame.midY - bar.frame.midY) < 14 && text.frame.maxX <= bar.frame.minX + 1
-        }
-    }
-
-    /// The site menu opened, read and closed by its ✕. No row is tapped.
-    private func readSiteMenu(_ app: XCUIApplication, shot: String) -> String {
-        let menu = app.buttons["explore.bar.menu"].firstMatch
-        guard menu.exists, menu.isHittable else { return "(no ⋯ to tap)" }
-        menu.tap()
-        let closePage = app.buttons.matching(NSPredicate(format: "label == %@", "关闭网页")).firstMatch
-        guard closePage.waitForExistence(timeout: 6) else {
-            XCTFail("the site menu did not open")
-            return "(did not open)"
-        }
-        settle(0.8)
-        var line = "(unread)"
-        if let seen = see(app) {
-            let status = seen.texts.first { $0.label == "已连接" || $0.label == "暂无活跃连接" }
-            line = "[\(status?.label ?? "-")] mark \(Self.mark(seen, "explore.menu"))"
-            XCTAssertNotNil(seen.id("explore.menu.local"), "the site menu does not mark 127.0.0.1 a local page")
-        }
-        shoot(app, shot)
-        closeExploreSheet(app)
-        if !closePage.waitForNonExistence(timeout: 6) {
-            XCTFail("the site menu is still up: the app is ended, nothing more is tapped")
-            app.terminate()
-        }
-        return line
-    }
-
-    /// The line under the address bar, if it is there.
-    private func bannerText(_ app: XCUIApplication) -> String? {
-        guard let seen = see(app) else { return nil }
-        if let said = seen.texts.first(where: { $0.label.contains("尚未连接") }) { return said.label }
-        guard let line = seen.id("explore.status") else { return nil }
-        return Self.words(line).joined(separator: " ")
-    }
-
-    // MARK: - 11. In the space: the signing sheet holds still (item 2)
-
-    /// "Send dust" pays the person's REAL address: the sheet is sampled and
-    /// DECLINED by its ✕ the moment the samples are in, and the page's 4001
-    /// is read back. The confirm is never tapped.
-    func testSpaceSigningSheetSteady() throws {
-        spaceSigningSheetSteady()
-    }
-
-    private func spaceSigningSheetSteady() {
-        let seconds = TimeInterval(ProcessInfo.processInfo.environment["SHEET_SECONDS"] ?? "") ?? 24
-        startServer()
-        let app = launchInSpace()
-        openExplore(app)
-        guard testDappInFront(app) else {
-            XCTFail("the page in front is not the test dApp: nothing on it is tapped")
-            shoot(app, "dust-0-NOT-THE-TEST-DAPP")
-            dump(app, "dust-0-NOT-THE-TEST-DAPP")
-            app.terminate()
-            return
-        }
-        guard connectInSpace(app, shot: "dust-0-consent") != nil else {
-            app.terminate()
-            return
-        }
-        app.webViews.buttons["Switch to Gnosis"].firstMatch.tap()
-        XCTAssertTrue(waitForVerdict(app, containing: "#verdict wallet_switchEthereumChain ok"),
-                      "the page could not switch itself to Gnosis")
-
-        app.webViews.buttons["Send dust"].firstMatch.tap()
-        let places = sampleSheet(app, "dust", seconds: seconds)
-        // DECLINED, first thing after the samples.
-        let close = app.buttons["signing.close"].firstMatch
-        if close.exists { close.tap() }
-        let refused = waitForVerdict(app, containing: "#verdict eth_sendTransaction err 4001")
-        XCTAssertTrue(refused, "closing the sheet did not refuse the send")
-        note("dust-declined", "✕ tapped at \(Self.clock()); the page heard 4001: \(refused) · \(lastVerdict(app, "eth_sendTransaction") ?? "-")")
-        XCTAssertFalse(app.buttons["signing.close"].exists, "a sheet is still up")
-        shoot(app, "dust-9-declined")
-
-        note("dust-places", places.summary)
-        XCTAssertGreaterThan(places.samples, 5, "the sheet was hardly sampled")
-        XCTAssertEqual(places.close.count, 1, "the ✕ moved: \(places.close.sorted())")
-        XCTAssertEqual(places.header.count, 1, "the header moved: \(places.header.sorted())")
-        XCTAssertEqual(places.fee.count, 1, "the fee row moved: \(places.fee.sorted())")
-        XCTAssertEqual(places.signer.count, 1, "the signing account moved: \(places.signer.sorted())")
-        XCTAssertEqual(places.confirm.count, 1, "the confirm moved: \(places.confirm.sorted())")
-        app.terminate()
-    }
-
-    private struct SheetPlaces {
-        var samples = 0
-        var close = Set<CGFloat>(), header = Set<CGFloat>(), fee = Set<CGFloat>()
-        var signer = Set<CGFloat>(), confirm = Set<CGFloat>(), speed = Set<CGFloat>()
-        var fees: [String] = []
-        var summary: String {
-            """
-            \(samples) samples with the sheet up
-            ✕ y \(close.sorted()) · header y \(header.sorted()) · fee row y \(fee.sorted()) · speed row y \(speed.sorted()) \
-            · signing account y \(signer.sorted()) · confirm y \(confirm.sorted())
-            the fee row said, in order: \(fees.joined(separator: " → "))
-            """
-        }
-    }
-
-    /// The sheet's five places, read from ONE snapshot of the tree per tick
-    /// from the tap on — asking the live tree for a row a moment after asking
-    /// whether it exists fails the test when the fee has redrawn it.
-    private func sampleSheet(_ app: XCUIApplication, _ name: String, seconds: TimeInterval) -> SheetPlaces {
-        var places = SheetPlaces()
-        var lines: [String] = []
-        let started = Date()
-        var index = 0
-        var firstUp: TimeInterval?
-        while Date().timeIntervalSince(started) < (firstUp.map { $0 + seconds } ?? 40) {
-            let at = Date().timeIntervalSince(started)
-            guard let seen = see(app) else {
-                lines.append(String(format: "t=%.2f (no snapshot)", at))
-                settle(0.2)
-                continue
-            }
-            guard let close = seen.id("signing.close") else {
-                lines.append(String(format: "t=%.2f (no sheet yet)", at))
-                settle(0.1)
-                continue
-            }
-            if firstUp == nil { firstUp = at }
-            // The header: the asking site, on the ✕'s line.
-            let header = seen.texts.first { text in
-                text.label == Self.testSite && abs(text.frame.minY - close.frame.minY) < 12 && text.frame.minX > 60
-            }
-            // The fee row: its name, and on its line what it says.
-            let fee = seen.texts.first { $0.label == "网络费" }
-            let feeSays = fee.flatMap { fee in
-                seen.texts.first { abs($0.frame.midY - fee.frame.midY) < 8 && $0.frame.minX > fee.frame.maxX }
-            }?.label ?? "-"
-            let speed = seen.native.first { $0.elementType == .button && $0.label.hasPrefix("速度") }
-            let signer = seen.texts.first { $0.label == "签名账户" }
-            let signerName = signer.flatMap { signer in
-                seen.texts.first { abs($0.frame.midY - signer.frame.midY) < 6 && $0.frame.minX > signer.frame.maxX }
-            }
-            let confirm = seen.id("signing.confirm") ?? seen.id("signing.openSigner")
-            let footer = seen.id("signing.confirmBlock")
-            let verdict = seen.id("signing.verdict")
-            let reasons = (seen.ids("signing.fee.reason") + seen.ids("signing.fee.option.reason"))
-                .map { String(format: "%@@%.0f..%.0f", String($0.label.prefix(16)), $0.frame.minY, $0.frame.maxY) }
-            let said = seen.texts.filter { text in
-                ["不够付", "不足以支付", "不额外收费", "已改用", "正在重试", "点费用重试", "没有", "付不了", "更快"]
-                    .contains { text.label.contains($0) } && text.identifier != "signing.confirmBlock"
-                    && !text.identifier.hasPrefix("signing.fee")
-            }.map { String(format: "%@@%.0f", String($0.label.prefix(14)), $0.frame.minY) }
-            places.samples += 1
-            places.close.insert(Self.tenth(close.frame.minY))
-            if let header { places.header.insert(Self.tenth(header.frame.minY)) }
-            if let fee {
-                places.fee.insert(Self.tenth(fee.frame.minY))
-                if places.fees.last != feeSays { places.fees.append(feeSays) }
-            }
-            if let speed { places.speed.insert(Self.tenth(speed.frame.minY)) }
-            if let signer { places.signer.insert(Self.tenth(signer.frame.minY)) }
-            if let confirm { places.confirm.insert(Self.tenth(confirm.frame.minY)) }
-            lines.append(String(
-                format: "t=%.2f ✕=%.1f header=%@ verdict=%@ fee=[%@]@%@ speed=%@ lines=[%@] signer=%@(%@) confirm=%@ enabled=%@ footer=[%@]@%@",
-                at, close.frame.minY,
-                header.map { String(format: "%.1f", $0.frame.minY) } ?? "-",
-                verdict.map { String(format: "%.0f h%.0f", $0.frame.minY, $0.frame.height) } ?? "-",
-                feeSays,
-                fee.map { String(format: "%.1f h%.1f", $0.frame.minY, $0.frame.height) } ?? "-",
-                speed.map { String(format: "%.1f", $0.frame.minY) } ?? "-",
-                (reasons + said).joined(separator: " | "),
-                signer.map { String(format: "%.1f", $0.frame.minY) } ?? "-",
-                signerName?.label ?? "-",
-                confirm.map { String(format: "%.1f h%.1f", $0.frame.minY, $0.frame.height) } ?? "-",
-                confirm.map { "\($0.isEnabled)" } ?? "-",
-                footer?.label ?? "-",
-                footer.map { String(format: "%.0f", $0.frame.minY) } ?? "-"
-            ))
-            if index < 5 || index % 6 == 0 { shoot(app, String(format: "%@-f%02d", name, index)) }
-            index += 1
-        }
-        note("\(name)-frames", lines.joined(separator: "\n"))
-        shoot(app, "\(name)-last")
-        dump(app, "\(name)-last")
-        return places
     }
 
     // MARK: - 12. In the space: a split's remainder (item 13.2)
@@ -1450,7 +894,7 @@ final class PR4DeviceTests: XCTestCase {
     }
 
     private func spaceSplitRemainder() {
-        let app = launchInSpace(page: false)
+        let app = launchInSpace()
         tapTab(["钱包", "Wallet"], in: app)
         settle(7)
         shoot(app, "split-0-home")
@@ -1536,7 +980,6 @@ final class PR4DeviceTests: XCTestCase {
         app.launchEnvironment["VELA_PARALLEL_SPACE"] = "0"
         Self.pinChinese(app)
         app.launch()
-        launched = app
         XCTAssertTrue(app.buttons["钱包"].waitForExistence(timeout: 40), "no tab bar")
         settle(6)
         shoot(app, "leave-home")
@@ -1557,134 +1000,16 @@ final class PR4DeviceTests: XCTestCase {
     //  install is authorised over the phone's own network before the app may
     //  launch (the walk lost seven minutes to that on 2026-10-11, between two
     //  runs). XCTest runs a class's tests in the order of their names, so the
-    //  six steps below, asked for together, are one install and one sequence:
-    //  the person's records, the three looks inside the space, the way out,
+    //  four steps below, asked for together, are one install and one sequence:
+    //  the person's records, the look inside the space, the way out,
     //  the person's records again. Each is also a test of its own above.
 
     func testRoundTrip1OwnerRecordsBefore() throws { ownerRecords(label: "before") }
-    func testRoundTrip2SpaceConnectAndMarks() throws { spaceConnectAndMarks() }
-    func testRoundTrip3SpaceSigningSheetSteady() throws { spaceSigningSheetSteady() }
-    func testRoundTrip4SpaceSplitRemainder() throws { spaceSplitRemainder() }
-    func testRoundTrip5LeaveSpace() throws { leaveSpace() }
-    func testRoundTrip6OwnerRecordsAfter() throws { ownerRecords(label: "after") }
-
-    // MARK: - Plumbing: the one approval, and everything else refused
-
-    /// Connect the test dApp to the test wallet. The consent is approved ONLY
-    /// when one snapshot of the tree holds all of: the space's badge, the
-    /// sheet asking for 127.0.0.1:8137, the test wallet's address on it, no
-    /// other account's address on the app's own chrome, and both answers.
-    /// Otherwise it is refused and the test fails. Returns the page's own
-    /// line naming the account it was given.
-    private func connectInSpace(_ app: XCUIApplication, shot: String) -> String? {
-        app.webViews.buttons["Connect"].firstMatch.tap()
-        let title = app.descendants(matching: .any)["explore.connection.title"].firstMatch
-        if title.waitForExistence(timeout: 12) {
-            settle(1)
-            // ONE tree, whole: a snapshot of the app leaves out what a sheet
-            // covers — the space's badge is behind this one — so the check
-            // reads the app's own description of its whole hierarchy, and
-            // that very text is kept as the evidence.
-            let whole = wholeTree(app)
-            let own = whole.lines.filter { !$0.web }
-            let badge = own.contains { $0.type == "StaticText" && $0.label == "PARALLEL SPACE" }
-            let asked = own.first { $0.identifier == "explore.connection.title" }?.label ?? ""
-            let addresses = own.filter { $0.type == "StaticText" }.map { $0.label }.filter { label in
-                label.range(of: "^0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4}$", options: .regularExpression) != nil
-            }
-            let approve = own.first { $0.type == "Button" && $0.label == "连接" }
-            let reject = own.first { $0.type == "Button" && $0.label == "拒绝" }
-            let local = own.first { $0.identifier == "explore.connection.local" }
-            let mark = local.map { "local[\($0.label)]" }
-                ?? (own.contains { $0.identifier == "explore.connection.insecure" } ? "insecure" : "(no named mark)")
-            let facts = """
-            at \(Self.clock()), in one tree of \(whole.lines.count) elements: badge PARALLEL SPACE \(badge) · sheet asks [\(asked)] \
-            · addresses on the app's chrome \(addresses) · mark \(mark) · 连接 \(approve != nil) · 拒绝 \(reject != nil)
-            """
-            note("\(shot)-check", facts)
-            note("\(shot)-tree", whole.text)
-            shoot(app, shot)
-            let safe = badge && asked.contains(Self.testSite) && addresses.contains(Self.testWalletShort)
-                && addresses.allSatisfy { $0 == Self.testWalletShort } && approve != nil && reject != nil
-            guard safe else {
-                refuseAnythingAsked(app, context: "the consent was not the test wallet's in the space")
-                XCTFail("the consent was NOT approved: \(facts)")
-                return nil
-            }
-            XCTAssertTrue(mark.contains("local"), "the consent does not mark 127.0.0.1 a local page: \(mark)")
-            // The sheet's own 连接, where the snapshot that was just checked has
-            // it (the page's own button reads "Connect", and is not the app's).
-            guard let approve, let again = see(app)?.native.first(where: { $0.elementType == .button && $0.label == "连接" }),
-                  abs(again.frame.midY - approve.frame.midY) < 1.5, abs(again.frame.midX - approve.frame.midX) < 1.5 else {
-                refuseAnythingAsked(app, context: "the consent's 连接 was not where the snapshot had it")
-                XCTFail("the consent moved between the snapshot and the tap: refused")
-                return nil
-            }
-            tap(approve.frame, in: app)
-            approvals.append("APPROVED connect \(Self.testSite) → \(Self.testWalletShort), PARALLEL SPACE on screen: \(facts)")
-        } else {
-            note("\(shot)-no-consent", "no consent sheet came up after the page's Connect")
-        }
-        guard let line = verdictLine(app, containing: "#verdict eth_requestAccounts ok") else {
-            XCTFail("the page was never connected")
-            return nil
-        }
-        XCTAssertTrue(line.lowercased().contains(Self.testWalletFull.lowercased()),
-                      "the page was not given the test wallet: \(line)")
-        return line
-    }
-
-    /// Refuse whatever is asking: a signing sheet by its ✕, a connect consent
-    /// by its 拒绝, an add-network sheet by its dismiss. Returns what it
-    /// refused. Used after every step that brings a page forward, and when a
-    /// test ends.
-    @discardableResult
-    private func refuseAnythingAsked(_ app: XCUIApplication, context: String) -> [String] {
-        var refused: [String] = []
-        let signing = app.buttons["signing.close"].firstMatch
-        if signing.exists {
-            shoot(app, "REFUSED-signing")
-            signing.tap()
-            refused.append("a signing sheet was up (\(context)) — closed by its ✕ (refused) at \(Self.clock())")
-        }
-        let consent = app.descendants(matching: .any)["explore.connection.title"].firstMatch
-        if consent.exists {
-            let title = consent.label
-            shoot(app, "REFUSED-consent")
-            // The sheet's own answer — the app's node, never a page's button.
-            let reject = see(app)?.native.first { $0.elementType == .button && ($0.label == "拒绝" || $0.label == "Reject") }
-            if let reject {
-                tap(reject.frame, in: app)
-                refused.append("a connect consent was up (\(context)): \(title) — answered 拒绝 at \(Self.clock())")
-            } else {
-                refused.append("a connect consent was up (\(context)): \(title) — NO 拒绝 found; left for the next launch")
-            }
-        }
-        let network = app.buttons["explore.addNetwork.dismiss"].firstMatch
-        if network.exists {
-            shoot(app, "REFUSED-addnetwork")
-            network.tap()
-            refused.append("an add-network sheet was up (\(context)) — dismissed at \(Self.clock())")
-        }
-        if !refused.isEmpty {
-            incidents.append(contentsOf: refused)
-            settle(1)
-        }
-        return refused
-    }
+    func testRoundTrip2SpaceSplitRemainder() throws { spaceSplitRemainder() }
+    func testRoundTrip3LeaveSpace() throws { leaveSpace() }
+    func testRoundTrip4OwnerRecordsAfter() throws { ownerRecords(label: "after") }
 
     // MARK: - Plumbing: launches
-
-    private func startServer() {
-        guard server == nil else { return }
-        do {
-            let server = try LocalDappServer(html: try LocalDappServer.page())
-            server.start()
-            self.server = server
-        } catch {
-            XCTFail("the local dApp server: \(error)")
-        }
-    }
 
     /// A phone is given NO pin here: it speaks Chinese already and holds the
     /// person's own wallets. A simulator has neither, so there — and only
@@ -1703,53 +1028,20 @@ final class PR4DeviceTests: XCTestCase {
         app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
         Self.pinChinese(app)
         app.launch()
-        launched = app
         XCTAssertTrue(app.buttons["钱包"].waitForExistence(timeout: 40), "no tab bar")
         XCTAssertFalse(app.staticTexts["PARALLEL SPACE"].exists, "this walk is the person's own wallet, not the space")
         return app
     }
 
-    private func launchInSpace(page: Bool = true) -> XCUIApplication {
+    private func launchInSpace() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
         app.launchEnvironment["VELA_PARALLEL_SPACE"] = "1"
         app.launchEnvironment["VELA_PARALLEL_SIGNER"] = "0"
-        if page { app.launchEnvironment["VELA_URL"] = LocalDappServer.url }
         Self.pinChinese(app)
         app.launch()
-        launched = app
         XCTAssertTrue(app.staticTexts["PARALLEL SPACE"].waitForExistence(timeout: 30), "not in the parallel space")
         return app
-    }
-
-    private func openExplore(_ app: XCUIApplication) {
-        if app.buttons["explore.bar.back"].waitForExistence(timeout: 4) { return }
-        tapTab(["探索", "Explore"], in: app)
-        let row = app.buttons.matching(identifier: "explore.resume.row")
-            .matching(NSPredicate(format: "label CONTAINS %@", Self.testSite)).firstMatch
-        if row.waitForExistence(timeout: 8) { row.tap() }
-    }
-
-    private func waitForVerdict(_ app: XCUIApplication, containing fragment: String, timeout: TimeInterval = 30) -> Bool {
-        verdictLine(app, containing: fragment, timeout: timeout) != nil
-    }
-
-    private func verdictLine(_ app: XCUIApplication, containing fragment: String, timeout: TimeInterval = 30) -> String? {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let lines = app.webViews.staticTexts.matching(
-                NSPredicate(format: "label BEGINSWITH %@", "#verdict")
-            ).allElementsBoundByIndex.map { $0.label }
-            if let hit = lines.first(where: { $0.contains(fragment) }) { return hit }
-            settle(1)
-        }
-        return nil
-    }
-
-    /// The page's latest line about `method`, read once.
-    private func lastVerdict(_ app: XCUIApplication, _ method: String) -> String? {
-        app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "#verdict \(method)"))
-            .allElementsBoundByIndex.map { $0.label }.first
     }
 
     // MARK: - Plumbing: one snapshot of the tree
@@ -1780,54 +1072,6 @@ final class PR4DeviceTests: XCTestCase {
         return seen
     }
 
-    /// One element of the app's whole hierarchy, as its own description
-    /// prints it. `web`: under a web view — a page's, not the app's.
-    private struct TreeLine {
-        let type: String
-        let frame: CGRect
-        let identifier: String
-        let label: String
-        let web: Bool
-    }
-
-    /// The app's WHOLE hierarchy from one description of it — what is behind
-    /// a sheet included, which `snapshot()` leaves out — and the text it was
-    /// read from. Anything the reader cannot parse is simply not in `lines`:
-    /// a check that needs a line then fails closed.
-    private func wholeTree(_ app: XCUIApplication) -> (lines: [TreeLine], text: String) {
-        let text = app.debugDescription
-        guard let element = try? NSRegularExpression(
-                pattern: #"^(\s*)→?([A-Za-z]+)(?: \([^)]*\))?, 0x[0-9a-fA-F]+, \{\{(-?[0-9.]+), (-?[0-9.]+)\}, \{(-?[0-9.]+), (-?[0-9.]+)\}\}(.*)$"#
-              ),
-              let identifier = try? NSRegularExpression(pattern: #"identifier: '([^']*)'"#),
-              let label = try? NSRegularExpression(pattern: #"label: '(.*?)'(?=$|, [A-Za-z])"#)
-        else { return ([], text) }
-        var lines: [TreeLine] = []
-        var webDepth: Int?
-        for raw in text.components(separatedBy: "\n") {
-            if raw.hasPrefix("Path to element") { break }
-            let line = raw as NSString
-            guard let match = element.firstMatch(in: raw, range: NSRange(location: 0, length: line.length)) else { continue }
-            let depth = match.range(at: 1).length
-            let type = line.substring(with: match.range(at: 2))
-            func number(_ index: Int) -> CGFloat { CGFloat(Double(line.substring(with: match.range(at: index))) ?? 0) }
-            let rest = line.substring(with: match.range(at: 7))
-            func first(_ expression: NSRegularExpression) -> String {
-                let all = NSRange(location: 0, length: (rest as NSString).length)
-                return expression.firstMatch(in: rest, range: all).map { (rest as NSString).substring(with: $0.range(at: 1)) } ?? ""
-            }
-            if let open = webDepth, depth <= open { webDepth = nil }
-            let web = webDepth != nil
-            if webDepth == nil, type == "WebView" { webDepth = depth }
-            lines.append(TreeLine(
-                type: type,
-                frame: CGRect(x: number(3), y: number(4), width: number(5), height: number(6)),
-                identifier: first(identifier), label: first(label), web: web
-            ))
-        }
-        return (lines, text)
-    }
-
     /// The texts under a node, in order.
     private static func words(_ node: XCUIElementSnapshot) -> [String] {
         var out: [String] = []
@@ -1839,19 +1083,6 @@ final class PR4DeviceTests: XCTestCase {
         return out
     }
 
-    /// Which mark a surface draws beside a site ("explore", "explore.menu",
-    /// "explore.connection"). The padlock is decorative to a screen reader:
-    /// it may not be in the tree at all, and then the picture is the evidence.
-    private static func mark(_ seen: Seen, _ prefix: String) -> String {
-        var marks: [String] = []
-        for kind in ["lock", "local", "insecure"] {
-            if let node = seen.id("\(prefix).\(kind)") {
-                marks.append("\(kind)[\(node.label)]@\(Int(node.frame.minX)),\(Int(node.frame.minY))")
-            }
-        }
-        return marks.isEmpty ? "(no named mark: padlock or none — see the picture)" : marks.joined(separator: "+")
-    }
-
     /// Every dApp row's title in its parts: where each part stands.
     private static func titles(_ seen: Seen) -> String {
         let parts = seen.native.filter { $0.identifier.hasPrefix("title.") }
@@ -1860,11 +1091,6 @@ final class PR4DeviceTests: XCTestCase {
             String(format: "%@ [%@] x %.1f..%.1f y %.1f..%.1f (h %.1f)", part.identifier, part.label,
                    part.frame.minX, part.frame.maxX, part.frame.minY, part.frame.maxY, part.frame.height)
         }.joined(separator: "\n")
-    }
-
-    /// The site of an Explore row: the last part of "<title>、<host>".
-    private static func site(_ label: String) -> String {
-        label.components(separatedBy: "、").last ?? label
     }
 
     private static func tenth(_ value: CGFloat) -> CGFloat { (value * 10).rounded() / 10 }
@@ -1953,27 +1179,6 @@ final class PR4DeviceTests: XCTestCase {
             back.tap()
             settle(1.4)
         }
-    }
-
-    /// An Explore sheet (the site menu, the connection panel) by its own ✕:
-    /// the 「关闭」 that is not the status line's dismiss and not a row.
-    private func closeExploreSheet(_ app: XCUIApplication) {
-        // The app's own nodes only: a page may draw a button of any name.
-        let closes = see(app)?.native.filter { node in
-            node.elementType == .button && node.label == "关闭" && node.identifier != "explore.status.dismiss"
-        } ?? []
-        guard closes.count == 1, let close = closes.first else {
-            XCTFail("the sheet's ✕ is not the one 「关闭」 on screen (\(closes.count) found): nothing was tapped")
-            return
-        }
-        tap(close.frame, in: app)
-        settle(1.2)
-    }
-
-    /// A tap at the middle of a frame that was just read from the tree.
-    private func tap(_ frame: CGRect, in app: XCUIApplication) {
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: frame.midX - app.frame.minX, dy: frame.midY - app.frame.minY)).tap()
     }
 
     private func settle(_ seconds: TimeInterval) {

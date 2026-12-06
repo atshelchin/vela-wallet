@@ -3,8 +3,8 @@
 //  VelaWallet
 //
 //  Every production service default — the core's (`service_defaults`, §28).
-//  This app keeps no copy of its own: the key index, the multisig service,
-//  the relay, the fiat rates, the bug report and PeerConnect's addresses are
+//  This app keeps no copy of its own: the key index, the relay,
+//  the fiat rates and the bug report addresses are
 //  read here, from the one spelling every shell reads.
 //
 

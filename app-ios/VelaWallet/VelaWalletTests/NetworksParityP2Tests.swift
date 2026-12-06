@@ -3,10 +3,9 @@
 //  VelaWalletTests
 //
 //  Native parity Phase 2, P2.1: the network pages say what the web's say
-//  (`app-web/vela-wallet/src/lib/settings/live.ts`, `dapp/add-network.ts`) —
-//  "More networks", a Vela network taken out and shown again, "Only use my
-//  node" and the pool's word on the person's node, the URL refusal, the
-//  multisig service's field, and the page's "Add unverified network".
+//  (`app-web/vela-wallet/src/lib/settings/live.ts`) — "More networks", a Vela
+//  network taken out and shown again, "Only use my node" and the pool's word
+//  on the person's node, and the URL refusal.
 //
 //  Pure projections: each branch from a hand-built core view.
 //
@@ -171,54 +170,5 @@ struct NetworksParityP2Tests {
         #expect(checked.checks.isEmpty, "nothing was checked, and no row says it was")
         #expect(checked.customRpc == nil && checked.recheck == nil)
         #expect(checked.primary == en.t(I18nKeys.SettingsUi.addButton))
-    }
-
-    // MARK: - The multisig service's field
-
-    @Test func theMultisigServiceHasItsOwnWords() throws {
-        let raw: [String: Any] = [
-            "field": "genesis_service", "value": "https://genesis.example", "default_value": "https://genesis.getvela.app",
-            "health": ["type": "checking"],
-        ]
-        let endpoint = try CoreJSON.decode(NetEndpointViewWire.self, from: raw)
-        #expect(endpoint.field == .genesisService)
-        let model = SettingsLive.withEndpoints(
-            NetViewWire(loaded: true, networks: [], wizard: wizard(), endpoints: [endpoint], lastAddedChainId: nil),
-            on: SettingsFixtures.build(.st12, loc: en), loc: en
-        )
-        #expect(model.endpoints.fields.first?.label == "Multisig service")
-        #expect(model.endpoints.fields.first?.id == "genesis_service")
-    }
-
-    // MARK: - A page asks to add a network (dapp-13)
-
-    private func dappAdd(
-        phase: NetDappAddPhaseWire, canAdd: Bool = false, unverified: Bool? = nil, vela: Bool? = nil,
-        rpcFromSite: Bool? = nil
-    ) -> NetDappAddViewWire {
-        NetDappAddViewWire(
-            tab: "t1", id: "a1", origin: "https://app.example", host: "app.example",
-            chainId: 31_337, name: "Local", nativeSymbol: "ETH", rpcHost: "127.0.0.1:8545",
-            explorerHost: nil, fromSite: false, phase: phase, reportedChainId: nil, compat: nil,
-            canAdd: canAdd, canAddUnverified: unverified, velaNetwork: vela, rpcFromSite: rpcFromSite
-        )
-    }
-
-    @Test func aCheckThatCouldNotBeMadeOffersTheUnverifiedAddWithItsRisk() {
-        let sheet = ExploreLive.addNetwork(dappAdd(phase: .checkFailed, unverified: true), loc: en)
-        #expect(sheet.unverified?.open == en.t("connect.browser.addUnverified"))
-        #expect(sheet.unverified?.warning.contains("127.0.0.1:8545") == true)
-        #expect(sheet.unverified?.confirm == en.t("connect.browser.addUnverifiedConfirm"))
-        #expect(sheet.note == en.t("connect.browser.addWhyNoRpc"))
-        #expect(ExploreLive.addNetwork(dappAdd(phase: .checkFailed), loc: en).unverified == nil)
-    }
-
-    @Test func aVelaNetworkAskedForByAPageIsSaidAsOne() {
-        let sheet = ExploreLive.addNetwork(dappAdd(phase: .ready, canAdd: true, vela: true), loc: en)
-        #expect(sheet.pill?.label == "Vela network")
-        #expect(sheet.note == en.t("settingsModals.addNetwork.velaNetworkHint"))
-        #expect(sheet.checks.isEmpty)
-        let siteRpc = ExploreLive.addNetwork(dappAdd(phase: .checking, rpcFromSite: true), loc: en)
-        #expect(siteRpc.fromSite == en.t("connect.browser.addRpcFromSite"))
     }
 }

@@ -2,8 +2,7 @@
 //  ParityP2Tests.swift
 //  VelaWalletTests
 //
-//  Native parity Phase 2 — P2.3 (signing depth), P2.4 (home / outbox), P2.5
-//  (contact notes and history) and P2.6 (the on-demand multisig catalog),
+//  Native parity Phase 2 — P2.3 (signing depth) and P2.4 (home / outbox),
 //  each branch against the web's words and the real core where it answers.
 //
 
@@ -164,102 +163,5 @@ struct ParityP2Tests {
         #expect(WalletSyncLine.of(unsynced: stuck, address: "0xabc", failedRounds: 0, loc: en)?.retry == nil)
         #expect(WalletSyncLine.of(unsynced: owed, address: "0xdef", failedRounds: 9, loc: en) == nil)
         #expect(WalletSyncLine.of(unsynced: owed, address: "0xabc", failedRounds: 0, loc: zh)?.text == "已保存在这台设备上 · 同步中…")
-    }
-
-    // MARK: - P2.5 notes
-
-    @Test func aNoteIsCleanedAsTheWebCleansIt() {
-        #expect(ContactsStore.cleanNote("  hi\u{202E}there\u{0007}\nok\t ") == "hithere\nok")
-        #expect(ContactsStore.cleanNote(String(repeating: "a", count: 400)).count == 280)
-        #expect(ContactsLive.noteModel("  ", loc: en) == nil)
-        #expect(ContactsLive.noteModel("Met at ETHGlobal", loc: en) == ContactNoteModel(label: "Note", text: "Met at ETHGlobal"))
-    }
-
-    /// Through the REAL contacts core: a note saved is kept, `nil` keeps it,
-    /// an empty one clears it, and `history_changed` is an event it reads.
-    @Test func aNoteIsSavedKeptAndCleared() throws {
-        let core = ContactsCore()
-        func drive(_ result: String) throws -> [String: Any] {
-            var out = try CoreJSON.object(result)
-            var rounds = 0
-            while rounds < 12, let effects = out["effects"] as? [[String: Any]], !effects.isEmpty {
-                rounds += 1
-                var last = out
-                for effect in effects {
-                    guard let id = (effect["id"] as? NSNumber)?.uint64Value,
-                          let type = (effect["operation"] as? [String: Any])?["type"] as? String else { continue }
-                    let answer: [String: Any] = switch type {
-                    case "read_store": ["type": "store_loaded", "contacts": [], "tombstones": [], "groups": []]
-                    case "load_send_history": ["type": "history_loaded", "txs": []]
-                    case "resolve_identity": ["type": "identity_resolved", "address": "", "identity": NSNull()]
-                    default: ["type": "written"]
-                    }
-                    last = try CoreJSON.object(core.resolveEffect(effectId: id, resultJson: CoreJSON.string(answer)))
-                }
-                out = last
-            }
-            return out
-        }
-        _ = try drive(core.dispatch(eventJson: CoreJSON.string([
-            "type": "account_switched", "my_address": "0x88cCA0EeDbF2C4426110bbFc998F048689266894",
-        ])))
-        let alice = "0x9F3cA71B04e82F5c55d9B21ae00734f8dd8021aE"
-        func save(_ note: Any) throws {
-            _ = try drive(core.dispatch(eventJson: CoreJSON.string([
-                "type": "save",
-                "input": ["address": alice, "name": "Alice", "note": note, "favorite": NSNull(), "kind": NSNull(),
-                          "resolved_name": NSNull(), "resolved_source": NSNull()],
-                "now_ms": 1_700_000_000_000,
-            ])))
-        }
-        func note() throws -> String? {
-            try CoreJSON.decode(ContactsViewWire.self, from: try CoreJSON.object(core.view())).contacts.first?.note
-        }
-        try save("Met at ETHGlobal")
-        #expect(try note() == "Met at ETHGlobal")
-        try save(NSNull())
-        #expect(try note() == "Met at ETHGlobal", "nil must keep the note")
-        try save("")
-        #expect(try (note() ?? "").isEmpty, "an empty note must clear it")
-        #expect(throws: Never.self) { _ = try core.dispatch(eventJson: CoreJSON.string(["type": "history_changed"])) }
-    }
-
-    // MARK: - P2.6 the on-demand multisig catalog
-
-    /// Every `home.multisig` leaf shipped under `multisig/<lng>.json` resolves
-    /// through the merged catalog — in English and Chinese — and the main
-    /// catalog's own keys still do.
-    @Test func theMultisigCatalogIsMergedIn() throws {
-        for (lang, loc) in [("en", en), ("zh", zh)] {
-            let url = try #require(Bundle.main.url(forResource: lang, withExtension: "json", subdirectory: "multisig"),
-                                   "multisig/\(lang).json is not bundled")
-            let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-            var leaves: [(String, String)] = []
-            func walk(_ node: Any, _ path: [String]) {
-                if let dict = node as? [String: Any] {
-                    for (key, value) in dict { walk(value, path + [key]) }
-                } else if let text = node as? String {
-                    leaves.append((path.joined(separator: "."), text))
-                }
-            }
-            walk(object, [])
-            #expect(leaves.count > 500, "\(lang): \(leaves.count) leaves")
-            let unresolved = leaves.filter { key, _ in loc.t(key) == key }.map(\.0)
-            #expect(unresolved.isEmpty, "\(lang): \(unresolved.prefix(5))")
-            // A plain leaf reads exactly as shipped.
-            #expect(loc.t("home.multisig.switcher.section") == leaves.first { $0.0 == "home.multisig.switcher.section" }?.1)
-        }
-        #expect(en.t("contacts.noteLabel") == "Note")
-    }
-
-    @Test func aMergeKeepsBothHalves() throws {
-        let main = Data(#"{"home":{"title":"Home"},"x":1}"#.utf8)
-        let more = Data(#"{"home":{"multisig":{"a":"A"}}}"#.utf8)
-        let merged = try #require(Loc.merged(main, [more]))
-        let object = try #require(try JSONSerialization.jsonObject(with: merged) as? [String: Any])
-        let home = try #require(object["home"] as? [String: Any])
-        #expect(home["title"] as? String == "Home")
-        #expect((home["multisig"] as? [String: Any])?["a"] as? String == "A")
-        #expect(Loc.merged(main, [Data("[]".utf8)]) == nil)
     }
 }

@@ -19,9 +19,8 @@ import VelaCore
 struct AgentTests {
 
     private let me = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
-    private let bob = "0x44aaf19ce84f22101b5d6cba918b92dca5f19c21"
 
-    /// A graph signed in as one account, its address book open.
+    /// A graph signed in as one account.
     private func signedIn() async -> AppGraph {
         let defaults = UserDefaults(suiteName: "vela.tests.agent.\(UUID().uuidString)")!
         let shelf = VelaStore(defaults: defaults)
@@ -33,31 +32,27 @@ struct AgentTests {
         let graph = AppGraph(loc: Loc(overrideTag: nil, preferredLanguages: ["en"]), firstLaunch: false, defaults: defaults)
         await graph.launch()
         await Wait.until({ !graph.session.view.address.isEmpty }, orIdle: { graph.session.isIdle })
-        graph.contacts.open(myAddress: graph.session.view.address)
-        await Wait.until({ graph.contacts.isLoaded }, orIdle: { graph.contacts.isIdle })
         return graph
     }
 
     @Test func aPersonsTapGoesThroughTheIntentsAndLandsInTheStore() async throws {
         let graph = await signedIn()
-        let outcome = await graph.agent.person(["type": "save_contact", "address": bob, "name": "Bob"])
+        let outcome = await graph.agent.person(["type": "set_network_space", "space": "testnet"])
         #expect(outcome.status == "completed", "\(outcome)")
-        #expect(graph.contacts.contact(at: bob)?.name == "Bob")
+        #expect(graph.space.current == .testnet)
         #expect(graph.agent.activity.isEmpty, "the person's own taps are not the agent's activity")
 
         // And back out by the same road.
-        let deleted = await graph.agent.person(["type": "delete_contact", "address": bob])
-        #expect(deleted.status == "completed", "\(deleted)")
-        #expect(graph.contacts.contact(at: bob) == nil)
+        let back = await graph.agent.person(["type": "set_network_space", "space": "mainnet"])
+        #expect(back.status == "completed", "\(back)")
+        #expect(graph.space.current == .mainnet)
     }
 
     @Test func whatTheCoreRefusesIsNotDone() async {
         let graph = await signedIn()
-        let before = graph.contacts.view?.contacts.count
-        let outcome = await graph.agent.person(["type": "save_contact", "address": "0x123", "name": "Nobody"])
+        let outcome = await graph.agent.person(["type": "add_token", "chain_id": 1, "address": "0x123"])
         #expect(outcome.status == "rejected")
         #expect(outcome.code == "invalid_input", "\(outcome)")
-        #expect(graph.contacts.view?.contacts.count == before)
 
         // The phone shares no usage statistics: nothing to switch.
         let analytics = await graph.agent.person([
@@ -80,7 +75,6 @@ struct AgentTests {
         let graph = await signedIn()
         let views = CoreFacts(json: AgentShellBridge.views(graph))
         #expect(views["session"]["address"].string.caseInsensitiveCompare(me) == .orderedSame)
-        #expect(views["contacts"]["loaded"].bool)
         #expect(!views["balance"].isNull)
         #expect(!views["feed"].isNull)
         #expect(views["preferences"]["theme"].string == "system")
@@ -93,7 +87,7 @@ struct AgentTests {
         let graph = AppGraph(loc: Loc(overrideTag: nil, preferredLanguages: ["en"]), firstLaunch: false, defaults: defaults)
         let views = CoreFacts(json: AgentShellBridge.views(graph))
         #expect(!views["session"].isNull)
-        #expect(views["contacts"].isNull, "an account's machines are not read while nobody is in")
+        #expect(views["balance"].isNull, "an account's machines are not read while nobody is in")
         // And a screen nobody can be shown is refused, saying why.
         let refused = await AgentPerform(graph: graph, agent: graph.agent, page: nil)
             .perform(#"{"type":"show","screen":{"type":"home"}}"#)

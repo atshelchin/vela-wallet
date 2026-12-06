@@ -236,9 +236,6 @@ enum SectionMode {
 struct SectionEmptyModel {
     let title: String
     let caption: String
-    /// r13-7: a Try again under the line, when what is empty is a read that
-    /// failed (a multisig's history not read) — its words; nil: none.
-    var retry: String? = nil
 }
 
 struct SectionModel {
@@ -278,8 +275,6 @@ struct ChainSheetModel {
 
 struct TabsModel {
     let wallet: String
-    let contacts: String
-    let explore: String
     let settings: String
 }
 

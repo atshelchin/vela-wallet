@@ -19,16 +19,15 @@
 //
 //  - Everything that touches an account happens INSIDE the parallel space,
 //    on its fixture Safe — never on the owner's accounts.
-//  - Nothing is confirmed, signed or sent. A send stops at its confirm; a
-//    site's request is declined; the signing page, when it is opened at all
+//  - Nothing is confirmed, signed or sent. A send stops at its confirm; the
+//    signing page, when it is opened at all
 //    (`VELA_OPEN_PAGE=1`, only once Vela's page build is live), is closed
 //    without signing.
 //  - No language or theme is stored: `VELA_LANG` and `-AppleLanguages` pin
 //    them for the launch only.
 //  - `test0` photographs the phone as it was (`VELA_WAIT` seconds after
 //    launch, 8 by default); `test9` puts the venue back to In Vela, leaves
-//    the space, and photographs the phone again; `test9b` closes the browser
-//    tab the walk's test page opened.
+//    the space, and photographs the phone again.
 //  - `testSelfHostedPageOnTheSimulator` is the self-hosted half (add, trust,
 //    rename, refused venue, remove, added again → asked again): it needs the
 //    Mac's loopback, so a simulator only, with a `dist/` copy of a build of
@@ -39,19 +38,12 @@ import XCTest
 
 final class SigningVenue102DeviceTests: XCTestCase {
 
-    private var server: LocalDappServer?
-
     /// The parallel space's fixture Safe — the account's OWN address, the
     /// only recipient a send here is ever started to.
     private static let ownSafe = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
 
     override func setUpWithError() throws {
         continueAfterFailure = true
-    }
-
-    override func tearDownWithError() throws {
-        server?.stop()
-        server = nil
     }
 
     // MARK: - The phone as it was
@@ -314,53 +306,6 @@ final class SigningVenue102DeviceTests: XCTestCase {
         app.terminate()
     }
 
-    // MARK: - 4. A site's message hands off — declined
-
-    func test4DappMessageHandsOff() throws {
-        let server = try LocalDappServer(html: try LocalDappServer.page())
-        server.start()
-        self.server = server
-        let app = launchInSpace(url: LocalDappServer.url)
-        if app.buttons["explore.bar.back"].waitForExistence(timeout: 15) {
-            chooseOfficialVenue(in: app)
-            let tab = app.buttons["探索"].firstMatch
-            if tab.exists, tab.isHittable { tab.tap() }
-            let resume = app.buttons.matching(identifier: "explore.resume.row").firstMatch
-            if resume.waitForExistence(timeout: 10) { resume.tap() }
-        } else {
-            let tab = app.buttons["探索"].firstMatch
-            if tab.exists, tab.isHittable { tab.tap() }
-            let resume = app.buttons.matching(identifier: "explore.resume.row").firstMatch
-            if resume.waitForExistence(timeout: 10) { resume.tap() }
-        }
-        XCTAssertTrue(app.webViews.staticTexts["Vela test dApp"].waitForExistence(timeout: 30))
-        app.webViews.buttons["Connect"].firstMatch.tap()
-        let approve = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "连接", "批准")).firstMatch
-        if approve.waitForExistence(timeout: 12) { approve.tap() }
-        Thread.sleep(forTimeInterval: 3)
-        app.webViews.buttons["Sign"].firstMatch.tap()
-        let card = app.descendants(matching: .any)["handoff.card"].firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 30), "the sheet did not hand off")
-        attach("40-dapp-sheet-first-look")
-        waitForAVerdict(in: app, timeout: 30)
-        attach("41-dapp-sheet-checked")
-        app.swipeUp()
-        Thread.sleep(forTimeInterval: 1)
-        attach("42-dapp-sheet-lower")
-        let key = app.descendants(matching: .any)["handoff.key"].firstMatch
-        print("DAPP-KEY", key.exists ? key.label : "none", "LINE", verdictText(in: app) ?? "none")
-        XCTAssertFalse(app.descendants(matching: .any)["handoff.fee"].exists, "the card said a fee")
-        printTexts(app, "DAPP")
-        // Declined: the sheet's own reject, never Open.
-        let reject = app.buttons.matching(
-            NSPredicate(format: "label == %@ OR label == %@ OR label == %@ OR identifier == %@", "拒绝", "取消", "关闭", "signing.close")
-        ).firstMatch
-        if reject.waitForExistence(timeout: 5) { reject.tap() }
-        Thread.sleep(forTimeInterval: 3)
-        attach("43-dapp-declined")
-        app.terminate()
-    }
-
     // MARK: - 9. The phone put back
 
     /// The venue back to In Vela (inside the space), then out of the space —
@@ -391,53 +336,6 @@ final class SigningVenue102DeviceTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         attach("92-after-settings")
         printTexts(app, "AFTER-SETTINGS")
-        // Explore: no tab the walk's test page left behind.
-        let explore = app.buttons["探索"].firstMatch
-        if explore.exists, explore.isHittable { explore.tap() } else { app.tabBars.firstMatch.buttons.element(boundBy: 2).tap() }
-        Thread.sleep(forTimeInterval: 3)
-        attach("93-after-explore")
-        printTexts(app, "AFTER-EXPLORE")
-        app.terminate()
-    }
-
-    /// The walk's test page opened a browser tab (`VELA_URL`): closed, so
-    /// the owner's tabs are as they were.
-    func test9bClosesTheWalksTab() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
-        app.launch()
-        Thread.sleep(forTimeInterval: 6)
-        let explore = app.buttons["探索"].firstMatch
-        if explore.exists, explore.isHittable { explore.tap() } else { app.tabBars.firstMatch.buttons.element(boundBy: 2).tap() }
-        Thread.sleep(forTimeInterval: 2)
-        let bar = app.buttons["explore.bar.tabs"].firstMatch
-        if bar.waitForExistence(timeout: 3) {
-            bar.tap()
-        } else {
-            let tabs = app.staticTexts["标签页"].firstMatch
-            XCTAssertTrue(tabs.waitForExistence(timeout: 10), "no open tabs")
-            tabs.tap()
-        }
-        Thread.sleep(forTimeInterval: 2)
-        attach("94-tabs-before-close")
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Vela test dApp", "127.0.0.1:8137")).firstMatch
-        if card.waitForExistence(timeout: 5) {
-            // The card's own ✕: the close under it, in its column.
-            let frame = card.frame
-            let closes = app.buttons.matching(NSPredicate(format: "label == %@", "关闭标签页"))
-            for index in 0..<closes.count {
-                let close = closes.element(boundBy: index)
-                if close.frame.midX > frame.minX, close.frame.midX < frame.maxX {
-                    close.tap()
-                    break
-                }
-            }
-        } else {
-            print("NO-TEST-TAB")
-        }
-        Thread.sleep(forTimeInterval: 2)
-        attach("95-tabs-after-close")
-        printTexts(app, "TABS-AFTER")
         app.terminate()
     }
 
@@ -458,13 +356,12 @@ final class SigningVenue102DeviceTests: XCTestCase {
         XCTAssertTrue(chosen.waitForExistence(timeout: 10), "the venue did not change")
     }
 
-    private func launchInSpace(url: String? = nil) -> XCUIApplication {
+    private func launchInSpace() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["VELA_LANG"] = "zh"
         app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
         app.launchEnvironment["VELA_PARALLEL_SPACE"] = "1"
         app.launchEnvironment["VELA_PARALLEL_SIGNER"] = "0"
-        if let url { app.launchEnvironment["VELA_URL"] = url }
         app.launchArguments += ["-AppleLanguages", "(zh)"]
         app.launch()
         XCTAssertTrue(app.staticTexts["PARALLEL SPACE"].waitForExistence(timeout: 40), "not in the parallel space")

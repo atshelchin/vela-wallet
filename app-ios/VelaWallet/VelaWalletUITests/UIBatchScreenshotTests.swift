@@ -20,11 +20,11 @@
 //    core words, and the sheet it opens.
 //
 //  - `testTheTwoRefusals`: a network refused for no P-256 verifier vs for
-//    missing contracts, in Settings and on a dApp's sheet.
+//    missing contracts, in Settings.
 //
 //  - `testTheBoards`: the home's three activity rows (#469), the recipient
-//    rows' icons and the contacts-only picker (#471), a contact's page
-//    (#479) and Add passkeys with no key, some and seven (#475).
+//    rows' scan icons (#471) and Add passkeys with no key, some and seven
+//    (#475).
 //
 //  - `testTheLiveHomeDrawsTheNewestThree`, `testAColdStartNeverShowsDollarsFirst`,
 //    `testAHiddenTransferDetailKeepsItsUnit`: the LIVE app over a read-only
@@ -300,14 +300,14 @@ final class UIBatchScreenshotTests: XCTestCase {
 
     // MARK: - A refused network: no P-256 verifier vs missing contracts
 
-    /// The two refusals, in Settings → Add network and on a dApp's sheet:
+    /// The two refusals, in Settings → Add network:
     /// no P-256 says so plainly and offers no Chain Setup; missing contracts
     /// keeps the button.
     func testTheTwoRefusals() {
         for look in Self.looks {
             let zh = look.lang == "zh"
             let tool = zh ? "打开链配置工具" : "Open Chain Setup Tool"
-            for surface in ["settings", "dapp"] {
+            for surface in ["settings"] {
                 for kind in ["none", "missing"] {
                     let tag = "\(surface)-\(kind)-\(look.lang)-\(look.theme)"
                     let app = launch(env: ["VELA_PAGE": "pr3", "VELA_STATE": "p256-\(surface)-\(kind)"],
@@ -331,7 +331,7 @@ final class UIBatchScreenshotTests: XCTestCase {
         }
     }
 
-    // MARK: - The boards: home, recipient rows, Add passkeys, a contact's page
+    // MARK: - The boards: home, recipient rows, Add passkeys
 
     /// The galleries' boards for the issues with nothing to walk: each one
     /// asserts the thing it shows.
@@ -356,9 +356,8 @@ final class UIBatchScreenshotTests: XCTestCase {
                 XCTAssertTrue(app.staticTexts["+120"].exists, "the newest rows are not on the home (\(tag))")
             }
 
-            // Issue #471: the recipient row — the address book and a scan
-            // icon, on the single field and on every split row; the picker
-            // is contacts only.
+            // Issue #471: the recipient row — a scan icon, on the single
+            // field and on every split row.
             board(["VELA_PAGE": "flows-gallery", "VELA_STATE": "sd2"], "471-recipient-single") { app in
                 XCTAssertTrue(app.buttons[scan].firstMatch.waitForExistence(timeout: 20), "no scan icon (\(tag))")
                 XCTAssertEqual(app.buttons.matching(identifier: scan).count, 1)
@@ -366,21 +365,6 @@ final class UIBatchScreenshotTests: XCTestCase {
             board(["VELA_PAGE": "flows-gallery", "VELA_STATE": "sd2b"], "471-recipient-split") { app in
                 XCTAssertTrue(app.buttons[scan].firstMatch.waitForExistence(timeout: 20), "no scan icon on a split row (\(tag))")
                 XCTAssertEqual(app.buttons.matching(identifier: scan).count, 3, "one scan icon per row (\(tag))")
-                let picks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "send.row.pick."))
-                XCTAssertEqual(picks.count, 3, "one address-book icon per row (\(tag))")
-            }
-            board(["VELA_PAGE": "flows-gallery", "VELA_STATE": "sd2e"], "471-picker-contacts-only") { app in
-                XCTAssertTrue(app.staticTexts["Alice"].firstMatch.waitForExistence(timeout: 20), "no picker (\(tag))")
-                XCTAssertFalse(app.staticTexts[zh ? "扫码填写地址" : "Scan to fill the address"].exists,
-                               "the picker still offers a scan row (\(tag))")
-            }
-
-            // Issue #479: a contact's page offers Send, and only Send.
-            board(["VELA_PAGE": "contacts-gallery", "VELA_STATE": "c2"], "479-contact-send-only") { app in
-                XCTAssertTrue(app.staticTexts[zh ? "转账" : "Send"].firstMatch.waitForExistence(timeout: 20), "no Send (\(tag))")
-                for gone in zh ? ["收款", "二维码"] : ["Receive", "QR code"] {
-                    XCTAssertFalse(app.staticTexts[gone].exists || app.buttons[gone].exists, "\(gone) is back (\(tag))")
-                }
             }
 
             // Issue #475: Add passkeys with no key, one, two, and at the cap.

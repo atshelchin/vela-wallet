@@ -96,7 +96,7 @@ final class DisplayCurrencyExecutor {
             ])
 
         default:
-            // See `ContactsExecutor`: logged, not trapped. `stored_code` with no
+            // Logged, not trapped. `stored_code` with no
             // code leaves the machine in the state it starts in rather than
             // stalled.
             print("[vela-wallet] display_currency: unhandled operation \(operation["type"] ?? "?")")

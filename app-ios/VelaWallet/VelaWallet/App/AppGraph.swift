@@ -61,7 +61,7 @@ final class AppGraph {
     /// about the network, and two callers with their own endpoint lists is how
     /// the Expo client got a ban map that disagreed with itself.
     let pool: RpcPool
-    /// ONE name resolver: the address book and the feed ask the same question.
+    /// ONE name resolver: the send form and the feed ask the same question.
     let identity: RecipientIdentity
     /// The money path, shared with 053's dApp transactions: one relay client,
     /// one account port, one submit spine — all over `pool`. A second spine
@@ -72,7 +72,6 @@ final class AppGraph {
     /// The send form's fee sessions (the signing sheet runs its own, over the
     /// same relay).
     let fees: FeeStore
-    let contacts: ContactsStore
     let settings: SettingsStore
     /// ONE trusted page for the whole app (specs 075, 102).
     let trustedSigner: TrustedSigner
@@ -82,7 +81,6 @@ final class AppGraph {
     let tokens: ManageTokensStore
     let notifier: TrackerNotifier
     let tracker: TrackerStore
-    let browser: BrowserController
     let netWatch: NetWatch
     let send: SendStore
     let documents: UIKitDocumentPorts
@@ -102,9 +100,6 @@ final class AppGraph {
     /// The AI agent (spec 103, spec 104 phase 7): the core's, answering
     /// through this graph's stores. Off unless the person turns it on.
     let agent: AgentStore
-    /// The multisig machines (native multisig M1–M6): the same core the web
-    /// drives, over uniffi, on one shell.
-    let multisig: MultisigHub
 
     /// The launch sequence has started (`launch`).
     private(set) var launched = false
@@ -159,7 +154,7 @@ final class AppGraph {
         // §37: the unconfirmed account's re-check asks the chain through the
         // SAME client — its `eth_call`s are the sign-in walks' executor.
         self.receiveStanding = ReceiveStandingStore(accounts: store, registry: registry)
-        // ONE name resolver for the whole app: the address book and the
+        // ONE name resolver for the whole app: the send form and the
         // activity feed ask the same question about the same addresses, and two
         // resolvers would mean two caches and two names for one person.
         let identity = RecipientIdentity(store: shelf, pool: pool, accounts: store)
@@ -185,9 +180,6 @@ final class AppGraph {
         // so the fee prices the `callGasLimit` the op will carry.
         let feeStore = FeeStore(relay: relay, accounts: port, measureCall: FeeExecutor.measuring(with: pool))
         self.fees = feeStore
-        self.contacts = ContactsStore(
-            store: shelf, identity: identity, pool: pool
-        )
         // `vela.serviceEndpoints` has two writers; the executor reaches it
         // through this same `AccountStore` so onboarding's endpoint override
         // survives a settings write (data-model §5).
@@ -307,52 +299,9 @@ final class AppGraph {
         )
         let trackerStore = TrackerStore(executor: trackerExecutor)
         self.tracker = trackerStore
-        // The browser. Its reads go through the SAME pool the wallet uses, so
-        // a page asking a chain something gets this person's endpoints, their
-        // bans and their cooldowns — never an endpoint the page named.
-        let browserController = BrowserController(store: shelf)
-        browserController.ports = BrowserController.Ports(
-            poolCall: { [weak pool] chainId, method, params, bundler in
-                guard let pool else { return .unanswered(rateLimited: false) }
-                switch await pool.call(
-                    chainId: chainId, method: method, params: params,
-                    kind: bundler ? "bundler" : "rpc"
-                ) {
-                case .ok(let body):
-                    return .answered(["result": body ?? NSNull()])
-                case .rpcError(let code, let message):
-                    // The node's own sentence, verbatim. A page that shows its
-                    // user "execution reverted: insufficient allowance" is a
-                    // page that can be debugged; one that shows "-32603" is not.
-                    return .answered(["error": ["code": code ?? -32603, "message": message]])
-                // Spec 099 FR-009: the pool's word on why nobody answered —
-                // every endpoint throttling is not the network being down.
-                case .failed(let rateLimited):
-                    return .unanswered(rateLimited: rateLimited)
-                case .rangeCap:
-                    return .unanswered(rateLimited: false)
-                }
-            },
-            // A page answered with a user-operation hash polls for its receipt
-            // by that hash; the core asks here which transaction carried it —
-            // the relay's own `eth_getUserOperationReceipt`, the lookup the
-            // tracker and Android's `RelayClient.userOpReceipt` use.
-            resolveUserOp: { [relay] chainId, userOpHash in
-                guard case .resolved(_, let txHash, _, _) = await relay.userOpReceipt(
-                    chainId: chainId, userOpHash: userOpHash
-                ), !txHash.isEmpty else { return nil }
-                return txHash
-            },
-            writeRecords: { [weak activityStore] rows in
-                TxRecords.writeRecords(rows, store: shelf)
-                activityStore?.reconciled()
-            }
-        )
-        self.browser = browserController
-        // The network came back (spec 082 RE3): every failed page starts its
-        // count again and the one in front is asked for again, the logos a
-        // dead network kept away are asked for again, and the balance is
-        // read — nobody has to tap anything.
+        // The network came back (spec 082 RE3): the logos a dead network kept
+        // away are asked for again, and the balance is read — nobody has to
+        // tap anything.
         let netWatch = NetWatch()
         // Health per source (spec 082 RJ14): each call names its chain.
         pool.onOutcome = { [weak netWatch, weak wallet] outcome, chainId in
@@ -371,10 +320,9 @@ final class AppGraph {
         // re-reads a home network that has just gone out of reach.
         // r13-4: and of them the silent ones, named at once (as the web).
         pool.onOutOfReach = { [weak wallet] chainIds, silent in wallet?.poolUnreached(chainIds, silent: silent) }
-        netWatch.onCameBack = { [weak browserController, weak wallet, weak activityStore] in
+        netWatch.onCameBack = { [weak wallet, weak activityStore] in
             // r9-17: back online — the core scans at once.
             activityStore?.online()
-            browserController?.networkCameBack()
             LogoStore.networkCameBack()
             wallet?.refresh(pull: false)
         }
@@ -485,11 +433,6 @@ final class AppGraph {
         Marks.adopt(shelf.readObject(VelaStore.Key.serviceEndpoints))
         Formats.apply(prefs)
         UiScale.apply(prefs)
-        // Settings' debug mode (spec 091), before the browser boots: its core
-        // hears it right behind `start`, and every tab's script follows it.
-        // An erase builds a new graph over the emptied store, so this reads
-        // hidden — off — again.
-        browserController.setDebugMode(prefs.debugMode.isOn)
         self.preferences = prefs
         self.space = NetworkSpace(store: shelf)
         self.batch = BatchStore(executor: BatchExecutor(
@@ -527,68 +470,6 @@ final class AppGraph {
                 onboarding.showSignInMethods = true
             }
         }
-        // The multisig: its own fee session (a quote here never supersedes the
-        // send screen's), the one spine, the one trusted page, the pool.
-        let multisigFees = FeeStore(relay: relay, accounts: port, measureCall: FeeExecutor.measuring(with: pool))
-        // R22: every multisig door reads the person's "Refuse blind signing".
-        MsRules.refuseBlind = { [shelf] in Preferences.refuseBlind(shelf) }
-        let multisigLive = MultisigLive(
-            deps: MultisigLive.Deps(
-                pool: pool, relay: relay, spine: spine, accounts: store, accountPort: port,
-                shelf: shelf, fees: multisigFees, trustedSigner: trustedSigner
-            ),
-            peer: MultisigPeerRooms.live(relay: shelf.readString(DevRelayKey.relay))
-        )
-        self.multisig = MultisigHub(
-            live: multisigLive, loc: loc, shelf: shelf, tokens: metadata,
-            facts: { [store, port, shelf] in
-                await MultisigFacts.read(accounts: store, port: port, shelf: shelf)
-            }
-        )
-        // r9-12: the passkey index's names, for the core's one name per member.
-        multisig.indexLookup = { [identity] address in await identity.passkeyIndex(address) }
-        // Spec 110 I4: an AirKeys phone's answer and accounts code are filmed
-        // with the same one camera owner.
-        multisig.airkeys.camera = camera
-        // A multisig's send proposes (its confirm): the proposals machine's
-        // draft, review and one passkey.
-        sendExecutor.ports.proposeSafeTx = { [weak multisig] operation in
-            await multisig?.proposeFromSend(operation)
-        }
-        // A multisig's send proposed: the send closes and the transaction's
-        // own sheet takes over (approve, execute, ask the others) — once its
-        // review, moved aside on "working", has gone (`MsSheetPresenter`).
-        sendStore.onProposed = { [weak flowNav, weak multisig] chainId, hash in
-            flowNav?.close()
-            multisig?.open(.proposal(chainId: chainId, safeTxHash: hash))
-        }
-        // core-ms-2: a site's `wallet_getCallsStatus` of a multisig batch is
-        // a read the browser asks; the proposals machine answers it.
-        let plainCall = browserController.ports.poolCall
-        browserController.ports.poolCall = { [weak multisig] chainId, method, params, bundler in
-            if bundler, method == "wallet_getCallsStatus", let multisig, let batch = params.first as? String {
-                guard let answer = await multisig.callsStatus(chainId: chainId, batch: batch) else {
-                    return .unanswered(rateLimited: false)
-                }
-                return .answered(answer)
-            }
-            return await plainCall(chainId, method, params, bundler)
-        }
-        // M6: what changed while the app was away, said; the background poll's seam.
-        multisig.notifier = MultisigNotifier(loc: loc)
-        MultisigBackgroundBridge.hub = multisig
-        // r9-12 / r10: Activity names an address by the accounts machine's
-        // one name; r9-17: a multisig's networks are its scan's facts.
-        activityStore.names(
-            labels: { [weak multisig] in multisig?.accountsView.memberLabels ?? [:] },
-            accountNetworks: { [weak multisig] address in
-                multisig?.accountsView.row(address)?.account.chainIds ?? []
-            }
-        )
-        multisig.onRecorded = { [weak activityStore, weak wallet] in
-            activityStore?.reconciled()
-            wallet?.refresh(pull: false)
-        }
         agent.graph = self
         Self.built += 1
     }
@@ -601,9 +482,7 @@ final class AppGraph {
     /// parallel space's door (before the session machine reads `vela.accounts`),
     /// then the session and the tracker. Every later call — another scene's
     /// root, a root SwiftUI re-identified — returns at once. (The request pool
-    /// is booted with the graph: a launch that opens on 探索 and booted it
-    /// with the wallet screen answered every page read "No endpoint
-    /// answered", device-found in spec 070.)
+    /// is booted with the graph, so it answers from its first moment.)
     func launch() async {
         guard !launched else { return }
         launched = true
@@ -624,9 +503,6 @@ final class AppGraph {
         // The AI agent connects as set up — after the session, whose view its
         // first request reads.
         agent.start()
-        // The multisig machines read their stores now, so a link that opened
-        // the app, the switcher and the notifications find them loaded.
-        Task { [multisig] in await multisig.boot() }
     }
 
     /// r17-3 / r18-1: the Activity feed follows the balance's reads — every

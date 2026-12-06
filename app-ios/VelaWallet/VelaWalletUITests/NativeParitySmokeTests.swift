@@ -3,7 +3,7 @@
 //  VelaWalletUITests
 //
 //  The I1 smoke (native parity): the app, in the parallel space, pointed at
-//  the multisig fork harness through the Debug launch inputs (F0.5) — the
+//  the fork harness through the Debug launch inputs (F0.5) — the
 //  home renders, and a send to the account's own address reaches the confirm.
 //  Nothing is ever slid: the confirm is reached and photographed.
 //
@@ -13,8 +13,6 @@
 //      FORK_PORT=9045 RELAY_PORT=9090 … scripts/onchain/multisig-fork/up.sh
 //      TEST_RUNNER_VELA_HARNESS_RPC=http://127.0.0.1:9045 \
 //      TEST_RUNNER_VELA_HARNESS_RELAY=http://127.0.0.1:9090 \
-//      TEST_RUNNER_VELA_HARNESS_GENESIS=http://127.0.0.1:9087 \
-//      TEST_RUNNER_VELA_HARNESS_PEERCONNECT=ws://127.0.0.1:9092 \
 //        xcodebuild test … -only-testing:VelaWalletUITests/NativeParitySmokeTests
 //
 //  Skipped without them, so CI's UI leg (no harness) is not failed by it.
@@ -38,11 +36,7 @@ final class NativeParitySmokeTests: XCTestCase {
         guard let rpc = env["VELA_HARNESS_RPC"], let relay = env["VELA_HARNESS_RELAY"] else {
             throw XCTSkip("no fork harness named (TEST_RUNNER_VELA_HARNESS_RPC / _RELAY)")
         }
-        return [
-            "rpc": rpc, "relay": relay,
-            "genesis": env["VELA_HARNESS_GENESIS"] ?? "",
-            "peerconnect": env["VELA_HARNESS_PEERCONNECT"] ?? "",
-        ]
+        return ["rpc": rpc, "relay": relay]
     }
 
     private func launch() throws -> XCUIApplication {
@@ -54,12 +48,7 @@ final class NativeParitySmokeTests: XCTestCase {
         // F0.5: Gnosis read through the fork alone, the relay the harness runs.
         app.launchEnvironment["VELA_RPC_OVERRIDES"] =
             #"{"100":{"rpcURL":"\#(h["rpc"]!)","onlyMine":true}}"#
-        var endpoints = #"{"bundlerServiceURL":"\#(h["relay"]!)""#
-        if let genesis = h["genesis"], !genesis.isEmpty { endpoints += #","genesisServiceURL":"\#(genesis)""# }
-        app.launchEnvironment["VELA_SERVICE_ENDPOINTS"] = endpoints + "}"
-        if let relay = h["peerconnect"], !relay.isEmpty {
-            app.launchEnvironment["VELA_PEERCONNECT_RELAY"] = relay
-        }
+        app.launchEnvironment["VELA_SERVICE_ENDPOINTS"] = #"{"bundlerServiceURL":"\#(h["relay"]!)"}"#
         app.launchArguments += ["-AppleLanguages", "(zh-Hans)"]
         app.launch()
         return app

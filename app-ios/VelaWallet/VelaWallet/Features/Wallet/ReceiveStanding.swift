@@ -39,7 +39,7 @@ struct ReceiveStandingWire: Decodable, Equatable {
     /// Check again.
     let checkFirst: Bool
 
-    /// An address that is no stored Vela account (a multisig shown in front):
+    /// An address that is no stored Vela account:
     /// this rule does not speak for it.
     static let notAnAccount = ReceiveStandingWire(receivable: true, identity: "confirmed", checkFirst: false)
 

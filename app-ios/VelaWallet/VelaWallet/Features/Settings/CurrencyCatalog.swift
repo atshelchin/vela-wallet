@@ -15,8 +15,8 @@
 //  per code — "¥" for the yuan AND the yen, "$" for the US AND the Hong Kong
 //  dollar — so two rows of one picker read alike.
 //
-//  Shared by `SettingsFixtures` and `SettingsLive` since spec 050, for the same
-//  reason `ContactsLabels` is: the gallery board and the live screen must offer
+//  Shared by `SettingsFixtures` and `SettingsLive` since spec 050, for one
+//  reason: the gallery board and the live screen must offer
 //  the same eight currencies, and two copies of that list is how they stop.
 //
 //  Until 051 owns the rate path this is the eight the drawing shows. A

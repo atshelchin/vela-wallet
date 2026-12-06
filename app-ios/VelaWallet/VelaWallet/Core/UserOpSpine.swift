@@ -822,7 +822,7 @@ final class UserOpSpine {
             return (assertion, credentialIdHex)
         case .outcome(.refused(let refusal)):
             throw Refused(failure: .trustedSigner(TrustedSignerNotice(refusal)))
-        case .ceremony, .approval:
+        case .ceremony:
             // A signature was asked for; a ceremony verdict is a shell bug,
             // and an answer that is not the one asked for is a mismatch.
             throw Refused(failure: .trustedSigner(.mismatch))
@@ -886,81 +886,6 @@ final class UserOpSpine {
         } catch is CancellationError {
             throw Refused(failure: .passkeyCancelled)
         }
-    }
-
-    /// A multisig member's own passkey over `challenge`, in Vela (native
-    /// multisig: an approval, or the owner proof a creation asks). The key is
-    /// the account's plan's, as for every signature; WHERE it signs — in
-    /// Vela, on its page, or not from here — is the caller's to have asked
-    /// the core first (`multisigApprovalRoute`, `signingRoute`).
-    func assertInVela(account: String, challenge: Data) async throws -> Assertion {
-        let keys = await accounts.keys(of: account)
-        guard let pinned = keys.first else {
-            throw other("No passkey credential for this account")
-        }
-        let plan = await plan(account: account)
-        if let blocked = plan?.blocked { throw Refused(failure: .venueBlocked(blocked)) }
-        switch await route(account: account, method: "vela_multisigApprove") {
-        case .recovery(let rpId):
-            // D14, D15: the app's own authenticator, the answer held by the
-            // core to the recovery rpId, the challenge and the member's keys.
-            let assertion = try await assertRecovery(
-                account: account, pinned: pinned, key: plan?.key, challenge: challenge, rpId: rpId
-            )
-            if case .refused(let refusal) = signthisAcceptOwn(
-                rpId: rpId, digest: challenge, keys: keys,
-                credentialIdHex: assertion.credentialIdHex,
-                authenticatorDataHex: assertion.authenticatorDataHex,
-                clientDataJsonHex: assertion.clientDataJsonHex,
-                signatureDerHex: assertion.signatureDerHex
-            ) {
-                VelaLog.failure(.sign, kind: "recovery_answer", refusal.code)
-                throw Refused(failure: .trustedSigner(.signthis(.unverified)))
-            }
-            return assertion
-        case .inVela:
-            // The parallel space's fixture keys alone.
-            return try await assert(account: account, pinned: pinned, key: plan?.key, challenge: challenge)
-        default:
-            // Spec 110: a `getvela.app` member approves on SignThis (the
-            // caller's), never in the app's own sheet.
-            throw Refused(failure: .trustedSigner(.signthis(.unavailable)))
-        }
-    }
-
-    /// A multisig member's owner proof (§16): `challenge` — the genesis
-    /// service's sponsor challenge — signed where the core routes
-    /// `vela_multisigCreate` for this account: in Vela, or on its trusted
-    /// page, handed `paramsJson` (the core's `PasskeyPurpose::Record.params`:
-    /// the genesis, the member, the networks), from which the page reads the
-    /// address, the members and the rule itself. A page's answer is accepted
-    /// only over `challenge` (`trustedSignerSignatureAccept`, whose bytes the
-    /// core derives from the genesis). Nothing is signed behind a page the
-    /// person chose.
-    func signOwnerProof(
-        account: String,
-        chainId: Int,
-        challenge: Data,
-        paramsJson: String
-    ) async throws -> (assertion: WebAuthnAssertion, credentialIdHex: String) {
-        let keys = await accounts.keys(of: account)
-        guard let pinned = keys.first else {
-            throw other("No passkey credential for this account")
-        }
-        let asked = Asked(method: "vela_multisigCreate", paramsJson: paramsJson, origin: "")
-        return try await ceremony(
-            account: account, pinned: pinned, keys: keys, challenge: challenge,
-            method: asked.method,
-            buildRequest: { accountName, offered, keyRoute in
-                SpineAsk(
-                    input: Self.trustedSignerInput(
-                        asked: asked, chainId: chainId, account: account,
-                        accountName: accountName, keys: offered, keyRouteJson: keyRoute, calls: []
-                    ),
-                    draft: nil
-                )
-            }
-        )
     }
 
     /// Spec 110 I3: the wallet's own sign-in to Elume — the core's EIP-4361

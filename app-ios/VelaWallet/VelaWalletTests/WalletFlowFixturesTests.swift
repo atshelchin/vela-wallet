@@ -16,7 +16,7 @@ struct WalletFlowFixturesTests {
     private let loc = Loc(overrideTag: "zh", preferredLanguages: [])
 
     @Test func everyStateBuilds() {
-        #expect(FlowStateId.allCases.count == 30)
+        #expect(FlowStateId.allCases.count == 29)
         for state in FlowStateId.allCases {
             #expect(WalletFlowFixtures.build(state, loc: loc).state == state)
         }

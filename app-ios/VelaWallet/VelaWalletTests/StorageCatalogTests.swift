@@ -31,7 +31,7 @@ struct StorageCatalogTests {
         store.writeString(VelaStore.Key.fiatRates, #"{"CNY":7.1}"#)
         store.writeString("vela.tokenMeta.100:0xabc", #"{"symbol":"X"}"#)
         store.writeString("recipient_id:0xabc", #"{"name":"alice"}"#)
-        store.writeList(VelaStore.Key.contacts, [["address": "0x1"]])
+        store.writeList("vela.contacts", [["address": "0x1"]])
         store.writeString("vela.perm.https://app.uniswap.org", #"{"accounts":["0x1"]}"#)
 
         let removed = Set(DeviceStorage.clearCaches(store))
@@ -41,7 +41,7 @@ struct StorageCatalogTests {
             VelaStore.Key.balanceCache, VelaStore.Key.fiatRates,
             "vela.tokenMeta.100:0xabc", "recipient_id:0xabc",
         ])
-        #expect(!store.readList(VelaStore.Key.contacts).isEmpty)
+        #expect(!store.readList("vela.contacts").isEmpty)
         #expect(defaults.string(forKey: "vela.perm.https://app.uniswap.org") != nil)
     }
 

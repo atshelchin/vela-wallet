@@ -20,11 +20,7 @@ import VelaCore
 struct R19RefusedWriteTests {
 
     private let loc = Loc(overrideTag: "en", preferredLanguages: [])
-    private var words: MsWords { MsWords(loc: loc, hub: nil) }
     private var sentence: String { loc.t("common.testBuild.productionWriteRefused") }
-
-    /// What the guard throws for a refused write (`Dev/ProductionWriteGuard.swift`).
-    private static let guardRefusal = ProductionWriteRefused.error(host: "safe-genesis.getvela.app")
 
     /// Never the words of a service that did not answer.
     private func saysTheTestBuild(_ line: String) {
@@ -42,24 +38,6 @@ struct R19RefusedWriteTests {
     }
 
     // MARK: - The shell tells the core
-
-    @Test func aRefusedServiceWriteReachesTheCoreAsRefused() async {
-        let ports = FakeMultisigPorts()
-        ports.httpAnswer = .failure(Self.guardRefusal)
-        let refused = await MultisigExecutor(ports: ports).answer([
-            "type": "http", "method": "POST", "url": "https://safe-genesis.getvela.app/api/import", "body": "{}",
-        ])
-        #expect(refused["type"] as? String == "http_unreachable")
-        #expect(refused["refused"] as? Bool == true)
-
-        // A network that did not answer is not refused: the field stays absent.
-        ports.httpAnswer = .failure(URLError(.notConnectedToInternet))
-        let away = await MultisigExecutor(ports: ports).answer([
-            "type": "http", "method": "POST", "url": "https://safe-genesis.getvela.app/api/import", "body": "{}",
-        ])
-        #expect(away["type"] as? String == "http_unreachable")
-        #expect(away["refused"] == nil)
-    }
 
     @Test func aRefusedKeyIndexWriteReachesTheCoreAsRefused() async throws {
         // The guard's own refusal, as its URL protocol fails the request: the
@@ -99,36 +77,5 @@ struct R19RefusedWriteTests {
         // Unconfirmed for the index's reason: its own words, as before.
         let unconfirmed = PromptKind(json: ["type": "create_failed", "detail": "x", "key_kept": true, "local": false])
         #expect(promptCopy(unconfirmed, loc: loc).message == loc.t(I18nKeys.Create.keyKeptBodyIndex))
-    }
-
-    @Test func theCreatedMultisigsRefusedRecordSaysTheTestBuildsSentence() {
-        saysTheTestBuild(MultisigCreateSheet.sharedLine(
-            shared: false, solo: false, refused: true, working: false, words: words,
-            refusedWord: "production_write_refused"
-        ))
-        // A record the service answered and did not take: "Share it again".
-        #expect(MultisigCreateSheet.sharedLine(shared: false, solo: false, refused: true, working: false, words: words,
-                                               refusedWord: "the service said no")
-            == words.t("settings.shareAgainNote"))
-    }
-
-    @Test func aRefusedShareAgainSaysTheTestBuildsSentence() {
-        // The core's `multisig_failure::production_write_refused()`.
-        let detail = #"{"kind":"production_write_refused"}"#
-        #expect(MsRules.failure(detail).key == "common.testBuild.productionWriteRefused")
-        saysTheTestBuild(words.failureText(detail))
-    }
-
-    @Test func aRefusedOutboxEntrySaysTheTestBuildsSentence() throws {
-        let item = MultisigViewsTests.item(approved: 1, status: "pending", canApprove: [MultisigViewsTests.two],
-                                           canExecute: [MultisigViewsTests.two])
-        let json = MultisigViewsTests.proposalsJson(
-            item: item, standing: #"{"kind":"progress","approved":1,"threshold":2}"#, extra: ""
-        )
-        let view = try #require(MultisigMachine.decode(
-            MsProposalsView.self, from: try JSONSerialization.jsonObject(with: Data(json.utf8))
-        ))
-        let model = MsProposalModel(item: try #require(view.items.first), view: view, words: words, account: nil)
-        saysTheTestBuild(model.outboxLine(MsJSON(any: ["why": "production_write_refused", "retryAt": NSNull()])))
     }
 }

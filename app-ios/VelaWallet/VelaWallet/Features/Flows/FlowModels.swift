@@ -23,7 +23,7 @@ enum FlowStateId: String, CaseIterable, Identifiable {
     case s1
     case a1, a2, a3
     case t1, t2, t3, t3b, t4, t5, t5b
-    case sd1, sd1b, sd2, sd2b, sd2c, sd2d, sd2e, sd2f
+    case sd1, sd1b, sd2, sd2b, sd2c, sd2d, sd2f
     case sd3, sd3b, sd3c
     case sd4a, sd4b, sd4c
 
@@ -569,8 +569,6 @@ struct RecipientCardModel: Identifiable {
     let identiconSeed: String
     let amount: String
     let removeLabel: String
-    /// This row's own address-book icon (`send.recipientPickAria`).
-    let pickLabel: String
     /// This row's own scan icon (`send.scanAria`, issue #471).
     let scanLabel: String
     /// The core's row id, so an edit can say which row it edited. Empty in
@@ -616,11 +614,6 @@ struct FeeRowModel {
     /// fee again at once — the refresh's own action, no chevron — or, when
     /// it would fail and no coin is left, nothing at all (PR 2 polish).
     var tap: FeeRowTap = .open
-    /// r9-20: a fact, not a fee — a multisig's send, whose fee the executing
-    /// member pays: no coin mark, no refresh, no chevron, no tap, and its
-    /// line (`staleNote`, who pays) without the clock of an old figure (the
-    /// web's `FeeRowModel.plain`).
-    var plain = false
 
     /// A tap on the row asks the fee again (PR 2 note 1).
     var tapRetries: Bool { tap == .retry }
@@ -686,9 +679,8 @@ struct RecipientFieldModel {
     let label: String
     let lines: [String]
     let identiconSeed: String
-    let pickLabel: String
-    /// The scan button beside the picker — on the single send and the
-    /// sweep alike (`send.scanAria`); `nil` draws the picker alone.
+    /// The scan button — on the single send and the sweep alike
+    /// (`send.scanAria`); `nil` draws none.
     var scanLabel: String?
     /// Sweep's "every token goes to the same address".
     var note: String?
@@ -697,7 +689,7 @@ struct RecipientFieldModel {
 }
 
 enum RecipientAction: String, Identifiable {
-    case add, contacts, importList
+    case add, importList
     var id: String { rawValue }
 }
 
@@ -751,42 +743,6 @@ struct SendFormModel {
 struct FillEmptyModel: Equatable {
     let label: String
     let amount: String
-}
-
-/// SD2e — the contact picker.
-///
-/// Rows are keyed by what they ARE (issue #467): a group by the book's own
-/// id, a person by their address. A `UUID()` minted per build gave every row
-/// a new identity on each render — 56 rows rebuilt under the finger whenever
-/// a fee, a balance or a name landed, which can drop a tap in progress.
-struct ContactGroupModel: Identifiable {
-    /// The book's group id; a pick adds THIS group's members.
-    let id: String
-    let name: String
-    let count: String
-    let colors: [Color]
-}
-
-struct ContactEntryModel: Identifiable {
-    var id: String { address }
-    let name: String
-    var group: String?
-    /// The person's full address — what a tap hands back. Never a position:
-    /// the core re-sorts the book (favourites, recency, names as they
-    /// resolve), so an index can name the neighbour by the time it lands.
-    let address: String
-    let addressDisplay: String
-    let identiconSeed: String
-}
-
-struct ContactPickModel {
-    let title: String
-    let closeLabel: String
-    let searchPlaceholder: String
-    let groupsTitle: String
-    let groups: [ContactGroupModel]
-    let contactsTitle: String
-    let contacts: [ContactEntryModel]
 }
 
 /// SD2f — the fee-token picker.
@@ -1150,7 +1106,6 @@ enum WalletFlowSheet: Identifiable {
     case txDetail(TxDetailModel)
     case tokenDetail(TokenDetailModel)
     case addToken(AddTokenModel)
-    case contactPick(ContactPickModel)
     case feeToken(FeeTokenPickModel)
     case batchImport(BatchImportModel)
 
@@ -1160,7 +1115,6 @@ enum WalletFlowSheet: Identifiable {
         case .txDetail: "txDetail"
         case .tokenDetail: "tokenDetail"
         case .addToken: "addToken"
-        case .contactPick: "contactPick"
         case .feeToken: "feeToken"
         case .batchImport: "batchImport"
         }
@@ -1172,7 +1126,6 @@ enum WalletFlowSheet: Identifiable {
         case .txDetail(let m): m.closeLabel
         case .tokenDetail(let m): m.closeLabel
         case .addToken(let m): m.closeLabel
-        case .contactPick(let m): m.closeLabel
         case .feeToken(let m): m.closeLabel
         case .batchImport(let m): m.closeLabel
         }
@@ -1184,7 +1137,6 @@ enum WalletFlowSheet: Identifiable {
         switch self {
         case .receiveQr, .txDetail, .tokenDetail: nil
         case .addToken(let m): m.title
-        case .contactPick(let m): m.title
         case .feeToken(let m): m.title
         case .batchImport(let m): m.title
         }

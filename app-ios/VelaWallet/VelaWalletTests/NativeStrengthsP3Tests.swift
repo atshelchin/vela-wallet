@@ -121,7 +121,6 @@ struct AppLinkTests {
 
     private let safe = "0x0cb9aEF9713c4a2eA2995FCa68d7355Ce5E27d83"
     private let hash = "0xed2132b0c8f16940fb0fa92a8fbaed407bed1ed264f61bd9c38e84d56ed0d8aa"
-    private let member = "88cca0eedbf2c4426110bbfc998f048689266894"
 
     private func read(_ raw: String) -> AppLink? { AppLink.read(URL(string: raw)!) }
 
@@ -131,104 +130,24 @@ struct AppLinkTests {
             read("https://wallet.getvela.app/pay?to=\(safe)&chain=100")
         else { Issue.record("a payment link did not read"); return }
         #expect(to == safe && chain == "100")
-        #expect(read("velawallet://open?url=https://app.example") == .pay(.open(url: "https://app.example")))
-    }
-
-    /// The proposal link, read by the core: the network, the multisig and
-    /// the transaction it names — nothing else.
-    @Test func aProposalLinkReadsThroughTheCore() {
-        let raw = "https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)"
-        guard case .proposal(let tx, let url)? = read(raw) else { Issue.record("no proposal"); return }
-        #expect(tx == MultisigProposalRef(chainId: 100, multisig: safe, safeTxHash: hash))
-        #expect(url.absoluteString == raw)
-        // A chat app that encoded the `=` (r4b-17) does not change what it says.
-        guard case .proposal(let encoded, _)? = read("https://wallet.getvela.app/zh-TW/wallet#ms%3D100.\(safe).\(hash)")
-        else { Issue.record("an encoded proposal did not read"); return }
-        #expect(encoded == tx)
-    }
-
-    @Test func anInviteNamesItsNetworksAndMembers() {
-        let raw = "https://wallet.getvela.app/en/wallet#msa=100,8453:\(safe)&a=\(member)pAlice"
-        guard case .invite(let invite, _)? = read(raw) else { Issue.record("no invite"); return }
-        #expect(invite.multisig == safe)
-        #expect(invite.chainIds == [100, 8453])
-        #expect(invite.members?.first?.name == "Alice")
-        #expect(invite.members?.first?.kind == "passkey")
-        #expect(invite.members?.first?.address?.lowercased() == "0x\(member)")
-        // Opened on the site's front page before onboarding (r4b-17).
-        guard case .invite? = read("https://wallet.getvela.app/en#msa=\(safe)") else {
-            Issue.record("a front-page invite did not read"); return
-        }
-    }
-
-    /// A link meant as one and not reading as one is SAID (the web's ms-22).
-    @Test func aDamagedLinkIsSaidAndSaysWhy() {
-        if case .broken(.proposal, _)? = read("https://wallet.getvela.app/en/wallet#ms=100.\(safe)") {} else {
-            Issue.record("a cut proposal link was not said")
-        }
-        if case .broken(.invite, _)? = read("https://wallet.getvela.app/en/wallet#msa=100:0x12") {} else {
-            Issue.record("a damaged invite was not said")
-        }
-        // The address's letters changed on the way: the checksum refuses it.
-        let swapped = "0x0Cb9aEF9713c4a2eA2995FCa68d7355Ce5E27d83"
-        if case .broken(.inviteChecksum, _)? = read("https://wallet.getvela.app/en/wallet#msa=\(swapped)") {} else {
-            Issue.record("a changed checksum was not said")
-        }
-    }
-
-    @Test func theConnectPageReadsItsTransaction() {
-        let raw = "https://wallet.getvela.app/en/connect#for=0x\(member)&ms=100.\(safe.lowercased()).\(hash)"
-        guard case .connect(let connect, _)? = read(raw) else { Issue.record("no connect"); return }
-        #expect(connect.members == ["0x\(member)"])
-        #expect(connect.tx?.chainId == 100)
-        #expect(!connect.damaged)
-        if case .broken(.connect, _)? = read("https://wallet.getvela.app/en/connect#wss%3A%2F%2Frelay.example%23short") {} else {
-            Issue.record("a damaged room was not said")
-        }
     }
 
     /// Everything else is ignored in silence — another host, another page,
-    /// the web wallet itself with no multisig link.
+    /// the web wallet itself, a multisig link (this app keeps none), and the
+    /// in-app browser's old `open` door.
     @Test func everythingElseIsNotOurs() {
         for raw in [
             "https://evil.example/en/wallet#ms=100.\(safe).\(hash)",
-            "http://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)",
+            "https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)",
+            "https://wallet.getvela.app/en/wallet#msa=100:\(safe)",
+            "https://wallet.getvela.app/en/connect#for=0x88cca0eedbf2c4426110bbfc998f048689266894",
             "https://wallet.getvela.app/en/wallet",
             "https://wallet.getvela.app/en/wallet#tab=history",
-            "https://wallet.getvela.app/en/settings#ms=100.\(safe).\(hash)",
-            "https://wallet.getvela.app/english/wallet#ms=100.\(safe).\(hash)",
             "https://getvela.app/download",
+            "velawallet://open?url=https://app.example",
         ] {
             #expect(read(raw) == nil, "\(raw) was claimed")
         }
-    }
-
-    /// Every multisig reading goes through the core — the shell splits no
-    /// fragment of its own.
-    @Test func everyMultisigReadingIsTheCores() {
-        var methods: [String] = []
-        let counting: (String, String) throws -> String = { method, args in
-            methods.append(method)
-            return try multisigLinkCall(method: method, argsJson: args)
-        }
-        _ = AppLink.read(URL(string: "https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)")!, call: counting)
-        #expect(methods == ["isMultisigLink", "parseProposalLink"])
-        methods = []
-        _ = AppLink.read(URL(string: "https://wallet.getvela.app/en/connect#for=0x\(member)")!, call: counting)
-        #expect(methods == ["readConnectHash"])
-        // A core that cannot answer claims nothing.
-        let dead: (String, String) throws -> String = { _, _ in throw NSError(domain: "dead", code: 1) }
-        #expect(AppLink.read(URL(string: "https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)")!, call: dead) == nil)
-    }
-
-    @Test func aLocaleSegmentIsTheWebsShape() {
-        #expect(AppLink.Place(path: "/en/wallet") == .wallet)
-        #expect(AppLink.Place(path: "/zh-TW/wallet/") == .wallet)
-        #expect(AppLink.Place(path: "/es-MX") == .localeRoot)
-        #expect(AppLink.Place(path: "/pt-BR/connect") == .connect)
-        #expect(AppLink.Place(path: "/wallet") == .elsewhere)
-        #expect(AppLink.Place(path: "/en/wallet/x") == .elsewhere)
-        #expect(AppLink.Place(path: "/e1/wallet") == .elsewhere)
     }
 }
 
@@ -274,7 +193,7 @@ struct AppSiteAssociationTests {
 
     private static func claimed(_ url: URL, by components: [Component]) -> Bool {
         let path = url.path.isEmpty ? "/" : url.path
-        let fragment = AppLink.rawFragment(url)
+        let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment
         return components.contains { c in
             guard glob(c.path, path, caseSensitive: true) else { return false }
             guard let pattern = c.fragment else { return true }
@@ -293,14 +212,13 @@ struct AppSiteAssociationTests {
         let wallet = try Self.components("wallet.getvela.app")
         let site = try Self.components("getvela.app")
         let samples: [(String, Bool)] = [
-            ("https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)", true),
-            ("https://wallet.getvela.app/zh-TW/wallet#msa=100:\(safe)", true),
-            ("https://wallet.getvela.app/en/wallet#ms%3D100.\(safe).\(hash)", true),
-            ("https://wallet.getvela.app/en#msa=\(safe)", true),
-            ("https://wallet.getvela.app/es-MX#ms=100.\(safe).\(hash)", true),
             ("https://wallet.getvela.app/pay?to=\(safe)&chain=100", true),
             ("https://getvela.app/pay?to=\(safe)&chain=100", true),
-            // The web wallet itself is never taken from the browser.
+            // The web wallet itself is never taken from the browser, nor a
+            // multisig link (spec 111: this app keeps no multisig).
+            ("https://wallet.getvela.app/en/wallet#ms=100.\(safe).\(hash)", false),
+            ("https://wallet.getvela.app/zh-TW/wallet#msa=100:\(safe)", false),
+            ("https://wallet.getvela.app/en#msa=\(safe)", false),
             ("https://wallet.getvela.app/en/wallet", false),
             ("https://wallet.getvela.app/en/wallet#tab=history", false),
             ("https://wallet.getvela.app/en/settings", false),
@@ -316,12 +234,6 @@ struct AppSiteAssociationTests {
             #expect(isClaimed == expected, "\(raw): claimed \(isClaimed)")
             #expect((AppLink.read(url) != nil) == expected, "\(raw): read \(AppLink.read(url) != nil)")
         }
-        // The connect page is for an owner who signs with another wallet: it
-        // stays in the browser, where that wallet is (not claimed). A connect
-        // link that reaches the app anyway (pasted, scanned) is still read.
-        let connect = try #require(URL(string: "https://wallet.getvela.app/en/connect#for=0x88cca0eedbf2c4426110bbfc998f048689266894"))
-        #expect(!Self.claimed(connect, by: wallet))
-        #expect(AppLink.read(connect) != nil)
         // The passkeys' association is kept on the site.
         let siteJSON = try JSONSerialization.jsonObject(
             with: Data(contentsOf: Self.dir.appendingPathComponent("getvela.app.apple-app-site-association.json"))
@@ -330,87 +242,6 @@ struct AppSiteAssociationTests {
         #expect(apps?.contains("F9W689P9NE.app.getvela.VelaWallet") == true)
         // Spec 110 D11: the Safari extension's `/sign` hand-off is gone.
         #expect(!site.contains { $0.path == "/sign" }, "the Safari extension's /sign hand-off is still claimed")
-    }
-}
-
-@MainActor
-struct MultisigLinkModelTests {
-
-    private let en = Loc(overrideTag: "en", preferredLanguages: [])
-    private let url = URL(string: "https://wallet.getvela.app/en/wallet#ms=1")!
-    private let tx = MultisigProposalRef(
-        chainId: 100, multisig: "0x0cb9aEF9713c4a2eA2995FCa68d7355Ce5E27d83",
-        safeTxHash: "0xed2132b0c8f16940fb0fa92a8fbaed407bed1ed264f61bd9c38e84d56ed0d8aa"
-    )
-
-    private func model(_ link: AppLink) -> MultisigLinkModel? {
-        MultisigLinkModel.of(link, loc: en, chainName: { $0 == 100 ? "Gnosis" : nil })
-    }
-
-    @Test func aProposalShowsWhatTheCoreRead() throws {
-        let m = try #require(model(.proposal(tx, url: url)))
-        #expect(m.title == "Multisig transaction")
-        #expect(m.rows.map(\.value) == ["Gnosis", tx.multisig, tx.safeTxHash])
-        #expect(m.rows.map(\.mono) == [false, true, true])
-        #expect(m.openLabel == "Open in system browser")
-        #expect(!m.broken)
-    }
-
-    @Test func anInviteNamesItsMembersAndNetworks() throws {
-        let invite = MultisigInviteRef(
-            multisig: tx.multisig, chainIds: [100, 777],
-            members: [InvitedMemberRef(address: nil, name: "Alice", kind: "passkey"),
-                      InvitedMemberRef(address: nil, name: nil, kind: nil)]
-        )
-        let m = try #require(model(.invite(invite, url: url)))
-        #expect(m.title == "Add a multisig")
-        #expect(m.body?.contains("Gnosis") == true)
-        // A network this device does not have is said as such.
-        #expect(m.body?.contains("777") == true)
-        #expect(m.members == [MultisigLinkModel.Member(label: "Alice · Vela account (passkey)")])
-        #expect(m.membersLabel != nil)
-    }
-
-    @Test func theConnectPageIsForAnotherWallet() throws {
-        let connect = ConnectRef(invite: nil, members: [], tx: tx, damaged: false)
-        let m = try #require(model(.connect(connect, url: url)))
-        #expect(m.title == "For a member with another wallet")
-        #expect(m.body?.contains("MetaMask") == true)
-        #expect(m.rows.count == 3)
-    }
-
-    @Test func aDamagedLinkSaysWhatIsWrongInTheWebsWords() throws {
-        let cases: [(AppLink.BrokenLink, String)] = [
-            (.proposal, "home.multisig.proposal.badLink"),
-            (.invite, "home.multisig.add.badInvite"),
-            (.inviteChecksum, "home.multisig.add.badChecksum"),
-            (.connect, "home.multisig.external.linkDamaged"),
-        ]
-        for (kind, key) in cases {
-            let m = try #require(model(.broken(kind, url: url)))
-            #expect(m.broken)
-            #expect(m.body == en.t(key))
-            #expect(m.body != key, "\(key) is not in the catalog")
-            #expect(m.rows.isEmpty)
-        }
-    }
-
-    @Test func aDoorOrAPaymentHasNoSheet() {
-        #expect(model(.entry(.send)) == nil)
-        #expect(model(.pay(.open(url: "https://x.example"))) == nil)
-    }
-
-    /// Every word the sheet says is in the catalog, in Chinese too.
-    @Test func everyWordIsTheCorpus() {
-        let zh = Loc(overrideTag: "zh", preferredLanguages: [])
-        let k = I18nKeys.AppLinks.self
-        for key in [k.proposalTitle, k.inviteTitle, k.connectTitle, k.connectBody, k.network, k.multisig,
-                    k.safeTxHash, k.missingNetwork, k.usedOn, k.invitedMembers, k.kindVela, k.kindWallet,
-                    k.kindContract, k.badProposal, k.badInvite, k.badInviteChecksum, k.badConnect,
-                    k.openInBrowser, k.copyLink, k.close, I18nKeys.Widgets.updated] {
-            #expect(en.t(key) != key, "\(key) missing in en")
-            #expect(zh.t(key) != key, "\(key) missing in zh")
-        }
     }
 }
 
@@ -428,6 +259,14 @@ struct WidgetSnapshotTests {
                      integer: integer, decimals: decimals, status: status,
                      a11yHide: en.t("home.a11yHideBalance"), a11yShow: en.t("home.a11yShowBalance"),
                      checkingText: checking, noValueText: noValue)
+    }
+
+    /// The widgets' own word is in the catalog, in Chinese too.
+    @Test func theWidgetsWordIsTheCorpus() {
+        let zh = Loc(overrideTag: "zh", preferredLanguages: [])
+        let key = I18nKeys.Widgets.updated
+        #expect(en.t(key) != key, "\(key) missing in en")
+        #expect(zh.t(key) != key, "\(key) missing in zh")
     }
 
     private func tempStore() throws -> WidgetSnapshotStore {
@@ -672,10 +511,9 @@ struct HapticChoreographyTests {
 
     /// The declarative and the imperative say the same thing.
     @Test func everyHapticHasItsSystemFeedback() {
-        #expect(VelaHaptic.allCases.count == 7)
+        #expect(VelaHaptic.allCases.count == 6)
         #expect(VelaHaptic.success.sensory == .success)
         #expect(VelaHaptic.reject.sensory == .error)
-        #expect(VelaHaptic.approvalCounted.sensory == .increase)
         #expect(VelaHaptic.confirm.sensory != VelaHaptic.press.sensory)
     }
 }

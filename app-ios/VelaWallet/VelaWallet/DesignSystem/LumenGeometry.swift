@@ -25,8 +25,4 @@ enum LumenGeometry {
     /// A gallery board's picture: the code as a camera would see it.
     static let boardTurnDegrees: Double = 2
     static let boardCodeShare: CGFloat = 0.62
-
-    /// Spec 110 I4: the eight digits the AirKeys phone shows beside the
-    /// code — read off one screen and compared with another, so large.
-    static let digits = TypeRole(face: .mono, size: Tokens.TextSize.t26, relativeTo: .title2, leading: Tokens.Leading.tight)
 }

@@ -2,7 +2,7 @@
 //  R22IdentityTests.swift
 //  VelaWalletTests
 //
-//  Round 22 "identity, standards, mailbox" (§37), the iOS shell's half —
+//  Round 22 "identity, standards" (§37), the iOS shell's half —
 //  each rule is the core's; these prove the shell hands the core what it
 //  reads and draws what it answers:
 //
@@ -19,8 +19,6 @@
 //       bind is refused in its own words; every message signature is the
 //       core's `message_signature` over the account's code on the
 //       request's chain — the passkey's and the trusted page's alike;
-//    D. the mailbox (review 1-13): proposals no member vouches for are a
-//       disclosure, each with its warning; `ownerNotBound` is worded.
 //
 
 import CryptoKit
@@ -542,7 +540,7 @@ struct R22SignInRefusalTests {
     /// title and the core's sentence, never the self-call text; no confirm,
     /// nothing signed; the site hears -32603 `sign_in_refused`.
     @Test func aSignInForAnotherSiteIsRefusedInItsOwnWords() async throws {
-        let rig = ParentSafeRig(multisigs: [])
+        let rig = ParentSafeRig()
         let message = """
         bank.example wants you to sign in with your Ethereum account:
         \(ParentSafeRig.signer)
@@ -711,45 +709,6 @@ struct R22MessageSignatureTests {
 
         let deployed = CodeReadPort(code: .ok("0x6080604052"))
         #expect(!(try await sign(spine(deployed, page: page))).hasSuffix(Self.magic))
-    }
-}
-
-// MARK: - D. The mailbox's words
-
-@MainActor
-struct R22MailboxWordsTests {
-    private let loc = Loc(overrideTag: "en", preferredLanguages: [])
-
-    @Test func theDisclosureAndTheWarningAreTheCoresKeys() throws {
-        var view = MsProposalsView()
-        let words = MsWords(loc: loc, hub: nil, localNames: [:])
-        #expect(MultisigHomeCard.nonMembersDisclosure(view, words: words) == nil, "none: no row")
-        view.nonMembers = 2
-        #expect(MultisigHomeCard.nonMembersDisclosure(view, words: words)
-                == loc.t("home.multisig.panel.nonMembersShow", vars: ["total": "2"]))
-        #expect(MultisigHomeCard.nonMembersDisclosure(view, words: words)?.contains("(2)") == true)
-        view.showingNonMembers = true
-        #expect(MultisigHomeCard.nonMembersDisclosure(view, words: words)
-                == loc.t("home.multisig.panel.nonMembersHide"))
-
-        let decoded = try JSONDecoder().decode(MsProposalsView.self, from: Data(#"""
-        {"non_members":3,"showing_non_members":true,"items":[{"chainId":100,"safeTxHash":"0xab","fromNonMember":true}]}
-        """#.utf8))
-        #expect(decoded.nonMembers == 3 && decoded.showingNonMembers)
-        #expect(decoded.items.first?.fromNonMember == true)
-    }
-
-    @Test func ownerNotBoundIsWorded() {
-        let words = MsWords(loc: loc, hub: nil, localNames: [:])
-        let address = "0x1234567890123456789012345678901234567890"
-        let line = words.finding(.object([
-            "from": .string("genesis"), "chainId": .number(100),
-            "reason": .object(["kind": .string("ownerNotBound"), "address": .string(address)]),
-        ]))
-        #expect(line == loc.t("home.multisig.authority.ownerNotBound", vars: [
-            "network": words.network(100), "address": address,
-        ]))
-        #expect(line.contains(address))
     }
 }
 

@@ -2,15 +2,12 @@
 //  R13NativeAdoptionTests.swift
 //  VelaWalletTests
 //
-//  Round 13's web/core rules, adopted on iOS (docs/multisig-machines.md §17):
+//  Round 13's web/core rules, adopted on iOS:
 //
 //  - r13-4: the RPC pool's SILENT networks (`RpcPoolView.silent_chains`) go
 //    to the balance machine beside the out-of-reach set (`pool_unreached
 //    {chain_ids, silent}`), so "Can't reach X" is said at once — as the web
 //    says it — not after a second read's 18 s.
-//  - r13-7: a multisig's history (`ProposalsView.history`): while its first
-//    read is out the home's Activity is loading, never "No activity yet";
-//    one that could not be read says so, with Try again.
 //
 
 import Foundation
@@ -113,96 +110,5 @@ struct R13NativeAdoptionTests {
                 }
             }
         }
-    }
-
-    // MARK: - r13-7: a multisig's history
-
-    private var emptyHome: WalletHomeModel { WalletFixtures.buildMobileState(.h2, loc: loc) }
-
-    private func history(_ stand: String) -> WalletLive.MultisigHistory {
-        WalletLive.MultisigHistory(
-            stand: stand,
-            unreadText: "Couldn't read this multisig's history on Arc Testnet",
-            retryText: loc.t("common.tryAgain")
-        )
-    }
-
-    @Test func withoutTheHistorysWordAnEmptyMultisigSaysNoActivityYet() {
-        // The bug: this is what the home said while the first read was out.
-        #expect(emptyHome.activitySection.mode == .empty)
-        #expect(emptyHome.activitySection.empty?.title == loc.t("home.emptyNoActivity"))
-    }
-
-    @Test func aHistoryBeingReadIsLoadingNeverNoActivityYet() {
-        let model = WalletLive.withMultisigHistory(emptyHome, history("reading"))
-        #expect(model.activitySection.mode == .loading)
-    }
-
-    @Test func aHistoryReadWithNothingInItSaysNoActivityYet() {
-        let model = WalletLive.withMultisigHistory(emptyHome, history("read"))
-        #expect(model.activitySection.mode == .empty)
-        #expect(model.activitySection.empty?.title == loc.t("home.emptyNoActivity"))
-        #expect(model.activitySection.empty?.retry == nil)
-    }
-
-    @Test func aHistoryNotReadSaysSoWithTryAgain() {
-        let model = WalletLive.withMultisigHistory(emptyHome, history("unread"))
-        #expect(model.activitySection.mode == .empty)
-        #expect(model.activitySection.empty?.title == "Couldn't read this multisig's history on Arc Testnet")
-        #expect(model.activitySection.empty?.caption == "", "never the \"No activity yet\" caption")
-        #expect(model.activitySection.empty?.retry == "Try again")
-    }
-
-    @Test func rowsAlreadyShownStayWhateverTheHistory() {
-        let rows = WalletFixtures.buildMobileState(.h1, loc: loc)
-        for stand in ["reading", "unread"] {
-            let model = WalletLive.withMultisigHistory(rows, history(stand))
-            #expect(model.activitySection.mode == .rows, "\(stand)")
-            #expect(model.activityGroups.count == rows.activityGroups.count)
-        }
-    }
-
-    /// The home drawn in each state — the button is there only for an unread
-    /// history and calls back. With `VELA_SHOTS_DIR` set (xcodebuild's
-    /// `TEST_RUNNER_VELA_SHOTS_DIR`), each frame is kept as a PNG for review.
-    @Test func theHomeDrawsTheHistorysStates() async throws {
-        let shots = ProcessInfo.processInfo.environment["VELA_SHOTS_DIR"]
-        var retried = 0
-        for (name, model) in [
-            ("before-no-activity-yet", emptyHome),
-            ("after-reading", WalletLive.withMultisigHistory(emptyHome, history("reading"))),
-            ("after-unread-try-again", WalletLive.withMultisigHistory(emptyHome, history("unread"))),
-        ] {
-            let host = UIHostingController(
-                rootView: WalletScreen(model: model, loc: loc, onActivityRetry: { retried += 1 }).themed(.light)
-            )
-            let window = HostedWindow.show(host, size: CGSize(width: 390, height: 1100))
-            defer { window.isHidden = true }
-            try await Task.sleep(for: .milliseconds(400))
-            host.view.layoutIfNeeded()
-            let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
-                host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
-            }
-            #expect(image.size.width > 0)
-            if let shots, let png = image.pngData() {
-                try png.write(to: URL(fileURLWithPath: shots).appendingPathComponent("ios-r13-history-\(name).png"))
-            }
-        }
-        #expect(retried == 0, "drawing presses nothing")
-    }
-
-    /// The proposals view's `history`, as the core writes it; an older core's
-    /// view without it reads as read (nothing claimed either way).
-    @Test func theProposalsViewDecodesTheHistorysStand() throws {
-        for stand in ["reading", "read", "unread"] {
-            let view = try #require(MultisigMachine.decode(
-                MsProposalsView.self,
-                from: try JSONSerialization.jsonObject(with: Data(#"{"history":"\#(stand)","history_unreadable":[5042002]}"#.utf8))
-            ))
-            #expect(view.history == stand)
-            #expect(view.historyUnreadable == [5_042_002])
-        }
-        let old = try #require(MultisigMachine.decode(MsProposalsView.self, from: try JSONSerialization.jsonObject(with: Data("{}".utf8))))
-        #expect(old.history == "read")
     }
 }

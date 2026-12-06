@@ -93,8 +93,6 @@ struct LucideIcon: View {
 #Preview("Lucide icons (placeholder-safe)") {
     HStack(spacing: Tokens.Space.s12) {
         LucideIcon(.navWalletSolid, size: LucideIconSize.tab)
-        LucideIcon(.navContactsOutline, size: LucideIconSize.tab)
-        LucideIcon(.navExploreOutline, size: LucideIconSize.tab)
         LucideIcon(.navSettingsOutline, size: LucideIconSize.tab)
     }
     .padding()

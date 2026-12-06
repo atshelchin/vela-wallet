@@ -270,8 +270,8 @@ struct FinalRoundGalleryScreen: View {
     }
 
     /// The signing sheet over `before`, then — a moment later, as a
-    /// simulation answers — over `after`; `presented` the way the browser
-    /// presents it (`ExploreScreen`): a large sheet no swipe closes.
+    /// simulation answers — over `after`; `presented` the way the app
+    /// presents it: a large sheet no swipe closes.
     private struct LandingVerdictBoard: View {
         @Environment(\.theme) private var theme
         @Environment(\.colorScheme) private var scheme

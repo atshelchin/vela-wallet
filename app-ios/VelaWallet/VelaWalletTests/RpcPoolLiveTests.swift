@@ -44,14 +44,13 @@ struct RpcPoolLiveTests {
         #expect(read.failed, "a chain nobody serves answered a balance")
         #expect(pool.failedChains.contains(nowhere))
 
-        // Caller B: the address book's classifier, on the same chain, through
-        // the SAME pool instance.
-        let contacts = ContactsExecutor(store: store, pool: pool)
-        let classified = (try? CoreJSON.object(await contacts.perform([
-            "type": "classify_recipient", "chain_id": nowhere,
-            "address": "0x88cCA0EeDbF2C4426110bbFc998F048689266894",
-        ]))) ?? [:]
-        #expect(classified["code"] is NSNull, "an unroutable chain produced a verdict")
+        // Caller B: a code read, on the same chain, through the SAME pool
+        // instance.
+        let code = await pool.call(
+            chainId: nowhere, method: "eth_getCode",
+            params: ["0x88cCA0EeDbF2C4426110bbFc998F048689266894", "latest"]
+        )
+        if case .ok = code { Issue.record("an unroutable chain produced a verdict") }
 
         // The list is the pool's, not either caller's: one entry, still there
         // after both of them asked.
@@ -72,14 +71,14 @@ struct RpcPoolLiveTests {
         let balance = await TokenReads.read(address: golden, chainId: 100, tokens: [], pool: pool)
         #expect(!balance.failed)
 
-        let contacts = ContactsExecutor(store: store, pool: pool)
-        let classified = (try? CoreJSON.object(await contacts.perform([
-            "type": "classify_recipient", "chain_id": 100, "address": golden,
-        ]))) ?? [:]
+        let code = await pool.call(chainId: 100, method: "eth_getCode", params: [golden, "latest"])
         // The golden Safe is deployed, so it has code — and the answer came
         // through the same pool the balance did.
-        #expect((classified["code"] as? String ?? "").count > 2,
-                "the golden Safe reported no code: \(classified)")
+        guard case .ok(let body) = code else {
+            Issue.record("the golden Safe's code was not read: \(code)")
+            return
+        }
+        #expect(((body as? String) ?? "").count > 2, "the golden Safe reported no code: \(String(describing: body))")
         #expect(!pool.failedChains.contains(100))
     }
 }

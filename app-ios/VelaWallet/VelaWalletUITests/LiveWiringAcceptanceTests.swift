@@ -19,20 +19,10 @@
 //  ## How it tells live from fixture without signing in
 //
 //  A passkey ceremony needs a real finger, so these use the dev page pins —
-//  `VELA_PAGE=contacts-live` / `settings-live` — which mount the REAL machines
+//  `VELA_PAGE=settings-live` — which mounts the REAL machine
 //  over the device's own storage. The assertions are then chosen so that a
-//  fixture could not pass them:
-//
-//  - contacts: `Bartholomew Vanderbilt-Konstantinopoulos.eth` is in the fixture
-//    roster and in no real address book. (An earlier version keyed on "Alice"
-//    and failed against a seeded simulator — a live book can hold an Alice.)
-//  - networks: the fixture lists eight chains and the core knows twelve.
-//    Optimism, Avalanche and Unichain appear in no drawing at all.
-//
-//  ## What it deliberately does not assert
-//
-//  Which account the book belongs to. That needs a sign-in, and a sign-in needs
-//  Face ID; the scoping rule is covered by `ContactsStoreTests` instead.
+//  fixture could not pass them: the fixture lists eight chains and the core
+//  knows twelve. Optimism, Avalanche and Unichain appear in no drawing at all.
 //
 
 import XCTest
@@ -85,45 +75,6 @@ final class LiveWiringAcceptanceTests: XCTestCase {
     }
 
     // MARK: - US1: the address book is the person's own
-
-    /// The live book is the device's, not the drawing's.
-    ///
-    /// The discriminator has to be a name a real address book would never
-    /// contain, because a live book legitimately CAN hold an Alice — this test
-    /// asserted exactly that at first and failed on a simulator whose storage
-    /// had been seeded with one, which is the assertion being wrong rather than
-    /// the app. `Bartholomew Vanderbilt-Konstantinopoulos.eth` exists only in
-    /// `ContactsFixtures`, and it is there precisely because it is absurd.
-    func testContactsIsLiveAndNotTheFixtureRoster() throws {
-        let app = launch(page: "contacts-live")
-        XCTAssertTrue(
-            app.staticTexts["通讯录"].waitForExistence(timeout: 20),
-            "the contacts screen never appeared"
-        )
-        Thread.sleep(forTimeInterval: 1.5)
-        attach(app.screenshot(), named: "device-contacts-live")
-
-        XCTAssertFalse(
-            app.staticTexts["Bartholomew Vanderbilt-Konstantinopoulos.eth"].exists,
-            "the fixture roster is on screen — the tab is not live"
-        )
-        // The fixture's three group rows are equally impossible together.
-        XCTAssertFalse(
-            app.staticTexts["交易所"].exists && app.staticTexts["工作"].exists,
-            "the fixture's groups are on screen — the tab is not live"
-        )
-    }
-
-    /// The fixture host, photographed beside it, so the two can be compared.
-    func testContactsFixtureForComparison() throws {
-        let app = launch(page: "contacts")
-        XCTAssertTrue(
-            app.staticTexts["Bartholomew Vanderbilt-Konstantinopoulos.eth"]
-                .waitForExistence(timeout: 20)
-        )
-        Thread.sleep(forTimeInterval: 1.5)
-        attach(app.screenshot(), named: "device-contacts-fixture")
-    }
 
     // MARK: - US2: the networks are the core's
 

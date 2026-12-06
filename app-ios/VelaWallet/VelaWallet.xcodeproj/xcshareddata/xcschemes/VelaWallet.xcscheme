@@ -133,9 +133,6 @@
                   Identifier = "SigningVenue102DeviceTests">
                </Test>
                <Test
-                  Identifier = "ExploreNavigationScreenTests/testTheBoards()">
-               </Test>
-               <Test
                   Identifier = "DeviceParityTests">
                </Test>
                <Test
@@ -145,16 +142,7 @@
                   Identifier = "ParallelSpaceDeviceTests">
                </Test>
                <Test
-                  Identifier = "ParallelSpaceSitesDeviceTests">
-               </Test>
-               <Test
                   Identifier = "FeeSpeedDeviceTests">
-               </Test>
-               <Test
-                  Identifier = "BrowserAcceptanceTests">
-               </Test>
-               <Test
-                  Identifier = "DappBrowserStabilityProbeTests">
                </Test>
                <Test
                   Identifier = "LiveWiringAcceptanceTests">
@@ -173,9 +161,6 @@
                </Test>
                <Test
                   Identifier = "VelaWalletUITests">
-               </Test>
-               <Test
-                  Identifier = "Issue483DeviceTests">
                </Test>
                <Test
                   Identifier = "CorrectnessScreenshotTests">

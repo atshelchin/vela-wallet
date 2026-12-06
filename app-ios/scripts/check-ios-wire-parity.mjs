@@ -75,14 +75,8 @@ export const MACHINES = {
 	// The token rows are written by the chain reads.
 	Balance: ['Features/Wallet/BalanceExecutor.swift', 'Core/TokenReads.swift'],
 	Batch: ['Features/Send/BatchExecutor.swift'],
-	// The history list is handed over as stored (the web's shape, snake_case).
-	Bhist: { files: ['Features/Explore/Core/ExploreExecutor.swift'], passthrough: ['loaded.entries'] },
 	Clear: ['Features/Signing/Core/ClearExecutor.swift'],
-	Contact: ['Features/Contacts/ContactsExecutor.swift'],
 	Currency: ['Features/Settings/DisplayCurrencyExecutor.swift'],
-	Dbr: ['Features/Explore/Core/DbrExecutor.swift'],
-	// `loaded.doc` is the stored document handed over as it was written.
-	Explore: { files: ['Features/Explore/Core/ExploreExecutor.swift'], passthrough: ['loaded.doc'] },
 	// The bundler quote's fields are written by the relay client.
 	Fee: ['Features/Send/FeeExecutor.swift', 'Core/RelayClient.swift'],
 	FeeTierPref: ['Features/Settings/FeeTierExecutor.swift'],
@@ -109,16 +103,16 @@ export const MACHINES = {
 		passthrough: ['receipt_with_logs.logs']
 	},
 	Trust: ['Features/Wallet/TokenTrustExecutor.swift', 'Core/CustomTokens.swift'],
-	// The five multisig machines share ONE shell (docs/multisig-machines.md):
-	// the executor answers every operation, the live pipelines write the
-	// passkey's, the send's and the quote's results.
-	Multisig: [
-		'Features/Multisig/Shell/MultisigExecutor.swift',
-		'Features/Multisig/Shell/MultisigLive.swift'
-	],
+	// Spec 111: iOS keeps no multisig, no address book and no in-app
+	// browser — these machines are the core's until it drops them, and iOS
+	// runs none of them.
+	Bhist: null,
+	Contact: null,
+	Dbr: null,
+	Explore: null,
+	Multisig: null,
 	// Not iOS machines: the extension's permission store, its dApp sessions
-	// (WalletPair / remote inject) and its attestation cache. iOS's dApps run
-	// in the in-app browser (`Dbr`).
+	// (WalletPair / remote inject) and its attestation cache.
 	Dperm: null,
 	Dsess: null,
 	ExtCache: null,

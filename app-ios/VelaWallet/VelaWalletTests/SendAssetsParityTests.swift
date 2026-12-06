@@ -5,7 +5,7 @@
 //  Seven places the iOS shell said something the web does not — each one a
 //  drawing standing in for the core, or a core verdict dropped on the way to
 //  the screen. The web builders (`live-send.ts`, `live-batch.ts`,
-//  `live-contact-pick.ts`, `live.ts`) are the spec these are checked against.
+//  `live.ts`) are the spec these are checked against.
 //
 
 import Foundation
@@ -112,46 +112,6 @@ struct SendAssetsParityTests {
             "fiat": "$22.00", "network": "Gnosis",
         ]))
         #expect(model.mark == nil)
-    }
-
-    // MARK: - 2. The picker's groups are the book's, and a pick adds members
-
-    @Test func thePickersGroupsAreTheBooksOwn() {
-        let member = ContactWire(
-            address: Self.alice, name: nil, resolvedName: "alice.eth", resolvedSource: "ENS",
-            kind: .unknown, favorite: false, note: nil, txCount: 0,
-            lastUsedMs: 0, firstSeenMs: 0, source: .manual
-        )
-        let book = ContactsViewWire(
-            loaded: true, contacts: [member], sections: [],
-            groups: [ContactGroupWire(id: "g1", name: "Payroll", color: nil, members: [member])],
-            lastImport: nil, importFailure: nil, export: nil, recipient: nil
-        )
-        guard case .contactPick(let drawn)? = WalletFlowFixtures.build(.sd2e, loc: loc).sheet
-        else { fatalError("SD2e does not draw the picker") }
-        let model = SendLive.contactSheet(book, on: drawn, loc: loc)
-
-        #expect(model.groups.map(\.name) == ["Payroll"])
-        #expect(model.groups[0].count == loc.t("contacts.groupMembers", vars: ["count": "1"]))
-        #expect(model.contacts[0].group == "Payroll")
-
-        let rows = SendLive.groupRecipients(book.groups[0])
-        #expect(rows?.count == 1)
-        #expect(rows?[0]["address"] as? String == Self.alice)
-        #expect(rows?[0]["amount"] as? String == "")
-        // Only the person's own name seeds a row (spec 097 F): a split row's
-        // name is drawn untagged, as theirs, and "alice.eth" is ENS's.
-        #expect(rows?[0]["name"] is NSNull)
-        let named = ContactWire(
-            address: Self.bob, name: "Bob", resolvedName: "bob.eth", resolvedSource: "ENS",
-            kind: .unknown, favorite: false, note: nil, txCount: 0,
-            lastUsedMs: 0, firstSeenMs: 0, source: .manual
-        )
-        let own = SendLive.groupRecipients(ContactGroupWire(id: "g3", name: "Own", color: nil, members: [named]))
-        #expect(own?[0]["name"] as? String == "Bob")
-        #expect(SendLive.groupRecipients(
-            ContactGroupWire(id: "g2", name: "Empty", color: nil, members: [])
-        ) == nil, "an empty group adds nobody")
     }
 
     // MARK: - 3 + 7. The importer adds by default, and says what it comes to

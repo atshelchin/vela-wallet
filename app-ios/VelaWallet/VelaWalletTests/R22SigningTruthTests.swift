@@ -2,23 +2,19 @@
 //  R22SigningTruthTests.swift
 //  VelaWalletTests
 //
-//  Round 22 "signing truth" (docs/multisig-machines.md §36), the iOS shell's
+//  Round 22 "signing truth", the iOS shell's
 //  half. Every rule is the core's; these prove the shell asks it, hands it
 //  what it reads, and draws its answer:
 //
 //    1. the pool's corroborated reads — both nodes' bodies back, an ordinary
 //       call unchanged, a chain-id probe outside any race answered;
 //    2. the shared vector `rules/signing-truth.json` through the binding
-//       (`sim_outcome` over the envelope), the multisig's `rpc_corroborated`
-//       and the §31 owner read's witness;
+//       (`sim_outcome` over the envelope);
 //    3. the confirm's posture (`anyway`, `danger`, `hold_ms`), "Sign anyway",
 //       and the hold component — hold, early release, the accessible path;
-//    4. the multisig door's `hold_ms`, "Refuse blind signing" and the
-//       guard's uncorroborated / disagreed lines;
 //    5. "Refuse blind signing": off by default, on refuses every "… anyway";
 //    6. WYSIWYS: a drifted operation is refused and nothing is signed;
-//    7. r21-1 an expired execution says it expired, calmly; r21-2 a fee is
-//       the core's figure, rounded up.
+//    7. r21-2 a fee is the core's figure, rounded up.
 //
 
 import CryptoKit
@@ -221,123 +217,6 @@ struct R22SimVectorTests {
     }
 }
 
-// MARK: - The multisig's reads and §31's owner read
-
-@MainActor
-final class CorroboratingPorts: MultisigPorts {
-    var envelope: [String: Any] = ["result": "0x01", "witness": ["result": "0x01"]]
-    private(set) var asked: [(method: String, corroborated: Bool)] = []
-    let peer: MultisigPeerTransport = NoRooms()
-
-    final class NoRooms: MultisigPeerTransport {
-        func open(relay: String?, invite: String?, pairing: String?) async throws -> (room: String, invite: String?, pairing: String?) {
-            throw MultisigWalletRefusal(code: nil, message: "no rooms")
-        }
-        func send(room: String, message: Any) async {}
-        func receive(room: String) async -> MultisigPeerArrival { .closed("none") }
-        func close(room: String, cancel: Bool, end: Bool) async {}
-    }
-
-    func http(method: String, url: String, body: String?, timeoutMs: Int) async throws -> (status: Int, retryAfter: String?, body: String) {
-        (status: 500, retryAfter: nil, body: "")
-    }
-    func rpc(chainId: Int, method: String, params: Any) async -> MultisigRpcReply {
-        asked.append((method, false))
-        return .result("0x02")
-    }
-    func rpcCorroborated(chainId: Int, method: String, params: Any) async -> [String: Any] {
-        asked.append((method, true))
-        return envelope
-    }
-    func storeRead(_ key: String) -> String?? { .some(nil) }
-    func storeWrite(_ key: String, _ value: String?) -> Bool { true }
-    func nowMs() -> Double { 0 }
-    func random(_ bytes: Int) -> Data { Data(count: bytes) }
-    func passkey(_ op: [String: Any]) async -> [String: Any] { ["type": "passkey_cancelled"] }
-    func askRisk(_ op: [String: Any]) async -> Bool { false }
-    func sendCalls(_ op: [String: Any]) async -> [String: Any] { ["type": "calls_cancelled"] }
-    func quoteCalls(_ op: [String: Any]) async -> [String: Any] { ["type": "quote_failed"] }
-    func simulate(_ op: [String: Any]) async -> String? { nil }
-    func recipientFacts(_ op: [String: Any]) async -> (isContract: Bool?, firstTime: Bool?) { (nil, nil) }
-    func userOpStatus(_ op: [String: Any]) async -> (status: String?, txHash: String?)? { nil }
-    func wallet(method: String, params: Any) async throws -> Any { throw MultisigWalletRefusal(code: 4900, message: "none") }
-    func notice(_ notice: [String: Any]) async {}
-}
-
-@MainActor
-struct R22MultisigReadTests {
-
-    /// `Rpc { corroborate: true }` → `rpc_corroborated` with the envelope as
-    /// an OBJECT; `corroborate: false` → exactly as before.
-    @Test func aGuardsReadIsAnsweredWithBothNodes() async throws {
-        let ports = CorroboratingPorts()
-        let executor = MultisigExecutor(ports: ports)
-        let corroborated = try CoreJSON.object(await executor.perform([
-            "type": "rpc", "chain_id": 100, "method": "eth_getCode", "params": ["0x1", "latest"], "corroborate": true,
-        ]))
-        #expect(corroborated["type"] as? String == "rpc_corroborated")
-        let envelope = try #require(corroborated["envelope"] as? [String: Any], "the envelope is an object")
-        #expect((envelope["witness"] as? [String: Any])?["result"] as? String == "0x01")
-
-        let plain = try CoreJSON.object(await executor.perform([
-            "type": "rpc", "chain_id": 100, "method": "eth_getCode", "params": ["0x1", "latest"],
-        ]))
-        #expect(plain["type"] as? String == "rpc_result")
-        #expect(plain["result"] as? String == "0x02")
-        #expect(ports.asked.map(\.corroborated) == [true, false])
-    }
-
-    /// A port with no corroborating pool answers one node's word, honestly.
-    @Test func aPortWithoutAPoolAnswersOneNodesWord() async throws {
-        final class Single: CorroboratingPortsBase {}
-        let envelope = await Single().rpcCorroborated(chainId: 1, method: "eth_call", params: [])
-        #expect(envelope["result"] as? String == "0x02")
-        #expect(envelope["witness"] == nil)
-    }
-
-    /// §31: an unlisted Safe's `isOwner`, as two nodes answered it — the
-    /// first's answer, the witness's in the same shape, and `own_node`.
-    @Test func theOwnerReadCarriesItsWitness() throws {
-        let op: [String: Any] = ["type": "read_safe_owner", "id": "r", "chain_id": 8453, "safe": "0x7", "account": "0xa", "data": "0x"]
-        let no = "0x" + String(repeating: "0", count: 64)
-        let read = RpcCorroborated(primary: ["result": no], witness: ["result": no], ownNode: false)
-        let both = try CoreJSON.object(SignExecutor.safeOwnerRead(op, read: read))
-        #expect((both["answer"] as? [String: Any])?["data"] as? String == no)
-        #expect((both["witness"] as? [String: Any])?["type"] as? String == "returned")
-        #expect(both["own_node"] as? Bool == false)
-
-        let alone = try CoreJSON.object(SignExecutor.safeOwnerRead(op, read: .single(.ok(no))))
-        #expect(alone["witness"] is NSNull, "nobody independent answered")
-        let mine = try CoreJSON.object(SignExecutor.safeOwnerRead(op, read: RpcCorroborated(primary: ["result": no], witness: nil, ownNode: true)))
-        #expect(mine["own_node"] as? Bool == true)
-        let late = try CoreJSON.object(SignExecutor.safeOwnerRead(op, read: nil))
-        #expect((late["answer"] as? [String: Any])?["type"] as? String == "unreachable")
-    }
-}
-
-/// `CorroboratingPorts` without its own `rpcCorroborated`: the protocol's.
-@MainActor
-class CorroboratingPortsBase: MultisigPorts {
-    let peer: MultisigPeerTransport = CorroboratingPorts.NoRooms()
-    func http(method: String, url: String, body: String?, timeoutMs: Int) async throws -> (status: Int, retryAfter: String?, body: String) {
-        (status: 500, retryAfter: nil, body: "")
-    }
-    func rpc(chainId: Int, method: String, params: Any) async -> MultisigRpcReply { .result("0x02") }
-    func storeRead(_ key: String) -> String?? { .some(nil) }
-    func storeWrite(_ key: String, _ value: String?) -> Bool { true }
-    func nowMs() -> Double { 0 }
-    func random(_ bytes: Int) -> Data { Data(count: bytes) }
-    func passkey(_ op: [String: Any]) async -> [String: Any] { ["type": "passkey_cancelled"] }
-    func askRisk(_ op: [String: Any]) async -> Bool { false }
-    func sendCalls(_ op: [String: Any]) async -> [String: Any] { ["type": "calls_cancelled"] }
-    func quoteCalls(_ op: [String: Any]) async -> [String: Any] { ["type": "quote_failed"] }
-    func simulate(_ op: [String: Any]) async -> String? { nil }
-    func recipientFacts(_ op: [String: Any]) async -> (isContract: Bool?, firstTime: Bool?) { (nil, nil) }
-    func userOpStatus(_ op: [String: Any]) async -> (status: String?, txHash: String?)? { nil }
-    func wallet(method: String, params: Any) async throws -> Any { throw MultisigWalletRefusal(code: 4900, message: "none") }
-    func notice(_ notice: [String: Any]) async {}
-}
-
 // MARK: - 3. The confirm's posture, and the hold
 
 @MainActor
@@ -520,76 +399,10 @@ struct R22HoldTests {
         #expect(state.activate(nowMs: window + 2, windowMs: window) == .armed, "armed again, never a confirm")
     }
 
-    /// A plain press is a plain button; the door's press reads its hold.
-    @Test func thePressIsTheDoors() {
-        let loc = Loc(overrideTag: "en", preferredLanguages: [])
+    /// A plain press is a plain button.
+    @Test func aPlainPressIsAPlainButton() {
         #expect(!ConfirmPress.plain.held)
-        let held = ConfirmPress.door(holdMs: 1500, danger: true, loc: loc)
-        #expect(held.held && held.danger)
-        #expect(held.holdHint == loc.t("componentsUi.signing.holdToConfirm"))
-        #expect(!ConfirmPress.door(holdMs: 0, danger: false, loc: loc).held)
-    }
-}
-
-// MARK: - 4. The multisig door and the guard's lines
-
-@MainActor
-struct R22MultisigDoorTests {
-
-    private let words = MsWords(loc: Loc(overrideTag: "en", preferredLanguages: []), hub: nil)
-
-    private static let anyway = MsJSON(any: ["sign": ["allowed": true, "anyway": true], "concerns": [[String: Any]]()] as [String: Any])
-    private static let ready = MsJSON(any: ["kind": "ready"])
-
-    /// An "… anyway" review is held; with "Refuse blind signing" it is
-    /// refused, its line said above the review.
-    @Test func theDoorHoldsAnywayAndRefusesItWhenTheyAsk() {
-        let held = MsRules.reviewDoor(state: Self.ready, review: Self.anyway, refuseBlind: false)
-        #expect(held.enabled && held.anyway && held.holdMs == 1500)
-
-        let refused = MsRules.reviewDoor(state: Self.ready, review: Self.anyway, refuseBlind: true)
-        #expect(!refused.enabled && refused.blindRefused)
-        #expect(refused.unchecked, "said where the unchecked line goes")
-        #expect(MsReviewPending.uncheckedLine(refused, words: words).hasPrefix("Vela won’t sign this here"))
-    }
-
-    /// The pref reaches every door by default.
-    @Test func theDoorReadsThePreference() {
-        let before = MsRules.refuseBlind
-        defer { MsRules.refuseBlind = before }
-        MsRules.refuseBlind = { true }
-        #expect(!MsRules.reviewDoor(state: Self.ready, review: Self.anyway).enabled)
-        MsRules.refuseBlind = { false }
-        #expect(MsRules.reviewDoor(state: Self.ready, review: Self.anyway).enabled)
-    }
-
-    /// The state guard could not be confirmed: one node's word, or two that
-    /// disagree — each said as what it is.
-    @Test func theGuardsUnreadLineSaysWhy() {
-        let network = "Gnosis"
-        func line(_ reason: String?) -> String {
-            var verdict: [String: Any] = ["kind": "unavailable"]
-            if let reason { verdict["reason"] = reason }
-            return MsReviewBody.unreadStateLine(MsJSON(any: verdict), network: network, words: words)
-        }
-        #expect(line("uncorroborated").hasPrefix("Only one node on Gnosis answered"))
-        #expect(line("disagreed").hasPrefix("Two independent nodes on Gnosis disagree"))
-        #expect(line("unreachable") == words.t("review.stateUnread", ["network": network]))
-    }
-
-    /// A simulation the review could not confirm is its notice; the own
-    /// node's is the quiet line.
-    @Test func theReviewsSimulationSaysItsSource() {
-        let unconfirmed = MsJSON(any: ["simulation": [
-            "kind": "unconfirmed", "notice_key": "componentsUi.signing.simUnconfirmed", "notice_risk": "caution",
-        ]])
-        #expect(MsReviewBody.movesSaid(unconfirmed) == .line(key: "componentsUi.signing.simUnconfirmed", reason: nil, tone: .warning))
-        let own = MsJSON(any: ["simulation": [
-            "kind": "deltas", "deltas": [[String: Any]](), "no_change_key": "componentsUi.signing.simResultNoChange",
-            "source": "own_node", "source_key": "componentsUi.signing.simOwnNode",
-        ]])
-        #expect(MsReviewBody.sourceLine(own, words: words) == "Checked by your chosen node only")
-        #expect(MsReviewBody.sourceLine(unconfirmed, words: words) == nil)
+        #expect(!ConfirmPress.plain.danger)
     }
 }
 
@@ -705,37 +518,10 @@ struct R22DappAttestationTests {
     }
 }
 
-// MARK: - 7. r21-1 expired, r21-2 the fee figure
+// MARK: - 7. r21-2 the fee figure
 
 @MainActor
 struct R22FollowUpTests {
-
-    private let loc = Loc(overrideTag: "en", preferredLanguages: [])
-    private var words: MsWords { MsWords(loc: loc, hub: nil) }
-
-    private func failed(_ detail: String) throws -> MsTagged {
-        try JSONDecoder().decode(MsTagged.self, from: Data(CoreJSON.string(["kind": "failed", "detail": detail]).utf8))
-    }
-
-    /// An execution the relay refused with AA22 says the Send's words:
-    /// "Not sent", calmly, why — never "Something went wrong".
-    @Test func anExpiredExecutionSaysItExpired() throws {
-        for detail in [
-            MultisigShellFailure.expired.detail,
-            MultisigShellFailure.unknown("SUBMIT REFUSED by simulation: AA22 expired or not due").detail,
-            #"{"kind":"not_sent","message":"AA22 expired or not due"}"#,
-        ] {
-            let state = try failed(detail)
-            #expect(MsWords.expired(state), "\(detail)")
-            let text = try #require(words.actionFailure(state, chainId: 100))
-            #expect(text.hasPrefix(loc.t("componentsTx.receipt.statusNotSent")), "\(text)")
-            #expect(text.contains(loc.t("componentsUi.signing.expired")), "\(text)")
-            #expect(!text.contains(words.t("proposal.reason.unknown")))
-        }
-        #expect(!MsWords.expired(try failed(#"{"kind":"not_sent"}"#)))
-        // The spine's `expired` is the multisig's own kind.
-        #expect(MultisigLive.shellFailure(.expired) == .expired)
-    }
 
     /// A fee figure is the core's, rounded UP at its places — never below
     /// the charge (6 for a chain's coin, 4 for a token).

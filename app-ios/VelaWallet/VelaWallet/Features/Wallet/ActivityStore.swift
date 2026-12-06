@@ -124,16 +124,6 @@ final class ActivityStore {
         )
     }
 
-    /// The multisig accounts machine's names and networks, for the executor
-    /// (r9-12: one name per address; r9-17: a multisig's networks scanned).
-    func names(
-        labels: @escaping @MainActor () -> [String: String],
-        accountNetworks: @escaping @MainActor (String) -> [Int]
-    ) {
-        executor.labels = labels
-        executor.accountNetworks = accountNetworks
-    }
-
     /// The web's `feed.svelte.ts`: a NEW non-null `new_item_id` is an arrival.
     func commit(_ view: FeedViewWire) {
         let arrived = view.newItemId != nil && view.newItemId != feed?.newItemId
@@ -329,16 +319,6 @@ final class ActivityStore {
         core.dispatch(CoreJSON.string([
             "type": "chain_filter_changed",
             "chain_id": chainId.map { $0 as Any } ?? NSNull(),
-        ]))
-    }
-
-    /// A contact's page opened (`address`) or closed (`nil`): the view then
-    /// carries that contact's rows (`contactRows`, spec 093) — the feed's own
-    /// items, never rows a page builds from raw records.
-    func contactFilter(_ address: String?) {
-        core.dispatch(CoreJSON.string([
-            "type": "contact_filter_changed",
-            "address": address.map { $0 as Any } ?? NSNull(),
         ]))
     }
 

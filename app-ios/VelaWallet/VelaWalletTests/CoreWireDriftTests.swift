@@ -36,33 +36,6 @@ struct CoreWireDriftTests {
         try CoreJSON.object(dispatchResult)["view"] as? [String: Any] ?? [:]
     }
 
-    /// `ContactsView` decodes, including through the fields only a populated
-    /// book reaches.
-    ///
-    /// The `account_switched` event is what a real screen sends first, so this
-    /// exercises the same path the app does rather than a state nothing
-    /// produces.
-    @Test func contactsViewDecodes() throws {
-        let core = ContactsCore()
-
-        let initial = try CoreJSON.decode(ContactsViewWire.self, from: try CoreJSON.object(core.view()))
-        // `loaded` is false before the stores are read — a real state the
-        // waiting surface renders from, not an absence.
-        #expect(!initial.loaded)
-        #expect(initial.contacts.isEmpty)
-
-        let after = try CoreJSON.decode(
-            ContactsViewWire.self,
-            from: try view(from: core.dispatch(eventJson: CoreJSON.string([
-                "type": "account_switched",
-                "my_address": "0x88cca07a5d3e0b1eb5f7c0f2b1f3f4a5b6c76894",
-            ])))
-        )
-        // Still unloaded: the core has ASKED for the stores and is waiting for
-        // the shell's answer, which this test deliberately does not give.
-        #expect(!after.loaded)
-    }
-
     /// `NetView` decodes — including the two tagged unions Swift cannot
     /// synthesise, `NetProbeHealth` and `NetServiceHealth`.
     ///
@@ -251,29 +224,27 @@ struct CoreWireDriftTests {
     /// and must not throw — an executor answering a cancelled effect would
     /// otherwise crash the app.
     @Test func anAnswerThatOutlivedItsQuestionIsNotAnError() throws {
-        let core = ContactsCore()
+        let core = FeeTierPrefCore()
         let reply = try core.resolveEffect(
             effectId: 9_999,
-            resultJson: CoreJSON.string(["type": "written"])
+            resultJson: CoreJSON.string(["type": "tier_written"])
         )
-        _ = try CoreJSON.decode(ContactsViewWire.self, from: try view(from: reply))
+        _ = try CoreJSON.decode(FeeTierPrefViewWire.self, from: try view(from: reply))
     }
 
     /// A machine that asks for something must be asked in the shape the
     /// executor switches on: an internally tagged object with a `type`.
     @Test func operationsArriveInternallyTagged() throws {
-        let core = ContactsCore()
-        let result = try CoreJSON.object(core.dispatch(eventJson: CoreJSON.string([
-            "type": "account_switched", "my_address": NSNull(),
-        ])))
+        let core = FeeTierPrefCore()
+        let result = try CoreJSON.object(core.dispatch(eventJson: CoreJSON.string(["type": "refresh"])))
         let effects = result["effects"] as? [[String: Any]] ?? []
-        #expect(!effects.isEmpty, "account_switched must ask the shell for the stores")
+        #expect(!effects.isEmpty, "refresh must ask the shell for the stored tier")
         for effect in effects {
             let operation = effect["operation"] as? [String: Any] ?? [:]
             let tag = operation["type"] as? String ?? ""
             #expect(!tag.isEmpty, "an untagged operation cannot be dispatched")
             #expect(
-                ContactsExecutor.operations.contains(tag),
+                FeeTierExecutor.operations.contains(tag),
                 "the core asks for `\(tag)`, which this build's executor does not handle"
             )
         }

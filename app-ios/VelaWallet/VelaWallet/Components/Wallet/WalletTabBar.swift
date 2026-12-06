@@ -3,7 +3,7 @@
 //  VelaWallet
 //
 //  TabBar (spec 015 vocabulary #13): custom HStack, NOT TabView — 钱包 /
-//  通讯录 / 探索 / 设置. Selected: lucide-derived solid glyph + accent tint;
+//  设置. Selected: lucide-derived solid glyph + accent tint;
 //  unselected: lucide outline + subtle tint (FR-007, research D2 rev).
 //
 //  **Icons only** (founder, 2026-09-26): the visible labels truncated in
@@ -16,10 +16,9 @@
 
 import SwiftUI
 
-/// The four destinations. Only 钱包 (spec 015) and 通讯录 (spec 018) have
-/// content; the other two remain inert selections.
+/// The two destinations.
 enum WalletTab: String, CaseIterable {
-    case wallet, contacts, explore, settings
+    case wallet, settings
 }
 
 struct WalletTabBar: View {
@@ -33,8 +32,6 @@ struct WalletTabBar: View {
     private var items: [(tab: WalletTab, outline: LucideGlyph, fill: LucideGlyph, label: String)] {
         [
             (.wallet, .navWalletOutline, .navWalletSolid, tabs.wallet),
-            (.contacts, .navContactsOutline, .navContactsSolid, tabs.contacts),
-            (.explore, .navExploreOutline, .navExploreSolid, tabs.explore),
             (.settings, .navSettingsOutline, .navSettingsSolid, tabs.settings),
         ]
     }
@@ -53,7 +50,7 @@ struct WalletTabBar: View {
                 } label: {
                     LucideIcon(isSelected ? item.fill : item.outline, size: LucideIconSize.tabBar)
                         .foregroundStyle(isSelected ? theme.accentBase : theme.fgSubtle)
-                        // The whole quarter of the bar is the target, as before.
+                        // The whole half of the bar is the target.
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
                 }
@@ -75,10 +72,10 @@ struct WalletTabBar: View {
 
 #Preview("Tab bar dark") {
     VStack(spacing: Tokens.Space.s24) {
-        WalletTabBar(tabs: TabsModel(wallet: "钱包", contacts: "通讯录", explore: "探索", settings: "设置"))
+        WalletTabBar(tabs: TabsModel(wallet: "钱包", settings: "设置"))
         WalletTabBar(
-            tabs: TabsModel(wallet: "钱包", contacts: "通讯录", explore: "探索", settings: "设置"),
-            selected: .contacts
+            tabs: TabsModel(wallet: "钱包", settings: "设置"),
+            selected: .settings
         )
     }
     .background(Tokens.dark.bgBase.color)
@@ -86,6 +83,6 @@ struct WalletTabBar: View {
 }
 
 #Preview("Tab bar light") {
-    WalletTabBar(tabs: TabsModel(wallet: "Wallet", contacts: "Contacts", explore: "Explore", settings: "Settings"))
+    WalletTabBar(tabs: TabsModel(wallet: "Wallet", settings: "Settings"))
         .themed(.light)
 }

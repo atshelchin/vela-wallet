@@ -95,19 +95,16 @@ struct ReadPathContractTests {
     @Test func everyCallerFailsClosedThroughTheSamePool() async {
         let (store, pool) = fresh()
         let balances = makeExecutor(store, pool)
-        let contacts = ContactsExecutor(store: store, pool: pool)
 
         let fetched = (try? CoreJSON.object(await balances.perform([
             "type": "fetch_tokens", "address": golden, "pull": false,
         ]))) ?? [:]
-        let classified = (try? CoreJSON.object(await contacts.perform([
-            "type": "classify_recipient", "chain_id": 100, "address": golden,
-        ]))) ?? [:]
+        let code = await pool.call(chainId: 100, method: "eth_getCode", params: [golden, "latest"])
 
         // The balance read reports failed chains rather than zeros…
         #expect(!(fetched["failed_chain_ids"] as? [Int] ?? []).isEmpty)
-        // …and the classifier reports UNKNOWN rather than "definitely an EOA".
-        #expect(classified["code"] is NSNull)
+        // …and a code read reports no answer rather than "definitely an EOA".
+        if case .ok = code { Issue.record("a read through an unbooted pool answered") }
         // Nothing went out: no caller opened its own transport behind the
         // pool's back.
         #expect(!pool.booted)

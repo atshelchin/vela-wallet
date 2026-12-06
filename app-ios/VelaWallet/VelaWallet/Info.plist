@@ -3,32 +3,11 @@
 <plist version="1.0">
 <dict>
 	<!--
-	  探索 is a real browser (spec 053), and a browser must be able to open an
-	  http page: refusing would break a redirect chain that dips through http
-	  and would make the local test harness unreachable.
-
-	  It does NOT weaken the wallet. This key covers WEB CONTENT only — the
-	  app's own requests still require TLS (`CoreHTTP.request` refuses anything
-	  that is not https, and will keep refusing) — and `dapp_permissions`
-	  refuses to sign for an insecure origin on its own, as `insecure_origin`.
-	  So an http page can be READ and cannot ask for a signature.
-
-	  `NSAllowsLocalNetworking` is for the device harness: the UI-test runner
-	  serves the test dApp on 127.0.0.1:8137. `file://` is not an option, because
-	  `dapp_origin_of` gives a file URL no origin at all — every signature would
-	  fail closed and the harness would prove nothing.
-
-	  Spec 088: the wallet itself is offered only to a SECURE CONTEXT — https, or
-	  http on this device's loopback (`dapp_permissions::is_secure_context`, and
-	  `window.isSecureContext` in the injected script). An http page on the
-	  internet or on a LAN loads, with no provider in it.
-	-->
-	<!--
 	  Local network (spec 088, audit I20). The app opens no socket of its own on
 	  the LAN and browses for nothing (no Bonjour), but a person can point it
-	  there: a page typed into 探索, or a self-hosted service address (RPC,
-	  index, relay) on their own network. Either one raises iOS's local-network
-	  prompt, and this is the sentence it shows.
+	  there: a self-hosted service address (RPC, index, relay) on their own
+	  network raises iOS's local-network prompt, and this is the sentence it
+	  shows.
 	-->
 	<!--
 	  The 15 languages the corpus ships, as Apple codes
@@ -61,7 +40,7 @@
 		<string>it</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Vela reaches your local network only to open a page or a service address on it that you entered yourself.</string>
+	<string>Vela reaches your local network only to reach a service address on it that you entered yourself.</string>
 	<!--
 	  The build's commit, for 关于 (spec 058). Android reads
 	  `BuildConfig.GIT_COMMIT`, which its Gradle file fills by running git at
@@ -79,10 +58,13 @@
 	-->
 	<key>VelaGitCommit</key>
 	<string>$(VELA_GIT_COMMIT)</string>
+	<!--
+	  `NSAllowsLocalNetworking`: plain http to this device's loopback — a
+	  local service a harness points the app at (`CoreHTTP.allowsTransport`
+	  refuses http anywhere else).
+	-->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
-		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
@@ -100,10 +82,9 @@
 	  the camera is FOR rather than that a camera exists.
 	-->
 	<!--
-	  `velawallet://` (spec 056). Two shapes reach the app: `pay` prefills a
-	  send, `open` hands a URL to the in-app browser. Universal links to
-	  `getvela.app` ride the `applinks:` entitlement, which has been there since
-	  019 with nothing behind it.
+	  `velawallet://` (spec 056): `pay` prefills a send, and the doors from
+	  outside (`send`, `receive`, `scan`) open their screens. Universal links to
+	  `getvela.app` ride the `applinks:` entitlement.
 	-->
 	<!--
 	  §35 (review 0-1): the passkey domain of a TEST build on a real device.
@@ -176,7 +157,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Vela uses the camera to scan QR codes — a payment request, or somebody's address — and to read SignThis's answer from a computer's screen or the code an AirKeys phone shows.</string>
+	<string>Vela uses the camera to scan QR codes — a payment request, or somebody's address — and to read SignThis's answer from a computer's screen.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Vela saves your receive QR code to your album so you can share it.</string>
 	<!--
@@ -198,8 +179,8 @@
 	<!--
 	  ONE scene (issue #483). The app is iPhone-only and its object graph is
 	  app-wide (`AppGraph`, owned by the App struct): a second window would
-	  draw a second root over the same graph — one request pool, one tracker,
-	  one browser core over one store — and nothing in the app was built for
+	  draw a second root over the same graph — one request pool, one tracker
+	  over one store — and nothing in the app was built for
 	  two roots driving them at once. The generated manifest said YES.
 	-->
 	<key>UIApplicationSceneManifest</key>
@@ -210,7 +191,6 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>app.getvela.VelaWallet.tracker</string>
-		<string>app.getvela.VelaWallet.multisig</string>
 	</array>
 </dict>
 </plist>

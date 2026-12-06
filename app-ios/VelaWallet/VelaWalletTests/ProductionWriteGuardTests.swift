@@ -173,7 +173,6 @@ struct ProductionWriteGuardTests {
         #expect(defaults["passkeyIndexUrl"] == core.passkeyIndexUrl)
         #expect(defaults["genesisServiceUrl"] == core.genesisServiceUrl)
         #expect(RegistryClient.defaultURL == core.passkeyIndexUrl)
-        #expect(MultisigServiceURL.defaultURL == core.genesisServiceUrl)
         #expect(BugReport.endpoint == core.bugReportUrl)
         #expect(NetDefaults.bundlerServiceURL == core.bundlerServiceUrl)
     }

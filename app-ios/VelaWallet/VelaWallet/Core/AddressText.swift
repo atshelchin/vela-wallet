@@ -26,6 +26,7 @@
 //
 
 import Foundation
+import VelaCore
 
 enum AddressText {
 
@@ -35,11 +36,11 @@ enum AddressText {
     /// a malformed address tells a person less than the malformed address does.
     static func short(_ address: String) -> String {
         guard address.count > 14 else { return address }
-        // r11-6: an address is said in the core's one short form (`names.short`:
-        // 6+6, EIP-55, `0x88cCA0…266894`) on every platform; anything else
-        // keeps the cut below.
-        if isAddress(address), let said = MsRules.string("names.short", ["address": address]) {
-            return said
+        // r11-6: an address is said in one short form on every platform —
+        // 6+6, EIP-55 (`0x88cCA0…266894`), the core's checksum; anything
+        // else keeps the cut below.
+        if isAddress(address), let checksummed = try? checksumAddress(addressHex: address) {
+            return "\(checksummed.prefix(8))\u{2026}\(checksummed.suffix(6))"
         }
         return "\(address.prefix(6))\u{2026}\(address.suffix(4))"
     }

@@ -158,7 +158,7 @@ final class TokenTrustExecutor {
             return CoreJSON.string(["type": "cache_invalidated"])
 
         default:
-            // See `ContactsExecutor`: logged, not trapped. `custom_tokens` with
+            // Logged, not trapped. `custom_tokens` with
             // an empty list leaves the machine able to scan rather than stalled
             // waiting for an answer that will never come.
             print("[vela-wallet] token_trust: unhandled operation \(operation["type"] ?? "?")")

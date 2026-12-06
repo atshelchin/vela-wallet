@@ -18,7 +18,7 @@
 //  - `harness-press.txt` — one of `scanAnswer`, `showCodeAgain`, `useWeb`,
 //    `usePaste`, `useComputer`, `cancel`, `copy`, `paste`, `settings`: the
 //    very action that button runs (`copy` and `paste` write and read the pasteboard as
-//    their presses do); or one of `AirKeysProbe`'s (spec 110 I4).
+//    their presses do).
 //  - `harness-clip.txt` — its text put on the pasteboard by the app itself
 //    (so reading it raises no paste notice nobody here can answer);
 //    `harness-dump.txt` — the pasteboard written to `clip-dump.txt`.
@@ -84,8 +84,6 @@ enum LumenDebugFeed {
 
     /// The action the button of that name runs, and nothing else.
     private static func press(_ word: String) {
-        // Spec 110 I4: the AirKeys screens and the multisig steps around them.
-        if AirKeysProbe.press(word) { return }
         if word == "settings" {
             SignThisDebug.log("harness: pressed settings")
             return openSettings?() ?? ()
@@ -114,7 +112,6 @@ enum LumenDebugFeed {
         }
         SignThisDebug.log("feed: \(file.lastPathComponent) at \(fps) a second")
         signer?.scanAnswer()
-        AirKeysProbe.beforeFeed()
         Task { @MainActor in
             let until = Date().addingTimeInterval(10)
             while target == nil, Date() < until { try? await Task.sleep(nanoseconds: 100_000_000) }

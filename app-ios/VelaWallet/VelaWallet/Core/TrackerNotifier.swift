@@ -41,11 +41,6 @@ final class TrackerNotifier: NSObject {
 
     /// Called when a send reaches the point of having something to report.
     func askOnceIfNeeded() {
-        #if DEBUG
-        // Spec 110's live proof: nobody can answer the system's question on
-        // a simulator driven from files, and it covers every screen after it.
-        if ProcessInfo.processInfo.environment["VELA_AIRKEYS_PROBE"]?.isEmpty == false { return }
-        #endif
         guard !asked else { return }
         asked = true
         let center = UNUserNotificationCenter.current()
@@ -89,7 +84,7 @@ extension TrackerNotifier: UNUserNotificationCenterDelegate {
     /// A tapped notification. The completion-handler form, answered on the
     /// main thread: the `async` form's completion ran on whatever thread the
     /// method resumed on, and UIKit's snapshot that follows it asserts the
-    /// main thread — tapping a multisig notification killed the app (r8 fix).
+    /// main thread — tapping a notification killed the app (r8 fix).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -97,21 +92,9 @@ extension TrackerNotifier: UNUserNotificationCenterDelegate {
     ) {
         let info = response.notification.request.content.userInfo
         let hash = info["vela.receipt"] as? String
-        // A multisig's note (M6): its transaction's sheet.
-        let multisig = info["vela.multisig.hash"] != nil
-        let chain = (info["vela.multisig.chain"] as? NSNumber)?.intValue
-        let safeTxHash = info["vela.multisig.hash"] as? String
-        let address = info["vela.multisig.address"] as? String
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                if multisig {
-                    MultisigBackgroundBridge.open(userInfo: [
-                        "vela.multisig.chain": chain ?? 0, "vela.multisig.hash": safeTxHash ?? "",
-                        "vela.multisig.address": address ?? "",
-                    ])
-                } else {
-                    self?.pendingReceipt = hash
-                }
+                self?.pendingReceipt = hash
             }
             completionHandler()
         }

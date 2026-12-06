@@ -93,12 +93,8 @@ struct VelaStoreTests {
     }
 
     /// The keys are a contract, not this app's private business. A typo here is
-    /// not a local bug — it is a wallet that cannot see the address book it
-    /// wrote yesterday.
+    /// not a local bug — it is a wallet that cannot see what it wrote yesterday.
     @Test func theKeyNamesAreTheCrossClientOnes() {
-        #expect(VelaStore.Key.contacts == "vela.contacts")
-        #expect(VelaStore.Key.contactsDismissed == "vela.contacts.dismissed")
-        #expect(VelaStore.Key.contactGroups == "vela.contactGroups")
         #expect(VelaStore.Key.customNetworks == "vela.customNetworks")
         #expect(VelaStore.Key.networkConfig == "vela.networkConfig")
         #expect(VelaStore.Key.rpcProviders == "vela.rpcProviders")

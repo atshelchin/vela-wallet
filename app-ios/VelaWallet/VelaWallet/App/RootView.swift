@@ -56,67 +56,10 @@ struct RootView: View {
     /// holdings, the cached total and a retry timer, and one that died with the
     /// screen would re-read twelve chains on every visit.
     private var wallet: WalletStore { graph.wallet }
-    /// The multisig machines (native multisig M1–M6).
-    private var multisig: MultisigHub { graph.multisig }
-    /// The multisig shown, when one is: the wallet wears its identity — its
-    /// address's balance and activity, its send proposes (the web's
-    /// `shownIdentity`). The session's own account is untouched underneath.
-    private var shownMultisig: MsAccountRow? { multisig.accountsView.activeRow }
-    /// Whose wallet the home shows: the multisig shown, else the session's.
-    private var shownAddress: String { shownMultisig?.account.address ?? session.view.address }
-    /// r10-1: the networks the account shown lives on though it may hold
-    /// nothing there — a multisig's networks (`lives_on`); none said for a
-    /// Vela account, whose holdings say where it lives.
-    private var shownLivesOn: [Int] { shownMultisig?.account.chainIds ?? [] }
-    /// r11-3, r13-1: where the multisig shown lives when none of its networks
-    /// is in the space in front — the core's word (nil otherwise).
-    private var shownElsewhere: WalletLive.Elsewhere? {
-        guard shownMultisig != nil else { return nil }
-        let rows = settings.networkAdmin?.networks
-        return WalletLive.livesElsewhere(
-            chainIds: shownLivesOn,
-            here: walletNetworks.chains.map(\.chainId),
-            other: WalletNetworks(rows, space: space.current.other).chains.map(\.chainId),
-            front: space.current
-        )
-    }
-    /// r13-7: the shown multisig's history (`ProposalsView.history`) — only
-    /// once the proposals machine follows it (the web's `multisigHistory`).
-    /// The unread line names the network the history could not be read on.
-    private var shownMultisigHistory: WalletLive.MultisigHistory? {
-        guard let row = shownMultisig else { return nil }
-        let view = multisig.proposalsView
-        guard view.followed?.lowercased() == row.account.address.lowercased() else { return nil }
-        let chainId = view.historyUnreadable.first ?? row.account.chainIds.first
-        return WalletLive.MultisigHistory(
-            stand: view.history,
-            unreadText: multisigWords.t("panel.historyUnreadable",
-                                        ["network": chainId.map(multisigWords.network) ?? ""]),
-            retryText: loc.t("common.tryAgain")
-        )
-    }
-    private var shownName: String {
-        shownMultisig.map { multisigWords.name(of: $0.account, rowName: $0.name) } ?? session.view.activeName
-    }
-    /// The multisig screens' words, with this device's account names.
-    private var multisigWords: MsWords {
-        MsWords(
-            loc: loc, hub: multisig,
-            localNames: Dictionary(
-                session.view.accounts.map { ($0.account.address.lowercased(), $0.account.name) },
-                uniquingKeysWith: { first, _ in first }
-            )
-        )
-    }
     /// The home header's account switcher (spec 047's rule, reached here at
     /// last). A flag rather than a route: it is a sheet over the wallet, the
     /// way the rescue overlays are.
     @State private var homeSwitcherOpen = false
-    /// r16-11: the multisig in front when the app last ran (its stored
-    /// `vela.activeMultisig`), read once at launch; and whether the hold
-    /// for the hub to read it has run out.
-    @State private var launchMultisig: String? = LaunchFront.storedMultisig(VelaStore())
-    @State private var launchHoldOver = false
     /// The anti-scam core behind the receipt scan — resident, because the
     /// trusted-token set it builds is shared by everything that reads a chain.
     private var trust: TokenTrustStore { graph.trust }
@@ -131,9 +74,6 @@ struct RootView: View {
     @State private var receiveNetwork = 0
     /// The identicon viewer, hosted once for the whole app.
     @State private var identiconViewer: IdenticonSubject?
-    /// A multisig link the app was opened with (native parity N-I3), as the
-    /// core read it — shown in its sheet once the launch is over.
-    @State private var multisigLink: PendingMultisigLink?
     /// Bumped when storage is cleared, so the measured page re-reads the store.
     @State private var storageTick = 0
     /// The settings page a screen elsewhere is sending somebody to. Cleared
@@ -152,14 +92,6 @@ struct RootView: View {
     /// phone is clean while their history is still on it is the one outcome
     /// this feature cannot have.
     @State private var eraseFailed: [String]?
-    /// Naming a group — new, or renaming the one it names.
-    ///
-    /// The platform's own prompt, which is the shape the explore tab's
-    /// 新建分组 already uses on this client (053). Android draws a bottom
-    /// sheet for it; the alert is this client's existing precedent for "ask
-    /// for one short string", and no new sheet is invented here.
-    @State private var groupNaming: GroupNaming?
-    @State private var groupNameDraft = ""
     /// The rescue the hero's status line opened, and what it is about.
     @State private var rescue: SettingsOverlay?
     /// A step inside the open rescue sheet — SR6's row opening its network's
@@ -188,13 +120,6 @@ struct RootView: View {
     /// holds a search debounce, and one that died with the settings route would
     /// re-probe every chain on each visit.
     private var settings: SettingsStore { graph.settings }
-    /// The address book's machine (spec 050), app-resident like the session's.
-    ///
-    /// Constructed here rather than inside the contacts section because a Crux
-    /// core's model IS the app's state for that surface: rebuilding it whenever
-    /// somebody switches tabs would re-read storage on every visit and throw
-    /// away the identity and classification caches the core keeps.
-    private var contacts: ContactsStore { graph.contacts }
 
     // Spec 012. `true` only for the first construction in this process — a
     // cold start (FR-008); SwiftUI never rebuilds `RootView`'s State on a
@@ -213,35 +138,14 @@ struct RootView: View {
     /// Money in flight, followed for as long as the app exists.
     private var tracker: TrackerStore { graph.tracker }
     private var notifier: TrackerNotifier { graph.notifier }
-    /// The browser (spec 053). App-resident like every other wallet-state
-    /// machine, and for a sharper reason than most: a page keeps running, a
-    /// request stays in flight, and a dApp that reloaded every time somebody
-    /// glanced at their balance would lose a half-finished swap.
-    private var browser: BrowserController { graph.browser }
-    /// Whether the network came back (spec 082 RE3): the pool's calls and
-    /// the system path, through the core's `netHealthStep`.
-    private var netWatch: NetWatch { graph.netWatch }
-    /// The chain notice's Retry is out (spec 082 RF4): busy until its one
-    /// read settles.
-    @State private var chainRetrying = false
-    /// The request a page is asking about right now. Born with the request
-    /// and dropped when the page has its answer — four machines that must not
-    /// outlive the question they were asked.
+    /// The wallet's own request on the signing sheet (the key backup, spec
+    /// 062). Born with the request and dropped when it has its answer — four
+    /// machines that must not outlive the question they were asked.
     @State private var signing: SigningController?
-    /// The browser core's next request, forwarded while the last one's sheet
-    /// was still closing (spec 070: the core queues, one sheet at a time). It
-    /// opens the moment that sheet is gone.
-    @State private var pendingBrowserSigning: DbrForward?
-    /// Requests whose page went away after the ceremony began. Not shown:
-    /// kept alive only so an operation that may still land gets its record
-    /// written, and dropped once it has answered (`closed`).
-    @State private var retiredSigning: [SigningController] = []
     /// How the last request ended, kept on screen after the core closed its
     /// sheet (spec 079): the tick, or "not landed yet". Cleared by its ✕, by
     /// itself once a tick has been seen, or by the next request.
     @State private var signingEnding: SigningEnding?
-    /// The account switcher, opened from the browser's connection panel.
-    @State private var exploreSwitcherOpen = false
     /// Whether this wallet's founding keys are on Ethereum too (spec 062),
     /// and for WHICH wallet that was asked — an answer about the previous
     /// account must not be drawn under the next one's name.
@@ -314,46 +218,10 @@ struct RootView: View {
     @State private var sendClassFilter = "all"
     @State private var sendAlert: (title: String, body: String)?
     private var flows: FlowNav { graph.flows }
-    /// Which section of the signed-in shell is showing (spec 050). A debug
-    /// launch that names a page (`VELA_URL`) starts where that page opens, so
-    /// a device pass can reach it through Web Inspector without a tap.
-    @State private var section: WalletSection = PageOverride.browserURL == nil ? .wallet : .explore
-    /// How the current Explore visit began (DESIGN N) — the core's landing
-    /// question, stable for the visit: 探索 from another section or again
-    /// while browsing lands on the home with every tab kept; a page opened
-    /// from outside (the external-page sheet, a launch URL) lands on it.
-    @State private var exploreVisit = ExploreVisit(
-        entry: PageOverride.browserURL == nil ? .section : .pageOpened
-    )
-    /// The debug launch URL is opened once per run — not on every visit to
-    /// 探索, where each open would now be a new tab.
-    @State private var launchURLOpened = false
-    /// Where the contacts section is, inside itself.
-    @State private var contactsRoute: ContactsRoute?
-    /// The add/edit form, while it is open. `nil` means no form — the presence
-    /// of the draft IS the presence of the sheet, so one state answers both.
-    ///
-    /// It carries the form's IDENTITY (new, or which contact is being edited)
-    /// and the core's refusal. The two typed strings live beside it as plain
-    /// state: a field bound through an optional chain into a struct loses
-    /// characters as they are typed, and the device showed exactly that —
-    /// "Vela 054 探针" arrived as "Va 054 探针" and an address lost its 0x.
-    @State private var contactDraft: ContactsLive.ContactDraft?
-    @State private var contactName = ""
-    /// The contact form's note, as typed.
-    @State private var contactNote = ""
-    @State private var contactAddress = ""
-    /// What is being typed into the address book's search field.
-    @State private var contactQuery = ""
-    /// The membership picker, while it is open. A SET, held here until 保存 —
-    /// the core takes a whole membership at once, and a sheet that emitted one
-    /// event per tap would leave a half-applied grouping behind if somebody
-    /// closed it midway.
-    @State private var groupPick: Set<String>?
-    @State private var memberPick: Set<String>?
-    /// The one document layer: pickers, save panels and the share sheet. Shared
-    /// by the payroll importer and the address book, because they are the same
-    /// platform affordance asked for twice.
+    /// Which section of the signed-in shell is showing (spec 050).
+    @State private var section: WalletSection = .wallet
+    /// The one document layer: pickers, save panels and the share sheet, for
+    /// the payroll importer.
     private var documents: UIKitDocumentPorts { graph.documents }
     /// The `/pay` link machine (spec 056). Resident: a link can arrive before
     /// the wallet has finished opening, and the verdict has to survive that.
@@ -461,48 +329,12 @@ struct RootView: View {
         #endif
     }
 
-    /// Native multisig: every multisig sheet, and the two a signature may
-    /// wait on — apart from `nativeDoors`' chain, for the type checker.
-    private func multisigDoors(_ content: some View) -> some View {
-        content
-        .modifier(MultisigHostModifier(
-            hub: multisig, words: multisigWords,
-            accounts: session.view.accounts.map { ($0.account.address, $0.account.name) },
-            contacts: shelf.readList(VelaStore.Key.contacts).compactMap { contact in
-                (contact["address"] as? String).map { ($0, contact["name"] as? String ?? "") }
-            },
-            spaceNetworks: walletNetworks.chains.map(\.chainId),
-            scheme: scheme,
-            onAddNetwork: { _ in
-                // Settings → Add network; a link waiting for it opens again
-                // once it is there (the accounts machine keeps it).
-                multisig.sheet = nil
-                flows.close()
-                pendingSettingsPage = .addNetwork
-                if section == .settings { settingsVisit += 1 } else { section = .settings }
-            },
-            onFund: { enterReceive() },
-            // §39 (r22-2): a review only one node could check — that
-            // network's RPC settings, as the signing sheet's own-node hint.
-            onOwnNode: { chainId in openNetworkRpcSettings(chainId) }
-        ))
-        .onChange(of: scenePhase) { _, phase in multisig.appActive(phase == .active) }
-    }
-
     /// Native parity Phase 3: the doors from outside the app (N-I2), the
     /// links it claims (N-I3), the widgets' snapshot and the landing's
     /// haptic — apart from `appBody`'s chain, which the type checker can
     /// no longer take in one expression.
     private func nativeDoors(_ content: some View) -> some View {
-        multisigDoors(content)
-        // Native parity N-I3: a multisig link, as the core read it — shown
-        // once the launch is over, never under the animation.
-        .sheet(item: Binding(
-            get: { launching ? nil : multisigLink },
-            set: { if $0 == nil { multisigLink = nil } }
-        )) { pending in
-            multisigLinkSheet(pending)
-        }
+        content
         // Native parity N-I2: a door from outside — a quick action, a
         // widget, a Shortcut — opened when the wallet can open it.
         .onChange(of: AppEntryInbox.shared.pending, initial: true) { _, _ in openPendingEntry() }
@@ -536,9 +368,6 @@ struct RootView: View {
                 // The harness's `settings` press: the Settings tab, as its
                 // own tab button opens it (Security's switch, spec 110).
                 LumenDebugFeed.openSettings = { section = .settings }
-                // Spec 110 I4 (`VELA_AIRKEYS_PROBE`): the AirKeys screens and
-                // the multisig steps around them, pressed from files.
-                AirKeysProbe.runIfAsked(hub: multisig)
                 await SignThisProbe.runIfAsked(
                     spine: graph.spine, signer: graph.spine.signThis, accounts: graph.accounts
                 )
@@ -654,26 +483,11 @@ struct RootView: View {
         // The Done bar over every amount keypad (087 F28): a decimal pad has
         // no return key, and on a phone nothing else put it away. And over
         // "Report a problem" (issue #478), where Return is a newline.
-        // `common.done` — "done with the keyboard" — not Explore's Edit/Done
-        // toggle, which this borrowed.
+        // `common.done` — "done with the keyboard".
         .environment(\.keyboardDone, loc.t("common.done"))
         .preferredColorScheme(ThemeOverride.launchScheme ?? chosenScheme)
-        // A link, from anywhere: the scheme, a universal link, a page.
+        // A link, from anywhere: the scheme or a universal link.
         .onOpenURL { url in openLink(url) }
-        // Spec 088 FR-004: a page another app asked to open, waiting for a yes.
-        // Dismissing is "no".
-        .sheet(item: Binding(
-            get: { browser.externalPage },
-            set: { if $0 == nil { browser.answerExternal(false) } }
-        )) { page in
-            ExternalPageSheet(loc: loc, page: page) { open in
-                if browser.answerExternal(open) {
-                    exploreVisit.enter(.pageOpened)
-                    section = .explore
-                }
-            }
-            .themed(scheme)
-        }
         // The core's verdict on a `/pay` link — a link opened or a code
         // scanned. Watched rather than awaited, because a link can arrive
         // before the wallet has finished opening and the answer has to
@@ -714,16 +528,6 @@ struct RootView: View {
             guard !Task.isCancelled, signingEnding?.id == key else { return }
             closeLanding(ending)
         }
-        // A request that asks to sign closes the account switcher it would
-        // otherwise queue behind (spec 079; Android found the same stacking).
-        .onChange(of: signing != nil) { _, up in
-            if up, exploreSwitcherOpen { exploreSwitcherOpen = false }
-        }
-        // §31: the device's multisig list, to the sheet up now — it was told
-        // the list when it opened (`knownMultisigs`), and again on a change.
-        .onChange(of: multisig.multisigAddresses) { _, addresses in
-            signing?.multisigsChanged(addresses)
-        }
         // Every avatar in the app opens the viewer (row 10 of 057's audit).
         //
         // Provided ONCE, here, and reached by the avatar component itself —
@@ -734,30 +538,6 @@ struct RootView: View {
         .environment(\.identiconViewer, { seed in
             identiconViewer = IdenticonSubject(seed: seed)
         })
-        // 新建分组 / 重命名分组.
-        .alert(groupNaming?.title ?? "", isPresented: Binding(
-            get: { groupNaming != nil },
-            set: { if !$0 { groupNaming = nil } }
-        )) {
-            TextField(groupNaming?.title ?? "", text: $groupNameDraft)
-            Button(loc.t("contacts.cancel"), role: .cancel) { groupNaming = nil }
-            Button(loc.t("contacts.save")) {
-                let name = groupNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                let target = groupNaming
-                groupNaming = nil
-                groupNameDraft = ""
-                // An empty name is not a group. The core would refuse it, and
-                // asking it to is how a blank row appears in a list.
-                guard !name.isEmpty else { return }
-                VelaHaptic.select.play()
-                // `id` absent (null) is a new group.
-                agent.person([
-                    "type": "save_group",
-                    "id": target?.id.map { $0 as Any } ?? NSNull(),
-                    "name": name,
-                ])
-            }
-        }
         .sheet(item: $identiconViewer) { subject in
             IdenticonViewerSheet(
                 loc: loc,
@@ -776,13 +556,6 @@ struct RootView: View {
         }
     }
 
-    /// Which group is being named. `id == nil` is a new one.
-    struct GroupNaming: Identifiable, Equatable {
-        let id: String?
-        let current: String
-        var title: String
-    }
-
     /// Whose artwork the viewer is showing. A value, not a pair of `@State`s,
     /// so `sheet(item:)` can key the presentation on it.
     struct IdenticonSubject: Identifiable, Equatable {
@@ -794,7 +567,7 @@ struct RootView: View {
 
     /// A link this app was opened with.
     ///
-    /// Two shapes act, and everything else is ignored in silence — an app that
+    /// One shape acts, and everything else is ignored in silence — an app that
     /// showed an error for a link it does not handle would be an app that can
     /// be made to say things by anybody with a URL.
     private func openLink(_ url: URL) {
@@ -808,71 +581,15 @@ struct RootView: View {
         // none is, never a navigation.
         if SignThisAnswers.shared.deliver(url) { return }
         // Native parity N-I3: every link the app claims, read by the core
-        // (`AppLink`) — a door, a payment, a multisig link.
+        // (`AppLink`) — a door or a payment.
         switch AppLink.read(url) {
         case .entry(let entry):
             // A widget's button: the same inbox a quick action fills.
             AppEntryInbox.shared.deliver(entry)
         case .pay(let link):
-            switch link {
-            case .pay:
-                openPayLink(link)
-            case .open(let page):
-                // Spec 088 FR-004: a link from outside only ASKS. The sheet shows
-                // the host the core named; nothing loads before the person says yes.
-                browser.askToOpen(page)
-            }
-        case .some(.connect(let connect, let linkUrl)):
-            // The connect page is the OUTSIDE owner's (it runs in the browser
-            // where their wallet is): what the core read in it, and the page.
-            multisigLink = PendingMultisigLink(link: .connect(connect, url: linkUrl))
-        case .some(let link):
-            // A proposal or an invite (or one of them damaged): the accounts
-            // machine's one link flow, here (native multisig M1/M2).
-            openMultisigLink(link)
+            openPayLink(link)
         case nil:
             break
-        }
-    }
-
-    /// A multisig link, to the accounts machine's link flow: where it
-    /// stands is drawn by the multisig host (`MultisigLinkStandSheet`, or the
-    /// add sheet for an invite); a member's transaction opens as its sheet.
-    private func openMultisigLink(_ link: AppLink) {
-        let url: URL
-        switch link {
-        case .proposal(_, let u), .invite(_, let u), .broken(_, let u), .connect(_, let u): url = u
-        case .entry, .pay: return
-        }
-        guard let fragment = url.fragment, !fragment.isEmpty else { return }
-        Task { @MainActor in
-            await multisig.boot()
-            multisig.openLink(hash: "#" + fragment)
-            multisig.sheet = .link
-        }
-    }
-
-    /// The multisig link's sheet, from what the core read.
-    @ViewBuilder
-    private func multisigLinkSheet(_ pending: PendingMultisigLink) -> some View {
-        if let model = MultisigLinkModel.of(pending.link, loc: loc, chainName: { chainId in
-            walletNetworks.chains.first { $0.chainId == chainId }?.displayName
-                ?? ChainCatalog.meta(chainId)?.displayName
-        }) {
-            MultisigLinkSheet(
-                model: model,
-                onOpen: {
-                    VelaHaptic.press.play()
-                    multisigLink = nil
-                    // The system browser: the web wallet, where the same link
-                    // opens the same transaction. iOS does not hand a link
-                    // back to the app that opened it.
-                    UIApplication.shared.open(model.url)
-                },
-                onCopy: { velaCopy(model.url.absoluteString) },
-                onClose: { multisigLink = nil }
-            )
-            .themed(scheme)
         }
     }
 
@@ -890,7 +607,6 @@ struct RootView: View {
         // Whatever was on top goes, as the agent's "home" does: the person
         // asked for this screen from outside the app.
         identiconViewer = nil
-        multisigLink = nil
         homeSwitcherOpen = false
         flows.close()
         section = .wallet
@@ -946,7 +662,7 @@ struct RootView: View {
     /// core as the link itself is — the same verdict, the same Send, the
     /// same refusal. `false` for any other code.
     private func scannedPayLink(_ text: String) -> Bool {
-        guard let link = PayLink.parse(text), case .pay = link else { return false }
+        guard let link = PayLink.parse(text) else { return false }
         openPayLink(link)
         return true
     }
@@ -987,16 +703,10 @@ struct RootView: View {
             WalletScreen(model: WalletFixtures.buildMobileState(.h1, loc: loc), loc: loc)
         case .gallery:
             GalleryScreen(loc: loc)
-        case .contacts:
-            ContactsStateHost(state: .c1, loc: loc)
-        case .contactsLive:
-            contactsSection
         case .settingsLive:
             // `VELA_STATE=st9` opens straight on the networks page, which
             // is otherwise two taps inside a route.
             settingsScreen(SettingsStateId(rawValue: PageOverride.state ?? "st1") ?? .st1)
-        case .contactsGallery:
-            ContactsGalleryScreen(loc: loc)
         case .flowsGallery:
             FlowGalleryScreen(loc: loc)
         case .settings:
@@ -1012,14 +722,6 @@ struct RootView: View {
             #endif
         case .settingsGallery:
             SettingsGalleryScreen(loc: loc)
-        case .explore:
-            ExploreScreen(
-                model: ExploreFixtures.buildMobileState(
-                    ExploreStateId(rawValue: PageOverride.state ?? "e2") ?? .e2, loc: loc
-                ),
-                loc: loc,
-                signing: SigningFixtures.build(.cs12, loc: loc)
-            )
         case .signing:
             SigningSheet(
                 model: SigningFixtures.build(
@@ -1104,8 +806,8 @@ struct RootView: View {
                 leaveSettings()
             }
         }
-        // The account in front moved — a pick in a switcher (the home's,
-        // Explore's, Settings'), the one in front removed, another signed
+        // The account in front moved — a pick in a switcher (the home's or
+        // Settings'), the one in front removed, another signed
         // in. Every account-scoped store follows it here, whatever moved
         // it (`followAccountInFront`).
         .onChange(of: session.view.address) { _, address in
@@ -1113,15 +815,7 @@ struct RootView: View {
         }
         // §37: Receive's gate for the account shown, read before anything
         // can open it (an address not read yet shows none).
-        .task(id: shownAddress) { await receiveStanding.refresh(shownAddress) }
-        // A multisig shown (or the account again): the home wears it.
-        .onChange(of: multisig.accountsView.active) { _, _ in
-            followShown()
-            tellBrowserAboutAccounts()
-        }
-        // r9: where the account in front holds something moved — a new
-        // site starts there (`site_start_chain_for`).
-        .onChange(of: heldNetworksKey) { _, _ in tellBrowserAboutAccounts() }
+        .task(id: session.view.address) { await receiveStanding.refresh(session.view.address) }
         .onChange(of: onboarding.finished) { _, finished in
             if finished {
                 router.path.removeAll()
@@ -1194,16 +888,6 @@ struct RootView: View {
         // In front already when this root appears: the scene's first
         // phase is not a change.
         .onAppear { if scenePhase == .active { agent.sceneActive(true) } }
-        // r9-12 / r10: one name per address everywhere — the header, the
-        // switcher, Settings and the signing identity all draw the
-        // accounts machine's `member_labels`, this device's own included.
-        .onChange(of: multisig.accountsView.memberLabels, initial: true) { _, labels in
-            session.nameLabels = labels
-        }
-        // r10-1: a multisig shown gains a network — the stamp speaks for it.
-        .onChange(of: shownLivesOn) { _, chains in
-            if !shownAddress.isEmpty { wallet.livesOn(address: shownAddress, chainIds: chains) }
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refreshSigningPages() } }
             // The agent answers only while the wallet is in front: in the
@@ -1213,9 +897,6 @@ struct RootView: View {
             // r9-17: the app shown or hidden — the core's scan cadence
             // (at once when shown again, the hidden pace away).
             if phase != .inactive { activity.sceneActive(phase == .active) }
-            // A failed page retries by itself only while the app is in
-            // front (spec 079).
-            browser.appActive(phase == .active)
             switch phase {
             // ob-2: back in front, an unsynced wallet's publish may land
             // now — the web's `online`. The core ignores it when nothing
@@ -1430,8 +1111,8 @@ struct RootView: View {
             if state == .t3 { tokens.open() }
             // The watcher runs while a code is on screen — five
             // minutes, at the core's own cadence, and it stops itself.
-            if state == .r2 || state == .r3, receiveStanding.receivable(shownAddress) {
-                deposits.open(address: shownAddress)
+            if state == .r2 || state == .r3, receiveStanding.receivable(session.view.address) {
+                deposits.open(address: session.view.address)
             }
         }
         // Keyed on the DRAWN state, not the derived one.
@@ -1475,7 +1156,6 @@ struct RootView: View {
                     onSyncRetry: { session.syncPending() },
                     onFlow: { enterFlow($0) },
                     onOpenActivity: { activityItemId = $0 },
-                    opensElsewhere: { openMultisigRow($0) },
                     onToggleBalance: {
                         agent.person([
                             "type": "set_balance_privacy",
@@ -1506,55 +1186,13 @@ struct RootView: View {
                     onRefreshNow: {
                         agent.person(["type": "refresh_balances"])
                     },
-                    multisigCard: shownMultisig.map { row in
-                        AnyView(MultisigHomeCard(
-                            hub: multisig, row: row, words: multisigWords,
-                            funded: (wallet.balance?.tokens ?? []).contains { token in
-                                token.chainId == row.account.chainIds.first && !token.spam
-                                    && token.balance.contains { "123456789".contains($0) }
-                            },
-                            // A person's door: the sheet asked for again opens
-                            // even if the hub already held it (`MultisigHub.open`).
-                            onOpen: { multisig.open($0) },
-                            onFund: { enterReceive() },
-                            elsewhere: shownElsewhere,
-                            onSwitchSpace: { target in
-                                // The person's press, through the intent the
-                                // space prompt answers with — to the space the
-                                // core says it lives in.
-                                agent.person(["type": "set_network_space", "space": target.rawValue])
-                            },
-                            // §18 item 3: said there, with Try again — not twice.
-                            historySaidInActivity: WalletLive.historySaidInActivity(walletModel)
-                        ))
-                    },
                     // r10 follow-up: no scan in the home's way while
                     // it moves under a finger.
                     onScrolling: { activity.scrolling("home", $0) },
-                    // r13-7: a multisig's history not read, read again
-                    // (the proposals machine's `retry`, as the card's note).
-                    onActivityRetry: shownMultisig == nil ? nil : {
-                        multisig.sendProposal(["type": "retry"])
-                    },
                     // §37: no "Copy address" for an account that may
                     // not be received at.
-                    addressCopyable: receiveStanding.receivable(shownAddress)
+                    addressCopyable: receiveStanding.receivable(session.view.address)
                 )
-            }
-            // r16-11: a multisig was in front when the app last ran —
-            // until the multisig hub has read which, no account's home
-            // shows (Parallel Two's flashed for ~0.5 s before the
-            // multisig's): the page's own ground stands, bounded.
-            .overlay {
-                if LaunchFront.holds(storedMultisig: launchMultisig, hubLoaded: multisig.loaded, expired: launchHoldOver) {
-                    Theme(scheme: scheme).bgBase
-                        .ignoresSafeArea()
-                        .accessibilityIdentifier("wallet.launchHold")
-                        .task {
-                            try? await Task.sleep(for: .milliseconds(LaunchFront.holdMs))
-                            launchHoldOver = true
-                        }
-                }
             }
             // The hero's status line, as a sheet over the wallet —
             // which is what SR2 and SR3 are drawn as. The settings
@@ -1593,14 +1231,11 @@ struct RootView: View {
             // accounts.
             .sheet(isPresented: $homeSwitcherOpen) {
                 SettingsSheet(
-                    model: switcherModel,
+                    model: settingsModel(.st1),
                     overlay: .accounts,
                     onDismiss: { closeHomeSwitcher() },
                     onSignOut: {},
                     onSelectAccount: { address in
-                        // A Vela account picked: the multisig shown
-                        // (if any) steps aside — the web's overlay.
-                        multisig.activate(nil)
                         switchToAccount(address)
                         closeHomeSwitcher()
                     },
@@ -1619,23 +1254,7 @@ struct RootView: View {
                     onRemoveAccount: { index in
                         closeHomeSwitcher()
                         removeWallet(at: index)
-                    },
-                    multisigSection: AnyView(MultisigSwitcherSection(
-                        hub: multisig, words: multisigWords,
-                        onSelect: { address in
-                            VelaHaptic.select.play()
-                            multisig.activate(address)
-                            closeHomeSwitcher()
-                        },
-                        onCreate: {
-                            closeHomeSwitcher()
-                            multisig.sheet = .create
-                        },
-                        onAdd: {
-                            closeHomeSwitcher()
-                            multisig.sheet = .add(prefill: nil)
-                        }
-                    ))
+                    }
                 )
                 .themed(scheme)
             }
@@ -1652,12 +1271,9 @@ struct RootView: View {
             .onChange(of: walletNetworks.chains.map(\.chainId), initial: true) { _, chains in
                 activity.spaceChains(chains)
                 wallet.spaceChanged(chains, space: space.current.rawValue)
-                // r16-6: the multisig machines hear the space too —
-                // Create's other-space line is the core's over it.
-                Task { await multisig.spaceChanged(chains) }
             }
             .task {
-                activity.open(address: shownAddress,
+                activity.open(address: session.view.address,
                               hidden: wallet.balance?.hidden ?? false)
                 // The display currency is app-wide: the hero is the
                 // figure it matters most on, and it must not wait for a
@@ -1673,15 +1289,9 @@ struct RootView: View {
                 // So is the NETWORK list, and for a sharper reason: the
                 // send machine resolves every holding against it, so a
                 // `network_admin` that had not been opened yet made the
-                // token picker EMPTY — device-found, and the same shape
-                // as Android's contact picker, which was empty because
-                // its machine only booted on the contacts page.
+                // token picker EMPTY — device-found.
                 settings.open()
-                // …and so is the address book (issue #467): Send's
-                // picker draws it, and a book first opened by the tap
-                // that raised the picker was a sheet of nobody.
-                contacts.open(myAddress: session.view.address)
-                wallet.open(address: shownAddress, livesOn: shownLivesOn)
+                wallet.open(address: session.view.address)
             }
             // The 10-minute balance refresh runs exactly while this
             // screen is showing and the app is active (the web's
@@ -1693,15 +1303,6 @@ struct RootView: View {
                 wallet.homePoller.homeVisible(true)
             }
             .onDisappear { wallet.homePoller.homeVisible(false) }
-        case .contacts:
-            contactsSection
-                .onAppear {
-                    // The web's contacts page: the account in front is
-                    // noted (no network read), and the send history
-                    // the suggestions come from is read again.
-                    wallet.note(address: session.view.address)
-                    contacts.historyChanged()
-                }
         case .settings:
             settingsScreen()
                 // The steer is spent on arrival: the screen has
@@ -1714,264 +1315,7 @@ struct RootView: View {
                     wallet.note(address: session.view.address)
                 }
                 .id(settingsVisit)
-        case .explore:
-            // Spec 053: 探索 is a browser. Its start page is this
-            // person's own favourites, groups and recents, its tab
-            // strip is the core's, and its pages are real. The
-            // account a site is shown is the REAL one — a connection
-            // panel naming a stranger's account would be the wallet
-            // lying about what it just granted.
-            ExploreScreen(
-                model: ExploreLive.home(
-                    explore: browser.explore,
-                    history: browser.history,
-                    dbr: browser.dbr,
-                    engine: browser.current,
-                    identity: (name: session.view.activeName,
-                               address: session.view.address),
-                    chainIds: browser.chainIds,
-                    holdings: WalletLive.networkHoldings(
-                        wallet.balance, display: spaceDisplay
-                    ),
-                    snapshot: { [browser] tab in browser.snapshot(of: tab) },
-                    networks: walletNetworks,
-                    // r10-9: a multisig the site sees, by its name.
-                    multisigName: { [hub = multisig, words = multisigWords] address in
-                        hub.accountsView.row(address).map {
-                            words.name(of: $0.account, rowName: $0.name)
-                        }
-                    },
-                    loc: loc
-                ),
-                loc: loc,
-                signing: SigningFixtures.build(.cs12, loc: loc)
-                    .withIdentity(name: session.view.activeName,
-                                  address: session.view.address),
-                signingLive: signingSheetModel,
-                signingSpaceNote: signingSpaceNote,
-                signingElume: signingElume,
-                onSigningConfirm: {
-                    armSigningElume()
-                    signing?.approve()
-                },
-                onSigningConfirmEngaged: { signing?.confirmEngaged($0) },
-                // **Every chip on the editor is a PRESET, 撤销 included.**
-                //
-                // The core has a separate `revoke_chosen`, and it
-                // belongs to the BOOLEAN card — `setApprovalForAll`,
-                // a DAI permit — where there is no amount to cap and
-                // the choice is yes or no. Sending it from the amount
-                // editor's chip is an event the editor does not
-                // answer, and the chip silently does nothing.
-                // Device-found: 撤销 was tapped, the sheet kept saying
-                // 无限额, and the confirm stayed shut.
-                onAllowanceChip: { chip in signing?.guardChip(chip) },
-                onAllowanceAmount: { text in signing?.guardCustomAmount(text) },
-                onAllowanceLegChip: { leg, chip in signing?.guardChip(chip, leg: leg) },
-                onAllowanceLegAmount: { leg, text in signing?.guardLegCustomAmount(leg, text) },
-                onFee: { signing?.feeTapped() },
-                onFeePick: { id in signing?.pickFee(id) },
-                onSpeed: { id in signing?.speed(id) },
-                onSigningDismissed: { closeSigningSheet() },
-                onSigningExplorer: { openSigningExplorer() },
-                onRefreshFee: { signing?.refreshFee() },
-                onSigningRetry: { signing?.retry() },
-                onSimRecheck: { signing?.simulateAgain() },
-                onOwnNodeSettings: { openOwnNodeSettings() },
-                chainNotice: ExploreLive.chainNotice(
-                    chainId: browser.current == nil ? nil : browser.currentTab?.chainId,
-                    failed: pool.failedChains, unreached: pool.unreachedChains,
-                    rateLimited: pool.rateLimitedChains, loc: loc, networks: walletNetworks
-                ),
-                onChainRetry: { retryPageChain() },
-                chainRetrying: chainRetrying,
-                controller: browser,
-                camera: camera,
-                onSelectTab: selectTab,
-                onScanPayment: { payment in sendFromScan(payment) },
-                onSwitchAccount: {
-                    openAccountSwitcher()
-                    exploreSwitcherOpen = true
-                },
-                accountSwitcherOpen: exploreSwitcherOpen,
-                // Spec 100: the add-network sheet is the settings
-                // machine's; these only say what was pressed.
-                addNetwork: settings.networkAdmin?.dappAdd.map { ExploreLive.addNetwork($0, loc: loc) },
-                onAddNetworkApprove: { settings.dappAddApproved() },
-                onAddNetworkRetry: { settings.dappAddRetried() },
-                onAddNetworkApproveUnverified: { settings.dappAddApprovedUnverified() },
-                onAddNetworkDismiss: { settings.dappAddDeclined() },
-                visit: exploreVisit
-            )
-            .onChange(of: signing?.closed) { _, closed in
-                // The page has its answer and the core cleared the
-                // sheet. Dropping the controller is what makes the
-                // next request start from nothing rather than
-                // inheriting a decoded intent or a half-edited cap.
-                if closed == true { signingClosed() }
-            }
-            // ONE switcher, the wallet header's: a site's grant
-            // follows the active account (spec 070), so this is also
-            // how a person shows a site a different account.
-            .sheet(isPresented: $exploreSwitcherOpen, onDismiss: {
-                wallet.switcherClosed()
-            }) {
-                SettingsSheet(
-                    model: settingsModel(.st1),
-                    overlay: .accounts,
-                    onDismiss: { exploreSwitcherOpen = false },
-                    onSignOut: {},
-                    onSelectAccount: { address in
-                        switchToAccount(address)
-                        exploreSwitcherOpen = false
-                    },
-                    onAccountCreate: {
-                        exploreSwitcherOpen = false
-                        router.path.append(.create)
-                    },
-                    onAccountSignIn: {
-                        exploreSwitcherOpen = false
-                        onboarding.showSignInMethods = true
-                    }
-                )
-                .themed(scheme)
-            }
-            // Leaving 探索 settles NOTHING (spec 070): the pages keep
-            // running, their requests stay open, and their
-            // connections stay drawn. Only closing a tab, navigating
-            // or a renderer dying settles a page — the core's rule.
-            .onChange(of: session.view.address) { _, _ in tellBrowserAboutAccounts() }
-            // The space in front's chains (spec 105): a switch of space
-            // is a change of what a site may use — and, r10 follow-up,
-            // of which space a refused network belongs to.
-            .onChange(of: browserNetworks) { _, networks in
-                if !networks.chains.isEmpty { tellBrowserAboutNetworks() }
-            }
-            .task {
-                // A sheet that finished while 探索 was not on screen
-                // is dropped now — and whatever was waiting opens.
-                if signing?.closed == true { signingClosed() }
-                browser.ports.onForwardToSigning = { forward in
-                    openBrowserSigning(forward)
-                }
-                browser.ports.onCancelSigning = { tab, id in
-                    cancelBrowserSigning(tab: tab, id: id)
-                }
-                // Spec 100: a page asks to add a network. The sheet is
-                // `network_admin`'s — Settings' own check and save —
-                // and this only carries the request there and the
-                // ending back.
-                browser.ports.onForwardToAddNetwork = { [settings] forward in
-                    settings.dappAddRequested(forward)
-                }
-                browser.ports.onCancelAddNetwork = { [settings] tab, id in
-                    settings.dappAddCancelled(tab: tab, id: id)
-                }
-                settings.onDappAddSettled = { [browser] tab, id, outcome in
-                    browser.addNetworkAnswered(tab: tab, id: id, outcome: outcome)
-                }
-                browser.start()
-                // Idempotent: the network list must be read before a
-                // page asks to switch, even on a cold deep link here.
-                settings.open()
-                // Spec 079: the connection panel shows what the account
-                // holds per network — the home's own figures. On a cold
-                // deep link here the home never appeared, so nothing had
-                // read them (iPhone pass: every row blank). Idempotent.
-                wallet.open(address: session.view.address)
-                // The chains a site may switch to are the wallet's own.
-                // The settings machine may not have read them yet; the
-                // catalogue stands in until it has, and the change
-                // handler above replaces it the moment it does.
-                tellBrowserAboutNetworks()
-                tellBrowserAboutAccounts()
-                // The device harness opens its own page. Not a product
-                // affordance: a browser that launched a URL somebody
-                // else chose is a browser nobody should install.
-                if let url = PageOverride.browserURL, !launchURLOpened {
-                    launchURLOpened = true
-                    browser.open(url)
-                }
-            }
         }
-    }
-
-    /// The tab bar's four destinations.
-    ///
-    /// 设置 has a screen (spec 023), and the 退出登录 row inside it is where
-    /// signing out lives. Until spec 023 the TAB itself signed you out — which
-    /// meant tapping 设置 to change your language logged you out instead. That
-    /// regression must not come back through this switch.
-    ///
-    /// 通讯录 became a real destination in spec 050; before it, the tab was
-    /// drawn, tappable, and did nothing at all. 探索 opens the browser's
-    /// fixture layer (spec 022/029) over the real identity; its machines are
-    /// not wired yet.
-    /// The browser core forwarded a request to the signing sheet (spec 070).
-    ///
-    /// The core queues requests itself — one sheet at a time, the rest in
-    /// order — so a second forward only ever arrives once the first has its
-    /// answer. Its sheet may still be closing then (a submitted state waiting
-    /// to be dismissed): the next request waits for it rather than being
-    /// refused. A sheet that is up for something else — the wallet's own
-    /// backup request — is a genuinely busy wallet, and the page is told so
-    /// (-32002) rather than left waiting.
-    private func openBrowserSigning(_ forward: DbrForward) {
-        // A request to a multisig (M5): the proposals machine holds it — its
-        // review, a proposal, the site answered once it is executed.
-        if multisig.isMultisig(forward.grantedAddress) {
-            multisig.dappRequest(
-                id: forward.id, address: forward.grantedAddress, method: forward.method,
-                paramsJson: forward.paramsJson, origin: forward.origin, chainId: forward.chainId,
-                answer: { [browser] answer in
-                    browser.multisigAnswered(tab: forward.tab, id: forward.id, answer: answer)
-                }
-            )
-            return
-        }
-        // A sheet that finished while its screen was not mounted is over,
-        // whether or not anything was watching it close.
-        if signing?.closed == true { signing = nil }
-        if let current = signing {
-            if current.hasAnswered {
-                pendingBrowserSigning = forward
-            } else {
-                browser.signingAnswered(
-                    tab: forward.tab, id: forward.id,
-                    payload: BrowserController.busyPayload(), userOpHash: nil
-                )
-            }
-            return
-        }
-        openSigningRequest(
-            SigningController.Incoming(browser: forward),
-            respond: { [browser] transportId, id, payload, userOpHash in
-                // The core builds the page's message, and delivers it to the
-                // tab and DOCUMENT that asked — or to nobody, if that page
-                // has gone.
-                browser.signingAnswered(tab: transportId, id: id, payload: payload, userOpHash: userOpHash)
-            }
-        )
-    }
-
-    /// The page behind a forwarded request is gone; the core has already
-    /// answered it (4900). Its sheet closes without a word to anyone.
-    private func cancelBrowserSigning(tab: String, id: String) {
-        if let pending = pendingBrowserSigning, pending.tab == tab, pending.id == id {
-            pendingBrowserSigning = nil
-            return
-        }
-        guard let current = signing, let request = current.request,
-              request.transportId == tab, request.id == id
-        else { return }
-        let committed = current.committed
-        current.transportDropped()
-        if committed {
-            // A ceremony or a submit is under way and may land: the record
-            // must still be written. Kept out of sight until it answers.
-            retiredSigning.append(current)
-        }
-        signingClosed()
     }
 
     // MARK: - The signing sheet's ending (spec 079)
@@ -1997,17 +1341,8 @@ struct RootView: View {
     }
 
     /// What the signing sheet shows: the live request, or — once the core
-    /// has answered the page — its ending, in the same sheet, which never
-    /// closes in between.
-    /// r10 follow-up: a network-space switch moved the asking site — the
-    /// line both signing sheets (Explore's and the app's) draw under the
-    /// requester.
-    private var signingSpaceNote: String? {
-        signing.flatMap { live in
-            SigningLive.spaceNote(live.sign, networks: WalletNetworks(settings.networkAdmin?.networks), loc: loc)
-        }
-    }
-
+    /// has answered — its ending, in the same sheet, which never closes in
+    /// between.
     private var signingSheetModel: SigningModel? {
         if let live = liveSigning { return signingModel(for: live) }
         return signingEnding.map(endingModel)
@@ -2077,17 +1412,8 @@ struct RootView: View {
     }
 
     /// One network's RPC settings page, where "Only use my node" is — the
-    /// own-node hint's destination, for the signing sheet and (§39, r22-2)
-    /// a multisig review only one node could check. A multisig sheet up is
-    /// closed its own way first (`sheetDismissed`: a review is withdrawn,
-    /// nothing signed), as the sheet cannot wait open over Settings.
+    /// signing sheet's own-node hint's destination.
     private func openNetworkRpcSettings(_ chainId: Int) {
-        if multisig.sheet != nil {
-            multisig.sheetDismissed()
-            // A review drafted from a transaction returns to it: that goes too.
-            multisig.sheet = nil
-            flows.close()
-        }
         settings.expandNetwork(chainId: chainId)
         pendingSettingsNetwork = chainId
         pendingSettingsPage = .networkDetail
@@ -2162,7 +1488,7 @@ struct RootView: View {
 
     /// The send confirm's press: the same, for the wallet's own send.
     private func armSendElume(review: String?) {
-        guard sendSignThis, send.view?.multisig == nil else { return }
+        guard sendSignThis else { return }
         let key = "send:\(review ?? "")"
         sendElumeKey = key
         ElumeExplain.shared.arm(account: session.view.address, requestId: key)
@@ -2190,71 +1516,14 @@ struct RootView: View {
         UIApplication.shared.open(url)
     }
 
-    /// Spec 079 US4: the chain notice's Retry — one read on the page's chain
-    /// through the pool. An answer drops the chain from the failed set, and
-    /// the notice goes with it.
-    ///
-    /// Spec 082 RF4: busy — spinner, full colour, taps ignored — until that
-    /// one read settles; an answer clears the notice, a failure leaves it.
-    private func retryPageChain() {
-        guard let chain = browser.currentTab?.chainId, !chainRetrying else { return }
-        chainRetrying = true
-        VelaLog.notice(.rpc, "chain notice: retry chain=\(chain)")
-        Task {
-            let outcome = await pool.call(chainId: chain, method: "eth_blockNumber")
-            if case .ok = outcome {
-                VelaLog.notice(.rpc, "chain notice: retry → ok chain=\(chain)")
-            } else {
-                VelaLog.failure(.rpc, kind: "chain_retry_failed", "chain=\(chain)")
-            }
-            chainRetrying = false
-        }
-    }
-
-    /// The sheet's request is over. Drop it, and open the one waiting.
+    /// The sheet's request is over. Drop it.
     private func signingClosed() {
         signing = nil
-        retiredSigning.removeAll { $0.closed || $0.hasAnswered }
-        if let next = pendingBrowserSigning {
-            pendingBrowserSigning = nil
-            openBrowserSigning(next)
-        }
     }
 
-    /// The networks the account in front holds something on, as a key that
-    /// moves only when they do.
-    private var heldNetworksKey: String {
-        BrowserController.accountNetworks(multisig: [], held: wallet.balance?.tokens ?? [], recent: [])
-            .map(String.init).joined(separator: ",")
-    }
-
-    /// Every account, then the active one — so every grant follows it and the
-    /// pages of re-pinned sites hear `accountsChanged` (spec 070).
-    private func tellBrowserAboutAccounts() {
-        // The multisigs here are accounts a site may be shown (M5): the one
-        // shown is the account in front.
-        browser.accountsChanged(
-            addresses: accounts.loadAccounts().compactMap { $0["address"] as? String }
-                + multisig.accountsView.accounts.map(\.account.address),
-            active: shownAddress,
-            // r8-21: a multisig's own networks, in its record's order; r9:
-            // then where the account holds something, then where this
-            // device's transactions were (the web's extension catalog).
-            networks: BrowserController.accountNetworks(
-                multisig: shownMultisig?.account.chainIds ?? [],
-                held: wallet.balance?.address?.lowercased() == shownAddress.lowercased() ? wallet.balance?.tokens ?? [] : [],
-                recent: multisig.accountsView.recentNetworks
-            )
-        )
-    }
-
-    /// A payment code scanned in 探索: 发送, through the same door a contact
-    /// and the home scanner use — the core's `scan_resolved`.
+    /// A payment code scanned from the home: 发送, through the core's
+    /// `scan_resolved`.
     private func sendFromScan(_ payload: String) {
-        if let link = AppLink.scannedMultisig(payload) {
-            openLink(link)
-            return
-        }
         if scannedPayLink(payload) { return }
         section = .wallet
         enterSend(handingIn: true)
@@ -2265,11 +1534,10 @@ struct RootView: View {
     }
 
     /// The wallet's own request to copy its founding keys to Ethereum (spec
-    /// 062), through the same sheet a page's request gets — the person reads
-    /// what it is, sees the fee, and confirms. There is no page to answer, so
-    /// the answer goes nowhere; the settings row re-reads the chain when it
-    /// closes. The one place the wallet says a request is its own
-    /// (`firstParty`).
+    /// 062), on the signing sheet — the person reads what it is, sees the
+    /// fee, and confirms. There is no page to answer, so the answer goes
+    /// nowhere; the settings row re-reads the chain when it closes. The one
+    /// place the wallet says a request is its own (`firstParty`).
     private func openEthereumBackup(_ call: RegistryBackup.Call) {
         let tx: [String: Any] = [
             "from": session.view.address, "to": call.to, "value": "0x0", "data": call.data,
@@ -2284,19 +1552,12 @@ struct RootView: View {
                 transportId: SigningLive.walletTransport,
                 chainId: call.chainId,
                 firstParty: true
-            ),
-            respond: { _, _, _, _ in }
+            )
         )
     }
 
-    private func openSigningRequest(
-        _ incoming: SigningController.Incoming,
-        respond: @escaping (String, String, [String: Any], String?) -> Void
-    ) {
-        guard signing == nil else {
-            respond(incoming.transportId, incoming.id, BrowserController.busyPayload(), nil)
-            return
-        }
+    private func openSigningRequest(_ incoming: SigningController.Incoming) {
+        guard signing == nil else { return }
         let record = accounts.loadAccounts().first {
             ($0["address"] as? String)?.caseInsensitiveCompare(session.view.address) == .orderedSame
         }
@@ -2322,8 +1583,7 @@ struct RootView: View {
             preferredTier: { [settings] in settings.feeTier?.tier ?? "standard" },
             numberPreset: { Formats.resolve(Formats.current.number).rawValue },
             ports: SigningController.Ports(
-                respond: { transportId, id, payload, userOpHash in
-                    respond(transportId, id, payload, userOpHash)
+                respond: { _, _, payload, userOpHash in
                     signingAnswered(incoming, payload: payload, userOpHash: userOpHash)
                 },
                 trackSubmitted: { [tracker, notifier, activity] submission in
@@ -2347,8 +1607,6 @@ struct RootView: View {
                 knownChains: { [settings] in
                     settings.networkAdmin?.networks.map(\.chainId) ?? []
                 },
-                // §31: every multisig on this device, told with the accounts.
-                knownMultisigs: { [multisig] in multisig.multisigAddresses },
                 // The base the settings machine names, with the shipped
                 // default behind it — the same resolution `ChainTokens` and
                 // `RpcEndpoints` use, so a person's own endpoint reaches the
@@ -2374,8 +1632,7 @@ struct RootView: View {
         signing = controller
         controller.open(incoming)
         // The answer follows what the tracker knows (spec 082 RJ4): every
-        // view reaches this request for as long as it lives — a sheet closed
-        // mid-submit included (`retiredSigning`), whose page still waits.
+        // view reaches this request for as long as it lives.
         tracker.follow(controller) { [weak controller, tracker] view in
             controller?.trackerChanged(view)
             // The ops holding a nonce (PR 2 §3): the sheet's confirm waits
@@ -2450,298 +1707,25 @@ struct RootView: View {
         send.recipientsChanged(SplitRows.removed(rows, id: rows[index].id))
     }
 
+    /// The tab bar's two destinations.
+    ///
+    /// 设置 has a screen (spec 023), and the 退出登录 row inside it is where
+    /// signing out lives. Until spec 023 the TAB itself signed you out — which
+    /// meant tapping 设置 to change your language logged you out instead. That
+    /// regression must not come back through this switch.
     private func selectTab(_ tab: WalletTab) {
         switch tab {
         case .settings: section = .settings
         case .wallet: section = .wallet
-        case .contacts: section = .contacts
-        case .explore:
-            // DESIGN N: from another section, Explore lands on its home; 探索
-            // again while it is up is the way home from a page. Either way
-            // the tabs stay alive — the core's `exploreLanding` decides.
-            exploreVisit.enter(section == .explore ? .reselect : .section)
-            section = .explore
         }
     }
 
     /// Where a wallet lands after signing out or finishing a create/sign-in.
     ///
     /// Settings used to be a pushed route, and clearing the path took it away
-    /// with the rest; as a section it has to be left by hand. Only settings:
-    /// a person who added an account from the browser's switcher goes back to
-    /// the browser, as before.
+    /// with the rest; as a section it has to be left by hand.
     private func leaveSettings() {
         if section == .settings { section = .wallet }
-    }
-
-    /// The address book, live (spec 050).
-    ///
-    /// Detail and group are pushes *within* the section rather than app routes,
-    /// for the reason the flows are: an address book is not somewhere a person
-    /// should be able to deep-link into before they have a wallet. They are
-    /// keyed by the core's own identifiers, so a book that reloads under the
-    /// screen cannot leave it pointing at a row that no longer exists — it
-    /// falls back to the list, which is what a deleted contact should do.
-    @ViewBuilder private var contactsSection: some View {
-        Group {
-            if let view = contacts.view, view.loaded {
-                switch contactsRoute {
-                case .detail(let address):
-                    if let contact = contacts.contact(at: address) {
-                        ContactDetailScreen(
-                            model: ContactsLive.detail(
-                                contact, view: view,
-                                // This device's own record of what passed
-                                // between the two of you — the feed's own
-                                // rows, narrowed by the core to this address
-                                // (`contact_filter_changed`, spec 093).
-                                rows: activity.feed?.contactRows ?? [],
-                                hidden: activity.feed?.hidden ?? (wallet.balance?.hidden ?? false), loc: loc,
-                                form: contactForm(), groupPick: groupPick,
-                                networks: walletNetworks
-                            ),
-                            onBack: { contactsRoute = nil },
-                            // The pencil shipped doing nothing (survey, 054).
-                            onEdit: {
-                                contactName = contact.name ?? ""
-                                contactAddress = contact.address
-                                contactNote = contact.note ?? ""
-                                contactDraft = ContactsLive.ContactDraft(
-                                    editing: contact.address,
-                                    name: contactName,
-                                    address: contactAddress
-                                )
-                            },
-                            onFavourite: {
-                                VelaHaptic.select.play()
-                                contacts.toggleFavorite(address: contact.address)
-                            },
-                            // 删除联系人 at the foot of the page shipped doing
-                            // nothing too — the row swipe was the only way out.
-                            onDelete: {
-                                agent.person(["type": "delete_contact", "address": contact.address])
-                                contactsRoute = nil
-                            },
-                            formName: $contactName,
-                            formAddress: $contactAddress,
-                            formNote: $contactNote,
-                            onSaveForm: { saveContactDraft() },
-                            onCancelForm: { contactDraft = nil },
-                            onOpenGroups: {
-                                groupPick = ContactsLive.groupsHolding(
-                                    contact.address, in: view
-                                )
-                            },
-                            onToggleGroup: { id in
-                                guard var picked = groupPick else { return }
-                                if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
-                                groupPick = picked
-                            },
-                            onSaveGroups: {
-                                if let picked = groupPick {
-                                    agent.person([
-                                        "type": "set_contact_groups",
-                                        "address": contact.address,
-                                        "group_ids": Array(picked).sorted(),
-                                    ])
-                                }
-                                groupPick = nil
-                            },
-                            onCancelGroups: { groupPick = nil },
-                            // 转账 to this person, with the recipient already
-                            // in — the card said so and did nothing until 057.
-                            onSendTo: { sendToContact(contact.address) }
-                        )
-                        // Opening somebody's page asks the core about their
-                        // address: is it a contract, and has this wallet ever
-                        // paid it. The answer lands in `view.recipient`.
-                        .task(id: contact.address) {
-                            // The feed narrows its rows to this person while
-                            // the page is up, and lets go when it leaves.
-                            activity.contactFilter(contact.address)
-                            contacts.inspect(
-                                address: contact.address,
-                                // The chain the page in front is on, because
-                                // that is the chain it would be paying on. With
-                                // no page open it is Gnosis — recorded as a
-                                // choice, not a fact about the address.
-                                chainId: browser.currentTab?.chainId ?? 100
-                            )
-                        }
-                        .onDisappear { activity.contactFilter(nil) }
-                    } else {
-                        contactsHome(view)
-                    }
-                case .group(let id):
-                    if let group = contacts.group(id: id) {
-                        GroupDetailScreen(
-                            model: ContactsLive.group(
-                                group, view: view, loc: loc, memberPick: memberPick
-                            ),
-                            onBack: { contactsRoute = nil },
-                            onOpenMember: { member in
-                                contactsRoute = .detail(address: member.addressFull)
-                            },
-                            onDeleteGroup: {
-                                agent.person(["type": "delete_group", "id": group.id])
-                                // Back to the list: the page this was is gone.
-                                contactsRoute = nil
-                            },
-                            onOpenMembers: {
-                                memberPick = Set(group.members.map(\.address))
-                            },
-                            onToggleMember: { address in
-                                guard var picked = memberPick else { return }
-                                if picked.contains(address) {
-                                    picked.remove(address)
-                                } else {
-                                    picked.insert(address)
-                                }
-                                memberPick = picked
-                            },
-                            onSaveMembers: {
-                                if let picked = memberPick {
-                                    // The WHOLE membership, replaced — which is
-                                    // what the sheet asked about. `add_group_`
-                                    // `members` is a union and could not remove
-                                    // anybody the person just unticked.
-                                    agent.person([
-                                        "type": "set_group_members",
-                                        "id": group.id,
-                                        "members": Array(picked).sorted(),
-                                    ])
-                                }
-                                memberPick = nil
-                            },
-                            onCancelMembers: { memberPick = nil },
-                            // 群发转账 — the group's people become a split,
-                            // seeded straight into the send machine.
-                            onBatchSend: { sendToGroup(group) },
-                            onImportIntoGroup: { importContacts(intoGroup: group.id) },
-                            onExportGroup: { exportContacts(groupId: group.id) },
-                            onRenameGroup: {
-                                groupNameDraft = group.name
-                                groupNaming = GroupNaming(
-                                    id: group.id, current: group.name,
-                                    title: loc.t("contacts.groupRename")
-                                )
-                            }
-                        )
-                    } else {
-                        contactsHome(view)
-                    }
-                case nil:
-                    contactsHome(view)
-                }
-            } else {
-                // The core has not ruled yet. Real chrome, empty list — never
-                // fixture contacts, and never the "you have none" state.
-                ContactsScreen(
-                    model: ContactsLive.waiting(loc: loc),
-                    onSelectTab: selectTab
-                )
-            }
-        }
-        // Idempotent: the first appearance boots the machine, later ones speak
-        // up only if the signed-in account actually changed.
-        .task(id: session.view.address) {
-            contacts.open(myAddress: session.view.address)
-        }
-    }
-
-    private func contactsHome(_ view: ContactsViewWire) -> some View {
-        ContactsScreen(
-            model: ContactsLive.home(
-                view, loc: loc,
-                query: contactQuery.isEmpty ? nil : contactQuery,
-                form: contactForm()
-            ),
-            onOpenContact: { contactsRoute = .detail(address: $0.addressFull) },
-            onOpenGroup: { row in
-                // The row model carries a display name, not the core's id — so
-                // the id is looked up here rather than smuggled through the
-                // drawing.
-                if let group = view.groups.first(where: { $0.name == row.name }) {
-                    contactsRoute = .group(id: group.id)
-                }
-            },
-            onNewGroup: {
-                groupNameDraft = ""
-                groupNaming = GroupNaming(id: nil, current: "",
-                                          title: loc.t("contacts.groupNew"))
-            },
-            onSelectTab: selectTab,
-            onDelete: { agent.person(["type": "delete_contact", "address": $0]) },
-            onAdd: {
-                contactName = ""
-                contactAddress = ""
-                contactNote = ""
-                contactDraft = ContactsLive.ContactDraft(editing: nil, name: "", address: "")
-            },
-            onImport: { importContacts() },
-            onExport: { exportContacts() },
-            searchText: $contactQuery,
-            onClearSearch: { contactQuery = "" },
-            onAcknowledge: { contacts.importAcknowledged() },
-            formName: $contactName,
-            formAddress: $contactAddress,
-            formNote: $contactNote,
-            onSaveForm: { saveContactDraft() },
-            onCancelForm: { contactDraft = nil }
-        )
-    }
-
-    /// 保存 on the contact form.
-    ///
-    /// The CORE validates. This hands over what was typed and closes the form
-    /// only if the book actually gained or changed the contact — so a refusal
-    /// leaves the form open with the words still in it, rather than swallowing
-    /// somebody's typing and showing them an unchanged list.
-    /// The form as it stands: its identity and refusal from the draft, its two
-    /// values from the fields being typed into.
-    private func contactForm() -> ContactsLive.ContactDraft? {
-        guard var draft = contactDraft else { return nil }
-        draft.name = contactName
-        draft.address = contactAddress
-        draft.note = contactNote
-        return draft
-    }
-
-    private func saveContactDraft() {
-        guard let draft = contactDraft else { return }
-        let address = draft.editing ?? contactAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty else { return }
-        // Through the intents: done once the book shows the contact; the
-        // form stays open with the words in it otherwise.
-        agent.person([
-            "type": "save_contact", "address": address, "name": contactName,
-            // The note as typed, cleaned as the web cleans it; an empty one
-            // clears the contact's.
-            "note": ContactsStore.cleanNote(contactNote),
-        ]) { outcome in
-            if outcome.done {
-                contactDraft = nil
-            } else {
-                contactDraft?.error = loc.t("contacts.invalidAddress")
-            }
-        }
-    }
-
-    /// 从文件导入 — a picked file's BYTES, straight to the core.
-    ///
-    /// The shell does not decode or parse it. The core reads the encoding
-    /// (issue 333), sniffs JSON from CSV, refuses a bad file before any
-    /// write, and applies existing-wins; a shell that pre-decoded would be a
-    /// second, disagreeing reader of the same file.
-    private func importContacts(intoGroup: String? = nil) {
-        Task {
-            guard let picked = await documents.pick(types: DocumentTypes.addressBook) else { return }
-            contacts.importFile(
-                bytes: picked.bytes,
-                filename: picked.name,
-                intoGroup: intoGroup
-            )
-        }
     }
 
     /// 转账 from a token's own sheet.
@@ -2881,7 +1865,7 @@ struct RootView: View {
         let network = walletNetworks.meta(token.chainId)?.displayName ?? String(token.chainId)
         // §37: no code for an account that may not be received at — Receive
         // opens on its sentence instead.
-        guard receiveStanding.receivable(shownAddress) else {
+        guard receiveStanding.receivable(session.view.address) else {
             enterReceive()
             return
         }
@@ -2903,63 +1887,6 @@ struct RootView: View {
     /// of its own — the same constant Android keeps in `VelaNavHost`.
     private static let payLinkBase = "https://getvela.app/pay"
 
-    /// 转账 from a contact's own page.
-    ///
-    /// The recipient rides through the SAME door a scanned code uses, so a
-    /// contact, a QR code and a link all land on one screen.
-    private func sendToContact(_ address: String) {
-        section = .wallet
-        enterSend(handingIn: true)
-        Task {
-            await openSend()
-            send.scanned(address)
-        }
-    }
-
-    /// 群发转账 — every member of a group, as one split.
-    ///
-    /// The amounts are left empty: the core mints the row ids and the person
-    /// fills the figures in. Seeding a number here would be inventing what
-    /// somebody means to pay.
-    private func sendToGroup(_ group: ContactGroupWire) {
-        guard !group.members.isEmpty else { return }
-        let rows: [[String: Any]] = group.members.map { member in
-            [
-                "id": "",
-                "address": member.address,
-                "amount": "",
-                "name": member.name.map { $0 as Any } ?? NSNull(),
-            ]
-        }
-        section = .wallet
-        contactsRoute = nil
-        enterSend()
-        Task {
-            // `Open` resets the machine to the picker, so the seed must follow
-            // it — a split seeded first would be thrown away. The screen's own
-            // `.task` opens too; whichever gets there first does it, and the
-            // second is dropped by the store's idempotence guard.
-            await openSend()
-            send.seedSplitRecipients(rows)
-        }
-    }
-
-    /// 导出 — the core writes the file, the share sheet hands it over.
-    private func exportContacts(groupId: String? = nil) {
-        contacts.exportRequested(groupId: groupId)
-        guard let file = contacts.view?.export else { return }
-        Task {
-            _ = await documents.share(
-                name: file.filename,
-                type: DocumentTypes.type(forMime: file.mime),
-                bytes: Data(file.content.utf8)
-            )
-            // One-shot: taken or not, the file leaves the view. Leaving it
-            // there would re-offer the same backup on the next glance.
-            contacts.exportTaken()
-        }
-    }
-
     /// The home screen: the person's own address, name — and, since spec 051,
     /// their own money.
     ///
@@ -2967,26 +1894,11 @@ struct RootView: View {
     /// drawing stands as drawn. That is the same rule the settings screen
     /// follows, and it matters more here: a fixture total under a real address
     /// is the app telling somebody their money is somewhere it is not.
-    /// The switcher's model: while a multisig is shown, no Vela account row
-    /// wears the check (the multisig's row does).
-    private var switcherModel: SettingsScreenModel {
-        var model = settingsModel(.st1)
-        if shownMultisig != nil {
-            model.accountsSheet.rows = model.accountsSheet.rows.map { row in
-                AccountsSheetRowModel(
-                    name: row.name, addressDisplay: row.addressDisplay,
-                    addressFull: row.addressFull, amount: row.amount, selected: false
-                )
-            }
-        }
-        return model
-    }
-
     private var walletModel: WalletHomeModel {
         var base = WalletFixtures
             .buildMobileState(.h1, loc: loc)
-            .withAddress(shownAddress)
-            .withName(shownName)
+            .withAddress(session.view.address)
+            .withName(session.view.activeName)
             // ob-2: the wallet in front whose public record has not synced.
             .withSync(WalletSyncLine.of(
                 unsynced: session.view.unsynced ?? [], address: session.view.address,
@@ -2998,24 +1910,16 @@ struct RootView: View {
             return base
         }
         let fed = WalletLive.apply(view, currency: settings.currency ?? .unread, feed: activity.feed,
-                                   feedRead: activity.settled(for: shownAddress), on: base, loc: loc,
+                                   feedRead: activity.settled(for: session.view.address), on: base, loc: loc,
                                    now: Date(), spinning: wallet.spin.spinning,
                                    networks: walletNetworks,
                                    noValue: spaceNoValue,
                                    // r15-1: the feed's rows only under their own account.
-                                   shownAccount: shownAddress)
-        // r13-7: a multisig's Activity says what its history is — being read,
-        // or not read (with Try again) — never "No activity yet" over either.
-        let applied = WalletLive.withMultisigHistory(fed, shownMultisigHistory)
-        // r11-3: a multisig whose money is in the other space says so —
-        // never a false zero or empty state for networks it never lived on.
-        if let elsewhere = shownElsewhere {
-            return WalletLive.livingElsewhere(applied, heading: loc.t(elsewhere.headingKey))
-        }
-        // Real-device S3: the account just switched to (a multisig) is named
-        // before the balance machine has heard of it — never the previous
-        // account's total under its name.
-        return WalletLive.isFor(view, address: shownAddress) ? applied : WalletLive.awaitingAccount(applied)
+                                   shownAccount: session.view.address)
+        // Real-device S3: the account just switched to is named before the
+        // balance machine has heard of it — never the previous account's
+        // total under its name.
+        return WalletLive.isFor(view, address: session.view.address) ? fed : WalletLive.awaitingAccount(fed)
     }
 
     /// r18-9: the display every money surface draws fiat with — the
@@ -3037,21 +1941,6 @@ struct RootView: View {
     /// here, and every receive row's index is an index into its `chains`.
     private var walletNetworks: WalletNetworks {
         WalletNetworks(settings.networkAdmin?.networks, space: space.current)
-    }
-
-    /// What the in-app browser is told of the networks (r10 follow-up): the
-    /// space in front, its chains, and every chain Vela has in both spaces.
-    private var browserNetworks: BrowserNetworks {
-        BrowserNetworks(
-            space: space.current,
-            chains: walletNetworks.chains.map(\.chainId),
-            known: WalletNetworks(settings.networkAdmin?.networks).chains.map(\.chainId)
-        )
-    }
-
-    private func tellBrowserAboutNetworks() {
-        let networks = browserNetworks
-        browser.networksChanged(networks.chains, space: networks.space, known: networks.known)
     }
 
     /// The receive list's row `receiveNetwork`, from the same list it was
@@ -3082,7 +1971,7 @@ struct RootView: View {
         if state == .sd2f, let view = send.view, view.stage == .confirm {
             model.base = WalletFlowFixtures.build(SendLive.flowState(view, feeSheetOpen: false), loc: loc).base
         }
-        let address = shownAddress
+        let address = session.view.address
         // The receive screens first, because they are the ones where a fixture
         // is not embarrassing but dangerous: money sent to the drawn address is
         // money gone.
@@ -3109,7 +1998,7 @@ struct RootView: View {
             // chain's own coin.
             let asset = state == .r3 ? paymentRequest.view?.asset : nil
             model.sheet = .receiveQr(FlowsLive.receiveQr(
-                address, name: shownName,
+                address, name: session.view.activeName,
                 chain: asset.flatMap { walletNetworks.meta($0.chainId) } ?? receiveChain,
                 asset: asset,
                 pay: paymentRequest.view,
@@ -3130,7 +2019,7 @@ struct RootView: View {
                 // The feed's own flag (PR 2), not one threaded from the
                 // balance machine.
                 hidden: feed.hidden, networks: walletNetworks,
-                shownAccount: shownAddress
+                shownAccount: session.view.address
             ))
         }
         if case .txDetail(let detail)? = model.sheet, let feed = activity.feed,
@@ -3175,19 +2064,12 @@ struct RootView: View {
                 )
             }
             if case .sendForm(let form) = model.base {
-                let formChain = (view.multiSelectMode ? view.multiChainId : nil) ?? view.selectedToken?.chainId
                 model.base = .sendForm(SendLive.form(
                     view, fee: fees.view, display: display, on: form, loc: loc,
                     speed: fees.speed.map { speed in
                         SendLive.SpeedInputs(view: speed, feeView: { [fees] tier in fees.view(of: tier) })
                     },
-                    networks: walletNetworks,
-                    // r9-20: a multisig's form says who must approve, as its confirm does.
-                    multisig: view.multisig.map { ref in
-                        MultisigConfirmWords.of(
-                            ref: ref, members: formChain.flatMap { multisig.proposalsView.chain($0)?.members }, loc: loc
-                        )
-                    }
+                    networks: walletNetworks
                 ))
             }
             if case .sendReceipt(let receipt) = model.base {
@@ -3198,7 +2080,7 @@ struct RootView: View {
                     networks: walletNetworks
                 )
                 // Spec 110 I2: what Elume says of the send SignThis signed —
-                // the receipt is where the person is once its browser is gone.
+                // the receipt is where the person is once SignThis is gone.
                 if sendSignThis, sendElumeKey != nil {
                     drawn.elume = ElumeBlockModel.live(
                         surface: .result, account: session.view.address, requestId: sendElumeKey, loc: loc
@@ -3207,22 +2089,11 @@ struct RootView: View {
                 model.base = .sendReceipt(drawn)
             }
             if case .sendConfirm(let confirm) = model.base {
-                // r8-9: a multisig's send moves the multisig's money — it is
-                // the source (its name, its face), never the member's account
-                // underneath; and its rule stands where the fee would.
-                let sendChain = (view.multiSelectMode ? view.multiChainId : nil) ?? view.selectedToken?.chainId
                 var live = SendLive.confirm(
                     view,
-                    from: view.multisig != nil
-                        ? (shownAddress, shownName)
-                        : (session.view.address, session.view.activeName),
+                    from: (session.view.address, session.view.activeName),
                     display: display, on: confirm, loc: loc, fee: fees.view, speed: fees.speed,
-                    networks: walletNetworks,
-                    multisig: view.multisig.map { ref in
-                        MultisigConfirmWords.of(
-                            ref: ref, members: sendChain.flatMap { multisig.proposalsView.chain($0)?.members }, loc: loc
-                        )
-                    }
+                    networks: walletNetworks
                 )
                 // The Trusted Signer's ending (spec 071): the core heard a
                 // cancelled ceremony and kept the confirmation up; this says
@@ -3245,8 +2116,8 @@ struct RootView: View {
                     live.cta = gate.open
                     // Spec 110 I2: the one offer before the press — only once
                     // SignThis can be opened (the sign-in is a SignThis
-                    // signature). Not for a multisig's send.
-                    if view.multisig == nil, gate.opens || ElumeLink.shared.signingIn != nil {
+                    // signature).
+                    if gate.opens || ElumeLink.shared.signingIn != nil {
                         live.elume = ElumeBlockModel.live(
                             surface: .form, account: session.view.address, requestId: sendElumeKey, loc: loc
                         )
@@ -3264,16 +2135,6 @@ struct RootView: View {
                         chainId: view.selectedToken?.chainId ?? view.multiChainId
                     )
                 } ?? SendLive.feeSheetReading(on: sheet))
-            }
-            // The person's own book, or — while it is still being read — the
-            // drawn chrome with nobody in it. Never the drawing's people: a
-            // fixture Alice under a live form is a tap that sends nowhere
-            // anyone meant (issue #467).
-            if case .contactPick(let sheet)? = model.sheet {
-                model.sheet = .contactPick(
-                    contacts.view.map { SendLive.contactSheet($0, on: sheet, loc: loc) }
-                        ?? SendLive.contactSheetReading(on: sheet)
-                )
             }
             if case .batchImport(let sheet)? = model.sheet {
                 model.sheet = .batchImport(
@@ -3396,47 +2257,17 @@ struct RootView: View {
         feeSheetOpen = false
     }
 
-    /// The person icon (and a split's 从通讯录): the core's picker, over the
-    /// form (issue #467). The book is app-resident from the home; opening it
-    /// here too costs nothing (`boot` is idempotent) and covers a send that
-    /// started somewhere else, a scanned code say.
-    private func openContactPicker(target: String? = nil) {
-        contacts.open(myAddress: session.view.address)
-        send.openContactPicker(target: target)
-    }
-
-    /// Somebody was picked from the address book — by ADDRESS (issue #467).
-    ///
-    /// The row hands back the address it was drawn for. An index into
-    /// `contacts.view` could name a neighbour by the time the tap lands: the
-    /// core re-sorts the book (favourites, recency, names as they resolve).
-    ///
-    /// Where the pick lands is the core's (`apply_picked_address`): the
-    /// single form's recipient, or — in a split — the row the picker was
-    /// opened for, else the first row with no address, else a new row. The
-    /// shell adds no row of its own to aim it, and the single field's text
-    /// follows only a pick that went there.
-    private func pickSendContact(_ address: String) {
-        guard let view = send.view else { return }
-        if !view.splitMode { recipientDraft = address }
-        send.pickedAddress(address)
-        if send.view?.showContactPicker == true { send.closeContactPicker() }
-    }
-
     /// A flow sheet went away — × or a drag, or the screen under it moved on.
     ///
-    /// The two sheets the SEND machine raises lower its flag too: left up,
-    /// FlowHost keeps the closed sheet hidden and the door that opened it is
-    /// dead from then on (issue #467's second half). Not while the scanner is
-    /// on top — the picker's own scan row went there, and coming back from it
-    /// returns to the picker.
+    /// The importer sheet the SEND machine raises lowers its flag too: left
+    /// up, FlowHost keeps the closed sheet hidden and the door that opened it
+    /// is dead from then on (issue #467's second half).
     ///
     /// The stack loses a level only for a state that IS a sheet: the scan
     /// row's push takes the sheet away with `state` already the scanner, and
     /// popping that would close the camera the person just opened.
     private func flowSheetClosed(_ state: FlowStateId) {
         if let view = send.view, let top = flows.top, sendStates.contains(top) {
-            if view.showContactPicker { send.closeContactPicker() }
             if view.showBatchImport { send.closeBatchImport() }
         }
         if WalletFlowFixtures.build(state, loc: loc).sheet != nil {
@@ -3467,14 +2298,6 @@ struct RootView: View {
         return activity.feed.map {
             FlowsLive.chainSheet($0, selected: chainFilter, loc: loc, networks: walletNetworks)
         }
-    }
-
-    /// A whole group from the picker, by its id: its members JOIN the form,
-    /// amounts blank. The core shuts the picker itself.
-    private func pickSendGroup(_ id: String) {
-        guard let group = contacts.view?.groups.first(where: { $0.id == id }),
-              let rows = SendLive.groupRecipients(group) else { return }
-        send.appendSplitRecipients(rows)
     }
 
     /// The states the send machine owns. Anything else is still a drawing.
@@ -3527,9 +2350,6 @@ struct RootView: View {
         sweepPicking = false
         // A journey that starts fresh starts unfiltered too.
         sendClassFilter = "all"
-        // The picker's suggestions come from the send history: read it again
-        // (the web's `openSend`, `history_changed`).
-        contacts.historyChanged()
         let record = await accounts.loadAccounts().first {
             ($0["address"] as? String)?.lowercased() == session.view.address.lowercased()
         }
@@ -3540,27 +2360,6 @@ struct RootView: View {
         // upgrade and the fold all die with the send before it (spec 068).
         fees.resetSpeed()
         configureSpeed()
-        // A multisig sends by proposing: its address, no passkey of its own,
-        // its rule (the core's `SendMultisigRef`).
-        if let shown = shownMultisig {
-            send.open(
-                accountId: "",
-                address: shown.account.address,
-                name: shownName,
-                displayCode: told.code,
-                displayRate: told.rate,
-                fiatDecimals: Self.sendFiatDecimals,
-                // r9-14: the rule in force as the chains said it (the
-                // followed one's chip, else its row's), not the founding one.
-                multisig: {
-                    let chip = multisig.proposalsView.ruleChip.flatMap { $0.isNull ? nil : $0 } ?? shown.rule?["chip"]
-                    let rule = chip?.kind == "needs" ? chip?["rule"] : nil
-                    return (threshold: rule?["m"]?.int ?? shown.account.threshold,
-                            owners: rule?["n"]?.int ?? shown.account.owners.count)
-                }()
-            )
-            return
-        }
         send.open(
             accountId: record?["id"] as? String ?? "",
             address: session.view.address,
@@ -3604,7 +2403,7 @@ struct RootView: View {
     private func enterReceive() {
         // §37: the standing read again on every entry, and an unconfirmed
         // account checked on the chain first ("Checking on-chain…").
-        let address = shownAddress
+        let address = session.view.address
         Task { await receiveStanding.open(address) }
         startPaymentRequest()
         flows.enter(.receive)
@@ -3612,16 +2411,16 @@ struct RootView: View {
 
     /// §37: Check again, on an account not yet confirmed on-chain.
     private func checkReceiveAgain() {
-        let address = shownAddress
+        let address = session.view.address
         Task { await receiveStanding.check(address) }
     }
 
     private func startPaymentRequest() {
         // §37: no payment request for an account that may not be received at.
-        guard receiveStanding.receivable(shownAddress) else { return }
+        guard receiveStanding.receivable(session.view.address) else { return }
         paymentRequest.start(
-            account: shownAddress,
-            recipient: shownAddress,
+            account: session.view.address,
+            recipient: session.view.address,
             baseUrl: Self.payLinkBase
         )
     }
@@ -3711,10 +2510,8 @@ struct RootView: View {
     /// expression away from a type-checker timeout — 052 hit it, 054 hit it
     /// again, and this is the third.
     private func signingModel(for live: SigningController) -> SigningModel {
-        // The REQUEST's chain. The browser's was right for a page's request and
-        // wrong for the wallet's own: the key backup is on Ethereum whatever
-        // chain the last tab was on.
-        let chain = live.request?.chainId ?? browser.currentTab?.chainId ?? 100
+        // The REQUEST's chain: the key backup is on Ethereum.
+        let chain = live.request?.chainId ?? 1
         let request = live.request ?? SigningController.Incoming(
             id: "", method: "", paramsJson: "[]", origin: "",
             transportId: "", chainId: chain
@@ -3829,17 +2626,12 @@ struct RootView: View {
                     // nothing popped (082 X-HISTORY, device).
                     onSheetClosed: { _ in flowSheetClosed(state) },
                     onNavigate: { step in
-                        // 导入表格 and the address book are the CORE's flags,
-                        // not pushes: the live router derives the send
-                        // journey's state from the machine, so a pushed SD2c or
-                        // SD2e was overridden back to the form — the
-                        // dead-button shape, found twice in this flow and then
-                        // a third time as issue #467 (the person icon opened
-                        // nothing at all).
+                        // 导入表格 is the CORE's flag, not a push: the live
+                        // router derives the send journey's state from the
+                        // machine, so a pushed SD2c was overridden back to the
+                        // form — the dead-button shape.
                         if step == .batchImport {
                             openBatch()
-                        } else if step == .contactPick, sendStates.contains(state) {
-                            openContactPicker()
                         } else {
                             flows.push(step)
                         }
@@ -3863,7 +2655,6 @@ struct RootView: View {
                     },
                     onReceiveCheckAgain: { checkReceiveAgain() },
                     onSelectActivityItem: { activityItemId = $0 },
-                    opensElsewhere: { openMultisigRow($0) },
                     // r10 follow-up: no scan in the history's way while it
                     // moves under a finger.
                     onHistoryScrolling: { activity.scrolling("history", $0) },
@@ -3937,10 +2728,8 @@ struct RootView: View {
                     },
                     onRemoveRecipient: { index in removeSplitRow(at: index) },
                     onAddRecipient: { addSplitRow() },
-                    // Issue #471: a row's own icons. The picker is the core's
-                    // flag (as the person icon's); the scanner is a pushed
-                    // screen that names its row when it opens.
-                    onPickRecipientRow: { id in openContactPicker(target: id) },
+                    // Issue #471: a row's own scan icon — a pushed screen
+                    // that names its row when it opens.
                     onScanRecipientRow: { id in
                         scanTarget = id
                         flows.push(.scan)
@@ -4002,8 +2791,6 @@ struct RootView: View {
                         }
                     },
                     onPickFeeToken: pickFeeToken,
-                    onPickContact: pickSendContact,
-                    onPickGroup: pickSendGroup,
                     batchPaste: state == .sd2c ? $batchPaste : nil,
                     batchRate: state == .sd2c ? $batchRate : nil,
                     onBatchUnit: { batch.setUnit($0) },
@@ -4091,23 +2878,15 @@ struct RootView: View {
     /// decoder. The CORE decides what it means.
     private func scannedCode(_ text: String) {
         camera.stop()
-        // r9-4: a multisig link (an invite, a transaction to approve) goes
-        // where the same link opened from outside goes — never into "To".
-        if let link = AppLink.scannedMultisig(text) {
-            flows.back()
-            openLink(link)
-            return
-        }
         // A Vela payment link: the scanner goes, and the core's verdict on
         // the link opens Send — or says why it cannot.
-        if PayLink.parse(text).map({ if case .pay = $0 { true } else { false } }) == true {
+        if PayLink.parse(text) != nil {
             flows.back()
             _ = scannedPayLink(text)
             return
         }
-        // The home's 扫码 is not inside a send: the code OPENS one, through the
-        // same door 探索's scanner uses (Android: the home's scanner enters the
-        // send with the viewfinder on top). It used to hand the code to
+        // The home's 扫码 is not inside a send: the code OPENS one (Android:
+        // the home's scanner enters the send with the viewfinder on top). It used to hand the code to
         // whatever journey the machine last held and step back to the home —
         // where nothing happened, until a later 转账 resumed that journey with
         // the code in it (087 F27).
@@ -4266,34 +3045,6 @@ struct RootView: View {
         }
     }
 
-    /// r8-17 (r4D-17): a multisig transaction's Activity row opens as that
-    /// transaction — its sheet, the same every member sees — never a local
-    /// record's detail with "Delete record". `true`: it opened.
-    private func openMultisigRow(_ id: String?) -> Bool {
-        guard let tx = Self.multisigTransaction(ofRow: id, feed: activity.feed) else { return false }
-        // Not in the list read now (an older one): the machine reads it on
-        // the followed multisig, as a link's would be (`open_linked`).
-        if multisig.proposalsView.item(chainId: tx.chainId, hash: tx.safeTxHash) == nil {
-            multisig.sendProposal([
-                "type": "open_linked", "chain_id": tx.chainId, "safe_tx_hash": tx.safeTxHash, "preview": NSNull(),
-            ])
-        }
-        multisig.open(.proposal(chainId: tx.chainId, safeTxHash: tx.safeTxHash))
-        return true
-    }
-
-    /// The multisig transaction a row is (the core's row-id scheme), its
-    /// own id or a folded batch's — `nil` for any other row.
-    static func multisigTransaction(ofRow id: String?, feed: FeedViewWire?) -> (chainId: Int, safeTxHash: String)? {
-        guard let id else { return nil }
-        if let own = MsRules.transactionOfRow(id) { return own }
-        guard let item = feed.flatMap({ FlowsLive.items($0).first { $0.id == id } }) else { return nil }
-        for inner in item.batch?.ids ?? [] {
-            if let tx = MsRules.transactionOfRow(inner) { return tx }
-        }
-        return nil
-    }
-
     /// The feed item behind the tapped activity row, by its id — the same
     /// record however the feed moved since the tap. None once it is gone.
     private func selectedItem(in feed: FeedViewWire) -> FeedItemWire? {
@@ -4340,9 +3091,7 @@ struct RootView: View {
         SettingsScreen(
             model: settingsModel(state),
             loc: loc,
-            // Every tab leaves Settings for its own section — only 钱包
-            // answered before (spec 072), so 通讯录 and 探索 took the tap and
-            // stayed here.
+            // Every tab leaves Settings for its own section (spec 072).
             onSelectTab: selectTab,
             // The way out of a signed-in wallet, on the row a person would
             // look for it.
@@ -4392,17 +3141,7 @@ struct RootView: View {
             ),
             onPick: { overlay, id in settingsPicked(overlay, id) },
             onClearCaches: { agent.person(["type": "clear_caches"]) },
-            onClearStorageItem: { id in
-                // A connected site's own row: disconnect that ONE site, in
-                // the live browser — its open tabs hear it at once. It is the
-                // browser's, not one of the store's items.
-                if SettingsLive.isConnectionRow(id) {
-                    browser.revoke(origin: id)
-                    storageTick += 1
-                    return
-                }
-                agent.person(["type": "clear_storage_item", "item": id])
-            },
+            onClearStorageItem: { id in agent.person(["type": "clear_storage_item", "item": id]) },
             onErase: { agent.person(["type": "erase_device"]) },
             onSelectAccount: { address in switchToAccount(address) },
             // The two ways on from the switcher. Both drew and did nothing
@@ -4412,27 +3151,6 @@ struct RootView: View {
             onAccountCreate: { router.path.append(.create) },
             onAccountSignIn: { onboarding.showSignInMethods = true },
             onRemoveAccount: { index in removeWallet(at: index) },
-            // r14-1: Settings → Switch account offers the multisigs and the
-            // two ways to one — the header switcher's own section, each
-            // action closing the sheet first.
-            multisigSection: { close in
-                AnyView(MultisigSwitcherSection(
-                    hub: multisig, words: multisigWords,
-                    onSelect: { address in
-                        VelaHaptic.select.play()
-                        multisig.activate(address)
-                        close()
-                    },
-                    onCreate: {
-                        close()
-                        multisig.sheet = .create
-                    },
-                    onAdd: {
-                        close()
-                        multisig.sheet = .add(prefill: nil)
-                    }
-                ))
-            },
             // The rows' ids ARE the core's field and provider names (the
             // pages are built from its view), so each maps back one to one.
             endpointActions: SettingsEndpointActions(
@@ -4484,10 +3202,6 @@ struct RootView: View {
                 onSignThisExtension: { on in chooseSignThisExtension(on) }
             ),
             onOpenLink: { openExternal($0) },
-            // Settings' hidden debug mode (spec 091): the preference and the
-            // browser are told in one place, so they cannot disagree.
-            onRevealDebugMode: { debugModeChanged { $0.revealDebugMode() } },
-            onDebugMode: { on in debugModeChanged { $0.setDebugMode(on) } },
             agent: agent
         )
         // The wallet's own request, over the page that raised it. Settings
@@ -4503,7 +3217,6 @@ struct RootView: View {
             if let model = signingSheetModel {
                 SigningSheet(
                     model: model,
-                    spaceNote: signingSpaceNote,
                     onConfirm: {
                         armSigningElume()
                         signing?.approve()
@@ -4554,24 +3267,11 @@ struct RootView: View {
         }
         .task {
             settings.open()
-            // The connected sites are the browser core's to list; reading
-            // them does not need a page open (idempotent).
-            browser.startConnections()
-            tellBrowserAboutAccounts()
             // The endpoints and providers pages send their own `…_opened`
             // when they are SHOWN (spec 072) — probing four services and
             // every saved key each time Settings opened was asking about
             // pages nobody was looking at.
         }
-    }
-
-    /// Settings' debug mode (spec 091): seven taps on About's version reveal
-    /// the switch (stored off), and the switch turns it on or off. The browser
-    /// follows what is stored — its core decides which pages that offers the
-    /// wallet, and its tabs' next documents start with the matching script.
-    private func debugModeChanged(_ change: (Preferences) -> Void) {
-        change(preferences)
-        browser.setDebugMode(preferences.debugMode.isOn)
     }
 
     /// A link out of the app — About's rows, "suggest a fix", "Get a key".
@@ -4626,8 +3326,6 @@ struct RootView: View {
             loc: loc,
             // §18 item 2: stored records this device cannot read, said under the list.
             unreadable: StoredAccountsWatch.shared.unreadable,
-            // r15-9: one check — the account shown's.
-            multisigShown: shownMultisig != nil,
             // r16-10: the testnet space shows no worth anywhere, as its home.
             noValue: !space.showsFiat
         )
@@ -4687,10 +3385,6 @@ struct RootView: View {
         // again after keys are removed.
         _ = storageTick
         model = SettingsLive.withStorage(DeviceStorage.measure(shelf), on: model, loc: loc)
-        // Every connected site, as the browser core holds them — after the
-        // measurement, whose numbers the rows would otherwise be overwritten
-        // by.
-        model = SettingsLive.withConnections(browser.dbr.sites, on: model, loc: loc)
         model = SettingsLive.withAbout(
             version: BuildInfo.version,
             commit: BuildInfo.commit,
@@ -4896,8 +3590,7 @@ struct RootView: View {
 
     /// 全部清除 — the caches this app can rebuild, and nothing it cannot.
     ///
-    /// Balances, prices, rates and the bundler's quotes. NOT the address book,
-    /// the custom networks, the transaction history or anything an account is
+    /// Balances, prices, rates and the bundler's quotes. NOT the custom networks, the transaction history or anything an account is
     /// made of: "clear caches" is an offer to make the app forget what it can
     /// look up again, and a person who taps it is not asking to lose data.
     private func clearSettingsCaches() {
@@ -4921,17 +3614,15 @@ struct RootView: View {
     ///
     /// ## The order is the rule
     ///
-    /// 1. The live dApp sessions are cut first (`revoke_all`), so an open page
-    ///    hears it is disconnected rather than keeping a grant nobody holds.
-    /// 2. Everything this device holds goes — the store SCANNED against the
+    /// 1. Everything this device holds goes — the store SCANNED against the
     ///    core's own `is_erasable_key` (no hand-kept list: the old one had
     ///    eighteen names and missed about fourteen groups), and with it the
     ///    three stores that are not `UserDefaults`: `WKWebsiteDataStore`, the
     ///    shared URL cache and the logo store's own. A phone that kept a
     ///    browsed site's cookies after being called wiped was the worst of
     ///    them.
-    /// 3. Then it is looked at AGAIN. The sweep is not evidence.
-    /// 4. On a clean verification the session ends properly — `signOut` **and**
+    /// 2. Then it is looked at AGAIN. The sweep is not evidence.
+    /// 3. On a clean verification the session ends properly — `signOut` **and**
     ///    `signOutConfirmed`, because `signOut` alone only opens the
     ///    confirmation, and the old path therefore ended with a wiped phone
     ///    sitting under a modal asking whether to sign out. On failure the
@@ -4942,7 +3633,6 @@ struct RootView: View {
     /// and a sign-out that read a list the sweep had already emptied would
     /// disagree with the store.
     private func eraseThisDevice() async -> String? {
-        browser.revokeAll()
         let survivors = await DeviceStorage.erase(shelf)
         guard survivors.isEmpty else {
             print("[vela-wallet] erase incomplete: \(survivors.count) key(s) survived")
@@ -4966,8 +3656,8 @@ struct RootView: View {
         return nil
     }
 
-    /// An account row in the switcher — from the wallet header, Explore or
-    /// Settings, every one a pick that takes effect.
+    /// An account row in the switcher — from the wallet header or Settings,
+    /// every one a pick that takes effect.
     private func switchToAccount(_ address: String) {
         VelaHaptic.select.play()
         agent.person(["type": "switch_account", "address": address])
@@ -4980,19 +3670,8 @@ struct RootView: View {
             ($0["address"] as? String)?.lowercased() == address.lowercased()
         }) else { return false }
         session.switchAccount(index: index)
-        // The browser is told too, and this is not housekeeping. A
-        // connected site holds a grant PINNED to an address; the core
-        // re-pins it on `AccountSwitched`, writes it, and tells the page —
-        // but only if somebody says the switch happened. Until now only
-        // the browser's own first launch did, so switching accounts with a
-        // site connected left the page believing it was still talking to
-        // the account it was granted, while the wallet signed as another.
-        browser.accountsChanged(
-            addresses: records.compactMap { $0["address"] as? String },
-            active: address
-        )
-        // Everything account-scoped starts again — the book, the
-        // balances, the feed — when the session's address moves
+        // Everything account-scoped starts again — the balances, the
+        // feed — when the session's address moves
         // (`followAccountInFront`), not here: a refresh sent from here
         // re-read the PREVIOUS account, the one the stores were still
         // pointed at.
@@ -5023,11 +3702,6 @@ struct RootView: View {
         page.clearCaches = { clearSettingsCaches() }
         page.refreshBalances = { if wallet.pullRefresh() { activity.refreshed() } }
         page.switchAccount = { address in await switchAccountNow(address) }
-        page.rejectSigning = {
-            guard let signing else { return false }
-            signing.reject()
-            return true
-        }
         agent.page = page
     }
 
@@ -5043,8 +3717,6 @@ struct RootView: View {
         guard session.view.allowedRoute == .wallet else { return "welcome" }
         switch section {
         case .wallet: return "wallet"
-        case .contacts: return "contacts"
-        case .explore: return "explore"
         case .settings: return "settings"
         }
     }
@@ -5053,32 +3725,10 @@ struct RootView: View {
     /// words, when it cannot be shown.
     private func agentShow(_ screen: [String: Any]) -> String? {
         guard session.view.allowedRoute == .wallet else { return "nobody is signed in" }
-        let same = { (a: String, b: String) in a.caseInsensitiveCompare(b) == .orderedSame }
         switch screen["type"] as? String {
         case "home":
             flows.close()
             section = .wallet
-        case "contacts":
-            flows.close()
-            contactsRoute = nil
-            section = .contacts
-        case "contact":
-            let address = screen["address"] as? String ?? ""
-            guard let contact = contacts.view?.contacts.first(where: { same($0.address, address) })
-            else { return "no contact has that address" }
-            flows.close()
-            section = .contacts
-            contactsRoute = .detail(address: contact.address)
-        case "group":
-            let id = screen["id"] as? String ?? ""
-            guard contacts.group(id: id) != nil else { return "no group has that id" }
-            flows.close()
-            section = .contacts
-            contactsRoute = .group(id: id)
-        // Spec 107: Explore, at its tab in front.
-        case "explore":
-            flows.close()
-            section = .explore
         case "settings":
             flows.close()
             pendingSettingsPage = Self.settingsPage(screen["page"] as? String)
@@ -5103,7 +3753,7 @@ struct RootView: View {
             // §37: the list says why; no code opens for an account that may
             // not be received at.
             if let chainId = (screen["chain_id"] as? NSNumber)?.intValue,
-               receiveStanding.receivable(shownAddress) {
+               receiveStanding.receivable(session.view.address) {
                 guard let index = walletNetworks.chains.firstIndex(where: { $0.chainId == chainId }),
                       let chain = walletNetworks.chains[safe: index]
                 else { return "the wallet has no network with that chain id" }
@@ -5141,14 +3791,10 @@ struct RootView: View {
     /// performed.
     private func clearStorageItem(_ id: String) {
         DeviceStorage.clear(shelf, item: id)
-        // "dApp permissions" clears the keys AND the browser's live
-        // copy of them (spec 070 FR-017): before, the core kept every
-        // grant in memory until the next launch.
-        if id == "dapps" { browser.revokeAll() }
         storageTick += 1
         // What was cleared is what the rest of the app was showing:
-        // balances re-read, the feed and the address book re-read
-        // themselves from a store that no longer has those keys.
+        // balances re-read, the feed re-reads itself from a store that no
+        // longer has those keys.
         wallet.refresh(pull: true)
     }
 
@@ -5194,8 +3840,7 @@ struct RootView: View {
 
     /// Every account-scoped store, pointed at the account in front: the
     /// balances and assets (`account_changed`), the activity feed
-    /// (`account_switched`) and the address book. Each is a no-op for the
-    /// account it already reads.
+    /// (`account_switched`). Each is a no-op for the account it already reads.
     ///
     /// The home opened them only when it APPEARED (its `.task`), and the
     /// switcher only told the book and asked for a refresh — so a switch
@@ -5205,24 +3850,10 @@ struct RootView: View {
     /// signing another in over the home did the same. Android keys these on
     /// the address (`LaunchedEffect(session.address)`), the web on an
     /// `$effect` over it, and the desktop rebuilds the page.
-    /// The multisig shown moved: the home's balance and activity follow it
-    /// (the session's own account stays in front underneath).
-    private func followShown() {
-        let address = shownAddress
-        guard !address.isEmpty else { return }
-        wallet.open(address: address, livesOn: shownLivesOn)
-        activity.open(address: address, hidden: wallet.balance?.hidden ?? false)
-    }
-
     private func followAccountInFront(_ address: String) {
         guard !address.isEmpty else { return }
-        // The home wears what is shown: a multisig shown before the account
-        // signed in at launch keeps its own balance and activity (the
-        // account's would otherwise land under the multisig's header).
-        let shown = shownMultisig?.account.address ?? address
-        wallet.open(address: shown, livesOn: shownLivesOn)
-        activity.open(address: shown, hidden: wallet.balance?.hidden ?? false)
-        contacts.open(myAddress: address)
+        wallet.open(address: address)
+        activity.open(address: address, hidden: wallet.balance?.hidden ?? false)
         Task { await readDeviceKeys(of: address) }
     }
 
@@ -5396,35 +4027,20 @@ struct RootView: View {
 
 /// Which section of the signed-in shell is showing (spec 022 / spec 050).
 ///
-/// A section, not a route: `docs/design/contacts/C1` draws the tab bar with
-/// 通讯录 **selected**, so it is a peer of 钱包 rather than something pushed
-/// over it, and a browser tab is not somewhere a person should be able to
-/// deep-link into before they have a wallet. 设置 is a peer for the same
-/// reason — its home draws the tab bar with 设置 selected and no back — and
-/// as a pushed route it was the one tab that slid in from the edge while the
-/// other three swapped in place (founder-found, 2026-09-26).
-enum WalletSection { case wallet, contacts, explore, settings }
+/// A section, not a route: 设置's home draws the tab bar with 设置 selected
+/// and no back, so it is a peer of 钱包 rather than something pushed over it
+/// — as a pushed route it was the one tab that slid in from the edge while
+/// the others swapped in place (founder-found, 2026-09-26).
+enum WalletSection { case wallet, settings }
 
-/// Where the contacts section is, inside itself (spec 050).
-///
-/// Keyed by the core's own identifiers rather than by a row's SwiftUI `id`,
-/// which is a `UUID()` minted per render: a book that reloads under the screen
-/// would otherwise leave it pointing at a row that no longer exists.
-enum ContactsRoute: Equatable {
-    case detail(address: String)
-    case group(id: String)
-}
-
-/// `VELA_PAGE` launch override (spec 015 research D4, extended by spec 018
-/// research D1) — same idiom as `VELA_THEME`/`VELA_LANG`: `wallet` mounts
-/// the fixture-driven home, `gallery` the wallet preview gallery,
-/// `contacts` the contacts home, `contacts-gallery` the contacts preview
-/// gallery; unset keeps the Welcome flow. Never part of production
-/// navigation (FR-004).
+/// `VELA_PAGE` launch override (spec 015 research D4) — same idiom as
+/// `VELA_THEME`/`VELA_LANG`: `wallet` mounts the fixture-driven home,
+/// `gallery` the wallet preview gallery; unset keeps the Welcome flow. Never
+/// part of production navigation (FR-004).
 enum PageOverride {
     enum Page {
-        case wallet, gallery, contacts, contactsLive, contactsGallery, flowsGallery
-        case settings, settingsLive, settingsGallery, explore, signing
+        case wallet, gallery, flowsGallery
+        case settings, settingsLive, settingsGallery, signing
         /// Spec 102's hand-off boards (`HandoffGalleryScreen`).
         case handoff
         /// Spec 110's boards (`SignThisGalleryScreen`).
@@ -5443,21 +4059,13 @@ enum PageOverride {
         switch ProcessInfo.processInfo.environment["VELA_PAGE"] {
         case "wallet": .wallet
         case "gallery": .gallery
-        case "contacts": .contacts
-        // The LIVE address book, without a wallet (spec 050) — the desktop's
-        // `VELA_SECTION` by another name. `contacts` mounts the fixture host;
-        // this mounts the real machine over whatever `vela.contacts` actually
-        // holds, which is the only way to look at the wired screen without
-        // first completing a passkey ceremony.
-        case "contacts-live": .contactsLive
-        case "contacts-gallery": .contactsGallery
-        // The settings surface with its LIVE network list — the same purpose
-        // `contacts-live` serves, for the other machine in this cut.
+        // The settings surface with its LIVE network list, without a wallet:
+        // the only way to look at the wired screen without first completing
+        // a passkey ceremony.
         case "settings-live": .settingsLive
         case "flows-gallery": .flowsGallery
         case "settings": .settings
         case "settings-gallery": .settingsGallery
-        case "explore": .explore
         case "signing": .signing
         case "handoff": .handoff
         case "signthis": .signthis
@@ -5490,17 +4098,6 @@ enum PageOverride {
     /// `VELA_SETTINGS_STATE`: without it a screenshot pass can only ever see
     /// the first state.
     static let state: String? = ProcessInfo.processInfo.environment["VELA_STATE"]
-
-    /// A page for the browser to open at launch. **Debug only** — a release
-    /// build that opened a URL from its environment would be one an attacker
-    /// with a launch profile could point anywhere.
-    static let browserURL: String? = {
-        #if DEBUG
-        return ProcessInfo.processInfo.environment["VELA_URL"]
-        #else
-        return nil
-        #endif
-    }()
 }
 
 /// Resolves every welcome-screen string from the corpus — existing keys only,
@@ -5590,12 +4187,4 @@ private struct SpeedBridge: ViewModifier {
 struct PayRefusalNotice: Equatable {
     let serial: Int
     let body: String
-}
-
-/// The in-app browser's network facts (`space_networks_changed`), compared
-/// whole so a change of any one of them is said once.
-private struct BrowserNetworks: Equatable {
-    let space: NetworkSpaceKind
-    let chains: [Int]
-    let known: [Int]
 }

@@ -2,7 +2,7 @@
 //  ProductionWriteGuard.swift
 //  VelaWallet
 //
-//  §28 (docs/multisig-machines.md): a test build never writes to production.
+//  §28: a test build never writes to production.
 //
 //  Round 17: a Debug simulator build creating a throwaway passkey account
 //  wrote it to the production key index (`p256-index-v2.getvela.app`),

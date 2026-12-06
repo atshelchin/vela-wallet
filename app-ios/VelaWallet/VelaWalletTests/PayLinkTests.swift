@@ -18,8 +18,8 @@ struct PayLinkParseTests {
 
     private let me = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
 
-    /// The three shapes that carry a payment, and the one that names a page.
-    @Test func theFourShapesParse() throws {
+    /// The three shapes that carry a payment.
+    @Test func theThreeShapesParse() throws {
         for raw in [
             "velawallet://pay?to=\(me)&chain=100",
             "https://getvela.app/pay?to=\(me)&chain=100",
@@ -32,14 +32,11 @@ struct PayLinkParseTests {
             #expect(to == me)
             #expect(chain == "100")
         }
-        #expect(PayLink.parse("velawallet://open?url=https://app.example")
-            == .open(url: "https://app.example"))
     }
 
-    /// **`open` takes a WEB page and nothing else.** A link asking this app to
-    /// open its own container is one arbitrary URL away from reading its files
-    /// out to a page.
-    @Test func openRefusesAnythingButHttp() {
+    /// The in-app browser's `open` door is gone: no link opens a page here.
+    @Test func openIsNotALink() {
+        #expect(PayLink.parse("velawallet://open?url=https://app.example") == nil)
         #expect(PayLink.parse("velawallet://open?url=file:///etc/passwd") == nil)
         #expect(PayLink.parse("velawallet://open?url=velawallet://pay") == nil)
         #expect(PayLink.parse("velawallet://open") == nil)

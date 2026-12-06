@@ -2,20 +2,15 @@
 //  R10CoreAdoptionTests.swift
 //  VelaWalletTests
 //
-//  The round-10 core rules this shell draws (docs/multisig-machines.md §9),
+//  The round-10 core rules this shell draws,
 //  each replayed from the core's shared vectors where it has them:
 //
 //  - passkey errors: the core's words for the platform's error facts
 //    (`passkey-errors.json`), the failure sheet drawing `words_key`;
-//  - the "Updated" stamp: `lives_on`, `read_chain_ids`, `read_at_ms`
+//  - the "Updated" stamp: `read_chain_ids`, `read_at_ms`
 //    (`balance-stamp.json` through the balance machine);
-//  - names: one name per address (`names.json`), this device's own accounts
-//    named by `member_labels`;
-//  - the rule chip from the chains (`AccountRow.rule`);
-//  - `reading::Call.leg`;
 //  - the incoming scan (`incoming-scan.json`) and its cadence (`next_scan`);
-//  - the simulation's `state_overrides`, the page's owners and threshold;
-//  - `short_with_amount`; lists in the reader's language; the two accents.
+//  - `short_with_amount`; lists in the reader's language; the accent.
 //
 
 import Foundation
@@ -105,17 +100,6 @@ struct R10CoreAdoptionTests {
         #expect(phone.message == loc.t(I18nKeys.Flow.phoneLinkFailed), "the phone link is said as that")
     }
 
-    /// A multisig approval's passkey error: the core's words, never
-    /// "domain code: description".
-    @Test func aMultisigPasskeyErrorIsSaidInTheCoresWords() {
-        let failure = MultisigLive.passkeyError(NSError(domain: NSURLErrorDomain, code: -1009,
-                                                        userInfo: [NSLocalizedDescriptionKey: "offline"]))
-        let words = MsWords(loc: loc, hub: nil)
-        let text = words.failureText(failure.detail)
-        #expect(text.contains(loc.t("onboarding.common.passkeyError.noNetwork")), "\(text)")
-        #expect(!text.contains("NSURLErrorDomain"))
-    }
-
     // MARK: - The "Updated" stamp
 
     /// `balance-stamp.json`, replayed through the balance machine this app
@@ -180,67 +164,6 @@ struct R10CoreAdoptionTests {
         #expect(anyBack, "an account living nowhere: any network back")
     }
 
-    // MARK: - Names
-
-    @Test func everyNamesVectorIsTheOneLabel() throws {
-        let cases = try #require(try vectors("multisig/names.json")["cases"] as? [[String: Any]])
-        for c in cases {
-            let args = try #require(c["args"] as? [String: Any])
-            #expect(MsRules.string("names.label", args) == c["expect"] as? String, "\(c["name"] ?? "?")")
-        }
-    }
-
-    /// This device's own accounts are named by the accounts machine's one
-    /// name — the header, the switcher and Settings read the session's view.
-    @Test func theSessionsAccountsAreNamedByTheOneLabel() throws {
-        let json: [String: Any] = [
-            "loading": false, "has_wallet": true, "address": "0x88cCA0EeDbF2C4426110bbFc998F048689266894",
-            "active_index": 0, "allowed_route": "wallet", "sign_out": NSNull(),
-            "accounts": [
-                ["index": 0, "account": ["name": "Parallel One", "address": "0x88cCA0EeDbF2C4426110bbFc998F048689266894"]],
-                ["index": 1, "account": ["name": "Mine", "address": "0x031d7D57c99CAF891e1C250554691Fd12D84772b"]],
-            ],
-        ]
-        let view = try CoreJSON.decode(SessionView.self, from: json)
-        let labelled = view.labelled([
-            "0x88cca0eedbf2c4426110bbfc998f048689266894": "Interleave",
-            // A label that is only the short address is no name: the local one stands.
-            "0x031d7d57c99caf891e1c250554691fd12d84772b": AddressText.short("0x031d7D57c99CAF891e1C250554691Fd12D84772b"),
-        ])
-        #expect(labelled.activeName == "Interleave")
-        #expect(labelled.accounts[1].account.name == "Mine")
-        #expect(view.labelled([:]) == view)
-    }
-
-    // MARK: - The rule chip from the chains
-
-    @Test func theRowsRuleIsTheChainsNotTheFounding() throws {
-        let row = try #require(MultisigMachine.decode(MsAccountsView.self, from: try JSONSerialization.jsonObject(
-            with: Data(MultisigViewsTests.accountsJson.replacingOccurrences(
-                of: #""invite_shared":false}"#,
-                with: #""invite_shared":false,"rule":{"chip":{"kind":"needs","rule":{"m":2,"n":4,"solo":false}},"from_chain":true,"last_known":true}}"#
-            ).utf8)))?.activeRow)
-        let words = MsWords(loc: loc, hub: nil)
-        let rule = words.rowRule(row)
-        #expect(rule.chip == words.ruleChip(m: 2, n: 4), "the chains' 2 of 4, never the founding 2 of 3")
-        #expect(rule.title == words.ruleTitle(m: 2, n: 4))
-        #expect(rule.lastKnown == words.t("presence.ruleLastKnown"))
-        #expect(words.t("presence.ruleLastKnown") != "home.multisig.presence.ruleLastKnown", "the corpus has it")
-        #expect(words.chipText(MsJSON(any: ["kind": "differs", "rules": []]), fallback: row.account) == words.t("presence.ruleDiffers"))
-    }
-
-    // MARK: - The leg number
-
-    @Test func aLegIsNumberedByTheCoreAndTheLoneCallHasNone() {
-        let words = MsWords(loc: loc, hub: nil)
-        let leg = MsJSON(any: ["leg": "2.1", "path": [2, 1], "intent": ["kind": "call"]])
-        #expect(MsReading.cardTitle(leg, words: words) == "\(words.t("review.callNumber", ["n": "2.1"])) · \(MsReading.intentTitle(MsJSON(any: ["kind": "call"]), words: words))")
-        let lone = MsJSON(any: ["leg": NSNull(), "path": [], "intent": ["kind": "batch", "calls": [[:]]]])
-        let title = MsReading.cardTitle(lone, words: words)
-        #expect(title == MsReading.intentTitle(MsJSON(any: ["kind": "batch", "calls": [[:]]]), words: words))
-        #expect(!title.contains(words.t("review.callNumber", ["n": ""]).trimmingCharacters(in: .whitespaces)), "no empty number")
-    }
-
     // MARK: - The incoming scan
 
     @Test func theIncomingScanVectorsHoldThroughTheExports() throws {
@@ -261,11 +184,11 @@ struct R10CoreAdoptionTests {
         }
     }
 
-    /// The facts this app hands the core: a multisig's network is scanned
-    /// though it is 8th in its space and holds nothing yet.
-    @Test func aMultisigsNetworkIsScannedWhereverItIsInTheSpace() {
+    /// The facts this app hands the core: a network the account holds on is
+    /// scanned though it is 8th in its space.
+    @Test func aHeldNetworkIsScannedWhereverItIsInTheSpace() {
         let space = ActivityExecutor.Space(all: [11_155_111, 84_532, 421_614, 11_155_420, 80_002, 10_200, 1_315, 5_042_002], added: [])
-        let facts = ActivityExecutor.scanFacts(held: [], accountNetworks: [5_042_002], space: space)
+        let facts = ActivityExecutor.scanFacts(held: [5_042_002], space: space)
         #expect(TokenTrustStore.scanChainIds(facts: facts).contains(5_042_002))
         #expect(TokenTrustStore.cursorsKey("0xABC") == "vela.scanCursors.0xabc")
     }
@@ -290,29 +213,6 @@ struct R10CoreAdoptionTests {
         let due = try CoreJSON.object(core.dispatch(eventJson: CoreJSON.string(["type": "scan_due", "seq": next.seq, "presence": presence])))
         let ops = (due["effects"] as? [[String: Any]] ?? []).compactMap { ($0["operation"] as? [String: Any])?["type"] as? String }
         #expect(ops.contains("scan_incoming_transfers") || ops.contains("read_tx_store"), "\(ops)")
-    }
-
-    // MARK: - The page and the simulation
-
-    @Test func theSimulationCarriesTheCoresStateOverridesAsTheyAre() throws {
-        let overrides: [String: Any] = ["0x48559Bf4034a2ac8ca295E823676D93Ad416E659": ["code": "0x60", "stateDiff": ["0x04": "0x01"]]]
-        let payload = try #require(MultisigLive.simulatePayload(
-            from: "0x48559Bf4034a2ac8ca295E823676D93Ad416E659",
-            calls: [SimDeltas.Call(to: "0x000000000000000000000000000000000000dEaD", value: "0", data: "0x")],
-            stateOverrides: overrides
-        ))
-        let body = try #require(payload.first as? [String: Any])
-        let block = try #require((body["blockStateCalls"] as? [[String: Any]])?.first)
-        #expect(NSDictionary(dictionary: block["stateOverrides"] as? [String: Any] ?? [:]).isEqual(to: overrides))
-        let bare = try #require(MultisigLive.simulatePayload(
-            from: "0x1", calls: [SimDeltas.Call(to: "0x2", value: "0", data: "0x")], stateOverrides: nil
-        ))
-        #expect(((bare.first as? [String: Any])?["blockStateCalls"] as? [[String: Any]])?.first?["stateOverrides"] == nil)
-    }
-
-    @Test func thePagesExecuteCarriesTheMembersNow() {
-        let params = MultisigLive.executeParams(["kind": "execute", "tx": [:], "multisig": "0x1", "threshold": 2, "owners": ["0xa", "0xb"]])
-        #expect(params["owners"] as? [String] == ["0xa", "0xb"])
     }
 
     // MARK: - Amount + fee
@@ -347,9 +247,7 @@ struct R10CoreAdoptionTests {
             .appendingPathComponent("VelaWallet/\(path)"), encoding: .utf8)
     }
 
-    @Test func connectingAndClosingANoticeAreNeutralInk() throws {
-        let panel = try source("Components/Explore/ConnectionPanelView.swift")
-        #expect(!panel.contains("theme.accentBase"), "the consent's Connect moves no value")
+    @Test func closingANoticeIsNeutralInk() throws {
         let sheet = try source("Features/Onboarding/FlowSheet.swift")
         #expect(sheet.contains("VelaButton(title: loc.t(I18nKeys.Flow.close), kind: .ink)"))
     }

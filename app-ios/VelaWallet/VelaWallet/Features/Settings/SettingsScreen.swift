@@ -41,7 +41,6 @@ struct SettingsScreen: View {
     let loc: Loc
     var onSelectTab: (WalletTab) -> Void = { _ in }
     var onSignOut: () -> Void = {}
-    var onOpenContacts: () -> Void = {}
     /// The live half. Every closure absent in the gallery, where the page is a
     /// picture of choices already made.
     var appearance = SettingsAppearanceActions()
@@ -60,13 +59,6 @@ struct SettingsScreen: View {
     var onAccountSignIn: (() -> Void)?
     /// Taking ONE wallet off this device (2026-09-23).
     var onRemoveAccount: ((Int) -> Void)?
-    /// r14-1: the account sheet's multisig section — every multisig here,
-    /// Create multisig and Add multisig — the header switcher's own
-    /// (`MultisigSwitcherSection`), so Settings → Switch account offers what
-    /// the header does. Built with the sheet's close, which each of its
-    /// actions takes first: the flow it opens is a sheet of its own. Absent:
-    /// a fixture board.
-    var multisigSection: ((_ close: @escaping () -> Void) -> AnyView)?
     /// The endpoints and providers pages' live half.
     var endpointActions: SettingsEndpointActions?
     /// The switcher was opened. The balance machine reads every account's
@@ -84,11 +76,6 @@ struct SettingsScreen: View {
     /// fix", a provider's "Get a key". Absent in the gallery, where a link is
     /// drawn and goes nowhere on purpose.
     var onOpenLink: ((String) -> Void)?
-    /// Settings' hidden debug mode (spec 091): seven taps on About's version
-    /// revealed the switch — store it — and the switch was turned on or off.
-    /// Absent in the gallery, where the version is only text.
-    var onRevealDebugMode: (() -> Void)?
-    var onDebugMode: ((Bool) -> Void)?
     /// What the add-network wizard raises (spec 050).
     ///
     /// Defaulted to no-ops so every gallery board and fixture call site is
@@ -133,7 +120,6 @@ struct SettingsScreen: View {
         loc: Loc,
         onSelectTab: @escaping (WalletTab) -> Void = { _ in },
         onSignOut: @escaping () -> Void = {},
-        onOpenContacts: @escaping () -> Void = {},
         networkActions: SettingsNetworkActions = SettingsNetworkActions(),
         appearance: SettingsAppearanceActions = SettingsAppearanceActions(),
         onPick: ((SettingsOverlay, String) -> Void)? = nil,
@@ -144,21 +130,17 @@ struct SettingsScreen: View {
         onAccountCreate: (() -> Void)? = nil,
         onAccountSignIn: (() -> Void)? = nil,
         onRemoveAccount: ((Int) -> Void)? = nil,
-        multisigSection: ((_ close: @escaping () -> Void) -> AnyView)? = nil,
         endpointActions: SettingsEndpointActions? = nil,
         onOpenAccounts: (() -> Void)? = nil,
         onEthereumBackup: (() -> Void)? = nil,
         signingActions: SigningSettingsActions? = nil,
         onOpenLink: ((String) -> Void)? = nil,
-        onRevealDebugMode: (() -> Void)? = nil,
-        onDebugMode: ((Bool) -> Void)? = nil,
         agent: AgentStore? = nil
     ) {
         self.model = model
         self.loc = loc
         self.onSelectTab = onSelectTab
         self.onSignOut = onSignOut
-        self.onOpenContacts = onOpenContacts
         self.networkActions = networkActions
         self.appearance = appearance
         self.onPick = onPick
@@ -169,14 +151,11 @@ struct SettingsScreen: View {
         self.onAccountCreate = onAccountCreate
         self.onAccountSignIn = onAccountSignIn
         self.onRemoveAccount = onRemoveAccount
-        self.multisigSection = multisigSection
         self.endpointActions = endpointActions
         self.onOpenAccounts = onOpenAccounts
         self.onEthereumBackup = onEthereumBackup
         self.signingActions = signingActions
         self.onOpenLink = onOpenLink
-        self.onRevealDebugMode = onRevealDebugMode
-        self.onDebugMode = onDebugMode
         self.agent = agent
         // Seeds, not bindings: a gallery state pins where this opens, and a
         // person tapping owns it from then on.
@@ -323,9 +302,6 @@ struct SettingsScreen: View {
                             remove(index)
                         }
                     },
-                    multisigSection: multisigSection.map { section in
-                        section { self.overlay = .none }
-                    },
                     onChooseVenue: signingActions.map { actions in
                         { venue in
                             actions.onChooseVenue(venue)
@@ -467,18 +443,7 @@ struct SettingsScreen: View {
             }
         case .agent:
             if let agent { AgentSettingsBody(agent: agent, loc: loc) }
-        case .about: AboutBody(
-            panel: model.about,
-            onOpenLink: onOpenLink,
-            onRevealDebugMode: onRevealDebugMode.map { reveal in
-                {
-                    reveal()
-                    VelaHaptic.press.play()
-                    show(notice: model.about.debugMode.revealedNotice)
-                }
-            },
-            onDebugMode: onDebugMode
-        )
+        case .about: AboutBody(panel: model.about, onOpenLink: onOpenLink)
         }
     }
 
@@ -690,7 +655,6 @@ struct SettingsScreen: View {
             return
         }
         switch id {
-        case "contacts": onOpenContacts()
         case "networks": page = .networks
         case "add-network": openAddNetwork()
         case "endpoints": page = .endpoints
@@ -1201,11 +1165,6 @@ private struct AboutBody: View {
     @Environment(\.theme) private var theme
     let panel: AboutModel
     var onOpenLink: ((String) -> Void)?
-    var onRevealDebugMode: (() -> Void)?
-    var onDebugMode: ((Bool) -> Void)?
-
-    /// The taps on the version, for as long as About is shown (spec 091).
-    @State private var versionTaps = VersionTapCounter()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1214,12 +1173,9 @@ private struct AboutBody: View {
                 Text(panel.tagline)
                     .typeRole(Typography.fieldLabel)
                     .foregroundStyle(theme.fgMuted)
-                // The hidden entry (spec 091): no affordance, on purpose.
                 Text(panel.version)
                     .typeRole(Typography.monoSmall)
                     .foregroundStyle(theme.fgSubtle)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: versionTapped)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Tokens.Space.s24)
@@ -1230,15 +1186,6 @@ private struct AboutBody: View {
                 .padding(.bottom, Tokens.Space.s8)
             ForEach(panel.rows) { KeyValueRow(row: $0) }
 
-            if panel.debugMode.mode.revealed {
-                SettingsSwitchRow(
-                    title: panel.debugMode.title,
-                    detail: panel.debugMode.body,
-                    isOn: panel.debugMode.mode.isOn,
-                    onChange: onDebugMode
-                )
-            }
-
             Spacer().frame(height: Tokens.Space.s24)
             ForEach(panel.links) { KeyValueRow(row: $0, onOpen: onOpenLink) }
 
@@ -1248,14 +1195,6 @@ private struct AboutBody: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, Tokens.Space.s24)
         }
-    }
-
-    /// Each tap goes to the core's rule with the switch as it stands; only
-    /// the tap it says revealed the switch does anything.
-    private func versionTapped() {
-        guard let onRevealDebugMode else { return }
-        let now = Date().timeIntervalSince1970 * 1000
-        if versionTaps.tap(nowMs: now, mode: panel.debugMode.mode) { onRevealDebugMode() }
     }
 }
 

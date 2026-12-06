@@ -272,7 +272,7 @@ struct SigningSignerRow: View {
                 .foregroundStyle(theme.fgMuted)
             Spacer()
             HStack(spacing: Tokens.Space.s8) {
-                IdenticonAvatar(seed: seed, size: ExploreGeometry.signerAvatar)
+                IdenticonAvatar(seed: seed, size: SigningGeometry.signerAvatar)
                 Text(verbatim: name)
                     .typeRole(Typography.rowSub.scaled(textScale))
                     .foregroundStyle(theme.fgBase)

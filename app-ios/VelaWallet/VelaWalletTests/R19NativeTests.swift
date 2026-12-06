@@ -2,7 +2,7 @@
 //  R19NativeTests.swift
 //  VelaWalletTests
 //
-//  Round 18's iOS findings, fixed in round 19 (docs/multisig-machines.md §33):
+//  Round 18's iOS findings, fixed in round 19:
 //
 //  - r18-1: "No activity yet" over a network the balance has not read — the
 //    feed now hears the balance's reads (`balance_read`), through the real
@@ -454,12 +454,11 @@ struct R19NativeTests {
     }
 
     /// The other places the guard's refusal is handed to the core (§32): the
-    /// publish's sync-failed screen (its sentence; Retry Upload kept), the
-    /// session's landing, the multisig service's write, and the multisig
-    /// words for a refused record.
+    /// publish's sync-failed screen (its sentence; Retry Upload kept) and the
+    /// session's landing.
     @Test func everyRefusedWriteIsHandedOnAndSaidAsTheTestBuilds() async throws {
         let refused = loc.t("common.testBuild.productionWriteRefused")
-        let error = ProductionWriteRefused.error(host: "safe-genesis.getvela.app")
+        let error = ProductionWriteRefused.error(host: "p256-index-v2.getvela.app")
         // The session's background publish.
         let landing = SessionExecutor.landingUnconfirmed(
             RegistryFailure(message: "Register: refused", network: false, refused: true))
@@ -485,131 +484,12 @@ struct R19NativeTests {
             .appendingPathComponent("VelaWallet/Features/Onboarding/Core/CoreViews.swift"), encoding: .utf8)
         #expect(views.contains("syncErrorKey = try values.decodeIfPresent(String.self, forKey: .syncErrorKey)"))
 
-        // The multisig service's write.
+        // A refused write is told apart from a host that did not answer.
         #expect(TestBuildRefusal.matches(error))
         #expect(!TestBuildRefusal.matches(URLError(.cannotConnectToHost)))
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("VelaWallet/Features/Multisig/Shell/MultisigExecutor.swift"), encoding: .utf8)
-        #expect(source.contains(#"if TestBuildRefusal.matches(error) { failed["refused"] = true }"#))
-        // A record this build refused to write.
-        let words = MsWords(loc: loc, hub: nil)
-        #expect(MultisigCreateSheet.sharedLine(shared: false, solo: false, refused: "production_write_refused",
-                                               working: false, words: words) == refused)
-        #expect(MultisigCreateSheet.sharedLine(shared: false, solo: false, refused: "refused",
-                                               working: false, words: words) == words.createRefused)
     }
 
     private struct SyncKeyProbe: Decodable { let syncErrorKey: String? }
-
-    // MARK: - r18-4: the chip and the body are one frame while it executes
-
-    private static let hash = MultisigViewsTests.hash
-    private static let one = MultisigViewsTests.one
-    private static let two = MultisigViewsTests.two
-    private static let three = MultisigViewsTests.three
-
-    /// One frame of the proposal sheet's model: the proposals view over the
-    /// item with `status`, and these fields in place of the empty ones.
-    private func proposal(status: String, canApprove: [String] = [], replacing: [String: String] = [:],
-                          oneTouch: [String] = []) throws -> MsProposalModel {
-        let item = MultisigViewsTests.item(approved: 1, status: status, canApprove: canApprove, canExecute: [])
-        var json = MultisigViewsTests.proposalsJson(
-            item: item, standing: #"{"kind":"progress","approved":1,"threshold":2}"#,
-            extra: #","approve_execute":{"100:\#(Self.hash)":[\#(oneTouch.map { "\"\($0)\"" }.joined(separator: ","))]}"#
-        )
-        for (key, value) in replacing {
-            json = json.replacingOccurrences(of: "\"\(key)\":{}", with: "\"\(key)\":\(value)")
-        }
-        let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
-        let view = try #require(MultisigMachine.decode(MsProposalsView.self, from: object))
-        return MsProposalModel(item: try #require(view.items.first), view: view,
-                               words: MsWords(loc: loc, hub: nil), account: nil)
-    }
-
-    private var working: String { #"{"execute:\#(Self.hash)":{"kind":"working"}}"# }
-
-    /// The tester's r17-6 run, frame by frame (B's one press, "Approve and
-    /// execute"): the press out; the mailbox's refresh calling it done (its
-    /// nonce used) while this device's flight has no verdict yet — for
-    /// ~1.2 s the chip read "1/2 approved" over a body listing only the one
-    /// approval the mailbox counted, no buttons; the flight followed
-    /// (`waiting`); the receipt judged. Every frame's chip and body agree:
-    /// "Executing…" over the members as they stood, no count, no "Waiting"
-    /// — until the receipt resolves, and then both move together.
-    @Test func whileAnExecutionIsUnresolvedTheChipAndTheBodyNeverSayTheMailboxsCount() throws {
-        let words = MsWords(loc: loc, hub: nil)
-        let executing = words.t("status.executing")
-        let base = try proposal(status: "pending")
-        let counted = words.standing(base.standing, item: base.item)
-        #expect(counted.contains("1"), "the mailbox's count: \(counted)")
-        let frames: [(String, MsProposalModel)] = [
-            ("press out", try proposal(status: "pending", canApprove: [Self.two],
-                                       replacing: ["actions": working], oneTouch: [Self.two])),
-            ("mailbox done, no verdict yet", try proposal(status: "done", replacing: ["actions": working])),
-            ("flight followed", try proposal(status: "done", replacing: [
-                "actions": working, "executions": #"{"100:\#(Self.hash)":{"kind":"waiting"}}"#,
-            ])),
-        ]
-        let members = [Self.one, Self.two, Self.three]
-        for (name, frame) in frames {
-            #expect(frame.statusLine == executing, "\(name): the chip read \(frame.statusLine)")
-            #expect(frame.statusLine != counted)
-            #expect(frame.approvalsCount.isEmpty, "\(name): the heading's count \(frame.approvalsCount)")
-            #expect(frame.listed.map { $0.lowercased() } == members.map { $0.lowercased() },
-                    "\(name): every member, never the mailbox's stripped list: \(frame.listed)")
-            for member in frame.listed {
-                let word = frame.memberWord(member)
-                #expect(word == .approved || word == .blank, "\(name): \(member) is \(word)")
-            }
-            #expect(frame.executedFacts == nil, "\(name)")
-            #expect(frame.executedTx == nil)
-            #expect(!frame.notes.contains { $0.id == "executed" || $0.id == "execFailed" }, "\(name)")
-        }
-        // The receipt judged: both say it ran, together.
-        let ran = try proposal(status: "done", replacing: [
-            "executions": #"{"100:\#(Self.hash)":{"kind":"executed","txHash":"0xabc"}}"#,
-        ])
-        #expect(ran.statusLine == words.t("proposal.executed"))
-        #expect(ran.approvalsCount == words.t("proposal.executed"))
-        #expect(!ran.executingHere)
-        // Another member's execution ran first: resolved — the chip no longer
-        // says "Executing…", whatever the action still says.
-        let lost = try proposal(status: "done", replacing: [
-            "actions": working, "executions": #"{"100:\#(Self.hash)":{"kind":"executedByOther"}}"#,
-        ])
-        #expect(!lost.executingHere)
-        #expect(lost.statusLine != executing)
-    }
-
-    // MARK: - r18-5 (§32): the fee on screen at the passkey is the fee signed
-
-    /// The tester's run: the one press carried 0.248201, the line re-quoted
-    /// to 0.203525 before Face ID, and 0.248201775 was charged. The core
-    /// (§32) no longer re-quotes the pressed executor's look while the press
-    /// is out and serves it `signing: true`: the line is drawn from it, and
-    /// marked as the figure being signed.
-    @Test func thePressedFeeIsDrawnAndMarkedAsTheOneBeingSigned() throws {
-        let words = MsWords(loc: loc, hub: nil)
-        let look = #"{"kind":"priced","fee":{"amount":"248201775000000000"},"canPay":true,"balance":"500000000000000000","signing":true}"#
-        let pressed = try proposal(status: "pending", canApprove: [Self.two], replacing: [
-            "actions": working, "previews": #"{"100:\#(Self.hash):\#(Self.two.lowercased())":\#(look)}"#,
-        ], oneTouch: [Self.two])
-        let line = try #require(pressed.feeLine(for: Self.two))
-        // r21-2: the figure is the core's, rounded UP — never below the
-        // charge (0.248201775 is drawn 0.248202).
-        #expect(line.text.contains("0.248202"), "\(line.text)")
-        let mark = try #require(pressed.feeSigning(for: Self.two))
-        #expect(mark == words.t("proposal.feeSigning"))
-        #expect(mark != "home.multisig.proposal.feeSigning", "the corpus has it")
-        // Not pressed: no mark.
-        let quiet = look.replacingOccurrences(of: #","signing":true"#, with: "")
-        let idle = try proposal(status: "pending", canApprove: [Self.two], replacing: [
-            "previews": #"{"100:\#(Self.hash):\#(Self.two.lowercased())":\#(quiet)}"#,
-        ], oneTouch: [Self.two])
-        #expect(idle.feeSigning(for: Self.two) == nil)
-        #expect(idle.shownFee(for: Self.two) == "248201775000000000", "the press carries what is drawn")
-    }
 
     // MARK: - r18-9: no fiat, and no currency, in the testnet space
 
@@ -750,20 +630,10 @@ struct R19NativeTests {
         #expect(FlowsLive.storedFiat("$1.00", hidden: false, display: testnet) == WalletLive.Display.withheldLine)
         #expect(FlowsLive.storedFiat("$1.00", hidden: false, display: mainnet) == "≈ $1.00")
 
-        // The browser's network picker's holdings.
-        #expect(WalletLive.networkHoldings(balance, display: testnet).isEmpty)
-
         // Send (form, confirm, fee) and the signing sheet's fee: the send
         // machine is told no rate, and their lines go through the display.
         #expect(SendStore.displayContext(cny, space: .testnet).rate == nil)
         #expect(SendStore.displayContext(cny, space: .mainnet).rate == 7.1)
-
-        // The multisig sheet's fee line: the coin, never fiat.
-        let look = #"{"kind":"priced","fee":{"amount":"120000000000000000"},"canPay":true,"balance":"500000000000000000"}"#
-        let sheet = try proposal(status: "pending", canApprove: [Self.two], replacing: [
-            "previews": #"{"100:\#(Self.hash):\#(Self.two.lowercased())":\#(look)}"#,
-        ], oneTouch: [Self.two])
-        checkNoFiat([sheet.feeLine(for: Self.two)?.text ?? ""], "multisig fee line")
 
         // The app hands every one of them the space's display: no surface
         // reads the person's currency around the core's rule.

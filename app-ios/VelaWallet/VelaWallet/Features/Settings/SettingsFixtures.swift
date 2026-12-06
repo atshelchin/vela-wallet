@@ -490,12 +490,7 @@ enum SettingsFixtures {
                                  mono: true, external: true,
                                  link: "https://getvela.app/support"),
             ],
-            footer: loc.t(k.aboutFooter),
-            debugMode: DebugModeModel(
-                title: loc.t(k.aboutDebugMode),
-                body: loc.t(k.aboutDebugModeBody),
-                revealedNotice: loc.t(k.aboutDebugModeRevealed)
-            )
+            footer: loc.t(k.aboutFooter)
         )
     }
 
@@ -808,8 +803,7 @@ enum SettingsFixtures {
             page: form.page,
             overlay: form.overlay,
             rescue: form.rescue,
-            tabs: TabsModel(wallet: loc.t(k.navWallet), contacts: loc.t(k.navContacts),
-                            explore: loc.t(k.navExplore), settings: loc.t(k.navSettings)),
+            tabs: TabsModel(wallet: loc.t(k.navWallet), settings: loc.t(k.navSettings)),
             account: SettingsAccountRowModel(name: accountName, addressDisplay: addressDisplay,
                                              addressFull: addressFull,
                                              action: loc.t(k.accountSwitch)),

@@ -17,8 +17,6 @@
 //  - r22-6: a re-check of a landed verdict keeps the confirm's door.
 //  - The native value the wallet decoded is never erased by a node's
 //    "No asset changes" (`sim_outcome`'s `value_wei`).
-//  - Multisig words: `signingDisagreed`, `signingUnchecked`, the fee stop's
-//    `feeRose`, the review's `oneNode` line and "Add your own node".
 //  - r22-8: a sign-in failure with `words_key` is said in those words.
 //  - Unlimited approvals: the confirm's posture is the core's.
 //
@@ -630,80 +628,6 @@ struct R22SheetFollowUpTests {
         #expect(gate.holdMs == Int(holdToConfirmMs()), "\(gate)")
         #expect(gate.dangerStyle, "\(gate)")
         controller.swipeDismissed()
-    }
-}
-
-// MARK: - The multisig's words (§39)
-
-@MainActor
-struct R22MultisigWordsTests {
-
-    private let loc = Loc(overrideTag: "en", preferredLanguages: [])
-    private var words: MsWords { MsWords(loc: loc, hub: nil) }
-
-    private func state(_ object: [String: Any]) -> MsTagged? { MultisigMachine.decode(MsTagged.self, from: object) }
-
-    /// One node's word is never "Can't reach"; two that disagree refuse,
-    /// said as that.
-    @Test func theGateSaysUncheckedAndDisagreedInTheirOwnWords() {
-        let unchecked = words.actionFailure(state(["kind": "signingUnchecked"]), chainId: 100)
-        #expect(unchecked == words.t("authority.signUnchecked", ["network": "Gnosis"]))
-        #expect(unchecked?.hasPrefix("Can't reach") == false && unchecked?.hasPrefix("Can’t reach") == false)
-        let disagreed = words.actionFailure(state(["kind": "signingDisagreed"]), chainId: 100)
-        #expect(disagreed == words.t("authority.signDisagreed", ["network": "Gnosis"]))
-        #expect(disagreed?.hasPrefix("Two independent nodes on Gnosis") == true, "\(disagreed ?? "")")
-        #expect(disagreed?.contains("anyway") == false)
-    }
-
-    /// The execute's fee stop says why, through the core's own door
-    /// (`review.failure` → `home.multisig.proposal.feeRose`), the new figure
-    /// written as the fee line writes it.
-    @Test func theFeeStopSaysTheFeeRoseWithTheNewFigure() {
-        #expect(MsRules.failure(#"{"kind":"fee_moved","amount":"1","chainId":100,"executor":"0x1"}"#).key
-                == "home.multisig.proposal.feeRose")
-        let moved = #"{"kind":"fee_moved","amount":"97200000000000000","chainId":100,"executor":"0x00000000000000000000000000000000000000a1"}"#
-        let line = words.failureText(moved)
-        #expect(line == words.t("proposal.feeRose", ["fee": "0.0972 \(words.symbol(100))"]), "\(line)")
-        #expect(line.hasPrefix("The network fee went up to ≈ 0.0972"), "\(line)")
-        #expect(!line.contains(words.t("proposal.failed", ["reason": ""]).trimmingCharacters(in: .whitespaces)))
-    }
-
-    /// `oneNode`: said as what it is, never "checked", with "Add your own
-    /// node" — only for that reason.
-    @Test func aStateOnlyOneNodeCouldCheckIsSaidWithTheWayToAddOne() {
-        let one = MsJSON(any: ["kind": "unavailable", "reason": "oneNode"])
-        #expect(MsReviewBody.unreadStateLine(one, network: "Arc Testnet", words: words)
-                == words.t("review.stateOneNode", ["network": "Arc Testnet"]))
-        #expect(MsReviewBody.unreadStateLine(one, network: "Arc Testnet", words: words)
-                .hasPrefix("Only one node could confirm who can act on Arc Testnet"))
-        #expect(MsReviewBody.offersOwnNode(one))
-        #expect(!MsReviewBody.offersOwnNode(MsJSON(any: ["kind": "unavailable", "reason": "uncorroborated"])))
-        #expect(!MsReviewBody.offersOwnNode(MsJSON(any: ["kind": "unchanged"])))
-        #expect(words.t("review.addOwnNode") == "Add your own node")
-    }
-
-    /// Drawn: the line and its link, which opens that network's settings.
-    @Test func theReviewDrawsTheLinkToTheNetworksSettings() async throws {
-        let review = MsJSON(any: [
-            "sign": ["allowed": true, "anyway": true],
-            "concerns": [[String: Any]](),
-            "state": ["source": "none", "verdict": ["kind": "unavailable", "reason": "oneNode"]],
-        ] as [String: Any])
-        var opened: [Int] = []
-        let screen = HostedScreen(
-            MsReviewBody(review: review, chainId: 5_042_002, words: words)
-                .environment(\.msOpenOwnNode, { opened.append($0) })
-        )
-        defer { screen.close() }
-        let seen = try await screen.read { $0.element("multisig.review.addOwnNode") != nil }
-        #expect(seen.element("multisig.review.addOwnNode")?.label == "Add your own node")
-        #expect(seen.says("Only one node could confirm"))
-        // Without a way there, no link.
-        let bare = HostedScreen(MsReviewBody(review: review, chainId: 5_042_002, words: words))
-        defer { bare.close() }
-        let none = try await bare.read { $0.says("Only one node could confirm") }
-        #expect(none.element("multisig.review.addOwnNode") == nil)
-        _ = opened
     }
 }
 

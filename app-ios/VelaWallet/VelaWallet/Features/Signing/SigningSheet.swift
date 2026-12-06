@@ -46,9 +46,6 @@ struct SigningSheet: View {
     @Environment(\.theme) private var theme
 
     let model: SigningModel
-    /// r10 follow-up: the line that says a space switch moved the asking site
-    /// (`SigningLive.spaceNote`), under the requester. `nil`: nothing moved it.
-    var spaceNote: String?
     var onConfirm: () -> Void = {}
     /// §39 (R22 follow-up, A1): a held confirm began (`true`: the hold's
     /// start, the assistive path's first press) or ended without firing
@@ -85,7 +82,7 @@ struct SigningSheet: View {
     /// Spec 110 I2: the explained block, for an account that signs on
     /// SignThis — on the short sheet's form the one offer (or, back from
     /// SignThis unsigned, Elume's words), on the ending Elume's words
-    /// (`ElumeBlock.swift`). Beside the model, not in it, as `spaceNote`.
+    /// (`ElumeBlock.swift`). Beside the model, not in it.
     var elume: ElumeBlockModel?
 
     @State private var techOverride: Bool?
@@ -117,7 +114,6 @@ struct SigningSheet: View {
             SigningHeaderView(dapp: model.dapp, network: model.network, own: model.dappOwn,
                               headline: model.headline,
                               iconUrls: model.dappIconUrls, networkLogoUrl: model.networkLogoUrl,
-                              spaceNote: spaceNote,
                               onClose: onClose, closeLabel: model.closeLabel)
                 .padding(.top, Tokens.Space.s8)
                 .padding(.horizontal, Tokens.Layout.screenPaddingX)

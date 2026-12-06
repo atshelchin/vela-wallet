@@ -34,20 +34,13 @@ enum AgentWords {
         }
     }
 
-    /// What a request names, as the person knows it: a contact's or a
-    /// wallet's name, the store, the preference.
+    /// What a request names, as the person knows it: a wallet's name, the
+    /// store, the preference.
     @MainActor
     static func detail(_ request: AgentRequest, graph: AppGraph, loc: Loc) -> String? {
         let action = request.action
         let same = { (a: String, b: String) in a.caseInsensitiveCompare(b) == .orderedSame }
         switch request.kind {
-        case "delete_contact":
-            let address = action["address"] as? String ?? ""
-            let known = graph.contacts.view?.contacts.first { same($0.address, address) }
-            return known?.name.flatMap { $0.isEmpty ? nil : $0 } ?? address
-        case "delete_group":
-            let id = action["id"] as? String ?? ""
-            return graph.contacts.view?.groups.first { $0.id == id }?.name ?? id
         case "remove_wallet":
             let address = action["address"] as? String ?? ""
             let row = graph.session.view.accounts.first { same($0.account.address, address) }

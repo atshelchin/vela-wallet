@@ -6,13 +6,13 @@
 //  2026-10-09): picked from the home's switcher, the header took the new name
 //  and the home kept the PREVIOUS account's balance, assets and activity, a
 //  refresh or not. The home opened its stores only when it appeared, and the
-//  switcher told the address book and asked for a refresh — of the account
+//  switcher asked for a refresh — of the account
 //  the balances were still pointed at.
 //
 //  RootView is the app's root and is not hosted by a unit test, so these read
 //  its source, the way Android's `SettingsPagesTest` keeps its wiring: the
 //  session's address is followed at the ROOT, whatever moved it, and the
-//  follow points the balances, the feed and the book at it.
+//  follow points the balances and the feed at it.
 //
 
 import Foundation
@@ -55,15 +55,11 @@ struct AccountFollowTests {
         #expect(watch > guardLine && watch - guardLine < 12, "the follow moved away from the root's other session watchers")
     }
 
-    @Test func theFollowPointsTheBalancesTheFeedAndTheBookAtTheAccount() throws {
+    @Test func theFollowPointsTheBalancesAndTheFeedAtTheAccount() throws {
         let follow = try body(of: "followAccountInFront", in: rootView())
         #expect(follow.contains("guard !address.isEmpty else { return }"))
-        // The home wears what is shown: the account, or a multisig shown
-        // over it (restored before the account signed in at launch).
-        #expect(follow.contains("let shown = shownMultisig?.account.address ?? address"))
-        #expect(follow.contains { $0.hasPrefix("wallet.open(address: shown") }, "the balances and assets stay on the previous account")
-        #expect(follow.contains { $0.hasPrefix("activity.open(address: shown") }, "the activity stays on the previous account")
-        #expect(follow.contains("contacts.open(myAddress: address)"))
+        #expect(follow.contains { $0.hasPrefix("wallet.open(address: address") }, "the balances and assets stay on the previous account")
+        #expect(follow.contains { $0.hasPrefix("activity.open(address: address") }, "the activity stays on the previous account")
     }
 
     /// The switcher no longer asks for a refresh of the account the stores
@@ -77,6 +73,5 @@ struct AccountFollowTests {
         let switching = try body(of: "switchAccountNow", in: lines)
         #expect(switching.contains("session.switchAccount(index: index)"))
         #expect(!switching.contains { $0.hasPrefix("wallet.refresh(") })
-        #expect(!switching.contains { $0.hasPrefix("contacts.open(") })
     }
 }

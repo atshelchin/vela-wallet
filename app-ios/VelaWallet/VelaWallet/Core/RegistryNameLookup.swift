@@ -67,8 +67,7 @@ final class RegistryNameLookup {
         await lookup(for: address)?.name
     }
 
-    /// What the index said of `address` (r9-12, the multisig's
-    /// `index_names`): a Vela account's registered name (`vela` with its
+    /// What the index said of `address`: a Vela account's registered name (`vela` with its
     /// `name`), a miss (`vela` false), or `nil` — nobody answered, so
     /// nothing is said and it is asked again later.
     struct Verdict: Equatable {

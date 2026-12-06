@@ -15,18 +15,14 @@
 //
 //  - `VELA_SERVICE_ENDPOINTS` — a JSON object merged into
 //    `vela.serviceEndpoints` (its stored camelCase names, or the core's
-//    snake_case ones): `{"bundlerServiceURL":"http://127.0.0.1:9090",
-//    "genesisServiceURL":"http://127.0.0.1:9087"}`. A `null` or `""` value
+//    snake_case ones): `{"bundlerServiceURL":"http://127.0.0.1:9090"}`. A
+//    `null` or `""` value
 //    removes that endpoint (the default is used again).
 //  - `VELA_RPC_OVERRIDES` — a JSON object, chain id → RPC URL, or chain id →
 //    `{ "rpcURL", "onlyMine"?, "explorerURL"?, "bundlerURL"? }`, upserted into
 //    `vela.networkConfig` as the person's own node for that network:
 //    `{"100":"http://127.0.0.1:9045","8453":"http://127.0.0.1:9046"}`. A
 //    `null` removes that chain's override.
-//  - `VELA_PEERCONNECT_RELAY` — the PeerConnect relay an outside signer's
-//    session goes through, stored at `vela.peerconnectRelay` as the web keeps
-//    it; the outside session's rooms (`MultisigPeerRooms`) go through it.
-//
 //  - `VELA_PAGE_LAUNCH` — §38: the signing page version this build opens, a
 //    sha256 from the core's `BUILD_ALLOWED` (refused otherwise), whatever the
 //    page's index lists — so a simulator can run the page this tree builds
@@ -57,10 +53,7 @@ enum DevLaunchInputs {
 
     static let serviceEndpointsVar = "VELA_SERVICE_ENDPOINTS"
     static let rpcOverridesVar = "VELA_RPC_OVERRIDES"
-    static let peerconnectRelayVar = "VELA_PEERCONNECT_RELAY"
     static let pageLaunchVar = "VELA_PAGE_LAUNCH"
-    /// The web's key for the relay (harness.ts `vela.peerconnectRelay`).
-    static let peerconnectRelayKey = "vela.peerconnectRelay"
     /// Native parity N-I3: a link the app is "opened with" at launch, through
     /// the very handler a universal link reaches (`openLink`). A simulator
     /// build is unsigned, so iOS never hands it a universal link of its own;
@@ -117,13 +110,6 @@ enum DevLaunchInputs {
         if let raw = nonEmpty(environment[rpcOverridesVar]) {
             try applyRpcOverrides(raw, store: VelaStore(defaults: defaults))
             print("[vela-wallet] dev: RPC overrides from \(rpcOverridesVar)")
-        }
-        if let relay = nonEmpty(environment[peerconnectRelayVar]) {
-            guard URL(string: relay)?.scheme != nil else {
-                throw InputError(description: "\(peerconnectRelayVar)=\(relay) is not a URL")
-            }
-            defaults.set(relay, forKey: peerconnectRelayKey)
-            print("[vela-wallet] dev: PeerConnect relay from \(peerconnectRelayVar)")
         }
         if let version = nonEmpty(environment[pageLaunchVar]) {
             if let refused = signerPageSetTestLaunch(version: version, testBuild: true) {

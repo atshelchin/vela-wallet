@@ -6,8 +6,7 @@
 //
 //  Ported from Android's `feature/wallet/core/PayLink.kt` (spec 047 D8). Three
 //  forms carry a payment — `velawallet://pay?…`,
-//  `https://wallet.getvela.app/pay?…` and `https://getvela.app/pay?…` — and one
-//  names a page for the in-app browser: `velawallet://open?url=`.
+//  `https://wallet.getvela.app/pay?…` and `https://getvela.app/pay?…`.
 //
 //  **This file does not validate.** Whether a `/pay` query is a request this
 //  wallet can honour is `payment_request`'s (`LinkOpened` → `pay_valid`), and
@@ -22,7 +21,6 @@ enum PayLink: Equatable {
         to: String?, chain: String?, token: String?,
         amount: String?, sym: String?, dec: String?, net: String?
     )
-    case open(url: String)
 
     /// The event the core takes for a `/pay` link.
     var linkOpened: [String: Any]? {
@@ -56,15 +54,6 @@ enum PayLink: Equatable {
         switch (scheme, host) {
         case ("velawallet", "pay"):
             return pay(query)
-        case ("velawallet", "open"):
-            // Only a WEB page. A `velawallet://open?url=file:///…` would be a
-            // link asking this app to open its own container, and an app that
-            // honours it is one arbitrary link away from reading its own files
-            // out to a page.
-            guard let url = query["url"],
-                  url.hasPrefix("http://") || url.hasPrefix("https://")
-            else { return nil }
-            return .open(url: url)
         case ("https", "wallet.getvela.app"), ("https", "getvela.app"):
             guard path == "/pay" else { return nil }
             return pay(query)

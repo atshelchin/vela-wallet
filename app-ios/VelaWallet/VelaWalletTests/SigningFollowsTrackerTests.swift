@@ -265,25 +265,6 @@ struct SigningFollowsTrackerTests {
         await Wait.until { !run.seen.answers.isEmpty }
     }
 
-    /// Spec 097 N4: the page went while the refusal showed. The browser
-    /// answered it (4900); the core drops the held answer — and the
-    /// controller is no longer "committed", so it is not kept, unanswerable,
-    /// among the retired ones.
-    @Test func aPageGoneUnderTheRefusalLeavesNothingCommitted() async throws {
-        let run = try await approved(post: { store, _ in Self.accept(store) })
-        await Wait.until { run.seen.tracked.contains { $0.admitted } }
-        let hash = try #require(run.controller.submittedUserOp)
-        await Wait.until { run.controller.sign.pendingOpHash != nil }
-        #expect(run.controller.committed, "on its way")
-        run.controller.trackerChanged(view(hash, status: "rejected", txHash: nil))
-        await Wait.until { run.controller.sign.failureRefused }
-        #expect(!run.controller.committed, "a held failure ends the pipeline")
-        run.controller.transportDropped()
-        await Wait.until { !run.controller.sign.isVisible }
-        try await Task.sleep(nanoseconds: 300_000_000)
-        #expect(run.seen.answers.isEmpty, "the page is gone; nothing more is said")
-    }
-
     /// The tracker reached "not sent" while the POST was still out (the op
     /// was handed over before it); then the relay took it. That stale verdict
     /// never answers the op — the page waits for the real one.
@@ -324,33 +305,6 @@ struct SigningFollowsTrackerTests {
         #expect(receiptPolls(run) <= 1, "the page waited on the relay's receipt")
         try await Task.sleep(nanoseconds: 500_000_000)
         #expect(run.seen.answers.count == 1)
-    }
-
-    /// The page left after the write-ahead (its record is on disk, the op
-    /// handed over) and before the POST: nothing is POSTed, the record goes,
-    /// the tracker lets the op go, and nobody is answered.
-    @Test func anAskerGoneAfterTheWriteAheadSendsNothingAndLeavesNoRecord() async throws {
-        let run = try await approved(
-            post: { store, _ in Self.accept(store) },
-            handedOff: { submission, seen in
-                // The write-ahead hand-off: the record is on disk, and the
-                // clearance has not been given yet.
-                if submission.maybeSent, !submission.admitted { seen.controller?.transportDropped() }
-            }
-        )
-        await Wait.until { !run.seen.withdrawn.isEmpty }
-        let ahead = try #require(run.seen.tracked.first)
-        #expect(ahead.maybeSent && !ahead.admitted)
-        #expect(run.port.posts == 0, "a POST for a page that had gone")
-        #expect(run.seen.withdrawn.first?.hash.lowercased() == ahead.userOpHash.lowercased())
-        // The write-ahead's hand-off names no record; the withdrawal names the
-        // written-ahead record it takes back (082 second review).
-        #expect(ahead.recordIds.isEmpty)
-        #expect(run.seen.withdrawn.first?.ids.isEmpty == false)
-        await Wait.until { TxRecords.load(store: run.store).isEmpty }
-        #expect(TxRecords.load(store: run.store).isEmpty, "a record for an op never sent")
-        try await Task.sleep(nanoseconds: 300_000_000)
-        #expect(run.seen.answers.isEmpty, "the page is gone; nothing is answered")
     }
 
     /// The relay refuses the POST itself (RJ3): nothing was sent. The page

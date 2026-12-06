@@ -47,7 +47,6 @@ private enum Place {
 }
 
 private let FILE = "a file the person picks or saves on this device"
-private let DAPP = "a dApp's own request, answered by the person to that dApp"
 private let ONBOARD = "signing in or creating a wallet: the passkey's own ceremony"
 private let BOUNDARY = "where this account signs is the signing boundary itself (spec 102)"
 private let SWEEP = "several tokens to one address (sweep)"
@@ -61,7 +60,6 @@ private let FEE = "the fee quote"
 private let TRACKER = "the chain tracker"
 private let ACCOUNT = "the account in front"
 private let FLOW = "a screen opened or left"
-private let PICKER = "a picker; the recipient is the step"
 private let IMPORTER = "the list importer shown; the list is the step"
 private let NOTICE = "a notice dismissed"
 private let RETRY = "the review's own retry"
@@ -73,7 +71,6 @@ private let CALLS: [String: Place] = [
     "accounts.loadAccounts": .machine(READ),
     "accounts.loadServiceEndpoints": .machine(READ),
     "activity.chainFilter": .view("the history filtered by a chain"),
-    "activity.contactFilter": .view("a contact's page shown"),
     "activity.refreshed": .step("refresh_balances"),
     "activity.scrolling": .machine("a list moving under a finger: the incoming scan's quiet period"),
     "activity.sent": .machine(TRACKER),
@@ -94,67 +91,12 @@ private let CALLS: [String: Place] = [
     "batch.saveTemplate": .none(FILE),
     "batch.setText": .step("prepare_batch_transfer"),
     "batch.setUnit": .step("prepare_batch_transfer"),
-    "browser.accountsChanged": .step("switch_account"),
-    // Spec 107: Explore's own screen, its browser controller.
-    "controller.browsingVisible": .view("Explore on screen or not"),
-    "controller.clearRecent": .intent("clear_recent_sites"),
-    "controller.closeAllTabs": .intent("close_all_tabs"),
-    "controller.closeTab": .intent("close_tab"),
-    "controller.closeTabs": .step("close_tab"),
-    "controller.consentApproved": .none(DAPP),
-    "controller.consentRejected": .intent("reject_dapp_request"),
-    "controller.inFlightChanged": .machine("the page's requests in flight"),
-    "controller.inspectorClosed": .view("a site's connection shown"),
-    "controller.landedHome": .view("Explore's start page shown"),
-    "controller.landing": .machine(READ),
-    "controller.newTab": .step("open_site"),
-    "controller.open": .intent("open_site"),
-    "controller.pickSiteChain": .intent("set_site_network"),
-    "controller.trackerChanged": .machine("the chain tracker"),
-    "controller.dismissStatus": .view("a page's status line seen"),
-    "controller.goBack": .intent("browse"),
-    "controller.goForward": .intent("browse"),
-    "controller.inspectorOpened": .view("a site's connection shown"),
-    "controller.litTab": .machine(READ),
-    "controller.openSite": .intent("open_site"),
-    "controller.reload": .intent("browse"),
-    "controller.revoke": .intent("disconnect_site"),
-    "controller.selectTab": .later("switching to another open tab; open_site reopens a site in front instead"),
-    "controller.setSystemGroupHidden": .view("a section of Explore's start page hidden or shown"),
-    "controller.stop": .view("a page's load stopped; browse reloads it"),
-    "controller.toggleFavorite": .intent("set_site_favorite"),
-    "browser.addNetworkAnswered": .none(DAPP),
-    "browser.answerExternal": .step("open_site"),
-    "browser.appActive": .machine("the app in front or not"),
-    "browser.askToOpen": .step("open_site"),
-    "browser.networksChanged": .machine("the networks"),
-    "browser.open": .intent("open_site"),
-    "browser.revoke": .intent("disconnect_site"),
-    "browser.revokeAll": .step("clear_storage_item"),
-    "browser.setDebugMode": .none("a developer's switch (spec 091), hidden in a release build"),
-    "browser.signingAnswered": .none(DAPP),
-    "browser.multisigAnswered": .none(DAPP),
-    "browser.snapshot": .view("a tab's picture for the tab strip"),
-    "browser.start": .machine(BOOT),
-    "browser.startConnections": .machine(BOOT),
     "camera.deliver": .none(CAMERA),
     "camera.flip": .none(CAMERA),
     "camera.start": .none(CAMERA),
     "camera.stop": .none(CAMERA),
     "camera.toggleTorch": .none(CAMERA),
-    "contacts.contact": .machine(READ),
-    "contacts.exportRequested": .none(FILE),
-    "contacts.exportTaken": .none(FILE),
-    "contacts.group": .machine(READ),
-    "contacts.importAcknowledged": .none(FILE),
-    "contacts.importFile": .none(FILE),
-    "contacts.inspect": .step("show"),
-    "contacts.open": .machine(ACCOUNT),
-    "contacts.toggleFavorite": .intent("set_contact_favorite"),
-    "contacts.historyChanged": .machine(READ),
     "deposits.open": .machine("the receive watcher"),
-    "documents.pick": .none(FILE),
-    "documents.share": .none(FILE),
     "fees.configureSpeed": .machine(FEE),
     "fees.pickSpeed": .later(SPEED),
     "fees.refresh": .machine(FEE),
@@ -189,7 +131,6 @@ private let CALLS: [String: Place] = [
     "send.changeToken": .step("prepare_transfer"),
     "send.chooseFeeToken": .later(FEE_TOKEN),
     "send.closeBatchImport": .view(IMPORTER),
-    "send.closeContactPicker": .view(PICKER),
     "send.closeScanner": .none(CAMERA),
     "send.confirmMultiSelection": .later(SWEEP),
     "send.dismissRelayUnreachable": .view(NOTICE),
@@ -209,9 +150,7 @@ private let CALLS: [String: Place] = [
     "send.leave": .machine("the send opening on what it is for"),
     "send.open": .machine("the send opening on what it is for"),
     "send.openBatchImport": .view(IMPORTER),
-    "send.openContactPicker": .view(PICKER),
     "send.openScanner": .none(CAMERA),
-    "send.pickedAddress": .step("prepare_transfer"),
     "send.recipientsChanged": .step("prepare_batch_transfer"),
     "send.retryAfterBootstrap": .view(RETRY),
     "send.retryTokens": .view("the token list read again after it failed"),
@@ -227,6 +166,7 @@ private let CALLS: [String: Place] = [
     "send.sweepTap": .later(SWEEP),
     "send.tapMax": .step("prepare_transfer"),
     "send.toggleFiatInput": .view("typing the amount in fiat or in the token"),
+    "session.chooseSignThisChannel": .none(BOUNDARY),
     "session.chooseSigningVenue": .none(BOUNDARY),
     "session.signOut": .step("erase_device"),
     "session.signOutConfirmed": .step("sign_out"),
@@ -239,12 +179,6 @@ private let CALLS: [String: Place] = [
     "settings.blurEndpoint": .intent("set_service_endpoint"),
     "settings.blurOverride": .intent("set_network_endpoint"),
     "settings.confirmAdd": .intent("add_network"),
-    "settings.dappAddApproved": .none(DAPP),
-    "settings.dappAddApprovedUnverified": .none(DAPP),
-    "settings.dappAddCancelled": .none(DAPP),
-    "settings.dappAddDeclined": .none(DAPP),
-    "settings.dappAddRequested": .none(DAPP),
-    "settings.dappAddRetried": .none(DAPP),
     "settings.editCustomRpc": .step("add_network"),
     "settings.editEndpoint": .step("set_service_endpoint"),
     "settings.editOverride": .step("set_network_endpoint"),
@@ -277,14 +211,11 @@ private let CALLS: [String: Place] = [
     "signing.agentSigningJson": .machine(READ),
     // dapp-15: the verdict's "Check again" — asks the chain again, signs nothing.
     "signing.simulateAgain": .later(SIGN),
-    // Spec 107: the agent's reject, through the sheet's own.
-    "signing.reject": .intent("reject_dapp_request"),
     "signing.feeTapped": .later(SIGN),
     "signing.guardCustomAmount": .later("limiting a dApp's approval"),
     "signing.guardLegCustomAmount": .later("limiting a dApp's approval"),
     "signing.guardChip": .later("limiting a dApp's approval"),
     "signing.landingClosed": .view("the signing ending closed"),
-    "signing.multisigsChanged": .machine("this device's multisig list, to the signing sheet (§31)"),
     "signing.pickFee": .later(SIGN),
     "signing.refreshFee": .later(SIGN),
     "signing.retry": .later(SIGN),
@@ -299,8 +230,6 @@ private let CALLS: [String: Place] = [
     "tracker.withdrawn": .machine(TRACKER),
     "trust.simJudged": .machine("the simulation"),
     "wallet.open": .machine(ACCOUNT),
-    // r10-1: the networks the shown account lives on, for the stamp.
-    "wallet.livesOn": .machine(ACCOUNT),
     "wallet.note": .machine(ACCOUNT),
     "wallet.pullRefresh": .intent("refresh_balances"),
     "wallet.refresh": .intent("refresh_balances"),
@@ -316,22 +245,19 @@ private let CALLS: [String: Place] = [
 /// in as an agent's, by the same action. The web's and the desktop's list.
 private let PERSON: Set<String> = [
     "add_network", "clear_caches", "clear_storage_item", "configure_agent", "delete_activity",
-    "delete_contact", "delete_group", "erase_device", "refresh_balances", "remove_network",
-    "remove_wallet", "reset_service_endpoints", "save_contact", "save_group", "set_balance_privacy",
-    "set_contact_groups", "set_group_members", "set_network_space", "set_preference", "sign_out",
-    "submit_transfer", "switch_account",
+    "erase_device", "refresh_balances", "remove_network", "remove_wallet", "reset_service_endpoints",
+    "set_balance_privacy", "set_network_space", "set_preference", "sign_out", "submit_transfer",
+    "switch_account",
 ]
 
 /// The stores, the session and the neighbours a screen can reach, by the
 /// names `RootView` gives them. The agent itself is the intents' door, read
 /// by the person test below.
 private let RECEIVERS = [
-    "accounts", "activity", "batch", "browser", "camera", "contacts", "deposits", "documents",
+    "accounts", "activity", "batch", "camera", "deposits", "documents",
     "fees", "flows", "graph", "notifier", "onboarding", "paymentRequest", "pool", "preferences",
     "relayClient", "router", "send", "session", "settings", "signing", "tokens", "tracker", "trust",
     "wallet", "welcome", "identity", "netWatch", "spine", "trustedSigner",
-    // Explore's screen holds its browser as `controller` (spec 107: the gate saw none of it).
-    "controller",
 ]
 
 @MainActor

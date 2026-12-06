@@ -5,8 +5,8 @@
 //  The wallet with a wallet in it — on the phone, in the parallel space.
 //
 //  Everything in `DeviceParityTests` is reachable without a session. These are
-//  not: real balances, the marks beside them, the receive list, and a dApp
-//  asking to connect. The parallel space is the real app with one substitution
+//  not: real balances, the marks beside them and the receive list. The
+//  parallel space is the real app with one substitution
 //  — `vela-core`'s fixed keyset signs where a passkey would — so a script can
 //  reach screens that otherwise need a finger on a sensor.
 //
@@ -124,52 +124,6 @@ final class ParallelSpaceDeviceTests: XCTestCase {
         app.terminate()
     }
 
-    /// 探索 — a real dApp, loaded, in the app's own browser.
-    ///
-    /// Uniswap is the founder's own test case. What this asserts is that the
-    /// page LOADS and the wallet's chrome is around it; connecting and
-    /// swapping need decisions a person makes, and the screenshot is what
-    /// those decisions get read from.
-    func testTheBrowserLoadsUniswap() {
-        let app = launch(openUrl: "https://app.uniswap.org/")
-        // `VELA_URL` is a page opened from outside (DESIGN N): Explore lands
-        // ON it, with the app's tab bar under the page. 探索 is not tapped —
-        // while a page is up it is the way back to the Explore home.
-        landOnThePage(app)
-        settle(3)
-        attach(app.screenshot(), named: "space-explore-tab")
-        // The browser tab takes the page's own time; give it the same patience
-        // a person would — and then some: app.uniswap.org is a large SPA and
-        // twenty seconds was not enough on this phone (058's first run showed
-        // an empty address bar and a white page).
-        settle(60)
-        attach(app.screenshot(), named: "space-uniswap")
-        // Either the page is there, or the app SAYS WHY it is not. Silence is
-        // the one outcome this rejects — a white rectangle under an empty
-        // address bar is what 058 found, and what the failure panel exists to
-        // make impossible.
-        let loaded = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "uniswap")).firstMatch.exists
-        let saidWhy = app.staticTexts["无法加载此页面"].exists
-        XCTAssertTrue(
-            loaded || saidWhy,
-            "the browser showed neither the page nor a reason — it said nothing at all"
-        )
-        app.terminate()
-    }
-
-    /// The same door, with a page that cannot be slow.
-    ///
-    /// Separates "the browser is broken" from "that dApp is heavy": if this
-    /// one renders and Uniswap does not, the finding is about Uniswap.
-    func testTheBrowserLoadsAPlainPage() {
-        let app = launch(openUrl: "https://example.com/")
-        landOnThePage(app)
-        settle(10)
-        attach(app.screenshot(), named: "space-plain-page")
-        app.terminate()
-    }
-
     // MARK: - Leaving Send (087 F27)
 
     /// Back out of Send, then 转账 again: a NEW send — never the journey left.
@@ -240,7 +194,7 @@ final class ParallelSpaceDeviceTests: XCTestCase {
 
     // MARK: - Plumbing
 
-    private func launch(openUrl: String? = nil) -> XCUIApplication {
+    private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         // IN the space: `vela-core`'s fixed keyset, the golden Safe, real
         // chains. The flag persists, so every other test in this suite states
@@ -248,26 +202,9 @@ final class ParallelSpaceDeviceTests: XCTestCase {
         app.launchEnvironment["VELA_PARALLEL_SPACE"] = "1"
         app.launchEnvironment["VELA_LANG"] = "zh"
         app.launchEnvironment["VELA_THEME"] = "dark"
-        // `VELA_URL` is the harness's own door into the browser (053).
-        if let openUrl { app.launchEnvironment["VELA_URL"] = openUrl }
         app.launchArguments += ["-AppleLanguages", "(zh-Hans)"]
         app.launch()
         return app
-    }
-
-    /// A launch URL lands on its page with the tab bar under it; should the
-    /// app open elsewhere, 探索 and the home's resume row bring it back.
-    private func landOnThePage(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["钱包"].waitForExistence(timeout: 40), "the wallet never opened")
-        if app.buttons["explore.bar.back"].waitForExistence(timeout: 20) { return }
-        // The tab bar is at the bottom of the window; tapping the button by
-        // its own coordinate is what survives a label that matches more than
-        // one element.
-        let explore = app.buttons["探索"].firstMatch
-        explore.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let row = app.buttons.matching(identifier: "explore.resume.row").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "the launch URL's tab is not on the Explore home")
-        row.tap()
     }
 
     private func settle(_ seconds: TimeInterval) {

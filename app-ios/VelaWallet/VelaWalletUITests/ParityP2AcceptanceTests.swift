@@ -3,16 +3,15 @@
 //  VelaWalletUITests
 //
 //  Native parity Phase 2 on a device: the app in the parallel space, pointed
-//  at the multisig fork harness through the Debug launch inputs (F0.5), with
+//  at the fork harness through the Debug launch inputs (F0.5), with
 //  Gnosis read through the harness's node as the person's own ("Only use my
 //  node" on). Each scenario photographs what the web's same page shows, for
 //  the side-by-side (light/dark is the simulator's appearance; the language
 //  is `TEST_RUNNER_VELA_P2_LANG`, `en` or `zh`).
 //
-//      FORK_PORT=9445 RELAY_PORT=9490 GENESIS_PORT=9487 … up.sh
+//      FORK_PORT=9445 RELAY_PORT=9490 … up.sh
 //      TEST_RUNNER_VELA_HARNESS_RPC=http://127.0.0.1:9445 \
 //      TEST_RUNNER_VELA_HARNESS_RELAY=http://127.0.0.1:9490 \
-//      TEST_RUNNER_VELA_HARNESS_GENESIS=http://127.0.0.1:9487 \
 //      TEST_RUNNER_VELA_P2_LANG=en \
 //        xcodebuild test … -only-testing:VelaWalletUITests/ParityP2AcceptanceTests
 //
@@ -43,11 +42,7 @@ final class ParityP2AcceptanceTests: XCTestCase {
         app.launchEnvironment["VELA_LANG"] = lang
         app.launchEnvironment["VELA_SKIP_LAUNCH_ANIMATION"] = "1"
         app.launchEnvironment["VELA_RPC_OVERRIDES"] = #"{"100":{"rpcURL":"\#(rpc)","onlyMine":true}}"#
-        var endpoints = #"{"bundlerServiceURL":"\#(relay)""#
-        if let genesis = env["VELA_HARNESS_GENESIS"], !genesis.isEmpty {
-            endpoints += #","genesisServiceURL":"\#(genesis)""#
-        }
-        app.launchEnvironment["VELA_SERVICE_ENDPOINTS"] = endpoints + "}"
+        app.launchEnvironment["VELA_SERVICE_ENDPOINTS"] = #"{"bundlerServiceURL":"\#(relay)"}"#
         app.launchArguments += ["-AppleLanguages", lang == "zh" ? "(zh-Hans)" : "(en)"]
         app.launch()
         // The home's header, by its identifier: the name in it is the device's
@@ -91,48 +86,6 @@ final class ParityP2AcceptanceTests: XCTestCase {
     }
 
     // MARK: - P2.5 a contact's note
-
-    /// A contact saved with a note shows it on its page.
-    func testAContactsNoteIsSavedAndShown() throws {
-        let app = try launch()
-        tapTab(w("Contacts", "通讯录"), in: app)
-        let add = app.buttons["contacts.add"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 15), "no add button")
-        add.tap()
-        settle(1)
-        // The add button opens its menu: new contact, import, export.
-        let new = app.staticTexts[w("New contact", "新建联系人")].firstMatch
-        XCTAssertTrue(new.waitForExistence(timeout: 8), "no menu")
-        new.tap()
-        settle(1)
-        func field(_ placeholder: String) -> XCUIElement {
-            app.textFields.matching(NSPredicate(format: "placeholderValue == %@", placeholder)).firstMatch
-        }
-        let name = field(w("e.g. Alice", "例如 Alice"))
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "the form did not open")
-        name.tap()
-        name.typeText("Parity Bob")
-        let address = field(w("Paste address or .eth", "粘贴地址或 .eth"))
-        address.tap()
-        address.typeText("0x031d7D57c99CAF891e1C250554691Fd12D84772b")
-        let note = app.textFields["contacts.form.note"].exists
-            ? app.textFields["contacts.form.note"] : app.textViews["contacts.form.note"]
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "the form has no note")
-        note.tap()
-        note.typeText("Met at ETHGlobal")
-        attach(app.screenshot(), named: "p2-contact-form-\(lang)")
-        app.buttons[w("Save", "保存")].firstMatch.tap()
-        settle(2)
-
-        let row = app.staticTexts["Parity Bob"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "the contact was not saved")
-        row.tap()
-        let shown = app.descendants(matching: .any)["contacts.detail.note"].firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 10), "the note is not on the contact's page")
-        XCTAssertTrue(app.staticTexts["Met at ETHGlobal"].exists)
-        attach(app.screenshot(), named: "p2-contact-note-\(lang)")
-        app.terminate()
-    }
 
     // MARK: - P2.2 the confirm
 

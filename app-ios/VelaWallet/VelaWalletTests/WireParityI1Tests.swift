@@ -194,41 +194,7 @@ struct WireParityI1Tests {
         #expect(neutral["nonce"] is NSNull)
     }
 
-    // MARK: Contacts — write_failed / store_unreadable (set-1, set-22)
-
-    @Test func aDamagedShelfIsUnreadableNotEmpty() async {
-        let defaults = freshDefaults()
-        defaults.set("{not json", forKey: VelaStore.Key.contacts)
-        let executor = ContactsExecutor(store: VelaStore(defaults: defaults))
-        let answer = object(await executor.perform(["type": "read_store"]))
-        #expect(answer["type"] as? String == "store_unreadable")
-
-        // An object where a list belongs is as damaged.
-        let other = freshDefaults()
-        other.set(#"{"a":1}"#, forKey: VelaStore.Key.contactGroups)
-        #expect(object(await ContactsExecutor(store: VelaStore(defaults: other))
-            .perform(["type": "read_store"]))["type"] as? String == "store_unreadable")
-    }
-
-    @Test func anAbsentShelfIsAnEmptyBook() async {
-        let executor = ContactsExecutor(store: VelaStore(defaults: freshDefaults()))
-        let answer = object(await executor.perform(["type": "read_store"]))
-        #expect(answer["type"] as? String == "store_loaded")
-        #expect((answer["contacts"] as? [Any])?.isEmpty == true)
-    }
-
-    @Test func aWriteSaysWhetherItWasKept() async {
-        let executor = ContactsExecutor(store: VelaStore(defaults: freshDefaults()))
-        let kept = object(await executor.perform(["type": "write_groups", "groups": [[String: Any]]()]))
-        #expect(kept["type"] as? String == "written")
-        // The executor's own failure twin: what a refused or unanswerable
-        // write is told as — never a silent `written`.
-        for type in ["write_contacts", "write_dismissed", "write_groups"] {
-            #expect(object(ContactsExecutor.neutralAnswer(["type": type]))["type"] as? String == "write_failed")
-        }
-        #expect(object(ContactsExecutor.neutralAnswer(["type": "read_store"]))["type"] as? String == "store_unreadable")
-        #expect(object(ContactsExecutor.neutralAnswer(["type": "load_send_history"]))["type"] as? String == "history_failed")
-    }
+    // MARK: The shelf — a write it could not make (set-22)
 
     @Test func theStoreReportsAWriteItCouldNotMake() {
         let store = VelaStore(defaults: freshDefaults())
@@ -324,7 +290,7 @@ struct WireParityI1Tests {
     @Test func anOwnAccountIsNeverAFirstTransfer() {
         let risk = SendExecutor.recipientRisk(
             address: mine.lowercased(), isContract: false, records: [],
-            accounts: [["address": mine, "name": " Savings "]], contacts: []
+            accounts: [["address": mine, "name": " Savings "]]
         )
         #expect(risk["own"] as? Bool == true)
         #expect(risk["known_name"] as? String == "Savings")
@@ -333,43 +299,28 @@ struct WireParityI1Tests {
         #expect(risk["history_unread"] as? Bool == false)
     }
 
-    @Test func aContactIsNamedByThePersonsOwnWordOnly() {
-        let named = SendExecutor.recipientRisk(
-            address: stranger, isContract: nil, records: [], accounts: [],
-            contacts: [["address": stranger, "name": "Bob", "resolvedName": "bob.eth"]]
-        )
-        #expect(named["known_name"] as? String == "Bob")
-        #expect(named["own"] as? Bool == false)
-        let resolvedOnly = SendExecutor.recipientRisk(
-            address: stranger, isContract: nil, records: [], accounts: [],
-            contacts: [["address": stranger, "resolvedName": "bob.eth"]]
-        )
-        #expect(resolvedOnly["known_name"] is NSNull, "a resolved name is a service's word")
-    }
-
-    /// vis-24: an account's name outranks a contact's, and blank is none.
-    @Test func theKnownNameIsTheAccountsThenTheContacts() {
+    /// vis-24: the known name is the account's own, and blank is none.
+    @Test func theKnownNameIsTheAccounts() {
         let accounts: [[String: Any]] = [["address": mine, "name": "  "]]
-        let contacts: [[String: Any]] = [["address": mine.lowercased(), "name": "Me, saved"]]
-        #expect(SendExecutor.knownName(mine, accounts: accounts, contacts: contacts) == "Me, saved")
-        #expect(SendExecutor.knownName(mine, accounts: [["address": mine, "name": "Savings"]], contacts: contacts) == "Savings")
-        #expect(SendExecutor.knownName(stranger, accounts: accounts, contacts: contacts) == nil)
+        #expect(SendExecutor.knownName(mine, accounts: accounts) == nil)
+        #expect(SendExecutor.knownName(mine.lowercased(), accounts: [["address": mine, "name": " Savings "]]) == "Savings")
+        #expect(SendExecutor.knownName(stranger, accounts: accounts) == nil)
     }
 
     @Test func anUnreadHistoryIsNeverNeverSentHere() {
         let risk = SendExecutor.recipientRisk(
-            address: stranger, isContract: true, records: nil, accounts: [], contacts: []
+            address: stranger, isContract: true, records: nil, accounts: []
         )
         #expect(risk["first_time"] is NSNull)
         #expect(risk["history_unread"] as? Bool == true)
         #expect(risk["is_contract"] as? Bool == true)
         let sent = SendExecutor.recipientRisk(
             address: stranger, isContract: nil, records: [["to": stranger, "type": "send"]],
-            accounts: [], contacts: []
+            accounts: []
         )
         #expect(sent["first_time"] as? Bool == false)
         let notAnAddress = SendExecutor.recipientRisk(
-            address: "bob", isContract: nil, records: nil, accounts: [], contacts: []
+            address: "bob", isContract: nil, records: nil, accounts: []
         )
         #expect(notAnAddress["first_time"] as? Bool == false)
         #expect(notAnAddress["history_unread"] as? Bool == false)
@@ -404,8 +355,6 @@ struct WireParityI1Tests {
         raw["recipient_warning"] = "own_address"
         raw["risk_history_unread"] = true
         raw["queued_behind_tab"] = true
-        raw["multisig"] = ["threshold": 2, "owners": 3]
-        raw["proposed"] = ["chain_id": 100, "safe_tx_hash": "0xs"]
         let view = try CoreJSON.decode(SendViewWire.self, from: raw)
         #expect(view.submitSlow == SendSubmitSlowWire(seconds: 9, busy: true))
         #expect(view.maxMoved?.to == "1.1")
@@ -413,8 +362,6 @@ struct WireParityI1Tests {
         #expect(view.recipientWarning == "own_address")
         #expect(view.riskHistoryUnread == true)
         #expect(view.queuedBehindTab == true)
-        #expect(view.multisig?.threshold == 2)
-        #expect(view.proposed?.safeTxHash == "0xs")
     }
 
     // MARK: Rpc — pool_config own_only; Balance — own-node / fallback
@@ -583,12 +530,6 @@ struct WireParityI1Tests {
         #expect(signerPageSetTestLaunch(version: newest, testBuild: false) != nil, "a release build is refused")
     }
 
-    @Test func thePeerConnectRelayIsKeptWhereTheWebKeepsIt() throws {
-        let defaults = freshDefaults()
-        try DevLaunchInputs.apply(environment: ["VELA_PEERCONNECT_RELAY": "ws://127.0.0.1:9092"], defaults: defaults)
-        #expect(defaults.string(forKey: "vela.peerconnectRelay") == "ws://127.0.0.1:9092")
-    }
-
     @Test func malformedInputsAreRefusedNotGuessed() {
         let defaults = freshDefaults()
         #expect(throws: DevLaunchInputs.InputError.self) {
@@ -599,9 +540,6 @@ struct WireParityI1Tests {
         }
         #expect(throws: DevLaunchInputs.InputError.self) {
             try DevLaunchInputs.apply(environment: ["VELA_RPC_OVERRIDES": #"{"gnosis":"http://x"}"#], defaults: defaults)
-        }
-        #expect(throws: DevLaunchInputs.InputError.self) {
-            try DevLaunchInputs.apply(environment: ["VELA_PEERCONNECT_RELAY": "nowhere"], defaults: defaults)
         }
         // Nothing set: nothing written.
         let untouched = freshDefaults()

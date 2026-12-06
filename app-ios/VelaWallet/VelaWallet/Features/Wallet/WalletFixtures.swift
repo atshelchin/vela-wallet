@@ -289,8 +289,6 @@ enum WalletFixtures {
             : .all(dots: ChainPalette.pillDots, label: loc.t("componentsUi.networkFilter.pillAll"))
         let tabs = TabsModel(
             wallet: loc.t("componentsUi.mainNav.wallet"),
-            contacts: loc.t("componentsUi.mainNav.contacts"),
-            explore: loc.t("componentsUi.mainNav.explore"),
             settings: loc.t("componentsUi.mainNav.settings")
         )
         let actions = ActionsModel(

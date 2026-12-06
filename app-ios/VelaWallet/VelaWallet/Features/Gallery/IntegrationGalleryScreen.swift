@@ -215,7 +215,7 @@ struct IntegrationGalleryScreen: View {
         "tx_hash":"0xafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf","usd":"$469.25",
         "user_op_hash":"0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef","value":"469.25"}],
         "new_item_id":null,"toast":null,"history_empty_key":"history.emptyTitle",
-        "home_empty_key":"home.emptyNoActivity","contact_rows":[],"hidden":false}
+        "home_empty_key":"home.emptyNoActivity","hidden":false}
         """#
 
     private static let splitId = "0x" + String(repeating: "ef", count: 32)

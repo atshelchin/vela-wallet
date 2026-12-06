@@ -213,11 +213,10 @@ struct WalletNetworksTests {
 
     /// One network, one name, in every place a flow that starts at the hero's
     /// line reaches: the balance by network (SR3), the RPC fix its SR6 row
-    /// opens (SR2) — its title and its mark's letter — and, in Explore, the
-    /// connection panel's chip and switcher row, the chain-down notice, and a
-    /// sign-in message's chain fact. Each read the catalogue and showed the
-    /// network the person added as a bare chain id.
-    @Test func aNetworkThePersonAddedHasOneNameAcrossTheRescueAndExplore() throws {
+    /// opens (SR2) — its title and its mark's letter — and a sign-in
+    /// message's chain fact. Each read the catalogue and showed the network
+    /// the person added as a bare chain id.
+    @Test func aNetworkThePersonAddedHasOneNameAcrossTheRescueAndTheSheet() throws {
         let name = "Vela Testnet"
         var view = balance([holding("VTN", chainId: Self.customChainId)])
         view.unreachableNetworks = [UnreachableNetworkWire(
@@ -244,27 +243,6 @@ struct WalletNetworksTests {
                                           on: SettingsFixtures.build(.sr2, loc: loc), loc: loc, networks: networks)
         #expect(sr2.rpcFix.name == name)
         #expect(sr2.rpcFix.mark.letter == "V")
-
-        // Explore: the page's network, its switcher row, the chain-down line.
-        let dbr = DbrViewWire(
-            ready: true, consent: nil,
-            tabs: [DbrTabViewWire(tab: "t1", origin: "https://app.example", connectedAddress: golden,
-                                  chainId: Self.customChainId, secure: true, crashed: false)],
-            sites: [], signing: nil, queuedSigning: 0
-        )
-        let panel = ExploreLive.connectionModel(
-            dbr: dbr, tab: dbr.tabs.first, engine: nil, identity: (name: "Me", address: golden),
-            chainIds: [1, Self.customChainId], networks: networks, loc: loc
-        )
-        #expect(panel.network.name == name)
-        #expect(panel.networks.first { $0.id == Self.customChainId }?.name == name)
-        #expect(panel.networks.first { $0.id == 1 }?.name == "Ethereum")
-        let notice = ExploreLive.chainNotice(chainId: Self.customChainId, failed: [Self.customChainId],
-                                             rateLimited: [], loc: loc, networks: networks)
-        #expect(notice == loc.t("explore.chainDown", vars: ["chain": name]))
-        #expect(ExploreLive.chainNotice(chainId: Self.customChainId, failed: [Self.customChainId],
-                                        rateLimited: [], loc: loc)?.contains(name) == false,
-                "the catalogue alone could not name it")
 
         // A sign-in message for that network: its chain fact.
         let message = """

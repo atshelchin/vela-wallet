@@ -154,11 +154,6 @@ final class SettingsStore {
             onFault: { print("[vela-wallet] signing_pages fault: \($0)") },
             skipsUnchanged: true
         )
-        // Spec 100: the add-network sheet's endings, read when they happen so
-        // the app can wire the browser after both exist.
-        executor.onDappAddSettled = { [weak self] tab, id, outcome in
-            self?.onDappAddSettled(tab, id, outcome)
-        }
         executor.onEndpointsWritten = { [weak self] endpoints in
             self?.onEndpointsWritten(endpoints)
         }
@@ -337,53 +332,11 @@ final class SettingsStore {
         core.dispatch(CoreJSON.string(["type": "custom_space_changed", "id": id, "testnet": testnet]))
     }
 
-    // MARK: - A page asks to add a network (spec 100)
-
-    /// Set by the app: a page's add-network request is over — carry the ending
-    /// to the browser machine (`add_network_answered`).
-    var onDappAddSettled: (_ tab: String, _ id: String, _ outcome: [String: Any]) -> Void = { _, _, _ in }
-
-    /// The browser machine's `forward_to_add_network`, carried here as it came.
-    func dappAddRequested(_ forward: [String: Any]) {
-        core.dispatch(CoreJSON.string([
-            "type": "dapp_add_requested",
-            "tab": forward["tab"] as? String ?? "",
-            "id": forward["id"] as? String ?? "",
-            "origin": forward["origin"] as? String ?? "",
-            "ask": forward["ask"] ?? [String: Any](),
-        ]))
-    }
-
-    /// The sheet's Add Network — the core saves only from `ready`.
-    func dappAddApproved() {
-        core.dispatch(CoreJSON.string(["type": "dapp_add_approved", "now_iso": Self.nowISO]))
-    }
-
-    /// dapp-13: "Add unverified network", after its explicit confirmation —
-    /// the core saves only where `can_add_unverified` held.
-    func dappAddApprovedUnverified() {
-        core.dispatch(CoreJSON.string(["type": "dapp_add_approved_unverified", "now_iso": Self.nowISO]))
-    }
-
     /// "Only use my node" on a network's page (owner decision 2026-10-28).
     /// Saved with the network's config; it binds the pool only while the RPC
     /// is the person's own — the core's rule, not this shell's.
     func onlyMineChanged(chainId: Int, on: Bool) {
         core.dispatch(CoreJSON.string(["type": "only_mine_changed", "chain_id": chainId, "on": on]))
-    }
-
-    /// The sheet closed, by any button — the core decides what that answers.
-    func dappAddDeclined() {
-        core.dispatch(CoreJSON.string(["type": "dapp_add_declined"]))
-    }
-
-    func dappAddRetried() {
-        core.dispatch(CoreJSON.string(["type": "dapp_add_retried"]))
-    }
-
-    /// The page that asked is gone (`cancel_add_network`).
-    func dappAddCancelled(tab: String, id: String) {
-        core.dispatch(CoreJSON.string(["type": "dapp_add_cancelled", "tab": tab, "id": id]))
     }
 
     /// Opening a network's detail page.

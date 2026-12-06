@@ -12,12 +12,10 @@
 //
 //  Two halves, and they reach the screen by different doors:
 //
-//  - the ADDRESS BOOK runs behind `VELA_PAGE=contacts-live`, which mounts the
-//    real machine over the device's own storage without a passkey ceremony;
 //  - the SEND journey runs in the parallel space, whose fixed keyset signs
 //    without a finger.
 //
-//  Neither spends money. The one 054 claim that does — a two-row split landing
+//  It spends no money. The one 054 claim that does — a two-row split landing
 //  as one operation — is in `LiveWiringAcceptanceTests` beside the other live
 //  sends, behind `-DVELA_LIVE_SEND`.
 //
@@ -74,124 +72,6 @@ final class ParityAcceptanceTests: XCTestCase {
     private let probeAddress = "0x1111111111111111111111111111111111111111"
 
     // MARK: - US5b: the form saves somebody
-
-    /// 新建联系人 → type → 保存 → they are in the book, and they survive a
-    /// relaunch because the core wrote them to this device's storage.
-    ///
-    /// Then the same contact is deleted from its own page, which is the second
-    /// control this spec wired and the one the row swipe could already do.
-    func testAContactTypedOnThePhoneIsSavedAndThenDeleted() throws {
-        let app = launch(page: "contacts-live")
-        XCTAssertTrue(app.staticTexts["通讯录"].waitForExistence(timeout: 20),
-                      "the address book never appeared")
-
-        // Clean slate: if a previous run left the probe behind, its page is
-        // where this one would otherwise fail for the wrong reason.
-        if app.staticTexts[probeName].exists {
-            tap(app.staticTexts[probeName], "the leftover probe")
-            deleteTheOpenContact(app)
-            XCTAssertTrue(app.staticTexts["通讯录"].waitForExistence(timeout: 10))
-        }
-
-        // The header's +, by identifier: the empty state's CTA carries the
-        // same word, and a query that matches both fails on ambiguity rather
-        // than picking one — which is what the first device run did.
-        tap(app.buttons["contacts.add"], "the + button")
-        // The menu, then the form. Both are sheets, and the form is the one
-        // with a title only it has.
-        tap(app.buttons["新建联系人"].firstMatch, "新建联系人")
-        XCTAssertTrue(app.staticTexts["新建联系人"].waitForExistence(timeout: 10),
-                      "the add form never opened — the menu row still leads nowhere")
-        attach(app.screenshot(), named: "device-contact-form-empty")
-
-        // Save is SHUT on an empty address.
-        let save = app.buttons["保存"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 10), "保存 is missing")
-        XCTAssertFalse(save.isEnabled, "保存 offered to save an empty form")
-
-        let name = app.textFields["名称"].firstMatch
-        tap(name, "the name field")
-        name.typeText(probeName)
-        let address = app.textFields["地址"].firstMatch
-        tap(address, "the address field")
-        address.typeText(probeAddress)
-
-        XCTAssertTrue(save.isEnabled, "保存 stayed shut on a complete form")
-        attach(app.screenshot(), named: "device-contact-form-filled")
-        // The keyboard covers the bottom of the sheet; dismissing it first is
-        // what makes the CTA a thing a finger can actually reach.
-        app.staticTexts["新建联系人"].tap()
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
-        save.tap()
-
-        XCTAssertTrue(app.staticTexts[probeName].waitForExistence(timeout: 15),
-                      "the contact was typed and saved and is not in the book")
-        attach(app.screenshot(), named: "device-contact-saved")
-
-        // It is on THIS DEVICE's storage, not in a view that happens to hold
-        // it — which is the only claim a relaunch can settle. Relaunching the
-        // SAME instance rather than building a second one: a fresh
-        // `XCUIApplication` re-negotiates the automation session, and that is
-        // what timed the runner out the first time this ran.
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.staticTexts[probeName].waitForExistence(timeout: 30),
-                      "the contact did not survive a relaunch")
-
-        // And out again, from the page's own 删除联系人.
-        tap(app.staticTexts[probeName], "the probe's row")
-        XCTAssertTrue(app.staticTexts["最近往来"].waitForExistence(timeout: 10),
-                      "the contact's page never opened")
-        attach(app.screenshot(), named: "device-contact-detail")
-        deleteTheOpenContact(app)
-        XCTAssertTrue(app.staticTexts["通讯录"].waitForExistence(timeout: 10),
-                      "deleting from the detail page did not return to the book")
-        XCTAssertFalse(app.staticTexts[probeName].exists,
-                       "删除联系人 did nothing — the contact is still there")
-    }
-
-    /// The star on a contact's page flips, and the flip is the core's: the
-    /// contact moves into 收藏 on the list behind it.
-    func testTheStarOnAContactsPageFlips() throws {
-        let app = launch(page: "contacts-live")
-        XCTAssertTrue(app.staticTexts["通讯录"].waitForExistence(timeout: 20),
-                      "the address book never appeared")
-
-        // An empty book has nothing to star, and "还没有联系人" is how the
-        // screen says so. Skipping is honest; tapping the empty artwork and
-        // asserting a page opened would be a test failing for the app's
-        // correct behaviour.
-        if app.staticTexts["还没有联系人"].waitForExistence(timeout: 5) {
-            throw XCTSkip("this device's address book is empty — nothing to star")
-        }
-        // A contact ROW, not whichever static text happens to be first — the
-        // section header and the index rail are texts too. Rows are buttons,
-        // and the ones that are contacts carry a shortened address in their
-        // label ("… 0x1111…1111").
-        let row = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "0x")
-        ).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "the list has no contact rows")
-        row.tap()
-        XCTAssertTrue(app.staticTexts["最近往来"].waitForExistence(timeout: 10),
-                      "a contact's page never opened")
-
-        let star = app.buttons["收藏"].firstMatch
-        XCTAssertTrue(star.waitForExistence(timeout: 10),
-                      "the page has no star at all")
-        let before = star.isSelected
-        star.tap()
-        // The control reports its own state, which is what a person using
-        // VoiceOver hears — a star that changes colour and nothing else is
-        // invisible to them.
-        let flipped = NSPredicate(format: "isSelected == %@", NSNumber(value: !before))
-        expectation(for: flipped, evaluatedWith: star)
-        waitForExpectations(timeout: 10)
-        attach(app.screenshot(), named: "device-contact-star")
-
-        // Put it back, so the device's book is as it was found.
-        star.tap()
-    }
 
     // MARK: - US3: the payroll importer
 

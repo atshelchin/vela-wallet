@@ -184,7 +184,7 @@ final class BalanceExecutor {
             return CoreJSON.string(["type": "privacy_written"])
 
         default:
-            // See `ContactsExecutor`: logged, not trapped. `fetch_errored` is
+            // Logged, not trapped. `fetch_errored` is
             // the answer that leaves the core able to retry rather than stalled
             // holding the home screen blank.
             VelaLog.failure(.balance, kind: "unhandled_operation", "\(operation["type"] ?? "?")")

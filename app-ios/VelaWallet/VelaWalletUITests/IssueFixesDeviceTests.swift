@@ -36,67 +36,6 @@ final class IssueFixesDeviceTests: XCTestCase {
         app.terminate()
     }
 
-    /// #445 — Add member on a book of eight: the sheet can be searched, says
-    /// so when nothing matches, and keeps the ticks it hides.
-    func testTheMemberPickerCanBeSearched() {
-        let app = launch(page: "contacts-gallery", state: "c10")
-        XCTAssertTrue(app.staticTexts["添加成员"].waitForExistence(timeout: 20))
-        settle()
-        attach(app.screenshot(), named: "445-open")
-
-        let field = app.textFields["搜索名字、ENS 或地址"]
-        XCTAssertTrue(field.waitForExistence(timeout: 6), "the picker of eight has no search field")
-        field.tap()
-        field.typeText("Ali")
-        settle(1)
-        attach(app.screenshot(), named: "445-query-ali")
-        XCTAssertTrue(app.staticTexts["Alice"].exists, "Alice should match \"Ali\"")
-        XCTAssertFalse(app.staticTexts["Charlie"].exists, "Charlie should be filtered out")
-
-        field.typeText("zzz")
-        settle(1)
-        attach(app.screenshot(), named: "445-no-match")
-        XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "没有匹配")).firstMatch.exists,
-            "no \"no matches\" line"
-        )
-        app.terminate()
-    }
-
-    /// #449 — Contacts → menu → Export contacts opens the share sheet.
-    func testExportContactsOpensTheShareSheet() {
-        let app = launch(page: "contacts-live")
-        let add = app.buttons["contacts.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 20))
-        settle()
-        add.tap()
-        settle(1.2)
-        attach(app.screenshot(), named: "449-menu")
-
-        tap(element(labelled: "导出通讯录", in: app))
-        // The menu has to finish leaving before the share sheet is asked for —
-        // that ordering is the fix — so give it the dismissal and the sheet's
-        // own rise.
-        settle(3)
-        attach(app.screenshot(), named: "449-after-export")
-        let share = app.otherElements["ActivityListView"]
-        let shareShown = share.waitForExistence(timeout: 8)
-            || app.navigationBars["UIActivityContentView"].exists
-            || app.buttons["Close"].exists || app.buttons["关闭"].exists
-        attach(app.screenshot(), named: "449-share-sheet")
-        XCTAssertTrue(shareShown, "no share sheet after Export")
-
-        // Leave without sending the file anywhere.
-        app.swipeDown(velocity: .fast)
-        settle(1.5)
-        if share.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-            settle(1)
-        }
-        attach(app.screenshot(), named: "449-dismissed")
-        app.terminate()
-    }
-
     /// #450 — USB security key with none plugged in: "insert your security
     /// key", never "biometric authentication is not available". Closed again.
     func testASecurityKeyWithNonePluggedInAsksForIt() {

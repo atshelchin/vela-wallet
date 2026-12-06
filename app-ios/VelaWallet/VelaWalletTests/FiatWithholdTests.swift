@@ -324,9 +324,6 @@ struct FiatWithholdTests {
             #expect(waitingRow.balance == settledRow.balance && !waitingRow.balance.isEmpty)
         }
         expectNoFiat(before, "holdings")
-        // The network picker's per-network worth, the same holdings.
-        #expect(WalletLive.networkHoldings(balance, display: waiting).isEmpty)
-        #expect(WalletLive.networkHoldings(balance, display: committed)[100] == "¥2,928.75")
     }
 
     @Test func assets() {

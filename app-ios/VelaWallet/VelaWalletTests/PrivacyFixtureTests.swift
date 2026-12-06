@@ -67,6 +67,10 @@ struct PrivacyFixtureTests {
         )
     }()
 
+    /// The fixture's surfaces this shell does not draw (spec 111): the in-app
+    /// browser's network picker and a contact's page went with them.
+    private static let notDrawnHere: Set<String> = ["network_picker", "contact_activity"]
+
     private func views(_ side: String) throws -> (BalanceViewWire, FeedViewWire) {
         let half = try #require(Self.fixture.raw[side] as? [String: Any])
         let balance = try CoreJSON.decode(BalanceViewWire.self, from: try #require(half["balance"] as? [String: Any]))
@@ -139,9 +143,6 @@ struct PrivacyFixtureTests {
         }
         out["transfer_detail"] = items.filter { $0.dapp == nil }.flatMap(detail)
         out["dapp_detail"] = items.filter { $0.dapp != nil }.flatMap(detail)
-        out["contact_activity"] = Self.texts(feed.contactRows.map {
-            WalletLive.activityRow($0, loc: loc, hidden: hidden)
-        })
         out["account_switcher"] = Self.texts(SettingsLive.withAccounts(
             session: try session(balance), balances: balance.switcher.balances,
             hidden: balance.switcher.hidden, display: .usd,
@@ -152,7 +153,6 @@ struct PrivacyFixtureTests {
         ).balanceDetail) + Self.texts(SettingsLive.withUnreachable(
             balance, display: .usd, on: SettingsFixtures.build(.sr3, loc: loc), loc: loc
         ).unreachable)
-        out["network_picker"] = Array(WalletLive.networkHoldings(balance, display: .usd).values)
         out["receipt_toast"] = feed.toast.map { [$0.value] } ?? []
         return out
     }
@@ -197,7 +197,8 @@ struct PrivacyFixtureTests {
         let (balance, feed) = try views("hidden")
         #expect(balance.hidden && feed.hidden && balance.switcher.hidden)
         let surfaces = try maskedSurfaces(balance, feed)
-        #expect(Set(surfaces.keys) == Set(Self.fixture.masked), "this shell builds every masked surface")
+        #expect(Set(surfaces.keys) == Set(Self.fixture.masked).subtracting(Self.notDrawnHere),
+                "this shell builds every masked surface it draws")
         for (name, texts) in surfaces.sorted(by: { $0.key < $1.key }) {
             #expect(leaks(texts).isEmpty, "\(name) leaks \(leaks(texts))")
         }

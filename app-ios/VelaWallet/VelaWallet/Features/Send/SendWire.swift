@@ -196,7 +196,7 @@ struct SendRecipientIdentityWire: Decodable, Equatable {
 /// `unknown`, and a name nobody can say the source of is not drawn — untagged,
 /// it would look like the person's own (the core's own rule for one).
 enum SendNameSourceWire: Decodable, Equatable {
-    /// The person's own word: their account, their contact, their list.
+    /// The person's own word: their account, their list.
     case own
     /// The public wallet registry, where anyone can register any name.
     case registry
@@ -485,7 +485,6 @@ struct SendViewWire: Decodable, Equatable {
     let multiSpecs: [SendMultiSpecWire]
 
     let showScanner: Bool
-    let showContactPicker: Bool
     let showBatchImport: Bool
     /// Why a scanned request cannot be fulfilled (spec 055): a chain this
     /// wallet does not have, or a token it cannot identify on one it does.
@@ -587,10 +586,6 @@ struct SendViewWire: Decodable, Equatable {
     /// send-11: why the last passkey prompt signed nothing
     /// (`cancelled` / `timed_out`).
     var passkeyNote: String?
-    /// A multisig's rule, and what its confirm proposed (native multisig
-    /// M2): the transaction's own sheet takes over from `proposed`.
-    var multisig: SendMultisigRefWire?
-    var proposed: SendProposedWire?
     /// Which field the token picker is choosing for.
     var pickerTarget: String?
 }
@@ -613,16 +608,4 @@ struct SendMaxMovedWire: Decodable, Equatable {
 struct SendFeeMovedWire: Decodable, Equatable {
     let key: String
     var max: SendMaxMovedWire?
-}
-
-/// `SendMultisigRef`: "2 of 3 approve".
-struct SendMultisigRefWire: Decodable, Equatable {
-    let threshold: Int
-    let owners: Int
-}
-
-/// `SendProposed`: the proposal a multisig's confirm made.
-struct SendProposedWire: Decodable, Equatable {
-    let chainId: Int
-    let safeTxHash: String
 }

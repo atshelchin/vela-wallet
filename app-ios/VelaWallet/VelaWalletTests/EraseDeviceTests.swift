@@ -37,8 +37,8 @@ struct EraseDeviceTests {
     private func seedEverything(_ store: VelaStore) {
         store.writeList(VelaStore.Key.accounts, [["id": "a", "address": "0x88cCA0EeDbF2C4426110bbFc998F048689266894"]])
         store.writeString(VelaStore.Key.activeIndex, "0")
-        store.writeList(VelaStore.Key.contacts, [["address": "0x1"]])
-        store.writeList(VelaStore.Key.contactGroups, [["id": "g"]])
+        store.writeList("vela.contacts", [["address": "0x1"]])
+        store.writeList("vela.contactGroups", [["id": "g"]])
         store.writeList(VelaStore.Key.transactionHistory, [["id": "t"]])
         store.writeString(VelaStore.Key.theme, "dark")
         store.writeString(VelaStore.Key.balanceCache, #"{"0x1":{"usd":1}}"#)

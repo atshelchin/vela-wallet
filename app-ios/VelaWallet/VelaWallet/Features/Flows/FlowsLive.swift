@@ -250,19 +250,8 @@ enum FlowsLive {
         readRequest: @escaping (String) -> String? = { _ in nil },
         networks: WalletNetworks = .builtin
     ) -> TxDetailModel {
-        var detail = recordDetail(item, record: record, on: model, loc: loc, hidden: hidden, display: display,
-                                  readRequest: readRequest, networks: networks)
-        // r4D-17 / r8-17: a multisig's execution happened on chain for every
-        // member — no local record to delete (its own sheet draws it).
-        if isMultisigRecord(item) { detail.deleteLabel = nil }
-        return detail
-    }
-
-    /// A multisig transaction's executed row (or a batch of them, folded):
-    /// the core's row-id scheme says so.
-    static func isMultisigRecord(_ item: FeedItemWire) -> Bool {
-        MsRules.transactionOfRow(item.id) != nil
-            || (item.batch?.ids ?? []).contains { MsRules.transactionOfRow($0) != nil }
+        recordDetail(item, record: record, on: model, loc: loc, hidden: hidden, display: display,
+                     readRequest: readRequest, networks: networks)
     }
 
     private static func recordDetail(

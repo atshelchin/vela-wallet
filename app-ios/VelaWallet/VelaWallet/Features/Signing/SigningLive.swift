@@ -128,6 +128,14 @@ enum SigningLive {
     /// Nothing listens on it: an answer addressed here never reaches a page.
     static let walletTransport = "wallet"
 
+    /// `https://app.example:8443/x` → `app.example:8443`; anything without a
+    /// scheme is its own host.
+    static func hostOf(origin: String) -> String {
+        guard let separator = origin.range(of: "://") else { return origin }
+        let rest = origin[separator.upperBound...]
+        return String(rest.prefix { $0 != "/" })
+    }
+
     /// Where a site's icon conventionally lives, best first. Https only: never
     /// over plain http, where anybody on the path could answer with somebody
     /// else's brand.
@@ -274,20 +282,6 @@ enum SigningLive {
         }
     }
 
-    /// r10 follow-up: a network-space switch moved the asking site since its
-    /// last request — the core's line (`SignRequestView.space_note`), drawn
-    /// once under the requester, with the network it is on now. `nil` for
-    /// the wallet's own request and for a site nothing moved.
-    ///
-    /// Beside the model, not in it: `SigningModel` is copied through every
-    /// unoptimised frame of its builders (`ScreenModelStackTests`).
-    static func spaceNote(_ sign: SignViewWire, networks: WalletNetworks, loc: Loc) -> String? {
-        guard let request = sign.request, !request.firstParty, let note = request.spaceNote else { return nil }
-        return loc.t(note.key, vars: [
-            "network": networks.meta(note.chainId)?.displayName ?? String(note.chainId),
-        ])
-    }
-
     static func model(
         fallback: SigningModel,
         request: SigningController.Incoming,
@@ -303,7 +297,7 @@ enum SigningLive {
         gate: SignConfirmStateWire? = nil
     ) -> SigningModel {
         let loc = context.loc
-        let host = BrowserEngine.hostOf(origin: request.origin)
+        let host = hostOf(origin: request.origin)
         // The wallet asking itself (the key backup) — the core's word, which
         // the shell said once, where it raised the request; never read off
         // the reading, which a site can submit byte for byte.
@@ -379,8 +373,8 @@ enum SigningLive {
             // dress up as a bank.
             dapp: (name: own ? "Vela Wallet" : (host.isEmpty ? request.origin : host),
                    host: own ? "" : (host.isEmpty ? request.origin : host),
-                   letter: ExploreLive.site(host: host, name: host, origin: request.origin).letter,
-                   tint: ExploreLive.tint(for: host)),
+                   letter: (own ? "Vela" : host).prefix(1).uppercased(),
+                   tint: BrandPalette.unknown),
             network: (name: context.chainName, dot: context.chainDot),
             blocks: blocks,
             tech: TechModel(
@@ -1823,7 +1817,7 @@ enum SigningLive {
             // in-band ERC-20 fee is its own amount under its own ticker, never
             // the native figure — and what it costs. The design sheet is
             // explicit that these two surfaces must not drift.
-            value = SendLive.feeRowPrefix + SendLive.feeLine(estimate, view: nil, fee: fee, display: context.display,
+            value = SendLive.feeLine(estimate, view: nil, fee: fee, display: context.display,
                                            networks: context.networks)
         } else if let failure = fee?.failure {
             // The core's one state for the row and the footer (PR 2 note 1):

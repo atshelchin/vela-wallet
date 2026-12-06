@@ -2,16 +2,12 @@
 //  R10FollowUpTests.swift
 //  VelaWalletTests
 //
-//  The round-10 follow-ups this shell sends and draws
-//  (docs/multisig-machines.md §10) — each a send or a draw, through the real
+//  The round-10 follow-ups this shell sends and draws — each a send or a
+//  draw, through the real
 //  core:
 //
 //  - the incoming scan: `interacting {on}` holds a due scan until `off`;
 //    `refreshed` reads the store and scans; `sent` scans alone;
-//  - the in-app browser: `space_networks_changed` — the other space's
-//    network refused naming that space; a site moved by a space switch
-//    carries `space_note` into its next sheet, and the sign machine's view
-//    carries it to the sheet's line (`space_noted`);
 //  - keys: the record's own key names and the account's name beside them —
 //    a key row never takes the account's name ("Interleave");
 //  - Send: `tokens_failed_key` drawn with "Try again" and no alert; `left`.
@@ -92,94 +88,6 @@ struct R10FollowUpTests {
         #expect(root.contains(#"activity.scrolling("history", $0)"#))
         #expect(root.contains(#"activity.scrolling("home", $0)"#))
         #expect(try source("App/AppGraph.swift").contains("activityStore?.sent(userOpHash:"))
-    }
-
-    // MARK: - The in-app browser and the network space
-
-    private let dapp = "https://dapp.example"
-    private let a1 = "0x1111111111111111111111111111111111111111"
-    private let sepolia = 11_155_111
-
-    private func spaceHarness() async -> BrowserHarness {
-        let h = BrowserHarness(seed: { store in
-            store.writeString("vela.perm.\(self.dapp)", BrowserHarness.grant(self.dapp, self.a1, chain: 100))
-            store.writeString("vela.chain.\(self.dapp)", "100")
-        })
-        h.browser.startConnections()
-        h.browser.networksChanged([1, 100], space: .mainnet, known: [1, 100, sepolia])
-        h.browser.accountsChanged(addresses: [a1], active: a1)
-        await h.until { h.browser.dbr.ready }
-        await h.hello("t1", doc: "d1", origin: dapp)
-        return h
-    }
-
-    /// The other space's network is 4902 naming that space — never "not in
-    /// Vela's networks".
-    @Test func theOtherSpacesNetworkIsRefusedNamingThatSpace() async {
-        let h = await spaceHarness()
-        await h.ask("t1", doc: "d1", origin: dapp, id: "sw", method: "wallet_switchEthereumChain",
-                    params: [["chainId": "0xaa36a7"]])
-        await h.until { h.answer("t1", id: "sw") != nil }
-        let error = h.answer("t1", id: "sw")?.message["error"] as? [String: Any]
-        #expect((error?["code"] as? NSNumber)?.intValue == 4902)
-        let message = error?["message"] as? String ?? ""
-        #expect(message.contains("testnet"), "\(message)")
-        #expect(!message.contains("not in Vela's networks"), "\(message)")
-    }
-
-    /// A space switch moves the site to the new space's network, and its
-    /// next request carries the note into the sheet it opens.
-    @Test func aSiteMovedByASpaceSwitchCarriesTheNoteIntoItsSheet() async {
-        let h = await spaceHarness()
-        h.browser.networksChanged([sepolia], space: .testnet, known: [1, 100, sepolia])
-        await h.settle()
-        await h.ask("t1", doc: "d1", origin: dapp, id: "s1", method: "personal_sign",
-                    params: ["0x68656c6c6f", a1])
-        await h.until { !h.forwards.isEmpty }
-        #expect(h.forwards.first?.chainId == sepolia, "the site is on the space's network now")
-        #expect(h.forwards.first?.spaceNote == sepolia, "the switch is said on its sheet")
-        #expect(h.browser.dbr.signing?.spaceNote?.key == "connect.browser.spaceMoved")
-    }
-
-    /// The sign machine hears the note (`space_noted`) and its view carries
-    /// it to the sheet, in the network's own name.
-    @Test func theSigningSheetSaysTheSiteMovedOnce() throws {
-        let store = VelaStore(defaults: UserDefaults(suiteName: "vela.tests.r10b.\(UUID().uuidString)")!)
-        let port = ScriptedRelayPort()
-        let relay = RelayClient(port: port, now: { 0 }, retryDelayMs: 0)
-        let accounts = ScriptedAccounts()
-        let controller = SigningController(
-            wallet: (address: golden, credentialId: "cred-1"),
-            relay: relay,
-            accounts: accounts,
-            spine: UserOpSpine(relay: relay, accounts: accounts, signer: { CountingSigner() }),
-            store: store,
-            pool: RpcPool(store: store, accounts: AccountStore(), offline: true),
-            ports: SigningController.Ports(knownChains: { [100, 11_155_111] })
-        )
-        controller.open(SigningController.Incoming(
-            id: "req-1", method: "personal_sign", paramsJson: #"["0x68656c6c6f","\#(golden)"]"#,
-            origin: dapp, transportId: "tab-1", chainId: sepolia, spaceNote: sepolia
-        ))
-        let note = try #require(controller.sign.request?.spaceNote)
-        #expect(note.chainId == sepolia)
-        let line = try #require(SigningLive.spaceNote(controller.sign, networks: .builtin, loc: loc))
-        #expect(line == loc.t("connect.browser.spaceMoved", vars: ["network": "Sepolia"]), "\(line)")
-    }
-
-    /// The connection sheet draws the consent's note under the site.
-    @Test func theConnectionSheetSaysTheSiteMoved() throws {
-        let dbr = try CoreJSON.decode(DbrViewWire.self, from: [
-            "ready": true, "tabs": [], "sites": [], "signing": NSNull(), "queued_signing": 0,
-            "consent": [
-                "tab": "t1", "origin": dapp, "methods": ["eth_requestAccounts"], "address": a1,
-                "chain_id": sepolia, "space_note": ["chain_id": sepolia, "key": "connect.browser.spaceMoved"],
-            ],
-        ])
-        let model = ExploreLive.connectionModel(
-            dbr: dbr, tab: nil, engine: nil, identity: (name: "Mine", address: a1), loc: loc
-        )
-        #expect(model.statusLine == loc.t("connect.browser.spaceMoved", vars: ["network": "Sepolia"]))
     }
 
     // MARK: - Keys are not accounts

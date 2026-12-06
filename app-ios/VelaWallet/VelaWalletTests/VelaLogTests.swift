@@ -19,12 +19,12 @@ struct VelaLogTests {
         VelaLog.resetRecentFailures()
         defer { VelaLog.resetRecentFailures() }
         for index in 1...11 {
-            VelaLog.failure(.browser, kind: "k\(index)")
+            VelaLog.failure(.sign, kind: "k\(index)")
         }
         let recent = VelaLog.recentFailures
         #expect(recent.count == VelaLog.ringCap)
-        #expect(recent.first == "browser: k4")
-        #expect(recent.last == "browser: k11")
+        #expect(recent.first == "sign: k4")
+        #expect(recent.last == "sign: k11")
     }
 
     @Test func aRingEntryIsScopeAndKindOnly() {

@@ -57,7 +57,6 @@ final class FlowNav {
         .sendForm: .sd2,
         .sendConfirm: .sd3,
         .sendReceipt: .sd4b,
-        .contactPick: .sd2e,
         .feeToken: .sd2f,
         .batchImport: .sd2c,
         .sendMulti: .sd1b,

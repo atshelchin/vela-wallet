@@ -45,30 +45,28 @@ struct ScreenModelStackTests {
         let loc = Loc(overrideTag: "en", preferredLanguages: [])
         var model = SettingsFixtures.build(.st14, loc: loc)
         let copy = model
-        let title = model.about.debugMode.title
+        let chain = model.openNetworkChain
         model.page = .storage
-        model.about.debugMode.title = "changed"
+        model.openNetworkChain = 8453
         #expect(copy.page == .about)
-        #expect(copy.about.debugMode.title == title)
-        #expect(title != "changed")
+        #expect(copy.openNetworkChain == chain)
+        #expect(chain != 8453)
         #expect(model.page == .storage)
-        #expect(model.about.debugMode.title == "changed")
+        #expect(model.openNetworkChain == 8453)
     }
 
     /// Every other screen model is a value a builder copies once per step,
     /// so each byte here is paid several times over in an unoptimised frame.
     /// The budget is the line past which a model is boxed like the settings
-    /// one. Measured 2026-10-02: Explore 1,984 B (closest), Flow 1,280 B,
-    /// Send 1,130 B, Signing 1,010 B, Contacts 705 B, Wallet 536 B.
+    /// one. Measured 2026-10-02: Flow 1,280 B, Send 1,130 B, Signing
+    /// 1,010 B, Wallet 536 B.
     @Test func everyScreenModelStaysUnderTheBudget() {
         let budget = 2_048
         let sizes: [(String, Int)] = [
             ("SettingsScreenModel", MemoryLayout<SettingsScreenModel>.size),
-            ("ExploreHomeModel", MemoryLayout<ExploreHomeModel>.size),
             ("FlowScreenModel", MemoryLayout<FlowScreenModel>.size),
             ("SendViewWire", MemoryLayout<SendViewWire>.size),
             ("SigningModel", MemoryLayout<SigningModel>.size),
-            ("ContactsScene", MemoryLayout<ContactsScene>.size),
             ("WalletHomeModel", MemoryLayout<WalletHomeModel>.size),
         ]
         for (name, size) in sizes {
@@ -96,10 +94,6 @@ struct ScreenModelStackTests {
         let prefs = Preferences(store: store)
         prefs.boot()
         let report = DeviceStorage.measure(store)
-        let sites = [
-            DbrSiteViewWire(origin: "https://app.uniswap.org", address: Self.address, chainId: 1, grantedAtMs: 1),
-            DbrSiteViewWire(origin: "http://192.168.1.5:3000", address: Self.address, chainId: 100, grantedAtMs: 2),
-        ]
         let facts = SettingsLive.FeedbackFacts(version: "0.9.5", commit: "abc1234", platform: "iOS 26.5",
                                                language: "zh", unreachable: [])
         var built: SettingsScreenModel?
@@ -107,7 +101,7 @@ struct ScreenModelStackTests {
             // The main thread waits in `pthread_join` meanwhile: nothing runs
             // beside this, so reading main-actor state from here is sequential.
             built = Self.buildLikeRootView(
-                loc: loc, prefs: prefs, report: report, sites: sites, facts: facts
+                loc: loc, prefs: prefs, report: report, facts: facts
             )
         }
         print("ScreenModelStackTests: the settings builder used \(used) B of stack")
@@ -118,10 +112,10 @@ struct ScreenModelStackTests {
 
     /// The other screens' builders that run on the main thread's body pass —
     /// signing's fallback (`RootView.signingModel` builds it on every sheet),
-    /// the send flow's base, the wallet home, Explore — each across all its
-    /// states, against a budget of its own. Measured 2026-10-02 (simulator,
-    /// arm64, Debug), the deepest state of each: signing 90,720 B, the flow
-    /// 74,064 B, wallet home 36,576 B, Explore 30,864 B — all under the
+    /// the send flow's base, the wallet home — each across all its states,
+    /// against a budget of its own. Measured 2026-10-02 (simulator, arm64,
+    /// Debug), the deepest state of each: signing 90,720 B, the flow
+    /// 74,064 B, wallet home 36,576 B — all under the
     /// settings builder's pre-fix 202,880 B; signing is the one to watch.
     @Test func theOtherScreenBuildersFitTheirBudget() {
         let budget = 128 * 1024
@@ -139,10 +133,6 @@ struct ScreenModelStackTests {
             worst["WalletFixtures.buildMobileState", default: 0] = max(worst["WalletFixtures.buildMobileState", default: 0],
                 Self.stackBytesUsed { _ = MainActor.assumeIsolatedUnchecked { WalletFixtures.buildMobileState(state, loc: loc) } })
         }
-        for state in ExploreStateId.allCases {
-            worst["ExploreFixtures.buildMobileState", default: 0] = max(worst["ExploreFixtures.buildMobileState", default: 0],
-                Self.stackBytesUsed { _ = MainActor.assumeIsolatedUnchecked { ExploreFixtures.buildMobileState(state, loc: loc) } })
-        }
         for (name, used) in worst.sorted(by: { $0.key < $1.key }) {
             print("ScreenModelStackTests: \(name) used \(used) B of stack at most")
             #expect(used > 0 && used <= budget, "\(name) used \(used) B of stack, over its \(budget) B budget")
@@ -157,7 +147,6 @@ struct ScreenModelStackTests {
         loc: Loc,
         prefs: Preferences,
         report: DeviceStorage.Report,
-        sites: [DbrSiteViewWire],
         facts: SettingsLive.FeedbackFacts
     ) -> SettingsScreenModel {
         MainActor.assumeIsolatedUnchecked {
@@ -171,7 +160,6 @@ struct ScreenModelStackTests {
             model = SettingsLive.withEraseFailure(["vela.contacts"], on: model, loc: loc)
             model.page = .about
             model = SettingsLive.withStorage(report, on: model, loc: loc)
-            model = SettingsLive.withConnections(sites, on: model, loc: loc)
             model = SettingsLive.withAbout(version: "0.9.5", commit: "abc1234", networkCount: 24, on: model, loc: loc)
             model = SettingsLive.withFeedback(facts, on: model, loc: loc)
             return model

@@ -8,8 +8,7 @@
 //    the sheet hands back what the sheet showed (`review`: the reading, the
 //    guard and the verdict, as the core wrote them, and Refuse blind
 //    signing) and whether the press was the "… anyway" one
-//    (`anyway_confirmed`); every multisig signing event carries
-//    `anyway_confirmed` and `refuse_blind`. No review, nothing is signed.
+//    (`anyway_confirmed`). No review, nothing is signed.
 //  - P2-3: the simulation reads NFTs, approvals and what it cannot read —
 //    three judgments the sheet draws as balance rows.
 //
@@ -144,16 +143,6 @@ struct R41ApproveReviewTests {
         #expect(try CoreJSON.decode(SignViewWire.self, from: taken.view).phase == .preparing)
     }
 
-    /// Every multisig signing press carries the door's "… anyway" and the pref.
-    @Test func aMultisigPressCarriesItsAnywayAndRefuseBlind() {
-        let anyway = MsSignDoor(shows: .review, enabled: true, anyway: true, reasonKey: nil, retry: false)
-        let fields = MsRules.pressFields(anyway, refuseBlind: true)
-        #expect(fields["anyway_confirmed"] as? Bool == true)
-        #expect(fields["refuse_blind"] as? Bool == true)
-        let plain = MsRules.pressFields(.unanswered, refuseBlind: false)
-        #expect(plain["anyway_confirmed"] as? Bool == false)
-        #expect(plain["refuse_blind"] as? Bool == false)
-    }
 }
 
 // MARK: - P2-3: NFTs, approvals, and what Vela can't read

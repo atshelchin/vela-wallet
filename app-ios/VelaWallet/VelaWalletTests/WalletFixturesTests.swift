@@ -170,7 +170,7 @@ struct WalletFixturesTests {
         // No key leaks: resolved strings never look like corpus keys (FR-010).
         for s in [model.balance.label, model.actions.receive, model.actions.send,
                   model.actions.scan, model.activitySection.title, model.assetsSection.title,
-                  model.tabs.wallet, model.tabs.contacts, model.tabs.explore, model.tabs.settings] {
+                  model.tabs.wallet, model.tabs.settings] {
             #expect(!s.contains("."))
             #expect(!s.isEmpty)
         }

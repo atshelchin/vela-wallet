@@ -20,9 +20,6 @@
 //  - `confirm`  the tap that moves value or signs — Confirm & Send, Sign,
 //               Approve (native parity, premium motion): firmer than a press,
 //               so the one tap that matters feels like it did
-//  - `approvalCounted`  a member's approval counted towards a multisig's
-//               threshold (the web's "1 of 2 approved" moving) — a level
-//               rising, for the native multisig screens
 //
 //  **Never** for scrolling, a row tap that navigates, re-tapping the tab in
 //  force, Back, a sheet opening or closing, typing, animation, or a value the
@@ -40,7 +37,7 @@ import SwiftUI
 import UIKit
 
 enum VelaHaptic: CaseIterable {
-    case press, detent, select, success, reject, confirm, approvalCounted
+    case press, detent, select, success, reject, confirm
 
     /// A confirmation, not a jolt: a CTA is a tap, not a transaction.
     private static let pressIntensity: CGFloat = 0.7
@@ -73,8 +70,6 @@ enum VelaHaptic: CaseIterable {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         case .confirm:
             UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: Self.confirmIntensity)
-        case .approvalCounted:
-            UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: Self.pressIntensity)
         }
     }
 
@@ -94,7 +89,6 @@ enum VelaHaptic: CaseIterable {
         case .success: .success
         case .reject: .error
         case .confirm: .impact(weight: .medium, intensity: Self.confirmIntensity)
-        case .approvalCounted: .increase
         }
     }
 }

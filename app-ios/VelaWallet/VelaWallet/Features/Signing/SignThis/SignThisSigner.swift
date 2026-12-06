@@ -12,7 +12,7 @@
 //
 //  What is the core's, and only the core's (`signthis_bridge.rs`):
 //
-//  - the request — `signthisSignatureRequest`, `signthisApprovalRequest`,
+//  - the request — `signthisSignatureRequest`,
 //    `signthisCeremonyRequest`: the recipe and its `expect`; a request whose
 //    `expect` is not the digest this app signs with the answer is never built;
 //  - the page's check — this file fetches `b/<H>/sign.html` and hashes it;
@@ -339,15 +339,10 @@ final class SignThisAnswers {
 /// path can be tested without a browser.
 @MainActor
 protocol SignThisPort: AnyObject {
-    /// A transaction, a batch, a site's message or typed data, a multisig
-    /// execution or an owner's proof, over exactly `digest`, by one of `keys`.
+    /// A transaction, a batch, a site's message or typed data, over exactly
+    /// `digest`, by one of `keys`.
     func sign(
         input: TrustedSignerInput, draft: UserOpDraft?, digest: Data, keys: [WalletKeyRecord], channel: String
-    ) async -> SignThisSigner.Signed
-
-    /// A multisig member's approval over exactly `digest`.
-    func approve(
-        input: TrustedSignerApprovalInput, digest: Data, keys: [WalletKeyRecord], channel: String
     ) async -> SignThisSigner.Signed
 
     /// A key ceremony the machine asked for (`operationJson`).
@@ -583,16 +578,6 @@ final class SignThisSigner: NSObject, SignThisPort, ASWebAuthenticationPresentat
     /// It returns at once and never stands in the signature's way. Set by the
     /// app.
     static var handed: ((_ account: String, _ request: String) -> Void)?
-
-    func approve(
-        input: TrustedSignerApprovalInput, digest: Data, keys: [WalletKeyRecord], channel: String
-    ) async -> Signed {
-        await signature(channel: channel) { id, channel in
-            try signthisApprovalRequest(input: input, id: id, digest: digest, channel: channel)
-        } accept: { kept, answer in
-            signthisAccept(kept: kept, answer: answer, keys: keys, digest: digest)
-        }
-    }
 
     /// One signature: a request with a fresh id, handed over the account's
     /// way — the web deployment, or, for an account set to the extension, by

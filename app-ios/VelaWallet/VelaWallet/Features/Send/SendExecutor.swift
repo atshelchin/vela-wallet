@@ -48,9 +48,9 @@ final class SendExecutor {
         var tickMs: Double = 1_000
     }
 
-    /// `propose_safe_tx`'s only honest answer on this shell: not proposed, not
-    /// cancelled by the person, no reason the shell could name (`reason` is
-    /// the mailbox's or the network's, and neither was asked).
+    /// `propose_safe_tx`'s only honest answer on this shell, which keeps no
+    /// multisig (spec 111): not proposed, not cancelled by the person, no
+    /// reason the shell could name.
     static let proposeFailed = CoreJSON.string([
         "type": "propose_failed", "cancelled": false, "reason": NSNull(),
     ])
@@ -105,11 +105,6 @@ final class SendExecutor {
         /// the nonce it signed — to the tracker, after the hand-off that
         /// named its records (`submit_facts`).
         var submitFacts: (_ userOpHash: String, _ nonce: String) -> Void = { _, _ in }
-        /// A multisig's confirm (native multisig M2): the reviewed transfers
-        /// proposed through the proposals machine — its review first, then
-        /// one passkey — answered `proposed` / `propose_failed`. Unwired, the
-        /// honest `propose_failed` (nothing signed, nothing sent).
-        var proposeSafeTx: @MainActor (_ operation: [String: Any]) async -> [String: Any]? = { _ in nil }
     }
 
     /// How long `fetch_tokens` waits for the asset list's first round before
@@ -333,14 +328,10 @@ final class SendExecutor {
 
         case "resolve_identity":
             let address = operation["address"] as? String ?? ""
-            // The person's own names first (vis-24): one of their accounts, or
-            // a contact they named — local, no network, and told as theirs
-            // (`self`), never a service's. The web's `knownName` port.
-            if let known = Self.knownName(
-                address,
-                accounts: await accountStore.loadAccounts(),
-                contacts: store.readList(VelaStore.Key.contacts)
-            ) {
+            // The person's own names first (vis-24): one of their accounts —
+            // local, no network, and told as theirs (`self`), never a
+            // service's. The web's `knownName` port.
+            if let known = Self.knownName(address, accounts: await accountStore.loadAccounts()) {
                 return CoreJSON.string([
                     "type": "identity_resolved", "identity": ["name": known, "source": "self"],
                 ])
@@ -355,17 +346,10 @@ final class SendExecutor {
         case "resolve_risk":
             return await resolveRisk(operation)
 
-        // A multisig's confirm (docs/multisig-vault-design.md): propose the
-        // reviewed transfers to the members — the proposals machine's draft,
-        // its review, then one passkey (native multisig M2). A shell with no
-        // proposals machine says it as it is: not proposed, nothing signed.
+        // A multisig's confirm. This shell keeps no multisig (spec 111), so it
+        // says it as it is: not proposed, nothing signed.
         case "propose_safe_tx":
-            if let answer = await ports.proposeSafeTx(operation) {
-                // The web's two answers: `proposed { safe_tx_hash }`, or
-                // `propose_failed { cancelled, reason }`.
-                return CoreJSON.string(answer)
-            }
-            VelaLog.failure(.sign, kind: "propose_unsupported", "no multisig proposals machine")
+            VelaLog.failure(.sign, kind: "propose_unsupported", "no multisig on this shell")
             return Self.proposeFailed
 
         // No simulation engine on this base (055).
@@ -805,12 +789,10 @@ final class SendExecutor {
 
     /// What the recipient is, as far as this shell can honestly say.
     ///
-    /// **`is_contract` is a judgement the shell is asked for here and is NOT
-    /// asked for in `contacts`** — there, `classify_recipient` hands the core
-    /// the raw `eth_getCode` bytes and `contacts.rs` decides, because an
-    /// EIP-7702 delegated EOA has code and is still a wallet (its invariant
-    /// ⑦). This operation's wire is a `bool`, so the shell answers it with the
-    /// web's `isContractAddress` rule (`RelayClient.isContract`): the 7702
+    /// **`is_contract` is a judgement the shell is asked for here**: an
+    /// EIP-7702 delegated EOA has code and is still a wallet. This operation's
+    /// wire is a `bool`, so the shell answers it with the web's
+    /// `isContractAddress` rule (`RelayClient.isContract`): the 7702
     /// designator is a wallet, any other code a contract — the same answer
     /// web, desktop and Android give for the same address.
     ///
@@ -822,7 +804,7 @@ final class SendExecutor {
         // A 7702-delegated EOA is a wallet (the web's `isContractAddress`).
         let deployed = await relay.isContract(chainId: chainId, address: address)
         // Has this device ever paid them? The local store is the only honest
-        // source, and it is the same one `contacts::load_send_history` reads.
+        // source.
         // A store that holds something it cannot read is NOT an empty one
         // (round 3): `nil`, said as "could not check".
         let records: [[String: Any]]? = store.isUnreadable(VelaStore.Key.transactionHistory, expecting: .list)
@@ -833,8 +815,7 @@ final class SendExecutor {
                 address: address,
                 isContract: deployed,
                 records: records,
-                accounts: await accountStore.loadAccounts(),
-                contacts: store.readList(VelaStore.Key.contacts)
+                accounts: await accountStore.loadAccounts()
             ),
         ])
     }
@@ -845,21 +826,19 @@ final class SendExecutor {
     /// - `own`: the address is one of the person's accounts on this device —
     ///   never a stranger, so never told as a first transfer, whatever the
     ///   history says. (No multisig is kept on iOS, so no member is own.)
-    /// - `known_name`: the person's own name for it — their account's, else a
-    ///   contact's name THEY gave (a resolved name is a service's word, not
-    ///   theirs).
+    /// - `known_name`: the person's own name for it — their account's (a
+    ///   resolved name is a service's word, not theirs).
     /// - `history_unread` / `first_time`: a history that could not be read
     ///   (`records == nil`) is never "never sent here".
     ///
-    /// The person's own name for `address`: their account's, else a contact's
-    /// name THEY gave — trimmed, `nil` when there is none (the web's
-    /// `knownName` port; a resolved name is a service's word, not theirs).
-    static func knownName(_ address: String, accounts: [[String: Any]], contacts: [[String: Any]]) -> String? {
+    /// The person's own name for `address`: their account's — trimmed, `nil`
+    /// when there is none (the web's `knownName` port; a resolved name is a
+    /// service's word, not theirs).
+    static func knownName(_ address: String, accounts: [[String: Any]]) -> String? {
         let low = address.lowercased()
-        let trimmed = { (value: Any?) in (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let accountName = trimmed(accounts.first { ($0["address"] as? String)?.lowercased() == low }?["name"])
-        let contactName = trimmed(contacts.first { ($0["address"] as? String)?.lowercased() == low }?["name"])
-        return [accountName, contactName].compactMap { $0 }.first { !$0.isEmpty }
+        let name = (accounts.first { ($0["address"] as? String)?.lowercased() == low }?["name"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name?.isEmpty == false ? name : nil
     }
 
     /// What the confirm says of them is the core's.
@@ -867,12 +846,11 @@ final class SendExecutor {
         address: String,
         isContract: Bool?,
         records: [[String: Any]]?,
-        accounts: [[String: Any]],
-        contacts: [[String: Any]]
+        accounts: [[String: Any]]
     ) -> [String: Any] {
         let low = address.lowercased()
         let ownAccount = accounts.first { ($0["address"] as? String)?.lowercased() == low }
-        let known = knownName(address, accounts: accounts, contacts: contacts)
+        let known = knownName(address, accounts: accounts)
         // A non-address is never "first", and its history is not the question.
         let isAddress = address.range(of: "^0x[0-9a-fA-F]{40}$", options: .regularExpression) != nil
         let unread = isAddress && records == nil

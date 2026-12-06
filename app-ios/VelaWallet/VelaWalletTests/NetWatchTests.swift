@@ -31,29 +31,11 @@ final class ScriptedPath: NetPathSource {
 @Suite(.hangLimit)
 struct NetWatchTests {
 
-    /// Three misses, then an answer: one edge — and one retry of the page in
-    /// front that failed while the network was gone.
-    @Test func threeMissesThenAReachIsOneRetry() {
+    /// Three misses, then an answer: one edge, said once.
+    @Test func threeMissesThenAReachIsOneEdge() {
         let watch = NetWatch(debounceMs: 0)
-        let engine = BrowserEngine(id: "tab-\(UUID().uuidString)")
-        defer { engine.tearDown() }
-        var asked: [URL] = []
-        engine.loader = { request in if let url = request.url { asked.append(url) } }
-        engine.stopper = {}
-        engine.setOnScreen(true)
-        engine.load("https://app.uniswap.org/")
-        engine.provisionalFailed(code: NSURLErrorNotConnectedToInternet, domain: NSURLErrorDomain,
-                                 attempt: "https://app.uniswap.org/")
-        // Three automatic attempts, spent while the network was still gone.
-        for _ in 0..<3 {
-            engine.fireRetry()
-            engine.provisionalFailed(code: NSURLErrorNotConnectedToInternet, domain: NSURLErrorDomain,
-                                     attempt: "https://app.uniswap.org/")
-        }
-        #expect(engine.retryPendingMs == nil, "the schedule is spent")
-        let before = asked.count
-
-        watch.onCameBack = { engine.networkCameBack() }
+        var said = 0
+        watch.onCameBack = { said += 1 }
         // Three misses from two chains, the last past the 10 s quiet window.
         let t0 = 1_757_000_000_000.0
         watch.observe(.failed(rateLimited: false), chainId: 1, nowMs: t0)
@@ -66,12 +48,12 @@ struct NetWatchTests {
         watch.observe(.ok("0x1"), chainId: 100, nowMs: t0 + 12_000)
         #expect(watch.online)
         #expect(watch.cameBackCount == 1)
-        #expect(asked.count == before + 1, "the page in front is asked for again, once")
-        #expect(engine.retrying)
+        #expect(said == 1, "the edge is said once")
 
         // Another answer is no second edge.
         watch.observe(.ok("0x2"), chainId: 1, nowMs: t0 + 13_000)
         #expect(watch.cameBackCount == 1)
+        #expect(said == 1)
     }
 
     /// G53: one chain giving up over and over while another answers is that
@@ -142,20 +124,4 @@ struct NetWatchTests {
         #expect(watch.misses == 0)
     }
 
-    /// A failed page whose class a returning network cannot clear (a wrong
-    /// name) is not asked for again; its count still starts over.
-    @Test func aWrongNameIsNotRetriedWhenTheNetworkReturns() {
-        let engine = BrowserEngine(id: "tab-\(UUID().uuidString)")
-        defer { engine.tearDown() }
-        var asked = 0
-        engine.loader = { _ in asked += 1 }
-        engine.stopper = {}
-        engine.setOnScreen(true)
-        engine.load("https://nope.invalid/")
-        engine.provisionalFailed(code: NSURLErrorCannotFindHost, domain: NSURLErrorDomain,
-                                 attempt: "https://nope.invalid/")
-        engine.networkCameBack()
-        #expect(asked == 1)
-        #expect(!engine.retrying)
-    }
 }

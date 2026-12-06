@@ -200,7 +200,6 @@ struct WalletLiveTests {
             return
         }
         #expect(rows[0].balance == "100", "the token amount is not money in a currency: it stays")
-        #expect(WalletLive.networkHoldings(balance, display: pending).isEmpty)
 
         // Nothing stored (a first launch): no code to name, and still no figure.
         let first = WalletLive.balance(

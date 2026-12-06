@@ -41,9 +41,6 @@ struct WalletScreen: View {
     var onFlow: ((WalletFlowEntry) -> Void)?
     /// Which record a home activity row opens — said before the detail shows.
     var onOpenActivity: ((String?) -> Void)?
-    /// A row that opens as something else than a transaction detail — a
-    /// multisig transaction opens as its own sheet (r8-17). `true`: it did.
-    var opensElsewhere: ((String?) -> Bool)?
     /// Tap the figure to hide it (spec 051). The drawing has carried
     /// `a11yHide` / `a11yShow` labels since spec 015 and the core has owned the
     /// state since phase 2b — this is the gesture that was missing between
@@ -74,16 +71,10 @@ struct WalletScreen: View {
     /// pull, without the gesture. Absent in the gallery, where the control is
     /// drawn and takes no tap.
     var onRefreshNow: (() -> Void)?
-    /// The multisig shown's own lines (native multisig): its rule, what
-    /// waits on it, its first steps. Absent for a Vela account.
-    var multisigCard: AnyView?
     /// r10 follow-up: the list started moving under a finger (`true`) or
     /// settled (`false`) — the incoming scan's quiet period. Absent in the
     /// gallery.
     var onScrolling: ((Bool) -> Void)?
-    /// r13-7: Activity's Try again — a multisig's history that could not be
-    /// read, read again. Absent in the gallery.
-    var onActivityRetry: (() -> Void)?
     /// §37: the identicon viewer's "Copy address" — off for an account the
     /// core says may not be received at (`receive_standing`).
     var addressCopyable = true
@@ -105,10 +96,6 @@ struct WalletScreen: View {
                         onScan: onFlow.map { flow in { flow(.scan) } }
                     )
                     .padding(.top, Tokens.Space.s24)
-                    if let multisigCard {
-                        multisigCard
-                            .padding(.top, Tokens.Space.s16)
-                    }
                     section(model.activitySection, isActivity: true)
                         .padding(.top, Tokens.Space.s32)
                     section(model.assetsSection, isActivity: false)
@@ -240,8 +227,7 @@ struct WalletScreen: View {
                 }
             case .empty:
                 if let empty = section.empty {
-                    WalletEmptyState(icon: isActivity ? .inbox : .walletUtility, model: empty,
-                                     onRetry: isActivity ? onActivityRetry : nil)
+                    WalletEmptyState(icon: isActivity ? .inbox : .walletUtility, model: empty)
                 }
             case .loading:
                 let count = isActivity ? WalletGeometry.skeletonActivityRows : WalletGeometry.skeletonAssetRows
@@ -268,7 +254,6 @@ struct WalletScreen: View {
                     }
                     if let onFlow {
                         Button {
-                            if opensElsewhere?(row.itemId) == true { return }
                             onOpenActivity?(row.itemId)
                             onFlow(.txDetail)
                         } label: {

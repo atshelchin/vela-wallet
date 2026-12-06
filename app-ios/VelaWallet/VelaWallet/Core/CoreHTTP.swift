@@ -286,12 +286,11 @@ enum CoreHTTP {
     }
 
     /// The ONE rule for where this app sends a request (real-device S3:
-    /// plain LAN `http` was refused for RPC and accepted for the multisig
-    /// service): `https://`, or plain `http://` to this device alone
+    /// plain LAN `http` was refused for one service and accepted for
+    /// another): `https://`, or plain `http://` to this device alone
     /// (`isLocalhostHttp`, the core's). The WebSocket schemes follow their
     /// HTTP twins — `wss://` as `https://`, `ws://` only to localhost. Every
-    /// transport the app owns asks this: the RPC pool, the relay, the
-    /// multisig service and its PeerConnect rooms.
+    /// transport the app owns asks this: the RPC pool and the relay.
     nonisolated static func allowsTransport(_ url: String) -> Bool {
         let lower = url.lowercased()
         if lower.hasPrefix("https://") || lower.hasPrefix("wss://") {

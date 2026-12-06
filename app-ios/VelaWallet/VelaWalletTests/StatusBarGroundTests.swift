@@ -38,24 +38,16 @@ struct StatusBarGroundTests {
             return AnyView(WalletScreen(model: WalletFixtures.buildMobileState(.h1, loc: loc), loc: loc))
         case "settings":
             return AnyView(SettingsScreen(model: SettingsFixtures.build(.st1, loc: loc), loc: loc))
-        case "explore":
-            return AnyView(ExploreScreen(
-                model: ExploreFixtures.buildMobileState(.e2, loc: loc), loc: loc,
-                signing: SigningFixtures.build(.cs12, loc: loc)
-            ))
-        case let name where name.hasPrefix("contacts-"):
-            let state = ContactsStateId(rawValue: String(name.dropFirst("contacts-".count))) ?? .c1
-            return AnyView(ContactsStateHost(state: state, loc: loc))
         default:
             let state = FlowStateId(rawValue: String(name.dropFirst("flow-".count))) ?? .a1
             return AnyView(FlowHost(model: WalletFlowFixtures.build(state, loc: loc)))
         }
     }
 
-    /// The four tabs, and one page of each kind the flows have (a list, a
+    /// The two tabs, and one page of each kind the flows have (a list, a
     /// form, a confirm) — every flow page stands on `FlowScaffold`'s ground.
     static let pages = [
-        "wallet", "settings", "explore", "contacts-c1", "contacts-c5",
+        "wallet", "settings",
         "flow-a1", "flow-r1", "flow-sd2b", "flow-sd3",
     ]
 

@@ -51,11 +51,6 @@ struct VelaStore {
         static let activeIndex = "vela.activeAccountIndex"
         static let pendingUploads = "vela.pendingUploads"
 
-        // Owned by `contacts` (spec 050).
-        static let contacts = "vela.contacts"
-        static let contactsDismissed = "vela.contacts.dismissed"
-        static let contactGroups = "vela.contactGroups"
-
         // Owned by `network_admin` (spec 050).
         static let customNetworks = "vela.customNetworks"
         static let networkConfig = "vela.networkConfig"

@@ -353,8 +353,6 @@ enum SettingsLive {
             steps: TextScaleLevel.allCases.count,
             index: TextScaleLevel.allCases.firstIndex(of: preferences.textScale) ?? 2
         )
-        // About's switch (spec 091): hidden until revealed, then as stored.
-        copy.about.debugMode.mode = preferences.debugMode
         return copy
     }
 
@@ -639,10 +637,6 @@ enum SettingsLive {
         loc: Loc,
         /// §18 item 2: stored records this device cannot read (`AccountStore.unreadable`).
         unreadable: Int = 0,
-        /// r15-9: a multisig is shown — its row wears the check, so no Vela
-        /// account row does (every switcher: the header's, Settings → Switch
-        /// account, Explore's).
-        multisigShown: Bool = false,
         /// r16-10 (spec 105): the testnet space is in front — nothing there
         /// has real value, as the home says: no figure on a row, no total.
         noValue: Bool = false
@@ -673,7 +667,7 @@ enum SettingsLive {
                 // the empty cell an unpriced account shows: no dollars first.
                 // The one formatter withholds it (`Display.fiat`).
                 amount: hidden ? WalletFixtures.mask : noValue ? "" : usd.flatMap(display.fiat) ?? "",
-                selected: !multisigShown && index == session.activeIndex
+                selected: index == session.activeIndex
             )
         }
         // Taking ONE wallet off this device (2026-09-23), resolved here because
@@ -1506,53 +1500,6 @@ enum SettingsLive {
 
     // MARK: - 存储 and 关于 (spec 058)
 
-    /// Storage → Connections: one row per connected site (spec 070 FR-017),
-    /// the web's `withLiveConnections`.
-    ///
-    /// The row is the SITE — its host, the account it sees, and Disconnect —
-    /// and its id is the origin, which is what a tap revokes. With nothing
-    /// connected the measured "dApp permissions" row stays, so the page still
-    /// says there is nothing there rather than drawing an empty group.
-    ///
-    /// Runs AFTER `withStorage`: the sizes are that function's, the rows are
-    /// this one's, and the other order would overwrite a site's address with
-    /// "0 B".
-    static func withConnections(
-        _ sites: [DbrSiteViewWire],
-        on model: SettingsScreenModel,
-        loc: Loc
-    ) -> SettingsScreenModel {
-        guard !sites.isEmpty else { return model }
-        let label = loc.t(I18nKeys.SettingsUi.storageConnections)
-        var live = model
-        live.storage = StorageModel(
-            title: model.storage.title,
-            subtitle: model.storage.subtitle,
-            amount: model.storage.amount,
-            unit: model.storage.unit,
-            summary: model.storage.summary,
-            segments: model.storage.segments,
-            groups: model.storage.groups.map { group in
-                guard group.label == label else { return group }
-                return StorageGroupModel(
-                    label: group.label,
-                    items: sites.map { site in
-                        StorageItemModel(
-                            id: site.origin,
-                            label: BrowserEngine.hostOf(origin: site.origin),
-                            meta: AddressText.short(site.address),
-                            // Singular: this row cuts off ONE site.
-                            action: loc.t("explore.disconnect"),
-                            destructive: true
-                        )
-                    },
-                    action: group.action
-                )
-            }
-        )
-        return live
-    }
-
     /// An erase that ran and left something behind (spec 072 FR-011): the
     /// sheet stays up with the reason in its own callout, and the person is
     /// still signed in — never sent to the first run over a partial wipe.
@@ -1569,10 +1516,6 @@ enum SettingsLive {
         )
         return live
     }
-
-    /// Whether a storage row is a connected site (its id an origin) rather
-    /// than one of the measured rows.
-    static func isConnectionRow(_ id: String) -> Bool { id.contains("://") }
 
     /// The storage page, measured.
     ///
@@ -1745,8 +1688,7 @@ enum SettingsLive {
                     : row
             },
             links: model.about.links,
-            footer: model.about.footer,
-            debugMode: model.about.debugMode
+            footer: model.about.footer
         )
         // The home row names the same version, in the slot the design gives
         // it — the trailing value — and nowhere else. It used to write the
@@ -1784,10 +1726,8 @@ enum SettingsLive {
                               logoUrl: Marks.chainLogoURL(chainId))
     }
 
-    /// One chain, one colour, for every surface that draws a dot. Internal
-    /// rather than private since 053: the browser's connection panel shows the
-    /// chain a site is connected on, and two mappings would eventually
-    /// disagree about which blue Base is.
+    /// One chain, one colour, for every surface that draws a dot — one
+    /// mapping, so no two surfaces disagree about which blue Base is.
     static func chainColor(_ chainId: Int) -> Color {
         switch chainId {
         case 1: ChainPalette.ethereum

@@ -528,13 +528,8 @@ struct FeedViewWire: Decodable, Equatable {
     var historyEmptyKey: String = "history.emptyTitle"
     /// The corpus key of the home Activity's empty line, chosen the same way.
     var homeEmptyKey: String = "home.emptyNoActivity"
-    /// What passed between the account and the contact whose page is open
-    /// (`contact_filter_changed`, spec 093): the same items Activity draws,
-    /// on every network, newest first, their second line the status, the
-    /// network and the day. Empty when no contact is open.
-    var contactRows: [FeedItemWire] = []
-    /// The balance is hidden (PR 2) — the feed's OWN flag: History, a
-    /// contact's page, the transfer and dApp details mask on it, never on a
+    /// The balance is hidden (PR 2) — the feed's OWN flag: History, the
+    /// transfer and dApp details mask on it, never on a
     /// flag threaded from the balance machine. Absent reads `false`.
     var hidden = false
     /// r9-17: when the next incoming scan is due, once this shell follows the
@@ -568,7 +563,7 @@ struct FeedViewWire: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case rows, homeRows, transactions, newItemId, toast, historyEmptyKey, homeEmptyKey, contactRows, hidden, nextScan
+        case rows, homeRows, transactions, newItemId, toast, historyEmptyKey, homeEmptyKey, hidden, nextScan
         case account, settled, unreadChains, unreadKey, unreadNetwork
     }
 }
@@ -580,8 +575,8 @@ struct FeedNextScanWire: Decodable, Equatable {
 }
 
 extension FeedViewWire {
-    /// Written out so a view from a core without `contact_rows` (or the
-    /// empty-line keys) still reads, with none.
+    /// Written out so a view from a core without the empty-line keys still
+    /// reads, with none.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -592,7 +587,6 @@ extension FeedViewWire {
             toast: try c.decodeIfPresent(FeedToastWire.self, forKey: .toast),
             historyEmptyKey: try c.decodeIfPresent(String.self, forKey: .historyEmptyKey) ?? "history.emptyTitle",
             homeEmptyKey: try c.decodeIfPresent(String.self, forKey: .homeEmptyKey) ?? "home.emptyNoActivity",
-            contactRows: try c.decodeIfPresent([FeedItemWire].self, forKey: .contactRows) ?? [],
             hidden: try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false,
             nextScan: try c.decodeIfPresent(FeedNextScanWire.self, forKey: .nextScan),
             account: try c.decodeIfPresent(String.self, forKey: .account) ?? "",

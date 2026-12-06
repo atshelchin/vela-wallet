@@ -42,17 +42,6 @@ struct ConfirmPress: Equatable {
     static let plain = ConfirmPress(danger: false, holdMs: 0, holdHint: "", confirmAgain: "")
 
     var held: Bool { holdMs > 0 }
-
-    /// A multisig door's press (`SignDoor.hold_ms`, its "… anyway" or danger
-    /// review), in the signing sheet's words.
-    @MainActor
-    static func door(holdMs: Int, danger: Bool, loc: Loc) -> ConfirmPress {
-        ConfirmPress(
-            danger: danger, holdMs: holdMs,
-            holdHint: loc.t("componentsUi.signing.holdToConfirm"),
-            confirmAgain: loc.t("componentsUi.signing.confirmAgain")
-        )
-    }
 }
 
 /// What a held confirm does with each touch and activation. Pure: the clock

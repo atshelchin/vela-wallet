@@ -12,7 +12,7 @@
 #      `VELA_*` literal in the files Release excludes
 #      (`EXCLUDED_SOURCE_FILE_NAMES`: app-ios/VelaWallet/VelaWallet/Dev/*.swift)
 #      — the parallel space's door, `VELA_SERVICE_ENDPOINTS`,
-#      `VELA_RPC_OVERRIDES`, `VELA_PEERCONNECT_RELAY`. Taken from the source,
+#      `VELA_RPC_OVERRIDES`. Taken from the source,
 #      so a new input there is covered the moment it is written.
 #   2. None of the parallel space's fixture symbols is linked
 #      (`vela_dev_fixtures`' uniffi exports): the keyset is not in the app.
@@ -70,15 +70,6 @@ while IFS= read -r name; do
     fail "developer input compiled in: $name (Release must exclude Dev/ — EXCLUDED_SOURCE_FILE_NAMES)"
   fi
 done <<<"$names"
-
-# 1b. The multisig's on-demand background poll (Dev/DevMultisigPoll.swift):
-#     its Darwin trigger and its type — the simulator's stand-in for
-#     BGAppRefresh is never a door in a store binary.
-for marker in "app.getvela.VelaWallet.dev.multisigPoll" "DevMultisigPoll"; do
-  if [[ "$(hits "$marker")" != 0 ]]; then
-    fail "developer trigger compiled in: $marker (Release must exclude Dev/DevMultisigPoll.swift)"
-  fi
-done
 
 # 2. The fixture keyset's exports.
 fixtures="$(for b in "${binaries[@]}"; do nm -arch all "$b" 2>/dev/null; done | grep -cE 'uniffi_vela_dev_fixtures|fixture_multi_address' || true)"

@@ -78,7 +78,6 @@ enum SendLive {
         case .selectToken, .lockResolving, .lockError:
             return .sd1
         case .enterDetails:
-            if view.showContactPicker { return .sd2e }
             if view.showBatchImport { return .sd2c }
             if feeSheetOpen { return .sd2f }
             if view.multiSelectMode { return .sd2d }
@@ -99,7 +98,7 @@ enum SendLive {
     /// The drawn states the send machine owns. Anything else is still a
     /// drawing.
     static let flowStates: Set<FlowStateId> = [
-        .sd1, .sd1b, .sd2, .sd2b, .sd2c, .sd2d, .sd2e, .sd2f, .sd3, .sd3b, .sd3c, .sd4a, .sd4b, .sd4c,
+        .sd1, .sd1b, .sd2, .sd2b, .sd2c, .sd2d, .sd2f, .sd3, .sd3b, .sd3c, .sd4a, .sd4b, .sd4c,
     ]
 
     /// What the header's back arrow asks of the send machine (087 F27).
@@ -446,8 +445,7 @@ enum SendLive {
         on model: SendFormModel,
         loc: Loc,
         speed: SpeedInputs? = nil,
-        networks: WalletNetworks = .builtin,
-        multisig: MultisigConfirmWords? = nil
+        networks: WalletNetworks = .builtin
     ) -> SendFormModel {
         var live = model
         let token = view.selectedToken
@@ -534,7 +532,6 @@ enum SendLive {
                 // Only a real address earns a face. An empty seed draws a
                 // themed circle, which is what "nobody yet" looks like.
                 identiconSeed: isAddress(view.recipient) ? view.recipient : "",
-                pickLabel: drawn.pickLabel,
                 scanLabel: drawn.scanLabel,
                 // A token's own contract (spec 096 F12) is said first, in the
                 // warning tone; else who the core says this is, and whose word
@@ -601,7 +598,6 @@ enum SendLive {
                 identiconSeed: !row.address.isEmpty && issue?.address != .invalid ? row.address : "",
                 amount: "\(trim(row.amount)) \(symbol)",
                 removeLabel: loc.t("send.removeRecipient"),
-                pickLabel: loc.t("send.recipientPickAria"),
                 scanLabel: loc.t("send.scanAria"),
                 rowId: row.id,
                 problem: rowProblem(row, in: view, loc: loc)
@@ -655,16 +651,9 @@ enum SendLive {
             recipients: live.recipients,
             recipientActions: live.recipientActions,
             summary: live.summary,
-            // r9-20: a multisig's proposal has no fee for its proposer and
-            // no speed to pick — the member who executes it pays. Where the
-            // fee would stand, who must approve and who pays (the web's
-            // `feeRow` for `send.multisig`), as the confirm says it.
-            fee: view.multisig.map { ref in
-                multisigFeeRow(model.fee, ref: ref, words: multisig, loc: loc)
-            } ?? feeRow(model.fee, view: view, fee: fee, display: display, loc: loc, speed: speed,
+            fee: feeRow(model.fee, view: view, fee: fee, display: display, loc: loc, speed: speed,
                         networks: networks),
-            speed: view.multisig != nil ? nil
-                : speed.map { speedModel($0, view: view, display: display, loc: loc, networks: networks) },
+            speed: speed.map { speedModel($0, view: view, display: display, loc: loc, networks: networks) },
             cta: stopRetry(view, loc: loc) ?? live.cta,
             // While the pre-check is out the button is busy, not unfinished.
             hint: view.splitMode && !view.estimatingGas ? splitHint(issues, loc: loc) : nil,
@@ -778,23 +767,6 @@ enum SendLive {
         // No rate means the figure is still USD, and it says so rather than
         // wearing another currency's glyph (FR-009, since 050).
         return display.fiatLine(usd, prefix: "≈ ")
-    }
-
-    /// r9-20: a multisig's form row — "Approvals · Needs 2 of 3 members",
-    /// and under it who pays the network fee. A fact, not a figure: no coin,
-    /// no refresh, no tap.
-    static func multisigFeeRow(
-        _ fallback: FeeRowModel, ref: SendMultisigRefWire, words: MultisigConfirmWords?, loc: Loc
-    ) -> FeeRowModel {
-        FeeRowModel(
-            label: words?.label ?? loc.t("home.multisig.proposal.approvals"),
-            mark: fallback.mark,
-            value: words?.rule ?? MultisigConfirmWords.rule(m: ref.threshold, n: ref.owners, loc: loc),
-            openLabel: fallback.openLabel,
-            staleNote: loc.t("home.multisig.proposal.feeNote"),
-            tap: .nothing,
-            plain: true
-        )
     }
 
     private static func feeRow(
@@ -1037,14 +1009,6 @@ enum SendLive {
     ///
     /// Each shell used to answer this itself while no estimate was in hand,
     /// and a failed quote on BNB Chain with USDT chosen was drawn three ways.
-    /// r12 S4: what goes before the confirm's fee figure — the core's one
-    /// rule (`fee.row`): nothing. The confirm said "~0.12" here and "0.12"
-    /// on the web and the desktop for the same quoted fee; the figure is the
-    /// quote, said bare.
-    static var feeRowPrefix: String {
-        (MsRules.call("fee.row", ["quoted": true]) as? [String: Any])?["amount_prefix"] as? String ?? ""
-    }
-
     static func feeCoinMark(_ view: SendViewWire) -> TokenMarkModel? {
         guard let coin = view.feeCoin else { return nil }
         return TokenMarkModel.of(chainId: coin.chainId, symbol: coin.symbol,
@@ -1117,10 +1081,7 @@ enum SendLive {
         loc: Loc,
         fee: FeeViewWire? = nil,
         speed: FeeSpeedViewWire? = nil,
-        networks: WalletNetworks = .builtin,
-        /// A multisig's send (`view.multisig`): who must approve, worded for
-        /// the send's network. `nil`: its own rule, from the core's ref.
-        multisig: MultisigConfirmWords? = nil
+        networks: WalletNetworks = .builtin
     ) -> SendConfirmModel {
         let live = model
         let token = view.selectedToken
@@ -1163,17 +1124,7 @@ enum SendLive {
                 value: networkChainId.flatMap { networks.meta($0)?.displayName } ?? chain,
                 lead: networkChainId.flatMap { networkMark($0, networks: networks) }.map { .token($0) }
             ),
-            // r8-9: a multisig pays no fee of its own — the member who
-            // executes it does. Where the fee would stand, its row says who
-            // must approve on the send's network, and why no fee is shown
-            // (the web's `liveSendConfirm`).
-            view.multisig.map { ref in
-                FactRowModel(
-                    label: multisig?.label ?? loc.t("home.multisig.proposal.approvals"),
-                    value: multisig?.rule ?? MultisigConfirmWords.rule(m: ref.threshold, n: ref.owners, loc: loc),
-                    note: loc.t("home.multisig.proposal.feeNote")
-                )
-            } ?? FactRowModel(
+            FactRowModel(
                 label: model.facts.count > 3 ? model.facts[3].label : "",
                 // With no estimate the row says so, as the form's row does —
                 // never the drawing's "~0.0021 ETH · ≈$0.55", a promise about
@@ -1183,7 +1134,7 @@ enum SendLive {
                 // core's re-ask — never "Estimating…" and back.
                 value: failure?.figure(loc)
                     ?? (frozen ? view.fee ?? fee?.fee : view.fee ?? fee?.fee).map {
-                        feeRowPrefix + feeLine($0, view: view, fee: fee, display: display, networks: networks)
+                        feeLine($0, view: view, fee: fee, display: display, networks: networks)
                     }
                     ?? (view.estimatingGas || view.feeBusy || (fee?.busy ?? false)
                         ? loc.t("send.estimatingFee") : "—"),
@@ -1207,8 +1158,7 @@ enum SendLive {
         // because it was free (spec 068 / issue 686): the last screen before a
         // signature says so, and a free upgrade says why. A send at the stored
         // default adds no row.
-        // A multisig has no speed: its fee is the executor's.
-        if view.multisig == nil, let speed, speed.picked || speed.free {
+        if let speed, speed.picked || speed.free {
             facts.append(FactRowModel(
                 label: loc.t("send.feeSpeedLabel"),
                 value: tierName(speed.tier, loc: loc),
@@ -1333,8 +1283,7 @@ enum SendLive {
             maxNote: maxMovedNote(view, loc: loc),
             passkeyNote: passkeyNote(view, loc: loc),
             feeMovedNote: feeMovedNote(view, loc: loc),
-            // A multisig's confirm proposes (and approves, as a member here).
-            cta: view.multisig != nil ? loc.t("home.multisig.send.propose") : live.cta,
+            cta: live.cta,
             heldNote: heldNote(view, fee: fee, loc: loc)
         )
     }
@@ -1470,10 +1419,6 @@ enum SendLive {
         case "page_mismatch": return loc.t("componentsUi.signing.trustedSignerMismatch")
         case "page_not_opened": return loc.t("componentsUi.signing.integrity.couldNotCheck")
         case "page_refused": return loc.t("componentsUi.signing.trustedSignerRefused")
-        // A multisig's proposal this app cannot make yet: nothing was signed
-        // or proposed — said as that, never as a mailbox that could not be
-        // read, and not retried (the same attempt meets the same answer).
-        case "proposal_not_supported": return loc.t("send.txErrorProposalNotSupported")
         default: return view.txStatus == "signing" ? loc.t("send.txPreparingBiometric") : nil
         }
     }
@@ -2190,89 +2135,6 @@ enum SendLive {
         )
     }
 
-    // MARK: - SD2E, the contact picker
-
-    /// The person's own address book, in the drawn picker.
-    ///
-    /// The name shown is theirs if they gave one, the resolved name if a
-    /// registry knew it, and the shortened address otherwise — the same order
-    /// the address book itself uses, so one person is not two names on two
-    /// screens.
-    static func contactSheet(
-        _ book: ContactsViewWire, on model: ContactPickModel, loc: Loc
-    ) -> ContactPickModel {
-        // The person's own groups — the drawing's two were a picture that did
-        // nothing when tapped. A tap ADDS the group's members to the form
-        // (`append_split_recipients`), named by the group's id and each person
-        // by their address (issue #467) — never by a place in the list.
-        let swatches = ChainCatalog.chains.map { chainColor($0.chainId) }
-        return ContactPickModel(
-            title: model.title,
-            closeLabel: model.closeLabel,
-            searchPlaceholder: model.searchPlaceholder,
-            groupsTitle: model.groupsTitle,
-            groups: book.groups.enumerated().map { index, group in
-                ContactGroupModel(
-                    id: group.id,
-                    name: group.name,
-                    count: loc.t("contacts.groupMembers", vars: ["count": String(group.members.count)]),
-                    // Two discs from the chain palette — decoration, not
-                    // identity, and the web's same cycle.
-                    colors: swatches.isEmpty ? [] : [
-                        swatches[(2 * index) % swatches.count],
-                        swatches[(2 * index + 1) % swatches.count],
-                    ]
-                )
-            },
-            contactsTitle: model.contactsTitle,
-            contacts: book.contacts.map { contact in
-                ContactEntryModel(
-                    name: contact.name ?? contact.resolvedName ?? AddressText.short(contact.address),
-                    group: book.groups.first { group in
-                        group.members.contains { $0.address == contact.address }
-                    }?.name,
-                    address: contact.address,
-                    addressDisplay: AddressText.short(contact.address),
-                    identiconSeed: contact.address
-                )
-            }
-        )
-    }
-
-    /// The picker while the book is still being read: the drawn chrome —
-    /// title and search — and nobody in it. Never the drawing's
-    /// people (issue #467).
-    static func contactSheetReading(on model: ContactPickModel) -> ContactPickModel {
-        ContactPickModel(
-            title: model.title,
-            closeLabel: model.closeLabel,
-            searchPlaceholder: model.searchPlaceholder,
-            groupsTitle: model.groupsTitle,
-            groups: [],
-            contactsTitle: model.contactsTitle,
-            contacts: []
-        )
-    }
-
-    /// A whole group as split rows, amounts blank, each member by the name
-    /// the person gave them. The core mints the ids; `nil` for an empty group,
-    /// which adds nobody.
-    ///
-    /// Only the person's OWN name: a split row's name is drawn as their word,
-    /// untagged, on the page that signs (spec 097 F) — a registry or ENS name
-    /// seeded here would pose as one. Unnamed, the row shows the address.
-    static func groupRecipients(_ group: ContactGroupWire) -> [[String: Any]]? {
-        guard !group.members.isEmpty else { return nil }
-        return group.members.map { member in
-            [
-                "id": "",
-                "address": member.address,
-                "amount": "",
-                "name": member.name.map { $0 as Any } ?? NSNull(),
-            ]
-        }
-    }
-
     // MARK: - Formatting
 
     static let zeroAddress = "0x0000000000000000000000000000000000000000"
@@ -2338,30 +2200,5 @@ enum SendLive {
         while out.hasSuffix("0") { out.removeLast() }
         if out.hasSuffix(".") { out.removeLast() }
         return out.isEmpty ? "0" : out
-    }
-}
-
-/// r8-9: what a multisig's confirm says where a Vela account's says its fee —
-/// who must approve on the send's network (its members there now, else its
-/// own rule). The facts are the machines'; this only words them.
-struct MultisigConfirmWords: Equatable {
-    /// "Approvals"
-    let label: String
-    /// "Needs 2 of 4 members"
-    let rule: String
-
-    /// "Needs {{m}} of {{n}} members"; a multisig of one, its own sentence (r4D-13).
-    static func rule(m: Int, n: Int, loc: Loc) -> String {
-        n == 1 ? loc.t("home.multisig.panel.titleSolo")
-            : loc.t("home.multisig.panel.title", vars: ["m": String(m), "n": String(n)])
-    }
-
-    /// The rule on `chainId`: the members the proposals machine read there,
-    /// else the multisig's own (`ref`, what its record starts with).
-    static func of(ref: SendMultisigRefWire, members: MsChainMembers?, loc: Loc) -> MultisigConfirmWords {
-        MultisigConfirmWords(
-            label: loc.t("home.multisig.proposal.approvals"),
-            rule: rule(m: members?.threshold ?? ref.threshold, n: members?.owners.count ?? ref.owners, loc: loc)
-        )
     }
 }

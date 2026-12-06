@@ -6,7 +6,7 @@
 //
 //  `.medium` crops a tall content on a 4.7" phone (#447) and `.large` leaves a
 //  short one floating in a near-full-screen sheet. The content is measured
-//  and the detent is that height — `ContactFormSheet`'s pattern, here once.
+//  and the detent is that height — one pattern, here once.
 //  A scroll view takes over only where the content outgrows the screen (the
 //  accessibility text sizes); everywhere else it fits and does not move.
 //

@@ -95,7 +95,7 @@ final class ManageTokensExecutor {
             return CoreJSON.string(["type": "cache_invalidated"])
 
         default:
-            // See `ContactsExecutor`: logged, not trapped. An empty load leaves
+            // Logged, not trapped. An empty load leaves
             // the panel usable rather than stalled on its mount effect.
             print("[vela-wallet] manage_tokens: unhandled operation \(operation["type"] ?? "?")")
             return CoreJSON.string(["type": "custom_tokens_loaded", "tokens": []])

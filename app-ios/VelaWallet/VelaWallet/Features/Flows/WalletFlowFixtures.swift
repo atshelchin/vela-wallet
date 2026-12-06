@@ -51,7 +51,6 @@ enum WalletFlowFixtures {
     private static let aliceDisplay = "0x9F3c…21aE"
     private static let aliceFull = "0x9F3cA71b04E82f5C55d9B21aE00734F8Dd8021aE"
     private static let aHaoFull = "0x77Bd59A302cC93D23dB0d0BA6a45C6830EF74F02"
-    private static let holdOnDisplay = "0xCafe…F00d"
     private static let holdOnFull = "0xCafe9078B1c2A04d33Ff21B0BC934eB8A812F00d"
 
     private static let txHashReceived = "0x8f3a…c21d"
@@ -535,7 +534,6 @@ enum WalletFlowFixtures {
                     label: loc.t("send.recipientLabel"),
                     lines: [aliceDisplay],
                     identiconSeed: aliceFull,
-                    pickLabel: loc.t("send.recipientPickAria"),
                     scanLabel: loc.t("send.scanAria"),
                     note: loc.t("send.multiSendSameRecipient")
                 ),
@@ -561,27 +559,23 @@ enum WalletFlowFixtures {
                         ordinal: loc.t("send.recipientN", vars: ["n": "1"]),
                         name: aliceDisplay, identiconSeed: aliceFull, amount: "50",
                         removeLabel: loc.t("send.removeRecipient"),
-                        pickLabel: loc.t("send.recipientPickAria"),
-                        scanLabel: loc.t("send.scanAria")
+                            scanLabel: loc.t("send.scanAria")
                     ),
                     RecipientCardModel(
                         ordinal: loc.t("send.recipientN", vars: ["n": "2"]),
                         name: "Alice", identiconSeed: aHaoFull, amount: "30",
                         removeLabel: loc.t("send.removeRecipient"),
-                        pickLabel: loc.t("send.recipientPickAria"),
-                        scanLabel: loc.t("send.scanAria")
+                            scanLabel: loc.t("send.scanAria")
                     ),
                     RecipientCardModel(
                         ordinal: loc.t("send.recipientN", vars: ["n": "3"]),
                         name: "hold on", identiconSeed: holdOnFull, amount: "40",
                         removeLabel: loc.t("send.removeRecipient"),
-                        pickLabel: loc.t("send.recipientPickAria"),
-                        scanLabel: loc.t("send.scanAria")
+                            scanLabel: loc.t("send.scanAria")
                     ),
                 ],
                 recipientActions: [
                     RecipientActionModel(id: .add, label: loc.t("send.addRecipient")),
-                    RecipientActionModel(id: .contacts, label: loc.t("send.fromContacts")),
                     RecipientActionModel(id: .importList, label: loc.t("send.batchImport")),
                 ],
                 summary: SummaryLineModel(
@@ -604,48 +598,12 @@ enum WalletFlowFixtures {
                 label: loc.t("send.recipientLabel"),
                 lines: addressLines(aliceFull),
                 identiconSeed: aliceFull,
-                pickLabel: loc.t("send.recipientPickAria"),
                 // The scan button its own SWEEP sibling has drawn since 021.
-                // Without it the single send's recipient row offered the
-                // address book and nothing else, and the scanner spec 055
-                // built was reachable only from inside that book.
                 scanLabel: loc.t("send.scanAria")
             ),
             addRecipient: loc.t("send.addRecipient"),
             fee: fee,
             cta: loc.t("send.continueBtn")
-        )
-    }
-
-    private static func contactPick(_ loc: Loc) -> ContactPickModel {
-        ContactPickModel(
-            title: loc.t("send.pickContactTitle"),
-            closeLabel: loc.t("componentsUi.identiconViewer.close"),
-            searchPlaceholder: loc.t("send.pickContactSearch"),
-            groupsTitle: loc.t("contacts.sectionGroups"),
-            groups: [
-                ContactGroupModel(
-                    id: "fixture-family",
-                    name: "家人",
-                    count: loc.t("contacts.groupMembers", vars: ["count": "3"]),
-                    colors: [ChainPalette.polygon, ChainPalette.bnb]
-                ),
-                ContactGroupModel(
-                    id: "fixture-work",
-                    name: "工作",
-                    count: loc.t("contacts.groupMembers", vars: ["count": "5"]),
-                    colors: [ChainPalette.gnosis, ChainPalette.arbitrum]
-                ),
-            ],
-            contactsTitle: loc.t("contacts.title"),
-            contacts: [
-                ContactEntryModel(name: "Alice", group: "家人", address: aliceFull,
-                                  addressDisplay: aliceDisplay, identiconSeed: aliceFull),
-                ContactEntryModel(name: "阿豪", address: aHaoFull,
-                                  addressDisplay: "0x77Bd…4F02", identiconSeed: aHaoFull),
-                ContactEntryModel(name: "hold on", address: holdOnFull,
-                                  addressDisplay: holdOnDisplay, identiconSeed: holdOnFull),
-            ]
         )
     }
 
@@ -905,8 +863,6 @@ enum WalletFlowFixtures {
             return screen(.sendForm(sendForm(loc, mode: .sweep)))
         case .sd2c:
             return screen(.sendForm(sendForm(loc, mode: .split)), .batchImport(batchImport(loc)))
-        case .sd2e:
-            return screen(.sendForm(sendForm(loc, mode: .single)), .contactPick(contactPick(loc)))
         case .sd2f:
             return screen(.sendForm(sendForm(loc, mode: .single)), .feeToken(feeTokenPick(loc)))
         case .sd3:

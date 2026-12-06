@@ -20,8 +20,7 @@
 //    core words (`BackupState::row`): its line, its tone and what a tap does.
 //  - `p256-settings-none` / `p256-settings-missing` — Settings → Add network
 //    refusing a chain: no P-256 verifier (said plainly, no button) vs missing
-//    contracts (Chain Setup, for that chain). `p256-dapp-none` /
-//    `p256-dapp-missing` — the same two on a dApp's add-network sheet.
+//    contracts (Chain Setup, for that chain).
 //
 //  Fixture data only: nothing here is scanned, signed or sent.
 //
@@ -41,13 +40,6 @@ struct UIBatchGalleryScreen: View {
         switch state {
         case "p256-settings-none", "p256-settings-missing":
             SettingsScreen(model: refusedSettings(noP256: state.hasSuffix("none")), loc: loc)
-        case "p256-dapp-none", "p256-dapp-missing":
-            ScrollView {
-                AddNetworkPanelView(model: ExploreLive.addNetwork(
-                    refusedDappAdd(noP256: state.hasSuffix("none")), loc: loc
-                ))
-            }
-            .background(theme.bgRaised.ignoresSafeArea())
         case let board where board.hasPrefix("backup-"):
             backupBoard(String(board.dropFirst("backup-".count)))
         case "insert-key":
@@ -103,16 +95,6 @@ struct UIBatchGalleryScreen: View {
         var model = base
         model.addNetwork = SettingsLive.wizard(wizard, loc: loc, fallback: base.addNetwork)
         return model
-    }
-
-    private func refusedDappAdd(noP256: Bool) -> NetDappAddViewWire {
-        NetDappAddViewWire(
-            tab: "t1", id: "a1", origin: "https://app.example", host: "app.example",
-            chainId: Self.refusedChain, name: "Zircuit", nativeSymbol: "ETH",
-            rpcHost: "rpc.example", explorerHost: "explorer.example", fromSite: false,
-            phase: .notCompatible, reportedChainId: nil,
-            compat: Self.refusedCompat(noP256: noP256), canAdd: false
-        )
     }
 
     // MARK: - "Copy this wallet's record to Ethereum"

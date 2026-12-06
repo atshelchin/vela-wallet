@@ -2,11 +2,10 @@
 //  WalletTabBarA11yTests.swift
 //  VelaWalletTests
 //
-//  What VoiceOver can do with the app's tab bar (DESIGN N). Under a page the
-//  bar is the way home: 探索 again — the tab already selected — returns to
-//  the Explore home with the page kept. A selected tab VoiceOver announced
-//  and could not activate (a "selected" that is not a button, or one marked
-//  not enabled) would leave a VoiceOver user on the page with only ‹.
+//  What VoiceOver can do with the app's tab bar (DESIGN N). A selected tab
+//  VoiceOver announced and could not activate (a "selected" that is not a
+//  button, or one marked not enabled) would leave a VoiceOver user with no
+//  way to take the tab again.
 //
 //  These read the tree SwiftUI hands an assistive client, as
 //  `BalanceHeroA11yTests` do — the real bar, hosted in a window, with the
@@ -46,9 +45,9 @@ struct WalletTabBarA11yTests {
         }
     }()
 
-    private let names = TabsModel(wallet: "钱包", contacts: "通讯录", explore: "探索", settings: "设置")
+    private let names = TabsModel(wallet: "钱包", settings: "设置")
 
-    /// The tree, once all four tabs are in it — read again until they are
+    /// The tree, once both tabs are in it — read again until they are
     /// (up to ~8 s): a first read can come before the window's first commit.
     private func elements(of view: some View) async throws -> (tree: [Element], window: UIWindow) {
         _ = Self.automation
@@ -64,7 +63,7 @@ struct WalletTabBarA11yTests {
             found = []
             collect(host.view as Any, depth: 0, into: &found)
             let labels = Set(found.map(\.label))
-            if [names.wallet, names.contacts, names.explore, names.settings].allSatisfy(labels.contains) { break }
+            if [names.wallet, names.settings].allSatisfy(labels.contains) { break }
         }
         return (found, window)
     }
@@ -89,27 +88,24 @@ struct WalletTabBarA11yTests {
         }
     }
 
-    /// 探索, selected, is a button VoiceOver says is selected AND can press:
-    /// its double-tap reaches the bar's owner, which takes 探索 again as the
-    /// way home from a page (`ExploreEntry.reselect`).
-    @Test func theSelectedExploreTabIsAButtonVoiceOverCanPress() async throws {
+    /// 设置, selected, is a button VoiceOver says is selected AND can press:
+    /// its double-tap reaches the bar's owner.
+    @Test func theSelectedTabIsAButtonVoiceOverCanPress() async throws {
         let picks = Picks()
-        let bar = WalletTabBar(tabs: names, selected: .explore, onSelect: { picks.tabs.append($0) })
+        let bar = WalletTabBar(tabs: names, selected: .settings, onSelect: { picks.tabs.append($0) })
         let (tree, window) = try await elements(of: bar)
         defer { window.isHidden = true }
 
-        let explore = try #require(tree.first { $0.label == names.explore }, "探索 is in the tree")
-        #expect(explore.traits.contains(.button), "the selected tab is not announced as a button")
-        #expect(explore.traits.contains(.selected), "the selected tab is not announced as selected")
-        #expect(!explore.traits.contains(.notEnabled), "the selected tab is announced as dimmed")
-        #expect(explore.object.accessibilityActivate(), "VoiceOver's double-tap does nothing on the selected tab")
-        #expect(picks.tabs == [.explore])
+        let settings = try #require(tree.first { $0.label == names.settings }, "设置 is in the tree")
+        #expect(settings.traits.contains(.button), "the selected tab is not announced as a button")
+        #expect(settings.traits.contains(.selected), "the selected tab is not announced as selected")
+        #expect(!settings.traits.contains(.notEnabled), "the selected tab is announced as dimmed")
+        #expect(settings.object.accessibilityActivate(), "VoiceOver's double-tap does nothing on the selected tab")
+        #expect(picks.tabs == [.settings])
 
-        // The others are buttons too, and not selected.
-        for name in [names.wallet, names.contacts, names.settings] {
-            let tab = try #require(tree.first { $0.label == name })
-            #expect(tab.traits.contains(.button))
-            #expect(!tab.traits.contains(.selected))
-        }
+        // The other is a button too, and not selected.
+        let wallet = try #require(tree.first { $0.label == names.wallet })
+        #expect(wallet.traits.contains(.button))
+        #expect(!wallet.traits.contains(.selected))
     }
 }

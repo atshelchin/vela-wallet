@@ -89,32 +89,6 @@ final class DeviceParityTests: XCTestCase {
         german.terminate()
     }
 
-    /// What the address book on THIS phone shows — and the gap it proves.
-    ///
-    /// 058 gave the groups header a working 新建分组. This device's book is
-    /// empty, so **the header is not drawn at all** and the action cannot be
-    /// reached: the section appears only once a group exists, on iOS and on
-    /// Android alike (`ContactsScreen.kt`: `if (model.groups.isNotEmpty())`).
-    /// A person with no groups cannot make their first one on either phone.
-    ///
-    /// Asserted rather than assumed, because "I could not see it" and "it is
-    /// not there" are different claims and only one of them is evidence.
-    func testAnEmptyBookDrawsNoGroupsHeaderOnEitherPhone() {
-        let contacts = launch(page: "contacts-live")
-        XCTAssertTrue(
-            contacts.staticTexts["通讯录"].waitForExistence(timeout: 20),
-            "the contacts page never appeared"
-        )
-        attach(settled(contacts).screenshot(), named: "contacts-live-device")
-        // The empty state, not a list — which is why the next two hold.
-        XCTAssertTrue(contacts.staticTexts["还没有联系人"].exists)
-        XCTAssertFalse(contacts.staticTexts["分组"].exists,
-                       "an empty book drew a groups section")
-        XCTAssertFalse(contacts.staticTexts["新建分组"].exists,
-                       "058's own claim: the action exists only where the section does")
-        contacts.terminate()
-    }
-
     // MARK: - Plumbing
 
     private func launch(

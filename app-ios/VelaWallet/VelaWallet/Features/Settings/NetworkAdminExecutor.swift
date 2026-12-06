@@ -87,11 +87,6 @@ final class NetworkAdminExecutor {
     /// acknowledged no-op the hermetic tests drive.
     private let pool: RpcPool?
 
-    /// Spec 100: a page's add-network request is over — carry `outcome` (the
-    /// core's `DappAddOutcome`, as it came) to the browser machine
-    /// (`add_network_answered`). Set by the app once both exist.
-    var onDappAddSettled: (_ tab: String, _ id: String, _ outcome: [String: Any]) -> Void = { _, _, _ in }
-
     /// The endpoints were written — with the whole stored blob, as it now
     /// reads. Set by the app, so the logos follow a changed 服务节点 without a
     /// relaunch (`Marks.adopt`); a test's stand-in endpoint never reaches
@@ -135,9 +130,8 @@ final class NetworkAdminExecutor {
                     .map(Self.networkConfigToWire),
                 "endpoints": Self.storedEndpointsToWire(endpoints),
                 "provider_keys": Self.providerKeysToWire(store.readObject(VelaStore.Key.rpcProviders)),
-                // Multisig accounts are the web's alone for now (native parity
-                // §0.1): this shell keeps none, so their service is not one of
-                // its endpoints — never shown, probed or reset here.
+                // This shell keeps no multisig (spec 111), so their service is
+                // not one of its endpoints — never shown, probed or reset here.
                 "multisig_service": false,
             ]
             // The device's shown Vela networks, settled (once, by the core)
@@ -325,17 +319,13 @@ final class NetworkAdminExecutor {
         case "clear_bundler_cache":
             return CoreJSON.string(["type": "bundler_cache_cleared"])
 
-        // Spec 100: the add-network sheet's ending, for the page that asked.
+        // Spec 100: a page's add-network ending. No page asks on this shell
+        // (it has no browser), so there is nobody to carry it to.
         case "dapp_add_settled":
-            onDappAddSettled(
-                operation["tab"] as? String ?? "",
-                operation["id"] as? String ?? "",
-                operation["outcome"] as? [String: Any] ?? ["type": "declined"]
-            )
             return Self.written
 
         default:
-            // See `ContactsExecutor`: logged rather than trapped, because a
+            // Logged rather than trapped, because a
             // trap is a no-op in Release and a crash in exactly the debug build
             // running on somebody's phone.
             //

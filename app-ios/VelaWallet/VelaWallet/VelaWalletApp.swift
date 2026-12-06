@@ -27,14 +27,9 @@ struct VelaWalletApp: App {
         // §28: a test build never writes to production — before any request.
         ProductionWriteGuard.install()
         ParallelSpaceBinding.install()
-        // `VELA_DEV_PROXY` (spec 082): the browser's store, before any tab.
-        DevProxy.install()
         // Local services for a harness run (native parity F0.5): written
         // before the graph, so no machine has read a store yet.
         DevLaunchInputs.install()
-        // `VELA_DEV_MULTISIG_POLL`: the multisig's background round on a
-        // Darwin notification, for a simulator iOS never refreshes.
-        DevMultisigPoll.install()
         // `VELA_PERF_SEED` (native parity Phase 4): the performance tests'
         // history and cached home, for a Release build to be measured on.
         PerfSeed.install()
@@ -72,11 +67,6 @@ struct VelaWalletApp: App {
         // than losing one.
         .backgroundTask(.appRefresh(Self.trackerTask)) {
             await TrackerBackgroundBridge.run()
-        }
-        // The multisig's poll (native multisig M6): every multisig here read
-        // as the screen reads it, and what changed for this device said.
-        .backgroundTask(.appRefresh(MultisigNotifier.task)) {
-            await MultisigBackgroundBridge.run()
         }
     }
 }

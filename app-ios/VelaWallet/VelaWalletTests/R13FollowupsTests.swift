@@ -2,18 +2,11 @@
 //  R13FollowupsTests.swift
 //  VelaWalletTests
 //
-//  Follow-ups after Round 13 (docs/multisig-machines.md §18):
+//  Follow-ups after Round 13:
 //
-//  - item 1: a proposal link whose read failed — not in time (`failed`), its
-//    network silent (`unreadable`), the multisig service silent (`notFound`)
-//    — is said in the core's words for that read and offers Try again
-//    whenever the core's `retry` says so; `notInMailbox` (an answer) offers
-//    none, and nothing says "it hasn't been shared" for a read that failed.
 //  - item 2: a stored account record this device cannot read is said (the
 //    welcome's notice, the switcher's line) and kept byte for byte on every
 //    write — the core's `stored_accounts` rule; signing in is the way back.
-//  - item 3: an unread history is said once, on Activity's empty state with
-//    Try again; the card does not say it again.
 //
 
 import Foundation
@@ -25,31 +18,6 @@ import VelaCore
 struct R13FollowupsTests {
 
     private let loc = Loc(overrideTag: "en")
-    private var words: MsWords { MsWords(loc: loc, hub: nil, localNames: [:]) }
-
-    private func linked(_ json: String) throws -> MsLinkedView {
-        try JSONDecoder().decode(MsLinkedView.self, from: Data(json.utf8))
-    }
-
-    // MARK: - item 1: every link the core says is retryable offers Try again
-
-    @Test func everyLinkTheCoreSaysRetryableOffersTryAgain() throws {
-        for (stand, leaf) in [("failed", "linkChain"), ("unreadable", "linkChain"), ("notFound", "linkService")] {
-            let view = try linked(
-                #"{"safe":"0x1","chain_id":100,"safe_tx_hash":"0x2","preview":false,"stand":"\#(stand)","#
-                    + #""reason_key":"home.multisig.proposal.unread.\#(leaf)","retry":true}"#
-            )
-            #expect(view.offersTryAgain, "\(stand)")
-            let said = view.failure(words)
-            #expect(said == words.t("proposal.unread.\(leaf)", ["network": words.network(100)]), "\(stand)")
-            #expect(said != words.t("proposal.notFound"), "\(stand)")
-        }
-        let answered = try linked(
-            #"{"safe":"0x1","chain_id":100,"safe_tx_hash":"0x2","preview":false,"stand":"notInMailbox","reason_key":null,"retry":false}"#
-        )
-        #expect(!answered.offersTryAgain)
-        #expect(answered.failure(words) == nil)
-    }
 
     // MARK: - item 2: an unreadable stored account list is said and kept
 
@@ -121,34 +89,5 @@ struct R13FollowupsTests {
         }
         #expect(sheet(1).unreadable == title)
         #expect(sheet(0).unreadable == nil)
-    }
-
-    // MARK: - item 3: an unread history is said once, on Activity's empty state
-
-    @Test func anUnreadHistoryIsSaidOnceOnActivitysEmptyState() throws {
-        let history = { (stand: String) in
-            WalletLive.MultisigHistory(stand: stand, unreadText: "Couldn't read it", retryText: loc.t("common.tryAgain"))
-        }
-        let empty = WalletFixtures.buildMobileState(.h2, loc: loc)
-        let rows = WalletFixtures.buildMobileState(.h1, loc: loc)
-        #expect(WalletLive.historySaidInActivity(WalletLive.withMultisigHistory(empty, history("unread"))))
-        #expect(!WalletLive.historySaidInActivity(WalletLive.withMultisigHistory(rows, history("unread"))))
-        #expect(!WalletLive.historySaidInActivity(WalletLive.withMultisigHistory(empty, history("read"))))
-        let note = try JSONDecoder().decode(MsTagged.self, from: Data(#"{"kind":"historyUnreadable","chain_ids":[5042002]}"#.utf8))
-        #expect(MultisigHomeCard.cardNote(note, historySaidInActivity: true) == nil)
-        #expect(MultisigHomeCard.cardNote(note, historySaidInActivity: false) == note)
-        let away = try JSONDecoder().decode(MsTagged.self, from: Data(#"{"kind":"unreachable"}"#.utf8))
-        #expect(MultisigHomeCard.cardNote(away, historySaidInActivity: true) == away)
-    }
-
-    /// r16-16: a rate-limited multisig service is said as busy, with Retry —
-    /// never silence over the kept list.
-    @Test func aBusyServiceIsSaidWithRetry() throws {
-        let words = MsWords(loc: loc, hub: nil)
-        let busy = try JSONDecoder().decode(MsTagged.self, from: Data(#"{"kind":"busy"}"#.utf8))
-        let said = try #require(MultisigHomeCard.noteWords(busy, words: words))
-        #expect(said.retry)
-        #expect(said.text == words.t("service.busyNote"))
-        #expect(said.text.contains("busy"))
     }
 }

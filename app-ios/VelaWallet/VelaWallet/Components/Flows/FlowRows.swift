@@ -341,8 +341,6 @@ struct RecipientCardView: View {
 
     let recipient: RecipientCardModel
     var onRemove: () -> Void = {}
-    /// This row's own address book (`open_contact_picker` with the row's id).
-    var onPick: () -> Void = {}
     /// This row's own scanner (`open_scanner` with the row's id): the code
     /// lands in this row, address only.
     var onScan: () -> Void = {}
@@ -363,8 +361,6 @@ struct RecipientCardView: View {
                     .foregroundStyle(theme.fgMuted)
                     .lineLimit(1)
                 Spacer(minLength: Tokens.Space.s8)
-                FlowIconButton(glyph: .userRound, label: recipient.pickLabel, action: onPick)
-                    .accessibilityIdentifier("send.row.pick.\(recipient.id)")
                 FlowIconButton(glyph: .qrCode, label: recipient.scanLabel, action: onScan)
                     .accessibilityIdentifier("send.row.scan.\(recipient.id)")
             }
@@ -521,54 +517,3 @@ struct FeeTokenRowView: View {
     }
 }
 
-/// SD2e's contact row (component 12).
-///
-/// Close cousin of spec 018's `ContactRow`, and deliberately not it: that row
-/// MANAGES a contact (swipe to reveal edit and delete, a favourite star, a
-/// send count). This one PICKS one, so it carries a chevron and nothing else —
-/// every affordance it does not have is one that cannot fire by accident while
-/// someone is halfway through a transfer.
-struct ContactPickRowView: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.walletTextScale) private var textScale
-
-    let contact: ContactEntryModel
-    var onSelect: () -> Void = {}
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: Tokens.Space.s12) {
-                IdenticonAvatar(seed: contact.identiconSeed, size: WalletGeometry.rowIcon,
-                                tappable: false)
-                VStack(alignment: .leading, spacing: Tokens.Space.s2) {
-                    HStack(spacing: Tokens.Space.s4) {
-                        Text(verbatim: contact.name)
-                            .typeRole(Typography.rowTitle.literal.scaled(textScale))
-                            .foregroundStyle(theme.fgBase)
-                            .lineLimit(1)
-                        if let group = contact.group {
-                            Text(verbatim: group)
-                                .typeRole(Typography.chip.scaled(textScale))
-                                .foregroundStyle(theme.fgMuted)
-                                .padding(.horizontal, Tokens.Space.s4)
-                                .background(
-                                    RoundedRectangle(cornerRadius: Tokens.Radius.r4)
-                                        .fill(theme.bgRaised)
-                                )
-                        }
-                    }
-                    Text(verbatim: contact.addressDisplay)
-                        .monoRole(Typography.monoAddress.scaled(textScale))
-                        .foregroundStyle(theme.fgSubtle)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: Tokens.Space.s8)
-                LucideIcon(.chevronRight, size: LucideIconSize.smallChevron)
-                    .foregroundStyle(theme.fgSubtle)
-            }
-            .frame(minHeight: WalletGeometry.rowMinHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}

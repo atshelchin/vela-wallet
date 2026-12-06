@@ -374,13 +374,12 @@ enum NetEndpointFieldWire: String, Decodable, CaseIterable {
     case bundlerService = "bundler_service"
     case fiatRates = "fiat_rates"
     /// The multisig service — in the view only for a shell with multisig
-    /// accounts (`store_loaded.multisig_service`); read so a view that
-    /// carries it still decodes.
+    /// accounts (`store_loaded.multisig_service`), which this one is not;
+    /// read so a view that carries it still decodes.
     case genesisService = "genesis_service"
 
-    /// The fields this shell's view carries: the multisig service only once
-    /// this shell has multisig accounts (its `store_loaded` says
-    /// `multisig_service: false` until then — the core's rule).
+    /// The fields this shell's view carries: never the multisig service (its
+    /// `store_loaded` says `multisig_service: false` — the core's rule).
     static let withoutMultisig: [NetEndpointFieldWire] = allCases.filter { $0 != .genesisService }
 }
 
@@ -430,8 +429,6 @@ struct NetViewWire: Decodable, Equatable {
     let wizard: NetWizardViewWire
     let endpoints: [NetEndpointViewWire]
     let lastAddedChainId: Int?
-    /// Spec 100: the add-network sheet a page opened.
-    var dappAdd: NetDappAddViewWire? = nil
     /// Vela's networks the person's lists leave out ("More networks", owner
     /// decision 2026-10-29), in list order; absent reads as none.
     var hiddenVelaChainIds: [Int] = []
@@ -442,7 +439,7 @@ struct NetViewWire: Decodable, Equatable {
 /// whole view, and one it dropped (the retired `providers`) is not read.
 extension NetViewWire {
     private enum CodingKeys: String, CodingKey {
-        case loaded, networks, wizard, endpoints, lastAddedChainId, dappAdd
+        case loaded, networks, wizard, endpoints, lastAddedChainId
         case hiddenVelaChainIds
     }
 
@@ -454,50 +451,9 @@ extension NetViewWire {
             wizard: try c.decode(NetWizardViewWire.self, forKey: .wizard),
             endpoints: try c.decode([NetEndpointViewWire].self, forKey: .endpoints),
             lastAddedChainId: try c.decodeIfPresent(Int.self, forKey: .lastAddedChainId),
-            dappAdd: try c.decodeIfPresent(NetDappAddViewWire.self, forKey: .dappAdd),
             hiddenVelaChainIds: try c.decodeIfPresent([Int].self, forKey: .hiddenVelaChainIds) ?? []
         )
     }
-}
-
-// MARK: - A page asks to add a network (spec 100)
-
-/// Where a page's add-network request stands (`NetDappAddPhase`).
-enum NetDappAddPhaseWire: String, Decodable {
-    case checking, ready
-    case notCompatible = "not_compatible"
-    case checkFailed = "check_failed"
-    case wrongRpc = "wrong_rpc"
-    case noRpc = "no_rpc"
-}
-
-/// The add-network sheet — who asks, for what, and the check. Every judgement
-/// is the core's (`NetDappAddView`).
-struct NetDappAddViewWire: Decodable, Equatable {
-    let tab: String
-    let id: String
-    let origin: String
-    let host: String
-    let chainId: Int
-    /// The catalog's name; the page's when `fromSite`; empty until the catalog answered.
-    let name: String
-    let nativeSymbol: String
-    let rpcHost: String?
-    let explorerHost: String?
-    let fromSite: Bool
-    let phase: NetDappAddPhaseWire
-    let reportedChainId: Int?
-    let compat: NetCompatibilityWire?
-    let canAdd: Bool
-    /// `check_failed` with an RPC that never answered for another chain: the
-    /// person may add it unverified, on an explicit confirmation
-    /// (`dapp_add_approved_unverified`, dapp-13).
-    var canAddUnverified: Bool? = nil
-    /// A Vela network out of the person's lists: supported, nothing checked,
-    /// and Add Network shows it again.
-    var velaNetwork: Bool? = nil
-    /// The RPC tried is the page's, though the catalog names the chain.
-    var rpcFromSite: Bool? = nil
 }
 
 // MARK: - fee_tier_pref (spec 069)

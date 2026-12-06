@@ -2982,6 +2982,33 @@ export function activationFromAnswer(answer_json) {
 }
 
 /**
+ * THE activation rule (`activation::activation_from_answers`): every
+ * endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
+ * host, and the wallet's own receipts on chain 1 the shell holds —
+ * `{address, answers: [{host, answer: ChainAnswer}], own_node_only, receipts?}`
+ * as JSON — answered `{activation, basis}`. Active needs two independent
+ * providers (the same provider twice counts once), the wallet's own
+ * deploying receipt, or the person's own node alone by their choice; code
+ * against no code is `unknown` (`basis: "disagreed"`), never a pick.
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function activationFromAnswers(answers_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.activationFromAnswers(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * The activation from an `eth_getCode(address)` answer on chain 1
  * (`undefined` when no RPC answered): `"active"` | `"not_active"` |
  * `"unknown"`. An `active` one is cached on the account record.

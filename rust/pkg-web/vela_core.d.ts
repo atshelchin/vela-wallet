@@ -758,6 +758,18 @@ export function activationCall(address: string): string;
 export function activationFromAnswer(answer_json: string): string;
 
 /**
+ * THE activation rule (`activation::activation_from_answers`): every
+ * endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
+ * host, and the wallet's own receipts on chain 1 the shell holds —
+ * `{address, answers: [{host, answer: ChainAnswer}], own_node_only, receipts?}`
+ * as JSON — answered `{activation, basis}`. Active needs two independent
+ * providers (the same provider twice counts once), the wallet's own
+ * deploying receipt, or the person's own node alone by their choice; code
+ * against no code is `unknown` (`basis: "disagreed"`), never a pick.
+ */
+export function activationFromAnswers(answers_json: string): string;
+
+/**
  * The activation from an `eth_getCode(address)` answer on chain 1
  * (`undefined` when no RPC answered): `"active"` | `"not_active"` |
  * `"unknown"`. An `active` one is cached on the account record.
@@ -2745,6 +2757,7 @@ export interface InitOutput {
     readonly activateCard: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly activationCall: (a: number, b: number) => [number, number];
     readonly activationFromAnswer: (a: number, b: number) => [number, number];
+    readonly activationFromAnswers: (a: number, b: number) => [number, number];
     readonly activationFromCode: (a: number, b: number) => [number, number];
     readonly activationGateView: (a: number, b: number, c: number) => [number, number];
     readonly activationSubmitGate: (a: number, b: number, c: number) => [number, number];

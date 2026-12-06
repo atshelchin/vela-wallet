@@ -1,0 +1,166 @@
+# 111 — Slim Vela: one wallet, Ethereum-anchored, no Vela data services
+
+**Status:** owner-approved direction (2026-12-06). Branch `feat/slim-vela`, cut from `feat/vela-connect`.
+Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
+
+## The ask (owner, 2026-12-06)
+
+1. Remove multisig, and with it every dependency on the multisig service.
+2. Remove the dependency on `ethereum-data`: the networks' information (dozens of them) is built in; the ERC-20
+   list is only a few mainstream stablecoins.
+3. Remove the dependency on `vela-currency`: prices come only from Chainlink's on-chain feeds.
+4. Remove the address book (contacts).
+5. Remove the built-in dApp browser (mobile and desktop).
+6. Remove the dependency on `p256-index`: every wallet is first created on Ethereum by sending a transaction there;
+   every other network reads the wallet's configuration from Ethereum.
+
+## Owner decisions
+
+| | Decision |
+|---|---|
+| D1 | Five surfaces together, not core + web first. |
+| D2 | Wallets keep 1–7 founding passkeys. The Safe address derivation is **unchanged** (`compute_safe_address_multi`). |
+| D3 | No registry contract for new wallets, on any chain. The Safe's own first transaction on Ethereum is the record: its owners and its WebAuthn signer configurations are the wallet's configuration. |
+| D4 | The Ethereum activation is paid by the account itself (ETH on its Ethereum address), sent through the Vela relay as an ordinary bundler. Vela sponsors nothing. |
+| D5 | Sign-in on a new device is **address first**: the person enters the wallet's address; the wallet reads that Safe's passkey public keys from Ethereum mainnet (all of them); the person picks a local passkey; one assertion that verifies against one of those keys is the match. |
+| D6 | Wallets created before this change (recorded in the Gnosis registry) stay readable: when Ethereum holds no Safe at the address, the wallet reads the registry **contract** directly (no index service), read-only. Nothing new is ever written to the registry. |
+
+## Decisions taken by best practice (and why)
+
+| | Decision | Why |
+|---|---|---|
+| B1 | **Multisig goes entirely**: vaults with outside owners, proposals, the genesis service and mailbox, outside-owner signing (spec 110's outside keys), the multisig signing pages and their tests. A wallet's own 1–7 passkeys are not multisig and stay. | One wallet kind is one set of rules to get right. |
+| B2 | **PeerConnect stays only if a non-multisig feature uses it** (WalletPair, dApp connection by QR). Anything only multisig used goes. | Remove the dependency, not the dApp connection. |
+| B3 | **Networks**: `BUILTIN_CHAINS` stays the one list. Chain metadata and logos ship in the build (`assets/`); nothing about a network is fetched. A network a dApp or a person adds is described by what they gave (EIP-3085 parameters, or typed), never by a lookup. | A wallet that cannot draw its own network list without our server depends on it. |
+| B4 | **Tokens**: the built-in table is USDC, USDT (USDT0 where that is Tether's deployment) and DAI on the chains where the issuer deployed them; each address is checked against the issuer's documentation and on chain (`symbol()`, `decimals()`) by the generator. Tokens a person adds by address stay. | Fewer, verified entries; a wrong stablecoin address is a loss of funds. |
+| B5 | **Prices**: Chainlink `AggregatorV3` feeds on **Ethereum mainnet** only: token/USD for every built-in native coin and stablecoin that has a feed, fiat/USD for the display currencies that have one. A feed whose answer is older than its heartbeat (plus margin), zero or negative is "price unavailable", never a stale number. The display currencies are exactly the fiat feeds there are. | One chain, one RPC, verifiable by anyone; an honest "unavailable" beats a wrong value. |
+| B6 | **Address book goes**: the screens, the core machine, import/export, the identity-waterfall step that named a contact. Recipient naming keeps ENS and the wallet's own accounts. | Asked. |
+| B7 | **dApp browser goes** on iOS, Android and desktop: tabs, history, explore list, in-app provider. The extension's provider, WalletPair and Vela Connect stay: they are dApp connections, not a browser. | Asked; the connections are how dApps reach the wallet without a browser inside it. |
+| B8 | **Activation gate**: until the Safe has code on Ethereum, the wallet can receive on any network, and can send only the Ethereum activation. Every other send, on every network, is refused by the core with the reason and the way forward ("activate on Ethereum first"). | D3/D4: the other networks read their configuration from Ethereum, so it must be there first. |
+| B9 | **The activation transaction is the account's first UserOp on chain 1, whatever it does** (a send the person makes, or an explicit "activate" that calls nothing). Its `initCode` already runs `setup`, which configures key 0 on the shared signer and deploys a `SafeWebAuthnSignerProxy` for every other founding key (`safe::encode_setup_data`, unchanged), so after it lands every key's `(x, y)` is readable on Ethereum: `getOwners()`, then `SafeWebAuthnSharedSigner.getConfiguration(safe)` (selector `0xc44b11f7`) and each proxy's `getConfiguration()` (`0x6bd50cef`), both verified present in the deployed bytecode on 2026-12-06. Its fee is quoted and shown like any other send. | No new contract, no registry: the Safe's own deployment is the record. |
+| B10 | **Another network** builds its `initCode` from the key set read from Ethereum (owners → shared signer `getConfiguration(safe)` for key 0, each proxy's `getConfiguration()` for the rest) and checks the derived address equals the wallet's before it sends. | The configuration is Ethereum's word; a mismatch is refused, never guessed. |
+| B11 | **Sign-in reads are verified, not trusted**: the derived address of the key set read from Ethereum must equal the address entered; the assertion must verify against one of those keys. Either failing is a refusal with the reason. | The address is the person's claim; Ethereum and the passkey are the proof. |
+
+## Removed services
+
+| Service | Was used for | After |
+|---|---|---|
+| `safe-genesis.getvela.app` (genesis + mailbox) | multisig | gone |
+| `ethereum-data.getvela.app` | chain documents, token lists, logos | gone; built in |
+| `vela-currency.getvela.app` | fiat rates | gone; Chainlink on Ethereum |
+| `p256-index-v2.getvela.app` | key → wallet lookup, registry writes | gone; address-first sign-in, Ethereum record |
+
+Kept: the Vela relay (bundler, gas quotes), the signing page, the bug report, PeerConnect where B2 keeps it.
+
+## Order of work
+
+Each step lands on every surface before the next, and leaves every surface building:
+
+1. Multisig (largest deletion; simplifies the rest).
+2. Contacts.
+3. dApp browser.
+4. Built-in networks and stablecoins (ethereum-data).
+5. Chainlink prices (vela-currency).
+6. Ethereum-first accounts (p256-index): activation, gate, address-first sign-in, Gnosis read-only fallback.
+
+## Appendix A — Chainlink feeds on Ethereum mainnet (verified 2026-12-06)
+
+Each address was checked on chain: `description()` returns the pair named, and `latestRoundData()` answered with an
+`updatedAt` from that day. **Read `decimals()` per feed** — PHP / USD has 18, the rest 8.
+
+| Asset | Feed (`description()`) | Address |
+|---|---|---|
+| ETH | ETH / USD | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` |
+| BTC | BTC / USD | `0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c` |
+| BNB | BNB / USD | `0x14e613AC84a31f709eadbdF89C6CC390fDc9540A` |
+| POL | MATIC / USD | `0x7bAC85A8a13A4BcD8abb3eB7d6b4d632c5a57676` |
+| AVAX | AVAX / USD | `0xFF3EEb22B5E3dE6e705b44749C2559d704923FD7` |
+| USDC | USDC / USD | `0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6` |
+| USDT, USDT0 | USDT / USD | `0x3E7d1eAB13ad0104d2750B8863b489D65364e32D` |
+| DAI, xDAI | DAI / USD | `0xAed0c38402a5d19df6E4c03F4E2DceD6e29c1ee9` |
+| EUR | EUR / USD | `0xb49f677943BC038e9857d61E7d053CaA2C1734C1` |
+| GBP | GBP / USD | `0x5c0Ab2d9b5a7ed9f470386e82BB36A3613cDd4b5` |
+| JPY | JPY / USD | `0xBcE206caE7f0ec07b545EddE332A47C2F75bbeb3` |
+| CNY | CNY / USD | `0xeF8A4aF35cd47424672E3C590aBD37FBB7A7759a` |
+| AUD | AUD / USD | `0x77F9710E7d0A19669A13c055F62cd80d313dF022` |
+| CHF | CHF / USD | `0x449d117117838fFA61263B61dA6301AA2a88B13A` |
+| CAD | CAD / USD | `0xa34317DB73e77d453b1B8d04550c44D10e981C8e` |
+| KRW | KRW / USD | `0x01435677FB11763550905594A16B645847C1d0F3` |
+| SGD | SGD / USD | `0xe25277fF4bbF9081C75Ab0EB13B4A13a721f3E13` |
+| BRL | BRL / USD | `0x3126E7F38D5f60f4E2B6ec3511C7bdbD79317Df1` |
+| MXN | MXN / USD | `0xdb4881Ab0ad6b8423f76dd8C9d65542749a1dB77` |
+| PHP | PHP / USD (18 decimals) | `0x3C7dB4D25deAb7c89660512C5494Dc9A3FC40f78` |
+| NZD | NZD / USD | `0x3977CFc9e4f29C184D4675f4EB8e0013236e5f3e` |
+| TRY | TRY / USD | `0xB09fC5fD3f11Cf9eb5E1C5Dba43114e3C9f477b5` |
+| IDR | IDR / USD | `0x91b99C9b75aF469a71eE1AB528e8da994A5D7030` |
+| ARS | ARS / USD | `0xE41cD2DcC63EB63A9D9e62f2a3D9b49e6d0C0A1d` |
+
+Display currencies = USD + the 16 fiat rows above. Native coins **without** a live Ethereum feed (MON, OKB, MNT, CELO,
+KAIA, PLUME, XRP, Tempo's USD) are "price unavailable": OKB, CELO and XRP feeds there are deprecated (calls revert), the
+others never existed. Found on the way: the web's BNB feed `0x14e613AC691a42F21B17a6Dc7232f070FF175d25` has no code
+on Ethereum, so the web never priced BNB; the four shells each carried their own feed table — after this step there is
+one, in the core.
+
+## Appendix B — built-in stablecoins and logos
+
+- Tokens: the rows of today's generated `token_registry/table.rs` whose symbol is USDC, USDT, USDT0 or DAI (already
+  issuer-listed by the chain data and `decimals()`-verified on chain at generation). Bridged variants (USDC.e) and
+  everything else are dropped. The generator stops reading `ethereum-data`; its source becomes a checked-in list,
+  re-verified on chain by `--check`.
+- Logos: `assets/logos/chains/eip155-<id>.png` (the 17 chains the service had a logo for) and
+  `assets/logos/tokens/{USDC,USDT,DAI}.png`. The core names a logo by that asset path; each shell resolves it from its
+  own bundle. A network or token without one is drawn with its glyph, as today.
+
+## Design — step 6, Ethereum-first accounts
+
+### Creating
+Keys 1–7 are minted exactly as today and the address is derived exactly as today. The registry publish goes: no
+group key, no member proofs, no `PendingPublish`, no landing watch, no Syncing / SyncFailed states. The account is
+saved the moment the key set is frozen, then Created. The checklist's first row changes meaning: the public keys are
+written to **Ethereum** when the wallet is activated (public, permanent); the name lives only in the passkeys
+(`user.id` = `name\0uuid`, as today) and on the devices.
+
+### Activation state
+`activation(address)` is the core's fact, from `eth_getCode(address)` on chain 1 through the RPC pool:
+`Active` (code), `NotActive` (empty), `Unknown` (no RPC answered). `Active` is permanent and cached on the account
+record; the other two are re-read. `Unknown` never counts as `Active`.
+
+### The gate (B8)
+Every path that submits a UserOp — Send, dApp `eth_sendTransaction` / `wallet_sendCalls` (extension, WalletPair,
+Vela Connect), the agent — asks the core first. On chain 1 everything is allowed (the first UserOp is the
+activation). On any other chain: `Active` → allowed; `NotActive` → refused, "Activate this wallet on Ethereum first",
+with the way there (receive ETH on Ethereum, then Activate); `Unknown` → refused, "Can't confirm the wallet is active
+on Ethereum", retry. Message signatures (EIP-1271 / ERC-6492) are not transactions and are not gated. A dApp gets
+EIP-1193 error 4100-style refusal with that reason, never a silent drop.
+
+### Activate
+Home shows, while `NotActive`, one card: the Ethereum address, the ETH needed (the activation's quoted fee), and
+**Activate** once the balance covers it. Activate sends a zero-value UserOp to the account itself on chain 1 through
+the ordinary send path: quoted, previewed, signed with the passkey, submitted to the Vela relay as a bundler, paid
+from the account's ETH (prefund). Nothing is sponsored (D4): any sponsor/paymaster use for an undeployed account
+goes. Any other first send on Ethereum activates just the same.
+
+### Signing in on a new device (D5, D6, B11)
+```
+enter address ─► read Ethereum ─┬─ code ─► getOwners ─► configs ─► keys K, derive(K) == address? ─► assert once
+                                │                                   └─ no: refuse ("keys changed outside Vela")   │
+                                │                                       verifies against a key in K? ─► save ─► enter
+                                │                                                       └─ no: "this passkey isn't one of the wallet's keys"
+                                └─ no code ─► assert twice ─► recover public key P
+                                              ├─ derive([P]) == address ─► single-key wallet, not active yet ─► save
+                                              ├─ Gnosis registry CONTRACT: a unit of P whose metadata names address,
+                                              │  derive(members) == address ─► legacy wallet ─► save (read-only use of the registry)
+                                              └─ neither ─► refuse: "a multi-key wallet must be activated on Ethereum
+                                                 (from a device that has it) before it can be added here"
+```
+Key order for `derive`: the shared signer's key first, then the proxies' keys in canonical order
+(`compute_safe_address_multi`). Reads: `getOwners()`; for the owner `WEBAUTHN_SIGNER`,
+`getConfiguration(address)`; for every other owner, its own `getConfiguration()`. An owner that is neither (a plain
+address, a different signer) → refuse with the reason. The wallet's name comes from the asserting passkey's
+`user.id`; other keys are named "Key 2" … as on any device that did not mint them. The local sign-in that finds an
+account already saved on this device is unchanged.
+
+### Removed with it
+`PASSKEY_INDEX_URL` and its endpoint field / agent intent field; `registry_proof`, `registry_metadata` (writing),
+`registry_backup`, `registry_lookup` (the registered-name step of the identity waterfall), `registry_resolve`'s index
+layer. Kept: `registry_chain`'s contract reads, Gnosis only, for D6.

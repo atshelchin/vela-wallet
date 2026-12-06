@@ -1,5 +1,4 @@
 {
- "suite": "key-recovery",
  "source": "spec 111 B14 (vela-core safe_config::recover_founding_keys), generated 2026-12-07 from the test keys of tests/support (test_key(n): scalar 0x42\u20160\u2026\u2016n) and frozen; addresses are compute_safe_address_multi of the founding sets (one = [k3], two = [k3,k4], three = [k3,k4,k5], seven = [k11..k17]). Each passkey is the candidate keys its assertion recovers (\u2264 2); `expect` is the founding order (key 0 first) with the passkey index of each key, or null.",
  "cases": [
   {

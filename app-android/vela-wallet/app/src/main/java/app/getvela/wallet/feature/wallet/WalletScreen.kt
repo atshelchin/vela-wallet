@@ -97,18 +97,18 @@ fun WalletScreen(
     onRefresh: (() -> Unit)? = null,
     /** Spec 105: the header's space label — the switch prompt. */
     onSpace: () -> Unit = {},
-    /** ob-2 (P2.4): the header's sync line "try now". */
-    onSyncRetry: (() -> Unit)? = null,
+    /** Spec 111: the "Activate on Ethereum" card's button — the ordinary send, opened as the activation. */
+    onActivate: (() -> Unit)? = null,
 ) {
     if (model.textScale != 1f) {
         val density = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density.density, density.fontScale * model.textScale),
         ) {
-            WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onSyncRetry)
+            WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onActivate)
         }
     } else {
-        WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onSyncRetry)
+        WalletHomeContent(model, modifier, onSelectTab, onFlow, onSwitcher, onToggleVisibility, onStatusClick, onRefresh, onSpace, onActivate)
     }
 
     model.sheet?.let { sheet ->
@@ -139,7 +139,7 @@ private fun WalletHomeContent(
     onStatusClick: () -> Unit = {},
     onRefresh: (() -> Unit)? = null,
     onSpace: () -> Unit = {},
-    onSyncRetry: (() -> Unit)? = null,
+    onActivate: (() -> Unit)? = null,
 ) {
     val colors = VelaTheme.colors
     val strings = LocalVelaStrings.current
@@ -212,7 +212,6 @@ private fun WalletHomeContent(
                         onSwitcher = onSwitcher,
                         identiconLabel = strings.t(I18nKeys.Wallet.IDENTICON_A11Y_OPEN),
                         onSpace = onSpace,
-                        onSyncRetry = onSyncRetry,
                     )
                     Spacer(modifier = Modifier.height(VelaSpacing.xl3))
                     BalanceDisplay(
@@ -229,6 +228,12 @@ private fun WalletHomeContent(
                         onSend = { onFlow(WalletFlowEntry.Send, null) },
                         onScan = { onFlow(WalletFlowEntry.Scan, null) },
                     )
+                    // Spec 111: until the wallet is active on Ethereum it sends
+                    // only there — the card says so, and its button is the way.
+                    model.activate?.let { card ->
+                        Spacer(modifier = Modifier.height(VelaSpacing.xl3))
+                        app.getvela.wallet.feature.wallet.components.ActivateCard(card, onActivate = onActivate)
+                    }
                     Spacer(modifier = Modifier.height(VelaSpacing.xl4))
 
                     SectionHeader(

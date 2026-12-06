@@ -90,14 +90,14 @@ class NetworkAdminExecutor(
             NetShellResult.Written
         }
 
-        // The core sends the COMPLETE merged record, written
-        // verbatim. Merging here instead would mean two places deciding what an
-        // unset endpoint is, and the onboarding sheet reads this same key.
+        // The core sends the COMPLETE merged record, written verbatim.
+        // Merging here instead would mean two places deciding what an unset
+        // endpoint is. Spec 111: no passkey index any more — a stored
+        // `passkeyIndexURL` goes with the next write.
         is NetOperation.WriteServiceEndpoints -> {
             store.write(
                 KeyValueStore.Keys.SERVICE_ENDPOINTS,
                 JSONObject().apply {
-                    put("passkeyIndexURL", operation.endpoints.passkey_index_url)
                     put("bundlerServiceURL", operation.endpoints.bundler_service_url)
                 }.toString(),
             )
@@ -374,7 +374,6 @@ class NetworkAdminExecutor(
     private fun decodeStoredEndpoints(raw: String?): NetStoredEndpoints {
         val record = obj(raw) ?: return NetStoredEndpoints()
         return NetStoredEndpoints(
-            passkey_index_url = record.optionalString("passkeyIndexURL"),
             bundler_service_url = record.optionalString("bundlerServiceURL"),
         )
     }

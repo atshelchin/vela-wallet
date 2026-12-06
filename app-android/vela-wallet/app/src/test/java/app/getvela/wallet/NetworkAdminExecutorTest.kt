@@ -93,7 +93,6 @@ class NetworkAdminExecutorTest {
         assertEquals(1L, loaded.network_configs[0].chain_id)
         assertEquals("https://b.example", loaded.endpoints.bundler_service_url)
         // Absent stays absent — the core applies the defaults, not the shell.
-        assertNull(loaded.endpoints.passkey_index_url)
         assertEquals("key-1", loaded.provider_keys.alchemy)
         assertNull(loaded.provider_keys.drpc)
     }
@@ -155,16 +154,14 @@ class NetworkAdminExecutorTest {
         executor(store).perform(
             NetOperation.WriteServiceEndpoints(
                 NetServiceEndpoints(
-                    passkey_index_url = "https://index.example",
                     bundler_service_url = "https://bundler.example",
                 ),
             ),
         )
         val stored = JSONObject(store.values[KeyValueStore.Keys.SERVICE_ENDPOINTS])
-        // The same key onboarding's endpoint sheet reads — one storage home.
-        assertEquals("https://index.example", stored.getString("passkeyIndexURL"))
-        // The two the core lists — the services spec 111 removed are not written.
-        assertEquals(2, stored.length())
+        // The one the core lists — the services spec 111 removed (the passkey
+        // index among them) are not written.
+        assertEquals(1, stored.length())
         assertEquals("https://bundler.example", stored.getString("bundlerServiceURL"))
     }
 

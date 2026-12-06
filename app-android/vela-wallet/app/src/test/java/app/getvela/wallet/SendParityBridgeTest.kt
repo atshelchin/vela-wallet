@@ -88,6 +88,8 @@ class SendParityBridgeTest {
         val pool = RpcPool(store = FakeStore(), endpoints = Endpoints(), scope = scope, transport = FakeRpcTransport { _, _ -> FakeRpcTransport.body("0x") })
         runBlocking { pool.start() }
         return SendController(
+            // Spec 111 (B8): these sends are about other things — the wallet is active on Ethereum.
+            readActivation = { "active" },
             scope = scope,
             relay = RelayClient(FakeRelayPort(), builtinBase = { "https://builtin.test" }, retryDelayMs = 0),
             pool = pool,

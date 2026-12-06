@@ -1,7 +1,6 @@
 package app.getvela.wallet.feature.settings
 
 import app.getvela.wallet.feature.settings.core.WalletKeys
-import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.NetBoards
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
 import app.getvela.wallet.feature.onboarding.core.CreateKeyRow
@@ -528,13 +527,6 @@ object SettingsFixtures {
         description = s.t(I18nKeys.SettingsUi.ENDPOINTS_DESCRIPTION),
         fields = listOf(
             UrlFieldModel(
-                "passkey",
-                s.t(I18nKeys.SettingsUi.ENDPOINT_PASSKEY),
-                "https://p256-index-rs.getvela.app",
-                hint = s.t(I18nKeys.SettingsUi.ENDPOINT_PASSKEY_HINT),
-                badge = latency(88),
-            ),
-            UrlFieldModel(
                 "relay",
                 s.t(I18nKeys.SettingsUi.ENDPOINT_RELAY),
                 "https://vela-relay-cf.getvela.app",
@@ -701,7 +693,8 @@ object SettingsFixtures {
         body = s.t(I18nKeys.SettingsUi.SIGN_OUT_DESC),
         note = s.t(I18nKeys.SettingsUi.SIGN_OUT_KEEPS),
         callout = if (warned) {
-            CalloutModel(CalloutTone.Warning, s.t(I18nKeys.SettingsUi.SIGN_OUT_WARNING))
+            // Spec 111: the warning is for a multi-key wallet not yet active on Ethereum.
+            CalloutModel(CalloutTone.Warning, s.t(app.getvela.wallet.feature.onboarding.flow.SIGN_OUT_UNRECOVERABLE_TITLE))
         } else {
             null
         },
@@ -1018,21 +1011,6 @@ object SettingsFixtures {
         primary = s.t(I18nKeys.SettingsUi.RELAYER_RETRY),
     )
 
-    private fun indexDown(s: VelaStrings) = IndexDownModel(
-        title = s.t(I18nKeys.SettingsUi.INDEX_DOWN_TITLE),
-        subtitle = s.t(I18nKeys.SettingsUi.INDEX_DOWN_SUBTITLE),
-        callout = CalloutModel(CalloutTone.Warning, s.t(I18nKeys.SettingsUi.INDEX_DOWN_WARNING)),
-        field = UrlFieldModel(
-            id = "endpoint",
-            label = s.t(I18nKeys.SettingsUi.INDEX_DOWN_ENDPOINT_LABEL),
-            value = "https://p256-index-rs.getvela.app",
-            badge = StatusPillModel(SettingsTone.Error, s.t(I18nKeys.SettingsUi.NETWORK_OFFLINE)),
-        ),
-        primary = s.t(I18nKeys.SettingsUi.COMMON_TRY_AGAIN),
-        secondary = s.t(I18nKeys.SettingsUi.INDEX_DOWN_EDIT),
-        footer = s.t(I18nKeys.SettingsUi.INDEX_DOWN_FOOTER),
-    )
-
     // --- State table ---------------------------------------------------------
 
     /** Which page + overlay each mock is. The screen reads only this. */
@@ -1082,47 +1060,13 @@ object SettingsFixtures {
             Shape(SettingsPage.Home, SettingsOverlay.BalanceDetail, rescue = true, backdrop = "wallet")
         SettingsScreenState.SR4 ->
             Shape(SettingsPage.Home, SettingsOverlay.Relayer, rescue = true, backdrop = "send")
-        SettingsScreenState.SR5 -> Shape(SettingsPage.Home, SettingsOverlay.None, rescue = true)
-        SettingsScreenState.SR6, SettingsScreenState.SR7 ->
+        SettingsScreenState.SR6 ->
             Shape(SettingsPage.Home, SettingsOverlay.Unreachable, rescue = true, backdrop = "wallet")
         SettingsScreenState.SK1, SettingsScreenState.SK2, SettingsScreenState.SK3, SettingsScreenState.SK4 ->
             Shape(SettingsPage.Home, SettingsOverlay.None)
     }
 
-    // -- the Keys block and its copy-to-Ethereum row ---------------------------
-
-    /**
-     * What the core's backup walk ends on for each SK board: the state and the
-     * row that rides with it (`BackupState::row` — its words, tone and tap).
-     * Written out here because a board has no chain to ask; the live screen
-     * reads the row off the step and maps nothing.
-     */
-    fun backupCheck(state: SettingsScreenState): RegistryBackup.Check? {
-        // The paragraph under the row rides with it, as the core sends it:
-        // every state but the one that can never be copied.
-        fun row(subtitle: String, tone: RegistryBackup.Tone, action: RegistryBackup.Action, explained: Boolean = true) =
-            RegistryBackup.Row(
-                "settingsModals.backup.title", "settingsModals.backup.$subtitle", tone, action,
-                explainKey = I18nKeys.SettingsUi.BACKUP_EXPLAIN.takeIf { explained },
-            )
-        return when (state) {
-            SettingsScreenState.SK1 -> RegistryBackup.Check(
-                RegistryBackup.State.NotBackedUp,
-                RegistryBackup.Call(1, "0x0000000000000000000000000000000000000000", "0x"),
-                row("notBackedUp", RegistryBackup.Tone.Neutral, RegistryBackup.Action.Copy),
-            )
-            SettingsScreenState.SK2 -> RegistryBackup.Check(
-                RegistryBackup.State.BackedUp, null,
-                row("backedUp", RegistryBackup.Tone.Positive, RegistryBackup.Action.None),
-            )
-            SettingsScreenState.SK3 -> RegistryBackup.COULD_NOT
-            SettingsScreenState.SK4 -> RegistryBackup.Check(
-                RegistryBackup.State.NotCopyable, null,
-                row("cannotCopy", RegistryBackup.Tone.Neutral, RegistryBackup.Action.None, explained = false),
-            )
-            else -> null
-        }
-    }
+    // -- the Keys block ---------------------------------------------------------
 
     /**
      * The SK boards' keys: one synced in a vault the catalog names, one bound
@@ -1130,7 +1074,10 @@ object SettingsFixtures {
      * recovery phrase, which the row says instead of "Cloud-synced".
      */
     private fun withKeys(model: SettingsScreenModel, state: SettingsScreenState, s: VelaStrings): SettingsScreenModel {
-        val check = backupCheck(state) ?: return model
+        // Spec 111: the copy-to-Ethereum row went with the registry backup — a
+        // wallet's keys reach Ethereum with its activation. The SK boards keep
+        // the keys block.
+        if (state !in KEY_BOARDS) return model
         fun key(
             name: String,
             provider: String,
@@ -1151,8 +1098,10 @@ object SettingsFixtures {
                 key("", "AirKeys", KeyMethod.SecurityKey, true, "7e", app.getvela.wallet.feature.onboarding.core.KeyBackup.RecoveryPhrase),
             ),
         )
-        return SettingsLive.withWalletKeys(model, keys, check, s)
+        return SettingsLive.withWalletKeys(model, keys, s)
     }
+
+    private val KEY_BOARDS = setOf(SettingsScreenState.SK1, SettingsScreenState.SK2, SettingsScreenState.SK3, SettingsScreenState.SK4)
 
     // -- spec 102: where you review and sign, and the signing pages ----------
 
@@ -1457,25 +1406,16 @@ object SettingsFixtures {
             },
             // SR6 is drawn through the live builder, from a view shaped like
             // the core's: what the gallery shows is what a session would.
-            unreachable = if (state == SettingsScreenState.SR7) {
-                // SR7: the real machine's round in which Tempo's token list
-                // did not load — one row, what was last read there, no Fix.
-                SettingsLive.unreachable(
-                    app.getvela.wallet.feature.wallet.core.BalanceBoards.tokenListUnreachable(ADDRESS_FULL, System.currentTimeMillis().toDouble()),
-                    CurrencyView(code = "USD", rate = 1.0, committed = true),
-                    app.getvela.wallet.feature.wallet.WalletFixtures.TOKEN_LIST_CHAINS,
-                    s,
-                )
-            } else {
-                SettingsLive.unreachable(
-                    UNREACHABLE_VIEW,
-                    CurrencyView(code = "USD", rate = 1.0, committed = true),
-                    UNREACHABLE_NAMES,
-                    s,
-                )
-            },
+            // Spec 111: no token list is fetched any more — the SR7 board
+            // ("Tempo's token list did not load") described a state no
+            // network can reach, and went.
+            unreachable = SettingsLive.unreachable(
+                UNREACHABLE_VIEW,
+                CurrencyView(code = "USD", rate = 1.0, committed = true),
+                UNREACHABLE_NAMES,
+                s,
+            ),
             relayer = relayer(s),
-            indexDown = indexDown(s),
             backdropTitle = backdropTitle,
             closeLabel = s.t(I18nKeys.SettingsUi.CLOSE),
             agentTitle = s.t("settings.agent.title"),

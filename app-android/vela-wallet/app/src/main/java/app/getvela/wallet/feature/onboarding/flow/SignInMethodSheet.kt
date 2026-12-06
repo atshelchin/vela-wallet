@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
@@ -62,7 +63,13 @@ import app.getvela.wallet.feature.settings.components.SettingsDivider
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignInMethodSheet(
-    onPick: (KeyMethod, String?) -> Unit,
+    /**
+     * A place picked: the method, the chosen page (`null`: the app), and —
+     * spec 111 (D5) — the wallet's address when the person entered it first
+     * (`null`: passkey first; an account this device knows enters at once,
+     * any other is asked for its address after the passkey).
+     */
+    onPick: (KeyMethod, String?, String?) -> Unit,
     onDismiss: () -> Unit,
     /** Spec 102: the saved pages — `null` hides the entry (a surface with no page to offer). */
     ownPage: OwnPageModel? = null,
@@ -76,6 +83,9 @@ fun SignInMethodSheet(
     val colors = VelaTheme.colors
     var picking by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
+    // Spec 111 (D5): address first — read from Ethereum before any passkey
+    // prompt, so a refusal costs none. Optional: blank is passkey first.
+    var address by remember { mutableStateOf("") }
 
     VelaModalSheet(
         onDismissRequest = onDismiss,
@@ -112,6 +122,14 @@ fun SignInMethodSheet(
                 VelaSecondaryButton(strings.t("common.cancel"), onClick = { picking = false }, modifier = Modifier.fillMaxWidth())
                 return@Column
             }
+            app.getvela.wallet.core.designsystem.components.VelaTextField(
+                value = address,
+                onValueChange = { address = it.trim() },
+                label = strings.t(I18nKeys.Login.ADDRESS_TITLE),
+                placeholder = strings.t(I18nKeys.Login.ADDRESS_PLACEHOLDER),
+                modifier = Modifier.testTag(SIGN_IN_ADDRESS_TAG),
+            )
+            Spacer(modifier = Modifier.height(VelaSpacing.md))
             // The keys screen's rows (issue #475): one design for "a place a
             // key lives" — a hairline between them, one line under the title.
             // Spec 110 B14: "This device" is refused in Recovery mode.
@@ -121,7 +139,7 @@ fun SignInMethodSheet(
                 val (title, body) = methodCopy(method, KeyChooser.SignIn, strings)
                 val refused = strings.t(app.getvela.wallet.feature.onboarding.core.PasskeyExecutor.RECOVERY_KEYS_KEY)
                     .takeIf { recovery != null && method == KeyMethod.Platform }
-                KeyPlaceRow(title = title, body = body, refused = refused) { onPick(method, chosen) }
+                KeyPlaceRow(title = title, body = body, refused = refused) { onPick(method, chosen, address.ifBlank { null }) }
             }
             if (ownPage != null) {
                 Spacer(modifier = Modifier.height(VelaSpacing.lg))
@@ -140,3 +158,6 @@ fun SignInMethodSheet(
         }
     }
 }
+
+/** Spec 111: the sign-in sheet's optional address field. */
+const val SIGN_IN_ADDRESS_TAG = "sign-in-address"

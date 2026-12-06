@@ -62,6 +62,8 @@ class SendRiskTest {
             transport = FakeRpcTransport { _, _ -> RpcPostResult(RpcTransportOutcome.HttpError(503)) },
         )
         return SendExecutor(
+            // Spec 111 (B8): these sends are about other things — the wallet is active on Ethereum.
+            readActivation = { "active" },
             relay = RelayClient(port, builtinBase = { "https://builtin.test" }, retryDelayMs = 0),
             pool = pool,
             feed = FeedExecutor(store = store, ownAccounts = { emptyList() }),

@@ -31,7 +31,6 @@ import app.getvela.wallet.core.i18n.LocalVelaStrings
 import app.getvela.wallet.feature.onboarding.ThemeSettingsSheet
 import app.getvela.wallet.feature.onboarding.core.HYBRID_PRODUCT
 import app.getvela.wallet.feature.onboarding.core.PromptKind
-import app.getvela.wallet.feature.onboarding.flow.EndpointSheet
 import app.getvela.wallet.feature.onboarding.flow.FlowSheet
 import app.getvela.wallet.feature.onboarding.flow.InsertKeySheet
 import app.getvela.wallet.feature.onboarding.flow.LocationAskSheet
@@ -116,8 +115,8 @@ class SheetOpensWholeFitTest {
     }
 
     @Test
-    fun theEndpointSheet() = opensWhole("endpoint") {
-        EndpointSheet(current = "https://registry.example.org", defaultUrl = "https://registry.getvela.app", onSave = {}, onDismiss = {})
+    fun theAddressSheet() = opensWhole("address") {
+        app.getvela.wallet.feature.onboarding.flow.AddressSheet(reading = false, onContinue = {}, onCancel = {})
     }
 
     @Test
@@ -137,7 +136,13 @@ class SheetOpensWholeFitTest {
 
     @Test
     fun theSignOutSheet() = opensWhole("sign-out") {
-        SignOutSheet(pendingUploadWarning = true, accountCount = 6, onConfirm = {}, onDismiss = {})
+        SignOutSheet(
+            unrecoverableWarning = true,
+            unrecoverable = listOf(app.getvela.wallet.feature.onboarding.core.SessionUnrecoverable("Daily", "0x88cCA0EeDbF2C4426110bbFc998F048689266894")),
+            accountCount = 6,
+            onConfirm = {},
+            onDismiss = {},
+        )
     }
 
     @Test

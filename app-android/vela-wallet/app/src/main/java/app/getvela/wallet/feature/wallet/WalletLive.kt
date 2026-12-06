@@ -733,27 +733,45 @@ object WalletLive {
         )
 
     /**
-     * ob-2 (P2.4): the line for the wallet at [address] when the session core
-     * names it unsynced (`SessionView.unsynced`) — the web's `syncLine`:
-     * "Syncing…" while the session is still trying on its own and has not
-     * failed for a while ([stalledRounds] of its widening retries), then "Not
-     * synced yet" with a retry. A wallet the session cannot finish on its own
-     * says so, with no retry to offer. `null` when nothing is owed.
+     * Spec 111 "Activate": the home card, from the core's `activate_card` —
+     * `null` when there is none (the wallet is active, or its activation could
+     * not be read: the card never claims "not active" on a guess). [feeWei] is
+     * the activation's quoted fee, [balanceWei] the wallet's ETH on Ethereum,
+     * both wei as decimal strings, `null` until known. The figures are said in
+     * ETH, rounded UP to four significant digits: a fee or a shortfall the
+     * person must cover is never understated.
      */
-    fun syncLine(
-        unsynced: List<app.getvela.wallet.feature.onboarding.core.SessionUnsynced>,
+    fun activateCard(
+        activation: String?,
         address: String,
+        feeWei: String?,
+        balanceWei: String?,
         strings: VelaStrings,
-        failedRounds: Int,
-        stalledRounds: Int = 2,
-    ): WalletSyncLineModel? {
-        val owed = unsynced.firstOrNull { it.address.isNotEmpty() && it.address.equals(address, ignoreCase = true) } ?: return null
-        return when {
-            !owed.retrying -> WalletSyncLineModel(strings.t(I18nKeys.Wallet.SYNC_STALLED), stalled = true)
-            failedRounds < stalledRounds -> WalletSyncLineModel(strings.t(I18nKeys.Wallet.SYNCING), stalled = false)
-            else -> WalletSyncLineModel(strings.t(I18nKeys.Wallet.SYNC_STALLED), stalled = true, retry = strings.t(I18nKeys.SettingsUi.BALANCE_DETAIL_RETRY))
-        }
+    ): ActivateCardModel? {
+        if (activation == null || address.isBlank()) return null
+        val json = runCatching { uniffi.vela_core_uniffi.activateCard(activation, address, feeWei, balanceWei) }.getOrNull()
+            ?: return null
+        val card = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return null
+        fun wei(key: String): String? = if (card.isNull(key)) null else card.optString(key).takeIf { it.isNotBlank() }
+        val k = I18nKeys.Activation
+        return ActivateCardModel(
+            title = strings.t(k.CARD_TITLE),
+            body = strings.t(k.CARD_BODY),
+            addressLabel = strings.t(k.CARD_ADDRESS_LABEL),
+            address = card.optString("address", address),
+            fee = wei("fee_wei")?.let { strings.t(k.CARD_FEE, mapOf("amount" to ethUp(it))) } ?: strings.t(k.CARD_FEE_PENDING),
+            shortfall = wei("shortfall_wei")?.let { strings.t(k.CARD_NEED_ETH, mapOf("amount" to ethUp(it))) },
+            action = strings.t(k.CARD_ACTION),
+            enabled = card.optBoolean("enabled"),
+        )
     }
+
+    /** [wei] in ETH, rounded up to four significant digits ("0.0004213"); the wei text itself when it is not a number. */
+    internal fun ethUp(wei: String): String = runCatching {
+        java.math.BigDecimal(wei.trim()).movePointLeft(18)
+            .round(java.math.MathContext(4, java.math.RoundingMode.UP))
+            .stripTrailingZeros().toPlainString()
+    }.getOrDefault(wei)
 
     /**
      * The line over the networks the wallet cannot reach (spec 092) — the
@@ -854,12 +872,12 @@ object WalletLive {
         switcher: BalanceSwitcherView,
         currency: CurrencyView,
         strings: VelaStrings,
-        /** ob-2 (P2.4): the wallets saved here whose registration has not landed (`SessionView.unsynced`). */
-        unsynced: List<app.getvela.wallet.feature.onboarding.core.SessionUnsynced> = emptyList(),
+        /** Spec 111: the multi-key wallets here not known to be active on Ethereum (`SessionView.unrecoverable`). */
+        unrecoverable: List<app.getvela.wallet.feature.onboarding.core.SessionUnrecoverable> = emptyList(),
         /** §18 item 2: stored records this device cannot read (`AccountStore.unreadable`). */
         unreadable: Int = 0,
     ): AccountsSheetModel {
-        val owed = unsynced.map { it.address.lowercase() }.toSet()
+        val owed = unrecoverable.map { it.address.lowercase() }.toSet()
         val money = Money.of(currency, strings.language)
         // "2 accounts · Total $5.65": the corpus's count line ends in the
         // separator so the total follows it, the way the web's sheet reads.
@@ -889,8 +907,9 @@ object WalletLive {
                     addressFull = address,
                     amount = if (hidden) MASK else usd?.let { money.fiat(it) } ?: "",
                     selected = i == activeIndex,
-                    // ob-2: saved here, not yet findable elsewhere — said on its row.
-                    note = if (address.lowercase() in owed) strings.t(I18nKeys.Wallet.SYNCING) else null,
+                    // Spec 111: only this device can open it until it is
+                    // activated on Ethereum — said on its row.
+                    note = if (address.lowercase() in owed) strings.t(I18nKeys.Activation.CARD_TITLE) else null,
                 )
             },
             primary = strings.t(I18nKeys.SettingsUi.ACCOUNT_CREATE),

@@ -11,14 +11,14 @@ import kotlinx.serialization.json.JsonObject
  * and `CoreWireDriftTest` holds every variant against the generated mirror
  * (`SessionOperation.ts`, `SessionShellResult.ts`, `SessionEvent.ts`).
  *
- * It used to be hand-built `org.json`, outside the gate: `publish_pending_upload`
- * (ob-2) arrived as an operation nobody had a branch for, and the executor
- * threw. A new core variant is now a compile error here or a failing test, not
- * a sign-in that never finishes.
+ * It used to be hand-built `org.json`, outside the gate: an operation could
+ * arrive that nobody had a branch for, and the executor threw. A new core
+ * variant is now a compile error here or a failing test, not a sign-in that
+ * never finishes.
  *
- * The account and outbox records cross VERBATIM ([JsonObject] / [JsonElement]):
- * the core owns their shape (`Account`, `OutboxRecord`), and a field-by-field
- * copy here is exactly how a wallet's `keys` were once dropped.
+ * The account records cross VERBATIM ([JsonObject] / [JsonElement]): the core
+ * owns their shape (`Account`), and a field-by-field copy here is exactly how a
+ * wallet's `keys` were once dropped.
  */
 @Serializable
 sealed class SessionOperation {
@@ -39,10 +39,6 @@ sealed class SessionOperation {
     data class SaveActiveIndex(val index: Int) : SessionOperation()
 
     @Serializable
-    @SerialName("check_pending_uploads")
-    data object CheckPendingUploads : SessionOperation()
-
-    @Serializable
     @SerialName("clear_signed_in_wallet")
     data object ClearSignedInWallet : SessionOperation()
 
@@ -54,40 +50,7 @@ sealed class SessionOperation {
     @SerialName("clear_extension_cache")
     data object ClearExtensionCache : SessionOperation()
 
-    @Serializable
-    @SerialName("load_pending_uploads")
-    data object LoadPendingUploads : SessionOperation()
-
-    @Serializable
-    @SerialName("await_registry_landing")
-    data class AwaitRegistryLanding(val task_id: String) : SessionOperation()
-
-    @Serializable
-    @SerialName("remove_pending_upload")
-    data class RemovePendingUpload(val credential_id: String) : SessionOperation()
-
-    /** ob-2: replay a wallet's publish that never landed — every member's proof rides in it, so no passkey. */
-    @Serializable
-    @SerialName("publish_pending_upload")
-    data class PublishPendingUpload(val publish: PendingPublish) : SessionOperation()
 }
-
-/**
- * `PendingPublish` — a registry publish that can be replayed without a prompt.
- * Members cross verbatim: [PendingPublisher] reads them as the create's own
- * publish does ([PublishMember.from]).
- */
-@Serializable
-data class PendingPublish(
-    val metadata_hex: String,
-    val members: List<JsonObject> = emptyList(),
-    val group_seed_hex: String,
-    val group_public_key_hex: String,
-    /** Spec 102 R3: the page the unit is filed under. `null`: the app. */
-    val page: String? = null,
-    /** Spec 110 D15: the rpId the unit is filed under when no page names it (a wallet made in Recovery mode). */
-    val rp_id: String? = null,
-)
 
 @Serializable
 sealed class SessionShellResult {
@@ -116,14 +79,6 @@ sealed class SessionShellResult {
     data object ActiveIndexSaved : SessionShellResult()
 
     @Serializable
-    @SerialName("pending_uploads")
-    data class PendingUploads(val has_pending: Boolean) : SessionShellResult()
-
-    @Serializable
-    @SerialName("pending_uploads_unavailable")
-    data object PendingUploadsUnavailable : SessionShellResult()
-
-    @Serializable
     @SerialName("signed_in_wallet_cleared")
     data object SignedInWalletCleared : SessionShellResult()
 
@@ -131,30 +86,6 @@ sealed class SessionShellResult {
     @SerialName("extension_cache_cleared")
     data object ExtensionCacheCleared : SessionShellResult()
 
-    /** The outbox as stored; a record this build cannot read is `null` and costs only itself. */
-    @Serializable
-    @SerialName("pending_uploads_loaded")
-    data class PendingUploadsLoaded(val records: List<JsonElement> = emptyList()) : SessionShellResult()
-
-    @Serializable
-    @SerialName("registry_landed")
-    data object RegistryLanded : SessionShellResult()
-
-    @Serializable
-    @SerialName("registry_landing_unconfirmed")
-    data class RegistryLandingUnconfirmed(
-        val message: String,
-        /**
-         * r18-8 (§28, §32): this test build refused the publish to the live
-         * index before it left — the session never asks again by itself.
-         * `null`: omitted.
-         */
-        val refused: Boolean? = null,
-    ) : SessionShellResult()
-
-    @Serializable
-    @SerialName("pending_upload_removed")
-    data object PendingUploadRemoved : SessionShellResult()
 }
 
 /** What the shell tells the session. `mode` / `venue` are the core's own objects, forwarded untouched. */
@@ -192,17 +123,25 @@ sealed class SessionEvent {
     @SerialName("sign_out_dismissed")
     data object SignOutDismissed : SessionEvent()
 
-    /** ob-2: try the outbox again now — the connection came back, a retry timer fired, a screen that names unsynced wallets opened. */
+    /**
+     * Spec 111: what this shell learned of the account at [address]'s
+     * activation on Ethereum (`active` | `not_active` | `unknown`, the core's
+     * wire names). `active` is cached on the account record for good — the
+     * core re-saves it; anything else changes nothing.
+     */
     @Serializable
-    @SerialName("sync_pending")
-    data object SyncPending : SessionEvent()
+    @SerialName("activation_known")
+    data class ActivationKnown(val address: String, val activation: String) : SessionEvent()
+
 }
 
-/** `SessionUnsynced` — a wallet on this device whose registration has not landed (ob-2). */
+/**
+ * `SessionUnrecoverable` — spec 111: a multi-key wallet on this device not
+ * known to be active on Ethereum. No other device can add it until it is
+ * activated, so a screen that could lose it names it.
+ */
 @Serializable
-data class SessionUnsynced(
+data class SessionUnrecoverable(
     val name: String = "",
     val address: String = "",
-    /** The core can finish it on its own: the shell keeps asking (`sync_pending`) on a widening timer. */
-    val retrying: Boolean = false,
 )

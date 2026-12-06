@@ -142,6 +142,8 @@ class SigningVenueEverywhereTest {
             receiptWaitMs = 60_000L, receiptPollMs = 100L,
             trustedSigner = { trusted },
             ports = object : SigningController.Ports {
+                // Spec 111 (B8): these requests are about other things — the wallet is active.
+                override suspend fun readActivation(address: String): String = "active"
                 override fun respond(transportId: String, id: String, payload: SignResponsePayload) {
                     answers += id to payload
                 }
@@ -345,6 +347,8 @@ class SigningVenueEverywhereTest {
             wallet = SignAccountRef(address = safe, credential_id = credential),
             receiptWaitMs = 60_000L, receiptPollMs = 100L,
             ports = object : SigningController.Ports {
+                // Spec 111 (B8): these requests are about other things — the wallet is active.
+                override suspend fun readActivation(address: String): String = "active"
                 override fun respond(transportId: String, id: String, payload: SignResponsePayload) { answers += id to payload }
                 override fun opSubmitted(id: String, submitted: app.getvela.wallet.feature.send.core.UserOpSpine.Submitted) = Unit
                 override fun recordsPersisted() = Unit

@@ -28,18 +28,14 @@ enum class ClearFieldRole {
 
 /**
  * Where a description came from (spec 081 FR-008) — the ground `verified`
- * stands on. `Fetched` is the descriptor service's word over plain HTTP, from
- * a base URL the person can edit; `None` is a sheet no descriptor described.
+ * stands on. `None` is a sheet no descriptor described. (Spec 111: no
+ * descriptor is fetched any more — built-in ones and standard decoding.)
  * Defaulted, like every other field here, so a core built before the field
  * existed still decodes — and it defaults to the claim that promises least.
  */
 @Serializable
 enum class ClearProvenance {
     @SerialName("built_in") BuiltIn,
-
-    @SerialName("pinned_match") PinnedMatch,
-
-    @SerialName("fetched") Fetched,
 
     @SerialName("standard") Standard,
 
@@ -296,9 +292,7 @@ data class ClearSignField(
 enum class ClearLineSource {
     @SerialName("vela") Vela,
     @SerialName("built_in") BuiltIn,
-    @SerialName("fetched") Fetched,
     @SerialName("selector_db") SelectorDb,
-    @SerialName("shape") Shape,
 }
 
 /**
@@ -337,7 +331,7 @@ data class ClearSignResult(
     val risk: ClearRisk = ClearRisk.Normal,
     val contract_address: String? = null,
     val verified: Boolean = false,
-    val provenance: ClearProvenance = ClearProvenance.Fetched,
+    val provenance: ClearProvenance = ClearProvenance.None,
     val sign_type: ClearSignType = ClearSignType.Transaction,
     val partial: Boolean = false,
     val best_effort: Boolean = false,
@@ -455,10 +449,6 @@ data class ClearSigningView(
 @Serializable
 sealed class ClearOperation {
     @Serializable
-    @SerialName("http_get")
-    data class HttpGet(val path: String) : ClearOperation()
-
-    @Serializable
     @SerialName("rpc_eth_call")
     data class RpcEthCall(val chain_id: Int, val to: String, val data: String, val probe: ClearProbe) : ClearOperation()
 
@@ -487,10 +477,6 @@ sealed class ClearOperation {
 
 @Serializable
 sealed class ClearShellResult {
-    @Serializable
-    @SerialName("descriptor_fetched")
-    data class DescriptorFetched(val path: String, val json: String? = null) : ClearShellResult()
-
     @Serializable
     @SerialName("rpc_answer")
     data class RpcAnswer(

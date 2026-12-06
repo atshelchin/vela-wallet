@@ -17,7 +17,6 @@ class IdentityWaterfallTest {
     private val store = FakeStore()
     private val alice = "0x9F3c000000000000000000000000000000021aE0"
     private val calls = ArrayList<String>()
-    private var registry: String? = null
     private var chainAnswers: (Int, String, String) -> String? = { _, _, _ -> null }
     private var clock = 1_000_000.0
 
@@ -32,7 +31,6 @@ class IdentityWaterfallTest {
     private fun resolver(own: List<Pair<String, String>> = emptyList()) = IdentityResolver(
         store = store,
         ownAccounts = { own },
-        registryName = { calls += "index"; registry },
         ethCall = { chain, to, data -> synchronized(calls) { calls += "call:$chain" }; chainAnswers(chain, to, data) },
         walletChains = { walletChains },
         now = { clock },
@@ -53,17 +51,17 @@ class IdentityWaterfallTest {
         assertTrue(calls.isEmpty())
     }
 
+    /**
+     * Spec 111 (B6): the passkey index names nobody any more — a name it left
+     * in the cache (`source: passkey`) is not read back; the name services
+     * are asked instead.
+     */
     @Test
-    fun `the index answers before any name service is asked`() = runBlocking {
-        registry = "alice.vela"
-        val identity = resolver().resolve(alice)
-        assertEquals("alice.vela" to "passkey", identity!!.name to identity.source)
-        assertEquals(listOf("index"), calls)
-        // Cached — the next look costs nothing.
-        calls.clear()
-        assertEquals("alice.vela", resolver().resolve(alice)!!.name)
-        assertTrue(calls.isEmpty())
-        assertTrue(store.values.getValue(IdentityResolver.CACHE_KEY).contains(alice.lowercase()))
+    fun `a name the retired index left in the cache is not read back`() = runBlocking {
+        store.values[IdentityResolver.CACHE_KEY] =
+            org.json.JSONObject().put(alice.lowercase(), org.json.JSONObject().put("name", "alice.vela").put("source", "passkey").put("at", clock)).toString()
+        assertNull(resolver().resolve(alice))
+        assertTrue("the name services were asked instead", calls.isNotEmpty())
     }
 
     /**
@@ -103,7 +101,6 @@ class IdentityWaterfallTest {
         val identity = resolver().resolve(alice)
         assertEquals("alice.eth", identity!!.name)
         assertEquals("ENS", identity.source)
-        assertTrue("the index was asked first", calls.first() == "index")
         assertTrue("every service was asked", IdentityResolver.NAME_SERVICES.all { s -> calls.any { it == "call:${s.chainId}" } })
     }
 
@@ -155,13 +152,13 @@ class IdentityWaterfallTest {
         assertEquals("`.g` comes before ENS", "alice.g" to ".g", identity!!.name to identity.source)
     }
 
-    /** A wallet whose networks cannot be read asks no name service at all: the index, and nothing on any chain. */
+    /** A wallet whose networks cannot be read asks no name service at all: nothing on any chain. */
     @Test
     fun `with no networks known, no name service is asked`() = runBlocking {
         walletChains = emptySet()
         serveEns(claimed = "alice.eth", forwardsTo = alice)
         assertNull(resolver().resolve(alice))
-        assertEquals(listOf("index"), calls)
+        assertTrue(calls.isEmpty())
     }
 
     /**
@@ -208,17 +205,18 @@ class IdentityWaterfallTest {
         assertNull(resolver().resolve(alice))
         assertNull(store.values[IdentityResolver.CACHE_KEY])
         // A name registered after the first look is seen on the next.
-        registry = "late.vela"
-        assertEquals("late.vela", resolver().resolve(alice)!!.name)
+        serveEns(claimed = "late.eth", forwardsTo = alice)
+        assertEquals("late.eth", resolver().resolve(alice)!!.name)
     }
 
     @Test
     fun `the cache expires after a day`() = runBlocking {
-        registry = "alice.vela"
+        serveEns(claimed = "alice.eth", forwardsTo = alice)
         resolver().resolve(alice)
-        registry = "renamed.vela"
+        serveEns(claimed = "renamed.eth", forwardsTo = alice)
+        assertEquals("cached within the day", "alice.eth", resolver().resolve(alice)!!.name)
         clock += IdentityResolver.CACHE_TTL_MS + 1
-        assertEquals("renamed.vela", resolver().resolve(alice)!!.name)
+        assertEquals("renamed.eth", resolver().resolve(alice)!!.name)
     }
 
     @Test

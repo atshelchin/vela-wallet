@@ -298,6 +298,9 @@ class SettingsController(
 
     fun searchNetworks(query: String) = net(NetEvent.SearchInput(query))
 
+    /** Spec 111 (B3): a network the person described — checked by the core like any pick. */
+    fun describeNetwork(described: NetEvent.ChainDescribed) = net(described)
+
     fun selectChain(chainId: Long, keepCustomRpc: Boolean = false) =
         net(NetEvent.ChainSelected(chainId, keepCustomRpc))
 

@@ -52,13 +52,7 @@ class OwnPageCeremonyTest {
                 ops.value = ops.value + op
                 when (op.optString("type")) {
                     "check_passkey_support" -> """{"type":"passkey_support","supported":true}"""
-                    "generate_group_key" -> {
-                        val seed = "11".repeat(32)
-                        JSONObject().put("type", "group_key_generated").put("seed_hex", seed)
-                            .put("group_public_key_hex", uniffi.vela_core_uniffi.registryGroupPublicKeyFromSeed(seed)).toString()
-                    }
                     "load_accounts" -> """{"type":"accounts_loaded","accounts":[]}"""
-                    "probe_index_health" -> """{"type":"index_health","ok":true}"""
                     else -> CompletableDeferred<String>().await()
                 }
             },
@@ -136,7 +130,7 @@ class OwnPageCeremonyTest {
         val view = run.created { it.signingPage != null }
         assertEquals("sign.example.com", view.signingDomain)
         // The core builds the page's request from the op as it came — the place is the page's hint.
-        val request = trustedSignerCeremonyRequest(register.toString(), "id", "Everyday", "https://index.example", null)
+        val request = trustedSignerCeremonyRequest(register.toString(), "id", "Everyday")
         assertNotNull(request)
         assertTrue(request!!, request.contains("security-key"))
     }

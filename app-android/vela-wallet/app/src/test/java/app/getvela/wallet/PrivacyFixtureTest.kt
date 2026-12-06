@@ -248,7 +248,9 @@ class PrivacyFixtureTest {
             val detail = FlowLive.txDetail(txFallback, feed, id, strings, chains, money = WalletLive.Money.of(usd))!!
             assertTrue("$id has a unit to keep", units.getValue(id).isNotBlank())
             assertEquals("$id: the amount", "$mask ${units.getValue(id)}", detail.amount)
-            assertEquals("$id: the worth", mask, detail.fiat)
+            // Spec 111 (B5): the swap's USDC has no Chainlink price on this
+            // fixture's network any more (no $1 peg) — no worth to hide.
+            if (id != "swap") assertEquals("$id: the worth", mask, detail.fiat) else assertEquals("$id: no worth", "", detail.fiat)
         }
         // A capped allowance is money: its figure masks, its coin stays.
         assertEquals("$mask USDC", FlowLive.txDetail(txFallback, feed, "permit", strings, chains)!!.amount)

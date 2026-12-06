@@ -2033,6 +2033,18 @@ fun SendConfirmBody(
                 // currency is the person's: its line kept.
                 modifier = Modifier.withheldFigure(model.sublineWithheld, colors.borderBase),
             )
+            // Spec 111: the activation says what it is — no money moves.
+            model.activationNote?.let { note ->
+                Text(
+                    text = note,
+                    color = colors.fgMuted,
+                    fontFamily = VelaFontFamily,
+                    fontSize = VelaTextSize.sm,
+                    lineHeight = VelaTextSize.sm * VelaLeading.normal,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = VelaSpacing.sm).testTag(SEND_ACTIVATION_NOTE_TAG),
+                )
+            }
             // r5reg-3: a Max filled again from a newer quote, said before the confirm.
             model.maxNote?.let { note ->
                 Text(
@@ -2471,3 +2483,6 @@ internal fun HairlineDivider(modifier: Modifier = Modifier) {
             .background(VelaTheme.colors.borderBase),
     )
 }
+
+/** Spec 111: the activation's sentence on the send confirm. */
+const val SEND_ACTIVATION_NOTE_TAG = "send-activation-note"

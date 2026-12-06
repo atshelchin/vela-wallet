@@ -4,7 +4,6 @@ import app.getvela.wallet.core.net.CoreServiceDefaults
 import app.getvela.wallet.core.net.ProductionWriteGuard
 import app.getvela.wallet.core.net.ProductionWriteRefused
 import app.getvela.wallet.core.net.VelaHttp
-import app.getvela.wallet.feature.onboarding.core.RegistryClient
 import app.getvela.wallet.feature.wallet.core.OkHttpTransport
 import java.io.File
 import java.io.IOException
@@ -180,23 +179,14 @@ class ProductionWriteGuardTest {
         assertFalse("an empty list trusts nothing", ProductionWriteGuard.signedForProduction(listOf(upload), ""))
     }
 
-    /** RegistryClient's own connection asks the guard before it writes. */
-    @Test
-    fun the_key_index_client_refuses_before_it_connects() {
-        val client = RegistryClient("http://p256-index-v2.getvela.app:${server.localPort}")
-        val failure = runCatching { kotlinx.coroutines.runBlocking { client.groupChallenge("0x", "0x04", emptyList(), "getvela.app") } }.exceptionOrNull()
-        assertTrue("$failure", failure?.message?.contains("This test build won't write to the live service") == true)
-        assertNull(seen.poll(300, TimeUnit.MILLISECONDS))
-    }
-
     @Test
     fun the_defaults_are_the_cores() {
         val defaults = vector.getJSONObject("defaults")
         val core = CoreServiceDefaults.value
-        assertEquals(defaults.getString("passkeyIndexUrl"), core.passkeyIndexUrl)
+        // Spec 111: no passkey index any more — the vector names none.
+        assertFalse(defaults.has("passkeyIndexUrl"))
         assertEquals(defaults.getString("bundlerServiceUrl"), core.bundlerServiceUrl)
         assertEquals(defaults.getString("bugReportUrl"), core.bugReportUrl)
-        assertEquals(core.passkeyIndexUrl, RegistryClient.DEFAULT_REGISTRY_URL)
         assertEquals(core.bugReportUrl, app.getvela.wallet.core.diagnostics.BugReport.ENDPOINT)
     }
 

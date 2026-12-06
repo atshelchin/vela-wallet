@@ -6,9 +6,6 @@ import app.getvela.wallet.core.crux.Wire
 import app.getvela.wallet.core.diagnostics.VelaLog
 import app.getvela.wallet.core.crux.asBridge
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,21 +46,6 @@ class SessionController(
     /** The current view. `loading` until storage has been read. */
     val view: StateFlow<SessionView> = _view
 
-    /** The retry timer (the web's `#scheduleSync`): armed while the core says a wallet is owed and it can finish it. */
-    private var syncTimer: Job? = null
-    private var syncRounds: Int
-        get() = _syncRounds.value
-        set(value) { _syncRounds.value = value }
-    private val _syncRounds = MutableStateFlow(0)
-
-    /**
-     * ob-2: how many of the widening retries have gone by while a wallet is
-     * still owed — what the home's line reads to say "not synced yet" rather
-     * than "syncing…" once it has failed a while (the web's `syncRounds`).
-     * Back to 0 when none is owed.
-     */
-    val syncRoundsSeen: StateFlow<Int> = _syncRounds
-
     private val bridge = SessionCore().asBridge()
 
     // Before its first event the machine's view is its own idle one.
@@ -80,7 +62,6 @@ class SessionController(
             _viewJson.value = json.toString()
             val view = SessionView.from(json)
             _view.value = view
-            scheduleSync(view)
         },
         escapedFailure = SessionExecutor::escapedFailure,
         // Spec 048: a session fault — the store's records refused by the core,
@@ -92,37 +73,6 @@ class SessionController(
 
     /** Read storage and settle on a route. Called once, at launch. */
     fun boot() = send(SessionEvent.Boot)
-
-    /**
-     * ob-2: ask the core to try the outbox again — a wallet saved here whose
-     * registration has not landed. A round already running is the core's to
-     * refuse, so this may be called freely (the app coming back to the front,
-     * a screen that names unsynced wallets).
-     */
-    fun syncPending() = send(SessionEvent.SyncPending)
-
-    /**
-     * Keep asking while the core says a wallet is still owed and it can finish
-     * it on its own (`retrying`), on a widening timer; stop once none is.
-     */
-    private fun scheduleSync(view: SessionView) {
-        if (view.unsynced.none { it.retrying }) {
-            syncTimer?.cancel()
-            syncTimer = null
-            syncRounds = 0
-            return
-        }
-        if (syncTimer?.isActive == true) return
-        val wait = SYNC_RETRY_MS[syncRounds.coerceAtMost(SYNC_RETRY_MS.lastIndex)]
-        syncTimer = scope.launch {
-            delay(wait)
-            syncRounds += 1
-            syncTimer = null
-            syncPending()
-            // The round may end without a new view; the chain must not.
-            scheduleSync(_view.value)
-        }
-    }
 
     /**
      * Hand a finished onboarding over.
@@ -228,11 +178,15 @@ class SessionController(
 
     fun signOutDismissed() = send(SessionEvent.SignOutDismissed)
 
-    /** The endpoint override, for the surface an unreachable index opens. */
-    suspend fun registryUrl(): String = store.loadRegistryUrl() ?: RegistryClient.DEFAULT_REGISTRY_URL
-
-    suspend fun setRegistryUrl(url: String) {
-        store.saveRegistryUrl(url.takeIf { it.isNotBlank() && it != RegistryClient.DEFAULT_REGISTRY_URL })
+    /**
+     * Spec 111: what was learned of [address]'s activation on Ethereum —
+     * [activation] is the core's wire name (`active` | `not_active` |
+     * `unknown`). The core caches `active` on the account record (and re-saves
+     * it); anything else changes nothing, and the next read asks again.
+     */
+    fun activationKnown(address: String, activation: String) {
+        if (address.isBlank()) return
+        send(SessionEvent.ActivationKnown(address, activation))
     }
 
     private fun send(event: SessionEvent) =
@@ -242,9 +196,6 @@ class SessionController(
         Wire.json.parseToJsonElement(json.toString()) as JsonObject
 
     internal companion object {
-        /** The web's `SYNC_RETRY_MS`: the widening wait between outbox retries. */
-        val SYNC_RETRY_MS = longArrayOf(15_000, 30_000, 60_000, 120_000, 300_000)
-
         /** The position of the record at [address] in [accounts]; 0 when it is not there (or none was given). */
         fun indexOfAddress(accounts: JSONArray, address: String?): Int {
             if (address.isNullOrBlank()) return 0

@@ -153,6 +153,8 @@ class DappSignMachineTest {
             now = now,
             receiptWaitMs = receiptWaitMs, receiptPollMs = 100L,
             ports = object : SigningController.Ports {
+                // Spec 111 (B8): these requests are about other things — the wallet is active.
+                override suspend fun readActivation(address: String): String = "active"
                 override fun respond(transportId: String, id: String, payload: app.getvela.wallet.feature.signing.core.SignResponsePayload) {
                     events += "respond"
                     // The page's shape, as the browser core renders it (spec 070).

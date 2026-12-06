@@ -33,14 +33,11 @@ sealed interface TrustedSignerAsk {
 
     /**
      * Spec 075: a passkey ceremony. [operationJson] is the machine operation's
-     * own wire JSON — exactly what the executor received — and
-     * [expectedMemberChallenge] the registry challenge the WALLET fetched, for
-     * a member proof.
+     * own wire JSON — exactly what the executor received.
      */
     data class Ceremony(
         override val requestJson: String,
         val operationJson: String,
-        val expectedMemberChallenge: ByteArray?,
     ) : TrustedSignerAsk {
         override fun equals(other: Any?): Boolean = this === other
         override fun hashCode(): Int = System.identityHashCode(this)

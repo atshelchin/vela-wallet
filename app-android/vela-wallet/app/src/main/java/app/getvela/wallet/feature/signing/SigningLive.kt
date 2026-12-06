@@ -101,8 +101,6 @@ object SigningLive {
         val numberPreset: String = app.getvela.wallet.core.format.Formats.current.resolvedNumber().wire,
         /** The screen's clock, ms since the epoch: the core's landing pace is read at it (spec 099 R6). */
         val nowMs: () -> Double = { System.currentTimeMillis().toDouble() },
-        /** The descriptor service's host — what a fetched description's line names (cs-14). */
-        val descriptorHost: String = "",
         /** dapp-15: the verdict on the sheet may be checked again ([SigningController.simAgainOffered]). */
         val simAgain: Boolean = false,
         /** dapp-15: a new check is out; the verdict shown is the last one ([SigningController.simRechecking]). */
@@ -404,7 +402,9 @@ object SigningLive {
         // decoded body, the simulation and the guard all describe a
         // transaction that will never be signed, and reading them invites the
         // question "so why can't I?" — which the sentence above already answers.
-        val refused = sign.blocked != null
+        // Spec 111 (B8): so is one the activation gate refused — it will not
+        // be signed on this network until the wallet is active on Ethereum.
+        val refused = sign.blocked != null || sign.gate != null
         // The wallet's own request (the key backup) is not a site, and the core
         // says so (`first_party`, set in the one place the backup is raised) —
         // never this sheet, from bytes or an origin any page could send.
@@ -1192,6 +1192,22 @@ object SigningLive {
             add(SigningBlock.Warning(SigningTone.Danger, text))
             return@buildList
         }
+        // Spec 111 (B8): the activation gate refused this transaction on this
+        // network — why, and the way forward (`activation.gate.*`); "Try
+        // again" re-reads the activation when the read is what failed. Closing
+        // the sheet answers the page 4100 with the reason (the core's).
+        sign.gate?.let { gate ->
+            add(SigningBlock.Intent(s.t(gate.reason_key), SigningTone.Caution))
+            add(
+                SigningBlock.Warning(
+                    SigningTone.Caution,
+                    s.t(gate.way_forward_key),
+                    recheck = if (gate.retry) SigningBlock.Recheck(s.t(I18nKeys.Common.TRY_AGAIN), checking = sign.phase != SignPhase.Idle) else null,
+                    gateRetry = gate.retry,
+                ),
+            )
+            return@buildList
+        }
         // Founder, 2026-09-22: this surface means THE RELAY HAS NO GAS ON THIS
         // CHAIN. The `componentsUi.funding.*` line it used to show —
         // "your transactions run on a small fee reserve… later transactions
@@ -1332,7 +1348,6 @@ object SigningLive {
         if (results.any { it.to_own_token }) add(SigningBlock.Warning(SigningTone.Danger, s.s("tokenToContractWarning")))
         if (results.any { it.best_effort }) add(SigningBlock.Warning(SigningTone.Caution, s.s("bestEffortWarning")))
         if (results.any { it.partial }) add(SigningBlock.Warning(SigningTone.Caution, s.s("partialWarning")))
-        if (results.any { it.provenance == ClearProvenance.Fetched }) add(SigningBlock.Warning(SigningTone.Caution, s.s("descriptorFetchedWarning")))
         if (results.any { it.terms_off_chain }) add(SigningBlock.Warning(SigningTone.Caution, s.s("warnOrderTerms")))
         if (results.any { r -> r.fields.any { it.unverified } }) add(SigningBlock.Warning(SigningTone.Caution, s.s("unverifiedWarning")))
         if (results.any { r -> r.fields.any { it.expired } }) add(SigningBlock.Warning(SigningTone.Caution, s.a("expired")))
@@ -1424,16 +1439,11 @@ object SigningLive {
         return result.reading.collection_name?.let { "$it ($short)" } ?: short
     }
 
-    /** The descriptor service's host, as the "· host · unauthenticated" line names it. */
-    private fun hostOf(ctx: Context): String = ctx.descriptorHost
-
     /** Who a line is from, as the sheet's markers say it; `null` for Vela's own reading. */
     private fun sourceName(source: ClearLineSource?, ctx: Context): String? = when (source ?: ClearLineSource.Vela) {
         ClearLineSource.Vela -> null
         ClearLineSource.BuiltIn -> ctx.strings.c("sourceBuiltIn")
-        ClearLineSource.Fetched -> ctx.strings.c("sourceFetched", mapOf("host" to hostOf(ctx)))
         ClearLineSource.SelectorDb -> ctx.strings.c("sourceSelectorDb")
-        ClearLineSource.Shape -> ctx.strings.c("sourceShape")
     }
 
     /**
@@ -1453,11 +1463,6 @@ object SigningLive {
             ClearLineSource.BuiltIn -> SigningBlock.Source(
                 owner?.let { s.c("describedBuiltIn", mapOf("owner" to it)) } ?: s.c("describedBuiltInPlain"),
             )
-            ClearLineSource.Fetched -> SigningBlock.Source(
-                owner?.let { s.c("describedFetched", mapOf("owner" to it, "host" to hostOf(ctx))) }
-                    ?: s.c("describedFetchedPlain", mapOf("host" to hostOf(ctx))),
-            )
-            ClearLineSource.Shape -> SigningBlock.Source(s.c("shapeOnly", mapOf("intent" to result.intent)))
             ClearLineSource.SelectorDb -> SigningBlock.Warning(
                 SigningTone.Caution,
                 s.c("selectorName", mapOf("name" to reading.selector_name.orEmpty())),
@@ -1504,7 +1509,6 @@ object SigningLive {
             ?: return SigningBlock.Source(s.c("contractUnnamed", mapOf("address" to short)))
         val namedBy = result.reading.contract_named_by
         val source = when {
-            namedBy == ClearLineSource.Fetched -> s.c("sourceFetched", mapOf("host" to hostOf(ctx)))
             namedBy != null && namedBy != ClearLineSource.BuiltIn -> sourceName(namedBy, ctx)
             else -> null
         } ?: s.c("sourceList")
@@ -1519,15 +1523,6 @@ object SigningLive {
         if (result.to_own_token) add(SigningBlock.Warning(SigningTone.Danger, s.s("tokenToContractWarning")))
         if (result.best_effort) add(SigningBlock.Warning(SigningTone.Caution, s.s("bestEffortWarning")))
         if (result.partial) add(SigningBlock.Warning(SigningTone.Caution, s.s("partialWarning")))
-        // Spec 081 FR-008: the descriptor service answered over plain HTTP,
-        // from a base URL the person can edit, and nothing signed the answer.
-        // The other sources say nothing here: built in and pinned are what
-        // "verified" means, a token-standard shape is the standard doing its
-        // job, the 4-byte database has its line above, and a deployment
-        // claims nothing to doubt.
-        if (result.provenance == ClearProvenance.Fetched) {
-            add(SigningBlock.Warning(SigningTone.Caution, s.s("descriptorFetchedWarning")))
-        }
         // Spec 096 F5: a CoW pre-signature signs an order whose amounts are
         // hashed into its id — not on this sheet, and said so.
         if (result.terms_off_chain) add(SigningBlock.Warning(SigningTone.Caution, s.s("warnOrderTerms")))

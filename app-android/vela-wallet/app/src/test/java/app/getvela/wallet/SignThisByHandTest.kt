@@ -54,7 +54,7 @@ class SignThisByHandTest {
     fun a_ceremony_given_by_hand_shows_a_code_and_drops_what_is_not_its_answer() = runBlocking {
         val signer = signer()
         val ceremony = CoroutineScope(Dispatchers.Default).async {
-            signer.ceremony(operation, "By hand", "", null, null, null)
+            signer.ceremony(operation, "By hand")
         }
         val code = signer.until(SignThisSigner.Card.Stage.ShowCode)
         assertNotNull("the request is a code", code.code)

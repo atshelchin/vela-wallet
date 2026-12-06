@@ -918,6 +918,12 @@ data class SendConfirmModel(
      */
     val maxNote: String? = null,
     /**
+     * Spec 111 "Activate": the activation's own sentence under the figure —
+     * this moves no money; it sets the wallet up on Ethereum and records its
+     * passkeys' public keys there (`activation.send.note`). `null` otherwise.
+     */
+    val activationNote: String? = null,
+    /**
      * "First time sending here" — the anti-poisoning tell, on the page that
      * signs. The core resolves it only while this page is up (`confirm_probes`),
      * so the form never had it to show.

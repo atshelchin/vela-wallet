@@ -97,7 +97,6 @@ data class NetShownSettled(
 /** The service endpoints as the core sends them — complete, non-null. */
 @Serializable
 data class NetServiceEndpoints(
-    val passkey_index_url: String,
     val bundler_service_url: String,
 )
 
@@ -110,7 +109,6 @@ data class NetServiceEndpoints(
  */
 @Serializable
 data class NetStoredEndpoints(
-    val passkey_index_url: String? = null,
     val bundler_service_url: String? = null,
 )
 
@@ -124,8 +122,6 @@ data class NetProviderKeys(
 
 @Serializable
 enum class NetEndpointField {
-    @SerialName("passkey_index") PasskeyIndex,
-
     @SerialName("bundler_service") BundlerService,
 }
 

@@ -22,8 +22,9 @@ import app.getvela.wallet.core.i18n.I18nKeys
 import app.getvela.wallet.feature.send.core.SendReceiptOutcomes
 import app.getvela.wallet.feature.wallet.core.TrackerWorker
 import app.getvela.wallet.feature.wallet.core.AccountIdentityCheck
+import app.getvela.wallet.feature.wallet.core.ChainReads
+import app.getvela.wallet.feature.onboarding.core.IdentityConfirm
 import app.getvela.wallet.feature.wallet.core.ReceiveStanding
-import app.getvela.wallet.feature.onboarding.core.RegistryResolver
 import app.getvela.wallet.feature.wallet.core.TrackerNotifier
 import app.getvela.wallet.feature.send.core.TrustedSignerLabels
 import app.getvela.wallet.feature.send.core.UserOpSigner
@@ -49,7 +50,6 @@ import app.getvela.wallet.feature.settings.RecoveryMode
 import app.getvela.wallet.feature.send.core.SendHapticKind
 import app.getvela.wallet.feature.send.core.SendController
 import app.getvela.wallet.feature.send.core.IdentityResolver
-import app.getvela.wallet.feature.send.core.RegistryNameLookup
 import app.getvela.wallet.feature.send.core.SendRecipientIdentity
 import org.json.JSONObject
 import app.getvela.wallet.feature.signing.core.SigningController
@@ -58,7 +58,6 @@ import app.getvela.wallet.feature.signing.core.SignAccountRef
 import app.getvela.wallet.feature.send.core.StoreAccountPort
 import app.getvela.wallet.feature.signing.core.SignErrorKind
 import app.getvela.wallet.feature.signing.core.SignResponsePayload
-import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.WalletKeys
 import app.getvela.wallet.feature.send.core.RelayClient
 import app.getvela.wallet.feature.send.core.PoolRelayPort
@@ -68,7 +67,6 @@ import app.getvela.wallet.core.i18n.AppLanguage
 import app.getvela.wallet.core.i18n.I18nRuntime
 import app.getvela.wallet.core.i18n.LocaleResolver
 import app.getvela.wallet.feature.onboarding.core.AccountStore
-import app.getvela.wallet.feature.onboarding.core.RegistryClient
 import app.getvela.wallet.feature.onboarding.core.SessionController
 import app.getvela.wallet.feature.settings.core.SettingsController
 import app.getvela.wallet.feature.wallet.core.ChainlinkPrices
@@ -275,36 +273,6 @@ class AppContainer(private val app: Application) {
     }
 
     /**
-     * The registered name behind an ADDRESS (issue 191). The v2 index cannot be
-     * asked that directly, so the core walks chain → founding key → units and
-     * this only carries the requests. One instance: its cache is one document.
-     */
-    val registryNames: RegistryNameLookup by lazy {
-        val client = RegistryClient()
-        RegistryNameLookup(
-            store = VelaStore(app),
-            // The RAW result, bare `0x` included: a chain without the signer
-            // contract is an answer ("not here"), not a silence.
-            ethCall = ::rawEthCall,
-            indexGet = { path ->
-                // Spec 081 FR-002: the configured index, per lookup. This
-                // client was built once with the default and never told
-                // otherwise, so Settings → Service Endpoints could name a
-                // self-hosted index and every name still came from ours.
-                client.baseUrl = accountStore.registryUrlOrDefault()
-                val got = client.rawGet(path)
-                when {
-                    got == null -> RegistryNameLookup.IndexAnswer.Failed
-                    got.first == 404 -> RegistryNameLookup.IndexAnswer.NotFound
-                    got.first in 200..299 -> RegistryNameLookup.IndexAnswer.Ok(got.second)
-                    else -> RegistryNameLookup.IndexAnswer.Failed
-                }
-            },
-            step = { address, answers -> uniffi.vela_core_uniffi.registryNameStep(address, answers) },
-        )
-    }
-
-    /**
      * [identity]'s waterfall on a background dispatcher. Its caller (the send
      * machine's executor) runs on the main thread; the
      * lookup's namehash and verdict steps are core calls, and measured at
@@ -314,14 +282,13 @@ class AppContainer(private val app: Application) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { identity.resolve(address) }
 
     /**
-     * A name for an address (spec 043 T048): own accounts → cache → the
-     * passkey index → the name services.
+     * A name for an address (spec 043 T048): own accounts → cache → the name
+     * services. Spec 111 (B6): the passkey index names nobody any more.
      */
     val identity: IdentityResolver by lazy {
         IdentityResolver(
             store = VelaStore(app),
             ownAccounts = { session.view.value.accounts.map { it.address to it.name } },
-            registryName = { address -> registryNames.nameFor(address) },
             ethCall = { chainId, to, data ->
                 (pool.call(chainId, "eth_call", listOf(JSONObject().put("to", to).put("data", data), "latest")) as? RpcResult.Body)
                     ?.json?.optString("result")?.takeIf { it.startsWith("0x") && it != "0x" }
@@ -719,6 +686,8 @@ class AppContainer(private val app: Application) {
             words = { key, vars -> i18nRuntime.t(key, vars) },
             // Spec 078: one source for the picker and the asset list.
             holdings = wallet.holdings,
+            // Spec 111 (B8): the gate's read, cached on the account once active.
+            readActivation = { address -> this@AppContainer.readActivation(address) },
         ).also { controller ->
             // Spec 069: the stored default speed, read now and followed after —
             // Settings changing it reaches a send already open.
@@ -839,37 +808,33 @@ class AppContainer(private val app: Application) {
     private val signingScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     /**
-     * The Ethereum backup (spec 062): ONE transaction the wallet asks ITSELF to
-     * sign, through the same controller a page's request opens — so the estimate
-     * of the real operation, the fee, the funding guidance, the passkey and the
-     * receipt are the existing ones. Its answer has no page to go to; the sheet
-     * closing is the whole acknowledgement. Anyone may submit these bytes — the
-     * registry re-verifies every signature in them — so the person's Safe is
-     * simply the most convenient payer.
-     */
-    fun openEthereumBackup(call: RegistryBackup.Call) {
-        val address = session.view.value.address
-        if (address.isBlank()) return
-        val params = org.json.JSONArray().put(JSONObject().put("from", address).put("to", call.to).put("value", "0x0").put("data", call.data))
-        openSigningRequest(
-            request = IncomingRequest(
-                id = "vela-ethereum-backup-${System.currentTimeMillis()}",
-                method = "eth_sendTransaction",
-                paramsJson = params.toString(),
-                origin = "https://getvela.app",
-                transportId = WALLET_TRANSPORT,
-                chainId = call.chainId,
-            ),
-            answer = {},
-            rememberUserOp = {},
-        )
-    }
-
-    /**
      * One `eth_call` through the pool: the RAW result, bare `0x` included — a
      * chain without the contract is an answer ("not here"), not a silence — or
      * `null` when nobody answered. The registry walks all tell the two apart.
      */
+    /**
+     * Spec 111: one `ChainRead` the sign-in machine asks for (the wallet's key
+     * set on Ethereum, a legacy record on Gnosis), through the pool, answered
+     * as the core's `ChainAnswer`. Carried, never judged.
+     */
+    suspend fun chainRead(chainId: Int, read: JSONObject): JSONObject =
+        ChainReads.read(chainId, read) { chain, method, params -> pool.call(chain, method, params) }
+
+    /**
+     * Spec 111: the activation of the account at [address] on Ethereum, the
+     * core's wire name — `active` from the stored record when it is cached
+     * there, otherwise `eth_getCode` on chain 1 through the pool. What is
+     * learned goes to the session (`ActivationKnown`), which caches `active`
+     * on the record for good.
+     */
+    suspend fun readActivation(address: String): String {
+        val record = session.view.value.accounts.firstOrNull { it.address.equals(address, ignoreCase = true) }?.accountJson
+        val cached = ChainReads.cachedActive(record)
+        val activation = ChainReads.activation(address, cached) { chain, method, params -> pool.call(chain, method, params) }
+        if (!cached) session.activationKnown(address, activation)
+        return activation
+    }
+
     suspend fun rawEthCall(chainId: Int, to: String, data: String): String? =
         (pool.call(chainId, "eth_call", listOf(JSONObject().put("to", to).put("data", data), "latest")) as? RpcResult.Body)
             ?.json?.takeIf { it.has("result") && !it.isNull("result") }?.optString("result")
@@ -881,9 +846,9 @@ class AppContainer(private val app: Application) {
      * index; what it finds is saved through the session.
      */
     val identityCheck: AccountIdentityCheck by lazy {
-        val client = RegistryClient(resolver = RegistryResolver(::rawEthCall))
+        val chain = IdentityConfirm(::rawEthCall)
         AccountIdentityCheck(
-            confirm = { key, address -> client.confirmIdentity(key, address) },
+            confirm = { key, address -> chain.confirm(key, address) },
             save = { updated -> session.saveIdentity(updated) },
         )
     }
@@ -904,16 +869,6 @@ class AppContainer(private val app: Application) {
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; VelaLog.failure("receive", "identity at start", it) }
             }
         }
-    }
-
-    /** Where the active wallet's founding record stands on Ethereum (spec 062). */
-    val registryBackup: RegistryBackup by lazy {
-        RegistryBackup(
-            // The RAW result, bare `0x` included: a chain without the registry is
-            // an answer ("not here"), not a silence.
-            ethCall = ::rawEthCall,
-            step = { address, key, answers, target -> uniffi.vela_core_uniffi.registryBackupStep(address, key, answers, target) },
-        )
     }
 
     /** Which passkeys control a wallet (spec 062): the registry contract's answer, or the device's. */
@@ -955,10 +910,6 @@ class AppContainer(private val app: Application) {
      */
     suspend fun signInCredentialOf(address: String): String =
         SigningPlan.of(StoreAccountPort(AccountStore(app)).accountJson(address))?.credentialId.orEmpty()
-
-    /** The active account's FIRST founding key — the one the registry files its groups under. */
-    suspend fun foundingKeyOf(address: String): String? =
-        StoreAccountPort(AccountStore(app)).keysOf(address).firstOrNull()?.publicKeyHex
 
     /** Internal, not private: the benchmark build types' sheet journey opens one too (src/benchmark). */
     internal fun openSigningRequest(
@@ -1069,6 +1020,8 @@ class AppContainer(private val app: Application) {
                             ?.json?.optString("result")?.startsWith("0x") == true
                     override suspend fun judgeDeltas(chainId: Int, wallet: String, deltas: List<app.getvela.wallet.feature.wallet.core.TrustAssetDelta>): app.getvela.wallet.feature.wallet.core.TrustSimView? =
                         this@AppContainer.wallet.judgeSimDeltas(wallet, chainId, deltas)
+                    // Spec 111 (B8): the dApp gate's read, cached on the account once active.
+                    override suspend fun readActivation(address: String): String = this@AppContainer.readActivation(address)
                     // cs-13: the raw code as the chain gave it; an error or no answer is `null`.
                     override suspend fun getCode(chainId: Int, address: String): String? {
                         val body = (pool.call(chainId, "eth_getCode", listOf(address, "latest")) as? RpcResult.Body)?.json ?: return null
@@ -1129,11 +1082,6 @@ class AppContainer(private val app: Application) {
     private val activityCounter = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: android.app.Activity) {
             foregroundActivities += 1
-            // ob-2: back in front — a wallet saved here whose registration has
-            // not landed may land now (the web's `online`). The core ignores it
-            // when nothing is owed or a round is already running. Not on the
-            // first start: the boot's own round is that one.
-            if (foregroundActivities == 1 && everStarted) session.syncPending()
             everStarted = true
             wallet.focused()
             // The AI agent answers only while the wallet is in front.

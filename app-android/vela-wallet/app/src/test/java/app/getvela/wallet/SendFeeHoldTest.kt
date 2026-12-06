@@ -67,6 +67,8 @@ class SendFeeHoldTest {
     private fun onConfirm(): Pair<CoreScript, () -> SendView> {
         val script = CoreScript(SendCore().asBridge()) { operation ->
             when (operation.optString("type")) {
+                // Spec 111 (B8): these sends are about other things — the wallet is active on Ethereum.
+                "read_activation" -> json(SendShellResult.ActivationRead("active"))
                 "fetch_tokens" -> json(SendShellResult.TokensLoaded(tokens = listOf(xdai), chains = listOf(SendChainInfo(100, "chain-100", "XDAI"))))
                 "load_account_credential" -> json(SendShellResult.AccountCredential("04" + "ab".repeat(64)))
                 "estimate_fee" -> json(SendShellResult.FeeEstimated(SendFeeOutcome.Ok(estimate())))

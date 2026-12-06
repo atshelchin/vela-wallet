@@ -132,19 +132,19 @@ fun FlowSheet(kind: PromptKind, confirmable: Boolean, onAnswer: (Boolean) -> Uni
  * Spec 014 had eighteen `OutcomeKind` values and this feature does not reduce
  * them so much as RELOCATE them: eight of the eighteen are no longer sheets
  * because v2 gave them somewhere better — `Created` is the Done screen,
- * `SignedIn` is the wallet, `SyncFailed` is the Retry screen with the key list
- * intact, `VerifyStuck` is the Name screen with a changed submit label, the
+ * `SignedIn` is the wallet, `VerifyStuck` is the Name screen with a changed submit label, the
  * three cancellations are the Name screen's quiet status line, and
  * `AccountNotFound` arrives as a `sign_in_failed` prompt carrying the registry's
  * own words. `deviations.md` carries the full table.
  *
- * What is left is what a sheet is for: nine prompt kinds, each an interruption.
+ * What is left is what a sheet is for: each prompt kind an interruption. Spec
+ * 111 took the rebuild offer and the registry's silence away, and brought the
+ * chain's silence and the sign-in refusal.
  */
 private fun badgeFor(type: String): app.getvela.wallet.core.designsystem.components.BadgeVariant =
     when (type) {
-        "recover_offer" -> app.getvela.wallet.core.designsystem.components.BadgeVariant.Info
         "not_discoverable" -> app.getvela.wallet.core.designsystem.components.BadgeVariant.Warning
-        // Not an offer, and not a failure of the person's: a lookup that could not be made.
-        "registry_unreachable" -> app.getvela.wallet.core.designsystem.components.BadgeVariant.Warning
+        // Not a failure of the person's: a read that could not be made (spec 111).
+        "chain_unreachable" -> app.getvela.wallet.core.designsystem.components.BadgeVariant.Warning
         else -> app.getvela.wallet.core.designsystem.components.BadgeVariant.Error
     }

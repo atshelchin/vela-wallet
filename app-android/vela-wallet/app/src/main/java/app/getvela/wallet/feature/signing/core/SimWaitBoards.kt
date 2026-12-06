@@ -107,7 +107,6 @@ object SimWaitBoards {
         // -- clear_signing: the reading, with nothing on the network answering --
         val clear = CoreScript(ClearSigningCore().asBridge()) { operation ->
             val answer: ClearShellResult = when (val asked = wire.decodeFromString(ClearOperation.serializer(), operation.toString())) {
-                is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(asked.path, null)
                 is ClearOperation.RpcEthCall -> ClearShellResult.RpcAnswer(asked.probe, asked.chain_id, asked.to, null, false)
                 is ClearOperation.SelectorDbLookup -> ClearShellResult.SelectorCandidates()
                 is ClearOperation.Timer -> ClearShellResult.TimedOut(asked.token)

@@ -401,7 +401,8 @@ fun SigningSheetContent(
 
                     is SigningBlock.Rows -> SigningRows(block.rows)
                     is SigningBlock.Warning -> SigningWarning(
-                        block.tone, block.text, recheck = block.recheck, onRecheck = onRecheck,
+                        block.tone, block.text, recheck = block.recheck,
+                        onRecheck = if (block.gateRetry) ({ onRetry?.invoke(); Unit }) else onRecheck,
                         hint = block.hint, onHint = onOwnNode,
                     )
                     is SigningBlock.Positive -> SigningPositive(block.text)

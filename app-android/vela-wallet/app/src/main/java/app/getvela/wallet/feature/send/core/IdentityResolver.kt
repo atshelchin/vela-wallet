@@ -20,10 +20,12 @@ import uniffi.vela_core_uniffi.keccak256
  * 1. **The person's own accounts** — on disk, no network. A wallet that
  *    misses its own account labels it a stranger.
  * 2. **Cache**, positive entries only, 24 hours.
- * 3. **The passkey index** — a Vela user, by wallet reference.
- * 4. **Name services**, asked together, answered in priority order:
+ * 3. **Name services**, asked together, answered in priority order:
  *    `.bnb`, `.arb`, `.g`, Basename, ENS — each name forward-verified
  *    before it counts.
+ *
+ * Spec 111 (B6): the passkey index named "Vela users" here; it is gone, and a
+ * name it left in the cache (`source: passkey`) is not read back.
  *
  * ## A name service is asked only on a network the wallet has
  *
@@ -59,7 +61,6 @@ class IdentityResolver(
     private val store: KeyValueStore,
     /** `(address, name)` for every account this device signs for. */
     private val ownAccounts: suspend () -> List<Pair<String, String>> = { emptyList() },
-    private val registryName: suspend (String) -> String? = { null },
     /** `eth_call` on one chain: the `result` hex, or `null` for "no answer" / `0x`. */
     private val ethCall: suspend (chainId: Int, to: String, data: String) -> String?,
     /**
@@ -72,7 +73,7 @@ class IdentityResolver(
     private val now: () -> Double = { System.currentTimeMillis().toDouble() },
     /**
      * `verifiedNameStep` from the core. A seam so the JVM tests can script the
-     * verdict, exactly as `RegistryNameLookup` holds one for its own walk.
+     * verdict.
      */
     private val verifiedNameStep: (
         chainId: Int,
@@ -108,11 +109,7 @@ class IdentityResolver(
             ?.let { (_, name) -> return Identity(name, "self") }
         // 2. Cache — positives only, so a miss simply is not here.
         cached(wanted)?.let { return it }
-        // 3. The passkey index.
-        runCatching { registryName(address) }.getOrNull()?.takeIf { it.isNotBlank() }?.let {
-            return Identity(it, "passkey").also { identity -> remember(wanted, identity) }
-        }
-        // 4. Name services — those on a network the wallet has — asked
+        // 3. Name services — those on a network the wallet has — asked
         //    together, the first by priority wins. One on any other chain is
         //    skipped, as though it had no name; a list that cannot be read is
         //    no networks, and nothing is asked.
@@ -217,7 +214,10 @@ class IdentityResolver(
         val at = entry.optDouble("at", Double.NaN)
         if (at.isNaN() || now() - at > CACHE_TTL_MS) return null
         val name = entry.optString("name").ifBlank { return null }
-        return Identity(name, entry.optString("source").ifBlank { "ens" })
+        val source = entry.optString("source").ifBlank { "ens" }
+        // Spec 111: the passkey index's names are nobody's word any more.
+        if (source == RETIRED_INDEX_SOURCE) return null
+        return Identity(name, source)
     }
 
     private suspend fun remember(lower: String, identity: Identity) {
@@ -229,6 +229,9 @@ class IdentityResolver(
     }
 
     companion object {
+        /** The source label the retired passkey index's names were cached under. */
+        internal const val RETIRED_INDEX_SOURCE = "passkey"
+
         /**
          * `vela.recipientIdentity.v2` — `{ "0xlowercase": { name, source, at } }`,
          * one document (the desktop's shape).

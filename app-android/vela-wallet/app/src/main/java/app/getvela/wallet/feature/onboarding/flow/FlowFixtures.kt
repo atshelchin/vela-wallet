@@ -101,7 +101,6 @@ object FlowFixtures {
         needsSecondKey = false,
         canGoBack = true,
         address = null,
-        syncErrorDetail = null,
     )
 
     /**
@@ -171,8 +170,19 @@ object FlowFixtures {
 
     val all: List<StateFixture> = buildList {
         fun flow(code: String, view: CreateView) = add(StateFixture("Create", code, Fixture.Flow(view.withKeysHeading())))
-        fun sheet(code: String, kind: String, detail: String? = null, confirmable: Boolean = false, local: Boolean = false) =
-            add(StateFixture("Failures", code, Fixture.Sheet(PromptKind(kind, detail, local = local), confirmable)))
+        fun sheet(code: String, kind: String, detail: String? = null, confirmable: Boolean = false) =
+            add(StateFixture("Failures", code, Fixture.Sheet(PromptKind(kind, detail), confirmable)))
+        // Spec 111 (B11): a refused sign-in, in the core's own words.
+        fun refused(code: String, refusal: String, owner: String? = null) {
+            val (title, body) = REFUSAL_KEYS.getValue(refusal)
+            add(
+                StateFixture(
+                    "Failures",
+                    code,
+                    Fixture.Sheet(PromptKind("sign_in_refused", null, refusal = refusal, titleKey = title, bodyKey = body, owner = owner), false),
+                ),
+            )
+        }
 
         flow("name · empty", base())
         flow(
@@ -272,7 +282,6 @@ object FlowFixtures {
         listOf(
             "progress · verify" to StatusKey.VerifyingIdentity,
             "progress · derive" to StatusKey.ComputingAddress,
-            "progress · publish" to StatusKey.SyncingKey,
         ).forEach { (code, status) ->
             flow(
                 code,
@@ -284,14 +293,6 @@ object FlowFixtures {
                 ),
             )
         }
-        flow(
-            "retry · publish failed",
-            base().copy(
-                stage = CreateStage.SyncFailed,
-                syncErrorDetail = "Register failed: 503 · p256-index-v2.getvela.app",
-                keys = listOf(key("Everyday wallet")),
-            ),
-        )
         flow(
             "done",
             base().copy(
@@ -315,11 +316,14 @@ object FlowFixtures {
         sheet("not discoverable", "not_discoverable")
         sheet("incompatible", "incompatible_create")
         sheet("incompatible · login", "incompatible_login")
-        sheet("recover offer", "recover_offer", confirmable = true)
-        sheet("recover failed", "recover_failed")
-        // Sign-in could not look the passkey up: a free retry, never the rebuild.
-        sheet("registry unreachable", "registry_unreachable", confirmable = true)
-        sheet("registry unreachable · local", "registry_unreachable", confirmable = true, local = true)
+        // Spec 111: the wallet's keys could not be read from the chain — a free retry.
+        sheet("chain unreachable", "chain_unreachable", confirmable = true)
+        refused("refused · not an address", "invalid_address")
+        refused("refused · not a wallet", "not_a_wallet")
+        refused("refused · keys changed", "keys_changed")
+        refused("refused · foreign owner", "foreign_owner", owner = "0x5aFE3855358E112B5647B952709E6165e1c1eEEe")
+        refused("refused · not one of the keys", "not_one_of_keys")
+        refused("refused · activate first", "multi_key_not_active")
         // The two prompts that carry a detail string are driven THROUGH the
         // refinement rather than around it, so this list is also a check on it:
         // a `create_failed` whose message is empty renders an empty sheet, and
@@ -358,4 +362,14 @@ object FlowFixtures {
     val CABLE_PAYLOAD: String = "FIDO:/" + (0 until 168).joinToString("") { ((it * 7 + 3) % 10).toString() }
 
     fun byCode(code: String): StateFixture? = all.firstOrNull { it.code == code }
+
+    /** The core's `SignInRefusal::keys`, for the gallery's boards (the live sheet takes them from the prompt). */
+    private val REFUSAL_KEYS: Map<String, Pair<String, String>> get() = listOf(
+        "invalid_address" to "invalidAddress",
+        "not_a_wallet" to "notAWallet",
+        "keys_changed" to "keysChanged",
+        "foreign_owner" to "foreignOwner",
+        "not_one_of_keys" to "notOneOfKeys",
+        "multi_key_not_active" to "multiKeyNotActive",
+    ).associate { (wire, stem) -> wire to ("onboarding.login.refused.${stem}Title" to "onboarding.login.refused.${stem}Body") }
 }

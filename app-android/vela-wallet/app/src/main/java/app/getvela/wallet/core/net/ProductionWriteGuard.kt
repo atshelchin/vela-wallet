@@ -37,9 +37,7 @@ object CoreServiceDefaults {
  *
  * Where it stands: [VelaHttp]'s client carries this interceptor in a test
  * build, so every client derived from it does (the pool, the relay, the bug
- * report);
- * `RegistryClient` — a connection of its own — asks [refusal] before it
- * writes. A release build installs nothing ([installed] is false).
+ * report). A release build installs nothing ([installed] is false).
  *
  * The opt-in, off by default: `-PvelaAllowProductionWrites` at build time
  * (`BuildConfig.ALLOW_PRODUCTION_WRITES`), or the launch extra
@@ -168,7 +166,7 @@ class ProductionWriteRefused(val host: String) : IOException("${productionWriteR
 object Refusals {
     fun Throwable.refusal(): Boolean =
         generateSequence(this) { it.cause }.take(8).any {
-            it is ProductionWriteRefused || (it as? app.getvela.wallet.feature.onboarding.core.RegistryFailure)?.refused == true
+            it is ProductionWriteRefused
         }
 
     /** [refusal] of [error], for a caller with no receiver in hand. */

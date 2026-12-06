@@ -719,13 +719,12 @@ object SettingsLive {
 
     /** What each endpoint is called and what it is for — the web's `ENDPOINT_COPY`. */
     private fun endpointCopy(field: NetEndpointField): Pair<String, String> = when (field) {
-        NetEndpointField.PasskeyIndex -> I18nKeys.SettingsUi.ENDPOINT_PASSKEY to I18nKeys.SettingsUi.ENDPOINT_PASSKEY_HINT
         NetEndpointField.BundlerService -> I18nKeys.SettingsUi.ENDPOINT_RELAY to I18nKeys.SettingsUi.ENDPOINT_RELAY_HINT
     }
 
     /**
      * The endpoints page from the core's view (the web's `liveEndpoints`):
-     * every service the core lists (the key index and the relay, spec 111),
+     * every service the core lists (the relay, spec 111),
      * each named, with what it is for, its probe's word, and, when the address was
      * refused, that nothing was saved (outlined until it is edited).
      */
@@ -1441,16 +1440,16 @@ object SettingsLive {
     }
 
     /**
-     * ob-2 (P2.4, the web's `withEraseUnsynced`): erasing means everything,
-     * the pending-upload outbox included — so a wallet on this device whose
-     * registration has not landed would go with it, and no other device can
-     * find it yet. The sheet names every such wallet (the session core's
-     * `unsynced`, by the name this device shows) and its confirm waits for an
-     * explicit acknowledgement. Nothing owed: the sheet as it was.
+     * Spec 111 (the web's `withEraseUnsynced`): erasing means everything — so
+     * a multi-key wallet on this device not known to be active on Ethereum
+     * would go with it, and no other device can add it until it is
+     * activated. The sheet names every such wallet (the session core's
+     * `unrecoverable`, by the name this device shows) and its confirm waits
+     * for an explicit acknowledgement. None: the sheet as it was.
      */
     fun withEraseUnsynced(
         model: SettingsScreenModel,
-        unsynced: List<app.getvela.wallet.feature.onboarding.core.SessionUnsynced>,
+        unsynced: List<app.getvela.wallet.feature.onboarding.core.SessionUnrecoverable>,
         strings: VelaStrings,
         /** "A, B and C" in the person's language — the platform's list formatter on a device. */
         listOf: (List<String>) -> String = { it.joinToString(", ") },
@@ -1480,13 +1479,13 @@ object SettingsLive {
         switcher: app.getvela.wallet.feature.wallet.core.BalanceSwitcherView,
         currency: app.getvela.wallet.feature.settings.core.CurrencyView,
         strings: VelaStrings,
-        /** ob-2 (P2.4): the wallets saved here not synced yet. */
-        unsynced: List<app.getvela.wallet.feature.onboarding.core.SessionUnsynced> = emptyList(),
+        /** Spec 111: the multi-key wallets here not known to be active on Ethereum. */
+        unrecoverable: List<app.getvela.wallet.feature.onboarding.core.SessionUnrecoverable> = emptyList(),
         /** §18 item 2: stored records this device cannot read. */
         unreadable: Int = 0,
     ): SettingsScreenModel = model.copy(
         accountsSheet = app.getvela.wallet.feature.wallet.WalletLive.accountSwitcher(
-            accounts, activeIndex, switcher, currency, strings, unsynced, unreadable,
+            accounts, activeIndex, switcher, currency, strings, unrecoverable, unreadable,
         ),
     )
 
@@ -1515,14 +1514,13 @@ object SettingsLive {
      * A registry that did not answer leaves the device's own memory on
      * screen, labelled — in the caption under the title, whose room is kept
      * for it, so the label arrives without moving a row — and without sync
-     * badges; one that answered with nothing is NOT called unreachable. The backup row is a button only while there
-     * is something to do, and absent where there is no registry on Ethereum
-     * or no registration.
+     * badges; one that answered with nothing is NOT called unreachable. Spec
+     * 111: no backup row under it any more — the keys reach Ethereum with the
+     * wallet's activation.
      */
     fun withWalletKeys(
         model: SettingsScreenModel,
         keys: app.getvela.wallet.feature.settings.core.WalletKeys.Result?,
-        backup: app.getvela.wallet.feature.settings.core.RegistryBackup.Check?,
         strings: VelaStrings,
         /** Spec 102: the account's signing domain — said only when it is not `getvela.app`. */
         signingDomain: String = "getvela.app",
@@ -1613,78 +1611,11 @@ object SettingsLive {
                 // belong to that site, and only a page there can use them.
                 domain = signingDomain.takeIf { !it.equals("getvela.app", ignoreCase = true) && it.isNotBlank() }
                     ?.let { strings.t("settings.signing.keysOn", mapOf("domain" to it)) },
-                backup = ethereumBackupRow(backup, strings),
-                // While the walk is still running the paragraph is the
-                // explanation itself; once it has answered, the core says
-                // whether this state has one (`explain_key`) — a wallet that
-                // can never be copied is not told how a copy is made.
-                backupExplain = if (backup == null) strings.t(k.BACKUP_EXPLAIN) else backup.row?.explainKey?.let { strings.t(it) },
                 copyLabel = strings.t(k.KEYS_COPY),
                 copiedLabel = strings.t(k.KEYS_COPIED),
             ),
         )
     }
-
-    /**
-     * The backup as a row — the core's words, tone and tap (`BackupState::row`),
-     * drawn and not re-mapped: every shell used to map the state itself, and
-     * they disagreed.
-     *
-     * - still asking ([check] `null`): the title and "Checking…", inert;
-     * - "Copied to Ethereum": said in the positive tone, inert;
-     * - "Not copied yet (optional)": a plain state, never a caution — a copy
-     *   is optional and costs a fee — and a tap opens the sheet (the chevron);
-     * - "Couldn't check. Tap to try again.": a tap asks again, with the glyph
-     *   that says so rather than a chevron that would promise a page (the
-     *   founder's ruling, 2026-09-23);
-     * - "This older wallet can't be copied": a calm end, nothing to tap;
-     * - no row from the core (no registry on Ethereum, no record): not drawn.
-     *
-     * A row with nothing to do takes no taps at all (dead-controls #8): no
-     * chevron and no ripple.
-     */
-    fun ethereumBackupRow(
-        check: app.getvela.wallet.feature.settings.core.RegistryBackup.Check?,
-        strings: VelaStrings,
-    ): SettingsRowModel? {
-        val k = I18nKeys.SettingsUi
-        val row = if (check == null) null else check.row ?: return null
-        val trailing = when (row?.action) {
-            app.getvela.wallet.feature.settings.core.RegistryBackup.Action.Copy -> RowTrailing.Chevron
-            app.getvela.wallet.feature.settings.core.RegistryBackup.Action.Retry -> RowTrailing.Retry
-            app.getvela.wallet.feature.settings.core.RegistryBackup.Action.None, null -> RowTrailing.None
-        }
-        return SettingsRowModel(
-            id = ETHEREUM_BACKUP_ROW,
-            title = strings.t(row?.titleKey ?: k.BACKUP_TITLE),
-            icon = SettingsIcon.Upload,
-            subtitle = strings.t(row?.subtitleKey ?: k.BACKUP_CHECKING),
-            subtitlePositive = row?.tone == app.getvela.wallet.feature.settings.core.RegistryBackup.Tone.Positive,
-            trailing = trailing,
-            actionable = trailing != RowTrailing.None,
-            // "Checking…" becomes one of four lines, and a chevron or a retry
-            // glyph arrives with two of them: the row keeps the room of the
-            // tallest line and of the glyph from its first frame, so the
-            // answer changes its words and nothing under it.
-            subtitleRoom = strings.tMany(BACKUP_LINES),
-            trailingRoom = true,
-        )
-    }
-
-    const val ETHEREUM_BACKUP_ROW = "ethereum-backup"
-
-    /**
-     * Every line the backup row's state can read — "Checking…" and the core's
-     * four (`BackupState::row`). Named here only to keep their ROOM; which
-     * one is said is the core's answer.
-     */
-    internal val BACKUP_LINES = listOf(
-        I18nKeys.SettingsUi.BACKUP_CHECKING,
-        "settingsModals.backup.backedUp",
-        "settingsModals.backup.notBackedUp",
-        I18nKeys.SettingsUi.BACKUP_COULD_NOT_CHECK,
-        "settingsModals.backup.cannotCopy",
-    )
 
     /**
      * Room for a vault's name on a key row — never drawn, only measured. What

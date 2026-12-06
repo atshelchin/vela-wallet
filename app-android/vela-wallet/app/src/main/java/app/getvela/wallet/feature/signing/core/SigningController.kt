@@ -1003,14 +1003,6 @@ class SigningController(
     fun guardRevoke() = guardHost.dispatch(GuardEvent.RevokeChosen, GuardEvent.serializer())
     fun guardGrant() = guardHost.dispatch(GuardEvent.GrantDeliberatelyChosen, GuardEvent.serializer())
 
-    /**
-     * The descriptor service's host — what a fetched description's line names
-     * (cs-14). None: no descriptor is fetched (spec 111, the chain-data
-     * service is gone), so no description names one.
-     */
-    val descriptorHost: String
-        get() = ""
-
     // -- the agent's opinion (spec 103) ----------------------------------------------
 
     /**

@@ -134,6 +134,8 @@ class SendMachineTest {
         val relay = RelayClient(port, builtinBase = { "https://builtin.test" }, retryDelayMs = 0)
         val feed = FeedExecutor(store = store, ownAccounts = { emptyList() })
         return SendController(
+            // Spec 111 (B8): these sends are about other things — the wallet is active on Ethereum.
+            readActivation = { "active" },
             scope = scope,
             relay = relay,
             pool = pool,

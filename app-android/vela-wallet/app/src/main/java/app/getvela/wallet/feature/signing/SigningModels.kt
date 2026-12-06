@@ -272,6 +272,11 @@ sealed interface SigningBlock {
         val recheck: Recheck? = null,
         /** R22: "To check with a node you trust…" — a tap opens this network's RPC settings. */
         val hint: String? = null,
+        /**
+         * Spec 111 (B8): [recheck] is the activation gate's "Try again" — it
+         * reads the activation again (`retry_tapped`), not the simulation.
+         */
+        val gateRetry: Boolean = false,
     ) : SigningBlock
 
     /**

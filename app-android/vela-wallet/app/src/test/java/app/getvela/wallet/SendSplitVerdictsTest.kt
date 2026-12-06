@@ -281,15 +281,15 @@ class SendSplitVerdictsTest {
     }
 
     /**
-     * Spec 097 F (S2), end to end: the resolver answers as Android's does for
-     * the public registry (`source = "passkey"`); the core names the payee and
-     * whose word the name is, and the form line and the confirm's To row draw
-     * "Wallet · Vela User" with the address — never "passkey", never the name
-     * alone.
+     * Spec 097 F (S2), end to end: the resolver answers with a name service
+     * (`source = "ENS"`); the core names the payee and whose word the name
+     * is, and the form line and the confirm's To row draw "wallet.eth · ENS"
+     * with the address — never the name alone. (Spec 111: the public
+     * registry, `passkey`, names nobody any more.)
      */
     @Test
-    fun theCoreNamesTheRegistryPayeeAndTheScreensKeepTheAddress() {
-        val h = host(SendRecipientIdentity(name = "Wallet", source = "passkey"))
+    fun theCoreNamesAServicePayeeAndTheScreensKeepTheAddress() {
+        val h = host(SendRecipientIdentity(name = "wallet.eth", source = "ENS"))
         h.send(SendEvent.Open(account = SendAccountRef("acct", ME), display = SendDisplayContext("USD", 1.0, 2)))
         val listed = h.settle { it.tokens.isNotEmpty() }
         h.send(SendEvent.SelectToken(SendLive.tokenId(listed.tokens.single())))
@@ -297,18 +297,17 @@ class SendSplitVerdictsTest {
         h.send(SendEvent.SetRecipient(WALLET))
         val view = h.settle { it.payees.singleOrNull()?.name != null }
 
-        assertEquals(SendPayee(WALLET, "Wallet", SendNameSource.Registry), view.payees.single())
+        assertEquals(SendPayee(WALLET, "wallet.eth", SendNameSource.Service("ENS")), view.payees.single())
 
         val form = FlowFixtures.build(FlowState.SD2, strings).base as FlowBase.SendForm
         val note = SendLive.form(form.model, view, FeeView(), ctx()).recipient!!.note
-        assertEquals("Wallet · Vela User", note)
-        assertFalse(note!!.contains("passkey"))
+        assertEquals("wallet.eth · ENS", note)
 
         val confirm = FlowFixtures.build(FlowState.SD3, strings).base as FlowBase.SendConfirm
         val to = SendLive.confirm(confirm.model, view, ctx()).facts.first { it.label == strings.t(I18nKeys.Flows.TO_LABEL) }
         // The name may be cut; the tag rides with the address on the line that never is.
-        assertEquals("Wallet", to.value)
-        assertEquals("Vela User · 0x14fB1f…D1eA5c", to.detail)
+        assertEquals("wallet.eth", to.value)
+        assertEquals("ENS · 0x14fB1f…D1eA5c", to.detail)
     }
 
     private fun ctx() = SendLive.Context(

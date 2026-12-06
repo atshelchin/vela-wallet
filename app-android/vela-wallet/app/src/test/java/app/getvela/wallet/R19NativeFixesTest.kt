@@ -375,24 +375,18 @@ class R19NativeFixesTest {
     private val refusedWords get() = strings.t("common.testBuild.productionWriteRefused")
 
     @Test
-    fun `r18-18 a kept key is said by its one cause - offline, the index's silence, the test build's refusal`() {
-        fun copy(json: String, online: Boolean = true) = app.getvela.wallet.feature.onboarding.flow.promptCopy(
-            app.getvela.wallet.feature.onboarding.core.PromptKind.from(org.json.JSONObject(json)), strings, online,
+    fun `r18-18 the test build's refusal is told as one, wrapped or not`() {
+        // The ceremony's failure sheet says the core's sentence for it (`words_key`).
+        val refused = app.getvela.wallet.feature.onboarding.flow.promptCopy(
+            app.getvela.wallet.feature.onboarding.core.PromptKind.from(
+                org.json.JSONObject("""{"type":"create_failed","detail":"x","words_key":"common.testBuild.productionWriteRefused"}"""),
+            ),
+            strings,
         )
-        val offline = copy("""{"type":"create_failed","detail":"x","key_kept":true,"local":true}""", online = false)
-        // A request that never arrived while the device is online: the index's silence, never "offline".
-        assertEquals(strings.t("onboarding.create.keyKeptBodyIndex"), copy("""{"type":"create_failed","detail":"x","key_kept":true,"local":true}""", online = true).message)
-        val index = copy("""{"type":"create_failed","detail":"x","key_kept":true,"local":false}""")
-        val refused = copy("""{"type":"create_failed","detail":"x","key_kept":true,"local":false,"words_key":"common.testBuild.productionWriteRefused"}""")
-        assertEquals(strings.t("onboarding.create.keyKeptBodyNetwork"), offline.message)
-        assertEquals(strings.t("onboarding.create.keyKeptBodyIndex"), index.message)
         assertEquals(refusedWords, refused.message)
-        assertEquals("three causes, three sentences", 3, setOf(offline.message, index.message, refused.message).size)
-        assertEquals(strings.t("onboarding.create.keyKeptTitle"), index.title)
-        // The executor: a refusal is told to the core as one.
-        assertTrue(app.getvela.wallet.core.net.Refusals.of(app.getvela.wallet.feature.onboarding.core.RegistryFailure("challenge: refused", network = false, refused = true)))
-        assertTrue(app.getvela.wallet.core.net.Refusals.of(RuntimeException("wrapped", app.getvela.wallet.core.net.ProductionWriteRefused("p256-index-v2.getvela.app"))))
-        assertTrue(!app.getvela.wallet.core.net.Refusals.of(app.getvela.wallet.feature.onboarding.core.RegistryFailure("challenge failed: timeout", network = true)))
+        assertTrue(app.getvela.wallet.core.net.Refusals.of(app.getvela.wallet.core.net.ProductionWriteRefused("relay.getvela.app")))
+        assertTrue(app.getvela.wallet.core.net.Refusals.of(RuntimeException("wrapped", app.getvela.wallet.core.net.ProductionWriteRefused("relay.getvela.app"))))
+        assertTrue(!app.getvela.wallet.core.net.Refusals.of(java.io.IOException("timeout")))
     }
 
     companion object {

@@ -28,7 +28,7 @@ private object PreviewStrings : VelaStrings {
         I18nKeys.Create.NAME_TOO_LONG to
             "This name is too long to fit in a passkey — please shorten it.",
         I18nKeys.Create.ACK0 to
-            "My public key and wallet name are written into the on-chain contract.",
+            "My public keys are written to Ethereum when I activate the wallet — public and permanent.",
         I18nKeys.Create.ACK1 to
             "My private key stays in my device's password manager or security key. " +
             "Vela never sees it.",
@@ -52,7 +52,6 @@ private object PreviewStrings : VelaStrings {
         I18nKeys.Flow.SERVER_BODY to
             "The passkey index service is unreachable — both creating and signing in need it.",
         I18nKeys.Flow.RETRY to "Retry",
-        I18nKeys.Flow.EDIT_INDEX_ENDPOINT to "Change index service address",
         I18nKeys.Flow.REPORT_ERROR to "Report this error",
         I18nKeys.Flow.COPY_ADDRESS to "Copy address",
         I18nKeys.Flow.COPIED to "Copied",
@@ -61,12 +60,10 @@ private object PreviewStrings : VelaStrings {
         I18nKeys.Login.STATUS_AWAITING_PASSKEY to "Waiting for your passkey",
         I18nKeys.Login.STATUS_AWAITING_PASSKEY_HINT to
             "Confirm with Face ID or your fingerprint in the system prompt.",
-        I18nKeys.Login.RECOVER_OFFER_TITLE to "Recover Your Wallet",
-        I18nKeys.Login.RECOVER_OFFER_BODY to
-            "The key server has no record of this passkey yet. Confirm one more signature " +
-            "to rebuild your wallet address on this device.",
-        I18nKeys.Login.RECOVER_CONFIRM to "Recover Now",
-        I18nKeys.Login.RECOVER_CANCEL to "Not Now",
+        I18nKeys.Login.ADDRESS_TITLE to "Enter your wallet's address",
+        I18nKeys.Login.ADDRESS_PLACEHOLDER to "0x…",
+        I18nKeys.Login.ADDRESS_CONTINUE to "Continue",
+        I18nKeys.Login.CHAIN_UNREACHABLE_TITLE to "Can't read the blockchain",
     )
 
     override fun t(key: String): String = sample[key] ?: key.substringAfterLast('.')
@@ -136,21 +133,6 @@ private fun ProgressDerive() {
     val v = view("progress · derive")
     FlowPreviewSurface(darkTheme = true) {
         ProgressScreen(position = progressFor(v.status)!!, keyCount = v.keys.size)
-    }
-}
-
-@Preview(name = "Retry - publish failed", heightDp = 900)
-@Composable
-private fun RetryPreview() {
-    val v = view("retry · publish failed")
-    FlowPreviewSurface(darkTheme = true) {
-        RetryScreen(
-            detail = v.syncErrorDetail,
-            busy = false,
-            onRetry = {},
-            onStartOver = {},
-            onEditEndpoint = {},
-        )
     }
 }
 

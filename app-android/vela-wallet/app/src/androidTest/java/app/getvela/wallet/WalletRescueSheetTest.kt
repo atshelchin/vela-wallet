@@ -91,30 +91,6 @@ class WalletRescueSheetTest {
         assertEquals(SettingsOverlay.None, rescue.overlay)
     }
 
-    /**
-     * The integration's note 4: a network on the list for its TOKEN LIST
-     * (Tempo — its RPC answers) draws no "Fix", and nothing on its row opens
-     * the RPC editor. The real balance machine's view (SR7).
-     */
-    @Test
-    fun aNetworkDownForItsTokenListOffersNoRpcFix() {
-        val tempo = SettingsFixtures.buildState(SettingsScreenState.SR7, strings)
-        compose.setContent {
-            CompositionLocalProvider(LocalVelaStrings provides strings) {
-                VelaTheme(darkTheme = false) {
-                    WalletRescueSheet(rescue = rescue, model = tempo, onMove = { rescue = it })
-                }
-            }
-        }
-        compose.waitForIdle()
-        compose.onNodeWithText("Can't load Tempo's token list right now").assertExists()
-        compose.onNodeWithText("Tempo").assertExists()
-        compose.onAllNodesWithText(strings.t(app.getvela.wallet.core.i18n.I18nKeys.SettingsUi.RPC_FIX)).assertCountEquals(0)
-        compose.onNodeWithText("Tempo").performClick()
-        compose.waitForIdle()
-        assertEquals("the row is no door to the RPC editor", SettingsOverlay.Unreachable, rescue.overlay)
-    }
-
     private fun showBreakdown(state: SettingsScreenState): app.getvela.wallet.feature.settings.BalanceDetailModel {
         val board = SettingsFixtures.buildState(state, strings)
         rescue = WalletRescue(SettingsOverlay.BalanceDetail)

@@ -7,8 +7,7 @@ import app.getvela.wallet.core.i18n.VelaStrings
 import app.getvela.wallet.feature.flows.FlowLive
 import app.getvela.wallet.feature.onboarding.core.AccountStore
 import app.getvela.wallet.feature.onboarding.core.IdentityCheck
-import app.getvela.wallet.feature.onboarding.core.RegistryClient
-import app.getvela.wallet.feature.onboarding.core.RegistryResolver
+import app.getvela.wallet.feature.onboarding.core.IdentityConfirm
 import app.getvela.wallet.feature.onboarding.core.SessionView
 import app.getvela.wallet.feature.send.core.FeeView
 import app.getvela.wallet.feature.signing.SigningBlock
@@ -21,7 +20,6 @@ import app.getvela.wallet.feature.signing.core.SignView
 import app.getvela.wallet.feature.signing.core.SigningController
 import app.getvela.wallet.feature.wallet.core.AccountIdentityCheck
 import app.getvela.wallet.feature.wallet.core.ReceiveStanding
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,7 +33,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.net.InetSocketAddress
 
 /**
  * Round 22 (§37) on Android: what the core decided about identity, approvals,
@@ -43,8 +40,8 @@ import java.net.InetSocketAddress
  * wrote it.
  *
  * - review 1-7: the unit walk's `verified_by` passes through to the core
- *   untouched, the confirm walk is answered with the registry walks' own
- *   reader (the shared lying-index vector, replayed here), the stored record
+ *   untouched, the confirm walk is answered with this shell's chain reader,
+ *   the stored record
  *   keeps its `identity`, and Receive shows no address the core says not to;
  * - review 1-12: a batch's kept-unlimited legs and the core's warning key;
  * - review 1-11: a refused sign-in in its own words;
@@ -58,87 +55,37 @@ class R22IdentityShellTest {
     private val chains: JSONObject by lazy {
         JSONObject(File(root, "app-web/vela-wallet/src/lib/onboarding/core/__fixtures__/registry-chain.json").readText())
     }
-    private val vector: JSONObject by lazy {
-        JSONObject(File(root, "rust/crates/vela-core/tests/vectors/rules/lying-index.json").readText())
-    }
-    private var server: HttpServer? = null
-
-    @After
-    fun stop() { server?.stop(0) }
-
     private fun reader(down: Set<Int>): suspend (Int, String, String) -> String? = { chainId, _, data ->
         if (chainId in down) null else chains.getJSONObject("answers").optJSONObject(chainId.toString())?.optString(data)?.takeIf { it.isNotEmpty() }
     }
 
-    /** A client whose index answers every unit query with [unit] (a real local server). */
-    private fun client(unit: String?, down: Set<Int>): RegistryClient {
-        server?.stop(0)
-        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        http.createContext("/api/query") { exchange ->
-            val bytes = (unit ?: "{}").toByteArray()
-            exchange.sendResponseHeaders(if (unit == null) 503 else 200, bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
-        }
-        http.start()
-        server = http
-        return RegistryClient("http://127.0.0.1:${http.address.port}", RegistryResolver(reader(down)))
-    }
-
-    private fun downOf(case: JSONObject): Set<Int> = case.optJSONArray("down")?.let { a -> (0 until a.length()).map(a::getInt).toSet() } ?: emptySet()
-
     // -- A. identity ----------------------------------------------------------
 
+    /**
+     * Spec 111: the confirm walk is all that is left of the registry client —
+     * the legacy registry CONTRACT, read through this shell's loop
+     * ([IdentityConfirm]); there is no index to ask. (It used to replay the
+     * shared `rules/lying-index.json`; that vector goes with the index.)
+     */
     @Test
-    fun `the lying-index vector replays through this shell's resolver loop`() = runBlocking {
-        val cases = vector.getJSONArray("cases")
-        val key = vector.getString("publicKey")
-        var units = 0
-        var confirms = 0
-        for (i in 0 until cases.length()) {
-            val case = cases.getJSONObject(i)
-            val expect = case.getJSONObject("expect")
-            val name = case.getString("name")
-            when (case.getString("kind")) {
-                "unit" -> {
-                    val unit = client(case.getJSONObject("index").toString(), downOf(case)).queryUnit(case.getLong("unitId"))
-                    assertEquals(name, expect.getString("verified_by"), unit.verifiedBy)
-                    assertEquals(name, expect.getInt("members"), unit.members.size)
-                    units++
-                }
-                "confirm" -> {
-                    val check = RegistryClient("http://127.0.0.1:9", RegistryResolver(reader(downOf(case))))
-                        .confirmIdentity(key, case.getString("address"))
-                    assertEquals(name, IdentityCheck(expect.getString("identity"), expect.getString("verified_by")), check)
-                    confirms++
-                }
-            }
-        }
-        assertTrue("both kinds replayed", units > 0 && confirms > 0)
+    fun `the confirm walk reads the registry contract through this shell's loop`() = runBlocking {
+        val honest = IdentityConfirm(reader(emptySet())).confirm(PUBLIC_KEY, HONEST_ADDRESS)
+        assertEquals(IdentityCheck("confirmed", "gnosis"), honest)
+        // No chain answers: nothing can vouch — unconfirmed, never confirmed.
+        assertEquals(IdentityCheck("unconfirmed", "none"), IdentityConfirm(reader(setOf(1, 100))).confirm(PUBLIC_KEY, OTHER_ADDRESS))
+        assertEquals(IdentityCheck("unconfirmed", "none"), IdentityConfirm({ _, _, _ -> throw java.io.IOException("down") }).confirm(PUBLIC_KEY, HONEST_ADDRESS))
     }
 
     @Test
-    fun `the confirm walk asks only the chain, never the index`() = runBlocking {
-        var indexAsked = false
-        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        http.createContext("/") { exchange -> indexAsked = true; exchange.sendResponseHeaders(503, -1); exchange.close() }
-        http.start()
-        server = http
+    fun `the confirm walk asks only the chain`() = runBlocking {
         val asked = mutableListOf<Int>()
-        val client = RegistryClient(
-            "http://127.0.0.1:${http.address.port}",
-            RegistryResolver({ chainId, to, data -> asked += chainId; reader(emptySet())(chainId, to, data) }),
-        )
-        val confirm = vector.getJSONArray("cases").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("kind") == "confirm" }
-        client.confirmIdentity(vector.getString("publicKey"), confirm.getString("address"))
-        assertFalse("the index is never asked", indexAsked)
+        IdentityConfirm({ chainId, to, data -> asked += chainId; reader(emptySet())(chainId, to, data) }).confirm(PUBLIC_KEY, HONEST_ADDRESS)
         assertTrue(asked.isNotEmpty())
-        // No resolver at all: nothing can vouch — unconfirmed, never confirmed.
-        assertEquals(IdentityCheck("unconfirmed", "none"), RegistryClient("http://127.0.0.1:9", null).confirmIdentity("04ab", confirm.getString("address")))
     }
 
     /** A record the core reads, with [identity] (absent = confirmed). */
     private fun record(identity: String? = null, address: String = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"): JSONObject {
-        val key = vector.getString("publicKey")
+        val key = PUBLIC_KEY
         return JSONObject()
             .put("id", "76656c612d666978747572652d3031").put("name", "Parallel space").put("address", address)
             .put("public_key_hex", key).put("created_at_iso", "2026-11-08T00:00:00Z")
@@ -207,7 +154,7 @@ class R22IdentityShellTest {
         val gate = CompletableDeferred<Unit>()
         val check = AccountIdentityCheck(
             confirm = { key, address ->
-                assertEquals(vector.getString("publicKey"), key)
+                assertEquals(PUBLIC_KEY, key)
                 assertEquals("0x88cCA0EeDbF2C4426110bbFc998F048689266894", address)
                 gate.await()
                 IdentityCheck("confirmed", "gnosis")
@@ -277,5 +224,11 @@ class R22IdentityShellTest {
         // The self-call refusal is untouched.
         val selfCall = SigningLive.statusBlocks(sign.copy(blocked = sign.blocked!!.copy(function = "enableModule", sign_in = null)), strings)
         assertEquals(strings.t("componentsUi.signing.selfCallBlockedTitle"), selfCall.filterIsInstance<SigningBlock.Intent>().single().text)
+    }
+
+    private companion object {
+        const val PUBLIC_KEY = "04197db9030a1e166bec2cee05e0ddb94b26ee0b6d6f429f1748cda4eedac36f04fe546861a9c9dfaf75719b53c75e0b933d4aad6d325f18c75776a260d507647b"
+        const val HONEST_ADDRESS = "0x88cCA0EeDbF2C4426110bbFc998F048689266894"
+        const val OTHER_ADDRESS = "0xdF101E6e9982daAB0d98fc2F79E220C4cb19D693"
     }
 }

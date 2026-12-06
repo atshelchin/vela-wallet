@@ -2,9 +2,10 @@ package app.getvela.wallet
 
 import app.getvela.wallet.feature.onboarding.core.OnboardingExecutor
 import app.getvela.wallet.feature.onboarding.core.PasskeyFailure
-import app.getvela.wallet.feature.onboarding.core.RegisterAck
-import app.getvela.wallet.feature.onboarding.core.RegistryClient
-import app.getvela.wallet.feature.onboarding.core.RegistryFailure
+import app.getvela.wallet.feature.onboarding.core.ChainReader
+import app.getvela.wallet.feature.wallet.core.ChainReads
+import app.getvela.wallet.feature.wallet.core.RpcResult
+import kotlinx.coroutines.runBlocking
 import app.getvela.wallet.feature.onboarding.core.SessionExecutor
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ import org.junit.Test
 /**
  * The failure contract, and the exhaustiveness the compiler cannot give us.
  *
- * The bridge is JSON, so `OnboardingExecutor`'s eighteen-way branch is a `when`
+ * The bridge is JSON, so `OnboardingExecutor`'s branch is a `when`
  * over strings rather than the desktop's `match` over an enum — the compiler
  * will not notice an operation nobody handled. **This file is that check.** An
  * operation with no failure variant leaves the core waiting forever on an effect
@@ -29,7 +30,9 @@ class OnboardingExecutorTest {
 
     @Test
     fun everyOperationOwnsAFailureVariant() {
-        assertEquals(18, OnboardingExecutor.OPERATIONS.size)
+        // Ten since spec 111: no registry, group key, member proof, outbox
+        // or health probe; one chain read.
+        assertEquals(10, OnboardingExecutor.OPERATIONS.size)
         OnboardingExecutor.OPERATIONS.forEach { type ->
             val answer = OnboardingExecutor.failureFor(operation(type), RuntimeException("boom"))
             assertNotNull("no failure variant for `$type`", answer.optString("type"))
@@ -49,124 +52,67 @@ class OnboardingExecutorTest {
      * The session machine's operations, all of them — a count, because the
      * failure map below answers by NAME and a new operation that nobody taught
      * it would fall through to `accounts_unavailable` and sign the device out.
-     *
-     * Eight since 2026-09-23: `remove_account`, one wallet leaving a device
-     * that keeps the others. Eleven since issue #409: the landing watch's
-     * outbox read, its wait on a registry task, and the removal of a record
-     * whose landing was confirmed.
+     * Seven since spec 111: the registry outbox and its landing watch went.
      */
     @Test
-    fun sessionOperationsAreAllTwelve() {
-        // Twelve since ob-2: `publish_pending_upload`, a wallet's publish
-        // replayed from its outbox record. The typed wire makes the executor's
-        // `when` exhaustive; `CoreWireDriftTest` holds the list to the mirror.
-        assertEquals(12, SessionExecutor.OPERATIONS.size)
-    }
-
-    /** The landing watch's failures keep the record: nothing is removed on a guess. */
-    @Test
-    fun theLandingWatchFailsTowardKeepingTheRecord() {
-        val wait = JSONObject(
-            SessionExecutor.escapedFailure(
-                operation("await_registry_landing").put("task_id", "t1"),
-                RuntimeException("boom"),
-            ),
-        )
-        assertEquals("registry_landing_unconfirmed", wait.getString("type"))
-        assertEquals("boom", wait.getString("message"))
-        assertEquals(
-            "pending_uploads_unavailable",
-            JSONObject(SessionExecutor.escapedFailure(operation("load_pending_uploads"), Error())).getString("type"),
-        )
+    fun sessionOperationsAreAllSeven() {
+        assertEquals(7, SessionExecutor.OPERATIONS.size)
     }
 
     /**
-     * Issue #409: a one-key create is answered at the registry's 202 with the
-     * task it was queued under; a multi-key create and every re-publish still
-     * wait for the landing; a group already on-chain is landed either way.
+     * Spec 111: a chain read that threw is a read nobody answered — the core
+     * says "can't read the chain" and offers Try again; it is never a storage
+     * failure.
      */
     @Test
-    fun aPublishThatAskedIsAnsweredOnAcceptance() {
-        val pending = RegisterAck(id = "t1", status = "pending")
-        assertEquals(
-            OnboardingExecutor.AfterRegister.Accepted("t1"),
-            OnboardingExecutor.afterRegister(pending, answerWhenAccepted = true),
-        )
-        assertEquals(
-            OnboardingExecutor.AfterRegister.AwaitLanding("t1"),
-            OnboardingExecutor.afterRegister(pending, answerWhenAccepted = false),
-        )
-        for (asked in listOf(true, false)) {
-            assertEquals(
-                OnboardingExecutor.AfterRegister.Landed,
-                OnboardingExecutor.afterRegister(RegisterAck(id = null, status = "done"), asked),
-            )
-            // A 202 without a task leaves nothing to confirm the landing by.
-            val thrown = runCatching {
-                OnboardingExecutor.afterRegister(RegisterAck(id = null, status = "pending"), asked)
-            }.exceptionOrNull()
-            assertTrue(thrown is RegistryFailure)
+    fun aChainReadThatThrewIsUnreachable() {
+        val answer = OnboardingExecutor.failureFor(operation("read_chain"), RuntimeException("boom"))
+        assertEquals("chain_answered", answer.getString("type"))
+        assertEquals("unreachable", answer.getJSONObject("answer").getString("type"))
+        assertEquals("unreachable", ChainReader.UNREACHABLE.getString("type"))
+    }
+
+    /** The pool's answer, said as the core's `ChainAnswer`: a result, a JSON-RPC error, or nobody. */
+    @Test
+    fun aChainReadIsCarriedAsTheCoreReadsIt() = runBlocking {
+        val asked = mutableListOf<Pair<String, List<Any?>>>()
+        fun reply(body: String?): suspend (Int, String, List<Any?>) -> RpcResult? = { _, method, params ->
+            asked += method to params
+            body?.let { RpcResult.Body(JSONObject(it)) } ?: RpcResult.Failed(rateLimited = false)
         }
-
-        val accepted = OnboardingExecutor.publishedResult("t1")
-        assertEquals("registry_accepted", accepted.getString("type"))
-        assertEquals("t1", accepted.getString("task_id"))
-        assertEquals("registry_published", OnboardingExecutor.publishedResult(null).getString("type"))
+        val code = ChainReads.read(1, JSONObject().put("type", "get_code").put("address", "0xabc"), reply("""{"result":"0x6080"}"""))
+        assertEquals("ok", code.getString("type"))
+        assertEquals("0x6080", code.getString("result"))
+        assertEquals("eth_getCode" to listOf<Any?>("0xabc", "latest"), asked.last())
+        val call = ChainReads.read(100, JSONObject().put("type", "call").put("to", "0xdef").put("data", "0x01"), reply("""{"error":{"message":"execution reverted"}}"""))
+        assertEquals("error", call.getString("type"))
+        assertEquals("execution reverted", call.getString("message"))
+        assertEquals("eth_call", asked.last().first)
+        assertEquals("0xdef", (asked.last().second[0] as JSONObject).getString("to"))
+        assertEquals("unreachable", ChainReads.read(1, JSONObject().put("type", "get_code").put("address", "0xabc"), reply(null)).getString("type"))
+        assertEquals("a read the core did not name is not made", "unreachable", ChainReads.read(1, JSONObject().put("type", "teleport"), reply("""{"result":"0x"}""")).getString("type"))
+        assertEquals("a result that is not hex is no answer", "unreachable", ChainReads.read(1, JSONObject().put("type", "get_code").put("address", "0xabc"), reply("""{"result":null}""")).getString("type"))
     }
 
-    /**
-     * `network` is the one bit of classification only a shell can supply: a
-     * request that never arrived is not the same as one the server refused. The
-     * core branches on it — an unreachable index offers a different endpoint, a
-     * 4xx does not.
-     */
+    /** The activation: cached `active` is believed without a read; otherwise the code on chain 1 decides, through the core. */
     @Test
-    fun onlyATransportFailureIsNetwork() {
-        val refused = OnboardingExecutor.failureFor(
-            operation("registry_query_by_public_key"),
-            RegistryFailure("Query failed: 404", network = false),
-        )
-        assertEquals("index_failed", refused.getString("type"))
-        assertFalse(refused.getBoolean("network"))
-
-        val unreachable = OnboardingExecutor.failureFor(
-            operation("registry_publish"),
-            RegistryFailure("Register failed: connection refused", network = true),
-        )
-        assertTrue(unreachable.getBoolean("network"))
-
-        // An exception that is not a registry failure at all cannot claim the
-        // server answered — it never got that far.
-        val unknown = OnboardingExecutor.failureFor(
-            operation("registry_query_unit"),
-            IllegalStateException("bad state"),
-        )
-        assertTrue(unknown.getBoolean("network"))
-    }
-
-    /**
-     * `sign_member_proof` is the mixed one: the ceremony and the challenge fetch
-     * can each fail, and the core branches differently on the two. Classifying
-     * by the OPERATION rather than by what threw would send a network outage to
-     * the passkey sheet.
-     */
-    @Test
-    fun memberProofClassifiesByWhatThrew() {
-        val fromRegistry = OnboardingExecutor.failureFor(
-            operation("sign_member_proof"),
-            RegistryFailure("Challenge failed: 503", network = false),
-        )
-        assertEquals("index_failed", fromRegistry.getString("type"))
-
-        val fromCeremony = OnboardingExecutor.failureFor(
-            operation("sign_member_proof"),
-            PasskeyFailure(
-                app.getvela.wallet.feature.onboarding.core.FailureKind.Cancelled,
-                "cancelled",
-            ),
-        )
-        assertEquals("passkey_failed", fromCeremony.getString("type"))
-        assertEquals("cancelled", fromCeremony.getString("kind"))
+    fun theActivationIsTheCoresReadingOfTheCode() = runBlocking {
+        var reads = 0
+        fun pool(body: String?): suspend (Int, String, List<Any?>) -> RpcResult? = { chain, _, _ ->
+            reads++
+            assertEquals("the activation is read on Ethereum", 1, chain)
+            body?.let { RpcResult.Body(JSONObject(it)) }
+        }
+        assertEquals("active", ChainReads.activation("0xabc", cachedActive = true, pool("""{"result":"0x"}""")))
+        assertEquals("no read for a cached activation", 0, reads)
+        assertEquals("active", ChainReads.activation("0xabc", cachedActive = false, pool("""{"result":"0x6080604052"}""")))
+        assertEquals("not_active", ChainReads.activation("0xabc", cachedActive = false, pool("""{"result":"0x"}""")))
+        assertEquals("unknown", ChainReads.activation("0xabc", cachedActive = false, pool(null)))
+        assertEquals("unknown", ChainReads.activation("0xabc", cachedActive = false, pool("""{"error":{"message":"no"}}""")))
+        assertTrue(ChainReads.cachedActive("""{"address":"0xabc","activated":true}"""))
+        assertFalse(ChainReads.cachedActive("""{"address":"0xabc"}"""))
+        assertFalse(ChainReads.cachedActive("not json"))
+        assertFalse(ChainReads.cachedActive(null))
     }
 
     /**
@@ -194,16 +140,9 @@ class OnboardingExecutorTest {
         assertEquals("provider exploded", other.getString("message"))
     }
 
-    /** Three operations degrade rather than fail; the core must never see an error. */
+    /** Best-effort operations degrade rather than fail; the core must never see an error. */
     @Test
     fun bestEffortOperationsDegradeQuietly() {
-        val name = OnboardingExecutor.failureFor(operation("lookup_legacy_name"), RuntimeException())
-        assertEquals("legacy_name", name.getString("type"))
-        assertTrue(name.isNull("name"))
-
-        val health = OnboardingExecutor.failureFor(operation("probe_index_health"), RuntimeException())
-        assertFalse(health.getBoolean("ok"))
-
         // A dismissed dialog is a refusal, not an error.
         val prompt = OnboardingExecutor.failureFor(operation("prompt"), RuntimeException())
         assertFalse(prompt.getBoolean("accepted"))
@@ -246,10 +185,4 @@ class OnboardingExecutorTest {
         assertTrue(OnboardingExecutor.nowIso().matches(Regex("""\d{4}-\d{2}-\d{2}T[\d:.]+Z""")))
     }
 
-    /** A pasted URL with a stray newline or slash must not become a broken host. */
-    @Test
-    fun registryUrlIsNormalized() {
-        assertEquals("https://example.test", RegistryClient.normalize("  https://example.test/ \n"))
-        assertEquals(RegistryClient.DEFAULT_REGISTRY_URL, RegistryClient.normalize("   "))
-    }
 }

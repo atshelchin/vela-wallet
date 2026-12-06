@@ -19,8 +19,6 @@ import app.getvela.wallet.feature.onboarding.core.LoginView
 import app.getvela.wallet.feature.onboarding.core.OnboardingExecutor
 import app.getvela.wallet.feature.onboarding.core.PasskeyExecutor
 import app.getvela.wallet.feature.onboarding.core.PromptKind
-import app.getvela.wallet.feature.onboarding.core.RegistryResolver
-import app.getvela.wallet.feature.onboarding.core.RegistryClient
 import app.getvela.wallet.feature.onboarding.core.SessionController
 import app.getvela.wallet.feature.onboarding.core.UsbSecurityKeyCeremony
 import kotlinx.coroutines.CompletableDeferred
@@ -44,9 +42,8 @@ import uniffi.vela_core_uniffi.LoginCore
  * survives rotation is a leaked Activity.
  *
  * The two machines are separate cores with separate drivers and ONE executor
- * between them: six of the eighteen operations are used by both flows, and the
- * contract is a single vocabulary. Two executors would be two places for those
- * six to drift.
+ * between them: most operations are used by both flows, and the contract is a
+ * single vocabulary. Two executors would be two places for them to drift.
  */
 class OnboardingViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -56,9 +53,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     /** The relying party and every ceremony. Rebuilt per attached Activity. */
     private var passkey: PasskeyExecutor? = null
-    // Through the three layers (067): the index's answers are PROVED against the
-    // registry contract, and the contract answers when the index cannot.
-    private val registry = RegistryClient(resolver = RegistryResolver(container::rawEthCall))
 
     private var createDriver: CoreDriver? = null
     private var loginDriver: CoreDriver? = null
@@ -67,7 +61,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     var createView by mutableStateOf<CreateView?>(null)
         private set
 
-    var loginView by mutableStateOf(LoginView(busy = false, endpointUnreachable = false))
+    var loginView by mutableStateOf(LoginView())
         private set
 
     /** The prompt currently on screen, and the answer it is waiting for. */
@@ -76,13 +70,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Non-null once onboarding is over — the host navigates and clears it. */
     var finished by mutableStateOf(false)
-        private set
-
-    /** The endpoint surface, opened by `endpoint_unreachable` or by hand. */
-    var endpointSheetOpen by mutableStateOf(false)
-        private set
-
-    var endpointUrl by mutableStateOf(RegistryClient.DEFAULT_REGISTRY_URL)
         private set
 
     /** A shell fault. Never a user error — it means this app has a bug. */
@@ -244,17 +231,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         passkey?.cancelHybrid(payload)
     }
 
-    init {
-        viewModelScope.launch {
-            // The stored override, applied before any machine can ask a
-            // question: a flow that started against the default and then
-            // switched mid-way would query two different registries for one
-            // wallet.
-            endpointUrl = session.registryUrl()
-            registry.baseUrl = endpointUrl
-        }
-    }
-
     /**
      * Bind the ceremonies to a live Activity.
      *
@@ -276,18 +252,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     ) {
         // Read at failure time, so a language change needs no new executor.
         if (strings != null) this.strings = strings
-        // The endpoint again, because Settings may have changed it since this
-        // view model was built: the device pass of 2026-09-22 set a passkey
-        // index in Settings, created a wallet without restarting, and watched
-        // the ceremony query the PREVIOUS index. Re-read on entry, never
-        // mid-flow — one wallet must not be asked of two registries.
-        viewModelScope.launch {
-            val stored = session.registryUrl()
-            if (stored != endpointUrl) {
-                endpointUrl = stored
-                registry.baseUrl = stored
-            }
-        }
         if (passkey == null) {
             val isRealActivity = activityContext is app.getvela.wallet.MainActivity
             passkey = PasskeyExecutor(
@@ -462,11 +426,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startOver() = send(createDriver, JSONObject().put("type", "start_over"))
 
-    fun retryUpload() {
-        markCreateTap("retry upload")
-        send(createDriver, JSONObject().put("type", "retry_upload"))
-    }
-
     fun enterWallet() = send(createDriver, JSONObject().put("type", "enter_wallet"))
 
     fun goBack() = send(createDriver, JSONObject().put("type", "go_back"))
@@ -479,16 +438,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             bridge = LoginCore().asBridge(),
             scope = viewModelScope,
             perform = { operation -> executor().perform(operation) },
-            onView = { json ->
-                val next = LoginView.from(json)
-                // The endpoint surface opens the moment the health probe says
-                // the index is unreachable — and sign-in stays permitted while
-                // it is open. It is a warning with a fix attached, not a gate.
-                if (next.endpointUnreachable && !loginView.endpointUnreachable) {
-                    endpointSheetOpen = true
-                }
-                loginView = next
-            },
+            onView = { json -> loginView = LoginView.from(json) },
             escapedFailure = OnboardingExecutor::escapedFailure,
             onFault = { error ->
                 VelaLog.failure("login.fault", "core fault", error)
@@ -504,7 +454,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
      * trusted signing page") when one was chosen, which the core runs on that page
      * only for a custom domain (R3).
      */
-    fun signIn(method: KeyMethod = KeyMethod.Platform, page: String? = null) {
+    fun signIn(method: KeyMethod = KeyMethod.Platform, page: String? = null, address: String? = null) {
         // Spec 110 D14, D15: the person's Recovery mode, said before the
         // sign-in starts; the core fixes it for this sign-in.
         send(
@@ -515,9 +465,24 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         send(
             loginDriver,
             JSONObject().put("type", "sign_in").put("method", method.wire)
-                .put("page", page ?: JSONObject.NULL),
+                .put("page", page ?: JSONObject.NULL)
+                // Spec 111 (D5): the wallet's address, when the person entered
+                // it first — the core reads its keys from Ethereum before any
+                // passkey prompt. Blank is "passkey first".
+                .put("address", address?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL),
         )
     }
+
+    /**
+     * Spec 111: the address the core asked for (`needs_address`) — the
+     * passkey that signed has no account on this device. The signature
+     * already made is used: no new prompt.
+     */
+    fun addressEntered(address: String) =
+        send(loginDriver, JSONObject().put("type", "address_entered").put("address", address.trim()))
+
+    /** Back out of the address question (or a wait): nothing is saved. */
+    fun cancelSignIn() = send(loginDriver, JSONObject().put("type", "cancel"))
 
     /**
      * Start a sign-in, creating the machine if the last one finished.
@@ -527,13 +492,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
      * button dead forever after a completed sign-in, if `complete` did not drop
      * the finished machine.
      */
-    fun beginSignIn(method: KeyMethod = KeyMethod.Platform, page: String? = null) {
+    fun beginSignIn(method: KeyMethod = KeyMethod.Platform, page: String? = null, address: String? = null) {
         // A new attempt is a new flow. A previous one that ended in a failure
         // the person read and dismissed may still hold a page open; this
         // attempt opens its own.
         container.trustedSigner.endFlow()
         startLogin()
-        signIn(method, page)
+        signIn(method, page, address)
     }
 
     // -- prompts -------------------------------------------------------------
@@ -542,24 +507,6 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val prompt = pending ?: return
         pending = null
         prompt.answer.complete(accepted)
-    }
-
-    // -- endpoint ------------------------------------------------------------
-
-    fun openEndpointSheet() {
-        endpointSheetOpen = true
-    }
-
-    fun dismissEndpointSheet() {
-        endpointSheetOpen = false
-    }
-
-    fun saveEndpoint(url: String) {
-        endpointSheetOpen = false
-        val normalized = RegistryClient.normalize(url)
-        endpointUrl = normalized
-        registry.baseUrl = normalized
-        viewModelScope.launch { session.setRegistryUrl(normalized) }
     }
 
     // -- lifecycle -----------------------------------------------------------
@@ -607,7 +554,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         val ceremonies = passkey ?: error("onboarding executor used before attach()")
         return OnboardingExecutor(
             passkey = ceremonies,
-            registry = registry,
+            // Spec 111: the sign-in's reads, through the app's one pool.
+            chain = { chainId, read -> container.chainRead(chainId, read) },
             store = store,
             deps = object : OnboardingExecutor.Deps {
                 override suspend fun prompt(kind: PromptKind, confirmable: Boolean): Boolean {
@@ -636,7 +584,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     // Welcome buttons are dead — the one-way door replaced by a
                     // dead end. The machine is right; rendering "done" as
                     // "working" was the bug.
-                    loginView = LoginView(busy = false, endpointUnreachable = false)
+                    loginView = LoginView()
                     disposeLogin()
                 }
 
@@ -650,8 +598,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             // Spec 102 R3: a ceremony whose op names a page runs there, not on
             // the platform's sheet. The channel throws a PasskeyFailure for
             // every refusal, which the executor's failure contract answers.
-            trustedSigner = { requestJson, operationJson, expected, page ->
-                container.trustedSigner.ceremony(requestJson, operationJson, expected, page)
+            trustedSigner = { requestJson, operationJson, page ->
+                container.trustedSigner.ceremony(requestJson, operationJson, page)
             },
             // Spec 110: every `getvela.app` ceremony runs on SignThis.
             signThis = container.signThis,

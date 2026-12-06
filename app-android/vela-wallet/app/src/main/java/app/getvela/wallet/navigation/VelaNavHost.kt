@@ -5,7 +5,6 @@ import app.getvela.wallet.core.diagnostics.BugReport
 import app.getvela.wallet.core.diagnostics.BugReportUrl
 import app.getvela.wallet.core.diagnostics.CrashSheet
 import app.getvela.wallet.feature.settings.SettingsPage
-import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.NetOverrideField
 import app.getvela.wallet.feature.wallet.core.BalanceToken
 import app.getvela.wallet.core.marks.Marks
@@ -109,7 +108,6 @@ import app.getvela.wallet.feature.onboarding.ThemeSettingsSheet
 import app.getvela.wallet.feature.onboarding.WelcomeScreen
 import app.getvela.wallet.feature.onboarding.WelcomeViewModel
 import app.getvela.wallet.feature.onboarding.core.KeyMethod
-import app.getvela.wallet.feature.onboarding.core.RegistryClient
 import app.getvela.wallet.feature.onboarding.core.SessionRoute
 import app.getvela.wallet.feature.agent.AgentApprovalDialog
 import app.getvela.wallet.feature.agent.AgentCapsule
@@ -122,7 +120,6 @@ import org.json.JSONObject
 import app.getvela.wallet.feature.onboarding.flow.CableQrSheet
 import app.getvela.wallet.feature.signing.trustedsigner.TrustedSignerChannel
 import app.getvela.wallet.feature.onboarding.flow.CreateFlowScreen
-import app.getvela.wallet.feature.onboarding.flow.EndpointSheet
 import app.getvela.wallet.feature.onboarding.flow.FlowSheet
 import app.getvela.wallet.feature.onboarding.flow.InsertKeySheet
 import app.getvela.wallet.feature.onboarding.flow.LocationAskSheet
@@ -562,9 +559,9 @@ fun VelaNavHost(
                     val pageChecks by onboarding.signerChecks.collectAsStateWithLifecycle()
                     val signInStrings = LocalVelaStrings.current
                     SignInMethodSheet(
-                        onPick = { method, page ->
+                        onPick = { method, page, address ->
                             showSignInMethods = false
-                            onboarding.beginSignIn(method, page)
+                            onboarding.beginSignIn(method, page, address)
                         },
                         onDismiss = { showSignInMethods = false },
                         ownPage = remember(pagesView, pageChecks, signInStrings) {
@@ -693,8 +690,11 @@ fun VelaNavHost(
                     }
                 }
                 // r9-15: each network's own coin (Arc's is USDC), from the settings rows.
-                val nativeSymbols = remember(networks.networks) {
-                    networks.networks.associate { it.chain_id.toInt() to it.native_symbol }
+                // Both spaces' rows: the core's own symbol for every network the
+                // wallet has (built-in ones from `BUILTIN_CHAINS`), so no screen
+                // keeps a table of its own.
+                val nativeSymbols = remember(allNetworks.networks) {
+                    allNetworks.networks.associate { it.chain_id.toInt() to it.native_symbol }
                 }
                 LaunchedEffect(shownAddress) {
                     if (shownAddress.isEmpty()) return@LaunchedEffect
@@ -984,7 +984,7 @@ fun VelaNavHost(
                             if (space.testnet) balances.switcher.copy(balances = emptyList()) else balances.switcher,
                             currency,
                             strings,
-                            unsynced = session.unsynced,
+                            unrecoverable = session.unrecoverable,
                             unreadable = storedUnreadable,
                         ),
                         onDismiss = { switcherOpen = false; wallet.switcherClosed() },
@@ -1147,7 +1147,6 @@ fun VelaNavHost(
                         simAgain = simAgain,
                         simRechecking = simRechecking,
                         advice = adviceCard,
-                        descriptorHost = remember(controller) { controller.descriptorHost },
                         signthis = signVenue is app.getvela.wallet.feature.signing.trustedsigner.SigningRoute.SignThis,
                         signthisGate = app.getvela.wallet.feature.signing.signthis.SignThisGateModel.of(
                             signThisChecksState, strings,
@@ -1971,7 +1970,36 @@ fun VelaNavHost(
                             value += 1
                         }
                     }
-                    val syncRounds by application.container.session.syncRoundsSeen.collectAsStateWithLifecycle()
+                    // Spec 111: is the wallet in front active on Ethereum? `active`
+                    // from its record when cached there (for good), otherwise read
+                    // on chain 1 — and handed to the session, which caches it.
+                    // While `not_active`, the home's card quotes the activation.
+                    val cachedActive = app.getvela.wallet.feature.wallet.core.ChainReads.cachedActive(session.activeRow?.accountJson)
+                    var activation by remember(shownAddress) { mutableStateOf<String?>(null) }
+                    var activationFee by remember(shownAddress) { mutableStateOf<String?>(null) }
+                    // Read again with each balance round while not active: the
+                    // activation landing takes the card down without a restart.
+                    LaunchedEffect(shownAddress, cachedActive, balances.last_refreshed_at_ms) {
+                        if (shownAddress.isBlank()) return@LaunchedEffect
+                        if (cachedActive) {
+                            activation = app.getvela.wallet.feature.wallet.core.ChainReads.ACTIVE
+                            return@LaunchedEffect
+                        }
+                        val read = application.container.readActivation(shownAddress)
+                        activation = read
+                        if (read == app.getvela.wallet.feature.wallet.core.ChainReads.NOT_ACTIVE && activationFee == null) {
+                            activationFee = application.container.send.quoteActivation(shownAddress)
+                        }
+                    }
+                    val ethOnEthereumWei = remember(balances) {
+                        val eth = balances.tokens.firstOrNull { it.chain_id == app.getvela.wallet.feature.wallet.core.ChainReads.ACTIVATION_CHAIN_ID && it.token_address == null }
+                        when {
+                            eth != null -> runCatching { java.math.BigDecimal(eth.balance).movePointRight(18).toBigInteger().toString() }.getOrNull()
+                            // A settled read that lists no ETH on Ethereum: none there.
+                            balances.last_refreshed_at_ms != null -> "0"
+                            else -> null
+                        }
+                    }
                     val homeNow = remember(balances, ageTick) { System.currentTimeMillis() }
                     // Phase 3: the home-screen widget repeats this hero — the whole
                     // account's (no chain filter), as last drawn, with the core's
@@ -2005,9 +2033,9 @@ fun VelaNavHost(
                                 header = home.header.copy(
                                     space = strings.t(if (space.testnet) I18nKeys.NetworkSpace.TESTNET else I18nKeys.NetworkSpace.MAINNET),
                                     testnet = space.testnet,
-                                    // ob-2 (P2.4): saved here, not synced yet.
-                                    sync = WalletLive.syncLine(session.unsynced, session.address, strings, syncRounds),
                                 ),
+                                // Spec 111: until the wallet is active on Ethereum, the card.
+                                activate = WalletLive.activateCard(activation, shownAddress, activationFee, ethOnEthereumWei, strings),
                             )
                         }
                     // Phase 4: the app is fully drawn (TTFD, `reportFullyDrawn`) once the
@@ -2021,7 +2049,11 @@ fun VelaNavHost(
                     WalletScreen(
                         // §37: no copy of an address the core says not to receive at.
                         model = if (receiveStanding?.receivable == false) homeModel.copy(header = homeModel.header.copy(receivable = false)) else homeModel,
-                        onSyncRetry = { application.container.session.syncPending() },
+                        // Spec 111 "Activate": the ordinary send, opened as the activation.
+                        onActivate = {
+                            application.container.pendingSendParams.value = SendOpenParams(activate = true)
+                            flows.enter(WalletFlowEntry.Send)
+                        },
                         onSpace = { application.container.networkSpace.switcherOpen.value = true },
                         onSelectTab = select,
                         // The id says WHICH row was tapped. Without it every row
@@ -2149,21 +2181,7 @@ fun VelaNavHost(
                 LaunchedEffect(Unit) {
                     treasury = (application.container.relay.probeTreasury(100) as? SendTreasuryProbe.LowFloat)?.status
                 }
-                // The Ethereum backup row (spec 062): asked of the chain, never of our
-                // server, each time this screen meets an account. `null` = still asking.
-                var backupCheck by remember(session.address) { mutableStateOf<RegistryBackup.Check?>(null) }
-                // …and each time a person asks for it again. "Could not check" is
-                // exactly when someone taps that row, and what they want is another
-                // attempt (dead-controls #8), so the tap bumps this and the SAME
-                // check runs — no second code path to drift from the opening one.
-                var backupAttempt by remember(session.address) { mutableIntStateOf(0) }
-                LaunchedEffect(session.address, backupAttempt) {
-                    val address = session.address
-                    if (address.isBlank()) return@LaunchedEffect
-                    val key = application.container.foundingKeyOf(address) ?: return@LaunchedEffect
-                    backupCheck = application.container.registryBackup.check(address, key)
-                }
-                // Which passkeys control this wallet — the block the backup sits under.
+                // Which passkeys control this wallet.
                 var walletKeys by remember(session.address) { mutableStateOf<app.getvela.wallet.feature.settings.core.WalletKeys.Result?>(null) }
                 LaunchedEffect(session.address, activeLabel) {
                     val address = session.address
@@ -2246,7 +2264,7 @@ fun VelaNavHost(
                     m = SettingsLive.withRecoveryMode(m, settingsRecoveryRp, strings)
                     storageReport?.let { m = SettingsLive.withStorage(m, it, strings) }
                     m = SettingsLive.withWalletKeys(
-                        m, walletKeys, backupCheck, strings, sessionView.activeRow?.signingDomain ?: "getvela.app",
+                        m, walletKeys, strings, sessionView.activeRow?.signingDomain ?: "getvela.app",
                         // While the registry is asked: the device's own rows, where they will stand.
                         device = deviceKeys?.takeIf { it.first == session.address }?.second,
                     )
@@ -2260,7 +2278,7 @@ fun VelaNavHost(
                     m = SettingsLive.withAccounts(m, sessionView.accounts.map { it.name to it.address }, sessionView.activeIndex,
                         // Spec 105: no account is worth anything in the testnet space.
                         if (space.testnet) balanceView.switcher.copy(balances = emptyList()) else balanceView.switcher, currency, strings,
-                        unsynced = sessionView.unsynced, unreadable = storedUnreadable)
+                        unrecoverable = sessionView.unrecoverable, unreadable = storedUnreadable)
                     // Spec 048: the network detail is THIS network's, not the fixture's.
                     openNetworkId?.let { id ->
                         networks.networks.firstOrNull { it.id == id }?.let { row ->
@@ -2278,8 +2296,8 @@ fun VelaNavHost(
                     requestedPage?.let { m = m.copy(page = it) }
                     // A partial wipe names what stayed, in the sheet itself (028's rule: the person stays signed in).
                     eraseFailed?.let { left -> m = m.copy(eraseSheet = m.eraseSheet.copy(body = m.eraseSheet.body + "\n\n" + left.joinToString(", "))) }
-                    // ob-2 (P2.4): the wallets an erase would lose before they synced, named.
-                    m = SettingsLive.withEraseUnsynced(m, sessionView.unsynced, strings) { names ->
+                    // Spec 111: the wallets an erase would lose before they are activated, named.
+                    m = SettingsLive.withEraseUnsynced(m, sessionView.unrecoverable, strings) { names ->
                         android.icu.text.ListFormatter.getInstance(java.util.Locale.forLanguageTag(strings.language)).format(names)
                     }
                     m
@@ -2385,30 +2403,6 @@ fun VelaNavHost(
                         // The way out of a signed-in wallet, on the row a person
                         // would look for it.
                         onSignOut = { agent.person(intent("sign_out")) },
-                        // Only while there is something to do — and in one state there
-                        // are two things. With a call in hand the person is taken to the
-                        // signing sheet, which is hosted on the wallet route, so they go
-                        // there and the request follows. After a check that did not
-                        // finish, the tap asks again: the answer is dropped (the row says
-                        // "checking…" once more) and the effect above re-runs (#8).
-                        onEthereumBackup = {
-                            val check = backupCheck
-                            // The tap is the core's (`BackupRow.action`): the sheet,
-                            // another attempt, or — a wallet copied already, or one
-                            // that never can be — nothing at all.
-                            when (check?.row?.action) {
-                                RegistryBackup.Action.Copy -> check.call?.let { call ->
-                                    selectFromPushed(VelaTab.Wallet)
-                                    application.container.openEthereumBackup(call)
-                                }
-                                RegistryBackup.Action.Retry -> {
-                                    settingsHaptic(VelaHaptic.Select)
-                                    backupCheck = null
-                                    backupAttempt += 1
-                                }
-                                RegistryBackup.Action.None, null -> Unit
-                            }
-                        },
                         onSheetSelect = { sheet, id ->
                             val prefsStore = application.container.preferences
                             // Each through the intents (`set_preference`, spec 103 D3), which
@@ -2463,6 +2457,11 @@ fun VelaNavHost(
                         onPickNetwork = { chainId ->
                             settingsHaptic(VelaHaptic.Select)
                             chainId.toLongOrNull()?.let { settings.selectChain(it) }
+                        },
+                        // Spec 111 (B3): a network the person described — checked like any pick.
+                        onDescribeNetwork = { described ->
+                            settingsHaptic(VelaHaptic.Select)
+                            settings.describeNetwork(described)
                         },
                         onOpenNetwork = { id ->
                             openNetworkId = id
@@ -2565,6 +2564,16 @@ fun VelaNavHost(
     // an answer nobody can give.
     // Spec 047 D10: the last run's crash, or a core fault, raised once.
     CrashSheet(strings = LocalVelaStrings.current, version = BuildConfig.VERSION_NAME)
+    // Spec 111 (D5): a passkey this device has no account for signed — the
+    // wallet's address is asked for, and the same signature is used with it.
+    // Hosted here for the reason the flow sheet is: Welcome may move under it.
+    if (onboarding.loginView.needsAddress && onboarding.pending == null) {
+        app.getvela.wallet.feature.onboarding.flow.AddressSheet(
+            reading = onboarding.loginView.readingChain,
+            onContinue = onboarding::addressEntered,
+            onCancel = onboarding::cancelSignIn,
+        )
+    }
     onboarding.pending?.let { prompt ->
         FlowSheet(
             kind = prompt.kind,
@@ -2766,13 +2775,13 @@ fun VelaNavHost(
 
     // The way back out of a signed-in wallet.
     //
-    // Rendered from `session.signOut`, which is non-null only after the machine
-    // has ASKED STORAGE whether any public key is still unconfirmed — so the
-    // warning inside is an answer rather than this screen's guess, and the sheet
-    // cannot open before there is one.
+    // Rendered from `session.signOut`, which carries the machine's own warning
+    // (spec 111: a multi-key wallet here not known to be active on Ethereum) —
+    // an answer rather than this screen's guess.
     session.signOut?.let { sheet ->
         SignOutSheet(
-            pendingUploadWarning = sheet.pendingUploadWarning,
+            unrecoverableWarning = sheet.unrecoverableWarning,
+            unrecoverable = session.unrecoverable,
             accountCount = sheet.accountCount,
             onConfirm = {
                 ParallelSpaceHook.leave()
@@ -2782,14 +2791,6 @@ fun VelaNavHost(
         )
     }
 
-    if (onboarding.endpointSheetOpen) {
-        EndpointSheet(
-            current = onboarding.endpointUrl,
-            defaultUrl = RegistryClient.DEFAULT_REGISTRY_URL,
-            onSave = onboarding::saveEndpoint,
-            onDismiss = onboarding::dismissEndpointSheet,
-        )
-    }
     // The AI agent (spec 103): its capsule over every route, and its request,
     // asked here in the wallet.
     AgentCapsule(agent)

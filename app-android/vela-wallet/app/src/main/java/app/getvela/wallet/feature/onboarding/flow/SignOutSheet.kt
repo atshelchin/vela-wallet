@@ -42,10 +42,10 @@ import app.getvela.wallet.core.i18n.LocalVelaStrings
  *
  * Two things here are the core's, not this sheet's:
  *
- * - **The warning.** `pendingUploadWarning` is the session machine's answer after
- *   it asks storage whether any public key is still unconfirmed — not this
- *   screen's guess. The dialog does not open until the machine has one, which is
- *   why the caller renders on `signOut != null` rather than on a local flag.
+ * - **The warning.** `unrecoverableWarning` is the session machine's answer
+ *   (spec 111): this device holds a multi-key wallet not known to be active
+ *   on Ethereum, which no other device can add until it is activated — not
+ *   this screen's guess. The sheet names those wallets ([unrecoverable]).
  * - **What sign-out clears.** The account list and the active index, and nothing
  *   else; contacts, history, tokens and settings belong to the account, and the
  *   account comes back because its address derives from the passkey.
@@ -57,7 +57,9 @@ import app.getvela.wallet.core.i18n.LocalVelaStrings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignOutSheet(
-    pendingUploadWarning: Boolean,
+    unrecoverableWarning: Boolean,
+    /** Spec 111: the wallets the warning is about (`SessionView.unrecoverable`), named. */
+    unrecoverable: List<app.getvela.wallet.feature.onboarding.core.SessionUnrecoverable> = emptyList(),
     accountCount: Int = 1,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -110,7 +112,7 @@ fun SignOutSheet(
                 lineHeight = VelaLeading.normal * VelaTextSize.base,
             )
 
-            if (pendingUploadWarning) {
+            if (unrecoverableWarning) {
                 Spacer(modifier = Modifier.height(VelaSpacing.xl))
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
@@ -120,13 +122,30 @@ fun SignOutSheet(
                         modifier = Modifier.size(VelaIconSize.base),
                     )
                     Spacer(modifier = Modifier.size(VelaSpacing.md))
-                    Text(
-                        text = strings.t(I18nKeys.Settings.SIGN_OUT_WARNING),
-                        color = colors.fgBase,
-                        fontFamily = VelaFontFamily,
-                        fontSize = VelaTextSize.base,
-                        lineHeight = VelaLeading.normal * VelaTextSize.base,
-                    )
+                    // Spec 111: "Activate this wallet first", then which — the
+                    // corpus has no sign-out sentence of its own for this yet
+                    // (asked of the core); the old one blamed a sync server
+                    // that is gone.
+                    Column {
+                        Text(
+                            text = strings.t(SIGN_OUT_UNRECOVERABLE_TITLE),
+                            color = colors.fgBase,
+                            fontFamily = VelaFontFamily,
+                            fontWeight = VelaFontWeight.semibold,
+                            fontSize = VelaTextSize.base,
+                            lineHeight = VelaLeading.normal * VelaTextSize.base,
+                        )
+                        unrecoverable.forEach { wallet ->
+                            Text(
+                                text = wallet.name.trim().ifEmpty { app.getvela.wallet.core.format.ShortAddress.of(wallet.address) } +
+                                    " · " + app.getvela.wallet.core.format.ShortAddress.of(wallet.address),
+                                color = colors.fgMuted,
+                                fontFamily = VelaFontFamily,
+                                fontSize = VelaTextSize.base,
+                                lineHeight = VelaLeading.normal * VelaTextSize.base,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -140,7 +159,7 @@ fun SignOutSheet(
                 // plain "Sign Out" otherwise. Wording the risk into the button
                 // is what makes the warning above more than decoration.
                 text = strings.t(
-                    if (pendingUploadWarning) {
+                    if (unrecoverableWarning) {
                         I18nKeys.Settings.SIGN_OUT_ANYWAY
                     } else {
                         I18nKeys.Settings.SIGN_OUT_BUTTON
@@ -158,3 +177,6 @@ fun SignOutSheet(
         }
     }
 }
+
+/** Spec 111: the sign-out warning's heading — the multi-key refusal's own title, "Activate this wallet first". */
+internal const val SIGN_OUT_UNRECOVERABLE_TITLE = "onboarding.login.refused.multiKeyNotActiveTitle"

@@ -45,13 +45,6 @@ object I18nKeys {
         const val THEME_DARK = "onboarding.settings.themeLabelDark"
         const val THEME_AUTO = "onboarding.settings.themeLabelAuto"
 
-        // --- spec 019: the endpoint surface an unreachable index opens -----
-        const val SECTION_PASSKEY_INDEX = "onboarding.settings.sectionPasskeyIndex"
-        const val ENDPOINT_URL_LABEL = "onboarding.settings.endpointUrlLabel"
-        const val PASSKEY_HINT = "onboarding.settings.passkeyHint"
-        const val RESET_TO_DEFAULT = "onboarding.settings.resetToDefault"
-        const val WARNING_TEXT = "onboarding.settings.warningText"
-
         // --- spec 019: the way back out of a signed-in wallet --------------
         //
         // `settings.*`, not `onboarding.settings.*`: sign-out belongs to the
@@ -63,7 +56,6 @@ object I18nKeys {
         const val SIGN_OUT_TITLE = "settings.signOut.title"
         const val SIGN_OUT_KEEPS = "settings.signOut.keeps"
         const val SIGN_OUT_DESC_MANY = "settings.signOut.descMany"
-        const val SIGN_OUT_WARNING = "settings.signOut.warning"
         const val SIGN_OUT_ANYWAY = "settings.signOut.anyway"
         const val SIGN_OUT_CANCEL = "settings.signOut.cancel"
     }
@@ -73,7 +65,6 @@ object I18nKeys {
 
         // Spec 014 create-flow keys (contracts/i18n-keys.md). All EXISTS in the
         // corpus except RETRY_VERIFY_BTN, which lands with the spec-014 corpus batch.
-        const val HEADER_SYNC_FAILED = "onboarding.create.headerSyncFailed"
         const val ACCOUNT_NAME_PLACEHOLDER = "onboarding.create.accountNamePlaceholder"
         const val NAME_TOO_LONG = "onboarding.create.nameTooLong"
         const val TECHNICAL_DETAILS = "onboarding.create.technicalDetails"
@@ -91,7 +82,6 @@ object I18nKeys {
         const val STATUS_VERIFYING_IDENTITY = "onboarding.create.statusVerifyingIdentity"
         const val STATUS_EXTRACTING_KEY = "onboarding.create.statusExtractingKey"
         const val STATUS_COMPUTING_ADDRESS = "onboarding.create.statusComputingAddress"
-        const val STATUS_SYNCING_KEY = "onboarding.create.statusSyncingKey"
         const val SUCCESS_TITLE = "onboarding.create.successTitle"
         /** Plural (`_one`/`_other`/…): resolve with [VelaStrings.t] and a count. */
         const val SUCCESS_MESSAGE = "onboarding.create.successMessage"
@@ -99,8 +89,6 @@ object I18nKeys {
         const val ENTER_WALLET_BTN = "onboarding.create.enterWalletBtn"
         const val FINISH_VERIFY_BTN = "onboarding.create.finishVerifyBtn"
         const val START_OVER_BTN = "onboarding.create.startOverBtn"
-        const val SYNC_FAILED_TITLE = "onboarding.create.syncFailedTitle"
-        const val RETRY_UPLOAD_BTN = "onboarding.create.retryUploadBtn"
         const val RETRY_VERIFY_BTN = "onboarding.create.retryVerifyBtn"
 
         // --- spec 019, the v2 create journey -------------------------------
@@ -159,11 +147,6 @@ object I18nKeys {
         const val PROGRESS_SUBTITLE = "onboarding.create.progressSubtitle"
         const val TASK_VERIFY_KEY = "onboarding.create.taskVerifyKey"
         const val TASK_DERIVE_ADDRESS = "onboarding.create.taskDeriveAddress"
-        const val TASK_WRITE_INDEX = "onboarding.create.taskWriteIndex"
-
-        // Retry screen.
-        const val SYNC_FAILED_MESSAGE = "onboarding.create.syncFailedMessage"
-        const val SYNC_FAILED_HINT = "onboarding.create.syncFailedHint"
 
         // Done screen.
         const val HEADER_CREATED = "onboarding.create.headerCreated"
@@ -171,15 +154,6 @@ object I18nKeys {
         // Prompts (data-model 5).
         const val ALERT_ERROR_TITLE = "onboarding.create.alertErrorTitle"
 
-        /**
-         * r17-20 (d) / r18-18 (§30, §33): the key was minted and kept, its
-         * confirmation to the index did not land — said by WHY: the device is
-         * offline, or the index did not answer (a third, the test build's
-         * refusal, is the core's `words_key`).
-         */
-        const val KEY_KEPT_TITLE = "onboarding.create.keyKeptTitle"
-        const val KEY_KEPT_BODY_NETWORK = "onboarding.create.keyKeptBodyNetwork"
-        const val KEY_KEPT_BODY_INDEX = "onboarding.create.keyKeptBodyIndex"
         const val ALERT_NOT_SUPPORTED_TITLE = "onboarding.create.alertNotSupportedTitle"
         const val ALERT_NOT_SUPPORTED_BODY = "onboarding.create.alertNotSupportedBody"
 
@@ -209,20 +183,6 @@ object I18nKeys {
         const val SIGN_IN_FAILED_BODY = "onboarding.login.signInFailedBody"
         const val RETRY_LOGIN_BTN = "onboarding.login.retryLoginBtn"
         const val CREATE_NEW_WALLET_BTN = "onboarding.login.createNewWalletBtn"
-        const val RECOVER_OFFER_TITLE = "onboarding.login.recoverOfferTitle"
-        const val RECOVER_OFFER_BODY = "onboarding.login.recoverOfferBody"
-        const val RECOVER_CONFIRM = "onboarding.login.recoverConfirm"
-        const val RECOVER_CANCEL = "onboarding.login.recoverCancel"
-        const val RECOVER_FAILED_TITLE = "onboarding.login.recoverFailedTitle"
-        const val RECOVER_FAILED_BODY = "onboarding.login.recoverFailedBody"
-        /**
-         * Sign-in could not find out whether this passkey has a wallet record
-         * (the core's `registry_unreachable`, not on this device): "Can't Look
-         * Up Your Wallet" — nothing was saved, try again. Its free retry asks
-         * again from the signature already made; no new passkey prompt.
-         */
-        const val REGISTRY_UNREACHABLE_TITLE = "onboarding.login.registryUnreachableTitle"
-        const val REGISTRY_UNREACHABLE_BODY = "onboarding.login.registryUnreachableBody"
 
         // --- spec 019 ------------------------------------------------------
         const val ALERT_NOT_SUPPORTED_TITLE = "onboarding.login.alertNotSupportedTitle"
@@ -241,6 +201,29 @@ object I18nKeys {
         const val PICK_TITLE = "onboarding.login.pickTitle"
         const val PICK_BODY = "onboarding.login.pickBody"
         const val PICK_UNNAMED = "onboarding.login.pickUnnamed"
+
+        // --- spec 111: address-first sign-in -------------------------------
+        /** The address question — asked first, or after a passkey this device has no account for (`needs_address`). */
+        const val ADDRESS_TITLE = "onboarding.login.addressTitle"
+        const val ADDRESS_BODY = "onboarding.login.addressBody"
+        const val ADDRESS_PLACEHOLDER = "onboarding.login.addressPlaceholder"
+        const val ADDRESS_CONTINUE = "onboarding.login.addressContinue"
+        /** `chain_unreachable`: no RPC answered the read of the wallet's keys. Nothing saved; Try again. */
+        const val CHAIN_UNREACHABLE_TITLE = "onboarding.login.chainUnreachableTitle"
+        const val CHAIN_UNREACHABLE_BODY = "onboarding.login.chainUnreachableBody"
+    }
+
+    /** Spec 111: the Ethereum activation — the home card, the gate's refusal, the activation send (`activation.*`). */
+    object Activation {
+        const val CARD_TITLE = "activation.card.title"
+        const val CARD_BODY = "activation.card.body"
+        const val CARD_ADDRESS_LABEL = "activation.card.addressLabel"
+        const val CARD_FEE = "activation.card.fee"
+        const val CARD_FEE_PENDING = "activation.card.feePending"
+        const val CARD_NEED_ETH = "activation.card.needEth"
+        const val CARD_ACTION = "activation.card.action"
+        const val SEND_TITLE = "activation.send.title"
+        const val SEND_NOTE = "activation.send.note"
     }
 
     /**
@@ -277,11 +260,9 @@ object I18nKeys {
         const val NOT_FOUND_BODY = "onboarding.common.notFoundBody"
         const val VERIFY_STUCK_TITLE = "onboarding.common.verifyStuckTitle"
         const val VERIFY_STUCK_BODY = "onboarding.common.verifyStuckBody"
-        const val SYNC_FAILED_BODY = "onboarding.common.syncFailedBody"
         const val BACK = "onboarding.common.back"
         const val RETRY = "onboarding.common.retry"
         const val RECREATE_WALLET = "onboarding.common.recreateWallet"
-        const val EDIT_INDEX_ENDPOINT = "onboarding.common.editIndexEndpoint"
         const val REPORT_ERROR = "onboarding.common.reportError"
         const val OPEN_BIOMETRIC_SETTINGS = "onboarding.common.openBiometricSettings"
         const val LOCATION_NEEDED_TITLE = "onboarding.common.locationNeededTitle"
@@ -347,8 +328,6 @@ object I18nKeys {
          */
         const val TOKEN_LIST_UNREACHABLE = "assets.tokenListUnreachable"
         /** ob-2 (P2.4): the header line under a wallet saved here, not yet synced. */
-        const val SYNCING = "home.syncingLine"
-        const val SYNC_STALLED = "home.syncStalledLine"
         /**
          * The hero's reason when a first load could read nothing and nothing is
          * cached (#188, spec 038 finding 15). Borrowed from the onboarding
@@ -723,7 +702,6 @@ object I18nKeys {
         const val CONFIRM_TOTAL_LINE = "send.confirmTotalLine"
         const val ASSETS_COUNT = "componentsTx.receipt.assetsCount"
         /** Spec 097 F: the tag beside a name from the public wallet registry. */
-        const val VELA_USER = "send.velaUser"
 
         // Send · receipt.
         const val TX_SUBMITTING = "send.txSubmitting"
@@ -1037,8 +1015,6 @@ object I18nKeys {
          * only what is said BEFORE the core answers is named here: the title
          * and "Checking…", and the transport's own "couldn't check".
          */
-        const val BACKUP_TITLE = "settingsModals.backup.title"
-        const val BACKUP_COULD_NOT_CHECK = "settingsModals.backup.couldNotCheck"
         const val BACKUP_CHECKING = "componentsUi.funding.checking"
         const val KEYS_TITLE = "settingsModals.keys.title"
         const val KEYS_SUBTITLE = "settingsModals.keys.subtitle"
@@ -1057,7 +1033,6 @@ object I18nKeys {
         const val KEYS_SIGNS_HERE = "settingsModals.keys.signsHere"
         const val KEYS_COPY = "componentsUi.signing.copyValue"
         const val KEYS_COPIED = "receive.copied"
-        const val BACKUP_EXPLAIN = "settingsModals.backup.explain"
         const val KEYS_PROVIDER_PLATFORM = "onboarding.create.providerPlatform"
         const val KEYS_PROVIDER_GENERIC = "onboarding.create.providerGeneric"
         const val KEYS_PROVIDER_SECURITY_KEY = "onboarding.create.providerSecurityKey"
@@ -1100,8 +1075,6 @@ object I18nKeys {
         const val ENDPOINTS_DESCRIPTION = "settingsModals.endpoints.description"
         const val ENDPOINT_CHAIN_DATA = "settingsModals.endpoints.chainDataLabel"
         const val ENDPOINT_CHAIN_DATA_HINT = "settingsModals.endpoints.chainDataHint"
-        const val ENDPOINT_PASSKEY = "settingsModals.endpoints.passkeyLabel"
-        const val ENDPOINT_PASSKEY_HINT = "settingsModals.endpoints.passkeyHint"
         const val ENDPOINT_RELAY = "settingsModals.endpoints.bundlerLabel"
         const val ENDPOINT_RELAY_HINT = "settingsModals.endpoints.bundlerHint"
         const val ENDPOINT_FIAT = "settingsModals.endpoints.fiatLabel"
@@ -1196,7 +1169,6 @@ object I18nKeys {
         const val SIGN_OUT_TITLE = "settings.signOut.title"
         const val SIGN_OUT_DESC = "settings.signOut.desc"
         const val SIGN_OUT_KEEPS = "settings.signOut.keeps"
-        const val SIGN_OUT_WARNING = "settings.signOut.warning"
         const val SIGN_OUT_ANYWAY = "settings.signOut.anyway"
         const val SIGN_OUT_CANCEL = "settings.signOut.cancel"
         const val ERASE_TITLE = "settings.eraseDevice.title"
@@ -1285,12 +1257,6 @@ object I18nKeys {
         const val RELAYER_DISCLAIMER = "componentsUi.treasuryBootstrap.disclaimer"
         const val RELAYER_COPY = "componentsUi.treasuryBootstrap.copyBtn"
         const val RELAYER_RETRY = "componentsUi.treasuryBootstrap.retryBtn"
-        const val INDEX_DOWN_TITLE = "settings.indexDown.title"
-        const val INDEX_DOWN_SUBTITLE = "settings.indexDown.subtitle"
-        const val INDEX_DOWN_WARNING = "onboarding.settings.warningText"
-        const val INDEX_DOWN_ENDPOINT_LABEL = "onboarding.settings.endpointUrlLabel"
-        const val INDEX_DOWN_EDIT = "settings.indexDown.editEndpoint"
-        const val INDEX_DOWN_FOOTER = "onboarding.settings.passkeyHint"
 
         // Shared.
         const val COMMON_CANCEL = "common.cancel"

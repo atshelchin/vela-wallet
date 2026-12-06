@@ -27,7 +27,6 @@ import app.getvela.wallet.feature.signing.core.SignRecord
 import app.getvela.wallet.feature.signing.core.SignRecordKind
 import app.getvela.wallet.feature.signing.core.SignRecordStatus
 import app.getvela.wallet.feature.signing.core.SignShellResult
-import app.getvela.wallet.feature.signing.core.SignSponsorship
 import app.getvela.wallet.feature.signing.core.SignSubmitOutcome
 import app.getvela.wallet.feature.signing.core.SignSurface
 import app.getvela.wallet.feature.signing.core.SignView
@@ -733,7 +732,7 @@ class DappActivityTest {
     private fun answer(op: SignOperation, persisted: kotlinx.coroutines.CompletableDeferred<SignRecord>): SignShellResult = when (op) {
         is SignOperation.SendResponse -> SignShellResult.Responded
         is SignOperation.CheckBundlerFunding -> SignShellResult.PreCheck(null)
-        is SignOperation.AttemptSponsorship -> SignShellResult.Sponsorship(SignSponsorship.Denied(null))
+        is SignOperation.ReadActivation -> SignShellResult.ActivationRead(op.id, "active")
         // The ceremony's answer: a signature, which the record must not keep.
         is SignOperation.SignAndSubmit -> SignShellResult.Submit(SignSubmitOutcome.Succeeded("0x" + "5a".repeat(65)), System.currentTimeMillis().toDouble())
         is SignOperation.PersistRecord -> {

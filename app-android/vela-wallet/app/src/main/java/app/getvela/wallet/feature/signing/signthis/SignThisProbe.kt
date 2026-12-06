@@ -122,7 +122,6 @@ object SignThisProbe {
                 val step = container.signThis.ceremony(
                     operationJson = operation.toString(),
                     walletName = if (kind == "create") "Android SignThis E2E" else "",
-                    registry = "", deployment = null, memberChallenge = null, memberKey = null,
                 )
             ) {
                 is SignThisCeremonyStep.Registered -> "registered: ${step.json.take(160)}…"

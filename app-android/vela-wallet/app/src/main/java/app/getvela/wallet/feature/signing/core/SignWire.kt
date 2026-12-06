@@ -123,6 +123,16 @@ enum class SignErrorKind {
 
     /** The page did not pass its check (spec 102 R6), so it was not opened. Nothing was signed. */
     @SerialName("page_not_opened") PageNotOpened,
+
+    /**
+     * 4100 — spec 111 (B8): the wallet is not active on Ethereum yet, so it
+     * sends nothing on this network. Nothing was signed; the sheet draws
+     * [SignView.gate].
+     */
+    @SerialName("not_activated") NotActivated,
+
+    /** 4100 — spec 111 (B8): the activation could not be read; Try again re-reads it. */
+    @SerialName("activation_unknown") ActivationUnknown,
 }
 
 /**
@@ -228,9 +238,8 @@ data class ConfirmState(
 
 @Serializable
 enum class SignFundingPresentation {
+    /** Since spec 111 (D4: Vela sponsors nothing) the only presentation. */
     @SerialName("topup") Topup,
-
-    @SerialName("confirming") Confirming,
 }
 
 @Serializable
@@ -523,21 +532,6 @@ sealed class SignNotice {
 }
 
 @Serializable
-sealed class SignSponsorship {
-    @Serializable
-    @SerialName("funded")
-    data object Funded : SignSponsorship()
-
-    @Serializable
-    @SerialName("confirming")
-    data object Confirming : SignSponsorship()
-
-    @Serializable
-    @SerialName("denied")
-    data class Denied(val reason: String? = null) : SignSponsorship()
-}
-
-@Serializable
 sealed class SignSubmitOutcome {
     @Serializable
     @SerialName("succeeded")
@@ -816,6 +810,13 @@ data class SignView(
     val notice: SignNotice? = null,
     val global_chain_id: Int = 0,
     val blocked: SignBlockedView? = null,
+    /**
+     * Spec 111 (B8): the activation gate refused the transaction on the
+     * sheet — the reason and the way forward (`activation.gate.*`), and Try
+     * again (`retry_tapped`) when `retry`. Closing the sheet answers the page
+     * 4100 with the reason. `null`: not refused by it.
+     */
+    val gate: app.getvela.wallet.feature.wallet.core.GateView? = null,
 )
 
 @Serializable
@@ -833,9 +834,14 @@ sealed class SignOperation {
         val bust_cache: Boolean = false,
     ) : SignOperation()
 
+    /**
+     * Spec 111 (B8): is the signing account active on Ethereum? Asked when a
+     * transaction (`eth_sendTransaction`, `wallet_sendCalls`) arrives for a
+     * chain other than Ethereum. Answered [SignShellResult.ActivationRead].
+     */
     @Serializable
-    @SerialName("attempt_sponsorship")
-    data class AttemptSponsorship(val funding: SignFundingNeeded, val force: Boolean = false) : SignOperation()
+    @SerialName("read_activation")
+    data class ReadActivation(val id: String, val address: String) : SignOperation()
 
     @Serializable
     @SerialName("sign_and_submit")
@@ -920,9 +926,10 @@ sealed class SignShellResult {
     @SerialName("pre_check")
     data class PreCheck(val funding: SignFundingNeeded? = null) : SignShellResult()
 
+    /** Spec 111: the answer to [SignOperation.ReadActivation] — `active` | `not_active` | `unknown`. */
     @Serializable
-    @SerialName("sponsorship")
-    data class Sponsorship(val outcome: SignSponsorship) : SignShellResult()
+    @SerialName("activation_read")
+    data class ActivationRead(val id: String, val activation: String) : SignShellResult()
 
     @Serializable
     @SerialName("submit")

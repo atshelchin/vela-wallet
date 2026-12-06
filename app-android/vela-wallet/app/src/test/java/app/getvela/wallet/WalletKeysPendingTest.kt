@@ -9,7 +9,6 @@ import app.getvela.wallet.feature.settings.RowTrailing
 import app.getvela.wallet.feature.settings.SettingsFixtures
 import app.getvela.wallet.feature.settings.SettingsLive
 import app.getvela.wallet.feature.settings.SettingsScreenState
-import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.WalletKeys
 import java.io.File
 import org.json.JSONObject
@@ -140,7 +139,7 @@ class WalletKeysPendingTest {
 
     @Test
     fun `while the registry is asked - the rows are the device's keys, and say no kind words`() {
-        val block = SettingsLive.withWalletKeys(model, null, null, strings, device = keys.deviceOnly(record, "cred-b")).keys!!
+        val block = SettingsLive.withWalletKeys(model, null, strings, device = keys.deviceOnly(record, "cred-b")).keys!!
 
         assertTrue("still asking", block.loading)
         // The rows and the count stand from the first model: nothing to grow into.
@@ -171,8 +170,8 @@ class WalletKeysPendingTest {
     @Test
     fun `when the registry answers - its rows fill the same places`() {
         val own = keys.deviceOnly(record, "cred-b")
-        val asking = SettingsLive.withWalletKeys(model, null, null, strings, device = own).keys!!
-        val answered = SettingsLive.withWalletKeys(model, registry(), null, strings, device = own).keys!!
+        val asking = SettingsLive.withWalletKeys(model, null, strings, device = own).keys!!
+        val answered = SettingsLive.withWalletKeys(model, registry(), strings, device = own).keys!!
 
         assertFalse(answered.loading)
         assertTrue(answered.rows.none { it.pending })
@@ -201,7 +200,7 @@ class WalletKeysPendingTest {
             synced = synced,
             publicKeyHex = keyA,
         )
-        fun pills(row: WalletKeys.Row) = SettingsLive.withWalletKeys(model, WalletKeys.Result(WalletKeys.Source.Registry, listOf(row)), null, strings).keys!!.rows.single().pills.map { it.text }
+        fun pills(row: WalletKeys.Row) = SettingsLive.withWalletKeys(model, WalletKeys.Result(WalletKeys.Source.Registry, listOf(row)), strings).keys!!.rows.single().pills.map { it.text }
         assertEquals(listOf("Recoverable by phrase"), pills(row(true, KeyBackup.RecoveryPhrase)))
         assertEquals(listOf("Cloud-synced"), pills(row(true, KeyBackup.Synced)))
         assertEquals(listOf("Device-bound"), pills(row(false, KeyBackup.DeviceBound)))
@@ -213,9 +212,9 @@ class WalletKeysPendingTest {
     @Test
     fun `a registry that never answers leaves the same rows, and says so in the room kept for it`() {
         val own = keys.deviceOnly(record, "cred-b")
-        val asking = SettingsLive.withWalletKeys(model, null, null, strings, device = own).keys!!
+        val asking = SettingsLive.withWalletKeys(model, null, strings, device = own).keys!!
         // The walk's own fallback when every chain is silent: the device's rows, as an ANSWER.
-        val silent = SettingsLive.withWalletKeys(model, own, RegistryBackup.COULD_NOT, strings, device = own).keys!!
+        val silent = SettingsLive.withWalletKeys(model, own, strings, device = own).keys!!
 
         assertFalse(silent.loading)
         assertEquals(asking.count, silent.count)
@@ -229,15 +228,15 @@ class WalletKeysPendingTest {
 
     @Test
     fun `before the record itself is read - one skeleton row, and no guessed count`() {
-        val block = SettingsLive.withWalletKeys(model, null, null, strings).keys!!
+        val block = SettingsLive.withWalletKeys(model, null, strings).keys!!
         assertTrue(block.loading && block.rows.isEmpty() && block.count.isEmpty())
     }
 
     @Test
     fun `a row keeps the room of what it can end with, from the first model`() {
         val own = keys.deviceOnly(record, "cred-b")
-        val asking = SettingsLive.withWalletKeys(model, null, null, strings, device = own).keys!!
-        val answered = SettingsLive.withWalletKeys(model, registry(), null, strings, device = own).keys!!
+        val asking = SettingsLive.withWalletKeys(model, null, strings, device = own).keys!!
+        val answered = SettingsLive.withWalletKeys(model, registry(), strings, device = own).keys!!
 
         // The fullest sets of badges the registry can vouch for on one key.
         assertEquals(
@@ -253,41 +252,6 @@ class WalletKeysPendingTest {
         val shown = answered.rows.flatMap { row -> row.pills.filter { it.text != "Signed in" }.map { it.text } }
         assertTrue(shown.all { text -> asking.badgeRoom.any { text in it } })
         assertTrue(answered.rows.map { it.holder }.all { it in asking.holderRoom })
-    }
-
-    @Test
-    fun `the copy-record row keeps the room of every line it can read, and of its glyph`() {
-        fun check(subtitle: String, action: RegistryBackup.Action, tone: RegistryBackup.Tone = RegistryBackup.Tone.Neutral) = RegistryBackup.Check(
-            RegistryBackup.State.NotBackedUp,
-            null,
-            RegistryBackup.Row("settingsModals.backup.title", "settingsModals.backup.$subtitle", tone, action, "settingsModals.backup.explain"),
-        )
-        val asking = SettingsLive.ethereumBackupRow(null, strings)!!
-        val states = listOf(
-            SettingsLive.ethereumBackupRow(check("backedUp", RegistryBackup.Action.None, RegistryBackup.Tone.Positive), strings)!!,
-            SettingsLive.ethereumBackupRow(check("notBackedUp", RegistryBackup.Action.Copy), strings)!!,
-            SettingsLive.ethereumBackupRow(check("couldNotCheck", RegistryBackup.Action.Retry), strings)!!,
-            SettingsLive.ethereumBackupRow(check("cannotCopy", RegistryBackup.Action.None), strings)!!,
-        )
-        assertEquals("Checking…" to RowTrailing.None, asking.subtitle to asking.trailing)
-        // "Checking…" already holds the room of the line that replaces it…
-        for (row in states) {
-            assertTrue("no room kept for \"${row.subtitle}\"", row.subtitle in asking.subtitleRoom)
-            assertEquals(asking.subtitleRoom, row.subtitleRoom)
-            assertTrue(row.trailingRoom)
-        }
-        assertTrue(asking.subtitle in asking.subtitleRoom)
-        // …and of the chevron or the retry glyph that arrives with it.
-        assertTrue(asking.trailingRoom)
-        assertEquals(listOf(RowTrailing.None, RowTrailing.Chevron, RowTrailing.Retry, RowTrailing.None), states.map { it.trailing })
-
-        // The lines are the corpus's: every state line it has under
-        // `settingsModals.backup` is one the row keeps room for. A state the
-        // core gains later fails here instead of moving the page.
-        val root = System.getProperty("vela.repo.root") ?: error("vela.repo.root not set")
-        val backup = JSONObject(File(root, "assets/i18n/en.json").readText()).getJSONObject("settingsModals").getJSONObject("backup")
-        val lines = backup.keys().asSequence().filter { it != "title" && it != "explain" }.map { "settingsModals.backup.$it" }.toSet()
-        assertEquals(lines, SettingsLive.BACKUP_LINES.filter { it.startsWith("settingsModals.backup.") }.toSet())
     }
 
     /** A settings row whose second line is not a state keeps no room and no empty glyph place. */

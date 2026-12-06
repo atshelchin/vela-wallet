@@ -56,7 +56,7 @@ class SigningDepthTest {
         val root = System.getProperty("vela.repo.root") ?: error("vela.repo.root not set — run via Gradle")
         I18nRuntime { tag -> File(root, "assets/i18n/$tag.json").readBytes() }.apply { initialize("en") }
     }
-    private val ctx = SigningLive.Context(en, "Ethereum", Color.Blue, "ETH", "Me", "0x88cCA0EeDbF2C4426110bbFc998F048689266894", descriptorHost = "data.getvela.app")
+    private val ctx = SigningLive.Context(en, "Ethereum", Color.Blue, "ETH", "Me", "0x88cCA0EeDbF2C4426110bbFc998F048689266894")
 
     // -- R7: where each signature goes ---------------------------------------------------
 

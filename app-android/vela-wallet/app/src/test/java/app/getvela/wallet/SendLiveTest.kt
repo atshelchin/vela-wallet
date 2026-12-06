@@ -86,6 +86,8 @@ class SendLiveTest {
     private fun ctx(currency: CurrencyView = CurrencyView(code = "USD", committed = true), relaySentAtMs: Double? = null) = SendLive.Context(
         strings = strings,
         chainNames = mapOf(100 to "Gnosis", 56 to "BNB Chain"),
+        // The core's own coin for each network, as the app carries it from the network rows.
+        nativeSymbols = mapOf(100 to "xDAI", 56 to "BNB"),
         explorers = mapOf(100 to "https://gnosisscan.io"),
         money = WalletLive.Money.of(currency),
         fromName = "Me",
@@ -1023,14 +1025,12 @@ class SendLiveTest {
         val base = SendView(stage = SendStage.EnterDetails, selected_token = xdai, recipient = recipient)
         fun note(view: SendView) = SendLive.form(drawn.model, view, FeeView(), ctx()).recipient!!.note
         fun payee(name: String?, source: SendNameSource?) = listOf(SendPayee(recipient, name, source))
-        // The public registry: the corpus's tag, whatever the resolver called it.
+        // A name service: its own label, whatever the resolver called it.
         val registry = base.copy(
-            recipient_identity = SendRecipientIdentity(name = "Wallet", source = "passkey"),
-            payees = payee("Wallet", SendNameSource.Registry),
+            recipient_identity = SendRecipientIdentity(name = "alice.eth", source = "ENS"),
+            payees = payee("alice.eth", SendNameSource.Service("ENS")),
         )
-        assertEquals("Wallet · Vela User", note(registry))
-        assertFalse(note(registry)!!.contains("passkey"))
-        assertEquals("alice.eth · ENS", note(base.copy(payees = payee("alice.eth", SendNameSource.Service("ENS")))))
+        assertEquals("alice.eth · ENS", note(registry))
         // The person's own word carries no tag.
         assertEquals("Alice", note(base.copy(payees = payee("Alice", SendNameSource.Own))))
         // A name whose source did not read is not drawn: untagged, it would pass for their own.
@@ -1056,14 +1056,14 @@ class SendLiveTest {
         val wallet = "0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c"
         val view = SendView(
             stage = SendStage.Confirm, selected_token = xdai, recipient = wallet, confirm_amount = "0.001", fee = fee(),
-            recipient_identity = SendRecipientIdentity(name = "Wallet", source = "passkey"),
-            payees = listOf(SendPayee(wallet, "Wallet", SendNameSource.Registry)),
+            recipient_identity = SendRecipientIdentity(name = "wallet.eth", source = "ENS"),
+            payees = listOf(SendPayee(wallet, "wallet.eth", SendNameSource.Service("ENS"))),
         )
         fun to(view: SendView) = SendLive.confirm(drawn.model, view, ctx()).facts.first { it.label == strings.t(I18nKeys.Flows.TO_LABEL) }
 
         val registry = to(view)
-        assertEquals("Wallet", registry.value)
-        assertEquals("Vela User · 0x14fB1f…D1eA5c", registry.detail)
+        assertEquals("wallet.eth", registry.value)
+        assertEquals("ENS · 0x14fB1f…D1eA5c", registry.detail)
         assertEquals(FactLead.Identicon(wallet), registry.lead)
         assertFalse(registry.mono)
 
@@ -1100,8 +1100,8 @@ class SendLiveTest {
             ctx(),
         ).facts.first { it.label == strings.t(I18nKeys.Flows.TO_LABEL) }
         val kinds = listOf(
-            SendNameSource.Registry to strings.t(I18nKeys.Flows.VELA_USER),
             SendNameSource.Service("ENS") to "ENS",
+            SendNameSource.Service("Basename") to "Basename",
         )
         for ((source, kind) in kinds) {
             val row = to(SendPayee(wallet, "Wallet", source))
@@ -1112,11 +1112,11 @@ class SendLiveTest {
             assertFalse("a name is not drawn in mono", row.mono)
         }
 
-        // The gallery's confirm draws the same case: a registry name over its
+        // The gallery's confirm draws the same case: a service's name over its
         // kind and short address, the face beside it, nothing in mono.
         val gallery = drawn.model.facts.first { it.label == strings.t(I18nKeys.Flows.TO_LABEL) }
-        assertEquals("Alice", gallery.value)
-        assertEquals("${strings.t(I18nKeys.Flows.VELA_USER)} · 0x9F3c…21aE", gallery.detail)
+        assertEquals("alice.eth", gallery.value)
+        assertEquals("ENS · 0x9F3c…21aE", gallery.detail)
         assertTrue(gallery.lead is FactLead.Identicon)
         assertFalse(gallery.mono)
     }
@@ -1166,11 +1166,11 @@ class SendLiveTest {
         // The core's payee rides with the address, as on the confirm (spec 097 F).
         val named = SendLive.pick(
             drawn.model,
-            SendView(tokens = listOf(xdai), recipient = recipient, payees = listOf(SendPayee(recipient, "Wallet", SendNameSource.Registry))),
+            SendView(tokens = listOf(xdai), recipient = recipient, payees = listOf(SendPayee(recipient, "wallet.eth", SendNameSource.Service("ENS")))),
             ctx(),
         )
-        assertEquals("Wallet", named.recipient?.value)
-        assertEquals("Vela User · ${SendLive.shortAddress(recipient)}", named.recipient?.detail)
+        assertEquals("wallet.eth", named.recipient?.value)
+        assertEquals("ENS · ${SendLive.shortAddress(recipient)}", named.recipient?.detail)
         assertFalse(named.recipient!!.mono)
         // The sweep's picker is about the same person.
         assertEquals(held.recipient, SendLive.pick(drawn.model, SendView(tokens = listOf(xdai), recipient = recipient), ctx(), sweepPicking = true).recipient)
@@ -1617,7 +1617,7 @@ class SendLiveTest {
                 SendMultiSpecView(token_address = usdc.token_address, decimals = 6, amount = "2.5"),
             ),
             confirm_amount = "", fee = fee(), can_confirm = true,
-            payees = listOf(SendPayee(recipient, "Wallet", SendNameSource.Registry)),
+            payees = listOf(SendPayee(recipient, "wallet.eth", SendNameSource.Service("ENS"))),
         )
         val live = SendLive.confirm(drawn.model, view, ctx())
         assertNull(live.mark)
@@ -1628,8 +1628,8 @@ class SendLiveTest {
         assertEquals(listOf("0.4 XDAI · ≈$0.40", "2.5 USDC · ≈$2.50"), live.breakdown.map { it.value })
         assertTrue(live.breakdown.all { it.lead != null && it.identiconSeed == null })
         val to = live.facts.first { it.label == strings.t(I18nKeys.Flows.TO_LABEL) }
-        assertEquals("Wallet", to.value)
-        assertEquals("Vela User · ${SendLive.shortAddress(recipient)}", to.detail)
+        assertEquals("wallet.eth", to.value)
+        assertEquals("ENS · ${SendLive.shortAddress(recipient)}", to.detail)
     }
 
     // -- Spec 045 US2: the sweep pick and form -------------------------------

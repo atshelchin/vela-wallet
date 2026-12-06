@@ -40,7 +40,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
-import uniffi.vela_core_uniffi.SignerRegistryDeployment
 import uniffi.vela_core_uniffi.TrustedSignerInput
 import uniffi.vela_core_uniffi.UserOpDraft
 import uniffi.vela_core_uniffi.WalletKeyRecord
@@ -176,7 +175,7 @@ class SignThisPhoneTest {
             asked += input.method to channel
             return answer(digest, keys)
         }
-        override suspend fun ceremony(operationJson: String, walletName: String, registry: String, deployment: SignerRegistryDeployment?, memberChallenge: ByteArray?, memberKey: WalletKeyRecord?): SignThisCeremonyStep =
+        override suspend fun ceremony(operationJson: String, walletName: String): SignThisCeremonyStep =
             SignThisCeremonyStep.Failed(FailureKind.Other, "not here")
     }
 
@@ -277,13 +276,12 @@ class SignThisPhoneTest {
      * D1, D14: a ceremony with no recovery rpId runs on SignThis; one the
      * flow fixed in recovery (the operation's own `rp_id`, read by the core)
      * runs in the app, for that rpId — and nothing else reaches the app's own
-     * ceremony. A unit with no page is filed under SignThis's rpId.
+     * ceremony.
      */
     @Test
     fun `a ceremony runs on SignThis unless its flow is in recovery`() {
         val plain = JSONObject().put("type", "authenticate_passkey").put("method", "platform")
         assertEquals(SigningRoute.SignThis("web"), SigningRoute.ceremony(null, OnboardingExecutor.recoveryRpId(plain)))
-        assertEquals("getvela.app", OnboardingExecutor.walletRpId(plain))
         try {
             OnboardingExecutor.inVela(plain)
             fail("a getvela.app ceremony reached the app's own call")
@@ -293,7 +291,6 @@ class SignThisPhoneTest {
         val recovering = JSONObject(plain.toString()).put("rp_id", "example.org")
         assertEquals(SigningRoute.Recovery("example.org"), SigningRoute.ceremony(null, OnboardingExecutor.recoveryRpId(recovering)))
         assertEquals("example.org", OnboardingExecutor.inVela(recovering))
-        assertEquals("example.org", OnboardingExecutor.walletRpId(recovering))
         // Anything but a domain the core writes is not recovery.
         val bogus = JSONObject(plain.toString()).put("rp_id", "https://example.org/")
         assertNull(OnboardingExecutor.recoveryRpId(bogus))
@@ -316,7 +313,7 @@ class SignThisPhoneTest {
         val signer = SignThisSigner(openPage = { url -> opened = url; true }, words = { it })
         val operation = JSONObject().put("type", "authenticate_passkey").put("method", "platform").toString()
         val step = async {
-            signer.ceremony(operation, "", "", null, null, null)
+            signer.ceremony(operation, "")
         }
         // The card asks first; the page's check did not pass here, so nothing opens.
         withTimeout(5_000) { while (signer.state.value == null) delay(10) }

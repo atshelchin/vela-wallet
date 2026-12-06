@@ -160,7 +160,6 @@ class TrustedSignerScheme(
                         ask.operationJson,
                         callback.answerJson,
                         signerOrigin,
-                        ask.expectedMemberChallenge,
                     ),
                 )
             }

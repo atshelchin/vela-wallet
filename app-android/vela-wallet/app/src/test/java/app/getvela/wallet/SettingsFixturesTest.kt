@@ -104,16 +104,15 @@ class SettingsFixturesTest {
         // SK1–SK4: the Keys block with its copy-to-Ethereum row in each state.
         // ST10D: Add network refused for no P-256 verifier (ST10C is missing contracts).
         // ST10E–ST10J: the wizard's stops, each from the real machine's view.
-        // SR7: the unreachable list when the one network is there for its token list.
         // SR3B / SR3C: the balance sheet with the currency on its way, and landed.
         // ST2B: the switcher with one account. SR3D–SR3F: the balance sheet in
         // three rounds the real machine wrote (the final round's F21, F20, F16).
         // ST9C–ST9F, ST10K/L, ST12B: the network ledger the real machine
         // writes (shown networks, own nodes, a Vela network shown again, the
         // endpoints with the multisig service).
-        assertEquals(59, states.size)
+        assertEquals(57, states.size)
         assertEquals(42, states.count { it.name.startsWith("ST") })
-        assertEquals(13, states.count { it.name.startsWith("SR") })
+        assertEquals(11, states.count { it.name.startsWith("SR") })
         assertEquals(4, states.count { it.name.startsWith("SK") })
     }
 
@@ -146,22 +145,6 @@ class SettingsFixturesTest {
         assertEquals("Something went wrong inside Vela. If it keeps happening, reopen the app.", fault.lead)
         assertTrue("an internal fault is never listed as a network out of reach", fault.pending.isEmpty())
         assertEquals(listOf("Gnosis"), fault.done.map { it.name })
-    }
-
-    /**
-     * SR7 (the integration's note 4): Tempo's token list did not load. One
-     * row, what was last read there, and NO "Fix" — its RPC is fine.
-     */
-    @Test
-    fun `SR7 lists the network whose token list did not load, with no Fix`() {
-        val model = SettingsFixtures.buildState(SettingsScreenState.SR7, strings("en"))
-        assertEquals(SettingsOverlay.Unreachable, model.overlay)
-        assertEquals("Can't load Tempo's token list right now", model.unreachable.title)
-        val row = model.unreachable.rows.single()
-        assertEquals("Tempo", row.name)
-        assertEquals("Last seen \$120.50", row.line)
-        assertNull(row.action)
-        assertEquals("暂时读不到 Tempo 的代币列表", SettingsFixtures.buildState(SettingsScreenState.SR7, strings("zh")).unreachable.title)
     }
 
     /**

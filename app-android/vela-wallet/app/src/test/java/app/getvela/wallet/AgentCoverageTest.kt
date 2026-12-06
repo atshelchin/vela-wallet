@@ -78,10 +78,8 @@ class AgentCoverageTest {
             "elume.accountUrl" to Place.Machine(READ),
             "container.applyLanguage" to Place.Machine(BOOT),
             "container.deviceKeysOf" to Place.Machine(READ),
-            "container.foundingKeyOf" to Place.Machine(READ),
-            "container.openEthereumBackup" to Place.Later(
-                "copying the wallet's keys to Ethereum's registry: a transaction the person signs on the signing sheet",
-            ),
+            // Spec 111: the home card's read of the activation on Ethereum, and its fee quote.
+            "container.readActivation" to Place.Machine(READ),
             "container.refreshSignerPages" to Place.Machine("the signing pages checked again"),
             "container.signInCredentialOf" to Place.Machine(READ),
             "container.walletIfBuilt" to Place.Machine("a list's scroll: the incoming scan's quiet period (core §9.4)"),
@@ -172,6 +170,7 @@ class AgentCoverageTest {
             "send.splitAddress" to Place.Step("prepare_batch_transfer"),
             "send.splitAmount" to Place.Step("prepare_batch_transfer"),
             "send.splitFillEmpty" to Place.Step("prepare_batch_transfer"),
+            "send.quoteActivation" to Place.Machine(FEE),
             "send.splitRemove" to Place.Step("prepare_batch_transfer"),
             "send.startSweep" to Place.Later(SWEEP),
             "send.tapMax" to Place.Step("prepare_transfer"),
@@ -180,12 +179,12 @@ class AgentCoverageTest {
             "send.toggleSpeed" to Place.View("the speed control unfolded"),
             "send.toggleSweep" to Place.Later(SWEEP),
             "session.chooseSigningVenue" to Place.None(BOUNDARY),
-            // ob-2 (P2.4): the header's "Retry now" asks the session to publish again — it heals by itself too.
-            "session.syncPending" to Place.Machine("an unsynced wallet's publish tried again"),
             "session.signOutConfirmed" to Place.Step("sign_out"),
             "session.signOutDismissed" to Place.Step("sign_out"),
             "settings.addSigningPage" to Place.None(BOUNDARY),
             "settings.chooseWizardSpace" to Place.Step("add_network"),
+            // Spec 111 (B3): a network the person described — the wizard's own step.
+            "settings.describeNetwork" to Place.Step("add_network"),
             "settings.commitEndpoint" to Place.Intent("set_service_endpoint"),
             "settings.commitOverride" to Place.Intent("set_network_endpoint"),
             "settings.confirmAddNetwork" to Place.Intent("add_network"),

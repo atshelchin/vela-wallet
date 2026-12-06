@@ -28,7 +28,6 @@ class ClearExecutor(
     private val selectorCache = HashMap<String, List<String>>()
 
     suspend fun perform(operation: ClearOperation): ClearShellResult = when (operation) {
-        is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(operation.path, null)
         is ClearOperation.RpcEthCall -> {
             val (result, reverted) = ethCall(operation.chain_id, operation.to, operation.data)
             ClearShellResult.RpcAnswer(operation.probe, operation.chain_id, operation.to, result, rpc_error = result == null && reverted)
@@ -50,7 +49,6 @@ class ClearExecutor(
     }
 
     fun neutralAnswer(operation: ClearOperation): ClearShellResult = when (operation) {
-        is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(operation.path, null)
         is ClearOperation.RpcEthCall -> ClearShellResult.RpcAnswer(operation.probe, operation.chain_id, operation.to, null, false)
         is ClearOperation.SelectorDbLookup -> ClearShellResult.SelectorCandidates()
         is ClearOperation.Timer -> ClearShellResult.TimedOut(operation.token)

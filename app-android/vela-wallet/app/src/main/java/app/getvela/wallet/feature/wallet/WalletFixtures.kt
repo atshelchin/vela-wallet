@@ -458,18 +458,14 @@ object WalletFixtures {
             WalletScreenState.H15 -> liveFirstRead(base, strings, state)
             WalletScreenState.H16 -> liveFirstRead(base, strings, state)
             WalletScreenState.H17 -> liveFirstRead(base, strings, state)
-            // ob-2 (P2.4): a wallet saved here whose registration has not
-            // landed, after a while of failing — the header's line with its
-            // retry, through the live builder (the web's `syncLine`).
+            // Spec 111: the "Activate on Ethereum" card, through the live
+            // builder — H18 the fee quoted and the balance short of it, H18B
+            // the balance covering it (Activate enabled).
             WalletScreenState.H18 -> base.copy(
-                header = base.header.copy(
-                    sync = WalletLive.syncLine(
-                        listOf(app.getvela.wallet.feature.onboarding.core.SessionUnsynced(name = base.header.name, address = base.header.identiconSeed, retrying = true)),
-                        base.header.identiconSeed,
-                        strings,
-                        failedRounds = 2,
-                    ),
-                ),
+                activate = WalletLive.activateCard("not_active", base.header.identiconSeed, "421300000000000", "100000000000000", strings),
+            )
+            WalletScreenState.H18B -> base.copy(
+                activate = WalletLive.activateCard("not_active", base.header.identiconSeed, "421300000000000", "2000000000000000", strings),
             )
         }
     }

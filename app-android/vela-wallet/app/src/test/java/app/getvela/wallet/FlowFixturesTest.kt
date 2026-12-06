@@ -64,8 +64,6 @@ class FlowFixturesTest {
             "keys · at the cap" to Screen.Keys,
             "progress · verify" to Screen.Progress,
             "progress · derive" to Screen.Progress,
-            "progress · publish" to Screen.Progress,
-            "retry · publish failed" to Screen.Retry,
             "done" to Screen.Done,
             "done · one AirKeys key" to Screen.Done,
         )
@@ -101,9 +99,8 @@ class FlowFixturesTest {
                 "not_discoverable",
                 "incompatible_create",
                 "incompatible_login",
-                "recover_offer",
-                "recover_failed",
-                "registry_unreachable",
+                "chain_unreachable",
+                "sign_in_refused",
                 "create_failed",
                 "sign_in_failed",
             ),
@@ -112,38 +109,61 @@ class FlowFixturesTest {
     }
 
     /**
-     * Only the two prompts whose answer branches are confirmable: the recovery
-     * offer, and "can't look up your wallet" — whose Try again asks the
-     * registry again from the signature already made.
+     * Only the one prompt whose answer branches is confirmable (spec 111):
+     * "can't read the blockchain" — whose Try again reads again from the
+     * signature already made.
      */
     @Test
-    fun onlyTheRecoveryOfferAndTheLookupRetryAreConfirmable() {
+    fun onlyTheChainRetryIsConfirmable() {
         FlowFixtures.all.mapNotNull { it.fixture as? Fixture.Sheet }.forEach { sheet ->
             assertEquals(
                 "confirmable is wrong for ${sheet.kind.type}",
-                sheet.kind.type == "recover_offer" || sheet.kind.type == "registry_unreachable",
+                sheet.kind.type == "chain_unreachable",
                 sheet.confirmable,
             )
         }
     }
 
     /**
-     * Sign-in could not look the passkey up: its own words (or the
-     * connection's, when nothing left the device), "Try again" and "Cancel"
-     * — never the rebuild offer's, and never a passkey prompt.
+     * Spec 111: the wallet's keys could not be read from the chain — its own
+     * words, "Try again" and "Cancel"; nothing saved, and the retry reads
+     * again from the signature already made.
      */
     @Test
-    fun theLookupPromptSaysWhatHappenedAndOffersAFreeRetry() {
-        val remote = promptCopy(PromptKind("registry_unreachable", null), strings)
-        assertEquals(strings.t(I18nKeys.Login.REGISTRY_UNREACHABLE_TITLE), remote.title)
-        assertEquals(strings.t(I18nKeys.Login.REGISTRY_UNREACHABLE_BODY), remote.message)
-        assertEquals(strings.t(I18nKeys.Common.TRY_AGAIN), remote.confirmLabel)
-        assertEquals(strings.t(I18nKeys.Common.CANCEL), remote.cancelLabel)
-        assertTrue("never the rebuild offer's words", remote.message != strings.t(I18nKeys.Login.RECOVER_OFFER_BODY))
-        val local = promptCopy(PromptKind.from(org.json.JSONObject("""{"type":"registry_unreachable","local":true}""")), strings)
-        assertEquals(strings.t(I18nKeys.Flow.NETWORK_TITLE), local.title)
-        assertEquals(strings.t(I18nKeys.Flow.NETWORK_BODY), local.message)
-        assertEquals(strings.t(I18nKeys.Common.TRY_AGAIN), local.confirmLabel)
+    fun theChainPromptSaysWhatHappenedAndOffersAFreeRetry() {
+        val copy = promptCopy(PromptKind.from(org.json.JSONObject("""{"type":"chain_unreachable"}""")), strings)
+        assertEquals(strings.t(I18nKeys.Login.CHAIN_UNREACHABLE_TITLE), copy.title)
+        assertEquals(strings.t(I18nKeys.Login.CHAIN_UNREACHABLE_BODY), copy.message)
+        assertEquals(strings.t(I18nKeys.Common.TRY_AGAIN), copy.confirmLabel)
+        assertEquals(strings.t(I18nKeys.Common.CANCEL), copy.cancelLabel)
+        assertTrue(copy.confirmable)
+    }
+
+    /**
+     * Spec 111 (B11): a refused sign-in is said in the core's words — the
+     * title and body keys the prompt carries, the foreign owner named under
+     * them — and has one button: there is nothing to choose.
+     */
+    @Test
+    fun aRefusedSignInSaysWhyInTheCoresWords() {
+        val refusals = listOf("invalid_address", "not_a_wallet", "keys_changed", "foreign_owner", "not_one_of_keys", "multi_key_not_active")
+        val stems = listOf("invalidAddress", "notAWallet", "keysChanged", "foreignOwner", "notOneOfKeys", "multiKeyNotActive")
+        refusals.zip(stems).forEach { (refusal, stem) ->
+            val owner = "0x5aFE3855358E112B5647B952709E6165e1c1eEEe".takeIf { refusal == "foreign_owner" }
+            val json = org.json.JSONObject()
+                .put("type", "sign_in_refused").put("refusal", refusal)
+                .put("title_key", "onboarding.login.refused.${stem}Title")
+                .put("body_key", "onboarding.login.refused.${stem}Body")
+            if (owner != null) json.put("owner", owner)
+            val copy = promptCopy(PromptKind.from(json), strings)
+            val title = strings.t("onboarding.login.refused.${stem}Title")
+            val body = strings.t("onboarding.login.refused.${stem}Body")
+            assertTrue("$refusal: the corpus has its title", title != "onboarding.login.refused.${stem}Title")
+            assertEquals(refusal, title, copy.title)
+            assertTrue(refusal, copy.message.startsWith(body))
+            if (owner != null) assertTrue("the foreign owner is named", copy.message.endsWith(owner)) else assertEquals(refusal, body, copy.message)
+            assertTrue("one button: nothing to choose", !copy.confirmable)
+        }
     }
 
     /** The two prompts that carry the platform's own words must actually carry them. */
@@ -170,7 +190,6 @@ class FlowFixturesTest {
         assertNotNull(progressFor(StatusKey.VerifyingIdentity))
         assertNotNull(progressFor(StatusKey.ExtractingKey))
         assertNotNull(progressFor(StatusKey.ComputingAddress))
-        assertNotNull(progressFor(StatusKey.SyncingKey))
     }
 
     /** Every progress position points at a real task row. */

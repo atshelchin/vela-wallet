@@ -45,7 +45,7 @@ import androidx.compose.ui.graphics.Color
  * and three networks did not answer — "Can't reach 3 networks right now".
  * One place, three lines: nothing under the hero moves between them.
  */
-enum class WalletScreenState { H1, H1S, H2, H3, H4, H5, H6, H7, H7X, H8, H9, H10, H11, H12, H13, H13B, H14, H15, H16, H17, H18 }
+enum class WalletScreenState { H1, H1S, H2, H3, H4, H5, H6, H7, H7X, H8, H9, H10, H11, H12, H13, H13B, H14, H15, H16, H17, H18, H18B }
 
 @Immutable
 data class WalletHeaderModel(
@@ -62,11 +62,6 @@ data class WalletHeaderModel(
     /** The testnet space is in front: the label is drawn amber. */
     val testnet: Boolean = false,
     /**
-     * ob-2 (P2.4): this wallet was saved here and is not findable elsewhere yet
-     * (`SessionView.unsynced`) — "Syncing…", then "Not synced yet" with a retry.
-     */
-    val sync: WalletSyncLineModel? = null,
-    /**
      * §37 (review 1-7): the core's `ReceiveStanding.receivable` for the
      * account in front — `false` and the identicon viewer offers no copy of
      * the address (Receive itself says why).
@@ -75,13 +70,24 @@ data class WalletHeaderModel(
 )
 
 /**
- * The line under a wallet saved here that has not synced yet (the web's
- * `syncLine`). [stalled]: it has failed a while (or cannot finish on its
- * own) — drawn in full ink; [retry]: the words of "try now", when the person
- * may ask.
+ * Spec 111 "Activate": the home card while the wallet is not active on
+ * Ethereum — the core's `activate_card` facts, in words. [address] is the
+ * wallet's (the same on Ethereum as everywhere); [fee] the quoted fee line
+ * ("Network fee: 0.0004 ETH", or "Working out the network fee…"); [shortfall]
+ * how much more ETH it needs, when the balance does not cover the fee; and
+ * [enabled] — Activate may be pressed (the fee is quoted and covered).
  */
 @Immutable
-data class WalletSyncLineModel(val text: String, val stalled: Boolean, val retry: String? = null)
+data class ActivateCardModel(
+    val title: String,
+    val body: String,
+    val addressLabel: String,
+    val address: String,
+    val fee: String,
+    val shortfall: String?,
+    val action: String,
+    val enabled: Boolean,
+)
 
 @Immutable
 sealed interface NetworkPillModel {
@@ -313,6 +319,8 @@ data class WalletHomeModel(
     val sheet: SheetModel? = null,
     /** 1 or 1.35 — multiplies the font scale via LocalDensity (spec FR-011). */
     val textScale: Float = 1f,
+    /** Spec 111: the "Activate on Ethereum" card — `null` when the wallet is active, or that is not known. */
+    val activate: ActivateCardModel? = null,
 ) {
     /**
      * Swap in the signed-in wallet's real address (spec 019).

@@ -18,7 +18,6 @@ import app.getvela.wallet.feature.signing.core.SignApproveOpts
 import app.getvela.wallet.feature.signing.core.SignEvent
 import app.getvela.wallet.feature.signing.core.SignOperation
 import app.getvela.wallet.feature.signing.core.SignShellResult
-import app.getvela.wallet.feature.signing.core.SignSponsorship
 import app.getvela.wallet.feature.signing.core.SignSubmitOutcome
 import app.getvela.wallet.feature.signing.core.SignSurface
 import app.getvela.wallet.feature.signing.core.SignView
@@ -217,7 +216,7 @@ class Sec41ShellTest {
         fun answer(op: SignOperation): SignShellResult = when (op) {
             is SignOperation.SendResponse -> SignShellResult.Responded
             is SignOperation.CheckBundlerFunding -> SignShellResult.PreCheck(null)
-            is SignOperation.AttemptSponsorship -> SignShellResult.Sponsorship(SignSponsorship.Denied(null))
+            is SignOperation.ReadActivation -> SignShellResult.ActivationRead(op.id, "active")
             is SignOperation.SignAndSubmit -> {
                 signed.complete(Unit)
                 SignShellResult.Submit(SignSubmitOutcome.Succeeded("0x" + "5a".repeat(65)), System.currentTimeMillis().toDouble())

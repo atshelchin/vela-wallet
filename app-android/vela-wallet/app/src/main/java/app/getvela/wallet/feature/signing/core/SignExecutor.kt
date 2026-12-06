@@ -108,6 +108,14 @@ class SignExecutor(
          */
         fun opSigned(id: String, userOpHash: String, submitBlock: Long?) {}
 
+        /**
+         * Spec 111 (B8): the account's activation on Ethereum, the core's wire
+         * name (`active` | `not_active` | `unknown`). The app's answer also
+         * tells the session what it learned; with no answer, `unknown` — the
+         * gate refuses off Ethereum and offers Try again.
+         */
+        suspend fun readActivation(address: String): String = app.getvela.wallet.feature.wallet.core.ChainReads.UNKNOWN
+
         /** Spec 082 RA9: the passkey (or the Trusted Signer's page) is up for request [id]. */
         fun ceremonyStarted(id: String) {}
 
@@ -181,10 +189,8 @@ class SignExecutor(
         // pre-check is not a refusal, and the submit's own underfunded answer
         // is the authority (the desktop answers the same).
         is SignOperation.CheckBundlerFunding -> SignShellResult.PreCheck(null)
-        // Denied with no reason rather than invented: sponsorship is a relay
-        // feature this shell does not reach, and `Funded` would be a claim
-        // that somebody else paid.
-        is SignOperation.AttemptSponsorship -> SignShellResult.Sponsorship(SignSponsorship.Denied(null))
+        // Spec 111 (B8): the gate's question; what the answer means is the core's.
+        is SignOperation.ReadActivation -> SignShellResult.ActivationRead(operation.id, ports.readActivation(operation.address))
         is SignOperation.SignAndSubmit -> SignShellResult.Submit(signAndSubmit(operation), now())
         is SignOperation.PersistRecord -> {
             val stored = feed.writeRecords(listOf(recordRow(operation.record, ports.nativeSymbol(operation.record.chain_id))))
@@ -258,7 +264,8 @@ class SignExecutor(
     fun neutralAnswer(operation: SignOperation): SignShellResult = when (operation) {
         is SignOperation.SendResponse -> SignShellResult.Responded
         is SignOperation.CheckBundlerFunding -> SignShellResult.PreCheck(null)
-        is SignOperation.AttemptSponsorship -> SignShellResult.Sponsorship(SignSponsorship.Denied(null))
+        // Never `active` on a guess.
+        is SignOperation.ReadActivation -> SignShellResult.ActivationRead(operation.id, app.getvela.wallet.feature.wallet.core.ChainReads.UNKNOWN)
         is SignOperation.SignAndSubmit -> SignShellResult.Submit(SignSubmitOutcome.Failed("Signing failed"), now())
         is SignOperation.PersistRecord -> SignShellResult.RecordPersisted
         is SignOperation.UpdateRecord -> SignShellResult.RecordUpdated

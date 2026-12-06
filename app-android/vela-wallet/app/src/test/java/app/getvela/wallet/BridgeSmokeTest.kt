@@ -84,7 +84,7 @@ class BridgeSmokeTest {
             when (op) {
                 is SignOperation.SendResponse -> SignShellResult.Responded
                 is SignOperation.CheckBundlerFunding -> SignShellResult.PreCheck(null)
-                is SignOperation.AttemptSponsorship -> SignShellResult.Sponsorship(app.getvela.wallet.feature.signing.core.SignSponsorship.Denied(null))
+                is SignOperation.ReadActivation -> SignShellResult.ActivationRead(op.id, "active")
                 is SignOperation.SignAndSubmit -> SignShellResult.Submit(app.getvela.wallet.feature.signing.core.SignSubmitOutcome.Failed("stub"), 0.0)
                 is SignOperation.PersistRecord -> SignShellResult.RecordPersisted
                 is SignOperation.UpdateRecord -> SignShellResult.RecordUpdated
@@ -101,7 +101,6 @@ class BridgeSmokeTest {
 
         val clear = host(ClearSigningCore().asBridge(), ClearSigningView(), ClearSigningView.serializer(), ClearOperation.serializer(), ClearShellResult.serializer()) { op ->
             when (op) {
-                is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(op.path, null)
                 is ClearOperation.RpcEthCall -> ClearShellResult.RpcAnswer(op.probe, op.chain_id, op.to, null, true)
                 is ClearOperation.SelectorDbLookup -> ClearShellResult.SelectorCandidates()
                 is ClearOperation.Timer -> ClearShellResult.TimedOut(op.token)

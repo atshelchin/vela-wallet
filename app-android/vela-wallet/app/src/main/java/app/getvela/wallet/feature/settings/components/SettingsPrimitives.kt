@@ -284,7 +284,7 @@ fun SettingsSectionLabel(
 }
 
 /**
- * A labelled mono field. Every endpoint on ST9b / ST11 / ST12 / SR2 / SR5 is
+ * A labelled mono field. Every endpoint on ST9b / ST11 / ST12 / SR2 is
  * one of these: a label row that may carry a latency pill, the value in a
  * sunken box, an optional in-field action, and an optional hint under it.
  *

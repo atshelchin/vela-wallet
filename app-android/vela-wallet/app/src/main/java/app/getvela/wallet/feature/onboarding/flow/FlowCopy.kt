@@ -11,7 +11,7 @@ import uniffi.vela_core_uniffi.keyMethodWords
 /**
  * The whole translation surface of the onboarding cores.
  *
- * The Rust machines emit semantic variants (`syncing_key`, `recover_offer`) and
+ * The Rust machines emit semantic variants (`computing_address`, `chain_unreachable`) and
  * never a word of user-facing text — which is what keeps fifteen locales out of
  * the shared core and makes "the copy did not change" a diff a reviewer can read
  * on one screen.
@@ -28,7 +28,10 @@ fun statusKeyToI18n(status: StatusKey): String = when (status) {
     StatusKey.VerifyingIdentity -> I18nKeys.Create.STATUS_VERIFYING_IDENTITY
     StatusKey.ExtractingKey -> I18nKeys.Create.STATUS_EXTRACTING_KEY
     StatusKey.ComputingAddress -> I18nKeys.Create.STATUS_COMPUTING_ADDRESS
-    StatusKey.SyncingKey -> I18nKeys.Create.STATUS_SYNCING_KEY
+    // Spec 111: the core no longer reaches this status (nothing is synced to
+    // an index); the variant stays in its enum, and is said as the last step
+    // it could follow.
+    StatusKey.SyncingKey -> I18nKeys.Create.STATUS_COMPUTING_ADDRESS
     StatusKey.SetupCancelled -> I18nKeys.Create.STATUS_SETUP_CANCELLED
     StatusKey.VerifyCancelled -> I18nKeys.Create.STATUS_VERIFY_CANCELLED
 }
@@ -40,15 +43,16 @@ fun submitLabelToI18n(label: SubmitLabel): String = when (label) {
 }
 
 /**
- * The progress screen's three task rows.
+ * The progress screen's task rows.
  *
  * `setting_up_identity` is absent on purpose — it happens before the key list
  * exists, so it belongs to the form's status line rather than to this screen.
+ * Spec 111: no third row — nothing is written to an index; the keys reach
+ * Ethereum with the wallet's activation, an ordinary send later.
  */
 val PROGRESS_TASKS: List<String> = listOf(
     I18nKeys.Create.TASK_VERIFY_KEY,
     I18nKeys.Create.TASK_DERIVE_ADDRESS,
-    I18nKeys.Create.TASK_WRITE_INDEX,
 )
 
 /**
@@ -63,9 +67,8 @@ val PROGRESS_TASKS: List<String> = listOf(
 data class ProgressPosition(val activeTask: Int, val percent: Int)
 
 fun progressFor(status: StatusKey?): ProgressPosition? = when (status) {
-    StatusKey.VerifyingIdentity, StatusKey.ExtractingKey -> ProgressPosition(0, 33)
-    StatusKey.ComputingAddress -> ProgressPosition(1, 62)
-    StatusKey.SyncingKey -> ProgressPosition(2, 100)
+    StatusKey.VerifyingIdentity, StatusKey.ExtractingKey -> ProgressPosition(0, 50)
+    StatusKey.ComputingAddress -> ProgressPosition(1, 100)
     else -> null
 }
 
@@ -133,8 +136,6 @@ data class PromptCopy(
 fun promptCopy(
     kind: PromptKind,
     strings: VelaStrings,
-    /** r18-18: whether the device has a network now (`NetHealth.online`). */
-    online: Boolean = app.getvela.wallet.core.net.NetHealth.online.value,
 ): PromptCopy = keyUnavailableCopy(kind, strings) ?: when (kind.type) {
     "not_supported_create" -> PromptCopy(
         title = strings.t(I18nKeys.Create.ALERT_NOT_SUPPORTED_TITLE),
@@ -160,43 +161,33 @@ fun promptCopy(
     // report, and inventing friendlier text here would lose the detail that
     // makes the report worth filing.
     "create_failed" -> PromptCopy(
-        title = strings.t(if (kind.keyKept) I18nKeys.Create.KEY_KEPT_TITLE else I18nKeys.Create.ALERT_ERROR_TITLE),
+        title = strings.t(I18nKeys.Create.ALERT_ERROR_TITLE),
         // Issue #446: the link to the other device failed — the core says which.
         // Real device S3: the core's sentence for the platform error (`words_key`),
         // never the system's English; the raw detail is the bug report's.
-        // r18-18 (§33): a kept key is said by its one cause — this test build's
-        // refusal (the core's `words_key`), the device offline (`local`), or
-        // the index that did not answer — three words, never swapped.
         message = when {
             kind.phoneLink -> strings.t(I18nKeys.Flow.PHONE_LINK_FAILED)
             kind.wordsKey != null -> strings.t(kind.wordsKey)
-            // "This device is offline" only when it is (the r14-3 rule,
-            // `NetHealth`): a request that never arrived on a device that is
-            // online is the index's silence, never the device's.
-            kind.keyKept -> strings.t(if (kind.local && !online) I18nKeys.Create.KEY_KEPT_BODY_NETWORK else I18nKeys.Create.KEY_KEPT_BODY_INDEX)
             else -> kind.detail.orEmpty()
         },
     )
-    "recover_offer" -> PromptCopy(
-        title = strings.t(I18nKeys.Login.RECOVER_OFFER_TITLE),
-        message = strings.t(I18nKeys.Login.RECOVER_OFFER_BODY),
-        confirmLabel = strings.t(I18nKeys.Login.RECOVER_CONFIRM),
-        cancelLabel = strings.t(I18nKeys.Login.RECOVER_CANCEL),
-    )
-    "recover_failed" -> PromptCopy(
-        title = strings.t(I18nKeys.Login.RECOVER_FAILED_TITLE),
-        message = strings.t(I18nKeys.Login.RECOVER_FAILED_BODY),
-    )
-    // Sign-in could not find out whether this passkey has a wallet record.
-    // Never the rebuild offer: only Gnosis's "no record" is a verdict. "Try
-    // again" asks again from the signature already made (no new passkey);
-    // Cancel ends it, nothing saved. Every failed lookup that never left this
-    // device is the connection's sentence, not the registry's.
-    "registry_unreachable" -> PromptCopy(
-        title = strings.t(if (kind.local) I18nKeys.Flow.NETWORK_TITLE else I18nKeys.Login.REGISTRY_UNREACHABLE_TITLE),
-        message = strings.t(if (kind.local) I18nKeys.Flow.NETWORK_BODY else I18nKeys.Login.REGISTRY_UNREACHABLE_BODY),
+    // Spec 111: the wallet's keys could not be read from the chain — no RPC
+    // answered. Nothing was saved. "Try again" reads again from the signature
+    // already made (no new passkey); Cancel ends it.
+    "chain_unreachable" -> PromptCopy(
+        title = strings.t(I18nKeys.Login.CHAIN_UNREACHABLE_TITLE),
+        message = strings.t(I18nKeys.Login.CHAIN_UNREACHABLE_BODY),
         confirmLabel = strings.t(I18nKeys.Common.TRY_AGAIN),
         cancelLabel = strings.t(I18nKeys.Common.CANCEL),
+    )
+    // Spec 111 (B11): refused, and why — the core names the corpus keys. A
+    // foreign owner is named under the reason, so the person can see it.
+    "sign_in_refused" -> PromptCopy(
+        title = strings.t(kind.titleKey ?: I18nKeys.Login.SIGN_IN_FAILED_TITLE),
+        message = listOfNotNull(
+            kind.bodyKey?.let { strings.t(it) },
+            kind.owner?.takeIf { it.isNotBlank() },
+        ).joinToString("\n\n"),
     )
     "sign_in_failed" -> PromptCopy(
         title = strings.t(I18nKeys.Login.SIGN_IN_FAILED_TITLE),

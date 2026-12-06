@@ -22,7 +22,6 @@ import org.json.JSONObject
 enum class CreateStage(val wire: String) {
     Form("form"),
     AddKeys("add_keys"),
-    SyncFailed("sync_failed"),
     Created("created"),
     ;
 
@@ -179,13 +178,6 @@ data class CreateView(
     val needsSecondKey: Boolean,
     val canGoBack: Boolean,
     val address: String?,
-    val syncErrorDetail: String?,
-    /**
-     * r18-8 (core §32): the sync-failed screen's sentence when the failure has
-     * its own words — this test build refused to write to the live index
-     * (`common.testBuild.productionWriteRefused`). `null`: the screen's own.
-     */
-    val syncErrorKey: String? = null,
     /** The places a key may be minted in — always the three (spec 102). */
     val addMethods: List<KeyMethod> = KeyMethod.entries,
     /**
@@ -257,8 +249,6 @@ data class CreateView(
             needsSecondKey = json.optBoolean("needs_second_key"),
             canGoBack = json.optBoolean("can_go_back"),
             address = json.nullableString("address"),
-            syncErrorDetail = json.nullableString("sync_error_detail"),
-            syncErrorKey = json.nullableString("sync_error_key"),
             addMethods = json.optJSONArray("add_methods")
                 ?.let { arr -> (0 until arr.length()).map { KeyMethod.of(arr.getString(it)) } }
                 ?: KeyMethod.entries,
@@ -276,12 +266,22 @@ data class CreateView(
     }
 }
 
-/** `LoginView` — two booleans, and it stays that way (data-model §4). */
-data class LoginView(val busy: Boolean, val endpointUnreachable: Boolean) {
+/**
+ * `LoginView` — spec 111: a sign-in in flight ([busy]), the passkey that
+ * signed has no account on this device and the wallet's address is wanted
+ * ([needsAddress], answered `address_entered` or `cancel`), and the wallet's
+ * keys are being read from the chain ([readingChain]).
+ */
+data class LoginView(
+    val busy: Boolean = false,
+    val needsAddress: Boolean = false,
+    val readingChain: Boolean = false,
+) {
     companion object {
         fun from(json: JSONObject): LoginView = LoginView(
             busy = json.optBoolean("busy"),
-            endpointUnreachable = json.optBoolean("endpoint_unreachable"),
+            needsAddress = json.optBoolean("needs_address"),
+            readingChain = json.optBoolean("reading_chain"),
         )
     }
 }
@@ -312,7 +312,12 @@ data class SessionAccountRow(
 
 /** `SessionSignOutView` — present iff the confirmation dialog is open. */
 data class SessionSignOutView(
-    val pendingUploadWarning: Boolean,
+    /**
+     * Spec 111: this device holds a multi-key wallet not known to be active on
+     * Ethereum ([SessionView.unrecoverable]) — the sheet warns, names them,
+     * and the button reads "Sign out anyway".
+     */
+    val unrecoverableWarning: Boolean,
     /** How many wallets this device is signed into — the sheet says so when
      *  it is more than one, because "nothing is deleted, it all comes back"
      *  says nothing about signing in six times (2026-09-23). */
@@ -334,11 +339,12 @@ data class SessionView(
      */
     val accountsUnreadable: Boolean = false,
     /**
-     * ob-2: the wallets on this device whose registration has not landed —
-     * named, so a screen that could lose one (erasing this device) says WHICH.
-     * A `retrying` one keeps [SessionController]'s retry timer armed.
+     * Spec 111: the multi-key wallets on this device not known to be active on
+     * Ethereum — no other device can add them until they are activated. Named,
+     * so a screen that could lose one (signing out, erasing this device) says
+     * WHICH.
      */
-    val unsynced: List<SessionUnsynced> = emptyList(),
+    val unrecoverable: List<SessionUnrecoverable> = emptyList(),
 ) {
     /**
      * The active account's display NAME, `""` when there is none.
@@ -374,17 +380,16 @@ data class SessionView(
             allowedRoute = SessionRoute.of(json.getString("allowed_route")),
             signOut = json.optJSONObject("sign_out")?.let { sheet ->
                 SessionSignOutView(
-                    pendingUploadWarning = sheet.optBoolean("pending_upload_warning"),
+                    unrecoverableWarning = sheet.optBoolean("unrecoverable_warning"),
                     // One wallet and six cannot read the same (2026-09-23).
                     accountCount = sheet.optInt("account_count", 1),
                 )
             },
             accountsUnreadable = json.optBoolean("accounts_unreadable"),
-            unsynced = json.optJSONArray("unsynced").objects().map { row ->
-                SessionUnsynced(
+            unrecoverable = json.optJSONArray("unrecoverable").objects().map { row ->
+                SessionUnrecoverable(
                     name = row.optString("name"),
                     address = row.optString("address"),
-                    retrying = row.optBoolean("retrying"),
                 )
             },
         )
@@ -406,29 +411,34 @@ data class PromptKind(
     /** The core's verdict that a not-supported ceremony was a security key's (issue #450). */
     val securityKey: Boolean = false,
     /**
-     * `registry_unreachable` only: every failed lookup never left this device,
-     * so the sheet says "check your connection" rather than blame the registry.
-     */
-    val local: Boolean = false,
-    /**
      * Real device S3 (core §9.7): `create_failed` / `sign_in_failed` — the
      * corpus key the core named from the platform error's facts. Drawn in
      * place of [detail], which stays the bug report's.
      */
     val wordsKey: String? = null,
-    /** r17-20 (d) / r18-18: `create_failed` only — the minted key was kept; its row's Confirm is the way on. */
-    val keyKept: Boolean = false,
+    /**
+     * Spec 111 (B11): `sign_in_refused` only — why (`invalid_address`,
+     * `not_a_wallet`, `keys_changed`, `foreign_owner`, `not_one_of_keys`,
+     * `multi_key_not_active`), and the corpus keys the sheet says it in.
+     */
+    val refusal: String? = null,
+    val titleKey: String? = null,
+    val bodyKey: String? = null,
+    /** `sign_in_refused{foreign_owner}`: the owner the refusal is about. */
+    val owner: String? = null,
 ) {
     companion object {
         fun from(json: JSONObject): PromptKind =
             PromptKind(
-                json.getString("type"),
-                json.nullableString("detail"),
-                json.optBoolean("phone_link", false),
-                json.optBoolean("security_key", false),
-                json.optBoolean("local", false),
-                json.nullableString("words_key"),
-                json.optBoolean("key_kept", false),
+                type = json.getString("type"),
+                detail = json.nullableString("detail"),
+                phoneLink = json.optBoolean("phone_link", false),
+                securityKey = json.optBoolean("security_key", false),
+                wordsKey = json.nullableString("words_key"),
+                refusal = json.nullableString("refusal"),
+                titleKey = json.nullableString("title_key"),
+                bodyKey = json.nullableString("body_key"),
+                owner = json.nullableString("owner"),
             )
     }
 }

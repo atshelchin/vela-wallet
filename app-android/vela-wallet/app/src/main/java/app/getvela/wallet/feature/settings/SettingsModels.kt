@@ -113,27 +113,14 @@ enum class SettingsScreenState {
      * in full at its top.
      */
     SR3D, SR3E, SR3F,
-    SR4, SR5,
+    SR4,
     /** Spec 092: every network the wallet cannot reach, in one list. */
     SR6,
 
     /**
-     * The same list when the one network on it is there for its TOKEN LIST
-     * (Tempo: its RPC answers, the document that names its stablecoins did
-     * not load) — the real balance machine's view through the live builder:
-     * the title says the list, and the row offers no "Fix", because there is
-     * no RPC to fix.
-     */
-    SR7,
-
-    /**
-     * The Keys block over the home, with its "Copy this wallet's record to
-     * Ethereum" row in each state the core has a row for — through the LIVE
-     * builder: not copied yet (SK1, the one a tap opens the sheet from),
-     * copied (SK2), couldn't check (SK3, a tap asks again) and an older
-     * wallet that can never be copied (SK4, a calm end). The block was live
-     * only, so none of its states could be looked at without a wallet in
-     * each.
+     * The Keys block over the home, through the LIVE builder. (It carried the
+     * "Copy this wallet's record to Ethereum" row in four states until spec
+     * 111 retired the registry backup; the boards keep the keys.)
      */
     SK1, SK2, SK3, SK4,
 }
@@ -912,23 +899,11 @@ data class RelayerModel(
     val primary: String,
 )
 
-/** SR5: the passkey index is unreachable, and onboarding needs it. */
-@Immutable
-data class IndexDownModel(
-    val title: String,
-    val subtitle: String,
-    val callout: CalloutModel,
-    val field: UrlFieldModel,
-    val primary: String,
-    val secondary: String,
-    val footer: String,
-)
-
 /** Everything one settings state needs. */
 @Immutable
 /**
  * The keys that control this wallet (spec 062) — drawn under the account and
- * above everything else, with the Ethereum backup as the block's last row.
+ * above everything else.
  *
  * While the registry is being asked ([loading]) the [rows] are the ones this
  * device's own record gives — every key the wallet has, where it will stand,
@@ -951,19 +926,8 @@ data class WalletKeysModel(
      */
     val note: String?,
     val rows: List<WalletKeyRowModel>,
-    val backup: SettingsRowModel?,
     /** Spec 102: "Keys on {{domain}}" — only for a wallet on its own signing domain. */
     val domain: String? = null,
-    /**
-     * Under the copy's row, the core's words: what becomes public (the
-     * address and name, each key's name, public key, credential ID and
-     * authenticator model), that it costs a network fee, and that a copy
-     * moves no money and brings back no lost passkey. Which state it is said
-     * under is the core's too (`BackupRow.explain_key`): `null` — under a
-     * wallet that can never be copied — draws no paragraph and keeps no room
-     * for one.
-     */
-    val backupExplain: String?,
     val copyLabel: String,
     val copiedLabel: String,
     /**
@@ -1087,7 +1051,6 @@ data class SettingsScreenModel(
     /** SR6 (spec 092), built live from the balance core's view. */
     val unreachable: UnreachableModel = UnreachableModel(),
     val relayer: RelayerModel,
-    val indexDown: IndexDownModel,
     /** Scrim title behind a rescue sheet — "钱包", "转账", "设备存储". */
     val backdropTitle: String,
     val closeLabel: String,

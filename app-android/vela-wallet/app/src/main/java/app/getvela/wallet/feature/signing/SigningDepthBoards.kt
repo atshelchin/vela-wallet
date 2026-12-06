@@ -58,7 +58,6 @@ internal object SigningDepthBoards {
 
     private fun ctx(s: VelaStrings, chainId: Int = 1) = SigningLive.Context(
         s, "Ethereum", Color(0xFF627EEA), "ETH", WalletFixtures.NAME, WalletFixtures.ADDRESS_FULL, chainId = chainId,
-        descriptorHost = "data.getvela.app",
     )
 
     fun build(state: SigningScreenState, s: VelaStrings, base: SigningScreenModel): SigningScreenModel = when (state) {

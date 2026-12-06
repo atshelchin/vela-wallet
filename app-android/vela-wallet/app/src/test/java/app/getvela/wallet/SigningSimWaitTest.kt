@@ -151,6 +151,8 @@ class SigningSimWaitTest {
         knownChains = { listOf(1, 100) },
         wallet = SignAccountRef(address = safe, credential_id = "00"),
         ports = object : SigningController.Ports {
+            // Spec 111 (B8): these requests are about other things — the wallet is active.
+            override suspend fun readActivation(address: String): String = "active"
             override fun respond(transportId: String, id: String, payload: SignResponsePayload) = Unit
             override fun opSubmitted(id: String, submitted: app.getvela.wallet.feature.send.core.UserOpSpine.Submitted) = Unit
             override fun recordsPersisted() = Unit

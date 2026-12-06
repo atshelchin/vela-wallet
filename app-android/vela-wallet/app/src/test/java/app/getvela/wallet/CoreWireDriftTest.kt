@@ -799,7 +799,8 @@ class CoreWireDriftTest {
             ],"amount":"","usd_value":1.03,"submitted_at_ms":null,"typical_inclusion_s":null}}""",
         )
         assertEquals(
-            listOf(SendNameSource.Registry, SendNameSource.Service("ENS"), SendNameSource.Own, null, null),
+            // Spec 111: `registry` names nobody any more — read as a source this build does not know.
+            listOf(null, SendNameSource.Service("ENS"), SendNameSource.Own, null, null),
             view.payees.map { it.name_source },
         )
         assertEquals("Later", view.payees[4].name)
@@ -1390,7 +1391,6 @@ class CoreWireDriftTest {
         assertVariantsExhaustive<SignShellResult>("SignShellResult")
         assertVariantsExhaustive<SignResponsePayload>("SignResponsePayload")
         assertVariantsExhaustive<SignSubmitOutcome>("SignSubmitOutcome")
-        assertVariantsExhaustive<SignSponsorship>("SignSponsorship")
         assertVariantsExhaustive<SignRecordClose>("SignRecordClose")
         assertVariantsExhaustive<SignNotice>("SignNotice")
         assertStringUnion<SignSurface>("SignSurface")
@@ -1520,8 +1520,8 @@ class CoreWireDriftTest {
 
     // -- session (app-resident; typed since native parity F0.3) ----------------
     //
-    // It ran on hand-built org.json outside this gate, and ob-2's
-    // `publish_pending_upload` reached it as an operation nobody answered.
+    // It ran on hand-built org.json outside this gate, and an operation could
+    // reach it that nobody answered.
 
     @Test
     fun sessionOperationsAndResultsAreExhaustive() {
@@ -1530,8 +1530,7 @@ class CoreWireDriftTest {
         // Results constructible field for field: serde needs every one.
         assertVariantFieldsExhaustive(app.getvela.wallet.feature.onboarding.core.SessionShellResult.serializer(), "SessionShellResult")
         assertVariantFieldsExhaustive(app.getvela.wallet.feature.onboarding.core.SessionOperation.serializer(), "SessionOperation")
-        assertFieldsExhaustive<app.getvela.wallet.feature.onboarding.core.PendingPublish>("PendingPublish")
-        assertFieldsExhaustive<app.getvela.wallet.feature.onboarding.core.SessionUnsynced>("SessionUnsynced")
+        assertFieldsExhaustive<app.getvela.wallet.feature.onboarding.core.SessionUnrecoverable>("SessionUnrecoverable")
         assertEquals(
             tsVariants("SessionOperation").sorted(),
             app.getvela.wallet.feature.onboarding.core.SessionExecutor.OPERATIONS.sorted(),
@@ -1551,18 +1550,20 @@ class CoreWireDriftTest {
     fun aSessionAnswerEncodesAsTheCoreReadsIt() {
         val wire = Wire.json
         assertEquals(
-            """{"type":"registry_landing_unconfirmed","message":"no"}""",
+            """{"type":"accounts_loaded","accounts":[]}""",
             wire.encodeToString(
                 app.getvela.wallet.feature.onboarding.core.SessionShellResult.serializer(),
-                app.getvela.wallet.feature.onboarding.core.SessionShellResult.RegistryLandingUnconfirmed("no"),
+                app.getvela.wallet.feature.onboarding.core.SessionShellResult.AccountsLoaded(),
             ),
         )
-        val op = wire.decodeFromString(
-            app.getvela.wallet.feature.onboarding.core.SessionOperation.serializer(),
-            """{"type":"publish_pending_upload","publish":{"metadata_hex":"0x01","members":[{"credential_id":"c"}],""" +
-                """"group_seed_hex":"aa","group_public_key_hex":"bb","page":null}}""",
+        // Spec 111: what the shell learned of an account's activation.
+        assertEquals(
+            """{"type":"activation_known","address":"0xabc","activation":"active"}""",
+            wire.encodeToString(
+                app.getvela.wallet.feature.onboarding.core.SessionEvent.serializer(),
+                app.getvela.wallet.feature.onboarding.core.SessionEvent.ActivationKnown("0xabc", "active"),
+            ),
         )
-        assertTrue(op is app.getvela.wallet.feature.onboarding.core.SessionOperation.PublishPendingUpload)
     }
 
     // -- onboarding (org.json: the one executor still answered by name) -------
@@ -1611,12 +1612,12 @@ class CoreWireDriftTest {
         // The exhaustive comparison is a set equality; drop one operation the
         // shell answers and it must say which.
         val mirror = tsVariants("SessionOperation")
-        val kotlin = variantNames(app.getvela.wallet.feature.onboarding.core.SessionOperation.serializer()) - "publish_pending_upload"
+        val kotlin = variantNames(app.getvela.wallet.feature.onboarding.core.SessionOperation.serializer()) - "clear_extension_cache"
         val thrown = runCatching {
             assertEquals("SessionOperation variants", mirror.sorted(), kotlin.sorted())
         }.exceptionOrNull()
         assertTrue("a missing operation must fail the gate", thrown is AssertionError)
-        assertTrue(thrown!!.message!!.contains("publish_pending_upload"))
+        assertTrue(thrown!!.message!!.contains("clear_extension_cache"))
         // And a name the core does not have is refused too (a stale arm).
         val stale = runCatching { assertEquals(mirror.sorted(), (mirror + "write_rpc_providers").sorted()) }.exceptionOrNull()
         assertTrue(stale is AssertionError)

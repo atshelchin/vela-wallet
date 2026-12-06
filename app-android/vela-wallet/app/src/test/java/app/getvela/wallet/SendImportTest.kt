@@ -61,6 +61,8 @@ class SendImportTest {
         scopes += scope
         val store = FakeStore()
         return SendController(
+            // Spec 111 (B8): these sends are about other things — the wallet is active on Ethereum.
+            readActivation = { "active" },
             scope = scope,
             relay = RelayClient(FakeRelayPort(), builtinBase = { "https://builtin.test" }, retryDelayMs = 0),
             pool = RpcPool(

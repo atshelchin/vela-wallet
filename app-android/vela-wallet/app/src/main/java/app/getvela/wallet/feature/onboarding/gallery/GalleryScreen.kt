@@ -41,7 +41,6 @@ import app.getvela.wallet.feature.onboarding.flow.FlowShell
 import app.getvela.wallet.feature.onboarding.flow.KeysScreen
 import app.getvela.wallet.feature.onboarding.flow.NameScreen
 import app.getvela.wallet.feature.onboarding.flow.ProgressScreen
-import app.getvela.wallet.feature.onboarding.flow.RetryScreen
 import app.getvela.wallet.feature.onboarding.flow.Screen
 import app.getvela.wallet.feature.onboarding.flow.StateFixture
 import app.getvela.wallet.feature.onboarding.flow.InsertKeySheet
@@ -219,13 +218,6 @@ fun GalleryScreen(initialDarkTheme: Boolean) {
                         Screen.Progress -> ProgressScreen(
                             position = progressFor(view.status)!!,
                             keyCount = view.keys.size,
-                        )
-                        Screen.Retry -> RetryScreen(
-                            detail = view.syncErrorDetail,
-                            busy = view.busy,
-                            onRetry = {},
-                            onStartOver = {},
-                            onEditEndpoint = {},
                         )
                         Screen.Done -> DoneScreen(
                             address = view.address.orEmpty(),

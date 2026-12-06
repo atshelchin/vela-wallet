@@ -84,6 +84,8 @@ class SendController(
      * `null`: the chain's head through the relay client's pool.
      */
     chainRead: (suspend (Int) -> Boolean)? = null,
+    /** Spec 111 (B8): the account's activation on Ethereum (`active` | `not_active` | `unknown`). */
+    readActivation: suspend (String) -> String = { app.getvela.wallet.feature.wallet.core.ChainReads.UNKNOWN },
     /** Round 6: whether the device reaches a server; its turn back asks a failed chain at once. */
     backOnline: kotlinx.coroutines.flow.Flow<Boolean> = app.getvela.wallet.core.net.NetHealth.online,
     /** The tracker handoff; the wallet controller binds it (phase 4). */
@@ -255,6 +257,7 @@ class SendController(
         signThis = signThis,
         words = words,
         holdings = holdings,
+        readActivation = readActivation,
         // The picker is open: the chains the person holds value on are read
         // ahead — at the speed in force — so the quote a pick starts finds its
         // reads done and has only its simulation left.
@@ -516,6 +519,31 @@ class SendController(
                 else -> SendFeeOutcome.Failed(SendEstimateFailure.Other)
             }
         }
+    }
+
+    /**
+     * Spec 111 "Activate": what the activation would cost — the zero-value
+     * call to [address] itself on Ethereum, quoted by the same fee session a
+     * send uses (so the figure on the home card is the figure the send then
+     * shows). Wei as a decimal string, in ETH; `null` when it could not be
+     * quoted, or a send is on screen (its quote is the one in force, and this
+     * must not displace it).
+     */
+    suspend fun quoteActivation(address: String): String? {
+        if (address.isBlank() || _journeyOpen.value) return null
+        val call = runCatching { org.json.JSONObject(uniffi.vela_core_uniffi.activationCall(address)) }.getOrNull() ?: return null
+        val outcome = runCatching {
+            requestQuote(
+                chainId = call.optInt("chain_id", 1),
+                account = address,
+                calls = listOf(FeeCall(to = call.optString("to", address), value = call.optString("value_wei", "0"), data = call.optString("data", "0x"))),
+                gasFeeToken = null,
+                publicKeyAvailable = true,
+                autoFeeToken = false,
+            )
+        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; null }
+        val estimate = (outcome as? SendFeeOutcome.Ok)?.estimate ?: return null
+        return estimate.total_wei.takeIf { estimate.fee_asset is FeeAssetView.Native && it.isNotBlank() }
     }
 
     // -- intents ---------------------------------------------------------------------

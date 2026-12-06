@@ -449,18 +449,14 @@ data class SendRecipientIdentity(val name: String? = null, val source: String? =
 /**
  * Whose word a payee's name is (spec 097 F, S2) — the core reads the
  * resolver's label; the shell only picks the tag: none for [Own], the
- * corpus's "Vela User" for [Registry] (a public name anyone can register),
- * the service's own label for [Service].
+ * service's own label for [Service]. (Spec 111: the public wallet registry
+ * names nobody any more.)
  */
 @Serializable
 sealed class SendNameSource {
     @Serializable
     @SerialName("own")
     data object Own : SendNameSource()
-
-    @Serializable
-    @SerialName("registry")
-    data object Registry : SendNameSource()
 
     @Serializable
     @SerialName("service")
@@ -855,6 +851,13 @@ data class SendOpenParams(
     val prefilled_amount_base: String? = null,
     val locked: Boolean = false,
     val preselected_multi: String? = null,
+    /**
+     * Spec 111 "Activate": open as the wallet's Ethereum activation — the
+     * zero-value call to itself on chain 1, quoted, previewed, signed and
+     * submitted like any send. The core locks the form to that one call and
+     * ignores every other field.
+     */
+    val activate: Boolean = false,
 )
 
 /** The display currency the figures are typed and shown in. */
@@ -1018,6 +1021,14 @@ data class SendView(
     /** Spec 096 F12: the recipient is a token's own contract (the core's verdict). */
     val recipient_is_token_contract: Boolean = false,
     val sim_json: String? = null,
+    /**
+     * Spec 111 (B8): the activation gate refused this chain at the last
+     * Continue — the form draws the reason and the way forward, and offers
+     * Continue again when `retry` (a read that failed). `null`: nothing refused.
+     */
+    val gate: app.getvela.wallet.feature.wallet.core.GateView? = null,
+    /** Spec 111 "Activate": this form is the wallet's Ethereum activation — titled so, no own-address warning. */
+    val activating: Boolean = false,
 )
 
 // -- what the machine asks for -----------------------------------------------
@@ -1060,6 +1071,17 @@ sealed class SendOperation {
     @Serializable
     @SerialName("probe_treasury")
     data class ProbeTreasury(val chain_id: Int) : SendOperation()
+
+    /**
+     * Spec 111 (B8): is the account active on Ethereum? Asked on Continue,
+     * before anything is quoted, for a send on any chain but Ethereum.
+     * Answered [SendShellResult.ActivationRead]: `active` from the record
+     * when cached there, otherwise the core's reading of `eth_getCode` on
+     * chain 1 (`unknown` when no node answered).
+     */
+    @Serializable
+    @SerialName("read_activation")
+    data class ReadActivation(val address: String) : SendOperation()
 
     /**
      * Read ahead, into the relay client's own fee caches, what a quote on each
@@ -1213,6 +1235,11 @@ sealed class SendShellResult {
     @Serializable
     @SerialName("treasury_probed")
     data class TreasuryProbed(val probe: SendTreasuryProbe) : SendShellResult()
+
+    /** Spec 111: the answer to [SendOperation.ReadActivation] — `active` | `not_active` | `unknown`. */
+    @Serializable
+    @SerialName("activation_read")
+    data class ActivationRead(val activation: String) : SendShellResult()
 
     @Serializable
     @SerialName("account_credential")

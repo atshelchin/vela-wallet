@@ -41,7 +41,6 @@ import app.getvela.wallet.feature.settings.VenueModel
 import app.getvela.wallet.feature.settings.components.WALLET_KEYS_BLOCK_TAG
 import app.getvela.wallet.feature.settings.components.WALLET_KEY_ROW_TAG
 import app.getvela.wallet.feature.settings.components.settingsRowTag
-import app.getvela.wallet.feature.settings.core.RegistryBackup
 import app.getvela.wallet.feature.settings.core.WalletKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,7 +99,6 @@ class SettingsKeysSteadyTest {
     private data class Standing(
         val blockHeight: Int,
         val keyRows: List<Pair<Int, Int>>,
-        val copyRow: Pair<Int, Int>?,
         val firstUnder: Int,
         val appearance: Int,
     )
@@ -145,32 +143,14 @@ class SettingsKeysSteadyTest {
         )
     }
 
-    private val notCopied = RegistryBackup.Check(
-        RegistryBackup.State.NotBackedUp,
-        RegistryBackup.Call(1, "0xreg", "0xcd438f9b"),
-        RegistryBackup.Row(
-            I18nKeys.SettingsUi.BACKUP_TITLE, "settingsModals.backup.notBackedUp",
-            RegistryBackup.Tone.Neutral, RegistryBackup.Action.Copy, I18nKeys.SettingsUi.BACKUP_EXPLAIN,
-        ),
-    )
-    private val couldNotCheck = RegistryBackup.Check(
-        RegistryBackup.State.CouldNotCheck,
-        null,
-        RegistryBackup.Row(
-            I18nKeys.SettingsUi.BACKUP_TITLE, I18nKeys.SettingsUi.BACKUP_COULD_NOT_CHECK,
-            RegistryBackup.Tone.Neutral, RegistryBackup.Action.Retry, I18nKeys.SettingsUi.BACKUP_EXPLAIN,
-        ),
-    )
-
     /** Settings as the app draws its home: the ST1 page with the keys block and the venue row under it. */
     private fun page(
         strings: VelaStrings,
         keys: WalletKeys.Result?,
-        backup: RegistryBackup.Check?,
         device: WalletKeys.Result?,
     ): SettingsScreenModel {
         val venue = strings.t("settings.venue.title")
-        return SettingsLive.withWalletKeys(SettingsFixtures.buildState(SettingsScreenState.ST1, strings), keys, backup, strings, device = device).copy(
+        return SettingsLive.withWalletKeys(SettingsFixtures.buildState(SettingsScreenState.ST1, strings), keys, strings, device = device).copy(
             venue = VenueModel(
                 row = SettingsRowModel(
                     id = "venue",
@@ -183,14 +163,13 @@ class SettingsKeysSteadyTest {
         )
     }
 
-    /** The fix switched off: rows and a copy-record row that keep no room — the block as it was drawn before. */
+    /** The fix switched off: rows that keep no room — the block as it was drawn before. */
     private fun SettingsScreenModel.roomless(): SettingsScreenModel = copy(
         keys = keys?.let { block ->
             block.copy(
                 badgeRoom = emptyList(),
                 holderRoom = emptyList(),
                 noteRoom = "",
-                backup = block.backup?.copy(subtitleRoom = emptyList(), trailingRoom = false),
             )
         },
     )
@@ -227,7 +206,6 @@ class SettingsKeysSteadyTest {
         return Standing(
             blockHeight = block.size.height,
             keyRows = compose.onAllNodesWithTag(WALLET_KEY_ROW_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.positionInRoot.y.toInt() to it.size.height },
-            copyRow = model.keys?.backup?.let { backup -> row(backup.id).let { it.positionInRoot.y.toInt() to it.size.height } },
             firstUnder = row("venue").positionInRoot.y.toInt(),
             appearance = compose.onAllNodesWithText(strings.t(I18nKeys.SettingsUi.SECTION_APPEARANCE)).onFirst().fetchSemanticsNode().positionInRoot.y.toInt(),
         )
@@ -280,7 +258,7 @@ class SettingsKeysSteadyTest {
             val own = record(each.keys)
             val answer = registry(each.keys, each.language)
 
-            val asking = draw(page(strings, keys = null, backup = null, device = own))
+            val asking = draw(page(strings, keys = null, device = own))
             assertEquals("$each: a row for every key the record has, while asking", each.keys, asking.keyRows.size)
 
             // Said while asking: only what the record knows. The registry's
@@ -297,26 +275,24 @@ class SettingsKeysSteadyTest {
             assertTrue("$each: its fingerprint", said("6b17…51f5"))
             shot("${each.keys}-${each.language}-${each.scale.wire}-1-asking")
 
-            val answered = draw(page(strings, keys = answer, backup = notCopied, device = own))
+            val answered = draw(page(strings, keys = answer, device = own))
             assertTrue("$each: the registry's holder is said once it answers", said("Google Password Manager"))
             shot("${each.keys}-${each.language}-${each.scale.wire}-2-answered")
-            Log.i(TAG, "after  | $each | block ${asking.blockHeight} -> ${answered.blockHeight} | copy row ${asking.copyRow} -> ${answered.copyRow} | first under ${asking.firstUnder} -> ${answered.firstUnder} | appearance ${asking.appearance} -> ${answered.appearance} | key rows ${asking.keyRows} -> ${answered.keyRows}")
+            Log.i(TAG, "after  | $each | block ${asking.blockHeight} -> ${answered.blockHeight} | first under ${asking.firstUnder} -> ${answered.firstUnder} | appearance ${asking.appearance} -> ${answered.appearance} | key rows ${asking.keyRows} -> ${answered.keyRows}")
 
             assertEquals("$each: the block's height changed when the registry answered", asking.blockHeight, answered.blockHeight)
             assertEquals("$each: a key row moved or changed height when the registry answered", asking.keyRows, answered.keyRows)
-            assertEquals("$each: the copy-record row moved or changed height when its check answered", asking.copyRow, answered.copyRow)
             assertEquals("$each: the first row under the block moved when the registry answered", asking.firstUnder, answered.firstUnder)
             assertEquals("$each: Appearance moved when the registry answered", asking.appearance, answered.appearance)
 
             // A registry that never answers: the walk falls back to the
             // record's rows as its answer, and says so — in the caption under
             // the title, whose room was kept. Nothing moves then either.
-            val silent = draw(page(strings, keys = own, backup = couldNotCheck, device = own))
+            val silent = draw(page(strings, keys = own, device = own))
             assertTrue("$each: a silent registry is said to be silent", said(strings.t(k.KEYS_FROM_DEVICE)))
-            Log.i(TAG, "silent | $each | block ${asking.blockHeight} -> ${silent.blockHeight} | copy row ${asking.copyRow} -> ${silent.copyRow} | first under ${asking.firstUnder} -> ${silent.firstUnder} | appearance ${asking.appearance} -> ${silent.appearance} | key rows ${asking.keyRows} -> ${silent.keyRows}")
+            Log.i(TAG, "silent | $each | block ${asking.blockHeight} -> ${silent.blockHeight} | first under ${asking.firstUnder} -> ${silent.firstUnder} | appearance ${asking.appearance} -> ${silent.appearance} | key rows ${asking.keyRows} -> ${silent.keyRows}")
             assertEquals("$each: the block's height changed when the registry stayed silent", asking.blockHeight, silent.blockHeight)
             assertEquals("$each: a key row moved or changed height when the registry stayed silent", asking.keyRows, silent.keyRows)
-            assertEquals("$each: the copy-record row moved or changed height when the registry stayed silent", asking.copyRow, silent.copyRow)
             assertEquals("$each: the first row under the block moved when the registry stayed silent", asking.firstUnder, silent.firstUnder)
             assertEquals("$each: Appearance moved when the registry stayed silent", asking.appearance, silent.appearance)
         }
@@ -338,11 +314,11 @@ class SettingsKeysSteadyTest {
             val answer = registry(each.keys, each.language)
 
             // No device rows: the block does not know the wallet's keys until the registry says.
-            val asking = draw(page(strings, keys = null, backup = null, device = null).roomless())
+            val asking = draw(page(strings, keys = null, device = null).roomless())
             assertEquals("$each: no key row before the answer", 0, asking.keyRows.size)
-            val answered = draw(page(strings, keys = answer, backup = notCopied, device = null).roomless())
+            val answered = draw(page(strings, keys = answer, device = null).roomless())
             assertEquals(each.keys, answered.keyRows.size)
-            Log.i(TAG, "before | $each | block ${asking.blockHeight} -> ${answered.blockHeight} | copy row ${asking.copyRow} -> ${answered.copyRow} | first under ${asking.firstUnder} -> ${answered.firstUnder} (+${answered.firstUnder - asking.firstUnder}) | appearance ${asking.appearance} -> ${answered.appearance} (+${answered.appearance - asking.appearance}) | key rows ${answered.keyRows}")
+            Log.i(TAG, "before | $each | block ${asking.blockHeight} -> ${answered.blockHeight} | first under ${asking.firstUnder} -> ${answered.firstUnder} (+${answered.firstUnder - asking.firstUnder}) | appearance ${asking.appearance} -> ${answered.appearance} (+${answered.appearance - asking.appearance}) | key rows ${answered.keyRows}")
 
             val drop = answered.firstUnder - asking.firstUnder
             assertTrue("$each: with the fix off the first row under the block should drop, and it moved $drop px", drop > 0)

@@ -33,7 +33,9 @@ class DeviceStorageTest {
         assertEquals(600L, balances.bytes)
         assertNull(balances.records)
         assertEquals(1, report.items.first { it.id == "dapps" }.records)
-        assertEquals(600L, report.bytesOf(DeviceStorage.Group.Cache) - report.items.first { it.id == "rates" }.bytes)
+        // Spec 111: the rate caches are retired — no row draws them (swept at launch instead).
+        assertTrue(report.items.none { it.id == "rates" })
+        assertEquals(600L, report.bytesOf(DeviceStorage.Group.Cache))
         assertNull(DeviceStorage.itemOfKey("vela.accounts"))
         assertNull(DeviceStorage.itemOfKey("vela.language"))
     }
@@ -45,18 +47,19 @@ class DeviceStorageTest {
         assertTrue("vela.customTokens" !in s.values)
         assertTrue("vela.transactionHistory" in s.values)
         assertTrue(DeviceStorage.clearCaches(s))
-        assertTrue("vela.balanceCache" !in s.values && "vela.fiatRates.v1" !in s.values)
+        assertTrue("vela.balanceCache" !in s.values)
         assertTrue("vela.transactionHistory" in s.values && "vela.accounts" in s.values)
     }
 
     @Test
-    fun `erase sweeps every key of ours, the pending uploads too, and says what is left`() = runBlocking<Unit> {
+    fun `erase sweeps every key of ours, a retired one too, and says what is left`() = runBlocking<Unit> {
         val s = store().apply { values["vela.pendingUploads"] = "[]"; values["vela.theme"] = "dark" }
         val left = DeviceStorage.erase(s)
         assertTrue(left.isEmpty())
-        // The core's rule since ob-2 (owner, 2026-10-28): erasing means
-        // everything — the outbox included; the confirmation names every
-        // wallet not yet synced (`SessionView.unsynced`) before it goes.
+        // Erasing means everything (owner, 2026-10-28) — the retired
+        // registry outbox (spec 111) included; the confirmation names every
+        // multi-key wallet not yet active on Ethereum
+        // (`SessionView.unrecoverable`) before it goes.
         assertEquals(emptySet<String>(), s.values.keys)
         val stubborn = store().apply { refuseWrites = true }
         val leftovers = DeviceStorage.erase(stubborn)

@@ -78,6 +78,8 @@ class SendPressFreezeTest {
         val script = CoreScript(SendCore().asBridge()) { operation ->
             fun json(result: SendShellResult) = Wire.json.encodeToString(SendShellResult.serializer(), result)
             when (operation.optString("type")) {
+                // Spec 111 (B8): these sends are about other things — the wallet is active on Ethereum.
+                "read_activation" -> json(SendShellResult.ActivationRead("active"))
                 "fetch_tokens" -> json(SendShellResult.TokensLoaded(tokens = listOf(usdc), chains = listOf(SendChainInfo(5_042_002, "arc-testnet", "USDC"))))
                 "load_account_credential" -> if (holding) null else json(SendShellResult.AccountCredential("04" + "ab".repeat(64)))
                 "estimate_fee" -> json(SendShellResult.FeeEstimated(SendFeeOutcome.Ok(quote)))

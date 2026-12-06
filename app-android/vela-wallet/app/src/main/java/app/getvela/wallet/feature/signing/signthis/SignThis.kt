@@ -35,7 +35,6 @@ import uniffi.vela_core_uniffi.SignThisRefusal
 import uniffi.vela_core_uniffi.SignThisReminder
 import uniffi.vela_core_uniffi.SignerIntegrityLine
 import uniffi.vela_core_uniffi.SignerIntegrityState
-import uniffi.vela_core_uniffi.SignerRegistryDeployment
 import uniffi.vela_core_uniffi.TrustedSignerInput
 import uniffi.vela_core_uniffi.UserOpDraft
 import uniffi.vela_core_uniffi.WalletKeyRecord
@@ -45,7 +44,6 @@ import uniffi.vela_core_uniffi.signerPageHash
 import uniffi.vela_core_uniffi.signthisAccept
 import uniffi.vela_core_uniffi.signthisAcceptCreate
 import uniffi.vela_core_uniffi.signthisAcceptDiscovery
-import uniffi.vela_core_uniffi.signthisAcceptMemberProof
 import uniffi.vela_core_uniffi.signthisCameraSender
 import uniffi.vela_core_uniffi.signthisCeremonyLineKey
 import uniffi.vela_core_uniffi.signthisCeremonyRequest
@@ -437,10 +435,6 @@ interface SignThisPort {
     suspend fun ceremony(
         operationJson: String,
         walletName: String,
-        registry: String,
-        deployment: SignerRegistryDeployment?,
-        memberChallenge: ByteArray?,
-        memberKey: WalletKeyRecord?,
     ): SignThisCeremonyStep
 }
 
@@ -734,10 +728,6 @@ class SignThisSigner(
     override suspend fun ceremony(
         operationJson: String,
         walletName: String,
-        registry: String,
-        deployment: SignerRegistryDeployment?,
-        memberChallenge: ByteArray?,
-        memberKey: WalletKeyRecord?,
     ): SignThisCeremonyStep {
         if (!busy.tryLock()) {
             SignThisDebug.log("a ceremony while another runs: refused")
@@ -751,7 +741,7 @@ class SignThisSigner(
             // pinned deployment, B24). Each way is a request of its own.
             val build = { way: SignThisWay ->
                 signthisCeremonyRequest(
-                    operationJson, walletName, registry, deployment, memberChallenge,
+                    operationJson, walletName,
                     clock().toULong(), random(8), random(16),
                 ).let { if (way == SignThisWay.Web) it else it.copy(channel = BY_HAND) }
             }
@@ -794,12 +784,6 @@ class SignThisSigner(
             }
             val outcome = when (kept.kind) {
                 "create_passkey" -> signthisAcceptCreate(kept, answered)
-                "member_proof" -> {
-                    if (memberKey == null || memberChallenge == null) {
-                        return SignThisCeremonyStep.Failed(FailureKind.Other, words(SignThisEnd.Unverified.key))
-                    }
-                    signthisAcceptMemberProof(kept, answered, memberKey, memberChallenge)
-                }
                 else -> signthisAcceptDiscovery(kept, answered)
             }
             return when (outcome) {

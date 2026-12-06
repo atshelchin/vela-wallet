@@ -167,15 +167,6 @@ fun CreateFlowScreen(
                 keyCount = view.keys.size,
             )
 
-            Screen.Retry -> RetryScreen(
-                detail = view!!.syncErrorDetail,
-                sentenceKey = view.syncErrorKey,
-                busy = view.busy,
-                onRetry = model::retryUpload,
-                onStartOver = model::startOver,
-                onEditEndpoint = model::openEndpointSheet,
-            )
-
             Screen.Done -> DoneScreen(
                 address = view!!.address.orEmpty(),
                 walletName = view.keys.firstOrNull()?.name ?: view.name,
@@ -190,7 +181,7 @@ fun CreateFlowScreen(
     }
 }
 
-enum class Screen { Loading, Name, Keys, Progress, Retry, Done }
+enum class Screen { Loading, Name, Keys, Progress, Done }
 
 /**
  * Which screen is showing (data-model §3).
@@ -204,7 +195,6 @@ enum class Screen { Loading, Name, Keys, Progress, Retry, Done }
 fun screenFor(view: app.getvela.wallet.feature.onboarding.core.CreateView?): Screen = when {
     view == null -> Screen.Loading
     view.stage == CreateStage.Created -> Screen.Done
-    view.stage == CreateStage.SyncFailed -> Screen.Retry
     view.busy && progressFor(view.status) != null -> Screen.Progress
     view.stage == CreateStage.AddKeys -> Screen.Keys
     else -> Screen.Name

@@ -201,11 +201,10 @@ class SettingsNetworksLiveTest {
     @Test
     fun `every endpoint the core lists, each probed`() {
         val endpoints = list(NetBoards.ledger(endpoints = true)).endpoints
-        // Spec 111: the key index and the relay — no chain-data, rates or multisig service.
+        // Spec 111: the relay alone — no key index, chain-data, rates or multisig service.
         assertEquals(NetEndpointField.entries.map { it.name }, endpoints.fields.map { it.id })
-        assertEquals(listOf("PasskeyIndex", "BundlerService"), endpoints.fields.map { it.id })
+        assertEquals(listOf("BundlerService"), endpoints.fields.map { it.id })
         val byId = endpoints.fields.associateBy { it.id }
-        assertEquals(strings.t(I18nKeys.SettingsUi.HEALTH_INVALID), byId.getValue(NetEndpointField.PasskeyIndex.name).badge!!.label)
         val relay = byId.getValue(NetEndpointField.BundlerService.name)
         assertEquals(strings.t(I18nKeys.SettingsUi.HEALTH_URL_REFUSED), relay.hint)
         assertEquals(SettingsTone.Error, relay.tone)
@@ -247,6 +246,6 @@ class SettingsNetworksLiveTest {
         assertEquals("MegaETH", SettingsFixtures.buildState(SettingsScreenState.ST10L, strings).addNetwork.candidate!!.name)
         val endpoints = SettingsFixtures.buildState(SettingsScreenState.ST12B, strings)
         assertEquals(SettingsPage.Endpoints, endpoints.page)
-        assertEquals("the key index and the relay (spec 111)", 2, endpoints.endpoints.fields.size)
+        assertEquals("the relay alone (spec 111)", 1, endpoints.endpoints.fields.size)
     }
 }

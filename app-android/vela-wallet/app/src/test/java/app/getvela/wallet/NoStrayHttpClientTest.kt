@@ -25,14 +25,12 @@ class NoStrayHttpClientTest {
      *
      * `VelaHttp` is the one client the read path shares. `RpcPoolExecutor`
      * builds per-call clients from it to apply the core's own `timeout_ms`.
-     * `RegistryClient` predates the pool, talks to one service (the passkey
-     * index) rather than to a chain, and its own header explains its choice of
-     * `HttpURLConnection`.
+     * (`RegistryClient`, the passkey index's own client, went with the index
+     * in spec 111.)
      */
     private val allowed = setOf(
         "core/net/VelaHttp.kt",
         "feature/wallet/core/RpcPoolExecutor.kt",
-        "feature/onboarding/core/RegistryClient.kt",
         // The caBLE tunnel is a WebSocket to a FIDO relay, not a chain read.
         "feature/onboarding/core/CableTransports.kt",
         // Fetches a passkey provider's icon by URL. Not a chain, and not

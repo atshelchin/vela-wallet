@@ -166,7 +166,7 @@ import app.getvela.wallet.feature.wallet.components.VelaTab
 import app.getvela.wallet.feature.wallet.components.VelaTabBar
 
 /**
- * The settings surface (spec 023, ST1–ST16 + SR1–SR5).
+ * The settings surface (spec 023, ST1–ST16 + SR1–SR4, SR6).
  *
  * One screen, not sixteen. The mocks are a page (`Home` plus seven pushed
  * sub-pages) crossed with an overlay (nine sheets), and everything inside both
@@ -183,8 +183,6 @@ import app.getvela.wallet.feature.wallet.components.VelaTabBar
 data class SettingsActions(
     val onSelectTab: (VelaTab) -> Unit = {},
     val onSignOut: () -> Unit = {},
-    /** The Ethereum backup row (spec 062); the caller decides whether there is anything to do. */
-    val onEthereumBackup: () -> Unit = {},
     /**
      * A row picked in one of the select sheets — currency today, the language
      * and format sheets when their machines arrive.
@@ -222,6 +220,8 @@ data class SettingsActions(
     val onSearchNetwork: (String) -> Unit = {},
     /** Choosing one of its results, by chain id. */
     val onPickNetwork: (String) -> Unit = {},
+    /** Spec 111 (B3): a network the person described — the core's `ChainDescribed`. */
+    val onDescribeNetwork: (app.getvela.wallet.feature.settings.core.NetEvent.ChainDescribed) -> Unit = {},
     /** Committing the chosen network, once the core's checks have passed. */
     val onConfirmAddNetwork: () -> Unit = {},
     /** Spec 105: the network list's switch to the other space — the switch prompt. */
@@ -344,7 +344,6 @@ fun SettingsRoute(
         ),
         onRow = { id ->
             when (id) {
-                SettingsLive.ETHEREUM_BACKUP_ROW -> actions.onEthereumBackup()
                 "networks" -> page = SettingsPage.Networks
                 "rpc-providers" -> page = SettingsPage.RpcProviders
                 "add-network" -> page = SettingsPage.AddNetwork
@@ -399,6 +398,7 @@ fun SettingsRoute(
         onOnlyMine = actions.onOnlyMine,
         onSearchNetwork = actions.onSearchNetwork,
         onPickNetwork = actions.onPickNetwork,
+        onDescribeNetwork = actions.onDescribeNetwork,
         onConfirmAddNetwork = actions.onConfirmAddNetwork,
         onSwitchSpace = actions.onSwitchSpace,
         onMoveNetwork = actions.onMoveNetwork,
@@ -569,6 +569,7 @@ fun SettingsScreen(
     onOnlyMine: (Long, Boolean) -> Unit = { _, _ -> },
     onSearchNetwork: (String) -> Unit = {},
     onPickNetwork: (String) -> Unit = {},
+    onDescribeNetwork: (app.getvela.wallet.feature.settings.core.NetEvent.ChainDescribed) -> Unit = {},
     onConfirmAddNetwork: () -> Unit = {},
     onSwitchSpace: () -> Unit = {},
     onMoveNetwork: (String) -> Unit = {},
@@ -613,13 +614,6 @@ fun SettingsScreen(
     onElumeDisconnect: () -> Unit = {},
 ) {
     val colors = VelaTheme.colors
-
-    // SR5 replaces the whole screen: it blocks both creating and signing in, so
-    // there is nothing behind it to go back to.
-    if (model.state == SettingsScreenState.SR5) {
-        IndexDownScreen(model.indexDown, modifier = modifier)
-        return
-    }
 
     // SR2–SR4 are sheets over ANOTHER screen (the wallet, the send flow), so
     // the body behind them is a dimmed title rather than the settings list.
@@ -704,6 +698,7 @@ fun SettingsScreen(
                             onOnlyMine = onOnlyMine,
                             onSearchNetwork = onSearchNetwork,
                             onPickNetwork = onPickNetwork,
+                            onDescribeNetwork = onDescribeNetwork,
                             onConfirmAddNetwork = onConfirmAddNetwork,
                             onSwitchSpace = onSwitchSpace,
                             onMoveNetwork = onMoveNetwork,
@@ -969,6 +964,7 @@ private fun SettingsPageBody(
     onOnlyMine: (Long, Boolean) -> Unit = { _, _ -> },
     onSearchNetwork: (String) -> Unit = {},
     onPickNetwork: (String) -> Unit = {},
+    onDescribeNetwork: (app.getvela.wallet.feature.settings.core.NetEvent.ChainDescribed) -> Unit = {},
     onConfirmAddNetwork: () -> Unit = {},
     onSwitchSpace: () -> Unit = {},
     onMoveNetwork: (String) -> Unit = {},
@@ -1142,6 +1138,10 @@ private fun SettingsPageBody(
                 add.results.forEach { row ->
                     VelaNetworkRow(row = row, onClick = onPickNetwork)
                 }
+                // Spec 111 (B3): a network Vela does not ship is described,
+                // never looked up — the core checks it like any other pick.
+                Spacer(modifier = Modifier.height(VelaSpacing.xl2))
+                DescribeNetworkSection(onDescribe = onDescribeNetwork)
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = VelaSpacing.xl),
@@ -1504,59 +1504,6 @@ private fun RpcBanner(banner: RpcBannerModel) {
                 }
             }
         }
-    }
-}
-
-/**
- * SR5 — the passkey index is unreachable. The endpoint is editable right here,
- * because "the service is down" and "you pointed it at the wrong host" look
- * identical from the inside, and only one is something the person can fix.
- */
-@Composable
-private fun IndexDownScreen(model: IndexDownModel, modifier: Modifier = Modifier) {
-    val colors = VelaTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bgBase)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = VelaSizing.screenPaddingX, vertical = VelaSpacing.xl5),
-        verticalArrangement = Arrangement.spacedBy(VelaSpacing.xl),
-    ) {
-        Text(
-            text = model.title,
-            color = colors.fgBase,
-            fontFamily = VelaFontFamily,
-            fontWeight = VelaFontWeight.bold,
-            fontSize = VelaTextSize.xl3,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            text = model.subtitle,
-            color = colors.fgSubtle,
-            fontFamily = VelaFontFamily,
-            fontSize = VelaTextSize.base,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        VelaCallout(model.callout)
-        VelaUrlField(
-            label = model.field.label,
-            value = model.field.value,
-            badge = model.field.badge,
-        )
-        VelaPrimaryButton(model.primary, onClick = {}, modifier = Modifier.fillMaxWidth())
-        VelaSecondaryButton(model.secondary, onClick = {}, modifier = Modifier.fillMaxWidth())
-        Text(
-            text = model.footer,
-            color = colors.fgSubtle,
-            fontFamily = VelaFontFamily,
-            fontSize = VelaTextSize.sm,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -2980,3 +2927,56 @@ private fun RelayerSheetBody(model: RelayerModel, onPrimary: () -> Unit) {
     Spacer(modifier = Modifier.height(VelaSpacing.xl))
     VelaPrimaryButton(model.primary, onClick = onPrimary, modifier = Modifier.fillMaxWidth())
 }
+
+/**
+ * Spec 111 (B3): the describe-a-network form under the add-network search —
+ * the core's words and field errors ([DescribeNetworkForm]); the typed values
+ * are this screen's, kept across a rotation. Sent only when the core says
+ * every field holds; until then a press shows what each still lacks.
+ */
+@Composable
+private fun DescribeNetworkSection(onDescribe: (app.getvela.wallet.feature.settings.core.NetEvent.ChainDescribed) -> Unit) {
+    val strings = app.getvela.wallet.core.i18n.LocalVelaStrings.current
+    val colors = VelaTheme.colors
+    var draft by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.listSaver(
+            save = { listOf(it.chainId, it.name, it.symbol, it.rpc, it.explorer) },
+            restore = { DescribeNetworkForm.Draft(it[0], it[1], it[2], it[3], it[4]) },
+        ),
+    ) { androidx.compose.runtime.mutableStateOf(DescribeNetworkForm.Draft()) }
+    var attempted by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val form = androidx.compose.runtime.remember(draft, attempted, strings) { DescribeNetworkForm.model(draft, attempted, strings) }
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(DESCRIBE_NETWORK_TAG),
+        verticalArrangement = Arrangement.spacedBy(VelaSpacing.lg),
+    ) {
+        Text(text = form.title, color = colors.fgBase, fontFamily = VelaFontFamily, fontWeight = VelaFontWeight.bold, fontSize = VelaTextSize.lg)
+        Text(text = form.body, color = colors.fgSubtle, fontFamily = VelaFontFamily, fontSize = VelaTextSize.base)
+        form.fields.forEach { field ->
+            VelaUrlField(
+                label = field.label,
+                value = field.value,
+                hint = field.error,
+                tone = if (field.error != null) SettingsTone.Error else null,
+                onValueChange = { value -> draft = draft.with(field.id, value) },
+                keyboard = when (field.id) {
+                    DescribeNetworkForm.CHAIN_ID -> KeyboardType.Number
+                    DescribeNetworkForm.NAME, DescribeNetworkForm.SYMBOL -> KeyboardType.Text
+                    else -> KeyboardType.Uri
+                },
+                modifier = Modifier.testTag("$DESCRIBE_NETWORK_TAG-${field.id}"),
+            )
+        }
+        VelaPrimaryButton(
+            form.submit,
+            onClick = {
+                attempted = true
+                DescribeNetworkForm.event(draft)?.let(onDescribe)
+            },
+            modifier = Modifier.fillMaxWidth().testTag("$DESCRIBE_NETWORK_TAG-submit"),
+        )
+    }
+}
+
+/** Spec 111: the describe-a-network form, and (suffixed) each of its fields and its button. */
+const val DESCRIBE_NETWORK_TAG = "describe-network"

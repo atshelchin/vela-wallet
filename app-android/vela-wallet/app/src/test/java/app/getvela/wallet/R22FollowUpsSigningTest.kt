@@ -154,6 +154,8 @@ class R22FollowUpsSigningTest {
         knownChains = { listOf(1, 100) },
         wallet = SignAccountRef(address = safe, credential_id = "00"),
         ports = object : SigningController.Ports {
+            // Spec 111 (B8): these requests are about other things — the wallet is active.
+            override suspend fun readActivation(address: String): String = "active"
             override fun respond(transportId: String, id: String, payload: SignResponsePayload) {
                 responses += Triple(transportId, id, payload)
             }

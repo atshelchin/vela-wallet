@@ -279,8 +279,8 @@ class TrustedSignerChannel(
      * machine operation's own wire JSON; the answer comes back already judged
      * by the core, ready to be reported as the platform ceremony's result.
      *
-     * The conversation STAYS OPEN: a create's member proof and a recovery's
-     * second signature are the next request of the same visit. [endFlow] ends
+     * The conversation STAYS OPEN: a create's key check and the next key are
+     * the next requests of the same visit. [endFlow] ends
      * it.
      *
      * A refusal throws a [PasskeyFailure] — the vocabulary the executor already
@@ -289,11 +289,10 @@ class TrustedSignerChannel(
     suspend fun ceremony(
         requestJson: String,
         operationJson: String,
-        expectedMemberChallenge: ByteArray? = null,
         page: String,
     ): TrustedSignerCeremonyOutcome {
         val answer = put(
-            TrustedSignerAsk.Ceremony(requestJson, operationJson, expectedMemberChallenge),
+            TrustedSignerAsk.Ceremony(requestJson, operationJson),
             page,
             handoff = null,
         ).answer

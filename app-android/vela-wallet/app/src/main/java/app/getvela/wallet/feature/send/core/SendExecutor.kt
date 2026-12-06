@@ -1,5 +1,7 @@
 package app.getvela.wallet.feature.send.core
 
+import app.getvela.wallet.feature.wallet.core.ChainReads
+
 import app.getvela.wallet.core.diagnostics.VelaLog
 import app.getvela.wallet.feature.onboarding.core.Assertion
 import app.getvela.wallet.feature.onboarding.core.FailureKind
@@ -87,6 +89,13 @@ class SendExecutor(
      * chain. `null` (tests) answers from [balances] as it stands.
      */
     private val holdings: HoldingsFeed? = null,
+    /**
+     * Spec 111 (B8): the account's activation on Ethereum, the core's wire
+     * name (`active` | `not_active` | `unknown`) — the container's
+     * `readActivation`, which also hands what it learned to the session.
+     * Tests and previews: `unknown`, which the gate refuses off Ethereum.
+     */
+    private val readActivation: suspend (address: String) -> String = { ChainReads.UNKNOWN },
     /**
      * Spec 078: read ahead what a quote on these chains will need, in the
      * background, into the relay client's caches. Fire-and-forget.
@@ -237,6 +246,8 @@ class SendExecutor(
             )
         }
         is SendOperation.ProbeTreasury -> SendShellResult.TreasuryProbed(relay.probeTreasury(operation.chain_id))
+        // Spec 111 (B8): the gate's question; what the answer means is the core's.
+        is SendOperation.ReadActivation -> SendShellResult.ActivationRead(readActivation(operation.address))
         is SendOperation.LoadAccountCredential ->
             SendShellResult.AccountCredential(accounts.publicKeyOf(operation.account_id))
         is SendOperation.SubmitUserOp -> submit(operation)
@@ -677,6 +688,8 @@ class SendExecutor(
         is SendOperation.AddNetwork -> SendShellResult.NetworkAdded(SendAddNetworkOutcome.Error)
         is SendOperation.EstimateFee -> SendShellResult.FeeEstimated(SendFeeOutcome.Failed(SendEstimateFailure.Other))
         is SendOperation.ProbeTreasury -> SendShellResult.TreasuryProbed(SendTreasuryProbe.Unknown)
+        // A read that threw is a read nobody answered: never `active` on a guess.
+        is SendOperation.ReadActivation -> SendShellResult.ActivationRead(ChainReads.UNKNOWN)
         is SendOperation.LoadAccountCredential -> SendShellResult.AccountCredential(null)
         is SendOperation.SubmitUserOp -> SendShellResult.SubmitFailed(SendSubmitFailure.Other(null))
         SendOperation.CancelPasskeySign -> SendShellResult.PasskeyCancelAcknowledged

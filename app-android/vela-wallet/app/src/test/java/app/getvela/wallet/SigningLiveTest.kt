@@ -95,7 +95,6 @@ class SigningLiveTest {
                 bridge = ClearSigningCore().asBridge(), scope = scope, initial = ClearSigningView(), serializer = ClearSigningView.serializer(),
                 perform = JsonShell.perform(ClearOperation.serializer(), ClearShellResult.serializer()) { op ->
                     when (op) {
-                        is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(op.path, null)
                         is ClearOperation.RpcEthCall -> ClearShellResult.RpcAnswer(op.probe, op.chain_id, op.to, null, true)
                         is ClearOperation.SelectorDbLookup -> ClearShellResult.SelectorCandidates()
                         is ClearOperation.Timer -> ClearShellResult.TimedOut(op.token)
@@ -280,7 +279,6 @@ class SigningLiveTest {
                 bridge = ClearSigningCore().asBridge(), scope = scope, initial = ClearSigningView(), serializer = ClearSigningView.serializer(),
                 perform = JsonShell.perform(ClearOperation.serializer(), ClearShellResult.serializer()) { op ->
                     when (op) {
-                        is ClearOperation.HttpGet -> ClearShellResult.DescriptorFetched(op.path, null)
                         is ClearOperation.RpcEthCall -> {
                             val symbol = symbols[op.to.lowercase()]?.takeUnless { chainDown }
                             val result = symbol?.let {
@@ -448,11 +446,8 @@ class SigningLiveTest {
             val model = SigningLive.model(drawn, request(params), sign, clear, GuardView(), FeeView(confirm_fee_ready = true), ctx)
             return model.blocks.filterIsInstance<SigningBlock.Warning>().map { it.text }
         }
-        assertEquals(
-            listOf(strings.t("componentsUi.signing.descriptorFetchedWarning")),
-            warningsFor(ClearProvenance.Fetched),
-        )
-        for (quiet in listOf(ClearProvenance.BuiltIn, ClearProvenance.PinnedMatch, ClearProvenance.Standard, ClearProvenance.None)) {
+        // Spec 111: no descriptor is fetched any more — no provenance raises a warning of its own.
+        for (quiet in ClearProvenance.entries) {
             assertEquals(quiet.name, emptyList<String>(), warningsFor(quiet))
         }
     }
@@ -1196,53 +1191,6 @@ class SigningLiveTest {
         val held = SigningFixtures.build(SigningScreenState.CS67, strings).blocks.single { it is SigningBlock.Held } as SigningBlock.Held
         assertEquals(4, (held.shown as SigningBlock.Balances).rows.size)
         assertEquals("the rooms are the same as every other board's: the place's least height", SigningFixtures.build(SigningScreenState.CS57, strings).blocks.filterIsInstance<SigningBlock.Held>().single().rooms, held.rooms)
-    }
-
-    /**
-     * The wallet's own key backup (spec 062) as the REAL core reads the bytes
-     * the backup sends: every word on it is a core term, so the sheet says it
-     * in the reader's language with no relabel of its own — the network first,
-     * then the address and the keys, no "Registered as" — and the confirm
-     * reads the intent. Positional relabelling used to call the core's new
-     * Network row "Registered as".
-     */
-    @Test
-    fun `the wallet's own backup is the core's words, network first, in the reader's language`() {
-        val root = System.getProperty("vela.repo.root") ?: error("vela.repo.root not set — run via Gradle")
-        val zh = I18nRuntime { tag -> File(root, "assets/i18n/$tag.json").readBytes() }.apply { initialize("zh") }
-        val registry = "0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9"
-        val data = "0x" + File(root, "rust/crates/vela-core/tests/fixtures/registry-register-unit10.hex").readText().trim()
-        val params = org.json.JSONArray().put(org.json.JSONObject().put("to", registry).put("data", data).put("value", "0x0")).toString()
-        val clear = clearOf("eth_sendTransaction", params, chainId = 1)
-        val sign = SignView(
-            surface = SignSurface.Sheet,
-            request = SignRequestView("r1", "eth_sendTransaction", SignMethodKind.Transaction, params, "https://getvela.app", null, 1, null, first_party = true),
-            confirm_gate_open = true,
-        )
-        val own = IncomingRequest("r1", "eth_sendTransaction", params, "https://getvela.app", SigningLive.WALLET_TRANSPORT, 1)
-        val sheet = SigningLive.model(
-            drawn, own, sign, clear, GuardView(), FeeView(confirm_fee_ready = true),
-            ctx.copy(strings = zh, chainName = "Ethereum", nativeSymbol = "ETH", chainId = 1),
-            confirm = checked(sign, clear),
-        )
-        fun term(leaf: String) = zh.t("componentsUi.signing.$leaf")
-        val rows = sheet.blocks.filterIsInstance<SigningBlock.Rows>().single().rows
-        // The wallet's NAME is on the sheet: the copy makes it public on
-        // Ethereum too, so the person sees it before confirming.
-        assertEquals(
-            listOf(
-                term("labelNetwork") to "Ethereum", term("labelAddress") to "0x88cCA0…266894",
-                term("labelWalletName") to "Interleave", term("labelPublicKeys") to "3",
-            ),
-            rows.map { it.label to it.value },
-        )
-        assertEquals(listOf("网络", "地址", "钱包名称", "包含的钥匙"), rows.map { it.label })
-        assertEquals("复制钱包记录", sheet.confirmAction)
-        assertEquals(term("intentBackUpPublicKeys"), sheet.confirmAction)
-        assertEquals("the header's title is the intent", term("intentBackUpPublicKeys"), sheet.headline)
-        listOf("labelNetwork", "labelAddress", "labelWalletName", "labelPublicKeys", "intentBackUpPublicKeys").forEach { leaf ->
-            assertFalse("$leaf is said in Chinese", term(leaf).startsWith("componentsUi.") || term(leaf) == strings.t("componentsUi.signing.$leaf"))
-        }
     }
 
     /**

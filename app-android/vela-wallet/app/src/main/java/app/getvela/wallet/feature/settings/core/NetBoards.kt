@@ -134,8 +134,6 @@ object NetBoards {
                 "fetch_service_health" -> {
                     val field = Wire.json.decodeFromString(NetEndpointField.serializer(), "\"${operation.optString("field")}\"")
                     when (field) {
-                        // Answers, as something else: not the passkey index it claims to be.
-                        NetEndpointField.PasskeyIndex -> NetShellResult.ServiceHealth(field, NetHealthBody.Identity("some-other-service", "ok"), 88)
                         NetEndpointField.BundlerService -> NetShellResult.ServiceHealth(field, NetHealthBody.HttpError(503), 120)
                     }
                 }

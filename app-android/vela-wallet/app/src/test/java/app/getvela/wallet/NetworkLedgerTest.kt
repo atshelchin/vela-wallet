@@ -217,12 +217,13 @@ class NetworkLedgerTest {
     // -- the endpoints ---------------------------------------------------------
 
     @Test
-    fun theEndpointsAreTheKeyIndexAndTheRelayListedSavedAndReset() {
+    fun theEndpointIsTheRelayListedSavedAndReset() {
         val store = FakeStore()
         val host = host(store)
         host.send(NetEvent.Started)
         val loaded = host.settle { it.loaded }
-        assertEquals(listOf(NetEndpointField.PasskeyIndex, NetEndpointField.BundlerService), loaded.endpoints.map { it.field })
+        // Spec 111: the relay alone — no passkey index any more.
+        assertEquals(listOf(NetEndpointField.BundlerService), loaded.endpoints.map { it.field })
         val relay = loaded.endpoints.single { it.field == NetEndpointField.BundlerService }
 
         host.send(NetEvent.EndpointsOpened)
@@ -259,12 +260,12 @@ class NetworkLedgerTest {
         val executor = NetworkAdminExecutor(store)
         val loaded = executor.perform(NetOperation.ReadStore) as NetShellResult.StoreLoaded
         assertEquals("https://r.example", loaded.endpoints.bundler_service_url)
-        assertNull(loaded.endpoints.passkey_index_url)
 
-        executor.perform(NetOperation.WriteServiceEndpoints(NetServiceEndpoints("https://a", "https://b")))
+        executor.perform(NetOperation.WriteServiceEndpoints(NetServiceEndpoints("https://b")))
         val written = JSONObject(store.values[KeyValueStore.Keys.SERVICE_ENDPOINTS]!!)
-        assertEquals("https://a", written.getString("passkeyIndexURL"))
         assertEquals("https://b", written.getString("bundlerServiceURL"))
+        // Spec 111: nor is the passkey index.
+        assertFalse(written.has("passkeyIndexURL"))
         // The services spec 111 removed are not written back.
         assertFalse(written.has("genesisServiceURL"))
         assertFalse(written.has("ethereumDataURL"))

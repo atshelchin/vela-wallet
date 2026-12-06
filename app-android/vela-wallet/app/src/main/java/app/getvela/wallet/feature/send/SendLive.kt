@@ -322,12 +322,10 @@ object SendLive {
         if (view.split_mode) null else view.payees.firstOrNull()
 
     /**
-     * Whose word a payee's name is: nothing for the person's own, "Vela User"
-     * for the public wallet registry (where anyone can register any name), a
-     * name service's own label as it is. The core decided which is which.
+     * Whose word a payee's name is: nothing for the person's own, a name
+     * service's own label as it is. The core decided which is which.
      */
     internal fun payeeTag(payee: SendPayee, s: VelaStrings): String? = when (val source = payee.name_source) {
-        SendNameSource.Registry -> s.t(I18nKeys.Flows.VELA_USER)
         is SendNameSource.Service -> source.label
         SendNameSource.Own, null -> null
     }
@@ -639,7 +637,7 @@ object SendLive {
         val fiatLine = typedWorth?.let { ctx.money.fiat(it) }?.let { "≈ $it" }.orEmpty()
         val fiatWithheld = typedWorth != null && !ctx.money.settled
         return fallback.copy(
-            header = fallback.header.copy(title = s.t(I18nKeys.Flows.SEND_TITLE, mapOf("symbol" to symbol))),
+            header = fallback.header.copy(title = sendTitle(view, symbol, s)),
             token = token?.let {
                 SendTokenCardModel(
                     mark = WalletLive.mark(it.chain_id.toInt(), it.symbol, it.token_address),
@@ -678,13 +676,31 @@ object SendLive {
             // The core's gate, the whole of it (issue #424): while a relay
             // stop is up the button is its retry, and the core arms it.
             ctaEnabled = view.can_continue,
-            warning = stopNotice(view, ctx) ?: formWarning(view, ctx),
+            // Spec 111 (B8): the activation gate's refusal first — nothing is
+            // quoted past it; then a relay stop, then the form's own warning.
+            warning = gateNotice(view, ctx) ?: stopNotice(view, ctx) ?: formWarning(view, ctx),
             fund = fundAddress(view, ctx),
             report = reportLabel(view, ctx),
             hint = splitHint(view, ctx),
             fillEmpty = splitFillEmpty(view, symbol, ctx),
         )
     }
+
+    /**
+     * Spec 111 (B8): the activation gate refused this chain at the last
+     * Continue — why, and the way forward, in the core's keys
+     * (`activation.gate.*`). For an Ethereum read that failed (`retry`), the
+     * way forward says to try again, and Continue — armed by the core — is
+     * that retry. `null`: nothing refused.
+     */
+    internal fun gateNotice(view: SendView, ctx: Context): String? {
+        val gate = view.gate ?: return null
+        return ctx.strings.t(gate.reason_key) + "\n" + ctx.strings.t(gate.way_forward_key)
+    }
+
+    /** The form's and the confirm's title: "Activate wallet" for the activation (spec 111), else "Send ETH". */
+    internal fun sendTitle(view: SendView, symbol: String, s: VelaStrings): String =
+        if (view.activating) s.t(I18nKeys.Activation.SEND_TITLE) else s.t(I18nKeys.Flows.SEND_TITLE, mapOf("symbol" to symbol))
 
     /**
      * "Use 0.5 ETH for the empty rows" (the web's `fillEmpty`): offered while
@@ -1270,6 +1286,8 @@ object SendLive {
         // coins are the rows below, each the amount the signature moves.
         val sweep = if (view.multi_select_mode) sweepBreakdown(view, ctx) else null
         return fallback.copy(
+            // Spec 111: the activation is titled so; every other confirm keeps its own.
+            header = if (view.activating) fallback.header.copy(title = s.t(I18nKeys.Activation.SEND_TITLE)) else fallback.header,
             // A sweep moves several coins; one mark would name the wrong one.
             mark = if (view.multi_select_mode) null else token?.let { WalletLive.mark(it.chain_id, it.symbol, it.token_address) },
             // One send: the figure and its unit as two pieces (spec 078 round
@@ -1295,6 +1313,8 @@ object SendLive {
             sublineWithheld = view.confirm_amount_issue == null && !ctx.money.settled && (sweep != null || worth != null),
             // r5reg-3: a Max filled again from a newer quote after the person saw it.
             maxNote = maxMovedNote(view, ctx),
+            // Spec 111 "Activate": what this zero-value transaction does.
+            activationNote = if (view.activating) s.t(I18nKeys.Activation.SEND_NOTE) else null,
             // The core's own verdicts: a token's own contract (spec 096 F12)
             // first, else the first time, resolved on this page only (single
             // recipient).
@@ -1921,9 +1941,14 @@ object SendLive {
 
     // -- helpers ----------------------------------------------------------------------
 
+    /**
+     * A network's own coin: the core's word for it, carried on the network
+     * rows (`native_symbol`, the built-in ones from `BUILTIN_CHAINS`). It used
+     * to fall back to a table of chain NAMES kept here — a second copy of the
+     * core's list; a row that names none is ETH, as the core's default is.
+     */
     private fun nativeSymbol(chainId: Int, ctx: Context): String =
-        ctx.nativeSymbols[chainId]?.takeIf { it.isNotBlank() }
-            ?: ctx.chainNames[chainId]?.let { NATIVE_BY_NAME[it] } ?: "ETH"
+        ctx.nativeSymbols[chainId]?.takeIf { it.isNotBlank() } ?: "ETH"
 
     /** One of the core's whole-coin figures, with the preset's decimal mark and every digit it gave. */
     internal fun coinText(figure: String): String = Formats.current.plain(figure)
@@ -1997,21 +2022,4 @@ object SendLive {
         if (address.length != 42) return address to ""
         return address.substring(0, 21) to address.substring(21)
     }
-
-    /**
-     * The native symbol by chain NAME — the settings rows carry the symbol
-     * (`native_symbol`) but this builder is handed names; until the context
-     * carries symbols too, the built-in chains resolve here and anything else
-     * says ETH. Recorded in results as a known thinness.
-     */
-    private val NATIVE_BY_NAME = mapOf(
-        "Ethereum" to "ETH", "Arbitrum" to "ETH", "Optimism" to "ETH", "Base" to "ETH", "Unichain" to "ETH",
-        "BNB Chain" to "BNB", "Polygon" to "POL", "Gnosis" to "xDAI", "Avalanche" to "AVAX",
-        // Arc's gas coin IS USDC; defaulting it to ETH would name the wrong
-        // asset on the send sheet (spec 060).
-        "Arc" to "USDC",
-        "X Layer" to "OKB", "Stable" to "USDT0", "Soneium" to "ETH", "MegaETH" to "ETH",
-        "Robinhood Chain" to "ETH", "Mantle" to "MNT", "Kaia" to "KAIA", "Celo" to "CELO",
-        "Ink" to "ETH", "Plume" to "PLUME", "XRPL EVM" to "XRP",
-    )
 }

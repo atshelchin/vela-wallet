@@ -828,14 +828,14 @@ object FlowFixtures {
                     label = s.t(I18nKeys.Flows.TO_LABEL),
                     value = s.t(I18nKeys.Flows.RECIPIENT_COUNT, mapOf("count" to "3")),
                 )
-                // Issue #423: a payee the public registry names — the name
+                // Issue #423: a payee a name service names — the name
                 // beside the avatar, as From, over whose word it is and the
                 // short address, in the body face.
                 SendFormMode.Single -> FactRowModel(
                     label = s.t(I18nKeys.Flows.TO_LABEL),
-                    value = "Alice",
+                    value = "alice.eth",
                     lead = FactLead.Identicon(ALICE_FULL),
-                    detail = "${s.t(I18nKeys.Flows.VELA_USER)} · $ALICE_DISPLAY",
+                    detail = "ENS · $ALICE_DISPLAY",
                 )
                 // Nobody named them: the short address alone, in mono.
                 SendFormMode.Sweep -> FactRowModel(

@@ -37,7 +37,7 @@ import app.getvela.wallet.feature.settings.SettingsScreenState
 
 /**
  * Settings preview gallery (spec 023, the spec-018 mechanism): every mobile
- * state — ST1–ST16 and the SR1–SR5 rescue set — reachable in one tap, driven by
+ * state — ST1–ST16 and the SR rescue set — reachable in one tap, driven by
  * fixtures alone and fully offline. Reached only via the
  * `vela.startDestination` intent extra; production navigation never links here.
  *

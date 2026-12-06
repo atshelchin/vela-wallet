@@ -128,34 +128,6 @@ class AccountStore internal constructor(private val store: KeyValueStore) {
 
     suspend fun saveActiveIndex(index: Int) = writeRaw(KEY_ACTIVE_INDEX, index.toString())
 
-    suspend fun loadPendingUploads(): JSONArray = readList(KEY_PENDING_UPLOADS)
-
-    /** Keyed by `id`, which for a pending upload IS the credential id of its
-     *  first founding key — the scalar fields mirror `members[0]`. */
-    suspend fun savePendingUpload(record: JSONObject) {
-        val id = record.optString("id")
-        val kept = JSONArray()
-        val pending = loadPendingUploads()
-        for (i in 0 until pending.length()) {
-            val existing = pending.optJSONObject(i) ?: continue
-            if (existing.optString("id") != id) kept.put(existing)
-        }
-        kept.put(record)
-        writeRaw(KEY_PENDING_UPLOADS, kept.toString())
-    }
-
-    suspend fun removePendingUpload(credentialIdHex: String) {
-        val kept = JSONArray()
-        val pending = loadPendingUploads()
-        for (i in 0 until pending.length()) {
-            val existing = pending.optJSONObject(i) ?: continue
-            if (existing.optString("id") != credentialIdHex) kept.put(existing)
-        }
-        writeRaw(KEY_PENDING_UPLOADS, kept.toString())
-    }
-
-    suspend fun hasPendingUploads(): Boolean = loadPendingUploads().length() > 0
-
     /**
      * Forget which wallet this device is signed into — the account list and the
      * active index, and NOTHING else.
@@ -163,11 +135,7 @@ class AccountStore internal constructor(private val store: KeyValueStore) {
      * The scope is the decision, not an implementation detail. Contacts, history,
      * custom tokens and networks, endpoints and preferences belong to the
      * ACCOUNT rather than to the session, and the account comes back intact
-     * because its address derives from the passkey rather than from disk. The
-     * pending-upload outbox is excluded for a second, independent reason: a
-     * record there is a public key the registry never confirmed, and the next
-     * launch can still retry it — but a deleted record can never be retried, and
-     * that credential becomes unfindable at sign-in.
+     * because its address derives from the passkey rather than from disk.
      */
     suspend fun clearSignedInWallet() {
         // A sign-out empties the list on purpose; said in the log so an empty
@@ -196,49 +164,12 @@ class AccountStore internal constructor(private val store: KeyValueStore) {
      */
     suspend fun removeAccountAtAddress(address: String) = removeWhere(JSONObject().put("address", address), "remove")
 
-    /**
-     * The index to ask, right now: the person's override, or the shipped
-     * default when they have not set one (spec 081 FR-002 — the "empty means
-     * the default" rule the core states in `NetServiceEndpoints::effective`).
-     */
-    suspend fun registryUrlOrDefault(): String =
-        loadRegistryUrl()?.takeIf { it.isNotBlank() } ?: RegistryClient.DEFAULT_REGISTRY_URL
-
-    /** The passkey-index endpoint override, when the person set one. */
-    suspend fun loadRegistryUrl(): String? =
-        readRaw(KEY_SERVICE_ENDPOINTS)
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?.nullableString("passkeyIndexURL")
-
-    suspend fun saveRegistryUrl(url: String?) {
-        val endpoints = readRaw(KEY_SERVICE_ENDPOINTS)
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?: JSONObject()
-        if (url.isNullOrBlank()) endpoints.remove("passkeyIndexURL")
-        else endpoints.put("passkeyIndexURL", url)
-        writeRaw(KEY_SERVICE_ENDPOINTS, endpoints.toString())
-    }
-
     // -- raw access ----------------------------------------------------------
 
     private suspend fun readRaw(key: String): String? = store.read(key)
 
     private suspend fun writeRaw(key: String, value: String) {
         store.write(key, value)
-    }
-
-    /**
-     * The pending-upload outbox's list. The account list is the core's to read
-     * (`stored_accounts`, above), which keeps what it cannot read.
-     */
-    private suspend fun readList(key: String): JSONArray {
-        val raw = readRaw(key) ?: return JSONArray()
-        // Spec 048 (ANDROID-8): a value that is there but cannot be read is NOT an
-        // empty list. Read as empty, the next write would drop what it could not
-        // see. It throws instead, and nothing is written.
-        return runCatching { JSONArray(raw) }.getOrElse { error ->
-            throw IllegalStateException("stored list under $key is unreadable (${raw.length} chars)", error)
-        }
     }
 
     /** The stored account list as written — for guards that must know whether the store holds records at all. */
@@ -256,7 +187,5 @@ class AccountStore internal constructor(private val store: KeyValueStore) {
 
         private const val KEY_ACCOUNTS = "vela.accounts"
         private const val KEY_ACTIVE_INDEX = "vela.activeAccountIndex"
-        private const val KEY_PENDING_UPLOADS = "vela.pendingUploads"
-        private val KEY_SERVICE_ENDPOINTS = KeyValueStore.Keys.SERVICE_ENDPOINTS
     }
 }

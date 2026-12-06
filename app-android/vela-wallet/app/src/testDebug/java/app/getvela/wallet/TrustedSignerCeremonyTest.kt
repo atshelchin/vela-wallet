@@ -10,7 +10,6 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uniffi.vela_core_uniffi.SignerRegistryDeployment
 import uniffi.vela_core_uniffi.TrustedSignerCeremonyOutcome
 import uniffi.vela_core_uniffi.trustedSignerCeremonyRequest
 import uniffi.vela_core_uniffi.fromHex
@@ -33,8 +32,8 @@ import kotlin.concurrent.thread
  * the page CHECKED first, the request in the launch URL's fragment, the
  * answer in a `velawallet://sign-result?…`.
  *
- * `register_passkey` mints a key on the page and `sign_member_proof` confirms
- * it. On this transport that is TWO page visits, because a URL carries exactly
+ * `register_passkey` mints a key on the page and `sign_proof` (purpose
+ * `verify`) checks it can sign (spec 111: no member proof any more). On this transport that is TWO page visits, because a URL carries exactly
  * one request; what makes them one flow is the wallet's side, not the
  * channel's. The page is the parallel space's keyset (debug-only), which mints
  * the same genuine WebAuthn bytes a real authenticator would, so the core's
@@ -49,13 +48,12 @@ class TrustedSignerCeremonyTest {
     private val page = "https://getvela.app/"
 
     @Test
-    fun `create then member proof each ride their own visit, and both are accepted`() {
+    fun `create then the key check each ride their own visit, and both are accepted`() {
         val account = fixtureAccounts().first()
         val registration = fixtureRegistration(account.index)
-        // The member challenge the WALLET fetched from the registry. The page
-        // fetches its own for the same inputs; the core refuses the answer
-        // unless the two are the same bytes.
-        val memberChallenge = ByteArray(32) { (it + 1).toByte() }
+        // The page derives a `vela-verify-…` challenge for a key check; the
+        // core refuses any other.
+        val verifyChallenge = "vela-verify-1765000000000".toByteArray(Charsets.UTF_8)
 
         val createOp = JSONObject()
             .put("type", "register_passkey")
@@ -64,13 +62,12 @@ class TrustedSignerCeremonyTest {
             .put("method", "platform")
             .put("page", page)
             .toString()
-        val memberOp = JSONObject()
-            .put("type", "sign_member_proof")
+        val proofOp = JSONObject()
+            .put("type", "sign_proof")
             .put("credential_id", account.credentialIdHex)
-            .put("public_key_hex", account.publicKeyHex)
-            .put("attestation_hex", "")
-            .put("group_public_key_hex", "04" + "11".repeat(64))
+            .put("transports", "internal")
             .put("method", "platform")
+            .put("purpose", "verify")
             .put("page", page)
             .toString()
 
@@ -102,7 +99,7 @@ class TrustedSignerCeremonyTest {
                                 .put("origin", "https://getvela.app"),
                         )
                     } else {
-                        val signed = fixtureAssert(memberChallenge, listOf(account.credentialIdHex), null)
+                        val signed = fixtureAssert(verifyChallenge, listOf(account.credentialIdHex), null)
                         visit.answer(
                             JSONObject()
                                 .put(
@@ -128,10 +125,10 @@ class TrustedSignerCeremonyTest {
         val (created, confirmed) = runBlocking {
             withTimeout(30_000L) {
                 val first = wire.ask(
-                    TrustedSignerAsk.Ceremony(request(createOp), createOp, null),
+                    TrustedSignerAsk.Ceremony(request(createOp), createOp),
                 )
                 val second = wire.ask(
-                    TrustedSignerAsk.Ceremony(request(memberOp), memberOp, memberChallenge),
+                    TrustedSignerAsk.Ceremony(request(proofOp), proofOp),
                 )
                 first to second
             }
@@ -151,7 +148,8 @@ class TrustedSignerCeremonyTest {
         assertEquals(account.credentialIdHex.lowercase(), assertion.getString("credential_id").lowercase())
         assertEquals("https://getvela.app", assertion.getString("signer_origin"))
 
-        assertEquals(listOf("vela_createPasskey", "vela_memberProof"), seen.toList())
+        assertEquals(2, seen.size)
+        assertEquals("vela_createPasskey", seen.first())
         // Two visits, two one-time tokens: neither request's answer could be
         // read as the other's.
         assertEquals(2, tokens.size)
@@ -159,18 +157,16 @@ class TrustedSignerCeremonyTest {
     }
 
     @Test
-    fun `a member proof over a challenge the wallet did not fetch is refused`() {
+    fun `a key check over a challenge that is not a key check's is refused`() {
         val account = fixtureAccounts().first()
-        val memberOp = JSONObject()
-            .put("type", "sign_member_proof")
+        val proofOp = JSONObject()
+            .put("type", "sign_proof")
             .put("credential_id", account.credentialIdHex)
-            .put("public_key_hex", account.publicKeyHex)
-            .put("attestation_hex", "")
-            .put("group_public_key_hex", "04" + "11".repeat(64))
+            .put("transports", "internal")
             .put("method", "platform")
+            .put("purpose", "verify")
             .put("page", page)
             .toString()
-        val wallets = ByteArray(32) { (it + 1).toByte() }
         val pages = ByteArray(32) { (it + 9).toByte() }
 
         val checks = OfficialDist.checks()
@@ -205,25 +201,17 @@ class TrustedSignerCeremonyTest {
             random = SecureRandom(),
         )
         val answer = runBlocking {
-            withTimeout(30_000L) { wire.ask(TrustedSignerAsk.Ceremony(request(memberOp), memberOp, wallets)) }
+            withTimeout(30_000L) { wire.ask(TrustedSignerAsk.Ceremony(request(proofOp), proofOp)) }
         }
         wire.end()
         val outcome = (answer as TrustedSignerAnswer.Ceremonial).outcome
         assertTrue("$outcome", outcome is TrustedSignerCeremonyOutcome.Refused)
     }
 
-    /** The deployment a member proof is bound to, as `/api/health` names it. */
-    private val deployment = SignerRegistryDeployment(
-        chainId = 100uL,
-        contract = "0x5266DfF591B9F9EecfEdb8E7EfEf6c687854edaf",
-    )
-
     private fun request(operationJson: String): String = trustedSignerCeremonyRequest(
         operationJson,
         "abc123",
         "Parallel One",
-        "https://index.example",
-        deployment,
     ) ?: error("the core builds a request for every ceremony operation")
 
     /**

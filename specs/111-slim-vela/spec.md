@@ -24,6 +24,7 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | D4 | The Ethereum activation is paid by the account itself (ETH on its Ethereum address), sent through the Vela relay as an ordinary bundler. Vela sponsors nothing. |
 | D5 | Sign-in on a new device is **address first**: the person enters the wallet's address; the wallet reads that Safe's passkey public keys from Ethereum mainnet (all of them); the person picks a local passkey; one assertion that verifies against one of those keys is the match. |
 | D6 | Wallets created before this change (recorded in the Gnosis registry) stay readable: when Ethereum holds no Safe at the address, the wallet reads the registry **contract** directly (no index service), read-only. Nothing new is ever written to the registry. |
+| D7 | (2026-12-06, later) Languages: **English and Simplified Chinese only**. Every other locale goes (de, es-MX, fr, id, it, ja, ko, pt-BR, ru, tr, vi, zh-TW, zh-HK) on every surface, including the website. |
 
 ## Decisions taken by best practice (and why)
 
@@ -40,6 +41,8 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | B9 | **The activation transaction is the account's first UserOp on chain 1, whatever it does** (a send the person makes, or an explicit "activate" that calls nothing). Its `initCode` already runs `setup`, which configures key 0 on the shared signer and deploys a `SafeWebAuthnSignerProxy` for every other founding key (`safe::encode_setup_data`, unchanged), so after it lands every key's `(x, y)` is readable on Ethereum: `getOwners()`, then `SafeWebAuthnSharedSigner.getConfiguration(safe)` (selector `0xc44b11f7`) and each proxy's `getConfiguration()` (`0x6bd50cef`), both verified present in the deployed bytecode on 2026-12-06. Its fee is quoted and shown like any other send. | No new contract, no registry: the Safe's own deployment is the record. |
 | B10 | **Another network** builds its `initCode` from the key set read from Ethereum (owners → shared signer `getConfiguration(safe)` for key 0, each proxy's `getConfiguration()` for the rest) and checks the derived address equals the wallet's before it sends. | The configuration is Ethereum's word; a mismatch is refused, never guessed. |
 | B11 | **Sign-in reads are verified, not trusted**: the derived address of the key set read from Ethereum must equal the address entered; the assertion must verify against one of those keys. Either failing is a refusal with the reason. | The address is the person's claim; Ethereum and the passkey are the proof. |
+
+| B12 | **Language fallback (D7)**: a device or browser in any Chinese variant (`zh-*`, including Traditional `zh-Hant`/`zh-TW`/`zh-HK`) gets Simplified Chinese; every other language gets English. A stored choice of a removed language is cleared and falls back the same way. | Simplified Chinese is far more readable than English for a Traditional reader; English is the authoritative copy for everyone else. |
 
 ## Removed services
 
@@ -62,6 +65,7 @@ Each step lands on every surface before the next, and leaves every surface build
 4. Built-in networks and stablecoins (ethereum-data).
 5. Chainlink prices (vela-currency).
 6. Ethereum-first accounts (p256-index): activation, gate, address-first sign-in, Gnosis read-only fallback.
+7. Languages (D7): en + zh only.
 
 ## Appendix A — Chainlink feeds on Ethereum mainnet (verified 2026-12-06)
 

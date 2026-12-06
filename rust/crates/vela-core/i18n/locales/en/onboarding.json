@@ -164,8 +164,10 @@
       "signInBody": "A wallet already on this device — use its passkey.",
       "addAddressBody": "Enter the wallet's address. Vela reads its keys from Ethereum, then asks for one of its passkeys.",
       "statusReadingChain": "Reading the wallet's keys from Ethereum…",
+      "statusReadingSetup": "Reading the wallet setup…",
       "chainUnreachableTitle": "Can't read the blockchain",
       "chainUnreachableBody": "Vela couldn't read this wallet's keys from the blockchain. Nothing was saved. Check your connection and try again.",
+      "enterAddressInstead": "Enter the address instead",
       "refused": {
         "invalidAddressTitle": "That's not a wallet address",
         "invalidAddressBody": "A wallet address starts with 0x followed by 40 letters and digits.",
@@ -178,17 +180,21 @@
         "notOneOfKeysTitle": "This passkey isn't one of the wallet's keys",
         "notOneOfKeysBody": "The passkey you used doesn't control the wallet at this address. Check the address, or sign in with another passkey. Nothing was saved.",
         "multiKeyNotActiveTitle": "These passkeys don't make this address",
-        "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't saved to Ethereum, so Vela can't read its keys. Use every one of its passkeys, or save it to Ethereum from a device that has it. Nothing was added.",
+        "multiKeyNotActiveBody": "The passkeys you used don't make this address together. Use every one of the wallet's passkeys, or save it to Ethereum from a device that has it.",
         "keyAlreadyUsedTitle": "Already used",
         "keyAlreadyUsedBody": "This passkey was already used for this wallet. Use a different one."
       },
       "collect": {
         "title": "Use each of this wallet's passkeys",
-        "body": "This passkey alone doesn't make this address, and the wallet isn't saved to Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
+        "body": "This passkey alone doesn't make this address. If the wallet has several passkeys, use each of them in turn.",
         "count": "{{used}} of up to {{max}} passkeys used",
         "next": "Use another passkey",
         "stop": "Stop",
         "unnamed": "Passkey {{n}}"
+      },
+      "chooseWallet": {
+        "title": "This passkey belongs to several wallets",
+        "body": "Choose the wallet to add."
       }
     },
     "storage": {

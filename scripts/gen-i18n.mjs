@@ -1614,10 +1614,16 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `feePending`, `needEth`: no address and no amounts on the card), and +2
 //   branches (`receive.beforeActivation`, `onboarding.login.collect`):
 //   1554 paths, 1454 leaves, 100 branches.
-if (PATHS.length !== 1554) fail(`expected 1554 paths (1454 leaf + 100 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1454) fail(`expected 1454 leaf paths, got ${leafSet.size}`);
+// Spec 111 D6 by key (2026-12-07, a legacy wallet's passkey at Sign in):
+//   +4 leaves — `onboarding.login.statusReadingSetup` (the registry read is
+//   not "from Ethereum"), `onboarding.login.enterAddressInstead` (the
+//   registry unreachable), `onboarding.login.chooseWallet.{title,body}` (a key
+//   that founded several wallets) — and +1 branch
+//   (`onboarding.login.chooseWallet`): 1559 paths, 1458 leaves, 101 branches.
+if (PATHS.length !== 1559) fail(`expected 1559 paths (1458 leaf + 101 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1458) fail(`expected 1458 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 101) fail(`expected 101 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

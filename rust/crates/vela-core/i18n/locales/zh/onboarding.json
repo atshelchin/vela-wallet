@@ -164,8 +164,10 @@
       "signInBody": "这台设备上已有的钱包——用它的通行密钥。",
       "addAddressBody": "输入钱包地址。Vela 会从以太坊读取它的密钥，然后请你用其中一个通行密钥确认。",
       "statusReadingChain": "正在从以太坊读取钱包的密钥…",
+      "statusReadingSetup": "正在读取钱包配置…",
       "chainUnreachableTitle": "无法读取区块链",
       "chainUnreachableBody": "Vela 无法从区块链读取这个钱包的密钥。没有保存任何内容。请检查网络后重试。",
+      "enterAddressInstead": "改为输入地址",
       "refused": {
         "invalidAddressTitle": "这不是钱包地址",
         "invalidAddressBody": "钱包地址以 0x 开头，后面是 40 位字母和数字。",
@@ -178,17 +180,21 @@
         "notOneOfKeysTitle": "这个通行密钥不是该钱包的密钥",
         "notOneOfKeysBody": "你使用的通行密钥不控制这个地址的钱包。请检查地址，或用另一个通行密钥登录。没有保存任何内容。",
         "multiKeyNotActiveTitle": "这些通行密钥得不到这个地址",
-        "multiKeyNotActiveBody": "你使用的通行密钥合起来得不到这个地址，而钱包尚未保存到以太坊，Vela 无法读取它的密钥。请用齐它的每一个通行密钥，或在已有该钱包的设备上把它保存到以太坊。没有添加任何内容。",
+        "multiKeyNotActiveBody": "你使用的通行密钥合起来得不到这个地址。请用齐钱包的每一个通行密钥，或在已有该钱包的设备上把它保存到以太坊。",
         "keyAlreadyUsedTitle": "已经用过",
         "keyAlreadyUsedBody": "这个通行密钥刚才已经用过了。请换一个。"
       },
       "collect": {
         "title": "逐一使用这个钱包的通行密钥",
-        "body": "仅凭这个通行密钥得不到这个地址，而钱包尚未保存到以太坊，无法从链上读到它的其他密钥。如果它有多个通行密钥，请依次使用每一个。它们合起来得出这个地址时，Vela 就会添加这个钱包。",
+        "body": "仅凭这个通行密钥得不到这个地址。如果钱包有多个通行密钥，请依次使用每一个。",
         "count": "已使用 {{used}} 个通行密钥（最多 {{max}} 个）",
         "next": "使用下一个通行密钥",
         "stop": "停止",
         "unnamed": "通行密钥 {{n}}"
+      },
+      "chooseWallet": {
+        "title": "这个通行密钥属于多个钱包",
+        "body": "选择要添加的钱包。"
       }
     },
     "storage": {

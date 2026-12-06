@@ -224,8 +224,8 @@
    "anyway": "Sign Out Anyway",
    "cancel": "Cancel",
    "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted.",
-   "notActive": "A multi-key wallet on this device is not saved to Ethereum yet, and no device can add it until it is. Sign out now and you may lose access to it.",
-   "notActiveNamed": "Not saved to Ethereum yet: {{names}}. No device can add a wallet until it is — sign out now and you may lose access to it."
+   "notActive": "A wallet on this device is not saved to Ethereum yet. Until it is, another device may not be able to add it — sign out now and you may lose access to it.",
+   "notActiveNamed": "Not saved to Ethereum yet: {{names}}. Until it is, another device may not be able to add it — sign out now and you may lose access to it."
   },
   "eraseDevice": {
    "title": "Erase This Device",
@@ -237,7 +237,7 @@
    "cancel": "Cancel",
    "failed": "The erase did not finish. Some data is still on this device and you are still signed in — try again.",
    "failedHeld": "Everything Vela stored here was deleted, but another tab still has Vela's storage open, so the erase could not finish. Close Vela in your other tabs and windows, then try again.",
-   "notActive": "Not saved to Ethereum yet: {{names}}. No device can add a wallet until it is — erase now and you may lose access to it.",
+   "notActive": "Not saved to Ethereum yet: {{names}}. Until it is, another device may not be able to add it — erase now and you may lose access to it.",
    "notActiveAck": "I understand I may lose a wallet that isn’t saved to Ethereum"
   },
   "formatNote": {
@@ -852,8 +852,10 @@
    "signInBody": "A wallet already on this device — use its passkey.",
    "addAddressBody": "Enter the wallet's address. Vela reads its keys from Ethereum, then asks for one of its passkeys.",
    "statusReadingChain": "Reading the wallet's keys from Ethereum…",
+   "statusReadingSetup": "Reading the wallet setup…",
    "chainUnreachableTitle": "Can't read the blockchain",
    "chainUnreachableBody": "Vela couldn't read this wallet's keys from the blockchain. Nothing was saved. Check your connection and try again.",
+   "enterAddressInstead": "Enter the address instead",
    "refused": {
     "invalidAddressTitle": "That's not a wallet address",
     "invalidAddressBody": "A wallet address starts with 0x followed by 40 letters and digits.",
@@ -866,17 +868,21 @@
     "notOneOfKeysTitle": "This passkey isn't one of the wallet's keys",
     "notOneOfKeysBody": "The passkey you used doesn't control the wallet at this address. Check the address, or sign in with another passkey. Nothing was saved.",
     "multiKeyNotActiveTitle": "These passkeys don't make this address",
-    "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't saved to Ethereum, so Vela can't read its keys. Use every one of its passkeys, or save it to Ethereum from a device that has it. Nothing was added.",
+    "multiKeyNotActiveBody": "The passkeys you used don't make this address together. Use every one of the wallet's passkeys, or save it to Ethereum from a device that has it.",
     "keyAlreadyUsedTitle": "Already used",
     "keyAlreadyUsedBody": "This passkey was already used for this wallet. Use a different one."
    },
    "collect": {
     "title": "Use each of this wallet's passkeys",
-    "body": "This passkey alone doesn't make this address, and the wallet isn't saved to Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
+    "body": "This passkey alone doesn't make this address. If the wallet has several passkeys, use each of them in turn.",
     "count": "{{used}} of up to {{max}} passkeys used",
     "next": "Use another passkey",
     "stop": "Stop",
     "unnamed": "Passkey {{n}}"
+   },
+   "chooseWallet": {
+    "title": "This passkey belongs to several wallets",
+    "body": "Choose the wallet to add."
    }
   },
   "storage": {

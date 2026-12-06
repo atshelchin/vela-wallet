@@ -1,6 +1,6 @@
 # C02 · Create Wallet (Passkey Enrollment → Address)
 
-> **Spec 111 (2026-12-06):** creating a wallet uploads nothing. The account is saved the moment its key set is frozen; its public keys become public on **Ethereum** when the wallet is activated (its first transaction there, paid by the account, D3/D4), and its name lives only in the passkeys (`user.id`) and on the devices. Until then the wallet can receive on any network and send only the Ethereum activation (B8). What is true: `rust/crates/vela-core/src/app/create_wallet.rs`, `rust/crates/vela-core/src/app/activation.rs`.
+> **Spec 111 (2026-12-06):** creating a wallet uploads nothing. The account is saved the moment its key set is frozen; its public keys become public on **Ethereum** when the wallet is activated (its first transaction there, paid by the account, D3/D4), and its name lives only in the passkeys (`user.id`) and on the devices. Until then its address setup is stored only in this browser, it can send only the Ethereum activation (B8), and Receive offers Ethereum only, saying what clearing this browser would cost (B14). What is true: `rust/crates/vela-core/src/app/create_wallet.rs`, `rust/crates/vela-core/src/app/activation.rs`.
 
 | | |
 |---|---|

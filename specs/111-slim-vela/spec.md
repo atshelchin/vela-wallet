@@ -39,7 +39,7 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | B5 | **Prices**: Chainlink `AggregatorV3` feeds on **Ethereum mainnet** only: token/USD for every built-in native coin and stablecoin that has a feed, fiat/USD for the display currencies that have one. A feed whose answer is older than its heartbeat (plus margin), zero or negative is "price unavailable", never a stale number. The display currencies are exactly the fiat feeds there are. | One chain, one RPC, verifiable by anyone; an honest "unavailable" beats a wrong value. |
 | B6 | **Address book goes**: the screens, the core machine, import/export, the identity-waterfall step that named a contact. Recipient naming keeps ENS and the wallet's own accounts. | Asked. |
 | B7 | **dApp browser goes** on iOS, Android and desktop: tabs, history, explore list, in-app provider. The extension's provider, WalletPair and Vela Connect stay: they are dApp connections, not a browser. | Asked; the connections are how dApps reach the wallet without a browser inside it. |
-| B8 | **Activation gate**: until the Safe has code on Ethereum, the wallet can receive on any network, and can send only the Ethereum activation. Every other send, on every network, is refused by the core with the reason and the way forward ("activate on Ethereum first"). | D3/D4: the other networks read their configuration from Ethereum, so it must be there first. |
+| B8 | **Activation gate**: until the Safe has code on Ethereum, the wallet can send only the Ethereum activation, and its address is offered for receiving on Ethereum only (B14). Every other send, on every network, is refused by the core with the reason and the way forward ("activate on Ethereum first"). | D3/D4: the other networks read their configuration from Ethereum, so it must be there first. |
 | B9 | **The activation transaction is the account's first UserOp on chain 1, whatever it does** (a send the person makes, or an explicit "activate" that calls nothing). Its `initCode` already runs `setup`, which configures key 0 on the shared signer and deploys a `SafeWebAuthnSignerProxy` for every other founding key (`safe::encode_setup_data`, unchanged), so after it lands every key's `(x, y)` is readable on Ethereum: `getOwners()`, then `SafeWebAuthnSharedSigner.getConfiguration(safe)` (selector `0xc44b11f7`) and each proxy's `getConfiguration()` (`0x6bd50cef`), both verified present in the deployed bytecode on 2026-12-06. Its fee is quoted and shown like any other send. | No new contract, no registry: the Safe's own deployment is the record. |
 | B10 | **Another network** builds its `initCode` from the key set read from Ethereum (owners → shared signer `getConfiguration(safe)` for key 0, each proxy's `getConfiguration()` for the rest) and checks the derived address equals the wallet's before it sends. | The configuration is Ethereum's word; a mismatch is refused, never guessed. |
 | B11 | **Sign-in reads are verified, not trusted**: the derived address of the key set read from Ethereum must equal the address entered; the assertion must verify against one of those keys. Either failing is a refusal with the reason. | The address is the person's claim; Ethereum and the passkey are the proof. |
@@ -47,6 +47,8 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | B12 | **Language fallback (D7)**: a device or browser in any Chinese variant (`zh-*`, including Traditional `zh-Hant`/`zh-TW`/`zh-HK`) gets Simplified Chinese; every other language gets English. A stored choice of a removed language is cleared and falls back the same way. | Simplified Chinese is far more readable than English for a Traditional reader; English is the authoritative copy for everyone else. |
 
 | B13 | **Sign-in screen, one shape on every surface (D5)**: two doors. **Sign in** (passkey) opens a wallet already on this device, unchanged. **Add a wallet** asks for the address *first*, reads Ethereum (`reading_chain`), then asks for the passkey — the owner's flow. A passkey used at **Sign in** that matches no wallet here falls into the same path (`needs_address`), reusing its signature. | The owner's flow is the explicit door; the fallback avoids a dead end without a second prompt. |
+
+| B14 | **Before activation, honest and Ethereum-only** (2026-12-07). (1) Every place a not-yet-active wallet is described says it plainly, in the owner's words: the wallet's **address setup** (the public-key configuration its address is computed from) is stored only in this browser; activation is this wallet's **first transaction on Ethereum mainnet** (ETH pays its fee), after which it can be restored on any device; if this browser's data is cleared before then, a multi-passkey wallet can't be restored, and a one-passkey wallet only with its address and its passkey. Home card, gate way forward, Receive and the note under "Wallet created"; no "you can receive anywhere", no "send only what's needed / receive the rest later" advice. (2) **Receive** for a wallet not known to be active offers **Ethereum only** ("Until this wallet is activated, receive on Ethereum only."), with the activation's fee line; every other network shows "Opens after activation" with no copy and no code (the address can't be hidden: it is the same everywhere). `Unknown` is treated as not active there and says the activation couldn't be confirmed. The header's copy and the identicon viewer's Copy open Receive instead. Mainnet space only (the testnet space lists no Ethereum, and its coins carry no value). Active wallets: unchanged. The rule and the words' keys are the core's (`activation::pre_activation`, wasm `preActivation`). (3) **Durable storage**: on creating or signing in, the web asks `navigator.storage.persist()`; the wallet page asks again while a wallet is not active. Refused or unavailable: "This browser may clear its data on its own." beside the warning. Never blocks. The extension needs nothing more: its pages share the extension origin's storage, which clearing browsing data does not touch (only uninstalling does); eviction under heavy pressure is rare and `persist()` protects against it. (4) **A not-yet-active multi-passkey wallet from its passkeys, no service**: where the sign-in used to refuse (`multi_key_not_active`), it collects the wallet's passkeys one by one (`LoginView.collecting_keys`, `AddWalletKey`, `StopCollecting`) and, after each, searches exactly — every subset of the passkeys used that contains the new one, × one recovered candidate per passkey (≤ 2), × which key is key 0 — against `compute_safe_address_multi` (`safe_config::recover_founding_keys`); a match saves the wallet with every key (not active). At most 7 passkeys; the person may stop at any time; Stop or 7 with no match refuses: "The passkeys you used don't make this address together…". The user handle's uuid is minted per **key** (`encodeUserHandle` on every registration), so it can't tell wallets apart: the passkeys' names are shown instead, and a passkey of another wallet never joins a match. This is a last resort; the copy does not lean on it. | **Why (owner):** the card said the wallet "can receive on any network before activation" — misleading: if money arrives before activation and this browser's data is then deleted, the wallet is very hard or impossible to get back, especially one made of several passkeys. Before activation the only record of a multi-key wallet's key set is this browser's storage (and its name in the passkeys' `user.id`); address-first sign-in needs Ethereum's record; and web storage is volatile (Safari's ITP wipes script-writable storage after 7 days without interaction; people clear site data). The search is sound because the address fixes the full set: key 0 is the derivation's only freedom (the rest are sorted by it), a wrong candidate or a stranger's key derives another address, and a collision is infeasible; it is bounded (Σₖ C(7,k)·2ᵏ·k = 5,103 derivations at the worst, ~0.1 s). |
 
 ## Removed services
 
@@ -128,7 +130,9 @@ Keys 1–7 are minted exactly as today and the address is derived exactly as tod
 group key, no member proofs, no `PendingPublish`, no landing watch, no Syncing / SyncFailed states. The account is
 saved the moment the key set is frozen, then Created. The checklist's first row changes meaning: the public keys are
 written to **Ethereum** when the wallet is activated (public, permanent); the name lives only in the passkeys
-(`user.id` = `name\0uuid`, as today) and on the devices.
+(`user.id` = `name\0uuid`, as today — the uuid is minted per key, not per wallet) and on the devices. Until
+the activation the wallet's address setup is stored only in this browser: "Wallet created" says so (B14), and
+the web asks the browser to keep this site's data (`navigator.storage.persist()`).
 
 ### Activation state
 `activation(address)` is the core's fact (`activation::activation_from_answers`, wasm `activationFromAnswers`),
@@ -145,6 +149,9 @@ provider under two names, counts once). Services are never a trust premise, so `
 `Active` is permanent and cached on the account record; the other two are re-read, never cached. `Unknown` never
 counts as `Active`.
 
+While the wallet is not `Active` (`NotActive` or `Unknown`), Receive offers Ethereum only and every place says
+what clearing this browser would cost (B14, `activation::pre_activation`).
+
 ### The gate (B8)
 Every path that submits a UserOp — Send, dApp `eth_sendTransaction` / `wallet_sendCalls` (extension, WalletPair,
 Vela Connect), the agent — asks the core first. On chain 1 everything is allowed (the first UserOp is the
@@ -155,7 +162,8 @@ EIP-1193 error 4100-style refusal with that reason, never a silent drop.
 
 ### Activate
 Home shows, while `NotActive`, one card: the Ethereum address, the ETH needed (the activation's quoted fee), and
-**Activate** once the balance covers it. Activate sends a zero-value UserOp to the account itself on chain 1 through
+**Activate** once the balance covers it. Its body is B14's (one passkey / several), with the storage line when the
+browser refused to keep this site's data. Activate sends a zero-value UserOp to the account itself on chain 1 through
 the ordinary send path: quoted, previewed, signed with the passkey, submitted to the Vela relay as a bundler, paid
 from the account's ETH (prefund). Nothing is sponsored (D4): any sponsor/paymaster use for an undeployed account
 goes. Any other first send on Ethereum activates just the same.
@@ -170,8 +178,10 @@ enter address ─► read Ethereum ─┬─ code ─► getOwners ─► config
                                               ├─ derive([P]) == address ─► single-key wallet, not active yet ─► save
                                               ├─ Gnosis registry CONTRACT: a unit of P whose metadata names address,
                                               │  derive(members) == address ─► legacy wallet ─► save (read-only use of the registry)
-                                              └─ neither ─► refuse: "a multi-key wallet must be activated on Ethereum
-                                                 (from a device that has it) before it can be added here"
+                                              └─ neither ─► collect the wallet's passkeys (B14): after each, search
+                                                 subsets × candidates × key 0 for derive == address ─► save (not active)
+                                                 Stop / 7 used, no match ─► refuse: "the passkeys you used don't make
+                                                 this address together"
 ```
 Key order for `derive`: the shared signer's key first, then the proxies' keys in canonical order
 (`compute_safe_address_multi`). Reads: `getOwners()`; for the owner `WEBAUTHN_SIGNER`,
@@ -186,6 +196,10 @@ proof is the same with one prompt fewer. Each newly minted key is still verified
 core checks the signature recovers that key under the same credential id), so a provider that reports success but
 stored nothing is caught. Signing out warns when the device holds a multi-key wallet not known to be active
 (it cannot be added on another device until activated).
+
+**B14 (2026-12-07):** the no-code branch no longer ends at the refusal: with every one of a not-yet-active
+wallet's passkeys, the person can add it here (the key collection above). The refusal now says what stopping
+means. The sign-out and erase warnings stay as they were.
 
 ### Removed with it
 `PASSKEY_INDEX_URL` and its endpoint field / agent intent field; `registry_proof`, `registry_metadata` (writing),

@@ -31,13 +31,15 @@ and choose **Create a wallet**.
    single unsynced key is one lost device away from a lost wallet.
 5. **Create.** The app computes your wallet's address from the full set of keys,
    saves the wallet on this device and opens it. Nothing is sent anywhere yet.
-6. **Activate on Ethereum.** Until then the wallet can receive on any network,
-   but the only thing it can send is its activation. Home shows an **Activate on
+6. **Activate on Ethereum.** Until then the wallet's address setup is stored
+   only in this browser: clear its data first and a wallet with several passkeys
+   can't be restored (one passkey: only with the wallet's address and its
+   passkey). Receive on Ethereum only until then; the only thing it can send is
+   its activation. Home shows an **Activate on
    Ethereum** card with the fee; once the wallet's Ethereum address holds enough
    ETH to cover it, **Activate** sends a transaction that deploys your Safe on
    Ethereum and records every key there. Any first send you make on Ethereum
-   activates it just the same. A wallet with more than one key can be added to
-   another device only after this.
+   activates it just the same. After this it can be restored on any device.
 
 <Callout type="warning" title="Choose your keys now">
 Your address is computed from the keys you finish with, so keys can't be added,

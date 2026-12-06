@@ -320,8 +320,9 @@ self-custody gives you is that Vela is not a second party who can.
 
 ## Recovery
 
-Creating a wallet publishes nothing. Until it is activated it can receive on any
-network but send only its activation: the first transaction on Ethereum, which
+Creating a wallet publishes nothing. Until it is activated, its address setup is
+stored only in the browser that made it, it receives on Ethereum only, and it can
+send only its activation: the first transaction on Ethereum, which
 deploys the Safe and records every key's public key as its owner configuration.
 Every other network builds the wallet's deployment from the keys read from
 Ethereum and checks they derive the same address. On a new device you enter the

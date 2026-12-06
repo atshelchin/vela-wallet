@@ -141,7 +141,8 @@ confirm screen and in Settings.
 
 ### Your first transaction on a network
 
-You can receive on any network before your wallet exists there. The first time
+Once your wallet is activated on Ethereum, you can receive on any network before
+your wallet exists there. The first time
 you send from a network, that transaction also deploys your wallet contract (and
 one small signer contract for each extra key). The deployment gas is included in
 that transaction's fee, so the first send on each network costs more than the

@@ -192,8 +192,8 @@ their place:
   app reads that Safe's owners and each key's public key from Ethereum, checks
   that those keys derive the address you entered, and asks one of your passkeys
   to sign; the signature must verify against one of them. A wallet with more
-  than one key must be activated on Ethereum first — from a device that already
-  has it — before another device can add it. A one-key wallet that is not
+  than one key that is not activated yet can be added only with every one of its
+  passkeys: the app checks that together they derive the address. A one-key wallet that is not
   activated yet is recognised from the signature alone. Older wallets are read
   from the registry contract on Gnosis. No index is asked.
 - **Network details.** The networks Vela ships, with their coins, endpoints,

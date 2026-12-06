@@ -446,8 +446,11 @@ build can change any of them.
   holds no code, the keys the assertion recovers (`webauthn::recover_candidates`) are tried: a
   one-key wallet not yet activated is one whose own address is the address entered; a wallet
   created before spec 111 is found in the Gnosis registry contract, read only, and counts only if
-  its members derive the address (`registry_chain::legacy_step`). Neither: refused, "a multi-key
-  wallet must be activated on Ethereum first". Accounts saved before spec 111 that only the old key
+  its members derive the address (`registry_chain::legacy_step`). Neither: the person may use each
+  of the wallet's passkeys in turn (spec 111 B14); after each, the core searches every subset of
+  the passkeys used × one recovered candidate each × key 0 for the set that derives the address
+  (`safe_config::recover_founding_keys`, at most 7 passkeys), and saves the wallet only on a match;
+  stopping, or 7 with no match, is refused ("the passkeys you used don't make this address"). Accounts saved before spec 111 that only the old key
   index vouched for stay unconfirmed and show no receive address (`app::receive_standing`) until
   `registry_resolve::confirm_step`, reading the chain alone, confirms or refutes them.
 - **Guarantees.** Nothing read is believed unchecked: a lying node or a forged registry entry
@@ -597,8 +600,10 @@ send on another network before the wallet is known to be active on Ethereum (§6
   a phone over hybrid, a security key). The wallet reads the key set from the Safe on Ethereum (or,
   for a wallet created before spec 111, from the Gnosis registry contract) and checks it against
   the address (§6.12). A one-key wallet not yet activated is found from the assertion alone. A
-  multi-key wallet must be activated on Ethereum, from a device that has it, before another device
-  can add it. There is no seed, no guardian and no social recovery: if every founding key is lost,
+  multi-key wallet not yet activated can be added on another device only with every one of its
+  passkeys (spec 111 B14) — until its first transaction on Ethereum mainnet, its address setup is
+  stored only in the browser that made it, and the wallet says so wherever it shows the address
+  (Receive offers Ethereum only; `activation::pre_activation`). There is no seed, no guardian and no social recovery: if every founding key is lost,
   the account is lost.
 - **No Vela service in sign-in.** There is no key index (spec 111): the only reads are Ethereum and,
   for older wallets, the Gnosis registry contract, through the RPC pool. With no node answering,

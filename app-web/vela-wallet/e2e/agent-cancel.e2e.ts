@@ -21,7 +21,7 @@ test('a cancelled call withdraws its approval, and the balances stay hidden', as
 	await page.waitForURL(/\/en\/wallet$/);
 	await enableAgent(page);
 	await page.reload();
-	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(30);
+	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(20);
 
 	expect(await bridge.call('vela_set_balance_privacy', { hidden: true })).toMatchObject({
 		status: 'completed'

@@ -71,8 +71,8 @@ describe('an approval’s detail, in the person’s words', () => {
 		const en = resolveAgentMessages('en');
 		expect(detail({ type: 'clear_storage_item', item: 'rates' })).toBe(en.storage.rates);
 		expect(
-			detail({ type: 'set_service_endpoint', field: 'fiat_rates', url: 'https://x.example' })
-		).toBe(`${en.services.fiat_rates} → https://x.example`);
+			detail({ type: 'set_service_endpoint', field: 'bundler_service', url: 'https://x.example' })
+		).toBe(`${en.services.bundler_service} → https://x.example`);
 		expect(
 			detail({
 				type: 'set_network_endpoint',
@@ -101,17 +101,21 @@ describe('an approval’s detail, in the person’s words', () => {
 
 	it('names a network by its name, or as "Network 59144" — never "chain 59144"', () => {
 		expect(detail({ type: 'remove_network', chain_id: 100 })).toBe('Gnosis');
-		expect(detail({ type: 'add_network', chain_id: 59144, rpc_url: null })).toBe('Network 59144');
-		expect(
-			detail(
-				{ type: 'add_network', chain_id: 59144, rpc_url: null },
-				context('en', { checking: { chain_id: 59144, name: 'Linea' } })
-			)
-		).toBe('Linea');
+		const linea = {
+			type: 'add_network' as const,
+			chain_id: 59144,
+			name: '',
+			native_symbol: 'ETH',
+			rpc_url: 'https://rpc.linea.build'
+		};
+		expect(detail(linea)).toBe('Network 59144 → https://rpc.linea.build');
+		expect(detail(linea, context('en', { checking: { chain_id: 59144, name: 'Linea' } }))).toBe(
+			'Linea → https://rpc.linea.build'
+		);
 	});
 
 	it('names a record by what it moved', () => {
-		expect(detail({ type: 'delete_activity', id: 'r1' })).toBe('5 xDAI · 0x1111…1111');
+		expect(detail({ type: 'delete_activity', id: 'r1' })).toBe('5 xDAI · 0x111111…111111');
 	});
 
 	it('leaves the wallets a switch moves between to the core, by their names', () => {

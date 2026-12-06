@@ -10,22 +10,18 @@
  * could not be reached", which is exactly the distinction a wrong guess would
  * turn into a permanently mis-cached token standard.
  *
- * Two timeouts, two owners, deliberately:
- * - the descriptor fetch's 5 s stays in the fetch layer (`NET_TIMEOUTS.descriptor`),
- *   because it collapses to the same observable "no descriptor" the core already
- *   models;
- * - the 3 s ERC-165 race and the 4 s decimals warm are core `Timer` operations,
- *   because the core decides what a timeout MEANS (render ERC-20 but cache
- *   nothing; fall back to 18 decimals but flag `unverified`).
+ * The descriptor ask is answered "none" without a request (spec 111: the
+ * service that published them is gone). The 3 s ERC-165 race and the 4 s
+ * decimals warm are core `Timer` operations, because the core decides what a
+ * timeout MEANS (render ERC-20 but cache nothing; fall back to 18 decimals but
+ * flag `unverified`).
  *
  * Failure contract (shared effect loop): nothing rejects. Every rejection is
  * converted into the result variant that operation answers with.
  */
 
-import { fetchWithTimeout, NET_TIMEOUTS } from '#lib/services/net.ts';
 import { poolRpcCall } from '#lib/services/rpc-pool.ts';
 import { lookupSelector } from '#lib/services/selector-registry.ts';
-import { getEthereumDataURL } from '#lib/services/endpoints.ts';
 
 import type { ClearShellResult } from '#lib/core/generated/ClearShellResult.ts';
 import type { ClearEffect } from './clear-types';
@@ -76,23 +72,12 @@ export async function executeClearOperation(
 ): Promise<ClearShellResult> {
 	const operation = effect.operation;
 	switch (operation.type) {
-		case 'http_get': {
-			// `fetchDescriptor`'s body: a non-200, a timeout and a network error are
-			// one and the same "no descriptor" (the core caches that null too, so a
-			// 404 isn't re-fetched every render).
-			return coalesced(`http_get\u0001${operation.path}`, async () => {
-				const response = await fetchWithTimeout(
-					`${getEthereumDataURL()}${operation.path}`,
-					{},
-					{ timeoutMs: NET_TIMEOUTS.descriptor }
-				);
-				return {
-					type: 'descriptor_fetched',
-					path: operation.path,
-					json: response.ok ? await response.text() : null
-				};
-			});
-		}
+		case 'http_get':
+			// Published ERC-7730 descriptors lived on Vela's chain-data service,
+			// which is gone (spec 111 B3). Nothing is fetched: the answer is "no
+			// descriptor" at once, and the core decodes with its built-in and
+			// standard tables (the core stops asking in a later step).
+			return { type: 'descriptor_fetched', path: operation.path, json: null };
 
 		case 'rpc_eth_call': {
 			// Keyed on the whole question (probe included), so one leg's answer is

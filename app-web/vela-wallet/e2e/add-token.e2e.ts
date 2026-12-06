@@ -15,13 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CHAINS } from '../src/lib/services/chains';
 import { en, seedSignedIn } from './live-helpers';
-import {
-	denyOffOrigin,
-	readKv,
-	seedNetworkOverrides,
-	stubChainRegistry,
-	stubJsonRpc
-} from './stub-chain';
+import { denyOffOrigin, readKv, seedNetworkOverrides, stubJsonRpc } from './stub-chain';
 import {
 	abiString,
 	answerAggregate3,
@@ -47,17 +41,6 @@ const ETH_USD_8DP = 3000n * 100_000_000n;
  */
 async function stubChain(page: Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

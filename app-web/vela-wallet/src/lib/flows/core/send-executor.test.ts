@@ -149,7 +149,6 @@ const HELD: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 2700,
-	logo_urls: [],
 	spam: false
 };
 
@@ -447,7 +446,6 @@ describe('the wallet’s own Send writes ahead (spec 082 RJ1)', () => {
 					value: '1',
 					symbol: 'xDAI',
 					decimals: 18,
-					logo_urls: [],
 					chain_id: 100,
 					timestamp_s: 1,
 					usd: null,

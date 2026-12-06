@@ -27,7 +27,6 @@ import {
 	happyRelay,
 	readKv,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -46,17 +45,6 @@ const txOf = (n: number) => '0x' + (n + 0x80).toString(16).repeat(32);
 /** Deployed Safe, 3 ETH at $3,000. */
 async function stubChain(page: Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -144,7 +132,7 @@ test('an agent pays 100 people in two batches, the second drafted while the firs
 	await enableAgent(page);
 	await page.reload();
 	await expect(page.getByText(/^\$9[.,]000$/)).toBeVisible({ timeout: 25_000 });
-	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(30);
+	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(20);
 	expect(bridge.tools()).toContain('vela_prepare_batch_transfer');
 
 	// Batch 1: 60 people, drafted onto the wallet's own review.

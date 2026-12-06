@@ -928,13 +928,7 @@ export function dayLabel(dayStartMs: number, m: RowMessages, now = Date.now()): 
 	return formatDate(dayStartMs);
 }
 
-export function liveActivityRow(
-	item: FeedItem,
-	m: RowMessages,
-	hidden: boolean,
-	/** The clock a `day` part is worded against (tests inject one). */
-	now = Date.now()
-): ActivityRowModel {
+export function liveActivityRow(item: FeedItem, m: RowMessages, hidden: boolean): ActivityRowModel {
 	// Spec 082 RG1, spec 093: what the row IS, and where it stands, are the
 	// core's (`FeedItem.kind`, `.status`, `.dapp`) — never guessed from a
 	// direction or looked up in the store here. A row the core describes as a
@@ -977,8 +971,7 @@ export function liveActivityRow(
 		// titled "Not sent" does not say "Failed" again.
 		subtitle: subtitleText(
 			(item.subtitle ?? []).filter((line) => !(notSent && line.type === 'status')),
-			m,
-			now
+			m
 		),
 		amount: masked ? MASK : figure.amount,
 		unit: figure.unit,
@@ -1112,10 +1105,9 @@ export function counterpartyText(address: string): string {
  * A row's second line (spec 093): the core's parts, in its order, each worded
  * here and joined " · ". Which parts there are — a status the tracker has not
  * closed, the site when the title named a protocol, the network, whom a
- * transfer went to or came from, the day on a contact's page — is the core's
- * (`FeedItem.subtitle`). The day reads as the date headers do.
+ * transfer went to or came from — is the core's (`FeedItem.subtitle`).
  */
-export function subtitleText(lines: readonly FeedLine[], m: RowMessages, now = Date.now()): string {
+export function subtitleText(lines: readonly FeedLine[], m: RowMessages): string {
 	return lines
 		.map((line) => {
 			switch (line.type) {
@@ -1135,8 +1127,6 @@ export function subtitleText(lines: readonly FeedLine[], m: RowMessages, now = D
 					return line.site;
 				case 'network':
 					return chainName(line.chain_id);
-				case 'day':
-					return dayLabel(line.day_start_ms, m, now);
 			}
 		})
 		.filter((part) => part !== '')

@@ -15,6 +15,7 @@
  */
 import type { WalletDesktopModel, WalletHeaderModel, WalletHomeModel } from './model';
 import { IDENTICON_PLACEHOLDER_SVG } from './identicon-placeholder';
+import { shortAddress } from '#lib/core/kernels.ts';
 
 export interface WalletIdentity {
 	name: string;
@@ -31,15 +32,18 @@ export const EMPTY_HEADER: WalletHeaderModel = {
 };
 
 /**
- * `0x14fB1f…D1eA5c` — this client's short form, matching its own fixtures and
- * the desktop app's `Identity::display` (8 leading, 6 trailing). The phones
- * cut 6/4 for a 390pt frame; the web's narrowest layout is the same width but
- * its widest is a 1280px desktop, and one form across both is worth more here
- * than matching the phones digit for digit.
+ * `0x14fB1f…D1eA5c` — THE short form, the core's (`primitives::short_address`,
+ * r11-6): EIP-55, `0x` and six, `…`, six, on every shell. Before the core is
+ * loaded (a frame drawn ahead of the wasm, a gallery fixture) the text is cut
+ * at the same places, unchecksummed — the core's own rule for any text it
+ * cannot checksum — and the core says it from the next frame on.
  */
 export function shortenAddress(address: string): string {
-	if (address.length <= 14) return address;
-	return `${address.slice(0, 8)}…${address.slice(-6)}`;
+	try {
+		return shortAddress(address);
+	} catch {
+		return address.length <= 14 ? address : `${address.slice(0, 8)}…${address.slice(-6)}`;
+	}
 }
 
 /** The wallet header for an identity. */

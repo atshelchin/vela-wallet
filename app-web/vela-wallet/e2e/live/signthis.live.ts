@@ -37,9 +37,9 @@ import {
 	denyOffOrigin,
 	happyRelay,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
-	stubRelay
+	stubRelay,
+	PRICE_FEEDS
 } from '../stub-chain';
 import {
 	answerAggregate3,
@@ -357,7 +357,8 @@ test("(a) a site's personal_sign: the short sheet, then the real page in the sam
 
 const STUB = 'https://stub-rpc.test/rpc';
 const RELAY = /vela-relay(-cf)?\.getvela\.app/;
-const USDC = '0x' + 'cc'.repeat(20);
+// Ethereum's built-in USDC (spec 111 B4): the stablecoin every read covers.
+const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const ONE_AND_A_HALF_ETH = 1_500_000_000_000_000_000n;
 const HUNDRED_USDC = 100_000_000n;
 const ETH_USD_8DP = 3000n * 100_000_000n;
@@ -370,17 +371,6 @@ async function stubChain(page: Page): Promise<void> {
 	await denyOffOrigin(page);
 	// The page's own deny-all would also refuse SignThis: it alone goes out.
 	await page.route(/^https:\/\/signthis\.getvela\.app\//, (route) => route.continue());
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [{ symbol: 'USDC', type: 'native', contract: USDC }],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -406,7 +396,13 @@ async function stubChain(page: Page): Promise<void> {
 					case SEL.decimals:
 						return { success: true, data: '0x' + word(6) };
 					case SEL.latestRoundData:
-						return { success: true, data: roundData(ETH_USD_8DP) };
+						// USDC's own feed at $1; every other feed the stub's ETH price.
+						return {
+							success: true,
+							data: roundData(
+								inner.target === PRICE_FEEDS.USDC.address ? 100_000_000n : ETH_USD_8DP
+							)
+						};
 					default:
 						return undefined;
 				}

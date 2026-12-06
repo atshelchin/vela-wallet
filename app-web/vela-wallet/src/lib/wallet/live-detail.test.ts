@@ -89,7 +89,6 @@ const FEED: FeedView = {
 	unread_key: null,
 	unread_network: null,
 	hidden: false,
-	contact_rows: [],
 	// The detail is opened from History's list (`rows`); the home's cut plays
 	// no part in naming a tap.
 	home_rows: [],
@@ -170,8 +169,7 @@ describe('liveTxDetail', () => {
 							value: '0.2',
 							symbol: 'ETH',
 							decimals: 18,
-							usd_value: 600,
-							logo_urls: null
+							usd_value: 600
 						},
 						{
 							to: bob,
@@ -179,8 +177,7 @@ describe('liveTxDetail', () => {
 							value: '0.3',
 							symbol: 'ETH',
 							decimals: 18,
-							usd_value: 900,
-							logo_urls: null
+							usd_value: 900
 						}
 					],
 					ids: ['s1', 's2'],
@@ -191,7 +188,6 @@ describe('liveTxDetail', () => {
 					tx_hash: '0x' + 'c3'.repeat(32),
 					user_op_hash: '0xop',
 					symbol: 'ETH',
-					logo_urls: null,
 					to: null,
 					to_name: null
 				}
@@ -201,7 +197,7 @@ describe('liveTxDetail', () => {
 		expect(detail.breakdownTitle).toContain('2');
 		expect(detail.breakdown?.map((row) => row.label)).toEqual([
 			'Alice',
-			expect.stringMatching(/^0xef/)
+			expect.stringMatching(/^0xef/i)
 		]);
 		expect(detail.breakdown?.[0].identiconSvg).toBeTruthy();
 		// No single "To" fact: the row has no one counterparty.
@@ -248,25 +244,23 @@ describe('liveTxDetail', () => {
 			kind: 'token',
 			mark: expect.objectContaining({
 				ticker: 'ETH',
-				logoUrls: ['https://ethereum-data.getvela.app/chainlogos/eip155-8453.png'],
+				logoUrls: ['/logos/chains/eip155-8453.png'],
 				badgeHidden: true
 			})
 		});
 	});
 
-	// A sweep's record names each coin's logos but not its contract: the
-	// chain's own coin still gets the core's logo after them; a token it cannot
-	// place keeps what it named — never a logo guessed from its ticker.
-	it('a sweep lists its coins with the logos the record named, the own coin’s added', () => {
-		const named = 'https://named.example/usdc.png';
-		const coin = (symbol: string, logo_urls: string[] | null) => ({
+	// A sweep's record names each coin but not its contract: the chain's own
+	// coin gets the core's bundled logo; a token it cannot place keeps its
+	// glyph — never a logo guessed from its ticker.
+	it('a sweep lists its coins, the own coin with its logo, the rest as glyphs', () => {
+		const coin = (symbol: string) => ({
 			to: '0x' + 'cd'.repeat(20),
 			to_name: null,
 			value: '1',
 			symbol,
 			decimals: 18,
-			usd_value: 1,
-			logo_urls
+			usd_value: 1
 		});
 		const detail = liveTxDetail(
 			item('w', {
@@ -277,7 +271,7 @@ describe('liveTxDetail', () => {
 					kind: 'multi_select',
 					count: 3,
 					total_usd: 3,
-					transfers: [coin('ETH', null), coin('USDC', [named]), coin('DEGEN', null)],
+					transfers: [coin('ETH'), coin('USDC'), coin('DEGEN')],
 					ids: ['w1', 'w2', 'w3'],
 					from: '0x' + 'a1'.repeat(20),
 					chain_id: 8453,
@@ -286,7 +280,6 @@ describe('liveTxDetail', () => {
 					tx_hash: '0x' + 'c3'.repeat(32),
 					user_op_hash: '0xop',
 					symbol: null,
-					logo_urls: null,
 					to: '0x' + 'cd'.repeat(20),
 					to_name: null
 				}
@@ -294,8 +287,8 @@ describe('liveTxDetail', () => {
 			ctx
 		);
 		expect(detail.breakdown?.map((row) => [row.label, row.lead?.logoUrls])).toEqual([
-			['ETH', ['https://ethereum-data.getvela.app/chainlogos/eip155-1.png']],
-			['USDC', [named]],
+			['ETH', ['/logos/chains/eip155-1.png']],
+			['USDC', undefined],
 			['DEGEN', undefined]
 		]);
 	});
@@ -1026,7 +1019,7 @@ describe('the asset column', () => {
 		expect(model.panels.assetDetail.facts.map((f) => f.value)).toEqual([
 			'USDT coin',
 			m.assetDetail.priceValue.replace('{{symbol}}', 'USDT').replace('{{value}}', '$2,000.00'),
-			'0xd4d4d4…d4d4d4',
+			'0xd4d4d4…d4D4d4',
 			'18'
 		]);
 		// Only USDT's own rows, on its own chain.

@@ -125,7 +125,7 @@ test('one button: signed in on clientmcp.dev, the wallet is connected', async ({
 		token: 'linked-token',
 		linked: { site: SITE, login: 'alice', clientId: 'c-e2e' }
 	});
-	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(30);
+	await expect.poll(() => bridge.tools().length, { timeout: 30_000 }).toBeGreaterThan(20);
 	// Spec 107 E8: the first connection offers the wallet in front, and only it.
 	expect((await stored(page)).wallets).toEqual(['0xD400866e00B055B20752a826CD5C89b811de130b']);
 	await expect(page.getByTestId('agent-wallets-none')).toHaveCount(0);

@@ -22,7 +22,6 @@ import {
 	happyRelay,
 	readKv,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -43,17 +42,6 @@ const TX_HASH = '0x' + 'b2'.repeat(32);
 
 async function stubChain(page: import('@playwright/test').Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

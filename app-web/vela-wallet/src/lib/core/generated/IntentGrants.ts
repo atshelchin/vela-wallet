@@ -18,7 +18,7 @@ wallets: Array<string>,
  */
 wallet: string, 
 /**
- * Every wallet on this device (its accounts and multisigs): what
+ * Every wallet on this device (its accounts): what
  * erasing it takes away.
  */
 device_wallets: Array<string>, 

@@ -16,6 +16,13 @@
  * is the gate — it fails when the copy is missing or stale rather than letting
  * a build ship a wasm that does not match `pkg-web`.
  *
+ * The bundled logos ride along (spec 111 B3): the core names a network's or
+ * a stablecoin's logo by a path relative to the repo's `assets/` folder
+ * (`logos/chains/eip155-1.png`, `logos/tokens/USDC.png`), and the app serves
+ * it from `static/` under the same path. One copy, `assets/logos/`, mirrored
+ * here — gitignored like the wasm — and `--check` fails when the mirror is
+ * missing a file, holds a stale one, or keeps one `assets/` no longer has.
+ *
  * Usage: node scripts/sync-wasm.mjs [--check]
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -50,9 +57,36 @@ const bytes = readFileSync(source);
 
 const upToDate = existsSync(target) && readFileSync(target).equals(bytes);
 
+/** Every file under `dir`, as paths relative to it. */
+function filesUnder(dir, prefix = '') {
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+		entry.isDirectory()
+			? filesUnder(join(dir, entry.name), `${prefix}${entry.name}/`)
+			: [`${prefix}${entry.name}`]
+	);
+}
+
+const LOGOS_SOURCE = join(REPO, 'assets', 'logos');
+const LOGOS_TARGET = join(STATIC, 'logos');
+if (!existsSync(LOGOS_SOURCE)) fail('assets/logos missing — the bundled logos live there');
+const logoFiles = filesUnder(LOGOS_SOURCE);
+const logoStale = logoFiles.filter((file) => {
+	const mirrored = join(LOGOS_TARGET, file);
+	return (
+		!existsSync(mirrored) || !readFileSync(mirrored).equals(readFileSync(join(LOGOS_SOURCE, file)))
+	);
+});
+const logoExtra = filesUnder(LOGOS_TARGET).filter((file) => !logoFiles.includes(file));
+
 if (check) {
 	if (!upToDate) fail(`static/${asset} is missing or stale — run \`npm run sync:wasm\``);
+	if (logoStale.length > 0 || logoExtra.length > 0)
+		fail(
+			`static/logos differs from assets/logos (${[...logoStale, ...logoExtra].join(', ')}) — run \`npm run sync:wasm\``
+		);
 	console.log(`sync-wasm: static/${asset} matches pkg-web (${bytes.length} bytes)`);
+	console.log(`sync-wasm: static/logos matches assets/logos (${logoFiles.length} files)`);
 	process.exit(0);
 }
 
@@ -67,4 +101,13 @@ for (const name of readdirSync(STATIC)) {
 if (!upToDate) writeFileSync(target, bytes);
 console.log(
 	`sync-wasm: static/${asset} ${upToDate ? 'already current' : 'written'} (${bytes.length} bytes)`
+);
+
+for (const file of logoStale) {
+	mkdirSync(dirname(join(LOGOS_TARGET, file)), { recursive: true });
+	writeFileSync(join(LOGOS_TARGET, file), readFileSync(join(LOGOS_SOURCE, file)));
+}
+for (const file of logoExtra) rmSync(join(LOGOS_TARGET, file));
+console.log(
+	`sync-wasm: static/logos ${logoStale.length + logoExtra.length === 0 ? 'already current' : `updated (${logoStale.length} written, ${logoExtra.length} removed)`} (${logoFiles.length} files)`
 );

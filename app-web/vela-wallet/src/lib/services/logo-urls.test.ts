@@ -86,6 +86,6 @@ describe('logo URLs', () => {
 			null
 		);
 		expect(rows[0].logoUrl).toBeUndefined();
-		expect(rows[1].logoUrl).toMatch(/\/chainlogos\/eip155-137\.png$/);
+		expect(rows[1].logoUrl).toBe('/logos/chains/eip155-137.png');
 	});
 });

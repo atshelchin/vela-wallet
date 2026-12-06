@@ -79,7 +79,7 @@ const VECTOR = JSON.parse(
 const UNKNOWN_SHORT = '0x777777…777777';
 
 const CASE_A = VECTOR.cases.find(
-	(c) => c.name === 'a: execTransaction(swapOwner) on a multisig on the list, v=1'
+	(c) => c.name === 'a: execTransaction(swapOwner) on a Safe the account owns, v=1'
 )!;
 /** ABI `true` / `false`, as a node answers `isOwner`. */
 const TRUE = '0x' + '0'.repeat(63) + '1';

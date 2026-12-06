@@ -36,7 +36,7 @@ function readsNative(chainId: number): boolean {
 	let reads = nativeChains[chainId];
 	if (reads === undefined) {
 		try {
-			reads = balanceReadPlan(chainId, [], null, []).some((slot) => slot.kind === 'native');
+			reads = balanceReadPlan(chainId, []).some((slot) => slot.kind === 'native');
 		} catch {
 			reads = false;
 		}

@@ -1,6 +1,5 @@
 /**
- * ENS namehash (EIP-137), shared by the identity waterfall and the Chainlink
- * fiat feeds (both Expo files carried their own copy — one here).
+ * ENS namehash (EIP-137), for the identity waterfall's reverse lookup.
  *
  *   namehash("")    = 0x00…00
  *   namehash("a.b") = keccak256(namehash("b") ‖ keccak256("a"))

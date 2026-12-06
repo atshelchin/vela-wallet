@@ -111,8 +111,7 @@ subtitle: Array<FeedLine>,
 figure_maskable: boolean, 
 /**
  * A transfer's token contract (round 5), as its record stored it
- * ([`FeedTxRecord::token`]): a received or sent token's — a multisig's
- * executed transfers too — so the shell draws the core's provenance
+ * ([`FeedTxRecord::token`]): a received or sent token's — so the shell draws the core's provenance
  * note (`token_provenance`: unverified, or not the real one) beside the
  * symbol. `None` for the chain's coin, a dApp row, a signature, a
  * folded batch (its lines carry their own) and an older record.

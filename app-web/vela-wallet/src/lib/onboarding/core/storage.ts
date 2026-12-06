@@ -356,10 +356,8 @@ export function clearSignedInWallet(): void {
  * Absent fields stay absent — the cores apply their own defaults merge.
  */
 export type ServiceEndpoints = {
-	ethereumDataURL?: string;
 	passkeyIndexURL?: string;
 	bundlerServiceURL?: string;
-	fiatRatesURL?: string;
 	/** Spec 038 #E4 — where an unknown AAGUID is looked up; absent = the default node. */
 	aaguidDirectoryURL?: string;
 };

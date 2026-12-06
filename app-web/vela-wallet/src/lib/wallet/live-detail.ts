@@ -201,7 +201,7 @@ function chainFact(chainId: number, m: WalletFlowMessages): FactRowModel {
  */
 function sweptCoinMark(chainId: number, transfer: FeedBatchTransfer): TokenMarkModel {
 	const own = transfer.symbol.toUpperCase() === nativeSymbol(chainId).toUpperCase();
-	return tokenMarkFor(chainId, transfer.symbol, own ? null : '', transfer.logo_urls ?? []);
+	return tokenMarkFor(chainId, transfer.symbol, own ? null : '');
 }
 
 /** When it happened, in the home's day words and the person's time preset. */

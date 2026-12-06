@@ -11,6 +11,7 @@
 import type { IntentAction } from '#lib/core/generated/IntentAction.ts';
 import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 import { fill } from '#lib/wallet/messages.ts';
+import { shortenAddress } from '#lib/wallet/identity.ts';
 import type { AgentMessages } from './messages';
 
 export type DetailContext = {
@@ -37,10 +38,9 @@ export type DetailContext = {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** `0x066e…d704`. */
+/** THE short form (`0x066e1a…a3d704`), the core's. */
 function short(address: string): string {
-	const a = address.trim();
-	return a.length <= 12 ? a : `${a.slice(0, 6)}…${a.slice(-4)}`;
+	return shortenAddress(address.trim());
 }
 
 /** The number and date formats, shown as Settings shows them: by example. */

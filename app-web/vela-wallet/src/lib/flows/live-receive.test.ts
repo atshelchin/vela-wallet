@@ -275,7 +275,6 @@ describe('the desktop column title (T484)', () => {
 					decimals: 18,
 					token_address: null,
 					price_usd: 2450,
-					logo_urls: [],
 					spam: false
 				},
 				recipient: '',
@@ -313,7 +312,6 @@ describe('the desktop column title (T484)', () => {
 				tx_error: null,
 				receipt: null,
 				show_scanner: false,
-				show_contact_picker: false,
 				show_batch_import: false,
 				treasury_bootstrap: null,
 				is_signing: false,

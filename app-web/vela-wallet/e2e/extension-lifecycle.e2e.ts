@@ -430,10 +430,8 @@ async function pointAtStubNet(wallet: Page): Promise<void> {
 			localStorage.setItem(
 				'vela.serviceEndpoints',
 				JSON.stringify({
-					ethereumDataURL: `${net}/data`,
 					passkeyIndexURL: `${net}/index`,
 					bundlerServiceURL: `${net}/relay`,
-					fiatRatesURL: `${net}/fx`,
 					aaguidDirectoryURL: `${net}/aaguid`
 				})
 			);

@@ -43,7 +43,8 @@ const VECTORS = JSON.parse(
 
 describe('where each signature goes (R7)', () => {
 	it('answers every shared vector as the core does', () => {
-		expect(VECTORS.cases.length).toBeGreaterThanOrEqual(50);
+		// 45 since spec 111 took the multisig accounts' cases out.
+		expect(VECTORS.cases.length).toBeGreaterThanOrEqual(45);
 		for (const c of VECTORS.cases) {
 			expect(signingRoute(VECTORS.accounts[c.account], c.method), JSON.stringify(c)).toEqual(
 				c.route

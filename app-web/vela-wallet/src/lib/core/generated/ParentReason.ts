@@ -3,4 +3,4 @@
 /**
  * Why a request was refused.
  */
-export type ParentReason = "member" | "owner" | "unchecked";
+export type ParentReason = "owner" | "unchecked";

@@ -11,14 +11,9 @@ export type NetDappAddView = { tab: string, id: string, origin: string,
  */
 host: string, chain_id: number, 
 /**
- * The catalog's name for the chain; the page's when the catalog does not
- * know it (`from_site`); empty until the catalog has answered.
+ * The page's name for the chain (Vela's own for a network it ships).
  */
-name: string, native_symbol: string, rpc_host: string | null, explorer_host: string | null, 
-/**
- * Name, coin, RPC and explorer are the page's, not Vela's catalog's.
- */
-from_site: boolean, phase: NetDappAddPhase, 
+name: string, native_symbol: string, rpc_host: string | null, explorer_host: string | null, phase: NetDappAddPhase, 
 /**
  * `wrong_rpc`: the chain id the page's RPC answered.
  */
@@ -31,11 +26,6 @@ compat: NetCompatibility | null,
  * "Add Network" acts.
  */
 can_add: boolean, 
-/**
- * The RPC tried is the page's, though the catalog names the chain (it
- * lists no RPC Vela may use).
- */
-rpc_from_site: boolean, 
 /**
  * `check_failed` with an RPC to save that never answered for another
  * chain: the person may add it unverified, on an explicit confirmation

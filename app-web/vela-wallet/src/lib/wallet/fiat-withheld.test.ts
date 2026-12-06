@@ -205,7 +205,6 @@ describe('the testnet space', () => {
 			decimals: 6,
 			token_address: stable.token_address,
 			price_usd: 1,
-			logo_urls: [],
 			spam: false
 		};
 		const relayFee = {

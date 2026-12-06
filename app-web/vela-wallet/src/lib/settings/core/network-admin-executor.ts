@@ -2,7 +2,7 @@
  * The only place the `network_admin` core touches the outside world — WEB.
  *
  * Ported from src/services/wallet-state-core/network-admin-executor.ts
- * @ e78afdfa (spec 024). Same sixteen operations, same codecs, same probes,
+ * @ e78afdfa (spec 024). Same operations, same codecs, same probes,
  * same stored bytes. The probes travel WITH the executor — they are its
  * operation-local HTTP, not the RPC pool — because the core's add gate is
  * real: `add_confirmed` refuses a candidate whose compatibility was never
@@ -30,7 +30,6 @@ import { ensureShownNetworks, refreshCustomNetworks } from '#lib/services/networ
 import { loadShownNetworks, SHOWN_NETWORKS_KEY } from '#lib/services/shown-networks.ts';
 import { announceWalletSync } from '#lib/wallet/core/wallet-sync.ts';
 import { invalidateAllPools, refreshPool } from '#lib/services/rpc-pool.ts';
-import { fetchRawChainData, loadSearchIndex } from '#lib/services/chain-registry.ts';
 import { fetchWithTimeout, NET_TIMEOUTS } from '#lib/services/net.ts';
 import {
 	loadServiceEndpoints,
@@ -38,10 +37,8 @@ import {
 	type ServiceEndpoints
 } from '#lib/onboarding/core/storage.ts';
 
-import type { NetChainIndexEntry } from '#lib/core/generated/NetChainIndexEntry.ts';
 import type { NetCustomNetwork } from '#lib/core/generated/NetCustomNetwork.ts';
 import type { NetHealthBody } from '#lib/core/generated/NetHealthBody.ts';
-import type { NetRawChainData } from '#lib/core/generated/NetRawChainData.ts';
 import type { NetNetworkConfig } from '#lib/core/generated/NetNetworkConfig.ts';
 import type { NetProviderKeys } from '#lib/core/generated/NetProviderKeys.ts';
 import type { NetShellResult } from '#lib/core/generated/NetShellResult.ts';
@@ -112,7 +109,6 @@ function decodeCustomNetwork(raw: unknown): NetCustomNetwork | null {
 		icon_label: asString(r.iconLabel),
 		icon_color: asString(r.iconColor),
 		icon_bg: asString(r.iconBg),
-		logo_url: asString(r.logoURL),
 		is_l2: r.isL2 === true,
 		rpc_url: asString(r.rpcURL),
 		explorer_url: asString(r.explorerURL),
@@ -132,7 +128,6 @@ function encodeCustomNetwork(n: NetCustomNetwork): Record<string, unknown> {
 		iconLabel: n.icon_label,
 		iconColor: n.icon_color,
 		iconBg: n.icon_bg,
-		logoURL: n.logo_url,
 		isL2: n.is_l2,
 		rpcURL: n.rpc_url,
 		explorerURL: n.explorer_url,
@@ -189,12 +184,8 @@ function decodeArray<T>(raw: string | null, decode: (item: unknown) => T | null)
  */
 function decodeStoredEndpoints(stored: ServiceEndpoints): NetStoredEndpoints {
 	return {
-		ethereum_data_url: asOptionalString(stored.ethereumDataURL),
 		passkey_index_url: asOptionalString(stored.passkeyIndexURL),
-		bundler_service_url: asOptionalString(stored.bundlerServiceURL),
-		fiat_rates_url: asOptionalString(stored.fiatRatesURL),
-		// No multisig service on this wallet (spec 111).
-		genesis_service_url: null
+		bundler_service_url: asOptionalString(stored.bundlerServiceURL)
 	};
 }
 
@@ -216,71 +207,8 @@ function decodeProviderKeys(raw: string | null): NetProviderKeys {
 	};
 }
 
-/**
- * `/chains/eip155-{id}.json` as the core wants it: raw, unfiltered. Only the
- * explorer entries are flattened to their `url` (the core's field is a string
- * list); every parsing *decision* — the `??` defaults, the HTTPS filter, the
- * key-placeholder rejection — belongs to `parse_chain_data` in Rust.
- */
-function decodeRawChainData(data: unknown): NetRawChainData | null {
-	if (data === null || typeof data !== 'object') return null;
-	const r = data as Record<string, unknown>;
-	const native = (r.nativeCurrency ?? null) as Record<string, unknown> | null;
-	const chainId = typeof r.chainId === 'number' ? r.chainId : null;
-	const decimals = native && typeof native.decimals === 'number' ? native.decimals : null;
-	return {
-		chain_id: chainId,
-		name: asOptionalString(r.name),
-		short_name: asOptionalString(r.shortName),
-		native_currency_name: native ? asOptionalString(native.name) : null,
-		native_currency_symbol: native ? asOptionalString(native.symbol) : null,
-		native_currency_decimals: decimals,
-		rpc: Array.isArray(r.rpc) ? r.rpc.filter((u): u is string => typeof u === 'string') : [],
-		explorers: Array.isArray(r.explorers)
-			? r.explorers.map((e) =>
-					e !== null && typeof e === 'object' ? asString((e as Record<string, unknown>).url) : ''
-				)
-			: [],
-		testnet: r.testnet === true,
-		// set-5: SLIP-44 coin type 1 marks a test network; what it means is the core's.
-		...(typeof r.slip44 === 'number' &&
-			Number.isInteger(r.slip44) &&
-			r.slip44 >= 0 &&
-			r.slip44 <= MAX_CHAIN_ID && { slip44: r.slip44 })
-	};
-}
-
 /** The core's `chain_id` is a `u32`; an id the core cannot represent is not a row. */
 const MAX_CHAIN_ID = 0xffff_ffff;
-
-/**
- * The live index carries chain ids above `u32::MAX` (7078815900 is the first).
- * One such row used to pass through as a JS number, serde then refused the
- * ENTIRE `search_index` result over it, and the add-network wizard sat on
- * 搜索中 forever with nothing in any log. A row the core cannot represent is
- * dropped here — the shell's one job on this path is to hand the core rows it
- * can read (found by the iOS session, spec 050; fixed for web in 028 US5).
- */
-function decodeSearchIndex(rows: unknown): NetChainIndexEntry[] {
-	if (!Array.isArray(rows)) return [];
-	const out: NetChainIndexEntry[] = [];
-	for (const raw of rows) {
-		if (raw === null || typeof raw !== 'object') continue;
-		const r = raw as Record<string, unknown>;
-		const chainId = Number(r.chainId);
-		if (!Number.isInteger(chainId) || chainId < 0 || chainId > MAX_CHAIN_ID) continue;
-		out.push({
-			chain_id: chainId,
-			name: asString(r.name),
-			short_name: asString(r.shortName),
-			native_currency_symbol: asString(r.nativeCurrencySymbol),
-			has_logo: r.hasLogo === true,
-			// Only the core marks one of Vela's own networks; the index never does.
-			vela: false
-		});
-	}
-	return out;
-}
 
 /**
  * `retire_provider_keys`: the configs first, and the keys deleted only once
@@ -409,28 +337,6 @@ async function fetchServiceHealthBody(
 	};
 }
 
-/**
- * The fiat probe. The two accepted shapes decide the COUNT here (a
- * shell-side shape question); whether a count of zero is a failure is the
- * core's call.
- */
-async function fetchFiatRatesBody(
-	url: string
-): Promise<{ body: NetHealthBody; latencyMs: number }> {
-	const start = Date.now();
-	const res = await fetchWithTimeout(url, { method: 'GET' }, { timeoutMs: PROBE_TIMEOUT_MS });
-	const latencyMs = Date.now() - start;
-	if (!res.ok) return { body: { type: 'http_error', status: res.status }, latencyMs };
-	const data = (await res.json()) as unknown;
-	const rates = (data as { rates?: unknown } | null)?.rates;
-	const count = Array.isArray(data)
-		? data.length
-		: rates !== null && typeof rates === 'object'
-			? Object.keys(rates).length
-			: 0;
-	return { body: { type: 'rates', rate_count: count }, latencyMs };
-}
-
 // ---------------------------------------------------------------------------
 // Executor
 // ---------------------------------------------------------------------------
@@ -454,8 +360,6 @@ export async function executeNetworkAdminOperation(effect: NetEffect): Promise<N
 				network_configs: decodeArray(networkConfigs, decodeNetworkConfig),
 				endpoints: decodeStoredEndpoints(loadServiceEndpoints()),
 				provider_keys: decodeProviderKeys(providers),
-				// No multisig accounts here (spec 111): their service is no endpoint.
-				multisig_service: false,
 				...(shown === null ? {} : { shown_networks: shown })
 			};
 		}
@@ -493,34 +397,22 @@ export async function executeNetworkAdminOperation(effect: NetEffect): Promise<N
 		case 'write_service_endpoints': {
 			// Through the onboarding module (D3a): same key, same camelCase shape.
 			// The core sends the complete merged record — its strings, verbatim,
-			// exactly as the Expo saver received them — but the multisig service,
-			// which this wallet does not use (spec 111).
+			// exactly as the Expo saver received them. The retired services'
+			// fields (chain data, fiat rates, multisig — spec 111) are not
+			// written back, so a record that held them drops them here.
 			const e = operation.endpoints;
+			// The AAGUID directory is not the core's field: kept as stored.
+			const { aaguidDirectoryURL } = loadServiceEndpoints();
 			saveServiceEndpoints({
-				ethereumDataURL: e.ethereum_data_url,
 				passkeyIndexURL: e.passkey_index_url,
 				bundlerServiceURL: e.bundler_service_url,
-				fiatRatesURL: e.fiat_rates_url
+				...(aaguidDirectoryURL === undefined ? {} : { aaguidDirectoryURL })
 			});
 			return { type: 'written' };
 		}
 
 		case 'retire_provider_keys':
 			return retireProviderKeys(operation.configs);
-
-		case 'start_search_debounce':
-			await new Promise<void>((resolve) => setTimeout(resolve, operation.ms));
-			return { type: 'debounce_elapsed' };
-
-		case 'fetch_search_index':
-			return { type: 'search_index', chains: decodeSearchIndex(await loadSearchIndex()) };
-
-		case 'fetch_chain_info':
-			return {
-				type: 'chain_info',
-				chain_id: operation.chain_id,
-				data: decodeRawChainData(await fetchRawChainData(operation.chain_id))
-			};
 
 		case 'probe_rpc':
 			return probeRpc(operation.url);
@@ -567,11 +459,6 @@ export async function executeNetworkAdminOperation(effect: NetEffect): Promise<N
 			return { type: 'service_health', field: operation.field, body, latency_ms: latencyMs };
 		}
 
-		case 'fetch_fiat_rates': {
-			const { body, latencyMs } = await fetchFiatRatesBody(operation.url);
-			return { type: 'fiat_rates', body, latency_ms: latencyMs };
-		}
-
 		case 'invalidate_pools':
 			// Live since spec 025: the pool facade is the one resident router.
 			if (operation.chain_id === null) invalidateAllPools();
@@ -608,15 +495,8 @@ export function networkAdminOperationFailure(effect: NetEffect): NetShellResult 
 				type: 'store_loaded',
 				custom_networks: [],
 				network_configs: [],
-				endpoints: {
-					ethereum_data_url: null,
-					passkey_index_url: null,
-					bundler_service_url: null,
-					fiat_rates_url: null,
-					genesis_service_url: null
-				},
-				provider_keys: { alchemy: null, drpc: null, ankr: null },
-				multisig_service: false
+				endpoints: { passkey_index_url: null, bundler_service_url: null },
+				provider_keys: { alchemy: null, drpc: null, ankr: null }
 			};
 		case 'write_custom_networks':
 		case 'write_network_configs':
@@ -629,12 +509,6 @@ export function networkAdminOperationFailure(effect: NetEffect): NetShellResult 
 			// Not best-effort: nothing is known to be written, so the keys stay
 			// and the next load retries.
 			return { type: 'provider_keys_retired', configs_written: false, keys_removed: false };
-		case 'start_search_debounce':
-			return { type: 'debounce_elapsed' };
-		case 'fetch_search_index':
-			return { type: 'search_index', chains: [] };
-		case 'fetch_chain_info':
-			return { type: 'chain_info', chain_id: operation.chain_id, data: null };
 		case 'probe_rpc':
 			return { type: 'probed', url: operation.url, reported_chain_id: null, latency_ms: 0 };
 		case 'probe_reachable':
@@ -650,8 +524,6 @@ export function networkAdminOperationFailure(effect: NetEffect): NetShellResult 
 				body: { type: 'failed' },
 				latency_ms: 0
 			};
-		case 'fetch_fiat_rates':
-			return { type: 'fiat_rates', body: { type: 'failed' }, latency_ms: 0 };
 		case 'invalidate_pools':
 			return { type: 'invalidated' };
 		case 'clear_bundler_cache':

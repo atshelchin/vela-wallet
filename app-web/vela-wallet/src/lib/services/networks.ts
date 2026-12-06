@@ -22,6 +22,7 @@ import { allowedOrNull } from './url-policy';
 import { onWalletSyncElsewhere } from '#lib/wallet/core/wallet-sync.ts';
 import type { NetShownNetworks } from '#lib/core/generated/NetShownNetworks.ts';
 import { SERVICE_DEFAULTS } from '#lib/core/generated/serviceDefaults.ts';
+import { builtinNetworkDisplayName } from '#lib/core/kernels.ts';
 
 /**
  * A network as the services know it. Its logo is not a field: it lives on the
@@ -276,9 +277,23 @@ export function chainName(chainId: number): string {
  */
 export function namedChain(chainId: number): string | undefined {
 	return (
+		builtinName(chainId) ??
 		DEFAULT_NETWORKS.find((n) => n.chainId === chainId)?.displayName ??
 		_customNetworkCache.find((n) => n.chainId === chainId)?.displayName
 	);
+}
+
+/**
+ * A built-in network's name is the core's (`builtin_network_display_name`).
+ * The table's `displayName` answers only before the wasm has loaded (a
+ * prerendered or first frame), and `chains.test.ts` pins it to the core's.
+ */
+function builtinName(chainId: number): string | undefined {
+	try {
+		return builtinNetworkDisplayName(chainId);
+	} catch {
+		return undefined;
+	}
 }
 
 export function networkForChainId(chainId: number): Network | null {

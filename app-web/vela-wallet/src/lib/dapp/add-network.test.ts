@@ -22,7 +22,6 @@ function view(over: Partial<NetDappAddView> = {}): NetDappAddView {
 		native_symbol: 'ETH',
 		rpc_host: 'rpc.sepolia.example',
 		explorer_host: 'sepolia.etherscan.io',
-		from_site: false,
 		phase: 'ready',
 		reported_chain_id: null,
 		compat: {
@@ -39,7 +38,6 @@ function view(over: Partial<NetDappAddView> = {}): NetDappAddView {
 			setup_url: null
 		},
 		can_add: true,
-		rpc_from_site: false,
 		can_add_unverified: false,
 		vela_network: false,
 		...over
@@ -107,7 +105,9 @@ describe('the add-network card', () => {
 			'Explorer'
 		]);
 		expect(card.dismiss).toBe('Cancel');
-		expect(card.fromSite).toBeNull();
+		// Nothing is looked up (spec 111 B3): a network not Vela's own is the
+		// site's words, and said so.
+		expect(card.fromSite).toBe(m.fromSite);
 	});
 
 	it('closes a verdict with Done and never offers Add', () => {
@@ -118,7 +118,7 @@ describe('the add-network card', () => {
 		expect(incompatible.add).toBeNull();
 		expect(incompatible.dismiss).toBe('Done');
 		const wrong = addNetworkCard(
-			view({ phase: 'wrong_rpc', can_add: false, reported_chain_id: 100, from_site: true }),
+			view({ phase: 'wrong_rpc', can_add: false, reported_chain_id: 100 }),
 			m
 		);
 		expect(wrong.note).toBe('That RPC serves a different network (chain 100, expected 11155111).');
@@ -219,12 +219,6 @@ describe('the add-network card', () => {
 		);
 		expect(none.note).toBe(m.whyNoRpc);
 		expect(none.unverified).toBeNull();
-	});
-
-	it("a catalog chain checked on the site's RPC says whose RPC it is", () => {
-		const card = addNetworkCard(view({ rpc_from_site: true }), m);
-		expect(card.fromSite).toBe(m.rpcFromSite);
-		expect(m.rpcFromSite).not.toBe('');
 	});
 });
 

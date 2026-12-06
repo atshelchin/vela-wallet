@@ -86,7 +86,6 @@ describe('the send machine, opened before the currency commits', () => {
 		decimals: 18,
 		token_address: null,
 		price_usd: 3000,
-		logo_urls: [],
 		spam: false
 	};
 

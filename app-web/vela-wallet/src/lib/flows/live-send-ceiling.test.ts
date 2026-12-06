@@ -41,7 +41,6 @@ const ARC_USDC: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 1,
-	logo_urls: [],
 	spam: false
 };
 const HELD = 119_600_000_000_000_000n;

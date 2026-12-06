@@ -47,7 +47,7 @@ import type { FeeSpeedModel } from '#lib/flows/model.ts';
 import type { FeeSpeedView } from '#lib/core/generated/FeeSpeedView.ts';
 import type { FeeTier } from '#lib/core/generated/FeeTier.ts';
 import { chainLogoURL, tokenMarkFor } from '#lib/flows/marks.ts';
-import { browserSiteLabel, checksumAddress, signConfirmState } from '#lib/core/kernels.ts';
+import { checksumAddress, signConfirmState, siteLabel } from '#lib/core/kernels.ts';
 import { estimateRevertsFor } from '#lib/services/estimate-verdict.ts';
 import { exactAmount, moneyText, trimBalance } from '#lib/wallet/live.ts';
 import { showsFiat } from '#lib/network-space/fiat.ts';
@@ -58,7 +58,6 @@ import { shortenAddress } from '#lib/wallet/identity.ts';
 import type { WalletIdentity } from '#lib/wallet/identity.ts';
 import { fill } from '#lib/wallet/messages.ts';
 import { venueBlockText } from '#lib/settings/venue.ts';
-import { getEthereumDataURL } from '#lib/services/endpoints.ts';
 import { txParams } from './core/tx-params';
 import { rawWords } from './raw-json';
 import { failedFeeTappable } from '#lib/flows/fee-failure.ts';
@@ -162,8 +161,8 @@ export interface SigningLiveInputs {
 	identicon: (seed: string) => string;
 	/**
 	 * The descriptor service's host, as the provenance line names it
-	 * ("… via ERC-7730 · ethereum-data.getvela.app · unauthenticated").
-	 * Absent: read from the service settings.
+	 * ("… via ERC-7730 · <host> · unauthenticated"). Absent: none — no
+	 * descriptor is fetched from a service (spec 111).
 	 */
 	descriptorHost?: string;
 }
@@ -226,17 +225,13 @@ function fieldRow(field: ClearSignField, inputs?: SigningLiveInputs): KeyValueRo
 }
 
 /**
- * The descriptor service's host, for the provenance line: the one the
- * person's settings point at (which they can edit), never a name the
- * descriptor gives itself.
+ * The descriptor service's host, for the provenance line, never a name the
+ * descriptor gives itself. No descriptor is fetched any more (spec 111: the
+ * chain-data service is gone), so there is no host to name unless a caller
+ * gives one.
  */
 function descriptorHostOf(inputs: SigningLiveInputs): string {
-	if (inputs.descriptorHost !== undefined) return inputs.descriptorHost;
-	try {
-		return new URL(getEthereumDataURL()).host;
-	} catch {
-		return '';
-	}
+	return inputs.descriptorHost ?? '';
 }
 
 /** Who a line's label is from, in the words a row's marker says it. */
@@ -2069,7 +2064,7 @@ export function buildSigningModel(raw: SigningLiveInputs): SigningModel | null {
 	const host = new URL(request.origin).host;
 	// Spec 082 RE7 (F14): the core's `site_label` — a name that IS its host
 	// is said once, and the host line stays whenever it adds something.
-	const label = browserSiteLabel(dapp?.name ?? '', host);
+	const label = siteLabel(dapp?.name ?? '', host);
 	const name = label.name;
 	// The wallet's own request (the key backup) is the shell's say-so, carried
 	// by the core (`first_party`) — never the origin: a page served from the

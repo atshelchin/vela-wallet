@@ -43,6 +43,8 @@
 	import { markHistory, replaceUrl } from '#lib/ui/history.ts';
 	import CoreWaiting from '#lib/ui/CoreWaiting.svelte';
 	import { intents } from '#lib/intents/index.svelte.ts';
+	import { wizardNetwork } from '#lib/intents/networks.ts';
+	import type { NetworkDescribed } from '#lib/settings/net-events.ts';
 	import { transfers } from '#lib/intents/transfers.svelte.ts';
 	import { sendDesk } from '#lib/flows/send-desk.svelte.ts';
 	import { screenDesk } from '#lib/flows/screen-desk.svelte.ts';
@@ -647,11 +649,9 @@
 							netPendingAdd = candidate;
 							// Through the intents (spec 103): the wizard checked this
 							// chain already, so only the add is sent, as before.
-							void intents.invoke('person', {
-								type: 'add_network',
-								chain_id: candidate,
-								rpc_url: null
-							});
+							const network = wizardNetwork();
+							if (network !== null)
+								void intents.invoke('person', { type: 'add_network', ...network });
 							return;
 						}
 						const first = addTokenChoice(addTokenView?.found ?? [], addTokenChain).found;
@@ -685,6 +685,11 @@
 					// core, and the same chain checked again with it kept.
 					customRpc: (value: string) => {
 						networkAdmin.dispatch({ type: 'custom_rpc_edited', value });
+					},
+					// Spec 111 B3: a network Vela does not ship, as the person
+					// described it — the core checks it, nothing is looked up.
+					describe: (network: NetworkDescribed) => {
+						networkAdmin.dispatch({ type: 'chain_described', ...network });
 					},
 					recheck: () => {
 						const chainId = networkAdmin.view.wizard.chain_info?.chain_id;

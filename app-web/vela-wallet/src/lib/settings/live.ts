@@ -32,7 +32,7 @@ import { chainName } from '#lib/services/networks.ts';
 import { encodeQr } from '#lib/wallet/qr.ts';
 import { MASK } from '#lib/wallet/fixtures.ts';
 
-import type { NetChainIndexEntry } from '#lib/core/generated/NetChainIndexEntry.ts';
+import type { NetChainSuggestion } from '#lib/core/generated/NetChainSuggestion.ts';
 import type { NetCompatibility } from '#lib/core/generated/NetCompatibility.ts';
 import type { NetNetworkRow } from '#lib/core/generated/NetNetworkRow.ts';
 import type { NetProbeHealth } from '#lib/core/generated/NetProbeHealth.ts';
@@ -150,9 +150,8 @@ function servicePill(health: NetServiceHealth, m: SettingsMessages): StatusPillM
 // ---------------------------------------------------------------------------
 
 /**
- * A chain's mark with its logo from the data endpoint, the drawn letter and
- * colour beneath for when the fetch fails. No chain id — an index row the
- * index itself says has no logo — draws the letter and asks for nothing.
+ * A chain's mark with its bundled logo, the drawn letter and colour beneath
+ * for a network without one. No chain id draws the letter alone.
  */
 function chainMark(id: string, name: string, chainId?: number): ChainMarkModel {
 	const drawn = markFor(id, name);
@@ -330,16 +329,14 @@ export function liveNetworkDetail(
 // Add-network wizard
 // ---------------------------------------------------------------------------
 
-function suggestionRow(entry: NetChainIndexEntry, m: SettingsMessages): NetworkRowModel {
+/** A suggestion is always one of Vela's own networks, out of the list (spec 111 B3). */
+function suggestionRow(entry: NetChainSuggestion, m: SettingsMessages): NetworkRowModel {
 	return {
 		id: String(entry.chain_id),
-		mark: entry.vela
-			? chainMark(entry.short_name, entry.name, entry.chain_id)
-			: chainMark('', entry.name, entry.has_logo ? entry.chain_id : undefined),
+		mark: chainMark(entry.short_name, entry.name, entry.chain_id),
 		name: entry.name,
 		meta: chainMeta(m, entry.chain_id),
-		// One of Vela's own networks, out of the list — said as what it is.
-		...(entry.vela ? { tag: m.addNetwork.velaNetwork } : {})
+		tag: m.addNetwork.velaNetwork
 	};
 }
 
@@ -380,7 +377,7 @@ function addNetworkBody(
 	// Search phases: the list is the whole surface. The field shows the
 	// core's query — the model always had a place for it and nothing filled
 	// it, so the field kept its text only for as long as it stayed mounted.
-	if (wizard.phase === 'idle' || wizard.phase === 'searching' || wizard.phase === 'suggested') {
+	if (wizard.phase === 'idle' || wizard.phase === 'suggested') {
 		// set-5: an add empties the wizard, and it used to say nothing else —
 		// the search came back blank as if the tap had not taken. It says what
 		// was added and to which space (it may not be the one in front), until
@@ -400,6 +397,8 @@ function addNetworkBody(
 			...base,
 			query: wizard.query,
 			results: wizard.suggestions.map((s) => suggestionRow(s, m)),
+			// A network Vela does not ship is described, never looked up.
+			describe: m.addNetwork.describe,
 			...notice
 		};
 	}
@@ -409,8 +408,8 @@ function addNetworkBody(
 	const meta = info !== null ? chainMeta(m, info.chain_id) : '';
 	const mark = chainMark('', name, info?.chain_id);
 
-	// Resolving / checking: a candidate with the neutral "checking" badge.
-	if (wizard.phase === 'resolving' || wizard.phase === 'checking') {
+	// Checking: a candidate with the neutral "checking" badge.
+	if (wizard.phase === 'checking') {
 		return {
 			...base,
 			subtitle: info !== null ? `${name} · ${meta}` : m.addNetwork.searching,
@@ -621,27 +620,18 @@ function setupLink(refusal: NetRefusal, m: SettingsMessages): AddNetworkModel['s
 
 type EndpointCopyKey = keyof SettingsMessages['endpoints'];
 
-/**
- * The words for each service field this wallet uses. A field the core lists
- * that has none here is a service this wallet does not use (spec 111: the
- * multisig genesis service) and is not drawn.
- */
-const ENDPOINT_COPY: Partial<
-	Record<NetEndpointField, { label: EndpointCopyKey; hint: EndpointCopyKey }>
-> = {
-	ethereum_data: { label: 'chainDataLabel', hint: 'chainDataHint' },
+/** The words for each service field the core lists. */
+const ENDPOINT_COPY: Record<NetEndpointField, { label: EndpointCopyKey; hint: EndpointCopyKey }> = {
 	passkey_index: { label: 'passkeyLabel', hint: 'passkeyHint' },
-	bundler_service: { label: 'bundlerLabel', hint: 'bundlerHint' },
-	fiat_rates: { label: 'fiatLabel', hint: 'fiatHint' }
+	bundler_service: { label: 'bundlerLabel', hint: 'bundlerHint' }
 };
 
 export function liveEndpoints(view: NetView, m: SettingsMessages): EndpointsModel {
 	return {
 		title: m.advanced.endpointsTitle,
 		description: m.endpoints.description,
-		fields: view.endpoints.flatMap((e) => {
+		fields: view.endpoints.map((e) => {
 			const copy = ENDPOINT_COPY[e.field];
-			if (copy === undefined) return [];
 			return {
 				id: e.field,
 				label: m.endpoints[copy.label],
@@ -1525,12 +1515,6 @@ function sizeText(bytes: number): string {
 	return `${amount} ${unit}`;
 }
 
-/**
- * The drawn rows that describe something this client does not have: a browser
- * of its own, an address book (spec 111 B6).
- */
-const WEB_HAS_NO: Partial<Record<StorageItemId, true>> = { browsing: true, contacts: true };
-
 /** The row's meta line: the fixture's own shape, with the measured figures. */
 function storageItemMeta(
 	id: StorageItemId,
@@ -1568,9 +1552,7 @@ export function withLiveStorage<M extends { storage: SettingsHomeModel['storage'
 	report: DeviceStorageReport,
 	m: SettingsMessages
 ): M {
-	const listed = (Object.entries(report.items) as [StorageItemId, StorageItemReport][]).filter(
-		([id]) => !WEB_HAS_NO[id]
-	);
+	const listed = Object.entries(report.items) as [StorageItemId, StorageItemReport][];
 	const groupBytes = { user: 0, cache: 0, sessions: 0 };
 	for (const [, item] of listed) groupBytes[item.group] += item.bytes;
 	const total = groupBytes.user + groupBytes.cache + groupBytes.sessions;
@@ -1601,17 +1583,12 @@ export function withLiveStorage<M extends { storage: SettingsHomeModel['storage'
 			}),
 			groups: model.storage.groups.map((group) => ({
 				...group,
-				// 浏览记录 is the phone's: the web has no in-app browser (spec 022),
-				// so its key list is empty by construction and the row would only
-				// ever say "0 records" about a thing that cannot exist here.
-				items: group.items
-					.filter((item) => !WEB_HAS_NO[item.id as StorageItemId])
-					.map((item) => {
-						const row = measured(item.id);
-						return row !== undefined && row.group !== 'sessions'
-							? { ...item, meta: storageItemMeta(item.id as StorageItemId, report, m) }
-							: item;
-					})
+				items: group.items.map((item) => {
+					const row = measured(item.id);
+					return row !== undefined && row.group !== 'sessions'
+						? { ...item, meta: storageItemMeta(item.id as StorageItemId, report, m) }
+						: item;
+				})
 			}))
 		}
 	};

@@ -56,7 +56,6 @@ const BNB: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 600,
-	logo_urls: [],
 	spam: false
 };
 const BSC_USDT: SendToken = {

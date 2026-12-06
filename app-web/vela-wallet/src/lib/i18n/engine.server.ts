@@ -53,6 +53,7 @@ import {
 	NET_HINT_KEYS,
 	NET_RPC_FIELD_KEYS,
 	NET_STOP_KEYS,
+	DESCRIBE_NETWORK_KEYS,
 	UNREACHABLE_LINE_KEYS,
 	VENUE_BLOCK_KEYS,
 	type BackupExplainKey,
@@ -614,6 +615,14 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		addNetwork: {
 			description: k('settingsModals.addNetwork.description'),
 			searchPlaceholder: k('settingsModals.addNetwork.searchPlaceholder'),
+			describe: {
+				chainId: k(DESCRIBE_NETWORK_KEYS.chainId),
+				name: k(DESCRIBE_NETWORK_KEYS.name),
+				symbol: k(DESCRIBE_NETWORK_KEYS.symbol),
+				rpcUrl: k(DESCRIBE_NETWORK_KEYS.rpcUrl),
+				explorer: k(DESCRIBE_NETWORK_KEYS.explorer),
+				check: k(DESCRIBE_NETWORK_KEYS.check)
+			},
 			compatible: k('settingsModals.addNetwork.compatible'),
 			incompatible: k('settingsModals.addNetwork.incompatible'),
 			compatibilityCheck: k('settingsModals.addNetwork.compatibilityCheck'),
@@ -661,14 +670,10 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 
 		endpoints: {
 			description: k('settingsModals.endpoints.description'),
-			chainDataLabel: k('settingsModals.endpoints.chainDataLabel'),
-			chainDataHint: k('settingsModals.endpoints.chainDataHint'),
 			passkeyLabel: k('settingsModals.endpoints.passkeyLabel'),
 			passkeyHint: k('settingsModals.endpoints.passkeyHint'),
 			bundlerLabel: k('settingsModals.endpoints.bundlerLabel'),
 			bundlerHint: k('settingsModals.endpoints.bundlerHint'),
-			fiatLabel: k('settingsModals.endpoints.fiatLabel'),
-			fiatHint: k('settingsModals.endpoints.fiatHint'),
 			reset: k('settingsModals.endpoints.resetToDefaults'),
 			resetTitle: k('settingsModals.endpoints.resetTitle'),
 			resetBody: k('settingsModals.endpoints.resetBody'),
@@ -991,7 +996,6 @@ export function resolveRequestMessages(locale: Locale): RequestMessages {
 			velaNetwork: k('settingsModals.addNetwork.velaNetwork'),
 			velaNetworkHint: k('settingsModals.addNetwork.velaNetworkHint'),
 			unableToVerify: k('settingsModals.addNetwork.unableToVerify'),
-			rpcFromSite: k('connect.browser.addRpcFromSite'),
 			whyNoRpc: k('connect.browser.addWhyNoRpc'),
 			whyUnreachable: k('connect.browser.addWhyUnreachable'),
 			addUnverified: k('connect.browser.addUnverified'),
@@ -1091,19 +1095,15 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 		},
 		storage: {
 			transactions: k('settings.storage.itemTransactions'),
-			contacts: k('settings.storage.itemContacts'),
 			custom: k('settings.storage.itemCustom'),
-			browsing: k('settings.storage.itemBrowsing'),
 			balances: k('settings.storage.itemBalances'),
 			rates: k('settings.storage.itemRates'),
 			scan: k('settings.storage.itemScan'),
 			dapps: k('settings.storage.itemDapps')
 		},
 		services: {
-			ethereum_data: detail('ethereumData'),
 			passkey_index: detail('passkeyIndex'),
-			bundler_service: detail('bundlerService'),
-			fiat_rates: detail('fiatRates')
+			bundler_service: detail('bundlerService')
 		},
 		fields: { rpc: detail('rpc'), explorer: detail('explorer') },
 		// The switch's own name on the network's page, so the two agree.

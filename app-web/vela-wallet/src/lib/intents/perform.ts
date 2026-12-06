@@ -76,16 +76,8 @@ function indexOf(world: World, address: string): number | null {
 	return world.session?.accounts.find((row) => same(row.account.address, address))?.index ?? null;
 }
 
-/** No address book (spec 111 B6): what a contact's action or screen is told. */
-const NO_ADDRESS_BOOK = 'this wallet has no address book';
-
-/** The screens with no page here: Explore (spec 107 E7) and the address book (spec 111 B6). */
-type Unshown = Extract<IntentScreen['type'], 'explore' | 'contacts' | 'contact' | 'group'>;
-
 /** The route a screen is drawn on. */
-function routeOf(
-	screen: Exclude<IntentScreen, { type: Unshown }>
-): '/[locale]/wallet' | '/[locale]/settings' {
+function routeOf(screen: IntentScreen): '/[locale]/wallet' | '/[locale]/settings' {
 	switch (screen.type) {
 		case 'home':
 		case 'asset':
@@ -102,14 +94,6 @@ function routeOf(
  * the page's presenter (`screenDesk`) — unless the page itself is the screen.
  */
 export async function show(screen: IntentScreen): Promise<string | null> {
-	// No browser of its own (spec 107 E7): a site the agent opens is in a tab
-	// of the person's browser, which is where it shows — the page they are
-	// on stays as it was, and nothing waits for an Explore never drawn
-	// (agent-12: open_site took 8 s and left Settings for the wallet).
-	if (screen.type === 'explore') return null;
-	if (screen.type === 'contacts' || screen.type === 'contact' || screen.type === 'group') {
-		return NO_ADDRESS_BOOK;
-	}
 	const page = resolve(routeOf(screen), { locale: currentLocale() });
 	// Already there: no new history step under the page's own.
 	if (location.pathname !== page) await goto(page);
@@ -200,14 +184,6 @@ export async function perform(
 		case 'set_preference':
 			await setPreference(action.preference);
 			return null;
-		case 'save_contact':
-		case 'delete_contact':
-		case 'save_group':
-		case 'delete_group':
-		case 'set_group_members':
-		case 'set_contact_groups':
-		case 'set_contact_favorite':
-			return NO_ADDRESS_BOOK;
 		case 'erase_device':
 			// The sweep VERIFIES before it resolves: a rejection means data is
 			// still here, and the person stays where they can see it said.
@@ -270,7 +246,13 @@ export async function perform(
 			feed.refreshed();
 			return null;
 		case 'add_network':
-			return networks.addNetwork(action.chain_id, action.rpc_url);
+			return networks.addNetwork({
+				chain_id: action.chain_id,
+				name: action.name,
+				native_symbol: action.native_symbol,
+				rpc_url: action.rpc_url,
+				...(action.explorer_url === undefined ? {} : { explorer_url: action.explorer_url })
+			});
 		case 'set_network_endpoint':
 			return networks.setNetworkEndpoint(action.chain_id, action.field, action.url);
 		case 'set_only_my_node':
@@ -285,22 +267,5 @@ export async function perform(
 		case 'reset_service_endpoints':
 			await networks.resetServiceEndpoints();
 			return null;
-		// Spec 107 E7: no browser of its own — a site opens in a new browser
-		// tab, where the extension is the wallet's way in.
-		case 'open_site':
-			// `noopener` answers null whether or not the tab opened.
-			window.open(action.url.trim(), '_blank', 'noopener,noreferrer');
-			return null;
-		case 'browse':
-		case 'close_tab':
-		case 'close_all_tabs':
-		case 'set_site_favorite':
-		case 'clear_recent_sites':
-		case 'forget_site':
-		case 'disconnect_site':
-		case 'set_site_network':
-		case 'reject_dapp_request':
-		case 'ask_person_dapp_request':
-			return 'this wallet has no browser of its own (the web wallet): dApps reach it through the browser extension';
 	}
 }

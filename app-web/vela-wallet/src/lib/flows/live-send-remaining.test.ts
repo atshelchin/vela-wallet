@@ -47,7 +47,6 @@ const coin = (symbol: string, chain_id: number, network: string, balance: string
 	decimals: 18,
 	token_address: null,
 	price_usd: null,
-	logo_urls: [],
 	spam: false
 });
 

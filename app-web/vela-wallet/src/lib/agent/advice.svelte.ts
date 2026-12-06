@@ -12,7 +12,6 @@ import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import type { NetView } from '#lib/core/generated/NetView.ts';
 import { reviewOf } from '#lib/intents/review.ts';
 import { session } from '#lib/session/core/session.svelte.ts';
-import { getEthereumDataURL } from '#lib/services/endpoints.ts';
 import { signingSheet } from '#lib/signing/core/sheet.svelte.ts';
 import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
 import type { SimEnded } from '#lib/signing/verdict.ts';
@@ -67,7 +66,8 @@ export function sheetFacts(): Record<string, unknown> {
 		fee: mine ? facts.fee : null,
 		simulation: mine ? facts.sim : null,
 		simulation_pending: mine && facts.simPending,
-		descriptor_base: getEthereumDataURL()
+		// No descriptor is fetched from any service (spec 111).
+		descriptor_base: null
 	};
 }
 

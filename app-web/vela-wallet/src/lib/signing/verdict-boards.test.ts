@@ -100,9 +100,12 @@ describe('the verdict boards', () => {
 				title: 'Balance changes',
 				rows: [
 					{ symbol: 'USDC', delta: '−1,000.00', tone: 'neutral' },
-					// The chain's wrapped coin: an arrival the wallet vouches for.
-					{ symbol: 'WETH', delta: '+0.3051', tone: 'success' }
-				]
+					// The chain's wrapped coin is not built in since spec 111 B4
+					// (USDC, USDT, DAI only): its arrival is a direction, unvouched.
+					{ symbol: 'Unverified token', delta: '+', tone: 'caution' }
+				],
+				note: en.warnUnverifiedAmount,
+				noteTone: 'caution'
 			}
 		]);
 	});
@@ -124,7 +127,7 @@ describe('the verdict boards', () => {
 		expect(tall).toMatchObject({
 			rows: [
 				{ symbol: 'USDC', delta: '−1,000.00', tone: 'neutral' },
-				{ symbol: 'WETH', delta: '+0.3051', tone: 'success' },
+				{ symbol: 'Unverified token', delta: '+', tone: 'caution' },
 				{ symbol: 'Unverified token', delta: '+', tone: 'caution' },
 				{ symbol: 'DAI', delta: '−18.5', tone: 'neutral' }
 			],

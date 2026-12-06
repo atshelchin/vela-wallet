@@ -86,7 +86,6 @@ const USDT: SendToken = {
 	decimals: 6,
 	token_address: '0x' + 'dd'.repeat(20),
 	price_usd: 1,
-	logo_urls: [],
 	spam: false
 };
 
@@ -136,7 +135,6 @@ const EMPTY_SEND: SendView = {
 	multi_chain_id: null,
 	multi_specs: [],
 	show_scanner: false,
-	show_contact_picker: false,
 	show_batch_import: false,
 	estimating_gas: false,
 	fee_busy: false,
@@ -170,9 +168,7 @@ const EMPTY_SEND: SendView = {
 	payees: [],
 	recipient_risk: null,
 	recipient_is_token_contract: false,
-	sim_json: null,
-	multisig: null,
-	proposed: null
+	sim_json: null
 };
 
 const IDLE_FEE: FeeView = {
@@ -851,7 +847,6 @@ describe('one figure for one balance (spec 078)', () => {
 						{
 							amount: MAXED,
 							symbol: 'ETH',
-							logo_urls: [],
 							token_address: null,
 							usd_value: 110.45
 						}
@@ -959,7 +954,7 @@ describe('the confirm screen', () => {
 		expect(model.subline).toBe('≈ $1,500.00');
 		const byLabel = new Map(model.facts.map((f) => [f.label, f.value]));
 		expect(byLabel.get(m['send.fromLabel'])).toBe('My Wallet');
-		expect(byLabel.get(m['send.toLabel'])).toMatch(/^0xabab/);
+		expect(byLabel.get(m['send.toLabel'])).toMatch(/^0xabab/i);
 		expect(byLabel.get(m['send.estFeeLabel'])).toBe('0.0021 ETH · ≈$6.30');
 		expect(model.breakdown).toBeUndefined();
 	});
@@ -1685,7 +1680,7 @@ describe('the receipt', () => {
 		still_unknown: false,
 		kind: null,
 		transfers: [],
-		coins: [{ amount: '0.5', symbol: 'ETH', logo_urls: [], token_address: null, usd_value: 1500 }],
+		coins: [{ amount: '0.5', symbol: 'ETH', token_address: null, usd_value: 1500 }],
 		amount: '0.5',
 		usd_value: 1500,
 		submitted_at_ms: null,
@@ -1781,10 +1776,9 @@ describe('the receipt', () => {
 							to_name: 'Alice',
 							amount: '0.2',
 							symbol: 'ETH',
-							logo_urls: [],
 							usd_value: 600
 						},
-						{ to: bob, to_name: null, amount: '0.3', symbol: 'ETH', logo_urls: [], usd_value: 900 }
+						{ to: bob, to_name: null, amount: '0.3', symbol: 'ETH', usd_value: 900 }
 					]
 				}
 			})
@@ -1792,7 +1786,7 @@ describe('the receipt', () => {
 		expect(model.breakdownTitle).toContain('2');
 		expect(model.breakdown?.map((row) => row.label)).toEqual([
 			'Alice',
-			expect.stringMatching(/^0xef/)
+			expect.stringMatching(/^0xef/i)
 		]);
 		expect(model.breakdown?.map((row) => row.value)).toEqual(['0.2 ETH', '0.3 ETH']);
 		expect(model.breakdown?.[0].identiconSvg).toBeTruthy();
@@ -2881,7 +2875,8 @@ describe('the folded speed control (spec 068)', () => {
 	 * card's own options say.
 	 */
 	it('keeps the paying coin’s mark while a newly picked speed is measured', () => {
-		const usdc = '0x' + 'cc'.repeat(20);
+		// Ethereum's built-in USDC: the token that wears USDC's bundled logo.
+		const usdc = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 		const paidInUsdc = {
 			...QUOTE,
 			total_wei: '0',
@@ -3690,9 +3685,7 @@ describe('an amount sent reads the same everywhere, never rounded up', () => {
 					still_unknown: false,
 					kind: null,
 					transfers: [],
-					coins: [
-						{ amount: SENT, symbol: 'ETH', logo_urls: [], token_address: null, usd_value: 1 }
-					],
+					coins: [{ amount: SENT, symbol: 'ETH', token_address: null, usd_value: 1 }],
 					amount: SENT,
 					usd_value: 1,
 					submitted_at_ms: null,

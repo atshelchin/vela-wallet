@@ -8,6 +8,7 @@
 	 * construction rather than by discipline — there is no second code path for
 	 * either to drift down.
 	 */
+	import type { NetworkDescribed } from '#lib/settings/net-events.ts';
 	import type { Snippet } from 'svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import FlowScreen from './ui/FlowScreen.svelte';
@@ -118,6 +119,8 @@
 		/** The native tab's RPC field, and its "Re-check with this RPC". */
 		customRpc?(value: string): void;
 		recheck?(): void;
+		/** Spec 111 B3: a network the person described. */
+		describe?(network: NetworkDescribed): void;
 	}
 
 	/**
@@ -404,6 +407,7 @@
 					onpick={addToken?.pick ? (id) => addToken.pick?.(id) : undefined}
 					oncustomrpc={addToken?.customRpc ? (value) => addToken.customRpc?.(value) : undefined}
 					onrecheck={addToken?.recheck ? () => addToken.recheck?.() : undefined}
+					ondescribe={addToken?.describe ? (network) => addToken.describe?.(network) : undefined}
 				/>
 			</BottomSheet>
 		{:else if sheet.kind === 'fee-token'}

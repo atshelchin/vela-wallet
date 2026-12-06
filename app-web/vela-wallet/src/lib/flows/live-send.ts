@@ -50,14 +50,14 @@ import {
 import { fill, type WalletMessages } from '#lib/wallet/messages.ts';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
 import { venueBlockText } from '#lib/settings/venue.ts';
-import { sendEstimateFailureBodyKey } from '#lib/core/kernels.ts';
+import { confirmFeeRow, sendEstimateFailureBodyKey } from '#lib/core/kernels.ts';
 import type { FeeFailureView } from '#lib/core/generated/FeeFailureView.ts';
 import {
 	PRODUCTION_WRITE_REFUSED_ENGLISH,
 	PRODUCTION_WRITE_REFUSED_KEY
 } from '#lib/core/generated/serviceDefaults.ts';
 import { failureForChain } from './fee-failure';
-import type { WalletFlowMessages } from './messages';
+import type { WalletFlowKey, WalletFlowMessages } from './messages';
 import {
 	feeAmountText,
 	feeLine,
@@ -297,7 +297,7 @@ export function sendTokenId(token: SendToken): string {
 // ---------------------------------------------------------------------------
 
 function mark(token: SendToken): TokenMarkModel {
-	return tokenMarkFor(token.chain_id, token.symbol, token.token_address, token.logo_urls);
+	return tokenMarkFor(token.chain_id, token.symbol, token.token_address);
 }
 
 /** The words a token's provenance note is drawn with (r4a-2). */
@@ -1559,11 +1559,7 @@ function confirmHolds(
 					}
 				};
 			case 'generic':
-			case 'proposal_mailbox_down':
-			case 'proposal_offline':
-			case 'proposal_not_supported':
-				// A test build's refusal has its own words (`inRecovery`). The
-				// proposal failures are a multisig's, never this wallet's (spec 111).
+				// A test build's refusal has its own words (`inRecovery`).
 				return { error: { text: m['send.txErrorGeneric'], retry: m['send.txRetryBtn'] } };
 			case 'page_unanswered':
 			case 'page_mismatch':
@@ -1774,6 +1770,8 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 	const failure = out ? null : sendFeeFailure(inputs);
 	const feeFailure = failure ? feeFailureWords(failure, formChainOf(send), m) : null;
 	const shownFee = out ? send.fee : (send.fee ?? inputs.fee.fee);
+	// A figure that failed is no estimate: its row keeps the quoted label.
+	const feeRow = confirmFeeRow(feeFailure !== null || shownFee?.quoted !== false);
 	const feeTap: FactRowModel['tap'] =
 		failure === null || failure.tap === 'nothing'
 			? undefined
@@ -1803,12 +1801,7 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 	const heroMark =
 		send.multi_select_mode || token == null
 			? undefined
-			: tokenMarkFor(
-					token.chain_id,
-					token.symbol,
-					token.token_address,
-					token.logo_urls ?? undefined
-				);
+			: tokenMarkFor(token.chain_id, token.symbol, token.token_address);
 
 	const facts: FactRowModel[] = [
 		{
@@ -1823,11 +1816,9 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 			lead: { kind: 'token', mark: chainMark(chainId) }
 		},
 		{
-			label:
-				!feeFailure && shownFee?.quoted === false
-					? m['send.feeTokenEstimate']
-					: m['send.estFeeLabel'],
-			value: feeFailure ? feeFailure.figure : feeText(shownFee, inputs),
+			// The row's label and the amount's lead are the core's (r12 S4).
+			label: m[feeRow.label_key as WalletFlowKey] ?? m['send.estFeeLabel'],
+			value: feeFailure ? feeFailure.figure : `${feeRow.amount_prefix}${feeText(shownFee, inputs)}`,
 			note: feeFailure?.reason ?? feeSigningNote(send, m),
 			tap: feeTap
 		}
@@ -2297,7 +2288,7 @@ function receiptParts(
 		return {
 			breakdownTitle: fill(m['componentsTx.receipt.assetsCount'], { n: coins.length }),
 			breakdown: coins.map((coin) => ({
-				lead: tokenMarkFor(chainId, coin.symbol, coin.token_address, coin.logo_urls),
+				lead: tokenMarkFor(chainId, coin.symbol, coin.token_address),
 				label: coin.symbol,
 				value: `${sentAmountText(coin.amount)} ${coin.symbol}`.trim()
 			}))

@@ -4,11 +4,7 @@
  * A service-endpoint badge (`ServiceHealth`, SettingsScreen.tsx:334-338),
  * with the English `detail` strings replaced by data.
  */
-export type NetServiceHealth = { "type": "checking" } | { "type": "ok", latency_ms: number, 
-/**
- * Fiat only: how many currencies the endpoint served.
- */
-rate_count: number | null, } | { "type": "not_https" } | { "type": "unreachable", 
+export type NetServiceHealth = { "type": "checking" } | { "type": "ok", latency_ms: number, } | { "type": "not_https" } | { "type": "unreachable", 
 /**
  * `Some` = the server answered with a non-2xx status.
  */

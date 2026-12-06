@@ -33,7 +33,6 @@ import {
 	encodeAggregate3Result,
 	happyRelay,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -77,17 +76,6 @@ type Part = Exclude<keyof Frame, 't' | 'said'>;
 /** Deployed Safe, 1.5 ETH at $3,000, a calm gas market — and a node that simulates. */
 async function stubChain(page: Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

@@ -72,7 +72,7 @@ async function lookup(
 		const response = await fetchWithTimeout(
 			url,
 			{ headers: { Accept: 'application/json' } },
-			{ timeoutMs: NET_TIMEOUTS.ethereumData }
+			{ timeoutMs: NET_TIMEOUTS.aaguidDirectory }
 		);
 		entries[key] = response.ok
 			? ((passkeyDirectoryEntry(aaguid, await response.text(), dark, origin) as DirectoryEntry) ??

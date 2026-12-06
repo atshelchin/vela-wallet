@@ -11,8 +11,8 @@
  * back with nobody told.
  *
  * So the cache here is warmed the way the send screen warms it — through the
- * real `fetchTokens` — with only the wire, the chain registry and the price
- * seams mocked, exactly as `wallet-api-chain-outage.test.ts` does.
+ * real `fetchTokens` and the core's read plan — with only the wire and the
+ * Chainlink rounds mocked, exactly as `wallet-api-chain-outage.test.ts` does.
  */
 // The balance read plan is the core's (spec 082 RE9): the wasm module is up.
 import '#lib/i18n/wasm-init.server.ts';
@@ -20,9 +20,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NATIVE_DECIMALS = 18;
 
-/** Gnosis stands in for the priced chain, Arbitrum for the unpriced one. */
+/**
+ * Gnosis stands in for the priced chain (xDAI, priced by the DAI feed), X
+ * Layer for the unpriced one (OKB has no live feed on Ethereum).
+ */
 const PRICED = 100;
-const UNPRICED = 42161;
+const UNPRICED = 196;
 const PRICE = 120.5;
 
 /** The raw native balance each chain reports; absent chains answer nothing. */
@@ -45,33 +48,7 @@ vi.mock('./abi', async (importOriginal) => {
 	return {
 		...actual,
 		encAggregate3: () => '0x00',
-		decAggregate3: (hex: string) => Array.from({ length: 8 }, () => ({ success: true, data: hex }))
-	};
-});
-
-// The priced chain's coin is one the peg table knows, so the REAL
-// `chooseNativePrice` runs and lands on its Chainlink rung; the other chain's
-// coin is priceable by nobody, which is the case issue 682 is about.
-vi.mock('./chain-tokens', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./chain-tokens')>();
-	return {
-		...actual,
-		// The balance read asks for the document's outcome (PR 2 polish):
-		// here it is always there.
-		readChainTokens: async (chainId: number) => ({
-			kind: 'doc' as const,
-			data: {
-				chainId,
-				nativeCurrency: {
-					name: 'Coin',
-					symbol: chainId === PRICED ? 'PRICED' : 'UNPRICED',
-					decimals: NATIVE_DECIMALS
-				},
-				stables: [],
-				wrappedNativeToken: null,
-				dex: null
-			}
-		})
+		decAggregate3: (hex: string) => Array.from({ length: 16 }, () => ({ success: true, data: hex }))
 	};
 });
 
@@ -90,24 +67,14 @@ vi.mock('./records', () => ({
 	]
 }));
 
-vi.mock('./price-service', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./price-service')>();
-	return { ...actual, fetchChainlinkPrices: async () => ({}) };
-});
-
-// The price ladder itself lives in the wasm core, which a node test cannot
-// boot — `wallet-api-chain-outage.test.ts` stands the same seam up the same
-// way. What is under test here is not the ladder but what `wallet-api` does
-// with its answer: which ROW the price lands on, and what
-// `getCachedNativePriceUsd` then finds.
-vi.mock('./native-price', () => ({
-	bestNativeDexPrice: () => null,
-	chooseNativePrice: (dex: number | null, local: number | null, eth: number | null) => ({
-		price: dex ?? local ?? eth ?? null,
-		source: 'chainlink-eth'
-	}),
-	// What this wallet knows the coin is worth — for one of the two chains.
-	peggedNativeUsd: (symbol: string) => (symbol === 'PRICED' ? PRICE : null)
+// The Ethereum rounds: only the DAI feed answers, at PRICE. Which feed prices
+// which row is the core's read plan; what is under test is which ROW the price
+// lands on, and what `getCachedNativePriceUsd` then finds.
+vi.mock('./chainlink-feeds', () => ({
+	readFeedRounds: async () => ({ DAI: '0xround' }),
+	lastKnownRounds: async () => ({}),
+	feedPriceUsd: (asset: string | null, rounds: Record<string, string>) =>
+		asset === 'DAI' && rounds[asset] !== undefined ? PRICE : null
 }));
 
 import { clearTokenCache, fetchTokens, getCachedNativePriceUsd } from './wallet-api';

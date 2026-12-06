@@ -104,13 +104,13 @@ const VIEW: NetView = {
 			field: 'passkey_index',
 			value: 'https://idx.example',
 			default_value: 'https://p256-index-v2.getvela.app',
-			health: { type: 'ok', latency_ms: 88, rate_count: null },
+			health: { type: 'ok', latency_ms: 88 },
 			refused: false
 		},
 		{
-			field: 'fiat_rates',
+			field: 'bundler_service',
 			value: '',
-			default_value: 'https://vela-currency.getvela.app/v2/rates?base=USD',
+			default_value: 'https://vela-relay-cf.getvela.app',
 			health: { type: 'unreachable', http_status: null, latency_ms: null },
 			refused: false
 		}
@@ -252,9 +252,7 @@ describe('a Vela network shown on the person’s word (owner decision 2026-10-29
 						chain_id: 98866,
 						name: 'Plume',
 						short_name: 'plume',
-						native_currency_symbol: 'PLUME',
-						has_logo: true,
-						vela: true
+						native_currency_symbol: 'PLUME'
 					}
 				]
 			},
@@ -277,7 +275,6 @@ describe('a Vela network shown on the person’s word (owner decision 2026-10-29
 					rpc_url: 'https://rpc.plume.org',
 					rpc_urls: ['https://rpc.plume.org'],
 					explorer_url: 'https://explorer.plume.org',
-					logo_url: '',
 					is_testnet: false
 				},
 				compat: {
@@ -384,7 +381,7 @@ describe('leaving the add-network wizard', () => {
 		expect(liveAddNetwork({ ...WIZARD_IDLE, phase: 'suggested', query: 'gno' }, m).discard).toEqual(
 			asked
 		);
-		expect(liveAddNetwork({ ...WIZARD_IDLE, phase: 'resolving' }, m).discard).toEqual(asked);
+		expect(liveAddNetwork({ ...WIZARD_IDLE, phase: 'checking' }, m).discard).toEqual(asked);
 		expect(
 			liveAddNetwork({ ...WIZARD_IDLE, custom_rpc: 'https://rpc.example' }, m).discard
 		).toEqual(asked);
@@ -422,7 +419,7 @@ describe('the wizard after an add', () => {
 
 	it('says nothing once the person searches again, or with nothing added', () => {
 		expect(
-			liveAddNetwork({ ...WIZARD_IDLE, phase: 'searching', query: 'ba' }, m, words, linea).callout
+			liveAddNetwork({ ...WIZARD_IDLE, phase: 'suggested', query: 'ba' }, m, words, linea).callout
 		).toBeUndefined();
 		expect(liveAddNetwork(WIZARD_IDLE, m, words).callout).toBeUndefined();
 	});
@@ -708,70 +705,20 @@ describe('liveAddNetwork', () => {
 	 * builder only resolves it — `net-stops.test.ts` drives the real core
 	 * through every stop. Here: what the builder does with each shape of view.
 	 */
-	it('a stop with no check kept says the core’s sentence, and invents no reason', () => {
+	it('a stop says the core’s sentence, and invents no reason', () => {
 		const stopped = liveAddNetwork(
 			{
 				...WIZARD_IDLE,
 				phase: 'error',
-				error: { type: 'not_compatible', chain_id: 7777777 },
-				error_key: 'addToken.errorNotCompatible',
+				error: { type: 'not_found', chain_id: 7777777 },
+				error_key: 'addToken.errorChainNotFound',
 				compat: null
 			},
 			m
 		);
-		expect(stopped.callout).toEqual({
-			tone: 'warning',
-			text: 'Not compatible with Vela Wallet'
-		});
+		expect(stopped.callout).toEqual({ tone: 'warning', text: 'Chain info not found' });
 		expect(stopped.secondary).toBeUndefined();
-		// With the check in hand, the same stop says why — and is drawn as the
-		// refused check it is.
-		const known = liveAddNetwork(
-			{
-				...WIZARD_IDLE,
-				phase: 'error',
-				chain_info: info,
-				error: { type: 'not_compatible', chain_id: 7777777 },
-				error_key: 'settingsModals.addNetwork.noP256Hint',
-				compat: NO_P256
-			},
-			m
-		);
-		expect(known.callout?.text).toContain("Vela wallets can't work here");
-		expect(known.candidate?.badge?.label).toBe(m.addNetwork.incompatible);
-		expect(known.secondary).toBeUndefined();
-		const deployable = liveAddNetwork(
-			{
-				...WIZARD_IDLE,
-				phase: 'error',
-				chain_info: info,
-				error: { type: 'not_compatible', chain_id: 7777777 },
-				error_key: 'settingsModals.addNetwork.incompatibleHint',
-				compat: MISSING_CONTRACTS
-			},
-			m
-		);
-		expect(deployable.secondary).toEqual({
-			label: m.addNetwork.openChainSetupTool,
-			href: 'https://getvela.app/chain-setup?chain=7777777'
-		});
-		// Inconclusive is never worded as a refusal (invariant ③), check or no
-		// check — not even with a refusal's check beside it.
-		const failed = liveAddNetwork(
-			{
-				...WIZARD_IDLE,
-				phase: 'error',
-				chain_info: info,
-				error: { type: 'check_failed', chain_id: 7777777 },
-				error_key: 'settingsModals.addNetwork.unableToVerify',
-				compat: MISSING_CONTRACTS
-			},
-			m
-		);
-		expect(failed.callout).toEqual({ tone: 'warning', text: m.addNetwork.unableToVerify });
-		expect(failed.secondary).toBeUndefined();
-		expect(failed.checks).toBeUndefined();
-		expect(failed.candidate?.badge).toBeUndefined();
+		expect(JSON.stringify(stopped)).not.toContain(m.addNetwork.incompatible);
 	});
 
 	it('a stop words nothing itself: no `error_key`, no sentence', () => {
@@ -800,7 +747,7 @@ describe('liveEndpoints', () => {
 		});
 		expect(model.fields[1].badge).toMatchObject({ tone: 'error', label: m.networks.offline });
 		// The default rides as the placeholder — an empty override shows it.
-		expect(model.fields[1].placeholder).toContain('vela-currency');
+		expect(model.fields[1].placeholder).toContain('vela-relay');
 		expect(model.fields[0].tone).toBe('default');
 	});
 
@@ -809,24 +756,6 @@ describe('liveEndpoints', () => {
 		const model = liveEndpoints(VIEW, m);
 		expect(model.fields[0].info).toBe(m.endpoints.passkeyHint);
 		expect(model.fields[0].hint).toBeUndefined();
-	});
-
-	// Spec 111: a service this wallet does not use (the multisig genesis
-	// service) is not drawn, whatever the core lists.
-	it('draws no field for a service this wallet does not use', () => {
-		const view: NetView = {
-			...VIEW,
-			endpoints: [
-				{
-					field: 'genesis_service',
-					value: 'http://127.0.0.1:8788',
-					default_value: 'https://safe-genesis.getvela.app',
-					health: { type: 'ok', latency_ms: 12, rate_count: null },
-					refused: false
-				}
-			]
-		};
-		expect(liveEndpoints(view, m).fields).toEqual([]);
 	});
 
 	// set-8: a refused value is not saved, and the field says so.
@@ -888,9 +817,7 @@ describe('device storage counts what it lists (set-19)', () => {
 		groups: { user: 1024 + 512, cache: 512, sessions: 0 },
 		items: {
 			transactions: item('user', 512, 3),
-			contacts: item('user', 0, 0),
 			custom: item('user', 0, 0),
-			browsing: item('user', 0, 0),
 			balances: item('cache', 0, 0),
 			rates: item('cache', 512, 1),
 			scan: item('cache', 0, 0),
@@ -979,7 +906,7 @@ describe('withEraseUnsynced (ob-2)', () => {
 			'en'
 		);
 		expect(home.eraseSheet.warning).toContain('Everyday');
-		expect(home.eraseSheet.warning).toContain('0xBBBB');
+		expect(home.eraseSheet.warning?.toLowerCase()).toContain('0xbbbb');
 		expect(home.eraseSheet.warning).not.toContain('{{names}}');
 		expect(home.eraseSheet.ack).toBe(m.erase.unsyncedAck);
 		// A failure says itself in the callout; the warning stays where it was.

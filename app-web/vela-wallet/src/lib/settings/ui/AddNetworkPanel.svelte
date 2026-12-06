@@ -16,6 +16,8 @@
 	import Callout from './Callout.svelte';
 	import ChainMark from './ChainMark.svelte';
 	import CheckList from './CheckList.svelte';
+	import DescribeNetworkForm from './DescribeNetworkForm.svelte';
+	import type { NetworkDescribed } from '../net-events';
 	import NetworkRow from './NetworkRow.svelte';
 	import SegmentedControl from './SegmentedControl.svelte';
 	import StatusPill from './StatusPill.svelte';
@@ -31,9 +33,12 @@
 		oncustomrpc?: (value: string) => void;
 		/** Spec 105: the space the network goes to. */
 		onspace?: (testnet: boolean) => void;
+		/** Spec 111 B3: a network the person described. */
+		ondescribe?: (network: NetworkDescribed) => void;
 	}
 
-	let { panel, onselect, onprimary, onrecheck, onsearch, oncustomrpc, onspace }: Props = $props();
+	let { panel, onselect, onprimary, onrecheck, onsearch, oncustomrpc, onspace, ondescribe }: Props =
+		$props();
 
 	/*
 	 * "Open Chain Setup Tool" (`panel.secondary`) is a link, and where it goes
@@ -78,6 +83,9 @@
 				<NetworkRow {row} {onselect} />
 			{/each}
 		</div>
+		{#if panel.describe !== undefined}
+			<DescribeNetworkForm words={panel.describe} {ondescribe} />
+		{/if}
 	{:else}
 		<div class="candidate">
 			<ChainMark mark={panel.candidate.mark} />

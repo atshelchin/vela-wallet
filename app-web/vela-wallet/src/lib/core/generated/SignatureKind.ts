@@ -3,4 +3,4 @@
 /**
  * What is being signed, as far as the venue rule cares (R4, R7).
  */
-export type SignatureKind = "user_operation" | "batch" | "personal_sign" | "typed_data" | "multisig_approval" | "key_ceremony";
+export type SignatureKind = "user_operation" | "batch" | "personal_sign" | "typed_data" | "key_ceremony";

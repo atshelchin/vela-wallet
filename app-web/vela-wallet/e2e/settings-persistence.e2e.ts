@@ -28,18 +28,10 @@ async function openAdvanced(page: Page): Promise<void> {
 }
 
 test('the display currency survives a reload (core-persisted, not staged)', async ({ page }) => {
-	// Hermetic: a currency commits when its rate is in hand, and this used to
-	// ask the LIVE rate sources for EUR — a slow or unreachable service failed
-	// a test about persistence. Nothing leaves the machine now: every
-	// off-origin read is refused (the Chainlink feed among them), and the
-	// configured rates endpoint — registered after, so it wins — answers EUR.
+	// Hermetic: nothing leaves the machine — every off-origin read is refused,
+	// the Chainlink feed that gives EUR its rate among them (spec 111 B5). The
+	// choice is the person's, kept whether or not a rate could be read.
 	await denyOffOrigin(page);
-	await page.route(/vela-currency\.getvela\.app\/v2\/rates/, (route) =>
-		route.fulfill({
-			contentType: 'application/json',
-			body: JSON.stringify([{ base: 'USD', quote: 'EUR', rate: 0.92 }])
-		})
-	);
 	await openSettings(page);
 	await page.getByText(en('settings.localization.currencyTitle'), { exact: true }).click();
 	// The sheet lists codes; EUR is one of the canon rows.
@@ -61,11 +53,12 @@ test('a service-endpoint override survives a reload', async ({ page }) => {
 
 	// The field, not the ⓘ beside its name (which carries the same name: it
 	// opens what the field is for).
+	// The relay — the chain-data field went with its service (spec 111).
 	const field = page.getByRole('textbox', {
-		name: en('settingsModals.endpoints.chainDataLabel')
+		name: en('settingsModals.endpoints.bundlerLabel')
 	});
 	await expect(field).toBeVisible();
-	await field.fill('https://data.example.test');
+	await field.fill('https://relay.example.test');
 	await field.blur();
 
 	await page.reload();
@@ -73,8 +66,8 @@ test('a service-endpoint override survives a reload', async ({ page }) => {
 	await openAdvanced(page);
 	await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).click();
 	await expect(
-		page.getByRole('textbox', { name: en('settingsModals.endpoints.chainDataLabel') })
-	).toHaveValue('https://data.example.test');
+		page.getByRole('textbox', { name: en('settingsModals.endpoints.bundlerLabel') })
+	).toHaveValue('https://relay.example.test');
 });
 
 test('the networks page renders the CORE registry, not the fixture list', async ({ page }) => {

@@ -15,6 +15,7 @@ import {
 	publicRpcs
 } from './rpc-pool-endpoints';
 import { DEFAULT_NETWORKS } from './networks';
+import { builtinRpcUrls } from '#lib/core/kernels.ts';
 import { saveServiceEndpoints } from '#lib/onboarding/core/storage.ts';
 
 // The wasm is up (initialised above, as the build-time engine does); a node
@@ -22,12 +23,6 @@ import { saveServiceEndpoints } from '#lib/onboarding/core/storage.ts';
 vi.mock('#lib/core/client.ts', async (original) => ({
 	...(await original<typeof import('#lib/core/client.ts')>()),
 	loadCore: async () => {}
-}));
-// The chain index: three more endpoints, the way the registry lists them.
-vi.mock('./chain-registry', () => ({
-	fetchChainInfo: async () => ({
-		rpcUrls: ['https://index-one.example', 'https://index-two.example']
-	})
 }));
 
 const local = new Map<string, string>();
@@ -80,7 +75,7 @@ describe('the public tier is the core’s curated list', () => {
 		});
 	});
 
-	it('sits after the built-in default and before the chain index, in the core’s order', async () => {
+	it('sits after the built-in default and before the core’s built-in RPCs, in the core’s order', async () => {
 		for (const chainId of [1, 56, 137, 42161, 10, 8453, 43114, 100, 196, 42220, 57073]) {
 			const network = builtin(chainId);
 			const curated = publicRpcs(chainId);
@@ -88,11 +83,17 @@ describe('the public tier is the core’s curated list', () => {
 			const collected = await collectRpcUrls(chainId, NEVER_BANNED);
 			// A curated node that IS the default keeps the default's tier.
 			const behind = curated.filter((url) => url !== network.rpcURL);
+			const seen = new Set([network.rpcURL, ...behind]);
+			const built = builtinRpcUrls(chainId).filter((url) => {
+				if (seen.has(url)) return false;
+				seen.add(url);
+				return true;
+			});
+			expect(built.length, network.displayName).toBeGreaterThan(0);
 			expect(collected, network.displayName).toEqual([
 				{ url: network.rpcURL, source: 'default' },
 				...behind.map((url) => ({ url, source: 'public' })),
-				{ url: 'https://index-one.example', source: 'builtin' },
-				{ url: 'https://index-two.example', source: 'builtin' }
+				...built.map((url) => ({ url, source: 'builtin' }))
 			]);
 		}
 	});

@@ -140,7 +140,6 @@ describe('liveActivityRow', () => {
 					tx_hash: '',
 					user_op_hash: '',
 					symbol: null,
-					logo_urls: null,
 					to: null,
 					to_name: null
 				}
@@ -428,32 +427,6 @@ describe('liveActivityRow', () => {
 		);
 		// The shell adds nothing the core did not send: no line, no subtitle.
 		expect(liveActivityRow(item({ id: 'n', subtitle: [] }), m, false).subtitle).toBe('');
-	});
-
-	// Spec 093: a contact's rows carry the day instead of headers — worded as
-	// the date headers are: today, yesterday, else the person's date preset.
-	it('the day part reads as the date headers do', () => {
-		const now = new Date(2026, 8, 3, 12).getTime();
-		const today = new Date(2026, 8, 3).getTime();
-		const row = (day: number) =>
-			liveActivityRow(
-				item({
-					id: 'd',
-					subtitle: [
-						{ type: 'network', chain_id: 1 },
-						{ type: 'day', day_start_ms: day }
-					]
-				}),
-				m,
-				false,
-				now
-			).subtitle;
-		expect(row(today)).toBe(`${chainName(1)} · ${m.activity.today}`);
-		expect(row(today - DAY)).toBe(`${chainName(1)} · ${m.activity.yesterday}`);
-		preferences.setDateFormat('iso');
-		expect(row(today - 3 * DAY)).toBe(`${chainName(1)} · 2026-08-31`);
-		expect(row(today - 3 * DAY)).toBe(`${chainName(1)} · ${dayLabel(today - 3 * DAY, m, now)}`);
-		preferences.resetForTests();
 	});
 
 	it('an allowance is the figure: unlimited in red and never masked, a cap like money', () => {

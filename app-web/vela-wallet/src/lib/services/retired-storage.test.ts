@@ -1,0 +1,73 @@
+/**
+ * Spec 111: what the retired address book and dApp browser kept on this
+ * device — and the retired rate services' caches — is deleted on start,
+ * from both stores. Which keys are retired is the core's
+ * (`storageIsRetiredKey`); everything else is left exactly as it was.
+ */
+import '#lib/i18n/wasm-init.server.ts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const kv = vi.hoisted(() => new Map<string, string>());
+vi.mock('./storage', () => ({
+	getAllKeys: async () => [...kv.keys()],
+	removeItem: async (key: string) => void kv.delete(key)
+}));
+
+const local = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+	configurable: true,
+	value: {
+		get length() {
+			return local.size;
+		},
+		key: (i: number) => [...local.keys()][i] ?? null,
+		getItem: (k: string) => local.get(k) ?? null,
+		setItem: (k: string, v: string) => void local.set(k, v),
+		removeItem: (k: string) => void local.delete(k),
+		clear: () => local.clear()
+	}
+});
+
+import { storageIsRetiredKey } from '#lib/core/kernels.ts';
+import { purgeRetiredStorage } from './retired-storage';
+
+beforeEach(() => {
+	kv.clear();
+	local.clear();
+});
+
+describe('retired storage', () => {
+	it('the core names the address book’s and the browser’s keys', () => {
+		expect(storageIsRetiredKey('vela.contacts')).toBe(true);
+		expect(storageIsRetiredKey('vela.browserHistory')).toBe(true);
+		expect(storageIsRetiredKey('vela.accounts')).toBe(false);
+	});
+
+	it('deletes them, and the retired rate caches, from both stores — and nothing else', async () => {
+		kv.set('vela.contacts', '[]');
+		kv.set('vela.fxRates.v1', '{}');
+		kv.set('vela.fiatFeedAddrs.v1', '{}');
+		kv.set('vela.transactionHistory', '[1]');
+		kv.set('vela.chainlinkPrices', '{}');
+		local.set('vela.contactGroups', '[]');
+		local.set('vela.explore', '{}');
+		local.set('vela.accounts', '[1]');
+
+		const deleted = await purgeRetiredStorage();
+		expect([...deleted].sort()).toEqual([
+			'vela.contactGroups',
+			'vela.contacts',
+			'vela.explore',
+			'vela.fiatFeedAddrs.v1',
+			'vela.fxRates.v1'
+		]);
+		expect([...kv.keys()].sort()).toEqual(['vela.chainlinkPrices', 'vela.transactionHistory']);
+		expect([...local.keys()]).toEqual(['vela.accounts']);
+	});
+
+	it('with nothing retired, deletes nothing', async () => {
+		kv.set('vela.accounts', '[1]');
+		expect(await purgeRetiredStorage()).toEqual([]);
+		expect(kv.get('vela.accounts')).toBe('[1]');
+	});
+});

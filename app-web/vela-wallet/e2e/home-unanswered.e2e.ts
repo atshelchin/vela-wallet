@@ -26,7 +26,6 @@ import {
 	denyOffOrigin,
 	encodeAggregate3Result,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc
 } from './stub-chain';
 
@@ -79,7 +78,6 @@ async function openHome(page: Page): Promise<void> {
 test.beforeEach(async ({ page }) => {
 	await seedSignedIn(page);
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, holdingNothing);
 });
 

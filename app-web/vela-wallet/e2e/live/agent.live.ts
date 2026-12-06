@@ -104,7 +104,7 @@ test('an AI agent over ClientMCP: a Vela account, then a second one', async ({ b
 		// The wallet's tab dials the bridge and declares its tools; the agent then meets it.
 		await expect
 			.poll(() => agent.tools().then((t) => t.length), { timeout: 60_000 })
-			.toBeGreaterThan(30);
+			.toBeGreaterThan(20);
 		const init = await agent.initialize();
 		expect(init.instructions ?? '').toContain('vela_state');
 		const state = await agent.data('vela_state');
@@ -180,7 +180,7 @@ test('an AI agent over ClientMCP: a Vela account, then a second one', async ({ b
 		await page.reload();
 		await expect
 			.poll(() => agent.tools().then((t) => t.length), { timeout: 60_000 })
-			.toBeGreaterThan(30);
+			.toBeGreaterThan(20);
 		const rows = await accounts(agent);
 		expect(rows.find((r) => same(r.address, bob))).toMatchObject({
 			active: true,

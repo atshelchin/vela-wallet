@@ -15,6 +15,7 @@ import {
 	NET_HINT_KEYS,
 	NET_RPC_FIELD_KEYS,
 	NET_STOP_KEYS,
+	DESCRIBE_NETWORK_KEYS,
 	VENUE_BLOCK_KEYS
 } from '#lib/settings/messages.ts';
 
@@ -204,7 +205,6 @@ export const WALLET_FLOW_KEYS = [
 	'addToken.netSearchPlaceholder',
 	'addToken.netPickerEmpty',
 	'addToken.netPickerSearchPlaceholder',
-	'addToken.labelChainId',
 	'addToken.labelNativeToken',
 	'addToken.compatible',
 	'addToken.notCompatible',
@@ -225,6 +225,10 @@ export const WALLET_FLOW_KEYS = [
 	// contracts ↗" under every one of them, as text that went nowhere.
 	...NET_HINT_KEYS,
 	...NET_STOP_KEYS,
+	// Spec 111 B3: the describe-a-network form under the native tab's search.
+	...Object.values(DESCRIBE_NETWORK_KEYS),
+	'settingsModals.addNetwork.unableToVerify',
+	'addToken.errorNotCompatible',
 	'settingsModals.addNetwork.openChainSetupTool',
 	// The RPC field under the wizard's result and "Re-check with this RPC" —
 	// drawn when the core gives the field (`NetWizardView.rpc_field`), labelled

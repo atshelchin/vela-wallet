@@ -119,7 +119,9 @@ export function addNetworkCard(view: NetDappAddView, m: AddNetworkMessages): Add
 		title: m.title,
 		lead: fill(m.lead, { host: view.host }),
 		rows,
-		fromSite: view.from_site ? m.fromSite : view.rpc_from_site ? m.rpcFromSite : null,
+		// Nothing about a network is looked up (spec 111 B3): unless it is one
+		// of Vela's own, its name, coin and RPC are the site's, and said so.
+		fromSite: view.vela_network ? null : m.fromSite,
 		pill,
 		checksTitle: checks.length > 0 ? m.checksTitle : null,
 		checks,

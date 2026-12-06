@@ -18,12 +18,8 @@ export const NET_TIMEOUTS = {
 	bundlerRest: 10_000,
 	/** Bundler REST sponsorship (/v1/sponsor) — treasury write, give it room. */
 	bundlerSponsor: 20_000,
-	/** ethereum-data chain info / token lists / search index. */
-	ethereumData: 5_000,
-	/** Fiat FX rates endpoint. */
-	fiatRates: 8_000,
-	/** Clear-signing ERC-7730 descriptor fetch. */
-	descriptor: 5_000,
+	/** The AAGUID directory's provider lookup. */
+	aaguidDirectory: 5_000,
 	/** Public-key index reads (query / queryByWalletRef). */
 	keyIndexRead: 8_000,
 	/** Public-key index writes (create) — an on-chain write sits behind it. */

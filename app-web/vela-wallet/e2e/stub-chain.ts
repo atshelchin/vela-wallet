@@ -6,6 +6,7 @@
  * HTTP handlers layered on top. 026's parallel-space port extends the same
  * seams with bundler stubs.
  */
+import { readFileSync } from 'node:fs';
 import type { Locator, Page, Route } from '@playwright/test';
 
 /**
@@ -95,20 +96,6 @@ function asStubUrl(url: string): string {
 	return url.replace(`://${WITNESS_HOST}/`, `://${STUB_HOST}/`);
 }
 
-/** A registry document's RPCs, each stub node with its witness twin beside it. */
-function witnessedDoc(doc: Record<string, unknown>): Record<string, unknown> {
-	const rpc = doc.rpc;
-	if (!Array.isArray(rpc)) return doc;
-	return {
-		...doc,
-		rpc: rpc.flatMap((url: unknown) =>
-			typeof url === 'string' && url.includes(`://${STUB_HOST}/`)
-				? [url, url.replace(`://${STUB_HOST}/`, `://${WITNESS_HOST}/`)]
-				: [url]
-		)
-	};
-}
-
 /**
  * Answer JSON-RPC POSTs on matching URLs; other non-matching methods 500
  * (the background reads: a JSON-RPC "method not found", see above).
@@ -130,7 +117,12 @@ export async function stubJsonRpc(
 		} catch {
 			return route.fulfill({ status: 400, body: 'bad json' });
 		}
-		const result = handle(body.method ?? '', body.params ?? [], request.url());
+		if (roundsGate && readsRounds(body.method ?? '', body.params ?? [])) await roundsGate;
+		const result = slimCoreReads(
+			body.method ?? '',
+			body.params ?? [],
+			handle(body.method ?? '', body.params ?? [], request.url())
+		);
 		if (result === undefined && BACKGROUND_READS.has(body.method ?? ''))
 			return route.fulfill({
 				contentType: 'application/json',
@@ -146,6 +138,162 @@ export async function stubJsonRpc(
 			body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result })
 		});
 	});
+}
+
+/**
+ * Spec 111: what a stubbed node's multicall answer means to the slim core.
+ *
+ * - Prices come only from Chainlink rounds, judged against their `updatedAt`
+ *   (`app::price_feeds`): a stub's round stamped 0 is decades stale and
+ *   prices nothing. A round a suite left unstamped is stamped now — a suite
+ *   that means a stale one stamps it itself.
+ * - Every network's read now covers its built-in stablecoins (USDC, USDT,
+ *   USDT0, DAI — `token_registry`). A suite that answers every call of the
+ *   batch with ONE blob (the 025/026 shape) meant the native coin and its own
+ *   tokens; read as a stablecoin's balance the same blob is trillions of
+ *   dollars. Under a uniform answer, a built-in stablecoin holds nothing.
+ */
+const LATEST_ROUND_DATA = 'feaf968c';
+
+/** The core's Chainlink feeds on Ethereum (`price_feeds.rs`), by asset: address, decimals. */
+export const PRICE_FEEDS: Record<string, { address: string; decimals: number }> =
+	Object.fromEntries(
+		[
+			...readFileSync('../../rust/crates/vela-core/src/app/price_feeds.rs', 'utf8').matchAll(
+				/feed\("([A-Z]+)", "[^"]*", "(0x[0-9a-fA-F]{40})", (\d+),/g
+			)
+		].map((m) => [m[1], { address: m[2].toLowerCase(), decimals: Number(m[3]) }])
+	);
+
+/** A suite's own answers for some feeds (`setFeedAnswer`), by lowercased address. */
+const feedAnswers = new Map<string, bigint>();
+
+/**
+ * Answer `asset`'s feed with `answer` (in the feed's own decimals), stamped
+ * fresh — or, `null`, as the suite's uniform blob again. A display
+ * currency's rate is 1 / its feed's answer (EUR at 1.25 USD: €0.80 per $1).
+ */
+export function setFeedAnswer(asset: string, answer: bigint | null): void {
+	const feed = PRICE_FEEDS[asset];
+	if (!feed) throw new Error(`no feed for ${asset}`);
+	if (answer === null) feedAnswers.delete(feed.address);
+	else feedAnswers.set(feed.address, answer);
+}
+
+let roundsGate: Promise<void> | null = null;
+
+/**
+ * Hold every read of the Chainlink rounds until the returned release is
+ * called — the prices and the display currency's rate alike: they are one
+ * read on Ethereum since spec 111.
+ */
+export function holdFeedRounds(): () => void {
+	let open = () => {};
+	roundsGate = new Promise<void>((resolve) => (open = resolve));
+	return () => {
+		open();
+		roundsGate = null;
+	};
+}
+
+/** Forget every suite answer and hold (call between tests). */
+export function resetFeedStubs(): void {
+	feedAnswers.clear();
+	roundsGate = null;
+}
+const BALANCE_OF = '70a08231';
+const BUILTIN_TOKENS = new Set(
+	readFileSync('../../rust/crates/vela-core/src/app/token_registry/table.rs', 'utf8').match(
+		/0x[0-9a-f]{40}/g
+	) ?? []
+);
+
+/** The `(target, selector)` of every call in an `aggregate3` calldata. */
+function aggregateTargets(calldata: string): { target: string; selector: string }[] {
+	const hex = calldata.startsWith('0x') ? calldata.slice(2) : calldata;
+	if (!hex.startsWith('82ad56cb')) return [];
+	const word = (pos: number) => parseInt(hex.slice(pos, pos + 64), 16);
+	const lengthPos = 8 + word(8) * 2;
+	const count = word(lengthPos);
+	const elementsStart = lengthPos + 64;
+	return Array.from({ length: count }, (_, i) => {
+		const at = elementsStart + word(elementsStart + i * 64) * 2;
+		const bytesAt = at + word(at + 128) * 2;
+		return {
+			target: '0x' + hex.slice(at + 24, at + 64).toLowerCase(),
+			selector: hex.slice(bytesAt + 64, bytesAt + 72)
+		};
+	});
+}
+
+/** An `aggregate3` result, decoded: `(success, returnData)` per call. */
+function decodeAggregate3Result(result: string): { success: boolean; data: string }[] {
+	const hex = result.startsWith('0x') ? result.slice(2) : result;
+	const word = (pos: number) => parseInt(hex.slice(pos, pos + 64), 16);
+	const lengthPos = word(0) * 2;
+	const count = word(lengthPos);
+	const elementsStart = lengthPos + 64;
+	return Array.from({ length: count }, (_, i) => {
+		const at = elementsStart + word(elementsStart + i * 64) * 2;
+		const bytesAt = at + word(at + 64) * 2;
+		const length = word(bytesAt);
+		return {
+			success: word(at) === 1,
+			data: '0x' + hex.slice(bytesAt + 64, bytesAt + 64 + length * 2)
+		};
+	});
+}
+
+/** Whether this request is a multicall that reads a Chainlink round. */
+function readsRounds(method: string, params: unknown[]): boolean {
+	if (method !== 'eth_call') return false;
+	const data = (params[0] as { data?: unknown } | undefined)?.data;
+	return (
+		typeof data === 'string' &&
+		aggregateTargets(data).some((call) => call.selector === LATEST_ROUND_DATA)
+	);
+}
+
+function slimCoreReads(method: string, params: unknown[], result: unknown): unknown {
+	if (method !== 'eth_call' || typeof result !== 'string') return result;
+	const data = (params[0] as { data?: unknown } | undefined)?.data;
+	if (typeof data !== 'string') return result;
+	const calls = aggregateTargets(data);
+	if (calls.length === 0) return result;
+	let results: { success: boolean; data: string }[];
+	try {
+		results = decodeAggregate3Result(result);
+	} catch {
+		return result;
+	}
+	if (results.length !== calls.length) return result;
+	const uniform = results.every(
+		(r) => r.success === results[0].success && r.data === results[0].data
+	);
+	const now = abiWord(Math.floor(Date.now() / 1000));
+	const zero = '0x' + abiWord(0);
+	const fixed = results.map((r, i) => {
+		const call = calls[i];
+		if (!r.success) return r;
+		if (call.selector === LATEST_ROUND_DATA) {
+			const answer = feedAnswers.get(call.target);
+			if (answer !== undefined) {
+				return {
+					success: true,
+					data: '0x' + [abiWord(1), abiWord(answer), now, now, abiWord(1)].join('')
+				};
+			}
+			const words = r.data.slice(2).match(/.{64}/g) ?? [];
+			if (words.length >= 5 && BigInt('0x' + words[3]) === 0n) {
+				return { success: true, data: '0x' + [words[0], words[1], now, now, words[4]].join('') };
+			}
+		}
+		if (uniform && call.selector === BALANCE_OF && BUILTIN_TOKENS.has(call.target)) {
+			return { success: true, data: zero };
+		}
+		return r;
+	});
+	return encodeAggregate3Result(fixed);
 }
 
 /** A fixed non-JSON failure (auth wall, rate limit…) on matching URLs. */
@@ -274,28 +422,6 @@ export async function seedNetworkOverrides(
 			};
 		});
 	}, entries);
-}
-
-/**
- * The chain registry (ethereum-data): `/chains/eip155-{id}.json` answers the
- * given document or 404; the search index answers empty.
- */
-export async function stubChainRegistry(
-	page: Routable,
-	docs: Record<number, Record<string, unknown> | null>
-): Promise<void> {
-	await page.route(/\/chains\/eip155-(\d+)\.json$/, (route) => {
-		const id = Number(/eip155-(\d+)\.json$/.exec(route.request().url())?.[1]);
-		const doc = docs[id];
-		if (!doc) return route.fulfill({ status: 404, body: 'no such chain' });
-		return route.fulfill({
-			contentType: 'application/json',
-			body: JSON.stringify(witnessedDoc(doc))
-		});
-	});
-	await page.route(/\/index\/fuse-chains\.json$/, (route) =>
-		route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) })
-	);
 }
 
 // ---------------------------------------------------------------------------

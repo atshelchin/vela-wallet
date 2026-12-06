@@ -46,23 +46,23 @@ async function whenLoaded(): Promise<void> {
 	});
 }
 
+/**
+ * The chain in the person's list — one they added, or one of Vela's own shown
+ * again (the scan path's only way to add since spec 111 B3: nothing about an
+ * unknown chain is looked up).
+ */
 function savedRow(view: NetView, chainId: number): NetNetworkRow | undefined {
-	return view.networks.find((row) => row.chain_id === chainId && row.is_custom);
+	return view.networks.find((row) => row.chain_id === chainId);
 }
 
 /**
- * Ask the wizard to add `chainId` from the registry, and answer once it has
- * settled. Never throws: an unknown chain is `not-found`, an incompatible one
- * is `not-compatible`, one that could not be checked is `unverified`, and the
- * core's own wording is what the send screen shows.
+ * Ask the wizard to show `chainId` again — one of Vela's own networks out of
+ * the person's list — and answer once it has settled. Never throws: any other
+ * chain is `not-found` (nothing is looked up, spec 111 B3), and the core's own
+ * wording is what the send screen shows.
  */
 export async function addCustomNetworkByChainId(chainId: number): Promise<AddNetworkResult> {
 	await whenLoaded();
-	// A timestamp, not a clock: the record carries when it was added. The
-	// reactivity rule wants `SvelteDate` for a Date that is READ over time; this
-	// one is formatted once and thrown away.
-	// eslint-disable-next-line svelte/prefer-svelte-reactivity
-	const nowIso = new Date().toISOString();
 
 	return new Promise<AddNetworkResult>((resolve) => {
 		let settled = false;
@@ -90,11 +90,6 @@ export async function addCustomNetworkByChainId(chainId: number): Promise<AddNet
 							);
 							return;
 						}
-						case 'check_failed':
-							// The probe did not answer: nothing was learned about the
-							// network, so nothing is said against it.
-							resolve({ ok: false, reason: 'unverified' });
-							return;
 						default:
 							// `not_compatible`, and `no_rpc_endpoint` which the auto path
 							// cannot reach. WHY it is refused stays on the wizard's view
@@ -114,10 +109,6 @@ export async function addCustomNetworkByChainId(chainId: number): Promise<AddNet
 			});
 		});
 
-		networkAdmin.dispatch({
-			type: 'add_by_chain_id_requested',
-			chain_id: chainId,
-			now_iso: nowIso
-		});
+		networkAdmin.dispatch({ type: 'add_by_chain_id_requested', chain_id: chainId });
 	});
 }

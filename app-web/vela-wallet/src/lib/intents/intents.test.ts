@@ -456,7 +456,9 @@ describe('the rest of what the person can do (spec 103)', () => {
 		const outcome = await h.intents.invoke('person', {
 			type: 'add_network',
 			chain_id: 8453,
-			rpc_url: null
+			name: 'Base',
+			native_symbol: 'ETH',
+			rpc_url: 'https://mainnet.base.org'
 		});
 		expect(code(outcome)).toBe('completed');
 		expect(h.performed).toEqual([]);

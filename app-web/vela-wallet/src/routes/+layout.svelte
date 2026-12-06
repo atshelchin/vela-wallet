@@ -227,6 +227,17 @@
 			.catch(() => {});
 	});
 
+	/**
+	 * Spec 111: what the retired address book and dApp browser kept on this
+	 * device is deleted once the core — which names those keys — is here.
+	 */
+	onMount(() => {
+		void whenCoreLoaded()
+			.then(() => import('#lib/services/retired-storage.ts'))
+			.then(({ purgeRetiredStorage }) => purgeRetiredStorage())
+			.catch(() => {});
+	});
+
 	onMount(() => {
 		if (!inExtension()) return;
 		let stop: (() => void) | undefined;

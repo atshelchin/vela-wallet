@@ -1900,13 +1900,15 @@ describe('the fee coin can be switched, as it can when sending', () => {
 		short: null,
 		...over
 	});
+	const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 	const two: FeeView = {
 		...QUOTED_FEE,
 		options: [
 			option({}),
 			option({
 				symbol: 'USDC',
-				contract: '0x' + 'a0'.repeat(20),
+				// Base's built-in USDC: the token that wears USDC's bundled logo.
+				contract: BASE_USDC,
 				decimals: 6,
 				balance: '42000000',
 				amount: '1270000',
@@ -1939,7 +1941,7 @@ describe('the fee coin can be switched, as it can when sending', () => {
 			fee.selector.options.map((o) => [o.id, o.name, o.fee, o.selected, o.insufficient])
 		).toEqual([
 			['native', 'ETH', '~0.0021 ETH', true, false],
-			['0x' + 'a0'.repeat(20), 'USDC', '~1.27 USDC', false, false],
+			[BASE_USDC, 'USDC', '~1.27 USDC', false, false],
 			// Drawn, and not pickable: hiding it would be a second filter beside the core's.
 			['0x' + '6b'.repeat(20), 'DAI', '~1.27 DAI', false, true]
 		]);
@@ -1955,9 +1957,9 @@ describe('the fee coin can be switched, as it can when sending', () => {
 		if (fee.kind !== 'onchain' || !fee.selector) throw new Error('no selector');
 		const [eth, usdc] = fee.selector.options;
 		expect(eth.mark).toEqual(tokenMarkFor(8453, 'ETH', null));
-		expect(usdc.mark).toEqual(tokenMarkFor(8453, 'USDC', '0x' + 'a0'.repeat(20)));
+		expect(usdc.mark).toEqual(tokenMarkFor(8453, 'USDC', BASE_USDC));
 		expect(usdc.mark.ticker).toBe('USDC');
-		expect(usdc.mark.logoUrls?.[0]).toContain('eip155-8453');
+		expect(usdc.mark.logoUrls?.[0]).toBe('/logos/tokens/USDC.png');
 		// The coin on its own chain wears its logo once; a token wears its chain's badge.
 		expect(usdc.mark.badgeHidden).toBe(false);
 		expect(usdc.mark.badgeLogoUrl).toContain('eip155-8453');
@@ -3277,7 +3279,10 @@ describe('the sheet never states the false or the unknown as certain (097)', () 
 
 	it('the native order reads its beneficiary as the account, and an unscaled amount as unknown (N1)', () => {
 		const read_ = read('oneinch-native-order.json');
-		const model = buildSigningModel(inputs({ sign: BNB, clear: read_ }))!;
+		// The recorded read names a fetched descriptor; the host is the caller's
+		// to name (none is fetched by this wallet since spec 111).
+		const host = 'descriptors.example';
+		const model = buildSigningModel(inputs({ sign: BNB, clear: read_, descriptorHost: host }))!;
 		expect(model.blocks).toContainEqual({
 			kind: 'party',
 			label: 'Beneficiary',
@@ -3285,7 +3290,7 @@ describe('the sheet never states the false or the unknown as certain (097)', () 
 			address: WALLET,
 			badge: undefined,
 			source: fill(m.certain.labelFrom, {
-				source: fill(m.certain.sourceFetched, { host: 'ethereum-data.getvela.app' })
+				source: fill(m.certain.sourceFetched, { host })
 			})
 		});
 		expect(model.blocks.find((b) => b.kind === 'swap')).toMatchObject({

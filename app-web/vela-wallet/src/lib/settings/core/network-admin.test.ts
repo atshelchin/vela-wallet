@@ -27,10 +27,6 @@ vi.mock('#lib/onboarding/core/storage.ts', () => ({
 	loadServiceEndpoints: vi.fn(() => ({})),
 	saveServiceEndpoints: vi.fn()
 }));
-vi.mock('#lib/services/chain-registry.ts', () => ({
-	loadSearchIndex: vi.fn(async () => []),
-	fetchRawChainData: vi.fn(async () => null)
-}));
 
 const FAKE_KEY = 'fake-alchemy-key';
 const ALCHEMY_ETH = `https://eth-mainnet.g.alchemy.com/v2/${FAKE_KEY}`;

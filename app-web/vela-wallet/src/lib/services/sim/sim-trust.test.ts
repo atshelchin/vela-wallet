@@ -21,9 +21,6 @@ vi.mock('#lib/services/storage.ts', () => ({
 }));
 // The chain's registry names no token of ours, and the account holds none:
 // whatever arrives is a stranger's.
-vi.mock('#lib/services/chain-tokens.ts', () => ({
-	fetchChainTokens: async () => ({ stables: [], wrappedNativeToken: null })
-}));
 vi.mock('#lib/services/wallet-api.ts', () => ({
 	getCachedHeldTokens: () => [],
 	clearTokenCache: () => {}

@@ -16,4 +16,4 @@ balance: string, decimals: number,
 /**
  * `None` = the chain's native coin.
  */
-token_address: string | null, price_usd: number | null, logo_urls: Array<string>, spam: boolean, };
+token_address: string | null, price_usd: number | null, spam: boolean, };

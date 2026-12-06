@@ -1,39 +1,21 @@
 /**
- * The display-currency RATE waterfall (research D13): only `resolveRate` and
- * its quoted twin from src/services/currency.ts @ c13e89d4 — the seeding /
- * persistence half of that file became the `display_currency` core in 016.
- *
- * USD → `code`:
- *   1. Chainlink fiat/USD feed (ENS-addressed on Ethereum mainnet)
- *   2. the configurable fiat-rate endpoint (cached + persisted in fiat-fx)
- *   → `null` when neither can price it. `null` is NOT 1: the core's
- *   `rate_resolved { rate: null }` keeps the shell formatting in USD and
- *   refusing conversion.
+ * The display-currency RATE (research D13), spec 111 B5: US$1 in `code`
+ * comes only from that currency's Chainlink fiat/USD feed on Ethereum
+ * mainnet, as the core judges its round (`chainlink-feeds.ts`). USD is 1.
+ * A code the core does not list, or a missing or stale round, is `null` —
+ * NOT 1: the core's `rate_resolved { rate: null }` keeps the shell
+ * formatting in USD and refusing conversion. No other rate source exists.
  */
 import type { FiatRateQuote } from './fiat-rate-quote';
-import { getFxRate } from './fiat-fx';
-import { getChainlinkRate, isChainlinkFiat } from './fiat-rates';
+import { resolveDisplayRate } from './chainlink-feeds';
 
 export async function resolveRate(code: string): Promise<number | null> {
-	if (code === 'USD') return 1;
-
-	if (isChainlinkFiat(code)) {
-		try {
-			const r = await getChainlinkRate(code);
-			if (r != null && r > 0) return r;
-		} catch {
-			/* fall through to the configured endpoint */
-		}
-	}
-
 	try {
-		const r = await getFxRate(code);
-		if (r != null && r > 0) return r;
+		const rate = await resolveDisplayRate(code);
+		return rate !== null && Number.isFinite(rate) && rate > 0 ? rate : null;
 	} catch {
-		/* fall through */
+		return null;
 	}
-
-	return null;
 }
 
 /**

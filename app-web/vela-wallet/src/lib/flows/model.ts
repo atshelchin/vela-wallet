@@ -14,6 +14,7 @@
  * parallel type would be the first step towards a parallel component.
  */
 
+import type { DescribeNetworkWords } from '#lib/settings/messages.ts';
 import type { ProvenanceNote } from '#lib/services/token-provenance.ts';
 import type { QrCode } from '#lib/wallet/qr.ts';
 import type {
@@ -499,6 +500,11 @@ export interface AddTokenModel {
 	/** Draws the field in its error state and prints this under it. */
 	fieldError?: string;
 	result: AddTokenResult;
+	/**
+	 * The native tab, while searching (spec 111 B3): the form that describes a
+	 * network Vela does not ship — nothing is looked up.
+	 */
+	describe?: DescribeNetworkWords;
 	cta: string;
 	ctaDisabled: boolean;
 }

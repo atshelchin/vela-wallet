@@ -4,10 +4,4 @@
  * The service endpoints — 1:1 `ServiceEndpoints` under
  * `vela.serviceEndpoints`.
  */
-export type NetServiceEndpoints = { ethereum_data_url: string, passkey_index_url: string, bundler_service_url: string, fiat_rates_url: string, 
-/**
- * The multisig service (a shell with multisig accounts; the others keep
- * the default and never show it). Absent from a record written before
- * it existed: the default.
- */
-genesis_service_url: string, };
+export type NetServiceEndpoints = { passkey_index_url: string, bundler_service_url: string, };

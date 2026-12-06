@@ -15,6 +15,7 @@
 import type { QrCode } from '#lib/wallet/qr.ts';
 import type { UtilityIconId } from '#lib/wallet/icons.ts';
 import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
+import type { DescribeNetworkWords } from './messages';
 
 /**
  * Mobile mocks ST1–ST16 plus the SR1–SR5 rescue set, and spec 102's
@@ -494,6 +495,11 @@ export interface AddNetworkModel {
 	query?: string;
 	/** Search-result rows; empty once a candidate is chosen. */
 	results: NetworkRowModel[];
+	/**
+	 * Spec 111 B3: under the search, the form that describes a network Vela
+	 * does not ship — nothing is looked up. Absent once a candidate is chosen.
+	 */
+	describe?: DescribeNetworkWords;
 	/** The chosen candidate's header, once one is chosen. */
 	candidate?: {
 		mark: ChainMarkModel;

@@ -5,12 +5,14 @@
  * receive rows and the QR centre, the token screen, the share card, the
  * signing sheet's fee coins.
  *
- * Which logo a mark wears is the CORE's rule now (`remote_mark::token_mark` /
- * `chain_mark` / `chain_logo_url`), the one the phones and the desktop ask
- * too; the copies each shell kept had already drifted apart. This module only
- * hands the core the person's chain-data endpoint, as stored, and turns its
- * answer into the drawing model. The core's vectors (`tests/vectors/
- * marks.json`) are replayed through these functions in `marks.test.ts`.
+ * Which logo a mark wears is the CORE's rule (`remote_mark::token_mark` /
+ * `chain_mark` / `chain_logo_asset`), the one the phones and the desktop ask
+ * too. Logos ship in the build (spec 111 B3): the core names one by a path
+ * relative to the repo's `assets/` folder (`logos/chains/eip155-1.png`),
+ * which `scripts/sync-wasm.mjs` mirrors into `static/`, so the page serves it
+ * from its own origin under the same path. Nothing is fetched from a data
+ * service. The core's vectors (`tests/vectors/marks.json`) are replayed
+ * through these functions in `marks.test.ts`.
  *
  * The kind rule: anything that names a NETWORK (a network row or fact, a
  * notice that locks a chain, a receive row, the QR centre, a chip) wears
@@ -20,25 +22,21 @@
 import type { BalanceToken } from '#lib/core/generated/BalanceToken.ts';
 import type { MarkView } from '#lib/core/generated/MarkView.ts';
 import {
-	chainLogoUrl as coreChainLogoUrl,
+	chainLogoAsset as coreChainLogoAsset,
 	chainMark as coreChainMark,
 	tokenMark as coreTokenMark
 } from '#lib/core/kernels.ts';
-import { loadServiceEndpoints } from '#lib/onboarding/core/storage.ts';
-import { allowedOrNull } from '#lib/services/url-policy.ts';
 import { nativeSymbol } from '#lib/services/networks.ts';
 import { chainColor } from '#lib/wallet/fixtures.ts';
 import type { TokenMarkModel } from './model';
 
 /**
- * The chain-data endpoint exactly as the person stored it, read at call time
- * so a re-pointed 服务端点 moves every logo with it. Blank means the built-in
- * host and a trailing slash is trimmed — both decided by the core.
+ * A bundled logo's address on this page: the core's bundle-relative path
+ * from the origin's root, where `static/` is served — on the hosted site and
+ * inside the extension alike.
  */
-function ethereumDataBase(): string {
-	const stored = loadServiceEndpoints().ethereumDataURL;
-	// An address the URL rule refuses is no endpoint: blank, the built-in host.
-	return typeof stored === 'string' && allowedOrNull(stored) !== null ? stored : '';
+export function bundledLogoUrl(asset: string): string {
+	return `/${asset.replace(/^\/+/, '')}`;
 }
 
 let aboard = false;
@@ -54,7 +52,7 @@ let aboard = false;
 function coreAboard(): boolean {
 	if (aboard) return true;
 	try {
-		coreChainLogoUrl('', 1);
+		coreChainLogoAsset(1);
 		aboard = true;
 	} catch {
 		// Not loaded yet: ask again next time.
@@ -66,42 +64,28 @@ function coreAboard(): boolean {
 export function tokenMarkView(
 	chainId: number,
 	symbol: string,
-	tokenAddress: string | null,
-	named: readonly string[] = []
+	tokenAddress: string | null
 ): MarkView | null {
 	if (!coreAboard()) return null;
-	return coreTokenMark(ethereumDataBase(), chainId, symbol, tokenAddress, named);
+	return coreTokenMark(chainId, symbol, tokenAddress);
 }
 
 /** A NETWORK's mark as the core answers it; `null` before the core is aboard. */
 export function chainMarkView(chainId: number, nativeTicker: string): MarkView | null {
 	if (!coreAboard()) return null;
-	return coreChainMark(ethereumDataBase(), chainId, nativeTicker);
+	return coreChainMark(chainId, nativeTicker);
 }
 
 /**
  * A chain's own logo, for the surfaces that draw a network with something
  * other than a token circle (the filter rows, the activity badge, the
- * settings network marks, the signing chip, the receive rows). None for
- * chain 0, and none before the core is aboard.
+ * settings network marks, the signing chip, the receive rows). None for a
+ * network without one shipped, and none before the core is aboard.
  */
 export function chainLogoURL(chainId: number): string | undefined {
 	if (!coreAboard()) return undefined;
-	return coreChainLogoUrl(ethereumDataBase(), chainId);
-}
-
-/**
- * A coin's logo candidates, best first — what a record captures while the
- * contract address is in hand (`SendToken.logo_urls`, a received transfer's
- * row), so it still has a logo after the token has left the balance.
- */
-export function tokenLogoURLs(
-	chainId: number,
-	symbol: string,
-	tokenAddress: string | null,
-	named: readonly string[] = []
-): string[] {
-	return tokenMarkView(chainId, symbol, tokenAddress, named)?.logo_urls ?? [];
+	const asset = coreChainLogoAsset(chainId);
+	return asset === undefined ? undefined : bundledLogoUrl(asset);
 }
 
 /**
@@ -112,8 +96,9 @@ export function drawnMark(view: MarkView, ticker: string, chainId: number): Toke
 	return {
 		ticker,
 		badgeColor: chainColor(view.badge_chain_id ?? chainId),
-		logoUrls: view.logo_urls.length > 0 ? view.logo_urls : undefined,
-		badgeLogoUrl: view.badge_logo_url ?? undefined,
+		logoUrls: view.logo_asset === null ? undefined : [bundledLogoUrl(view.logo_asset)],
+		badgeLogoUrl:
+			view.badge_logo_asset === null ? undefined : bundledLogoUrl(view.badge_logo_asset),
 		badgeHidden: view.badge_chain_id === null
 	};
 }
@@ -132,17 +117,14 @@ export function chainMark(chainId: number): TokenMarkModel {
 
 /**
  * A coin's mark from what every token shape carries: its chain, symbol and
- * contract (`null` = the chain's native coin). `logoUrls` the API already
- * named come first; the chain-data endpoint's candidates follow, so a logo
- * the index has not catalogued still has a second chance (`token_mark`).
+ * contract (`null` = the chain's native coin).
  */
 export function tokenMarkFor(
 	chainId: number,
 	symbol: string,
-	tokenAddress: string | null,
-	logoUrls?: readonly string[]
+	tokenAddress: string | null
 ): TokenMarkModel {
-	const view = tokenMarkView(chainId, symbol, tokenAddress, logoUrls ?? []);
+	const view = tokenMarkView(chainId, symbol, tokenAddress);
 	return view === null ? glyphOnly(symbol, chainId) : drawnMark(view, symbol, chainId);
 }
 

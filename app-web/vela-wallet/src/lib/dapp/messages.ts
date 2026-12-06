@@ -75,8 +75,6 @@ export interface AddNetworkMessages {
 	velaNetwork: string;
 	velaNetworkHint: string;
 	unableToVerify: string;
-	/** dapp-13: the catalog knows the chain but lists no RPC Vela uses — the RPC is the site's. */
-	rpcFromSite: string;
 	/** Why it could not verify: no RPC Vela may use. */
 	whyNoRpc: string;
 	/** Template — why it could not verify: '{{host}}' did not answer. */

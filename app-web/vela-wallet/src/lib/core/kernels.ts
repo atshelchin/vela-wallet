@@ -37,7 +37,6 @@ import type { SignEnding } from '#lib/core/generated/SignEnding.ts';
 import type { SignEndingState } from '#lib/core/generated/SignEndingState.ts';
 import type { SignErrorKind } from '#lib/core/generated/SignErrorKind.ts';
 import type { SignResponsePayload } from '#lib/core/generated/SignResponsePayload.ts';
-import type { StableRef } from '#lib/core/generated/StableRef.ts';
 import type { TokenRef } from '#lib/core/generated/TokenRef.ts';
 import type { TrackEntryView } from '#lib/core/generated/TrackEntryView.ts';
 import type { TrackStatusAnswer } from '#lib/core/generated/TrackStatusAnswer.ts';
@@ -1567,18 +1566,6 @@ export function minGasPriceWei(chainId: number): bigint {
 }
 
 /**
- * The USD price of a native gas coin that IS a dollar stablecoin — Tempo's
- * `USD`, Arc's `USDC`. `null` means "not pegged": the caller falls through to
- * the Chainlink/DEX ladder unchanged.
- *
- * One table, in the core, because this rule used to be a `symbol === 'USD'`
- * literal in each of the four shells (spec 060).
- */
-export function peggedNativeUsd(symbol: string): number | null {
-	return wasm.peggedNativeUsd(symbol) ?? null;
-}
-
-/**
  * How long a submitted operation usually takes to land on a chain, in seconds.
  *
  * `0` where Vela ships no estimate — the receipt's ring then circles instead of
@@ -2393,9 +2380,9 @@ export interface SiteLabel {
 	host_line: string | null;
 }
 
-/** `browser_load::site_label` (RE7). */
-export function browserSiteLabel(title: string, host: string): SiteLabel {
-	return JSON.parse(wasm.browserSiteLabel(title, host)) as SiteLabel;
+/** `dapp_site::site_label` (RE7). */
+export function siteLabel(title: string, host: string): SiteLabel {
+	return JSON.parse(wasm.siteLabel(title, host)) as SiteLabel;
 }
 
 /**
@@ -2407,54 +2394,115 @@ export function markMissTtlMs(kind: string, status?: number | null): number | nu
 }
 
 /**
- * What a COIN's circle wears (`remote_mark::token_mark`): its glyph, its logo
- * candidates best first, and the corner badge's chain and logo (`null` = no
- * badge). `ethereumDataUrl` is the person's endpoint as stored; a blank one
- * is the built-in host, the core's call. `tokenAddress` is `null` for the
- * chain's own coin, never `''`. `named` are logos the API already named.
+ * What a COIN's circle wears (`remote_mark::token_mark`): its glyph, its
+ * bundled logo (a path relative to the app's `static/`, `logos/…`, or
+ * `null`), and the corner badge's chain and logo (`null` = no badge).
+ * `tokenAddress` is `null` for the chain's own coin, never `''`.
  */
-export function tokenMark(
-	ethereumDataUrl: string,
-	chainId: number,
-	symbol: string,
-	tokenAddress: string | null,
-	named: readonly string[]
-): MarkView {
-	return wasm.tokenMark(ethereumDataUrl, chainId, symbol, tokenAddress, [...named]) as MarkView;
+export function tokenMark(chainId: number, symbol: string, tokenAddress: string | null): MarkView {
+	return wasm.tokenMark(chainId, symbol, tokenAddress ?? undefined) as MarkView;
 }
 
 /** What a NETWORK's circle wears (`remote_mark::chain_mark`): its own logo, never a badge. */
-export function chainMark(
-	ethereumDataUrl: string,
-	chainId: number,
-	nativeSymbol: string
-): MarkView {
-	return wasm.chainMark(ethereumDataUrl, chainId, nativeSymbol) as MarkView;
+export function chainMark(chainId: number, nativeSymbol: string): MarkView {
+	return wasm.chainMark(chainId, nativeSymbol) as MarkView;
 }
 
-/** A chain's logo on the endpoint (`remote_mark::chain_logo_url`); none for chain 0. */
-export function chainLogoUrl(ethereumDataUrl: string, chainId: number): string | undefined {
-	return wasm.chainLogoUrl(ethereumDataUrl, chainId) ?? undefined;
+/** A network's bundled logo (`logos/chains/eip155-{id}.png`), or none shipped. */
+export function chainLogoAsset(chainId: number): string | undefined {
+	return wasm.chainLogoAsset(chainId) ?? undefined;
 }
 
-/** Which balances one chain's read covers, in order (RE9). */
-export function balanceReadPlan(
-	chainId: number,
-	stables: StableRef[],
-	wrappedNative: string | null,
-	custom: TokenRef[]
-): ReadSlot[] {
+/**
+ * Which balances one chain's read covers, in order (RE9, spec 111 B4): the
+ * native coin, the chain's built-in stablecoins, the person's own tokens —
+ * each slot with the Chainlink feed that prices it, or none.
+ */
+export function balanceReadPlan(chainId: number, custom: TokenRef[]): ReadSlot[] {
 	return translated(
 		() =>
 			JSON.parse(
-				wasm.balanceReadPlan(
-					chainId,
-					JSON.stringify(stables),
-					wrappedNative,
-					JSON.stringify(custom)
-				)
+				wasm.balanceReadPlan(chainId, custom.length === 0 ? '' : JSON.stringify(custom))
 			) as ReadSlot[]
 	);
+}
+
+/** One Chainlink feed of the core's table (`app::price_feeds`, spec 111 B5). */
+export interface PriceFeed {
+	asset: string;
+	pair: string;
+	address: string;
+	decimals: number;
+	heartbeat_s: number;
+	max_age_s: number;
+	kind: 'coin' | 'stablecoin' | 'fiat';
+}
+
+/** The core's feed table (`price_feeds_json`) — hand-written: no ts-rs type. */
+export interface PriceFeedTable {
+	chain_id: number;
+	future_skew_s: number;
+	feeds: PriceFeed[];
+	coin_aliases: Record<string, string>;
+	display_currencies: string[];
+}
+
+/** Every price feed, on Ethereum mainnet, and the display currencies they make. */
+export function priceFeeds(): PriceFeedTable {
+	return JSON.parse(wasm.priceFeeds()) as PriceFeedTable;
+}
+
+/**
+ * The price a feed's raw `latestRoundData()` answer states at `nowS` (epoch
+ * seconds), or `null` — never a stale, zero or future-stamped one.
+ */
+export function priceFromRoundData(
+	resultHex: string,
+	decimals: number,
+	nowS: number,
+	heartbeatS: number
+): number | null {
+	return wasm.priceFromRoundData(resultHex, decimals, nowS, heartbeatS) ?? null;
+}
+
+/** A display currency's rate (US$1 in `code`) from its feed's raw answer; USD is 1. */
+export function displayRateFromRoundData(
+	code: string,
+	resultHex: string,
+	nowS: number
+): number | null {
+	return wasm.displayRateFromRoundData(code, resultHex, nowS) ?? null;
+}
+
+/** A built-in network's name as the wallet writes it (`network_admin::builtin_display_name`). */
+export function builtinNetworkDisplayName(chainId: number): string | undefined {
+	return wasm.builtinNetworkDisplayName(chainId) ?? undefined;
+}
+
+/** The core's built-in keyless RPCs of a network (`app::chain_rpcs`), in order. */
+export function builtinRpcUrls(chainId: number): string[] {
+	return wasm.builtinRpcUrls(chainId);
+}
+
+/** Whether a stored key is one the core retired (old contacts, browsing data). */
+export function storageIsRetiredKey(key: string): boolean {
+	return wasm.storageIsRetiredKey(key);
+}
+
+/** The confirm's fee row (`fee_policy::confirm_fee_row`): its label's corpus key, and what goes before the amount. */
+export interface ConfirmFeeRow {
+	label_key: string;
+	amount_prefix: string;
+}
+
+/** r12 S4: the confirm's fee row — "Est. Fee" for a quote, "Estimated fee" for an estimate. */
+export function confirmFeeRow(quoted: boolean): ConfirmFeeRow {
+	return JSON.parse(wasm.confirmFeeRow(JSON.stringify({ quoted }))) as ConfirmFeeRow;
+}
+
+/** THE short form of an address (`primitives::short_address`: EIP-55, 0x+6…6). */
+export function shortAddress(address: string): string {
+	return wasm.shortAddress(address);
 }
 
 /**

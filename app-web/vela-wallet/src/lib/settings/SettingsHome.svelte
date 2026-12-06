@@ -581,6 +581,7 @@
 						panel={model.addNetwork}
 						onsearch={(query) => onnetevent?.({ kind: 'search', query })}
 						onselect={(id) => onnetevent?.({ kind: 'pick-suggestion', chainId: Number(id) })}
+						ondescribe={(network) => onnetevent?.({ kind: 'describe', network })}
 						oncustomrpc={(value) => onnetevent?.({ kind: 'custom-rpc', value })}
 						onprimary={() => onnetevent?.({ kind: 'confirm-add' })}
 						onrecheck={() => onnetevent?.({ kind: 'recheck' })}

@@ -195,7 +195,6 @@ function toLocalTransaction(record: SendTxRecord): LocalTransaction {
 		value: record.value,
 		symbol: record.symbol,
 		decimals: record.decimals,
-		logoUrls: record.logo_urls,
 		chainId: record.chain_id,
 		timestamp: record.timestamp_s,
 		status: 'pending',
@@ -683,11 +682,6 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				return { type: 'passkey_cancel_acknowledged' };
 			}
 
-			case 'propose_safe_tx':
-				// A multisig's confirm. This wallet has none (spec 111): nothing is
-				// proposed, and the send says so.
-				return { type: 'propose_failed', cancelled: false, reason: null };
-
 			case 'persist_tx_records': {
 				// ONE atomic write for every sibling: a per-record `Promise.all` races
 				// the read-modify-write and silently drops all but one (invariant ⑥).
@@ -986,8 +980,6 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				return { type: 'submit_failed', failure: classifySubmit(error) };
 			case 'cancel_passkey_sign':
 				return { type: 'passkey_cancel_acknowledged' };
-			case 'propose_safe_tx':
-				return { type: 'propose_failed', cancelled: false, reason: null };
 			case 'persist_tx_records':
 				// Best effort, exactly like the TS `.catch(() => {})` — and the core
 				// must still be told, or `TrackSubmitted` never fires (invariant ⑥).

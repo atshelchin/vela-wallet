@@ -20,7 +20,7 @@ import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { MtokView } from '#lib/core/generated/MtokView.ts';
 import type { NetCompatibility } from '#lib/core/generated/NetCompatibility.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
-import { NET_HINT_KEYS, NET_STOP_KEYS } from '#lib/settings/messages.ts';
+import { DESCRIBE_NETWORK_KEYS, NET_HINT_KEYS, NET_STOP_KEYS } from '#lib/settings/messages.ts';
 import { netRefusal, netRpcField, netStopLine, stopIsRefusal } from '#lib/settings/net-refusal.ts';
 import type { WalletFlowMessages } from './messages';
 import {
@@ -628,12 +628,12 @@ export interface AddNetworkTabInputs {
 
 /**
  * A chain's mark for the native tab — the network itself (`chain_mark`): its
- * own logo when the index has one, its coin's letters otherwise. An L2 being
+ * bundled logo when Vela ships one, its coin's letters otherwise. An L2 being
  * added wears its own logo, never Ethereum's.
  */
-function wizardMark(chainId: number, symbol: string, hasLogo: boolean): TokenMarkModel {
+function wizardMark(chainId: number, symbol: string): TokenMarkModel {
 	const view = chainMarkView(chainId, symbol);
-	if (view === null || !hasLogo) {
+	if (view === null) {
 		return { ticker: symbol, badgeColor: chainColor(chainId), badgeHidden: true };
 	}
 	return drawnMark(view, symbol, chainId);
@@ -695,7 +695,7 @@ function liveAddNetworkTab(
 		mark:
 			chainId === undefined
 				? { ticker: symbol ?? '', badgeColor: chainColor(0), badgeHidden: true }
-				: wizardMark(chainId, symbol ?? nativeSymbol(chainId), true),
+				: wizardMark(chainId, symbol ?? nativeSymbol(chainId)),
 		name: name ?? query,
 		...(chip === undefined ? {} : { chip }),
 		...more,
@@ -740,8 +740,6 @@ function liveAddNetworkTab(
 		);
 	} else if (query.trim() === '') {
 		result = { kind: 'none' };
-	} else if (wizard.phase === 'searching') {
-		result = { kind: 'searching', text: m['addToken.searchingNetworks'] };
 	} else if (wizard.phase === 'idle' || wizard.phase === 'suggested') {
 		result =
 			wizard.suggestions.length === 0
@@ -750,15 +748,13 @@ function liveAddNetworkTab(
 						kind: 'suggestions',
 						rows: wizard.suggestions.map((s) => ({
 							id: String(s.chain_id),
-							mark: wizardMark(s.chain_id, s.native_currency_symbol, s.has_logo),
+							mark: wizardMark(s.chain_id, s.native_currency_symbol),
 							name: s.name,
-							// One of Vela's own networks, out of the list: said so.
-							meta: s.vela
-								? `${m['addToken.labelChainId']} ${s.chain_id} · ${m['settingsModals.addNetwork.velaNetwork']}`
-								: `${m['addToken.labelChainId']} ${s.chain_id}`
+							// Always one of Vela's own networks, out of the list: said so.
+							meta: `${m['addToken.labelChainId']} ${s.chain_id} · ${m['settingsModals.addNetwork.velaNetwork']}`
 						}))
 					};
-	} else if (wizard.phase === 'resolving' || wizard.phase === 'checking') {
+	} else if (wizard.phase === 'checking') {
 		result = card({ text: m['addToken.searchingNetworks'], tone: 'info' });
 	} else if (wizard.phase === 'error') {
 		// The wizard stopped, and the core says why in a sentence of its own
@@ -822,6 +818,20 @@ function liveAddNetworkTab(
 		fieldPlaceholder: m['addToken.netSearchPlaceholder'],
 		fieldError: undefined,
 		result,
+		// Spec 111 B3: while searching (nothing picked, nothing just added), a
+		// network Vela does not ship is described — nothing is looked up.
+		...(addedChainId === null && (wizard.phase === 'idle' || wizard.phase === 'suggested')
+			? {
+					describe: {
+						chainId: m[DESCRIBE_NETWORK_KEYS.chainId],
+						name: m[DESCRIBE_NETWORK_KEYS.name],
+						symbol: m[DESCRIBE_NETWORK_KEYS.symbol],
+						rpcUrl: m[DESCRIBE_NETWORK_KEYS.rpcUrl],
+						explorer: m[DESCRIBE_NETWORK_KEYS.explorer],
+						check: m[DESCRIBE_NETWORK_KEYS.check]
+					}
+				}
+			: {}),
 		cta: m['addToken.addNetworkBtn'],
 		ctaDisabled: !canAdd
 	};

@@ -10,13 +10,13 @@
  */
 
 import { loadCore, publicRpcUrls } from '#lib/core/client.ts';
-import { fetchChainInfo } from './chain-registry';
+import { builtinRpcUrls } from '#lib/core/kernels.ts';
 import { getBundlerServiceURL } from './endpoints';
 import { DEFAULT_NETWORKS, getAllNetworksSync } from './networks';
 import { getNetworkConfig } from './records';
 
 /** Priority tier (see SOURCE_PRIORITY in the core). */
-export type RpcEndpointSource = 'user' | 'builtin' | 'default' | 'public' | 'fallback';
+export type RpcEndpointSource = 'user' | 'builtin' | 'default' | 'public';
 
 /** One collected candidate, before any stats or scoring exist for it. */
 export interface CollectedEndpoint {
@@ -87,15 +87,6 @@ export async function collectRpcUrls(
 	// asked. It already is wherever the pool runs; idempotent.
 	await loadCore();
 
-	// Chain index — fetched once, reused for primary and deep-fallback tiers.
-	let indexRpcs: string[] = [];
-	try {
-		const info = await fetchChainInfo(chainId);
-		indexRpcs = info?.rpcUrls ?? [];
-	} catch {
-		// no index, no index tiers
-	}
-
 	// 1. User-configured per-network override (highest). The keyed provider
 	//    tier that came next is gone (owner decision 2026-10-29): saved keys
 	//    became exactly such overrides (`network_admin::retire_provider_keys`).
@@ -118,9 +109,9 @@ export async function collectRpcUrls(
 	// 3. Public fallback — the core's curated list, in its order.
 	for (const url of publicRpcs(chainId)) add(url, 'public');
 
-	// 4./5. Chain index: first few primary, the rest as deep fallback.
-	indexRpcs.slice(0, 5).forEach((url) => add(url, 'builtin'));
-	indexRpcs.slice(5, 20).forEach((url) => add(url, 'fallback'));
+	// 4. The core's built-in keyless RPCs (`app::chain_rpcs`, spec 111 B3) —
+	//    what the fetched chain index used to supply, now compiled in.
+	for (const url of builtinRpcUrls(chainId)) add(url, 'builtin');
 
 	return entries;
 }

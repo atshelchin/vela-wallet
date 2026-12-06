@@ -5,7 +5,7 @@
  * Routes through the RPC pool which handles endpoint discovery,
  * latency-based sorting, load balancing, and automatic failover.
  *
- * RPC methods  → poolRpcCall     (public RPCs + ethereum-data built-ins)
+ * RPC methods  → poolRpcCall     (public RPCs + the core's built-in RPCs)
  * Bundler methods → poolBundlerCall (user bundler + vela-relay.getvela.app)
  */
 

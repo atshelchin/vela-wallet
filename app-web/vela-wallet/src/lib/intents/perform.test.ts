@@ -51,14 +51,6 @@ beforeEach(() => {
 });
 
 describe('show', () => {
-	it('opens nothing for a site the agent opened: the person stays where they are', async () => {
-		at('/en/settings');
-		const started = Date.now();
-		expect(await show({ type: 'explore' })).toBeNull();
-		expect(seams.goto).not.toHaveBeenCalled();
-		expect(Date.now() - started).toBeLessThan(1000);
-	});
-
 	it('takes a page already open back to its top, without a new history step', async () => {
 		at('/en/wallet');
 		const present = vi.fn(() => null);
@@ -76,15 +68,6 @@ describe('show', () => {
 		at('/en/settings');
 		expect(await show({ type: 'home' })).toBeNull();
 		expect(seams.goto).toHaveBeenCalledWith('/en/wallet');
-	});
-
-	it('has no address book to show (spec 111): said, and nowhere is gone to', async () => {
-		at('/en/settings');
-		expect(await show({ type: 'contacts' })).toBe('this wallet has no address book');
-		expect(await show({ type: 'contact', address: '0x' + 'b0'.repeat(20) })).toBe(
-			'this wallet has no address book'
-		);
-		expect(seams.goto).not.toHaveBeenCalled();
 	});
 });
 

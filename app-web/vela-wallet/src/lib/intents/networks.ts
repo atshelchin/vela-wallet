@@ -4,43 +4,57 @@
  * order its controls send them — open the card, edit the field, leave it.
  * Whether a change held is read back from the ledger's view (`rules.ts`).
  */
+import type { IntentAction } from '#lib/core/generated/IntentAction.ts';
 import type { IntentReason } from '#lib/core/generated/IntentReason.ts';
 import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 import type { NetOverrideField } from '#lib/core/generated/NetOverrideField.ts';
 import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 
-/** How long the add wizard may take to look a chain up and check it. */
+/** How long the add wizard may take to check a chain. */
 const CHECK_MS = 45_000;
 
 async function ready(): Promise<void> {
 	await networkAdmin.boot();
 }
 
+/** A network as the person (or the agent) describes it — never looked up (spec 111 B3). */
+export interface NetworkDescription {
+	chain_id: number;
+	name: string;
+	native_symbol: string;
+	rpc_url: string;
+	explorer_url?: string;
+}
+
 /**
- * Settings → Add network: look the chain up, try `rpcUrl` first if given,
- * check the wallet can serve it, and add it. Resolves with why not, or `null`.
+ * Settings → Add network: check the described network — its RPC must answer
+ * for the chain and the contracts must be there — and add it. One of Vela's
+ * own networks out of the list is shown again as Vela ships it. Resolves with
+ * why not, or `null`.
  *
  * A wizard already checked for this chain (the person's own, at its "Add
  * network") is not checked again: only the add is sent, as its button does.
  */
-export async function addNetwork(
-	chainId: number,
-	rpcUrl: string | null
-): Promise<IntentReason | null> {
+export async function addNetwork(network: NetworkDescription): Promise<IntentReason | null> {
 	await ready();
+	const chainId = network.chain_id;
+	const rpcUrl = network.rpc_url.trim();
 	const now = networkAdmin.view.wizard;
 	const checked =
 		now.phase === 'checked' &&
 		now.can_add &&
 		now.chain_info?.chain_id === chainId &&
-		(rpcUrl === null || now.custom_rpc.trim() === rpcUrl.trim());
+		(rpcUrl === '' || now.custom_rpc.trim() === rpcUrl || now.chain_info.rpc_url === rpcUrl);
 	if (!checked) {
 		networkAdmin.dispatch({ type: 'wizard_reset' });
-		networkAdmin.dispatch({ type: 'chain_selected', chain_id: chainId, keep_custom_rpc: false });
-		if (rpcUrl !== null) {
-			networkAdmin.dispatch({ type: 'custom_rpc_edited', value: rpcUrl.trim() });
-			networkAdmin.dispatch({ type: 'chain_selected', chain_id: chainId, keep_custom_rpc: true });
-		}
+		networkAdmin.dispatch({
+			type: 'chain_described',
+			chain_id: chainId,
+			name: network.name.trim(),
+			native_symbol: network.native_symbol.trim(),
+			rpc_url: rpcUrl,
+			explorer_url: network.explorer_url?.trim() ?? ''
+		});
 	}
 	const deadline = Date.now() + CHECK_MS;
 	for (;;) {
@@ -58,6 +72,27 @@ export async function addNetwork(
 	}
 	networkAdmin.dispatch({ type: 'add_confirmed', now_iso: new Date().toISOString() });
 	return null;
+}
+
+/**
+ * The network the wizard holds now, as the `add_network` intent describes it
+ * — what its "Add network" button sends — or `null` when it holds none.
+ */
+export function wizardNetwork(): Omit<
+	Extract<IntentAction, { type: 'add_network' }>,
+	'type'
+> | null {
+	const wizard = networkAdmin.view.wizard;
+	const info = wizard.chain_info;
+	if (info === null) return null;
+	const explorer = info.explorer_url.trim();
+	return {
+		chain_id: info.chain_id,
+		name: info.name,
+		native_symbol: info.native_symbol,
+		rpc_url: wizard.custom_rpc.trim() || info.rpc_url,
+		...(explorer === '' ? {} : { explorer_url: explorer })
+	};
 }
 
 /** How long the RPC save gate may take to hear the endpoint's chain id. */

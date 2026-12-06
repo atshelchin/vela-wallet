@@ -10,11 +10,9 @@ import type { SendFeeMoved } from "./SendFeeMoved";
 import type { SendLockError } from "./SendLockError";
 import type { SendMaxMoved } from "./SendMaxMoved";
 import type { SendMultiSpecView } from "./SendMultiSpecView";
-import type { SendMultisigRef } from "./SendMultisigRef";
 import type { SendPasskeyNote } from "./SendPasskeyNote";
 import type { SendPayee } from "./SendPayee";
 import type { SendPreviousPending } from "./SendPreviousPending";
-import type { SendProposed } from "./SendProposed";
 import type { SendReceiptView } from "./SendReceiptView";
 import type { SendRecipientDraft } from "./SendRecipientDraft";
 import type { SendRecipientIdentity } from "./SendRecipientIdentity";
@@ -191,9 +189,9 @@ split_remaining_display: string | null,
  */
 split_import_room: number, 
 /**
- * The split row the open contact picker or scanner fills (its
- * `target`), `None` for the single field or a split's first free row.
- * Set only while one of them is open, and spent by the pick or scan.
+ * The split row the open scanner fills (its `target`), `None` for the
+ * single field or a split's first free row. Set only while the scanner
+ * is open, and spent by the scan.
  */
 picker_target: string | null, multi_select_mode: boolean, multi_selected_ids: Array<string>, 
 /**
@@ -206,7 +204,7 @@ multi_valuable_ids: Array<string>, multi_chain_id: number | null,
 /**
  * Reserved multiSelect amounts for the selected token's chain.
  */
-multi_specs: Array<SendMultiSpecView>, show_scanner: boolean, show_contact_picker: boolean, show_batch_import: boolean, estimating_gas: boolean, fee_busy: boolean, 
+multi_specs: Array<SendMultiSpecView>, show_scanner: boolean, show_batch_import: boolean, estimating_gas: boolean, fee_busy: boolean, 
 /**
  * Chain-guarded (`selectedFeeEstimate`) — never a prior network's quote.
  * While the confirmed operation is out to be signed, the estimate it
@@ -277,15 +275,6 @@ can_confirm: boolean,
  * review.
  */
 review_digest: string | null, 
-/**
- * A multisig's send: how many of its members must approve. Its confirm
- * says so where a fee would be, and proposes rather than sends.
- */
-multisig: SendMultisigRef | null, 
-/**
- * The proposal this send made, once it is in the mailbox.
- */
-proposed: SendProposed | null, 
 /**
  * The account's previous transaction on this network is still going
  * through, so the confirm is held (part of `can_confirm`): this one

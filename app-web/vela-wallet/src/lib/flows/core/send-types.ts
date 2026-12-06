@@ -19,7 +19,6 @@
 
 import { chainName } from '#lib/services/networks.ts';
 import { tokenChainId, tokenId, type APIToken } from '#lib/services/tokens-model.ts';
-import { tokenLogoURLs } from '#lib/flows/marks.ts';
 
 import type { FeeCall } from '#lib/core/generated/FeeCall.ts';
 import type { FeeFailure } from '#lib/core/generated/FeeFailure.ts';
@@ -203,13 +202,6 @@ export function toSendToken(token: APIToken): SendToken {
 		decimals: token.decimals,
 		token_address: token.tokenAddress,
 		price_usd: token.priceUsd,
-		// The API's own logo first, then the core's candidates for this coin.
-		logo_urls: tokenLogoURLs(
-			tokenChainId(token),
-			token.symbol,
-			token.tokenAddress,
-			token.logo ? [token.logo] : []
-		),
 		spam: token.spam
 	};
 }
@@ -231,7 +223,7 @@ export function synthApiToken(wire: SendToken): APIToken {
 		symbol: wire.symbol,
 		balance: wire.balance,
 		decimals: wire.decimals,
-		logo: wire.logo_urls[0] ?? null,
+		logo: null,
 		name: wire.symbol,
 		tokenAddress: wire.token_address,
 		priceUsd: wire.price_usd,

@@ -25,7 +25,6 @@ own_node?: boolean,
  * this chain (every endpoint is the first one's provider, or was
  * proven another chain's) — not because one failed. The shell passes
  * it into the envelope (`corroborate::SOLE_PROVIDER_KEY`): still
- * never a plain verdict, but the member's own multisig flows may go
- * on with it as an explicit "… anyway".
+ * never a plain verdict, and said as "only one node could check".
  */
 sole_provider?: boolean, } | { "type": "range_cap", url: string, max_span: number, } | { "type": "failed", rate_limited: boolean, maybe_delivered: boolean, } | { "type": "bundler_base", base_url: string | null, } | { "type": "best_rpc_url", url: string | null, };

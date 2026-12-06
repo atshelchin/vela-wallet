@@ -23,7 +23,6 @@ import {
 	happyRelay,
 	holdPress,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -71,17 +70,6 @@ function serveExamples(): Promise<Server> {
 /** A deployed Safe on Ethereum holding 3 ETH at $3,000 — every window of the context sees it. */
 async function stubChain(context: BrowserContext): Promise<void> {
 	await denyOffOrigin(context);
-	await stubChainRegistry(context, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(context, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

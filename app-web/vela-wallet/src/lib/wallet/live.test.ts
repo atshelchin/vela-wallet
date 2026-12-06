@@ -819,8 +819,7 @@ describe('empty activity, chosen by the core', () => {
 		unread_chains: [],
 		unread_key: null,
 		unread_network: null,
-		hidden: false,
-		contact_rows: []
+		hidden: false
 	};
 	const FILTERED: FeedView = {
 		...EMPTY_FEED,

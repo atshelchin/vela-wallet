@@ -25,6 +25,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	formatSignedTokenAmount,
 	judgedByFreshMachine,
+	shortAddress,
 	simOutcome,
 	type TrustFacts
 } from '#lib/core/kernels.ts';
@@ -272,7 +273,8 @@ describe('an unverified token is a direction and never a figure', () => {
 			],
 			ctx()
 		);
-		const short = `${SPENDER.slice(0, 8)}…${SPENDER.slice(-6)}`;
+		// THE short form, the core's: EIP-55.
+		const short = shortAddress(SPENDER);
 		expect(rows).toEqual([
 			{ symbol: fill(m.balanceNft, { id: '7' }), delta: '−', tone: 'caution' },
 			{ symbol: fill(m.balanceNft, { id: '42' }), delta: '+3', tone: 'caution' },

@@ -14,9 +14,9 @@
 import type { PluralCopy } from '#lib/i18n/plural.ts';
 
 /**
- * The eight drawn currencies — the picker's floor while no rate source has
- * answered (`core/currency-catalog.ts`), and the ones whose symbols travel
- * with the page's strings (`SettingsMessages.currency.symbols`).
+ * The eight drawn currencies — the ones whose symbols travel with the page's
+ * strings (`SettingsMessages.currency.symbols`). Which currencies can be
+ * chosen is the core's list (`core/currency-catalog.ts`), not this one.
  */
 export const DRAWN_CURRENCY_CODES: readonly string[] = [
 	'USD',
@@ -306,6 +306,11 @@ export interface SettingsMessages {
 	addNetwork: {
 		description: string;
 		searchPlaceholder: string;
+		/**
+		 * Spec 111 B3: a network Vela does not ship is described by the person,
+		 * never looked up — the form's field labels and its check button.
+		 */
+		describe: DescribeNetworkWords;
 		compatible: string;
 		incompatible: string;
 		compatibilityCheck: string;
@@ -370,14 +375,10 @@ export interface SettingsMessages {
 
 	endpoints: {
 		description: string;
-		chainDataLabel: string;
-		chainDataHint: string;
 		passkeyLabel: string;
 		passkeyHint: string;
 		bundlerLabel: string;
 		bundlerHint: string;
-		fiatLabel: string;
-		fiatHint: string;
 		reset: string;
 		/** Spec 072 (FR-010): resetting is destructive and asks first. */
 		resetTitle: string;
@@ -788,17 +789,15 @@ export type NetHintKey = (typeof NET_HINT_KEYS)[number];
 /**
  * The sentences a stopped wizard can say that are not a check's own reason —
  * every other key `network_admin`'s `wizard_error_key` answers with
- * (`WIZARD_ALREADY_ADDED`, `WIZARD_NOT_FOUND`, `WIZARD_NO_RPC_ENDPOINT`,
- * `WIZARD_CHECK_FAILED`, `WIZARD_NOT_COMPATIBLE`). Together with
+ * (`WIZARD_ALREADY_ADDED`, `WIZARD_NOT_FOUND`, `WIZARD_NO_RPC_ENDPOINT`).
+ * Together with
  * {@link NET_HINT_KEYS} this is everything `NetWizardView.error_key` can be;
  * `net-refusal.test.ts` holds both lists to the core's source.
  */
 export const NET_STOP_KEYS = [
 	'addToken.errorAlreadyAdded',
 	'addToken.errorChainNotFound',
-	'settingsModals.addNetwork.noRpcEndpoint',
-	'settingsModals.addNetwork.unableToVerify',
-	'addToken.errorNotCompatible'
+	'settingsModals.addNetwork.noRpcEndpoint'
 ] as const;
 
 export type NetStopKey = (typeof NET_STOP_KEYS)[number];
@@ -848,7 +847,28 @@ export type BackupExplainKey = (typeof BACKUP_EXPLAIN_KEYS)[number];
  * declares them. The parity test iterates this, so a key that stops resolving
  * fails the build rather than shipping a dotted path onto a screen.
  */
+/** The words of the describe-a-network form (spec 111 B3), shared by both wizards. */
+export interface DescribeNetworkWords {
+	chainId: string;
+	name: string;
+	symbol: string;
+	rpcUrl: string;
+	explorer: string;
+	check: string;
+}
+
+/** Their corpus keys, in the form's order. */
+export const DESCRIBE_NETWORK_KEYS = {
+	chainId: 'addToken.labelChainId',
+	name: 'addToken.labelName',
+	symbol: 'addToken.labelSymbol',
+	rpcUrl: 'addToken.labelRpcUrl',
+	explorer: 'addToken.labelExplorer',
+	check: 'settingsModals.addNetwork.compatibilityCheck'
+} as const satisfies Record<keyof DescribeNetworkWords, string>;
+
 export const SETTINGS_KEYS = [
+	...Object.values(DESCRIBE_NETWORK_KEYS),
 	'settings.title',
 	'settings.sites.title',
 	'settings.sites.subtitle',
@@ -1046,7 +1066,6 @@ export const SETTINGS_KEYS = [
 	'settingsModals.addNetwork.searchPlaceholder',
 	'settingsModals.addNetwork.compatible',
 	'settingsModals.addNetwork.incompatible',
-	'settingsModals.addNetwork.compatibilityCheck',
 	'settingsModals.addNetwork.customRpcTitle',
 	'settingsModals.addNetwork.customRpcPlaceholder',
 	'settingsModals.addNetwork.addNetworkBtn',
@@ -1073,14 +1092,10 @@ export const SETTINGS_KEYS = [
 	'settingsModals.addNetwork.checkRemaining',
 
 	'settingsModals.endpoints.description',
-	'settingsModals.endpoints.chainDataLabel',
-	'settingsModals.endpoints.chainDataHint',
 	'settingsModals.endpoints.passkeyLabel',
 	'settingsModals.endpoints.passkeyHint',
 	'settingsModals.endpoints.bundlerLabel',
 	'settingsModals.endpoints.bundlerHint',
-	'settingsModals.endpoints.fiatLabel',
-	'settingsModals.endpoints.fiatHint',
 	'settingsModals.endpoints.resetToDefaults',
 	'settingsModals.endpoints.resetTitle',
 	'settingsModals.endpoints.resetBody',

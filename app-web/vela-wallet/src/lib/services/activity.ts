@@ -7,11 +7,10 @@
  * old TypeScript `loadActivityItems` feed, relative-time and date wording)
  * is the core's on web (`activity_feed.rs`) and did not come along.
  *
- * The ONE judgement kept here is the ingest valuation in `incomingToRecord`
- * (spec 017 `no_core_owns_it`): a real price if we hold one, else ≈$1 for a
- * stablecoin, else unknown. The core re-derives from the stored string on
- * read (`tx_usd_value`) and applies the SAME table, so the two sides cannot
- * disagree — `STABLE_SYMBOLS` is mirrored verbatim in `activity_feed.rs`.
+ * The ingest valuation in `incomingToRecord` is a live price this wallet
+ * holds (a Chainlink feed, spec 111 B5) or unknown — never an assumed $1.
+ * `STABLE_SYMBOLS` is mirrored verbatim in `activity_feed.rs`; here it only
+ * sorts tokens into the send picker's "stable" chip.
  */
 
 import { incomingScanPlan } from '#lib/core/kernels.ts';
@@ -23,7 +22,6 @@ import { watchNativeBalances } from './native-watch';
 import { mergeTransactions } from './records';
 import { resolveTokenMetadata } from './token-metadata';
 import { tokenChainId, type APIToken } from './tokens-model';
-import { tokenLogoURLs } from '#lib/flows/marks.ts';
 import type { IncomingTransfer } from './transfer-types';
 import type { LocalTransaction } from './transactions-model';
 import { fetchTokens } from './wallet-api';
@@ -40,7 +38,7 @@ function formatUsd(n: number): string {
 }
 
 /**
- * Symbols treated as ≈ $1 so stablecoin transfers aren't shown as "$0.00".
+ * The stablecoin symbols — a CLASS (the send picker's chip), never a price.
  * Copied verbatim in `activity_feed.rs`'s `STABLE_SYMBOLS`.
  */
 export const STABLE_SYMBOLS = new Set([
@@ -99,19 +97,8 @@ export function incomingToRecord(
 	const symbol = meta?.symbol ?? (tx.isNative ? nativeSymbol(tx.chainId) : 'tokens');
 	const decimals = meta?.decimals ?? 18;
 	const amount = Number(tx.value) / 10 ** decimals;
-	// Ingest valuation — the shell's, on purpose (see the module doc).
-	const usd =
-		meta?.priceUsd != null
-			? formatUsd(amount * meta.priceUsd)
-			: isStable(symbol)
-				? formatUsd(amount)
-				: '$0.00';
-	// Logo candidates captured now, while the contract address is in hand.
-	const logoUrls = tx.isNative
-		? tokenLogoURLs(tx.chainId, symbol, null)
-		: tx.token
-			? tokenLogoURLs(tx.chainId, symbol, tx.token)
-			: [];
+	// Ingest valuation: a live price, or unknown — never an assumed $1.
+	const usd = meta?.priceUsd != null ? formatUsd(amount * meta.priceUsd) : '$0.00';
 	return {
 		id: tx.id,
 		userOpHash: '',
@@ -123,7 +110,6 @@ export function incomingToRecord(
 		value: fromBaseUnits(tx.value, decimals),
 		symbol,
 		decimals,
-		...(logoUrls.length ? { logoUrls } : {}),
 		// Round 5: the contract it came from — a symbol alone is whatever a
 		// contract answers.
 		...(!tx.isNative && tx.token ? { token: tx.token } : {}),
@@ -187,8 +173,6 @@ async function enrichTokenIndex(
 export function scanFacts(address: string, tokens: APIToken[]): TrustScanFacts {
 	return {
 		held_chain_ids: [...new Set(tokens.map(tokenChainId))],
-		// A Vela account lives on every network: none of its own to name.
-		account_networks: [],
 		space_chain_ids: spaceNetworksSync().map((net) => net.chainId),
 		added_chain_ids: getCustomChainIdsSync()
 	};

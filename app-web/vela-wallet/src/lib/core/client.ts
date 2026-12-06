@@ -25,9 +25,7 @@ import init, {
 	// The 25 machines, exactly as `vela-core-wasm` registers them
 	// (src/onboarding.rs + src/wallet_state.rs).
 	ActivityFeedCore,
-	bestNativeDexPrice,
 	checksumAddress,
-	chooseNativePrice,
 	clientmcpInstallationId,
 	clientmcpLinkAccept,
 	clientmcpLinkBegin,
@@ -72,7 +70,6 @@ import init, {
 	passkeyFallbackIconDataUri,
 	passkeyProviderIconDataUri,
 	PaymentRequestCore,
-	peggedNativeUsd,
 	intentAdvice,
 	intentAdviceStanding,
 	intentAgentReads,
@@ -153,11 +150,10 @@ export { buildGroupProof, buildMemberProof, groupPublicKeyFromSeed, toHex };
 // §28: the core's rule that a test build never writes to production
 // (`#lib/services/production-guard.ts`).
 export { productionWriteVerdict };
-export { bestNativeDexPrice, checksumAddress, chooseNativePrice, keccak256 };
-// Native-coin money rules the shells used to each keep a copy of (spec 060):
-// the $1 peg for a coin that IS a dollar, and the chain gas floor below which
-// Arc discards a transaction without saying so.
-export { minGasPriceWei, peggedNativeUsd };
+export { checksumAddress, keccak256 };
+// The chain gas floor below which Arc discards a transaction without saying
+// so (spec 060).
+export { minGasPriceWei };
 // The mainnet and testnet spaces (spec 105): which space a stored value names,
 // which chains a space holds, whether a chain is a testnet.
 export { networkChainIsTestnet, networkSpaceChainIds, networkSpaceRead };

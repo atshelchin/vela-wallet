@@ -94,8 +94,6 @@ export async function gatherNetworkUse({
 	return {
 		balance_chain_ids: held,
 		activity_chain_ids: txs.map((t) => t.chainId).filter(isChainId),
-		// No multisigs on this wallet (spec 111).
-		multisig_chain_ids: [],
 		chosen_chain_ids: tokens.map((t) => t.chainId).filter(isChainId),
 		overrides,
 		added_chain_ids: custom.map((n) => n.chainId)

@@ -16,10 +16,6 @@ balance_chain_ids: Array<number>,
  */
 activity_chain_ids: Array<number>, 
 /**
- * Networks a multisig on this device is used on.
- */
-multisig_chain_ids: Array<number>, 
-/**
  * Networks the person chose something on: a token they added there.
  */
 chosen_chain_ids: Array<number>, 

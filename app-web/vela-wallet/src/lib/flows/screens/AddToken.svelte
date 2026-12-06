@@ -16,6 +16,8 @@
 	import MonoField from '../ui/MonoField.svelte';
 	import SegmentedToggle from '../ui/SegmentedToggle.svelte';
 	import StatusChip from '../ui/StatusChip.svelte';
+	import DescribeNetworkForm from '#lib/settings/ui/DescribeNetworkForm.svelte';
+	import type { NetworkDescribed } from '#lib/settings/net-events.ts';
 	import type { AddTokenModel } from '../model';
 
 	interface Props {
@@ -30,10 +32,21 @@
 		oncustomrpc?: (value: string) => void;
 		/** T3b live: "Re-check with this RPC". */
 		onrecheck?: () => void;
+		/** Spec 111 B3: a network the person described. */
+		ondescribe?: (network: NetworkDescribed) => void;
 	}
 
-	let { model, ontab, onnetwork, oninput, onsubmit, onpick, oncustomrpc, onrecheck }: Props =
-		$props();
+	let {
+		model,
+		ontab,
+		onnetwork,
+		oninput,
+		onsubmit,
+		onpick,
+		oncustomrpc,
+		onrecheck,
+		ondescribe
+	}: Props = $props();
 </script>
 
 <div class="add">
@@ -158,6 +171,10 @@
 				<span>{model.result.rpc.recheck}</span>
 			</button>
 		{/if}
+	{/if}
+
+	{#if model.describe !== undefined}
+		<DescribeNetworkForm words={model.describe} {ondescribe} />
 	{/if}
 
 	<div class="cta">

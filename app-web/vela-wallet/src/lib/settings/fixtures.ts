@@ -427,7 +427,9 @@ function addNetwork(
 					meta: chainMeta(m, 999999999),
 					tag: m.addNetwork.testnet
 				}
-			]
+			],
+			// Spec 111 B3: a network Vela does not ship is described, never looked up.
+			describe: m.addNetwork.describe
 		};
 	}
 	// Four rows in every mode: a refusal is only legible as an answer if it
@@ -522,13 +524,6 @@ function endpoints(m: SettingsMessages, withGuide: boolean): EndpointsModel {
 		description: m.endpoints.description,
 		fields: [
 			{
-				id: 'chain-data',
-				label: m.endpoints.chainDataLabel,
-				value: 'https://ethereum-data.getvela.app',
-				info: m.endpoints.chainDataHint,
-				badge: latencyPill(62)
-			},
-			{
 				id: 'passkey',
 				label: m.endpoints.passkeyLabel,
 				value: 'https://p256-index-rs.getvela.app',
@@ -541,13 +536,6 @@ function endpoints(m: SettingsMessages, withGuide: boolean): EndpointsModel {
 				value: 'https://vela-relay-cf.getvela.app',
 				info: m.endpoints.bundlerHint,
 				badge: latencyPill(104)
-			},
-			{
-				id: 'fiat',
-				label: m.endpoints.fiatLabel,
-				value: 'https://vela-currency.getvela.app/v2/…',
-				info: m.endpoints.fiatHint,
-				badge: latencyPill(1200, m.networks.slow)
 			}
 		],
 		reset: m.endpoints.reset,

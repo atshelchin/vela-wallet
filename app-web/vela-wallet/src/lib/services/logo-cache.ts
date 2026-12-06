@@ -2,9 +2,9 @@
  * Logos that did not load, and until when that is believed (spec 082 RE10,
  * W20).
  *
- * Token and chain logos come from the chain-data endpoint (`ethereumDataURL`)
+ * Token and chain logos ship in the build (`static/logos/`, spec 111 B3)
  * and fall back to the drawn mark — a three-letter glyph, a letter on the
- * chain's colour, a dot — when the fetch fails (spec 028 follow-up,
+ * chain's colour, a dot — when one does not load (spec 028 follow-up,
  * 2026-09-05). Without this memory, a URL that 404'd once would be requested
  * again by every row that re-renders (a balance refresh re-derives them all),
  * and each would flash its image slot before falling back.

@@ -8,7 +8,7 @@
 		/** Chain badge dot color (fixture data, not a theme token). */
 		badgeColor: string;
 		/**
-		 * Logo candidates from the chain-data endpoint, tried in order. The
+		 * Logo candidates (the bundled logos, spec 111 B3), tried in order. The
 		 * three-letter glyph is drawn underneath either way: it is what shows
 		 * until the first candidate has loaded, and what stays when none does.
 		 * Absent in the fixtures, which draw the glyph.

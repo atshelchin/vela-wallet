@@ -45,8 +45,8 @@ describe('classification', () => {
 
 	test('each drawn row owns its keys', () => {
 		expect(itemOfKey('vela.transactionHistory')).toBe('transactions');
-		expect(itemOfKey('vela.contacts')).toBe('contacts');
-		expect(itemOfKey('vela.contactGroups')).toBe('contacts');
+		// The retired address book's keys belong to no row (spec 111): deleted on start.
+		expect(itemOfKey('vela.contacts')).toBeNull();
 		expect(itemOfKey('vela.customNetworks')).toBe('custom');
 		expect(itemOfKey('vela.customTokens')).toBe('custom');
 		expect(itemOfKey('vela.balanceCache')).toBe('balances');
@@ -106,7 +106,7 @@ describe('measure and clear', () => {
 	test('counts records, sites and bytes per row and group', async () => {
 		local.set('vela.accounts', JSON.stringify([{ id: 'a' }]));
 		local.set('vela.transactionHistory', JSON.stringify([{ id: 't1' }, { id: 't2' }]));
-		local.set('vela.contacts', JSON.stringify([{ address: '0x1' }]));
+		local.set('vela.customTokens', JSON.stringify([{ address: '0x1' }]));
 		local.set('vela.balanceCache', JSON.stringify({ '0x1': 12 }));
 		local.set('vela.perm.https://a.example', '{}');
 		local.set('vela.perm.https://b.example', '{}');
@@ -116,7 +116,7 @@ describe('measure and clear', () => {
 		const report = await measureDeviceStorage();
 		expect(report.keyCount).toBe(7);
 		expect(report.items.transactions.count).toBe(2);
-		expect(report.items.contacts.count).toBe(1);
+		expect(report.items.custom.count).toBe(1);
 		expect(report.items.dapps.count).toBe(2);
 		expect(report.items.balances.count).toBe(1);
 		expect(report.groups.user).toBeGreaterThan(0);
@@ -150,19 +150,21 @@ describe('measure and clear', () => {
 		local.set('vela.customTokens', '[1]');
 		local.set('vela.customNetworks', '[2]');
 		local.set('vela.rpcProviders', '{"alchemy":"k"}');
-		local.set('vela.serviceEndpoints', '{"ethereum_data":"https://data.example"}');
+		local.set('vela.serviceEndpoints', '{"bundlerServiceURL":"https://relay.example"}');
 		const removed = await clearStorageItem('custom');
 		expect([...removed].sort()).toEqual(['vela.customNetworks', 'vela.customTokens']);
 		expect(local.get('vela.rpcProviders')).toBe('{"alchemy":"k"}');
-		expect(local.get('vela.serviceEndpoints')).toBe('{"ethereum_data":"https://data.example"}');
+		expect(local.get('vela.serviceEndpoints')).toBe(
+			'{"bundlerServiceURL":"https://relay.example"}'
+		);
 	});
 
 	test('a row clears only its own keys', async () => {
 		local.set('vela.transactionHistory', '[1]');
-		local.set('vela.contacts', '[2]');
-		local.set('vela.contactGroups', '[3]');
-		const removed = await clearStorageItem('contacts');
-		expect([...removed].sort()).toEqual(['vela.contactGroups', 'vela.contacts']);
+		local.set('vela.customTokens', '[2]');
+		local.set('vela.customNetworks', '[3]');
+		const removed = await clearStorageItem('custom');
+		expect([...removed].sort()).toEqual(['vela.customNetworks', 'vela.customTokens']);
 		expect(local.get('vela.transactionHistory')).toBe('[1]');
 	});
 });

@@ -11,6 +11,7 @@
 	 * and a narrow column is the wrong shape for one, so the desktop shows it as
 	 * a centred modal (DS1L) and this component does not draw it.
 	 */
+	import type { NetworkDescribed } from '#lib/settings/net-events.ts';
 	import ThirdPanel from '#lib/wallet/ui/ThirdPanel.svelte';
 	import AddToken from './screens/AddToken.svelte';
 	import Assets from './screens/Assets.svelte';
@@ -134,6 +135,8 @@
 			/** The native tab's RPC field, and its "Re-check with this RPC". */
 			customRpc?(value: string): void;
 			recheck?(): void;
+			/** Spec 111 B3: a network the person described. */
+			describe?(network: NetworkDescribed): void;
 		};
 		send?: SendActions;
 		batch?: BatchActions;
@@ -206,6 +209,7 @@
 			onpick={addToken?.pick ? (id) => addToken.pick?.(id) : undefined}
 			oncustomrpc={addToken?.customRpc ? (value) => addToken.customRpc?.(value) : undefined}
 			onrecheck={addToken?.recheck ? () => addToken.recheck?.() : undefined}
+			ondescribe={addToken?.describe ? (network) => addToken.describe?.(network) : undefined}
 		/>
 	{:else if body.kind === 'send-pick'}
 		<SendPick

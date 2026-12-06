@@ -534,12 +534,13 @@ for (const locale of ['en', 'zh'] as const) {
 
 const STUB = 'https://stub-rpc.test/rpc';
 const RELAY = /vela-relay(-cf)?\.getvela\.app/;
-const USDC = '0x' + 'cc'.repeat(20);
+// Ethereum's built-in USDC (spec 111 B4): the stablecoin every read covers.
+const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const RECIPIENT = '0x' + 'ab'.repeat(20);
 
 /** Ethereum with 1.5 ETH and 100 USDC, stood in for (as `signthis.live.ts` does). */
 async function stubChain(page: Page): Promise<void> {
-	const { denyOffOrigin, stubChainRegistry, stubJsonRpc } = await import('../stub-chain');
+	const { denyOffOrigin, PRICE_FEEDS, stubJsonRpc } = await import('../stub-chain');
 	const {
 		answerAggregate3,
 		isAggregate3,
@@ -549,17 +550,6 @@ async function stubChain(page: Page): Promise<void> {
 	} = await import('../stub-multicall');
 	await denyOffOrigin(page);
 	await page.route(/^https:\/\/signthis\.getvela\.app\//, (route) => route.continue());
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [{ symbol: 'USDC', type: 'native', contract: USDC }],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -585,7 +575,13 @@ async function stubChain(page: Page): Promise<void> {
 					case SEL.decimals:
 						return { success: true, data: '0x' + word(6) };
 					case SEL.latestRoundData:
-						return { success: true, data: roundData(3000n * 100_000_000n) };
+						// USDC's own feed at $1; every other feed the stub's ETH price.
+						return {
+							success: true,
+							data: roundData(
+								inner.target === PRICE_FEEDS.USDC.address ? 100_000_000n : 3000n * 100_000_000n
+							)
+						};
 					default:
 						return undefined;
 				}

@@ -175,12 +175,9 @@ function maskedSurfaces({ balance, feed }: Side): Record<string, string> {
 }
 
 describe('the shared hidden-balance fixture, through every web surface builder', () => {
-	it('names the surfaces the core names, and the web has every masked one but Explore and contacts', () => {
+	it('names the surfaces the core names, and the web draws every masked one', () => {
 		const drawn = Object.keys(maskedSurfaces(FIXTURE.shown));
-		expect(FIXTURE.masked_surfaces.filter((s) => !drawn.includes(s)).sort()).toEqual([
-			'contact_activity',
-			'network_picker'
-		]);
+		expect(FIXTURE.masked_surfaces.filter((s) => !drawn.includes(s)).sort()).toEqual([]);
 		expect(drawn.every((s) => FIXTURE.masked_surfaces.includes(s))).toBe(true);
 		expect(FIXTURE.mask).toBe(MASK);
 		expect(FIXTURE.balance_mask).toBe(BALANCE_MASK);
@@ -219,7 +216,7 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 		expect(switcher.summary).toContain(MASK);
 		// The swap's "received" masks with the row (a dApp row's second figure).
 		const swap = feedItems(feed).find((item) => item.id === 'swap')!;
-		expect(liveActivityRow(swap, m, feed.hidden, NOW).received?.amount).toBe(MASK);
+		expect(liveActivityRow(swap, m, feed.hidden).received?.amount).toBe(MASK);
 		expect(feed.toast).toBeNull();
 	});
 
@@ -270,8 +267,7 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 		const row = liveActivityRow(
 			feedItems(feed).find((i) => i.id === 'received')!,
 			m,
-			true,
-			NOW
+			true
 		);
 		expect([row.amount, row.unit]).toEqual([MASK, 'USDT']);
 	});
@@ -400,12 +396,12 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 		for (const item of items) {
 			const maskable = FIXTURE.figure_maskable[item.id];
 			expect(item.figure_maskable, item.id).toBe(maskable);
-			const row = liveActivityRow(item, m, true, NOW);
+			const row = liveActivityRow(item, m, true);
 			expect(row.masked, item.id).toBe(maskable);
 			if (maskable) expect(row.amount, item.id).toBe(MASK);
 			else expect(row.amount, item.id).not.toBe(MASK);
 			// Shown, nothing masks.
-			expect(liveActivityRow(item, m, false, NOW).masked, item.id).toBe(false);
+			expect(liveActivityRow(item, m, false).masked, item.id).toBe(false);
 		}
 	});
 });
@@ -441,7 +437,7 @@ describe('the fixture’s split: one send, two recipients (PR 3 note 15)', () =>
 			identicon,
 			now: NOW
 		});
-	const rowOf = (side: Side) => liveActivityRow(split(side), m, side.feed.hidden, NOW);
+	const rowOf = (side: Side) => liveActivityRow(split(side), m, side.feed.hidden);
 	/** History and the home's cut, as the screens are handed them. */
 	const lists = (side: Side) => {
 		const { balance, feed } = side;

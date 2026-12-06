@@ -58,7 +58,6 @@ const XDAI: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 1,
-	logo_urls: [],
 	spam: false
 };
 const ETH: SendToken = { ...XDAI, network: 'base', chain_id: 8453, symbol: 'ETH', price_usd: 2650 };
@@ -304,11 +303,10 @@ describe('S3 — the success screen lists every coin the operation sent', () => 
 			status,
 			kind: 'multi_select',
 			coins: [
-				{ amount: '0.000418', symbol: 'ETH', logo_urls: [], token_address: null, usd_value: 1.11 },
+				{ amount: '0.000418', symbol: 'ETH', token_address: null, usd_value: 1.11 },
 				{
 					amount: '0.034929',
 					symbol: 'USDC',
-					logo_urls: [],
 					token_address: USDC.token_address,
 					usd_value: 0.03
 				}
@@ -370,19 +368,16 @@ describe('S3 — the success screen lists every coin the operation sent', () => 
 			receipt: receipt({
 				kind: 'split',
 				transfers: [
-					{ to: DEV, to_name: null, amount: '0.5', symbol: 'xDAI', logo_urls: [], usd_value: 0.5 },
+					{ to: DEV, to_name: null, amount: '0.5', symbol: 'xDAI', usd_value: 0.5 },
 					{
 						to: '0x' + 'cd'.repeat(20),
 						to_name: null,
 						amount: '0.25',
 						symbol: 'xDAI',
-						logo_urls: [],
 						usd_value: 0.25
 					}
 				],
-				coins: [
-					{ amount: '0.75', symbol: 'xDAI', logo_urls: [], token_address: null, usd_value: 0.75 }
-				],
+				coins: [{ amount: '0.75', symbol: 'xDAI', token_address: null, usd_value: 0.75 }],
 				amount: '0.75',
 				usd_value: 0.75
 			})

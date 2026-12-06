@@ -9,13 +9,13 @@
  * initialized.
  */
 import { describe, expect, it } from 'vitest';
-import { chainLogoURL, chainMark, tokenLogoURLs, tokenMarkFor } from './marks';
+import { chainLogoURL, chainMark, tokenMarkFor, tokenMarkView } from './marks';
 
 describe('before the core is aboard', () => {
 	it('every mark is its glyph alone, and nothing throws', () => {
 		expect(chainLogoURL(1)).toBeUndefined();
-		expect(tokenLogoURLs(1, 'USDC', '0x' + 'a0'.repeat(20))).toEqual([]);
-		const coin = tokenMarkFor(8453, 'ETH', null, ['https://named.example/eth.png']);
+		expect(tokenMarkView(1, 'USDC', '0x' + 'a0'.repeat(20))).toBeNull();
+		const coin = tokenMarkFor(8453, 'ETH', null);
 		expect(coin.ticker).toBe('ETH');
 		expect(coin.logoUrls).toBeUndefined();
 		expect(coin.badgeHidden).toBe(true);

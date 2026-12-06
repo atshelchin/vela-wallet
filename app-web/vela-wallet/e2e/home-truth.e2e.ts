@@ -2,12 +2,12 @@
  * A wallet home that tells the truth (spec 025 T126 — SC-101), hermetically.
  *
  * Every chain's RPC is a user override pointing at the stub host (so the
- * pool's fastest-endpoint race is deterministic), the chain registry knows
- * only Ethereum (native coin, no stables, no DEX), and the stub answers every
+ * pool's fastest-endpoint race is deterministic), and the stub answers every
  * multicall with N results shaped as Chainlink `latestRoundData` whose first
- * word doubles as the balance: `decU256` reads word 0 (the balance),
- * `decChainlinkUsd` reads word 1 (the price). One shape, both decoders — so
- * 1.5 ETH at $3,000 renders as $4,500 with zero live traffic.
+ * word doubles as the balance: the balance read takes word 0, the core's
+ * round judgement word 1 (the price) — stamped fresh by the stub (spec 111).
+ * One shape, both readers — so 1.5 ETH at $3,000 renders as $4,500 with zero
+ * live traffic.
  */
 import { expect, test } from '@playwright/test';
 import { CHAINS } from '../src/lib/services/chains';
@@ -18,7 +18,6 @@ import {
 	denyOffOrigin,
 	encodeAggregate3Result,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc
 } from './stub-chain';
 
@@ -31,17 +30,6 @@ const THREE_THOUSAND_USD_8DP = 3000n * 100_000_000n;
 test.beforeEach(async ({ page }) => {
 	await seedSignedIn(page);
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, chainHolding(ONE_AND_A_HALF_ETH));
 });
 
@@ -198,43 +186,6 @@ test('an unreachable chain’s status line opens the list, its row the RPC fix, 
 		timeout: 20_000
 	});
 	await expect(page.getByText('$4,500', { exact: true })).toBeVisible({ timeout: 20_000 });
-});
-
-/**
- * PR 3 note 4. Tempo has no coin of its own: what it holds is the stablecoins
- * its registry document lists, so with that document away nothing can be read
- * there. Home said "Can't reach Tempo" and the list offered "Fix" — the RPC
- * editor — for a network whose RPC nobody had asked. The round now says why,
- * and the core's words and its `rpc_fixable` are what is drawn.
- */
-test('a token list that cannot be loaded is said as that, and its row offers no RPC fix (PR 3 note 4)', async ({
-	page
-}, testInfo) => {
-	// Tempo's document: the registry answers 503 (not a 404, which is the
-	// server saying there is none). Registered last, so it wins for this id.
-	await page.route(/\/chains\/eip155-4217\.json$/, (route) =>
-		route.fulfill({ status: 503, body: 'registry down' })
-	);
-	await openHome(page);
-	await expect(page.getByText('$4,500', { exact: true })).toBeVisible({ timeout: 20_000 });
-
-	// The line names the token list — never the network as out of reach.
-	const words = en('assets.tokenListUnreachable').replace('{{name}}', 'Tempo');
-	const line = page.getByRole('button', { name: words });
-	await expect(line).toBeVisible({ timeout: 30_000 });
-	await expect(page.getByText("Can't reach Tempo right now")).toHaveCount(0);
-	await page.screenshot({ path: testInfo.outputPath('note4-home-line.png') });
-
-	// The list it opens: Tempo's row, and nothing to press on it.
-	await line.click();
-	const sheet = page.getByRole('dialog');
-	const list = sheet.getByTestId('unreachable-list');
-	await expect(sheet.getByText(words).first()).toBeVisible();
-	await expect(list.getByRole('listitem')).toHaveCount(1);
-	await expect(list.getByText('Tempo', { exact: true })).toBeVisible();
-	await expect(list.getByRole('button')).toHaveCount(0);
-	await expect(sheet.getByRole('button', { name: en('assets.rpcFix') })).toHaveCount(0);
-	await page.screenshot({ path: testInfo.outputPath('note4-list-no-fix.png') });
 });
 
 test('every unreachable network is listed with what was last read there, and one that comes back leaves (spec 092)', async ({

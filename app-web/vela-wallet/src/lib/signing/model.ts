@@ -505,7 +505,7 @@ export interface SigningModel {
 		name: string;
 		/** The drawn fallback beneath the logo — a real colour, never a keyword. */
 		dot: string;
-		/** The chain's logo from the chain-data endpoint; the dot shows until it lands. */
+		/** The chain's bundled logo; the dot shows until it lands. */
 		logoUrl?: string;
 	};
 	/**

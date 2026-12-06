@@ -1,21 +1,19 @@
 /**
- * Which balances a chain's read covers is the CORE's (spec 082 RE9, G24):
- * `balance_dashboard::read_plan`, which every client now reads. The iPhone
- * read only the native coin and custom tokens, so USDC on Base was missing
- * from its total; the web had its own list, including the spec 038 Celo rule
- * (CELO is an ERC-20 at the address the chain data calls its wrapped native,
- * so listing "WCELO" beside CELO counted one holding twice). Both rules are
- * the core's now, and these pin what the web's multicall asks for.
+ * Which balances a chain's read covers is the CORE's (spec 082 RE9, G24;
+ * spec 111 B4): `balance_dashboard::read_plan`, which every client reads —
+ * the native coin, the built-in stablecoins, the person's own tokens. The
+ * iPhone read only the native coin and custom tokens, so USDC on Base was
+ * missing from its total; and a CELO "wrapped native" counted one holding
+ * twice (spec 038). These pin what the web's multicall asks for.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Call3 } from './abi';
 
-const { BASE, CELO, USDC_BASE, WETH_BASE, GOLD_TOKEN, CUSTOM, asked, wire } = vi.hoisted(() => ({
+const { BASE, CELO, USDC_BASE, GOLD_TOKEN, CUSTOM, asked, wire } = vi.hoisted(() => ({
 	BASE: 8453,
 	CELO: 42220,
 	USDC_BASE: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-	WETH_BASE: '0x4200000000000000000000000000000000000006',
 	GOLD_TOKEN: '0x471EcE3750Da237f93B8E339c536989b8978a438',
 	CUSTOM: '0x' + 'cc'.repeat(20),
 	/** Every multicall's calls, per chain, in the order they were asked. */
@@ -50,29 +48,12 @@ vi.mock('./abi', async (importOriginal) => {
 	};
 });
 
-vi.mock('./chain-tokens', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./chain-tokens')>();
-	return {
-		...actual,
-		// The balance read asks for the document's outcome (PR 2 polish):
-		// here it is always there.
-		readChainTokens: async (chainId: number) => ({
-			kind: 'doc' as const,
-			data: {
-				chainId,
-				nativeCurrency: { name: 'Coin', symbol: chainId === CELO ? 'CELO' : 'ETH', decimals: 18 },
-				stables: chainId === BASE ? [{ symbol: 'USDC', contract: USDC_BASE, type: 'native' }] : [],
-				wrappedNativeToken: chainId === BASE ? WETH_BASE : chainId === CELO ? GOLD_TOKEN : null,
-				dex: null
-			}
-		})
-	};
-});
-
 vi.mock('./records', () => ({
 	loadCustomTokens: async () => [
 		{ chainId: BASE, contractAddress: CUSTOM, symbol: 'MINE', name: 'Mine', decimals: 9 },
-		// The person also added USDC by hand: it is read once, as the registry's.
+		// …and Celo's GoldToken, which IS the native coin: never read twice.
+		{ chainId: CELO, contractAddress: GOLD_TOKEN, symbol: 'CELO', name: 'Celo', decimals: 18 },
+		// The person also added USDC by hand: it is read once, as the built-in one.
 		{
 			chainId: BASE,
 			contractAddress: USDC_BASE.toLowerCase(),
@@ -83,15 +64,10 @@ vi.mock('./records', () => ({
 	]
 }));
 
-vi.mock('./price-service', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./price-service')>();
-	return { ...actual, fetchChainlinkPrices: async () => ({}) };
-});
-
-vi.mock('./native-price', () => ({
-	bestNativeDexPrice: () => null,
-	chooseNativePrice: () => ({ price: null, source: 'none' }),
-	peggedNativeUsd: () => null
+vi.mock('./chainlink-feeds', () => ({
+	readFeedRounds: async () => ({}),
+	lastKnownRounds: async () => ({}),
+	feedPriceUsd: () => null
 }));
 
 vi.mock('./networks', async (importOriginal) => {
@@ -102,6 +78,14 @@ vi.mock('./networks', async (importOriginal) => {
 
 import { clearTokenCache, fetchTokens } from './wallet-api';
 import { encBalanceOf, encGetEthBalance, MULTICALL3 } from './abi';
+import { balanceReadPlan } from '#lib/core/kernels.ts';
+
+/** The chain's built-in stablecoins, in the core's order (lowercase). */
+function builtinStables(chainId: number): string[] {
+	return balanceReadPlan(chainId, [])
+		.filter((slot) => slot.kind === 'stable')
+		.map((slot) => slot.contract!.toLowerCase());
+}
 
 const ADDRESS = '0x2C1c940000000000000000000000000000347c23';
 
@@ -124,14 +108,11 @@ function balanceReads(chainId: number): string[] {
 }
 
 describe('the balance read plan is the core’s (spec 082 RE9)', () => {
-	it('Base reads USDC, in the order native → stables → wrapped → the person’s tokens', async () => {
+	it('Base reads USDC, in the order native → built-in stables → the person’s tokens', async () => {
 		await fetchTokens(ADDRESS);
-		expect(balanceReads(BASE)).toEqual([
-			'native',
-			USDC_BASE.toLowerCase(),
-			WETH_BASE.toLowerCase(),
-			CUSTOM
-		]);
+		const stables = builtinStables(BASE);
+		expect(stables).toContain(USDC_BASE.toLowerCase());
+		expect(balanceReads(BASE)).toEqual(['native', ...stables, CUSTOM]);
 	});
 
 	it('a contract is read once, however many lists name it', async () => {
@@ -140,8 +121,9 @@ describe('the balance read plan is the core’s (spec 082 RE9)', () => {
 		expect(reads.filter((r) => r === USDC_BASE.toLowerCase())).toHaveLength(1);
 	});
 
-	it("Celo's GoldToken is the native coin, so it is not read a second time as a wrapped one", async () => {
+	it("Celo's GoldToken is the native coin, so it is not read a second time as a token", async () => {
 		await fetchTokens(ADDRESS);
-		expect(balanceReads(CELO)).toEqual(['native']);
+		expect(balanceReads(CELO)).toEqual(['native', ...builtinStables(CELO)]);
+		expect(balanceReads(CELO)).not.toContain(GOLD_TOKEN.toLowerCase());
 	});
 });

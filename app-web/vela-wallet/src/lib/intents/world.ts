@@ -58,19 +58,7 @@ function coreWorld(world: World): Record<string, unknown> {
 		},
 		agent_enabled: world.agent.enabled,
 		agent_wallets: world.agent.wallets,
-		network_space: world.networkSpace,
-		// Spec 107 (E7): the web wallet has no browser of its own — dApps reach
-		// it through the extension. Only `open_site` means something here.
-		explore: {
-			browser: false,
-			tabs: [],
-			favorites: [],
-			recent: [],
-			connected: [],
-			pending: null,
-			can_go_back: false,
-			can_go_forward: false
-		}
+		network_space: world.networkSpace
 	};
 }
 

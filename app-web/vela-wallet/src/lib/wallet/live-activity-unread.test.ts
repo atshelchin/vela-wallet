@@ -66,7 +66,6 @@ const EMPTY: FeedView = {
 	hidden: false,
 	history_empty_key: 'history.emptyTitle',
 	home_empty_key: 'home.emptyNoActivity',
-	contact_rows: [],
 	account: ME.toLowerCase(),
 	settled: false,
 	unread_chains: [ARC],

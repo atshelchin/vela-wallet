@@ -24,7 +24,6 @@ import {
 	happyRelay,
 	readKv,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay,
 	HOLD_PRESS_MS
@@ -56,17 +55,6 @@ const CALM: GasMarket = { gasPrice: '0x3b9aca00', tip: '0x5f5e100', baseFee: '0x
 /** Deployed Safe, 1.5 ETH at $3,000 — `send-lands`' chain, verbatim. */
 async function stubChain(page: Page, gas: GasMarket = CALM): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

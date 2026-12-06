@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * A logo from the chain-data endpoint, drawn OVER whatever the parent
+	 * A bundled logo (spec 111 B3), drawn OVER whatever the parent
 	 * draws beneath it — a three-letter glyph, a letter on a colour, a dot.
 	 * The parent's mark is what shows until the bytes arrive and what stays
 	 * when they never do (the endpoint has no logo for this chain, the person

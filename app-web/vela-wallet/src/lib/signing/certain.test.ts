@@ -302,10 +302,10 @@ describe('certain facts on the face', () => {
 		const named = intentOf(
 			sheet(read(tx(NFT, data), { symbols: { [NFT]: 'Gnosis Punks' } }), NFT, data)
 		);
-		expect(named).toMatch(/^Approve all your Gnosis Punks \(0x7eca.*\) NFTs$/);
+		expect(named).toMatch(/^Approve all your Gnosis Punks \(0x7eca.*\) NFTs$/i);
 		// A collection that answers no name is still said, by its address.
 		const nameless = intentOf(sheet(read(tx(NFT, data)), NFT, data));
-		expect(nameless).toMatch(/^Approve all your 0x7eca\S* NFTs$/);
+		expect(nameless).toMatch(/^Approve all your 0x7eca\S* NFTs$/i);
 	});
 
 	it('the contract line names a token Vela lists, on a single call', () => {

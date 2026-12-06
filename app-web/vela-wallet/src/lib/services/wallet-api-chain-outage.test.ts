@@ -9,9 +9,9 @@
  * Assets list and their value from the Total balance — while the send picker,
  * which snapshots the same fetch at a different moment, still listed them.
  *
- * Only `poolRpcCall` (the wire), the chain registry document and the price
- * seams are mocked: the orchestration under test — per-chain outcomes, the
- * carry-over and the failed-chain report — is the real code.
+ * Only `poolRpcCall` (the wire) and the Chainlink rounds are mocked: the
+ * orchestration under test — per-chain outcomes, the carry-over and the
+ * failed-chain report — is the real code.
  */
 // The balance read plan is the core's (spec 082 RE9): the wasm module is up.
 import '#lib/i18n/wasm-init.server.ts';
@@ -65,8 +65,8 @@ vi.mock('./rpc-pool', () => ({
 	getRateLimitedChains: () => new Set<number>()
 }));
 
-// The multicall carries one call per healthy chain here (native balance only —
-// no stables, no wrapped native, no DEX), so the wire's answer IS the result.
+// The wire's one answer is the first slot's result (the native coin; Tempo's
+// first stablecoin); every later slot reads as no answer, so a zero balance.
 vi.mock('./abi', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('./abi')>();
 	return {
@@ -76,38 +76,13 @@ vi.mock('./abi', async (importOriginal) => {
 	};
 });
 
-vi.mock('./chain-tokens', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./chain-tokens')>();
-	return {
-		...actual,
-		// The balance read asks for the document's outcome (PR 2 polish):
-		// here it is always there.
-		readChainTokens: async (chainId: number) => ({
-			kind: 'doc' as const,
-			data: {
-				chainId,
-				nativeCurrency: { name: 'Coin', symbol: 'COIN', decimals: NATIVE_DECIMALS },
-				stables: [],
-				wrappedNativeToken: null,
-				dex: null
-			}
-		})
-	};
-});
-
 vi.mock('./records', () => ({ loadCustomTokens: async () => [] }));
 
-vi.mock('./price-service', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./price-service')>();
-	return { ...actual, fetchChainlinkPrices: async () => ({}) };
-});
-
-vi.mock('./native-price', () => ({
-	bestNativeDexPrice: () => null,
-	chooseNativePrice: () => ({ price: null, source: 'none' }),
-	// The core's $1 peg (spec 060). `COIN` here is not a dollar coin, so the
-	// seam answers null and the ladder runs exactly as it did before.
-	peggedNativeUsd: () => null
+// Nothing is priced here: the outage, not the price, is under test.
+vi.mock('./chainlink-feeds', () => ({
+	readFeedRounds: async () => ({}),
+	lastKnownRounds: async () => ({}),
+	feedPriceUsd: () => null
 }));
 
 import {

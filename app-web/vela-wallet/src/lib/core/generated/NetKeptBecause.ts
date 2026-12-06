@@ -4,4 +4,4 @@
  * Why a network stayed shown when the device was settled — the first
  * reason found, in this order.
  */
-export type NetKeptBecause = "balance" | "activity" | "multisig" | "own_settings" | "added_by_hand" | "chosen";
+export type NetKeptBecause = "balance" | "activity" | "own_settings" | "added_by_hand" | "chosen";

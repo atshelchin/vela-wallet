@@ -34,7 +34,6 @@ function send(patch: Partial<SendView> = {}): SendView {
 			decimals: 6,
 			token_address: null,
 			price_usd: 1,
-			logo_urls: [],
 			spam: false
 		},
 		confirm_amount: '0.5',
@@ -75,7 +74,7 @@ describe('what the agent reads of a review (spec 103)', () => {
 			token: { symbol: 'USDC', contract: null },
 			total: '0.5',
 			recipients: [
-				{ address: BOB, amount: '0.5', name: { untrusted_text: 'Bob', from: 'contact' } }
+				{ address: BOB, amount: '0.5', name: { untrusted_text: 'Bob', from: 'name_lookup' } }
 			],
 			fee: { amount: '0.025743', symbol: 'USDC', contract: null }
 		});

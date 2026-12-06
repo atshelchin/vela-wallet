@@ -125,6 +125,7 @@
 	} from '#lib/settings/live.ts';
 	import { preferences, TEXT_SCALE_LEVELS } from '#lib/services/preferences.svelte.ts';
 	import { intents } from '#lib/intents/index.svelte.ts';
+	import { wizardNetwork } from '#lib/intents/networks.ts';
 	import { screenDesk } from '#lib/flows/screen-desk.svelte.ts';
 	import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 	import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
@@ -1307,6 +1308,12 @@
 					keep_custom_rpc: false
 				});
 				return;
+			case 'describe':
+				// Spec 111 B3: a network Vela does not ship, as the person
+				// described it — the core checks it, nothing is looked up.
+				justAdded = null;
+				networkAdmin.dispatch({ type: 'chain_described', ...event.network });
+				return;
 			case 'custom-rpc':
 				networkAdmin.dispatch({ type: 'custom_rpc_edited', value: event.value });
 				return;
@@ -1322,12 +1329,10 @@
 				addingChain = net.wizard.chain_info?.chain_id ?? null;
 				// Through the intents (spec 103): the wizard checked this chain
 				// already, so only the add is sent, as the button always did.
-				if (addingChain !== null)
-					void intents.invoke('person', {
-						type: 'add_network',
-						chain_id: addingChain,
-						rpc_url: null
-					});
+				{
+					const network = wizardNetwork();
+					if (network !== null) void intents.invoke('person', { type: 'add_network', ...network });
+				}
 				return;
 			case 'recheck':
 				recheckCandidate();

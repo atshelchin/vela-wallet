@@ -46,7 +46,7 @@
     },
     "card": {
       "title": "Save this wallet to Ethereum",
-      "body": "This wallet's address setup is stored only in this browser. Its first transaction on Ethereum mainnet saves the setup to Ethereum; after that it can be found from any device and network. If this browser's data is cleared before then, the wallet may not be recoverable.",
+      "body": "This wallet's setup lives only in this browser. Its first transaction on Ethereum mainnet saves it on-chain; clear this browser's data before then and the wallet may be unrecoverable.",
       "action": "Save to Ethereum"
     },
     "send": {

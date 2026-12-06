@@ -4,7 +4,6 @@
     "system": "系统",
     "automatic": "自动",
     "error": "错误",
-    "somethingWrong": "出错了",
     "tryAgain": "重试",
     "done": "完成",
     "gotIt": "知道了",
@@ -17,8 +16,6 @@
     "pickerTitle": "语言",
     "pickerSubtitle": "选择应用中使用的语言。",
     "followSystem": "跟随系统",
-    "english": "English",
-    "chinese": "简体中文",
     "contributeNote": "发现某处翻译不准确？欢迎反馈帮我们改进——感谢你让 Vela 变得更好。",
     "contributeCta": "在 GitHub 提交建议"
   },
@@ -31,12 +28,10 @@
       "advanced": "高级",
       "community": "社区",
       "privacy": "隐私",
-      "developer": "开发者",
       "security": "安全"
     },
     "account": {
       "switch": "切换账户",
-      "contactsSubtitle": "已保存地址与最近收款人",
       "remove": "从这台设备移除",
       "removeNamed": "从这台设备移除 {{name}}",
       "removeBody": "只有这个钱包离开，其余的不动。",
@@ -46,11 +41,8 @@
       "themeLight": "浅色",
       "themeDark": "深色",
       "themeAuto": "跟随系统",
-      "avatarInitials": "首字母",
-      "avatarIdenticon": "图形头像",
       "themeTitle": "主题",
-      "textScale": "文字大小",
-      "avatarTitle": "头像样式"
+      "textScale": "文字大小"
     },
     "localization": {
       "currencyTitle": "货币",
@@ -79,8 +71,7 @@
       "pageSelfHosted": "自己部署的签名页 · {{domain}}",
       "pageTrust": "信任这个版本",
       "pageRename": "重命名",
-      "pageRemove": "移除",
-      "pageName": "名称"
+      "pageRemove": "移除"
     },
     "venue": {
       "title": "签名方式",
@@ -98,20 +89,12 @@
     "advanced": {
       "networksTitle": "网络",
       "networksSubtitle": "RPC、区块浏览器与打包器地址",
-      "rpcProvidersTitle": "RPC 供应商",
-      "rpcProvidersSubtitle": "Alchemy、dRPC、Ankr 密钥",
       "addNetworkTitle": "添加网络",
       "addNetworkSubtitle": "添加自定义 EVM 网络",
       "endpointsTitle": "服务节点",
-      "endpointsSubtitle": "链上数据、身份索引、打包器",
+      "endpointsSubtitle": "交易中继",
       "feeSpeedTitle": "交易速度",
       "feeSpeedSubtitle": "每笔转账默认使用的速度"
-    },
-    "developer": {
-      "treasuryTitle": "金库",
-      "treasurySubtitle": "查看金库地址与余额",
-      "clearSigningTitle": "清晰签名测试",
-      "clearSigningSubtitle": "ERC-7730 签名界面预览"
     },
     "feedback": {
       "title": "反馈",
@@ -148,12 +131,6 @@
         "show": "显示页面",
         "switchAccount": "切换钱包",
         "setPreference": "更改设置",
-        "saveContact": "保存联系人",
-        "deleteContact": "删除联系人",
-        "saveGroup": "保存分组",
-        "deleteGroup": "删除分组",
-        "setGroupMembers": "更改分组成员",
-        "setContactGroups": "更改联系人所在分组",
         "removeWallet": "从此设备移除钱包",
         "signOut": "退出登录",
         "eraseDevice": "清理数据",
@@ -168,12 +145,10 @@
         "setBalancePrivacy": "隐藏或显示余额",
         "refreshBalances": "刷新余额",
         "setNetworkSpace": "切换网络空间",
-        "setContactFavorite": "更改收藏",
         "addNetwork": "添加网络",
         "setNetworkEndpoint": "更改网络的 RPC 或浏览器",
         "setOnlyMyNode": "更改“只使用我的节点”",
         "removeNetwork": "移除网络",
-        "setProviderKey": "更改 RPC 服务商密钥",
         "setServiceEndpoint": "更改服务端点",
         "resetServiceEndpoints": "重置服务端点",
         "openSite": "打开网站",
@@ -228,10 +203,7 @@
       "detail": {
         "rpc": "RPC",
         "explorer": "区块浏览器",
-        "ethereumData": "链数据索引",
-        "passkeyIndex": "通行密钥索引",
-        "bundlerService": "Vela Relay",
-        "fiatRates": "法币汇率"
+        "bundlerService": "Vela Relay"
       }
     },
     "sites": {
@@ -248,8 +220,7 @@
       "button": "退出登录",
       "title": "退出登录",
       "desc": "本设备将退出登录状态。钱包本身不会被删除——通行密钥仍保存在 Face ID / 指纹中。",
-      "keeps": "选择「我已有钱包」用该通行密钥重新登录：地址不变，交易记录、联系人、代币和各项设置也都还在。",
-      "warning": "您的公钥尚未同步到服务器。下次启动会自动重试，但在成功之前，您可能无法在其他设备上登录——如果卸载了应用，这台设备也一样。",
+      "keeps": "选择「我已有钱包」用该通行密钥重新登录：地址不变，交易记录、代币和各项设置也都还在。",
       "anyway": "仍然退出",
       "cancel": "取消",
       "descMany": "这台设备上的 {{count}} 个钱包都会退出。不会删除任何东西。",
@@ -260,14 +231,12 @@
       "title": "清理数据",
       "subtitle": "删除 Vela 存在这台设备上的一切",
       "desc": "Vela 存在这台设备上的所有内容都会被删除。没有备份，也无法撤销。",
-      "loses": "将失去：交易记录、联系人与分组、浏览历史、dApp 授权、自定义代币与网络、RPC 与端点设置，以及全部偏好设置。",
-      "keeps": "钱包还在：通行密钥由你的通行密钥提供方保管，不在本应用里——重新登录，同一个地址就会回来。不会被抹除的：Vela Relay 最多保留已发送的交易 14 天，密钥索引最多保留注册信息 30 天；链上的公钥记录永久存在，任何人都无法删除。",
+      "loses": "将失去：交易记录、dApp 授权、自定义代币与网络、RPC 与端点设置，以及全部偏好设置。",
+      "keeps": "钱包还在：通行密钥由你的通行密钥提供方保管，不在本应用里——重新登录（这台设备上没有时，用钱包地址添加），同一个地址就会回来。不会被抹除的：Vela Relay 最多保留已发送的交易 14 天；钱包在以太坊上激活后，它的公钥永久记录在链上，任何人都无法删除。",
       "confirm": "全部清除",
       "cancel": "取消",
       "failed": "清理未完成。这台设备上仍有数据，登录状态也保持不变——请再试一次。",
       "failedHeld": "Vela 存在这里的内容已全部删除，但另一个标签页仍打开着 Vela 的存储，所以清理没能完成。请在其他标签页和窗口中关闭 Vela，然后再试一次。",
-      "unsynced": "尚未完成同步：{{names}}。钱包同步完成前，其他设备都找不到它——现在抹除可能会永久失去它。",
-      "unsyncedAck": "我了解未同步的钱包可能会永久丢失",
       "notActive": "尚未在以太坊上激活：{{names}}。钱包激活之前，任何设备都无法添加它——现在抹除，可能会失去对它的访问。",
       "notActiveAck": "我了解未在以太坊上激活的钱包可能会就此丢失"
     },
@@ -296,28 +265,19 @@
       "legendCaches": "缓存",
       "legendSessions": "连接会话",
       "itemTransactions": "交易记录",
-      "itemContacts": "联系人与分组",
       "itemCustom": "自定义代币与网络",
-      "itemBrowsing": "浏览记录",
       "itemBalances": "余额与代币缓存",
-      "itemRates": "汇率缓存",
       "itemScan": "扫描进度",
       "itemDapps": "dApp 授权与会话",
       "records": "{{count}} 条",
-      "contactsCount": "{{count}} 位",
       "itemsCount": "{{count}} 项",
       "sitesCount": "{{count}} 个站点",
       "clear": "清除",
       "clearAllCaches": "清除全部缓存",
       "disconnectAll": "断开全部",
       "clearTitle": "清除全部缓存？",
-      "clearBody": "余额、代币与汇率缓存将被清除，下次打开时自动重新拉取。你的交易记录、联系人和各项设置不受影响。",
+      "clearBody": "余额、代币与价格缓存将被清除，下次打开时自动重新拉取。你的交易记录和各项设置不受影响。",
       "clearConfirm": "清除缓存"
-    },
-    "indexDown": {
-      "title": "服务暂时不可用",
-      "subtitle": "通行密钥索引服务无法访问，创建和登录都需要它。",
-      "editEndpoint": "修改索引服务地址"
     },
     "refuseBlind": {
       "title": "拒绝盲签",
@@ -330,18 +290,6 @@
     "hoursShort": "{{n}}小时前",
     "today": "今天",
     "yesterday": "昨天"
-  },
-  "activity": {
-    "sent": "已发送",
-    "received": "已收到",
-    "toAddr": "至 {{addr}}",
-    "fromAddr": "来自 {{addr}}",
-    "signatureRequest": "签名请求",
-    "typedDataSignature": "结构化数据签名",
-    "dappTransaction": "dApp 交易",
-    "connected": "已连接",
-    "activity": "活动",
-    "delete": "删除"
   },
   "networkSpace": {
     "mainnet": "主网",

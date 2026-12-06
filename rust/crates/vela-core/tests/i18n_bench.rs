@@ -181,8 +181,6 @@ fn i18n_bench() {
         "componentsTx",
         "componentsUi",
         "settingsModals",
-        "contacts",
-        "explore",
     ] {
         absorb(repo.join("zh").join(format!("{ns}.json")));
     }

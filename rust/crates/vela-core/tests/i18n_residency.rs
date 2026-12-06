@@ -108,11 +108,17 @@ const CORPUS_BYTES: usize = 990_499;
 /// the retired keys once the shells stop reading them takes the measurement
 /// down again; move the line with it.
 ///
-/// Same day, TEMPORARY: the activation-era sign-out/erase copy and the keys
-/// moved out of `contacts`/`explore`/`home.multisig` (old copies kept while the
-/// web still reads them) measure 177,846. The line sits at 178,300 until the
-/// cleanup that deletes the old keys, which must bring it back to ≤ 177,400.
-const SC005_BUDGET: usize = 178_300;
+/// Same day, the cleanup: Vela is the web wallet and its extension only
+/// (D8, D9), and every key no kept reader names went — the `contacts` and
+/// `explore` namespaces, the old index sign-in / sync / backup words, the
+/// phone and desktop shells' own copy, 906 compiled leaves in all — while the
+/// two-door sign-in and the extension's update notice added 8. The on-demand
+/// `multisig` catalog went with them (nothing reads it), so there is one
+/// catalog per locale again. Measured: the runtime route 116,215, compiled in
+/// 109,643. The line goes to ~1 KB above the runtime measurement, as every
+/// move before has: 117,200 — under the 177,400 the D7 note required, and
+/// 100,900 under the owner's last approved 218,100: a cut, not a raise.
+const SC005_BUDGET: usize = 117_200;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///
@@ -130,7 +136,10 @@ const SC005_BUDGET: usize = 178_300;
 ///
 /// 2026-12-06 (spec 111 D7): with the budget, to the reduction 177,400
 /// allows (100 − 177,400 / 990,499 ≈ 82.09%).
-const SC005_REDUCTION_PERCENT: f64 = 82.0;
+///
+/// 2026-12-06 (spec 111 cleanup): with the budget again, to the reduction
+/// 117,200 allows (100 − 117,200 / 990,499 ≈ 88.17%).
+const SC005_REDUCTION_PERCENT: f64 = 88.1;
 
 fn engine_with(active: &str) -> I18n {
     let en = match Catalog::embedded("en") {
@@ -308,55 +317,6 @@ fn no_removed_locale_is_compiled_in() {
     }
 }
 
-/// The corpus subtrees that load on demand (`scripts/gen-i18n.mjs`'s
-/// `ON_DEMAND`): not in the main runtime catalog, not compiled in.
-const ON_DEMAND: [&[&str]; 1] = [&["home", "multisig"]];
-
-fn prune(map: &mut serde_json::Map<String, serde_json::Value>, path: &[&str]) {
-    match path {
-        [] => {}
-        [last] => {
-            map.remove(*last);
-        }
-        [first, rest @ ..] => {
-            if let Some(serde_json::Value::Object(child)) = map.get_mut(*first) {
-                prune(child, rest);
-            }
-        }
-    }
-}
-
-/// The generated catalogs agree with the split: the main one carries none of
-/// an on-demand namespace, and that namespace's own catalog carries it, for
-/// every locale the residency is measured in.
-#[test]
-fn on_demand_namespaces_are_out_of_the_main_catalog_and_in_their_own() {
-    let assets = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../assets/i18n");
-    let read = |p: std::path::PathBuf| -> serde_json::Value {
-        let raw = std::fs::read_to_string(&p)
-            .unwrap_or_else(|e| unreachable!("{} must be readable: {e}", p.display()));
-        serde_json::from_str(&raw).unwrap_or_else(|e| unreachable!("{}: {e}", p.display()))
-    };
-    for lng in vela_core::i18n::SUPPORTED {
-        let main = read(assets.join(format!("{lng}.json")));
-        let own = read(assets.join("multisig").join(format!("{lng}.json")));
-        for path in ON_DEMAND {
-            let at =
-                |v: &serde_json::Value| path.iter().try_fold(v.clone(), |v, k| v.get(*k).cloned());
-            assert!(
-                at(&main).is_none(),
-                "{lng}: {} is still in the main catalog",
-                path.join(".")
-            );
-            assert!(
-                at(&own).is_some_and(|v| v.as_object().is_some_and(|o| !o.is_empty())),
-                "{lng}: the on-demand catalog has no {}",
-                path.join(".")
-            );
-        }
-    }
-}
-
 /// The runtime-JSON route (FR-015) is what the web build actually uses, so its
 /// residency is the number that matters for the browser — and it must land inside
 /// the same budget as the compiled-in route.
@@ -387,19 +347,12 @@ fn runtime_json_catalogs_fit_the_same_budget() {
             "componentsTx",
             "componentsUi",
             "settingsModals",
-            "contacts",
-            "explore",
         ] {
             let raw = std::fs::read_to_string(repo.join(lng).join(format!("{ns}.json")))
                 .unwrap_or_else(|e| unreachable!("corpus must be readable: {e}"));
             if let Ok(serde_json::Value::Object(m)) = serde_json::from_str(&raw) {
                 merged.extend(m);
             }
-        }
-        // The on-demand namespaces leave the main catalog (`ON_DEMAND` in
-        // `scripts/gen-i18n.mjs`): what every reader holds is the rest.
-        for path in ON_DEMAND {
-            prune(&mut merged, path);
         }
         serde_json::Value::Object(merged).to_string()
     };

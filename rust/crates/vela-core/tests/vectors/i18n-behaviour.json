@@ -1838,7 +1838,7 @@
     "error": "I18nUnsupportedOption"
    },
    "divergence": {
-    "ts_behavior": "returns a JS object: {\"cancel\":\"Cancel\",\"system\":\"System\",\"automatic\":\"Automatic\",\"error\":\"Error\",\"somethingWrong\":\"Something went wrong\",\"tr",
+    "ts_behavior": "returns a JS object: {\"cancel\":\"Cancel\",\"system\":\"System\",\"automatic\":\"Automatic\",\"error\":\"Error\",\"tryAgain\":\"Try again\",\"done\":\"Done\",\"gotIt",
     "reason": "the Rust t() returns String; object-returning options are deliberately not ported"
    }
   },

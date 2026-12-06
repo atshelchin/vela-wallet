@@ -18,7 +18,7 @@ fn engine(lang: &str) -> I18n {
 fn t_many_answers_what_t_answers_in_order() {
     let engine = engine("zh");
     let opts = Options::default();
-    let keys = ["about.footer", "no.such.key", "about.debugMode"];
+    let keys = ["about.footer", "no.such.key", "about.linkGitHub"];
     let many = engine.t_many(&keys, &opts).expect("t_many");
     let one: Vec<String> = keys
         .iter()

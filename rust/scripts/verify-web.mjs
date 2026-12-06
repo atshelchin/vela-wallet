@@ -55,25 +55,9 @@ const indexOf = (section, svg) => fragmentIndex.get(`${section}:${svg}`) ?? null
 // Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
 const LOCALES = ['en', 'zh'];
 const ASSET_DIR = join(RUST_DIR, '..', 'assets', 'i18n');
-// The on-demand namespaces (gen-i18n's `ON_DEMAND`, `assets/i18n/<name>/<lng>.json`)
-// are deep-merged in, as the web app merges them for the screens that draw them:
-// the corpus's every key is replayed, wherever it loads from.
-const ON_DEMAND = ['multisig'];
-const deepMerge = (a, b) => {
-  const out = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    out[k] = v && typeof v === 'object' && out[k] && typeof out[k] === 'object' ? deepMerge(out[k], v) : v;
-  }
-  return out;
-};
+// One catalog per locale (the on-demand namespaces went with multisig, spec 111).
 const assets = Object.fromEntries(
-  LOCALES.map((l) => {
-    let doc = JSON.parse(readFileSync(join(ASSET_DIR, `${l}.json`), 'utf8'));
-    for (const name of ON_DEMAND) {
-      doc = deepMerge(doc, JSON.parse(readFileSync(join(ASSET_DIR, name, `${l}.json`), 'utf8')));
-    }
-    return [l, new TextEncoder().encode(JSON.stringify(doc))];
-  }),
+  LOCALES.map((l) => [l, new TextEncoder().encode(readFileSync(join(ASSET_DIR, `${l}.json`), 'utf8'))]),
 );
 
 /** Build an engine with `catalogLng` resident and `changeLng` active. */
@@ -94,7 +78,13 @@ function canonicalTag(t) {
 
 function i18nEngine(catalogLng, changeLng) {
   const e = new wasm.I18n(assets.en);
-  const c = canonicalTag(catalogLng);
+  // The catalog a host holds is the one the CORE resolves the tag to — spec 111
+  // B12: any `zh*` (zh-TW, zh-Hant, zh-HK…) is zh, everything else en — never
+  // the raw tag. Keying the asset map by the tag as asked loaded nothing for
+  // `zh-TW`, so the engine resolved to zh with no zh catalog resident and said
+  // English (the `fallback/removed-locale/zh-TW` vector). conformance.rs does
+  // the same (`i18n::resolve_language(lng).language`).
+  const c = e.changeLanguage(catalogLng).language;
   if (c !== 'en' && assets[c]) e.loadCatalog(c, assets[c]);
   e.changeLanguage(changeLng);
   return e;
@@ -186,7 +176,9 @@ const DISPATCH = {
   i18n_t_legacy_plural: (i) => {
     const lng = i.lng ?? 'en';
     const e = wasm.I18n.newWithLegacyPlurals(assets.en);
-    if (lng !== 'en' && assets[lng]) e.loadCatalog(lng, assets[lng]);
+    // As `i18nEngine`: the catalog the core resolves `lng` to.
+    const c = e.changeLanguage(lng).language;
+    if (c !== 'en' && assets[c]) e.loadCatalog(c, assets[c]);
     e.changeLanguage(lng);
     return e.t(String(i.key), i18nOpts(i.opts));
   },
@@ -387,8 +379,10 @@ for (const file of readdirSync(VECTORS_DIR).sort()) {
   // branch it would register its name, contribute zero cases through
   // `suite.cases ?? []`, and report green over nothing.
   if (suite.values && Array.isArray(suite.keys)) {
-    if (suite.locales.length !== 15) {
-      failures.push(`${suite.suite}: locale set shrank to ${suite.locales.length}`);
+    // The shipped set, exactly (spec 111 D7: en + zh) — a column missing is a
+    // language untested, a column extra is one nothing ships.
+    if (JSON.stringify(suite.locales) !== JSON.stringify(LOCALES)) {
+      failures.push(`${suite.suite}: locale set is ${JSON.stringify(suite.locales)}, not the shipped ${JSON.stringify(LOCALES)}`);
     }
     for (const lng of suite.locales) {
       const column = suite.values[lng];

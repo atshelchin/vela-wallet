@@ -270,6 +270,13 @@ const FLOW_PROMPT_KEYS = [
 	// The address a new device asks for (`LoginView.needs_address`).
 	'onboarding.login.addressTitle',
 	'onboarding.login.addressBody',
+	// Spec 111 B13: the two doors — Sign in (a wallet on this device) and Add
+	// a wallet (the address first), and the line while Ethereum is read.
+	'onboarding.login.signInBody',
+	'onboarding.login.addWallet',
+	'onboarding.login.addWalletBody',
+	'onboarding.login.addAddressBody',
+	'onboarding.login.statusReadingChain',
 	'onboarding.login.addressPlaceholder',
 	'onboarding.login.addressContinue',
 	'common.tryAgain',

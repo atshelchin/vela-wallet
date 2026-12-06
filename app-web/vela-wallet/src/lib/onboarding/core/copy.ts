@@ -38,11 +38,6 @@ export function statusKeyToI18n(status: StatusKey, onSignThis = false): string {
 			return 'onboarding.create.statusExtractingKey';
 		case 'computing_address':
 			return 'onboarding.create.statusComputingAddress';
-		case 'syncing_key':
-			// Spec 111: nothing is published any more and the core no longer
-			// reports it; the variant is only still in the type. Said as the
-			// address step, never as a sync that does not happen.
-			return 'onboarding.create.statusComputingAddress';
 		case 'setup_cancelled':
 			// Spec 110 step 3: on SignThis there was no system prompt of ours to close.
 			return onSignThis
@@ -83,7 +78,6 @@ export function progressFor(status: StatusKey | null): ProgressPosition | null {
 		case 'extracting_key':
 			return { activeTask: 0, percent: 50 };
 		case 'computing_address':
-		case 'syncing_key':
 			return { activeTask: 1, percent: 100 };
 		default:
 			return null;

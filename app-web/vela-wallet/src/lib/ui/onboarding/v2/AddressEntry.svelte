@@ -15,8 +15,9 @@
 	 * core reads the chain and refuses with the reason (`SignInRefused`), or
 	 * enters the wallet.
 	 *
-	 * While the chain is read (`reading_chain`) the button spins and the field
-	 * holds still; Cancel ends this step.
+	 * While the chain is read (`reading_chain`) the button spins, the field
+	 * holds still and the line under it says what is happening; Cancel ends
+	 * this step.
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import NameField from '#lib/ui/onboarding/NameField.svelte';
@@ -25,6 +26,12 @@
 		strings: (key: string, params?: Record<string, string | number>) => string;
 		/** The core is reading the wallet's keys from the chain. */
 		reading: boolean;
+		/**
+		 * Which door asks: `add` (Add a wallet — the address first, the passkey
+		 * after) or `fallback` (a passkey already signed and matched no wallet
+		 * here). Only the sentence under the title differs.
+		 */
+		door?: 'add' | 'fallback';
 		/** What the field starts with (the address already typed, on Back). */
 		initial?: string;
 		/** The secondary button's words: Cancel, or Back to the other door. */
@@ -33,7 +40,15 @@
 		onCancel: () => void;
 	}
 
-	let { strings, reading, initial = '', cancelLabel, onSubmit, onCancel }: Props = $props();
+	let {
+		strings,
+		reading,
+		door = 'fallback',
+		initial = '',
+		cancelLabel,
+		onSubmit,
+		onCancel
+	}: Props = $props();
 
 	const titleId = $props.id();
 	// The field's starting value, once (the address already typed, on Back).
@@ -57,9 +72,9 @@
 	}}
 >
 	<h2 class="title" id={titleId}>{strings('onboarding.login.addressTitle')}</h2>
-	<!-- One sentence for both doors until the corpus has the explicit door's
-	     own (requested: onboarding.login.addAddressBody). -->
-	<p class="body">{strings('onboarding.login.addressBody')}</p>
+	<p class="body">
+		{strings(door === 'add' ? 'onboarding.login.addAddressBody' : 'onboarding.login.addressBody')}
+	</p>
 	<NameField
 		labelledby={titleId}
 		placeholder={strings('onboarding.login.addressPlaceholder')}
@@ -67,6 +82,11 @@
 		value={address}
 		oninput={(value) => (address = value)}
 	/>
+	{#if reading}
+		<p class="reading" role="status" data-testid="signin-address-reading">
+			{strings('onboarding.login.statusReadingChain')}
+		</p>
+	{/if}
 	<div class="actions">
 		<Button
 			variant="primary"
@@ -103,6 +123,12 @@
 		color: var(--color-fg-muted);
 		font-size: calc(var(--text-base) * var(--text-scale, 1));
 		line-height: var(--leading-relaxed);
+	}
+
+	.reading {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 	}
 
 	.actions {

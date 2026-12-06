@@ -281,14 +281,8 @@ describe('plurals and labels from the visual pass', () => {
 		}
 	});
 
-	it('the ten send and receipt lines are in every locale, not English fallbacks', () => {
-		const keys = [
-			'send.alertEstimateFailedTitle',
-			'send.alertAccountUnavailableBody',
-			'send.sameFeeTokenTitle',
-			'send.sameFeeTokenEdit',
-			'componentsTx.receipt.confirmingPoll'
-		];
+	it('the send lines are in every locale, not English fallbacks', () => {
+		const keys = ['send.alertEstimateFailedTitle', 'send.alertAccountUnavailableBody'];
 		const en = Object.fromEntries(keys.map((k) => [k, rawResolve('en', k)]));
 		for (const locale of SUPPORTED_LOCALES) {
 			if (locale === 'en') continue;

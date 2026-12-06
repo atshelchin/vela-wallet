@@ -391,6 +391,14 @@
 				</Button>
 			</div>
 
+			{#if readingChain && !needsAddress}
+				<!-- Add a wallet: the core reads the wallet's keys from Ethereum
+				     before any passkey is asked. -->
+				<p class="readingChain" role="status" data-testid="signin-reading-chain">
+					{strings('onboarding.login.statusReadingChain')}
+				</p>
+			{/if}
+
 			{#if signInCancelled && !signingIn}
 				<div class="signInNotice" role="status">
 					<p class="noticeTitle">{strings('onboarding.login.statusCancelledTitle')}</p>
@@ -422,6 +430,7 @@
 			<AddressEntry
 				{strings}
 				reading={false}
+				door="add"
 				initial={addAddress}
 				cancelLabel={strings('onboarding.common.back')}
 				onSubmit={(address) => {
@@ -432,7 +441,7 @@
 			/>
 		{:else if door === 'add_method'}
 			<div class="methodsSheet" data-testid="signin-add-method">
-				<h2 class="methodsTitle">{strings('onboarding.login.addressTitle')}</h2>
+				<h2 class="methodsTitle">{strings('onboarding.login.addWallet')}</h2>
 				<p class="addAddress" data-testid="signin-add-address">{addAddress}</p>
 				<AddMethodPicker
 					open={true}
@@ -447,23 +456,22 @@
 		{:else}
 			<div class="methodsSheet" data-testid="signin-doors">
 				<h2 class="methodsTitle">{strings('onboarding.login.header')}</h2>
+				<p class="doorBody">{strings('onboarding.login.signInBody')}</p>
 				<AddMethodPicker
 					open={true}
 					chooser="sign_in"
 					{strings}
 					onPick={(method) => void signIn(method)}
 				/>
-				<!-- The second door: a wallet this device has not opened yet. Its
-				     own label is not in the corpus yet (requested:
-				     onboarding.login.addWallet / addWalletBody); until then the
-				     address step's title, which says what the door asks for. -->
+				<!-- The second door: a wallet this device has not opened yet. -->
 				<button
 					type="button"
 					class="door"
 					data-testid="signin-add-wallet"
 					onclick={() => (door = 'add_address')}
 				>
-					<span class="doorTitle">{strings('onboarding.login.addressTitle')}</span>
+					<span class="doorTitle">{strings('onboarding.login.addWallet')}</span>
+					<span class="doorBody">{strings('onboarding.login.addWalletBody')}</span>
 				</button>
 				<!-- Spec 110 D15: finding an account in Recovery mode — its setting,
 				     reachable before there is an account. -->
@@ -691,8 +699,10 @@
 	/* The second door: a row under the three places, the same weight as one. */
 	.door {
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
+		gap: var(--space-xs);
 		margin-top: var(--space-lg);
 		padding: var(--space-md) var(--space-lg);
 		border: var(--border-hairline) solid var(--color-border-base);
@@ -706,6 +716,25 @@
 	.doorTitle {
 		font-size: calc(var(--text-base) * var(--text-scale, 1));
 		font-weight: var(--weight-semibold);
+	}
+
+	/* What each door is for: under the sheet's title, and inside the second door. */
+	.doorBody {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		line-height: var(--leading-normal);
+	}
+
+	.methodsTitle + .doorBody {
+		margin: calc(var(--space-lg) * -0.5) 0 var(--space-lg);
+	}
+
+	.readingChain {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: var(--text-base);
+		line-height: var(--leading-normal);
 	}
 
 	/* ------------------------------------------------------------------ */

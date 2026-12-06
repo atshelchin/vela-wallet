@@ -1102,9 +1102,9 @@ export function resolveExtensionMessages(locale: Locale): ExtensionMessages {
 		openInPanelTitle: k('connect.ext.openInPanelTitle'),
 		openInPanelBody: k('connect.ext.openInPanelBody'),
 		goToPanel: k('connect.ext.goToPanel'),
-		updateTitle: k('componentsUi.appUpdate.title'),
-		updateDownload: k('connect.dapp.download'),
-		updateLater: k('componentsUi.appUpdate.later')
+		updateTitle: k('connect.ext.updateTitle'),
+		updateDownload: k('connect.ext.updateDownload'),
+		updateLater: k('connect.ext.updateLater')
 	};
 }
 

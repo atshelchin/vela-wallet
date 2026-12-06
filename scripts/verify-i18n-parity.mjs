@@ -53,7 +53,7 @@ const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
-  'componentsUi', 'settingsModals', 'contacts', 'explore',
+  'componentsUi', 'settingsModals',
 ];
 const CORPUS = join(REPO_ROOT, 'rust/crates/vela-core/i18n/locales');
 
@@ -88,24 +88,10 @@ oracle.init({
 // oracle is compared against exactly what a browser runs.
 const wasm = await loadShippedCore();
 
-// Per-locale assets, exactly what a shell loads: the main catalog, with the
-// on-demand namespaces (`assets/i18n/<name>/<lng>.json`, gen-i18n's `ON_DEMAND`)
-// deep-merged in, as the web app merges them for the screens that draw them —
-// so every key the corpus holds is compared, wherever it loads from.
-const ON_DEMAND = ['multisig'];
-const deepMerge = (a, b) => {
-  const out = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    out[k] = v && typeof v === 'object' && out[k] && typeof out[k] === 'object' ? deepMerge(out[k], v) : v;
-  }
-  return out;
-};
+// Per-locale assets, exactly what a shell loads: the one catalog per locale
+// (the on-demand namespaces went with multisig, spec 111).
 const assets = Object.fromEntries(
-  LOCALES.map((l) => {
-    let doc = readJson(join(REPO_ROOT, 'assets/i18n', `${l}.json`));
-    for (const name of ON_DEMAND) doc = deepMerge(doc, readJson(join(REPO_ROOT, 'assets/i18n', name, `${l}.json`)));
-    return [l, new TextEncoder().encode(JSON.stringify(doc))];
-  }),
+  LOCALES.map((l) => [l, new TextEncoder().encode(JSON.stringify(readJson(join(REPO_ROOT, 'assets/i18n', `${l}.json`))))]),
 );
 
 const engines = Object.fromEntries(
@@ -177,7 +163,10 @@ console.log(`verify-i18n: pass 1 — ${compared} exhaustive (locale, key) pairs 
 // stops there. 5e17 is included precisely because it is the largest value the
 // port still claims to get right.
 const COUNTS = [-1, 0, 1, 1.5, 2, 5, 11, 21, 101, 1e6, 5e17, -0, NaN, Infinity, -Infinity, 0.5, 1.0005, 999_999];
-const PLURAL_BASES = ['send.recipientCount', 'send.batchApply', 'send.batchRejected', 'contacts.sends', 'contacts.groupMembers'];
+const PLURAL_BASES = [
+  'send.recipientCount', 'send.batchApply', 'send.batchRejected',
+  'home.switcherAccountCount', 'onboarding.create.successMessage',
+];
 const DEFAULTS = [
   undefined, '', 'FALLBACK', '{{count}} thing', 'A $t(common.cancel) B',
   'unbalanced {{ open', 'V=[{{v}}] W=[{{w}}]', '$t(zz.nope)',

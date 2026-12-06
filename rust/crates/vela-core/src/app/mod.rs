@@ -1099,8 +1099,7 @@ pub enum FailureKind {
 /// words, so the languages stay out of the wasm.
 ///
 /// Spec 111: `SyncingKey` went — nothing is published at creation, so no
-/// machine reported it. Its sentence (`onboarding.create.statusSyncingKey`)
-/// stays in the corpus until the shells stop naming it.
+/// machine reports it — and its sentence left the corpus with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]

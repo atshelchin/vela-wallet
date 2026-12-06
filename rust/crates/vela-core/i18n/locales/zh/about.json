@@ -1,29 +1,11 @@
 {
   "about": {
-    "title": "关于",
     "version": "v{{version}} ({{commit}})",
-    "tagline": "更简单地持有加密货币",
-    "sectionTechnical": "技术详情",
-    "techWalletLabel": "钱包",
-    "techWalletValue": "Safe v1.4.1",
-    "techAuthLabel": "身份验证",
-    "techAuthValue": "WebAuthn / P-256",
-    "techAccountTypeLabel": "账户类型",
-    "techAccountTypeValue": "ERC-4337（智能账户）",
-    "techSignerLabel": "签名模块",
-    "techSignerValue": "SafeWebAuthnSharedSigner",
-    "techNetworksLabel": "网络",
-    "techNetworksValue": "{{count}} 条 EVM 链",
-    "linkWebsite": "官网",
     "linkGitHub": "开源代码",
-    "linkSafeWallet": "Safe Wallet",
     "linkPrivacy": "隐私政策",
     "linkTerms": "服务条款",
     "linkSupport": "帮助与支持",
     "footer": "真正属于你的以太坊钱包",
-    "sectionLinks": "链接",
-    "debugMode": "调试模式",
-    "debugModeBody": "让局域网内的 http 网页使用钱包。仅供开发使用。",
-    "debugModeRevealed": "调试模式已可用"
+    "sectionLinks": "链接"
   }
 }

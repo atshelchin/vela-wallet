@@ -2,6 +2,10 @@
 
 /**
  * The transient line under the create form. Semantic — the shell owns the
- * words, so 14 locales stay out of the wasm.
+ * words, so the languages stay out of the wasm.
+ *
+ * Spec 111: `SyncingKey` went — nothing is published at creation, so no
+ * machine reported it. Its sentence (`onboarding.create.statusSyncingKey`)
+ * stays in the corpus until the shells stop naming it.
  */
-export type StatusKey = "setting_up_identity" | "verifying_identity" | "extracting_key" | "computing_address" | "syncing_key" | "setup_cancelled" | "verify_cancelled";
+export type StatusKey = "setting_up_identity" | "verifying_identity" | "extracting_key" | "computing_address" | "setup_cancelled" | "verify_cancelled";

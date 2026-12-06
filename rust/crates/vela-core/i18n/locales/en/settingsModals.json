@@ -6,7 +6,6 @@
       "fieldRpcUrl": "RPC URL",
       "rpcChainMismatch": "Not saved — this RPC reports chain {{reported}}, but this network is chain {{expected}}. The previous endpoint is still in use.",
       "fieldExplorer": "EXPLORER",
-      "fieldBundler": "BUNDLER",
       "removeTitle": "Remove Network",
       "removeBody": "Remove this custom network?",
       "removeCancel": "Cancel",
@@ -26,28 +25,10 @@
       "signInExisting": "Sign In with Existing",
       "totalPartial": "Total {{amount}} so far"
     },
-    "rpcProviders": {
-      "description": "Add an API key to route supported networks through your own provider. Priority: per-network RPC, then your providers, then Vela built-in, then the chain index.",
-      "getKey": "Get a key",
-      "test": "Test",
-      "notSet": "Not set",
-      "checkKey": "Check key",
-      "supportsCount": "Supports {{count}} of {{total}} networks",
-      "relayNotice": "The relay that submits your transactions is sent the RPC address your wallet uses for each network — including the API key in it — so it can reach the networks you use."
-    },
     "endpoints": {
-      "modalTitle": "Service Endpoints",
       "description": "Each can be replaced with one you host yourself.",
-      "chainDataLabel": "Chain data index",
-      "chainDataHint": "Provides network info, token data, and chain logos",
-      "passkeyLabel": "Passkey index",
-      "passkeyHint": "Stores passkey public keys for cross-device sign-in",
       "bundlerLabel": "Transaction relay",
       "bundlerHint": "Vela Relay compatible endpoint required",
-      "fiatLabel": "Fiat rates",
-      "fiatHint": "USD-based exchange rates that drive the currency list — swap for wider coverage.",
-      "genesisLabel": "Multisig service",
-      "genesisHint": "Finds multisigs and shares the transactions waiting for approval. It sees your multisigs' addresses and proposals, and never decides they're right — Vela checks every record and approval itself.",
       "resetToDefaults": "Restore all defaults",
       "selfHostGuide": "Self-hosting guide →",
       "resetTitle": "Reset the service endpoints?",
@@ -59,7 +40,6 @@
       "modalTitle": "Add Network",
       "description": "Search by network name, token symbol, or Chain ID.",
       "searchPlaceholder": "e.g. Gnosis, ACE, 648...",
-      "chainMeta": "Chain {{chainId}} · {{symbol}}",
       "searching": "Searching...",
       "checkingCompatibility": "Checking compatibility...",
       "customRpcTitle": "Custom RPC (optional)",
@@ -74,9 +54,6 @@
       "incompatibleHint": "Some contracts Vela needs aren't on this network yet. Chain Setup shows which ones and who can deploy them.",
       "noP256Hint": "This network can't check passkey signatures: it has no P-256 verifier (EIP-7951 / RIP-7212 at 0x100), and only the network's own team can add one. Vela wallets can't work here. Don't send money to your Vela address on this network. It would be stuck.",
       "openChainSetupTool": "Open Chain Setup Tool",
-      "recheck": "Re-check",
-      "chainIdLabel": "Chain ID: {{chainId}}",
-      "nativeLabel": "Native: {{symbol}}",
       "testnet": "Testnet",
       "compatible": "Compatible",
       "incompatible": "Incompatible",
@@ -103,27 +80,11 @@
         "explorerInvalid": "The explorer URL must start with https:// (or http:// to this device), or be left empty."
       }
     },
-    "treasury": {
-      "modalTitle": "Treasury",
-      "addressLabel": "Address (all networks)",
-      "balancesLabel": "Balances",
-      "minBalance": "min {{amount}}",
-      "unreachable": "Could not reach bundler",
-      "close": "Close"
-    },
     "health": {
       "offline": "Offline",
       "httpsRequired": "HTTPS required",
       "invalid": "Invalid",
       "urlRefused": "Not saved — use an https:// address (plain http:// only for this computer). The previous address is still in use."
-    },
-    "backup": {
-      "title": "Back up the account record on Ethereum",
-      "backedUp": "Backed up",
-      "notBackedUp": "Not backed up (optional)",
-      "couldNotCheck": "Couldn't check. Tap to try again.",
-      "cannotCopy": "This older account can't be backed up",
-      "explain": "A new device finds this account through its public record on Gnosis. A copy on Ethereum lets it find the account even when Gnosis is down. It costs one Ethereum network fee. It doesn't back up your passkeys and can't move funds."
     },
     "keys": {
       "title": "Keys",
@@ -131,20 +92,13 @@
       "subtitleSingle": "This passkey signs for this account on every network.",
       "keyN": "Key {{n}}",
       "notSynced": "Device-bound",
-      "fromDevice": "Couldn't reach the registry. Showing what this device remembers.",
+      "fromDevice": "Couldn't read this wallet's keys from the chain. Showing what this device remembers.",
       "publicKey": "Public key",
       "credential": "Credential",
       "transport": "Transport",
       "attestation": "Attestation",
       "userVerified": "Verify to use",
       "signsHere": "Signed in"
-    },
-    "appearance": {
-      "menuBar": "Show in menu bar",
-      "trayIcon": "Show in system tray",
-      "statusItemHint": "Your total and quick Send and Receive, from the figures last loaded — nothing extra is fetched.",
-      "multisigNotifications": "Multisig notifications",
-      "multisigNotificationsHint": "Get notified when a multisig transaction needs your approval, gets an approval, is ready to execute, or is executed. Vela checks every minute while it's open; notifications come from this device, not a push service."
     }
   }
 }

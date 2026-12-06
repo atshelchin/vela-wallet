@@ -112,11 +112,10 @@ test('saved RPC provider keys become the networks’ own RPCs, once (2026-10-29)
 	expect(configs.find((c) => c.chainId === 8453)?.rpcURL).toBe(
 		'https://base-mainnet.g.alchemy.com/v2/fake-e2e-key'
 	);
-	// And the page that held them is gone from the column.
+	// And the page that held them is gone from the column (its title left the
+	// corpus with it, spec 111).
 	await expect(
-		page.locator('nav.settings-nav').getByRole('button', {
-			name: en('settings.advanced.rpcProvidersTitle')
-		})
+		page.locator('nav.settings-nav').getByRole('button', { name: 'RPC Providers' })
 	).toHaveCount(0);
 });
 

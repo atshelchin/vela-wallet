@@ -62,7 +62,7 @@ const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
-  'componentsUi', 'settingsModals', 'contacts', 'explore',
+  'componentsUi', 'settingsModals',
 ];
 
 /** `zh` -> `i18n-zh`, the cargo feature name (a region tag would lower-case: `xx-YY` -> `i18n-xx-yy`). */
@@ -95,47 +95,9 @@ function buildLocale(lng) {
 const bundles = {};
 for (const lng of LOCALES) bundles[lng] = buildLocale(lng);
 
-// ---------------------------------------------------------------------------
-// On-demand namespaces (round 5, 2026-10-29)
-// ---------------------------------------------------------------------------
-//
-// Subtrees of the corpus that only some screens of some shells draw are cut
-// out of the compiled tables (stage 1/2) and of the main runtime catalog
-// (stage 4), and written as their own per-locale catalog under
-// `assets/i18n/<name>/<lng>.json` — loaded by the screens that draw them,
-// never resident for everyone else. SC-005's budget (tests/i18n_residency.rs)
-// guards what every reader holds; this is how a feature's words stop being a
-// cost to the readers who never open it.
-//
-// `multisig` = `home.multisig`: the multisig screens and the connect page an
-// outside owner signs on — 527 leaves, a third of `ja` + `en`'s bytes, drawn only by
-// the web app (which resolves them at build time, merged back in by
-// `engine.server.ts`). No native shell reads a `home.multisig` key, and none
-// bundles `assets/i18n/*/` (each takes `assets/i18n/*.json`). The source files
-// are untouched: the words stay where every branch edits them (`home.json`).
-//
-// Each catalog is rooted at its path (`{"home":{"multisig":…}}`), so a shell
-// deep-merges it into the locale's main catalog before it loads it.
-const ON_DEMAND = { multisig: ['home', 'multisig'] };
-const onDemand = {};
-for (const [name, path] of Object.entries(ON_DEMAND)) {
-  onDemand[name] = {};
-  for (const lng of LOCALES) {
-    let parent = bundles[lng];
-    for (const k of path.slice(0, -1)) parent = parent?.[k];
-    const leaf = path[path.length - 1];
-    if (!parent || typeof parent[leaf] !== 'object') fail(`${lng}: no ${path.join('.')} to load on demand`);
-    // Rebuilt rather than mutated: the parents are the namespace files' own objects.
-    let doc = parent[leaf];
-    for (let i = path.length - 1; i >= 0; i--) doc = { [path[i]]: doc };
-    onDemand[name][lng] = doc;
-    const prune = (node, depth) => {
-      const { [path[depth]]: child, ...rest } = node;
-      return depth === path.length - 1 ? rest : { ...rest, [path[depth]]: prune(child, depth + 1) };
-    };
-    bundles[lng] = prune(bundles[lng], 0);
-  }
-}
+// (The on-demand namespaces — `assets/i18n/<name>/<lng>.json`, cut out of the
+// compiled tables and the main catalog — went with their one user, `multisig`
+// = `home.multisig`, in spec 111. Every key now lives in the one catalog.)
 
 // ---------------------------------------------------------------------------
 // Stage 1 — the shared path table
@@ -1619,168 +1581,35 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `home.multisig.token.{unverified,lookalike,contract}` and
 //   `home.multisig.proposal.{copy,explorer}`, on demand; now compiled in).
 //   No new branch. 2465 + 11 = 2476 paths, 2345 leaves, 131 branches.
-if (PATHS.length !== 2476) fail(`expected 2476 paths (2345 leaf + 131 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2345) fail(`expected 2345 leaf paths, got ${leafSet.size}`);
+// 1628 (spec 111 cleanup, the web wallet and its extension are the only
+//   readers, 2026-12-06): + 8 leaves — `onboarding.login.{addWallet,
+//   addWalletBody, signInBody, addAddressBody, statusReadingChain}` (B13's two
+//   doors and the line while Ethereum is read) and `connect.ext.{updateTitle,
+//   updateDownload, updateLater}` (the self-distributed extension's update
+//   notice) — and − 906 compiled leaves no kept reader names: the `contacts`
+//   and `explore` namespaces (their files went), the old sign-in / index /
+//   sync / backup / recover / registry words, the phone and desktop shells'
+//   own copy (app menu, app update, store and phone prompts, debug mode, the
+//   dApp browser's status), and every leaf the retired native shells read
+//   alone. Proven per key: no literal, template or concatenated prefix in
+//   app-web (wallet, extension, getvela.app) or in the core names it outside
+//   a comment. A key a template builds (`settings.agent.action.${name}`,
+//   `componentsUi.signing.${term}`, the `signthis` / `certain` lists) counts
+//   as read only when its last segment is named in code (the list entry, the
+//   term, the Rust variant): 83 more went that way — the agent's contact and
+//   provider-key actions, the multisig and registry intents, SignThis's
+//   paste / film / phone-extension words, the fetched-descriptor lines.
+//   Value-only fixes, so no kept line names a removed service or feature:
+//   `settings.eraseDevice.{keeps,loses}`, `settings.signOut.keeps`,
+//   `settings.storage.clearBody`, `settings.advanced.endpointsSubtitle`,
+//   `settingsModals.keys.fromDevice`, `onboarding.create.stepCreateDetail`,
+//   `componentsUi.signing.signthis.modeWebOnly`. 33 branches went with them.
+//   The on-demand `multisig` catalog (728 leaves) went too: nothing reads it.
+//   2476 + 8 − 906 − 33 = 1545 paths, 1447 leaves, 98 branches.
+if (PATHS.length !== 1545) fail(`expected 1545 paths (1447 leaf + 98 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1447) fail(`expected 1447 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 131) fail(`expected 131 branch paths, got ${branchSet.size}`);
-// The on-demand catalogs, pinned the same way (leaves of every locale's union):
-// a key dropped from one namespace and not landed in the other fails here.
-// 579 (round 6, the outside owner's connect page, 2026-10-30): + 17
-//   `home.multisig.external` words — `signedPaired` (signed, the pairing kept
-//   open: one message, r5reg-7), `enoughApprovals` (nothing to sign, r4C-14),
-//   `executeNeedsGas`/`executeNoGas` (a wallet that can't pay its fee,
-//   r5reg-13), `refused{SetupUnchecked,Setup,Signature,Full,Transaction,Other}`
-//   and `keptSigned` (the mailbox's refusals in plain words, what was signed
-//   kept, r5reg-12), `row{Approve,ApproveTo,Execute,Reject}` and
-//   `outcomeNotSent` (each request named by what it was, r4C-12),
-//   `nameFromRecord` (a review's multisig name, r5reg-23). `relayNoToken`
-//   changes value only (plain words, no hosts: r4C-1). 562 + 17 = 579.
-// 568 (round 6, copy/visual, 2026-10-30): + `home.multisig.panel.{titleSolo,
-//   chip, chipSolo}` (the rule as a requirement — "Needs 2 of 3", never
-//   "Needs 1 of 1 members"), + `proposal.withdraw` (the person's own
-//   proposal is withdrawn, not declined), + `create.{createdBodySolo,
-//   sharedSolo}` (a multisig of one has no other members). The review's
-//   guard/handler words change value only (plain words, every locale).
-//   562 + 6 = 568.
-{
-  // 570 (r6a-g2, 2026-10-30, who-is-who): + `home.multisig.review.{knownOwn,
-  //   knownMember}` (an address the review reaches that is the person's own
-  //   account, or a member — r4a-18, r5reg-8), `add.badChecksum` (an invite
-  //   whose address's letter case was changed — r5reg-22), `add.thatsYou` (the
-  //   invited member that is this device's own account — r5reg-24) and
-  //   `presence.waitingPayer_{one,few,many,other}` (ready, but no member here
-  //   can pay — r5reg-6). 562 + 2 + 1 + 1 + 4 = 570.
-  // Merged (round-6 fix-a integration, 2026-10-30): copy/visual's 6, r6a-g3's
-  //   `add.unchecked` (1) and r6a-g2's 8 together: 562 + 6 + 1 + 8 = 577.
-  // Merged (round-6 integration, 2026-10-30): fix-b's 17 and fix-a's 15
-  //   together: 562 + 17 + 15 = 594.
-  // 595 (round-6 integration, 2026-10-30): + `home.multisig.external.
-  //   linkDamaged` ("This link is damaged — ask for a new one": an invite
-  //   that does not read is the link's, never "the wallet couldn't sign:
-  //   invalid invite"). 594 + 1 = 595.
-  // 600 (round 7, a member's kind declared then verified, 2026-10-30): +
-  //   `home.multisig.members.{kindKnown, kindLikely, kindAsk}` (the kind
-  //   choice's line: Vela found a Vela account; none found, "Other wallet"
-  //   pre-filled for the person to confirm; it can't tell, asked — left
-  //   unsaid, both ways are offered) and `home.multisig.import.{kindsTitle,
-  //   kindsBody}` (the import's step that asks each member's kind). The
-  //   compiled table is untouched (2210). 595 + 3 + 2 = 600.
-  // 603 (round 7, the same day, owner's refinements): + `home.multisig.
-  //   members.{kindContract, kindContractNote}` (code at the address and no
-  //   index record is a smart contract account, never "Vela account": it
-  //   approves from its own app, which Vela can't collect yet) and
-  //   `home.multisig.proposal.contractMembers` (said under the approvals).
-  //   `members.kindLikely` changes value only ("Other wallet" is a hint, kept
-  //   only if tapped). 600 + 3 = 603.
-  // 609 (W9, 2026-10-31): + `home.multisig.proposal.{eitherWay, dontPropose}`
-  //   (r7-8: a member nothing says how they sign is said once, either way;
-  //   S4: a proposal not made yet is not withdrawn) and `home.multisig.create.
-  //   {otherSpace, draftKept, discardDraft}` + `settings.renamePending` (r7-9,
-  //   r7-10). 603 + 6 = 609.
-  // 610 (core-ms-2, 2026-10-31): + `home.multisig.settings.unreadableOn`
-  //   ("Couldn't read its members on {{network}}." — a network whose chain
-  //   did not answer, said in Settings on every platform, never left out).
-  //   609 + 1 = 610.
-  // 650 (round 8, 2026-11-01): + `home.multisig.review.reading.*` (37: the
-  //   words for the core's own reading of every call and its concerns —
-  //   r8-1 unlimited grants, r8-2 decimals unknown, r8-5 nested batches),
-  //   `home.multisig.proposal.outboxSending` (r8-16: an approval on its way
-  //   is "sending", never "not sent") and `home.multisig.external.
-  //   {executeConfirms, executeFeeMax}` (r8-15: how many wallet prompts are
-  //   coming, and the most the fee can be). 610 + 40 = 650.
-  // 664 (round 9 core, 2026-11-01): + `home.multisig.review.refusedWhy.
-  //   {delegatecall, tooDeep, refund, other}` (r9-9: a refusal says its own
-  //   reason, never the state guard's), `home.multisig.action.
-  //   changeThreshold_{one,few,many,other}` and `home.multisig.proposal.
-  //   rejectHint_{one,few,many,other}` ("Require 1 approval", plural by
-  //   `{{count}}`; the plain keys stay for shells not moved yet) and
-  //   `home.multisig.external.{doneExecuted, doneCancelled}` (r8-24: a link to
-  //   a transaction whose number is used says which). 650 + 14 = 664.
-  // 665 (round 10 core, 2026-11-01): + `home.multisig.presence.ruleLastKnown`
-  //   (r9-14: the rule chip of a multisig not read this session is the one a
-  //   chain last said, marked as the last known). 664 + 1 = 665.
-  // 676 (round 10 Android, 2026-11-01): + `home.multisig.notify.{title, on,
-  //   off, turnOn, limited, oem, openSettings}` (the multisig's
-  //   notifications, said where the person looks for them: on or off, and —
-  //   honestly, never as a nag — that this phone holds background checks
-  //   back, with the way to its settings) and `home.multisig.create.
-  //   {closeTitle, closeBody, closeKeep, closeConfirm}` (Back on a filled
-  //   form asks first, and says the form is kept). 665 + 11 = 676.
-  // 682 (§12 review state, 2026-11-05): + `home.multisig.review.state.
-  //   {loading, blocked, timedOut, unreadable, gone, tryAgain}` (a review is
-  //   loading, ready or failed — "Reading the transaction…" with the button
-  //   shut; a failure says why, that nothing can be signed until it is read,
-  //   and offers Try again; never "allowed" by default). 676 + 6 = 682.
-  // 683 (round 12, iOS + desktop, 2026-11-05): + `home.multisig.proposal.notHere`
-  //   (a transaction sheet for a multisig this device does not show says so,
-  //   never "it hasn't been shared with the members"). `componentsUi.signing.
-  //   firstTimeTag` changes value only: the history it reads is this device's
-  //   ("First time sending here from this device"). 682 + 1 = 683.
-  // 684 (real-device pass 2, D1, 2026-11-05): + `home.multisig.review.state.
-  //   unchecked` (a review whose state-change check AND simulation both
-  //   could not be read is drawn, but signs only through "… anyway" under
-  //   this danger line and a Try again). 683 + 1 = 684.
-  // 685 (real-device pass 2, D8, 2026-11-05): + `home.multisig.proposal.
-  //   feeUncheckedHeld` (the fee line while Approve is shut — the review
-  //   still read — says nothing of approving: "you can still approve"
-  //   under a disabled Approve was untrue). 684 + 1 = 685.
-  // 690 (round 13, r13-3, 2026-11-05): + `home.multisig.proposal.unread.
-  //   {chain, both, linkChain, linkService, linkBoth}` (the step before a
-  //   draft or a link's transaction exists is bounded and names the read
-  //   that failed — the network, the multisig service, or both — never a
-  //   hung network said as the service's waiting transactions). 685 + 5 = 690.
-  // 691 (round 14, r14-13, 2026-11-06): + `home.multisig.review.state.
-  //   chainUnread` (a review whose network answered none of its reads is
-  //   failed with Try again — never drawn "… anyway"). 690 + 1 = 691.
-  // 692 (round 14, r14-5, 2026-11-06): + `home.multisig.add.busy` (adding
-  //   a multisig while its network rate-limits says so, with Try again —
-  //   never a silent return to "Add"). 691 + 1 = 692.
-  // 693 (round 16, r16-16, 2026-11-06): + `home.multisig.service.busyNote`
-  //   (a multisig service answering its rate limit is said as busy, with
-  //   Retry — never silence over the kept list). 692 + 1 = 693.
-  // 692 (round 16 leftovers, 2026-11-07): − `home.multisig.proposal.
-  //   approvedNotExecuted` ("Your approval is in. Executing couldn't run: …").
-  //   The one press does both or nothing (r16-4, §26): it never approves
-  //   alone, so no shell can reach those words; the web's `partial` phase that
-  //   said them is gone. 693 − 1 = 692.
-  // 693 (Round 19, §32, 2026-11-07): + `home.multisig.proposal.feeSigning`
-  //   (the mark under a fee line a press is out on: "Signing at this fee —
-  //   it stays fixed until you confirm or cancel.", r18-5). 692 + 1 = 693.
-  // 697 (Round 22, §37, 2026-11-08): + `home.multisig.panel.nonMembers{Show,
-  //   Hide,Warning}` (the proposals no member vouches for, behind a
-  //   disclosure) and `home.multisig.authority.ownerNotBound` (a contract
-  //   member nothing binds to its own genesis). 693 + 4 = 697.
-  // 700 (Round 22, signing truth, §36, 2026-11-08): + `home.multisig.review.
-  //   {stateUnconfirmed, stateDisagreed}` (the state diff's could-not-check,
-  //   said as one node's word or two that disagree) and `blindRefused` ("Refuse
-  //   blind signing" on: the review that signs only "… anyway" is refused).
-  //   697 (§37) + 3 = 700.
-  // 704 (Round 22 follow-ups, §39, 2026-11-12): + `home.multisig.authority.
-  //   signDisagreed` (two independent nodes disagree about who can act: a
-  //   real signal, nothing signed), `home.multisig.review.{stateOneNode,
-  //   addOwnNode}` (a network whose pool holds one provider: "only one node
-  //   could confirm…", with the way to add one's own) and `home.multisig.
-  //   proposal.feeRose` (a fee-moved stop said with its reason, r22-4).
-  //   700 + 4 = 704.
-  // 705 (spec 110, 2026-11-29): + `home.multisig.proposal.details` — the one
-  //   closed line the proposal sheet's hashes, number and technical rows sit
-  //   behind. 704 + 1 = 705.
-  // 740 (spec 110 step 8, 2026-11-30): + `home.multisig.airkeys.*` (35) — an
-  //   AirKeys owner: "Scan AirKeys" in the member entry, "Approve with
-  //   AirKeys" on a proposal, its code, its camera and their refusals.
-  //   705 + 35 = 740.
-  // 728 (spec 111 D7, en + zh only, 2026-12-06): − the `_few` (ru) and
-  //   `_many` (es-MX/pt-BR/fr/ru/it) forms of six plural keys only the removed
-  //   locales defined. 740 − 12 = 728.
-  const pins = { multisig: 728 };
-  for (const [name, docs] of Object.entries(onDemand)) {
-    const leaves = new Set();
-    for (const lng of LOCALES) walk(docs[lng], '', leaves, new Set());
-    if (leaves.size !== pins[name]) fail(`expected ${pins[name]} on-demand ${name} leaves, got ${leaves.size}`);
-    const clash = [...leaves].filter((p) => leafSet.has(p) || branchSet.has(p));
-    if (clash.length) fail(`${clash.length} on-demand ${name} paths are also in the compiled table: ${clash[0]}`);
-  }
-}
+if (branchSet.size !== 98) fail(`expected 98 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {
@@ -1982,17 +1811,6 @@ for (const lng of LOCALES) {
   assetStats.push({ lng, bytes: Buffer.byteLength(readFileSync(file)) });
 }
 
-// The on-demand catalogs, one directory per namespace.
-const onDemandStats = [];
-for (const [name, docs] of Object.entries(onDemand)) {
-  mkdirSync(join(ASSET_DIR, name), { recursive: true });
-  for (const lng of LOCALES) {
-    const file = join(ASSET_DIR, name, `${lng}.json`);
-    writeFileSync(file, `${JSON.stringify(docs[lng], null, 1)}\n`);
-    onDemandStats.push({ name, lng, bytes: Buffer.byteLength(readFileSync(file)) });
-  }
-}
-
 // A stale asset is a wrong translation shipped to production, so prove the merge
 // round-trips before anyone trusts it: every asset must reparse to exactly the
 // bundle it came from.
@@ -2000,11 +1818,6 @@ for (const lng of LOCALES) {
   const back = readJson(join(ASSET_DIR, `${lng}.json`));
   if (JSON.stringify(back) !== JSON.stringify(bundles[lng])) {
     fail(`${lng}: emitted asset does not round-trip back to the merged bundle`);
-  }
-  for (const [name, docs] of Object.entries(onDemand)) {
-    if (JSON.stringify(readJson(join(ASSET_DIR, name, `${lng}.json`))) !== JSON.stringify(docs[lng])) {
-      fail(`${lng}: the on-demand ${name} catalog does not round-trip`);
-    }
   }
 }
 
@@ -2164,11 +1977,7 @@ const assetTotal = assetStats.reduce((n, a) => n + a.bytes, 0);
 const assetEn = assetStats.find((a) => a.lng === 'en').bytes;
 const assetZh = assetStats.find((a) => a.lng === 'zh').bytes;
 console.log(`assets     : ${LOCALES.length} files, ${assetTotal} bytes total -> ${relative(REPO_ROOT, ASSET_DIR)}/`);
-console.log(`  on-demand: a zh reader fetches ${assetZh} + ${assetEn} = ${assetZh + assetEn} bytes`);
-for (const name of Object.keys(onDemand)) {
-  const of = (lng) => onDemandStats.find((o) => o.name === name && o.lng === lng).bytes;
-  console.log(`  + ${name} (its screens only): ${of('zh')} + ${of('en')} bytes -> ${relative(REPO_ROOT, join(ASSET_DIR, name))}/`);
-}
+console.log(`  a zh reader fetches ${assetZh} + ${assetEn} = ${assetZh + assetEn} bytes`);
 const dtBytes = dtRows.reduce((n, r) => n + Buffer.byteLength(r.am) + Buffer.byteLength(r.pm) + r.weekdays.reduce((m, w) => m + Buffer.byteLength(w), 0), 0);
 console.log(`datetime   : ${dtRows.length} locales, ${dtBytes} bytes of strings (ICU ${process.versions.icu}) -> ${relative(REPO_ROOT, DATETIME_FILE)}`);
 console.log(`lists      : ${listRows.length} locales (ICU ${process.versions.icu}) -> ${relative(REPO_ROOT, LIST_FILE)}`);

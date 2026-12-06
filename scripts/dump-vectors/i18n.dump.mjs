@@ -80,7 +80,7 @@ const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
-  'componentsUi', 'settingsModals', 'contacts', 'explore',
+  'componentsUi', 'settingsModals',
 ];
 const FALLBACK_LANGUAGE = 'en';
 // The corpus lives in the crate (spec 004 FR-010); this dumper is a consumer.

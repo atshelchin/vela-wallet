@@ -846,7 +846,6 @@ fn every_new_line_is_in_every_language() {
         "settings.signing.pageTrust",
         "settings.signing.pageRename",
         "settings.signing.pageRemove",
-        "settings.signing.pageName",
         "componentsUi.signing.handoffTitle",
         "componentsUi.signing.confirmWithLabel",
         "componentsUi.signing.newKeyOnLabel",

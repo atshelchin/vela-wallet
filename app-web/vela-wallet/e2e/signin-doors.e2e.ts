@@ -87,15 +87,21 @@ test('two doors: Sign in (the three places a passkey is) and Add a wallet', asyn
 	await openDoors(page);
 	const doors = page.getByTestId('signin-doors');
 	await expect(doors.getByRole('heading', { name: en('onboarding.login.header') })).toBeVisible();
+	await expect(doors.getByText(en('onboarding.login.signInBody'))).toBeVisible();
 	await expect(doors.locator('.methods .method')).toHaveCount(3);
 	// No address field at the Sign in door any more: the address is its own door.
 	await expect(doors.getByRole('textbox')).toHaveCount(0);
 	await expect(page.getByTestId('signin-add-wallet')).toBeVisible();
+	await expect(page.getByTestId('signin-add-wallet')).toContainText(en('onboarding.login.addWallet'));
+	await expect(page.getByTestId('signin-add-wallet')).toContainText(
+		en('onboarding.login.addWalletBody')
+	);
 
 	// Add a wallet: the address first — Continue waits for one.
 	await page.getByTestId('signin-add-wallet').click();
 	const entry = page.getByTestId('signin-address');
 	await expect(entry).toBeVisible();
+	await expect(entry.getByText(en('onboarding.login.addAddressBody'))).toBeVisible();
 	const next = page.getByTestId('signin-address-continue');
 	await expect(next).toBeDisabled();
 	await entry.getByRole('textbox').fill(ADDRESS);
@@ -105,6 +111,7 @@ test('two doors: Sign in (the three places a passkey is) and Add a wallet', asyn
 	// Then where the passkey is, under the address as typed.
 	const method = page.getByTestId('signin-add-method');
 	await expect(method).toBeVisible();
+	await expect(method.getByRole('heading', { name: en('onboarding.login.addWallet') })).toBeVisible();
 	await expect(page.getByTestId('signin-add-address')).toHaveText(ADDRESS);
 	await expect(method.locator('.methods .method')).toHaveCount(3);
 

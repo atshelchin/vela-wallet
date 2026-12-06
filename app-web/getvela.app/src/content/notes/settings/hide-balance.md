@@ -18,9 +18,6 @@ sources:
   - app-web/vela-wallet/src/lib/wallet/core/balance-types.ts#L26
   - app-web/vela-wallet/src/lib/wallet/ui/BalanceDisplay.svelte#L19-L41
   - app-web/vela-wallet/src/lib/wallet/live.ts#L516-L563
-  - app-ios/VelaWallet/VelaWallet/Features/Wallet/WalletLive.swift#L486-L491
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/wallet/WalletLive.kt#L189-L226
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/wallet/WalletLive.kt#L498-L520
   - rust/crates/vela-core/i18n/locales/en.json#L161-L164
 related:
   - settings/sign-out-remove-or-erase

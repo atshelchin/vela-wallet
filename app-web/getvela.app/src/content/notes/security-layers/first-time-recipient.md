@@ -11,7 +11,6 @@ commit: '8e70878dd'
 sources:
   - app-web/vela-wallet/src/lib/services/recipient-risk.ts#L1-L16
   - app-web/vela-wallet/src/lib/services/recipient-risk.ts#L59-L72
-  - app-desktop/vela-wallet/src/executor/send.rs#L480-L499
   - rust/crates/vela-core/src/app/send.rs#L2136-L2143
   - rust/crates/vela-core/src/app/send.rs#L2649-L2675
   - app-web/vela-wallet/src/lib/flows/live-send.ts#L1069-L1093

@@ -11,9 +11,6 @@ commit: '8e70878dd'
 sources:
   - specs/079-android-dapp-browser-stability/spec.md#L39-L40
   - specs/079-android-dapp-browser-stability/spec.md#L386-L390
-  - app-desktop/vela-wallet/src/icons.rs#L95-L97
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/core/designsystem/components/VelaIcons.kt#L706
-  - app-ios/VelaWallet/VelaWallet/DesignSystem/LucideIcons.swift#L50
   - rust/crates/vela-core/src/app/dapp_permissions.rs#L874-L916
 related:
   - signing/no-reject-button

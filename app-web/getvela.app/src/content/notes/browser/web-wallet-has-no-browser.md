@@ -13,7 +13,6 @@ sources:
   - specs/022-explore-signing-ui/data-model.md#L18-L24
   - specs/080-site-content-accuracy/claim-ledger.md#L27
   - specs/080-site-content-accuracy/claim-ledger.md#L29
-  - app-desktop/vela-wallet/src/wallet/page.rs#L268-L280
   - docs/ARCHITECTURE.md#L149
 docs: install
 related:

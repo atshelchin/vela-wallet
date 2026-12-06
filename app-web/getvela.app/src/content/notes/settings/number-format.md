@@ -15,11 +15,8 @@ sources:
   - rust/crates/vela-core/src/prefs.rs#L165-L173
   - app-web/vela-wallet/src/lib/services/locale-format.ts#L1-L79
   - app-web/vela-wallet/src/lib/settings/live.ts#L738-L772
-  - app-desktop/vela-wallet/src/executor/format_prefs.rs#L143-L162
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/core/format/Formats.kt#L56-L68
   - rust/crates/vela-core/src/l10n/amount_text.rs#L18-L45
   - rust/crates/vela-core/src/l10n/currency.rs#L1-L34
-  - app-desktop/vela-wallet/src/wallet/live.rs#L81-L95
   - app-web/vela-wallet/src/lib/wallet/live.ts#L168-L188
   - rust/crates/vela-core/i18n/locales/en.json#L48-L52
 related:

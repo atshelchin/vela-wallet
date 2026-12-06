@@ -13,7 +13,6 @@ sources:
   - rust/crates/vela-core/src/user_op.rs#L265-L308
   - rust/crates/vela-core/src/user_op.rs#L361-L383
   - rust/crates/vela-core/src/user_op.rs#L614-L652
-  - rust/crates/vela-core-uniffi/src/lib.rs#L1511-L1530
   - app-web/vela-wallet/src/lib/services/safe-transaction.ts#L2901-L2949
   - rust/crates/vela-core/src/safe.rs#L172-L186
 docs: send-and-receive

@@ -16,9 +16,6 @@ sources:
   - app-web/vela-wallet/src/lib/wallet/live.ts#L168-L188
   - rust/crates/vela-core/src/app/send.rs#L455-L464
   - rust/crates/vela-core/src/app/send.rs#L3481-L3527
-  - app-desktop/vela-wallet/src/executor/display_currency.rs#L103-L130
-  - app-ios/VelaWallet/VelaWallet/Features/Settings/DisplayCurrencyExecutor.swift#L84-L88
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/settings/core/CurrencyExecutor.kt#L86-L90
   - rust/crates/vela-core/i18n/locales/en.json#L48-L49
 docs: send-and-receive
 related:

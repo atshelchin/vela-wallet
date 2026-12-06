@@ -12,11 +12,7 @@ commit: '8e70878dd'
 sources:
   - https://github.com/eth-infinitism/account-abstraction/blob/v0.7.0/contracts/core/NonceManager.sol
   - https://github.com/mondaylabsltd/vela-relay/blob/main/vela-relay-core/src/execution.rs#L2430-L2458
-  - app-ios/VelaWallet/VelaWallet/Core/RelayClient.swift#L820-L835
-  - app-ios/VelaWallet/VelaWallet/Core/UserOpSpine.swift#L519-L523
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/send/core/RelayClient.kt#L693-L699
   - app-web/vela-wallet/src/lib/services/safe-transaction.ts#L2951-L2999
-  - app-desktop/vela-wallet/src/executor/user_op.rs#L1185-L1225
   - rust/crates/vela-core/src/app/tx_tracker.rs#L121
   - rust/crates/vela-core/src/app/dapp_rpc.rs#L509-L511
 docs: send-and-receive

@@ -14,9 +14,6 @@ sources:
   - rust/crates/vela-core/src/user_op.rs#L200-L227
   - rust/crates/vela-core/src/user_op.rs#L1515-L1572
   - rust/crates/vela-core/src/user_op.rs#L724-L769
-  - app-desktop/vela-wallet/src/executor/user_op.rs#L634-L665
-  - app-desktop/vela-wallet/src/executor/user_op.rs#L770-L855
-  - app-desktop/vela-wallet/src/executor/user_op.rs#L983-L1045
   - rust/crates/vela-core/src/app/tx_tracker.rs#L1-L35
   - specs/080-site-content-accuracy/claim-ledger.md#L14
   - specs/080-site-content-accuracy/claim-ledger.md#L17-L21

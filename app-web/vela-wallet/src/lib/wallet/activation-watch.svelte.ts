@@ -3,10 +3,11 @@
  * screen — its activation on Ethereum, the activation's quoted fee and the
  * account's ETH there.
  *
- * Three reads, none of them a judgement: `eth_getCode` on chain 1
- * (`readActivation`, the core's `activationFromAnswer`), the fee core's quote of
- * the activation call (`activationCall`: zero value to the account itself,
- * priced as a send of it would be — initCode included, D4), and
+ * Three reads, none of them a judgement: `eth_getCode` on chain 1, asked of
+ * two independent providers (`readActivation`, the core's
+ * `activationFromAnswers`), the fee core's quote of the activation call
+ * (`activationCall`: zero value to the account itself, priced as a send of it
+ * would be — initCode included, D4), and
  * `eth_getBalance` on chain 1. What the card draws, and whether Activate is
  * live, is the core's (`activateCard`). A wallet the device knows as active is
  * not read again (Active is permanent); `unknown` draws no card and is read

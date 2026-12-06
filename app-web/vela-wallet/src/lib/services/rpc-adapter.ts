@@ -10,7 +10,13 @@
  */
 
 import { receiptShouldStaySilent, relayShouldFail, submitShouldReject } from './fault-injection';
-import { PoolFailedError, poolBundlerCall, poolRpcCall } from './rpc-pool';
+import {
+	PoolFailedError,
+	poolBundlerCall,
+	poolCorroboratedCall,
+	poolRpcCall,
+	type CorroboratedAnswer
+} from './rpc-pool';
 
 // ---------------------------------------------------------------------------
 // Method classification
@@ -84,4 +90,18 @@ export async function rpcCall(
 		return poolBundlerCall(method, params, chainId);
 	}
 	return poolRpcCall(method, params, chainId);
+}
+
+/**
+ * A read asked of two independent endpoints (the pool's corroborated call,
+ * R22): both bodies and the endpoints that gave them, or — "Only use my
+ * node" — the person's node alone, said as such. Rejects when no node
+ * answered. What the two mean is the core's.
+ */
+export async function rpcCorroboratedCall(
+	method: string,
+	params: unknown[],
+	chainId: number
+): Promise<CorroboratedAnswer> {
+	return poolCorroboratedCall(method, params, chainId);
 }

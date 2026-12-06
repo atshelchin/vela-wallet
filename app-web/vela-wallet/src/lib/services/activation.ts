@@ -3,26 +3,36 @@
  * activation gate (B8), the home's "Activate on Ethereum" card and the
  * machines' `ReadActivation`.
  *
- * One `eth_getCode(address, "latest")` on chain 1 through the RPC pool — the
- * pool's one endpoint that answers (it fails over on a transport failure; it
- * does not ask a second node to agree). The answer goes to the core as the
- * node gave it (`readChain`: the result verbatim, a JSON-RPC error as an
- * error, nothing as `unreachable`), and what it MEANS is the core's
- * (`activationFromAnswer`): code is `active`; no code is `not_active`; a
- * node's error, a result that is not hex, or no node answering is `unknown`,
- * which never counts as active. `active` is permanent (a Safe cannot be
- * undeployed), so an account the device already knows as activated is not
- * read again.
+ * `eth_getCode(address, "latest")` on chain 1, asked of two INDEPENDENT
+ * endpoints through the RPC pool's corroborated call (`rpcCorroboratedCall`:
+ * a second provider, each asked its chain first; or, with "Only use my node",
+ * the person's node alone, said as such). Each answer goes to the core as the
+ * node gave it, with the endpoint's host, and what they MEAN is the core's
+ * (`activationFromAnswers`): `active` needs code from two providers (the same
+ * provider twice counts once), or the wallet's own successful deploying
+ * receipt on Ethereum (`chainOneReceiptsOf` — then no node is asked), or the
+ * person's own node alone by their choice. Code from one provider with no
+ * second answer is `unknown` (the gate refuses, retry); code against no code
+ * is `unknown` and logged (`basis: 'disagreed'`), never a pick; no code is
+ * `not_active`, which is never cached and only refuses. Only `active` is
+ * cached on the account (a Safe cannot be undeployed), so an account the
+ * device already knows as activated is not read again.
  *
  * Activation is a gate, not a key source: on another network the wallet's
  * keys are read from Ethereum and must derive its address before anything is
- * built from them (spec 111 B10), so a node that claims code it does not
- * have opens the gate onto a refusal, not onto someone else's keys.
+ * built from them (spec 111 B10), so even providers that claim code the
+ * wallet does not have open the gate onto a refusal, not onto someone else's
+ * keys.
  */
-import { activationFromAnswer } from '#lib/core/kernels.ts';
+import { activationFromAnswers } from '#lib/core/kernels.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
-import { readChain } from '#lib/onboarding/core/chain-read.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
+import type { ChainAnswer } from '#lib/core/generated/ChainAnswer.ts';
+import type { EndpointAnswer } from '#lib/core/generated/EndpointAnswer.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
+import { chainOneReceiptsOf } from './activation-receipts';
+import { rpcCorroboratedCall } from './rpc-adapter';
+import type { RPCResponse } from './rpc-pool-endpoints';
 
 /** Ethereum mainnet — where every wallet's configuration lives (D3). */
 export const ACTIVATION_CHAIN_ID = 1;
@@ -57,6 +67,28 @@ export function knownActive(address: string): boolean {
 	}
 }
 
+/** A node's body as the core's `ChainAnswer` — judged by nobody here. */
+function chainAnswerOf(body: RPCResponse | null | undefined): ChainAnswer {
+	if (body === null || body === undefined) return { type: 'unreachable' };
+	if (body.error) return { type: 'error', message: String(body.error.message ?? '') };
+	if (typeof body.result !== 'string') return { type: 'unreachable' };
+	return { type: 'ok', result: body.result };
+}
+
+/**
+ * The host of an endpoint URL (with its port: two local nodes are two). A
+ * URL that does not parse is itself; none is `''` — which, for the core,
+ * is one provider however often it appears.
+ */
+function hostOf(url: string | null | undefined): string {
+	if (!url) return '';
+	try {
+		return new URL(url).host;
+	} catch {
+		return url;
+	}
+}
+
 /**
  * Read `address`'s activation on Ethereum. `known` is the account record's
  * cached `activated` — `true` answers at once. Never throws: a read no node
@@ -67,16 +99,7 @@ export async function readActivation(
 	known = knownActive(address)
 ): Promise<Activation> {
 	if (known) return 'active';
-	let activation: Activation;
-	try {
-		activation = activationFromAnswer(
-			await readChain(ACTIVATION_CHAIN_ID, { type: 'get_code', address })
-		);
-	} catch {
-		// `readChain` answers `unreachable` rather than throw; anything else
-		// here read nothing.
-		activation = 'unknown';
-	}
+	const activation = (await judge(address)).activation;
 	for (const listener of listeners) {
 		try {
 			listener(address, activation);
@@ -85,4 +108,62 @@ export async function readActivation(
 		}
 	}
 	return activation;
+}
+
+async function judge(address: string): Promise<ActivationReading> {
+	try {
+		// The wallet's own deploying receipt, when this device holds it, is
+		// proof enough: no node is asked.
+		const receipts = chainOneReceiptsOf(address);
+		if (receipts.length > 0) {
+			const reading = activationFromAnswers({
+				address,
+				answers: [],
+				own_node_only: false,
+				receipts
+			});
+			if (reading.activation === 'active') return reading;
+		}
+		const answers: EndpointAnswer[] = [];
+		let ownNodeOnly = false;
+		try {
+			const answer = await rpcCorroboratedCall(
+				'eth_getCode',
+				[address, 'latest'],
+				ACTIVATION_CHAIN_ID
+			);
+			answers.push({ host: hostOf(answer.url), answer: chainAnswerOf(answer.body) });
+			if (answer.witnessBody !== null) {
+				answers.push({
+					host: hostOf(answer.witnessUrl),
+					answer: chainAnswerOf(answer.witnessBody)
+				});
+			}
+			ownNodeOnly = answer.ownNode;
+		} catch {
+			// No node answered: no answers, `unknown`.
+		}
+		const reading = activationFromAnswers({
+			address,
+			answers,
+			own_node_only: ownNodeOnly,
+			receipts
+		});
+		if (reading.basis === 'disagreed') {
+			// Never a silent pick: the read is `unknown`, and why is said.
+			console.warn(
+				`[activation] providers disagree on code at ${address} on Ethereum:`,
+				answers
+					.map(
+						(a) =>
+							`${a.host || '?'}=${a.answer.type === 'ok' ? a.answer.result.slice(0, 10) : a.answer.type}`
+					)
+					.join(', ')
+			);
+		}
+		return reading;
+	} catch {
+		// The core could not be asked: nothing was read.
+		return { activation: 'unknown', basis: 'unanswered' };
+	}
 }

@@ -25,6 +25,8 @@ import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
 import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
 import type { ActivationCall } from '#lib/core/generated/ActivationCall.ts';
+import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 import type { GateView } from '#lib/core/generated/GateView.ts';
 import type { SubmitGate } from '#lib/core/generated/SubmitGate.ts';
 import type { NetworkDescribeForm, NetworkDescribeIssue } from '#lib/core/network-describe.ts';
@@ -1374,6 +1376,18 @@ export function accountWithIdentity(account: unknown, identity: Identity): Accou
  */
 export function activationFromAnswer(answer: ChainAnswer): Activation {
 	return wasm.activationFromAnswer(JSON.stringify(answer)) as Activation;
+}
+
+/**
+ * THE activation rule (`activation::activation_from_answers`): every
+ * endpoint's `eth_getCode(address)` answer on chain 1 with its host, and the
+ * wallet's own receipt there when held. `active` needs two independent
+ * providers (one provider twice counts once), the wallet's own deploying
+ * receipt, or the person's own node alone by their choice; code against no
+ * code is `unknown` with `basis: 'disagreed'` — never a pick.
+ */
+export function activationFromAnswers(answers: ActivationAnswers): ActivationReading {
+	return JSON.parse(wasm.activationFromAnswers(JSON.stringify(answers))) as ActivationReading;
 }
 
 /** THE gate (B8): may a user operation on `chainId` go, for this activation? */

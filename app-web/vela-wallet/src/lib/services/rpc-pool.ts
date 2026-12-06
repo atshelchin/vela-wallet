@@ -220,6 +220,14 @@ export interface CorroboratedAnswer {
 	 * configuration, not a failure. Carried into the core's envelope.
 	 */
 	soleProvider: boolean;
+	/**
+	 * Spec 111: the endpoint that gave `body`, and the one that gave
+	 * `witnessBody` — so a rule that counts providers (the activation's,
+	 * `activationFromAnswers`) can count them itself rather than take the
+	 * pool's pairing on trust. Absent from a test's hand-made answer.
+	 */
+	url?: string;
+	witnessUrl?: string | null;
 }
 
 const payloads = new Map<
@@ -320,6 +328,8 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 		call.corroborated({
 			body: held,
 			witnessBody,
+			url: verdict.url,
+			witnessUrl: witnessBody === null ? null : witnessUrl,
 			ownNode: verdict.type === 'respond' && verdict.own_node === true,
 			soleProvider: verdict.type === 'respond' && verdict.sole_provider === true
 		});

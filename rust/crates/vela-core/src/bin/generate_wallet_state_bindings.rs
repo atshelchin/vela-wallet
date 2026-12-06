@@ -16,25 +16,14 @@ use vela_core::app::approval_guard::{
     Event as GuardEvent, GuardOperation, GuardShellResult, GuardView,
 };
 use vela_core::app::balance_dashboard::{
-    BalanceOperation, BalanceShellResult, BalanceView, Event as BalanceEvent, ReadSlot, StableRef,
-    TokenRef,
+    BalanceOperation, BalanceShellResult, BalanceView, Event as BalanceEvent, ReadSlot, TokenRef,
 };
 use vela_core::app::batch_import::{
     BatchOperation, BatchShellResult, BatchView, Event as BatchImportEvent,
 };
-use vela_core::app::browser_history::{
-    BhistOperation, BhistShellResult, BhistView, Event as BhistEvent,
-};
-use vela_core::app::browser_tabs::{
-    ExploreEntry, ExploreLanding, ExploreOpenKind, ExploreOpenTarget,
-};
 use vela_core::app::clear_signing::{
     ClearOperation, ClearShellResult, ClearSigningView, Event as ClearSigningEvent,
 };
-use vela_core::app::contacts::{
-    ContactOperation, ContactShellResult, ContactsView, Event as ContactEvent,
-};
-use vela_core::app::dapp_browser::{DbrOperation, DbrShellResult, DbrView, Event as DbrEvent};
 use vela_core::app::dapp_permissions::{
     DpermOperation, DpermShellResult, DpermView, Event as DpermEvent,
 };
@@ -43,9 +32,6 @@ use vela_core::app::dapp_session::{
 };
 use vela_core::app::display_currency::{
     CurrencyOperation, CurrencyShellResult, CurrencyView, Event as CurrencyEvent,
-};
-use vela_core::app::explore_sites::{
-    Event as ExploreEvent, ExploreOperation, ExploreShellResult, ExploreView,
 };
 use vela_core::app::ext_cache::{
     Event as ExtCacheEvent, ExtCacheOperation, ExtCacheShellResult, ExtCacheView,
@@ -172,10 +158,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     TrackOperation::export_all(&config)?;
     TrackShellResult::export_all(&config)?;
     TrackView::export_all(&config)?;
-    ContactEvent::export_all(&config)?;
-    ContactOperation::export_all(&config)?;
-    ContactShellResult::export_all(&config)?;
-    ContactsView::export_all(&config)?;
     BatchImportEvent::export_all(&config)?;
     BatchOperation::export_all(&config)?;
     BatchShellResult::export_all(&config)?;
@@ -213,10 +195,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     SignOperation::export_all(&config)?;
     SignShellResult::export_all(&config)?;
     SignView::export_all(&config)?;
-    DbrEvent::export_all(&config)?;
-    DbrOperation::export_all(&config)?;
-    DbrShellResult::export_all(&config)?;
-    DbrView::export_all(&config)?;
     DpermEvent::export_all(&config)?;
     DpermOperation::export_all(&config)?;
     DpermShellResult::export_all(&config)?;
@@ -229,14 +207,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     MtokOperation::export_all(&config)?;
     MtokShellResult::export_all(&config)?;
     MtokView::export_all(&config)?;
-    BhistEvent::export_all(&config)?;
-    BhistOperation::export_all(&config)?;
-    BhistShellResult::export_all(&config)?;
-    BhistView::export_all(&config)?;
-    ExploreEvent::export_all(&config)?;
-    ExploreOperation::export_all(&config)?;
-    ExploreShellResult::export_all(&config)?;
-    ExploreView::export_all(&config)?;
     ExtCacheEvent::export_all(&config)?;
     ExtCacheOperation::export_all(&config)?;
     ExtCacheShellResult::export_all(&config)?;
@@ -256,7 +226,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     SignEnding::export_all(&config)?; // signEndingOf, signEndingState's input
     SignEndingState::export_all(&config)?; // signEndingState
     TrackStatusAnswer::export_all(&config)?; // parseUserOpStatus
-    StableRef::export_all(&config)?; // balanceReadPlan's inputs
     TokenRef::export_all(&config)?;
     ReadSlot::export_all(&config)?; // balanceReadPlan
     ConfirmState::export_all(&config)?; // signConfirmState (spec 099 R7)
@@ -267,10 +236,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     vela_core::app::passkey_end::CeremonyEnd::export_all(&config)?; // passkeyCeremonyEnd
     vela_core::app::rpc_pool::NodeStanding::export_all(&config)?; // rpcNodeStanding
     MarkView::export_all(&config)?; // tokenMark, chainMark (DESIGN L, 2026-10-08)
-    ExploreEntry::export_all(&config)?; // exploreLanding's question
-    ExploreLanding::export_all(&config)?; // exploreLanding
-    ExploreOpenKind::export_all(&config)?; // browserOpenTarget's question
-    ExploreOpenTarget::export_all(&config)?; // browserOpenTarget
 
     // Not a type: the core's service defaults as values (§28). The web reads
     // them before the core can load (Welcome loads no wasm), so they are

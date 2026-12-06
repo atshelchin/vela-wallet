@@ -405,7 +405,6 @@ pub struct SendToken {
     /// `None` = the chain's native coin.
     pub token_address: Option<String>,
     pub price_usd: Option<f64>,
-    pub logo_urls: Vec<String>,
     pub spam: bool,
 }
 
@@ -772,8 +771,8 @@ pub struct SendRecipientIdentity {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum SendNameSource {
-    /// The person's own word: one of their own accounts, a contact they
-    /// named, a name column in a list they imported. Drawn with no tag.
+    /// The person's own word: one of their own accounts, or a name column
+    /// in a list they imported. Drawn with no tag.
     Own,
     /// The public wallet registry (the passkey index). Drawn with
     /// `send.velaUser` beside it.
@@ -822,8 +821,8 @@ pub struct SendRecipientRisk {
     #[serde(default)]
     pub history_unread: bool,
     /// The person's own name for the address, told by the shell with the
-    /// check (r4a-18): one of their accounts on this device, or a contact
-    /// they named. A split row with no name
+    /// check (r4a-18): one of their accounts on this device. A split row
+    /// with no name
     /// of its own is named by it, as the person's own word.
     #[serde(default)]
     pub known_name: Option<String>,
@@ -871,7 +870,6 @@ pub struct SendTxRecord {
     pub value: String,
     pub symbol: String,
     pub decimals: u32,
-    pub logo_urls: Vec<String>,
     pub chain_id: u32,
     /// Epoch seconds (`Math.floor(Date.now() / 1000)` — derived from the
     /// submit result's `now_ms`; the core holds no clock).
@@ -1601,25 +1599,9 @@ pub enum Event {
     RecipientsChanged {
         recipients: Vec<SendRecipientDraft>,
     },
-    /// `target` = the split row the picker fills; `None` = the single-mode
-    /// recipient field, or — in a split — the first row with no address,
-    /// else a new row.
-    OpenContactPicker {
-        target: Option<String>,
-    },
-    /// The picker closed without a pick. Its target goes with it, so it
-    /// never steers a later scan or pick.
-    CloseContactPicker,
-    /// The contact picker chose an address. It lands where
-    /// [`Event::OpenContactPicker`]'s `target` says; a shell never adds a
-    /// blank row of its own to aim a split's pick.
-    PickedAddress {
-        address: String,
-    },
     /// The scan icon beside a recipient (issue 471): every recipient row
     /// has its own, the single field's and each split row's. `target` = the
-    /// split row it sits on, exactly as [`Event::OpenContactPicker`]'s;
-    /// absent = the single-mode field (or, in a split, the first row with no
+    /// split row it sits on; absent = the single-mode field (or, in a split, the first row with no
     /// address, else a new row). Absent is what a shell from before issue 471
     /// sends, and what the home's scan sends.
     OpenScanner {
@@ -1930,7 +1912,6 @@ struct SendLine {
     token_address: Option<String>,
     decimals: u32,
     price_usd: f64,
-    logo_urls: Vec<String>,
 }
 
 /// What a generic-vs-funded failure falls back to once the treasury probe
@@ -2202,7 +2183,6 @@ pub struct Model {
     multi_selected_ids: Vec<String>,
     multi_chain_id: Option<u32>,
     show_scanner: bool,
-    show_contact_picker: bool,
     show_batch_import: bool,
     /// The one estimate every surface prices against; exposed only while its
     /// own `chain_id` matches the selected token (`selectedFeeEstimate`,
@@ -2443,7 +2423,6 @@ pub struct SendReceiptTransfer {
     pub to_name: Option<String>,
     pub amount: String,
     pub symbol: String,
-    pub logo_urls: Vec<String>,
     pub usd_value: f64,
 }
 
@@ -2455,7 +2434,6 @@ pub struct SendReceiptCoin {
     /// Token units, as signed.
     pub amount: String,
     pub symbol: String,
-    pub logo_urls: Vec<String>,
     /// `None` for the native coin.
     pub token_address: Option<String>,
     pub usd_value: f64,
@@ -2734,9 +2712,9 @@ pub struct SendView {
     /// the rows already started (blank rows do not count — an import drops
     /// them). The shell opens the importer with this as ITS cap.
     pub split_import_room: u32,
-    /// The split row the open contact picker or scanner fills (its
-    /// `target`), `None` for the single field or a split's first free row.
-    /// Set only while one of them is open, and spent by the pick or scan.
+    /// The split row the open scanner fills (its `target`), `None` for the
+    /// single field or a split's first free row. Set only while the scanner
+    /// is open, and spent by the scan.
     pub picker_target: Option<String>,
     pub multi_select_mode: bool,
     pub multi_selected_ids: Vec<String>,
@@ -2749,7 +2727,6 @@ pub struct SendView {
     /// Reserved multiSelect amounts for the selected token's chain.
     pub multi_specs: Vec<SendMultiSpecView>,
     pub show_scanner: bool,
-    pub show_contact_picker: bool,
     pub show_batch_import: bool,
     pub estimating_gas: bool,
     pub fee_busy: bool,
@@ -2990,10 +2967,9 @@ impl Send {
                     // amount lock below. A refusal here can never surprise
                     // anyone: the control that would send this event renders
                     // disabled, so nothing is typed to be swallowed. (The
-                    // contact picker and the scanner are NOT gated here for
-                    // the opposite reason — they are removed from the screen
-                    // rather than shown disabled, so a silent no-op on them
-                    // would be a dead button.)
+                    // scanner is NOT gated here for the opposite reason — it
+                    // is removed from the screen rather than shown disabled,
+                    // so a silent no-op on it would be a dead button.)
                     return Command::done();
                 }
                 // An address has no spaces in it: the ones a paste brings
@@ -3030,39 +3006,19 @@ impl Send {
             Event::SeedSplitRecipients { recipients } => seed_split(model, recipients),
             Event::AppendSplitRecipients { recipients } => append_split(model, recipients),
             Event::RecipientsChanged { recipients } => recipients_changed(model, recipients),
-            Event::OpenContactPicker { target } => {
-                model.picker_target = target;
-                model.show_contact_picker = true;
-                render()
-            }
-            Event::CloseContactPicker => {
-                model.show_contact_picker = false;
-                // A target lives exactly as long as what it was opened for.
-                // Left behind, it aimed the NEXT scan or pick at a row the
-                // person was no longer pointing at (issue 471).
-                if !model.show_scanner {
-                    model.picker_target = None;
-                }
-                render()
-            }
-            Event::PickedAddress { address } => apply_picked_address(model, address),
             Event::OpenScanner { target } => {
                 // A row's own scan icon names its row. A targetless scan
-                // clears whatever target is left — except when it comes from
-                // an open contact picker (a shell from before issue 471 still
-                // draws "Scan to fill the address" there), where the scan IS
-                // the picker's pick and fills the picker's row.
-                if target.is_some() || !model.show_contact_picker {
-                    model.picker_target = target;
-                }
+                // clears whatever target is left.
+                model.picker_target = target;
                 model.show_scanner = true;
                 render()
             }
             Event::CloseScanner => {
                 model.show_scanner = false;
-                if !model.show_contact_picker {
-                    model.picker_target = None;
-                }
+                // A target lives exactly as long as what it was opened for.
+                // Left behind, it aimed the NEXT scan at a row the person was
+                // no longer pointing at (issue 471).
+                model.picker_target = None;
                 render()
             }
             Event::ScanResolved { scan } => scan_resolved(model, scan),
@@ -3476,7 +3432,6 @@ impl Send {
             multi_chain_id: model.multi_chain_id,
             multi_specs,
             show_scanner: model.show_scanner,
-            show_contact_picker: model.show_contact_picker,
             show_batch_import: model.show_batch_import,
             estimating_gas: model.estimating_gas,
             fee_busy: model.fee_busy,
@@ -3562,8 +3517,8 @@ impl Send {
     }
 }
 
-/// [`SendView::payees`]. A split row's name is the person's own word (their
-/// contact's name, a list's name column); the single recipient's comes from
+/// [`SendView::payees`]. A split row's name is the person's own word (a
+/// list's name column); the single recipient's comes from
 /// the identity the shell resolved, and says where from.
 fn payees(model: &Model) -> Vec<SendPayee> {
     if model.split_mode {
@@ -3576,7 +3531,7 @@ fn payees(model: &Model) -> Vec<SendPayee> {
                 let checked = model.split_risks.iter().find(|risk| risk.address == low);
                 // The row's own name; else the person's own name for the
                 // address, told with its check (r4a-18: one of their
-                // accounts, a member, a contact) — never a bare address
+                // accounts) — never a bare address
                 // where the person has a name for it.
                 let name = row
                     .name
@@ -4001,7 +3956,7 @@ fn tokens_loaded(model: &mut Model, tokens: Option<Vec<SendToken>>, purpose: Tok
         return picker_without_a_token(model);
     }
 
-    // A recipient handed in without a token — a scanned address, a contact —
+    // A recipient handed in without a token — a scanned address —
     // lands on the picker with the recipient on it: the asset is the payer's
     // to choose (issue #312). The old quick-send took the balance's top token
     // for them, on whichever chain it lived.
@@ -4154,7 +4109,6 @@ fn synth_native_token(model: &Model, chain_id: u32) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: None,
-        logo_urls: Vec::new(),
         spam: false,
     }
 }
@@ -4209,7 +4163,6 @@ fn lock_meta_resolved(model: &mut Model, meta: Option<SendTokenMeta>) -> Cmd {
                         .unwrap_or(address),
                 ),
                 price_usd: None,
-                logo_urls: Vec::new(),
                 spam: false,
             };
             finish_lock_resolution(model, token)
@@ -4414,7 +4367,7 @@ fn view_amount_locked(model: &Model) -> bool {
 /// locked, so the rule sits with the machine that builds the call.
 ///
 /// The condition is `locked && prefilled_recipient`, NOT `prefilled_recipient`
-/// alone: an unlocked prefill (a contact tapped "Send") legitimately re-sets
+/// alone: an unlocked prefill (a scanned address) legitimately re-sets
 /// the recipient — `changeToken` dispatches `Back` (which clears it) and then
 /// `SetRecipient` to carry it across. Refusing that would leave the user on an
 /// uneditable EMPTY recipient field, which is precisely the kind of gate that
@@ -5231,7 +5184,6 @@ fn seed_split(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     model.recipients = rows;
     model.split_mode = true;
     model.show_batch_import = false;
-    model.show_contact_picker = false;
     render()
 }
 
@@ -5293,7 +5245,7 @@ fn append_split(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     };
     // Incoming ids are not trusted to be unique ACROSS imports: a shell that
     // numbers its rows `b0…bN` sends the same ids the second time, and an id
-    // is what the duplicate warning, the contact picker's target and the row
+    // is what the duplicate warning, the scanner's target and the row
     // issues all point at. Every appended row gets a fresh one.
     for mut row in rows {
         row.id = make_recipient_id(model);
@@ -5305,7 +5257,6 @@ fn append_split(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     model.recipients = kept;
     model.split_mode = true;
     model.show_batch_import = false;
-    model.show_contact_picker = false;
     render()
 }
 
@@ -5330,20 +5281,15 @@ fn recipients_changed(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     render()
 }
 
-/// A pick from the book lands in its row and closes the picker — the same
-/// way `seed_split` does for a whole group. Leaving the sheet up after the
-/// person chose would make the shell dispatch a second event to say what the
-/// first one already meant (spec 028 US5).
+/// A scanned address lands in its row.
 ///
-/// Which row, in a split: the one the picker was opened for; with no row
-/// named (a split's "from contacts" opens the picker for the split as a
-/// whole), the first row with no address yet, else a new row at the end. The
-/// single form's recipient is hidden while a split is up, and a pick that
+/// Which row, in a split: the one the scanner was opened for; with no row
+/// named, the first row with no address yet, else a new row at the end. The
+/// single form's recipient is hidden while a split is up, and an address that
 /// went there was a person the screen never showed and the send never paid.
 /// The split's cap holds: with every one of its rows taken, nothing is added.
-fn apply_picked_address(model: &mut Model, address: String) -> Cmd {
-    model.show_contact_picker = false;
-    // Spent here: a target aims one pick or one scan, never the next.
+fn apply_scanned_address(model: &mut Model, address: String) -> Cmd {
+    // Spent here: a target aims one scan, never the next.
     let target = model.picker_target.take();
     if !model.split_mode {
         return hand_in_recipient(model, address);
@@ -5401,14 +5347,8 @@ fn hand_in_recipient(model: &mut Model, address: String) -> Cmd {
 
 fn scan_resolved(model: &mut Model, scan: SendScan) -> Cmd {
     model.show_scanner = false;
-    // A scanner opened from the contact picker (a shell from before issue 471
-    // draws "Scan to fill the address" there): the scan IS the pick, and
-    // leaving the picker up put it back over the address it had just filled
-    // (issue #270). The split path below closes it through
-    // `apply_picked_address`; a re-lock reopens the flow either way.
-    model.show_contact_picker = false;
     // A scan in split mode — just the address, into the row whose scan icon
-    // opened it (`OpenScanner { target }`), else the row a pick would take;
+    // opened it (`OpenScanner { target }`), else the first free row;
     // a full-request re-lock would blow away the other recipients (invariant
     // ⑬). Nothing goes to the single recipient, which a split hides.
     if model.split_mode {
@@ -5416,7 +5356,7 @@ fn scan_resolved(model: &mut Model, scan: SendScan) -> Cmd {
             SendScan::Request { recipient, .. } => recipient,
             SendScan::Text { data } => data,
         };
-        return apply_picked_address(model, address);
+        return apply_scanned_address(model, address);
     }
     model.picker_target = None;
     match scan {
@@ -6828,7 +6768,6 @@ fn submit_plan_at(model: &Model, fee: Option<FeeEstimate>) -> Option<SubmitPlan>
                         token_address: tk.token_address.clone(),
                         decimals: tk.decimals,
                         price_usd: tk.price_usd.unwrap_or(0.0),
-                        logo_urls: tk.logo_urls.clone(),
                     })
                 })
                 .collect();
@@ -6857,7 +6796,6 @@ fn submit_plan_at(model: &Model, fee: Option<FeeEstimate>) -> Option<SubmitPlan>
                     token_address: token.token_address.clone(),
                     decimals: token.decimals,
                     price_usd: token.price_usd.unwrap_or(0.0),
-                    logo_urls: token.logo_urls.clone(),
                 })
                 .collect();
             (calls, lines)
@@ -6892,7 +6830,6 @@ fn submit_plan_at(model: &Model, fee: Option<FeeEstimate>) -> Option<SubmitPlan>
                     token_address: token.token_address.clone(),
                     decimals: token.decimals,
                     price_usd: token.price_usd.unwrap_or(0.0),
-                    logo_urls: token.logo_urls.clone(),
                 };
                 Some((vec![call], vec![line]))
             })
@@ -7167,7 +7104,7 @@ fn handle_back(model: &mut Model) -> Cmd {
                 model.step = SendStep::SelectToken;
                 return render();
             }
-            // A recipient HANDED IN — a scan, a contact, a payment request —
+            // A recipient HANDED IN — a scan, a payment request —
             // survives the trip back to the picker (owner, 2026-09-23): going
             // back is how a person changes the asset, and it used to throw
             // the scan away.
@@ -8235,7 +8172,6 @@ fn tx_records(
                 value: ln.amount.clone(),
                 symbol: ln.symbol.clone(),
                 decimals: ln.decimals,
-                logo_urls: ln.logo_urls.clone(),
                 chain_id,
                 timestamp_s,
                 usd: (usd > 0.0).then(|| format!("${usd:.2}")),
@@ -8792,7 +8728,6 @@ fn receipt_view(model: &Model, stage: SendStage) -> Option<SendReceiptView> {
             to_name: ln.to_name.clone(),
             amount: ln.amount.clone(),
             symbol: ln.symbol.clone(),
-            logo_urls: ln.logo_urls.clone(),
             usd_value: parse_float_or_zero(&ln.amount) * ln.price_usd,
         })
         .collect();
@@ -8886,7 +8821,6 @@ fn receipt_coins(lines: &[SendLine]) -> Vec<SendReceiptCoin> {
                     .unwrap_or_default()
             },
             symbol: tally.first.symbol.clone(),
-            logo_urls: tally.first.logo_urls.clone(),
             token_address: tally.first.token_address.clone(),
             usd_value: tally.usd,
         })

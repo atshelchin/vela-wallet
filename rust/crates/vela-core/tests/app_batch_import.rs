@@ -1518,7 +1518,7 @@ fn text_file(text: &str) -> BatchFileContent {
 }
 
 /// 087 (issue 333's twin): the payroll file is decoded once, in the core, as
-/// the contacts import decodes it. A UTF-8 file — with Excel's "CSV UTF-8"
+/// the address book's import once did. A UTF-8 file — with Excel's "CSV UTF-8"
 /// byte-order mark or without — and a BOM-marked UTF-16 one read exactly; the
 /// names arrive whole.
 #[test]

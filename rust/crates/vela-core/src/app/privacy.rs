@@ -105,14 +105,10 @@ pub enum MoneySurface {
     TransferDetail,
     /// A dApp row's detail: its balance changes and what came back.
     DappDetail,
-    /// A contact's page: what passed between you.
-    ContactActivity,
     /// The account switcher: every row and its total.
     AccountSwitcher,
     /// The balance detail sheet, its unpriced list and its unreachable list.
     BalanceDetail,
-    /// Explore's network picker holdings.
-    NetworkPicker,
     /// The "received" toast (the core withholds it).
     ReceiptToast,
     /// Send: the picker, Max and the confirm. Visible.
@@ -125,7 +121,7 @@ pub enum MoneySurface {
 
 impl MoneySurface {
     /// Masked while the balance is hidden.
-    pub const MASKED: [Self; 13] = [
+    pub const MASKED: [Self; 11] = [
         Self::HomeTotal,
         Self::Holdings,
         Self::Assets,
@@ -134,10 +130,8 @@ impl MoneySurface {
         Self::History,
         Self::TransferDetail,
         Self::DappDetail,
-        Self::ContactActivity,
         Self::AccountSwitcher,
         Self::BalanceDetail,
-        Self::NetworkPicker,
         Self::ReceiptToast,
     ];
 

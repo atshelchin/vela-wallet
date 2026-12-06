@@ -71,6 +71,20 @@ const MAX_ANCESTORS: usize = 4;
 /// name.
 const MAX_NAME_BYTES: usize = 255;
 
+/// A recipient's name as a shell's resolver found it: one of the person's own
+/// accounts, or a name service's name that passed [`step`]'s forward check.
+/// What the send's identity read ([`super::send::SendRecipientIdentity`])
+/// and the activity's name overlay are filled from. Recipient naming keeps
+/// exactly these two (spec 111 B6: the address book and its names are gone).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipientIdentity {
+    pub name: String,
+    /// Where the name came from, as the resolver labels it: `self` (one of
+    /// the person's own accounts) or the name service's own label (`ENS`,
+    /// `.bnb`, `Basename`…) — the shell owns the words.
+    pub source: String,
+}
+
 /// Whether the name a reverse record gave has been shown to belong to the
 /// address it came from.
 ///

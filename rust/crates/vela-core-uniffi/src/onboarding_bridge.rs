@@ -287,12 +287,6 @@ bridge_object!(
 // three ABIs.
 
 bridge_object!(
-    /// The address book: manual + history-derived merge, tombstones, groups.
-    ContactsCore,
-    vela_core::app::contacts::Contacts
-);
-
-bridge_object!(
     /// Network & endpoint configuration: add-network wizard, overrides,
     /// service endpoints, provider keys.
     NetworkAdminCore,
@@ -408,26 +402,6 @@ bridge_object!(
     /// forwards to signing, the events the page hears.
     DappPermissionsCore,
     vela_core::app::dapp_permissions::DappPermissions
-);
-
-bridge_object!(
-    /// The in-app browser's whole decision half (spec 070): every page
-    /// message, every tab, per-origin chains, the signing line, bounded
-    /// reads — the shell owns the WebViews, posts strings and runs calls.
-    DappBrowserCore,
-    vela_core::app::dapp_browser::DappBrowser
-);
-
-bridge_object!(
-    /// The browser's own memory: favourites, groups and open tabs.
-    ExploreSitesCore,
-    vela_core::app::explore_sites::ExploreSites
-);
-
-bridge_object!(
-    /// Recently-opened dApps, deduped by origin.
-    BrowserHistoryCore,
-    vela_core::app::browser_history::BrowserHistory
 );
 
 bridge_object!(

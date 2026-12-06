@@ -368,21 +368,16 @@ func runCase(_ fn: String, _ input: [String: Any]) throws -> Any? {
     // --- marks (app::remote_mark) ---
     case "token_mark":
         return markJson(tokenMark(
-            ethereumDataUrl: try str(input, "ethereum_data_url"),
             chainId: try u32(input, "chain_id"),
             symbol: try str(input, "symbol"),
-            tokenAddress: try optStr(input, "token_address"),
-            named: try strList(input, "named")))
+            tokenAddress: try optStr(input, "token_address")))
     case "chain_mark":
         return markJson(chainMark(
-            ethereumDataUrl: try str(input, "ethereum_data_url"),
             chainId: try u32(input, "chain_id"),
             nativeSymbol: try str(input, "native_symbol")))
-    case "chain_logo_url":
-        let url = chainLogoUrl(
-            ethereumDataUrl: try str(input, "ethereum_data_url"),
-            chainId: try u32(input, "chain_id"))
-        return url.map { $0 as Any } ?? NSNull()
+    case "chain_logo_asset":
+        let asset = chainLogoAsset(chainId: try u32(input, "chain_id"))
+        return asset.map { $0 as Any } ?? NSNull()
 
     // --- relative time (I18n.formatRelativeTime): the phones' route ---
     case "format_relative_time":
@@ -400,9 +395,9 @@ func runCase(_ fn: String, _ input: [String: Any]) throws -> Any? {
 func markJson(_ mark: MarkView) -> [String: Any] {
     [
         "glyph": mark.glyph,
-        "logo_urls": mark.logoUrls,
+        "logo_asset": mark.logoAsset.map { $0 as Any } ?? NSNull(),
         "badge_chain_id": mark.badgeChainId.map { $0 as Any } ?? NSNull(),
-        "badge_logo_url": mark.badgeLogoUrl.map { $0 as Any } ?? NSNull(),
+        "badge_logo_asset": mark.badgeLogoAsset.map { $0 as Any } ?? NSNull(),
     ]
 }
 
@@ -680,6 +675,7 @@ let otherRunners: Set<String> = [
     "balance-pool-unreached.json",  // app_balance_dashboard.rs, PoolUnreachedVectorsTest.kt, R13NativeAdoptionTests.swift
     "balance-stamp.json",  // app_balance_dashboard.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift
     "incoming-scan.json",  // app_incoming_scan.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift
+    "price-feeds.json",  // price_feed_vectors.rs (spec 111 B5)
     "site-start-chain.json",  // site_start_chain_vectors.rs, dapp/protocol.test.ts
 ]
 

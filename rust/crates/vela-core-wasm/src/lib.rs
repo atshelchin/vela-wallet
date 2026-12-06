@@ -751,6 +751,97 @@ pub fn public_rpc_urls(chain_id: u32) -> Vec<String> {
     vela_core::app::network_admin::public_rpc_urls(chain_id)
 }
 
+/// Every price feed, as JSON (`app::price_feeds::price_feeds_json`, spec 111
+/// B5): `{chain_id, future_skew_s, feeds: [{asset, pair, address, decimals,
+/// heartbeat_s, max_age_s, kind}], coin_aliases, display_currencies}`.
+#[wasm_bindgen(js_name = priceFeeds)]
+#[must_use]
+pub fn price_feeds() -> String {
+    vela_core::app::price_feeds::price_feeds_json()
+}
+
+/// The price a feed's round states, or `undefined` — never a stale or
+/// meaningless one (`app::price_feeds::price_from_round`). `answer`: the
+/// round's `int256` answer in decimal; `updatedAt` and `now`: epoch seconds.
+#[wasm_bindgen(js_name = priceFromRound)]
+#[must_use]
+pub fn price_from_round(
+    answer: &str,
+    decimals: u8,
+    updated_at: f64,
+    now: f64,
+    heartbeat_s: u32,
+) -> Option<f64> {
+    let answer = answer.trim().parse::<i128>().ok()?;
+    vela_core::app::price_feeds::price_from_round(
+        answer,
+        decimals,
+        epoch_seconds(updated_at)?,
+        epoch_seconds(now)?,
+        heartbeat_s,
+    )
+}
+
+/// [`price_from_round`] over `latestRoundData()`'s raw `0x` answer (five ABI
+/// words), decoded by the core.
+#[wasm_bindgen(js_name = priceFromRoundData)]
+#[must_use]
+pub fn price_from_round_data(
+    result_hex: &str,
+    decimals: u8,
+    now: f64,
+    heartbeat_s: u32,
+) -> Option<f64> {
+    vela_core::app::price_feeds::price_from_round_data(
+        result_hex,
+        decimals,
+        epoch_seconds(now)?,
+        heartbeat_s,
+    )
+}
+
+/// The asset whose feed prices a holding (`app::price_feeds::token_feed`),
+/// or `undefined`: "price unavailable".
+#[wasm_bindgen(js_name = priceFeedAsset)]
+#[must_use]
+pub fn price_feed_asset(chain_id: u32, token_address: Option<String>) -> Option<String> {
+    vela_core::app::price_feeds::token_feed(chain_id, token_address.as_deref())
+        .map(|feed| feed.asset.to_owned())
+}
+
+/// A display currency's rate (US$1 in `code`) from its own feed's raw
+/// `latestRoundData()` answer; USD is 1. `undefined`: no feed, or a stale
+/// round.
+#[wasm_bindgen(js_name = displayRateFromRoundData)]
+#[must_use]
+pub fn display_rate_from_round_data(code: &str, result_hex: &str, now: f64) -> Option<f64> {
+    vela_core::app::price_feeds::display_rate_from_round_data(code, result_hex, epoch_seconds(now)?)
+}
+
+/// A JS number of epoch seconds as the core's `u64`: whole, finite, not
+/// negative.
+fn epoch_seconds(value: f64) -> Option<u64> {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::allow_attributes
+    )]
+    (value.is_finite() && (0.0..=9.007_199_254_740_991e15).contains(&value)).then_some(value as u64)
+}
+
+/// The core's built-in public RPCs of a network, in order — the RPC pool's
+/// `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
+/// 111 B3: the chain index the shells fetched for this tier is gone). Empty
+/// for a network Vela does not ship.
+#[wasm_bindgen(js_name = builtinRpcUrls)]
+#[must_use]
+pub fn builtin_rpc_urls(chain_id: u32) -> Vec<String> {
+    vela_core::app::chain_rpcs::builtin_rpc_urls(chain_id)
+        .iter()
+        .map(|url| (*url).to_owned())
+        .collect()
+}
+
 /// Who vouches for a token's name on its chain (`app::token_provenance`):
 /// `{"trust": "native" | "vouched" | "unverified", "imitates": "USDC" | null}`.
 /// `token` empty is the native coin. Synchronous, so a view model can call
@@ -2651,31 +2742,6 @@ pub fn dapp_rpc_capabilities(params_json: &str, granted_json: &str, chains_json:
     }
 }
 
-/// The document-start script an in-app browser injects, for `host`
-/// (`"android"` / `"ios"` / `"desktop"`) and Settings' debug mode (spec 091)
-/// — exported so the web suite can run the real bridge in a real browser,
-/// and the debug script's host test against [`dapp_offers_wallet`].
-#[wasm_bindgen(js_name = dappProviderScript)]
-pub fn dapp_provider_script(host: &str, debug_mode: bool) -> String {
-    use vela_core::app::dapp_rpc::{provider_script, ProviderHost};
-    provider_script(
-        match host {
-            "ios" => ProviderHost::Ios,
-            "desktop" => ProviderHost::Desktop,
-            _ => ProviderHost::Android,
-        },
-        debug_mode,
-    )
-}
-
-/// Whether a page at `origin` is offered the wallet (spec 091) — the rule
-/// the in-app browsers' gate follows, exported so the web suite can hold the
-/// injected script's host test to it.
-#[wasm_bindgen(js_name = dappOffersWallet)]
-pub fn dapp_offers_wallet(origin: &str, debug_mode: bool) -> bool {
-    vela_core::app::dapp_permissions::offers_wallet(origin, debug_mode)
-}
-
 // ---------------------------------------------------------------------------
 // sign_request — how a dApp request ends, and its clocks (spec 082 RA8, RA12,
 // RB2). The sheet draws the ending the tracker knows, never its own guess.
@@ -3003,14 +3069,13 @@ pub fn rpc_early_verdict(kind: &str, method: &str, url: &str, outcome_json: &str
 // Site names, logo misses and the balance read (spec 082 RE7, RE9, RE10)
 // ---------------------------------------------------------------------------
 
-/// A site's name and the line under it — `browser_load::site_label` (RE7):
+/// A site's name and the line under it — `dapp_site::site_label` (RE7):
 /// `{"name","host_line"}`, `host_line` `null` when the name already is the
 /// host, so it is said once.
-#[wasm_bindgen(js_name = browserSiteLabel)]
+#[wasm_bindgen(js_name = siteLabel)]
 #[must_use]
-pub fn browser_site_label(title: &str, host: &str) -> String {
-    serde_json::to_string(&vela_core::app::browser_load::site_label(title, host))
-        .unwrap_or_default()
+pub fn site_label(title: &str, host: &str) -> String {
+    serde_json::to_string(&vela_core::app::dapp_site::site_label(title, host)).unwrap_or_default()
 }
 
 /// The class of a logo miss: the HTTP status when the miss had one (it is the
@@ -3027,7 +3092,7 @@ fn mark_miss_of(kind: &str, status: Option<u16>) -> vela_core::app::remote_mark:
     }
 }
 
-/// How long a logo that did not load stays failed, ms — `undefined` for the
+/// How long a remote image that did not load stays failed, ms — `undefined` for the
 /// session (asking again will not help), a number for a miss that may heal
 /// (RE10). The web's `<img onerror>` has no status: `markMissTtlMs("unknown")`.
 /// See [`mark_miss_of`] for `kind` and `status`.
@@ -3044,25 +3109,16 @@ fn mark_to_js(mark: &vela_core::app::remote_mark::MarkView) -> JsValue {
         .unwrap_or(JsValue::NULL)
 }
 
-/// A COIN's mark, a `MarkView` (`remote_mark::token_mark`):
-/// `ethereumDataUrl` is the person's chain-data endpoint ("" = the built-in
-/// one), `tokenAddress` `undefined`/`null` for the chain's native coin, `named`
-/// the logo URLs an index already gave (tried first).
+/// A COIN's mark, a `MarkView` (`remote_mark::token_mark`): `tokenAddress`
+/// `undefined`/`null` for the chain's native coin. Its logos are paths
+/// relative to the app bundle (`logos/…`), never URLs.
 #[wasm_bindgen(js_name = tokenMark)]
 #[must_use]
-pub fn token_mark(
-    ethereum_data_url: &str,
-    chain_id: u32,
-    symbol: &str,
-    token_address: Option<String>,
-    named: Vec<String>,
-) -> JsValue {
+pub fn token_mark(chain_id: u32, symbol: &str, token_address: Option<String>) -> JsValue {
     mark_to_js(&vela_core::app::remote_mark::token_mark(
-        ethereum_data_url,
         chain_id,
         symbol,
         token_address.as_deref(),
-        &named,
     ))
 }
 
@@ -3070,65 +3126,45 @@ pub fn token_mark(
 /// own logo, never a badge.
 #[wasm_bindgen(js_name = chainMark)]
 #[must_use]
-pub fn chain_mark(ethereum_data_url: &str, chain_id: u32, native_symbol: &str) -> JsValue {
+pub fn chain_mark(chain_id: u32, native_symbol: &str) -> JsValue {
     mark_to_js(&vela_core::app::remote_mark::chain_mark(
-        ethereum_data_url,
         chain_id,
         native_symbol,
     ))
 }
 
-/// `{base}/chainlogos/eip155-{chainId}.png` on the person's chain-data
-/// endpoint ("" = the built-in one); `undefined` for chain 0, which names no
-/// network.
-#[wasm_bindgen(js_name = chainLogoUrl)]
+/// A network's bundled logo, `logos/chains/eip155-{chainId}.png`
+/// (bundle-relative), or `undefined` for a network with none shipped.
+#[wasm_bindgen(js_name = chainLogoAsset)]
 #[must_use]
-pub fn chain_logo_url(ethereum_data_url: &str, chain_id: u32) -> Option<String> {
-    vela_core::app::remote_mark::chain_logo_url(ethereum_data_url, chain_id)
+pub fn chain_logo_asset(chain_id: u32) -> Option<String> {
+    vela_core::app::remote_mark::chain_logo_asset(chain_id)
 }
 
 fn balance_read_plan_inner(
     chain_id: u32,
-    stables_json: &str,
-    wrapped_native: Option<&str>,
     custom_json: &str,
 ) -> Result<String, vela_core::CoreError> {
-    use vela_core::app::balance_dashboard::{read_plan, StableRef, TokenRef};
+    use vela_core::app::balance_dashboard::{read_plan, TokenRef};
     let bad = |what: String| vela_core::CoreError::Internal(format!("balanceReadPlan: {what}"));
-    fn list<T: serde::de::DeserializeOwned>(json: &str) -> Result<Vec<T>, serde_json::Error> {
-        if json.trim().is_empty() {
-            return Ok(Vec::new());
-        }
-        serde_json::from_str(json)
-    }
-    let stables: Vec<StableRef> = list(stables_json).map_err(|e| bad(format!("stables: {e}")))?;
-    let custom: Vec<TokenRef> = list(custom_json).map_err(|e| bad(format!("custom: {e}")))?;
-    let plan = read_plan(chain_id, &stables, wrapped_native, &custom);
-    serde_json::to_string(&plan).map_err(|e| bad(e.to_string()))
+    let custom: Vec<TokenRef> = if custom_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(custom_json).map_err(|e| bad(format!("custom: {e}")))?
+    };
+    serde_json::to_string(&read_plan(chain_id, &custom)).map_err(|e| bad(e.to_string()))
 }
 
 /// Which balances one chain's read covers, in order —
-/// `balance_dashboard::read_plan` (RE9): the native coin, the registry
-/// stablecoins, the wrapped native, the person's own tokens, each contract
-/// once. `stables_json` is the chain data's `stables[]` (`[{symbol,
-/// contract}]`), `custom_json` the person's tokens on this chain
-/// (`[{contract, symbol, name?, decimals}]`); `""` is an empty list.
-/// Answers a JSON array of `ReadSlot`
-/// (`{kind, contract, symbol, name, known_decimals, peg_usd}`).
+/// `balance_dashboard::read_plan` (RE9): the native coin, the chain's
+/// built-in stablecoins (spec 111 B4), the person's own tokens, each contract
+/// once. `custom_json` is the person's tokens on this chain (`[{contract,
+/// symbol, name?, decimals}]`); `""` is an empty list. Answers a JSON array
+/// of `ReadSlot` (`{kind, contract, symbol, name, known_decimals,
+/// price_feed}`).
 #[wasm_bindgen(js_name = balanceReadPlan)]
-pub fn balance_read_plan(
-    chain_id: u32,
-    stables_json: &str,
-    wrapped_native: Option<String>,
-    custom_json: &str,
-) -> JsResult<String> {
-    balance_read_plan_inner(
-        chain_id,
-        stables_json,
-        wrapped_native.as_deref(),
-        custom_json,
-    )
-    .map_err(err)
+pub fn balance_read_plan(chain_id: u32, custom_json: &str) -> JsResult<String> {
+    balance_read_plan_inner(chain_id, custom_json).map_err(err)
 }
 
 // ---------------------------------------------------------------------------
@@ -3440,11 +3476,11 @@ mod core_082_exports {
     #[test]
     fn a_site_is_named_once_when_its_name_is_its_host() {
         assert_eq!(
-            parse(&browser_site_label("App.Uniswap.org", "app.uniswap.org")),
+            parse(&site_label("App.Uniswap.org", "app.uniswap.org")),
             json!({"name": "app.uniswap.org", "host_line": null})
         );
         assert_eq!(
-            parse(&browser_site_label("Uniswap", "app.uniswap.org")),
+            parse(&site_label("Uniswap", "app.uniswap.org")),
             json!({"name": "Uniswap", "host_line": "app.uniswap.org"})
         );
     }
@@ -3453,16 +3489,13 @@ mod core_082_exports {
     /// a wasm host: verify-web.mjs replays tests/vectors/marks.json through
     /// them. The plain-string export is checked here.
     #[test]
-    fn a_chain_logo_is_on_the_persons_endpoint_and_never_on_chain_zero() {
+    fn a_chain_logo_is_a_bundled_asset_and_never_on_chain_zero() {
         assert_eq!(
-            chain_logo_url("", 56).as_deref(),
-            Some("https://ethereum-data.getvela.app/chainlogos/eip155-56.png")
+            chain_logo_asset(56).as_deref(),
+            Some("logos/chains/eip155-56.png")
         );
-        assert_eq!(
-            chain_logo_url("https://data.example/", 1).as_deref(),
-            Some("https://data.example/chainlogos/eip155-1.png")
-        );
-        assert_eq!(chain_logo_url("", 0), None);
+        assert_eq!(chain_logo_asset(100), None, "no file shipped for Gnosis");
+        assert_eq!(chain_logo_asset(0), None);
     }
 
     /// `formatRelativeTime` with the words the web's prerendered messages
@@ -3517,21 +3550,13 @@ mod core_082_exports {
 
     #[test]
     fn the_balance_read_plan_is_the_core_s() {
-        let usdc = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-        let stables = json!([{ "symbol": "USDC", "contract": usdc, "type": "usd" }]).to_string();
-        let custom =
-            json!([{ "contract": usdc.to_lowercase(), "symbol": "MYUSDC", "decimals": 6 }])
-                .to_string();
-        let plan = parse(&ok(balance_read_plan_inner(8453, &stables, None, &custom)));
+        let usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+        let custom = json!([{ "contract": usdc, "symbol": "MYUSDC", "decimals": 6 }]).to_string();
+        let plan = parse(&ok(balance_read_plan_inner(8453, &custom)));
         let core = vela_core::app::balance_dashboard::read_plan(
             8453,
-            &[vela_core::app::balance_dashboard::StableRef {
-                symbol: "USDC".to_owned(),
-                contract: usdc.to_owned(),
-            }],
-            None,
             &[vela_core::app::balance_dashboard::TokenRef {
-                contract: usdc.to_lowercase(),
+                contract: usdc.to_owned(),
                 symbol: "MYUSDC".to_owned(),
                 name: String::new(),
                 decimals: 6,
@@ -3539,12 +3564,13 @@ mod core_082_exports {
         );
         assert_eq!(plan, serde_json::to_value(&core).unwrap_or_default());
         assert_eq!(plan[0]["kind"], "native");
-        assert_eq!(plan[1]["kind"], "stable");
+        assert_eq!(plan[0]["price_feed"], "ETH");
+        assert_eq!(plan[2]["kind"], "stable");
         assert_eq!(
-            parse(&ok(balance_read_plan_inner(8453, "", None, " "))),
-            json!([{"kind": "native", "contract": null, "symbol": "", "name": "",
-                    "known_decimals": null, "peg_usd": null}])
+            parse(&ok(balance_read_plan_inner(4217, " "))),
+            json!([{"kind": "stable", "contract": "0x20c00000000000000000000014f22ca97301eb73",
+                    "symbol": "USDT0", "name": "USDT0", "known_decimals": 6, "price_feed": "USDT"}])
         );
-        assert!(balance_read_plan_inner(8453, "{", None, "").is_err());
+        assert!(balance_read_plan_inner(8453, "{").is_err());
     }
 }

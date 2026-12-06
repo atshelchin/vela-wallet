@@ -193,7 +193,6 @@ fn record(id: &str, kind: FeedTxKind, ts: f64) -> FeedTxRecord {
         value: "0".to_owned(),
         symbol: "USDC".to_owned(),
         decimals: 6,
-        logo_urls: None,
         chain_id: 1,
         timestamp: ts,
         day_start_ms: (ts / 86_400.0).floor() * 86_400_000.0,
@@ -354,9 +353,6 @@ fn feed(hidden: bool) -> FeedView {
         read_id: id,
     });
     drain(&mut sut);
-    sut.dispatch(FeedEvent::ContactFilterChanged {
-        address: Some(PAYEE.to_owned()),
-    });
     if hidden {
         sut.dispatch(FeedEvent::PrivacyChanged { hidden: true });
     }
@@ -538,12 +534,10 @@ fn the_fixture_covers_every_kind_of_row_figure() {
     );
     assert_eq!(maskable("permit-unlimited"), Some(false), "a risk to see");
     assert_eq!(maskable("signature"), Some(false), "no figure to hide");
-    assert!(!feed.contact_rows.is_empty(), "Bea's page has rows");
 
     // The split: one row, masked, with each recipient's share inside it —
     // on the feed and on the home's cut. Every shell's fixture test has to
-    // walk the row AND its detail, where the shares are listed. (A contact's
-    // page lists what has that one counterparty; a split has none.)
+    // walk the row AND its detail, where the shares are listed.
     let split = |rows: &[FeedRow]| {
         rows.iter().find_map(|row| match row {
             FeedRow::Item { item } => item.batch.clone().map(|batch| (item.clone(), batch)),

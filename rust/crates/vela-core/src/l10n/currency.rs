@@ -59,13 +59,13 @@ fn placement(locale: &str) -> Placement {
     }
 }
 
-/// Every currency a picker offers on any shell: the drawn eight, the
-/// Chainlink fiat feeds, and what the FX endpoint quotes. A display currency
-/// outside it is not one the wallet can price or draw.
-pub const OFFERED_CURRENCIES: [&str; 34] = [
-    "USD", "EUR", "GBP", "CNY", "JPY", "KRW", "HKD", "VND", "AUD", "CAD", "CHF", "BRL", "MXN",
-    "PHP", "SGD", "NZD", "TRY", "IDR", "ARS", "BGN", "CZK", "DKK", "HUF", "ILS", "INR", "ISK",
-    "MYR", "NOK", "PLN", "RON", "SEK", "THB", "ZAR", "TWD",
+/// The display currencies every picker offers: USD, and exactly the
+/// currencies there is a Chainlink fiat / USD feed for on Ethereum
+/// (`app::price_feeds`, spec 111 B5) — a rate comes only from its feed. A
+/// display currency outside it is not one the wallet can price or draw.
+pub const OFFERED_CURRENCIES: [&str; 17] = [
+    "USD", "EUR", "GBP", "JPY", "CNY", "AUD", "CHF", "CAD", "KRW", "SGD", "BRL", "MXN", "PHP",
+    "NZD", "TRY", "IDR", "ARS",
 ];
 
 /// CLDR fraction digits for `code`.
@@ -241,7 +241,7 @@ mod tests {
         }
     }
 
-    const OFFERED: [&str; 34] = OFFERED_CURRENCIES;
+    const OFFERED: [&str; 17] = OFFERED_CURRENCIES;
 
     /// The fifteen languages the app ships.
     const LANGUAGES: [&str; 15] = [

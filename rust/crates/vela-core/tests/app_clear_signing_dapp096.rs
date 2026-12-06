@@ -329,7 +329,7 @@ fn uniswap_permit_names_its_token_and_its_spender() {
             "[Approve]",
             "Amount: Unlimited",
             // BNB Chain's wrapped coin is the registry's there: no address (097 D).
-            "Token: WBNB",
+            "Token: WBNB? (0xbb4cdb...bc095c)",
             "Spender: Uniswap Universal Router",
             "Expires: 2026-11-01, 21:20",
             "Valid until: 2026-10-02, 21:50",
@@ -379,7 +379,7 @@ fn aave_supply_reads_the_amount_in_its_token() {
         lines,
         vec![
             "[Supply]",
-            "Supply: 0.003 WBNB",
+            "Supply: 0.003 WBNB?",
             "On behalf of: 0x88cca0...266894",
             "record: Some(\"Supply\")",
         ]
@@ -397,7 +397,7 @@ fn aave_withdraw_all_reads_all_and_names_the_token() {
             "[Withdraw]",
             "Withdraw: All",
             // BNB Chain's wrapped coin is the registry's there: no address (097 D).
-            "Token: WBNB",
+            "Token: WBNB? (0xbb4cdb...bc095c)",
             "Recipient: 0x88cca0...266894",
             "record: Some(\"Withdraw\")",
         ]
@@ -417,7 +417,7 @@ fn aave_unlimited_approve_names_token_and_pool() {
             "[Approve]",
             "Amount: Unlimited",
             // BNB Chain's wrapped coin is the registry's there: no address (097 D).
-            "Token: WBNB",
+            "Token: WBNB? (0xbb4cdb...bc095c)",
             "Spender: Aave V3 Pool",
             "record: Some(\"Approve\")",
         ]
@@ -432,7 +432,7 @@ fn cow_presign_names_the_order_and_says_its_terms_are_not_shown() {
     let lines = readable(&view);
     for line in [
         "1 · Approve",
-        "Amount: 0.003 WBNB",
+        "Amount: 0.003 WBNB?",
         "Spender: CoW Vault Relayer",
         "2 · Swap",
         "Order: 0x09e95d9c...6abfb9fe",
@@ -668,7 +668,7 @@ fn a_permit2_batch_names_every_token() {
             "[Approve]",
             "Amount: Unlimited",
             // BNB Chain's wrapped coin is the registry's there: no address (097 D).
-            "Token: WBNB",
+            "Token: WBNB? (0xbb4cdb...bc095c)",
             "Amount: 5 USDC",
             "Spender: Uniswap Universal Router",
             "Expires: 2026-11-01, 21:20",
@@ -755,7 +755,6 @@ fn record_of(name: &str) -> FeedTxRecord {
         "value": "0",
         "symbol": "",
         "decimals": 0,
-        "logo_urls": null,
         "chain_id": chain_id,
         "timestamp": 1_790_947_000.0,
         "day_start_ms": 0.0,

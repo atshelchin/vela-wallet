@@ -113,7 +113,6 @@ fn eth(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(2000.0),
-        logo_urls: vec!["eth.png".to_owned()],
         spam: false,
     }
 }
@@ -127,7 +126,6 @@ fn usdc(balance: &str) -> SendToken {
         decimals: 6,
         token_address: Some(USDC.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -141,7 +139,6 @@ fn dai(balance: &str) -> SendToken {
         decimals: 18,
         token_address: Some(DAI.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -156,7 +153,6 @@ fn polygon_usdc(balance: &str) -> SendToken {
         decimals: 6,
         token_address: Some(USDC.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -171,7 +167,6 @@ fn polygon_pol(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(0.5),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -794,7 +789,7 @@ fn recipients_are_valid_needs_address_and_positive_amount_each() {
 }
 
 /// Issue 203: the importer has refused a repeated payee since it shipped, but
-/// rows typed in, picked from the book or added one at a time never met that
+/// rows typed in, scanned or added one at a time never met that
 /// rule — the same address could take two lines of one batch with nothing
 /// anywhere saying so.
 #[test]
@@ -2421,7 +2416,6 @@ fn bnb(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(600.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -2435,7 +2429,6 @@ fn bsc_usdt(balance: &str) -> SendToken {
         decimals: 18,
         token_address: Some(BSC_USDT.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -3170,7 +3163,7 @@ fn an_amount_that_cannot_be_summed_closes_the_gate_and_says_which_row() {
     assert_eq!(view.confirm_amount, "2");
 }
 
-/// A split can exist before a token does — the book hands recipients over while
+/// A split can exist before a token does — an import hands recipients over while
 /// the token list is still out. "No token, so no issues" would arm `Continue`
 /// over rows with no amounts; the old one-boolean gate kept it shut, and so
 /// must this one.
@@ -6169,11 +6162,10 @@ fn a_row_scoped_scan_takes_only_the_address_and_spares_the_other_rows() {
             },
         ],
     });
-    // Row 2 opens the picker, then scans a FULL EIP-681 request.
-    sut.dispatch(Event::OpenContactPicker {
+    // Row 2's scan reads a FULL EIP-681 request.
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_2".to_owned()),
     });
-    sut.dispatch(Event::OpenScanner { target: None });
     let ops = sut.dispatch(Event::ScanResolved {
         scan: SendScan::Request {
             recipient: RECIPIENT_B.to_owned(),
@@ -6193,35 +6185,39 @@ fn a_row_scoped_scan_takes_only_the_address_and_spares_the_other_rows() {
     assert!(!view.locked);
 }
 
-/// The picker is the core's state (spec 028 US5): opening it is an event,
-/// and a pick both fills the recipient and closes it — the shell never has
-/// to say "and now close it" as a second sentence.
+/// The scanner is the core's state: opening it is an event, and a scan both
+/// fills the recipient and closes it — the shell never has to say "and now
+/// close it" as a second sentence.
 #[test]
-fn a_pick_from_the_book_fills_the_recipient_and_closes_the_picker() {
+fn a_scan_fills_the_recipient_and_closes_the_scanner() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    assert!(sut.view().show_contact_picker);
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    assert!(sut.view().show_scanner);
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT.to_owned(),
+        },
     });
     let view = sut.view();
     assert_eq!(view.recipient, RECIPIENT);
-    assert!(!view.show_contact_picker, "the pick closes the picker");
+    assert!(!view.show_scanner, "the scan closes the scanner");
     assert!(!view.split_mode);
 
-    // A row-scoped pick does the same for its row.
+    // A row-scoped scan does the same for its row.
     sut.dispatch(Event::EnterSplitMode);
     let rows = sut.view().recipients;
     let second = rows.get(1).map(|r| r.id.clone()).unwrap_or_default();
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some(second.clone()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker);
+    assert!(!view.show_scanner);
     assert!(view
         .recipients
         .iter()
@@ -6239,13 +6235,10 @@ fn split_row(id: &str, address: &str, amount: &str, name: Option<&str>) -> SendR
     }
 }
 
-/// A split's "from contacts" opens the book for the split, not for a row:
-/// the pick fills the first row with no address yet — never the single
-/// form's recipient, which a split hides and never pays (Android's 从通讯录
-/// did exactly that; the web and iOS each added a row of their own to aim
-/// it).
+/// A split's targetless scan fills the first row with no address yet — never
+/// the single form's recipient, which a split hides and never pays.
 #[test]
-fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
+fn a_targetless_scan_in_a_split_fills_the_first_row_with_no_address() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::SetRecipient {
@@ -6260,12 +6253,14 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
         "the split opens as [the recipient, a blank]"
     );
 
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker, "the pick closes the picker");
+    assert!(!view.show_scanner, "the scan closes the scanner");
     assert!(view.split_mode);
     assert_eq!(
         view.recipients.len(),
@@ -6277,7 +6272,7 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
     assert_eq!(view.recipients[1].address, RECIPIENT_B);
     assert_eq!(
         view.recipient, RECIPIENT,
-        "the hidden single recipient is not where a split's pick goes"
+        "the hidden single recipient is not where a split's scan goes"
     );
 
     // A row with a figure but no address is the free one: it is waiting
@@ -6289,9 +6284,11 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
             split_row("rcpt_3", "", "", None),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let rows = sut.view().recipients;
     assert_eq!(rows.len(), 3);
@@ -6300,10 +6297,10 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
     assert_eq!(rows[2].address, "", "only the first free row is taken");
 }
 
-/// With every row taken, a targetless pick is a new row at the end — fresh
+/// With every row taken, a targetless scan is a new row at the end — fresh
 /// id, no figure yet — and at the split's cap, nothing (invariant ⑩).
 #[test]
-fn a_targetless_pick_in_a_full_split_adds_a_row_up_to_the_cap() {
+fn a_targetless_scan_in_a_full_split_adds_a_row_up_to_the_cap() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6313,12 +6310,14 @@ fn a_targetless_pick_in_a_full_split_adds_a_row_up_to_the_cap() {
             split_row("rcpt_2", RECIPIENT_B, "", Some("Bea")),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker);
+    assert!(!view.show_scanner);
     assert_eq!(view.recipients.len(), 3);
     assert_eq!(
         view.recipients[0],
@@ -6344,20 +6343,22 @@ fn a_targetless_pick_in_a_full_split_adds_a_row_up_to_the_cap() {
     sut.dispatch(Event::RecipientsChanged {
         recipients: full.clone(),
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker);
+    assert!(!view.show_scanner);
     assert_eq!(view.recipients, full, "⑩: never a sixty-first row");
 }
 
-/// A pick for a row that has gone since the picker opened is not lost: it
-/// takes the row a targetless pick would. And a pick that changes a row's
+/// A scan for a row that has gone since the scanner opened is not lost: it
+/// takes the row a targetless scan would. And a scan that changes a row's
 /// address takes its name with it — the name was the old person's.
 #[test]
-fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
+fn a_split_scan_never_lands_nowhere_and_never_keeps_a_strangers_name() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6368,32 +6369,38 @@ fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
             split_row("rcpt_3", RECIPIENT_C, "", None),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_9".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
     let rows = sut.view().recipients;
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[1].address, RECIPIENT_B, "the free row, not nowhere");
 
-    // The same person picked again for their own row keeps their name.
-    sut.dispatch(Event::OpenContactPicker {
+    // The same person scanned again for their own row keeps their name.
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_1".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT.to_owned(),
+        },
     });
     assert_eq!(sut.view().recipients[0].name.as_deref(), Some("Ann"));
 
-    // The same address in another case (the book stores it checksummed) is
+    // The same address in another case (a code carries it checksummed) is
     // the same person, and keeps the name too.
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_1".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned(),
+        },
     });
     assert_eq!(
         sut.view().recipients[0].name.as_deref(),
@@ -6401,12 +6408,14 @@ fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
         "the same address in another case is the same person"
     );
 
-    // Somebody else picked for it does not wear it.
-    sut.dispatch(Event::OpenContactPicker {
+    // Somebody else scanned for it does not wear it.
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_1".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let rows = sut.view().recipients;
     assert_eq!(rows[0].address, RECIPIENT_C);
@@ -6417,12 +6426,11 @@ fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
     );
 }
 
-/// The picker's scan row is a pick (issue #270), and a split's targetless
-/// picker scans into the split: only the address, into the first free row —
-/// a full request does not re-lock the flow over the rows (invariant ⑬),
-/// and nothing goes to the hidden single recipient.
+/// A split's targetless scan lands in the split: only the address, into the
+/// first free row — a full request does not re-lock the flow over the rows
+/// (invariant ⑬), and nothing goes to the hidden single recipient.
 #[test]
-fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
+fn a_targetless_scan_of_a_request_lands_in_the_split() {
     let mut sut = boot(vec![eth("2"), usdc("5")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6432,7 +6440,6 @@ fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
             split_row("rcpt_2", "", "0.25", None),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
     sut.dispatch(Event::OpenScanner { target: None });
     let ops = sut.dispatch(Event::ScanResolved {
         scan: SendScan::Request {
@@ -6447,7 +6454,6 @@ fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
     assert!(view.split_mode);
     assert!(!view.locked);
     assert!(!view.show_scanner);
-    assert!(!view.show_contact_picker);
     assert_eq!(
         view.recipients[0],
         split_row("rcpt_1", RECIPIENT, "0.5", None)
@@ -6457,7 +6463,6 @@ fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
     assert_ne!(view.recipient, RECIPIENT_B);
 
     // A plain address with every row taken: a new row.
-    sut.dispatch(Event::OpenContactPicker { target: None });
     sut.dispatch(Event::OpenScanner { target: None });
     sut.dispatch(Event::ScanResolved {
         scan: SendScan::Text {
@@ -6486,7 +6491,7 @@ fn a_split_rows_own_scan_fills_that_row() {
         target: Some("rcpt_2".to_owned()),
     });
     assert_eq!(sut.view().picker_target.as_deref(), Some("rcpt_2"));
-    assert!(!sut.view().show_contact_picker, "no picker on the way");
+    assert!(sut.view().show_scanner);
     sut.dispatch(Event::ScanResolved {
         scan: SendScan::Text {
             data: RECIPIENT_B.to_owned(),
@@ -6503,11 +6508,11 @@ fn a_split_rows_own_scan_fills_that_row() {
     assert_eq!(view.picker_target, None, "spent by the scan");
 }
 
-/// Issue #471's latent bug: a picker closed without a pick left its target
-/// behind, and the next targetless scan overwrote that row — a row the
-/// person was no longer pointing at, holding somebody else.
+/// Issue #471's latent bug: a target left behind steered the next
+/// targetless scan into a row the person was no longer pointing at, holding
+/// somebody else.
 #[test]
-fn a_stale_picker_target_does_not_steer_a_later_scan() {
+fn a_stale_scan_target_does_not_steer_a_later_scan() {
     let rows = || {
         vec![
             split_row("rcpt_1", "", "0.5", None),
@@ -6519,23 +6524,7 @@ fn a_stale_picker_target_does_not_steer_a_later_scan() {
             data: RECIPIENT_C.to_owned(),
         },
     };
-    // Left by a picker closed without a pick …
-    let mut sut = boot(vec![eth("2")]);
-    select_eth(&mut sut);
-    sut.dispatch(Event::EnterSplitMode);
-    sut.dispatch(Event::RecipientsChanged { recipients: rows() });
-    sut.dispatch(Event::OpenContactPicker {
-        target: Some("rcpt_2".to_owned()),
-    });
-    sut.dispatch(Event::CloseContactPicker);
-    assert_eq!(sut.view().picker_target, None);
-    sut.dispatch(Event::OpenScanner { target: None });
-    sut.dispatch(scan_c());
-    let view = sut.view();
-    assert_eq!(view.recipients[0].address, RECIPIENT_C, "the free row");
-    assert_eq!(view.recipients[1].address, RECIPIENT, "untouched");
-
-    // … by a row's scan closed without a code …
+    // Left by a row's scan closed without a code …
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6551,18 +6540,20 @@ fn a_stale_picker_target_does_not_steer_a_later_scan() {
     assert_eq!(view.recipients[0].address, RECIPIENT_C);
     assert_eq!(view.recipients[1].address, RECIPIENT);
 
-    // … and by a pick that already used it.
+    // … and by a scan that already used it.
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
     sut.dispatch(Event::RecipientsChanged { recipients: rows() });
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_2".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
-    assert_eq!(sut.view().picker_target, None, "spent by the pick");
+    assert_eq!(sut.view().picker_target, None, "spent by the scan");
     sut.dispatch(Event::OpenScanner { target: None });
     sut.dispatch(scan_c());
     let view = sut.view();
@@ -6628,42 +6619,6 @@ fn a_bare_address_scan_fills_the_recipient_field() {
     assert!(!view.locked);
 }
 
-/// Issue #270: "Scan to fill the address" is a row ON the contact picker. The
-/// scan that filled the field is the pick — the picker goes with the scanner,
-/// instead of coming back up over the address it just produced.
-#[test]
-fn a_scan_from_the_contact_picker_closes_the_picker_too() {
-    let mut sut = boot(vec![eth("2")]);
-    select_eth(&mut sut);
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::OpenScanner { target: None });
-    assert!(sut.view().show_contact_picker);
-    sut.dispatch(Event::ScanResolved {
-        scan: SendScan::Text {
-            data: RECIPIENT.to_owned(),
-        },
-    });
-    let view = sut.view();
-    assert!(!view.show_scanner);
-    assert!(!view.show_contact_picker);
-    assert_eq!(view.recipient, RECIPIENT);
-
-    // The same from a request code without a chain: the address fills, both close.
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::OpenScanner { target: None });
-    sut.dispatch(Event::ScanResolved {
-        scan: SendScan::Request {
-            recipient: RECIPIENT_B.to_owned(),
-            chain_id: None,
-            token_address: None,
-            amount_base_units: None,
-        },
-    });
-    let view = sut.view();
-    assert!(!view.show_contact_picker);
-    assert_eq!(view.recipient, RECIPIENT_B);
-}
-
 /// Issue #332 (Android): Home → Scan opens Send on the asset picker with the
 /// scanner over it, and the code arrives AFTER the open. The address it read
 /// is the recipient from that moment — on the picker, where the person
@@ -6716,21 +6671,6 @@ fn a_code_scanned_onto_the_picker_is_the_recipient_and_survives_back() {
         assert!(view.selected_token.is_none());
         assert_eq!(view.amount, "");
     }
-}
-
-/// The same for an address picked from the book on the form: it came from
-/// outside the field, so changing the asset does not cost it.
-#[test]
-fn a_recipient_picked_from_the_book_survives_back() {
-    let mut sut = boot(vec![eth("2")]);
-    select_eth(&mut sut);
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT.to_owned(),
-    });
-    sut.drop_matching(|op| matches!(op, Op::ResolveIdentity { .. }));
-    sut.dispatch(Event::Back);
-    assert_eq!(sut.view().recipient, RECIPIENT);
 }
 
 /// Typed over, a scanned recipient is the person's own again — and a typed
@@ -6896,7 +6836,7 @@ fn a_scanned_recipient_can_change_its_asset_without_being_scanned_again() {
 
 #[test]
 fn an_unlocked_prefill_still_carries_its_recipient_across_a_token_change() {
-    // The recovery path the lock must not eat: a contact tapped "Send"
+    // The recovery path the lock must not eat: a scanned address
     // prefills the recipient WITHOUT locking, and the field stays re-settable.
     //
     // Back used to CLEAR it, and the web shell put it back by hand
@@ -7542,7 +7482,6 @@ fn the_picker_reads_ahead_the_fees_of_the_chains_held() {
         decimals: 18,
         token_address: None,
         price_usd: Some(usd),
-        logo_urls: vec![],
         spam,
     };
     let mut sut = Sut::new();
@@ -7617,7 +7556,6 @@ fn a_chains_own_coin_is_one_token_whichever_way_it_was_spelled() {
         decimals: 18,
         token_address: None,
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     };
     let mut sut = Sut::new();
@@ -8672,8 +8610,8 @@ fn a_half_typed_address_names_nobody() {
     assert!(sut.view().payees.is_empty());
 }
 
-/// A split row named from the person's own contacts (or the name column of
-/// their own list) is their word — and its address is carried beside it.
+/// A split row named by the name column of the person's own list is their
+/// word — and its address is carried beside it.
 #[test]
 fn a_split_rows_own_name_carries_its_address() {
     let mut sut = boot(vec![eth("2")]);
@@ -8847,7 +8785,6 @@ fn a_single_send_receipt_is_its_one_coin() {
     assert_eq!(receipt.coins.len(), 1);
     assert_eq!(receipt.coins[0].amount, receipt.amount);
     assert_eq!(receipt.coins[0].symbol, "ETH");
-    assert_eq!(receipt.coins[0].logo_urls, vec!["eth.png".to_owned()]);
 }
 
 // ===========================================================================
@@ -9053,7 +8990,6 @@ fn unichain_eth(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(2000.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -9068,7 +9004,6 @@ fn tempo_path_usd(balance: &str) -> SendToken {
         decimals: 6,
         token_address: Some("0x20c0000000000000000000000000000000000000".to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -9083,7 +9018,6 @@ fn devnet_coin(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: None,
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -9523,7 +9457,6 @@ fn unichain_eth_at_2700(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(2_700.0),
-        logo_urls: vec![],
         spam: false,
     }
 }

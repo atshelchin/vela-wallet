@@ -1,686 +1,541 @@
 {
  "suite": "marks",
- "source": "hand-written from the four shells' logo rule (web tokens-model.ts + flows/marks.ts, desktop marks.rs, Android Marks.kt, iOS Marks.swift), 2026-10-08; the rule now lives in vela-core app/remote_mark.rs",
+ "source": "the logo rule of vela-core app/remote_mark.rs (spec 082 RE10, spec 111 B3: bundled assets, nothing fetched), 2026-12-06; was hand-written from the four shells' rule on 2026-10-08",
  "cases": [
   {
    "name": "token_mark/eth-on-ethereum",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "ETH",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
+    "logo_asset": "logos/chains/eip155-1.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/eth-on-base-wears-ethereum-with-a-base-badge",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 8453,
     "symbol": "ETH",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
+    "logo_asset": "logos/chains/eip155-1.png",
     "badge_chain_id": 8453,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-8453.png"
+    "badge_logo_asset": "logos/chains/eip155-8453.png"
    }
   },
   {
-   "name": "token_mark/xdai-on-gnosis-any-case",
+   "name": "token_mark/xdai-on-gnosis-any-case-no-logo-shipped",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 100,
     "symbol": "xDAI",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "XDA",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-100.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/okb-on-x-layer-is-its-own-chain",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 196,
     "symbol": "OKB",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "OKB",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-196.png"
-    ],
+    "logo_asset": "logos/chains/eip155-196.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/bnb-on-bnb-chain",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 56,
     "symbol": "BNB",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "BNB",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-56.png"
-    ],
+    "logo_asset": "logos/chains/eip155-56.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/bnb-on-opbnb-wears-bnb-chain-with-a-badge",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 204,
     "symbol": "BNB",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "BNB",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-56.png"
-    ],
+    "logo_asset": "logos/chains/eip155-56.png",
     "badge_chain_id": 204,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-204.png"
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/pol-on-polygon",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 137,
     "symbol": "POL",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "POL",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-137.png"
-    ],
+    "logo_asset": "logos/chains/eip155-137.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/matic-on-polygon",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 137,
     "symbol": "MATIC",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "MAT",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-137.png"
-    ],
+    "logo_asset": "logos/chains/eip155-137.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/avax-on-avalanche",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 43114,
     "symbol": "AVAX",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "AVA",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-43114.png"
-    ],
+    "logo_asset": "logos/chains/eip155-43114.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/unknown-native-falls-back-to-its-chain",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 4217,
     "symbol": "pathUSD",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "PAT",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-4217.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/usdc-mixed-case-address",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "USDC",
-    "token_address": "0xa0B86991C6218B36C1D19D4A2E9EB0CE3606EB48",
-    "named": []
+    "token_address": "0xa0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"
    },
    "expect": {
     "glyph": "USD",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-1/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png",
-     "https://ethereum-data.getvela.app/assets/eip155-1/0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48/logo.png"
-    ],
+    "logo_asset": "logos/tokens/USDC.png",
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "token_mark/usdc-on-base",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 8453,
     "symbol": "USDC",
-    "token_address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    "named": []
+    "token_address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
    },
    "expect": {
     "glyph": "USD",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-8453/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/logo.png",
-     "https://ethereum-data.getvela.app/assets/eip155-8453/0x833589fcd6edb6e08f4c7c32d4f71b54bda02913/logo.png"
-    ],
+    "logo_asset": "logos/tokens/USDC.png",
     "badge_chain_id": 8453,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-8453.png"
+    "badge_logo_asset": "logos/chains/eip155-8453.png"
    }
   },
   {
-   "name": "token_mark/an-erc20-named-eth-is-still-a-token",
+   "name": "token_mark/a-built-in-token-wears-its-registry-logo-whatever-it-calls-itself",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 8453,
     "symbol": "ETH",
-    "token_address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
-    "named": []
+    "token_address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-8453/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913/logo.png",
-     "https://ethereum-data.getvela.app/assets/eip155-8453/0x833589fcd6edb6e08f4c7c32d4f71b54bda02913/logo.png"
-    ],
+    "logo_asset": "logos/tokens/USDC.png",
     "badge_chain_id": 8453,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-8453.png"
+    "badge_logo_asset": "logos/chains/eip155-8453.png"
    }
   },
   {
-   "name": "token_mark/digits-only-address-has-one-spelling",
+   "name": "token_mark/a-stranger-calling-itself-usdc-draws-its-glyph",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
+    "chain_id": 1,
+    "symbol": "USDC",
+    "token_address": "0x9999999999999999999999999999999999999999"
+   },
+   "expect": {
+    "glyph": "USD",
+    "logo_asset": null,
+    "badge_chain_id": 1,
+    "badge_logo_asset": "logos/chains/eip155-1.png"
+   }
+  },
+  {
+   "name": "token_mark/usdt-on-ethereum",
+   "fn": "token_mark",
+   "input": {
+    "chain_id": 1,
+    "symbol": "USDT",
+    "token_address": "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+   },
+   "expect": {
+    "glyph": "USD",
+    "logo_asset": "logos/tokens/USDT.png",
+    "badge_chain_id": 1,
+    "badge_logo_asset": "logos/chains/eip155-1.png"
+   }
+  },
+  {
+   "name": "token_mark/usdt0-wears-usdts-logo",
+   "fn": "token_mark",
+   "input": {
+    "chain_id": 10,
+    "symbol": "USDT0",
+    "token_address": "0x01bff41798a0bcf287b996046ca68b395dbc1071"
+   },
+   "expect": {
+    "glyph": "USD",
+    "logo_asset": "logos/tokens/USDT.png",
+    "badge_chain_id": 10,
+    "badge_logo_asset": "logos/chains/eip155-10.png"
+   }
+  },
+  {
+   "name": "token_mark/dai-on-ethereum",
+   "fn": "token_mark",
+   "input": {
+    "chain_id": 1,
+    "symbol": "DAI",
+    "token_address": "0x6B175474E89094C44Da98b954EedeAC495271d0F"
+   },
+   "expect": {
+    "glyph": "DAI",
+    "logo_asset": "logos/tokens/DAI.png",
+    "badge_chain_id": 1,
+    "badge_logo_asset": "logos/chains/eip155-1.png"
+   }
+  },
+  {
+   "name": "token_mark/usdc-on-gnosis-badge-has-no-logo-shipped",
+   "fn": "token_mark",
+   "input": {
+    "chain_id": 100,
+    "symbol": "USDC",
+    "token_address": "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
+   },
+   "expect": {
+    "glyph": "USD",
+    "logo_asset": "logos/tokens/USDC.png",
+    "badge_chain_id": 100,
+    "badge_logo_asset": null
+   }
+  },
+  {
+   "name": "token_mark/a-token-not-built-in-draws-its-glyph",
+   "fn": "token_mark",
+   "input": {
     "chain_id": 137,
     "symbol": "POL",
-    "token_address": "0x0000000000000000000000000000000000001010",
-    "named": []
+    "token_address": "0x0000000000000000000000000000000000001010"
    },
    "expect": {
     "glyph": "POL",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-137/0x0000000000000000000000000000000000001010/logo.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": 137,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-137.png"
+    "badge_logo_asset": "logos/chains/eip155-137.png"
    }
   },
   {
    "name": "token_mark/malformed-address-draws-the-glyph",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "USDC",
-    "token_address": "0x1234",
-    "named": []
+    "token_address": "0x1234"
    },
    "expect": {
     "glyph": "USD",
-    "logo_urls": [],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "token_mark/uppercase-0X-prefix-is-malformed",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "USDC",
-    "token_address": "0XA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-    "named": []
+    "token_address": "0XA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
    },
    "expect": {
     "glyph": "USD",
-    "logo_urls": [],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "token_mark/empty-address-is-not-the-native-coin",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "ETH",
-    "token_address": "",
-    "named": []
+    "token_address": ""
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
-   "name": "token_mark/malformed-address-keeps-named-urls",
+   "name": "token_mark/chain-0-names-no-token",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
-    "chain_id": 1,
-    "symbol": "USDC",
-    "token_address": "not-an-address",
-    "named": [
-     "https://cdn.example/usdc.png"
-    ]
-   },
-   "expect": {
-    "glyph": "USD",
-    "logo_urls": [
-     "https://cdn.example/usdc.png"
-    ],
-    "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-   }
-  },
-  {
-   "name": "token_mark/named-first-deduped",
-   "fn": "token_mark",
-   "input": {
-    "ethereum_data_url": "",
-    "chain_id": 1,
-    "symbol": "USDT",
-    "token_address": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
-    "named": [
-     "https://cdn.example/usdt.png",
-     "",
-     "https://cdn.example/usdt.png",
-     "   ",
-     "https://ethereum-data.getvela.app/assets/eip155-1/0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png"
-    ]
-   },
-   "expect": {
-    "glyph": "USD",
-    "logo_urls": [
-     "https://cdn.example/usdt.png",
-     "https://ethereum-data.getvela.app/assets/eip155-1/0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png",
-     "https://ethereum-data.getvela.app/assets/eip155-1/0xdac17f958d2ee523a2206206994597c13d831ec7/logo.png"
-    ],
-    "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-   }
-  },
-  {
-   "name": "token_mark/named-before-a-native-logo",
-   "fn": "token_mark",
-   "input": {
-    "ethereum_data_url": "",
-    "chain_id": 10,
-    "symbol": "ETH",
-    "token_address": null,
-    "named": [
-     "https://cdn.example/eth.png"
-    ]
-   },
-   "expect": {
-    "glyph": "ETH",
-    "logo_urls": [
-     "https://cdn.example/eth.png",
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
-    "badge_chain_id": 10,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-10.png"
-   }
-  },
-  {
-   "name": "token_mark/empty-base-is-the-built-in-endpoint",
-   "fn": "token_mark",
-   "input": {
-    "ethereum_data_url": "",
-    "chain_id": 10,
-    "symbol": "ETH",
-    "token_address": null,
-    "named": []
-   },
-   "expect": {
-    "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
-    "badge_chain_id": 10,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-10.png"
-   }
-  },
-  {
-   "name": "token_mark/blank-base-is-the-built-in-endpoint",
-   "fn": "token_mark",
-   "input": {
-    "ethereum_data_url": "  /  ",
-    "chain_id": 10,
-    "symbol": "ETH",
-    "token_address": null,
-    "named": []
-   },
-   "expect": {
-    "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
-    "badge_chain_id": 10,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-10.png"
-   }
-  },
-  {
-   "name": "token_mark/re-pointed-base-with-a-trailing-slash",
-   "fn": "token_mark",
-   "input": {
-    "ethereum_data_url": "https://data.example/",
-    "chain_id": 100,
-    "symbol": "USDC",
-    "token_address": "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83",
-    "named": []
-   },
-   "expect": {
-    "glyph": "USD",
-    "logo_urls": [
-     "https://data.example/assets/eip155-100/0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83/logo.png",
-     "https://data.example/assets/eip155-100/0xddafbb505ad214d7b80b1f830fccc89b60fb7a83/logo.png"
-    ],
-    "badge_chain_id": 100,
-    "badge_logo_url": "https://data.example/chainlogos/eip155-100.png"
-   }
-  },
-  {
-   "name": "token_mark/chain-0-builds-no-asset-url",
-   "fn": "token_mark",
-   "input": {
-    "ethereum_data_url": "",
     "chain_id": 0,
     "symbol": "USDC",
-    "token_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-    "named": []
+    "token_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
    },
    "expect": {
     "glyph": "USD",
-    "logo_urls": [],
+    "logo_asset": null,
     "badge_chain_id": 0,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/chain-0-eth-still-wears-ethereum",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 0,
     "symbol": "ETH",
-    "token_address": null,
-    "named": []
+    "token_address": null
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
+    "logo_asset": "logos/chains/eip155-1.png",
     "badge_chain_id": 0,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "token_mark/glyph-short-ticker",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "op",
-    "token_address": "0x4200000000000000000000000000000000000042",
-    "named": []
+    "token_address": "0x4200000000000000000000000000000000000042"
    },
    "expect": {
     "glyph": "OP",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-1/0x4200000000000000000000000000000000000042/logo.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "token_mark/glyph-non-bmp-ticker",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "ab🚀x",
-    "token_address": "0x9999999999999999999999999999999999999999",
-    "named": []
+    "token_address": "0x9999999999999999999999999999999999999999"
    },
    "expect": {
     "glyph": "AB🚀",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-1/0x9999999999999999999999999999999999999999/logo.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "token_mark/glyph-non-bmp-ticker-leading",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "🚀moon",
-    "token_address": "0x9999999999999999999999999999999999999999",
-    "named": []
+    "token_address": "0x9999999999999999999999999999999999999999"
    },
    "expect": {
     "glyph": "🚀MO",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/assets/eip155-1/0x9999999999999999999999999999999999999999/logo.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "token_mark/glyph-empty-ticker",
    "fn": "token_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "symbol": "",
-    "token_address": "0x1234",
-    "named": []
+    "token_address": "0x1234"
    },
    "expect": {
     "glyph": "",
-    "logo_urls": [],
+    "logo_asset": null,
     "badge_chain_id": 1,
-    "badge_logo_url": "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
+    "badge_logo_asset": "logos/chains/eip155-1.png"
    }
   },
   {
    "name": "chain_mark/base-wears-base-not-ethereum",
    "fn": "chain_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 8453,
     "native_symbol": "ETH"
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-8453.png"
-    ],
+    "logo_asset": "logos/chains/eip155-8453.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "chain_mark/ethereum",
    "fn": "chain_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 1,
     "native_symbol": "ETH"
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-1.png"
-    ],
+    "logo_asset": "logos/chains/eip155-1.png",
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
-   "name": "chain_mark/gnosis",
+   "name": "chain_mark/gnosis-has-no-logo-shipped",
    "fn": "chain_mark",
    "input": {
-    "ethereum_data_url": "https://data.example/",
     "chain_id": 100,
-    "native_symbol": "XDAI"
+    "native_symbol": "xDAI"
    },
    "expect": {
     "glyph": "XDA",
-    "logo_urls": [
-     "https://data.example/chainlogos/eip155-100.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
-   "name": "chain_mark/opbnb-wears-opbnb",
+   "name": "chain_mark/opbnb-has-no-logo-shipped",
    "fn": "chain_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 204,
     "native_symbol": "BNB"
    },
    "expect": {
     "glyph": "BNB",
-    "logo_urls": [
-     "https://ethereum-data.getvela.app/chainlogos/eip155-204.png"
-    ],
+    "logo_asset": null,
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
    "name": "chain_mark/chain-0-has-no-logo",
    "fn": "chain_mark",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 0,
     "native_symbol": "ETH"
    },
    "expect": {
     "glyph": "ETH",
-    "logo_urls": [],
+    "logo_asset": null,
     "badge_chain_id": null,
-    "badge_logo_url": null
+    "badge_logo_asset": null
    }
   },
   {
-   "name": "chain_logo_url/built-in-endpoint",
-   "fn": "chain_logo_url",
+   "name": "chain_logo_asset/bnb-chain",
+   "fn": "chain_logo_asset",
    "input": {
-    "ethereum_data_url": "",
     "chain_id": 56
    },
    "expect": {
-    "value": "https://ethereum-data.getvela.app/chainlogos/eip155-56.png"
+    "value": "logos/chains/eip155-56.png"
    }
   },
   {
-   "name": "chain_logo_url/re-pointed-endpoint",
-   "fn": "chain_logo_url",
+   "name": "chain_logo_asset/arc-testnet",
+   "fn": "chain_logo_asset",
    "input": {
-    "ethereum_data_url": "https://data.example",
-    "chain_id": 1
+    "chain_id": 5042002
    },
    "expect": {
-    "value": "https://data.example/chainlogos/eip155-1.png"
+    "value": "logos/chains/eip155-5042002.png"
    }
   },
   {
-   "name": "chain_logo_url/trailing-slashes-trimmed",
-   "fn": "chain_logo_url",
+   "name": "chain_logo_asset/gnosis-none-shipped",
+   "fn": "chain_logo_asset",
    "input": {
-    "ethereum_data_url": "https://data.example//",
-    "chain_id": 43114
+    "chain_id": 100
    },
    "expect": {
-    "value": "https://data.example/chainlogos/eip155-43114.png"
+    "value": null
    }
   },
   {
-   "name": "chain_logo_url/chain-0-is-none",
-   "fn": "chain_logo_url",
+   "name": "chain_logo_asset/sepolia-none-shipped",
+   "fn": "chain_logo_asset",
    "input": {
-    "ethereum_data_url": "",
+    "chain_id": 11155111
+   },
+   "expect": {
+    "value": null
+   }
+  },
+  {
+   "name": "chain_logo_asset/chain-0-is-none",
+   "fn": "chain_logo_asset",
+   "input": {
     "chain_id": 0
    },
    "expect": {

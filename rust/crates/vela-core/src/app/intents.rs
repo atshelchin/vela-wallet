@@ -69,7 +69,7 @@ pub enum Actor {
 pub enum Risk {
     /// Changes nothing.
     Observe,
-    /// Ordinary, reversible use: moving around, preferences, the address book.
+    /// Ordinary, reversible use: moving around, preferences.
     Operate,
     /// Security-relevant or hard to undo. An agent's request waits for the
     /// person's approval in the wallet.
@@ -88,13 +88,6 @@ pub enum Risk {
 #[cfg_attr(feature = "bindings", derive(TS), ts(rename = "IntentScreen"))]
 pub enum Screen {
     Home,
-    Contacts,
-    Contact {
-        address: String,
-    },
-    Group {
-        id: String,
-    },
     /// `page`: one of [`SETTINGS_PAGES`]; absent = Settings itself.
     Settings {
         page: Option<String>,
@@ -112,18 +105,6 @@ pub enum Screen {
     Receive {
         chain_id: Option<u32>,
     },
-    /// Explore, the dApp browser: its start page, or its current tab (spec 107).
-    Explore,
-}
-
-/// Where a tab goes ([`Action::Browse`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "bindings", derive(TS), ts(rename = "IntentBrowseStep"))]
-pub enum BrowseStep {
-    Back,
-    Forward,
-    Reload,
 }
 
 /// One recipient of a transfer to several.
@@ -169,36 +150,6 @@ pub enum Action {
     },
     SetPreference {
         preference: Preference,
-    },
-    /// Add a contact, or rename one — and, given, set its note (an empty
-    /// one clears it). Absent, the note stays as it is.
-    SaveContact {
-        address: String,
-        name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(feature = "bindings", ts(optional))]
-        note: Option<String>,
-    },
-    DeleteContact {
-        address: String,
-    },
-    /// Create a group (`id` absent), or rename one.
-    SaveGroup {
-        id: Option<String>,
-        name: String,
-    },
-    DeleteGroup {
-        id: String,
-    },
-    /// A group's whole membership.
-    SetGroupMembers {
-        id: String,
-        members: Vec<String>,
-    },
-    /// Every group a contact is in.
-    SetContactGroups {
-        address: String,
-        group_ids: Vec<String>,
     },
     /// Take one wallet off this device (its passkey is untouched).
     RemoveWallet {
@@ -282,16 +233,19 @@ pub enum Action {
     SetNetworkSpace {
         space: super::network_space::NetworkSpace,
     },
-    SetContactFavorite {
-        address: String,
-        favorite: bool,
-    },
-    /// Add a network by its chain id, as Settings → Add network does: the
-    /// wallet looks it up and checks it can serve it. `rpc_url`: an RPC to try
-    /// first (it is raced with the known ones; the fastest that answers wins).
+    /// Add a network Vela does not ship, as Settings → Add network does: it
+    /// is described by what is given — nothing is looked up (spec 111 B3) —
+    /// and the wallet checks it can serve it: `rpc_url` must answer for
+    /// `chain_id`, and Vela's contracts must be there. `explorer_url`: its
+    /// block explorer, if any.
     AddNetwork {
         chain_id: u32,
-        rpc_url: Option<String>,
+        name: String,
+        native_symbol: String,
+        rpc_url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        explorer_url: Option<String>,
     },
     /// One network's RPC or explorer. An RPC that reports another chain is
     /// refused; an empty one goes back to the default.
@@ -319,52 +273,6 @@ pub enum Action {
         url: String,
     },
     ResetServiceEndpoints,
-    // -- Explore, the dApp browser (spec 107) --------------------------------
-    /// Open a site in Explore: in the current tab, or a new one. What a site
-    /// may do stays the person's: it reaches nothing until they connect it.
-    OpenSite {
-        url: String,
-        #[serde(default)]
-        new_tab: bool,
-    },
-    /// The current tab: back, forward, or reload.
-    Browse {
-        to: BrowseStep,
-    },
-    CloseTab {
-        id: String,
-    },
-    CloseAllTabs,
-    /// Pin a site to Explore's favorites, or unpin it.
-    SetSiteFavorite {
-        url: String,
-        favorite: bool,
-    },
-    /// Forget every recently visited site.
-    ClearRecentSites,
-    /// Forget one recently visited site.
-    ForgetSite {
-        origin: String,
-    },
-    /// Disconnect a site: it no longer sees the wallet's address.
-    DisconnectSite {
-        origin: String,
-    },
-    /// The network a connected site sees.
-    SetSiteNetwork {
-        origin: String,
-        chain_id: u32,
-    },
-    /// Turn down a dApp's pending request (connect, sign, send, add a
-    /// network): nothing is signed or shared.
-    RejectDappRequest {
-        id: String,
-    },
-    /// Put a dApp's pending request in front of the person. Only they answer
-    /// it, on the wallet's own sheet; the agent never approves one.
-    AskPersonDappRequest {
-        id: String,
-    },
 }
 
 /// One entry of the catalog: what the action is for, as an agent reads it.
@@ -411,7 +319,7 @@ const fn person_only(action: &'static str, description: &'static str) -> Entry {
 /// Every action, in one place: name, risk, and who may ask for it. The risk of
 /// an [`Action`] value is read from here, so a scale and its catalog cannot
 /// disagree.
-const CATALOG: [Entry; 42] = [
+const CATALOG: [Entry; 24] = [
     entry(
         "show",
         Risk::Operate,
@@ -429,32 +337,6 @@ const CATALOG: [Entry; 42] = [
         "set_preference",
         Risk::Operate,
         "Change a display or fee preference. Sharing usage statistics is a manage-level change.",
-    ),
-    entry(
-        "save_contact",
-        Risk::Operate,
-        "Add a contact, or rename one.",
-    ),
-    entry("delete_contact", Risk::Manage, "Delete a contact."),
-    entry(
-        "save_group",
-        Risk::Operate,
-        "Create a contact group, or rename one.",
-    ),
-    entry(
-        "delete_group",
-        Risk::Manage,
-        "Delete a contact group (its contacts stay).",
-    ),
-    entry(
-        "set_group_members",
-        Risk::Operate,
-        "Set which saved contacts are in a group.",
-    ),
-    entry(
-        "set_contact_groups",
-        Risk::Operate,
-        "Set which groups a contact is in.",
     ),
     entry(
         "remove_wallet",
@@ -527,14 +409,9 @@ const CATALOG: [Entry; 42] = [
         "Switch the wallet between the mainnet space (assets with real value) and the testnet space (testnets, no real value). Every list, balance and picker shows only the space's networks. The person approves it first.",
     ),
     entry(
-        "set_contact_favorite",
-        Risk::Operate,
-        "Mark a contact as a favorite, or not.",
-    ),
-    entry(
         "add_network",
         Risk::Manage,
-        "Add a network by chain id, as Settings → Add network does (the wallet checks it can serve it). An rpc_url is raced with the known RPCs; the fastest that answers is kept.",
+        "Add a network Vela does not ship, as Settings → Add network does: give its chain id, name, coin symbol, an RPC that answers for it, and optionally its block explorer. Nothing is looked up; the wallet checks the RPC serves that chain and that Vela can run there.",
     ),
     entry(
         "set_network_endpoint",
@@ -555,63 +432,12 @@ const CATALOG: [Entry; 42] = [
     entry(
         "set_service_endpoint",
         Risk::Manage,
-        "Point one of the wallet's services (ethereum_data, passkey_index, bundler_service, fiat_rates) at another URL; empty restores its default.",
+        "Point one of the wallet's services (passkey_index, bundler_service) at another URL; empty restores its default.",
     ),
     entry(
         "reset_service_endpoints",
         Risk::Manage,
         "Put every service back on its default URL.",
-    ),
-    // Explore (spec 107, owner 2026-10-27): browsing shows the person a page
-    // and changes nothing of value — a site reaches nothing until the person
-    // connects it — so it is ordinary use (E1). What a site may do stays the
-    // person's (E3).
-    entry(
-        "open_site",
-        Risk::Operate,
-        "Open a website in Explore, the wallet's dApp browser, for the person: in the current tab, or a new one (new_tab). https only (http only on this device's own network). The site gets nothing from the wallet unless the person connects it on the wallet's own sheet. Not on the web wallet, which has no browser of its own: there it opens a new browser tab.",
-    ),
-    entry(
-        "browse",
-        Risk::Operate,
-        "Go back, forward, or reload in Explore's current tab.",
-    ),
-    entry("close_tab", Risk::Operate, "Close one of Explore's tabs, by its id (vela_state explore.tabs)."),
-    entry("close_all_tabs", Risk::Operate, "Close every Explore tab."),
-    entry(
-        "set_site_favorite",
-        Risk::Operate,
-        "Pin a site to Explore's favorites, or unpin it.",
-    ),
-    entry(
-        "clear_recent_sites",
-        Risk::Operate,
-        "Forget every site in Explore's recently visited list.",
-    ),
-    entry(
-        "forget_site",
-        Risk::Operate,
-        "Forget one site from Explore's recently visited list, by its origin.",
-    ),
-    entry(
-        "disconnect_site",
-        Risk::Manage,
-        "Disconnect a connected site: it no longer sees the wallet's address. The person approves it first.",
-    ),
-    entry(
-        "set_site_network",
-        Risk::Manage,
-        "Change which network a connected site sees. The person approves it first.",
-    ),
-    entry(
-        "reject_dapp_request",
-        Risk::Operate,
-        "Turn down a dApp's pending request (vela_state explore.pending): a connection, a signature, a transaction, a network to add. Nothing is signed or shared.",
-    ),
-    entry(
-        "ask_person_dapp_request",
-        Risk::Operate,
-        "Put a dApp's pending request in front of the person on the wallet's own sheet. Only the person approves a dApp's request — you cannot — and their passkey signs anything it signs. Read it with vela_review first and tell them what it does.",
     ),
 ];
 
@@ -671,7 +497,6 @@ fn strings(values: &[&str]) -> serde_json::Value {
 fn input_schema(kind: &str) -> serde_json::Value {
     use serde_json::json;
     let address = address_schema("An Ethereum address.");
-    let group_id = json!({ "type": "string", "description": "A group's id." });
     match kind {
         "show" => {
             let screen = |name: &str, extra: serde_json::Value, required: &[&str]| {
@@ -686,9 +511,6 @@ fn input_schema(kind: &str) -> serde_json::Value {
             object(
                 json!({ "screen": { "oneOf": [
                     screen("home", json!({}), &[]),
-                    screen("contacts", json!({}), &[]),
-                    screen("contact", json!({ "address": address }), &["address"]),
-                    screen("group", json!({ "id": group_id }), &["id"]),
                     screen("settings", json!({ "page": {
                         "oneOf": [strings(&SETTINGS_PAGES), { "type": "null" }]
                     } }), &[]),
@@ -700,7 +522,6 @@ fn input_schema(kind: &str) -> serde_json::Value {
                     screen("receive", json!({
                         "chain_id": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] }
                     }), &[]),
-                    screen("explore", json!({}), &[]),
                 ] } }),
                 &["screen"],
             )
@@ -727,37 +548,7 @@ fn input_schema(kind: &str) -> serde_json::Value {
                 &["preference"],
             )
         }
-        "switch_account" | "remove_wallet" | "delete_contact" => {
-            object(json!({ "address": address }), &["address"])
-        }
-        "save_contact" => object(
-            json!({
-                "address": address,
-                "name": { "type": "string", "minLength": 1, "maxLength": NAME_MAX_CHARS },
-                "note": {
-                    "type": "string",
-                    "maxLength": NOTE_MAX_CHARS,
-                    "description": "The contact's note. Absent: kept as it is; empty: cleared."
-                }
-            }),
-            &["address", "name"],
-        ),
-        "save_group" => object(
-            json!({
-                "id": { "type": ["string", "null"], "description": "Absent or null: a new group." },
-                "name": { "type": "string", "minLength": 1, "maxLength": NAME_MAX_CHARS }
-            }),
-            &["name"],
-        ),
-        "delete_group" => object(json!({ "id": group_id }), &["id"]),
-        "set_group_members" => object(
-            json!({ "id": group_id, "members": { "type": "array", "items": address } }),
-            &["id", "members"],
-        ),
-        "set_contact_groups" => object(
-            json!({ "address": address, "group_ids": { "type": "array", "items": group_id } }),
-            &["address", "group_ids"],
-        ),
+        "switch_account" | "remove_wallet" => object(json!({ "address": address }), &["address"]),
         "clear_storage_item" => {
             let ids: Vec<&str> = storage_catalog::ITEMS.iter().map(|item| item.id).collect();
             object(json!({ "item": strings(&ids) }), &["item"])
@@ -829,9 +620,12 @@ fn input_schema(kind: &str) -> serde_json::Value {
         "add_network" => object(
             json!({
                 "chain_id": { "type": "integer", "minimum": 1 },
-                "rpc_url": { "oneOf": [url_schema(), { "type": "null" }] }
+                "name": { "type": "string", "minLength": 1 },
+                "native_symbol": { "type": "string", "minLength": 1 },
+                "rpc_url": url_schema(),
+                "explorer_url": url_schema()
             }),
-            &["chain_id"],
+            &["chain_id", "name", "native_symbol", "rpc_url"],
         ),
         "set_network_endpoint" => object(
             json!({
@@ -855,48 +649,10 @@ fn input_schema(kind: &str) -> serde_json::Value {
 
         "set_service_endpoint" => object(
             json!({
-                "field": strings(&["ethereum_data", "passkey_index", "bundler_service", "fiat_rates"]),
+                "field": strings(&["passkey_index", "bundler_service"]),
                 "url": url_schema()
             }),
             &["field", "url"],
-        ),
-        "set_contact_favorite" => object(
-            json!({ "address": address, "favorite": { "type": "boolean" } }),
-            &["address", "favorite"],
-        ),
-        "open_site" => object(
-            json!({
-                "url": { "type": "string", "pattern": "^https?://\\S+$", "description": "The page to open." },
-                "new_tab": { "type": "boolean", "description": "Open it in a new tab (default: the current one)." }
-            }),
-            &["url"],
-        ),
-        "browse" => object(
-            json!({ "to": strings(&["back", "forward", "reload"]) }),
-            &["to"],
-        ),
-        "close_tab" => object(
-            json!({ "id": { "type": "string", "description": "explore.tabs[].id" } }),
-            &["id"],
-        ),
-        "set_site_favorite" => object(
-            json!({ "url": { "type": "string", "pattern": "^https?://\\S+$" }, "favorite": { "type": "boolean" } }),
-            &["url", "favorite"],
-        ),
-        "forget_site" | "disconnect_site" => object(
-            json!({ "origin": { "type": "string", "description": "A site's origin, e.g. https://app.uniswap.org" } }),
-            &["origin"],
-        ),
-        "set_site_network" => object(
-            json!({
-                "origin": { "type": "string", "description": "A connected site's origin (explore.connected[].origin)." },
-                "chain_id": { "type": "integer", "minimum": 1 }
-            }),
-            &["origin", "chain_id"],
-        ),
-        "reject_dapp_request" | "ask_person_dapp_request" => object(
-            json!({ "id": { "type": "string", "description": "explore.pending.id" } }),
-            &["id"],
         ),
         _ => object(json!({}), &[]),
     }
@@ -910,12 +666,6 @@ impl Action {
             Self::Show { .. } => "show",
             Self::SwitchAccount { .. } => "switch_account",
             Self::SetPreference { .. } => "set_preference",
-            Self::SaveContact { .. } => "save_contact",
-            Self::DeleteContact { .. } => "delete_contact",
-            Self::SaveGroup { .. } => "save_group",
-            Self::DeleteGroup { .. } => "delete_group",
-            Self::SetGroupMembers { .. } => "set_group_members",
-            Self::SetContactGroups { .. } => "set_contact_groups",
             Self::RemoveWallet { .. } => "remove_wallet",
             Self::SignOut => "sign_out",
             Self::EraseDevice => "erase_device",
@@ -931,7 +681,6 @@ impl Action {
             Self::SetBalancePrivacy { .. } => "set_balance_privacy",
             Self::RefreshBalances => "refresh_balances",
             Self::SetNetworkSpace { .. } => "set_network_space",
-            Self::SetContactFavorite { .. } => "set_contact_favorite",
             Self::AddNetwork { .. } => "add_network",
             Self::SetNetworkEndpoint { .. } => "set_network_endpoint",
             Self::SetOnlyMyNode { .. } => "set_only_my_node",
@@ -939,17 +688,6 @@ impl Action {
 
             Self::SetServiceEndpoint { .. } => "set_service_endpoint",
             Self::ResetServiceEndpoints => "reset_service_endpoints",
-            Self::OpenSite { .. } => "open_site",
-            Self::Browse { .. } => "browse",
-            Self::CloseTab { .. } => "close_tab",
-            Self::CloseAllTabs => "close_all_tabs",
-            Self::SetSiteFavorite { .. } => "set_site_favorite",
-            Self::ClearRecentSites => "clear_recent_sites",
-            Self::ForgetSite { .. } => "forget_site",
-            Self::DisconnectSite { .. } => "disconnect_site",
-            Self::SetSiteNetwork { .. } => "set_site_network",
-            Self::RejectDappRequest { .. } => "reject_dapp_request",
-            Self::AskPersonDappRequest { .. } => "ask_person_dapp_request",
         }
     }
 
@@ -1114,69 +852,6 @@ fn named(value: &str, what: &str) -> Result<(), Reason> {
     }
 }
 
-/// The longest name a contact or a group may have, in characters: room for
-/// a full name or a company's, not for a page of text.
-pub const NAME_MAX_CHARS: usize = 64;
-
-/// The longest note a contact may carry, in characters: a line or two
-/// about who this is, not a document.
-pub const NOTE_MAX_CHARS: usize = 280;
-
-/// The characters that reorder the text around them (Unicode's
-/// bidirectional controls): in a name they can make "Bob" read as someone
-/// else's, or run an address backwards.
-#[must_use]
-pub fn is_bidi_control(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
-/// A contact's or a group's name: not empty, at most [`NAME_MAX_CHARS`],
-/// and nothing in it that reorders the text around it or is not text.
-fn person_name(value: &str, what: &str) -> Result<(), Reason> {
-    named(value, what)?;
-    let name = value.trim();
-    if name.chars().count() > NAME_MAX_CHARS {
-        return invalid(format!(
-            "{what} is too long: at most {NAME_MAX_CHARS} characters"
-        ));
-    }
-    if name.chars().any(is_bidi_control) {
-        return invalid(format!(
-            "{what} must not contain characters that reorder the text (bidirectional controls)"
-        ));
-    }
-    if name.chars().any(char::is_control) {
-        return invalid(format!("{what} must not contain control characters"));
-    }
-    Ok(())
-}
-
-/// A contact's note: at most [`NOTE_MAX_CHARS`], line breaks allowed, and
-/// nothing that reorders the text around it or is not text. Empty clears it.
-fn contact_note(value: &str) -> Result<(), Reason> {
-    let note = value.trim();
-    if note.chars().count() > NOTE_MAX_CHARS {
-        return invalid(format!(
-            "a contact's note is too long: at most {NOTE_MAX_CHARS} characters"
-        ));
-    }
-    if note.chars().any(is_bidi_control) {
-        return invalid(
-            "a contact's note must not contain characters that reorder the text (bidirectional controls)",
-        );
-    }
-    if note
-        .chars()
-        .any(|c| c.is_control() && c != '\n' && c != '\t')
-    {
-        return invalid("a contact's note must not contain control characters");
-    }
-    Ok(())
-}
-
 fn one_of(value: &str, allowed: &[&str], what: &str) -> Result<(), Reason> {
     if allowed.contains(&value) {
         Ok(())
@@ -1225,10 +900,7 @@ fn preference(preference: &Preference) -> Result<(), Reason> {
 pub fn validate(action: &Action) -> Result<(), Reason> {
     match action {
         Action::Show { screen } => match screen {
-            Screen::Home
-            | Screen::Contacts
-            | Screen::Explore
-            | Screen::Receive { chain_id: None } => Ok(()),
+            Screen::Home | Screen::Receive { chain_id: None } => Ok(()),
             Screen::Receive {
                 chain_id: Some(chain),
             } => chain_named(*chain),
@@ -1237,8 +909,6 @@ pub fn validate(action: &Action) -> Result<(), Reason> {
                 token.as_deref().map_or(Ok(()), address)
             }
             Screen::Activity { id } => named(id, "activity id"),
-            Screen::Contact { address: value } => address(value),
-            Screen::Group { id } => named(id, "group id"),
             Screen::Settings { page } => match page {
                 Some(page) if !SETTINGS_PAGES.contains(&page.as_str()) => {
                     invalid(format!("no settings page is called {page}"))
@@ -1246,35 +916,10 @@ pub fn validate(action: &Action) -> Result<(), Reason> {
                 _ => Ok(()),
             },
         },
-        Action::SwitchAccount { address: value }
-        | Action::RemoveWallet { address: value }
-        | Action::DeleteContact { address: value } => address(value),
+        Action::SwitchAccount { address: value } | Action::RemoveWallet { address: value } => {
+            address(value)
+        }
         Action::SetPreference { preference: value } => preference(value),
-        Action::SaveContact {
-            address: value,
-            name,
-            note,
-        } => address(value)
-            .and_then(|()| person_name(name, "a contact's name"))
-            .and_then(|()| note.as_deref().map_or(Ok(()), contact_note)),
-        Action::SaveGroup { id, name } => {
-            if let Some(id) = id {
-                named(id, "group id")?;
-            }
-            person_name(name, "a group's name")
-        }
-        Action::DeleteGroup { id } => named(id, "group id"),
-        Action::SetGroupMembers { id, members } => {
-            named(id, "group id")?;
-            members.iter().try_for_each(|member| address(member))
-        }
-        Action::SetContactGroups {
-            address: value,
-            group_ids,
-        } => {
-            address(value)?;
-            group_ids.iter().try_for_each(|id| named(id, "group id"))
-        }
         Action::ClearStorageItem { item } => {
             let ids: Vec<&str> = storage_catalog::ITEMS
                 .iter()
@@ -1325,13 +970,21 @@ pub fn validate(action: &Action) -> Result<(), Reason> {
             address: contract,
         } => chain_named(*chain_id).and_then(|()| address(contract)),
         Action::DeleteActivity { id } => named(id, "activity id"),
-        Action::SetContactFavorite { address: value, .. } => address(value),
         Action::SetBalancePrivacy { .. }
         | Action::RefreshBalances
         | Action::SetNetworkSpace { .. } => Ok(()),
-        Action::AddNetwork { chain_id, rpc_url } => {
+        Action::AddNetwork {
+            chain_id,
+            name,
+            native_symbol,
+            rpc_url,
+            explorer_url,
+        } => {
             chain_named(*chain_id)?;
-            rpc_url.as_deref().map_or(Ok(()), web_url)
+            named(name, "name")?;
+            named(native_symbol, "native_symbol")?;
+            web_url(rpc_url)?;
+            explorer_url.as_deref().map_or(Ok(()), web_url)
         }
         Action::SetNetworkEndpoint { chain_id, url, .. } => {
             chain_named(*chain_id)?;
@@ -1354,16 +1007,6 @@ pub fn validate(action: &Action) -> Result<(), Reason> {
             }
         }
         Action::ResetServiceEndpoints => Ok(()),
-        Action::OpenSite { url, .. } | Action::SetSiteFavorite { url, .. } => site_url(url),
-        Action::ForgetSite { origin } | Action::DisconnectSite { origin } => site_origin(origin),
-        Action::SetSiteNetwork { origin, chain_id } => {
-            site_origin(origin)?;
-            chain_named(*chain_id)
-        }
-        Action::CloseTab { id }
-        | Action::RejectDappRequest { id }
-        | Action::AskPersonDappRequest { id } => named(id, "id"),
-        Action::Browse { .. } | Action::CloseAllTabs | Action::ClearRecentSites => Ok(()),
         Action::SignOut
         | Action::EraseDevice
         | Action::ClearCaches
@@ -1388,32 +1031,6 @@ fn web_url(url: &str) -> Result<(), Reason> {
         invalid(format!("not an http(s) URL: {url}"))
     } else {
         Ok(())
-    }
-}
-
-/// A page an agent may open (E2, spec 107): what the browser itself would
-/// load from a typed address — `https`, or `http` only on this device or the
-/// person's own network, where a public `http` page is refused as the
-/// browser warns of it.
-fn site_url(url: &str) -> Result<(), Reason> {
-    web_url(url)?;
-    let Some(origin) = super::dapp_permissions::origin_of(url.trim()) else {
-        return invalid(format!("not a web page: {url}"));
-    };
-    if super::dapp_permissions::is_insecure_public_origin(&origin) {
-        return invalid(format!(
-            "{origin} is plain http on the public internet: open its https address"
-        ));
-    }
-    Ok(())
-}
-
-/// A site's origin, as the browser keys its sites: scheme, host, port.
-fn site_origin(origin: &str) -> Result<(), Reason> {
-    match super::dapp_permissions::origin_of(origin.trim()) {
-        Some(parsed) if parsed == origin.trim().trim_end_matches('/') => Ok(()),
-        Some(parsed) => invalid(format!("an origin has no path: {parsed}")),
-        None => invalid(format!("not a site's origin: {origin}")),
     }
 }
 
@@ -1684,15 +1301,6 @@ pub fn shows(action: &Action) -> Option<Screen> {
             Preference::FeeSpeed(_) => settings("fee-speed"),
             Preference::Analytics(_) => Some(Screen::Settings { page: None }),
         },
-        Action::SaveContact { address, .. }
-        | Action::SetContactFavorite { address, .. }
-        | Action::SetContactGroups { address, .. } => Some(Screen::Contact {
-            address: address.clone(),
-        }),
-        Action::SetGroupMembers { id, .. } => Some(Screen::Group { id: id.clone() }),
-        Action::DeleteContact { .. } | Action::SaveGroup { .. } | Action::DeleteGroup { .. } => {
-            Some(Screen::Contacts)
-        }
         Action::RemoveWallet { .. } => settings("account"),
         Action::ClearStorageItem { .. } | Action::ClearCaches => settings("storage"),
         Action::AddNetwork { .. }
@@ -1701,18 +1309,6 @@ pub fn shows(action: &Action) -> Option<Screen> {
         | Action::RemoveNetwork { .. } => settings("networks"),
 
         Action::SetServiceEndpoint { .. } | Action::ResetServiceEndpoints => settings("endpoints"),
-        // Explore shows itself: the page, the tabs, the lists.
-        Action::OpenSite { .. }
-        | Action::Browse { .. }
-        | Action::CloseTab { .. }
-        | Action::CloseAllTabs
-        | Action::SetSiteFavorite { .. }
-        | Action::ClearRecentSites
-        | Action::ForgetSite { .. }
-        | Action::DisconnectSite { .. }
-        | Action::SetSiteNetwork { .. } => Some(Screen::Explore),
-        // The request's own sheet is where it shows.
-        Action::RejectDappRequest { .. } | Action::AskPersonDappRequest { .. } => None,
         Action::SignOut
         | Action::EraseDevice
         | Action::ConfigureAgent { .. }
@@ -1726,10 +1322,42 @@ pub fn shows(action: &Action) -> Option<Screen> {
 /// Actions the catalog once offered and no longer does, each with what to do
 /// instead. An agent that learned the old catalog is told this, by name,
 /// rather than handed a parse error about a variant it cannot see.
-pub const RETIRED_ACTIONS: [(&str, &str); 1] = [(
-    "set_provider_key",
-    "RPC provider keys are no longer a setting: Vela turned every saved key into the RPC of the networks it served. Set a network's own RPC with set_network_endpoint instead.",
-)];
+pub const RETIRED_ACTIONS: [(&str, &str); 19] = [
+    (
+        "set_provider_key",
+        "RPC provider keys are no longer a setting: Vela turned every saved key into the RPC of the networks it served. Set a network's own RPC with set_network_endpoint instead.",
+    ),
+    // Spec 111 (B6): the address book is gone. A recipient is named by ENS or
+    // as one of the person's own accounts; nothing else keeps a name.
+    ("save_contact", ADDRESS_BOOK_GONE),
+    ("delete_contact", ADDRESS_BOOK_GONE),
+    ("save_group", ADDRESS_BOOK_GONE),
+    ("delete_group", ADDRESS_BOOK_GONE),
+    ("set_group_members", ADDRESS_BOOK_GONE),
+    ("set_contact_groups", ADDRESS_BOOK_GONE),
+    ("set_contact_favorite", ADDRESS_BOOK_GONE),
+    // Spec 111 (B7): the in-app dApp browser is gone, and with it the
+    // connected sites and pending requests that only it reported. dApps reach
+    // the wallet through the browser extension, WalletPair and Vela Connect,
+    // each on the wallet's own sheet.
+    ("open_site", BROWSER_GONE),
+    ("browse", BROWSER_GONE),
+    ("close_tab", BROWSER_GONE),
+    ("close_all_tabs", BROWSER_GONE),
+    ("set_site_favorite", BROWSER_GONE),
+    ("clear_recent_sites", BROWSER_GONE),
+    ("forget_site", BROWSER_GONE),
+    ("disconnect_site", BROWSER_GONE),
+    ("set_site_network", BROWSER_GONE),
+    ("reject_dapp_request", BROWSER_GONE),
+    ("ask_person_dapp_request", BROWSER_GONE),
+];
+
+const ADDRESS_BOOK_GONE: &str =
+    "The wallet no longer keeps an address book: give the recipient's address (or an ENS name the person confirms) when you prepare a transfer.";
+
+const BROWSER_GONE: &str =
+    "The wallet no longer has a browser of its own: dApps reach it through the browser extension, WalletPair or Vela Connect, and the person answers their requests on the wallet's own sheet.";
 
 /// Why `kind` is no longer an action, when it is a retired one
 /// ([`RETIRED_ACTIONS`]) — what every shell answers an agent that asks for it.

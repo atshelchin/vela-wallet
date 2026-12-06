@@ -26,9 +26,14 @@
 //!     node refuses nothing — it only times out — and is exactly the case
 //!     that must still go offline and come back.
 //!
-//! On [`NetEdge::CameBack`] a shell resets its failed pages' attempt counts
-//! and retries the one in front (`browser_load::retry_when_network_returns`),
-//! clears transient logo misses (`remote_mark`) and forces a balance read.
+//! On [`NetEdge::CameBack`] a shell retries what failed, clears transient
+//! logo misses (`remote_mark`) and forces a balance read.
+//!
+//! Also here, for a shell that names a transport failure in a log line or a
+//! refusal: [`probe_code`] (the classes, alike on every client) and
+//! [`host_of`] (the host a line names, never the URL). Both came from the
+//! in-app browser's load rules (spec 079), which went with the browser
+//! (spec 111 B7).
 //!
 //! Spec 082 round 2 (RJ14, G53): the count is of sources, not calls. Each
 //! miss names where it came from (`source`: the chain id of a pooled read;
@@ -55,6 +60,34 @@ pub const SOURCES_BEFORE_OFFLINE: usize = 2;
 /// How long nothing may have answered before a run of misses is "offline"
 /// (RJ14), in milliseconds.
 pub const OFFLINE_QUIET_MS: f64 = 10_000.0;
+
+/// The codes a transport failure is classed by (spec 079 research R4, the
+/// desktop's own probe): the same class names on every client's log lines.
+pub mod probe_code {
+    pub const DNS: i64 = 1;
+    pub const REFUSED: i64 = 2;
+    pub const TIMEOUT: i64 = 3;
+    pub const TLS: i64 = 4;
+    pub const CONNECT: i64 = 5;
+    /// The route's proxy could not be reached, timed out before answering,
+    /// or its PAC could not run (spec 082, RD2/RD9) — never a proxy that
+    /// answered for the host.
+    pub const PROXY: i64 = 6;
+}
+
+/// The host of an address as written, for a log line: userinfo dropped, the
+/// port kept, nothing normalised.
+#[must_use]
+pub fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or(rest)
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
 
 /// The count so far. A fresh app is online with no misses.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

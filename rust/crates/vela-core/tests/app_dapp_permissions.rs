@@ -2,10 +2,9 @@
 //! one test per rule (inventory `### dapp_permissions (P2)`, invariants ②, ③,
 //! ⑤, ⑨, narrowed by spec 070 T063).
 //!
-//! The in-app browser's consent flow is NOT tested here any more: spec 070 moved
-//! every browser onto `dapp_browser`, which owns those rules and their tests
-//! (`app_dapp_browser.rs`). What is left is the grant store, the window's three
-//! entries, and the pure helpers other machines import from this one.
+//! The in-app browsers' consent flow went with the browsers (spec 111 B7).
+//! What is left is the grant store, the window's three entries, and the pure
+//! helpers other machines import from this one.
 
 #![cfg(feature = "crux")]
 
@@ -15,9 +14,9 @@ use support::DomainDriver;
 use vela_core::app::dapp_permissions::{
     dapp_spelling, decide_popup_request, granted_to_signed_in, is_connect_method,
     is_insecure_public_origin, is_secure_context, is_signing_method, offers_wallet, origin_of,
-    popup_origin_refusal, resolve_granted, settle_on_close, DappPermissions, DpermGrant,
-    DpermOperation as Op, DpermPopupDecision, DpermPopupOutcome, DpermPopupView,
-    DpermRejectReason as Reason, DpermRespondPayload as Payload, Event,
+    popup_origin_refusal, settle_on_close, DappPermissions, DpermGrant, DpermOperation as Op,
+    DpermPopupDecision, DpermPopupOutcome, DpermPopupView, DpermRejectReason as Reason,
+    DpermRespondPayload as Payload, Event,
 };
 
 type Sut = DomainDriver<DappPermissions>;
@@ -1181,26 +1180,6 @@ fn an_account_switch_hands_no_spelling_of_the_new_account() {
     assert!(ops.is_empty(), "{ops:?}");
 }
 
-/// `resolve_granted` is unchanged: it matches in any case and returns the
-/// grant as stored (its JavaScript twin in the worker cannot checksum).
-#[test]
-fn resolve_granted_still_matches_case_insensitively() {
-    let stored = grant(V_LOWER);
-    assert_eq!(
-        resolve_granted(Some(&stored), Some(&[V.to_owned()])),
-        vec![V_LOWER.to_owned()]
-    );
-    let stored = grant(V);
-    assert_eq!(
-        resolve_granted(Some(&stored), Some(&[V_LOWER.to_owned()])),
-        vec![V.to_owned()]
-    );
-    assert!(resolve_granted(Some(&stored), Some(&[A1.to_owned()])).is_empty());
-}
-
-/// A grant stored lower-case before 082 is answered in EIP-55 by the request
-/// window too — the connect answer and the forward — while a pinned address
-/// in either case still matches it.
 #[test]
 fn the_popup_answers_an_old_lower_case_grant_in_eip55() {
     let mut sut = Sut::new();

@@ -3,8 +3,7 @@
 //!
 //! ## One source of service defaults
 //!
-//! The key index, the relay (bundler and sponsor), the fiat rates, the bug
-//! report — each shell used to carry its own copy of these addresses
+//! The key index, the relay (bundler and sponsor), the bug report — each shell used to carry its own copy of these addresses
 //! (Android's `RegistryClient.DEFAULT_REGISTRY_URL`, iOS's
 //! `RegistryClient.defaultURL`, the desktop's `registry::DEFAULT_REGISTRY_URL`,
 //! the web's `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget:
@@ -37,16 +36,12 @@ use serde::{Deserialize, Serialize};
 // The defaults
 // ---------------------------------------------------------------------------
 
-/// Chain metadata, token lists, logos (`ethereum-data`).
-pub const ETHEREUM_DATA_URL: &str = "https://ethereum-data.getvela.app";
 /// The passkey key index (p256-index v2): where a new account's keys are
 /// recorded and a returning passkey finds its wallet.
 pub const PASSKEY_INDEX_URL: &str = "https://p256-index-v2.getvela.app";
 /// The Vela relay: the ERC-4337 bundler, gas quotes and the sponsor
 /// (`/v1/sponsor`, `/v1/treasury`, `/v1/account`).
 pub const BUNDLER_SERVICE_URL: &str = "https://vela-relay-cf.getvela.app";
-/// Fiat rates (vela-currency, a Frankfurter instance). `base=USD` is required.
-pub const FIAT_RATES_URL: &str = "https://vela-currency.getvela.app/v2/rates?base=USD";
 /// The passkey model directory: answers for models the compiled catalog does
 /// not carry. Read only.
 pub const AAGUID_DIRECTORY_URL: &str = "https://aaguid-explorer.awesometools.dev";
@@ -76,10 +71,8 @@ pub const REFUSED_ENGLISH: &str =
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceDefaults {
-    pub ethereum_data_url: String,
     pub passkey_index_url: String,
     pub bundler_service_url: String,
-    pub fiat_rates_url: String,
     pub aaguid_directory_url: String,
     pub bug_report_url: String,
     pub signing_page_url: String,
@@ -89,10 +82,8 @@ pub struct ServiceDefaults {
 #[must_use]
 pub fn service_defaults() -> ServiceDefaults {
     ServiceDefaults {
-        ethereum_data_url: ETHEREUM_DATA_URL.to_owned(),
         passkey_index_url: PASSKEY_INDEX_URL.to_owned(),
         bundler_service_url: BUNDLER_SERVICE_URL.to_owned(),
-        fiat_rates_url: FIAT_RATES_URL.to_owned(),
         aaguid_directory_url: AAGUID_DIRECTORY_URL.to_owned(),
         bug_report_url: BUG_REPORT_URL.to_owned(),
         signing_page_url: SIGNING_PAGE_URL.to_owned(),
@@ -105,11 +96,9 @@ pub fn service_defaults_json() -> String {
     serde_json::to_string(&service_defaults()).unwrap_or_default()
 }
 
-const ALL_DEFAULTS: [&str; 7] = [
-    ETHEREUM_DATA_URL,
+const ALL_DEFAULTS: [&str; 5] = [
     PASSKEY_INDEX_URL,
     BUNDLER_SERVICE_URL,
-    FIAT_RATES_URL,
     AAGUID_DIRECTORY_URL,
     BUG_REPORT_URL,
     SIGNING_PAGE_URL,

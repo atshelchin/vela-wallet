@@ -311,7 +311,7 @@ async fn run<G: Fn() -> bool + ?Sized>(
 
     stage(deps, id, Stage::Performing);
     let before = deps.world();
-    let mut baseline = intent_rules::baseline(action, &before);
+    let mut baseline = intent_rules::baseline(&before);
     let now = deps.now_ms();
     match deps.perform(action, &before, now, actor).await {
         Performed::Done => {}
@@ -468,21 +468,23 @@ mod tests {
         }
     }
 
-    fn delete_group() -> Action {
-        serde_json::from_value(serde_json::json!({ "type": "delete_group", "id": "g1" })).unwrap()
+    /// A manage-level request: removing a network the person added.
+    fn remove_network() -> Action {
+        serde_json::from_value(serde_json::json!({ "type": "remove_network", "chain_id": 7777 }))
+            .unwrap()
     }
 
-    fn with_group(fake: &mut Fake) {
+    fn with_added_network(fake: &mut Fake) {
         fake.world = serde_json::from_value(serde_json::json!({
             "agent_enabled": true,
-            "contacts": { "loaded": true, "contacts": [], "groups": [{ "id": "g1", "name": "Team" }] }
+            "networks": { "networks": [{ "chain_id": 7777, "display_name": "Mine", "is_custom": true }] }
         }))
         .unwrap();
         fake.effect = Box::new(|action, world| {
-            if matches!(action, Action::DeleteGroup { .. })
-                && let Some(book) = world.contacts.as_mut()
+            if matches!(action, Action::RemoveNetwork { .. })
+                && let Some(networks) = world.networks.as_mut()
             {
-                book.groups.clear();
+                networks.networks.clear();
             }
             Performed::Done
         });
@@ -491,20 +493,25 @@ mod tests {
     #[test]
     fn a_manage_request_waits_for_the_person_and_is_done_once_seen() {
         let mut fake = Fake::new();
-        with_group(&mut fake);
+        with_added_network(&mut fake);
         fake.each_sleep = Box::new(|book, _| {
             if let Some(id) = book.approvals.first().map(|pending| pending.id) {
                 book.answer(id, true);
             }
         });
-        let outcome = block_on(invoke(&mut fake, Actor::Agent, delete_group(), &|| false));
+        let outcome = block_on(invoke(&mut fake, Actor::Agent, remove_network(), &|| false));
         assert_eq!(outcome, Outcome::Completed);
-        assert_eq!(fake.performed, ["delete_group"]);
+        assert_eq!(fake.performed, ["remove_network"]);
         assert!(fake.book.approvals.is_empty());
         assert_eq!(fake.book.activity[0].outcome, Some(Outcome::Completed));
         assert_eq!(fake.book.activity[0].stage, None);
         // And the person is shown where it happened.
-        assert_eq!(fake.revealed, [Screen::Contacts]);
+        assert_eq!(
+            fake.revealed,
+            [Screen::Settings {
+                page: Some("networks".into())
+            }]
+        );
     }
 
     #[test]
@@ -523,10 +530,10 @@ mod tests {
         ];
         for (person, code) in cases {
             let mut fake = Fake::new();
-            with_group(&mut fake);
+            with_added_network(&mut fake);
             fake.each_sleep = person;
             let Outcome::Rejected { reason } =
-                block_on(invoke(&mut fake, Actor::Agent, delete_group(), &|| false))
+                block_on(invoke(&mut fake, Actor::Agent, remove_network(), &|| false))
             else {
                 panic!("rejected");
             };
@@ -538,14 +545,14 @@ mod tests {
 
         // The bridge gave up on the call while it waited.
         let mut fake = Fake::new();
-        with_group(&mut fake);
+        with_added_network(&mut fake);
         let waited = Cell::new(0);
         let gone = || {
             waited.set(waited.get() + 1);
             waited.get() > 3
         };
         let Outcome::Rejected { reason } =
-            block_on(invoke(&mut fake, Actor::Agent, delete_group(), &gone))
+            block_on(invoke(&mut fake, Actor::Agent, remove_network(), &gone))
         else {
             panic!("rejected");
         };
@@ -558,9 +565,11 @@ mod tests {
     #[test]
     fn the_person_is_never_asked_and_an_agent_switched_off_is_refused() {
         let mut fake = Fake::new();
-        with_group(&mut fake);
+        with_added_network(&mut fake);
         assert_eq!(
-            block_on(invoke(&mut fake, Actor::Person, delete_group(), &|| false)),
+            block_on(invoke(&mut fake, Actor::Person, remove_network(), &|| {
+                false
+            })),
             Outcome::Completed
         );
         assert!(
@@ -570,10 +579,10 @@ mod tests {
         assert!(fake.revealed.is_empty(), "the person is where they did it");
 
         let mut fake = Fake::new();
-        with_group(&mut fake);
+        with_added_network(&mut fake);
         fake.world.agent_enabled = false;
         let Outcome::Rejected { reason } =
-            block_on(invoke(&mut fake, Actor::Agent, delete_group(), &|| false))
+            block_on(invoke(&mut fake, Actor::Agent, remove_network(), &|| false))
         else {
             panic!("rejected");
         };
@@ -584,10 +593,12 @@ mod tests {
     #[test]
     fn a_change_that_never_shows_is_not_observed() {
         let mut fake = Fake::new();
-        with_group(&mut fake);
+        with_added_network(&mut fake);
         fake.effect = Box::new(|_, _| Performed::Done);
         let Outcome::Rejected { reason } =
-            block_on(invoke(&mut fake, Actor::Person, delete_group(), &|| false))
+            block_on(invoke(&mut fake, Actor::Person, remove_network(), &|| {
+                false
+            }))
         else {
             panic!("rejected");
         };
@@ -600,11 +611,11 @@ mod tests {
         let mut fake = Fake::new();
         fake.world = serde_json::from_value(serde_json::json!({
             "agent_enabled": true,
-            "contacts": { "loaded": true, "contacts": [], "groups": [] }
+            "networks": { "networks": [] }
         }))
         .unwrap();
         let Outcome::Rejected { reason } =
-            block_on(invoke(&mut fake, Actor::Agent, delete_group(), &|| false))
+            block_on(invoke(&mut fake, Actor::Agent, remove_network(), &|| false))
         else {
             panic!("rejected");
         };

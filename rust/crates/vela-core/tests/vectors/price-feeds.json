@@ -1,0 +1,270 @@
+{
+ "source": "spec 111 B5 / Appendix A: the Chainlink price rule of vela-core app/price_feeds.rs, hand-written 2026-12-06. Floats compare to 1e-12 relative.",
+ "cases": [
+  {
+   "name": "eth-fresh",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "139269640000",
+    "decimals": 8,
+    "updated_at": 1764999940,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": 1392.6964
+  },
+  {
+   "name": "zero-is-no-price",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "0",
+    "decimals": 8,
+    "updated_at": 1765000000,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": null
+  },
+  {
+   "name": "negative-is-no-price",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "-5",
+    "decimals": 8,
+    "updated_at": 1765000000,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": null
+  },
+  {
+   "name": "hourly-at-the-edge",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "100000000",
+    "decimals": 8,
+    "updated_at": 1764994600,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": 1.0
+  },
+  {
+   "name": "hourly-past-the-edge",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "100000000",
+    "decimals": 8,
+    "updated_at": 1764994599,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": null
+  },
+  {
+   "name": "daily-at-the-edge",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "100000000",
+    "decimals": 8,
+    "updated_at": 1764870400,
+    "now": 1765000000,
+    "heartbeat_s": 86400
+   },
+   "expect": 1.0
+  },
+  {
+   "name": "daily-past-the-edge",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "100000000",
+    "decimals": 8,
+    "updated_at": 1764870399,
+    "now": 1765000000,
+    "heartbeat_s": 86400
+   },
+   "expect": null
+  },
+  {
+   "name": "future-within-skew",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "100000000",
+    "decimals": 8,
+    "updated_at": 1765000300,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": 1.0
+  },
+  {
+   "name": "future-past-skew",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "100000000",
+    "decimals": 8,
+    "updated_at": 1765000301,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": null
+  },
+  {
+   "name": "php-18-decimals",
+   "fn": "price_from_round",
+   "input": {
+    "answer": "15610121602847284",
+    "decimals": 18,
+    "updated_at": 1764996400,
+    "now": 1765000000,
+    "heartbeat_s": 86400
+   },
+   "expect": 0.015610121602847284
+  },
+  {
+   "name": "raw-eth",
+   "fn": "price_from_round_data",
+   "input": {
+    "result_hex": "0x0000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000206d1e0f40000000000000000000000000000000000000000000000000000000006933c304000000000000000000000000000000000000000000000000000000006933c3040000000000000000000000000000000000000000000000000000000000000007",
+    "decimals": 8,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": 1392.6964
+  },
+  {
+   "name": "raw-negative",
+   "fn": "price_from_round_data",
+   "input": {
+    "result_hex": "0x0000000000000000000000000000000000000000000000000000000000000007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000006933c340000000000000000000000000000000000000000000000000000000006933c3400000000000000000000000000000000000000000000000000000000000000007",
+    "decimals": 8,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": null
+  },
+  {
+   "name": "raw-not-five-words",
+   "fn": "price_from_round_data",
+   "input": {
+    "result_hex": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "decimals": 8,
+    "now": 1765000000,
+    "heartbeat_s": 3600
+   },
+   "expect": null
+  },
+  {
+   "name": "usd-is-one",
+   "fn": "display_rate_from_round_data",
+   "input": {
+    "code": "USD",
+    "result_hex": "",
+    "now": 1765000000
+   },
+   "expect": 1.0
+  },
+  {
+   "name": "eur-from-its-feed",
+   "fn": "display_rate_from_round_data",
+   "input": {
+    "code": "EUR",
+    "result_hex": "0x00000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000006741598000000000000000000000000000000000000000000000000000000006933b530000000000000000000000000000000000000000000000000000000006933b5300000000000000000000000000000000000000000000000000000000000000007",
+    "now": 1765000000
+   },
+   "expect": 0.9236083531139455
+  },
+  {
+   "name": "not-a-display-currency",
+   "fn": "display_rate_from_round_data",
+   "input": {
+    "code": "TWD",
+    "result_hex": "0x00000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000006741598000000000000000000000000000000000000000000000000000000006933b530000000000000000000000000000000000000000000000000000000006933b5300000000000000000000000000000000000000000000000000000000000000007",
+    "now": 1765000000
+   },
+   "expect": null
+  },
+  {
+   "name": "stale-eur",
+   "fn": "display_rate_from_round_data",
+   "input": {
+    "code": "EUR",
+    "result_hex": "0x00000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000006741598000000000000000000000000000000000000000000000000000000006930b600000000000000000000000000000000000000000000000000000000006930b6000000000000000000000000000000000000000000000000000000000000000007",
+    "now": 1765000000
+   },
+   "expect": null
+  },
+  {
+   "name": "eth-on-base",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 8453,
+    "token_address": null
+   },
+   "expect": "ETH"
+  },
+  {
+   "name": "pol",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 137,
+    "token_address": null
+   },
+   "expect": "POL"
+  },
+  {
+   "name": "xdai",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 100,
+    "token_address": null
+   },
+   "expect": "DAI"
+  },
+  {
+   "name": "arc-native-usdc",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 5042002,
+    "token_address": null
+   },
+   "expect": "USDC"
+  },
+  {
+   "name": "mon-has-none",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 143,
+    "token_address": null
+   },
+   "expect": null
+  },
+  {
+   "name": "usdt0-on-op",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 10,
+    "token_address": "0x01bff41798a0bcf287b996046ca68b395dbc1071"
+   },
+   "expect": "USDT"
+  },
+  {
+   "name": "usdc-on-ethereum-any-case",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 1,
+    "token_address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+   },
+   "expect": "USDC"
+  },
+  {
+   "name": "a-stranger-calling-itself-usdc",
+   "fn": "price_feed_asset",
+   "input": {
+    "chain_id": 1,
+    "token_address": "0x9999999999999999999999999999999999999999"
+   },
+   "expect": null
+  }
+ ]
+}

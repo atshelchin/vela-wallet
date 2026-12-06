@@ -80,6 +80,12 @@ pub fn storage_is_ours(key: &str) -> bool {
     storage_catalog::is_ours(key)
 }
 
+/// A key of a feature the wallet no longer has (spec 111): delete it on sight.
+#[wasm_bindgen(js_name = storageIsRetiredKey)]
+pub fn storage_is_retired_key(key: &str) -> bool {
+    storage_catalog::is_retired_key(key)
+}
+
 /// Records in a stored list value; `undefined` when it is not a list.
 #[wasm_bindgen(js_name = storageRecordsIn)]
 pub fn storage_records_in(value: &str) -> Option<u32> {

@@ -256,7 +256,6 @@ fn source_priority_table_is_verbatim() {
     assert_eq!(source_priority(RpcSource::Default), 1_000.0);
     assert_eq!(source_priority(RpcSource::Public), 500.0);
     assert_eq!(source_priority(RpcSource::Builtin), 100.0);
-    assert_eq!(source_priority(RpcSource::Fallback), 10.0);
 }
 
 /// Latency penalty: -1 per 10ms above 200ms, capped at 200; reliability
@@ -3179,7 +3178,7 @@ fn a_dead_host_is_never_swept_in_any_tier_the_pool_fills() {
             seed(DEAD_INDEX, RpcSource::Default),
             seed(PUB1, RpcSource::Public),
             seed(DEAD_INDEX, RpcSource::Builtin),
-            seed(DEAD_EXTRA, RpcSource::Fallback),
+            seed(DEAD_EXTRA, RpcSource::Builtin),
         ],
         vec![seed(BRELAY, RpcSource::Builtin)],
         T0,
@@ -3224,7 +3223,7 @@ fn a_persons_own_endpoint_and_a_chains_last_one_are_kept() {
     let mut sut = Sut::new();
     sut.dispatch(rpc_call("c0", "eth_call", T0));
     let ops = sut.resolve(config(
-        vec![seed(OWN, RpcSource::User), seed(DEAD, RpcSource::Fallback)],
+        vec![seed(OWN, RpcSource::User), seed(DEAD, RpcSource::Builtin)],
         vec![seed(BRELAY, RpcSource::Builtin)],
         T0,
     ));
@@ -3233,7 +3232,7 @@ fn a_persons_own_endpoint_and_a_chains_last_one_are_kept() {
     let mut sut = Sut::new();
     sut.dispatch(rpc_call("c0", "eth_call", T0));
     let ops = sut.resolve(config(
-        vec![seed(DEAD, RpcSource::Fallback)],
+        vec![seed(DEAD, RpcSource::Builtin)],
         vec![seed(BRELAY, RpcSource::Builtin)],
         T0,
     ));

@@ -203,6 +203,12 @@ pub fn storage_is_erasable_key(key: String) -> bool {
     storage_catalog::is_erasable_key(&key)
 }
 
+/// A key of a feature the wallet no longer has (spec 111): delete it on sight.
+#[uniffi::export]
+pub fn storage_is_retired_key(key: String) -> bool {
+    storage_catalog::is_retired_key(&key)
+}
+
 /// Records in a stored list value; `None` when it is not a list.
 #[uniffi::export]
 pub fn storage_records_in(value: String) -> Option<u32> {

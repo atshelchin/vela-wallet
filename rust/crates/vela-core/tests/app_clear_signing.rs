@@ -108,6 +108,50 @@ fn resolve_tx(sut: &mut Sut, to: &str, data: &str, value: &str) -> Vec<Op> {
     sut.resolve(Res::Clock { now_ms: NOW })
 }
 
+/// The chain's answers to the `decimals()` and `symbol()` reads outstanding,
+/// as `tokens` (`(address without 0x, decimals, symbol)`) says — a token
+/// outside the built-in registry is read on chain like any contract.
+fn answer_token_reads(sut: &mut Sut, tokens: &[(&str, u64, &str)]) {
+    loop {
+        let next = sut.outstanding().into_iter().find_map(|op| match op {
+            Op::RpcEthCall {
+                chain_id,
+                to,
+                probe: probe @ (ClearProbe::Decimals | ClearProbe::Symbol),
+                ..
+            } => Some((chain_id, to, probe)),
+            _ => None,
+        });
+        let Some((chain_id, to, probe)) = next else {
+            return;
+        };
+        let token = tokens
+            .iter()
+            .find(|(address, ..)| to.trim_start_matches("0x").eq_ignore_ascii_case(address));
+        let result = token.map(|(_, decimals, symbol)| match probe {
+            ClearProbe::Decimals => format!("0x{decimals:064x}"),
+            _ => {
+                let mut body: String = symbol.bytes().map(|b| format!("{b:02x}")).collect();
+                while body.len() % 64 != 0 {
+                    body.push('0');
+                }
+                format!("0x{:064x}{:064x}{body}", 32, symbol.len())
+            }
+        });
+        let (want_to, want_probe) = (to.clone(), probe);
+        sut.resolve_matching(
+            |op| matches!(op, Op::RpcEthCall { to, probe, .. } if *to == want_to && *probe == want_probe),
+            Res::RpcAnswer {
+                probe,
+                chain_id,
+                to,
+                rpc_error: result.is_none(),
+                result,
+            },
+        );
+    }
+}
+
 fn message_view(
     method: ClearSignMethod,
     payload: &str,
@@ -1773,11 +1817,9 @@ fn local_uniswap_v2_swap_renders_richly_without_network() {
         pad(USDC),
         pad(weth),
     );
-    let ops = resolve_tx(&mut sut, UNIV2, &swap, "0x0");
-    assert!(
-        ops.is_empty(),
-        "local descriptor + known tokens: zero round-trips"
-    );
+    resolve_tx(&mut sut, UNIV2, &swap, "0x0");
+    // USDC is built in; WETH is not (spec 111 B4) and is read on chain.
+    answer_token_reads(&mut sut, &[(weth, 18, "WETH")]);
 
     let result = sut.view().result.expect("swap result");
     assert_eq!(result.intent, "Swap");
@@ -1797,7 +1839,7 @@ fn local_uniswap_v2_swap_renders_richly_without_network() {
         .iter()
         .find(|f| f.role == ClearFieldRole::ReceiveAmount)
         .expect("receive field");
-    assert!(recv.value.contains("WETH"));
+    assert!(recv.value.contains("WETH?"), "its own word, so marked");
     assert!(recv.value.contains("0.5"));
 }
 
@@ -1828,7 +1870,15 @@ fn wsteth_wrap_resolves_token_from_metadata_constant() {
         &data,
         "0x0",
     );
-    assert!(ops.is_empty());
+    assert!(
+        ops.iter()
+            .all(|op| matches!(op, Op::RpcEthCall { .. } | Op::Timer { .. })),
+        "only stETH's own reads: {ops:?}"
+    );
+    answer_token_reads(
+        &mut sut,
+        &[("ae7ab96520de3a18e5e111b5eaab095312d7fe84", 18, "stETH")],
+    );
     let result = sut.view().result.expect("wrap result");
     assert_eq!(result.intent, "Wrap");
     assert!(result.fields[0].value.contains("stETH"));

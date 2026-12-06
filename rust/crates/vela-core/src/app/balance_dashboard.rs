@@ -243,11 +243,9 @@ pub fn token_balance_double(balance: &str) -> f64 {
 }
 
 /// Chains whose native asset is itself an ERC-20 (spec 038, the founder's
-/// Celo report): the chain data names that contract as the "wrapped" native,
-/// but nothing is wrapped — `balanceOf` there and the native balance are ONE
-/// balance, and a shell that lists both counts the holding twice (CELO 6.96 +
-/// WCELO 6.96). Every shell's balance walk asks here before adding the
-/// wrapped slot; the address still serves the native price quote.
+/// Celo report): `balanceOf` there and the native balance are ONE balance,
+/// and a walk that lists both counts the holding twice (CELO 6.96 + WCELO
+/// 6.96). [`read_plan`] leaves out a person's token at that address.
 #[must_use]
 pub fn native_token_as_erc20(chain_id: u32) -> Option<&'static str> {
     match chain_id {
@@ -259,7 +257,7 @@ pub fn native_token_as_erc20(chain_id: u32) -> Option<&'static str> {
     }
 }
 
-/// Whether the chain's "wrapped" native at `address` is the native itself.
+/// Whether the contract at `address` is the chain's native coin itself.
 #[must_use]
 pub fn wrapped_native_is_the_native(chain_id: u32, address: &str) -> bool {
     native_token_as_erc20(chain_id).is_some_and(|known| known.eq_ignore_ascii_case(address))
@@ -276,16 +274,6 @@ pub fn wrapped_native_is_the_native(chain_id: u32, address: &str) -> bool {
 #[must_use]
 pub fn chain_has_native_coin(chain_id: u32) -> bool {
     !super::fee_policy::is_tempo_chain(chain_id)
-}
-
-/// One of a chain's curated stablecoins, as the chain data lists it
-/// (`stables[]`: `symbol`, `contract`; its `type` only orders the quote
-/// preference and is not read here).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct StableRef {
-    pub symbol: String,
-    pub contract: String,
 }
 
 /// One token the person added on this chain (their saved list, this chain's
@@ -305,15 +293,12 @@ pub struct TokenRef {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum ReadKind {
-    /// The chain's own coin: `eth_getBalance`, priced as the native.
+    /// The chain's own coin: `eth_getBalance`.
     Native,
-    /// A registry stablecoin: `balanceOf` + `decimals()`, worth
-    /// [`ReadSlot::peg_usd`].
+    /// A built-in stablecoin ([`super::token_registry`]): `balanceOf`, its
+    /// registry decimals.
     Stable,
-    /// The wrapped native coin: `balanceOf` + `decimals()`, priced as the
-    /// native.
-    Wrapped,
-    /// The person's own token: `balanceOf`, its saved decimals, priced by DEX.
+    /// The person's own token: `balanceOf`, its saved decimals.
     Custom,
 }
 
@@ -324,23 +309,22 @@ pub struct ReadSlot {
     pub kind: ReadKind,
     /// The token contract; `None` for the native coin.
     pub contract: Option<String>,
-    /// The registry's or the person's symbol. Empty for [`ReadKind::Native`]
-    /// and [`ReadKind::Wrapped`]: the shell names the chain's coin from its
-    /// own chain data (the wallet's spelling wins — "xDAI"; the wrapped one is
-    /// "W" + it).
+    /// The registry's or the person's symbol. Empty for [`ReadKind::Native`]:
+    /// the shell names the chain's coin (the wallet's spelling wins — "xDAI").
     pub symbol: String,
     /// The person's saved name for a custom token (or one that overrode a
     /// registry entry); the symbol for a registry stablecoin; empty for the
-    /// native and wrapped coins, which the shell names.
+    /// native coin, which the shell names.
     #[serde(default)]
     pub name: String,
-    /// `Some`: known — no `decimals()` read. `None`: read it on chain
-    /// (stablecoins, the wrapped coin); the native coin takes the chain data's
-    /// native decimals.
+    /// `Some`: known — no `decimals()` read (a registry stablecoin's, a
+    /// person's saved ones). `None`: the native coin, 18.
     pub known_decimals: Option<u8>,
-    /// `Some(1.0)` for a registry stablecoin: membership in the curated list
-    /// is the price, the same ≈$1 every client already used.
-    pub peg_usd: Option<f64>,
+    /// The Chainlink feed that prices the slot ([`super::price_feeds`], by
+    /// its `asset`): the chain's coin's, a built-in stablecoin's. `None` is
+    /// "price unavailable" — a coin with no feed, a person's own token (spec
+    /// 111 B5: prices come only from Chainlink).
+    pub price_feed: Option<String>,
 }
 
 /// Which balances one chain's read covers, in order (RE9, G24 — the iPhone
@@ -348,24 +332,22 @@ pub struct ReadSlot {
 /// from its total):
 ///
 /// 1. the native coin, unless the chain has none ([`chain_has_native_coin`]);
-/// 2. the registry stablecoins (`peg_usd = 1.0`, decimals read on chain);
-/// 3. the wrapped native, unless it IS the native ([`wrapped_native_is_the_native`]);
-/// 4. the person's custom tokens.
+/// 2. the chain's built-in stablecoins ([`super::token_registry`], spec 111
+///    B4 — no chain document lists them any more), with their decimals;
+/// 3. the person's custom tokens.
 ///
 /// A contract appears once, compared in lower case: the first slot keeps its
-/// place and its kind (a registry stablecoin stays priced at its peg), and a
-/// custom entry for the same contract lends it its metadata — the person's
-/// symbol, name and saved decimals. A custom entry for the contract that IS
+/// place, its kind and its feed (a built-in stablecoin stays priced by its
+/// feed), and a custom entry for the same contract lends it its metadata —
+/// the person's symbol, name and saved decimals. A custom entry for the contract that IS
 /// the native coin (Celo's GoldToken) is left out: the native slot already
 /// reads that balance, and reading it twice counts it twice. Blank contracts
 /// are skipped.
 #[must_use]
-pub fn read_plan(
-    chain_id: u32,
-    stables: &[StableRef],
-    wrapped_native: Option<&str>,
-    custom: &[TokenRef],
-) -> Vec<ReadSlot> {
+pub fn read_plan(chain_id: u32, custom: &[TokenRef]) -> Vec<ReadSlot> {
+    let feed = |token: Option<&str>| {
+        super::price_feeds::token_feed(chain_id, token).map(|feed| feed.asset.to_owned())
+    };
     let mut plan = Vec::new();
     if chain_has_native_coin(chain_id) {
         plan.push(ReadSlot {
@@ -374,35 +356,19 @@ pub fn read_plan(
             symbol: String::new(),
             name: String::new(),
             known_decimals: None,
-            peg_usd: None,
+            price_feed: feed(None),
         });
     }
-    for stable in stables {
+    for (contract, token) in super::token_registry::registry_contracts_on(chain_id) {
         push_new(
             &mut plan,
             ReadSlot {
                 kind: ReadKind::Stable,
-                contract: Some(stable.contract.trim().to_owned()),
-                symbol: stable.symbol.clone(),
-                name: stable.symbol.clone(),
-                known_decimals: None,
-                peg_usd: Some(1.0),
-            },
-        );
-    }
-    if let Some(wrapped) = wrapped_native
-        .map(str::trim)
-        .filter(|wrapped| !wrapped_native_is_the_native(chain_id, wrapped))
-    {
-        push_new(
-            &mut plan,
-            ReadSlot {
-                kind: ReadKind::Wrapped,
-                contract: Some(wrapped.to_owned()),
-                symbol: String::new(),
-                name: String::new(),
-                known_decimals: None,
-                peg_usd: None,
+                contract: Some(contract.to_owned()),
+                symbol: token.symbol.to_owned(),
+                name: token.symbol.to_owned(),
+                known_decimals: u8::try_from(token.decimals).ok(),
+                price_feed: feed(Some(contract)),
             },
         );
     }
@@ -417,7 +383,7 @@ pub fn read_plan(
             symbol: token.symbol.clone(),
             name: token.name.clone(),
             known_decimals: Some(token.decimals),
-            peg_usd: None,
+            price_feed: None,
         };
         match plan
             .iter_mut()

@@ -1115,8 +1115,7 @@ pub enum Event {
     /// `params[0].chainId` string — hex or decimal, parsed here so the
     /// -32602 / 4902 split matches `dapp-connection.tsx:354-388`.
     /// r10 follow-up: the request `id` came from a site a network-space
-    /// switch moved to `chain_id` (the in-app browser's
-    /// `DbrSigningView.space_note`, the extension's request record): its
+    /// switch moved to `chain_id` (the extension's request record): its
     /// sheet says so once ([`SignRequestView::space_note`]). Send it right
     /// after [`Event::RequestArrived`]; for any other id it is nothing.
     SpaceNoted { id: String, chain_id: u32 },

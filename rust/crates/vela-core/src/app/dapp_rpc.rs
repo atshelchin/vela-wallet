@@ -6,23 +6,14 @@
 //! `DappRpc.swift`, Android `DappRpc.kt` — each pinned to the JS by its own
 //! parity test and each answering the edges differently (`eth_sign` 4200 in
 //! the extension, 4900 "disconnected" on native; `wallet_addEthereumChain`
-//! switching in one and silently not switching in three). The in-app browsers
-//! now route through [`classify`] inside the `dapp_browser` machine; the
-//! extension's service worker keeps its JS table (it cannot run the core on
-//! every page load) and a web unit test replays it against this one over wasm.
+//! switching in one and silently not switching in three). The extension's
+//! service worker keeps its JS table (it cannot run the core on every page
+//! load) and a web unit test replays it against this one over wasm. The
+//! page-side provider itself is `provider/inpage.js`, which the extension
+//! bundles (the in-app browsers that injected it went with spec 111 B7).
 //!
-//! Also here, because every in-app browser needs exactly the same bytes:
-//!
-//! - [`provider_script`] — THE page-side provider (`provider/inpage.js`, the
-//!   file the extension bundles too) plus the ONE bridge. Hosts differ only
-//!   in the function that posts a string to native code.
-//! - [`parse_page_message`] — the bridge's envelope, validated the way the
-//!   extension's `isWellFormedRequest` validates it.
-//! - [`result_json`] / [`error_json`] / [`event_json`] — what is delivered
-//!   back, addressed to one document.
-//! - [`browser_input`] — address-bar text → the URL to load.
-//! - [`sign_error_message`] — the words a page reads for a signing refusal,
-//!   formerly a table in every shell's signing executor.
+//! Also here: [`sign_error_message`] — the words a page reads for a signing
+//! refusal, formerly a table in every shell's signing executor.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -31,20 +22,6 @@ use super::sign_request::SignErrorKind;
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
-
-/// The postMessage channel tag every page-side message carries.
-pub const CHANNEL: &str = "vela-1193";
-
-/// THE page-side provider, classic script (spec 070 research R3).
-pub const PROVIDER_JS: &str = include_str!("../../provider/inpage.js");
-
-/// The largest params payload a page may send (`protocol.js`
-/// `MAX_REQUEST_BYTES`). Typed data and batched calls fit comfortably; a
-/// page sending more is trying its luck with the wallet's memory.
-pub const MAX_REQUEST_BYTES: usize = 512 * 1024;
-/// Request ids are the page's own (`SESSION_UUID:seq`), never longer.
-pub const MAX_ID_CHARS: usize = 128;
-pub const MAX_METHOD_CHARS: usize = 100;
 
 // ---------------------------------------------------------------------------
 // The table — byte-equal to `extension/lib/protocol.js`
@@ -399,8 +376,7 @@ pub enum DappAddOutcome {
     Declined,
     /// Vela's contracts are not all on the chain ([`ADD_NOT_COMPATIBLE`]).
     NotCompatible,
-    /// The catalog does not know the chain and the page gave no RPC that
-    /// answers for it (-32602).
+    /// The page gave no RPC that answers for the chain (-32602).
     BadRpc,
     /// Another add-network request is open (-32002).
     Busy,
@@ -416,8 +392,8 @@ pub const ADD_NOT_COMPATIBLE: i64 = 4902;
 pub const ADD_BUSY: i64 = -32002;
 
 /// The error a page is answered for `outcome` (`None` = answered `null`):
-/// one table for every client — the in-app browsers (`dapp_browser`) and the
-/// extension's request window.
+/// one table for every client that forwards a page's request (the
+/// extension's request window).
 pub fn add_outcome_error(outcome: &DappAddOutcome, chain_id: u32) -> Option<(i64, String)> {
     match outcome {
         DappAddOutcome::Added { .. } => None,
@@ -645,202 +621,6 @@ pub fn capabilities(
     Ok(Value::Object(answer))
 }
 
-// ---------------------------------------------------------------------------
-// The page → native envelope
-// ---------------------------------------------------------------------------
-
-/// One validated request.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PageRequest {
-    pub doc: String,
-    pub id: String,
-    pub method: String,
-    /// A JSON array (absent params arrive as `[]`) — or, for
-    /// `wallet_watchAsset` alone, the object EIP-747 specifies.
-    pub params: Value,
-}
-
-/// What a bridge message turned out to be.
-#[derive(Clone, Debug, PartialEq)]
-pub enum PageMessage {
-    /// A document started — sent before the page's own scripts run (and again
-    /// when a back-forward-cache restore brings it back). `href` is the
-    /// document's own URL: it is what ties a hello to the navigation that
-    /// produced it when the platform reports that navigation late.
-    Hello {
-        doc: String,
-        href: Option<String>,
-    },
-    Request(PageRequest),
-    /// Refused on shape. `id` is present when the page can be told; without
-    /// one there is nobody to answer and the message is dropped.
-    Invalid {
-        doc: Option<String>,
-        id: Option<String>,
-        code: i64,
-        message: &'static str,
-    },
-    /// Not ours (no `t`, or an unknown `t`). Dropped silently.
-    Ignored,
-}
-
-/// Parse and validate one bridge message (`{t:"hello",doc}` or
-/// `{t:"req",doc,id,method,params}`), the extension's `isWellFormedRequest`
-/// rules plus the document id.
-pub fn parse_page_message(message_json: &str) -> PageMessage {
-    // A payload far past the params cap is refused before it is even parsed.
-    if message_json.len() > MAX_REQUEST_BYTES + 64 * 1024 {
-        return PageMessage::Invalid {
-            doc: None,
-            id: None,
-            code: -32602,
-            message: "Request too large",
-        };
-    }
-    let Ok(Value::Object(object)) = serde_json::from_str::<Value>(message_json) else {
-        return PageMessage::Ignored;
-    };
-    let doc = object
-        .get("doc")
-        .and_then(Value::as_str)
-        .filter(|doc| !doc.is_empty() && doc.len() <= MAX_ID_CHARS)
-        .map(str::to_owned);
-    match object.get("t").and_then(Value::as_str) {
-        Some("hello") => match doc {
-            Some(doc) => PageMessage::Hello {
-                doc,
-                href: object
-                    .get("href")
-                    .and_then(Value::as_str)
-                    .filter(|href| href.len() <= 8 * 1024)
-                    .map(str::to_owned),
-            },
-            None => PageMessage::Ignored,
-        },
-        Some("req") => {
-            let id = object
-                .get("id")
-                .and_then(Value::as_str)
-                .filter(|id| !id.is_empty() && id.chars().count() <= MAX_ID_CHARS)
-                .map(str::to_owned);
-            let invalid = |code: i64, message: &'static str| PageMessage::Invalid {
-                doc: doc.clone(),
-                id: id.clone(),
-                code,
-                message,
-            };
-            let (Some(doc_id), Some(request_id)) = (doc.clone(), id.clone()) else {
-                return invalid(-32600, "Invalid request");
-            };
-            let method = match object.get("method").and_then(Value::as_str) {
-                Some(method)
-                    if !method.is_empty() && method.chars().count() <= MAX_METHOD_CHARS =>
-                {
-                    method.to_owned()
-                }
-                _ => return invalid(-32600, "Invalid request"),
-            };
-            // The bridge marks params it could not serialise (cyclic, BigInt).
-            if object.get("bad").and_then(Value::as_bool) == Some(true) {
-                return invalid(-32602, "Invalid params");
-            }
-            let params = match object.get("params") {
-                None | Some(Value::Null) => Value::Array(Vec::new()),
-                Some(params @ Value::Array(_)) => params.clone(),
-                // EIP-747 is the one method whose params are an OBJECT
-                // (`{type, options}`); refusing it broke every "add this token
-                // to your wallet" button (found on the device, spec 070).
-                Some(params @ Value::Object(_)) if method == "wallet_watchAsset" => params.clone(),
-                Some(_) => return invalid(-32602, "Expected params to be an array"),
-            };
-            if params.to_string().len() > MAX_REQUEST_BYTES {
-                return invalid(-32602, "Request too large");
-            }
-            PageMessage::Request(PageRequest {
-                doc: doc_id,
-                id: request_id,
-                method,
-                params,
-            })
-        }
-        _ => PageMessage::Ignored,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The native → page wire (what `__velaDeliver` receives)
-// ---------------------------------------------------------------------------
-
-/// A successful answer to request `id` of document `doc`.
-pub fn result_json(doc: &str, id: &str, result: &Value) -> String {
-    json!({ "doc": doc, "dir": "res", "id": id, "result": result }).to_string()
-}
-
-/// An EIP-1193 error answer.
-pub fn error_json(doc: &str, id: &str, code: i64, message: &str) -> String {
-    json!({ "doc": doc, "dir": "res", "id": id, "error": { "code": code, "message": message } })
-        .to_string()
-}
-
-/// A JSON-RPC error body passed through from a node (a revert is an answer the
-/// page asked for), keeping `data` when there is one.
-pub fn error_body_json(doc: &str, id: &str, error: &Value) -> String {
-    let code = error.get("code").and_then(Value::as_i64).unwrap_or(-32603);
-    let message = error
-        .get("message")
-        .and_then(Value::as_str)
-        .filter(|m| !m.is_empty())
-        .unwrap_or("The node refused this call");
-    let mut body = json!({ "code": code, "message": message });
-    if let Some(data) = error.get("data") {
-        body["data"] = data.clone();
-    }
-    json!({ "doc": doc, "dir": "res", "id": id, "error": body }).to_string()
-}
-
-/// The error answer for a SIGNING refusal: the same envelope, plus the core's
-/// own `kind` beside the code.
-///
-/// **Why `kind` is on the wire.** `SignErrorKind` is the vocabulary the core
-/// refuses in, and a page — or the shell hosting it — has to be able to act on
-/// WHICH refusal this was without matching on English. The web shell has sent
-/// it since spec 081 (`sign-executor.ts`: `{code, kind, message}`) and reads it
-/// back (`DappRequestHost`: a `self_call_blocked` sheet stays up to explain
-/// itself instead of leaving on the grace timer). Spec 070 moved the in-app
-/// browser's answer in here, and this restores that half of the contract for
-/// it: the message is for a developer to read, `kind` is for code to branch on.
-pub fn sign_error_json(
-    doc: &str,
-    id: &str,
-    code: i64,
-    kind: SignErrorKind,
-    detail: Option<&str>,
-) -> String {
-    json!({
-        "doc": doc,
-        "dir": "res",
-        "id": id,
-        "error": {
-            "code": code,
-            "kind": sign_error_kind_name(kind),
-            "message": sign_error_words(kind, detail),
-        },
-    })
-    .to_string()
-}
-
-/// The snake_case name of a kind — what `#[serde(rename_all = "snake_case")]`
-/// writes, stated once so the wire cannot drift from the enum.
-pub fn sign_error_kind_name(kind: SignErrorKind) -> String {
-    serde_json::to_value(kind)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        // Unreachable for a unit variant, and a refusal must still be
-        // answerable if it ever were: an empty kind is a missing field, not a
-        // lie about which refusal this was.
-        .unwrap_or_default()
-}
-
 /// What a page is told when signing ended in a refusal the core named.
 ///
 /// A `detail` is a FACT, not a sentence — the refused function, the capability
@@ -861,15 +641,6 @@ pub fn sign_error_words(kind: SignErrorKind, detail: Option<&str>) -> String {
         (kind, Some(detail)) => format!("{} ({detail})", sign_error_message(kind)),
         (kind, None) => sign_error_message(kind).to_owned(),
     }
-}
-
-/// An EIP-1193 event (`accountsChanged`, `chainChanged`, `disconnect`).
-pub fn event_json(doc: &str, event: &str, data: Option<Value>) -> String {
-    let mut body = json!({ "doc": doc, "dir": "evt", "event": event });
-    if let Some(data) = data {
-        body["data"] = data;
-    }
-    body.to_string()
 }
 
 /// The words a page reads when signing ends in an error the core named by
@@ -934,78 +705,15 @@ pub fn sign_error_message(kind: SignErrorKind) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The address bar
-// ---------------------------------------------------------------------------
-
-/// Where searches go (spec 070 research R6): no account, no search history.
-pub const SEARCH_URL_PREFIX: &str = "https://duckduckgo.com/?q=";
-
-/// Address-bar text → the URL to load. `None` for blank input.
-///
-/// - `http(s)://…` loads as typed.
-/// - A host (`app.uniswap.org`, `app.uniswap.org/swap`, `localhost:5173`,
-///   `192.168.1.4:8137`) gets `https://` — `http://` only for loopback and
-///   private-network hosts, which is where a person runs a local dApp.
-/// - Anything else — a word, a sentence, another scheme (`javascript:`,
-///   `file:`) — is searched, never loaded.
-pub fn browser_input(text: &str) -> Option<String> {
-    let text = text.trim();
-    if text.is_empty() {
-        return None;
-    }
-    let lower = text.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
-        if super::dapp_permissions::origin_of(text).is_some() {
-            return Some(text.to_owned());
-        }
-        return Some(search_url(text));
-    }
-    if text.chars().any(char::is_whitespace) {
-        return Some(search_url(text));
-    }
-    let host_port = text.split(['/', '?', '#']).next().unwrap_or("");
-    let host = host_port
-        .rsplit_once(':')
-        .filter(|(_, port)| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))
-        .map(|(host, _)| host)
-        .unwrap_or(host_port);
-    if host.is_empty() || host.contains(['@', ':']) {
-        return Some(search_url(text));
-    }
-    let looks_like_host = host.eq_ignore_ascii_case("localhost")
-        || is_ipv4(host)
-        || (host.contains('.')
-            && host.split('.').all(|label| {
-                !label.is_empty()
-                    && label
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            })
-            && host
-                .rsplit('.')
-                .next()
-                .is_some_and(|tld| tld.len() >= 2 && tld.bytes().any(|b| b.is_ascii_alphabetic())));
-    if !looks_like_host {
-        return Some(search_url(text));
-    }
-    let local = format!("http://{host_port}");
-    if !super::dapp_permissions::is_insecure_public_origin(&local) {
-        return Some(format!("http://{text}"));
-    }
-    Some(format!("https://{text}"))
-}
-
-/// A page another app or website asked this wallet to open
-/// (`velawallet://open?url=…`, spec 088 FR-004) → the host the person is asked
-/// about before anything loads, or `None` when the link is not opened at all.
+/// A page a dApp hands the wallet to show (an add-network request's block
+/// explorer, spec 100) → the host it names, or `None` when it is not one the
+/// wallet will keep (spec 088 FR-004's rule).
 ///
 /// Only an `https` page with a plain host: no `http` (nothing on the wire may
 /// rewrite what the person agreed to), no other scheme (`file:`,
 /// `javascript:`, `intent:`), and no user-info — `https://wallet.example@evil.example`
-/// would ask about one host and load another. The host keeps a non-default
-/// port, so what is shown is exactly where the page comes from. The URL itself
-/// is then opened as given, through [`browser_input`] like anything typed.
+/// would name one host and load another. The host keeps a non-default port,
+/// so what is shown is exactly where the page comes from.
 pub fn external_page_host(url: &str) -> Option<String> {
     let url = url.trim();
     let (scheme, rest) = url.split_once("://")?;
@@ -1020,145 +728,6 @@ pub fn external_page_host(url: &str) -> Option<String> {
     origin.strip_prefix("https://").map(str::to_owned)
 }
 
-fn is_ipv4(host: &str) -> bool {
-    let parts: Vec<&str> = host.split('.').collect();
-    parts.len() == 4
-        && parts.iter().all(|part| {
-            !part.is_empty()
-                && part.len() <= 3
-                && part.bytes().all(|b| b.is_ascii_digit())
-                && part.parse::<u16>().is_ok_and(|n| n <= 255)
-        })
-}
-
-fn search_url(query: &str) -> String {
-    let mut out = String::from(SEARCH_URL_PREFIX);
-    for byte in query.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
-// ---------------------------------------------------------------------------
-// The injected script
-// ---------------------------------------------------------------------------
-
-/// Which in-app browser the script is for. The ONLY difference is how the
-/// bridge hands a string to native code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "bindings", derive(TS), ts(rename = "DappProviderHost"))]
-pub enum ProviderHost {
-    /// `WebViewCompat.addWebMessageListener(…, "VelaHost", …)`.
-    Android,
-    /// `WKUserContentController.add(_, contentWorld: .page, name: "VelaHost")`.
-    Ios,
-    /// wry's IPC handler.
-    Desktop,
-}
-
-impl ProviderHost {
-    fn post_expression(self) -> &'static str {
-        match self {
-            Self::Android => "(s) => VelaHost.postMessage(s)",
-            Self::Ios => "(s) => window.webkit.messageHandlers.VelaHost.postMessage(s)",
-            Self::Desktop => "(s) => window.ipc.postMessage(s)",
-        }
-    }
-}
-
-/// The bridge: one document id, one hello, requests relayed, answers accepted
-/// only when addressed to THIS document.
-const BRIDGE_JS: &str = r#"
-	if (window.__velaBridge) return;
-	const CHANNEL = 'vela-1193';
-	const DOC =
-		(window.crypto && window.crypto.randomUUID && window.crypto.randomUUID()) ||
-		Date.now().toString(16) + Math.random().toString(16).slice(2);
-	const hostPost = __HOST_POST__;
-	const send = (message) => {
-		try {
-			hostPost(JSON.stringify(message));
-		} catch (error) {
-			console.error('[Vela] bridge could not reach the wallet', error);
-		}
-	};
-	Object.defineProperty(window, '__velaBridge', { value: DOC });
-	send({ t: 'hello', doc: DOC, href: location.href });
-	// A page restored from the back-forward cache is an OLD document coming
-	// back without re-running this script: it says hello again so the wallet
-	// makes it current and answers it.
-	window.addEventListener('pageshow', (ev) => {
-		if (ev.persisted) send({ t: 'hello', doc: DOC, href: location.href });
-	});
-	window.addEventListener('message', (ev) => {
-		if (ev.source !== window) return;
-		const d = ev.data;
-		if (!d || d.ch !== CHANNEL || d.dir !== 'req') return;
-		let encoded = null;
-		try {
-			encoded = JSON.stringify({ t: 'req', doc: DOC, id: d.id, method: d.method, params: d.params });
-		} catch {
-			encoded = JSON.stringify({ t: 'req', doc: DOC, id: d.id, method: d.method, bad: true });
-		}
-		try {
-			hostPost(encoded);
-		} catch (error) {
-			console.error('[Vela] bridge could not reach the wallet', error);
-		}
-	});
-	Object.defineProperty(window, '__velaDeliver', {
-		value: (json) => {
-			let m = null;
-			try {
-				m = JSON.parse(json);
-			} catch {
-				return;
-			}
-			if (!m || m.doc !== DOC) return;
-			delete m.doc;
-			window.postMessage(Object.assign({ ch: CHANNEL }, m), window.location.origin);
-		}
-	});
-"#;
-
-/// The whole document-start script for `host`: the bridge, then the
-/// provider, both skipped in any frame but the top one — an iframe gets no
-/// provider rather than one that can never be answered — and in any page that
-/// is not offered the wallet ([`super::dapp_permissions::offers_wallet`],
-/// which the machine applies again to every message):
-///
-/// - `debug_mode` off: not a secure context (spec 088 FR-004) — `https`, or
-///   `http` on loopback, read as the platform's own `window.isSecureContext`;
-/// - `debug_mode` on (spec 091): that, or `http` on this device's own network,
-///   tested on `location.hostname` by [`super::dapp_permissions::private_host_js`]
-///   — the core's rule written out of the core's tables, never a shell's copy.
-///
-/// A WebView reads the script when a document starts, so a page already open
-/// keeps the one it started with; each shell installs the new script for the
-/// next document when the setting changes (spec 091).
-pub fn provider_script(host: ProviderHost, debug_mode: bool) -> String {
-    let offered = if debug_mode {
-        format!(
-            "!(window.isSecureContext || (location.protocol === 'http:' && ({})(location.hostname)))",
-            super::dapp_permissions::private_host_js()
-        )
-    } else {
-        "!window.isSecureContext".to_owned()
-    };
-    format!(
-        "(function () {{\n\tif (window.top !== window || {offered}) return;\n{bridge}\n{provider}\n}})();\n",
-        bridge = BRIDGE_JS.replace("__HOST_POST__", host.post_expression()),
-        provider = PROVIDER_JS,
-    )
-}
-
 #[cfg(test)]
 mod tests {
 
@@ -1169,36 +738,6 @@ mod tests {
         let words = sign_error_message(SignErrorKind::ParentSafeBlocked);
         assert!(!words.contains("member of"), "{words}");
         assert!(words.contains("refused"), "{words}");
-    }
-
-    /// Spec 081, device-found: a refusal must say what happened AND carry the
-    /// kind. The page used to be answered with the refused function's name on
-    /// its own, which reads as a label.
-    #[test]
-    fn a_refused_request_is_answered_with_a_sentence_and_a_kind() {
-        let answer = sign_error_json(
-            "doc-1",
-            "rid-1",
-            -32603,
-            SignErrorKind::SelfCallBlocked,
-            Some("addOwnerWithThreshold"),
-        );
-        let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
-        let error = &answer["error"];
-        assert_eq!(error["code"], -32603);
-        assert_eq!(error["kind"], "self_call_blocked");
-        let message = error["message"].as_str().unwrap_or_default();
-        // The sentence, with the refused function named inside it — not instead
-        // of it.
-        assert!(
-            message.starts_with("The wallet refused a call that would change who controls"),
-            "{message}"
-        );
-        assert!(message.contains("addOwnerWithThreshold"), "{message}");
-        // The envelope is the same one every other answer rides.
-        assert_eq!(answer["doc"], "doc-1");
-        assert_eq!(answer["dir"], "res");
-        assert_eq!(answer["id"], "rid-1");
     }
 
     /// The detail is folded in where it is a fact, and kept verbatim where it
@@ -1229,34 +768,6 @@ mod tests {
         );
     }
 
-    /// Every kind's wire name is the serde one, so a kind added next year
-    /// cannot reach a page under a name nothing branches on.
-    #[test]
-    fn a_kinds_wire_name_is_the_one_serde_writes() {
-        for kind in [
-            SignErrorKind::UserRejected,
-            SignErrorKind::WalletSwitchedChains,
-            SignErrorKind::UnsupportedChain,
-            SignErrorKind::UnauthorizedAccount,
-            SignErrorKind::InvalidParams,
-            SignErrorKind::UnsupportedCapability,
-            SignErrorKind::UnlimitedApproval,
-            SignErrorKind::SelfCallBlocked,
-            SignErrorKind::FundingCancelled,
-            SignErrorKind::SubmitFailed,
-            SignErrorKind::StaleFeeQuote,
-            SignErrorKind::VenueBlocked,
-        ] {
-            let name = sign_error_kind_name(kind);
-            assert_eq!(
-                serde_json::to_string(&kind).unwrap_or_default(),
-                format!("\"{name}\""),
-                "{kind:?}"
-            );
-            assert!(!name.is_empty(), "{kind:?}");
-            assert!(!name.contains(char::is_uppercase), "{kind:?} → {name}");
-        }
-    }
     use super::*;
 
     #[test]
@@ -1291,48 +802,8 @@ mod tests {
         assert_eq!(chain_param(&json!({})), None);
     }
 
-    #[test]
-    fn address_bar() {
-        assert_eq!(
-            browser_input("app.uniswap.org").as_deref(),
-            Some("https://app.uniswap.org")
-        );
-        assert_eq!(
-            browser_input("  https://app.aave.com/markets  ").as_deref(),
-            Some("https://app.aave.com/markets")
-        );
-        assert_eq!(
-            browser_input("127.0.0.1:8137/").as_deref(),
-            Some("http://127.0.0.1:8137/")
-        );
-        assert_eq!(
-            browser_input("localhost:5173").as_deref(),
-            Some("http://localhost:5173")
-        );
-        assert_eq!(
-            browser_input("uniswap").as_deref(),
-            Some("https://duckduckgo.com/?q=uniswap")
-        );
-        assert_eq!(
-            browser_input("aave v3 markets").as_deref(),
-            Some("https://duckduckgo.com/?q=aave+v3+markets")
-        );
-        assert_eq!(
-            browser_input("javascript:alert(1)").as_deref(),
-            Some("https://duckduckgo.com/?q=javascript%3Aalert%281%29")
-        );
-        assert_eq!(browser_input("   "), None);
-        assert_eq!(browser_input("8.8.8.8").as_deref(), Some("https://8.8.8.8"));
-        assert_eq!(
-            browser_input("什么是以太坊").as_deref(),
-            Some(
-                "https://duckduckgo.com/?q=%E4%BB%80%E4%B9%88%E6%98%AF%E4%BB%A5%E5%A4%AA%E5%9D%8A"
-            )
-        );
-    }
-
-    /// Spec 088 FR-004: a link from outside opens only an https page, and the
-    /// person is asked about exactly the host that will load.
+    /// Spec 088 FR-004: only an https page, named by exactly the host that
+    /// will load.
     #[test]
     fn an_external_link_names_the_host_it_will_open() {
         for (url, host) in [
@@ -1361,144 +832,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn page_messages() {
-        assert_eq!(
-            parse_page_message(r#"{"t":"hello","doc":"d1"}"#),
-            PageMessage::Hello {
-                doc: "d1".to_owned(),
-                href: None
-            }
-        );
-        assert_eq!(
-            parse_page_message(r#"{"t":"req","doc":"d1","id":"x:1","method":"eth_chainId"}"#),
-            PageMessage::Request(PageRequest {
-                doc: "d1".to_owned(),
-                id: "x:1".to_owned(),
-                method: "eth_chainId".to_owned(),
-                params: json!([]),
-            })
-        );
-        assert!(matches!(
-            parse_page_message(
-                r#"{"t":"req","doc":"d1","id":"x:1","method":"eth_call","params":{"a":1}}"#
-            ),
-            PageMessage::Invalid {
-                code: -32602,
-                id: Some(_),
-                ..
-            }
-        ));
-        assert!(matches!(
-            parse_page_message(r#"{"t":"req","doc":"d1","method":"eth_call"}"#),
-            PageMessage::Invalid { id: None, .. }
-        ));
-        assert!(matches!(
-            parse_page_message(
-                r#"{"t":"req","doc":"d1","id":"x:1","method":"eth_call","bad":true}"#
-            ),
-            PageMessage::Invalid { code: -32602, .. }
-        ));
-        assert_eq!(parse_page_message("not json"), PageMessage::Ignored);
-        assert_eq!(parse_page_message(r#"{"id":"x"}"#), PageMessage::Ignored);
-        let big = format!(
-            r#"{{"t":"req","doc":"d1","id":"x:1","method":"eth_call","params":["{}"]}}"#,
-            "a".repeat(MAX_REQUEST_BYTES + 1)
-        );
-        assert!(matches!(
-            parse_page_message(&big),
-            PageMessage::Invalid {
-                code: -32602,
-                id: Some(_),
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn watch_asset_takes_the_object_eip_747_specifies() {
-        assert!(matches!(
-            parse_page_message(
-                r#"{"t":"req","doc":"d1","id":"x:2","method":"wallet_watchAsset","params":{"type":"ERC20"}}"#
-            ),
-            PageMessage::Request(_)
-        ));
-    }
-
-    #[test]
-    fn script_is_one_classic_script_per_host() {
-        for host in [
-            ProviderHost::Android,
-            ProviderHost::Ios,
-            ProviderHost::Desktop,
-        ] {
-            for debug_mode in [false, true] {
-                let script = provider_script(host, debug_mode);
-                assert!(!script.contains("__HOST_POST__"));
-                assert!(!script
-                    .lines()
-                    .any(|line| line.trim_start().starts_with("import ")
-                        || line.trim_start().starts_with("export ")));
-                assert!(script.contains("eip6963:announceProvider"));
-                assert!(provider_script(host, debug_mode).ends_with(PROVIDER_JS_TAIL));
-            }
-            // Top frame only, and only a secure context (spec 088 FR-004).
-            let ordinary = provider_script(host, false);
-            assert!(ordinary.starts_with(
-                "(function () {\n\tif (window.top !== window || !window.isSecureContext) return;"
-            ));
-            assert!(
-                !ordinary.contains("location.hostname"),
-                "no host test at all"
-            );
-            // Debug mode (spec 091): a secure context, or http on this
-            // device's network by the core's own host rule.
-            let debug = provider_script(host, true);
-            assert!(debug.starts_with(&format!(
-                "(function () {{\n\tif (window.top !== window || !(window.isSecureContext || \
-                 (location.protocol === 'http:' && ({})(location.hostname)))) return;",
-                crate::app::dapp_permissions::private_host_js()
-            )));
-            // Only the gate differs: the bridge and the provider are the same bytes.
-            assert_eq!(
-                ordinary.split_once(" return;\n").map(|(_, rest)| rest),
-                debug.split_once(" return;\n").map(|(_, rest)| rest),
-            );
-        }
-        for debug_mode in [false, true] {
-            assert!(provider_script(ProviderHost::Android, debug_mode)
-                .contains("VelaHost.postMessage(s)"));
-            assert!(
-                provider_script(ProviderHost::Ios, debug_mode).contains("messageHandlers.VelaHost")
-            );
-            assert!(provider_script(ProviderHost::Desktop, debug_mode)
-                .contains("window.ipc.postMessage"));
-        }
-    }
-
-    /// The script's last line: the provider, then the closing of the wrapper.
-    const PROVIDER_JS_TAIL: &str = "\n})();\n";
-
-    /// The host test written into the debug script holds the tables, never a
-    /// marker left unreplaced.
-    #[test]
-    fn the_scripts_host_test_is_the_cores_tables() {
-        let js = crate::app::dapp_permissions::private_host_js();
-        assert!(js.starts_with("function (host) {"));
-        assert!(!js.contains("__"), "every table marker replaced: {js}");
-        for table in [
-            r#"["localhost","::1"]"#,
-            r#"[".local"]"#,
-            "[[64512,65023],[65152,65152]]",
-            "[[127,0,255],[10,0,255],[192,168,168],[172,16,31],[169,254,254]]",
-        ] {
-            assert!(js.contains(table), "{table} in {js}");
-        }
-    }
-
     /// Spec 094: the provider says nothing in the console of every page.
     #[test]
     fn the_provider_logs_nothing_into_a_page() {
+        // The page-side provider the extension bundles.
+        const PROVIDER_JS: &str = include_str!("../../provider/inpage.js");
         assert!(!PROVIDER_JS.contains("console.log"));
         assert!(!PROVIDER_JS.contains("console.info"));
     }

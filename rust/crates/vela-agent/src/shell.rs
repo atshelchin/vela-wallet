@@ -28,7 +28,7 @@ use crate::transfers::{self, SendDesk, Transfers};
 /// What a shell does for its agent. Called on the agent's thread.
 pub trait Shell: Send + Sync {
     /// The wallet's views, as one JSON object under the names the intents
-    /// read: `session`, `contacts`, `balance`, `feed`, `networks` (once
+    /// read: `session`, `balance`, `feed`, `networks` (once
     /// loaded), `currency`, `fee_tier`, `preferences`.
     fn views(&self) -> String;
     /// Do `action` (an intent, as JSON) through the shell's own machines —
@@ -37,7 +37,7 @@ pub trait Shell: Send + Sync {
     fn perform(&self, action: String) -> String;
     /// Open `screen` (an intent's screen, as JSON) for the person.
     fn reveal(&self, screen: String);
-    /// The page the person is on: `wallet`, `contacts`, `explore`, `settings`,
+    /// The page the person is on: `wallet`, `settings`,
     /// or `welcome` while nobody is in.
     fn page(&self) -> String;
     /// The dApp signing request on its sheet (`SignRequestView` JSON), if any
@@ -731,7 +731,8 @@ mod tests {
 
     use super::*;
 
-    /// A shell holding nothing but a group, doing what it is asked.
+    /// A shell holding nothing but a network the person added, doing what it
+    /// is asked.
     #[derive(Default)]
     struct Fake {
         views: Mutex<Value>,
@@ -756,8 +757,8 @@ mod tests {
         fn perform(&self, action: String) -> String {
             let action: Value = serde_json::from_str(&action).unwrap();
             match action["type"].as_str() {
-                Some("delete_group") => {
-                    self.views.lock().unwrap()["contacts"]["groups"] = json!([]);
+                Some("remove_network") => {
+                    self.views.lock().unwrap()["networks"]["networks"] = json!([]);
                 }
                 // As the shell does: save the setting, and configure again.
                 Some("configure_agent") => {
@@ -776,7 +777,7 @@ mod tests {
                 .push(serde_json::from_str(&screen).unwrap());
         }
         fn page(&self) -> String {
-            "contacts".into()
+            "settings".into()
         }
         fn signing(&self) -> Option<String> {
             self.sheet.lock().unwrap().as_ref().map(Value::to_string)
@@ -823,7 +824,7 @@ mod tests {
                     { "index": 0, "account": { "address": MINE, "name": "Main" } }
                 ] },
                 "agent_wallets": [MINE],
-                "contacts": { "loaded": true, "contacts": [], "groups": [{ "id": "g1", "name": "Team" }] }
+                "networks": { "networks": [{ "chain_id": 7777, "display_name": "Team", "is_custom": true }] }
             })),
             ..Fake::default()
         });
@@ -833,8 +834,8 @@ mod tests {
         (fake, agent)
     }
 
-    fn delete_group() -> Action {
-        serde_json::from_value(json!({ "type": "delete_group", "id": "g1" })).unwrap()
+    fn remove_network() -> Action {
+        serde_json::from_value(json!({ "type": "remove_network", "chain_id": 7777 })).unwrap()
     }
 
     /// An agent's call as the bridge makes it, on the agent's thread.
@@ -879,14 +880,14 @@ mod tests {
         let (fake, agent) = wallet();
         let (tx, rx) = mpsc::channel();
         agent.invoke_person(
-            delete_group(),
+            remove_network(),
             Some(Box::new(move |outcome| {
                 let _ = tx.send(outcome);
             })),
         );
         let outcome: Value = serde_json::from_str(&rx.recv_timeout(WAIT).unwrap()).unwrap();
         assert_eq!(outcome["status"], "completed");
-        assert_eq!(fake.performed()[0]["type"], "delete_group");
+        assert_eq!(fake.performed()[0]["type"], "remove_network");
         assert!(
             fake.revealed.lock().unwrap().is_empty(),
             "the person is where they did it"
@@ -898,7 +899,7 @@ mod tests {
     fn an_agents_request_waits_for_the_person_then_shows_where_it_happened() {
         let (fake, agent) = wallet();
         let before = fake.changes.load(Ordering::SeqCst);
-        let (rx, _task) = call(&agent, "vela_delete_group", json!({ "id": "g1" }));
+        let (rx, _task) = call(&agent, "vela_remove_network", json!({ "chain_id": 7777 }));
         until("asked", || approvals(&agent).len() == 1);
         assert!(
             fake.changes.load(Ordering::SeqCst) > before,
@@ -915,10 +916,10 @@ mod tests {
             outcome(rx.recv_timeout(WAIT).unwrap())["status"],
             "completed"
         );
-        assert_eq!(fake.performed()[0]["type"], "delete_group");
+        assert_eq!(fake.performed()[0]["type"], "remove_network");
         assert_eq!(
             *fake.revealed.lock().unwrap(),
-            [json!({ "type": "contacts" })]
+            [json!({ "type": "settings", "page": "networks" })]
         );
         assert!(approvals(&agent).is_empty());
         let activity: Value = serde_json::from_str(&agent.activity()).unwrap();
@@ -928,7 +929,7 @@ mod tests {
     #[test]
     fn a_call_given_up_withdraws_its_request_and_does_nothing() {
         let (fake, agent) = wallet();
-        let (_rx, task) = call(&agent, "vela_delete_group", json!({ "id": "g1" }));
+        let (_rx, task) = call(&agent, "vela_remove_network", json!({ "chain_id": 7777 }));
         until("asked", || approvals(&agent).len() == 1);
         // The bridge's timeout, a lost connection: the handler is dropped.
         task.abort();
@@ -943,7 +944,7 @@ mod tests {
     #[test]
     fn stop_withdraws_what_waits_and_switches_the_agent_off() {
         let (fake, agent) = wallet();
-        let (rx, _task) = call(&agent, "vela_delete_group", json!({ "id": "g1" }));
+        let (rx, _task) = call(&agent, "vela_remove_network", json!({ "chain_id": 7777 }));
         until("asked", || approvals(&agent).len() == 1);
         agent.stop();
         assert!(
@@ -954,12 +955,12 @@ mod tests {
         assert_eq!(ended["reason"]["code"], "stopped");
         until("saved", || !fake.performed().is_empty());
         let performed = fake.performed();
-        assert_eq!(performed.len(), 1, "the group is kept: {performed:?}");
+        assert_eq!(performed.len(), 1, "the network is kept: {performed:?}");
         assert_eq!(performed[0]["type"], "configure_agent");
         assert_eq!(performed[0]["enabled"], false);
 
         // And an agent switched off is refused.
-        let (rx, _task) = call(&agent, "vela_delete_group", json!({ "id": "g1" }));
+        let (rx, _task) = call(&agent, "vela_remove_network", json!({ "chain_id": 7777 }));
         assert_eq!(
             outcome(rx.recv_timeout(WAIT).unwrap())["reason"]["code"],
             "agent_off"
@@ -989,21 +990,21 @@ mod tests {
     #[test]
     fn vela_state_is_the_shell_and_the_book_as_the_core_reads_them() {
         let (_fake, agent) = wallet();
-        let (asked, _task) = call(&agent, "vela_delete_group", json!({ "id": "g1" }));
+        let (asked, _task) = call(&agent, "vela_remove_network", json!({ "chain_id": 7777 }));
         until("asked", || approvals(&agent).len() == 1);
         let (rx, _task) = call(&agent, "vela_state", Value::Null);
         let Ok(Reply::Json(state)) = rx.recv_timeout(WAIT).unwrap() else {
             panic!("a reading");
         };
-        assert_eq!(state["page"], "contacts");
+        assert_eq!(state["page"], "settings");
         assert_eq!(
-            state["groups"][0]["name"],
-            json!({ "untrusted_text": "Team", "from": "address_book" })
+            state["networks"]["chains"][0]["name"],
+            json!({ "untrusted_text": "Team", "from": "added_network" })
         );
         assert!(state["note"].as_str().unwrap().contains("untrusted_text"));
         assert_eq!(
             state["waiting_for_person"][0]["action"]["type"],
-            "delete_group"
+            "remove_network"
         );
         assert_eq!(state["transfers"], json!([]));
         agent.answer(approvals(&agent)[0]["id"].as_u64().unwrap(), false);

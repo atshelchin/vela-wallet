@@ -86,7 +86,6 @@ fn token_of(row: &Value) -> SendToken {
         decimals: u32::try_from(row["decimals"].as_u64().expect("decimals")).expect("u32"),
         token_address: opt_text(&row["address"]),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }

@@ -608,100 +608,6 @@ pub fn sign_route(device_keys_json: String, method: String) -> Option<String> {
     vela_core::wallet_keys::sign_route_json(&device_keys_json, &method)
 }
 
-/// Which browser tabs to let go of now (spec 099 R2): an `EngineInput` JSON in
-/// (tabs, selected, recent, busy, live, pressure), an `EnginePlan` JSON out
-/// (`{"suspend":[…]}`). `None` for input that does not read. See
-/// `vela_core::app::browser_tabs`.
-#[uniffi::export]
-#[must_use]
-pub fn browser_engine_plan(input_json: String) -> Option<String> {
-    vela_core::app::browser_tabs::plan_engines_json(&input_json)
-}
-
-/// Which tabs a batch close takes (spec 099 — "close other tabs", "close tabs
-/// to the right", "close all tabs"): the strip's tabs (`ExploreView.tabs`
-/// JSON) and a `TabCloseScope` JSON (`{"type":"others","keep":…}`,
-/// `{"type":"right","of":…}`, `{"type":"all"}`) in, the ids out (JSON array).
-/// The shell closes each one's engine and tells the browser machine, then
-/// sends `explore_sites`' `tabs_closed` with them. See
-/// `vela_core::app::explore_sites::tabs_closed_by`.
-#[uniffi::export]
-#[must_use]
-pub fn explore_tabs_closed_by(tabs_json: String, scope_json: String) -> Option<String> {
-    vela_core::app::explore_sites::tabs_closed_by_json(&tabs_json, &scope_json)
-}
-
-/// What Explore shows when somebody enters it: the explore view (JSON — only
-/// `tabs`, `selected_tab` and `recent_tabs` are read), what brought it up
-/// (`"section"` from another section, `"reselect"` chosen again while up,
-/// `"page_opened"` a page opened from outside — asked once that open is in
-/// the view) and the tab whose request waits on the person
-/// (`browser_waiting_tab`) in; an `ExploreLanding` JSON out —
-/// `{"type":"home"}` or `{"type":"tab","id":…}`. `None` for input that does
-/// not read. See `vela_core::app::browser_tabs::explore_landing`.
-#[uniffi::export]
-#[must_use]
-pub fn explore_landing(
-    view_json: String,
-    entry: String,
-    waiting: Option<String>,
-) -> Option<String> {
-    vela_core::app::browser_tabs::explore_landing_json(&view_json, &entry, waiting.as_deref())
-}
-
-/// Which tab an open goes into — never over a live dApp from the home: the
-/// explore view (JSON), the tab whose page is in the view, whether that page
-/// is on screen (`false` for anything asked from the home or from outside),
-/// the address, and how it was asked for (`"address"` typed or handed in,
-/// `"site"` a favourite, recent or featured tile picked) in; an
-/// `ExploreOpenTarget` JSON out — `{"type":"load","id":…}` (send
-/// `tab_selected` when it is not the selected tab, then `tab_navigated`, and
-/// load it there), `{"type":"resume","id":…}` (a tab already on that site,
-/// or on that very address: `tab_selected`, shown as it was left) or
-/// `{"type":"new_tab"}`
-/// (`tab_opened`; never for a full strip, whose open loads in a start-page
-/// tab, else the tab used longest ago — never the dApp just left while
-/// another tab will do). `None` for input that does not read.
-/// See `vela_core::app::browser_tabs::open_target`.
-#[uniffi::export]
-#[must_use]
-pub fn browser_open_target(
-    view_json: String,
-    shown: Option<String>,
-    on_page: bool,
-    url: String,
-    kind: String,
-) -> Option<String> {
-    vela_core::app::browser_tabs::open_target_json(
-        &view_json,
-        shown.as_deref(),
-        on_page,
-        &url,
-        &kind,
-    )
-}
-
-/// The tab a strip or switcher marks as "this tab": the page's tab while a
-/// page is on screen; over the home, the selected tab only when it is a
-/// start-page tab — a tab waiting unlit is not "this tab" under a home page.
-/// `None` when nothing is lit or the view does not read. See
-/// `vela_core::app::browser_tabs::lit_tab`.
-#[uniffi::export]
-#[must_use]
-pub fn browser_lit_tab(view_json: String, shown: Option<String>, on_page: bool) -> Option<String> {
-    vela_core::app::browser_tabs::lit_tab_json(&view_json, shown.as_deref(), on_page)
-}
-
-/// The tab whose request is in front of the person — the browser machine's
-/// consent, signature or add-network sheet — from a `DbrView` JSON: what
-/// `explore_landing` takes as `waiting`. `None` while nothing waits. See
-/// `vela_core::app::browser_tabs::waiting_tab`.
-#[uniffi::export]
-#[must_use]
-pub fn browser_waiting_tab(dapp_view_json: String) -> Option<String> {
-    vela_core::app::browser_tabs::waiting_tab_json(&dapp_view_json)
-}
-
 /// May the signing confirm be tapped, and if not why (spec 099 R7): the sign, guard,
 /// clear-signing and fee views as last rendered (JSON; `fee_json` `None` with
 /// no fee session) and the speed in force (`"fast"`…, `None` with no speed
@@ -1026,6 +932,76 @@ pub fn registry_chain_unit(unit_id: u32, unit_hex: String, members_hex: String) 
 #[uniffi::export]
 pub fn public_rpc_urls(chain_id: u32) -> Vec<String> {
     vela_core::app::network_admin::public_rpc_urls(chain_id)
+}
+
+/// Every price feed, as JSON (`app::price_feeds::price_feeds_json`, spec 111
+/// B5): `{chain_id, future_skew_s, feeds: [{asset, pair, address, decimals,
+/// heartbeat_s, max_age_s, kind}], coin_aliases, display_currencies}`. The
+/// one table every shell reads `latestRoundData()` from, on chain 1.
+#[uniffi::export]
+#[must_use]
+pub fn price_feeds_json() -> String {
+    vela_core::app::price_feeds::price_feeds_json()
+}
+
+/// The price a feed's round states, or `None` — never a stale or meaningless
+/// one (`app::price_feeds::price_from_round`). `answer`: the round's
+/// `int256` answer in decimal; `updated_at` and `now`: epoch seconds.
+#[uniffi::export]
+#[must_use]
+pub fn price_from_round(
+    answer: String,
+    decimals: u8,
+    updated_at: u64,
+    now: u64,
+    heartbeat_s: u32,
+) -> Option<f64> {
+    let answer = answer.trim().parse::<i128>().ok()?;
+    vela_core::app::price_feeds::price_from_round(answer, decimals, updated_at, now, heartbeat_s)
+}
+
+/// [`price_from_round`] over `latestRoundData()`'s raw `0x` answer (five ABI
+/// words), decoded by the core (`app::price_feeds::price_from_round_data`).
+#[uniffi::export]
+#[must_use]
+pub fn price_from_round_data(
+    result_hex: String,
+    decimals: u8,
+    now: u64,
+    heartbeat_s: u32,
+) -> Option<f64> {
+    vela_core::app::price_feeds::price_from_round_data(&result_hex, decimals, now, heartbeat_s)
+}
+
+/// The asset whose feed prices a holding (`app::price_feeds::token_feed`):
+/// the chain's own coin (`token_address` `None`) or a built-in token; `None`
+/// is "price unavailable".
+#[uniffi::export]
+#[must_use]
+pub fn price_feed_asset(chain_id: u32, token_address: Option<String>) -> Option<String> {
+    vela_core::app::price_feeds::token_feed(chain_id, token_address.as_deref())
+        .map(|feed| feed.asset.to_owned())
+}
+
+/// A display currency's rate (US$1 in `code`) from its own feed's raw
+/// `latestRoundData()` answer; USD is 1 (`app::price_feeds::
+/// display_rate_from_round_data`). `None`: no feed, or a stale round.
+#[uniffi::export]
+#[must_use]
+pub fn display_rate_from_round_data(code: String, result_hex: String, now: u64) -> Option<f64> {
+    vela_core::app::price_feeds::display_rate_from_round_data(&code, &result_hex, now)
+}
+
+/// The core's built-in public RPCs of a network, in order — the RPC pool's
+/// `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
+/// 111 B3: the chain index the shells fetched for this tier is gone). Empty
+/// for a network Vela does not ship.
+#[uniffi::export]
+pub fn builtin_rpc_urls(chain_id: u32) -> Vec<String> {
+    vela_core::app::chain_rpcs::builtin_rpc_urls(chain_id)
+        .iter()
+        .map(|url| (*url).to_owned())
+        .collect()
 }
 
 /// A hidden amount as every shell draws it: the mask, then the unit the
@@ -1699,76 +1675,56 @@ pub fn first_grouped_quote_price(groups: Vec<NativeQuoteGroup>) -> Option<f64> {
     vela_core::app::balance_dashboard::first_grouped_quote_price(&groups)
 }
 
-/// Whether the chain's "wrapped" native at `address` is the native itself
-/// (spec 038, the founder's Celo report): on Celo the GoldToken IS the coin,
-/// so a balance walk that lists both counts one holding twice — CELO 6.96 and
-/// WCELO 6.96. Every shell asks here before adding the wrapped slot; the rule
-/// lives in the core so four shells cannot drift on which chains it names.
-#[uniffi::export]
-pub fn wrapped_native_is_the_native(chain_id: u32, address: String) -> bool {
-    vela_core::app::balance_dashboard::wrapped_native_is_the_native(chain_id, &address)
-}
-
 /// One balance a chain's read covers (spec 082 RE9).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct BalanceReadSlot {
-    /// `native` (`eth_getBalance`, priced as the native), `stable` (a registry
-    /// stablecoin: `balanceOf` + `decimals()`, worth `peg_usd`), `wrapped`
-    /// (`balanceOf` + `decimals()`, priced as the native) or `custom` (the
-    /// person's token: `balanceOf`, its saved decimals, priced by DEX).
+    /// `native` (`eth_getBalance`), `stable` (a built-in stablecoin:
+    /// `balanceOf`, the registry's decimals) or `custom` (the person's token:
+    /// `balanceOf`, its saved decimals).
     pub kind: String,
     /// The token contract; `None` for the native coin.
     pub contract: Option<String>,
-    /// The registry's or the person's symbol; empty for `native` and
-    /// `wrapped`, which the shell names from its own chain data.
+    /// The registry's or the person's symbol; empty for `native`, which the
+    /// shell names.
     pub symbol: String,
     /// The person's saved name for a custom token (or one that overrode a
     /// registry entry); the symbol for a registry stablecoin; empty otherwise.
     pub name: String,
-    /// `Some`: known, no `decimals()` read. `None`: read it on chain (the
-    /// native coin takes the chain data's native decimals).
+    /// `Some`: known, no `decimals()` read. `None`: the native coin, 18.
     pub known_decimals: Option<u32>,
-    /// `Some(1.0)` for a registry stablecoin.
-    pub peg_usd: Option<f64>,
+    /// The Chainlink feed (`price_feeds_json`'s `asset`) that prices the
+    /// slot; `None`: price unavailable.
+    pub price_feed: Option<String>,
 }
 
 /// Which balances one chain's read covers, in order: the native coin (unless
-/// the chain has none — Tempo), the registry stablecoins, the wrapped native
-/// (unless it IS the native), then the person's custom tokens; one slot per
-/// contract, custom metadata winning. `stables_json` is the chain data's
-/// `stables[]` (`[{"symbol","contract"}]`, other fields ignored);
-/// `custom_json` this chain's saved tokens (`[{"contract","symbol","name",
-/// "decimals"}]`). Blank text is an empty list; anything else that is not
-/// that shape is an error.
+/// the chain has none — Tempo), the chain's built-in stablecoins (spec 111
+/// B4), then the person's custom tokens; one slot per contract, custom
+/// metadata winning. `custom_json`: this chain's saved tokens
+/// (`[{"contract","symbol","name","decimals"}]`); blank text is an empty
+/// list; anything else that is not that shape is an error.
 #[uniffi::export]
 pub fn balance_read_plan(
     chain_id: u32,
-    stables_json: String,
-    wrapped_native: Option<String>,
     custom_json: String,
 ) -> Result<Vec<BalanceReadSlot>, CoreError> {
-    use vela_core::app::balance_dashboard::{read_plan, StableRef, TokenRef};
-    fn list<T: serde::de::DeserializeOwned>(what: &str, json: &str) -> Result<Vec<T>, CoreError> {
-        if json.trim().is_empty() {
-            return Ok(Vec::new());
-        }
-        json_in(what, json)
-    }
-    let stables: Vec<StableRef> = list("stables_json", &stables_json)?;
-    let custom: Vec<TokenRef> = list("custom_json", &custom_json)?;
-    Ok(
-        read_plan(chain_id, &stables, wrapped_native.as_deref(), &custom)
-            .into_iter()
-            .map(|slot| BalanceReadSlot {
-                kind: snake_name(&slot.kind),
-                contract: slot.contract,
-                symbol: slot.symbol,
-                name: slot.name,
-                known_decimals: slot.known_decimals.map(u32::from),
-                peg_usd: slot.peg_usd,
-            })
-            .collect(),
-    )
+    use vela_core::app::balance_dashboard::{read_plan, TokenRef};
+    let custom: Vec<TokenRef> = if custom_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        json_in("custom_json", &custom_json)?
+    };
+    Ok(read_plan(chain_id, &custom)
+        .into_iter()
+        .map(|slot| BalanceReadSlot {
+            kind: snake_name(&slot.kind),
+            contract: slot.contract,
+            symbol: slot.symbol,
+            name: slot.name,
+            known_decimals: slot.known_decimals.map(u32::from),
+            price_feed: slot.price_feed,
+        })
+        .collect())
 }
 
 // ---------------------------------------------------------------------------
@@ -2695,149 +2651,6 @@ pub fn sim_outcome(
     }
 }
 
-/// The whole document-start script an in-app browser injects (spec 070):
-/// THE provider (`vela-core/provider/inpage.js`, the extension's too) and
-/// the one bridge. `host` is `"android"`, `"ios"` or `"desktop"` — the only
-/// difference is how the bridge hands a string to native code.
-/// `debug_mode` is Settings' (spec 091): with it on, the script also offers
-/// the wallet to http pages on this device's own network.
-#[uniffi::export]
-pub fn dapp_provider_script(host: String, debug_mode: bool) -> String {
-    use vela_core::app::dapp_rpc::{provider_script, ProviderHost};
-    provider_script(
-        match host.as_str() {
-            "ios" => ProviderHost::Ios,
-            "desktop" => ProviderHost::Desktop,
-            _ => ProviderHost::Android,
-        },
-        debug_mode,
-    )
-}
-
-/// Whether a page at `origin` is offered the wallet (spec 091): a secure
-/// context, or — with debug mode on — http on this device's own network.
-/// The rule the browser machine's gate and the injected script follow.
-#[uniffi::export]
-pub fn dapp_offers_wallet(origin: String, debug_mode: bool) -> bool {
-    vela_core::app::dapp_permissions::offers_wallet(&origin, debug_mode)
-}
-
-/// Address-bar text → the URL to load: `https://` for a host, `http://` only
-/// for loopback / private-network hosts, a DuckDuckGo search for anything
-/// else (spec 070 research R6). `None` for blank input.
-#[uniffi::export]
-pub fn dapp_browser_input(text: String) -> Option<String> {
-    vela_core::app::dapp_rpc::browser_input(&text)
-}
-
-/// A page another app or site asked the wallet's browser to open
-/// (`velawallet://open?url=…`, spec 088): the host the person is asked about
-/// before it loads, or `None` when the link is not opened at all (only an
-/// `https` page with a plain host qualifies).
-#[uniffi::export]
-pub fn dapp_external_page_host(url: String) -> Option<String> {
-    vela_core::app::dapp_rpc::external_page_host(&url)
-}
-
-/// A main-frame load failure as every browser shell draws it (spec 079):
-/// `class` is one of `offline | timeout | not_found | refused | certificate |
-/// other | proxy` (`proxy` since spec 082: the proxy itself could not be used,
-/// `explore.loadProxy`), `reason_key` the corpus key of the panel's sentence.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct BrowserLoadFailure {
-    pub class: String,
-    pub reason_key: String,
-    pub auto_retry: bool,
-}
-
-/// A visit for Recents, from one document (spec 079).
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct BrowserVisit {
-    pub url: String,
-    pub title: Option<String>,
-    pub favicon: Option<String>,
-}
-
-fn snake<T: serde::de::DeserializeOwned>(name: &str) -> Option<T> {
-    serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
-}
-
-fn snake_name<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-impl From<vela_core::app::browser_load::LoadFailure> for BrowserLoadFailure {
-    fn from(failure: vela_core::app::browser_load::LoadFailure) -> Self {
-        BrowserLoadFailure {
-            class: snake_name(&failure.class),
-            reason_key: failure.reason_key,
-            auto_retry: failure.auto_retry,
-        }
-    }
-}
-
-/// The platform's raw load error → the one failure every shell shows, or
-/// `None` when it is not a failure (a cancelled navigation). `platform` is
-/// `"android"`, `"apple"`, `"probe"` or `"webview2"` (spec 083); `domain` is
-/// the `NSError` domain on
-/// Apple; `certificate` is set when the failure came from a certificate
-/// callback rather than an error code. Apple `kCFErrorDomainCFNetwork`
-/// 306–310, Android -5 and probe code 6 are `proxy`; a proxy that answered
-/// for the host keeps the host's class.
-#[uniffi::export]
-pub fn browser_load_classify(
-    platform: String,
-    code: i64,
-    domain: Option<String>,
-    certificate: bool,
-) -> Option<BrowserLoadFailure> {
-    use vela_core::app::browser_load::{classify, LoadPlatform};
-    let platform: LoadPlatform = snake(&platform)?;
-    classify(platform, code, domain.as_deref(), certificate).map(Into::into)
-}
-
-/// The wait before automatic attempt `attempt` (1-based) of a failed page
-/// load of `class`, or `None` to stop.
-#[uniffi::export]
-pub fn browser_load_retry_delay_ms(class: String, attempt: u32) -> Option<u32> {
-    use vela_core::app::browser_load::{retry_delay_ms, LoadFailureClass};
-    retry_delay_ms(snake::<LoadFailureClass>(&class)?, attempt)
-}
-
-/// The visit a finished load is, or `None` (a failed load, an error status,
-/// an engine document). All fields from ONE read of the page itself.
-#[uniffi::export]
-pub fn browser_load_visit(
-    url: String,
-    title: String,
-    icon: Option<String>,
-    main_frame_failed: bool,
-    http_status: Option<u16>,
-) -> Option<BrowserVisit> {
-    use vela_core::app::browser_load::{visit_to_record, LoadFinished};
-    visit_to_record(LoadFinished {
-        url,
-        title,
-        icon,
-        main_frame_failed,
-        http_status,
-    })
-    .map(|visit| BrowserVisit {
-        url: visit.url,
-        title: visit.title,
-        favicon: visit.favicon,
-    })
-}
-
-/// A site avatar's letter: `app.uniswap.org` → "U".
-#[uniffi::export]
-pub fn browser_site_letter(host: String) -> String {
-    vela_core::app::browser_load::site_letter(&host)
-}
-
 // -- balance rounds (spec 092) --
 
 /// How long one chain's balance read may take before the round gives up on
@@ -2847,82 +2660,24 @@ pub fn balance_chain_read_deadline_ms() -> u32 {
     vela_core::app::balance_dashboard::CHAIN_READ_DEADLINE_MS
 }
 
-// -- page loads, the address bar, a site named once (spec 082, contract §10) --
-
-/// A load that has not committed by now is given up on, on every client,
-/// unless the engine shows it getting somewhere (20 000 ms).
-#[uniffi::export]
-pub fn browser_load_give_up_ms() -> u32 {
-    vela_core::app::browser_load::GIVE_UP_MS
+/// A serde enum read from its snake_case wire name.
+fn snake<T: serde::de::DeserializeOwned>(name: &str) -> Option<T> {
+    serde_json::from_value(serde_json::Value::String(name.to_owned())).ok()
 }
 
-/// Whether a load under way for `elapsed_ms` is given up on: the give-up
-/// time or more, nothing committed, and the engine's `progress` (0.0 – 1.0:
-/// iOS `estimatedProgress`, Android `getProgress() / 100`) never past 0.15 —
-/// a slow but answering site is never cut.
-#[uniffi::export]
-pub fn browser_load_should_give_up(elapsed_ms: u32, committed: bool, progress: f64) -> bool {
-    vela_core::app::browser_load::should_give_up(elapsed_ms, committed, progress)
+/// A serde enum's snake_case wire name.
+fn snake_name<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
-/// What a given-up load is: `timeout`, the network sentence and the network
-/// retry schedule, whichever client timed it.
-#[uniffi::export]
-pub fn browser_load_stalled() -> BrowserLoadFailure {
-    vela_core::app::browser_load::stalled().into()
-}
-
-/// Whether a failed page of `class` is loaded again when the network comes
-/// back (`net_health_step`'s `came_back`): `offline | timeout | refused |
-/// other | proxy`. A name that does not resolve, a wrong certificate and a
-/// class this core does not know are not. A load the page itself started is
-/// retried by hand only, whatever its class.
-#[uniffi::export]
-pub fn browser_load_retry_when_network_returns(class: String) -> bool {
-    use vela_core::app::browser_load::{retry_when_network_returns, LoadFailureClass};
-    snake::<LoadFailureClass>(&class).is_some_and(retry_when_network_returns)
-}
-
-/// What the address bar shows.
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct BrowserAddressBar {
-    /// The address share, copy, favourite and the edit field act on; empty
-    /// when the bar names nothing.
-    pub url: String,
-    /// Lower-case host, a non-default port kept; empty when nothing.
-    pub host: String,
-    /// `closed` (https — the only padlock), `local` (http on loopback / a
-    /// private network — a neutral mark), `open` (public http) or `none` (a
-    /// failure panel, a pending load, an empty tab).
-    pub lock: String,
-}
-
-/// What the bar names (RE1, G28), first match: a failure panel is up → the
-/// failed host, no lock; a committed document → its host and lock; a load
-/// pending in an EMPTY tab → the pending host, no lock; else nothing. A
-/// pending load never renames a tab that shows a document. `shown` is the
-/// committed document (the commit callback), never the engine's current URL.
-#[uniffi::export]
-pub fn browser_address_bar(
-    shown: Option<String>,
-    pending: Option<String>,
-    failed: Option<String>,
-) -> BrowserAddressBar {
-    let bar = vela_core::app::browser_load::address_bar(
-        shown.as_deref(),
-        pending.as_deref(),
-        failed.as_deref(),
-    );
-    BrowserAddressBar {
-        url: bar.url,
-        host: bar.host,
-        lock: snake_name(&bar.lock),
-    }
-}
+// -- a dApp's site, named on the wallet's sheets (spec 082 RE7) --------------
 
 /// A site's name and the host line under it.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct BrowserSiteLabel {
+pub struct SiteLabel {
     pub name: String,
     /// `None`: the name already is the host — say it once.
     pub host_line: Option<String>,
@@ -2930,29 +2685,22 @@ pub struct BrowserSiteLabel {
 
 /// A name that is its host is said once (RE7): an empty title, or one equal to
 /// the host ignoring ASCII case, → the host alone; otherwise the title over
-/// the host. Recents, the signing header and the consent sheet.
+/// the host. The signing header and the consent sheet. See
+/// `vela_core::app::dapp_site::site_label`.
 #[uniffi::export]
-pub fn browser_site_label(title: String, host: String) -> BrowserSiteLabel {
-    let label = vela_core::app::browser_load::site_label(&title, &host);
-    BrowserSiteLabel {
+pub fn site_label(title: String, host: String) -> SiteLabel {
+    let label = vela_core::app::dapp_site::site_label(&title, &host);
+    SiteLabel {
         name: label.name,
         host_line: label.host_line,
     }
 }
 
-/// The title a page is pinned under as a favourite (spec 086, issue #329):
-/// `last_good`'s title when it is the same site as `url` — the bar's address,
-/// the failed one under a failure panel — else `None`, and the favourite takes
-/// its host. `last_good` is the last visit `browser_load_visit` made: an
-/// engine's error page never is one.
+/// The letter a site's avatar shows when it has no icon (`app.uniswap.org`
+/// is "U"). See `vela_core::app::dapp_site::site_letter`.
 #[uniffi::export]
-pub fn browser_pinned_title(url: String, last_good: Option<BrowserVisit>) -> Option<String> {
-    let visit = last_good.map(|visit| vela_core::app::browser_load::Visit {
-        url: visit.url,
-        title: visit.title,
-        favicon: visit.favicon,
-    });
-    vela_core::app::browser_load::pinned_title(&url, visit.as_ref())
+pub fn site_letter(host: String) -> String {
+    vela_core::app::dapp_site::site_letter(&host)
 }
 
 // -- network health and logo misses (spec 082 RE3, RE10, contract §11) --------
@@ -3039,7 +2787,7 @@ pub fn net_health_step(
     }
 }
 
-/// How long a remote logo that failed to load stays failed: `None` for the
+/// How long a remote image that failed to load stays failed: `None` for the
 /// session (asking again will not help), `Some(ms)` for a miss that may heal.
 /// With an HTTP `status` the miss is that status's class (404/410, 401/403,
 /// a 2xx whose bytes do not draw → the session; 429, 408, 5xx → 60 s);
@@ -3057,69 +2805,56 @@ pub fn mark_miss_ttl_ms(kind: String, status: Option<u16>) -> Option<u32> {
 }
 
 /// What a circle standing for a token or a network wears
-/// (`vela_core::app::remote_mark::MarkView`): draw `glyph`, then the first of
-/// `logo_urls` that loads over it; the corner badge only when
-/// `badge_chain_id` is set (its dot, `badge_logo_url` over it).
+/// (`vela_core::app::remote_mark::MarkView`): draw `glyph`, then
+/// `logo_asset` over it; the corner badge only when `badge_chain_id` is set
+/// (its dot, `badge_logo_asset` over it). Both logos are paths relative to
+/// the app bundle's asset root (`logos/chains/eip155-1.png`,
+/// `logos/tokens/USDC.png`) — resolved from the bundle, never fetched.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MarkView {
     /// The ticker's first three characters, upper-cased: always drawn.
     pub glyph: String,
-    /// Logo candidates, best first. Empty = the glyph alone.
-    pub logo_urls: Vec<String>,
+    /// The bundled logo, bundle-relative. `None` = the glyph alone.
+    pub logo_asset: Option<String>,
     /// The chain the badge names; `None` = no badge.
     pub badge_chain_id: Option<u32>,
-    /// The badge chain's logo; `None` whenever there is no badge.
-    pub badge_logo_url: Option<String>,
+    /// The badge chain's bundled logo; `None` with no badge, or none shipped.
+    pub badge_logo_asset: Option<String>,
 }
 
 impl From<vela_core::app::remote_mark::MarkView> for MarkView {
     fn from(mark: vela_core::app::remote_mark::MarkView) -> Self {
         Self {
             glyph: mark.glyph,
-            logo_urls: mark.logo_urls,
+            logo_asset: mark.logo_asset,
             badge_chain_id: mark.badge_chain_id,
-            badge_logo_url: mark.badge_logo_url,
+            badge_logo_asset: mark.badge_logo_asset,
         }
     }
 }
 
-/// A COIN's mark (`remote_mark::token_mark`): `ethereum_data_url` is the
-/// person's chain-data endpoint ("" = the built-in one), `token_address`
-/// `None` for the chain's native coin, `named` the logo URLs an index already
-/// gave (tried first). A native coin wears its home chain's logo, and its
-/// badge is hidden on that chain.
+/// A COIN's mark (`remote_mark::token_mark`): `token_address` `None` for the
+/// chain's native coin. A native coin wears its home chain's logo, and its
+/// badge is hidden on that chain; a token wears a logo only as the built-in
+/// token it is.
 #[uniffi::export]
-pub fn token_mark(
-    ethereum_data_url: String,
-    chain_id: u32,
-    symbol: String,
-    token_address: Option<String>,
-    named: Vec<String>,
-) -> MarkView {
-    vela_core::app::remote_mark::token_mark(
-        &ethereum_data_url,
-        chain_id,
-        &symbol,
-        token_address.as_deref(),
-        &named,
-    )
-    .into()
+pub fn token_mark(chain_id: u32, symbol: String, token_address: Option<String>) -> MarkView {
+    vela_core::app::remote_mark::token_mark(chain_id, &symbol, token_address.as_deref()).into()
 }
 
 /// A NETWORK drawn as itself (`remote_mark::chain_mark`): network rows and
 /// facts, chain-locking notices, receive rows, the QR centre, chips. Its own
 /// logo, never a badge.
 #[uniffi::export]
-pub fn chain_mark(ethereum_data_url: String, chain_id: u32, native_symbol: String) -> MarkView {
-    vela_core::app::remote_mark::chain_mark(&ethereum_data_url, chain_id, &native_symbol).into()
+pub fn chain_mark(chain_id: u32, native_symbol: String) -> MarkView {
+    vela_core::app::remote_mark::chain_mark(chain_id, &native_symbol).into()
 }
 
-/// `{base}/chainlogos/eip155-{chain_id}.png` on the person's chain-data
-/// endpoint ("" = the built-in one); `None` for chain 0, which names no
-/// network.
+/// A network's bundled logo, `logos/chains/eip155-{chain_id}.png`
+/// (bundle-relative), or `None` for a network with none shipped.
 #[uniffi::export]
-pub fn chain_logo_url(ethereum_data_url: String, chain_id: u32) -> Option<String> {
-    vela_core::app::remote_mark::chain_logo_url(&ethereum_data_url, chain_id)
+pub fn chain_logo_asset(chain_id: u32) -> Option<String> {
+    vela_core::app::remote_mark::chain_logo_asset(chain_id)
 }
 
 /// A shipped network's usual time to include an operation, in seconds; `None`
@@ -3913,75 +3648,13 @@ mod tests_082 {
     }
 
     #[test]
-    fn the_browser_rules_cross_with_their_wire_names() {
-        let proxy = browser_load_classify("probe".into(), 6, None, false).unwrap();
-        assert_eq!(proxy.class, "proxy");
-        assert_eq!(proxy.reason_key, "explore.loadProxy");
-        let cf = browser_load_classify(
-            "apple".into(),
-            306,
-            Some("kCFErrorDomainCFNetwork".into()),
-            false,
-        )
-        .unwrap();
-        assert_eq!(cf.class, "proxy");
-        assert_eq!(
-            browser_load_classify("android".into(), -5, None, false)
-                .unwrap()
-                .class,
-            "proxy"
-        );
-
-        assert_eq!(browser_load_give_up_ms(), 20_000);
-        assert!(!browser_load_should_give_up(19_999, false, 0.1));
-        assert!(browser_load_should_give_up(20_000, false, 0.1));
-        assert!(!browser_load_should_give_up(20_000, true, 0.1));
-        assert!(!browser_load_should_give_up(20_000, false, 0.4));
-        let stalled = browser_load_stalled();
-        assert_eq!(stalled.class, "timeout");
-        assert_eq!(stalled.reason_key, "explore.loadOffline");
-        assert!(stalled.auto_retry);
-        for class in ["offline", "timeout", "refused", "other", "proxy"] {
-            assert!(
-                browser_load_retry_when_network_returns(class.into()),
-                "{class}"
-            );
-        }
-        for class in ["not_found", "certificate", "bogus", ""] {
-            assert!(
-                !browser_load_retry_when_network_returns(class.into()),
-                "{class}"
-            );
-        }
-
-        // The G28 spoof shape: a pending load never renames a shown page.
-        let bar = browser_address_bar(
-            Some("https://jumper.exchange/swap".into()),
-            Some("https://app.uniswap.org/".into()),
-            None,
-        );
-        assert_eq!(
-            (bar.host.as_str(), bar.lock.as_str()),
-            ("jumper.exchange", "closed")
-        );
-        let failed = browser_address_bar(None, None, Some("https://gone.example/x".into()));
-        assert_eq!(
-            (failed.host.as_str(), failed.lock.as_str()),
-            ("gone.example", "none")
-        );
-        let public_http = browser_address_bar(Some("http://example.com/".into()), None, None);
-        assert_eq!(public_http.lock, "open");
-        let on_device = browser_address_bar(Some("http://127.0.0.1:8137/".into()), None, None);
-        assert_eq!(on_device.lock, "local", "no padlock for plain http");
-        let empty = browser_address_bar(None, None, None);
-        assert_eq!((empty.url.as_str(), empty.lock.as_str()), ("", "none"));
-
-        let once = browser_site_label("127.0.0.1:8137".into(), "127.0.0.1:8137".into());
+    fn a_site_named_by_its_host_is_said_once() {
+        let once = site_label("127.0.0.1:8137".into(), "127.0.0.1:8137".into());
         assert_eq!(
             (once.name.as_str(), once.host_line),
             ("127.0.0.1:8137", None)
         );
-        let twice = browser_site_label("Uniswap".into(), "app.uniswap.org".into());
+        let twice = site_label("Uniswap".into(), "app.uniswap.org".into());
         assert_eq!(twice.name, "Uniswap");
         assert_eq!(twice.host_line.as_deref(), Some("app.uniswap.org"));
     }
@@ -4055,24 +3728,24 @@ mod tests_082 {
 
     #[test]
     fn a_mark_crosses_the_ffi_whole() {
-        let eth_on_base = token_mark(String::new(), 8453, "ETH".into(), None, Vec::new());
+        let eth_on_base = token_mark(8453, "ETH".into(), None);
         assert_eq!(eth_on_base.glyph, "ETH");
         assert_eq!(
-            eth_on_base.logo_urls,
-            vec!["https://ethereum-data.getvela.app/chainlogos/eip155-1.png".to_owned()]
+            eth_on_base.logo_asset.as_deref(),
+            Some("logos/chains/eip155-1.png")
         );
         assert_eq!(eth_on_base.badge_chain_id, Some(8453));
         assert_eq!(
-            eth_on_base.badge_logo_url.as_deref(),
-            Some("https://ethereum-data.getvela.app/chainlogos/eip155-8453.png")
+            eth_on_base.badge_logo_asset.as_deref(),
+            Some("logos/chains/eip155-8453.png")
         );
-        let base = chain_mark("https://data.example/".into(), 8453, "ETH".into());
+        let base = chain_mark(8453, "ETH".into());
         assert_eq!(
-            base.logo_urls,
-            vec!["https://data.example/chainlogos/eip155-8453.png".to_owned()]
+            base.logo_asset.as_deref(),
+            Some("logos/chains/eip155-8453.png")
         );
         assert_eq!(base.badge_chain_id, None);
-        assert_eq!(chain_logo_url(String::new(), 0), None);
+        assert_eq!(chain_logo_asset(0), None);
     }
 
     /// The phones' "Updated 2m" is the core's sentence in the active
@@ -4129,34 +3802,26 @@ mod tests_082 {
 
     #[test]
     fn the_read_plan_counts_the_stablecoins_and_skips_a_coinless_chain() {
-        let usdc = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-        let stables = json!([{"symbol": "USDC", "contract": usdc, "type": "usd"}]).to_string();
-        let plan = balance_read_plan(
-            8453,
-            stables.clone(),
-            Some("0x4200000000000000000000000000000000000006".into()),
-            String::new(),
-        )
-        .unwrap();
+        let usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+        let plan = balance_read_plan(8453, String::new()).unwrap();
         let kinds: Vec<&str> = plan.iter().map(|slot| slot.kind.as_str()).collect();
-        assert_eq!(kinds, ["native", "stable", "wrapped"]);
-        assert_eq!(plan[1].contract.as_deref(), Some(usdc));
-        assert_eq!(plan[1].peg_usd, Some(1.0));
-        assert_eq!(plan[1].known_decimals, None);
+        assert_eq!(kinds, ["native", "stable", "stable", "stable"]);
+        assert_eq!(plan[2].contract.as_deref(), Some(usdc));
+        assert_eq!(plan[2].price_feed.as_deref(), Some("USDC"));
+        assert_eq!(plan[2].known_decimals, Some(6));
 
         // The person's entry for the same contract lends its metadata.
-        let custom = json!([{"contract": usdc.to_lowercase(), "symbol": "USDC.b",
+        let custom = json!([{"contract": usdc, "symbol": "USDC.b",
                              "name": "Mine", "decimals": 6}])
         .to_string();
-        let plan = balance_read_plan(8453, stables, None, custom).unwrap();
-        assert_eq!(plan.len(), 2);
-        assert_eq!(plan[1].kind, "stable");
-        assert_eq!(plan[1].symbol, "USDC.b");
-        assert_eq!(plan[1].known_decimals, Some(6));
+        let plan = balance_read_plan(8453, custom).unwrap();
+        assert_eq!(plan.len(), 4);
+        assert_eq!(plan[2].kind, "stable");
+        assert_eq!(plan[2].symbol, "USDC.b");
 
-        let tempo = balance_read_plan(4217, "[]".into(), None, "[]".into()).unwrap();
+        let tempo = balance_read_plan(4217, "[]".into()).unwrap();
         assert!(tempo.iter().all(|slot| slot.kind != "native"));
-        assert!(balance_read_plan(8453, "{".into(), None, String::new()).is_err());
+        assert!(balance_read_plan(8453, "{".into()).is_err());
     }
 }
 

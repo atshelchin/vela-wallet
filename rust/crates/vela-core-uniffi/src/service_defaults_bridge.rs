@@ -12,10 +12,8 @@ use vela_core::service_defaults as rule;
 /// Every production service default.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct ServiceDefaults {
-    pub ethereum_data_url: String,
     pub passkey_index_url: String,
     pub bundler_service_url: String,
-    pub fiat_rates_url: String,
     pub aaguid_directory_url: String,
     pub bug_report_url: String,
     pub signing_page_url: String,
@@ -27,10 +25,8 @@ pub struct ServiceDefaults {
 pub fn service_defaults() -> ServiceDefaults {
     let d = rule::service_defaults();
     ServiceDefaults {
-        ethereum_data_url: d.ethereum_data_url,
         passkey_index_url: d.passkey_index_url,
         bundler_service_url: d.bundler_service_url,
-        fiat_rates_url: d.fiat_rates_url,
         aaguid_directory_url: d.aaguid_directory_url,
         bug_report_url: d.bug_report_url,
         signing_page_url: d.signing_page_url,

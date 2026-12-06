@@ -75,12 +75,6 @@ bridge_class!(
 );
 
 bridge_class!(
-    /// The address book: manual + history-derived merge, tombstones, groups.
-    ContactsCore,
-    vela_core::app::contacts::Contacts
-);
-
-bridge_class!(
     /// Payroll batch import: table interpretation, fiat conversion, caps.
     BatchImportCore,
     vela_core::app::batch_import::BatchImport
@@ -148,12 +142,6 @@ bridge_class!(
     /// Manual custom-token management.
     ManageTokensCore,
     vela_core::app::manage_tokens::ManageTokens
-);
-
-bridge_class!(
-    /// Browser history policy.
-    BrowserHistoryCore,
-    vela_core::app::browser_history::BrowserHistory
 );
 
 bridge_class!(

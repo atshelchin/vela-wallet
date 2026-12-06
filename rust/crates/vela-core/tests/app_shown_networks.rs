@@ -136,13 +136,11 @@ fn add_network_finds_a_hidden_one_as_a_vela_network() {
     sut.dispatch(Event::SearchInput {
         query: "plu".to_owned(),
     });
-    // The chain index is down: answers nothing. Plume is found all the same.
-    sut.resolve(Res::DebounceElapsed);
-    sut.resolve(Res::SearchIndex { chains: vec![] });
+    // Nothing is fetched: Vela's own networks are the search's answer.
     let wizard = sut.view().wizard;
+    assert_eq!(wizard.phase, NetWizardPhase::Suggested);
     assert_eq!(wizard.suggestions.len(), 1);
     assert_eq!(wizard.suggestions[0].chain_id, PLUME);
-    assert!(wizard.suggestions[0].vela);
     assert_eq!(wizard.suggestions[0].name, "Plume");
 }
 
@@ -229,10 +227,7 @@ fn a_network_shown_by_default_cannot_be_removed() {
 #[test]
 fn the_scan_path_shows_a_hidden_one_straight() {
     let mut sut = started(Some(record(&[])), vec![]);
-    let ops = sut.dispatch(Event::AddByChainIdRequested {
-        chain_id: XRPL,
-        now_iso: NOW_ISO.to_owned(),
-    });
+    let ops = sut.dispatch(Event::AddByChainIdRequested { chain_id: XRPL });
     assert_eq!(written(&ops), Some(record(&[XRPL])));
 }
 
@@ -257,12 +252,12 @@ fn a_site_asking_for_a_hidden_one_gets_vela_s_sheet() {
         ask: ask(PLUME),
     });
     assert!(
-        !ops.iter().any(|op| matches!(op, Op::FetchChainInfo { .. })),
+        !ops.iter().any(|op| matches!(op, Op::ProbeRpc { .. })),
         "nothing to check: {ops:?}"
     );
     let sheet = sut.view().dapp_add.expect("the sheet");
     assert_eq!(sheet.phase, NetDappAddPhase::Ready);
-    assert!(sheet.vela_network && sheet.can_add && !sheet.from_site);
+    assert!(sheet.vela_network && sheet.can_add);
     // Vela's words, not the page's.
     assert_eq!(sheet.name, "Plume");
     assert_eq!(sheet.native_symbol, "PLUME");

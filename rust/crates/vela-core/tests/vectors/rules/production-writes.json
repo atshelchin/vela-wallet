@@ -3,10 +3,8 @@
   "refusedKey": "common.testBuild.productionWriteRefused",
   "optInName": "VELA_ALLOW_PRODUCTION_WRITES",
   "defaults": {
-    "ethereumDataUrl": "https://ethereum-data.getvela.app",
     "passkeyIndexUrl": "https://p256-index-v2.getvela.app",
     "bundlerServiceUrl": "https://vela-relay-cf.getvela.app",
-    "fiatRatesUrl": "https://vela-currency.getvela.app/v2/rates?base=USD",
     "aaguidDirectoryUrl": "https://aaguid-explorer.awesometools.dev",
     "bugReportUrl": "https://getvela.app/api/bug-report",
     "signingPageUrl": "https://sign.getvela.app/"
@@ -216,11 +214,11 @@
       "host": "getvela.app"
     },
     {
-      "about": "fiat rates are a read",
+      "about": "a read of a production service is allowed",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "GET",
-      "url": "https://vela-currency.getvela.app/v2/rates?base=USD",
+      "url": "https://vela-relay-cf.getvela.app/v1/health",
       "verdict": "allowed"
     },
     {

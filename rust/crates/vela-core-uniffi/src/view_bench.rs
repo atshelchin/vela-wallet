@@ -113,7 +113,6 @@ fn feed_records() -> Value {
             "value": format!("{}", 1_000_000 + i),
             "symbol": "USDC",
             "decimals": 6,
-            "logo_urls": null,
             "chain_id": 8453,
             "timestamp": ts,
             "day_start_ms": day_of(ts),

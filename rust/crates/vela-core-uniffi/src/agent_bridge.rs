@@ -28,7 +28,7 @@ pub struct AgentSendOpen {
 /// and Kotlin see it.
 #[uniffi::export(with_foreign)]
 pub trait AgentShell: Send + Sync {
-    /// The wallet's views as one JSON object: `session`, `contacts`,
+    /// The wallet's views as one JSON object: `session`,
     /// `balance`, `feed`, `networks` (once loaded), `currency`, `fee_tier`,
     /// `preferences` — each the machine's view JSON.
     fn views(&self) -> String;
@@ -38,8 +38,8 @@ pub trait AgentShell: Send + Sync {
     fn perform(&self, action: String) -> String;
     /// Open a screen (an intent's `Screen` JSON) for the person.
     fn reveal(&self, screen: String);
-    /// The page the person is on: `wallet`, `contacts`, `explore`,
-    /// `settings`, or `welcome` while nobody is in.
+    /// The page the person is on: `wallet`, `settings`, or `welcome` while
+    /// nobody is in.
     fn page(&self) -> String;
     /// The dApp signing request on its sheet (`SignRequestView` JSON), if any
     /// — with, optionally, a `sheet` member: what the sheet reads beside it

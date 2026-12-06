@@ -45,22 +45,12 @@ pub struct StorageItem {
 }
 
 /// Every row, in the order the page draws them.
-pub const ITEMS: [StorageItem; 8] = [
+pub const ITEMS: [StorageItem; 6] = [
     StorageItem {
         id: "transactions",
         group: StorageGroup::User,
         // The deleted list goes with the history it was kept for.
         keys: &["vela.transactionHistory", "vela.deletedTransactions"],
-        prefixes: &[],
-    },
-    StorageItem {
-        id: "contacts",
-        group: StorageGroup::User,
-        keys: &[
-            "vela.contacts",
-            "vela.contactGroups",
-            "vela.contacts.dismissed",
-        ],
         prefixes: &[],
     },
     // Custom tokens and networks, and each network's own overrides — its RPC
@@ -78,12 +68,6 @@ pub const ITEMS: [StorageItem; 8] = [
             "vela.customNetworks",
             "vela.networkConfig",
         ],
-        prefixes: &[],
-    },
-    StorageItem {
-        id: "browsing",
-        group: StorageGroup::User,
-        keys: &["vela.browserHistory", "vela.explore", "vela.bhist"],
         prefixes: &[],
     },
     StorageItem {
@@ -132,6 +116,27 @@ pub const ITEMS: [StorageItem; 8] = [
         prefixes: &["vela.perm.", "vela.chain.", "vela.req."],
     },
 ];
+
+/// Keys of features the wallet no longer has (spec 111): the address book's
+/// (B6) and the in-app browser's history, tabs and favourites (B7). Nothing
+/// reads or writes them now, and no row draws them; a shell deletes one when
+/// it finds it ([`is_retired_key`]), so a device that had them does not keep
+/// counting data nobody can open. The erase takes them anyway, as it takes
+/// every key of ours.
+pub const RETIRED_KEYS: [&str; 6] = [
+    "vela.contacts",
+    "vela.contactGroups",
+    "vela.contacts.dismissed",
+    "vela.browserHistory",
+    "vela.explore",
+    "vela.bhist",
+];
+
+/// Is this a key of a retired feature ([`RETIRED_KEYS`]), to delete on sight?
+#[must_use]
+pub fn is_retired_key(key: &str) -> bool {
+    RETIRED_KEYS.contains(&key)
+}
 
 /// Every key the app writes is under this prefix — the erase is a scan of it.
 pub const KEY_PREFIX: &str = "vela.";
@@ -184,14 +189,14 @@ pub fn is_erasable_key(key: &str) -> bool {
 }
 
 /// How many records a stored value holds, for the rows that count records:
-/// a JSON array's length, or an object's `items` / `contacts` / `entries` /
-/// `records` / `grants` array. `None` when the value is not a list.
+/// a JSON array's length, or an object's `items` / `entries` / `records` /
+/// `grants` array. `None` when the value is not a list.
 #[must_use]
 pub fn records_in(value: &str) -> Option<usize> {
     let parsed: serde_json::Value = serde_json::from_str(value.trim()).ok()?;
     match &parsed {
         serde_json::Value::Array(list) => Some(list.len()),
-        serde_json::Value::Object(map) => ["items", "contacts", "entries", "records", "grants"]
+        serde_json::Value::Object(map) => ["items", "entries", "records", "grants"]
             .iter()
             .find_map(|name| map.get(*name).and_then(serde_json::Value::as_array))
             .map(Vec::len),
@@ -226,9 +231,11 @@ mod tests {
     fn every_shells_keys_land_in_the_same_row() {
         assert_eq!(row("vela.transactionHistory"), Some("transactions"));
         assert_eq!(row("vela.deletedTransactions"), Some("transactions"));
-        assert_eq!(row("vela.contacts.dismissed"), Some("contacts"));
         assert_eq!(row("vela.networkConfig"), Some("custom"));
-        assert_eq!(row("vela.bhist"), Some("browsing"));
+        assert_eq!(row("vela.bhist"), None, "a retired key has no row");
+        assert!(is_retired_key("vela.bhist"));
+        assert!(is_retired_key("vela.contacts.dismissed"));
+        assert!(!is_retired_key("vela.customTokens"));
         assert_eq!(row("vela.fiatRates.v1"), Some("rates"));
         assert_eq!(row("vela.fiatFeedAddrs.v1"), Some("rates"));
         assert_eq!(row("vela.tokenMeta.100:0xabc"), Some("scan"));
@@ -275,7 +282,7 @@ mod tests {
     #[test]
     fn records_and_bytes() {
         assert_eq!(records_in("[1,2,3]"), Some(3));
-        assert_eq!(records_in(r#"{"contacts":[{},{}]}"#), Some(2));
+        assert_eq!(records_in(r#"{"grants":[{},{}]}"#), Some(2));
         assert_eq!(records_in(r#""1""#), None);
         assert_eq!(bytes_display(512), (512.0, "B"));
         assert_eq!(bytes_display(1536), (1.5, "KB"));

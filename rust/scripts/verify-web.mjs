@@ -213,10 +213,9 @@ const DISPATCH = {
   // --- marks (app::remote_mark): the object the wasm hands back IS the
   // surface under test, so it is compared as returned (null, not undefined,
   // for an absent badge — what the generated MarkView.ts promises).
-  token_mark: (i) =>
-    wasm.tokenMark(i.ethereum_data_url, i.chain_id, i.symbol, i.token_address, i.named),
-  chain_mark: (i) => wasm.chainMark(i.ethereum_data_url, i.chain_id, i.native_symbol),
-  chain_logo_url: (i) => wasm.chainLogoUrl(i.ethereum_data_url, i.chain_id) ?? null,
+  token_mark: (i) => wasm.tokenMark(i.chain_id, i.symbol, i.token_address),
+  chain_mark: (i) => wasm.chainMark(i.chain_id, i.native_symbol),
+  chain_logo_asset: (i) => wasm.chainLogoAsset(i.chain_id) ?? null,
   // --- intents (app::intent_json): JSON in as the text a shell sends, the
   // answer parsed back; every field of the expectation is compared.
   intent_check: (i) =>
@@ -368,6 +367,7 @@ const OTHER_RUNNERS = new Map([
   ['balance-pool-unreached.json', 'app_balance_dashboard.rs, PoolUnreachedVectorsTest.kt, R13NativeAdoptionTests.swift, desktop balance_dashboard.rs'],
   ['balance-stamp.json', 'app_balance_dashboard.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift'],
   ['incoming-scan.json', 'app_incoming_scan.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift'],
+  ['price-feeds.json', 'price_feed_vectors.rs (spec 111 B5); the shells replay it through their bindings'],
   ['site-start-chain.json', 'site_start_chain_vectors.rs, dapp/protocol.test.ts'],
 ]);
 const otherRunnerFiles = [];

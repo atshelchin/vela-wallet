@@ -287,18 +287,10 @@ fun runCase(fn: String, input: JSONObject): Any? = when (fn) {
 
     // --- marks (app::remote_mark) ---
     "token_mark" -> markJson(
-        tokenMark(
-            input.getString("ethereum_data_url"),
-            u32(input, "chain_id"),
-            input.getString("symbol"),
-            optStr(input, "token_address"),
-            strList(input, "named"),
-        )
+        tokenMark(u32(input, "chain_id"), input.getString("symbol"), optStr(input, "token_address"))
     )
-    "chain_mark" -> markJson(
-        chainMark(input.getString("ethereum_data_url"), u32(input, "chain_id"), input.getString("native_symbol"))
-    )
-    "chain_logo_url" -> chainLogoUrl(input.getString("ethereum_data_url"), u32(input, "chain_id")) ?: JSONObject.NULL
+    "chain_mark" -> markJson(chainMark(u32(input, "chain_id"), input.getString("native_symbol")))
+    "chain_logo_asset" -> chainLogoAsset(u32(input, "chain_id")) ?: JSONObject.NULL
 
     // --- relative time (I18n.formatRelativeTime): the phones' route ---
     "format_relative_time" -> i18nEngine(input.getString("lng")).formatRelativeTime(
@@ -313,9 +305,9 @@ fun runCase(fn: String, input: JSONObject): Any? = when (fn) {
 /** A `MarkView` as the vector's field-wise shape (a JSONObject, so the field-wise branch reads it). */
 fun markJson(mark: MarkView): JSONObject = JSONObject()
     .put("glyph", mark.glyph)
-    .put("logo_urls", JSONArray(mark.logoUrls))
+    .put("logo_asset", mark.logoAsset ?: JSONObject.NULL)
     .put("badge_chain_id", mark.badgeChainId?.toLong() ?: JSONObject.NULL)
-    .put("badge_logo_url", mark.badgeLogoUrl ?: JSONObject.NULL)
+    .put("badge_logo_asset", mark.badgeLogoAsset ?: JSONObject.NULL)
 
 /** A string input that may be JSON `null`; missing altogether is malformed. */
 fun optStr(input: JSONObject, key: String): String? {
@@ -892,6 +884,7 @@ fun main(args: Array<String>) {
         "balance-pool-unreached.json", // app_balance_dashboard.rs, PoolUnreachedVectorsTest.kt, R13NativeAdoptionTests.swift
         "balance-stamp.json", // app_balance_dashboard.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift
         "incoming-scan.json", // app_incoming_scan.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift
+        "price-feeds.json", // price_feed_vectors.rs (spec 111 B5)
         "site-start-chain.json", // site_start_chain_vectors.rs, dapp/protocol.test.ts
     )
     for (file in files) {

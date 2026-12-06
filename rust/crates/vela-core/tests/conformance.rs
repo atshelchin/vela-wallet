@@ -42,9 +42,11 @@ struct Case {
 /// runner, which every shell replays by name (r9-17's incoming scan,
 /// `app_incoming_scan.rs`; r10-1's balance stamp, `app_balance_dashboard.rs`;
 /// r9 S4's new site's chain, `site_start_chain_vectors.rs`; r12-3's pool
-/// signal, `app_balance_dashboard.rs`).
-const OWN_RUNNER_FILES: [&str; 4] = [
+/// signal, `app_balance_dashboard.rs`; spec 111's price rule,
+/// `price_feed_vectors.rs`).
+const OWN_RUNNER_FILES: [&str; 5] = [
     "incoming-scan.json",
+    "price-feeds.json",
     "balance-stamp.json",
     "site-start-chain.json",
     "balance-pool-unreached.json",
@@ -642,31 +644,27 @@ fn run_case(case: &Case) -> Result<(), String> {
         "token_mark" => {
             let address = in_opt_str(input, "token_address")?;
             let mark = vela_core::app::remote_mark::token_mark(
-                &in_str(input, "ethereum_data_url")?,
                 in_u32(input, "chain_id")?,
                 &in_str(input, "symbol")?,
                 address.as_deref(),
-                &in_str_list(input, "named")?,
             );
             check_object(expect, Ok(serde_json::to_value(mark).unwrap_or_default()))
         }
         #[cfg(feature = "crux")]
         "chain_mark" => {
             let mark = vela_core::app::remote_mark::chain_mark(
-                &in_str(input, "ethereum_data_url")?,
                 in_u32(input, "chain_id")?,
                 &in_str(input, "native_symbol")?,
             );
             check_object(expect, Ok(serde_json::to_value(mark).unwrap_or_default()))
         }
         #[cfg(feature = "crux")]
-        "chain_logo_url" => check_with(
+        "chain_logo_asset" => check_with(
             expect,
-            Ok(vela_core::app::remote_mark::chain_logo_url(
-                &in_str(input, "ethereum_data_url")?,
-                in_u32(input, "chain_id")?,
-            )
-            .map_or(Value::Null, Value::String)),
+            Ok(
+                vela_core::app::remote_mark::chain_logo_asset(in_u32(input, "chain_id")?)
+                    .map_or(Value::Null, Value::String),
+            ),
         ),
         #[cfg(feature = "crux")]
         intent if intent.starts_with("intent_") => {

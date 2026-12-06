@@ -76,7 +76,7 @@
 //!   history) and everything keyed by origin (dApp permissions) lines back up on
 //!   its own.
 //! - Therefore only the two keys that *constitute being signed in* are cleared;
-//!   contacts, history, custom tokens/networks, endpoint and provider settings,
+//!   history, custom tokens/networks, endpoint and provider settings,
 //!   price source and locale preferences all stay. The user gets them back by
 //!   authenticating, not by restoring a backup.
 //! - The pending-upload outbox is NOT cleared either, for a different reason: a
@@ -168,7 +168,7 @@ pub enum SessionOperation {
     /// active-account index, and NOTHING else.
     ///
     /// The scope is the decision, not an implementation detail. Those two keys
-    /// are what "signed in" *is*; everything else — contacts, transaction
+    /// are what "signed in" *is*; everything else — transaction
     /// history, custom tokens and networks, endpoint/provider settings, price
     /// source, locale preferences, dApp permissions — belongs to the account,
     /// not to the session, and the account comes back intact because its

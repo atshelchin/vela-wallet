@@ -139,15 +139,20 @@ pub enum AddressEntry {
     BadChecksum,
 }
 
+/// `^0x[0-9a-fA-F]{40}$` — the address SHAPE, case unread (`ADDRESS_RE`,
+/// `src/models/types.ts:383`). For an address somebody entered, judge it with
+/// [`address_entry`], which also reads the checksum.
+pub fn is_address(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    bytes.len() == 42 && bytes.starts_with(b"0x") && bytes[2..].iter().all(u8::is_ascii_hexdigit)
+}
+
 /// [`AddressEntry`] of `address`, as given (callers trim what a person typed).
 pub fn address_entry(address: &str) -> AddressEntry {
-    let bytes = address.as_bytes();
-    if !(bytes.len() == 42
-        && bytes.starts_with(b"0x")
-        && bytes[2..].iter().all(u8::is_ascii_hexdigit))
-    {
+    if !is_address(address) {
         return AddressEntry::Malformed;
     }
+    let bytes = address.as_bytes();
     let body = &bytes[2..];
     let mixed = body.iter().any(u8::is_ascii_uppercase) && body.iter().any(u8::is_ascii_lowercase);
     if !mixed {

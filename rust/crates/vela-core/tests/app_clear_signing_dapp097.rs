@@ -516,7 +516,7 @@ fn a_oneinch_order_that_fills_in_parts_says_so() {
         vec![
             "[Swap]",
             "You pay (max): 1.16 USDC",
-            "You receive: 0.001430509396956033 WBNB",
+            "You receive: 0.001430509396956033 WBNB?",
             "Recipient: 0x777777...777777",
             "Valid until: 2026-10-02, 16:42",
         ]

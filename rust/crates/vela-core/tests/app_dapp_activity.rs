@@ -479,7 +479,6 @@ fn stored(record: &SignRecord) -> FeedTxRecord {
         "value": "0",
         "symbol": "",
         "decimals": 0,
-        "logo_urls": null,
         "chain_id": record.chain_id,
         "timestamp": timestamp,
         "day_start_ms": 0.0,

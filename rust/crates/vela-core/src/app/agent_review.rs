@@ -97,8 +97,9 @@ pub struct SheetFacts {
     pub simulation: Option<Value>,
     /// A simulation is out and has not ended.
     pub simulation_pending: bool,
-    /// The base URL fetched descriptors come from (the shell's
-    /// Ethereum-data endpoint): its host is said beside a fetched reading.
+    /// The base URL fetched descriptors came from: its host is said beside a
+    /// fetched reading. (Vela's descriptor service went with its chain-data
+    /// service, spec 111 B3; a shell with none passes `None`.)
     pub descriptor_base: Option<String>,
 }
 

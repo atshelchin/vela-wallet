@@ -83,8 +83,12 @@
 //!
 //! ## Shell contract
 //!
-//! - [`ClearOperation::HttpGet`]: fetch `getEthereumDataURL() + path` with
-//!   `NET_TIMEOUTS.descriptor` (5s); answer [`ClearShellResult::DescriptorFetched`]
+//! - [`ClearOperation::HttpGet`]: fetch a published descriptor at `path`
+//!   under the shell's descriptor base with `NET_TIMEOUTS.descriptor` (5s) —
+//!   Vela's own descriptor service went with its chain-data service (spec 111
+//!   B3), so a shell with no base answers `None` at once, as for a 404, and the
+//!   reading falls through to Vela's built-in and standard decoding; answer
+//!   [`ClearShellResult::DescriptorFetched`]
 //!   with the raw body on 200 and `None` on !ok / timeout / error — the same
 //!   observable outcomes `fetchWithTimeout` produced (the descriptor timeout
 //!   stays in the fetch layer; ERC-165/decimals timeouts are core [`ClearOperation::Timer`]s).
@@ -208,11 +212,10 @@ const UNLIMITED_160: &str = "0x100000000000000000000000000000000";
 const UNLIMITED_256: &str = "0x8000000000000000000000000000000000000000000000000000000000000000";
 
 /// USD-pegged stablecoins valued at ~$1 with no price lookup
-/// (`clear-signing.ts STABLE_SYMBOLS`).
-const STABLE_SYMBOLS: [&str; 12] = [
-    "USDC", "USDT", "DAI", "USDC.e", "USD₮0", "BUSD", "TUSD", "USDP", "FRAX", "LUSD", "GUSD",
-    "PYUSD",
-];
+/// (`clear-signing.ts STABLE_SYMBOLS`): exactly the built-in tokens
+/// ([`super::token_registry`], spec 111 B4) — only a registry symbol is ever
+/// looked up here.
+const STABLE_SYMBOLS: [&str; 4] = ["USDC", "USDT", "USDT0", "DAI"];
 
 /// Chain id → native coin ticker (`models/chains.ts CHAINS`). Custom networks
 /// live in shell storage; unknown ids fall back to "ETH" exactly as
@@ -534,8 +537,9 @@ const KNOWN_CONTRACTS: &[KnownContract] = &[
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS), ts(rename = "ClearOperation"))]
 pub enum ClearOperation {
-    /// GET `getEthereumDataURL() + path` (5s `NET_TIMEOUTS.descriptor`).
-    /// Answer the body text on 200, `None` otherwise — never an exception.
+    /// GET `path` under the shell's descriptor base (5s
+    /// `NET_TIMEOUTS.descriptor`). Answer the body text on 200, `None`
+    /// otherwise — never an exception; `None` at once with no base (spec 111).
     HttpGet { path: String },
     /// `eth_call` via the RPC pool. `probe` is echoed back so the core can
     /// route the raw answer without trusting shell interpretation.

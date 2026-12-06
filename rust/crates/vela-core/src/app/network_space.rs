@@ -247,8 +247,8 @@ pub fn switch_refusal_message(
     }
 }
 
-/// The browser status line's words for a refused switch (corpus keys, no
-/// arguments — every shell draws `DbrFailureNote.key` as it is).
+/// The status line's words for a refused switch (corpus keys, no arguments
+/// — a shell draws the key as it is).
 #[must_use]
 pub fn switch_refusal_status_key(refused: SwitchRefused, front: NetworkSpace) -> &'static str {
     match (refused, front) {
@@ -371,7 +371,6 @@ mod tests {
             icon_label: String::new(),
             icon_color: String::new(),
             icon_bg: String::new(),
-            logo_url: String::new(),
             is_l2: false,
             rpc_url: String::new(),
             explorer_url: String::new(),

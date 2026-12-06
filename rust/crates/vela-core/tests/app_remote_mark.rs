@@ -1,4 +1,4 @@
-//! Logo misses (spec 082 T035, RE10): a missing, refused or broken image is
+//! Image misses (spec 082 T035, RE10): a missing, refused or broken image is
 //! remembered for the session; a throttled, failing or unreached one for a
 //! minute. Every status class is pinned.
 //!
@@ -9,10 +9,10 @@
 
 #![cfg(feature = "crux")]
 
-use vela_core::app::network_admin::{BUILTIN_CHAINS, DEFAULT_ETHEREUM_DATA_URL};
+use vela_core::app::network_admin::BUILTIN_CHAINS;
 use vela_core::app::remote_mark::{
-    chain_logo_url, chain_mark, mark_miss_of_status, mark_miss_ttl_ms, native_coin_logo_chain_id,
-    token_mark, MarkMiss, MarkView, MARK_MISS_TRANSIENT_MS,
+    chain_logo_asset, chain_mark, mark_miss_of_status, mark_miss_ttl_ms, native_coin_logo_chain_id,
+    token_logo_asset, token_mark, MarkMiss, MarkView, BUNDLED_CHAIN_LOGOS, MARK_MISS_TRANSIENT_MS,
 };
 
 #[test]
@@ -93,11 +93,11 @@ fn the_kinds_travel_as_snake_case_words() {
 // Which logo
 // ---------------------------------------------------------------------------
 
-const BASE: &str = "https://data.example";
-
-fn chain_logo(id: u32) -> String {
-    format!("{BASE}/chainlogos/eip155-{id}.png")
+fn chain_logo(id: u32) -> Option<String> {
+    Some(format!("logos/chains/eip155-{id}.png"))
 }
+
+const USDC_BASE: &str = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 
 /// Rule 2: a native coin is its coin's chain, wherever it sits; anything else
 /// is the chain it is on. The symbol's case does not matter.
@@ -123,37 +123,35 @@ fn a_native_coin_wears_its_home_chains_logo() {
 /// Rule 3: the badge is gone exactly when it would repeat the coin.
 #[test]
 fn the_badge_hides_only_on_a_native_coins_home_chain() {
-    let at_home = token_mark(BASE, 100, "XDAI", None, &[]);
-    assert_eq!(at_home.logo_urls, vec![chain_logo(100)]);
+    let at_home = token_mark(56, "BNB", None);
+    assert_eq!(at_home.logo_asset, chain_logo(56));
     assert_eq!(at_home.badge_chain_id, None);
-    assert_eq!(at_home.badge_logo_url, None);
+    assert_eq!(at_home.badge_logo_asset, None);
 
-    let away = token_mark(BASE, 42161, "ETH", None, &[]);
-    assert_eq!(away.logo_urls, vec![chain_logo(1)]);
+    let away = token_mark(42161, "ETH", None);
+    assert_eq!(away.logo_asset, chain_logo(1));
     assert_eq!(away.badge_chain_id, Some(42161));
-    assert_eq!(away.badge_logo_url, Some(chain_logo(42161)));
+    assert_eq!(away.badge_logo_asset, chain_logo(42161));
 
     // A contract token always names its chain, even on Ethereum, even when
     // its ticker reads like a native coin's.
-    let token = token_mark(BASE, 1, "ETH", Some(&format!("0x{}", "a".repeat(40))), &[]);
+    let token = token_mark(1, "ETH", Some(&format!("0x{}", "a".repeat(40))));
     assert_eq!(token.badge_chain_id, Some(1));
-    assert!(token
-        .logo_urls
-        .iter()
-        .all(|url| url.contains("/assets/eip155-1/")));
+    assert_eq!(token.logo_asset, None, "not a built-in token");
 }
 
-/// Every chain Vela ships: its native coin on it wears one picture, no badge,
-/// except where the coin's home is elsewhere (ETH on an L2, BNB on opBNB).
+/// Every chain Vela ships: its native coin on it wears its home chain's
+/// bundled logo when one ships (the glyph otherwise), no badge, except where
+/// the coin's home is elsewhere (ETH on an L2).
 #[test]
-fn every_shipped_chains_native_coin_has_a_logo_and_a_truthful_badge() {
+fn every_shipped_chains_native_coin_has_its_bundled_logo_and_a_truthful_badge() {
     for chain in BUILTIN_CHAINS {
         let id = chain.chain_id;
-        let mark = token_mark(BASE, id, chain.native_symbol, None, &[]);
+        let mark = token_mark(id, chain.native_symbol, None);
         let home = native_coin_logo_chain_id(chain.native_symbol, id);
         assert_eq!(
-            mark.logo_urls,
-            vec![chain_logo(home)],
+            mark.logo_asset,
+            chain_logo_asset(home),
             "{}",
             chain.display_name
         );
@@ -161,130 +159,64 @@ fn every_shipped_chains_native_coin_has_a_logo_and_a_truthful_badge() {
             assert_eq!(mark.badge_chain_id, None, "{}", chain.display_name);
         } else {
             assert_eq!(mark.badge_chain_id, Some(id), "{}", chain.display_name);
-            assert_eq!(mark.badge_logo_url, Some(chain_logo(id)));
+            assert_eq!(mark.badge_logo_asset, chain_logo_asset(id));
         }
     }
 }
 
-/// Rule 4: checksummed first, lowercase second, whatever case came in; one
-/// path when the two spellings are the same (an address of digits only).
+/// Rule 1: a network's logo is a bundled file for exactly the networks that
+/// ship one; any other — a testnet with no file, a network someone added,
+/// chain 0 — is drawn with its glyph. Nothing is ever a URL.
 #[test]
-fn an_erc20_asks_the_checksummed_then_the_lowercase_path() {
-    let mark = token_mark(
-        BASE,
-        1,
-        "USDC",
-        Some("0xA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48"),
-        &[],
-    );
-    assert_eq!(
-        mark.logo_urls,
-        vec![
-            format!("{BASE}/assets/eip155-1/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48/logo.png"),
-            format!("{BASE}/assets/eip155-1/0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48/logo.png"),
-        ]
-    );
-    assert_eq!(mark.glyph, "USD");
-
-    let digits = "0x0000000000000000000000000000000000001010";
-    assert_eq!(
-        token_mark(BASE, 137, "POL", Some(digits), &[]).logo_urls,
-        vec![format!("{BASE}/assets/eip155-137/{digits}/logo.png")]
-    );
-}
-
-/// What this rule cannot place gets the glyph, never a guessed logo: a
-/// malformed or empty address is not the native coin.
-#[test]
-fn a_malformed_address_draws_the_glyph_not_a_guess() {
-    for address in [
-        "",
-        "0x1234",
-        "not-an-address",
-        "0XA0B86991C6218B36C1D19D4A2E9EB0CE3606EB48",
-        " 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
-        "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb4g",
-    ] {
-        let mark = token_mark(BASE, 1, "ETH", Some(address), &[]);
-        assert!(mark.logo_urls.is_empty(), "{address:?}");
-        assert_eq!(mark.badge_chain_id, Some(1), "{address:?}");
-        assert_eq!(mark.glyph, "ETH");
+fn a_network_logo_is_a_bundled_file_or_nothing() {
+    for id in BUNDLED_CHAIN_LOGOS {
+        assert_eq!(chain_logo_asset(id), chain_logo(id));
+    }
+    for id in [0, 100, 11_155_111, 7777, 204] {
+        assert_eq!(chain_logo_asset(id), None, "{id}");
     }
 }
 
-/// URLs an index named win, once each; blanks never become a candidate.
+/// Rule 4: a token wears a logo only as the built-in token it is — its
+/// contract on its chain — whatever it calls itself; USDT0 wears USDT's.
 #[test]
-fn named_urls_come_first_once_each() {
-    let checksummed =
-        format!("{BASE}/assets/eip155-1/0xdAC17F958D2ee523a2206206994597C13D831ec7/logo.png");
-    let named = vec![
-        "https://cdn.example/usdt.png".to_owned(),
-        String::new(),
-        " https://cdn.example/usdt.png ".to_owned(),
-        "   ".to_owned(),
-        checksummed.clone(),
-    ];
-    let mark = token_mark(
-        BASE,
+fn a_token_wears_a_logo_only_as_the_built_in_token_it_is() {
+    assert_eq!(
+        token_logo_asset(8453, USDC_BASE).as_deref(),
+        Some("logos/tokens/USDC.png")
+    );
+    assert_eq!(
+        token_logo_asset(8453, &USDC_BASE.to_uppercase().replacen("0X", "0x", 1)).as_deref(),
+        Some("logos/tokens/USDC.png"),
+        "any case"
+    );
+    assert_eq!(
+        token_logo_asset(10, "0x01bff41798a0bcf287b996046ca68b395dbc1071").as_deref(),
+        Some("logos/tokens/USDT.png"),
+        "USDT0 wears USDT's"
+    );
+    assert_eq!(
+        token_logo_asset(1, "0x6b175474e89094c44da98b954eedeac495271d0f").as_deref(),
+        Some("logos/tokens/DAI.png")
+    );
+    // The same contract on another chain is anybody's.
+    assert_eq!(token_logo_asset(1, USDC_BASE), None);
+    // A contract calling itself USDC is still a stranger.
+    let stranger = token_mark(
         1,
-        "USDT",
-        Some("0xdAC17F958D2ee523a2206206994597C13D831ec7"),
-        &named,
-    );
-    assert_eq!(
-        mark.logo_urls,
-        vec![
-            "https://cdn.example/usdt.png".to_owned(),
-            checksummed,
-            format!("{BASE}/assets/eip155-1/0xdac17f958d2ee523a2206206994597c13d831ec7/logo.png"),
-        ]
-    );
-}
-
-/// The endpoint is the person's, read as given; an empty setting is the
-/// built-in endpoint, and trailing slashes never double up.
-#[test]
-fn the_endpoint_is_the_persons_or_the_built_in_one() {
-    assert_eq!(
-        chain_logo_url("", 56),
-        Some(format!(
-            "{DEFAULT_ETHEREUM_DATA_URL}/chainlogos/eip155-56.png"
-        ))
-    );
-    assert_eq!(chain_logo_url("  ", 56), chain_logo_url("", 56));
-    assert_eq!(
-        chain_logo_url("https://data.example//", 56),
-        Some(chain_logo(56))
-    );
-    assert_eq!(
-        token_mark("", 8453, "ETH", None, &[]).badge_logo_url,
-        Some(format!(
-            "{DEFAULT_ETHEREUM_DATA_URL}/chainlogos/eip155-8453.png"
-        ))
-    );
-}
-
-/// Chain 0 is no network: nothing is ever asked of `eip155-0`.
-#[test]
-fn chain_zero_asks_for_nothing() {
-    assert_eq!(chain_logo_url(BASE, 0), None);
-    let usdc = token_mark(
-        BASE,
-        0,
         "USDC",
-        Some("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"),
-        &[],
+        Some("0x9999999999999999999999999999999999999999"),
     );
-    assert!(usdc.logo_urls.is_empty());
-    assert_eq!(usdc.badge_logo_url, None);
-    assert!(chain_mark(BASE, 0, "ETH").logo_urls.is_empty());
-    let all = [
-        usdc,
-        token_mark(BASE, 0, "ETH", None, &[]),
-        chain_mark(BASE, 0, ""),
-    ];
-    for mark in all {
-        assert!(mark.logo_urls.iter().all(|url| !url.contains("eip155-0")));
+    assert_eq!(stranger.logo_asset, None);
+    assert_eq!(stranger.glyph, "USD");
+    // Not an address at all.
+    for bad in [
+        "",
+        "0x1234",
+        "not-an-address",
+        "0XA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    ] {
+        assert_eq!(token_logo_asset(1, bad), None, "{bad}");
     }
 }
 
@@ -292,25 +224,22 @@ fn chain_zero_asks_for_nothing() {
 /// Ethereum logo on the COIN and the Base logo on the NETWORK row.
 #[test]
 fn a_network_wears_its_own_logo_and_never_a_badge() {
-    let network = chain_mark(BASE, 8453, "ETH");
+    let network = chain_mark(8453, "ETH");
     assert_eq!(
         network,
         MarkView {
             glyph: "ETH".to_owned(),
-            logo_urls: vec![chain_logo(8453)],
+            logo_asset: chain_logo(8453),
             badge_chain_id: None,
-            badge_logo_url: None,
+            badge_logo_asset: None,
         }
     );
-    assert_ne!(
-        network.logo_urls,
-        token_mark(BASE, 8453, "ETH", None, &[]).logo_urls
-    );
+    assert_ne!(network.logo_asset, token_mark(8453, "ETH", None).logo_asset);
     for chain in BUILTIN_CHAINS {
-        let mark = chain_mark(BASE, chain.chain_id, chain.native_symbol);
-        assert_eq!(mark.logo_urls, vec![chain_logo(chain.chain_id)]);
+        let mark = chain_mark(chain.chain_id, chain.native_symbol);
+        assert_eq!(mark.logo_asset, chain_logo_asset(chain.chain_id));
         assert_eq!(mark.badge_chain_id, None);
-        assert_eq!(mark.badge_logo_url, None);
+        assert_eq!(mark.badge_logo_asset, None);
     }
 }
 
@@ -327,26 +256,23 @@ fn the_glyph_is_the_tickers_first_three_characters_upper_cased() {
         ("USD₮0", "USD"),
         ("₮ab", "₮AB"),
     ] {
-        assert_eq!(
-            token_mark(BASE, 1, ticker, Some("0x1"), &[]).glyph,
-            glyph,
-            "{ticker}"
-        );
-        assert_eq!(chain_mark(BASE, 1, ticker).glyph, glyph, "{ticker}");
+        assert_eq!(token_mark(1, ticker, Some("0x1")).glyph, glyph, "{ticker}");
+        assert_eq!(chain_mark(1, ticker).glyph, glyph, "{ticker}");
     }
 }
 
-/// The shape the shells decode: snake_case fields, `null` for no badge.
+/// The shape the shells decode: snake_case fields, `null` for no logo or
+/// badge.
 #[test]
 fn a_mark_travels_as_snake_case_json() {
-    let json = serde_json::to_value(token_mark(BASE, 1, "ETH", None, &[])).unwrap_or_default();
+    let json = serde_json::to_value(token_mark(1, "ETH", None)).unwrap_or_default();
     assert_eq!(
         json,
         serde_json::json!({
             "glyph": "ETH",
-            "logo_urls": [chain_logo(1)],
+            "logo_asset": "logos/chains/eip155-1.png",
             "badge_chain_id": null,
-            "badge_logo_url": null,
+            "badge_logo_asset": null,
         })
     );
 }

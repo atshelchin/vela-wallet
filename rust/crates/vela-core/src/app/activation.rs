@@ -9,9 +9,14 @@
 //! first send IS the activation (B8).
 //!
 //! ```text
-//! eth_getCode(address) on chain 1 ─┬─ code   ─► Active    (cached on the account, for good)
-//!                                  ├─ empty  ─► NotActive (read again next time)
-//!                                  └─ no RPC ─► Unknown   (read again; never counts as Active)
+//! eth_getCode(address) on chain 1, asked of two independent providers
+//! (activation_from_answers):
+//!   both code (two providers) ─► Active    (cached on the account, for good)
+//!   own deploying receipt     ─► Active    (cached; no second node needed)
+//!   empty (any one)           ─► NotActive (read again next time; only refuses)
+//!   code + empty              ─► Unknown   (disagreed: logged, never picked)
+//!   code + no second answer   ─► Unknown   (read again; never cached)
+//!   no RPC                    ─► Unknown   (read again; never counts as Active)
 //!
 //! submit_gate(chain, activation):
 //!   chain 1                 ─► Allowed   (the first operation there is the activation)
@@ -150,6 +155,184 @@ pub fn activation_from_code(code: Option<&str>) -> Activation {
 #[must_use]
 pub fn activation_from_answer(answer: &ChainAnswer) -> Activation {
     activation_from_code(answer.result())
+}
+
+// ---------------------------------------------------------------------------
+// Several answers: Active is never one node's word
+// ---------------------------------------------------------------------------
+
+/// EntryPoint v0.7's `AccountDeployed(bytes32 indexed userOpHash, address
+/// indexed sender, address factory, address paymaster)` topic.
+pub const ACCOUNT_DEPLOYED_TOPIC: &str =
+    "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d";
+
+/// One endpoint's answer to the `eth_getCode(address)` read on chain 1, with
+/// who gave it: the endpoint's host (or URL — only who runs it is read,
+/// [`crate::app::corroborate::provider_of`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct EndpointAnswer {
+    pub host: String,
+    pub answer: ChainAnswer,
+}
+
+/// Everything a shell knows, at one moment, about whether `address` is active
+/// on Ethereum — what [`activation_from_answers`] judges.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct ActivationAnswers {
+    /// The wallet's address (the receipt must be its own).
+    #[serde(default)]
+    pub address: String,
+    /// Each endpoint's `eth_getCode(address, "latest")` answer on chain 1.
+    #[serde(default)]
+    pub answers: Vec<EndpointAnswer>,
+    /// The pool holds the person's own node alone, by their choice ("Only use
+    /// my node"): its answer stands alone, as it does for every corroborated
+    /// read (`corroborate::Standing::OwnNode`).
+    #[serde(default)]
+    pub own_node_only: bool,
+    /// The wallet's own user operation receipts on chain 1 the shell holds, as
+    /// the bundler gave them (`eth_getUserOperationReceipt`'s `result`); one
+    /// that proves the deploy ([`receipt_proves_active`]) is enough.
+    #[serde(default)]
+    #[cfg_attr(feature = "bindings", ts(optional, type = "Array<unknown>"))]
+    pub receipts: Vec<serde_json::Value>,
+}
+
+/// What an activation stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum ActivationBasis {
+    /// The wallet's own successful deploying user operation on chain 1.
+    Receipt,
+    /// Two (or more) independent providers said the same.
+    Corroborated,
+    /// The person's own node, alone, by their choice.
+    OwnNode,
+    /// One provider said it; nobody independent confirmed.
+    Single,
+    /// Independent providers said different things — logged, never picked.
+    Disagreed,
+    /// Nobody answered.
+    Unanswered,
+}
+
+/// [`activation_from_answers`]'s ruling: the activation and what it stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct ActivationReading {
+    pub activation: Activation,
+    pub basis: ActivationBasis,
+}
+
+fn hex_eq(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
+/// Does `receipt` — a user operation receipt from chain 1 — prove that
+/// `address` was deployed there: the operation succeeded, its sender is
+/// `address`, and the EntryPoint logged `AccountDeployed` for that sender?
+#[must_use]
+pub fn receipt_proves_active(address: &str, receipt: &serde_json::Value) -> bool {
+    let address = address.trim();
+    let body = address.strip_prefix("0x").unwrap_or(address);
+    if body.len() != 40 || !body.chars().all(|c| c.is_ascii_hexdigit()) {
+        return false;
+    }
+    if receipt.get("success").and_then(serde_json::Value::as_bool) != Some(true) {
+        return false;
+    }
+    if !receipt
+        .get("sender")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|sender| hex_eq(sender, address))
+    {
+        return false;
+    }
+    let padded = format!("0x{:0>64}", body.to_ascii_lowercase());
+    let deployed = |log: &serde_json::Value| {
+        let from_entry_point = log
+            .get("address")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|a| hex_eq(a, crate::safe::ENTRY_POINT));
+        let topics = log.get("topics").and_then(serde_json::Value::as_array);
+        let topic = |i: usize| {
+            topics
+                .and_then(|t| t.get(i))
+                .and_then(serde_json::Value::as_str)
+        };
+        from_entry_point
+            && topic(0).is_some_and(|t| hex_eq(t, ACCOUNT_DEPLOYED_TOPIC))
+            && topic(2).is_some_and(|t| hex_eq(t, &padded))
+    };
+    let logs = |v: Option<&serde_json::Value>| {
+        v.and_then(serde_json::Value::as_array)
+            .is_some_and(|logs| logs.iter().any(deployed))
+    };
+    logs(receipt.get("logs")) || logs(receipt.get("receipt").and_then(|r| r.get("logs")))
+}
+
+/// THE activation rule: may the wallet be called active on Ethereum, from
+/// what the shell holds now?
+///
+/// ```text
+/// own deploying receipt on chain 1 (success, sender, AccountDeployed) ─► Active    (receipt)
+/// providers (by registrable domain; the same one twice counts once):
+///   code from one AND empty from another ─► Unknown   (disagreed — logged, never picked)
+///   code from ≥ 2                        ─► Active    (corroborated)
+///   code from the person's own node, "Only use my node" ─► Active (own_node)
+///   code from 1, nobody else answered    ─► Unknown   (single — retry; never cached)
+///   empty from ≥ 1                       ─► NotActive (it is never cached and only refuses)
+///   nobody answered                      ─► Unknown   (unanswered)
+/// ```
+#[must_use]
+pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading {
+    use crate::app::corroborate::provider_of;
+    use std::collections::BTreeSet;
+
+    let reading = |activation, basis| ActivationReading { activation, basis };
+    if answers
+        .receipts
+        .iter()
+        .any(|receipt| receipt_proves_active(&answers.address, receipt))
+    {
+        return reading(Activation::Active, ActivationBasis::Receipt);
+    }
+    let mut code = BTreeSet::new();
+    let mut empty = BTreeSet::new();
+    for EndpointAnswer { host, answer } in &answers.answers {
+        match activation_from_answer(answer) {
+            Activation::Active => code.insert(provider_of(host)),
+            Activation::NotActive => empty.insert(provider_of(host)),
+            Activation::Unknown => false,
+        };
+    }
+    match (code.len(), empty.len()) {
+        (c, e) if c > 0 && e > 0 => reading(Activation::Unknown, ActivationBasis::Disagreed),
+        (c, _) if c >= 2 => reading(Activation::Active, ActivationBasis::Corroborated),
+        (1, _) if answers.own_node_only => reading(Activation::Active, ActivationBasis::OwnNode),
+        (1, _) => reading(Activation::Unknown, ActivationBasis::Single),
+        (_, 1) => reading(Activation::NotActive, ActivationBasis::Single),
+        (_, e) if e >= 2 => reading(Activation::NotActive, ActivationBasis::Corroborated),
+        _ => reading(Activation::Unknown, ActivationBasis::Unanswered),
+    }
+}
+
+/// [`activation_from_answers`] over the JSON a shell hands across
+/// ([`ActivationAnswers`]), answered as JSON (`{"activation", "basis"}`).
+/// Text that does not parse is no answer: `unknown`, `unanswered`.
+#[must_use]
+pub fn activation_from_answers_json(answers_json: &str) -> String {
+    let reading = serde_json::from_str::<ActivationAnswers>(answers_json).map_or(
+        ActivationReading {
+            activation: Activation::Unknown,
+            basis: ActivationBasis::Unanswered,
+        },
+        |answers| activation_from_answers(&answers),
+    );
+    serde_json::to_string(&reading).unwrap_or_default()
 }
 
 /// The activation to act on: the account record's cached `Active` wins (it is
@@ -527,6 +710,113 @@ mod tests {
         assert_eq!(read(r#"{"type":"ok","result":42}"#), "unknown");
         assert_eq!(read("not json"), "unknown");
         assert_eq!(read(""), "unknown");
+    }
+
+    #[test]
+    fn the_deployed_topic_is_the_entry_points() {
+        assert_eq!(
+            crate::primitives::to_hex(
+                &crate::primitives::keccak256(b"AccountDeployed(bytes32,address,address,address)"),
+                true
+            ),
+            ACCOUNT_DEPLOYED_TOPIC
+        );
+    }
+
+    fn answers(list: &[(&str, ChainAnswer)]) -> ActivationAnswers {
+        ActivationAnswers {
+            address: ADDR.to_owned(),
+            answers: list
+                .iter()
+                .map(|(host, answer)| EndpointAnswer {
+                    host: (*host).to_owned(),
+                    answer: answer.clone(),
+                })
+                .collect(),
+            ..ActivationAnswers::default()
+        }
+    }
+
+    #[test]
+    fn active_needs_two_providers() {
+        let code = ChainAnswer::Ok {
+            result: "0x6080".into(),
+        };
+        let empty = ChainAnswer::Ok {
+            result: "0x".into(),
+        };
+        let rule = |list: &[(&str, ChainAnswer)]| activation_from_answers(&answers(list));
+        let two = rule(&[
+            ("rpc.alpha.example", code.clone()),
+            ("node.beta.example", code.clone()),
+        ]);
+        assert_eq!(two.activation, Activation::Active);
+        assert_eq!(two.basis, ActivationBasis::Corroborated);
+        // One provider under two names is one provider.
+        let same = rule(&[
+            ("eth-mainnet.g.alchemy.com", code.clone()),
+            ("other.g.alchemy.com", code.clone()),
+        ]);
+        assert_eq!(same.activation, Activation::Unknown);
+        let lone = rule(&[
+            ("rpc.alpha.example", code.clone()),
+            ("node.beta.example", ChainAnswer::Unreachable),
+        ]);
+        assert_eq!(lone.activation, Activation::Unknown);
+        assert_eq!(lone.basis, ActivationBasis::Single);
+        let split = rule(&[
+            ("rpc.alpha.example", code.clone()),
+            ("node.beta.example", empty.clone()),
+        ]);
+        assert_eq!(split.activation, Activation::Unknown);
+        assert_eq!(split.basis, ActivationBasis::Disagreed);
+        assert_eq!(
+            rule(&[("rpc.alpha.example", empty)]).activation,
+            Activation::NotActive
+        );
+        assert_eq!(rule(&[]).basis, ActivationBasis::Unanswered);
+        let mut own = answers(&[("127.0.0.1:8545", code)]);
+        own.own_node_only = true;
+        assert_eq!(
+            activation_from_answers(&own).basis,
+            ActivationBasis::OwnNode
+        );
+    }
+
+    #[test]
+    fn the_own_deploying_receipt_is_enough() {
+        let topic2 = format!("0x{:0>64}", ADDR[2..].to_ascii_lowercase());
+        let receipt = serde_json::json!({
+            "success": true,
+            "sender": ADDR.to_lowercase(),
+            "logs": [{
+                "address": crate::safe::ENTRY_POINT,
+                "topics": [ACCOUNT_DEPLOYED_TOPIC, format!("0x{}", "ab".repeat(32)), topic2],
+            }],
+        });
+        assert!(receipt_proves_active(ADDR, &receipt));
+        let mut failed = receipt.clone();
+        failed["success"] = serde_json::Value::Bool(false);
+        assert!(!receipt_proves_active(ADDR, &failed));
+        let mut stranger = receipt.clone();
+        stranger["sender"] = "0x0000000000000000000000000000000000000001".into();
+        assert!(!receipt_proves_active(ADDR, &stranger));
+        let mut elsewhere = receipt.clone();
+        elsewhere["logs"][0]["address"] = "0x0000000000000000000000000000000000000002".into();
+        assert!(!receipt_proves_active(ADDR, &elsewhere));
+        let mut with = answers(&[]);
+        with.receipts = vec![failed, receipt];
+        assert_eq!(
+            activation_from_answers(&with),
+            ActivationReading {
+                activation: Activation::Active,
+                basis: ActivationBasis::Receipt
+            }
+        );
+        assert_eq!(
+            activation_from_answers_json("nope"),
+            r#"{"activation":"unknown","basis":"unanswered"}"#
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 {
- "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None).",
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own receipts on chain 1 when held: Active needs two independent providers (or the own deploying receipt, or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None).",
  "cases": [
   {
    "name": "code-present",
@@ -147,6 +147,499 @@
     }
    },
    "expect": "unknown"
+  },
+  {
+   "name": "answers-two-providers-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "corroborated"
+   }
+  },
+  {
+   "name": "answers-code-and-unreachable",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-code-and-node-error",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "error",
+        "message": "header not found"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-code-alone",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-disagree",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed"
+   }
+  },
+  {
+   "name": "answers-two-empty",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated"
+   }
+  },
+  {
+   "name": "answers-one-empty",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-one-empty-one-unreachable",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-same-host-twice-counts-once",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-same-provider-two-hosts-counts-once",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "eth-mainnet.g.alchemy.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "mainnet.g.alchemy.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-none",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": []
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered"
+   }
+  },
+  {
+   "name": "answers-all-unreachable",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "unreachable"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered"
+   }
+  },
+  {
+   "name": "answers-own-node-only",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "127.0.0.1:8545",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "own_node_only": true
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "own_node"
+   }
+  },
+  {
+   "name": "answers-own-node-plus-builtin",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "127.0.0.1:8545",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "corroborated"
+   }
+  },
+  {
+   "name": "answers-own-receipt",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "receipts": [
+      {
+       "userOpHash": "0xabababababababababababababababababababababababababababababababab",
+       "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+       "sender": "0x762EdA60D3B68755c271D608644650278f88329F",
+       "success": true,
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "receipt"
+   }
+  },
+  {
+   "name": "answers-failed-receipt-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "receipts": [
+      {
+       "userOpHash": "0xabababababababababababababababababababababababababababababababab",
+       "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+       "sender": "0x762EdA60D3B68755c271D608644650278f88329F",
+       "success": false,
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-someone-elses-receipt-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "receipts": [
+      {
+       "userOpHash": "0xabababababababababababababababababababababababababababababababab",
+       "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+       "sender": "0x0000000000000000000000000000000000000001",
+       "success": true,
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-malformed",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": "nonsense"
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered"
+   }
   },
   {
    "name": "ethereum-always-active",

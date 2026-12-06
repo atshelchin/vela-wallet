@@ -759,6 +759,20 @@ pub fn activation_from_answer(answer_json: &str) -> String {
     vela_core::app::activation::activation_from_answer_json(answer_json)
 }
 
+/// THE activation rule (`activation::activation_from_answers`): every
+/// endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
+/// host, and the wallet's own receipts on chain 1 the shell holds —
+/// `{address, answers: [{host, answer: ChainAnswer}], own_node_only, receipts?}`
+/// as JSON — answered `{activation, basis}`. Active needs two independent
+/// providers (the same provider twice counts once), the wallet's own
+/// deploying receipt, or the person's own node alone by their choice; code
+/// against no code is `unknown` (`basis: "disagreed"`), never a pick.
+#[wasm_bindgen(js_name = activationFromAnswers)]
+#[must_use]
+pub fn activation_from_answers(answers_json: &str) -> String {
+    vela_core::app::activation::activation_from_answers_json(answers_json)
+}
+
 /// THE gate (spec 111 B8): `{"type":"allowed"}` |
 /// `{"type":"refused","refusal":"not_active"|"unknown"}` for a user operation
 /// on `chainId` from a wallet whose activation is `activation`.

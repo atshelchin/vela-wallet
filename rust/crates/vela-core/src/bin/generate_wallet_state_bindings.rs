@@ -242,6 +242,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     vela_core::app::activation::GateView::export_all(&config)?;
     vela_core::app::activation::ActivateCard::export_all(&config)?;
     vela_core::app::activation::ActivationCall::export_all(&config)?;
+    // `activationFromAnswers`: its input and its ruling.
+    vela_core::app::activation::ActivationAnswers::export_all(&config)?;
+    vela_core::app::activation::ActivationReading::export_all(&config)?;
 
     // Not a type: the core's service defaults as values (§28). The web reads
     // them before the core can load (Welcome loads no wasm), so they are

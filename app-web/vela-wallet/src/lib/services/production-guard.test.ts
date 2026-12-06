@@ -59,17 +59,18 @@ function loopback() {
 
 const TEST: GuardPolicy = { testBuild: true, allowProductionWrites: false };
 const RELEASE: GuardPolicy = { testBuild: false, allowProductionWrites: false };
-const REGISTER = 'https://p256-index-v2.getvela.app/api/register';
+/** A write to a production service that still exists (spec 111 retired the key index). */
+const REPORT = 'https://getvela.app/api/bug-report';
 
 describe('a test build (§28)', () => {
 	it('refuses a write to production before it leaves, honestly', async () => {
 		const { seen, inner } = loopback();
 		const guarded = guardFetch(inner, () => TEST, core);
-		const refused = await guarded(REGISTER, { method: 'POST', body: '{"members":[]}' }).catch(
+		const refused = await guarded(REPORT, { method: 'POST', body: '{"title":"x"}' }).catch(
 			(e: unknown) => e
 		);
 		expect(refused).toBeInstanceOf(ProductionWriteRefused);
-		expect((refused as ProductionWriteRefused).host).toBe('p256-index-v2.getvela.app');
+		expect((refused as ProductionWriteRefused).host).toBe('getvela.app');
 		expect((refused as Error).message).toContain(
 			"This test build won't write to the live service; point it at a local one."
 		);
@@ -79,11 +80,11 @@ describe('a test build (§28)', () => {
 	it('still reads production, and writes to a local stand-in', async () => {
 		const { seen, inner } = loopback();
 		const guarded = guardFetch(inner, () => TEST, core);
-		await guarded('https://p256-index-v2.getvela.app/api/health');
+		await guarded('https://vela-relay-cf.getvela.app/v1/health');
 		const read = '{"jsonrpc":"2.0","id":1,"method":"eth_estimateUserOperationGas","params":[]}';
 		await guarded('https://vela-relay-cf.getvela.app/100', { method: 'POST', body: read });
 		await guarded(
-			new Request('http://127.0.0.1:9566/api/register', { method: 'POST', body: '{}' })
+			new Request('http://127.0.0.1:9566/api/bug-report', { method: 'POST', body: '{}' })
 		);
 		const send = '{"jsonrpc":"2.0","id":2,"method":"eth_sendUserOperation","params":[]}';
 		await expect(
@@ -91,14 +92,12 @@ describe('a test build (§28)', () => {
 		).rejects.toBeInstanceOf(ProductionWriteRefused);
 		// A Request object's body is read too.
 		await expect(
-			guarded(
-				new Request('https://safe-genesis.getvela.app/api/genesis', { method: 'POST', body: '{}' })
-			)
+			guarded(new Request('https://getvela.app/api/bug-report', { method: 'POST', body: '{}' }))
 		).rejects.toBeInstanceOf(ProductionWriteRefused);
 		expect(seen).toEqual([
-			'GET p256-index-v2.getvela.app/api/health',
+			'GET vela-relay-cf.getvela.app/v1/health',
 			'POST vela-relay-cf.getvela.app/100',
-			'POST 127.0.0.1:9566/api/register'
+			'POST 127.0.0.1:9566/api/bug-report'
 		]);
 	});
 
@@ -108,8 +107,8 @@ describe('a test build (§28)', () => {
 			inner,
 			() => ({ testBuild: true, allowProductionWrites: true }),
 			core
-		)(REGISTER, { method: 'POST', body: '{}' });
-		expect(seen).toEqual(['POST p256-index-v2.getvela.app/api/register']);
+		)(REPORT, { method: 'POST', body: '{}' });
+		expect(seen).toEqual(['POST getvela.app/api/bug-report']);
 	});
 });
 
@@ -125,11 +124,11 @@ describe('a release build', () => {
 			inner,
 			() => RELEASE,
 			counting
-		)(REGISTER, {
+		)(REPORT, {
 			method: 'POST',
-			body: '{"members":[]}'
+			body: '{"title":"x"}'
 		});
-		expect(seen).toEqual(['POST p256-index-v2.getvela.app/api/register']);
+		expect(seen).toEqual(['POST getvela.app/api/bug-report']);
 		expect(asked).toBe(0);
 	});
 });

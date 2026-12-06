@@ -3919,22 +3919,22 @@ describe('a token nobody vouches for', () => {
 		expect(fake.ticker).toBe(native.ticker);
 		expect(fake.provenance).toMatchObject({
 			tone: 'danger',
-			text: fill(m['home.multisig.token.lookalike'], { symbol: 'USDC' }),
+			text: fill(m['tokenDetail.lookalike'], { symbol: 'USDC' }),
 			contract: FAKE.token_address,
 			short: shortenAddress(FAKE.token_address!)
 		});
 		expect(other.provenance).toMatchObject({
 			tone: 'caution',
-			text: m['home.multisig.token.unverified']
+			text: m['tokenDetail.unverified']
 		});
 	});
 
 	it('the form and the confirm say which contract it is, with its copy and explorer', () => {
 		const form = liveSendForm(formModel(), inputs({ selected_token: FAKE }));
 		expect(form.token?.provenance).toMatchObject({
-			contractLabel: m['home.multisig.token.contract'],
-			copyLabel: m['home.multisig.proposal.copy'],
-			explorerLabel: m['home.multisig.proposal.explorer'],
+			contractLabel: m['tokenDetail.tokenContract'],
+			copyLabel: m['tokenDetail.copy'],
+			explorerLabel: m['tokenDetail.explorer'],
 			note: { tone: 'danger', contract: FAKE.token_address }
 		});
 		expect(form.token?.provenance?.note.explorerUrl).toContain(FAKE.token_address);

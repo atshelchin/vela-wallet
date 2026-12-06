@@ -7,7 +7,7 @@ The social-preview images (`/og/*.png`) are drawn at build time by
 Inter Project Authors (https://github.com/rsms/inter), licensed under the SIL
 Open Font License 1.1. The font files and the full license text are in
 `rust/vela-og/fonts/` (`OFL.txt`). Characters Inter lacks are drawn from
-subsets of Noto Sans SC, TC, HK, JP and KR (Copyright 2014-2021 Adobe, with
+subsets of Noto Sans SC (Copyright 2014-2021 Adobe, with
 Reserved Font Name 'Source') and Noto Sans Symbols 2 (Copyright 2022 The Noto
 Project Authors), also SIL OFL 1.1: `scripts/og/fonts/` holds the subsets and
 their license texts.

@@ -56,11 +56,9 @@ a phone by scanning a QR code.
 
 A passkey belongs to the website it was created for. Vela's keys are created for
 `getvela.app`. Browsers offer them only to pages on getvela.app or its subdomains
-(or to origins getvela.app declares as related), and a phone's built-in passkeys
-work only in apps getvela.app vouches for. Outside the browser the rule is looser:
-Chrome lets an extension with permission for getvela.app use them, and a program
-on your computer can ask a security key or a phone for a getvela.app signature
-directly — which is how self-built apps work, and why software you run matters.
+(or to origins getvela.app declares as related). Outside a page the rule is
+looser: Chrome lets an extension with permission for getvela.app use them — which
+is how the extension keeps working, and why software you run matters.
 Two things follow.
 
 **A copy of the web wallet on your own domain is a different wallet.** Served
@@ -71,21 +69,18 @@ or to run the whole stack yourself from scratch.
 
 **For an existing wallet, these still work if getvela.app is offline or gone:**
 
-| Way in                                                                  | Keys it can use                                                                                                                             | Where to get it                                                                                             |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| The **Vela browser extension** (Chromium browsers: Chrome, Edge, Brave) | Any key the browser can reach: this device's passkey, a USB security key (NFC where the computer supports it), a phone by QR                | A release zip from [GitHub](https://github.com/mondaylabsltd/vela-wallet/releases), or [build it](#web-app) |
-| A **desktop or phone app you build yourself**                           | A phone by QR, and USB security keys                                                                                                        | [Build it](#web-app)                                                                                        |
-| The **store and notarized desktop apps**                                | A phone by QR and security keys always; "this device" passkeys only while the operating system can still verify the app against getvela.app | GitHub releases (stores later)                                                                              |
+| Way in                                                                  | Keys it can use                                                                                                              | Where to get it                                                                                             |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| The **Vela browser extension** (Chromium browsers: Chrome, Edge, Brave) | Any key the browser can reach: this device's passkey, a USB security key (NFC where the computer supports it), a phone by QR | A release zip from [GitHub](https://github.com/mondaylabsltd/vela-wallet/releases), or [build it](#web-app) |
 
 The extension can use `getvela.app` keys because Chrome lets an extension with
 permission for a site use that site's passkeys. The browser checks that
 permission locally; we have measured it working, though not yet with the domain
-actually offline. A self-built app can use a phone
-or security key because Vela talks to them directly; the phone's own passkey
-("this device") needs the app to be signed by Vela, and yours isn't.
+actually offline. An extension you build yourself works the same way, because the
+browser grants the permission, not a store.
 
 The [Trusted Signer](/docs/clear-signing-self-host) is not a way in on its own:
-it signs requests that an app sends it — the Vela desktop and phone apps — and a
+it signs requests that the web wallet or the extension sends it — and a
 copy on your own domain signs only with passkeys created for that domain.
 
 <Callout type="warning" title="Whoever controls the domain can ask for a signature">
@@ -93,15 +88,15 @@ Any page served from getvela.app or one of its subdomains — or by whoever
 controls the domain in future — can ask your keys for a signature, and the system
 prompt shows "getvela.app", not the transaction. This is how passkeys work
 everywhere. Vela's website forbids its own pages from using passkeys for this
-reason. It is also why the extension and self-built apps matter: they carry their
+reason. It is also why the extension matters: it carries its
 own code, although by default they still use services under getvela.app,
 such as the relay.
 </Callout>
 
 ## Point the wallet at your relay
 
-Each app has one field under **Settings → Advanced → Service Endpoints**
-(on desktop, **Settings → Service Endpoints**): the Vela relay. It shows Vela's
+The web wallet and the extension have one field under **Settings → Advanced →
+Service Endpoints**: the Vela relay. It shows Vela's
 default until you change it; **Reset to Defaults** restores it. The wallet calls
 `/api/health` and shows a badge, green only when the endpoint names itself
 `vela-relay` and reports `status: "ok"`. It saves what you type either way —
@@ -215,16 +210,10 @@ their place:
 All the apps are in [one repository](https://github.com/mondaylabsltd/vela-wallet)
 (MIT). The README lists each app's build steps; the short version:
 
-| App               | Build                                                                                                                          | Signs for your existing getvela.app wallet?                                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Browser extension | `cd app-web/vela-wallet && pnpm install && pnpm build:extension`, then load `extension/dist` unpacked at `chrome://extensions` | Yes, with any key                                                              |
-| Web wallet        | `cd app-web/vela-wallet && pnpm install && pnpm build`; deploys as a Cloudflare Worker                                         | No — on your domain it is a different wallet (see above)                       |
-| Desktop           | `cd app-desktop/vela-wallet && cargo run` (packaging scripts in its README)                                                    | Yes, with a phone by QR or a USB security key                                  |
-| Android           | Generate the core bindings, then `./gradlew :app:installDebug`                                                                 | Yes, with a phone by QR or a USB security key                                  |
-| iOS               | `./rust/scripts/build-ios-xcframework.sh`, then build in Xcode with your own team                                              | Yes, with a phone by QR or a USB-C / Lightning YubiKey (firmware 5.8 or later) |
-
-A self-built app's "this device" passkey won't work for getvela.app wallets:
-Apple and Google only let apps signed by Vela use `getvela.app` passkeys.
+| App               | Build                                                                                                                          | Signs for your existing getvela.app wallet?              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| Browser extension | `cd app-web/vela-wallet && pnpm install && pnpm build:extension`, then load `extension/dist` unpacked at `chrome://extensions` | Yes, with any key                                        |
+| Web wallet        | `cd app-web/vela-wallet && pnpm install && pnpm build`; deploys as a Cloudflare Worker                                         | No — on your domain it is a different wallet (see above) |
 
 ## Add a network Vela doesn't ship
 
@@ -243,8 +232,6 @@ If you replace everything above, these remain:
 
 - **The authenticator directory** that names security-key models — cosmetic;
   the apps fall back to a generic name.
-- **getvela.app's association files**, which the store apps need for "this
-  device" passkeys. A phone or security key doesn't need them.
 
 And these are not Vela's: public selector databases, Apple's and Google's
 phone-sign-in tunnels, and whichever RPC providers you choose.

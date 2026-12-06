@@ -10,7 +10,6 @@
  *
  * Nothing here is ever signed: a link opens Send for the person to review.
  */
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { CHAINS } from '../src/lib/services/chains';
@@ -33,7 +32,6 @@ const PRICE_8DP = 3000n * 100_000_000n;
 const ALICE = '0x52908400098527886E0F7030069857D2E4169EE7';
 /** A well-formed address with no token behind it on Ethereum. */
 const NO_TOKEN = '0x00000000000000000000000000000000deadbeef';
-const REPO = join(import.meta.dirname, '..', '..', '..');
 
 /** One chain answering: 1 ETH held, priced — and nothing at `NO_TOKEN`. */
 async function stubChain(page: Page): Promise<void> {
@@ -179,20 +177,12 @@ test('with no wallet here: said, the two ways in, and the request waits for the 
 	await expectSendPrefilled(page, '0.25');
 });
 
-test('the Worker serves the app-link associations as the platform lanes wrote them', async ({
+test('no app-link associations: there are no phone apps to open a link (spec 111 D8)', async ({
 	request
 }) => {
-	for (const [path, file] of [
-		[
-			'/.well-known/apple-app-site-association',
-			'app-ios/universal-links/wallet.getvela.app.apple-app-site-association.json'
-		],
-		['/.well-known/assetlinks.json', 'app-android/vela-wallet/app-links/assetlinks.json']
-	] as const) {
+	for (const path of ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json']) {
 		const response = await request.get(path, { maxRedirects: 0 });
-		expect(response.status(), path).toBe(200);
-		expect(response.headers()['content-type'], path).toMatch(/^application\/json/);
-		expect(await response.text(), path).toBe(readFileSync(join(REPO, file), 'utf8'));
+		expect(response.status(), path).toBe(404);
 	}
 });
 

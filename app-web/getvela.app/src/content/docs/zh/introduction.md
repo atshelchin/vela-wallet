@@ -10,7 +10,7 @@ Vela 是一个**开源、可自行部署的以太坊及 EVM 网络钱包**，没
 [Safe](/zh/docs/account-contract) 智能账户，你用**通行密钥**签名——可以在你的手机或电脑上、另一部
 手机上，或一把硬件安全密钥上。
 
-- **离开我们也能运行。**App 以及背后的每一项服务——中继、公钥索引、链数据和汇率——都采用 MIT 许可。照着[自托管指南](/zh/docs/self-hosting)自己编译、自己运行；限制条件也写在里面。
+- **离开我们也能运行。**App 和背后的中继都采用 MIT 许可，除此之外没有任何 Vela 服务：网络内置在钱包里，价格来自以太坊上的 Chainlink，钱包的钥匙由它在以太坊上的 Safe 自己记录。照着[自托管指南](/zh/docs/self-hosting)自己编译、自己运行；限制条件也写在里面。
 - **你的钥匙，最多七把。**创建钱包时选定；任意一把都能签名。Vela 从不持有它们，在你的钱包上也没有任何角色。
 - **20 条网络，同一个地址。**Ethereum、BNB Chain、Base、Polygon、Arbitrum、Avalanche、Optimism、
   Monad、Robinhood Chain、Arc、X Layer、Mantle、Gnosis、Tempo、World Chain、Celo、Unichain、Ink、

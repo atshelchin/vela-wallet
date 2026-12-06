@@ -2673,3 +2673,31 @@ export function dappRpcCallsStatus(
 		)
 	);
 }
+
+/**
+ * Spec 111 B12: the shipped locale (`en` | `zh`) for any language tag — the
+ * core's `i18n::resolve_locale`. Any Chinese tag, Traditional included, is
+ * `zh`; everything else `en`.
+ */
+export function i18nResolveLocale(tag: string): 'en' | 'zh' {
+	return wasm.i18nResolveLocale(tag) as 'en' | 'zh';
+}
+
+/**
+ * What "follow the browser" resolves to — the first of the preferred
+ * languages (`navigator.languages`) a shipped locale serves, else `en`: the
+ * core's `i18n::system_language`.
+ */
+export function i18nSystemLanguage(preferred: readonly string[]): 'en' | 'zh' {
+	return wasm.i18nSystemLanguage([...preferred]) as 'en' | 'zh';
+}
+
+/** The shipped locales, in picker order — the core's `i18n::SUPPORTED`. */
+export function i18nSupportedLanguages(): string[] {
+	return wasm.i18nSupportedLanguages();
+}
+
+/** What a shipped locale calls itself (`English`, `简体中文`) — the core's endonym. */
+export function i18nEndonym(tag: string): string {
+	return wasm.i18nEndonym(tag);
+}

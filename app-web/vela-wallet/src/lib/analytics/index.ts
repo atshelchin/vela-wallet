@@ -2,8 +2,8 @@
  * Usage analytics for the web wallet and the browser extension — a small
  * first-party sender, not Rybbit's script.
  *
- * Nothing remote runs in a wallet page: MV3 and the Chrome Web Store forbid
- * remote code, and a wallet should not run a third party's script anyway. This
+ * Nothing remote runs in a wallet page: Manifest V3 forbids remote code in an
+ * extension, and a wallet should not run a third party's script anyway. This
  * module builds the hit (`payload.ts`, where the privacy rules live and are
  * tested) and POSTs it to Rybbit's ingestion endpoint itself, exactly as the
  * script would — `fetch` with `keepalive`, so a hit sent as the page leaves

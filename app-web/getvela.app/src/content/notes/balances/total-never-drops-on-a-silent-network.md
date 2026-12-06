@@ -20,8 +20,6 @@ sources:
   - rust/crates/vela-core/i18n/locales/en/assets.json#L6-L13
   - rust/crates/vela-core/i18n/locales/en/home.json#L5
 docs: networks-and-fees
-related:
-  - balances/prices-from-onchain-pools
 draft: true
 ---
 

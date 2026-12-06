@@ -210,8 +210,8 @@ keys or endpoints you add — and moves to the next one when an endpoint is slow
 or down. You can set your own endpoint per network under **Settings →
 Networks**, in every app.
 
-A balance is one node's answer. A **signing check** is not: a simulation, a
-multisig's safety checks and an ownership check count only when two endpoints
+A balance is one node's answer. A **signing check** is not: a simulation and an
+ownership check count only when two endpoints
 from **different providers** agree, each having first reported the right chain.
 One node answering, or two disagreeing, turns the confirm into "… anyway", held
 for 1.5 seconds. With **Only use my node** on, your own node is trusted alone,

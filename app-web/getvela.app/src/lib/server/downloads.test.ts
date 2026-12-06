@@ -6,6 +6,7 @@ import {
 	manifestOf,
 	parseChecksums,
 	serveDownload,
+	serveExtensionFeed,
 	type Deps,
 	type Mirror,
 	type MirrorObject,
@@ -13,9 +14,11 @@ import {
 	type ReleaseStore
 } from './downloads';
 
-const EXE = 'VelaWallet-Setup-0.9.3-x64.exe';
+/** The one file this site hands out (spec 111 D9). Named EXE for history's sake: it was an installer. */
+const EXE = 'vela-wallet-extension-0.9.3.zip';
+/** A desktop package an older Release carried: never offered. */
 const DMG = 'VelaWallet-0.9.3-macos-arm64.dmg';
-const EXE_BYTES = new TextEncoder().encode('the installer, all of it');
+const EXE_BYTES = new TextEncoder().encode('the extension, all of it');
 const EXE_SHA = 'a'.repeat(64);
 const asset = (name: string, size = EXE_BYTES.length) => ({
 	name,
@@ -250,37 +253,37 @@ describe('manifestOf', () => {
 		expect(manifest).toEqual({
 			version: '0.9.3',
 			tag: 'v0.9.3',
-			files: { 'windows-x64': { name: EXE, size: EXE_BYTES.length } }
+			files: { extension: { name: EXE, size: EXE_BYTES.length } }
 		});
 	});
 });
 
 describe('serveDownload', () => {
-	it('a platform the Release does not carry answers with the page, never a 404 (FR-001)', async () => {
-		const gh = github();
-		const res = await serveDownload('macos-arm64', get(), depsWith({ fetch: gh.fetcher }));
+	it('a Release that does not carry the extension answers with the page, never a 404 (FR-001)', async () => {
+		const gh = github({ assets: [asset(DMG), asset('SHA256SUMS', 90)] });
+		const res = await serveDownload('extension', get(), depsWith({ fetch: gh.fetcher }));
 		expect(res.status).toBe(302);
-		expect(res.headers.get('Location')).toBe('/get-started?unavailable=macos-arm64#downloads');
+		expect(res.headers.get('Location')).toBe('/get-started?unavailable=extension#extension');
 	});
 
 	it('…and with the page they were reading, if that is where they came from', async () => {
-		const gh = github();
+		const gh = github({ assets: [asset(DMG), asset('SHA256SUMS', 90)] });
 		const deps = depsWith({ fetch: gh.fetcher });
-		const from = (Referer: string) => serveDownload('macos-arm64', get({ Referer }), deps);
-		expect((await from('https://getvela.app/ja/get-started')).headers.get('Location')).toBe(
-			'/ja/get-started?unavailable=macos-arm64#downloads'
+		const from = (Referer: string) => serveDownload('extension', get({ Referer }), deps);
+		expect((await from('https://getvela.app/zh/get-started')).headers.get('Location')).toBe(
+			'/zh/get-started?unavailable=extension#extension'
 		);
-		expect((await from('https://evil.example/ja/get-started')).headers.get('Location')).toBe(
-			'/get-started?unavailable=macos-arm64#downloads'
+		expect((await from('https://evil.example/zh/get-started')).headers.get('Location')).toBe(
+			'/get-started?unavailable=extension#extension'
 		);
 		expect(
-			(await from('https://getvela.app/ja/get-started/../../pay')).headers.get('Location')
-		).toBe('/get-started?unavailable=macos-arm64#downloads');
+			(await from('https://getvela.app/zh/get-started/../../pay')).headers.get('Location')
+		).toBe('/get-started?unavailable=extension#extension');
 	});
 
 	it('no bucket bound: redirects to GitHub', async () => {
 		const gh = github();
-		const res = await serveDownload('windows-x64', get(), depsWith({ fetch: gh.fetcher }));
+		const res = await serveDownload('extension', get(), depsWith({ fetch: gh.fetcher }));
 		expect(res.status).toBe(302);
 		expect(res.headers.get('Location')).toBe(`https://github.test/dl/${EXE}`);
 	});
@@ -289,7 +292,7 @@ describe('serveDownload', () => {
 		const gh = github();
 		const b = bucket();
 		const deps = depsWith({ fetch: gh.fetcher, mirror: b.mirror });
-		const res = await serveDownload('windows-x64', get(), deps);
+		const res = await serveDownload('extension', get(), deps);
 
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Disposition')).toBe(`attachment; filename="${EXE}"`);
@@ -304,11 +307,11 @@ describe('serveDownload', () => {
 		const gh = github();
 		const b = bucket();
 		const deps = depsWith({ fetch: gh.fetcher, mirror: b.mirror });
-		await (await serveDownload('windows-x64', get(), deps)).arrayBuffer();
+		await (await serveDownload('extension', get(), deps)).arrayBuffer();
 		await Promise.all(deps.pending);
 
 		const before = gh.state.calls.filter((u) => u.endsWith(EXE)).length;
-		const res = await serveDownload('windows-x64', get(), deps);
+		const res = await serveDownload('extension', get(), deps);
 		expect(res.status).toBe(200);
 		expect(new Uint8Array(await res.arrayBuffer())).toEqual(EXE_BYTES);
 		expect(gh.state.calls.filter((u) => u.endsWith(EXE)).length).toBe(before);
@@ -323,22 +326,22 @@ describe('serveDownload', () => {
 		});
 		const gh = github();
 		const deps = depsWith({ fetch: gh.fetcher, mirror: b.mirror });
-		const res = await serveDownload('windows-x64', get(), deps);
+		const res = await serveDownload('extension', get(), deps);
 		expect(new Uint8Array(await res.arrayBuffer())).toEqual(EXE_BYTES);
 		await Promise.all(deps.pending);
 		expect(b.objects.get(`v0.9.3/${EXE}`)!.customMetadata.sha256).toBe(EXE_SHA);
 	});
 
 	it('no published checksum for the file: never mirrored, served by redirect', async () => {
-		const gh = github({ assets: [asset(DMG), asset(EXE), asset('SHA256SUMS', 90)] });
+		const gh = github({ sums: `${'b'.repeat(64)}  ./${DMG}\n` });
 		const b = bucket();
 		const res = await serveDownload(
-			'macos-arm64',
+			'extension',
 			get(),
 			depsWith({ fetch: gh.fetcher, mirror: b.mirror })
 		);
 		expect(res.status).toBe(302);
-		expect(res.headers.get('Location')).toBe(`https://github.test/dl/${DMG}`);
+		expect(res.headers.get('Location')).toBe(`https://github.test/dl/${EXE}`);
 		expect(b.puts).toHaveLength(0);
 	});
 
@@ -350,7 +353,7 @@ describe('serveDownload', () => {
 			},
 			put: async () => {}
 		};
-		const res = await serveDownload('windows-x64', get(), depsWith({ fetch: gh.fetcher, mirror }));
+		const res = await serveDownload('extension', get(), depsWith({ fetch: gh.fetcher, mirror }));
 		expect(res.status).toBe(302);
 		expect(res.headers.get('Location')).toBe(`https://github.test/dl/${EXE}`);
 	});
@@ -358,10 +361,57 @@ describe('serveDownload', () => {
 	it('no list and none remembered: GitHub’s releases page is what is left', async () => {
 		const gh = github();
 		gh.state.down = true;
-		const res = await serveDownload('windows-x64', get(), depsWith({ fetch: gh.fetcher }));
+		const res = await serveDownload('extension', get(), depsWith({ fetch: gh.fetcher }));
 		expect(res.status).toBe(302);
 		expect(res.headers.get('Location')).toBe(
 			'https://github.com/mondaylabsltd/vela-wallet/releases'
 		);
+	});
+});
+
+describe('/extension/latest.json (spec 111 D8)', () => {
+	it('announces the extension’s own version, the Release tag and where to get it', async () => {
+		const gh = github();
+		const res = await serveExtensionFeed(depsWith({ fetch: gh.fetcher }));
+		expect(res.status).toBe(200);
+		expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
+		expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+		expect(res.headers.get('Content-Type')).toBe('application/json');
+		expect(await res.json()).toEqual({
+			version: '0.9.3',
+			tag: 'v0.9.3',
+			download: 'https://getvela.app/download/extension',
+			page: 'https://getvela.app/get-started#extension'
+		});
+	});
+
+	it('takes the version from the zip, which the manifest named — not from the tag', async () => {
+		const zip = 'vela-wallet-extension-0.9.4.zip';
+		const gh = github({ assets: [asset(zip), asset('SHA256SUMS', 90)], sums: '' });
+		const body = await (await serveExtensionFeed(depsWith({ fetch: gh.fetcher }))).json();
+		expect(body).toMatchObject({ version: '0.9.4', tag: 'v0.9.3' });
+	});
+
+	it('never announces a version the Release cannot hand out: no zip, 503', async () => {
+		const gh = github({ assets: [asset(DMG), asset('SHA256SUMS', 90)] });
+		const res = await serveExtensionFeed(depsWith({ fetch: gh.fetcher }));
+		expect(res.status).toBe(503);
+		expect(res.headers.get('Cache-Control')).toBe('no-store');
+		expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+		expect(await res.json()).toEqual({ error: 'extension release unknown' });
+	});
+
+	it('GitHub unreachable and nothing remembered: 503, never a guess', async () => {
+		const gh = github();
+		gh.state.down = true;
+		const res = await serveExtensionFeed(depsWith({ fetch: gh.fetcher }));
+		expect(res.status).toBe(503);
+		expect(res.headers.get('Cache-Control')).toBe('no-store');
+	});
+
+	it('is a pure read: it asks GitHub, nothing else', async () => {
+		const gh = github();
+		await serveExtensionFeed(depsWith({ fetch: gh.fetcher }));
+		expect(gh.state.calls.every((u) => /github\.(com|test)|api\.github\.com/.test(u))).toBe(true);
 	});
 });

@@ -20,7 +20,7 @@
  * (e) An account with no readable record here: refused in its own words.
  * (f) Turned on from Settings while SignThis is fine: signed in Vela.
  * (g) Recovery mode on, SignThis blocked: a new account's passkey and its
- *     proof made in Vela, then a signature with it.
+ *     key check made in Vela, then a signature with it.
  *
  * Why the wallet is opened as `https://wallet.getvela.app`: recovery's
  * signature is the wallet's own `navigator.credentials` call for
@@ -29,14 +29,15 @@
  * route interception — nothing goes to the real host; the page is the
  * working tree's. `robots.txt` there is the "other host" the probe asks (the
  * wallet's own origin). Every other host is refused and listed; nothing but
- * SignThis is real (and a stand-in key index, in memory, for (g)). The key,
+ * SignThis is real (and Ethereum, stood in for by `chain-standin.ts`). The key,
  * its id and the account are made fresh per run.
  */
 import { webcrypto } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { en } from '../live-helpers';
+import { answerChain } from './chain-standin';
 
 const SHOTS = 'e2e/live/.shots/signthis';
 const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
@@ -157,7 +158,7 @@ async function network(context: BrowserContext) {
 			return route.fulfill({ response });
 		}
 		if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return route.continue();
-		if (url.host === INDEX_HOST) return answerIndex(route);
+		if (await answerChain(route)) return;
 		if (url.origin === SIGNTHIS) {
 			const refuse = net.blocked && net.blockLeft > 0;
 			net.signthisTries.push({ at: Date.now(), refused: refuse, path: url.pathname });
@@ -174,76 +175,6 @@ async function network(context: BrowserContext) {
 		return route.abort('failed');
 	});
 	return net;
-}
-
-/**
- * The key index, set as the profile's own (a test build refuses to write to
- * the live one), stood in for in memory: challenges are random (it checks
- * nothing), a register is kept, a query by key answers from what was kept.
- */
-const INDEX_HOST = 'index.signthis-live.test';
-const registered: { rpId: string; members: { publicKey: string }[] }[] = [];
-
-async function answerIndex(route: Route): Promise<void> {
-	const request = route.request();
-	const url = new URL(request.url());
-	const json = (body: unknown, status = 200) =>
-		route.fulfill({
-			status,
-			contentType: 'application/json',
-			headers: { 'access-control-allow-origin': '*' },
-			body: JSON.stringify(body)
-		});
-	if (request.method() === 'OPTIONS') {
-		return route.fulfill({
-			status: 204,
-			headers: {
-				'access-control-allow-origin': '*',
-				'access-control-allow-headers': '*',
-				'access-control-allow-methods': 'GET, POST'
-			}
-		});
-	}
-	const random = () => {
-		const bytes = webcrypto.getRandomValues(new Uint8Array(32));
-		return {
-			challenge: '0x' + hex(bytes),
-			challengeBase64url: Buffer.from(bytes).toString('base64url')
-		};
-	};
-	if (url.pathname === '/api/health') {
-		return json({
-			service: 'webauthn-p256-publickey-index',
-			status: 'ok',
-			chainId: 100,
-			domainRegistry: '0x' + '5e'.repeat(20)
-		});
-	}
-	if (url.pathname === '/api/challenge') {
-		const body = request.postDataJSON() as { members?: { publicKey: string }[] };
-		if (body.members === undefined) return json(random());
-		return json({
-			contentHash: '0x' + '00'.repeat(32),
-			groupChallenge: random(),
-			members: body.members.map((m) => ({ publicKey: m.publicKey, ...random() }))
-		});
-	}
-	if (url.pathname === '/api/register') {
-		registered.push(request.postDataJSON() as (typeof registered)[number]);
-		return json({ status: 'done', id: String(registered.length) });
-	}
-	if (url.pathname.startsWith('/api/task/')) return json({ id: '1', status: 'done' });
-	if (url.pathname === '/api/query') {
-		const key = (url.searchParams.get('publicKey') ?? '').replace(/^0x/, '').toLowerCase();
-		const ids = registered.flatMap((u, i) =>
-			u.members.some((m) => m.publicKey.replace(/^0x/, '').toLowerCase() === key) ? [i + 1] : []
-		);
-		return json({
-			entry: ids.length > 0 ? { publicKey: key } : null,
-			groups: { total: ids.length, unitIds: ids }
-		});
-	}
-	return json({ error: `not stood in for: ${url.pathname}` }, 404);
 }
 
 /** A virtual authenticator holding the getvela.app passkey, in `target`'s page. */
@@ -568,41 +499,33 @@ test('(f) turned on while SignThis is fine, from Settings: the next request is s
 	step(`signed in Vela with SignThis fine; passkey asks ${out.asks}`);
 });
 
-test('(g) recovery mode on, SignThis blocked: a new account — its passkey and its proof made in Vela — then a signature with it', async ({
+test('(g) recovery mode on, SignThis blocked: a new account — its passkey and its key check made in Vela — then a signature with it', async ({
 	context,
 	page
 }) => {
 	const step = stepper('g');
 	const net = await network(context);
-	await context.addInitScript(
-		([indexHost]) => {
-			if (location.hostname !== 'wallet.getvela.app') return;
-			localStorage.setItem('vela.intro.seen', String(Date.now()));
-			localStorage.setItem('vela.launch.played', String(Date.now()));
-			localStorage.setItem('vela.dev.console', '1');
-			const endpoints = JSON.parse(localStorage.getItem('vela.serviceEndpoints') ?? '{}');
-			if (endpoints.passkeyIndexURL === undefined) {
-				endpoints.passkeyIndexURL = `https://${indexHost}`;
-				localStorage.setItem('vela.serviceEndpoints', JSON.stringify(endpoints));
-			}
-			const w = window as unknown as { __walletPasskeyAsks: number; __walletCreates: number };
-			w.__walletPasskeyAsks = 0;
-			w.__walletCreates = 0;
-			const credentials = navigator.credentials;
-			if (!credentials) return;
-			const get = credentials.get.bind(credentials);
-			const create = credentials.create.bind(credentials);
-			credentials.get = (o?: CredentialRequestOptions) => {
-				w.__walletPasskeyAsks += 1;
-				return get(o);
-			};
-			credentials.create = (o?: CredentialCreationOptions) => {
-				w.__walletCreates += 1;
-				return create(o);
-			};
-		},
-		[INDEX_HOST] as const
-	);
+	await context.addInitScript(() => {
+		if (location.hostname !== 'wallet.getvela.app') return;
+		localStorage.setItem('vela.intro.seen', String(Date.now()));
+		localStorage.setItem('vela.launch.played', String(Date.now()));
+		localStorage.setItem('vela.dev.console', '1');
+		const w = window as unknown as { __walletPasskeyAsks: number; __walletCreates: number };
+		w.__walletPasskeyAsks = 0;
+		w.__walletCreates = 0;
+		const credentials = navigator.credentials;
+		if (!credentials) return;
+		const get = credentials.get.bind(credentials);
+		const create = credentials.create.bind(credentials);
+		credentials.get = (o?: CredentialRequestOptions) => {
+			w.__walletPasskeyAsks += 1;
+			return get(o);
+		};
+		credentials.create = (o?: CredentialCreationOptions) => {
+			w.__walletCreates += 1;
+			return create(o);
+		};
+	});
 	let popups = 0;
 	context.on('page', () => (popups += 1));
 	await page.setViewportSize(PHONE);
@@ -653,7 +576,7 @@ test('(g) recovery mode on, SignThis blocked: a new account — its passkey and 
 	});
 	expect(own).toEqual({ creates: 1, gets: 1 });
 	step(
-		`the key made by the wallet itself for getvela.app (create ${own.creates}, member proof ${own.gets}); no SignThis window`
+		`the key made by the wallet itself for getvela.app (create ${own.creates}, key check ${own.gets}); no SignThis window`
 	);
 	await createButton.click();
 	const enter = page.getByRole('button', { name: 'Enter Wallet' });
@@ -662,8 +585,7 @@ test('(g) recovery mode on, SignThis blocked: a new account — its passkey and 
 		.getByText(/^0x[0-9a-fA-F]{40}$/)
 		.first()
 		.textContent())!.trim();
-	expect(registered.at(-1)?.rpId).toBe('getvela.app');
-	step(`account ${address}; filed in the stand-in index under ${registered.at(-1)?.rpId}`);
+	step(`account ${address}`);
 	await enter.click();
 	await page.waitForURL(/\/en\/wallet/);
 	const stored = await page.evaluate(() =>

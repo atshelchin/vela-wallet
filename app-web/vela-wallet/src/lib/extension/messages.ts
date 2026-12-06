@@ -22,4 +22,12 @@ export interface ExtensionMessages {
 	openInPanelTitle: string;
 	openInPanelBody: string;
 	goToPanel: string;
+	/**
+	 * Spec 111 D8: a newer release of the self-distributed extension — its
+	 * title, the link to the download page, and "Later". (The core has no
+	 * extension-specific words for it yet; requested: `connect.ext.update*`.)
+	 */
+	updateTitle: string;
+	updateDownload: string;
+	updateLater: string;
 }

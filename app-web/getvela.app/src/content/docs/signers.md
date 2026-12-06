@@ -27,16 +27,12 @@ factory the first time the wallet is deployed on a chain.)
 
 Which kinds each app can use:
 
-| App                             | This device                     | Nearby phone (QR) | Security key                                      |
-| ------------------------------- | ------------------------------- | ----------------- | ------------------------------------------------- |
-| Web wallet, browser extension   | Yes                             | Yes               | USB or NFC, through the browser                   |
-| Desktop (macOS, Windows, Linux) | macOS and Windows               | Yes               | USB                                               |
-| Android                         | Yes (with Google Play services) | Yes               | USB                                               |
-| iOS                             | Yes                             | Yes               | USB-C or Lightning YubiKey, firmware 5.8 or later |
+| App                           | This device | Nearby phone (QR) | Security key                    |
+| ----------------------------- | ----------- | ----------------- | ------------------------------- |
+| Web wallet, browser extension | Yes         | Yes               | USB or NFC, through the browser |
 
-The desktop app's "this device" option (Touch ID, Windows Hello) and its Windows
-support in general are recent and less tested than the other routes; a phone or a
-security key is the dependable choice there today.
+On a phone or tablet, use the web wallet in its browser — Vela has no phone or
+desktop apps.
 
 A security key can be your **first** signer, not only a backup. If you would
 rather your wallet never depended on an Apple or Google account at all, create it

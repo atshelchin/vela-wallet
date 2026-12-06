@@ -20,7 +20,6 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { pluralTemplate } from '#lib/i18n/plural.ts';
 import en from '../../../../../../../assets/i18n/en.json';
-import ru from '../../../../../../../assets/i18n/ru.json';
 import zh from '../../../../../../../assets/i18n/zh.json';
 import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
 import { directoryEntry } from '#lib/onboarding/core/passkey-directory.svelte.ts';
@@ -154,10 +153,7 @@ describe('DoneScreen: the line under the title agrees with its count', () => {
 		);
 	});
 
-	it('takes Russian’s own form for 2–4 keys, and one sentence for every count in Chinese', () => {
-		const inRu = stringsIn(ru, 'ru');
-		expect(subtitle(doneScreen([PHONE], inRu).container)).toMatch(/^Ваш ключ/);
-		expect(subtitle(doneScreen([PHONE, FOB, PHONE], inRu).container)).toContain('из 3 ключей');
+	it('one sentence for every count in Chinese', () => {
 		const inZh = stringsIn(zh, 'zh');
 		expect(subtitle(doneScreen([PHONE], inZh).container)).toBe(
 			subtitle(doneScreen([PHONE, FOB, PHONE], inZh).container)

@@ -11,7 +11,7 @@
  * it rides in the one wasm download.) Two things were left unpinned, and
  * this file holds them:
  *
- *   1. the landing page itself — the one 15 locales are prerendered for, and
+ *   1. the landing page itself — the one both locales are prerendered for, and
  *      the one a stranger sees first;
  *   2. the artifact count across the MONEY routes: six more state machines
  *      wired must still cost exactly one 3.4 MB download, and the build must

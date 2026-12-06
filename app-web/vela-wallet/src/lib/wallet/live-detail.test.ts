@@ -1109,7 +1109,7 @@ describe('the token a transfer moved, in its detail', () => {
 
 	it('a lookalike: its contract, whole when copied, and that it is not the real one', () => {
 		const detail = liveTxDetail(item('f', { chain_id: 5042002, symbol: 'USDC', token: FAKE }), ctx);
-		const fact = detail.facts.find((f) => f.label === fm['home.multisig.token.contract']);
+		const fact = detail.facts.find((f) => f.label === fm['tokenDetail.tokenContract']);
 		expect(fact).toMatchObject({ mono: true, tone: 'danger' });
 		expect(fact?.detail).toMatch(/^Not the real USDC/);
 		expect(fact?.copyValue?.toLowerCase()).toBe(FAKE);
@@ -1118,6 +1118,6 @@ describe('the token a transfer moved, in its detail', () => {
 	it('the chain’s coin, and a record that kept no contract: no such line', () => {
 		const plain = [item('n'), item('o', { token: null })];
 		const labels = plain.flatMap((one) => liveTxDetail(one, ctx).facts.map((f) => f.label));
-		expect(labels).not.toContain(fm['home.multisig.token.contract']);
+		expect(labels).not.toContain(fm['tokenDetail.tokenContract']);
 	});
 });

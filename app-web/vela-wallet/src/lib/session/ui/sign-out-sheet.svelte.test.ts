@@ -14,7 +14,8 @@ const COPY = {
 	title: 'Sign Out',
 	descMany: 'All {{count}} wallets on this device sign out.',
 	keeps: 'Choose “I already have a wallet” to sign back in.',
-	warning: 'A wallet here is not activated yet.',
+	notActive: 'A multi-key wallet here is not active on Ethereum yet.',
+	notActiveNamed: 'Not active on Ethereum yet: {{names}}.',
 	button: 'Sign Out',
 	anyway: 'Sign Out Anyway',
 	cancel: 'Cancel'
@@ -44,10 +45,17 @@ describe('the sign-out sheet (spec 111)', () => {
 				{ name: '', address: '0x2222222222222222222222222222222222222222' }
 			]
 		});
-		expect(warning()?.textContent).toContain(COPY.warning);
-		const names = [...(warning()?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
-		expect(names).toEqual(['Savings', '0x2222…2222']);
+		// `settings.signOut.notActiveNamed`, the names an and-list.
+		expect(warning()?.textContent).toContain(
+			`Not active on Ethereum yet: ${new Intl.ListFormat(document.documentElement.lang || undefined, { type: 'conjunction' }).format(['Savings', '0x2222…2222'])}.`
+		);
 		expect(root.textContent).toContain(COPY.anyway);
+		screen.unmount();
+	});
+
+	it('names not known: the plain sentence (`settings.signOut.notActive`)', () => {
+		const { warning, screen } = drawn({ unrecoverableWarning: true, unrecoverable: [] });
+		expect(warning()?.textContent).toContain(COPY.notActive);
 		screen.unmount();
 	});
 

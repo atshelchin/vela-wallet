@@ -18,7 +18,6 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { signerIntegrityTime } from '#lib/core/kernels.ts';
 import en from '../../../../../../assets/i18n/en.json';
-import ja from '../../../../../../assets/i18n/ja.json';
 import zh from '../../../../../../assets/i18n/zh.json';
 import IntegrityLine from './IntegrityLine.svelte';
 
@@ -113,7 +112,7 @@ async function sweep(
 
 describe('the core’s check time binds its own spaces', () => {
 	it('「下午 2:32」, "2:32 PM", a date and a time: no breaking space in any of them', () => {
-		for (const language of ['zh', 'en', 'ja']) {
+		for (const language of ['zh', 'en']) {
 			for (const time of [afternoon(language), yesterday(language)]) {
 				expect(time, `${language}: ${time}`).not.toMatch(/[ \\t]/);
 			}
@@ -122,7 +121,6 @@ describe('the core’s check time binds its own spaces', () => {
 		// digits, and nothing bound 下 to 午 — a browser may break between any
 		// two ideographs.
 		expect(afternoon('zh')).toBe(`下${WJ}午${NBSP}2:32`);
-		expect(afternoon('ja')).toBe(`午${WJ}後${NBSP}2:32`);
 		// A Latin-script moment is byte for byte what it was.
 		expect(afternoon('en')).toBe(`2:32${NBSP}PM`);
 		expect(afternoon('en')).not.toContain(WJ);
@@ -133,7 +131,6 @@ describe('the core’s check time binds its own spaces', () => {
 describe('the integrity line, at every width', () => {
 	for (const [language, catalog] of [
 		['zh', zh],
-		['ja', ja],
 		['en', en]
 	] as const) {
 		for (const state of ['matches', 'trusted'] as const) {
@@ -182,10 +179,7 @@ describe('the integrity line, at every width', () => {
 	 * so the whole time is one unbreakable unit — and this holds it, at every
 	 * width, where the browser actually put each character.
 	 */
-	for (const [language, catalog, period] of [
-		['zh', zh, '下午'],
-		['ja', ja, '午後']
-	] as const) {
+	for (const [language, catalog, period] of [['zh', zh, '下午']] as const) {
 		for (const state of ['matches', 'trusted'] as const) {
 			it(`${language} · ${state}: the day period (${period}) and its time stay on one line, at every width`, async () => {
 				const time = afternoon(language);
@@ -243,7 +237,7 @@ describe('the integrity line, at every width', () => {
 			await screen.unmount();
 			return { width, drawn };
 		};
-		for (const language of ['zh', 'ja']) {
+		for (const language of ['zh']) {
 			const time = afternoon(language);
 			const joined = await measure(time);
 			const plain = await measure(drawnForm(time));

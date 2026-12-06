@@ -19,13 +19,14 @@ description: 'How to receive and send with Vela — one address on every network
 - Your address is **the same on every network**, so you give out one address —
   but the sender still has to use a network Vela supports, or one you've added.
 - You can **receive before your wallet is deployed** on a network. It deploys
-  itself on your first send there.
+  itself on your first send there — on any network other than Ethereum, once the
+  wallet is [active on Ethereum](/docs/create-wallet).
 
 ## Send
 
 1. Tap **Send** and choose the **token**.
 2. Enter the **amount** (in the token or in your display currency) and the
-   **recipient's address**, by pasting, scanning a QR code or picking a contact.
+   **recipient's address**, by pasting it or scanning a QR code.
 3. **Review.** Vela shows what will happen, the fee, and the name it found for the
    recipient, if any.
 4. **Confirm** with one of your keys — Face ID, a fingerprint, a PIN, or a touch

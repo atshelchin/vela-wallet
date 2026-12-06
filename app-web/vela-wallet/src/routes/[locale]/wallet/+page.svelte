@@ -204,7 +204,6 @@
 		trackSubmitted
 	} from '#lib/wallet/core/tracker-resident.ts';
 	import { track } from '#lib/analytics/index.ts';
-	import AppPrompt from '#lib/app-prompt/AppPrompt.svelte';
 	import ActivateCard from '#lib/wallet/ui/ActivateCard.svelte';
 	import { ActivationWatch } from '#lib/wallet/activation-watch.svelte.ts';
 	import SigningHost from '#lib/signing/SigningHost.svelte';
@@ -2824,9 +2823,8 @@
 	/>
 {/snippet}
 
-<!-- "Get Vela on your phone" — draws nothing until the store links exist
-     (`#lib/app-prompt/config.ts`), and never again once closed. -->
-{#snippet appPrompt()}
+<!-- The banner above the home: the "Activate on Ethereum" card (spec 111). -->
+{#snippet homeBanner()}
 	{#if activationWatch.card}
 		<ActivateCard
 			card={activationWatch.card}
@@ -2834,7 +2832,6 @@
 			onactivate={openActivation}
 		/>
 	{/if}
-	<AppPrompt placement="home" messages={data.appPrompt} />
 {/snippet}
 
 {#if identity}
@@ -2846,7 +2843,7 @@
 			     past `--layout-frameMax` the two drifted apart. -->
 			<WalletDesktop
 				model={liveDesktop}
-				banner={appPrompt}
+				banner={homeBanner}
 				column={shownDesktopFlow !== undefined && shownDesktopFlow !== 'ds1'
 					? flowColumn
 					: undefined}
@@ -2895,7 +2892,7 @@
 			{:else}
 				<WalletHome
 					model={liveHome}
-					banner={appPrompt}
+					banner={homeBanner}
 					destinations={WEB_DESTINATIONS}
 					onselect={select}
 					onaccounts={() => (switching = true)}

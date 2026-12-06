@@ -211,7 +211,7 @@ test.describe('the language a person chose, on every surface (issue 317)', () =>
 		await pageB.goto(`http://localhost:${SITE_B}/`);
 		await pageB.getByRole('button', { name: 'Connect' }).click();
 		const card = await sidePanelView(wallet);
-		await chooseLanguage(wallet, 'ja');
+		await chooseLanguage(wallet, 'zh');
 		// The card a person is reading is not redrawn under them.
 		await new Promise((resolve) => setTimeout(resolve, 3_000));
 		const asking = (await panels(wallet)).filter((p) => p.asking);
@@ -225,25 +225,25 @@ test.describe('the language a person chose, on every surface (issue 317)', () =>
 		);
 		expect(result.code).toBe(4001);
 
-		// Idle: every panel goes back through its doorway, in Japanese.
+		// Idle: every panel goes back through its doorway, in Chinese.
 		await expect
 			.poll(async () => (await panels(wallet).catch(() => [])).map((p) => p.lang), {
 				timeout: 20_000
 			})
-			.toEqual(expect.arrayContaining(['ja']));
+			.toEqual(expect.arrayContaining(['zh']));
 		await expect
 			.poll(
 				async () =>
-					(await panels(wallet).catch(() => [{ lang: '' }])).every((p) => p.lang === 'ja'),
+					(await panels(wallet).catch(() => [{ lang: '' }])).every((p) => p.lang === 'zh'),
 				{ timeout: 20_000 }
 			)
 			.toBe(true);
 
-		// And the next request is drawn in Japanese.
+		// And the next request is drawn in Chinese.
 		await pageB.getByRole('button', { name: 'Connect' }).click();
 		const next = await sidePanelView(wallet);
-		expect(next.heading).toContain('に接続');
-		await next.click('接続');
+		expect(next.heading).toContain('连接到');
+		await next.click('连接');
 		await pageB.waitForFunction(
 			() => JSON.parse(document.getElementById('out')!.textContent!).results.eth_requestAccounts?.ok
 		);
@@ -263,21 +263,21 @@ test.describe('the side panel keeps the chosen language when a request arrives (
 		await closeServer(site);
 	});
 
-	test('a panel opened in Japanese draws the request in Japanese — it is not sent to the English wallet', async () => {
+	test('a panel opened in Chinese draws the request in Chinese — it is not sent to the English wallet', async () => {
 		// A page the extension loads fresh has no route params, and the root
 		// layout read `page.params.locale ?? 'en'`: the request that opened the
 		// panel took it to `/en/wallet`, and the card and sheet were English.
 		const context = await loadExtension({ surface: 'panel' });
 		const id = extensionId();
 		const wallet = await seedWallet(context, id);
-		await chooseLanguage(wallet, 'ja');
+		await chooseLanguage(wallet, 'zh');
 		const page = await context.newPage();
 		await page.goto(`http://localhost:${SITE_A}/`);
 		await page.getByRole('button', { name: 'Connect' }).click();
 		const card = await sidePanelView(wallet);
-		expect(card.heading).toContain('に接続');
-		expect((await panels(wallet)).map((p) => p.lang)).toEqual(['ja']);
-		await card.click('接続');
+		expect(card.heading).toContain('连接到');
+		expect((await panels(wallet)).map((p) => p.lang)).toEqual(['zh']);
+		await card.click('连接');
 		await page.waitForFunction(
 			() => JSON.parse(document.getElementById('out')!.textContent!).results.eth_requestAccounts?.ok
 		);

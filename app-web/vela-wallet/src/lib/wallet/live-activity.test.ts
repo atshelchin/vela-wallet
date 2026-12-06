@@ -363,9 +363,6 @@ describe('liveActivityRow', () => {
 				{ kind: 'place', before: '在 ', head: 'arcorbs', tail: '.game3.app', after: ' ' },
 				{ kind: 'action', text: '合约交互' }
 			]);
-			const ja = dappTitleParts(contract('arcorbs.game3.app'), resolveWalletMessages('ja'));
-			expect(ja?.[0]).toMatchObject({ kind: 'place', before: '', after: 'で' });
-			expect(ja?.[1].kind).toBe('action');
 		});
 
 		it('the row carries them only when there is a place to break before', () => {

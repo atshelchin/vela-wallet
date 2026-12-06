@@ -14,8 +14,9 @@ This page describes how Vela works and what you do and don't have to trust to
 use it. Vela is in <a href="/blog/vela-is-in-alpha">alpha</a> — start with small
 amounts. Vela has no token. Everything here can be checked against the
 open-source code; where the code and this page disagree, the code is right and
-this page is a bug. Last verified against commit <code>fa6083c87</code> (the
-development branch, which includes the unreleased multisig feature); what it says
+this page is a bug. Last verified against commit <code>fa6083c87</code>, and against spec 111 (December
+2026: multisig, the address book, the dApp browser, the phone and desktop apps and Vela's data
+services removed) where it describes what was cut; what it says
 about the web core's reproducible build and attestation was corrected against
 <code>dff291256</code>. The reference threat model, which cites the code and tests
 for each claim and lists the known gaps, is
@@ -38,11 +39,6 @@ services are open source, and you can run your own copy of each. What you
 trust, in short: the contracts, the authenticators that hold your keys, the code
 of the app you sign with, the domain your passkeys belong to, and the services you
 point the app at.
-
-A Vela account can also be an owner of a **multisig**: a separate Safe that
-several people's accounts (or other wallets) control together, M of N. Multisig
-is built but **not released yet**; it is described below where it changes the
-picture.
 
 ## Why Vela exists
 
@@ -74,7 +70,7 @@ before you sign.
 ## Architecture
 
 ```text
-Vela apps — web, browser extension, desktop (macOS/Windows/Linux), iOS, Android
+Vela — the web wallet and the browser extension
   one shared Rust core (rules, crypto, ABI, clear signing) + a native shell each
   • builds the UserOperation and shows what it does
   • asks your key for a WebAuthn assertion
@@ -279,7 +275,7 @@ self-custody gives you is that Vela is not a second party who can.
   `setFallbackHandler`, `setGuard` and the rest of that family — is blocked,
   including inside a batch or a `MultiSend`, as is any leg carrying a
   `delegatecall` and a `SafeTx` typed-data signature. The same refusal covers any
-  Safe your account is an owner of (a multisig): a site cannot use your account's
+  other Safe your account is an owner of: a site cannot use your account's
   authority to execute, approve or sign for it. Any one of them, signed once,
   would hand over an account as completely as the Bybit payload did, so the wallet
   does not offer them to be signed at all. A "Sign in with Ethereum" request for a
@@ -287,7 +283,7 @@ self-custody gives you is that Vela is not a second party who can.
   what is signed: the wallet refuses to sign an operation whose calls or fee
   differ from the ones reviewed.
 - **Lying RPC node** — it can show you wrong balances. It cannot, alone, make a
-  simulation or a multisig's safety checks read as clean: those need a second,
+  simulation or an ownership check read as clean: those need a second,
   independent provider to agree, and otherwise the confirm is "… anyway".
 - **Compromised relay** — no signing power, but real influence: refusing
   service, and the timing and gas price above. It can be replaced. No other
@@ -303,9 +299,8 @@ self-custody gives you is that Vela is not a second party who can.
   clean builds on macOS matched; a Linux build matching the macOS one has not been
   measured yet. CI attests the web core only after a merge to the main branch whose
   rebuild matches, and none has happened yet, so no web core served today carries
-  an attestation. Release packages carry GitHub build-provenance attestations
-  (macOS images are notarized; the Windows installer is not code-signed); and you
-  can build the extension or apps yourself. The
+  an attestation. Release packages (the extension's zip) carry GitHub build-provenance
+  attestations, and you can build the extension yourself. The
   [Trusted Signer](/docs/clear-signing-self-host), an independent signing page
   that does not share the app's code, can be chosen as the way you sign on every
   surface. Every app checks the page's bytes against the versions it ships with
@@ -319,24 +314,9 @@ self-custody gives you is that Vela is not a second party who can.
   passkeys, and the prompt shows only "getvela.app". The website therefore forbids
   its own pages from using passkeys, and keeps its analytics script off the page
   that holds a key. If the domain changed hands, its new owner would also control
-  which apps may use the passkeys. The extension and self-built apps carry their
-  own code, though by default they still fetch descriptors and use services under
+  which apps may use the passkeys. The extension carries its
+  own code, though by default they still use the relay and the signing page under
   getvela.app.
-
-### Multisig (not released)
-
-A Vela multisig is an unmodified Safe v1.4.1 whose owners are Vela accounts,
-ordinary wallets, or other contracts, any M of N. Its members, threshold and
-settings are read from the chain (two providers again), never taken from Vela's
-service. Each member's device decodes, simulates and checks the transaction
-itself and recomputes the hash it approves; a change to who controls the
-multisig that the transaction does not declare is refused with no override.
-Vela signs only safe shapes: no `delegatecall` except into Safe's
-MultiSendCallOnly, no gas refunds out of the multisig, no module, guard or
-fallback-handler changes. The **mailbox** is not trusted: everything read from it
-is recomputed, a stranger's post is kept out of the list and the counts, and it
-cannot hold up the next transaction. But the mailbox needs no login, and anyone
-who knows a multisig's address can read its pending proposals.
 
 ## Recovery
 
@@ -367,8 +347,8 @@ Your funds stay in your Safe on-chain. The contracts don't depend on Vela, and
 every service Vela runs is open source for someone else to run. The one thing that cannot move is the
 passkeys' relying party, `getvela.app`: a copy of the web wallet on another
 domain creates a different wallet. For existing wallets, the Vela browser
-extension (which can use `getvela.app` passkeys by permission) and apps you build
-yourself (with a phone or security key) keep working without getvela.app. The
+extension (which can use `getvela.app` passkeys by permission), including one you
+build yourself, keeps working without getvela.app. The
 [self-hosting guide](/docs/self-hosting#if-getvela-app-disappears) spells out
 each path and its limits. Independent access to a chain also requires that chain
 to support EIP-7951 / RIP-7212.
@@ -381,14 +361,12 @@ configuration, and the address. The wallet name stays in your passkeys and on
 your devices. Vela's relay sees your address, the operations you submit and
 the RPC endpoint your app uses (including any API key in its URL), and keeps
 operations for a limited time to retry and diagnose. Every service sees your IP
-address. The multisig mailbox (unreleased) stores proposals and approvals with
-no login: anyone who knows a multisig's address can read its pending
-transactions. Bug reports become public GitHub issues.
+address. Bug reports become public GitHub issues.
 
 The website uses cookieless analytics (Rybbit). The web wallet and the browser
 extension send usage statistics **only if you turn them on** (off by default),
-and never anything about a transaction, an address or an amount. The iPhone,
-Android and desktop apps send none. The [privacy policy](/privacy) is the
+and never anything about a transaction, an address or an amount. Nothing else
+does. The [privacy policy](/privacy) is the
 authoritative list.
 
 ## Open source
@@ -406,7 +384,7 @@ speculate on. Fees are paid in each network's coin or a stablecoin.
 
 Safe's contracts, its 4337 and passkey modules, and EntryPoint v0.7 are
 independently audited and widely used. **Vela's own code — the apps, the backend
-services, the key registry contract and the multisig SafeGenesisRegistry — has
+services and the key registry contract — has
 not had an independent third-party audit, and none is scheduled**; a professional audit is a goal for when the
 project can fund one, not a commitment with a date. Until then, review is
 informal: the code is open, capable members of the community read it, and it is

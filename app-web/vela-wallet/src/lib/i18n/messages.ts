@@ -154,7 +154,7 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.methodHybridTitle',
 	'onboarding.create.methodHybridBody',
 	// 087 F02: the sign-in sheet's phone row scans — it creates nothing.
-	'explore.scan',
+	'onboarding.create.methodHybridSignInBody',
 	'onboarding.create.methodHybridUnavailable',
 	'onboarding.create.methodSecurityKeyTitle',
 	'onboarding.create.methodSecurityKeyBody',

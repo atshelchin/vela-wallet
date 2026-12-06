@@ -36,10 +36,10 @@ describe('the page language', () => {
 		flushSync();
 		setPageLanguage('zh');
 		flushSync();
-		setPageLanguage('ja');
+		setPageLanguage('en');
 		flushSync();
 		// Saying the same language again draws nothing again.
-		setPageLanguage('ja');
+		setPageLanguage('en');
 		flushSync();
 		stop();
 		expect(drawn).toEqual(['CN¥7.00 | ¥', '¥7.00 | JP¥', 'CN¥7.00 | ¥']);

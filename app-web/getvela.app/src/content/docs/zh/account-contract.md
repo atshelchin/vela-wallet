@@ -21,9 +21,10 @@ source: 17fbc25a3149
 | [SafeWebAuthnSignerFactory v0.2.1](https://github.com/safe-global/safe-modules/tree/passkey/v0.2.1/modules/passkey) 及其创建的签名器 | 其余每把钥匙各对应一个小的签名器合约                       | Safe          |
 | [ERC-4337 EntryPoint v0.7](https://github.com/eth-infinitism/account-abstraction/releases/tag/v0.7.0)                                | 执行你签好名的操作                                         | ERC-4337 作者 |
 
-Vela 自己写的合约都不在这张表里：记录每个钱包的钥匙、让新设备能找到它的**公钥注册表**
-（见[恢复](/zh/docs/recovery)）、与之配套的域名注册表，以及被它们取代的早期索引合约。它们
-不持有资金，在你的 Safe 里也没有任何角色。
+Vela 自己写的合约都不在这张表里。钱包在以太坊上激活时，它的钥匙由上面这些合约记录——Safe 的所有者和
+WebAuthn 签名器（见[恢复](/zh/docs/recovery)）。2026 年 12 月之前创建的钱包，在 Gnosis 上 Vela 的
+**公钥注册表**里也有一条记录（还有与之配套的域名注册表，以及被它们取代的早期索引合约），App 现在只读取
+它们。它们不持有资金，在你的 Safe 里也没有任何角色。
 
 钱包代码仓库里一行 Solidity 都没有——一条命令就能验证：
 

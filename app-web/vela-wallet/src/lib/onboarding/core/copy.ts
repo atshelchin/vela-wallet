@@ -128,7 +128,10 @@ export function methodCopy(
 		case 'hybrid':
 			return {
 				title: 'onboarding.create.methodHybridTitle',
-				body: chooser === 'sign_in' ? 'explore.scan' : 'onboarding.create.methodHybridBody'
+				body:
+					chooser === 'sign_in'
+						? 'onboarding.create.methodHybridSignInBody'
+						: 'onboarding.create.methodHybridBody'
 			};
 		case 'security_key':
 			return {

@@ -86,7 +86,7 @@
 			 * set-12: the language the person PINNED in Settings, before first
 			 * paint. Spec 006 keeps cookies out of the wallet, so `/` negotiates
 			 * Accept-Language alone and cannot see the pin (`localStorage`); this
-			 * page can. When the pin names another shipped locale, this page is
+			 * page can. When the pin resolves to another shipped locale, this page is
 			 * replaced by that locale's — one hop, hidden meanwhile so the wrong
 			 * language never shows. `auto`, nothing, or the same locale: stay.
 			 * Pages of the extension (not http) have their own doorways.
@@ -98,31 +98,24 @@
 			/* set-12:begin */
 			try {
 				if (location.protocol === 'https:' || location.protocol === 'http:') {
-					var shipped = [
-						'en',
-						'zh',
-						'zh-TW',
-						'zh-HK',
-						'ja',
-						'ko',
-						'vi',
-						'id',
-						'tr',
-						'es-MX',
-						'pt-BR',
-						'fr',
-						'de',
-						'ru',
-						'it'
-					];
-					var canonical = function (tag) {
-						for (var i = 0; i < shipped.length; i++) {
-							if (shipped[i].toLowerCase() === String(tag).toLowerCase()) return shipped[i];
+					/* Spec 111 B12: any Chinese tag is zh, everything else en. */
+					var resolve = function (tag) {
+						var primary = String(tag).trim().split(/[.@]/)[0].split(/[-_]/);
+						var language = '';
+						for (var i = 0; i < primary.length; i++) {
+							if (primary[i]) {
+								language = primary[i].toLowerCase();
+								break;
+							}
 						}
-						return null;
+						return /^(zh|zho|chi|cmn|yue)$/.test(language) ? 'zh' : 'en';
+					};
+					var canonical = function (tag) {
+						var lower = String(tag).toLowerCase();
+						return lower === 'en' || lower === 'zh' ? lower : null;
 					};
 					var pin = localStorage.getItem('vela.language');
-					var wanted = pin && pin !== 'auto' ? canonical(pin) : null;
+					var wanted = pin && pin !== 'auto' ? resolve(pin) : null;
 					var segments = location.pathname.split('/');
 					var here = canonical(segments[1] || '');
 					if (wanted && here && wanted !== here) {

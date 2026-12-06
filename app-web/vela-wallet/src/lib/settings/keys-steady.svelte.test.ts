@@ -23,7 +23,7 @@ import { loadCore } from '#lib/core/client.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
 import { deviceOnlyKeys, type WalletKeys, type WalletKeyRow } from '#lib/services/wallet-keys.ts';
 import en from '../../../../../assets/i18n/en.json';
-import ru from '../../../../../assets/i18n/ru.json';
+import zh from '../../../../../assets/i18n/zh.json';
 import { words } from './__fixtures__/words';
 import { buildDesktopState, buildMobileState } from './fixtures';
 import { walletKeysModel } from './live';
@@ -259,7 +259,7 @@ async function screenWith(layout: 'phone' | 'wide', keys: WalletKeysModel) {
 
 const LAYOUTS = ['phone', 'wide'] as const;
 const COUNTS = [1, 3] as const;
-const LANGUAGES = { en: blockWords(en), ru: blockWords(ru) } as const;
+const LANGUAGES = { en: blockWords(en), zh: blockWords(zh) } as const;
 const CASES = LAYOUTS.flatMap((layout) =>
 	COUNTS.flatMap((count) =>
 		Object.entries(LANGUAGES).map(([language, m]) => ({ layout, count, language, m }))

@@ -38,34 +38,15 @@ test.describe('English URLs are untouched (FR-009, SC-005)', () => {
 	}
 });
 
-const LOCALIZED = [
-	'/ja',
-	'/zh',
-	'/zh-TW',
-	'/zh-HK',
-	'/ko',
-	'/vi',
-	'/id',
-	'/tr',
-	'/es-MX',
-	'/pt-BR',
-	'/fr',
-	'/de',
-	'/ru',
-	'/it'
-];
-
-test.describe('every prefixed locale exists (FR-008)', () => {
-	for (const path of LOCALIZED) {
-		test(`${path} renders`, async ({ request }) => {
-			const res = await request.get(path, { maxRedirects: 0 });
-			expect(res.status(), path).toBe(200);
-			expect(await res.text(), path).toContain(`<html lang="${path.slice(1)}"`);
-		});
-	}
+test.describe('the one prefixed locale exists (FR-008)', () => {
+	test('/zh renders', async ({ request }) => {
+		const res = await request.get('/zh', { maxRedirects: 0 });
+		expect(res.status()).toBe(200);
+		expect(await res.text()).toContain('<html lang="zh"');
+	});
 
 	test('a localized docs page renders', async ({ request }) => {
-		const res = await request.get('/ja/docs/faq', { maxRedirects: 0 });
+		const res = await request.get('/zh/docs/faq', { maxRedirects: 0 });
 		expect(res.status()).toBe(200);
 	});
 });
@@ -74,16 +55,16 @@ const MUST_404 = [
 	// English has exactly one URL, and it is unprefixed.
 	'/en',
 	'/en/docs',
-	// Not a tag, not an alias.
+	// Not a tag, not a language the site ever served.
 	'/xx/',
 	'/zzz',
 	// Outside the locale subtree by R5 — blog and legal stay English-only.
-	'/ja/blog',
-	'/ja/privacy',
-	'/ja/terms',
-	'/ja/support',
-	'/ja/delete',
-	'/ja/registry'
+	'/zh/blog',
+	'/zh/privacy',
+	'/zh/terms',
+	'/zh/support',
+	'/zh/delete',
+	'/zh/registry'
 ];
 
 test.describe('what must not exist (FR-010, R5)', () => {
@@ -95,19 +76,36 @@ test.describe('what must not exist (FR-010, R5)', () => {
 	}
 });
 
+/**
+ * Spec 111 D7/B12: thirteen locales went, but their URLs are in search results,
+ * bookmarks and shared links. Each lands on the same page in the language it
+ * resolves to — any Chinese tag in Simplified Chinese, the rest in English —
+ * and never on a 404.
+ */
 const MUST_308: [string, string][] = [
-	['/pt', '/pt-BR'],
-	['/pt/docs/faq', '/pt-BR/docs/faq'],
-	['/pt-br', '/pt-BR'],
-	['/PT-BR', '/pt-BR'],
-	['/es', '/es-MX'],
+	['/ZH', '/zh'],
 	['/zh-CN', '/zh'],
 	['/zh-Hans', '/zh'],
-	['/zh-Hant', '/zh-TW'],
-	['/fr-CA/about', '/fr/about']
+	['/zh-TW', '/zh'],
+	['/zh-TW/docs/faq', '/zh/docs/faq'],
+	['/zh-HK/about', '/zh/about'],
+	['/zh-Hant', '/zh'],
+	['/ja', '/'],
+	['/ja/docs/faq', '/docs/faq'],
+	['/pt-BR/get-started', '/get-started'],
+	['/pt', '/'],
+	['/es-MX/roadmap', '/roadmap'],
+	['/fr-CA/about', '/about'],
+	['/de/chain-setup', '/chain-setup'],
+	['/ko', '/'],
+	['/ru/docs', '/docs'],
+	['/it', '/'],
+	['/id', '/'],
+	['/tr', '/'],
+	['/vi', '/']
 ];
 
-test.describe('one canonical URL per page (contracts/routing.md §Must 308)', () => {
+test.describe('one canonical URL per page, no dead links for removed locales (§Must 308)', () => {
 	for (const [from, to] of MUST_308) {
 		test(`${from} → ${to}`, async ({ request }) => {
 			const res = await request.get(from, { maxRedirects: 0 });
@@ -117,9 +115,57 @@ test.describe('one canonical URL per page (contracts/routing.md §Must 308)', ()
 	}
 
 	test('a redirect keeps the campaign query string', async ({ request }) => {
-		const res = await request.get('/pt?utm_source=x&ref=y', { maxRedirects: 0 });
+		const res = await request.get('/ja/docs?utm_source=x&ref=y', { maxRedirects: 0 });
 		expect(res.status()).toBe(308);
 		expect(res.headers()['location']).toContain('utm_source=x');
 		expect(res.headers()['location']).toContain('ref=y');
+	});
+
+	test('an old locale link ends on a real page', async ({ request }) => {
+		const res = await request.get('/zh-TW/docs/faq');
+		expect(res.status()).toBe(200);
+		expect(await res.text()).toContain('<html lang="zh"');
+	});
+});
+
+/**
+ * Spec 111 D8: the extension is distributed by Vela itself. Its install and
+ * update steps live at `/get-started#extension` (and `/zh/…`), which the
+ * extension's own "new version available" notice links to; no page offers a
+ * store, and the phones' and the desktop's association files are gone.
+ */
+test.describe('self-distributed, no stores, no phone or desktop apps (spec 111 D8/D9)', () => {
+	for (const path of ['/get-started', '/zh/get-started']) {
+		test(`${path} holds the extension's install instructions at #extension`, async ({
+			request
+		}) => {
+			const html = await (await request.get(path)).text();
+			expect(html).toMatch(/id="extension"/);
+			expect(html).toContain('chrome://extensions');
+			expect(html).not.toMatch(/apps\.apple\.com|play\.google\.com|chromewebstore\.google\.com/);
+		});
+	}
+
+	test('the phones’ and the desktop’s association files are gone', async ({ request }) => {
+		expect((await request.get('/.well-known/assetlinks.json')).status()).toBe(404);
+		expect((await request.get('/.well-known/apple-app-site-association')).status()).toBe(404);
+	});
+
+	// Spec 111 D9: the desktop app is gone. Its download links land on the page
+	// that says what Vela is now; its updater's feed address says 410 Gone.
+	// (`/extension/latest.json` reads GitHub, so it is unit-tested with a stubbed
+	// fetch, not here.)
+	for (const id of ['macos-arm64', 'windows-x64', 'linux-deb-x64', 'linux-flatpak-arm64']) {
+		test(`/download/${id} → /get-started`, async ({ request }) => {
+			const res = await request.get(`/download/${id}`, { maxRedirects: 0 });
+			expect(res.status()).toBe(308);
+			expect(res.headers()['location']).toBe('/get-started');
+		});
+	}
+
+	test('the desktop updater feed address is 410 Gone, as JSON', async ({ request }) => {
+		const res = await request.get('/desktop/releases/stable.json', { maxRedirects: 0 });
+		expect(res.status()).toBe(410);
+		expect((await res.json()).error).toBe('gone');
 	});
 });

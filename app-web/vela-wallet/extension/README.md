@@ -12,8 +12,8 @@ lint config and one gate suite, and it has no life apart from app-web.
 These files sit outside `src/` on purpose: they are not SvelteKit modules and
 must never be bundled by it. The page-side provider (`inpage.js` in `dist/`)
 runs in the page's MAIN world; its source is not in this folder but in the
-core crate, `rust/crates/vela-core/provider/inpage.js` (spec 070), because the
-desktop, iOS and Android in-app browsers inject the very same bytes.
+core crate, `rust/crates/vela-core/provider/inpage.js` (spec 070) — one
+provider, the core's (`dapp_rpc::provider_script`).
 
 ## Five measured constraints this directory has to respect
 
@@ -63,8 +63,9 @@ They are recorded with their evidence in [`research.md`](../../../specs/027-web-
 
 ```
 manifest.json      the five constraints above, plus a pinned id (`key`) — kept
-                   in the development package only (below)
-icons/             the toolbar and store icons, rendered from docs/design/icon/app-icon.svg
+                   in every package, so an update (replace the folder, reload)
+                   is the same extension
+icons/             the toolbar icons, rendered from docs/design/icon/app-icon.svg
 (inpage.js)        MAIN world: the provider — bundled from rust/crates/vela-core/provider/inpage.js
 content.js         isolated world: the page bridge
 background.js      the service worker: routing, the per-site chain, reads
@@ -80,22 +81,30 @@ lib/one-surface.js one wallet per window: the toolbar focuses the window's walle
                    — or the tab for the panel, once the person chose it there;
                    nothing is closed (a dApp's request still rises in the panel)
 build.mjs          assembles the app's client build + these scripts into dist/,
-                   then derives dist-release/ and dist-store/; `--zip` zips them
+                   then derives dist-release/; `--zip` zips it
 dist/              the DEVELOPMENT package: `key` (the e2e computes the id from
                    it) and the parallel space — gitignored
-dist-release/      the GITHUB RELEASE package ("Load unpacked"): `key` kept, so
-                   a tester's id stays the same; no developer pages (owner
-                   ruling 2026-10-02) — gitignored
-dist-store/        the CHROME WEB STORE package: no `key` (the store assigns the
-                   id and refuses an upload carrying one), no developer pages
-                   — gitignored
+dist-release/      the RELEASE package — what a person downloads from
+                   getvela.app and loads unpacked: `key` kept, so the id stays
+                   the same across updates; no developer pages (owner ruling
+                   2026-10-02) — gitignored
 ```
 
-`bun run package:extension` builds all three and zips the two release packages
-beside `package.json`: `vela-wallet-extension-<version>.zip` (the GitHub
-release) and `vela-wallet-extension-<version>-chrome-web-store.zip` (the
-upload); `src/lib/extension/package.test.ts` reads all three. The submission
-sheet is `docs/store-submission/chrome-web-store.md`.
+`bun run package:extension` builds both and zips the release package beside
+`package.json`: `vela-wallet-extension-<version>.zip`, the file the GitHub
+release attaches and getvela.app's `/download/extension` serves;
+`src/lib/extension/package.test.ts` reads both.
+
+**Self-distributed (spec 111 D8).** The extension is never listed on the
+Chrome Web Store: a store must never be a precondition for a person to reach
+their assets. People install it unpacked (getvela.app/get-started#extension
+has the steps), and nothing updates it behind their back: the wallet pages
+read `https://getvela.app/extension/latest.json` at most every six hours and,
+when it names a newer version, say so — current and latest, a link to the
+download page — and install nothing (`src/lib/extension/update-check.ts`). The
+check is silent when the feed is, and never blocks anything. The release
+workflow must keep attaching `vela-wallet-extension-<manifest version>.zip`
+(listed in `SHA256SUMS`) to each release: the feed reads the version from it.
 
 A fresh install opens the wallet's welcome in a tab (`runtime.onInstalled`).
 Chrome injects content scripts only into pages loaded after the install, and

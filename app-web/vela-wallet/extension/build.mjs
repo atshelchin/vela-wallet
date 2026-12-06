@@ -4,7 +4,7 @@
  *
  * `VELA_TARGET=extension vite build` puts the app's PRERENDERED pages into
  * `extension/dist` — the same pages the hosted site serves, because this
- * app resolves all 15 locales at build time through the wasm i18n engine and a
+ * app resolves both locales (en, zh) at build time through the wasm i18n engine and a
  * client-rendered shell would have no words (spec 027 D35, corrected). This
  * script takes that output and makes it installable:
  *
@@ -26,27 +26,25 @@
  *
  * That package is the DEVELOPMENT one: it keeps the manifest's `key` (the
  * pinned id the e2e computes) and the parallel space (the fixture wallet the
- * e2e and the device pass enter through). Every build also derives the two
- * RELEASE packages from it (spec 094), beside it, with no developer pages —
+ * e2e and the device pass enter through). Every build also derives the
+ * RELEASE package from it (spec 094), beside it, with no developer pages —
  * the parallel space goes like the galleries (owner ruling 2026-10-02: release
- * artefacts carry no developer features):
+ * artefacts carry no developer features): `extension/dist-release`
+ * (`<VELA_EXTENSION_DIST>-release`, or `VELA_EXTENSION_RELEASE_DIST`).
  *
- *   - `extension/dist-release` (`<VELA_EXTENSION_DIST>-release`, or
- *     `VELA_EXTENSION_RELEASE_DIST`) — the GitHub release's "Load unpacked"
- *     package. It keeps `key`, so a tester's id stays the same from one
- *     version to the next;
- *   - `extension/dist-store` (`-store`, or `VELA_EXTENSION_STORE_DIST`) — the
- *     Chrome Web Store upload, without `key`: the store assigns the item's id
- *     and refuses a first upload whose manifest carries one. Nothing in the
- *     product depends on the id — the passkey's relying party is `getvela.app`
- *     by host permission.
+ * The extension is distributed by Vela itself, never through the Chrome Web
+ * Store (spec 111 D8 — a store must never be a precondition for a person to
+ * reach their assets): the release package is what a person downloads from
+ * getvela.app and loads unpacked. It keeps `key`, so the extension's id — and
+ * with it the wallet's storage — stays the same from one version to the next
+ * when the folder is replaced and reloaded. There is no store package.
  *
- * The package test reads all three.
+ * The package test reads both.
  *
- * `--zip` zips the two release packages' CONTENTS (manifest.json at the root,
- * which is what "Load unpacked" and the Web Store both expect) into the app
- * directory: `vela-wallet-extension-<version>.zip` (the GitHub release) and
- * `vela-wallet-extension-<version>-chrome-web-store.zip` (the upload).
+ * `--zip` zips the release package's CONTENTS (manifest.json at the root,
+ * which is what "Load unpacked" expects once unzipped) into the app
+ * directory: `vela-wallet-extension-<version>.zip` — the file the release
+ * attaches and getvela.app's `/download/extension` serves.
  *
  * The build is self-sufficient (spec 094 B2): it checks the design tokens and
  * copies the committed core wasm into `static/` first — the two steps
@@ -118,7 +116,7 @@ const SKIP_COPY = new Set([
 	'manifest.json',
 	...ENTRIES
 ]);
-/** Every package directory beside the sources (`dist`, `dist-release`, `dist-store`). */
+/** Every package directory beside the sources (`dist`, `dist-release`). */
 const isPackageDir = (name) => name === 'dist' || name.startsWith('dist-');
 
 /** Route trees the extension has no entry point for. */
@@ -126,23 +124,22 @@ const PRUNE = ['gallery', 'gallery.html'];
 /**
  * Per-locale routes that are developer features: in the development package
  * (the e2e and the device pass enter the fixture wallet through them), never
- * in the store's (owner ruling 2026-10-02). The page, its externalised
+ * in the release's (owner ruling 2026-10-02). The page, its externalised
  * scripts (`parallel.boot<n>.js`) and its data directory all go, so not even a
  * client navigation can reach it.
  */
-const STORE_PRUNE = ['parallel'];
-const storePruned = (name) =>
-	STORE_PRUNE.some((route) => name === route || name.startsWith(`${route}.`));
+const RELEASE_PRUNE = ['parallel'];
+const releasePruned = (name) =>
+	RELEASE_PRUNE.some((route) => name === route || name.startsWith(`${route}.`));
 /** Files that only make sense to a crawler. */
 const PRUNE_ROOT = ['robots.txt'];
 
-/** Where the two release packages go: beside the development one. */
+/** Where the release package goes: beside the development one. */
 const RELEASE_DIST = process.env.VELA_EXTENSION_RELEASE_DIST
 	? resolve(APP, process.env.VELA_EXTENSION_RELEASE_DIST)
 	: `${DIST}-release`;
-const STORE_DIST = process.env.VELA_EXTENSION_STORE_DIST
-	? resolve(APP, process.env.VELA_EXTENSION_STORE_DIST)
-	: `${DIST}-store`;
+/** The retired Chrome Web Store package's directory, removed if a past build left it. */
+const RETIRED_STORE_DIST = `${DIST}-store`;
 
 const ZIP = process.argv.includes('--zip');
 
@@ -294,7 +291,7 @@ cpSync(join(HERE, 'manifest.json'), join(DIST, 'manifest.json'));
 // §28: the development package is a TEST build — it never writes to a
 // production service (`src/lib/services/production-guard.ts` reads this
 // marker). `VELA_ALLOW_PRODUCTION_WRITES=1` at build time is its opt-in, off
-// by default. The release and store packages are derived without it.
+// by default. The release package is derived without it.
 writeFileSync(
 	join(DIST, TEST_BUILD_MARKER),
 	JSON.stringify({
@@ -326,8 +323,8 @@ log(`package: ${(total / 1e6).toFixed(1)} MB · ${files} pages · ${relative(APP
 
 const manifest = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
 
-/** The development package without its developer pages — and, for the store, without `key`. */
-function deriveReleasePackage(target, { keepKey }) {
+/** The development package without its developer pages; `key` kept (the id stays). */
+function deriveReleasePackage(target) {
 	rmSync(target, { recursive: true, force: true });
 	cpSync(DIST, target, { recursive: true });
 	// §28: a release package is no test build — the marker stays behind.
@@ -336,23 +333,21 @@ function deriveReleasePackage(target, { keepKey }) {
 	for (const entry of readdirSync(target)) {
 		const localeDir = join(target, entry);
 		if (!statSync(localeDir).isDirectory()) continue;
-		for (const name of readdirSync(localeDir).filter(storePruned)) {
+		for (const name of readdirSync(localeDir).filter(releasePruned)) {
 			const path = join(localeDir, name);
 			bytes += du(path);
 			rmSync(path, { recursive: true, force: true });
 		}
 	}
-	const released = { ...manifest };
-	if (!keepKey) delete released.key;
-	writeFileSync(join(target, 'manifest.json'), JSON.stringify(released, null, '\t') + '\n');
+	writeFileSync(join(target, 'manifest.json'), JSON.stringify(manifest, null, '\t') + '\n');
 	log(
-		`${keepKey ? 'release package (key kept)' : 'store package: no key'}, ` +
+		'release package (key kept), ' +
 			`${(bytes / 1e3).toFixed(0)} kB of developer pages pruned · ` +
 			`${(du(target) / 1e6).toFixed(1)} MB · ${relative(APP, target)}`
 	);
 }
-deriveReleasePackage(RELEASE_DIST, { keepKey: true });
-deriveReleasePackage(STORE_DIST, { keepKey: false });
+deriveReleasePackage(RELEASE_DIST);
+rmSync(RETIRED_STORE_DIST, { recursive: true, force: true });
 
 if (ZIP) {
 	const zipInto = (dir, name) => {
@@ -363,5 +358,4 @@ if (ZIP) {
 		log(`zip: ${name} (${(statSync(target).size / 1e6).toFixed(1)} MB)`);
 	};
 	zipInto(RELEASE_DIST, `vela-wallet-extension-${manifest.version}.zip`);
-	zipInto(STORE_DIST, `vela-wallet-extension-${manifest.version}-chrome-web-store.zip`);
 }

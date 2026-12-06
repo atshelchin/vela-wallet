@@ -15,7 +15,8 @@
 	 * must be one of them). It speaks through the button's busy state, the
 	 * address sheet and the refusal sheet.
 	 *
-	 * This page is also the site's landing page: prerendered in 15 locales with
+	 * This page is also the site's landing page: prerendered in English and
+	 * Simplified Chinese (spec 111 D7) with
 	 * canonical + hreflang. The wasm the flow needs is fetched by the flow, not
 	 * by this page — `e2e/welcome-ssr.e2e.ts` holds that line.
 	 *
@@ -38,7 +39,6 @@
 	import IntroCarousel from '#lib/ui/intro/IntroCarousel.svelte';
 	import AddMethodPicker from '#lib/ui/onboarding/v2/AddMethodPicker.svelte';
 	import AddressEntry from '#lib/ui/onboarding/v2/AddressEntry.svelte';
-	import NameField from '#lib/ui/onboarding/NameField.svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import SocialMeta from '#lib/ui/SocialMeta.svelte';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
@@ -141,13 +141,24 @@
 	const signingIn = $derived(starting || (loginView?.busy ?? false));
 
 	/**
-	 * Spec 111 (D5): the wallet's address, when the person typed it in the
-	 * way-in sheet before choosing where their passkey is — its keys are read
-	 * from Ethereum BEFORE the passkey is asked, so a refusal costs no prompt.
-	 * Empty: the passkey first, and the core asks for the address only when no
-	 * account on this device knows the passkey (`needs_address`).
+	 * Spec 111 B13 — the sign-in sheet's two doors, one shape on every surface:
+	 *
+	 * - `sign_in`: **Sign in** — a wallet already on this device, by its
+	 *   passkey (unchanged). A passkey that matches no wallet here falls into
+	 *   the address path (`needs_address`), reusing its signature.
+	 * - `add_address` → `add_method`: **Add a wallet** — the address FIRST,
+	 *   then where the passkey is; the core reads Ethereum (`reading_chain`)
+	 *   before the passkey is asked, so a refusal costs no prompt.
 	 */
-	let enteredAddress = $state('');
+	let door = $state<'sign_in' | 'add_address' | 'add_method'>('sign_in');
+	/** The address typed at Add a wallet, as typed — the core judges it. */
+	let addAddress = $state('');
+
+	function openSignIn(): void {
+		door = 'sign_in';
+		addAddress = '';
+		methodsOpen = true;
+	}
 
 	/** The passkey signed and no account here knows it: the address sheet. */
 	const needsAddress = $derived(loginView?.needs_address ?? false);
@@ -218,7 +229,7 @@
 	 * Sign-in loads the core on FIRST USE, never on mount: this page is
 	 * prerendered and must stay wasm-free until someone commits.
 	 */
-	async function signIn(method: KeyMethod) {
+	async function signIn(method: KeyMethod, address: string | null = null) {
 		if (signingIn) return;
 		methodsOpen = false;
 		signInCancelled = false;
@@ -250,15 +261,10 @@
 			signInOpen = true;
 			track('sign_in_started', { method: analyticsMethod(method) });
 			// `page: null` — no page chosen: the core names where it runs.
-			// `address`: what the person typed, as typed — the core judges it
-			// (`invalid_address` is its refusal, never this screen's guess).
-			const address = enteredAddress.trim();
-			login.dispatch({
-				type: 'sign_in',
-				method,
-				page: null,
-				address: address === '' ? null : address
-			});
+			// `address`: Add a wallet's, as typed — the core judges it
+			// (`invalid_address` is its refusal, never this screen's guess);
+			// `null` at Sign in, where the passkey goes first.
+			login.dispatch({ type: 'sign_in', method, page: null, address });
 		} finally {
 			// Handed over to `loginView.busy` — or released, if the core never
 			// came up, so the button can be pressed again.
@@ -303,7 +309,7 @@
 		// Sent here to sign in (`/import`, vis-22): the way-in sheet, past the intro.
 		if (new URLSearchParams(location.search).has(SIGN_IN_PARAM)) {
 			if (intro) leaveIntro();
-			methodsOpen = true;
+			openSignIn();
 		}
 		// The inline script in app.html hid Welcome before paint on the same
 		// rule; whichever way the gate went, the decision is now this
@@ -347,7 +353,7 @@
 			// them on Welcome, not back into the introduction they just read —
 			// where the method picker is waiting, open.
 			leaveIntro();
-			methodsOpen = true;
+			openSignIn();
 		}}
 	/>
 {:else}
@@ -379,7 +385,7 @@
 					variant="secondary"
 					shape="rounded"
 					loading={signingIn}
-					onclick={() => (methodsOpen = !methodsOpen)}
+					onclick={() => (methodsOpen ? (methodsOpen = false) : openSignIn())}
 				>
 					{m.alreadyHaveWallet}
 				</Button>
@@ -403,48 +409,75 @@
 {/if}
 
 {#if methodsOpen}
-	<!-- The three ways in, in a sheet (a dialog on desktop): a wallet on a
-	     phone or a security key is reachable by name, not only through
-	     whatever the browser's own sheet defaults to (spec 038 SC-428;
-	     founder: 弹框 on phone web and desktop web alike). -->
+	<!-- Spec 111 B13: the two doors, in a sheet (a dialog on desktop). Sign in
+	     names the three places a passkey can be (spec 038 SC-428); Add a
+	     wallet asks for the address first, then the same three places. -->
 	<BottomSheet
 		title={strings('onboarding.login.header')}
 		hideTitle
 		variant="prompt"
 		onclose={() => (methodsOpen = false)}
 	>
-		<div class="methodsSheet">
-			<h2 class="methodsTitle">{strings('onboarding.login.header')}</h2>
-			<!-- Spec 111 (D5): address first, when the person knows it — the
-			     wallet's keys are read from Ethereum before the passkey is
-			     asked. Left empty, the passkey goes first. -->
-			<div class="addressFirst" data-testid="welcome-address">
-				<NameField
-					label={strings('onboarding.login.addressTitle')}
-					placeholder={strings('onboarding.login.addressPlaceholder')}
-					value={enteredAddress}
-					maxlength={64}
-					oninput={(value) => (enteredAddress = value)}
-				/>
-			</div>
-			<AddMethodPicker
-				open={true}
-				chooser="sign_in"
+		{#if door === 'add_address'}
+			<AddressEntry
 				{strings}
-				onPick={(method) => void signIn(method)}
+				reading={false}
+				initial={addAddress}
+				cancelLabel={strings('onboarding.common.back')}
+				onSubmit={(address) => {
+					addAddress = address;
+					door = 'add_method';
+				}}
+				onCancel={() => (door = 'sign_in')}
 			/>
-			<!-- Spec 110 D15: finding an account in Recovery mode — its setting,
-			     reachable before there is an account. -->
-			<button
-				type="button"
-				class="recovery-link"
-				data-testid="welcome-recovery-mode"
-				onclick={openRecoveryMode}
-				>{data.signthis.modeTitle}{recoveryMode.rpId() !== null
-					? ` · ${data.signthis.modeOn}`
-					: ''}</button
-			>
-		</div>
+		{:else if door === 'add_method'}
+			<div class="methodsSheet" data-testid="signin-add-method">
+				<h2 class="methodsTitle">{strings('onboarding.login.addressTitle')}</h2>
+				<p class="addAddress" data-testid="signin-add-address">{addAddress}</p>
+				<AddMethodPicker
+					open={true}
+					chooser="sign_in"
+					{strings}
+					onPick={(method) => void signIn(method, addAddress)}
+				/>
+				<button type="button" class="recovery-link" onclick={() => (door = 'add_address')}
+					>{strings('onboarding.common.back')}</button
+				>
+			</div>
+		{:else}
+			<div class="methodsSheet" data-testid="signin-doors">
+				<h2 class="methodsTitle">{strings('onboarding.login.header')}</h2>
+				<AddMethodPicker
+					open={true}
+					chooser="sign_in"
+					{strings}
+					onPick={(method) => void signIn(method)}
+				/>
+				<!-- The second door: a wallet this device has not opened yet. Its
+				     own label is not in the corpus yet (requested:
+				     onboarding.login.addWallet / addWalletBody); until then the
+				     address step's title, which says what the door asks for. -->
+				<button
+					type="button"
+					class="door"
+					data-testid="signin-add-wallet"
+					onclick={() => (door = 'add_address')}
+				>
+					<span class="doorTitle">{strings('onboarding.login.addressTitle')}</span>
+				</button>
+				<!-- Spec 110 D15: finding an account in Recovery mode — its setting,
+				     reachable before there is an account. -->
+				<button
+					type="button"
+					class="recovery-link"
+					data-testid="welcome-recovery-mode"
+					onclick={openRecoveryMode}
+					>{data.signthis.modeTitle}{recoveryMode.rpId() !== null
+						? ` · ${data.signthis.modeOn}`
+						: ''}</button
+				>
+			</div>
+		{/if}
 	</BottomSheet>
 {/if}
 {#if needsAddress}
@@ -591,36 +624,16 @@
 		font-size: var(--text-heroTight);
 	}
 
-	/* Where an authored line is still too wide (a phone narrower than 390,
-	   which is allowed to wrap), it wraps at a phrase, not mid-word: ja left
-	   "ト" alone under "イーサリアムウォレッ" (vis-21). */
-	:global(html[lang='ja']) .headline {
-		word-break: auto-phrase;
-	}
-
-	:global(html[lang='ko']) .headline {
-		word-break: keep-all;
-	}
-
 	/* Two sentences that overrun the column by a word or two. Wrapped greedily
 	   they leave that word alone on the last line («… never goes to / Vela.»,
 	   «…ことはあ / りません。»); balanced, the lines come out near-even — the
-	   desktop does the same with `balanced_wrap_width`. Japanese breaks at
-	   phrase boundaries and Korean between words, as the site's headings do. */
+	   desktop did the same with `balanced_wrap_width`. */
 	.sub {
 		margin: 0;
 		color: var(--color-fg-muted);
 		font-size: calc(var(--text-lg) * var(--text-scale, 1));
 		line-height: var(--leading-normal);
 		text-wrap: balance;
-	}
-
-	:global(html[lang='ja']) .sub {
-		word-break: auto-phrase;
-	}
-
-	:global(html[lang='ko']) .sub {
-		word-break: keep-all;
 	}
 
 	.actions {
@@ -661,8 +674,38 @@
 		color: var(--color-fg-muted);
 	}
 
-	.addressFirst {
-		margin-bottom: var(--space-lg);
+	.methodsSheet {
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Add a wallet's address, as typed, above the three places. */
+	.addAddress {
+		margin: 0 0 var(--space-lg);
+		color: var(--color-fg-muted);
+		font-family: var(--font-mono);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		overflow-wrap: anywhere;
+	}
+
+	/* The second door: a row under the three places, the same weight as one. */
+	.door {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-top: var(--space-lg);
+		padding: var(--space-md) var(--space-lg);
+		border: var(--border-hairline) solid var(--color-border-base);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-base);
+		color: var(--color-fg-base);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.doorTitle {
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		font-weight: var(--weight-semibold);
 	}
 
 	/* ------------------------------------------------------------------ */

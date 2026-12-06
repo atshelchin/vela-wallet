@@ -19,10 +19,12 @@
 import '#lib/i18n/wasm-init.server.ts';
 import { describe, expect, it } from 'vitest';
 import { prefsRead } from '#lib/core/client.ts';
+import { i18nResolveLocale } from '#lib/core/kernels.ts';
 import { PREF_KEYS } from '#lib/services/preferences.svelte.ts';
 import {
 	LANGUAGE_KEY,
 	LOCALES,
+	negotiate,
 	openDoor,
 	openDoorTarget,
 	panelLanguageStep,
@@ -33,21 +35,46 @@ import {
 describe('the locale every extension surface opens in (G59, issue 317)', () => {
 	it('is the pinned language when one is pinned', () => {
 		expect(surfaceLocale('zh', 'en-US')).toBe('zh');
-		expect(surfaceLocale('zh-TW', 'en-US')).toBe('zh-TW');
-		expect(surfaceLocale(' ja ', 'en-US')).toBe('ja');
+		expect(surfaceLocale(' en ', 'zh-CN')).toBe('en');
+		// A pin of a removed language (spec 111 D7), not yet migrated: B12.
+		expect(surfaceLocale('zh-TW', 'en-US')).toBe('zh');
+		expect(surfaceLocale(' ja ', 'zh-CN')).toBe('en');
 	});
 
 	it('follows Chrome’s language when nothing is pinned', () => {
-		expect(surfaceLocale(null, 'de-DE')).toBe('de');
-		expect(surfaceLocale('auto', 'ko')).toBe('ko');
-		expect(surfaceLocale('system', 'fr-FR')).toBe('fr');
+		expect(surfaceLocale(null, 'zh-HK')).toBe('zh');
+		expect(surfaceLocale('auto', 'ko')).toBe('en');
+		expect(surfaceLocale('system', 'zh-Hant-TW')).toBe('zh');
 		expect(surfaceLocale('', undefined)).toBe('en');
 	});
 
 	it('never opens a page the package does not have', () => {
-		// A tag no page is prerendered for: Chrome's language decides instead.
-		expect(surfaceLocale('xx-YY', 'pt-BR')).toBe('pt-BR');
+		expect(LOCALES).toEqual(['en', 'zh']);
+		for (const pinned of ['xx-YY', 'de', 'pt-BR', 'zh_TW.UTF-8', 'yue'])
+			expect(LOCALES).toContain(surfaceLocale(pinned, 'pt-BR'));
 		for (const pinned of LOCALES) expect(surfaceLocale(pinned, 'en')).toBe(pinned);
+	});
+
+	it('resolves a tag exactly as the core does (B12)', () => {
+		for (const tag of [
+			'en',
+			'en-GB',
+			'zh',
+			'zh-CN',
+			'zh-Hant',
+			'zh-TW',
+			'zh_HK.UTF-8',
+			'ZH',
+			'cmn',
+			'yue',
+			'ja',
+			'ko',
+			'pt-BR',
+			'xx',
+			'',
+			'-'
+		])
+			expect(negotiate(tag), tag).toBe(i18nResolveLocale(tag));
 	});
 
 	it('reads the key the wallet writes', () => {
@@ -55,14 +82,15 @@ describe('the locale every extension surface opens in (G59, issue 317)', () => {
 	});
 
 	it('treats as "not pinned" exactly what the core reads as auto', () => {
-		for (const raw of ['', 'system', 'auto', ' auto ', 'zh', 'zh-TW', 'ja']) {
+		for (const raw of ['', 'system', 'auto', ' auto ', 'en', 'zh', 'zh-TW', 'ja']) {
 			const core = (
 				JSON.parse(prefsRead(JSON.stringify({ [PREF_KEYS.language]: raw }))) as {
 					language: string;
 				}
 			).language;
-			const pinned = surfaceLocale(raw, 'ko') !== 'ko';
-			expect(pinned, `"${raw}"`).toBe(core !== 'auto');
+			// Chrome in Chinese: an unpinned surface opens in zh, a pinned one
+			// in the language the core reads from the stored value.
+			expect(surfaceLocale(raw, 'zh-CN'), `"${raw}"`).toBe(core === 'auto' ? 'zh' : core);
 		}
 	});
 });
@@ -94,16 +122,16 @@ describe('the doorways (issue 317)', () => {
 
 	it('first run, nothing chosen: Chrome’s language', () => {
 		expect(surfaceLocale(null, 'zh-CN')).toBe('zh');
-		expect(surfaceLocale(null, 'zh-TW')).toBe('zh-TW');
-		expect(surfaceLocale(null, 'pt-PT')).toBe('pt-BR');
+		expect(surfaceLocale(null, 'zh-TW')).toBe('zh');
+		expect(surfaceLocale(null, 'pt-PT')).toBe('en');
 	});
 
 	it('carries the request id through the doorway unchanged, whatever it holds', () => {
 		for (const rid of ['12:abc', '12:a&b=c', '3:ünï', '9:?x#y']) {
 			const search = new URL(`chrome-extension://x/${openDoor(rid)}`).search;
-			const target = openDoorTarget(search, 'ja');
+			const target = openDoorTarget(search, 'zh');
 			expect(new URLSearchParams(target.split('?')[1]).get('rid'), rid).toBe(rid);
-			expect(target.startsWith('ja/request.html?')).toBe(true);
+			expect(target.startsWith('zh/request.html?')).toBe(true);
 		}
 	});
 

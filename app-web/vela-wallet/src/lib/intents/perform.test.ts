@@ -95,15 +95,15 @@ describe('choosing a language', () => {
 
 	it('goes to this very page in the chosen locale, through the router', async () => {
 		at('/en/settings', '?tab=1');
-		await choose('ja');
-		expect(seams.goto).toHaveBeenCalledWith('/ja/settings?tab=1');
+		await choose('zh');
+		expect(seams.goto).toHaveBeenCalledWith('/zh/settings?tab=1');
 		expect(location.assign).not.toHaveBeenCalled();
 	});
 
 	it('loads the packaged extension’s file as a document, which no route matches', async () => {
 		at('/en/settings.html');
-		await choose('ja');
+		await choose('zh');
 		expect(seams.goto).not.toHaveBeenCalled();
-		expect(location.assign).toHaveBeenCalledWith('/ja/settings.html');
+		expect(location.assign).toHaveBeenCalledWith('/zh/settings.html');
 	});
 });

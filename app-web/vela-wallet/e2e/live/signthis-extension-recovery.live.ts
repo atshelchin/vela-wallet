@@ -14,19 +14,20 @@
  *     account whose passkey is under it, recovery set to it in Settings —
  *     a signature from the full sheet, for that rpId.
  * (c) A fresh profile, recovery for that domain, SignThis blocked: a new
- *     account's passkey and its proof made in the extension for it (the
+ *     account's passkey and its key check made in the extension for it (the
  *     screen says the key works only in the extension or an app), then a
  *     signature with it.
- * (d) Another fresh profile, recovery for that domain: "I already have a
- *     wallet" finds the account made in (c) — the extension's own discovery
- *     call for that rpId, then the key index by public key.
+ * (d) Another fresh profile, recovery for that domain: "Add a wallet" (spec
+ *     111 B13) adds the account made in (c) by its address — Ethereum read
+ *     first (no code: not activated), then the extension's own passkey call
+ *     for that rpId pins its key.
  *
  *   bun run build:extension
  *   bunx playwright test -c playwright.live.config.ts e2e/live/signthis-extension-recovery.live.ts
  *
  * The browser reaches the extension, a local test site and
- * `signthis.getvela.app`, nothing else; the key index is stood in for in
- * memory. Keys and accounts are fresh.
+ * `signthis.getvela.app`, nothing else; Ethereum answers as for a wallet
+ * not yet activated (no code). Keys and accounts are fresh.
  */
 import { webcrypto } from 'node:crypto';
 import { createHash } from 'node:crypto';
@@ -34,7 +35,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
 	extensionBuilt,
 	extensionId,
@@ -84,101 +85,14 @@ interface AskResult {
 }
 
 const RP = 'vela-recovery-e2e.example';
-const INDEX_HOST = 'index.signthis-live.test';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 
-/** The key index, in memory: what this run registered, and nothing else. */
-const registered: {
-	rpId: string;
-	metadata?: string;
-	groupPublicKey: string;
-	members: { publicKey: string; attestation?: string; credentialId?: string }[];
-}[] = [];
-
-async function answerIndex(route: Route): Promise<void> {
-	const request = route.request();
-	const url = new URL(request.url());
-	const json = (body: unknown, status = 200) =>
-		route.fulfill({
-			status,
-			contentType: 'application/json',
-			headers: { 'access-control-allow-origin': '*' },
-			body: JSON.stringify(body)
-		});
-	if (request.method() === 'OPTIONS') {
-		return route.fulfill({
-			status: 204,
-			headers: {
-				'access-control-allow-origin': '*',
-				'access-control-allow-headers': '*',
-				'access-control-allow-methods': 'GET, POST'
-			}
-		});
-	}
-	const random = () => {
-		const bytes = webcrypto.getRandomValues(new Uint8Array(32));
-		return {
-			challenge: '0x' + hex(bytes),
-			challengeBase64url: Buffer.from(bytes).toString('base64url')
-		};
-	};
-	if (url.pathname === '/api/health') {
-		return json({
-			service: 'webauthn-p256-publickey-index',
-			status: 'ok',
-			chainId: 100,
-			domainRegistry: '0x' + '5e'.repeat(20)
-		});
-	}
-	if (url.pathname === '/api/challenge') {
-		const body = request.postDataJSON() as { members?: { publicKey: string }[] };
-		if (body.members === undefined) return json(random());
-		return json({
-			contentHash: '0x' + '00'.repeat(32),
-			groupChallenge: random(),
-			members: body.members.map((m) => ({ publicKey: m.publicKey, ...random() }))
-		});
-	}
-	if (url.pathname === '/api/register') {
-		registered.push(request.postDataJSON() as (typeof registered)[number]);
-		return json({ status: 'done', id: String(registered.length) });
-	}
-	if (url.pathname.startsWith('/api/task/')) return json({ id: '1', status: 'done' });
-	if (url.pathname === '/api/query') {
-		const strip = (h: string) => h.replace(/^0x/, '').toLowerCase();
-		const key = url.searchParams.get('publicKey');
-		const unit = url.searchParams.get('unitId');
-		if (key !== null) {
-			const ids = registered.flatMap((u, i) =>
-				u.members.some((m) => strip(m.publicKey) === strip(key)) ? [i + 1] : []
-			);
-			return json({
-				entry: ids.length > 0 ? { publicKey: key } : null,
-				groups: { total: ids.length, unitIds: ids }
-			});
-		}
-		const found = unit === null ? undefined : registered[Number(unit) - 1];
-		if (found === undefined) return json({ error: 'not found' }, 404);
-		return json({
-			unit: {
-				rpId: found.rpId,
-				metadata: found.metadata ?? '0x',
-				groupPublicKey: found.groupPublicKey
-			},
-			members: {
-				total: found.members.length,
-				items: found.members.map((m) => ({ ...m, attestation: m.attestation ?? '0x' }))
-			}
-		});
-	}
-	return json({ error: `not stood in for: ${url.pathname}` }, 404);
-}
-
 /**
  * The network: the local site; SignThis refused at connect while
- * `net.blocked`; the stand-in index; the networks the wallet reads answered
- * as a node would for a block number (the probe), counted; nothing else.
+ * `net.blocked`; the networks the wallet reads answered as a node would for
+ * a block number (the probe) and as Ethereum does for a wallet not yet
+ * activated (no code), counted; nothing else.
  */
 async function network(context: BrowserContext) {
 	const net = {
@@ -191,7 +105,6 @@ async function network(context: BrowserContext) {
 		const request = route.request();
 		const url = new URL(request.url());
 		if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return route.continue();
-		if (url.host === INDEX_HOST) return answerIndex(route);
 		if (url.origin === SIGNTHIS) {
 			if (url.pathname === `/b/${H}/sign.html`)
 				net.tries.push({ at: Date.now(), refused: net.blocked });
@@ -217,7 +130,9 @@ async function network(context: BrowserContext) {
 						? { jsonrpc: '2.0', id: c.id ?? 1, result: '0x10' }
 						: c.method === 'eth_chainId'
 							? { jsonrpc: '2.0', id: c.id ?? 1, result: '0x1' }
-							: { jsonrpc: '2.0', id: c.id ?? 1, error: { code: -32601, message: 'not here' } };
+							: c.method === 'eth_getCode'
+								? { jsonrpc: '2.0', id: c.id ?? 1, result: '0x' }
+								: { jsonrpc: '2.0', id: c.id ?? 1, error: { code: -32601, message: 'not here' } };
 				return route.fulfill({
 					contentType: 'application/json',
 					headers: { 'access-control-allow-origin': '*' },
@@ -292,20 +207,15 @@ async function authenticator(
 	return { cdp, authenticatorId };
 }
 
-/** Intro seen, the stand-in index as the profile's own; `account` seeded when given. */
+/** Intro seen; `account` seeded when given. */
 async function profile(
 	page: Page,
 	account?: { key: Key; name: string; domain: string; venue: unknown }
 ): Promise<void> {
 	await page.addInitScript(
-		([indexHost, seeded]) => {
+		(seeded) => {
 			localStorage.setItem('vela.intro.seen', String(Date.now()));
 			localStorage.setItem('vela.launch.played', String(Date.now()));
-			const endpoints = JSON.parse(localStorage.getItem('vela.serviceEndpoints') ?? '{}');
-			if (endpoints.passkeyIndexURL === undefined) {
-				endpoints.passkeyIndexURL = `https://${indexHost}`;
-				localStorage.setItem('vela.serviceEndpoints', JSON.stringify(endpoints));
-			}
 			if (seeded === null || localStorage.getItem('vela.accounts')) return;
 			const [pub, cid, addr, name, domain, venue] = seeded;
 			localStorage.setItem(
@@ -326,19 +236,16 @@ async function profile(
 			);
 			localStorage.setItem('vela.activeAccountIndex', '0');
 		},
-		[
-			INDEX_HOST,
-			account
-				? ([
-						hex(account.key.raw),
-						hex(account.key.credentialId),
-						account.key.address,
-						account.name,
-						account.domain,
-						JSON.stringify(account.venue)
-					] as const)
-				: null
-		] as const
+		account
+			? ([
+					hex(account.key.raw),
+					hex(account.key.credentialId),
+					account.key.address,
+					account.name,
+					account.domain,
+					JSON.stringify(account.venue)
+				] as const)
+			: null
 	);
 }
 
@@ -655,10 +562,7 @@ test(`(c) a fresh profile, recovery for ${RP}, SignThis blocked: a new account's
 				.getByText(/^0x[0-9a-fA-F]{40}$/)
 				.first()
 				.textContent())!.trim();
-			expect(registered.at(-1)?.rpId).toBe(RP);
-			step(
-				`account ${carriedAddress}; filed in the stand-in index under ${registered.at(-1)?.rpId}`
-			);
+			step(`account ${carriedAddress}`);
 			await enter.click();
 			await wallet.waitForURL(/wallet/);
 			const stored = await wallet.evaluate(() =>
@@ -685,7 +589,7 @@ test(`(c) a fresh profile, recovery for ${RP}, SignThis blocked: a new account's
 	});
 });
 
-test(`(d) another fresh profile, recovery for ${RP}: the account made in (c) is found`, async () => {
+test(`(d) another fresh profile, recovery for ${RP}: the account made in (c) is added by its address`, async () => {
 	test.skip(!extensionBuilt(), 'extension/dist is missing — run `bun run build:extension`');
 	test.skip(carried === null, 'needs (c)');
 	const step = (line: string) => console.log(`[extension recovery d] ${line}`);
@@ -706,15 +610,31 @@ test(`(d) another fresh profile, recovery for ${RP}: the account made in (c) is 
 		await wallet.getByTestId('recovery-mode-rp').fill(RP);
 		await wallet.getByTestId('recovery-mode-on').click();
 		await expect(wallet.getByTestId('recovery-mode-mark')).toContainText(RP);
-		await wallet.getByRole('button', { name: /^This device/ }).click();
+		// Spec 111 B13, Add a wallet: the address first, then where the passkey is.
+		await expect(async () => {
+			if (!(await wallet.getByTestId('signin-doors').isVisible()))
+				await wallet.getByRole('button', { name: 'I already have a wallet' }).click();
+			await expect(wallet.getByTestId('signin-add-wallet')).toBeVisible({ timeout: 3_000 });
+		}).toPass({ timeout: 30_000 });
+		await wallet.getByTestId('signin-add-wallet').click();
+		await wallet.getByTestId('signin-address').getByRole('textbox').fill(carriedAddress);
+		await wallet.getByTestId('signin-address-continue').click();
+		await wallet
+			.getByTestId('signin-add-method')
+			.getByRole('button', { name: /^This device/ })
+			.click();
 		await wallet.waitForURL(/wallet/, { timeout: 120_000 });
+		expect(
+			net.rpc.some((c) => c.method === 'eth_getCode'),
+			'Ethereum read for the address'
+		).toBe(true);
 		const stored = await wallet.evaluate(() =>
 			JSON.parse(localStorage.getItem('vela.accounts') ?? '[]')
 		);
 		expect(stored[0]?.address).toBe(carriedAddress);
 		expect(stored[0]?.signing_domain).toBe(RP);
 		step(
-			`found ${stored[0]?.address} with the extension's own discovery call for ${RP}; saved under ${stored[0]?.signing_domain}, venue ${JSON.stringify(stored[0]?.signing_venue)}`
+			`added ${stored[0]?.address} by its address, its key pinned by the extension's own passkey call for ${RP}; saved under ${stored[0]?.signing_domain}, venue ${JSON.stringify(stored[0]?.signing_venue)}`
 		);
 		step(
 			`SignThis tries: ${net.tries.length}; refused hosts: ${[...net.refused].sort().join(', ') || 'none'}`

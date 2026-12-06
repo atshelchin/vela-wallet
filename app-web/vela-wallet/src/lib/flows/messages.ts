@@ -276,13 +276,13 @@ export const WALLET_FLOW_KEYS = [
 	'send.maxBtn',
 	// r4a-2: a token nobody vouches for shows its contract; a lookalike of
 	// the native coin or a vouched token says it is not the real one — one set
-	// of words (filed under `home.multisig` in the corpus) for every surface
+	// of words (`tokenDetail.*` in the corpus) for every surface
 	// that names a token.
-	'home.multisig.token.unverified',
-	'home.multisig.token.lookalike',
-	'home.multisig.token.contract',
-	'home.multisig.proposal.copy',
-	'home.multisig.proposal.explorer',
+	'tokenDetail.unverified',
+	'tokenDetail.lookalike',
+	'tokenDetail.tokenContract',
+	'tokenDetail.copy',
+	'tokenDetail.explorer',
 	'send.balanceLabel',
 	'send.recipientLabel',
 	'send.recipientN',
@@ -483,7 +483,7 @@ export const WALLET_FLOW_KEYS = [
 	'send.batchImportFailedBody',
 	// 087: a file in a legacy code page is refused with how to save it (the
 	// corpus files this sentence under `contacts`).
-	'contacts.importFailEncoding',
+	'send.batchImportFailedEncoding',
 	// The sentences those issues did NOT find waiting (new with them): what the
 	// first choice on the importer is, what token mode does with the sheet's
 	// figures, what importing does to the people already on the form and how to

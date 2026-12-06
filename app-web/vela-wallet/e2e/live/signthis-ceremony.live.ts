@@ -2,8 +2,9 @@
  * Spec 110 step 3, second half, live: the ceremonies of a `getvela.app`
  * account go to the REAL SignThis page at
  * `https://signthis.getvela.app/b/<H>/sign.html` — creating the account's
- * passkey (and its membership proof, in the same window), then a signature
- * with it; and finding that account again on a fresh browser profile. Each
+ * passkey (and its verification signature, in the same window), then a
+ * signature with it; and finding that account again on a fresh browser
+ * profile — by its address (spec 111 B13, Add a wallet). Each
  * ceremony is the wallet's one line and one button, the window opened in that
  * press, and an answer the core accepted. The wallet never calls
  * `navigator.credentials` itself (counted).
@@ -14,16 +15,14 @@
  * The dev server is `localhost`; the wallet's rpId is pinned to `getvela.app`
  * by its existing seam (`__VELA_WEBAUTHN_PROXY_RPID__`), as on Vela's hosts.
  * The browser reaches the dev server and `signthis.getvela.app` and nothing
- * else: the key index (registry) is stood in for here, in memory — it
- * computes the member challenge exactly as the registry contract does
- * (`keccak256(abi.encode(chainId, registry, rpId, publicKey,
- * keccak256(abi.encode(groupPublicKey, attestation))))`), so SignThis, which
- * builds the same challenge from the core's recipe, signs it. Keys are made
- * fresh by Chrome's virtual authenticator in the SignThis window.
+ * else: Ethereum is stood in for (`chain-standin.ts`) — the fresh wallet is
+ * not activated, so it has no code there, which is what the address-first
+ * sign-in reads. Keys are made fresh by Chrome's virtual authenticator in the
+ * SignThis window.
  */
 import { mkdirSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { answerChain } from './chain-standin';
 
 const SHOTS = 'e2e/live/.shots/signthis';
 const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
@@ -31,210 +30,13 @@ const SIGNTHIS = 'https://signthis.getvela.app';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 900 };
 const ORIGIN_HEX = Buffer.from('"origin":"https://signthis.getvela.app"').toString('hex');
-/** The registry deployment the stand-in index names (`/api/health`). */
-const REGISTRY_CHAIN = 100;
-const REGISTRY_CONTRACT = '0x' + '5e'.repeat(20);
-/**
- * The key index, set as the profile's own (Settings → Service Endpoints): a
- * test build refuses to write to the live one, and it is answered here.
- */
-const INDEX_HOST = 'index.signthis-live.test';
-
 test.setTimeout(8 * 60_000);
 
-type Core = { keccak256: (b: Uint8Array) => Uint8Array };
-let core: Core | null = null;
-async function loadCore(): Promise<Core> {
-	if (core) return core;
-	const loader = pathToFileURL(
-		fileURLToPath(new URL('../../../../rust/scripts/load-wasm-node.mjs', import.meta.url))
-	).href;
-	const { loadShippedCore } = (await import(loader)) as { loadShippedCore: () => Promise<Core> };
-	core = await loadShippedCore();
-	return core;
-}
-
-const strip = (h: string) => (h.startsWith('0x') ? h.slice(2) : h);
-const word = (n: bigint | number) => BigInt(n).toString(16).padStart(64, '0');
-const padRight = (hex: string) => hex + '0'.repeat((64 - (hex.length % 64)) % 64);
-
-/** `abi.encode` of (head-typed) values: `uint`, `addr`, `b32` static; `bytes`, `string` dynamic. */
-function abiEncode(
-	items: { t: 'uint' | 'addr' | 'b32' | 'bytes' | 'string'; v: string | bigint }[]
-) {
-	let head = '';
-	let tail = '';
-	const headSize = items.length * 32;
-	for (const item of items) {
-		if (item.t === 'uint') head += word(item.v as bigint);
-		else if (item.t === 'addr')
-			head += strip(item.v as string)
-				.toLowerCase()
-				.padStart(64, '0');
-		else if (item.t === 'b32') head += strip(item.v as string);
-		else {
-			const hex =
-				item.t === 'string'
-					? Buffer.from(item.v as string, 'utf8').toString('hex')
-					: strip(item.v as string);
-			head += word(headSize + tail.length / 2);
-			tail += word(hex.length / 2) + padRight(hex);
-		}
-	}
-	return Buffer.from(head + tail, 'hex');
-}
-
-async function keccakHex(bytes: Uint8Array): Promise<string> {
-	return '0x' + Buffer.from((await loadCore()).keccak256(bytes)).toString('hex');
-}
-
-/** The registry contract's member challenge (`memberBindingFor`). */
-async function memberChallenge(
-	rpId: string,
-	publicKey: string,
-	groupPublicKey: string,
-	attestation: string
-) {
-	const binding = await keccakHex(
-		abiEncode([
-			{ t: 'bytes', v: groupPublicKey },
-			{ t: 'bytes', v: attestation || '0x' }
-		])
-	);
-	return keccakHex(
-		abiEncode([
-			{ t: 'uint', v: BigInt(REGISTRY_CHAIN) },
-			{ t: 'addr', v: REGISTRY_CONTRACT },
-			{ t: 'string', v: rpId },
-			{ t: 'bytes', v: publicKey },
-			{ t: 'b32', v: binding }
-		])
-	);
-}
-
-interface Registered {
-	rpId: string;
-	metadata: string;
-	groupPublicKey: string;
-	members: {
-		publicKey: string;
-		attestation?: string;
-		credentialId?: string;
-		authenticatorAttachment?: string;
-		transports?: string;
-	}[];
-}
-
-/** The key index, in memory: what this run registered, and nothing else. */
-const index: Registered[] = [];
-
-async function answerIndex(route: Route): Promise<void> {
-	const request = route.request();
-	const url = new URL(request.url());
-	const json = (body: unknown, status = 200) =>
-		route.fulfill({
-			status,
-			contentType: 'application/json',
-			headers: { 'access-control-allow-origin': '*' },
-			body: JSON.stringify(body)
-		});
-	if (request.method() === 'OPTIONS') {
-		return route.fulfill({
-			status: 204,
-			headers: {
-				'access-control-allow-origin': '*',
-				'access-control-allow-headers': '*',
-				'access-control-allow-methods': 'GET, POST'
-			}
-		});
-	}
-	if (url.pathname === '/api/health') {
-		return json({
-			service: 'webauthn-p256-publickey-index',
-			status: 'ok',
-			chainId: REGISTRY_CHAIN,
-			domainRegistry: REGISTRY_CONTRACT
-		});
-	}
-	if (url.pathname === '/api/challenge') {
-		const body = request.postDataJSON() as {
-			rpId: string;
-			groupPublicKey: string;
-			publicKey?: string;
-			attestation?: string;
-			members?: { publicKey: string; attestation?: string }[];
-		};
-		const value = (hex: string) => ({
-			challenge: hex,
-			challengeBase64url: Buffer.from(strip(hex), 'hex').toString('base64url')
-		});
-		if (body.members === undefined) {
-			return json(
-				value(
-					await memberChallenge(
-						body.rpId,
-						body.publicKey!,
-						body.groupPublicKey,
-						body.attestation ?? ''
-					)
-				)
-			);
-		}
-		const members = await Promise.all(
-			body.members.map(async (m) => ({
-				publicKey: m.publicKey,
-				...value(
-					await memberChallenge(body.rpId, m.publicKey, body.groupPublicKey, m.attestation ?? '')
-				)
-			}))
-		);
-		return json({
-			contentHash: '0x' + '00'.repeat(32),
-			groupChallenge: value(await keccakHex(Buffer.from(body.groupPublicKey, 'utf8'))),
-			members
-		});
-	}
-	if (url.pathname === '/api/register') {
-		index.push(request.postDataJSON() as Registered);
-		return json({ status: 'done', id: String(index.length) });
-	}
-	if (url.pathname.startsWith('/api/task/')) return json({ id: '1', status: 'done' });
-	if (url.pathname === '/api/query') {
-		const key = url.searchParams.get('publicKey');
-		const unit = url.searchParams.get('unitId');
-		if (key !== null) {
-			const ids = index.flatMap((u, i) =>
-				u.members.some((m) => strip(m.publicKey).toLowerCase() === strip(key).toLowerCase())
-					? [i + 1]
-					: []
-			);
-			return json({
-				entry: ids.length > 0 ? { publicKey: key } : null,
-				groups: { total: ids.length, unitIds: ids }
-			});
-		}
-		const found = unit === null ? undefined : index[Number(unit) - 1];
-		if (found === undefined) return json({ error: 'not found' }, 404);
-		return json({
-			unit: {
-				rpId: found.rpId,
-				metadata: found.metadata ?? '0x',
-				groupPublicKey: found.groupPublicKey
-			},
-			members: {
-				total: found.members.length,
-				items: found.members.map((m) => ({ ...m, attestation: m.attestation ?? '0x' }))
-			}
-		});
-	}
-	return json({ error: `not stood in for: ${url.pathname}` }, 404);
-}
-
-/** The dev server, SignThis, and the stand-in index; everything else refused and named. */
+/** The dev server, SignThis, and the Ethereum stand-in; everything else refused and named. */
 async function network(context: BrowserContext) {
 	const refused = new Set<string>();
 	const reached = new Set<string>();
-	const indexed = new Set<string>();
+	const read = new Set<string>();
 	await context.route(/^https?:\/\//, async (route) => {
 		const url = new URL(route.request().url());
 		if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return route.continue();
@@ -242,14 +44,14 @@ async function network(context: BrowserContext) {
 			reached.add(`${route.request().method()} ${url.pathname}`);
 			return route.continue();
 		}
-		if (url.host === INDEX_HOST) {
-			indexed.add(`${route.request().method()} ${url.pathname}`);
-			return answerIndex(route);
+		if (await answerChain(route)) {
+			read.add(url.host);
+			return;
 		}
 		refused.add(url.host);
 		return route.abort('failed');
 	});
-	return { refused, reached, indexed };
+	return { refused, reached, read };
 }
 
 /** The wallet's rpId pinned to getvela.app; no splash; its own passkey calls counted. */
@@ -261,11 +63,6 @@ async function profile(context: BrowserContext): Promise<void> {
 		localStorage.setItem('vela.intro.seen', String(Date.now()));
 		localStorage.setItem('vela.launch.played', String(Date.now()));
 		localStorage.setItem('vela.dev.console', '1');
-		const endpoints = JSON.parse(localStorage.getItem('vela.serviceEndpoints') ?? '{}');
-		if (endpoints.passkeyIndexURL === undefined) {
-			endpoints.passkeyIndexURL = 'https://index.signthis-live.test';
-			localStorage.setItem('vela.serviceEndpoints', JSON.stringify(endpoints));
-		}
 		const w = window as unknown as { __walletPasskeyAsks: number };
 		w.__walletPasskeyAsks = 0;
 		const credentials = navigator.credentials;
@@ -402,8 +199,9 @@ test('(a) a new account: its passkey and its proof made on SignThis, then a sign
 	step(`SignThis opened in the press at ${popup.url()}`);
 	await pressOnSignThis(popup, /^Create passkey$/, step, 'f-signthis-create');
 
-	// The membership proof follows in the same window, with no second press.
-	await pressOnSignThis(popup, /^Sign$/, step, 'f-signthis-member-proof');
+	// The key's verification signature follows in the same window (spec 111:
+	// each minted key is checked once, right after creation).
+	await pressOnSignThis(popup, /^Sign$/, step, 'f-signthis-key-proof');
 	const made = (await cdp.send('WebAuthn.getCredentials', { authenticatorId })) as {
 		credentials: { credentialId: string; privateKey: string; userHandle?: string }[];
 	};
@@ -412,7 +210,8 @@ test('(a) a new account: its passkey and its proof made on SignThis, then a sign
 	await popup.waitForEvent('close', { timeout: 60_000 });
 	step('the window closed after the proof (bye)');
 
-	// The key and its proof are made: the wallet is created (published to the index).
+	// The key and its proof are made: the wallet is created — saved here, its
+	// keys written to Ethereum only when it is activated (spec 111).
 	const createButton = page.getByRole('button', { name: 'Create Wallet', exact: true });
 	await expect(createButton).toBeEnabled({ timeout: 60_000 });
 	for (const p of await shots(page, 'f-ceremony-key-made')) step(`screenshot ${p}`);
@@ -423,9 +222,7 @@ test('(a) a new account: its passkey and its proof made on SignThis, then a sign
 		.getByText(/^0x[0-9a-fA-F]{40}$/)
 		.first()
 		.textContent())!.trim();
-	step(`account ${createdAddress}; registered in the stand-in index: ${index.length}`);
-	expect(index).toHaveLength(1);
-	expect(index[0].rpId).toBe('getvela.app');
+	step(`account ${createdAddress}`);
 	await enter.click();
 	await page.waitForURL(/\/en\/wallet/);
 	const stored = await page.evaluate(() => localStorage.getItem('vela.accounts'));
@@ -479,11 +276,12 @@ test('(a) a new account: its passkey and its proof made on SignThis, then a sign
 	expect(String(outcome.answer)).toContain(ORIGIN_HEX);
 	expect(await asks(page)).toBe(0);
 	step('the wallet asked no passkey itself');
-	step(`index requests: ${[...net.indexed].join(', ')}`);
 	step(`refused hosts: ${[...net.refused].sort().join(', ') || 'none'}`);
 });
 
-test('(b) the same account found on a fresh profile: sign-in on SignThis', async ({ browser }) => {
+test('(b) the same account added on a fresh profile — its address first, then sign-in on SignThis', async ({
+	browser
+}) => {
 	test.skip(carried === null, 'needs (a)');
 	const step = (l: string) => console.log(`[signthis ceremony b] ${l}`);
 	const context = await browser.newContext({
@@ -495,22 +293,25 @@ test('(b) the same account found on a fresh profile: sign-in on SignThis', async
 		const page = await context.newPage();
 		await page.setViewportSize(PHONE);
 		await page.goto('/en');
-		const thisDevice = page.getByRole('button', { name: /^This device/ });
-		// The page hydrates first: press until its three ways in are drawn.
+		const addWallet = page.getByTestId('signin-add-wallet');
+		// The page hydrates first: press until its two doors are drawn.
 		await expect(async () => {
-			if (!(await thisDevice.isVisible())) {
+			if (!(await addWallet.isVisible())) {
 				await page.getByRole('button', { name: 'I already have a wallet' }).first().click();
 			}
-			await expect(thisDevice).toBeVisible({ timeout: 2_000 });
+			await expect(addWallet).toBeVisible({ timeout: 2_000 });
 		}).toPass({ timeout: 60_000 });
-		await thisDevice.click();
+		// Spec 111 B13, Add a wallet: the address first, then where the passkey is.
+		await addWallet.click();
+		await page.getByTestId('signin-address').getByRole('textbox').fill(createdAddress);
+		await page.getByTestId('signin-address-continue').click();
+		await page
+			.getByTestId('signin-add-method')
+			.getByRole('button', { name: /^This device/ })
+			.click();
 		const open = page.getByTestId('signthis-ceremony-open');
-		await expect(page.getByTestId('signthis-ceremony')).toHaveText(
-			'Find your account in SignThis.',
-			{
-				timeout: 60_000
-			}
-		);
+		await expect(page.getByTestId('signthis-ceremony')).toBeVisible({ timeout: 60_000 });
+		step(`the ceremony line: ${await page.getByTestId('signthis-ceremony').innerText()}`);
 		await expect(open).toBeEnabled({ timeout: 30_000 });
 		for (const p of await shots(page, 'f-ceremony-sign-in')) step(`screenshot ${p}`);
 		const popupOpened = context.waitForEvent('page');
@@ -531,7 +332,7 @@ test('(b) the same account found on a fresh profile: sign-in on SignThis', async
 		expect(found?.toLowerCase()).toBe(createdAddress.toLowerCase());
 		expect(await asks(page)).toBe(0);
 		step('the wallet asked no passkey itself');
-		step(`index requests: ${[...net.indexed].join(', ')}`);
+		step(`chain stand-in reached at: ${[...net.read].join(', ') || 'none'}`);
 		step(`refused hosts: ${[...net.refused].sort().join(', ') || 'none'}`);
 	} finally {
 		await context.close();

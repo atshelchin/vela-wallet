@@ -796,10 +796,10 @@ describe('"Follow system" follows the browser, not the page (set-13)', () => {
 	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
 
 	it('names the browser’s language beside "Follow system", while the page’s own stays ticked by URL', () => {
-		// On `/ja` in a German browser: following the system means German.
-		const home = withLivePreferences(buildMobileState('st1b', m, IDENTICON), m, '', 'ja', 'de');
+		// On `/en` in a Chinese browser: following the system means Chinese.
+		const home = withLivePreferences(buildMobileState('st1b', m, IDENTICON), m, '', 'en', 'zh');
 		const system = home.languageSheet.rows.find((row) => row.id === 'system');
-		expect(system?.note).toBe(`${m.common.system} · Deutsch`);
+		expect(system?.note).toBe(`${m.common.system} · 简体中文`);
 		// Nothing pinned (the store's default): "Follow system" is the ticked row.
 		expect(system?.selected).toBe(true);
 
@@ -807,11 +807,11 @@ describe('"Follow system" follows the browser, not the page (set-13)', () => {
 			buildDesktopState('dst8', m, IDENTICON),
 			m,
 			'',
-			'ja',
-			'de'
+			'en',
+			'zh'
 		);
 		const options = desktop.appearance.language.options ?? [];
-		expect(options.find((row) => row.id === 'system')?.note).toBe(`${m.common.system} · Deutsch`);
+		expect(options.find((row) => row.id === 'system')?.note).toBe(`${m.common.system} · 简体中文`);
 	});
 });
 
@@ -919,7 +919,7 @@ describe('withEraseUnrecoverable (ob-2)', () => {
 		expect(home.eraseSheet.warning).toContain('Everyday');
 		expect(home.eraseSheet.warning?.toLowerCase()).toContain('0xbbbb');
 		expect(home.eraseSheet.warning).not.toContain('{{names}}');
-		expect(home.eraseSheet.ack).toBe(m.erase.unsyncedAck);
+		expect(home.eraseSheet.ack).toBe(m.erase.notActiveAck);
 		// A failure says itself in the callout; the warning stays where it was.
 		const failed = withEraseFailure(home, m, 'incomplete');
 		expect(failed.eraseSheet.warning).toBe(home.eraseSheet.warning);
@@ -936,8 +936,8 @@ describe('withEraseUnrecoverable (ob-2)', () => {
 	it('is worded in every locale', () => {
 		for (const locale of SUPPORTED_LOCALES) {
 			const words = resolveSettingsMessages(locale as Locale);
-			expect(words.erase.unsynced, locale).toContain('{{names}}');
-			expect(words.erase.unsyncedAck, locale).not.toBe('');
+			expect(words.erase.notActive, locale).toContain('{{names}}');
+			expect(words.erase.notActiveAck, locale).not.toBe('');
 		}
 	});
 });
@@ -1077,11 +1077,6 @@ describe('liveAccountsSheet', () => {
 			).summary;
 		expect(summary('en', 1)).toMatch(/^1 account · /);
 		expect(summary('en', 2)).toMatch(/^2 accounts · /);
-		// Russian's corpus sentence is the count-neutral "Accounts: N" in all
-		// four of its forms; every one of them resolves and counts.
-		expect(summary('ru', 1)).toMatch(/^Аккаунтов: 1 · /);
-		expect(summary('ru', 3)).toMatch(/^Аккаунтов: 3 · /);
-		expect(summary('ru', 5)).toMatch(/^Аккаунтов: 5 · /);
 		expect(summary('zh', 1)).toMatch(/^1 个账户 · /);
 		expect(summary('zh', 2)).toMatch(/^2 个账户 · /);
 	});
@@ -1413,17 +1408,13 @@ describe('the currency picker writes each currency the way every figure does', (
 	};
 
 	it('"¥" is the reader’s own of the yen and the yuan; the other carries its country', () => {
-		for (const zh of ['zh', 'zh-TW', 'zh-HK'] as const) {
-			expect(badges(zh, OFFERED)).toMatchObject({ CNY: '¥', JPY: 'JP¥' });
-		}
-		for (const other of ['en', 'ja', 'ko', 'de'] as const) {
-			expect(badges(other, OFFERED)).toMatchObject({ CNY: 'CN¥', JPY: '¥' });
-		}
+		expect(badges('zh', OFFERED)).toMatchObject({ CNY: '¥', JPY: 'JP¥' });
+		expect(badges('en', OFFERED)).toMatchObject({ CNY: 'CN¥', JPY: '¥' });
 	});
 
 	it('"$" is the US dollar’s alone', () => {
 		expect(badges('en', OFFERED)).toMatchObject({ USD: '$', HKD: 'HK$', CAD: 'CA$', AUD: 'A$' });
-		expect(badges('zh-HK', OFFERED)).toMatchObject({ USD: '$', HKD: 'HK$' });
+		expect(badges('zh', OFFERED)).toMatchObject({ USD: '$', HKD: 'HK$' });
 	});
 
 	it('a currency with no glyph of its own shows its code', () => {

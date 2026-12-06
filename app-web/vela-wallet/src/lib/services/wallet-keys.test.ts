@@ -210,7 +210,7 @@ describe('before any chain is asked', () => {
 		);
 		expect(subtitle('zh', one)).toBe('这把通行密钥可在所有网络为这个账户签名。');
 		expect(subtitle('zh', wallet())).toBe('任意一把都能在所有网络为这个账户签名。');
-		for (const locale of ['ja', 'ru', 'fr'] as const) {
+		for (const locale of ['en', 'zh'] as const) {
 			const words = resolveSettingsMessages(locale).keys;
 			expect(subtitle(locale, one), locale).toBe(words.subtitleSingle);
 			expect(subtitle(locale, wallet()), locale).toBe(words.subtitle);

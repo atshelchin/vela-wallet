@@ -10,7 +10,7 @@
  * dead endpoint never breaks a read.
  */
 import { createClient, type Abi, type ChainClient } from './evm';
-import { GNOSIS_RPCS, multisigChain, type MultisigChainKey } from './registry-chains';
+import { GNOSIS_RPCS, registryChain, type RegistryChainKey } from './registry-chains';
 
 /**
  * The current registry: `WebAuthnP256PublicKeyRegistry`, a possession-proven
@@ -173,65 +173,10 @@ export function makeGnosisClient(rpcs: readonly string[] = GNOSIS_RPCS): ChainCl
 	return createClient(rpcs, { timeoutMs: 8_000, retryCount: 1, batchSize: 10 });
 }
 
-// ── Safe Genesis Registry (multisig accounts) ───────────────────────────────
-// Address and chains: see registry-chains.ts.
-
-/**
- * One `Genesis` record. The name is declared `bytes` (the ABI encoding is the
- * same as `string`) so a name that is not valid UTF-8 — the contract does not
- * check — is shown for what it is instead of silently "repaired" by the decoder.
- * Field order MUST mirror the contract's struct.
- */
-const GENESIS_TUPLE = [
-	{ name: 'factory', type: 'address' },
-	{ name: 'singleton', type: 'address' },
-	{ name: 'renamedAt', type: 'uint64' },
-	{ name: 'saltNonce', type: 'uint256' },
-	{ name: 'initializer', type: 'bytes' },
-	{ name: 'proxyCreationCodeHash', type: 'bytes32' },
-	{ name: 'recorder', type: 'address' },
-	{ name: 'recordedAt', type: 'uint64' },
-	{ name: 'index', type: 'uint32' },
-	{ name: 'name', type: 'bytes' }
-] as const;
-
-/** The read surface of the registry the site uses. */
-export const GENESIS_REGISTRY_ABI = [
-	{
-		type: 'function',
-		name: 'totalRecords',
-		stateMutability: 'view',
-		inputs: [],
-		outputs: [{ name: '', type: 'uint256' }]
-	},
-	{
-		type: 'function',
-		name: 'isRecorded',
-		stateMutability: 'view',
-		inputs: [{ name: 'safe', type: 'address' }],
-		outputs: [{ name: '', type: 'bool' }]
-	},
-	{
-		type: 'function',
-		name: 'genesisPage',
-		stateMutability: 'view',
-		inputs: [
-			{ name: 'offset', type: 'uint256' },
-			{ name: 'limit', type: 'uint256' },
-			{ name: 'desc', type: 'bool' }
-		],
-		outputs: [
-			{ name: 'total', type: 'uint256' },
-			{ name: 'safes', type: 'address[]' },
-			{ name: 'records', type: 'tuple[]', components: GENESIS_TUPLE }
-		]
-	}
-] as const satisfies Abi;
-
-/** A failover client for one multisig chain. JSON-RPC batching is on so a
- *  page's block-timestamp lookups go out as one request, not a hundred. */
-export function makeChainClient(key: MultisigChainKey): ChainClient {
-	return createClient(multisigChain(key).rpcs, {
+/** A failover client for one registry chain. JSON-RPC batching is on so a
+ *  page's reads go out as few requests as possible. */
+export function makeChainClient(key: RegistryChainKey): ChainClient {
+	return createClient(registryChain(key).rpcs, {
 		timeoutMs: 10_000,
 		retryCount: 1,
 		batchSize: 50

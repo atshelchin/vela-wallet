@@ -58,7 +58,7 @@ function drawn(options: { allowed?: KeyMethod[]; chooser?: 'create' | 'sign_in' 
 /**
  * Issue 475: every row's caption is ONE line. Three rows that each wrap to
  * two read as six lines of caption and stop lining up; the corpus was
- * shortened so none has to. Measured here in all fifteen languages, in the
+ * shortened so none has to. Measured here in both languages (en, zh — spec 111 D7), in the
  * width a 390 px phone leaves the list (its two 24 px gutters off), for both
  * choosers — so a translation that grows past the line fails here, not on
  * somebody's phone.
@@ -83,8 +83,8 @@ describe('every caption fits one line on a 390 px phone (issue 475)', () => {
 		([path, catalog]) => [/\/([^/]+)\.json$/.exec(path)![1], catalog] as const
 	);
 
-	it('covers all fifteen languages', () => {
-		expect(locales).toHaveLength(15);
+	it('covers both shipped languages', () => {
+		expect(locales.map(([locale]) => locale).sort()).toEqual(['en', 'zh']);
 	});
 
 	for (const chooser of ['create', 'sign_in'] as const) {

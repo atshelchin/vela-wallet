@@ -135,7 +135,7 @@ export interface WalletMessages {
 		/**
 		 * Round 5: a transfer of a token nobody vouches for says so on its row
 		 * — "Unverified token", or "Not the real {{symbol}} — …" — the
-		 * multisig's words (`home.multisig.token`), one set for every surface.
+		 * the words of `tokenDetail.*`, one set for every surface.
 		 * Absent (a drawn fixture): no note.
 		 */
 		tokenUnverified?: string;
@@ -225,7 +225,13 @@ export interface WalletMessages {
 		 *  than one wallet (2026-09-23). */
 		descMany: string;
 		keeps: string;
-		warning: string;
+		/**
+		 * Spec 111: a multi-key wallet here is not active on Ethereum yet —
+		 * `notActiveNamed` with `{{names}}` (an and-list) where the sheet knows
+		 * them, `notActive` where it does not.
+		 */
+		notActive: string;
+		notActiveNamed: string;
 		button: string;
 		anyway: string;
 		cancel: string;
@@ -363,7 +369,8 @@ export const WALLET_KEYS = [
 	'tokenDetail.viewOnExplorer',
 	'settings.signOut.title',
 	'settings.signOut.keeps',
-	'settings.signOut.warning',
+	'settings.signOut.notActive',
+	'settings.signOut.notActiveNamed',
 	'settings.signOut.button',
 	'settings.signOut.anyway',
 	'settings.signOut.cancel',

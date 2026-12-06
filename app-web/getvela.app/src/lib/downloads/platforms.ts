@@ -1,16 +1,31 @@
 /**
- * Which file is whose (spec 065, Part A).
+ * Which release file is whose (spec 065, Part A; spec 111 D8/D9).
  *
- * Two pure functions and one table, shared by the Worker (`/download/<id>`,
- * `/api/downloads`) and the page. Nothing here fetches, so all of it is tested
- * without a browser or a network (FR-004).
+ * Pure functions and one table, shared by the Worker (`/download/<id>`,
+ * `/api/downloads`, `/extension/latest.json`) and the page. Nothing here
+ * fetches, so all of it is tested without a browser or a network (FR-004).
  *
- * The table is the ONLY place that knows what a release file is called. The
- * names are matched by shape, never by version: the page must not be able to
- * name a version it did not read from the Release (A7).
+ * Since spec 111 D9 Vela is the web wallet and the browser extension, and
+ * nothing else: the extension is the one file this site hands out. The table
+ * is the ONLY place that knows what that file is called. It is matched by
+ * shape, never by version: the page must not be able to name a version it did
+ * not read from the Release (A7).
  */
 
-export const PLATFORM_IDS = [
+export const PLATFORM_IDS = ['extension'] as const;
+
+export type PlatformId = (typeof PLATFORM_IDS)[number];
+
+export const isPlatformId = (value: string): value is PlatformId =>
+	(PLATFORM_IDS as readonly string[]).includes(value);
+
+/**
+ * The desktop app's download ids, offered from this site until spec 111 D9
+ * removed the desktop app. Their `/download/<id>` URLs are in old pages,
+ * bookmarks and messages, so each one is answered (a redirect to the page
+ * that says what Vela is now) rather than 404'd.
+ */
+export const RETIRED_PLATFORM_IDS = [
 	'macos-arm64',
 	'macos-x64',
 	'macos-universal',
@@ -21,38 +36,22 @@ export const PLATFORM_IDS = [
 	'linux-rpm-x64',
 	'linux-rpm-arm64',
 	'linux-flatpak-x64',
-	'linux-flatpak-arm64',
-	'extension'
+	'linux-flatpak-arm64'
 ] as const;
 
-export type PlatformId = (typeof PLATFORM_IDS)[number];
-
-export const isPlatformId = (value: string): value is PlatformId =>
-	(PLATFORM_IDS as readonly string[]).includes(value);
+export const isRetiredPlatformId = (value: string): boolean =>
+	(RETIRED_PLATFORM_IDS as readonly string[]).includes(value);
 
 /**
- * The shape of each platform's file name, as the packaging workflows write it
- * (checked against v0.9.3's fourteen assets, not recalled). Anchored at both
- * ends: `…-macos-arm64.dmg` must not also be somebody's `.dmg.sig` one day.
- *
- * No entry can match `.apk`, `.aab` or `.ipa`: phones are never offered (§0.3),
- * and the way to keep that true is for the table to have no row that could.
+ * The shape of the extension's file name, as `web-extension-package.yml`
+ * writes it from the manifest's version: `vela-wallet-extension-X.Y.Z.zip`.
+ * Anchored at both ends: a `.zip.sig` beside it is not it. No entry can match a
+ * phone or desktop package: neither is ever offered.
  */
+const EXTENSION_FILE = /^vela-wallet-extension-(\d+\.\d+\.\d+)\.zip$/;
+
 const FILE_SHAPE: Record<PlatformId, RegExp> = {
-	'macos-arm64': /^VelaWallet-[\d.]+-macos-arm64\.dmg$/,
-	'macos-x64': /^VelaWallet-[\d.]+-macos-x86_64\.dmg$/,
-	'macos-universal': /^VelaWallet-[\d.]+-macos-universal\.dmg$/,
-	'windows-x64': /^VelaWallet-Setup-[\d.]+-x64\.exe$/,
-	'windows-arm64': /^VelaWallet-Setup-[\d.]+-arm64\.exe$/,
-	'linux-deb-x64': /^vela-wallet_[\d.]+_amd64\.deb$/,
-	'linux-deb-arm64': /^vela-wallet_[\d.]+_arm64\.deb$/,
-	'linux-rpm-x64': /^vela-wallet-[\d.]+-\d+\.[a-z0-9]+\.x86_64\.rpm$/,
-	'linux-rpm-arm64': /^vela-wallet-[\d.]+-\d+\.[a-z0-9]+\.aarch64\.rpm$/,
-	// Versioned from the release after 0.9.3; 0.9.3's own are not, and stay
-	// downloadable for as long as it is the latest.
-	'linux-flatpak-x64': /^app\.getvela\.VelaWallet-(?:[\d.]+-)?x86_64\.flatpak$/,
-	'linux-flatpak-arm64': /^app\.getvela\.VelaWallet-(?:[\d.]+-)?aarch64\.flatpak$/,
-	extension: /^vela-wallet-extension-[\d.]+\.zip$/
+	extension: EXTENSION_FILE
 };
 
 export interface ReleaseFile {
@@ -77,104 +76,14 @@ export function matchFiles(
 	return out;
 }
 
-/** What the browser can tell us. Every field is optional because every one is. */
-export interface ClientSignals {
-	userAgent?: string;
-	/** `navigator.userAgentData.platform` — Chromium only. */
-	hintedPlatform?: string;
-	/** `getHighEntropyValues(['architecture'])` — 'arm' | 'x86', Chromium only. */
-	hintedArchitecture?: string;
-	/** iPadOS says it is a Mac; a Mac has no touch points. */
-	maxTouchPoints?: number;
-}
-
 /**
- * Which of the three columns is the visitor's — coarser than `detectPlatform`,
- * and answerable more often: a Linux browser that does not name its distribution
- * still gets its column highlighted, just no package guessed inside it.
+ * The extension's own version, read off its file name — the version the
+ * extension's manifest carries, which is what an installed extension compares
+ * itself with. `null` for anything that is not the extension's zip.
  */
-export function detectSystem(signals: ClientSignals): 'windows' | 'linux' | 'macos' | null {
-	const ua = signals.userAgent ?? '';
-	const hinted = (signals.hintedPlatform ?? '').toLowerCase();
-	// The hint, when there is one, outranks the user-agent string: it is the
-	// browser's structured answer, while the UA is a sentence kept for old sites.
-	const family = hinted
-		? hinted === 'macos'
-			? 'macos'
-			: hinted === 'windows'
-				? 'windows'
-				: hinted === 'linux' || hinted === 'chrome os'
-					? 'linux'
-					: null
-		: /android|iphone|ipad|ipod/i.test(ua)
-			? null
-			: /Macintosh|Mac OS X/.test(ua)
-				? 'macos'
-				: /Windows NT/.test(ua)
-					? 'windows'
-					: /Linux|X11|CrOS/.test(ua)
-						? 'linux'
-						: null;
-	// iPadOS says it is a Mac; a Mac has no touch points.
-	if (family === 'macos' && (signals.maxTouchPoints ?? 0) > 1) return null;
-	return family;
+export function extensionVersionOf(name: string): string | null {
+	return EXTENSION_FILE.exec(name)?.[1] ?? null;
 }
-
-/**
- * The one button's platform, or `null` for "show the list, pick nothing".
- *
- * A convenience that is allowed to be wrong (A1) — so it guesses only where a
- * wrong guess still installs:
- *
- * - **macOS** without an architecture hint (Safari and Firefox both claim
- *   "Intel" on Apple silicon) gets the universal image, which runs on either.
- * - **Windows** without a hint gets x64, which Windows on ARM emulates.
- * - **Linux** gets a guess only when the browser names the distribution family
- *   (Firefox on Ubuntu and Fedora does). A .deb handed to a Fedora user is not
- *   "slightly wrong", it is useless — so otherwise: the list.
- * - **Phones and tablets** get nothing: their packages are not here (§0.3).
- */
-export function detectPlatform(signals: ClientSignals): PlatformId | null {
-	const ua = signals.userAgent ?? '';
-	const arch = (signals.hintedArchitecture ?? '').toLowerCase();
-	const family = detectSystem(signals);
-
-	if (family === 'macos') {
-		if (arch === 'arm') return 'macos-arm64';
-		if (arch === 'x86') return 'macos-x64';
-		return 'macos-universal';
-	}
-	if (family === 'windows') {
-		return arch === 'arm' || /\bARM64\b/i.test(ua) ? 'windows-arm64' : 'windows-x64';
-	}
-	if (family === 'linux') {
-		const arm = arch === 'arm' || /aarch64|arm64/i.test(ua);
-		if (/Ubuntu|Debian|Mint/i.test(ua)) return arm ? 'linux-deb-arm64' : 'linux-deb-x64';
-		if (/Fedora|Red Hat|SUSE/i.test(ua)) return arm ? 'linux-rpm-arm64' : 'linux-rpm-x64';
-		return null;
-	}
-	return null;
-}
-
-/** The rows of "Other platforms", in the order a person scans them (A2). */
-export const PLATFORM_GROUPS: ReadonlyArray<{
-	group: 'macos' | 'windows' | 'linux';
-	ids: readonly PlatformId[];
-}> = [
-	{ group: 'macos', ids: ['macos-arm64', 'macos-x64', 'macos-universal'] },
-	{ group: 'windows', ids: ['windows-x64', 'windows-arm64'] },
-	{
-		group: 'linux',
-		ids: [
-			'linux-deb-x64',
-			'linux-deb-arm64',
-			'linux-rpm-x64',
-			'linux-rpm-arm64',
-			'linux-flatpak-x64',
-			'linux-flatpak-arm64'
-		]
-	}
-];
 
 /** What `/api/downloads` answers and the page renders from. */
 export interface DownloadsManifest {

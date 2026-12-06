@@ -5,7 +5,6 @@ description: "Vela shows a name service's name for an address only if looking th
 facts:
   - 'Name shown when | It resolves back to the address'
   - 'Lookup fails or times out | Address shown alone'
-  - "Vela User names | Chosen by the wallet's owner"
 checked: '2026-10-09'
 commit: '8e70878dd'
 sources:
@@ -15,14 +14,12 @@ sources:
   - app-web/vela-wallet/src/lib/services/recipient-identity.ts#L21-L31
   - app-web/vela-wallet/src/lib/services/recipient-identity.ts#L250-L270
   - app-web/vela-wallet/src/lib/services/recipient-identity.ts#L341-L353
-  - rust/crates/vela-core/src/registry_lookup.rs#L32-L34
   - rust/crates/vela-core/src/app/send.rs#L2128-L2134
   - app-web/vela-wallet/src/lib/flows/live-send.ts#L536-L572
   - rust/crates/vela-core/i18n/locales/en/send.json#L17
   - specs/081-audit-product-gaps/spec.md#L132
 docs: send-and-receive
 related:
-  - security-layers/names-and-labels-are-public
   - security-layers/first-time-recipient
 draft: true
 ---
@@ -50,10 +47,3 @@ Vela also shows no name for:
 - a name served through an offchain gateway (CCIP-read), because Vela doesn't follow the gateway
 - a name containing spaces, control characters or invisible formatting characters, such as a
   right-to-left override
-
-## Names tagged Vela User
-
-A name tagged "Vela User" doesn't come from a name service. It's the wallet name that wallet's owner
-typed when creating it, read from Vela's public registry. Only the owner can set it, but they can
-choose any name, and there is no forward record to check. On the confirm screen, the short address
-is always shown under the name.

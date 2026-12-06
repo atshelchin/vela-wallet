@@ -296,12 +296,12 @@ describe('the page language, for the money formatter', () => {
 		const screen = render(Layout, { props: { children: page } as any });
 		expect(seen).toEqual(['zh']);
 
-		pageState.locale = 'ja';
+		pageState.locale = 'en';
 		flushSync();
-		expect(pageLanguage()).toBe('ja');
-		pageState.locale = 'zh-HK';
+		expect(pageLanguage()).toBe('en');
+		pageState.locale = 'zh';
 		flushSync();
-		expect(pageLanguage()).toBe('zh-HK');
+		expect(pageLanguage()).toBe('zh');
 		await screen.unmount();
 	});
 
@@ -311,9 +311,9 @@ describe('the page language, for the money formatter', () => {
 		});
 		flushSync();
 		expect(document.documentElement.lang).toBe('zh');
-		pageState.locale = 'ja';
+		pageState.locale = 'en';
 		flushSync();
-		expect(document.documentElement.lang).toBe('ja');
+		expect(document.documentElement.lang).toBe('en');
 		expect(document.documentElement.dir).toBe('ltr');
 		await screen.unmount();
 	});

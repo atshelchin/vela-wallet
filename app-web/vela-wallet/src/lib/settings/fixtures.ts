@@ -124,28 +124,16 @@ const NETWORKS = [
 const NETWORK_COUNT = 12;
 
 /**
- * Language endonyms.
+ * Language endonyms — the core's `i18n::endonym` for its two locales
+ * (spec 111 D7; `fixtures.test.ts` pins them to `i18nEndonym`).
  *
  * NOT corpus strings: a language picker names each language IN that language,
  * so the row reads the same whichever locale the app is in — which is the
- * whole point of showing 日本語 to somebody who cannot read the current UI.
+ * whole point of showing 简体中文 to somebody who cannot read the current UI.
  */
 export const LOCALE_ENDONYMS: { id: string; label: string }[] = [
 	{ id: 'en', label: 'English' },
-	{ id: 'zh', label: '简体中文' },
-	{ id: 'zh-TW', label: '繁體中文（台灣）' },
-	{ id: 'zh-HK', label: '繁體中文（香港）' },
-	{ id: 'ja', label: '日本語' },
-	{ id: 'ko', label: '한국어' },
-	{ id: 'vi', label: 'Tiếng Việt' },
-	{ id: 'id', label: 'Bahasa Indonesia' },
-	{ id: 'tr', label: 'Türkçe' },
-	{ id: 'es-MX', label: 'Español (México)' },
-	{ id: 'pt-BR', label: 'Português (Brasil)' },
-	{ id: 'fr', label: 'Français' },
-	{ id: 'de', label: 'Deutsch' },
-	{ id: 'ru', label: 'Русский' },
-	{ id: 'it', label: 'Italiano' }
+	{ id: 'zh', label: '简体中文' }
 ];
 
 /**
@@ -742,7 +730,7 @@ function signOutSheet(m: SettingsMessages, warned: boolean): ConfirmSheetModel {
 		title: m.signOut.title,
 		body: m.signOut.desc,
 		note: m.signOut.keeps,
-		callout: warned ? { tone: 'warning', text: m.signOut.warning } : undefined,
+		callout: warned ? { tone: 'warning', text: m.signOut.notActive } : undefined,
 		confirm: warned ? m.signOut.anyway : m.signOut.button,
 		cancel: m.signOut.cancel,
 		tone: 'danger'

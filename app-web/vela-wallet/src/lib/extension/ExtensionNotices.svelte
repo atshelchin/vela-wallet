@@ -14,6 +14,12 @@
 	 *   into pages that were open before the install, and this extension does
 	 *   not ask for the `scripting` permission to put one in; the welcome tab
 	 *   the worker opened says to reload them, once.
+	 * - **A newer version is published (spec 111 D8).** The extension is
+	 *   distributed by Vela, not a store, so nothing updates it: the release
+	 *   feed is read (`update-check.ts`) and, when it names a newer version,
+	 *   this says so — current and latest, a link to the download page and its
+	 *   instructions, and "Later". Never installs anything; silent when the
+	 *   feed is.
 	 */
 	import { onMount } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -21,13 +27,37 @@
 	import type { ExtensionMessages } from './messages';
 	import { isPackagedApp } from './page-url';
 	import { onSiteAccessChange, requestSiteAccess, siteAccessGranted } from './site-access';
+	import {
+		checkForUpdate,
+		dismissUpdate,
+		downloadPage,
+		runningVersion,
+		type UpdateOffer
+	} from './update-check';
 
 	interface Props {
 		/** `undefined` on a page outside `[locale]` — then nothing is drawn. */
 		messages: ExtensionMessages | undefined;
+		/** The page's locale, for the download page's language. */
+		locale?: string;
 	}
 
-	let { messages }: Props = $props();
+	let { messages, locale = 'en' }: Props = $props();
+
+	let update = $state<UpdateOffer | null>(null);
+
+	function storage(): Storage | null {
+		try {
+			return localStorage;
+		} catch {
+			return null;
+		}
+	}
+
+	function later(): void {
+		if (update) dismissUpdate(storage(), update.latest);
+		update = null;
+	}
 
 	let accessLimited = $state(false);
 	let installed = $state(false);
@@ -45,6 +75,16 @@
 			installed = false;
 		}
 		void readAccess();
+		const current = runningVersion();
+		if (current !== null) {
+			// Beside everything, waited on by nothing; silent when it fails.
+			void checkForUpdate({
+				fetch: globalThis.fetch.bind(globalThis),
+				current,
+				now: Date.now,
+				storage: storage()
+			}).then((offer) => (update = offer));
+		}
 		return onSiteAccessChange(() => void readAccess());
 	});
 
@@ -89,7 +129,40 @@
 	</div>
 {/if}
 
+{#if messages && update}
+	<div class="notice" role="status" data-testid="ext-update">
+		<p>
+			<strong>{messages.updateTitle}</strong>
+			<!-- Version numbers are data, not prose. -->
+			<span class="versions" data-testid="ext-update-versions"
+				>{update.current} → {update.latest}</span
+			>
+		</p>
+		<div class="action">
+			<Button
+				variant="primary"
+				shape="rounded"
+				href={downloadPage(locale)}
+				external
+				testid="ext-update-download"
+			>
+				{messages.updateDownload}
+			</Button>
+		</div>
+		<div class="action">
+			<Button variant="secondary" shape="rounded" onclick={later} testid="ext-update-later">
+				{messages.updateLater}
+			</Button>
+		</div>
+	</div>
+{/if}
+
 <style>
+	.versions {
+		margin-inline-start: var(--space-sm);
+		font-variant-numeric: tabular-nums;
+	}
+
 	/* An open strip on the page's own surface, a hairline under it — the
 	   design language's notice, not a card. */
 	.notice {

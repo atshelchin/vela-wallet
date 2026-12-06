@@ -10,8 +10,8 @@ description: 'Create a Vela wallet with one to seven keys — what each step doe
 # Create your wallet
 
 Creating a wallet takes a minute or two. Open the web wallet at
-[wallet.getvela.app](https://wallet.getvela.app/) — or the extension, desktop or
-phone app — and choose **Create a wallet**.
+[wallet.getvela.app](https://wallet.getvela.app/) — or the browser extension —
+and choose **Create a wallet**.
 
 ## Steps
 

@@ -44,9 +44,8 @@ network. See [networks & fees](/docs/networks-and-fees).
 
 ## What does it cost?
 
-- **The apps:** the web wallet, the browser extension and the desktop apps are
-  free. The iOS and Android apps will be a one-time purchase in the stores; you
-  can also build any app from source for free.
+- **The apps:** the web wallet and the browser extension are free, and neither
+  comes from an app store. You can also build either from source.
 - **Each transaction:** a fee paid from your wallet to the relay that submits it
   — Vela's, unless you point the wallet at another relay or run your own. It
   covers the gas plus the relay's margin, with a minimum of about $0.01. The exact
@@ -57,9 +56,10 @@ network. See [networks & fees](/docs/networks-and-fees).
 
 ## Can I use Vela with dApps?
 
-Yes, through the Vela browser extension (Chrome, Edge, Brave) and the browser
-built into the desktop (macOS, Windows), iOS and Android apps. The web wallet at
-wallet.getvela.app doesn't connect to dApps. See [install](/docs/install#dapps).
+Yes, through the Vela browser extension (Chrome, Edge, Brave). A site that
+supports Vela Connect can also open the web wallet at wallet.getvela.app in a
+window and ask it to sign there. Vela has no browser of its own inside its apps.
+See [install](/docs/install#dapps).
 
 ## What can Vela see or do?
 

@@ -9,16 +9,6 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 
 export const variables = defineEnvVars({
-	PEERCONNECT_APP_SECRET: {
-		description:
-			'PeerConnect app secret (`wrangler secret put`). Unset: `/api/peerconnect-token` answers 503 not_configured.',
-		schema: (value) => value ?? ''
-	},
-	PEERCONNECT_APP_ID: {
-		description:
-			'PeerConnect app id. Unset or empty: the id in `#lib/server/peerconnect-token.ts`.',
-		schema: (value) => value || undefined
-	},
 	GITHUB_BUG_TOKEN: {
 		description:
 			'GitHub token that files bug reports (`wrangler secret put`). Unset: `/api/bug-report` answers not_configured.',

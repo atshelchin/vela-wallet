@@ -33,13 +33,17 @@ export const EXTENSION_DIST = process.env.VELA_EXTENSION_DIST
 export const extensionBuilt = (): boolean => existsSync(join(EXTENSION_DIST, 'manifest.json'));
 
 /**
- * The Chrome Web Store package every build derives beside the development one
- * (spec 094) — the build's and the package test's rule.
+ * The release package every build derives beside the development one (spec
+ * 094) — what a person downloads from getvela.app and loads unpacked (spec 111
+ * D8). The build's and the package test's rule.
  */
-export const STORE_DIST = process.env.VELA_EXTENSION_STORE_DIST
-	? resolve(APP_ROOT, process.env.VELA_EXTENSION_STORE_DIST)
-	: `${EXTENSION_DIST}-store`;
-export const storeBuilt = (): boolean => existsSync(join(STORE_DIST, 'manifest.json'));
+export const RELEASE_DIST = process.env.VELA_EXTENSION_RELEASE_DIST
+	? resolve(APP_ROOT, process.env.VELA_EXTENSION_RELEASE_DIST)
+	: `${EXTENSION_DIST}-release`;
+export const releaseBuilt = (): boolean => existsSync(join(RELEASE_DIST, 'manifest.json'));
+
+/** The extension's release feed on getvela.app (`#lib/extension/update-check.ts`). */
+export const RELEASE_FEED_URL = 'https://getvela.app/extension/latest.json';
 
 /**
  * Chrome's id for an unpacked extension with a `key`: the first 32 hex digits
@@ -65,10 +69,15 @@ export async function loadExtension(
 		surface?: 'window' | 'panel';
 		/** More Chrome switches for this browser only (e.g. `--host-resolver-rules`). */
 		args?: string[];
-		/** Another package than the development one (the store's, spec 094). */
+		/** Another package than the development one (the release one, spec 094). */
 		dist?: string;
 		/** Leave the welcome tab a fresh install opens (spec 094 S3) where it is. */
 		keepWelcome?: boolean;
+		/**
+		 * What the release feed answers (spec 111 D8). Never the real one: a
+		 * suite reads no production service. Default: 503, nothing published.
+		 */
+		releaseFeed?: { version: string } | null;
 	} = {}
 ): Promise<BrowserContext> {
 	const dist = options.dist ?? EXTENSION_DIST;
@@ -82,13 +91,32 @@ export async function loadExtension(
 		],
 		...(options.viewport ? { viewport: options.viewport } : {})
 	});
+	// The update check reads getvela.app's feed: answered here, always.
+	await context.route(RELEASE_FEED_URL, (route) =>
+		options.releaseFeed
+			? route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						...options.releaseFeed,
+						tag: `v${options.releaseFeed.version}`,
+						download: 'https://getvela.app/download/extension',
+						page: 'https://getvela.app/get-started#extension'
+					})
+				})
+			: route.fulfill({
+					status: 503,
+					contentType: 'application/json',
+					body: '{"error":"extension release unknown"}'
+				})
+	);
 	if (!options.keepWelcome) await closeWelcome(context);
 	if ((options.surface ?? 'window') === 'window') {
 		// Any document of the extension's origin can write its storage; the
 		// manifest is the cheapest one to open.
 		const page = await context.newPage();
-		// A package with no `key` (the store's) has the id Chrome gave it.
-		const id = options.dist ? await runningExtensionId(context) : extensionId();
+		// Every package keeps the manifest's `key`, so its id is the pinned one.
+		const id = extensionId();
 		await page.goto(`chrome-extension://${id}/manifest.json`);
 		await preferWindows(page);
 		await page.close();
@@ -154,8 +182,8 @@ export async function welcomeTab(context: BrowserContext, timeoutMs = 15_000): P
 }
 
 /**
- * The id Chrome gave the extension — from its service worker, for a package
- * with no `key` to compute it from (the store's, spec 094).
+ * The id Chrome gave the extension — from its service worker: what Chrome
+ * actually assigned, to check against the pinned one (`extensionId`).
  */
 export async function runningExtensionId(context: BrowserContext): Promise<string> {
 	const worker =

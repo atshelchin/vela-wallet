@@ -510,13 +510,13 @@ export function liveTxDetail(item: FeedItem, ctx: TxDetailContext): TxDetailMode
 	const token = item.batch === null ? (item.token ?? null) : null;
 	const note = token
 		? provenanceNote(item.chain_id, token, item.symbol, {
-				unverified: m['home.multisig.token.unverified'],
-				lookalike: m['home.multisig.token.lookalike']
+				unverified: m['tokenDetail.unverified'],
+				lookalike: m['tokenDetail.lookalike']
 			})
 		: null;
 	if (note) {
 		facts.push({
-			label: m['home.multisig.token.contract'],
+			label: m['tokenDetail.tokenContract'],
 			value: note.short,
 			mono: true,
 			detail: note.text,

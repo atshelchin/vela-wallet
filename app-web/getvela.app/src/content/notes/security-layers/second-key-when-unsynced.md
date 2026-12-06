@@ -21,7 +21,6 @@ sources:
 docs: create-wallet
 related:
   - security-layers/decide-your-keys-first
-  - security-layers/names-and-labels-are-public
 draft: true
 ---
 

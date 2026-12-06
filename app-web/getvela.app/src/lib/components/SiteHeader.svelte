@@ -12,7 +12,7 @@
 	 *
 	 * `locale` is NULL on the pages that have no translated version — blog,
 	 * privacy, terms, registry (R5). That is not the same as `'en'`: an English
-	 * page inside the locale subtree has fourteen siblings to switch to, and
+	 * page inside the locale subtree has a sibling to switch to, and
 	 * these have none. Offering the switcher there would produce links to URLs
 	 * that 404 — which is exactly what the prerender crawler caught.
 	 *

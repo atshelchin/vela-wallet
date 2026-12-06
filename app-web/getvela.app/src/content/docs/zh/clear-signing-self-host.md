@@ -21,12 +21,12 @@ Vela 在你批准每一笔交易之前都会先解码，这份解码是实打实
 
 ## 它在哪里运行
 
-官方页面由 **sign.getvela.app** 提供。桌面版（macOS、Windows、Linux）、iPhone 和 Android App 都可以把请求发给它：App 在浏览器标签页里打开这个页面，请求就放在链接里；你在那里核对，并用通行密钥签名，页面再通过一个 `velawallet://` 链接把签名交回 App。网页版钱包不能用它。
+官方页面由 **sign.getvela.app** 提供。网页钱包和 Chrome 扩展都可以把请求发给它。你在页面上核对请求、用通行密钥签名，页面再把签名交回去。网页钱包会打开**它刚核对过的那份字节**：取回页面、计算哈希，再在新窗口里打开这份字节，所以不会再问一次服务器，服务器也无法在核对之后换掉页面。扩展按地址打开页面。
 
 它需要你主动选择。你在创建钱包或登录时把它选为签名方式，从那以后，这个钱包在那台设备上的每一次签名都经过它。它也可以创建钱包的钥匙。在 `sign.getvela.app` 上，它用的是与各个 App 相同的 `getvela.app` 通行密钥。
 
 <Callout type="info" title="目前的测试情况">
-针对已发布页面、有记录的端到端运行：Android，以及 Windows 11（创建钱包和登录）。macOS、Linux 和 iPhone App 用的是同一套接线，但都还没有完整运行的记录。
+网页钱包从核对过的字节打开页面，有一个自动化浏览器测试（Chromium）端到端签过名。扩展这条路径还没有针对已发布页面完整运行的记录。
 </Callout>
 
 ## 它在签名之前会做什么
@@ -58,8 +58,6 @@ cd app-web/trusted-signer
 node samples/build-single.mjs --check   # rebuilds a version listed in dist/
 curl -sL https://sign.getvela.app/b/<sha256>/sign.html | shasum -a 256
 ```
-
-桌面版启动时，会取回它将要打开的那个已发布版本，计算哈希，再与自带的版本比对。比对结果只写进日志，不匹配的页面照样会打开。手机端还不做这项检查。
 
 ## 运行你自己的副本
 

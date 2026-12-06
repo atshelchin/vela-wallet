@@ -213,7 +213,7 @@ describe('every page namespace is either whole or absent', () => {
 });
 
 describe('the review record covers every locale (FR-028)', () => {
-	it('names all fifteen, and only claims `reviewed` where a findings file exists', async () => {
+	it('names every locale, and only claims `reviewed` where a findings file exists', async () => {
 		// `_comment` sits alongside the locale entries, so the cast goes through
 		// `unknown` and the loop skips underscore keys.
 		const review = (await import('./review.json')).default as unknown as Record<

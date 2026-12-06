@@ -52,7 +52,8 @@
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
 	import { feeTierPreference } from '#lib/settings/core/fee-tier.svelte.ts';
-	import { signingVenueBlock, signingVenueChoices } from '#lib/core/kernels.ts';
+	import { i18nSystemLanguage, signingVenueBlock, signingVenueChoices } from '#lib/core/kernels.ts';
+	import { loadCore } from '#lib/core/client.ts';
 	import { signThisVenueModel, venueModel } from '#lib/settings/venue.ts';
 	import { signsOnSignThis } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
@@ -122,7 +123,7 @@
 	import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 	import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 	import { loadCurrencyCodes } from '#lib/settings/core/currency-catalog.ts';
-	import { negotiateLanguages, SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
+	import { SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
 	import {
 		AREA_OTHER,
 		buildBugReport,
@@ -418,12 +419,16 @@
 	/**
 	 * What "Follow system" follows: the browser's own languages, resolved to a
 	 * locale we ship (set-13) — not the page's, which is only where the person
-	 * happens to be. Read on mount: the prerendered page has no navigator.
+	 * happens to be. Read on mount: the prerendered page has no navigator. The
+	 * rule is the core's (`i18nSystemLanguage`, spec 111 B12); until the core
+	 * is up the row says the page's locale.
 	 */
 	let browserLocale = $state<Locale | null>(null);
 	const systemLocale = $derived(browserLocale ?? data.locale);
 	onMount(() => {
-		browserLocale = negotiateLanguages(navigator.languages);
+		void loadCore()
+			.then(() => (browserLocale = i18nSystemLanguage(navigator.languages)))
+			.catch(() => {});
 	});
 
 	/**

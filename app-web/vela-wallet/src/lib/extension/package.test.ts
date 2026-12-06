@@ -30,14 +30,10 @@ const DIST = process.env.VELA_EXTENSION_DIST
 	? resolve(APP_ROOT, process.env.VELA_EXTENSION_DIST)
 	: join(APP_ROOT, 'extension/dist');
 /**
- * The Chrome Web Store package (spec 094), which every build derives beside the
- * development one — `build.mjs`'s rule: `VELA_EXTENSION_STORE_DIST`, else
- * `<development package>-store`.
+ * The release package — what a person downloads from getvela.app and loads
+ * unpacked (spec 111 D8: self-distributed, never on the Chrome Web Store):
+ * `key` kept, no developer pages.
  */
-const STORE_DIST = process.env.VELA_EXTENSION_STORE_DIST
-	? resolve(APP_ROOT, process.env.VELA_EXTENSION_STORE_DIST)
-	: `${DIST}-store`;
-/** The GitHub release's "Load unpacked" package — `key` kept, no developer pages. */
 const RELEASE_DIST = process.env.VELA_EXTENSION_RELEASE_DIST
 	? resolve(APP_ROOT, process.env.VELA_EXTENSION_RELEASE_DIST)
 	: `${DIST}-release`;
@@ -89,15 +85,16 @@ describe('the manifest', () => {
 	});
 
 	it('pins its own id, so the relying party and the tests address one origin', () => {
-		// The DEVELOPMENT manifest only: the store package drops it (below).
+		// Kept in the release package too (below): replacing the folder and
+		// pressing reload keeps the id, and with it the wallet's storage.
 		expect(typeof manifest.key).toBe('string');
 		expect(manifest.key.length).toBeGreaterThan(300);
 	});
 
 	it('asks for the Chrome that lets an extension page use the getvela.app passkey (spec 094)', () => {
 		// Below 122, an extension page may not claim a relying party it holds
-		// host permission for: the passkey ceremony fails on a Chrome the
-		// store would still have installed it on.
+		// host permission for: the passkey ceremony fails on an older Chrome
+		// that would still load the package.
 		expect(manifest.minimum_chrome_version).toBe('122');
 	});
 
@@ -151,13 +148,12 @@ describe('the manifest', () => {
 });
 
 /**
- * What both packages must be — the development one the e2e loads, and the one
- * uploaded to the store, which is derived from it (spec 094).
+ * What both packages must be — the development one the e2e loads, and the
+ * release one people install, which is derived from it (spec 094).
  */
 describe.each([
 	['development', DIST],
-	['release', RELEASE_DIST],
-	['store', STORE_DIST]
+	['release', RELEASE_DIST]
 ])('the %s package', (_name, dist) => {
 	const built = pages(dist);
 
@@ -233,7 +229,7 @@ describe.each([
 		}
 	});
 
-	it('carries the usage-statistics sender, and no remote script (MV3, the Web Store)', () => {
+	it('carries the usage-statistics sender, and no remote script (MV3)', () => {
 		// The analytics host appears exactly as the endpoint the first-party
 		// sender POSTs to — never as a script some page loads.
 		const mentions = files(dist)
@@ -283,10 +279,7 @@ describe('the development package', () => {
 	});
 });
 
-describe.each([
-	['release', RELEASE_DIST],
-	['store', STORE_DIST]
-])('the %s package (§28)', (_name, dist) => {
+describe.each([['release', RELEASE_DIST]])('the %s package (§28)', (_name, dist) => {
 	it('carries no test-build marker: a release build is unaffected', () => {
 		expect(existsSync(join(dist, 'vela-test-build.json'))).toBe(false);
 	});
@@ -296,10 +289,10 @@ describe.each([
 const developerFiles = (dist: string) =>
 	files(dist).filter((path) => /(^|\/)(parallel|gallery)(\.|\/)|^dev\//.test(path));
 
-describe('the release package — the GitHub release’s "Load unpacked" (spec 094)', () => {
+describe('the release package — downloaded from getvela.app, loaded unpacked (spec 094, 111 D8)', () => {
 	const manifest = () => JSON.parse(readFileSync(join(RELEASE_DIST, 'manifest.json'), 'utf8'));
 
-	it('keeps the pinned id, so a tester’s id stays the same from version to version', () => {
+	it('keeps the pinned id, so an update (replace the folder, reload) is the same extension', () => {
 		expect(manifest().key).toBe(JSON.parse(readFileSync(MANIFEST, 'utf8')).key);
 	});
 
@@ -312,20 +305,10 @@ describe('the release package — the GitHub release’s "Load unpacked" (spec 0
 	});
 });
 
-describe('the store package (spec 094)', () => {
-	const manifest = () => JSON.parse(readFileSync(join(STORE_DIST, 'manifest.json'), 'utf8'));
-
-	it('carries no `key` — the store assigns the id and refuses an upload with one', () => {
-		expect(manifest().key).toBeUndefined();
-	});
-
-	it('is otherwise the source manifest, field for field', () => {
-		const source = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-		delete source.key;
-		expect(manifest()).toEqual(source);
-	});
-
-	it('carries no developer pages — the parallel space or a gallery (owner ruling 2026-10-02)', () => {
-		expect(developerFiles(STORE_DIST)).toEqual([]);
+describe('no Chrome Web Store package (spec 111 D8)', () => {
+	it('is built no more: the extension is self-distributed', () => {
+		expect(existsSync(`${DIST}-store`)).toBe(false);
+		const build = readFileSync(join(APP_ROOT, 'extension/build.mjs'), 'utf8');
+		expect(build).not.toMatch(/chrome-web-store\.zip|keepKey: false/);
 	});
 });

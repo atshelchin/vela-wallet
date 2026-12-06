@@ -10,29 +10,24 @@
  * language and asks `surfaceLocale`. Pure but for `pinnedLanguage`'s read: the
  * caller passes the browser's UI language in.
  */
-export const LOCALES = [
-	'en',
-	'zh',
-	'zh-TW',
-	'zh-HK',
-	'ja',
-	'ko',
-	'vi',
-	'id',
-	'tr',
-	'es-MX',
-	'pt-BR',
-	'fr',
-	'de',
-	'ru',
-	'it'
-];
+export const LOCALES = ['en', 'zh'];
 
+/**
+ * Spec 111 B12 — the packaged locale for any tag (Chrome's UI language, a
+ * stored choice): any Chinese tag, Traditional included, is `zh`; everything
+ * else `en`. The core's `i18n::resolve_locale`, copied because a doorway runs
+ * before any module could load the core; `panel-locale.test.ts` runs this copy
+ * against the core's own function.
+ */
 export function negotiate(tag) {
-	if (!tag) return 'en';
-	if (LOCALES.includes(tag)) return tag;
-	const base = tag.split('-')[0];
-	return LOCALES.find((l) => l === base || l.startsWith(`${base}-`)) ?? 'en';
+	const cleaned = String(tag ?? '')
+		.trim()
+		.split(/[.@]/)[0];
+	const language = cleaned
+		.split(/[-_]/)
+		.find((part) => part !== '')
+		?.toLowerCase();
+	return ['zh', 'zho', 'chi', 'cmn', 'yue'].includes(language ?? '') ? 'zh' : 'en';
 }
 
 /**
@@ -62,14 +57,16 @@ export function pinnedLanguage(storage = globalThis.localStorage) {
  * used to open in Chrome's UI language whatever the person had chosen): the
  * wallet's pinned language first, Chrome's UI language otherwise. "Not
  * pinned" is the core's reading of the stored value (`prefs::language`:
- * empty, `system` or `auto`), and a tag no page is packaged for falls back to
- * Chrome's language rather than to a page that does not exist.
+ * empty, `system` or `auto`); any other value resolves to a packaged locale
+ * (B12), so no surface ever opens a page that does not exist.
  * `panel-locale.test.ts` pins the correspondence.
  */
 export function surfaceLocale(pinned, uiLanguage) {
 	const tag = typeof pinned === 'string' ? pinned.trim() : '';
-	if (tag && LOCALES.includes(tag)) return tag;
-	return negotiate(uiLanguage);
+	if (tag === '' || tag === 'system' || tag === 'auto') return negotiate(uiLanguage);
+	// A pin of a language no longer shipped (spec 111 D7) resolves the way the
+	// core's `prefs::migrations` rewrites it: zh-TW/zh-HK → zh, the rest → en.
+	return negotiate(tag);
 }
 
 /**

@@ -22,8 +22,8 @@
 		<p>
 			This page is for <strong>Vela Wallet</strong>, made by <strong>MONDAY LABS LTD</strong>, a
 			company registered in England and Wales (company number 16988118), 61 Bridge Street, Kington,
-			HR5 3DJ, United Kingdom. It covers every Vela app — iPhone, Android, desktop and the web
-			wallet — and says how to delete what Vela keeps, what is kept and for how long, and what is
+			HR5 3DJ, United Kingdom. It covers both ways Vela comes — the web wallet and the browser
+			extension — and says how to delete what Vela keeps, what is kept and for how long, and what is
 			public on-chain for good.
 		</p>
 		<p>
@@ -55,8 +55,8 @@
 				activate it, or keep a device that holds it.
 			</li>
 			<li>
-				On iPhone and Android, uninstalling the app also deletes what it stored. Erasing does not
-				reach a backup made earlier, such as an iCloud backup of your iPhone.
+				Removing the browser extension also deletes what it stored in that browser. Erasing does not
+				reach a backup made earlier, such as a backup of your computer.
 			</li>
 		</ul>
 		<p>

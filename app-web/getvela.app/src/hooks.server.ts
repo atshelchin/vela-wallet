@@ -14,7 +14,8 @@
  */
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
-import { DEFAULT_LOCALE, resolveAlias, splitLocalePath } from '#lib/i18n/locales.ts';
+import { splitLocalePath } from '#lib/i18n/locales.ts';
+import { aliasRedirect } from '#lib/i18n/redirect.ts';
 import { applySiteHeaders } from '#lib/security-headers.ts';
 
 /** Any https getvela.app (sub)domain, plus localhost/127.0.0.1 on any port for dev. */
@@ -34,37 +35,6 @@ function corsHeaders(origin: string): Record<string, string> {
 		'Access-Control-Max-Age': '86400',
 		Vary: 'Origin'
 	};
-}
-
-/**
- * One canonical URL per page (contracts/routing.md §Must 308).
- *
- * The route matcher accepts only the fourteen prefixes in canonical case, so a
- * mis-cased tag (`/pt-br/`), an alias (`/pt/`, `/zh-CN/`) or an unlisted region
- * (`/fr-CA/`) would otherwise 404. Each redirects to the tag that actually has a
- * catalog, permanently (308 preserves the method) and with the query string
- * intact, because campaign links carry `utm_*`.
- *
- * Deliberately NOT redirected:
- *  - any English path. `resolveAlias` only ever returns for a segment that looks
- *    like a language tag, and no route on this site is named one — but if a page
- *    called `/it` or `/id` is ever added, it would collide, and this comment is
- *    where to look.
- *  - `/en/…`. English has exactly one URL and it is unprefixed, so `/en/` is a
- *    404, not a redirect to `/` (FR-008).
- */
-function aliasRedirect(url: URL): string | null {
-	const [, first = ''] = url.pathname.split('/');
-	if (!first) return null;
-
-	// Already a canonical prefix, or plain English — nothing to do.
-	if (splitLocalePath(url.pathname).locale !== DEFAULT_LOCALE) return null;
-
-	const target = resolveAlias(first);
-	if (!target || target === DEFAULT_LOCALE) return null;
-
-	const rest = url.pathname.slice(first.length + 1);
-	return `/${target}${rest}${url.search}`;
 }
 
 export const handle: Handle = async ({ event, resolve }) => {

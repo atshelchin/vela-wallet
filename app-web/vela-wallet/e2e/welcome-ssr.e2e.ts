@@ -12,23 +12,7 @@ import { expect, test } from '@playwright/test';
 import { STORAGE_KEY as INTRO_SEEN_KEY } from '../src/lib/intro/gate';
 
 const APP_ROOT = join(import.meta.dirname, '..');
-const LOCALES = [
-	'en',
-	'zh',
-	'zh-TW',
-	'zh-HK',
-	'ja',
-	'ko',
-	'vi',
-	'id',
-	'tr',
-	'es-MX',
-	'pt-BR',
-	'fr',
-	'de',
-	'ru',
-	'it'
-] as const;
+const LOCALES = ['en', 'zh'] as const;
 
 interface WelcomeCorpus {
 	tagline: string;
@@ -74,8 +58,8 @@ for (const locale of LOCALES) {
 		expect(html).toContain(escapeHtml(expected.createWallet));
 		expect(html).toContain(escapeHtml(expected.alreadyHaveWallet));
 		expect(html).toContain(`<title>${escapeHtml(expected.metaTitle)}</title>`);
-		// 15 locale alternates + x-default
-		expect(html.match(/hreflang=/g)).toHaveLength(16);
+		// 2 locale alternates (en, zh) + x-default
+		expect(html.match(/hreflang=/g)).toHaveLength(3);
 		expect(html).toContain('hreflang="x-default"');
 		expect(html).toContain('rel="canonical"');
 	});
@@ -149,11 +133,11 @@ test.describe('the hero headline holds its authored line count', () => {
 
 test('/ negotiates Accept-Language into a 307 with Vary', async ({ request }) => {
 	const response = await request.get('/', {
-		headers: { 'accept-language': 'ja' },
+		headers: { 'accept-language': 'zh-TW' },
 		maxRedirects: 0
 	});
 	expect(response.status()).toBe(307);
-	expect(response.headers()['location']).toBe('/ja');
+	expect(response.headers()['location']).toBe('/zh');
 	expect(response.headers()['vary']).toBe('Accept-Language');
 });
 
@@ -163,32 +147,35 @@ test('a language pinned in Settings wins over Accept-Language — on the page, n
 	// Spec 006: `/` reads no cookie. The locale page it lands on reads the pin
 	// (localStorage) before its first paint and makes the one hop itself.
 	await page.addInitScript(() => {
-		localStorage.setItem('vela.language', 'de');
+		localStorage.setItem('vela.language', 'en');
 		localStorage.setItem('vela.intro.seen', String(Date.now()));
 	});
-	await page.setExtraHTTPHeaders({ 'accept-language': 'ja' });
+	await page.setExtraHTTPHeaders({ 'accept-language': 'zh-CN' });
 	await page.goto('/?utm_source=x');
-	await page.waitForURL(/\/de\?utm_source=x$/);
-	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await page.waitForURL(/\/en\?utm_source=x$/);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	expect((await page.context().cookies()).map((c) => c.name)).not.toContain('vela_lang');
 });
 
 test('/ preserves the query string across the locale redirect', async ({ request }) => {
 	const response = await request.get('/?utm_source=twitter&ref=launch', {
-		headers: { 'accept-language': 'ja' },
+		headers: { 'accept-language': 'zh' },
 		maxRedirects: 0
 	});
 	expect(response.status()).toBe(307);
-	expect(response.headers()['location']).toBe('/ja?utm_source=twitter&ref=launch');
+	expect(response.headers()['location']).toBe('/zh?utm_source=twitter&ref=launch');
 });
 
-test('/ maps regional and legacy tags through the RN table', async ({ request }) => {
+test('/ maps every Chinese tag to zh and everything else to en (spec 111 B12)', async ({
+	request
+}) => {
 	for (const [header, target] of [
 		['zh-CN', '/zh'],
-		['zh-Hant-TW', '/zh-TW'],
-		['zh-MO', '/zh-HK'],
-		['pt-PT', '/pt-BR'],
-		['in', '/id']
+		['zh-Hant-TW', '/zh'],
+		['zh-MO', '/zh'],
+		['ja, zh;q=0.5', '/zh'],
+		['pt-PT', '/en'],
+		['in', '/en']
 	]) {
 		const response = await request.get('/', {
 			headers: { 'accept-language': header },
@@ -210,6 +197,26 @@ test('/ with an unsupported language falls back to /en', async ({ request }) => 
 test('unknown locale segment is a 404', async ({ request }) => {
 	const response = await request.get('/xx');
 	expect(response.status()).toBe(404);
+});
+
+test('an old locale URL redirects to the locale it resolves to — never a 404 (spec 111 D7)', async ({
+	request
+}) => {
+	for (const [from, to] of [
+		['/ja', '/en'],
+		['/ja/wallet', '/en/wallet'],
+		['/zh-TW/settings', '/zh/settings'],
+		['/zh-HK/pay?to=0xabc', '/zh/pay?to=0xabc'],
+		['/de/create', '/en/create']
+	]) {
+		const response = await request.get(from, { maxRedirects: 0 });
+		expect(response.status(), from).toBe(308);
+		expect(response.headers()['location'], from).toBe(to);
+	}
+	// …and the page it lands on is there.
+	const landed = await request.get('/zh-TW');
+	expect(landed.status()).toBe(200);
+	expect(landed.url()).toMatch(/\/zh$/);
 });
 
 test.describe('with JavaScript disabled', () => {
@@ -275,7 +282,7 @@ test('the Welcome page loads no wasm until someone commits to a flow', async ({ 
 	/* The onboarding core is 3.4 MB and carries all 25 state machines — wasm is
 	   not tree-shaken, so it arrives whole or not at all. The whole reason the
 	   flow lives behind a route is that this page, which is also the site's
-	   landing page in 15 locales, must not pay for it. */
+	   landing page in both locales, must not pay for it. */
 	const wasmRequests: string[] = [];
 	page.on('request', (request) => {
 		if (request.url().endsWith('.wasm')) wasmRequests.push(request.url());
@@ -361,7 +368,8 @@ for (const locale of ['en', 'zh'] as const) {
 		const description = html.match(/property="og:description" content="([^"]*)"/)?.[1] ?? '';
 		expect(description.length).toBeGreaterThan(0);
 		expect(description.length).toBeLessThanOrEqual(111); // 110 + the ellipsis
-		expect((html.match(/og:locale:alternate/g) ?? []).length).toBe(14);
+		// The other shipped locale (spec 111 D7: en + zh).
+		expect((html.match(/og:locale:alternate/g) ?? []).length).toBe(1);
 	});
 }
 

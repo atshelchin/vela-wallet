@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { EntryGenerator, PageServerLoad } from './$types';
 import { SUPPORTED_LOCALES, toLocale } from '#lib/i18n/locales.ts';
-import { resolveAppPromptMessages, resolveWalletMessages } from '#lib/i18n/engine.server.ts';
+import { resolveWalletMessages } from '#lib/i18n/engine.server.ts';
 
 /**
  * The create flow's own route (spec 019). Prerendered per locale like every
@@ -10,15 +10,11 @@ import { resolveAppPromptMessages, resolveWalletMessages } from '#lib/i18n/engin
  */
 export const entries: EntryGenerator = () => SUPPORTED_LOCALES.map((locale) => ({ locale }));
 
-/**
- * The done screen's one-time "Get Vela on your phone" suggestion, and the
- * identicon viewer its artwork opens.
- */
+/** The identicon viewer the done screen's artwork opens. */
 export const load: PageServerLoad = ({ params }) => {
 	const locale = toLocale(params.locale ?? '');
 	if (locale === undefined) error(404, `unsupported locale "${params.locale}"`);
 	return {
-		appPrompt: resolveAppPromptMessages(locale),
 		identiconViewer: resolveWalletMessages(locale).identiconViewer
 	};
 };

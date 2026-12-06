@@ -30,15 +30,15 @@ describe('welcome messages resolve through the vela-core engine', () => {
 		});
 	}
 
-	it('actually loads per-locale catalogs (en/zh/ja taglines all differ)', () => {
-		const taglines = (['en', 'zh', 'ja'] as const).map(
+	it('actually loads per-locale catalogs (en/zh taglines differ)', () => {
+		const taglines = (['en', 'zh'] as const).map(
 			(locale) => resolveWelcomeMessages(locale).tagline
 		);
-		expect(new Set(taglines).size).toBe(3);
+		expect(new Set(taglines).size).toBe(2);
 	});
 
 	it('differential: resolveWelcomeMessages equals raw engine resolution', () => {
-		for (const locale of ['en', 'zh', 'ru', 'zh-HK'] as const) {
+		for (const locale of SUPPORTED_LOCALES) {
 			const messages = resolveWelcomeMessages(locale);
 			expect(messages.tagline).toBe(rawResolve(locale, 'onboarding.welcomeWeb.tagline'));
 			expect(messages.createWallet).toBe(rawResolve(locale, 'onboarding.welcome.createWallet'));
@@ -56,7 +56,7 @@ describe('welcome messages resolve through the vela-core engine', () => {
 		}
 	});
 
-	it('static direction registry agrees with the engine for all 15 locales', () => {
+	it('static direction registry agrees with the engine for both locales', () => {
 		for (const locale of SUPPORTED_LOCALES) {
 			expect(textDirection(locale), locale).toBe(textDirectionOf(locale));
 		}
@@ -101,7 +101,7 @@ describe('onboarding flow messages resolve through the vela-core engine (spec 01
 	});
 
 	it('resolveFlowMessages serializes every key, agreeing with the raw engine', () => {
-		for (const locale of ['en', 'zh', 'ru', 'zh-HK'] as const) {
+		for (const locale of SUPPORTED_LOCALES) {
 			const flow = resolveFlowMessages(locale);
 			const forms = Object.keys(flow).filter((key) => !FLOW_KEYS.includes(key));
 			expect(Object.keys(flow)).toHaveLength(FLOW_KEYS.length + forms.length);
@@ -123,15 +123,13 @@ describe('onboarding flow messages resolve through the vela-core engine (spec 01
 	// categories — never as a bare key (it has none), and never as forms the
 	// locale's rule cannot pick.
 	it('plural flow keys ship each locale’s own forms', () => {
-		const forms = (locale: 'en' | 'zh' | 'ru' | 'fr') =>
+		const forms = (locale: 'en' | 'zh') =>
 			Object.keys(resolveFlowMessages(locale))
 				.filter((key) => key.startsWith('onboarding.create.successMessage'))
 				.sort();
 		const base = 'onboarding.create.successMessage';
 		expect(forms('en')).toEqual([`${base}_one`, `${base}_other`]);
 		expect(forms('zh')).toEqual([`${base}_other`]);
-		expect(forms('fr')).toEqual([`${base}_many`, `${base}_one`, `${base}_other`]);
-		expect(forms('ru')).toEqual([`${base}_few`, `${base}_many`, `${base}_one`, `${base}_other`]);
 		const en = resolveFlowMessages('en');
 		expect(fillTemplate(en[`${base}_one`], { count: 1 })).toBe(
 			'Your key can sign in on its own. The contract deploys with your first transaction.'

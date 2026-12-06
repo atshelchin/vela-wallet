@@ -22,7 +22,7 @@ export interface TokenProvenance {
 	imitates: string | null;
 }
 
-/** The words the note is drawn with (`home.multisig.token`). */
+/** The words the note is drawn with (`tokenDetail.unverified` / `.lookalike`). */
 export interface ProvenanceWords {
 	unverified: string;
 	/** `{{symbol}}`: the real token's. */

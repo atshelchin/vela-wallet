@@ -32,7 +32,7 @@ const ADDRESS_FORMS = [
 
 const CONTEXT: PageContext = {
 	routeId: '/[locale]/wallet',
-	pathname: '/ja/wallet',
+	pathname: '/zh/wallet',
 	search: '',
 	hostname: 'wallet.getvela.app',
 	origin: 'https://wallet.getvela.app',
@@ -53,7 +53,7 @@ describe('carriesIdentifier', () => {
 		'flags %s',
 		(text) => expect(carriesIdentifier(text)).toBe(true)
 	);
-	it.each(['/ja/wallet', RYBBIT_SITE_ID, 'wallet.getvela.app', '{"chain":11155111}', 'en-US'])(
+	it.each(['/zh/wallet', RYBBIT_SITE_ID, 'wallet.getvela.app', '{"chain":11155111}', 'en-US'])(
 		'passes %s',
 		(text) => expect(carriesIdentifier(text)).toBe(false)
 	);
@@ -61,8 +61,8 @@ describe('carriesIdentifier', () => {
 
 describe('page paths', () => {
 	it('reports the route pattern with the locale put in', () => {
-		expect(pagePath('/[locale]/wallet', '/ja/wallet')).toBe('/ja/wallet');
-		expect(pagePath('/[locale]', '/zh-TW')).toBe('/zh-TW');
+		expect(pagePath('/[locale]/wallet', '/zh/wallet')).toBe('/zh/wallet');
+		expect(pagePath('/[locale]', '/zh')).toBe('/zh');
 	});
 
 	it('names a parameter instead of its value', () => {
@@ -71,7 +71,7 @@ describe('page paths', () => {
 	});
 
 	it('masks what is not a route word when there is no route id', () => {
-		expect(maskPath('/ja/wallet.html')).toBe('/ja/wallet');
+		expect(maskPath('/zh/wallet.html')).toBe('/zh/wallet');
 		expect(maskPath(`/en/wallet/${ADDRESS}`)).toBe('/en/wallet/:id');
 		expect(maskPath(`/en/tx/${HASH}`)).toBe('/en/tx/:id');
 		expect(maskPath(`/en/${ENS}`)).toBe('/en/:id');
@@ -149,14 +149,14 @@ describe('buildPayload', () => {
 			site_id: RYBBIT_SITE_ID,
 			type: 'custom_event',
 			hostname: 'wallet.getvela.app',
-			pathname: '/ja/wallet',
+			pathname: '/zh/wallet',
 			querystring: '',
 			screenWidth: 390,
 			screenHeight: 844,
 			language: 'ja-JP',
 			referrer: '',
 			event_name: 'network_added',
-			properties: JSON.stringify({ chain: 8453, surface: 'web', locale: 'ja' })
+			properties: JSON.stringify({ chain: 8453, surface: 'web', locale: 'zh' })
 		});
 	});
 
@@ -180,7 +180,7 @@ describe('buildPayload', () => {
 			},
 			CONTEXT
 		);
-		expect(JSON.parse(payload!.properties!)).toEqual({ chain: 1, surface: 'web', locale: 'ja' });
+		expect(JSON.parse(payload!.properties!)).toEqual({ chain: 1, surface: 'web', locale: 'zh' });
 	});
 
 	it("lets a language change name the new locale, never the sender's surface", () => {
@@ -188,11 +188,11 @@ describe('buildPayload', () => {
 			{
 				type: 'custom_event',
 				name: 'setting_language_changed',
-				properties: { locale: 'de', surface: 'extension' }
+				properties: { locale: 'en', surface: 'extension' }
 			},
 			CONTEXT
 		);
-		expect(JSON.parse(payload!.properties!)).toEqual({ locale: 'de', surface: 'web' });
+		expect(JSON.parse(payload!.properties!)).toEqual({ locale: 'en', surface: 'web' });
 	});
 
 	it('marks the extension as the extension', () => {
@@ -311,7 +311,7 @@ describe('transaction outcomes', () => {
 				},
 				CONTEXT
 			);
-			expect(JSON.parse(payload!.properties!)).toEqual({ surface: 'web', locale: 'ja' });
+			expect(JSON.parse(payload!.properties!)).toEqual({ surface: 'web', locale: 'zh' });
 		}
 	});
 });

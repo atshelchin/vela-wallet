@@ -48,23 +48,10 @@ test.describe('hreflang reflects what exists, not what is supported (FR-018, FR-
 		);
 		expect(advertised.has('en')).toBe(true);
 		expect(advertised.has('x-default')).toBe(true);
+		// Spec 111 D7: nothing beyond English and Simplified Chinese is advertised.
+		expect([...advertised].every((tag) => ['en', 'zh', 'x-default'].includes(tag))).toBe(true);
 
-		const LOCALES = [
-			'zh',
-			'zh-TW',
-			'zh-HK',
-			'ja',
-			'ko',
-			'vi',
-			'id',
-			'tr',
-			'es-MX',
-			'pt-BR',
-			'fr',
-			'de',
-			'ru',
-			'it'
-		];
+		const LOCALES = ['zh'];
 		for (const locale of LOCALES) {
 			const page = await (await request.get(`/${locale}`)).text();
 			// The notice component renders `lang="<tag>"` on itself; its presence is

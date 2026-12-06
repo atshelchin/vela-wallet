@@ -1,11 +1,12 @@
 /**
- * Spec 023 gates: every settings key resolves in all 15 locales, the state-id
+ * Spec 023 gates: every settings key resolves in both locales (en, zh), the state-id
  * inventory covers every mock in `design/settings/`, each state builds, and the
  * numbers a reviewer would compare against the PNGs are pinned.
  */
 import { describe, expect, it } from 'vitest';
 import { rawResolve, resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { SUPPORTED_LOCALES } from '#lib/i18n/locales.ts';
+import { i18nEndonym } from '#lib/core/kernels.ts';
 import {
 	ACCOUNT_NAME,
 	ADDRESS_FULL,
@@ -162,7 +163,7 @@ describe('Settings → Community', () => {
 		);
 	});
 
-	it.each(['en', 'zh', 'de', 'es-MX'] as const)('titles the group in %s', (locale) => {
+	it.each(['en', 'zh'] as const)('titles the group in %s', (locale) => {
 		const m = resolveSettingsMessages(locale);
 		expect(m.sections.community.trim()).not.toBe('');
 		expect(m.sections.community).not.toBe('settings.sections.community');
@@ -458,6 +459,8 @@ describe('desktop canon', () => {
 describe('language endonyms', () => {
 	it('names every shipped locale in its own language', () => {
 		expect(LOCALE_ENDONYMS.map((l) => l.id)).toEqual([...SUPPORTED_LOCALES]);
+		// The core's endonyms (spec 111 D7), not a copy that could drift.
+		for (const { id, label } of LOCALE_ENDONYMS) expect(label).toBe(i18nEndonym(id));
 	});
 
 	it('reads the same whichever locale the app is in — they are data, not copy', () => {

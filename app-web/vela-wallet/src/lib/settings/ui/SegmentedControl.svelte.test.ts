@@ -55,9 +55,9 @@ function allWhole(buttons: HTMLElement[], spans: HTMLElement[], context: string)
 const size = (el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize);
 
 describe('SegmentedControl — every label whole, in every language', () => {
-	// The corpus's words (settings.appearance.theme*), after the founder's
-	// one-word "System" — and the longest of the old ones, which still has to
-	// fit wherever it is still shipped.
+	// Words of many lengths and scripts — the shipped zh and, as stress
+	// samples, the longer words of locales Vela once shipped (spec 111 D7
+	// kept en + zh): the control must hold whatever a label is.
 	const LOCALES: Record<string, [string, string, string]> = {
 		'es-MX': ['Claro', 'Oscuro', 'Sistema'],
 		it: ['Chiaro', 'Scuro', 'Sistema'],

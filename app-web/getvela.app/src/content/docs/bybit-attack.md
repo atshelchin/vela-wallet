@@ -88,8 +88,8 @@ sign.getvela.app that decodes the request and performs the WebAuthn signature on
 its own — a page you can read end to end, rebuild byte for byte, or serve
 yourself. It is a second opinion that does not share the main app's supply
 chain: the app only hands it the request, and the page computes what gets signed
-itself. _Status (November 2026): published; every Vela app — the web wallet, the
-extensions, desktop, iPhone and Android — can use it, on a device where you chose
+itself. _Status (November 2026): published; both ways Vela comes — the web wallet and the
+extension — can use it, on a device where you chose
 it. Every app checks the page's bytes against the versions it ships with and
 refuses one that doesn't match; the web wallet opens the very bytes it checked.
 For a wallet whose keys belong to getvela.app, the page guarantees that a

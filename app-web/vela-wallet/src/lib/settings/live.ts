@@ -1230,8 +1230,8 @@ export function withEraseUnrecoverable<M extends { eraseSheet: ConfirmSheetModel
 		...model,
 		eraseSheet: {
 			...model.eraseSheet,
-			warning: m.erase.unsynced.replace('{{names}}', listOf(names, locale)),
-			ack: m.erase.unsyncedAck
+			warning: m.erase.notActive.replace('{{names}}', listOf(names, locale)),
+			ack: m.erase.notActiveAck
 		}
 	};
 }

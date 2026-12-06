@@ -421,7 +421,7 @@
 			<p class="offline" role="status">{offlineLabel}</p>
 		{/if}
 		<!-- The packaged extension's own notices (spec 094); nothing elsewhere. -->
-		<ExtensionNotices messages={extensionMessages} />
+		<ExtensionNotices messages={extensionMessages} {locale} />
 		{@render children()}
 	</div>
 

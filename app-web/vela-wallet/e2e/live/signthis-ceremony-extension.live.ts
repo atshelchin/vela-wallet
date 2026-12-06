@@ -22,8 +22,11 @@
  * manifest's key. The "not accepted" copy also has a comment appended to its
  * `sign.html`, so its hash is no release's.
  *
- * The browser reaches the dev server, `signthis.getvela.app` and the key index
- * stood in for in memory (`signthis-index.ts`), and nothing else. Keys are
+ * The browser reaches the dev server, `signthis.getvela.app` and Ethereum
+ * stood in for (`chain-standin.ts`: a fresh wallet is not activated, so it has
+ * no code there — what the address-first sign-in reads), and nothing else.
+ * An account made in one profile is added in another by its address (spec
+ * 111 B13, Add a wallet). Keys are
  * made fresh by Chrome's virtual authenticator in the SignThis window.
  * Screenshots go to `CEREMONY_SHOTS` (default `e2e/live/.shots/ceremony-extension`).
  */
@@ -41,7 +44,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { extensionBuilt, EXTENSION_DIST, extensionId } from '../extension-helpers';
-import { INDEX_HOST, standInIndex } from './signthis-index';
+import { answerChain } from './chain-standin';
 
 const ID = 'akjipodoldpmankbgdefhiljmfjeemhl';
 const EXT = `chrome-extension://${ID}`;
@@ -88,7 +91,6 @@ const WORDS = {
 } as const;
 type Locale = keyof typeof WORDS;
 
-const index = standInIndex();
 const cleanup: string[] = [];
 test.afterAll(() => {
 	for (const dir of cleanup) rmSync(dir, { recursive: true, force: true });
@@ -130,18 +132,18 @@ async function browserWith(dist: string | null): Promise<BrowserContext> {
 	});
 }
 
-/** The dev server, SignThis, the stand-in index; everything else refused, and named. */
+/** The dev server, SignThis, the Ethereum stand-in; everything else refused, and named. */
 async function network(context: BrowserContext) {
 	const refused = new Set<string>();
 	const reached = new Set<string>();
-	await context.route(/^https?:\/\//, (route) => {
+	await context.route(/^https?:\/\//, async (route) => {
 		const url = new URL(route.request().url());
 		if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return route.continue();
 		if (url.origin === SIGNTHIS) {
 			reached.add(`${route.request().method()} ${url.pathname}`);
 			return route.continue();
 		}
-		if (url.host === INDEX_HOST) return index.answer(route);
+		if (await answerChain(route)) return;
 		refused.add(url.host);
 		return route.abort('failed');
 	});
@@ -157,11 +159,6 @@ async function profile(context: BrowserContext): Promise<void> {
 		localStorage.setItem('vela.intro.seen', String(Date.now()));
 		localStorage.setItem('vela.launch.played', String(Date.now()));
 		localStorage.setItem('vela.dev.console', '1');
-		const endpoints = JSON.parse(localStorage.getItem('vela.serviceEndpoints') ?? '{}');
-		if (endpoints.passkeyIndexURL === undefined) {
-			endpoints.passkeyIndexURL = 'https://index.signthis-live.test';
-			localStorage.setItem('vela.serviceEndpoints', JSON.stringify(endpoints));
-		}
 		const w = window as unknown as { __walletPasskeyAsks: number };
 		w.__walletPasskeyAsks = 0;
 		const credentials = navigator.credentials;
@@ -272,17 +269,29 @@ async function createUntilCard(page: Page, locale: Locale, name: string) {
 }
 
 /** The sign-in flow, up to its first card. */
-async function signInUntilCard(page: Page, locale: Locale) {
+/**
+ * Welcome → the ceremony card. With `address`, through Add a wallet (spec 111
+ * B13): the address first, then "This device" — how an account made in
+ * another profile is added here. Without, through Sign in.
+ */
+async function signInUntilCard(page: Page, locale: Locale, address?: string) {
 	const w = WORDS[locale];
 	await page.goto(`/${locale}`);
-	const thisDevice = page.getByRole('button', { name: w.thisDevice });
+	const doors = page.getByTestId('signin-doors');
 	await expect(async () => {
-		if (!(await thisDevice.isVisible())) {
+		if (!(await doors.isVisible())) {
 			await page.getByRole('button', { name: w.haveWallet }).first().click();
 		}
-		await expect(thisDevice).toBeVisible({ timeout: 2_000 });
+		await expect(doors).toBeVisible({ timeout: 2_000 });
 	}).toPass({ timeout: 60_000 });
-	await thisDevice.click();
+	if (address !== undefined) {
+		await page.getByTestId('signin-add-wallet').click();
+		await page.getByTestId('signin-address').getByRole('textbox').fill(address);
+		await page.getByTestId('signin-address-continue').click();
+		await page.getByTestId('signin-add-method').getByRole('button', { name: w.thisDevice }).click();
+	} else {
+		await doors.getByRole('button', { name: w.thisDevice }).click();
+	}
 	await expect(page.getByTestId('signthis-ceremony')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -357,7 +366,7 @@ test('(a) create through the extension: every ceremony there, then a signature t
 		expect(popup.url()).toBe(`${EXT}/sign.html#ch=post`);
 		step(`the line opened the extension in the press: ${popup.url()}`);
 		await pressOnSignThis(popup, /^Create passkey$/, step);
-		// The membership proof follows in the same window, with no second press.
+		// The key's verification signature follows in the same window (spec 111).
 		await pressOnSignThis(popup, /^Sign$/, step);
 		const made = (await cdp.send('WebAuthn.getCredentials', { authenticatorId })) as {
 			credentials: { credentialId: string; privateKey: string; userHandle?: string }[];
@@ -376,7 +385,7 @@ test('(a) create through the extension: every ceremony there, then a signature t
 			.getByText(/^0x[0-9a-fA-F]{40}$/)
 			.first()
 			.textContent())!.trim();
-		step(`account ${createdAddress}; registered in the stand-in index: ${index.units.length}`);
+		step(`account ${createdAddress}`);
 		await enter.click();
 		await page.waitForURL(/\/en\/wallet/);
 		const record = await stored(page);
@@ -451,10 +460,8 @@ test('(b) sign in through the extension on a fresh profile: the account signs th
 		await profile(context);
 		const opened = windows(context);
 		const page = await context.newPage();
-		await signInUntilCard(page, 'en');
-		await expect(page.getByTestId('signthis-ceremony')).toHaveText(
-			'Find your account in SignThis.'
-		);
+		await signInUntilCard(page, 'en', createdAddress);
+		step(`the ceremony line: ${await page.getByTestId('signthis-ceremony').innerText()}`);
 		const line = page.getByTestId('signthis-ceremony-extension');
 		await expect(line).toBeVisible({ timeout: 30_000 });
 		await expect(page.getByTestId('signthis-ceremony-open')).toBeEnabled({ timeout: 60_000 });
@@ -526,7 +533,7 @@ test('(c) the line not pressed: create and sign-in on the web page, as before; t
 			localStorage.removeItem('vela.accounts');
 			localStorage.removeItem('vela.activeAccountIndex');
 		});
-		await signInUntilCard(page, 'en');
+		await signInUntilCard(page, 'en', createdAddress);
 		await expect(page.getByTestId('signthis-ceremony-extension')).toBeVisible({ timeout: 30_000 });
 		const openIn = page.getByTestId('signthis-ceremony-open');
 		await expect(openIn).toBeEnabled({ timeout: 60_000 });
@@ -752,11 +759,6 @@ test('(h) Vela’s Chrome extension: the same card, and a create through the Sig
 			if (location.protocol !== 'chrome-extension:' || location.hostname !== id) return;
 			localStorage.setItem('vela.intro.seen', String(Date.now()));
 			localStorage.setItem('vela.launch.played', String(Date.now()));
-			const endpoints = JSON.parse(localStorage.getItem('vela.serviceEndpoints') ?? '{}');
-			if (endpoints.passkeyIndexURL === undefined) {
-				endpoints.passkeyIndexURL = 'https://index.signthis-live.test';
-				localStorage.setItem('vela.serviceEndpoints', JSON.stringify(endpoints));
-			}
 		}, vela);
 		const opened = windows(context);
 		const page = await context.newPage();

@@ -303,8 +303,8 @@ function mark(token: SendToken): TokenMarkModel {
 /** The words a token's provenance note is drawn with (r4a-2). */
 function provenanceWords(m: WalletFlowMessages) {
 	return {
-		unverified: m['home.multisig.token.unverified'],
-		lookalike: m['home.multisig.token.lookalike']
+		unverified: m['tokenDetail.unverified'],
+		lookalike: m['tokenDetail.lookalike']
 	};
 }
 
@@ -323,9 +323,9 @@ function provenanceView(token: SendToken, m: WalletFlowMessages): ProvenanceView
 	return note
 		? {
 				note,
-				contractLabel: m['home.multisig.token.contract'],
-				copyLabel: m['home.multisig.proposal.copy'],
-				explorerLabel: m['home.multisig.proposal.explorer']
+				contractLabel: m['tokenDetail.tokenContract'],
+				copyLabel: m['tokenDetail.copy'],
+				explorerLabel: m['tokenDetail.explorer']
 			}
 		: undefined;
 }

@@ -20,7 +20,7 @@ function resolvePath(path: string): ResolvedPathname {
 	return resolve(path.replace(/^\//, '') as PathnameWithSearchOrHash);
 }
 
-/** `localHref('ja', '/docs/faq')` → the link to `/ja/docs/faq`. */
+/** `localHref('zh', '/docs/faq')` → the link to `/zh/docs/faq`. */
 export function localHref(locale: Locale, path: string): ResolvedPathname {
 	return resolvePath(pathFor(locale, path));
 }

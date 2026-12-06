@@ -28,6 +28,7 @@
  *    no such limit.
  */
 import {
+	extensionVersionOf,
 	matchFiles,
 	type DownloadsManifest,
 	type PlatformId,
@@ -156,7 +157,7 @@ async function fetchWithoutApi(deps: Deps): Promise<ReleaseInfo> {
 
 	const checksums = await fetchChecksums(
 		deps,
-		['SHA256SUMS', 'SHA256SUMS-macos'].map((name) => ({ name, url: assetUrl(tag, name) }))
+		['SHA256SUMS'].map((name) => ({ name, url: assetUrl(tag, name) }))
 	);
 	const names = Object.keys(checksums).filter((name) => !name.startsWith('SHA256SUMS'));
 	if (!names.length) throw new Error(`GitHub ${tag}: no checksummed files`);
@@ -265,12 +266,58 @@ export function manifestOf(info: ReleaseInfo): DownloadsManifest {
 	return { version: info.version, tag: info.tag, files };
 }
 
+/**
+ * The extension's own release feed (`GET /extension/latest.json`, spec 111 D8):
+ * what an installed extension reads to say "a new version is out". Built from
+ * the same Release as everything else here, and ONLY when that Release carries
+ * the extension's zip — so it never announces a version that cannot be
+ * downloaded. `version` is read off the zip's name, which the packaging
+ * workflow writes from the extension's manifest: the very number an installed
+ * extension compares itself with. `tag` is the Release's.
+ */
+export interface ExtensionFeed {
+	version: string;
+	tag: string;
+	download: string;
+	page: string;
+}
+
+export const EXTENSION_DOWNLOAD_URL = 'https://getvela.app/download/extension';
+export const EXTENSION_PAGE_URL = 'https://getvela.app/get-started#extension';
+
+export function extensionFeedOf(info: ReleaseInfo): ExtensionFeed | null {
+	const file = matchFiles(info.files).extension;
+	const version = file ? extensionVersionOf(file.name) : null;
+	if (!version) return null;
+	return { version, tag: info.tag, download: EXTENSION_DOWNLOAD_URL, page: EXTENSION_PAGE_URL };
+}
+
+/** `/extension/latest.json`'s whole answer: the feed, or 503 when there is none to give. */
+export async function serveExtensionFeed(deps: Deps): Promise<Response> {
+	const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' };
+	let feed: ExtensionFeed | null = null;
+	try {
+		feed = extensionFeedOf(await loadRelease(deps));
+	} catch {
+		// No list now and none remembered: unknown, said as such.
+	}
+	if (!feed) {
+		return new Response(JSON.stringify({ error: 'extension release unknown' }), {
+			status: 503,
+			headers: { ...headers, 'Cache-Control': 'no-store' }
+		});
+	}
+	return new Response(JSON.stringify(feed), {
+		headers: { ...headers, 'Cache-Control': 'public, max-age=300' }
+	});
+}
+
 const redirect = (location: string) =>
 	new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } });
 
 /**
  * Where a person lands when the file is not there: the page, saying so (FR-001)
- * — and the page they came from, so someone reading 日本語 is not answered in
+ * — and the page they came from, so someone reading 简体中文 is not answered in
  * English. Only a same-origin `/…/get-started` referrer is believed.
  */
 export function unavailable(id: string, request?: Request): Response {
@@ -287,7 +334,7 @@ export function unavailable(id: string, request?: Request): Response {
 	} catch {
 		// No referrer, or not a URL: the English page.
 	}
-	return redirect(`${page}?unavailable=${encodeURIComponent(id)}#downloads`);
+	return redirect(`${page}?unavailable=${encodeURIComponent(id)}#extension`);
 }
 
 function fileHeaders(file: ReleaseFile, sha256: string, length: number): Headers {

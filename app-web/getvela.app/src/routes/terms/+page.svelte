@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Terms of Service</h1>
-	<p class="updated">Last updated: 22 September 2026</p>
+	<p class="updated">Last updated: 6 December 2026</p>
 
 	<section>
 		<h2>1. Who we are, and acceptance</h2>
@@ -78,9 +78,9 @@
 				operator, does not pay for your transaction, and is not refundable.
 			</li>
 			<li>
-				<strong>Apps.</strong> The web wallet, the browser extension and the desktop apps are free. Apps
-				bought from an app store are sold on that store's terms; anything you are entitled to under consumer
-				law is unaffected by these terms. You can also build any Vela app from its source code at no charge.
+				<strong>Apps.</strong> The web wallet and the browser extension are free, and are distributed
+				by us directly, not through an app store. Anything you are entitled to under consumer law is unaffected
+				by these terms. You can also build any Vela app from its source code at no charge.
 			</li>
 		</ul>
 	</section>
@@ -96,11 +96,11 @@
 	<section>
 		<h2>5. Services we run</h2>
 		<p>
-			We run the relay, the public-key index, the chain-data service and the exchange-rate service,
-			and we provide them on a best-effort basis. They may be slow, unavailable, rate-limited,
-			changed or discontinued, and the relay may delay or decline to submit a transaction. You can
-			run your own instead; the <a href={resolve('docs/self-hosting')}>self-hosting guide</a> explains
-			how, and what cannot be replaced.
+			We run the relay and the optional signing page at sign.getvela.app, and we provide them on a
+			best-effort basis. They may be slow, unavailable, rate-limited, changed or discontinued, and
+			the relay may delay or decline to submit a transaction. You can run your own instead; the <a
+				href={resolve('docs/self-hosting')}>self-hosting guide</a
+			> explains how, and what cannot be replaced.
 		</p>
 	</section>
 

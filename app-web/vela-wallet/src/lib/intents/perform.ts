@@ -17,12 +17,8 @@ import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 import { revokeAll } from '#lib/dapp/connections.ts';
 import { packagedHref } from '#lib/extension/page-url.ts';
-import {
-	localeOfPath,
-	negotiateLanguages,
-	SUPPORTED_LOCALES,
-	type Locale
-} from '#lib/i18n/locales.ts';
+import { localeOfPath, SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
+import { i18nSystemLanguage } from '#lib/core/kernels.ts';
 import {
 	clearAllCaches,
 	clearStorageItem,
@@ -108,11 +104,12 @@ export async function show(screen: IntentScreen): Promise<string | null> {
 async function chooseLanguage(value: string): Promise<void> {
 	preferences.setLanguage(value);
 	const here = currentLocale();
-	const target = value === 'auto' ? negotiateLanguages(navigator.languages) : value;
+	// The core's rule (spec 111 B12): the browser's first language that ships.
+	const target = value === 'auto' ? i18nSystemLanguage(navigator.languages) : value;
 	if (target === here || !SUPPORTED_LOCALES.includes(target as Locale)) return;
 	const path = location.pathname.replace(/^\/[^/.]+/, `/${target}`);
 	const destination = `${path}${location.search}`;
-	// The packaged extension's pages are files (`/ja/settings.html`) that no
+	// The packaged extension's pages are files (`/zh/settings.html`) that no
 	// route matches. SvelteKit 2's `goto` loaded such an address as a document;
 	// SvelteKit 3's rejects it, so it is loaded here the way it always was.
 	if (!(await match(destination))) {

@@ -31,6 +31,9 @@ accounts_unreadable: boolean,
  * on Ethereum. Their address can be rebuilt from nothing but every one of
  * their keys, which no chain holds yet — so no other device can add them
  * until they are activated. Named, so the screens that could lose one
- * (signing out, erasing this device) say WHICH.
+ * (signing out, erasing this device) say WHICH: erasing draws
+ * `settings.eraseDevice.notActive` (`names`) and asks for
+ * `settings.eraseDevice.notActiveAck` to be ticked; signing out, see
+ * [`SessionSignOutView::unrecoverable_warning`].
  */
 unrecoverable: Array<SessionUnrecoverable>, };

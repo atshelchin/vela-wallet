@@ -232,7 +232,7 @@ describe('replay gate', () => {
 
 	it('never plays on the connect page, an outside owner’s first visit', () => {
 		expect(shouldPlay(fakeWindow('', {}, '/en/connect'))).toBe(false);
-		expect(shouldPlay(fakeWindow('', {}, '/zh-TW/connect/'))).toBe(false);
+		expect(shouldPlay(fakeWindow('', {}, '/zh/connect/'))).toBe(false);
 		expect(shouldPlay(fakeWindow('', {}, '/en/wallet'))).toBe(true);
 	});
 

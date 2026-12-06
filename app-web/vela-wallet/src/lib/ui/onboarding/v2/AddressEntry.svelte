@@ -1,14 +1,22 @@
 <script lang="ts">
 	/**
-	 * Spec 111 (D5): the wallet's address, asked on a device that has not
-	 * opened this wallet before — the passkey signed, and no account here
-	 * knows it (`LoginView.needs_address`). The address is the person's claim;
-	 * Ethereum and the same signature are the proof (B11), so nothing here
-	 * checks it beyond "something was typed": the core reads the chain and
-	 * refuses with the reason (`SignInRefused`), or enters the wallet.
+	 * Spec 111 (D5, B13): the wallet's address, asked on a device that has not
+	 * opened this wallet before. Two places draw it:
+	 *
+	 * - **Add a wallet**, the explicit door: the address FIRST, then
+	 *   where the passkey is; the core reads Ethereum (`reading_chain`) before
+	 *   the passkey is asked, so a refusal costs no prompt.
+	 * - **The fallback**: a passkey used at Sign in matched no
+	 *   wallet here (`LoginView.needs_address`) — the same path, reusing that
+	 *   signature.
+	 *
+	 * The address is the person's claim; Ethereum and the signature are the
+	 * proof (B11), so nothing here checks it beyond "something was typed": the
+	 * core reads the chain and refuses with the reason (`SignInRefused`), or
+	 * enters the wallet.
 	 *
 	 * While the chain is read (`reading_chain`) the button spins and the field
-	 * holds still; Cancel ends the sign-in (`Cancel`).
+	 * holds still; Cancel ends this step.
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import NameField from '#lib/ui/onboarding/NameField.svelte';
@@ -17,14 +25,20 @@
 		strings: (key: string, params?: Record<string, string | number>) => string;
 		/** The core is reading the wallet's keys from the chain. */
 		reading: boolean;
+		/** What the field starts with (the address already typed, on Back). */
+		initial?: string;
+		/** The secondary button's words: Cancel, or Back to the other door. */
+		cancelLabel?: string;
 		onSubmit: (address: string) => void;
 		onCancel: () => void;
 	}
 
-	let { strings, reading, onSubmit, onCancel }: Props = $props();
+	let { strings, reading, initial = '', cancelLabel, onSubmit, onCancel }: Props = $props();
 
 	const titleId = $props.id();
-	let address = $state('');
+	// The field's starting value, once (the address already typed, on Back).
+	// svelte-ignore state_referenced_locally
+	let address = $state(initial);
 	const typed = $derived(address.trim());
 
 	function submit() {
@@ -43,11 +57,14 @@
 	}}
 >
 	<h2 class="title" id={titleId}>{strings('onboarding.login.addressTitle')}</h2>
+	<!-- One sentence for both doors until the corpus has the explicit door's
+	     own (requested: onboarding.login.addAddressBody). -->
 	<p class="body">{strings('onboarding.login.addressBody')}</p>
 	<NameField
 		labelledby={titleId}
 		placeholder={strings('onboarding.login.addressPlaceholder')}
 		maxlength={64}
+		value={address}
 		oninput={(value) => (address = value)}
 	/>
 	<div class="actions">
@@ -61,8 +78,8 @@
 		>
 			{strings('onboarding.login.addressContinue')}
 		</Button>
-		<Button variant="secondary" shape="rounded" onclick={onCancel}>
-			{strings('common.cancel')}
+		<Button variant="secondary" shape="rounded" testid="signin-address-cancel" onclick={onCancel}>
+			{cancelLabel ?? strings('common.cancel')}
 		</Button>
 	</div>
 </form>

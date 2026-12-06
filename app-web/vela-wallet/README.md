@@ -15,15 +15,16 @@ tasks, and delivery report live there).
   must use `var(--…)` only — a literal audit test enforces it. Token intent:
   `docs/design-system.md`.
 - **i18n runs the real vela-core Rust engine at build time.** Every
-  `/{locale}` page (15 locales) is prerendered; `src/lib/i18n/engine.server.ts`
+  `/{locale}` page (English and Simplified Chinese, spec 111 D7) is prerendered; `src/lib/i18n/engine.server.ts`
   `initSync`s the wasm from `../../rust/pkg-web` and resolves strings from the
   generated catalogs in `../../assets/i18n/`. No translation runtime ships to
   the client, and no wasm reaches the deployed Worker (it cannot compile wasm
   from bytes — e2e asserts `_worker.js` stays clean). The only runtime route
-  is `/`, a wasm-free Accept-Language 307.
+  is `/`, a wasm-free Accept-Language 307 (and old locale URLs — `/ja/…`,
+  `/zh-TW/…` — 308 to the locale they resolve to).
 - **Translations live in the corpus, not here.** Add/edit strings in
-  `../../rust/crates/vela-core/i18n/locales/<locale>/<namespace>.json` (all 15
-  locales), then run `npm run gen:i18n` at the repo root (update its path-count
+  `../../rust/crates/vela-core/i18n/locales/<locale>/<namespace>.json` (both
+  locales, en and zh), then run `npm run gen:i18n` at the repo root (update its path-count
   pin when adding keys) and rebuild. Never fork translations into this app.
 
 ## Commands

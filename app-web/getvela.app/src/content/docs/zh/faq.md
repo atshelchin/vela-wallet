@@ -37,8 +37,7 @@ Soneium 和 Kaia——另外还可以添加任何满足要求的 EVM 网络。St
 
 ## 要花多少钱？
 
-- **App：**网页钱包、浏览器扩展和桌面版免费。iOS 和 Android App 将在商店以一次性买断的方式销售；
-  你也可以免费从源码编译任何一个 App。
+- **App：**网页钱包和浏览器扩展都免费，而且都不经过任何应用商店。你也可以从源码编译其中任何一个。
 - **每笔交易：**从你的钱包付给提交它的中继一笔手续费——默认是 Vela 的中继，你也可以换成其他中继
   或自己部署一个。它包含 gas 和中继的利润，最低约 0.01 美元。确切金额在你签名前显示在确认页上，
   并写在你签名的内容里。没有押金，也没有订阅费。[手续费怎么算](/zh/docs/networks-and-fees#fee)。
@@ -46,20 +45,21 @@ Soneium 和 Kaia——另外还可以添加任何满足要求的 EVM 网络。St
 
 ## 能用 Vela 连接 dApp 吗？
 
-能，通过 Vela 浏览器扩展（Chrome、Edge、Brave），以及桌面版（macOS、Windows）、iOS 和 Android App
-内置的浏览器。wallet.getvela.app 上的网页钱包不连接 dApp。见[安装](/zh/docs/install#dapps)。
+能，通过 Vela 浏览器扩展（Chrome、Edge、Brave）。支持 Vela Connect 的网站还可以在一个窗口里打开
+wallet.getvela.app 上的网页钱包，请它在那里签名。Vela 的 App 里没有自带浏览器。
+见[安装](/zh/docs/install#dapps)。
 
 ## Vela 能看到什么、能做什么？
 
-Vela 读不到你的钥匙，自己也动不了你的资金。它的服务能看到你的 IP 地址，以及 App 向它们询问的内容：
-登记新钱包时，索引能看到你的公钥和钱包名称，也能看到你查询名字的地址；中继能看到你的地址、你提交的
-操作，以及你的 App 使用的 RPC 节点；链数据服务能看到你的 App 查询了哪些代币和合约。哪些内容会公开在链上，见[创建钱包](/zh/docs/create-wallet#what-is-public)。完整、权威的说明
+Vela 读不到你的钥匙，自己也动不了你的资金。钱包每笔交易都要用到的唯一一项服务是中继，它能看到你的
+IP 地址、你的地址、你提交的操作，以及你的 App 使用的 RPC 节点。价格和钱包的钥匙通过 RPC 节点从以太坊
+读取，而不是来自 Vela 的服务。哪些内容会公开在链上，见[创建钱包](/zh/docs/create-wallet#what-is-public)。完整、权威的说明
 以[隐私政策](/privacy)为准。
 
 ## Vela 开源吗？
 
-全部开源，都采用 MIT 许可：钱包 App 和核心、中继、公钥索引、汇率服务和链数据目录，代码都在
-[GitHub](https://github.com/orgs/mondaylabsltd/repositories) 上。每一项服务你都可以自己运行——
+是的，全部开源，都采用 MIT 许可：钱包 App 和核心，以及中继，代码都在
+[GitHub](https://github.com/orgs/mondaylabsltd/repositories) 上。你可以运行自己的中继——
 见[自托管指南](/zh/docs/self-hosting)。
 
 ## Vela 经过审计吗？

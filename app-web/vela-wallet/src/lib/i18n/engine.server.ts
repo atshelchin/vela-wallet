@@ -61,7 +61,6 @@ import {
 	type SettingsMessages,
 	type VenueBlockKey
 } from '#lib/settings/messages.ts';
-import type { AppPromptMessages } from '#lib/app-prompt/messages.ts';
 import { PAY_MESSAGE_KEYS, type PayMessages } from '#lib/pay/link.ts';
 import type { PluralCopy } from './plural';
 
@@ -73,41 +72,15 @@ const CATALOGS = import.meta.glob('../../../../../assets/i18n/*.json', {
 }) as Record<string, string>;
 
 /**
- * The on-demand namespaces (gen-i18n's `ON_DEMAND`, round 5): `home.multisig`
- * is left out of the main catalog every native shell holds and written as
- * `assets/i18n/multisig/<lng>.json`. This app still draws a few of its leaves
- * (a token's provenance note, its copy and explorer controls), and resolves
- * at build time, so it merges each locale's back in here.
+ * The locale's generated catalog. The on-demand `home.multisig` namespace
+ * (`assets/i18n/multisig/`) is not merged any more: spec 111 removed
+ * multisig, and the few leaves this app drew from it (a token's provenance
+ * note, its copy and explorer controls) now live under `tokenDetail.*`.
  */
-const ON_DEMAND = import.meta.glob('../../../../../assets/i18n/*/*.json', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-}) as Record<string, string>;
-
-function deepMerge(
-	a: Record<string, unknown>,
-	b: Record<string, unknown>
-): Record<string, unknown> {
-	const out: Record<string, unknown> = { ...a };
-	for (const [key, value] of Object.entries(b)) {
-		const here = out[key];
-		out[key] =
-			value && typeof value === 'object' && here && typeof here === 'object'
-				? deepMerge(here as Record<string, unknown>, value as Record<string, unknown>)
-				: value;
-	}
-	return out;
-}
-
 function catalogBytes(locale: string): Uint8Array {
 	const entry = Object.entries(CATALOGS).find(([path]) => path.endsWith(`/${locale}.json`));
 	if (!entry) throw new Error(`no generated catalog for locale "${locale}" in assets/i18n/`);
-	const parts = Object.entries(ON_DEMAND).filter(([path]) => path.endsWith(`/${locale}.json`));
-	if (parts.length === 0) return new TextEncoder().encode(entry[1]);
-	let doc = JSON.parse(entry[1]) as Record<string, unknown>;
-	for (const [, raw] of parts) doc = deepMerge(doc, JSON.parse(raw) as Record<string, unknown>);
-	return new TextEncoder().encode(JSON.stringify(doc));
+	return new TextEncoder().encode(entry[1]);
 }
 
 const engine = new WasmI18n(catalogBytes(FALLBACK_LOCALE));
@@ -177,23 +150,6 @@ export function resolveFlowMessages(locale: Locale): FlowMessages {
 export function resolveIntroMessages(locale: Locale): Readonly<Record<string, string>> {
 	activate(locale);
 	return Object.fromEntries(INTRO_KEYS.map((key) => [key, t(locale, key)]));
-}
-
-/**
- * The "Get Vela on your phone" prompt (the wallet home and the creation
- * screen). The two store names are product names, not prose: the corpus has
- * no key for them and should not.
- */
-export function resolveAppPromptMessages(locale: Locale): AppPromptMessages {
-	activate(locale);
-	return {
-		title: t(locale, 'home.getApp.title'),
-		body: t(locale, 'home.getApp.body'),
-		scanHint: t(locale, 'home.getApp.scanHint'),
-		close: t(locale, 'onboarding.common.close'),
-		appStore: 'App Store',
-		googlePlay: 'Google Play'
-	};
 }
 
 /** The `/pay` page's words (spec 039 Part B): a refused link, and no wallet yet. */
@@ -284,8 +240,8 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			emptyTitleNetwork: k('home.emptyNoActivityNetwork'),
 			unreadOne: k('home.activityUnreadOne'),
 			unreadMany: k('home.activityUnreadMany'),
-			tokenUnverified: k('home.multisig.token.unverified'),
-			tokenLookalike: k('home.multisig.token.lookalike')
+			tokenUnverified: k('tokenDetail.unverified'),
+			tokenLookalike: k('tokenDetail.lookalike')
 		},
 		assets: {
 			emptyTitle: k('assets.emptyTitle'),
@@ -342,7 +298,8 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			title: k('settings.signOut.title'),
 			descMany: k('settings.signOut.descMany'),
 			keeps: k('settings.signOut.keeps'),
-			warning: k('settings.signOut.warning'),
+			notActive: k('settings.signOut.notActive'),
+			notActiveNamed: k('settings.signOut.notActiveNamed'),
 			button: k('settings.signOut.button'),
 			anyway: k('settings.signOut.anyway'),
 			cancel: k('settings.signOut.cancel')
@@ -743,7 +700,8 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			desc: k('settings.signOut.desc'),
 			descMany: k('settings.signOut.descMany'),
 			keeps: k('settings.signOut.keeps'),
-			warning: k('settings.signOut.warning'),
+			notActive: k('settings.signOut.notActive'),
+			notActiveNamed: k('settings.signOut.notActiveNamed'),
 			anyway: k('settings.signOut.anyway'),
 			cancel: k('settings.signOut.cancel')
 		},
@@ -757,8 +715,8 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			cancel: k('settings.eraseDevice.cancel'),
 			failed: k('settings.eraseDevice.failed'),
 			failedHeld: k('settings.eraseDevice.failedHeld'),
-			unsynced: k('settings.eraseDevice.unsynced'),
-			unsyncedAck: k('settings.eraseDevice.unsyncedAck')
+			notActive: k('settings.eraseDevice.notActive'),
+			notActiveAck: k('settings.eraseDevice.notActiveAck')
 		},
 		bugReport: {
 			helpTitle: k('componentsUi.bugReport.helpTitle'),
@@ -1143,7 +1101,10 @@ export function resolveExtensionMessages(locale: Locale): ExtensionMessages {
 		useHereInstead: k('connect.ext.useHereInstead'),
 		openInPanelTitle: k('connect.ext.openInPanelTitle'),
 		openInPanelBody: k('connect.ext.openInPanelBody'),
-		goToPanel: k('connect.ext.goToPanel')
+		goToPanel: k('connect.ext.goToPanel'),
+		updateTitle: k('componentsUi.appUpdate.title'),
+		updateDownload: k('connect.dapp.download'),
+		updateLater: k('componentsUi.appUpdate.later')
 	};
 }
 

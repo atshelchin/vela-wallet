@@ -109,8 +109,8 @@ function maskSegment(segment: string): string {
 
 /**
  * A path with every segment that is not a locale or a route word masked to
- * `:id`, and the packaged extension's `.html` dropped, so `/ja/wallet.html`
- * and `/ja/wallet` count as one page.
+ * `:id`, and the packaged extension's `.html` dropped, so `/zh/wallet.html`
+ * and `/zh/wallet` count as one page.
  */
 export function maskPath(pathname: string): string {
 	const path = pathname.split(/[?#]/)[0] ?? '';
@@ -121,7 +121,7 @@ export function maskPath(pathname: string): string {
 
 /**
  * The path a hit reports: the matched ROUTE PATTERN with the page's locale put
- * in (`/[locale]/wallet` → `/ja/wallet`), every other parameter left as its
+ * in (`/[locale]/wallet` → `/zh/wallet`), every other parameter left as its
  * name. Without a route id (a page the extension loads fresh has none yet),
  * the masked path.
  */

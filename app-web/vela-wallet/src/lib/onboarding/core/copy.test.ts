@@ -57,7 +57,7 @@ describe('methodCopy', () => {
 	});
 
 	it('the sign-in sheet’s phone row scans; only the create picker creates (F02)', () => {
-		expect(methodCopy('hybrid', 'sign_in').body).toBe('explore.scan');
+		expect(methodCopy('hybrid', 'sign_in').body).toBe('onboarding.create.methodHybridSignInBody');
 		expect(methodCopy('hybrid', 'create').body).toBe('onboarding.create.methodHybridBody');
 	});
 

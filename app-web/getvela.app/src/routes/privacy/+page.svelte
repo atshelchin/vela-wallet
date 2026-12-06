@@ -158,7 +158,7 @@
 				<strong
 					>Usage statistics, in the web wallet and the browser extension, only if you turn them on</strong
 				>
-				(never in the iPhone, Android or desktop apps). They are off until you switch on
+				(nowhere else). They are off until you switch on
 				<strong>Share anonymous usage statistics</strong>
 				(Settings → Advanced on a phone-sized screen, Settings → Privacy on a wide one); a browser that
 				never chose is off, and switching it off again stops them at once. When on, they are sent to Rybbit,
@@ -173,10 +173,10 @@
 				is ever sent: no event says that a transaction was sent, confirmed or failed, and a site's request
 				to send one is not counted. When you approve a site's other requests (a signature, for example,
 				which the site may later use on chain itself), only the approval is counted: not what kind of
-				request it was, and not its network. Never your addresses, amounts, transaction hashes, contact
-				names or ENS names. Like any web request it reaches Rybbit with your IP address and browser type,
-				which it uses to count visits and tell countries and devices apart. It sets no cookies and stores
-				no identifier on your device, and we don't use it for advertising or share it.
+				request it was, and not its network. Never your addresses, amounts, transaction hashes or ENS
+				names. Like any web request it reaches Rybbit with your IP address and browser type, which it
+				uses to count visits and tell countries and devices apart. It sets no cookies and stores no identifier
+				on your device, and we don't use it for advertising or share it.
 			</li>
 		</ul>
 	</section>
@@ -186,12 +186,12 @@
 		<p>
 			Your account list, transaction history, settings, RPC provider keys, and the permissions
 			you've given dApps are stored in the app's storage on your device (in the browser for the web
-			wallet and extension). On iPhone, app storage can be included in your iCloud device backup.
+			wallet and extension).
 		</p>
 		<p>
 			<strong>Signing out</strong> removes your accounts from the app but keeps your history and
-			settings. <strong>Settings → Erase This Device</strong> deletes them in every Vela app —
-			iPhone, Android, desktop and the web wallet.
+			settings. <strong>Settings → Erase This Device</strong> deletes them in every Vela app — the
+			web wallet and the browser extension.
 			<a href={resolve('delete')}>Delete your data</a> gives the steps, what our services keep and for
 			how long, and how to ask us to delete it sooner.
 		</p>
@@ -229,8 +229,8 @@
 				<strong>Analytics:</strong> we use Rybbit, a cookieless analytics tool, served from
 				<code>tj.appsdata.org</code>, to count page views and clicks on some buttons and which
 				sections of the home page are viewed. It sets no cookies and we don't use it for advertising
-				or share it. Links from the website to the web wallet and to the app stores carry campaign
-				tags that name the website and the button, so a visit can be counted as coming from here.
+				or share it. Links from the website to the web wallet carry campaign tags that name the
+				website and the button, so a visit can be counted as coming from here.
 			</li>
 			<li>
 				<strong>Fonts:</strong> pages load fonts from Google Fonts, so Google receives your IP address
@@ -278,6 +278,15 @@
 				connect or sign; these are cleared when the browser closes.
 			</li>
 			<li>
+				<strong>Update check</strong> — Vela distributes the extension itself, not through the
+				Chrome Web Store, so the extension asks this website for the latest release's version number
+				(a GET of
+				<code>getvela.app/extension/latest.json</code>) from time to time, to tell you when a new
+				one is out. The request carries nothing about you or your wallet; like any request it
+				reaches our server with your IP address. The extension never downloads or installs anything
+				by itself.
+			</li>
+			<li>
 				<strong>Feedback</strong> sent from the extension works as described under Bug reports. Its device
 				details also include counts of the extension's own errors, never site names.
 			</li>
@@ -297,10 +306,6 @@
 			requests and the services described on this page, it sends nothing. Removing the extension, or
 			Settings → Erase This Device, deletes what it stored in your browser; your passkeys stay with
 			your passkey provider.
-		</p>
-		<p>
-			The use of information received from Google APIs will adhere to the Chrome Web Store User Data
-			Policy, including the Limited Use requirements.
 		</p>
 	</section>
 

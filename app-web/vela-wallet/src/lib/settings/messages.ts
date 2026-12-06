@@ -467,7 +467,10 @@ export interface SettingsMessages {
 		 *  than one wallet. */
 		descMany: string;
 		keeps: string;
-		warning: string;
+		/** Spec 111: a multi-key wallet here is not active on Ethereum yet (names not drawn). */
+		notActive: string;
+		/** …the same, naming them: `{{names}}`, an and-list. */
+		notActiveNamed: string;
 		anyway: string;
 		cancel: string;
 	};
@@ -483,10 +486,13 @@ export interface SettingsMessages {
 		failed: string;
 		/** …and what survived is only the emptied database, another tab holding it open: close it there. */
 		failedHeld: string;
-		/** ob-2: the wallets not yet synced, `{{names}}` — what erasing may lose for good. */
-		unsynced: string;
+		/**
+		 * Spec 111: the multi-key wallets not active on Ethereum yet,
+		 * `{{names}}` — no other device can add them, so erasing may lose them.
+		 */
+		notActive: string;
 		/** …and the box the person ticks before the erase may go ahead. */
-		unsyncedAck: string;
+		notActiveAck: string;
 	};
 	bugReport: {
 		/**
@@ -1105,7 +1111,8 @@ export const SETTINGS_KEYS = [
 	'settings.signOut.title',
 	'settings.signOut.desc',
 	'settings.signOut.keeps',
-	'settings.signOut.warning',
+	'settings.signOut.notActive',
+	'settings.signOut.notActiveNamed',
 	'settings.signOut.anyway',
 	'settings.signOut.cancel',
 	'settings.eraseDevice.title',
@@ -1117,8 +1124,8 @@ export const SETTINGS_KEYS = [
 	'settings.eraseDevice.cancel',
 	'settings.eraseDevice.failed',
 	'settings.eraseDevice.failedHeld',
-	'settings.eraseDevice.unsynced',
-	'settings.eraseDevice.unsyncedAck',
+	'settings.eraseDevice.notActive',
+	'settings.eraseDevice.notActiveAck',
 	'componentsUi.bugReport.helpTitle',
 	'componentsUi.bugReport.helpSubtitle',
 	'componentsUi.bugReport.helpPlaceholder',

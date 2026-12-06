@@ -134,7 +134,7 @@ describe('a board never opens a camera', () => {
 		'/en/gallery',
 		'/en/gallery/h1',
 		'/zh/gallery/s1',
-		'/zh-HK/gallery/ds1',
+		'/zh/gallery/ds1',
 		'/en/gallery/sd2f'
 	])('%s: the fixture frame, and the camera API is not so much as looked at', async (pathname) => {
 		expect(boardSession(pathname)).toBe(true);

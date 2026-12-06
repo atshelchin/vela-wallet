@@ -20,7 +20,7 @@ import { FALLBACK_LOCALE } from './locales';
 
 const state = $state({ tag: FALLBACK_LOCALE as string });
 
-/** The page's locale tag ("en", "zh-HK"…). English until a layout has said. */
+/** The page's locale tag ("en" or "zh"). English until a layout has said. */
 export function pageLanguage(): string {
 	return state.tag;
 }

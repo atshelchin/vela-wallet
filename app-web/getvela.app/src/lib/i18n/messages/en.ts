@@ -4,8 +4,8 @@
  *
  * Why TypeScript and not JSON: this file is the shape. A component reading
  * `m.chrome.nav.docs` is checked by `bun run check`, so a typo is a build
- * error rather than a blank label in production. The fourteen translations are
- * JSON (`./<tag>.json`) so a translator never edits code and can never break
+ * error rather than a blank label in production. The translation (`./zh.json`,
+ * Simplified Chinese — the only other locale since spec 111 D7) is JSON so a translator never edits code and can never break
  * the build.
  *
  * ## Inline markup is allowed, and is part of the string
@@ -29,7 +29,7 @@
  *
  * ## chrome and notice are special
  *
- * They must be COMPLETE in all fifteen locales at all times, because they are
+ * They must be COMPLETE in every locale at all times, because they are
  * what an untranslated page is wrapped in. The one sentence a reader of a
  * fallback page must be able to read is the one telling them the rest is
  * English — it cannot itself fall back.
@@ -271,27 +271,6 @@ export const en = {
 		},
 
 		/**
-		 * The on-chain wallet counter, rendered in the hero as a stamped seal.
-		 * The label is a noun phrase, not a sentence fragment: the number sits
-		 * above it, so "355 wallets created on-chain" reads as two lines, not as
-		 * a sentence cut in half.
-		 */
-		seal: {
-			label: 'wallets registered on-chain',
-			loading: 'Loading wallet count',
-			verify: 'Wallets created before December 2026 are registered on-chain — see the registry',
-			/**
-			 * The second, smaller line under the counter: multisig accounts from
-			 * their own registry. `multisigLabel` follows the number ("12 multisig
-			 * accounts"); `multisigNotDeployed` replaces both while that registry
-			 * is not on Gnosis or Ethereum yet — said in words, never shown as 0.
-			 */
-			multisigLabel: 'multisig accounts',
-			multisigNotDeployed: 'Multisig registry: not deployed yet',
-			multisigVerify: 'Multisig accounts are recorded on-chain — see the registry'
-		},
-
-		/**
 		 * The short version. The essay that used to live here — twelve words, what
 		 * passkeys change, what we gave up — is now /docs/why-vela, because a
 		 * landing page is not where somebody reads nine paragraphs. What stays is
@@ -445,33 +424,26 @@ export const en = {
 		},
 
 		/**
-		 * Three cards, and each one is now a title and a price. The paragraph
-		 * under each price went on 2026-09-16 with the rest of the landing page's
-		 * prose: "Open it, prove who you are, and that's it" explained a price of
-		 * "Free", which the price had already said.
-		 *
-		 * Two things went with them and are flagged, not replaced: the link to the
-		 * GitHub releases page (the hero's "view the code" button still goes to
-		 * the repo, but nothing on the site now points at the builds), and the
-		 * promise that there is never a subscription — a claim the site no longer
-		 * makes anywhere, including the docs. If either matters, it belongs in the
-		 * card's price line or in a docs page, not in a paragraph restored here.
+		 * Two cards, each a title and a price — the two ways Vela comes (spec 111
+		 * D9: the web wallet and the extension). Spec 111 D8 (owner, 2026-12-06):
+		 * no paid apps and no app stores — revenue does not come from downloads,
+		 * and a store must never be a precondition for reaching one's assets.
+		 * So every way to get Vela is free, and the one thing that costs money,
+		 * the relay fee, is said where it belongs: in the trade-offs above and
+		 * in the intro here.
 		 */
 		pricing: {
-			heading: 'Free and open. Pay only if you want to.',
-			intro: 'You pay for convenience, not for access.',
+			heading: 'Free and open source',
+			intro:
+				'Every app is free, and no store stands in between. What a transaction costs is its relay fee, shown before you sign.',
 			cards: [
 				{
-					title: 'Web, browser extension and desktop',
+					title: 'Web wallet',
 					price: 'Free'
 				},
 				{
-					title: 'iPhone and Android, built yourself',
+					title: 'Browser extension',
 					price: 'Free'
-				},
-				{
-					title: 'iPhone and Android, from the stores',
-					price: 'One-time purchase · coming soon'
 				}
 			]
 		},
@@ -502,11 +474,11 @@ export const en = {
 			items: [
 				{
 					q: 'Can I run all of it myself?',
-					a: 'Yes, except the domain your passkeys belong to. The apps and the relay behind them are MIT-licensed and run on Docker or Cloudflare Workers, and the apps have a setting to point at your own relay. There is no data service to replace: networks are built into the wallet, prices come from Chainlink feeds on Ethereum, and your wallet\u2019s keys are recorded by its own Safe on Ethereum. The self-hosting guide walks through each piece, including the gaps some apps still have.\n\nThe passkeys are bound to getvela.app, so a copy of the web wallet on your own domain is a different wallet. The browser extension and apps you build yourself still sign for your existing one.'
+					a: 'Yes, except the domain your passkeys belong to. The apps and the relay behind them are MIT-licensed and run on Docker or Cloudflare Workers, and the apps have a setting to point at your own relay. There is no data service to replace: networks are built into the wallet, prices come from Chainlink feeds on Ethereum, and your wallet\u2019s keys are recorded by its own Safe on Ethereum. The self-hosting guide walks through each piece, including the gaps some apps still have.\n\nThe passkeys are bound to getvela.app, so a copy of the web wallet on your own domain is a different wallet. The browser extension, including one you build yourself, still signs for your existing one.'
 				},
 				{
 					q: 'What if Vela shuts down or getvela.app goes offline?',
-					a: 'Your funds stay in your Safe on-chain. The relay Vela runs is open source and you can run your own; networks, prices and your wallet\u2019s keys come from the chain itself, not from a Vela service.\n\nIf getvela.app goes offline, the Vela browser extension still signs with your existing keys \u2014 this device\u2019s passkey, a security key, or a phone by QR code \u2014 and so do apps you build yourself, with a phone or a security key.'
+					a: 'Your funds stay in your Safe on-chain. The relay Vela runs is open source and you can run your own; networks, prices and your wallet\u2019s keys come from the chain itself, not from a Vela service.\n\nIf getvela.app goes offline, the Vela browser extension still signs with your existing keys \u2014 this device\u2019s passkey, a security key, or a phone by QR code.'
 				},
 				{
 					q: 'Can I run my own relay?',
@@ -522,11 +494,11 @@ export const en = {
 				},
 				{
 					q: 'Can I use Vela with dApps?',
-					a: 'Yes. dApps see Vela the way they see any browser wallet.\n\nThat works in the Vela browser extension and in the browser built into the desktop (macOS, Windows), iPhone and Android apps. The web wallet doesn\u2019t connect to dApps.'
+					a: 'Yes. With the Vela browser extension, dApps see Vela the way they see any browser wallet.\n\nA site that supports Vela Connect can also open the web wallet in a window and ask it to sign there, with nothing installed. Vela has no browser of its own inside its apps.'
 				},
 				{
 					q: 'What can Vela do to my money, and what does it know about me?',
-					a: 'Vela holds no key and no role on your wallet, so it can\u2019t move or freeze your funds by itself. It does write the software that asks your keys to sign.\n\nThere\u2019s no email or account. Your public keys, the kind of authenticator behind each, your key labels, wallet name and address are public on-chain; Vela\u2019s services see your IP address and the transactions you send through them. Token issuers can still blocklist addresses.'
+					a: 'Vela holds no key and no role on your wallet, so it can\u2019t move or freeze your funds by itself. It does write the software that asks your keys to sign.\n\nThere\u2019s no email or account. Your address and your keys\u2019 public halves are public on Ethereum once your wallet is activated there; your wallet\u2019s name stays in your passkeys and on your devices. (Wallets created before December 2026 also have their name and key labels in a public on-chain registry.) Vela\u2019s services see your IP address and the transactions you send through them. Token issuers can still blocklist addresses.'
 				}
 			]
 		}
@@ -586,18 +558,6 @@ export const en = {
 		},
 		upcoming: [
 			{
-				title: 'iPhone and Android in the stores',
-				body: 'The native apps work and are being tested on real devices. Next is the App Store and Google Play release, as a one-time purchase.'
-			},
-			{
-				title: 'Every app honouring your own services',
-				body: 'Today some apps ignore parts of Settings → Service Endpoints — the iPhone app entirely, the web app when creating a wallet or signing in, and Android when looking up names. They should all honour it.'
-			},
-			{
-				title: 'A Trusted Signer check that refuses',
-				body: 'The desktop app already compares the signing page with the versions it ships with, but only logs a mismatch. Next: refuse a page that does not match, and check it on the phones too.'
-			},
-			{
 				title: 'Wider clear-signing coverage',
 				body: 'More contracts and chains shown as human-readable intent, so fewer transactions fall back to blind signing.'
 			},
@@ -608,16 +568,20 @@ export const en = {
 		],
 		shipped: [
 			{
+				title: 'One wallet, fewer services',
+				body: 'A new wallet’s keys are recorded by its own Safe on Ethereum, and you add it on another device by its address. Networks and stablecoins are built in, and prices come from Chainlink feeds on Ethereum. Multisig, the address book and the built-in dApp browser are gone; the wallet speaks English and Simplified Chinese. Vela is the web wallet and a browser extension Vela distributes itself — no phone or desktop apps, no app stores.'
+			},
+			{
 				title: 'Trusted Signer',
-				body: 'An independent signing page at sign.getvela.app that decodes a request and signs it on its own, each version content-addressed and reproducible. The desktop, iPhone and Android apps can use it as the way you sign.'
+				body: 'An independent signing page at sign.getvela.app that decodes a request and signs it on its own, each version content-addressed and reproducible. The web wallet and the extension can use it as the way you sign.'
 			},
 			{
 				title: 'Your keys on-chain, with a backup on Ethereum',
-				body: 'Sign in straight from the on-chain registry when the index is down, see every key your wallet was created with, and copy the record to Ethereum.'
+				body: 'Sign in straight from the on-chain registry when the index is down, see every key your wallet was created with, and copy the record to Ethereum. Replaced in December 2026: a new wallet’s keys are recorded by its own Safe on Ethereum.'
 			},
 			{
 				title: 'Downloads for every desktop',
-				body: 'The desktop app for macOS, Windows and Linux, and the browser extension, download directly from this site.'
+				body: 'The desktop app for macOS, Windows and Linux, and the browser extension, download directly from this site. The desktop app was discontinued in December 2026; the extension still downloads from here.'
 			},
 			{
 				title: '20 networks',
@@ -625,11 +589,11 @@ export const en = {
 			},
 			{
 				title: 'One core, native apps',
-				body: 'The wallet rebuilt as one Rust core that holds every rule, with native apps on top: SwiftUI on iPhone, Compose on Android, a Rust desktop app and the web. The original React Native app was retired.'
+				body: 'The wallet rebuilt as one Rust core that holds every rule, with native apps on top: SwiftUI on iPhone, Compose on Android, a Rust desktop app and the web. The original React Native app was retired, and the phone and desktop apps followed in December 2026.'
 			},
 			{
 				title: 'dApps, wherever the wallet runs',
-				body: 'The browser extension, and a browser built into the desktop, iPhone and Android apps, connect to dApps like any browser wallet.'
+				body: 'The browser extension, and a browser built into the desktop, iPhone and Android apps, connected to dApps like any browser wallet. The built-in browsers were removed in December 2026; the extension and Vela Connect remain.'
 			},
 			{
 				title: 'Up to seven keys, security keys included',
@@ -637,11 +601,11 @@ export const en = {
 			},
 			{
 				title: 'Send to many at once',
-				body: 'Split one token among many people, sweep many tokens to one address, or import a payment list from a spreadsheet — each as a single transaction. Contacts and groups too.'
+				body: 'Split one token among many people, sweep many tokens to one address, or import a payment list from a spreadsheet — each as a single transaction.'
 			},
 			{
 				title: 'Fifteen languages',
-				body: 'The wallet in fifteen languages, with local currency and number formats.'
+				body: 'The wallet in fifteen languages, with local currency and number formats. Narrowed to English and Simplified Chinese in December 2026.'
 			},
 			{
 				title: 'Clear signing (ERC-7730)',
@@ -658,58 +622,32 @@ export const en = {
 		meta: {
 			title: 'Get Vela',
 			description:
-				'Vela runs in your browser today, with a browser extension and desktop apps you can download now, and phone apps on the way. Pick the one you want.'
+				'Vela runs in your browser with nothing to install, and as a browser extension you download from here — no app store. Pick one, or both.'
 		},
 		heading: 'Get Vela',
-		lede: 'One wallet and one address, wherever you open it. Start in your browser — nothing to install — or take the same wallet to your browser toolbar or your desktop, and soon your phone. Every app also builds from source.',
+		lede: 'One wallet and one address, wherever you open it. Start in your browser — nothing to install — or put the same wallet in your browser’s toolbar with the extension. Both also build from source.',
 		recommended: 'Recommended',
-		availableNow: 'Available now',
-		comingSoon: 'Coming soon',
-		/**
-		 * The phone card's second route (spec 063). Phones have no packages on
-		 * GitHub — the stores are the channel, and they are paid — so the honest
-		 * alternative to "buy it" is the one `fundingNote` already promises.
-		 */
-		sourceCta: 'Build it from source',
 		platforms: {
 			web: {
 				title: 'Web',
 				blurb:
-					'Nothing to install: it runs the latest version each time you open it. Confirm with one of your keys and your wallet is there — on any device with a recent browser. To connect to dApps, use the extension.',
+					'Nothing to install: it runs the latest version each time you open it. Confirm with one of your keys and your wallet is there — on any device with a recent browser. Sites that support Vela Connect open it directly; for every other dApp, use the extension.',
 				action: 'Open the web wallet'
-			},
-			desktop: {
-				title: 'Desktop',
-				systems: 'macOS · Windows · Linux',
-				blurb:
-					'A native app for when the wallet is something you keep open. Same address, same passkey, same chains.',
-				stores: 'Microsoft Store'
-			},
-			mobile: {
-				title: 'Mobile',
-				systems: 'iOS · Android',
-				blurb:
-					'Sign with Face ID or a fingerprint on the device your passkey already lives on. The builds are in real-device testing.',
-				stores: 'App Store · Google Play'
 			},
 			extension: {
 				title: 'Browser extension',
 				systems: 'Chrome · Edge · Brave',
 				blurb:
-					'Puts the wallet in your toolbar and lets dApps talk to it directly — no pairing step, no second device.',
-				stores: 'Chrome Web Store'
+					'Puts the wallet in your toolbar and lets dApps talk to it directly — no pairing step, no second device.'
 			}
 		},
 		/**
-		 * The honest version of "please buy it from the store". A store download
-		 * is paid and it is how the project is funded; building from source is
-		 * free and always will be. Saying both is the same posture the pricing
-		 * section already takes — you pay for convenience, not access.
+		 * Spec 111 D8/D9 (owner): an app store must never be a precondition for a
+		 * person to reach their assets. So nothing is listed in one, and Vela is
+		 * the web wallet and the extension — no phone apps, no desktop app.
 		 */
-		fundingNote:
-			'Store downloads are paid, and they are how a small independent team funds building Vela in the open. The code is public, so you can always build it yourself instead, for free — a self-built phone app signs with another phone or a security key rather than the phone’s own passkey.',
-		storeNote:
-			'Not on the stores yet. Until then, the desktop apps and the extension download from this page, ready to install. The phone apps do not: they come from the stores, or from the source.',
+		noStores:
+			'No app stores, by design: a store must never stand between you and your money. The web wallet needs nothing installed, and the extension downloads from this page.',
 		/**
 		 * Direct downloads (spec 065). The page used to send people to a GitHub
 		 * page listing fourteen files and ask them to know which was theirs.
@@ -720,47 +658,38 @@ export const en = {
 		 * are in every language.
 		 */
 		downloads: {
-			/** On the column that matches the visitor's system. A guess, so it only highlights — every other column stays as reachable. */
-			yourSystem: 'Your system',
 			versionLine: 'Version {{version}}',
 			comingShortly: 'Coming shortly',
 			unavailable:
 				'That download is not up yet — it usually follows a new release within a few hours. Everything else here is ready.',
-			windowsNote:
-				'Windows will say it "protected your PC": the installer is not code-signed yet. Choose "More info", then "Run anyway".',
 			verify: 'Checksums and source on GitHub',
-			/** The row label beside the Windows architecture chips. */
-			installer: 'Installer',
-			/** The three Mac chips. "x64" and "Arm64" are not here: they are the same in every language. */
-			chips: {
-				appleSilicon: 'Apple silicon',
-				intel: 'Intel chip',
-				universal: 'Universal'
-			},
-			/** The full name of each download — what a screen reader hears for a chip that shows only "Arm64". */
+			/** The full name of the download — what a screen reader hears. */
 			labels: {
-				'macos-arm64': 'macOS — Apple silicon (M1 and later)',
-				'macos-x64': 'macOS — Intel',
-				'macos-universal': 'macOS',
-				'windows-x64': 'Windows',
-				'windows-arm64': 'Windows — ARM (Snapdragon, Surface Pro X)',
-				'linux-deb-x64': 'Linux — Ubuntu, Debian, Mint (.deb)',
-				'linux-deb-arm64': 'Linux — Ubuntu, Debian, Mint (.deb, ARM)',
-				'linux-rpm-x64': 'Linux — Fedora, openSUSE (.rpm)',
-				'linux-rpm-arm64': 'Linux — Fedora, openSUSE (.rpm, ARM)',
-				'linux-flatpak-x64': 'Linux — any distribution (Flatpak)',
-				'linux-flatpak-arm64': 'Linux — any distribution (Flatpak, ARM)',
 				extension: 'Browser extension'
 			},
 			extension: {
 				action: 'Download the extension',
-				/** A zip a person does not know how to load is not a download (A2). */
-				stepsTitle: 'Then, until it is on the Chrome Web Store:',
+				/**
+				 * A zip a person does not know how to load is not a download (A2).
+				 * The extension is distributed by Vela itself, never through the
+				 * Chrome Web Store (spec 111 D8), so these steps are THE install, not
+				 * a stopgap.
+				 */
+				stepsTitle: 'To install it:',
 				steps: [
-					'Unzip it into a folder you will keep — the browser runs the extension from there.',
-					'Open chrome://extensions and turn on "Developer mode".',
-					'Click "Load unpacked" and choose that folder.'
-				]
+					'Unzip the download into a folder you will keep — the browser runs the extension from that folder, so don’t delete it.',
+					'Open chrome://extensions (edge://extensions in Edge, brave://extensions in Brave) and turn on “Developer mode”.',
+					'Click “Load unpacked” and choose that folder.'
+				],
+				updateTitle: 'To update it:',
+				update: [
+					'Download the new zip and unzip it into the same folder, replacing what is there.',
+					'On chrome://extensions, press the reload button on Vela’s card. The extension keeps its ID, so your wallet and connected sites stay as they were.',
+					'Don’t remove the extension to update it: removing it deletes what it stored in this browser, and you would have to add your wallet again.'
+				],
+				warning:
+					'The browser may warn you about extensions in developer mode, now and when it starts. That is expected for an extension that is not installed from a store; you can dismiss it. The extension tells you when a new version is out, and never installs anything by itself.',
+				why: 'Why not the Chrome Web Store? Because a store must never be a precondition for reaching your assets: a listing can be delayed, changed or removed by someone who is neither you nor us.'
 			}
 		}
 	},

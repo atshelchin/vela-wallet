@@ -11,15 +11,15 @@ function hit(headers: Record<string, string>, path = '/'): Response {
 
 describe('/ (set-12)', () => {
 	it('negotiates Accept-Language alone — no cookie is read (spec 006)', () => {
-		const response = hit({ 'accept-language': 'ja', cookie: 'vela_lang=de' });
+		const response = hit({ 'accept-language': 'zh-TW', cookie: 'vela_lang=en' });
 		expect(response.status).toBe(307);
-		expect(response.headers.get('location')).toBe('/ja');
+		expect(response.headers.get('location')).toBe('/zh');
 		expect(response.headers.get('vary')).toBe('Accept-Language');
 		expect(response.headers.get('cache-control')).toBe('private, no-store');
 	});
 
 	it('keeps the query string across the hop', () => {
 		const response = hit({ 'accept-language': 'fr' }, '/?utm_source=x');
-		expect(response.headers.get('location')).toBe('/fr?utm_source=x');
+		expect(response.headers.get('location')).toBe('/en?utm_source=x');
 	});
 });

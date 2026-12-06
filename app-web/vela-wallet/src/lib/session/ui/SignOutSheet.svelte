@@ -27,6 +27,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { BREAKPOINT_DESKTOP } from '#lib/tokens/tokens.ts';
 	import type { WalletMessages } from '#lib/wallet/messages.ts';
+	import { listOf } from '#lib/i18n/list.ts';
 
 	interface Props {
 		copy: WalletMessages['signOut'];
@@ -54,6 +55,16 @@
 		const name = wallet.name.trim();
 		return name !== '' ? name : `${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`;
 	}
+
+	/**
+	 * The core's words for it (spec 111): the named sentence when the sheet
+	 * knows which wallets, the plain one when it does not.
+	 */
+	const warning = $derived(
+		unrecoverable.length > 0
+			? copy.notActiveNamed.replace('{{names}}', listOf(unrecoverable.map(label)))
+			: copy.notActive
+	);
 
 	const desktop = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
 	let sheet = $state<{ requestClose: () => void }>();
@@ -90,14 +101,7 @@
 
 		{#if unrecoverableWarning}
 			<div class="warning" data-testid="signout-unrecoverable">
-				<p>{copy.warning}</p>
-				{#if unrecoverable.length > 0}
-					<ul class="wallets">
-						{#each unrecoverable as wallet (wallet.address)}
-							<li>{label(wallet)}</li>
-						{/each}
-					</ul>
-				{/if}
+				<p>{warning}</p>
 			</div>
 		{/if}
 
@@ -187,12 +191,6 @@
 
 	.warning p {
 		margin: 0;
-	}
-
-	.wallets {
-		margin: var(--space-xs) 0 0;
-		padding-left: var(--space-lg);
-		font-weight: var(--weight-semibold);
 	}
 
 	.actions {

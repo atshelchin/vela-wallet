@@ -187,12 +187,12 @@ test.describe('on the desktop', () => {
 		await openSettings(page);
 		await page.getByRole('button', { name: en('settings.sections.appearance') }).click();
 		await page.getByRole('button', { name: en('language.title') }).click();
-		// Endonyms, not corpus strings: 日本語 reads the same in every locale.
-		await page.getByRole('option', { name: '日本語' }).click();
+		// Endonyms, not corpus strings: 简体中文 reads the same in every locale.
+		await page.getByRole('option', { name: '简体中文' }).click();
 
 		// On the web a language is a route, and the choice is pinned for next time.
-		await page.waitForURL(/\/ja\/settings$/);
-		expect(await page.evaluate(() => localStorage.getItem('vela.language'))).toBe('ja');
+		await page.waitForURL(/\/zh\/settings$/);
+		expect(await page.evaluate(() => localStorage.getItem('vela.language'))).toBe('zh');
 	});
 
 	test('the text size slider is live on the desktop too', async ({ page }) => {

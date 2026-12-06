@@ -83,6 +83,8 @@ const ALL = {
 	labelYouReceiveMin: true,
 	valueUnlimited: true,
 	valueAll: true,
+	// A permit's expiry of "never" (the max uint48/uint256 deadline).
+	valueNeverExpires: true,
 	// Spec 093: the headline verbs Activity titles a dApp row with when the
 	// request is what it is — a permit, a sign-in, a message, typed data, a
 	// blind signature, a batch, a call nobody decoded.

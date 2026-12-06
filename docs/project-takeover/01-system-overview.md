@@ -19,8 +19,8 @@ Vela Wallet 是一个 **passkey(P-256/WebAuthn)签名的 ERC-4337 智能合约�
 | 共享核心 | Rust:`vela-core`(crux 状态机 + 纯计算)、`vela-core-wasm`(wasm-bindgen,给 Web/扩展) | Rust 1.100.0 | `rust/Cargo.toml`, `.github/workflows/ci.yml` `rust` job |
 | Web 壳 | SvelteKit 2 / Svelte 5(runes)/ TypeScript strict / Cloudflare Workers;同一份代码另构建 Chrome MV3 扩展 | Bun 1.4.2 + Node 22 | `app-web/vela-wallet/package.json`, `wrangler.jsonc`, `extension/build.mjs` |
 | 站点/API 后端 | SvelteKit on Cloudflare Workers(仓库内子项目) | bun 管理 | `app-web/getvela.app/wrangler.jsonc` |
-| 密码学 | 平台 passkey(浏览器 navigator.credentials:平台 passkey、安全钥匙、扫码用手机均由浏览器提供),私钥永不进壳 | — | `rust/crates/vela-core/src/webauthn/`, 各壳的 passkey 执行器 |
-| 链上账户 | Safe v1.4.1 + Safe4337Module + WebAuthn Signer + EntryPoint v0.7 | 合约地址硬编码(全链统一 CREATE2) | `rust/crates/vela-core/src/safe/` |
+| 密码学 | 平台 passkey(浏览器 navigator.credentials:平台 passkey、安全钥匙、扫码用手机均由浏览器提供),私钥永不进壳 | — | `rust/crates/vela-core/src/webauthn.rs`, Web 壳的 passkey 执行器 |
+| 链上账户 | Safe v1.4.1 + Safe4337Module + WebAuthn Signer + EntryPoint v0.7 | 合约地址硬编码(全链统一 CREATE2) | `rust/crates/vela-core/src/safe.rs`, `rust/crates/vela-core/src/safe_config.rs` |
 | 工具包(`scripts/`) | npm:语料/头像生成器、npm 预言机(`i18next`、`identicons-esm`)、闸门脚本;根目录不放任何 npm 状态 | Node 22 | `scripts/package.json`(不构建任何 App;`npm --prefix scripts run <name>`) |
 | 测试 | `cargo test`(核心)、vitest + Playwright(web)、`scripts/` 闸门脚本 | — | `.github/workflows/ci.yml` |
 
@@ -45,7 +45,7 @@ docs/                设计/需求/测试/发布/接管文档;docs/design/ 是�
 specs/               按落地顺序编号的功能规格(spec/plan/tasks/results)
 ```
 
-`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`、`android/`、`ios/` 已不存在(spec 039);`app-ios/`、`app-android/`、`vela-core-uniffi` 及 Swift/Kotlin 绑定与工具已不存在(spec 111 D8)。
+根目录的 src、e2e、modules、plugins、targets、android、ios 已不存在(spec 039);app-ios、app-android、vela-core-uniffi 及 Swift/Kotlin 绑定与工具已不存在(spec 111 D8),app-desktop 也已不存在(spec 111 D9)。
 
 ## 关键外部依赖(运行时)
 
@@ -60,7 +60,7 @@ specs/               按落地顺序编号的功能规格(spec/plan/tasks/result
 
 WalletPair 中继与 remote-inject 桥已随 Expo 应用退役(创始人在 spec 027 裁定不做);dApp 通路是扩展注入的 EIP-1193/6963 provider,以及 Vela Connect(dApp 通过弹窗/重定向连接 Web 钱包,spec 109,`docs/vela-connect/PROTOCOL.md`)。
 
-> **勘误(2026-09-22,spec 081 FR-015)**:官网曾有五条 `api/{wallet,transactions,nft,bundler,proxy}` 代理路由(Alchemy/Pimlico 转发 + 一个开放 fetch-and-pipe),经全仓 + vela-relay + p256-index 复核**零调用方**,已删除。**钱包从来不走 `getvela.app/api/bundler`**:bundler 的真实默认是 `https://vela-relay-cf.getvela.app`(核心 `rust/crates/vela-core/src/app/network_admin.rs:154` 的 `DEFAULT_BUNDLER_SERVICE_URL`,用户可在设置里覆盖)。(2026-12-06 注:官网 `src/routes/api/` 现为 `bug-report` / `downloads` / `exchange-rate` / `peerconnect-token`;钱包已不调用 `exchange-rate`。)
+> **勘误(2026-09-22,spec 081 FR-015)**:官网曾有五条 `api/{wallet,transactions,nft,bundler,proxy}` 代理路由(Alchemy/Pimlico 转发 + 一个开放 fetch-and-pipe),经全仓 + vela-relay + p256-index 复核**零调用方**,已删除。**钱包从来不走 `getvela.app/api/bundler`**:bundler 的真实默认是 `https://vela-relay-cf.getvela.app`(核心 `service_defaults::BUNDLER_SERVICE_URL`,用户可在设置里覆盖)。(2026-12-06 注:官网 `app-web/getvela.app/src/routes/api/` 现只有 `bug-report` 与 `downloads`;`exchange-rate`、`peerconnect-token` 已随 spec 111 删除。)
 
 ## 关键数据流
 

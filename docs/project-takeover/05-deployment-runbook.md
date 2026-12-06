@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | Web 钱包 | `.svelte-kit/cloudflare`(Worker + 预渲染的 `en` / `zh` 两个 locale 页,spec 111 D7) | Cloudflare Worker `vela-wallet-web` = `wallet.getvela.app`(自建;自定义域名在面板配置,`wrangler.jsonc` 不记录) | **快进 `released` 分支** → Cloudflare 自动执行 `bun run build`(生产分支已设为 `released`);merge 进 main 不再触发;本地 `bun run build && bun run preview` 仅作验证 |
 | 官网+API | `.svelte-kit/cloudflare` | Cloudflare Workers(getvela.app) | `cd app-web/getvela.app && bun run deploy` |
-| 浏览器扩展 | `vela-wallet-extension-<version>.zip`(`extension/dist-release`:保留 manifest 的固定 `key`,扩展 id 每次安装都一样) | GitHub Releases;用户解压后「加载已解压的扩展程序」(**不上 Chrome Web Store**,spec 111 D8) | 随 `release/vX.Y.Z` 一起发(spec 064);手动 `workflow_dispatch` 只出包不发布 |
+| 浏览器扩展 | `vela-wallet-extension-<version>.zip`(由 `app-web/vela-wallet/extension/build.mjs` 以 `--zip` 构建到 dist-release 目录,生成物不入库;保留 manifest 的固定 `key`,扩展 id 每次安装都一样) | GitHub Releases;用户解压后「加载已解压的扩展程序」(**不上 Chrome Web Store**,spec 111 D8) | 随 `release/vX.Y.Z` 一起发(spec 064);手动 `workflow_dispatch` 只出包不发布 |
 
 另有一个**独立仓库**的服务(不在本仓库,部署互不耦合但语义耦合):vela-relay(bundler、gas 报价与错误文案)。p256-index(公钥索引)已在 spec 111 移除,钱包不再依赖它。
 
@@ -30,7 +30,7 @@ cd app-web/getvela.app && bun run check                           # 0 errors
 - [ ] 若改过 bundler 错误文案或相关解析:与 vela-relay 仓库联合验证
 - [ ] 若改过授权额度守卫 / 签名编码:在平行空间(`/[locale]/parallel`)手动过一遍清晰签名场景
 - [ ] 若改过语料:`npm --prefix scripts run gen:i18n` 的产物已与语料一起提交(CI 会 diff)
-- [ ] 若改过 `rust/` 下任何 `.rs` 或 `Cargo.toml`(注释也算):`npm --prefix scripts run build:wasm` 已重建并提交 `rust/pkg-web` + `assets/wasm/vela_core_bg.<hash>.wasm`(`--check` 对每个 Rust 文件取指纹,039 的第一轮 CI 就是栽在一条注释上)
+- [ ] 若改过 `rust/` 下任何 Rust 源文件或 `Cargo.toml`(注释也算):`npm --prefix scripts run build:wasm` 已重建并提交 `rust/pkg-web` + `assets/wasm/vela_core_bg.<hash>.wasm`(`--check` 对每个 Rust 文件取指纹,039 的第一轮 CI 就是栽在一条注释上)
 
 ## Web 钱包发布(Worker,自动)
 
@@ -62,7 +62,7 @@ cd app-web/getvela.app && bun run check                           # 0 errors
 4. 回滚:`wrangler rollback` 或重发上一个 commit 的构建
 5. **注意**:官网发布**不影响钱包发交易**。钱包只用官网的 `bug-report`;其余 API(`downloads` 等)是官网自用。
 
-> **勘误(2026-09-22,spec 081 FR-015)**:本节原写「生产密钥 `ALCHEMY_API_KEY` / `PIMLICO_API_KEY`」与「发布后立刻在钱包里做一次小额估算确认 `/api/bundler` 正常」——两条都作废。`api/{wallet,transactions,nft,bundler,proxy}` 五条路由零调用方,已删除,那两枚 key 也不再被任何代码读取。钱包的 bundler 一直是自营中继 `https://vela-relay-cf.getvela.app`(核心 `rust/crates/vela-core/src/app/network_admin.rs:154`),它在**另一个仓库**(vela-relay),与官网发布无关。
+> **勘误(2026-09-22,spec 081 FR-015)**:本节原写「生产密钥 `ALCHEMY_API_KEY` / `PIMLICO_API_KEY`」与「发布后立刻在钱包里做一次小额估算确认 `/api/bundler` 正常」——两条都作废。`api/{wallet,transactions,nft,bundler,proxy}` 五条路由零调用方,已删除,那两枚 key 也不再被任何代码读取。钱包的 bundler 一直是自营中继 `https://vela-relay-cf.getvela.app`(核心 `service_defaults::BUNDLER_SERVICE_URL`),它在**另一个仓库**(vela-relay),与官网发布无关。
 
 ## GitHub Releases 发布(扩展)
 

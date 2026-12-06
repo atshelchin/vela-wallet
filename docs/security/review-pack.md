@@ -25,9 +25,9 @@ above. "Core" is where every rule lives; the shells render it and perform I/O.
 | Component | Language | Scope | Lines |
 | --- | --- | --- | ---: |
 | **Core** (`vela-core`): signing, clear signing, guards, fees, RPC pool, WebAuthn, CTAP (multisig rules then; removed) | Rust | `rust/crates/vela-core/src` (includes inline unit tests) | 180,223 |
-| Core integration tests and fork tests | Rust | `rust/crates/vela-core/tests` | 130,704 |
+| Core integration tests | Rust | `rust/crates/vela-core/tests` | 130,704 |
 | Bindings: wasm (web) (then also UniFFI for the phones, removed in spec 111) | Rust | `rust/crates/vela-core-wasm` | 15,833 (with UniFFI) |
-| AI agent runner (spec 103) | Rust | `rust/crates/vela-agent` | 3,653 |
+| AI agent runner (spec 103) | Rust | removed in spec 111 (no surface ran it; the in-wallet agent layer is part of the web wallet) | — |
 | Web wallet and Chrome extension | TypeScript, Svelte | `app-web/vela-wallet/src`, excluding tests and generated code | 167,718 |
 | Web wallet tests | TypeScript | `*.test.ts` / `*.spec.ts` under `app-web/vela-wallet/src` | 104,235 |
 | Web generated wire types | TypeScript | `app-web/vela-wallet/src/lib/*/generated` | 13,746 |
@@ -119,7 +119,7 @@ run them by hand against the harness above.
 | Conformance vectors (crypto, ABI, EIP-712, Safe addresses, WebAuthn, identicons, i18n) | `rust/crates/vela-core/tests/vectors/` | Rust and the shipped wasm (`rust/crates/vela-core/tests/conformance.rs`) |
 | Security rules | `rust/crates/vela-core/tests/vectors/rules/`: `parent-safe-guard.json`, `signing-truth.json`, `settlement-gas-cap.json`, `send-fee-cover.json`, `rp-id.json`, `production-writes.json`, `passkey-errors.json`, `transport-failures.json` | the core and the shells through the real core |
 | Activation (spec 111) | `rust/crates/vela-core/tests/vectors/activation.json` | `rust/crates/vela-core/tests/activation_vectors.rs` |
-| Fork tests (real contracts on a local Gnosis fork) | `rust/crates/vela-core/tests/signing_truth_fork.rs`, `rust/crates/vela-core/tests/safe_op_window_fork.rs`, `rust/crates/vela-core/tests/erc6492_fork.rs` (with `scripts/onchain/erc6492/verify.mjs`); the lying RPC is `rust/crates/vela-core/tests/fork_proxy` | nightly CI, in the multisig-era `multisig-fork` job, which skips itself while `vars.SGR_MAILBOX_REF` (the pinned genesis service the harness starts) is unset |
+| Fork tests (real contracts on a local Gnosis fork) | none since spec 111: the three fork tests, their lying-RPC proxy and the ERC-6492 viem script went with the multisig-era fork harness | — |
 | Signing-page suites (hostile inputs, takeover shapes, digests, the SW pin) | `app-web/trusted-signer/samples/` (`hostile-test.mjs`, `takeover-test.mjs`, `safeop-test.mjs`, `sw-pin-test.mjs`, …) | `scripts/ci/trusted-signer-suites.sh` |
 | Web end to end | `app-web/vela-wallet/e2e/` (`page-from-bytes.e2e.ts`, `security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `extension-site-start.e2e.ts` also in CI `web`) |
 

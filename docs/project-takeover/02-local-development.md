@@ -33,7 +33,7 @@ cd app-web/vela-wallet && bun install && bun run dev        # http://localhost:5
 | `gen:identicon-features` / `verify:identicon` | 头像图形表再生成 / 与 `identicons-esm` 的 parity |
 | `dump:vectors` | 从 npm 预言机重导 identicon/i18n 语料向量(CI 要求零 diff) |
 | `gen:core-types` | Rust 枚举 → `app-web/vela-wallet/src/lib/*/generated`(CI 要求零 diff) |
-| `build:wasm` / `verify:wasm` | 重建 `rust/pkg-web` + `assets/wasm/vela_core_bg.<hash>.wasm`(**改过 `rust/` 下任何 `.rs`/`Cargo.toml`,连注释都算,推送前必须重建**)/ 用发布产物回放语料 |
+| `build:wasm` / `verify:wasm` | 重建 `rust/pkg-web` + `assets/wasm/vela_core_bg.<hash>.wasm`(**改过 `rust/` 下任何 Rust 源文件或 `Cargo.toml`,连注释都算,推送前必须重建**)/ 用发布产物回放语料 |
 | `gen:launch` / `lint:launch` | 由启动动画场景生成代码 / 检查生成结果是否最新 |
 | `check:expo-residue` | Expo 残留检查(删掉的路径、根目录 npm 文件、依赖、CI 步骤、文档里的死命令) |
 
@@ -41,7 +41,7 @@ cd app-web/vela-wallet && bun install && bun run dev        # http://localhost:5
 
 | 部分 | 命令 |
 |---|---|
-| app-web | `bun run check && bun run lint && bun run test:unit -- --run && bun run build`;e2e:`bun run test:e2e`(起真实 worker,截图落在 `e2e/__screenshots__/`) |
+| app-web | `bun run check && bun run lint && bun run test:unit -- --run && bun run build`;e2e:`bun run test:e2e`(起真实 worker,截图落在 e2e 的 __screenshots__ 目录,生成物,不入库) |
 | rust(核心) | `cargo test --workspace --features vela-core/i18n-all,vela-core/dev-fixtures`(少了 feature 会红,见 ci.yml 注释) |
 
 ## 测试环境:Parallel Space

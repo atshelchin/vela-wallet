@@ -117,7 +117,7 @@ What crosses each boundary, and what checks it:
 | shell → signing page | a request; the page re-derives the digest | the page decodes with its own code and signs only its own digest; the core accepts only the digest it computed ([§6.7](#67-the-signing-page)) |
 | device → relay | a signed UserOperation | the signature: the relay cannot change it. It can delay, refuse or time it ([§5](#5-adversaries-and-outcomes)) |
 | device → RPC | reads | two independent providers for every read a verdict stands on ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
-| device → Ethereum | the activation check (`eth_getCode`); at sign-in on a new device, the Safe's owners and passkey configurations | a key set read from Ethereum must make the address entered, and the assertion must verify under one of its keys ([§6.12](#612-sign-in-verification)); an unanswered read is never "active" ([§6.16](#616-the-activation-gate)) |
+| device → Ethereum | the activation check (`eth_getCode`, one node's answer); at sign-in on a new device, the Safe's owners and passkey configurations | the keys: a key set read from Ethereum must make the address entered, and the assertion must verify under one of its keys ([§6.12](#612-sign-in-verification)); an undeployed Safe is built only from keys that make its address (`user_op::init_code_for_account`). The activation answer is a gate, not a key source: the core judges it (`activation::activation_from_answer`), and an error or no answer is never "active" — nor "not active" ([§6.16](#616-the-activation-gate)) |
 | the domain → OS / browser | which pages (and, while the association files still list them, which apps) may use `getvela.app` passkeys | the WebAuthn RP ID rule and the association files ([§4](#4-trust-assumptions)); the domain itself is trusted |
 
 ---
@@ -147,7 +147,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **The Gnosis registry contract** (`registry_chain::REGISTRY`), read only, for wallets created before spec 111 | a durable public record of which keys founded which address | it holds no funds, and nothing new is written to it; a unit counts only if one of its members is the signing key and its members derive the address (`registry_chain::legacy_step`) |
 | **Authenticators and sync providers** (iCloud Keychain, Google Password Manager, password managers, security keys) | keeping the private key secret; performing user verification on every signature | the content of the signature: the OS prompt names the RP ID only, never the transaction |
 | **The domain `getvela.app`** (registrar, DNS, TLS) | deciding which pages and apps can use `getvela.app` passkeys | — (it is a single point of control; [§5](#5-adversaries-and-outcomes), [§8](#8-keys-and-accounts)) |
-| **App associations** (`app-web/getvela.app/src/routes/.well-known/assetlinks.json/+server.ts`, `app-web/getvela.app/src/routes/.well-known/apple-app-site-association/+server.ts`) | which native apps may use `getvela.app` passkeys. **Vela ships no native app since spec 111 (D8); the files still name the two former phone identities and are to be removed (G28).** They list: Android `app.getvela.wallet` with release-key (upload key, since 2026-11-14) SHA-256 `7D:74:AF:4A:A4:78:CD:B1:C4:02:01:7F:7D:12:7A:99:46:5E:DF:93:25:40:73:0F:5A:19:EE:4D:B9:BA:C8:8B` (`get_login_creds` and `handle_all_urls`), and iOS `F9W689P9NE.app.getvela.VelaWallet` (`webcredentials`; app links for `/pay`, `/pay/` — the Safari extension's `/sign` went with it, spec 110 D11). No `/.well-known/webauthn` related-origins file is served. | pinned exactly by `assetlinks.test.ts` and `association.test.ts`, which run in CI's `site` job on every pull request (since the final review; before it they ran only by hand) and before every `bun run deploy` of the site; test builds use their own RP ID (`service_defaults::relying_party_id`, [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up)). |
+| **App associations** | which native apps may use `getvela.app` passkeys: **none.** Vela ships no native app since spec 111 (D8), and neither host serves `/.well-known/assetlinks.json` or `/.well-known/apple-app-site-association` any more (their routes and pins were removed; G28). No `/.well-known/webauthn` related-origins file is served. | a request for either file is answered 404, pinned by `app-web/getvela.app/e2e/routing.e2e.ts` and `app-web/vela-wallet/e2e/pay-link.e2e.ts`; until the site is redeployed, production still serves the old files (owner item, G28); test builds use their own RP ID (`service_defaults::relying_party_id`, [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up)). |
 | **The app code you run** (the web wallet as served, or an extension build) | everything it renders and every request it asks the authenticator to sign | — (this is the Bybit class: [§5](#5-adversaries-and-outcomes), [§6.7](#67-the-signing-page), [§12](#12-build-and-release-verifiability)) |
 | **The Chrome extension's permissions** (`app-web/vela-wallet/extension/manifest.json`) | it holds `https://getvela.app/*` (so it can use `getvela.app` passkeys) and `*://*/*` (to inject the provider) | — |
 | **RPC nodes** | liveness; balances and history shown (one node's word) | a signing verdict: simulation, state diff, code and authority reads need two independent providers, or the person's own node ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
@@ -166,8 +166,8 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **Phishing website** (not on `getvela.app`) | imitate Vela | use `getvela.app` passkeys: browsers offer them only to `getvela.app` and its subdomains | WebAuthn's RP ID rule; the website's own pages deny themselves passkeys (`app-web/getvela.app/src/lib/security-headers.ts`); only `wallet.getvela.app` and `sign.getvela.app` keep them | a person who types a seed-like secret or approves something on a site that uses its own keys |
 | **Compromised wallet frontend or CDN** (the served web wallet, an extension update) | show anything; ask the `getvela.app` passkey for any signature, directly | — | for a page-only or custom-domain account, the page is the authority ([§6.7](#67-the-signing-page)); otherwise only build verification after the fact ([§12](#12-build-and-release-verifiability)) | **this is not stopped for `getvela.app` accounts.** The signing page gives display assurance, not authority (`signing_venue.rs`, "What this does NOT claim") |
 | **Compromised Vela service** — relay | delay, refuse, reorder or time an operation inside its 30-minute window; set the per-gas price, up to 3× the wallet's own reading | change what was signed; bill gas above the cap; land an operation after `validUntil` | the signature; `user_op::SAFE_OP_LIFETIME_SECS`; `fee_policy::settlement_gas_cap` | censorship (switch relays or run your own; there is no self-submit button); a swap landed at the worst moment within its slippage and window |
-| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; let a send through the activation gate on an unanswered read | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `activation::activation_from_answer` ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
-| **Malware or a rogue native app** on the device | ask an authenticator for a `getvela.app` signature over CTAP (it writes its own `clientDataJSON` origin, `ctap::ceremony::client_data_json`); a browser extension with `getvela.app` permission can use the passkeys | — | nothing in Vela. App associations limit which apps the OS lets use platform passkeys; they do not gate CTAP | **not in scope to stop**: software you run is trusted (SECURITY.md "Out of scope") |
+| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; make any network deploy the wallet from keys that do not make its address; let a send through the activation gate on an error or an unanswered read | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `user_op::init_code_for_account`; `activation::activation_from_answer` ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); claiming code at an undeployed wallet's address, which opens the activation gate and caches "active" (the wallet then deploys on another network from its own keys before Ethereum holds its record, [§6.16](#616-the-activation-gate)); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
+| **Malware or a rogue native app** on the device | ask an authenticator for a `getvela.app` signature over CTAP (a native client writes its own `clientDataJSON` origin); a browser extension with `getvela.app` permission can use the passkeys | — | nothing in Vela (it ships no native client since spec 111, and none of its code speaks CTAP). App associations limit which apps the OS lets use platform passkeys, and Vela lists none; they do not gate CTAP | **not in scope to stop**: software you run is trusted (SECURITY.md "Out of scope") |
 | **Device theft** | hold the device | sign without user verification | the authenticator's user verification on every signature | a thief who passes it (knows the PIN): then move funds ([§8](#8-keys-and-accounts)) |
 | **Passkey-sync account takeover** (Apple / Google account) | obtain the synced passkey | — | — | **nothing in Vela stops this.** A synced key is as strong as the account behind it; a security key does not sync |
 | **Domain, registrar or DNS takeover** | serve pages and association files that use every `getvela.app` passkey | — | — | **not stopped.** Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented here ([§13](#13-known-gaps-and-accepted-risks)) |
@@ -293,8 +293,8 @@ replayed by the core and by every shell through the real core.
   diff for a Vela account's transactions: there is none; those rest on simulation and the guards.
   Ordinary display reads (balances, history, prices) are one node's word.
 - **Tests.** Vector `tests/vectors/rules/signing-truth.json` (simulation envelopes, `isOwner`
-  readings, provider URLs); `tests/r22_signing_truth.rs`; fork `tests/signing_truth_fork.rs`
-  (a real drain behind a lying proxy, `tests/fork_proxy`).
+  readings, provider URLs); `tests/r22_signing_truth.rs`. (The fork test of a real drain behind a
+  lying proxy went with multisig in spec 111; nothing replays this against a forked chain now.)
 
 ### 6.5 The review door
 
@@ -416,8 +416,10 @@ build can change any of them.
 - **Does not guarantee.** Anything inside the window: a relay can still choose when within it. A
   device clock more than 30 minutes behind the chain expires every operation (said honestly, not
   diagnosed).
-- **Tests.** Fork `rust/crates/vela-core/tests/safe_op_window_fork.rs` (4/4: the module's
-  `getOperationHash` equals the core's for four windows; expiry and not-yet-due both AA22).
+- **Tests.** The unit tests of `rust/crates/vela-core/src/user_op.rs` (the window stamped, an
+  unstamped operation refused, AA22 read as expired). The fork test that checked the module's
+  `getOperationHash` against the core's on a forked chain was removed in spec 111; the hash's
+  agreement with the deployed module is no longer re-proven on chain.
 
 ### 6.11 The settlementGas cap
 
@@ -470,8 +472,9 @@ build can change any of them.
   for another site or another chain is never signed.
 - **Does not guarantee.** Verification by a plain EIP-1271 caller that does not know ERC-6492,
   for an undeployed account.
-- **Tests.** `tests/erc6492.rs`; fork `tests/erc6492_fork.rs` with
-  `scripts/onchain/erc6492/verify.mjs` (viem universal validation, 21/21); `tests/app_sign_request.rs`.
+- **Tests.** `tests/erc6492.rs`; `tests/app_sign_request.rs`. (The fork test and the viem
+  universal-validation script were removed in spec 111; the envelope is pinned by vectors, not
+  re-verified on a forked chain.)
 
 ### 6.14 The mailbox rules
 
@@ -479,7 +482,8 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
 
 ### 6.15 The production-write guard (development builds only)
 
-- **Rule.** In a test build (`BuildFacts::is_test_build`), a write to a production host is refused
+- **Rule.** In a test build (dev-fixtures, a debug build, the web's dev server or the extension's
+  development package), a write to a production host is refused
   before it leaves the device (`service_defaults::write_verdict`; reads in
   `service_defaults::READ_RPC_METHODS` are allowed). Only `VELA_ALLOW_PRODUCTION_WRITES=1` lets a
   test build write. Release builds never install the guard.
@@ -493,18 +497,41 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
 
 - **Rule.** A wallet is activated by its first UserOperation on Ethereum (chain 1), paid from its
   own ETH there and sent through the relay as an ordinary bundler; nothing is sponsored (spec 111,
-  D4). Its state is the core's fact from `eth_getCode` on chain 1: active (code, then cached for
-  good), not active, or unknown (no node answered), which never counts as active
-  (`activation::activation_from_answer`, `activation::effective_activation`). Every path that
-  submits a UserOperation asks the gate first (`activation::submit_gate`): on Ethereum everything
-  is allowed; on another network a wallet not known to be active is refused with the reason and the
-  way forward, and a dApp gets EIP-1193 error 4100 (`activation::GATE_DAPP_CODE`). Another network
-  builds its `initCode` from the key set read from Ethereum and checks it derives the wallet's
-  address first (§6.12). Message signatures are not gated.
-- **Guarantees.** No network deploys a wallet from a configuration Ethereum does not hold.
-- **Does not guarantee.** That a receive on another network before activation is spendable soon:
-  it is, after activation on Ethereum.
-- **Tests.** `tests/activation_vectors.rs` with `tests/vectors/activation.json`.
+  D4). Whether it is active is read once per question: one `eth_getCode(address, "latest")` on
+  chain 1 through the RPC pool, answered by the one endpoint the pool reaches (it fails over on a
+  transport failure; no second node is asked to agree). The web hands the answer over as the node
+  gave it (`app-web/vela-wallet/src/lib/services/activation.ts`: the result verbatim, a JSON-RPC
+  error as an error, nothing as unreachable) and the core judges it through the wasm
+  (`activation::activation_from_answer_json`, export `activationFromAnswer`): code is active; no
+  code is not active; a node's error, a result that is not hex, an answer that does not parse, or
+  no node answering is unknown — never active, and never "not active" either. Active is cached on
+  the account record for good (`activation::effective_activation`). Every path that submits a
+  UserOperation — Send, the activation itself, a dApp's transaction on any transport, the agent —
+  asks the gate first (`activation::submit_gate`): on Ethereum everything is allowed; on another
+  network a wallet not known to be active is refused with the reason and the way forward, and a
+  dApp gets EIP-1193 error 4100 (`activation::GATE_DAPP_CODE`). Message signatures are not gated.
+- **What guards the keys (not this gate).** The activation answer is a gate, not a key source:
+  nothing is built from it. An undeployed Safe's `initCode`, on every network, is built from the
+  account's own key set — minted on this device, or read from Ethereum and checked at sign-in
+  (`safe_config::keys_make_address`, §6.12) — through `user_op::init_code_for_account`, which
+  refuses keys that do not derive the account's address (`initCodeForAccount`, used by every
+  initCode the web builds, `app-web/vela-wallet/src/lib/services/safe-transaction.ts`).
+- **Guarantees.** No network deploys a wallet from keys that do not make its address. An error, a
+  garbage answer or no answer never opens the gate, and never tells the person to activate a
+  wallet that may already be active.
+- **Does not guarantee.** A lying node that says "no code" refuses sends off Ethereum and shows the
+  Activate card (an honest refusal; activating an already active wallet is an ordinary zero-value
+  send). A lying node that claims code at an undeployed wallet's address opens the gate and caches
+  "active": a send on another network then deploys the wallet there from its own keys — the right
+  Safe, but before Ethereum holds its configuration, so a new device cannot add a multi-key wallet
+  until its first send on Ethereum activates it (§6.12). The activation read is one node's word,
+  not corroborated. That a receive on another network before activation is spendable soon: it is,
+  after activation on Ethereum.
+- **Tests.** `tests/activation_vectors.rs` with `tests/vectors/activation.json` (also replayed
+  through the wasm by `app-web/vela-wallet/src/lib/services/activation.test.ts`, which drives
+  `readActivation` over a stubbed pool: errors, garbage and silence are unknown);
+  `app-web/vela-wallet/src/lib/services/safe-transaction.test.ts` (a key set that derives another
+  address is refused before any prompt).
 
 ---
 
@@ -656,9 +683,8 @@ below with that condition.
   Dependabot moves the SHA with the release, and `dtolnay/rust-toolchain` (pinned to its `stable`
   branch head, which has no release tags) is moved by hand. No CodeQL, secret scanning or SBOM
   (G18).
-- **Tests that run where.** The fork tests (`tests/signing_truth_fork.rs`,
-  `tests/safe_op_window_fork.rs`, `tests/erc6492_fork.rs`) run only in a nightly job, which is not
-  a pull-request check. The web e2e suite runs nightly,
+- **Tests that run where.** No fork test remains (the three went in spec 111). The web e2e suite
+  runs nightly,
   except `e2e/extension-site-start.e2e.ts` and `e2e/security-headers.e2e.ts`, which run in the `web`
   job on every PR.
 
@@ -697,7 +723,7 @@ Each item is open at the commit above. "Accepted" means decided and recorded; th
 | G25 | **Closed by spec 111.** Fetched ERC-7730 descriptors were neither signed nor hash-pinned; no descriptor is fetched any more, and only the built-in ones (`ClearProvenance::BuiltIn`) are "verified". | closed | [§6.1](#61-clear-signing-and-provenance) |
 | G26 | **Closed by spec 111 (B3).** On a network Vela's curated lists cover with fewer than two providers, the other source came from the chain-data service's index. The public RPCs of that tier are now built into the core (`RpcSource::Builtin`, `rust/crates/vela-core/src/app/chain_rpcs.rs`), so no service names a corroborating source. Two endpoints of one backend under two registrable domains still pass `corroborate::independent` (G1). | closed | [§6.4](#64-two-provider-simulation-and-the-state-diff-guard); G1 |
 | G27 | **getvela.app loads a third-party analytics script, and has no `script-src` CSP.** Rybbit's `https://tj.appsdata.org/api/script.js` is loaded, unpinned and without Subresource Integrity, on every page but `/chain-setup` (`app-web/getvela.app/src/routes/+layout.svelte`), and the site's CSP is `frame-ancestors 'none'` alone (`app-web/getvela.app/src/lib/security-headers.ts`). The Permissions-Policy keeps that script from using `getvela.app` passkeys, but whoever controls it can rewrite any page it runs on, including the download links and the docs that say how to verify a build. Leaving the tag off `/chain-setup` does not keep the script from that page's deployer key: the key is in the origin's `localStorage` (`app-web/getvela.app/src/lib/chain-setup/deployer-wallet.ts#STORAGE_KEY`), which the script can read from any other page of the site, and a client-side navigation to `/chain-setup` from a page that loaded the script keeps it running there. Recommended: remove it, or self-host a pinned copy with SRI, and add a `script-src` CSP. Not changed here: the site's inline SvelteKit scripts would first need kit's hash-mode CSP. | open | [§11](#11-privacy); [hardening §4](security/hardening.md#4-origin-hardening-review-1-1) |
-| G28 | **The association files still name the former phone apps.** Vela ships no iOS or Android app since spec 111 (D8), but `assetlinks.json` and `apple-app-site-association` (§4) still list the Android upload key's app and the iOS app id, so whoever holds those signing identities could ship an app the OS lets use `getvela.app` platform passkeys. Remove both entries (and their tests' pins). | open, owner item | [§4](#4-trust-assumptions); [VELA-2026-003](security/advisories/VELA-2026-003-passkey-app-association.md) |
+| G28 | **Closed in code by spec 111; open in production until the site is redeployed.** The association files named the former phone apps (the Android upload key's app and the iOS app id), so whoever held those signing identities could have shipped an app the OS lets use `getvela.app` platform passkeys. Both routes and their pins are gone; a request for either file is answered 404 (`app-web/getvela.app/e2e/routing.e2e.ts`, `app-web/vela-wallet/e2e/pay-link.e2e.ts`). The deployed site serves the old files until the next deploy. | closed in code; owner item: deploy | [§4](#4-trust-assumptions); [VELA-2026-003](security/advisories/VELA-2026-003-passkey-app-association.md) |
 
 Open bugs in the tracker are in [`docs/KNOWN-BUGS.md`](KNOWN-BUGS.md); the security-relevant ones
 are SEC-PARENT-1, SEC-PARENT-2 and SEC-PARENT-3 (all fixed on this branch) and R22-PLAN-1.
@@ -728,4 +754,4 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-11-09 | `fa6083c87` | First version (Round 23), following the outline of the 2026-11-07 internal review. Supersedes the whitepaper's "Threats considered" as the reference threat model. |
 | 2026-11-12 | `41d0c60b2` | Round 22 follow-ups (§39): the one-provider rule and `SigningDisagreed` (§6.4, §7, G22); charged = shown with no livelock and the fee headroom (§6.9, G23); every unbounded grant held (§6.6). |
 | 2026-11-12 | `dff291256` | Final review, docs and CI: re-stamped (§1); the association tests run in CI (§4); §6.2's guarantee limited to canonical addresses (G24); descriptors not signed or pinned (§6.1, G25); the chain index as second source (G26); getvela.app's analytics script and missing `script-src` (G27); "blocking" and the web core's attestation said as they are (§12, G5); G11 aligned with the page's code; a member's genesis read from its creation (§6.14, §40); a site's approved request counted without kind or network (§11). |
-| 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). |
+| 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). Then the cleanup: §6.16 says what defends what (one node's `eth_getCode`, judged by the core's `activation_from_answer` through the wasm; the keys guarded by `keys_make_address` and `init_code_for_account`, which every web initCode now goes through), the removed fork tests are no longer cited (§6.4, §6.10, §6.13, §12), the association files are gone (§4, G28 closed in code). |

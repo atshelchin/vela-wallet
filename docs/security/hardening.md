@@ -76,8 +76,9 @@ not sent.
 - The signing page shows "Valid until <date>" in the fee note and refuses an operation with
   no expiry (`refuse.noExpiry`) or an unreadable window (`refuse.badWindow`).
 
-**Proof on the fork** (`rust/crates/vela-core/tests/safe_op_window_fork.rs`, 4/4 on a fresh
-harness). Each case runs a fixture account's first operation, which deploys through
+**Proof on the fork** (a fork test, 4/4 on a fresh harness when it ran; **removed in spec 111**
+with the fork harness, so this is no longer re-proven — the window's stamping and refusal stay
+pinned by `user_op`'s unit tests). Each case ran a fixture account's first operation, which deploys through
 `initCode`, signed by the fixture key over the core's hash and enveloped by the core:
 1. `Safe4337Module.getOperationHash` equals the core's hash for windows
    `0..0`, `0..1800001800`, `1700000000..1800000000` and `0x010203040506..0x0a0b0c0d0e0f`.
@@ -354,9 +355,11 @@ request's chain read through the wallet's own RPC:
 - `erc6492_wrap` refuses keys that do not make the account: an envelope never deploys
   anything but the account that signed.
 
-**Proof on the fork** (`erc6492_fork.rs` builds the signatures exactly as the wallet does,
-`scripts/onchain/erc6492/verify.mjs` verifies them with viem's `verifyMessage` /
-`verifyTypedData` — universal validation, the deployless UniversalSigValidator):
+**Proof on the fork** (when it ran — the fork test and its viem verify script were **removed in
+spec 111**, so this is not re-proven; `tests/erc6492.rs` pins the envelope. The fork test built
+the signatures exactly as the wallet does, and the script verified them with viem's
+`verifyMessage` / `verifyTypedData` — universal validation, the deployless
+UniversalSigValidator):
 a `personal_sign`, a typed-data request and a sign-in, each from a counterfactual
 account (the envelope) and a deployed one (deployed by its own factory call; the bare
 signature): **21/21 checks** with viem 2.54.6 — all six verify, each tampered twin does
@@ -585,10 +588,10 @@ clean diff for a takeover, or "not an owner" to clear a parent-Safe request.
   - on the captured fork vectors: one node's word is unread, two honest nodes are plain, a
     lying first or second node is never plain, and a liar cannot hide the honest node's
     Bybit refusal.
-- **The lying RPC, on the fork** (`tests/fork_proxy`, a local proxy that rewrites
-  `eth_simulateV1` logs to none and a prestate diff to "only the nonce moves", and refuses
-  the probe):
-  - `tests/signing_truth_fork.rs`: a real WXDAI drain, through the real pool machine and
+- **The lying RPC, on the fork** (a local proxy that rewrote `eth_simulateV1` logs to none and
+  a prestate diff to "only the nonce moves", and refused the probe; it and the fork test below
+  were **removed in spec 111**, so this is no longer re-run):
+  - the fork test: a real WXDAI drain, through the real pool machine and
     real HTTP. Two honest nodes see the outflow, believe it and the confirm is plain. The
     liar alone gives `unconfirmed`, never "No asset changes". The liar beside an honest
     node, first or second, gives `simDisagreed` and "… anyway", held.
@@ -793,8 +796,8 @@ making. Separately, a Max was charged at its old figures (r22-1, iOS), and a sit
 `a_press_signs_only_the_fee_it_carries_even_on_a_fresh_look` (the fee leg is the 999
 carried over a quote of 1; a figure under the quote stops); `a_site_send_signs_the_fee_shown_or_nothing_when_the_quote_rose`;
 `app_fee_eth_mainnet.rs` (the relay's published figures unchanged, shown with the
-headroom). The fork relay stand-in moves its gas price on every quote (`relay.py`
-`MOVING_GAS`, `/v1/test/gas`) for the shells' onchain proof.
+headroom). (The fork relay stand-in that moved its gas price on every quote for the shells'
+onchain proof went with the fork harness in spec 111.)
 
 ### 18.3 Smaller faults (S3/S4)
 
@@ -937,25 +940,25 @@ PeerConnect client was a built `dist/` with a source commit that turned out to b
   - The commit-pinned git dependencies (and uniffi, until spec 111) are ignored, because they must
     move by hand.
   - The header says that a `rust/Cargo.lock` bump must rebuild the web wasm in the same PR.
-- **gpui pinned** (desktop only; moot since D9) to the commit the lockfile already resolved,
-  `c97b7c0ea41acf56e9726964eca10c2078e921b0`. This applies to `gpui`, `gpui_platform` and
-  `vendor/gpui_macos`'s four zed dependencies (otherwise Cargo sees two sources and a second
+- **gpui pinned** (desktop only; moot since D9, the desktop and its vendored gpui crate are
+  gone) to the commit the lockfile already resolved,
+  `c97b7c0ea41acf56e9726964eca10c2078e921b0`. This applied to `gpui`, `gpui_platform` and the
+  vendored macOS gpui crate's four zed dependencies (otherwise Cargo sees two sources and a second
   gpui). `dotlottie-rs` moved from a tag to the tag's commit. Nothing that is built changed:
   the same 21 packages at the same commit, and `cargo check --locked` passes both ways.
   **Moved** after 0.9.11 to Zed v1.28.1, `e8bc16acee5ae1937600d571d441c4b5d7b0d288` (G6): the
   same gpui as the Zed release, as the owner chose — a commit Zed shipped, rather than the
   smallest move past the Apache-2.0 relicense. The zed revs are now eight (`gpui`,
   `gpui_platform` and the test `gpui` in the app; `gpui`, `gpui_apple`, `collections`,
-  `gpui_util`, `scheduler` in `vendor/gpui_macos`), the vendored crate was refreshed from that
+  `gpui_util`, `scheduler` in the vendored macOS crate), the vendored crate was refreshed from that
   commit with the spec 095 edits re-applied, and gpui's own pins brought three git sources
   into `deny.toml` (wgpu's repository for the Linux renderer, Zed's `oo7` and
   `wasm_thread` forks).
 - **PeerConnect, rebuilt from source.** A VENDOR.json beside the vendored client recorded the
   repository, commit, toolchain (rustc 1.97.1), wasm-bindgen (0.2.129), the recipe, the local
   patch and every file's sha256, checked by hash on every PR and rebuilt byte for byte in CI
-  `supply-chain`. **Spec 111:** the vendored client went with multisig (its only user), so
-  there is nothing left to check; `scripts/check-peerconnect-vendor.mjs` and its CI steps are
-  to be removed with it.
+  `supply-chain`. **Spec 111:** the vendored client went with multisig (its only user), and its
+  rebuild check and CI steps went with it: there is nothing left to check.
 
 **What the gates found today, and what was done.** (Rows marked *desktop* went with the desktop
 app in spec 111, D9; they are kept as the record.)
@@ -1163,8 +1166,9 @@ already published. After R21 the core refuses what an older page signs: `6d7172b
 zero validity window, which the core rejects as `WrongChallenge`. So the apps' page path
 could not be exercised locally against a newer page.
 
-**Decision.** There is one core rule, `launch::set_test_launch(version, test_build)`. In a
-test build it names the version that `target()` picks, whatever the index lists.
+**Decision (removed in spec 111).** There was one core rule, `set_test_launch(version,
+test_build)` in the core's launch module. In a test build it named the version that `target()`
+picks, whatever the index lists.
 - It is refused unless `test_build` is true.
 - It is refused unless the version is in `BUILD_ALLOWED`. A test build opens a page this build
   accepts, or none.
@@ -1173,9 +1177,10 @@ test build it names the version that `target()` picks, whatever the index lists.
 
 The desktop read it from a developer-only environment variable, refused in a release binary by
 its release check, and the phone apps had their own debug-only inputs; all three went in spec 111
-(D8, D9). No shipped surface calls it today.
+(D8, D9), and with no caller left the rule and its test went too (the core keeps only what the
+wasm reaches).
 
-Measured: core `tests/test_launch_input.rs` — a release build is refused, and so is a version
+Measured while it existed: a release build is refused, and so is a version
 not in `BUILD_ALLOWED`. In a test build, `target()` picks the named version with no index,
 against an index that lists only what is deployed, and on a local page; other bytes are still
 refused, and a blocked version still falls back.
@@ -1248,7 +1253,7 @@ DNSSEC/CAA/registry lock) is done. The owner decides; nothing here depends on it
 3. **Turn on Dependabot alerts and security updates** (Settings → Code security). The file
    alone only schedules version updates.
 4. **Done (G6; moot since D9, the desktop is gone).** The licence risk was accepted for 0.9.11 only; the gpui pin then moved to
-   Zed v1.28.1 (`e8bc16ac…`, past the relicense `ac5af8b9`), `vendor/gpui_macos` was refreshed
+   Zed v1.28.1 (`e8bc16ac…`, past the relicense `ac5af8b9`), the vendored macOS gpui crate was refreshed
    and the three exceptions in `deny.toml` were deleted.
 5. **getvela.app's Worker**: bump kit, svelte and devalue (bun audit, in range).
 6. **Decide on the page-scoped RP ID** (above).

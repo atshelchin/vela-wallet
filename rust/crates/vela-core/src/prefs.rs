@@ -84,7 +84,8 @@ pub const AUTO_LANGUAGE: &str = "auto";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefs {
     pub theme: &'static str,
-    /// `auto`, or a locale tag as stored.
+    /// `auto`, or a shipped locale (`en`, `zh`) — never a removed one
+    /// (spec 111 B12, [`language`]).
     pub language: String,
     pub text_scale: &'static str,
     pub number_format: &'static str,
@@ -111,13 +112,26 @@ pub fn theme(raw: Option<&str>) -> &'static str {
 }
 
 /// A stored language: `system` (Android's word), empty and absent read as
-/// [`AUTO_LANGUAGE`].
+/// [`AUTO_LANGUAGE`]; anything else as the shipped locale
+/// [`crate::i18n::resolve_locale`] makes of it (spec 111 B12) — `zh-TW`,
+/// `zh-HK` and every other Chinese tag are `zh`, a removed or unknown
+/// language is `en`. Always `auto`, `en` or `zh`.
 #[must_use]
 pub fn language(raw: Option<&str>) -> String {
     match raw.map(str::trim) {
         None | Some("" | "system" | "auto") => AUTO_LANGUAGE.to_owned(),
-        Some(tag) => tag.to_owned(),
+        Some(tag) => crate::i18n::resolve_locale(tag).to_owned(),
     }
+}
+
+/// Whether a stored language is one this build retired (spec 111 D7): one of
+/// [`crate::i18n::REMOVED`], in any case. [`migrations`] rewrites it to what
+/// [`language`] reads it as; an unknown value (a newer build's) is read the
+/// same way but left alone.
+fn is_removed_language(raw: &str) -> bool {
+    crate::i18n::REMOVED
+        .iter()
+        .any(|removed| removed.eq_ignore_ascii_case(raw))
 }
 
 /// A stored text size: a level's name, or an older shell's slider index.
@@ -485,8 +499,18 @@ pub fn migrations(entries: &[(String, String)]) -> Vec<(String, Option<String>)>
     if get(keys::THEME) == Some("auto") {
         writes.push((keys::THEME.to_owned(), Some(prefs.theme.to_owned())));
     }
-    if matches!(get(keys::LANGUAGE), Some("system" | "")) {
-        writes.push((keys::LANGUAGE.to_owned(), Some(AUTO_LANGUAGE.to_owned())));
+    match get(keys::LANGUAGE) {
+        Some("system" | "") => {
+            writes.push((keys::LANGUAGE.to_owned(), Some(AUTO_LANGUAGE.to_owned())));
+        }
+        // Spec 111 B12: a stored choice of a removed language is cleared —
+        // rewritten to the locale it reads as, so what the person sees does
+        // not change when the write lands: a Traditional Chinese choice keeps
+        // Chinese (`zh`), every other one is English.
+        Some(stored) if is_removed_language(stored) => {
+            writes.push((keys::LANGUAGE.to_owned(), Some(prefs.language.clone())));
+        }
+        _ => {}
     }
     // Android kept the text size inside `vela.localePrefs`: it moves to its
     // own key, and the record is written back without it.
@@ -686,9 +710,52 @@ mod tests {
         assert_eq!((prefs.theme, prefs.text_scale), ("system", "standard"));
         assert_eq!(text_scale_factor("xlarge"), 1.35);
         assert_eq!(
-            read(&entries(&[("vela.language", "zh-TW")])).language,
-            "zh-TW"
+            read(&entries(&[("vela.language", "zh-Hant-SG")])).language,
+            "zh",
+            "an unknown Chinese tag reads as Chinese"
         );
+        assert_eq!(
+            read(&entries(&[("vela.language", "eo")])).language,
+            "en",
+            "an unknown language reads as English"
+        );
+        assert!(
+            migrations(&entries(&[("vela.language", "eo")])).is_empty(),
+            "and is not overwritten: a newer build may ship it"
+        );
+    }
+
+    /// Spec 111 B12: a stored choice of a removed language is read as the
+    /// locale it falls back to, and rewritten to it.
+    #[test]
+    fn a_removed_language_is_read_as_its_fallback_and_rewritten() {
+        for removed in crate::i18n::REMOVED {
+            let want = if removed.starts_with("zh") {
+                "zh"
+            } else {
+                "en"
+            };
+            let stored = entries(&[("vela.language", removed)]);
+            assert_eq!(read(&stored).language, want, "{removed}");
+            assert_eq!(
+                migrations(&stored),
+                vec![("vela.language".to_owned(), Some(want.to_owned()))],
+                "{removed}"
+            );
+            let after = entries(&[("vela.language", want)]);
+            assert!(migrations(&after).is_empty(), "{removed}: settled");
+        }
+        // Case-insensitively: a shell that stored `zh-tw` gets the same.
+        assert_eq!(
+            migrations(&entries(&[("vela.language", "zh-tw")])),
+            vec![("vela.language".to_owned(), Some("zh".to_owned()))]
+        );
+        // The shipped ones and `auto` stay as they are.
+        for kept in ["en", "zh", "auto"] {
+            let stored = entries(&[("vela.language", kept)]);
+            assert_eq!(read(&stored).language, kept);
+            assert!(migrations(&stored).is_empty(), "{kept}");
+        }
     }
 
     #[test]

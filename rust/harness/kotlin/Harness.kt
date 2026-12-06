@@ -916,8 +916,10 @@ fun main(args: Array<String>) {
             val locales = suite.getJSONArray("locales")
             val keys = suite.getJSONArray("keys")
             val values = suite.getJSONObject("values")
-            if (locales.length() != 15) {
-                failures.add("$suiteName: locale set shrank to ${locales.length()}")
+            // Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+            val shipped = listOf("en", "zh")
+            if ((0 until locales.length()).map { locales.getString(it) } != shipped) {
+                failures.add("$suiteName: locale set is $locales, not $shipped")
             }
             for (li in 0 until locales.length()) {
                 val lng = locales.getString(li)

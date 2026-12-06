@@ -66,17 +66,17 @@ fn i18n_bench() {
         Ok(e) => e,
         Err(e) => unreachable!("{e}"),
     };
-    match Catalog::embedded("ru") {
+    match Catalog::embedded("zh") {
         Ok(c) => {
             engine.load_catalog(c);
         }
-        Err(e) => unreachable!("i18n-ru must be enabled: {e}"),
+        Err(e) => unreachable!("i18n-zh must be enabled: {e}"),
     }
-    engine.change_language("ru");
+    engine.change_language("zh");
 
     // The shape SC-007 names: a key lookup, a plural selection and interpolation.
-    // Russian at count=21 is the interesting case — it selects `_one` through the
-    // four-category rule, which is the whole reason this feature exists.
+    // (Russian at count=21 was the case until spec 111 D7 removed it; Chinese
+    // runs the same candidate machinery with its one-category rule.)
     let vars: [(&str, Var<'_>); 0] = [];
     let plural_opts = Options {
         count: Some(Count::Num(21.0)),
@@ -104,7 +104,7 @@ fn i18n_bench() {
     let (_, miss_allocs) = count_allocations(|| engine.t("zz.no.such.key", &Options::default()));
 
     println!(
-        "t() plural (ru, count=21) -> {:?}   {plural_allocs} allocations",
+        "t() plural (zh, count=21) -> {:?}   {plural_allocs} allocations",
         plural_out.as_deref().unwrap_or("<err>")
     );
     println!(
@@ -165,7 +165,7 @@ fn i18n_bench() {
             }
         }
     };
-    absorb(repo.join("ja.json"));
+    absorb(repo.join("zh.json"));
     for ns in [
         "home",
         "send",
@@ -184,20 +184,20 @@ fn i18n_bench() {
         "contacts",
         "explore",
     ] {
-        absorb(repo.join("ja").join(format!("{ns}.json")));
+        absorb(repo.join("zh").join(format!("{ns}.json")));
     }
     let bytes = serde_json::Value::Object(merged).to_string().into_bytes();
     let start = Instant::now();
-    let loaded = Catalog::from_json("ja", &bytes);
+    let loaded = Catalog::from_json("zh", &bytes);
     let load_ms = start.elapsed().as_secs_f64() * 1e3;
-    assert!(loaded.is_ok(), "the ja catalog must parse");
+    assert!(loaded.is_ok(), "the zh catalog must parse");
 
     println!("t() plain key             : {plain_us:.3} us/call");
     println!("t() with plural           : {plural_us:.3} us/call");
     println!("t() with 2 interpolations : {interp_us:.3} us/call");
     println!("500-key screen            : {screen_ms:.3} ms");
     println!(
-        "Catalog::from_json (ja)   : {load_ms:.3} ms  ({} bytes)",
+        "Catalog::from_json (zh)   : {load_ms:.3} ms  ({} bytes)",
         bytes.len()
     );
 

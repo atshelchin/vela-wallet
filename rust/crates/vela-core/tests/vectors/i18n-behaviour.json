@@ -17,17 +17,17 @@
    }
   },
   {
-   "name": "count/ru/-1",
+   "name": "count/zh/-1",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": -1
     }
    },
    "expect": {
-    "value": "-1 получатель"
+    "value": "-1 位收款人"
    }
   },
   {
@@ -45,17 +45,17 @@
    }
   },
   {
-   "name": "count/ru/0",
+   "name": "count/zh/0",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 0
     }
    },
    "expect": {
-    "value": "0 получателей"
+    "value": "0 位收款人"
    }
   },
   {
@@ -73,17 +73,17 @@
    }
   },
   {
-   "name": "count/ru/1",
+   "name": "count/zh/1",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 1
     }
    },
    "expect": {
-    "value": "1 получатель"
+    "value": "1 位收款人"
    }
   },
   {
@@ -101,17 +101,17 @@
    }
   },
   {
-   "name": "count/ru/1.5",
+   "name": "count/zh/1.5",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 1.5
     }
    },
    "expect": {
-    "value": "1.5 получателей"
+    "value": "1.5 位收款人"
    }
   },
   {
@@ -129,17 +129,17 @@
    }
   },
   {
-   "name": "count/ru/2",
+   "name": "count/zh/2",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 2
     }
    },
    "expect": {
-    "value": "2 получателя"
+    "value": "2 位收款人"
    }
   },
   {
@@ -157,17 +157,17 @@
    }
   },
   {
-   "name": "count/ru/5",
+   "name": "count/zh/5",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 5
     }
    },
    "expect": {
-    "value": "5 получателей"
+    "value": "5 位收款人"
    }
   },
   {
@@ -185,17 +185,17 @@
    }
   },
   {
-   "name": "count/ru/21",
+   "name": "count/zh/21",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 21
     }
    },
    "expect": {
-    "value": "21 получатель"
+    "value": "21 位收款人"
    }
   },
   {
@@ -213,17 +213,17 @@
    }
   },
   {
-   "name": "count/ru/101",
+   "name": "count/zh/101",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 101
     }
    },
    "expect": {
-    "value": "101 получатель"
+    "value": "101 位收款人"
    }
   },
   {
@@ -241,17 +241,17 @@
    }
   },
   {
-   "name": "count/ru/1000000",
+   "name": "count/zh/1000000",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 1000000
     }
    },
    "expect": {
-    "value": "1000000 получателей"
+    "value": "1000000 位收款人"
    }
   },
   {
@@ -271,10 +271,10 @@
    }
   },
   {
-   "name": "count/ru/NaN",
+   "name": "count/zh/NaN",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": {
@@ -283,7 +283,7 @@
     }
    },
    "expect": {
-    "value": "NaN получателей"
+    "value": "NaN 位收款人"
    }
   },
   {
@@ -301,10 +301,10 @@
    }
   },
   {
-   "name": "count/ru/\"3\"",
+   "name": "count/zh/\"3\"",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": "3"
@@ -330,10 +330,10 @@
    }
   },
   {
-   "name": "ordinal/ru/1",
+   "name": "ordinal/zh/1",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 1,
@@ -341,7 +341,7 @@
     }
    },
    "expect": {
-    "value": "1 получателей"
+    "value": "1 位收款人"
    }
   },
   {
@@ -360,10 +360,10 @@
    }
   },
   {
-   "name": "ordinal/ru/2",
+   "name": "ordinal/zh/2",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 2,
@@ -371,7 +371,7 @@
     }
    },
    "expect": {
-    "value": "2 получателей"
+    "value": "2 位收款人"
    }
   },
   {
@@ -390,10 +390,10 @@
    }
   },
   {
-   "name": "ordinal/ru/3",
+   "name": "ordinal/zh/3",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 3,
@@ -401,7 +401,7 @@
     }
    },
    "expect": {
-    "value": "3 получателей"
+    "value": "3 位收款人"
    }
   },
   {
@@ -420,10 +420,10 @@
    }
   },
   {
-   "name": "ordinal/ru/4",
+   "name": "ordinal/zh/4",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 4,
@@ -431,7 +431,7 @@
     }
    },
    "expect": {
-    "value": "4 получателей"
+    "value": "4 位收款人"
    }
   },
   {
@@ -450,10 +450,10 @@
    }
   },
   {
-   "name": "ordinal/ru/11",
+   "name": "ordinal/zh/11",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 11,
@@ -461,7 +461,7 @@
     }
    },
    "expect": {
-    "value": "11 получателей"
+    "value": "11 位收款人"
    }
   },
   {
@@ -480,10 +480,10 @@
    }
   },
   {
-   "name": "ordinal/ru/21",
+   "name": "ordinal/zh/21",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "send.recipientCount",
     "opts": {
      "count": 21,
@@ -491,7 +491,7 @@
     }
    },
    "expect": {
-    "value": "21 получателей"
+    "value": "21 位收款人"
    }
   },
   {
@@ -883,10 +883,10 @@
    }
   },
   {
-   "name": "default/other-ru-many",
+   "name": "default/other-zh-other",
    "fn": "i18n_t",
    "input": {
-    "lng": "ru",
+    "lng": "zh",
     "key": "zz.missing",
     "opts": {
      "count": 5,
@@ -898,7 +898,7 @@
     }
    },
    "expect": {
-    "value": "MANY"
+    "value": "OTHER"
    }
   },
   {
@@ -2117,69 +2117,25 @@
    }
   },
   {
-   "name": "fallback/en-misses/contacts.batchSendHintCount_few",
+   "name": "fallback/removed-locale/ja",
    "fn": "i18n_t",
    "input": {
-    "lng": "en",
-    "key": "contacts.batchSendHintCount_few"
+    "lng": "ja",
+    "key": "common.cancel"
    },
    "expect": {
-    "value": "contacts.batchSendHintCount_few"
+    "value": "Cancel"
    }
   },
   {
-   "name": "fallback/en-misses/contacts.batchSendHintCount_many",
+   "name": "fallback/removed-locale/zh-TW",
    "fn": "i18n_t",
    "input": {
-    "lng": "en",
-    "key": "contacts.batchSendHintCount_many"
+    "lng": "zh-TW",
+    "key": "common.cancel"
    },
    "expect": {
-    "value": "contacts.batchSendHintCount_many"
-   }
-  },
-  {
-   "name": "fallback/en-misses/contacts.batchSendHintTitledCount_few",
-   "fn": "i18n_t",
-   "input": {
-    "lng": "en",
-    "key": "contacts.batchSendHintTitledCount_few"
-   },
-   "expect": {
-    "value": "contacts.batchSendHintTitledCount_few"
-   }
-  },
-  {
-   "name": "fallback/en-misses/contacts.batchSendHintTitledCount_many",
-   "fn": "i18n_t",
-   "input": {
-    "lng": "en",
-    "key": "contacts.batchSendHintTitledCount_many"
-   },
-   "expect": {
-    "value": "contacts.batchSendHintTitledCount_many"
-   }
-  },
-  {
-   "name": "fallback/en-misses/contacts.groupMembers_few",
-   "fn": "i18n_t",
-   "input": {
-    "lng": "en",
-    "key": "contacts.groupMembers_few"
-   },
-   "expect": {
-    "value": "contacts.groupMembers_few"
-   }
-  },
-  {
-   "name": "fallback/en-misses/contacts.groupMembers_many",
-   "fn": "i18n_t",
-   "input": {
-    "lng": "en",
-    "key": "contacts.groupMembers_many"
-   },
-   "expect": {
-    "value": "contacts.groupMembers_many"
+    "value": "取消"
    }
   },
   {
@@ -2412,10 +2368,9 @@
     "requested": "de"
    },
    "expect": {
-    "language": "de",
-    "resolved_language": "de",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "de",
      "en"
     ]
    }
@@ -2430,7 +2385,7 @@
     }
    },
    "expect": {
-    "value": "Sprache"
+    "value": "Language"
    }
   },
   {
@@ -2440,10 +2395,9 @@
     "requested": "de"
    },
    "expect": {
-    "language": "de",
-    "resolved_language": "de",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "de",
      "en"
     ]
    }
@@ -2662,10 +2616,10 @@
     "requested": "zh-TW"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "zh",
+    "resolved_language": "zh",
     "languages": [
-     "zh-TW",
+     "zh",
      "en"
     ]
    }
@@ -2680,7 +2634,7 @@
     }
    },
    "expect": {
-    "value": "語言"
+    "value": "Language"
    }
   },
   {
@@ -2690,10 +2644,10 @@
     "requested": "zh-TW"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "zh",
+    "resolved_language": "zh",
     "languages": [
-     "zh-TW",
+     "zh",
      "en"
     ]
    }
@@ -2705,10 +2659,10 @@
     "requested": "zh-tw"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "zh",
+    "resolved_language": "zh",
     "languages": [
-     "zh-TW",
+     "zh",
      "en"
     ]
    }
@@ -2723,7 +2677,7 @@
     }
    },
    "expect": {
-    "value": "語言"
+    "value": "Language"
    }
   },
   {
@@ -2733,10 +2687,10 @@
     "requested": "zh-tw"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "zh",
+    "resolved_language": "zh",
     "languages": [
-     "zh-TW",
+     "zh",
      "en"
     ]
    }
@@ -2748,10 +2702,9 @@
     "requested": "ZH-TW"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "zh-TW",
      "en"
     ]
    }
@@ -2766,7 +2719,7 @@
     }
    },
    "expect": {
-    "value": "語言"
+    "value": "Language"
    }
   },
   {
@@ -2776,10 +2729,9 @@
     "requested": "ZH-TW"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "zh-TW",
      "en"
     ]
    }
@@ -2791,10 +2743,9 @@
     "requested": "ZH-tw"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "zh-TW",
      "en"
     ]
    }
@@ -2809,7 +2760,7 @@
     }
    },
    "expect": {
-    "value": "語言"
+    "value": "Language"
    }
   },
   {
@@ -2819,10 +2770,9 @@
     "requested": "ZH-tw"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "zh-TW",
      "en"
     ]
    }
@@ -2834,10 +2784,9 @@
     "requested": "zH-Tw"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "zh-TW",
      "en"
     ]
    }
@@ -2852,7 +2801,7 @@
     }
    },
    "expect": {
-    "value": "語言"
+    "value": "Language"
    }
   },
   {
@@ -2862,10 +2811,9 @@
     "requested": "zH-Tw"
    },
    "expect": {
-    "language": "zh-TW",
-    "resolved_language": "zh-TW",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "zh-TW",
      "en"
     ]
    }
@@ -2963,10 +2911,9 @@
     "requested": "es-AR"
    },
    "expect": {
-    "language": "es-MX",
-    "resolved_language": "es-MX",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "es-MX",
      "en"
     ]
    }
@@ -2991,10 +2938,9 @@
     "requested": "es-AR"
    },
    "expect": {
-    "language": "es-MX",
-    "resolved_language": "es-MX",
+    "language": "en",
+    "resolved_language": "en",
     "languages": [
-     "es-MX",
      "en"
     ]
    }
@@ -3038,6 +2984,217 @@
     "resolved_language": "zh",
     "languages": [
      "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-init/zh-HK",
+   "fn": "i18n_resolve_language",
+   "input": {
+    "requested": "zh-HK"
+   },
+   "expect": {
+    "language": "zh",
+    "resolved_language": "zh",
+    "languages": [
+     "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-per-call/zh-HK",
+   "fn": "i18n_t_lng_option",
+   "input": {
+    "key": "language.title",
+    "opts": {
+     "lng": "zh-HK"
+    }
+   },
+   "expect": {
+    "value": "Language"
+   }
+  },
+  {
+   "name": "resolve-change/zh-HK",
+   "fn": "i18n_change_language",
+   "input": {
+    "requested": "zh-HK"
+   },
+   "expect": {
+    "language": "zh",
+    "resolved_language": "zh",
+    "languages": [
+     "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-init/zh-CN",
+   "fn": "i18n_resolve_language",
+   "input": {
+    "requested": "zh-CN"
+   },
+   "expect": {
+    "language": "zh",
+    "resolved_language": "zh",
+    "languages": [
+     "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-per-call/zh-CN",
+   "fn": "i18n_t_lng_option",
+   "input": {
+    "key": "language.title",
+    "opts": {
+     "lng": "zh-CN"
+    }
+   },
+   "expect": {
+    "value": "Language"
+   }
+  },
+  {
+   "name": "resolve-change/zh-CN",
+   "fn": "i18n_change_language",
+   "input": {
+    "requested": "zh-CN"
+   },
+   "expect": {
+    "language": "zh",
+    "resolved_language": "zh",
+    "languages": [
+     "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-init/zh-Hans",
+   "fn": "i18n_resolve_language",
+   "input": {
+    "requested": "zh-Hans"
+   },
+   "expect": {
+    "language": "zh",
+    "resolved_language": "zh",
+    "languages": [
+     "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-per-call/zh-Hans",
+   "fn": "i18n_t_lng_option",
+   "input": {
+    "key": "language.title",
+    "opts": {
+     "lng": "zh-Hans"
+    }
+   },
+   "expect": {
+    "value": "Language"
+   }
+  },
+  {
+   "name": "resolve-change/zh-Hans",
+   "fn": "i18n_change_language",
+   "input": {
+    "requested": "zh-Hans"
+   },
+   "expect": {
+    "language": "zh",
+    "resolved_language": "zh",
+    "languages": [
+     "zh",
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-init/ja",
+   "fn": "i18n_resolve_language",
+   "input": {
+    "requested": "ja"
+   },
+   "expect": {
+    "language": "en",
+    "resolved_language": "en",
+    "languages": [
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-per-call/ja",
+   "fn": "i18n_t_lng_option",
+   "input": {
+    "key": "language.title",
+    "opts": {
+     "lng": "ja"
+    }
+   },
+   "expect": {
+    "value": "Language"
+   }
+  },
+  {
+   "name": "resolve-change/ja",
+   "fn": "i18n_change_language",
+   "input": {
+    "requested": "ja"
+   },
+   "expect": {
+    "language": "en",
+    "resolved_language": "en",
+    "languages": [
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-init/pt-BR",
+   "fn": "i18n_resolve_language",
+   "input": {
+    "requested": "pt-BR"
+   },
+   "expect": {
+    "language": "en",
+    "resolved_language": "en",
+    "languages": [
+     "en"
+    ]
+   }
+  },
+  {
+   "name": "resolve-per-call/pt-BR",
+   "fn": "i18n_t_lng_option",
+   "input": {
+    "key": "language.title",
+    "opts": {
+     "lng": "pt-BR"
+    }
+   },
+   "expect": {
+    "value": "Language"
+   }
+  },
+  {
+   "name": "resolve-change/pt-BR",
+   "fn": "i18n_change_language",
+   "input": {
+    "requested": "pt-BR"
+   },
+   "expect": {
+    "language": "en",
+    "resolved_language": "en",
+    "languages": [
      "en"
     ]
    }

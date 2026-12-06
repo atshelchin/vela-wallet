@@ -52,7 +52,8 @@ const indexOf = (section, svg) => fragmentIndex.get(`${section}:${svg}`) ?? null
 // the same 18,975 cases run through `Values::Owned` on this surface and through
 // `Values::Static` in the Rust suite — the cheapest available proof that the two
 // representations agree (spec 004 T048).
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+const LOCALES = ['en', 'zh'];
 const ASSET_DIR = join(RUST_DIR, '..', 'assets', 'i18n');
 // The on-demand namespaces (gen-i18n's `ON_DEMAND`, `assets/i18n/<name>/<lng>.json`)
 // are deep-merged in, as the web app merges them for the screens that draw them:
@@ -485,8 +486,8 @@ const boundary = [];
 // available: the UI pins to the boot language while `i18n.language` moves.
 {
   const e = new wasm.I18n(assets.en);
-  e.loadCatalog('ja', assets.ja);
-  e.changeLanguage('ja');
+  e.loadCatalog('zh', assets.zh);
+  e.changeLanguage('zh');
   try {
     // `ordinal` is a typed `bool`; `undefined` decodes as a unit value.
     e.t('common.cancel', { ordinal: undefined });
@@ -494,14 +495,14 @@ const boundary = [];
     /* rejecting the option is fine — poisoning the engine is not */
   }
   try {
-    e.changeLanguage('ja');
+    e.changeLanguage('zh');
   } catch (err) {
     boundary.push(
       `FR-023: a rejected option poisoned the engine — changeLanguage now throws "${err?.message ?? err}"`,
     );
   }
   try {
-    e.loadCatalog('ja', assets.ja);
+    e.loadCatalog('zh', assets.zh);
   } catch (err) {
     boundary.push(
       `FR-023: a rejected option poisoned the engine — loadCatalog now throws "${err?.message ?? err}"`,

@@ -1528,14 +1528,42 @@ pub fn i18n_plural_suffixes(locale: String) -> Vec<String> {
 /// What "follow the system" resolves to: the first of the platform's
 /// preferred languages (most preferred first; BCP-47 or POSIX) a shipped
 /// locale serves, else `en` (spec 095 — the rule iOS and Android each kept a
-/// copy of).
+/// copy of). Since spec 111 B12 any Chinese tag, Traditional included, is
+/// `zh`; the answer is always `en` or `zh`.
 #[uniffi::export]
 pub fn i18n_system_language(preferred: Vec<String>) -> String {
     vela_core::i18n::system_language(&preferred).to_owned()
 }
 
+/// Spec 111 B12: the shipped locale (`en` or `zh`) for any language tag — a
+/// stored choice, a `lang=` parameter. Any Chinese tag, Traditional included
+/// (`zh-TW`, `zh-HK`, `zh-Hant`), is `zh`; everything else is `en`. A stored
+/// choice that needs rewriting is one where `i18n_resolve_locale(stored) !=
+/// stored` (`prefs_migrations` does it).
+#[uniffi::export]
+pub fn i18n_resolve_locale(tag: String) -> String {
+    vela_core::i18n::resolve_locale(&tag).to_owned()
+}
+
+/// The shipped locales, in picker order: `["en", "zh"]` (spec 111 D7).
+#[uniffi::export]
+pub fn i18n_supported_languages() -> Vec<String> {
+    vela_core::i18n::SUPPORTED
+        .iter()
+        .map(|tag| (*tag).to_owned())
+        .collect()
+}
+
+/// What a shipped locale calls itself (`English`, `简体中文`) — a language
+/// picker's row; an unknown tag answers with the tag.
+#[uniffi::export]
+pub fn i18n_endonym(tag: String) -> String {
+    vela_core::i18n::endonym(&tag).to_owned()
+}
+
 /// The Apple localization codes for the shipped locales, in their order
-/// (spec 095) — what the iPhone app's `CFBundleLocalizations` must list.
+/// (spec 095) — what the iPhone app's `CFBundleLocalizations` must list:
+/// `["en", "zh-Hans"]` since spec 111 D7.
 #[uniffi::export]
 pub fn i18n_apple_localizations() -> Vec<String> {
     vela_core::i18n::apple_localizations()

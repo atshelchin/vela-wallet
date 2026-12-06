@@ -196,7 +196,7 @@ impl Loc {
 
 /// Every language the app ships, for [`Loc::for_language`].
 #[cfg(test)]
-pub(crate) const LANGUAGES: [&str; 15] = vela_core::i18n::SUPPORTED;
+pub(crate) const LANGUAGES: [&str; 2] = vela_core::i18n::SUPPORTED;
 
 /// The language the app shows — the shipped tag the strings resolved to
 /// (`zh-HK`, `pt-BR`, `en`) — without building an engine. What a signing page

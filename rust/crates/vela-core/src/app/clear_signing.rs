@@ -8846,7 +8846,11 @@ mod clear_term_tests {
             }
             checked += 1;
         }
-        assert_eq!(checked, 15, "every language checked");
+        assert_eq!(
+            checked,
+            crate::i18n::SUPPORTED.len(),
+            "every language checked"
+        );
     }
 
     /// The headline words are named by rules, never by a descriptor's text:

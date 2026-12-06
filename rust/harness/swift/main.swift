@@ -451,8 +451,8 @@ func canonicalTag(_ t: String) -> String {
 }
 
 var i18nSkippedCases: [String] = []
-let i18nLocales = ["en", "zh", "zh-TW", "zh-HK", "ja", "ko", "vi", "id", "tr",
-                   "es-MX", "pt-BR", "fr", "de", "ru", "it"]
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+let i18nLocales = ["en", "zh"]
 // COMPUTED, not a stored global: Swift initialises top-level bindings in source
 // order, and `vectorsPath` is declared further down. A stored `let` here read it
 // before its initialiser had run — which is undefined behaviour, and crashed the
@@ -711,8 +711,8 @@ for name in vectorFiles {
     if let locales = suite["locales"] as? [String],
        let keys = suite["keys"] as? [String],
        let values = suite["values"] as? [String: [String]] {
-        if locales.count != 15 {
-            failures.append("\(suiteName): locale set shrank to \(locales.count)")
+        if locales != i18nLocales {
+            failures.append("\(suiteName): locale set is \(locales), not \(i18nLocales)")
         }
         for lng in locales {
             guard let column = values[lng], column.count == keys.count else {

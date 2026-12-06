@@ -25,7 +25,8 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCALES_DIR = join(REPO_ROOT, 'rust/crates/vela-core/i18n/locales');
 const BASELINE_FILE = join(REPO_ROOT, 'scripts/i18n-corpus-baseline.json');
 
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
@@ -39,12 +40,8 @@ const PLURAL_SUFFIXES = ['_zero', '_one', '_two', '_few', '_many', '_other'];
  * same reason the Rust engine carries its own table.
  */
 const CLDR = {
-  en: ['one', 'other'], de: ['one', 'other'], tr: ['one', 'other'],
-  zh: ['other'], 'zh-TW': ['other'], 'zh-HK': ['other'], ja: ['other'],
-  ko: ['other'], vi: ['other'], id: ['other'],
-  it: ['one', 'many', 'other'], 'es-MX': ['one', 'many', 'other'],
-  fr: ['one', 'many', 'other'], 'pt-BR': ['one', 'many', 'other'],
-  ru: ['one', 'few', 'many', 'other'],
+  en: ['one', 'other'],
+  zh: ['other'],
 };
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));

@@ -936,7 +936,7 @@ impl SignerPageAdmission {
 
     /// The checked page, told to answer over [`trusted_signer_callback_url`]:
     /// the request deflated into the URL's FRAGMENT, which no server sees,
-    /// and `lang` — the language the app shows (`zh-HK`), so the page speaks
+    /// and `lang` — the language the app shows (`zh`), so the page speaks
     /// it — in the query (empty: the page follows the browser). Refused when
     /// the page was not admitted, or the check is too old (check again, then
     /// open).
@@ -1196,10 +1196,10 @@ mod tests {
         assert_eq!(line.state, SignerIntegrityState::Matches);
         assert_eq!(line.checked_at_ms, Some(1_000));
         let launch = admitted
-            .url_launch("{}".to_owned(), "t".to_owned(), "zh-HK".to_owned(), 2_000)
+            .url_launch("{}".to_owned(), "t".to_owned(), "zh".to_owned(), 2_000)
             .expect("admitted");
         assert!(
-            launch.starts_with(&format!("{url}?ch=url&lang=zh-HK#")),
+            launch.starts_with(&format!("{url}?ch=url&lang=zh#")),
             "{launch}"
         );
         assert!(admitted.is_fresh(2_000));

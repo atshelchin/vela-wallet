@@ -341,6 +341,9 @@ fn a_preference_must_be_one_the_wallet_offers() {
 
     for bad in [
         Preference::Language("xx".to_owned()),
+        // Spec 111 D7: a removed locale is not one the wallet offers.
+        Preference::Language("zh-TW".to_owned()),
+        Preference::Language("ja".to_owned()),
         Preference::TextScale("huge".to_owned()),
         Preference::NumberFormat("roman".to_owned()),
         Preference::Currency("usd".to_owned()),
@@ -353,7 +356,8 @@ fn a_preference_must_be_one_the_wallet_offers() {
     }
     for good in [
         Preference::Language("auto".to_owned()),
-        Preference::Language("zh-TW".to_owned()),
+        Preference::Language("zh".to_owned()),
+        Preference::Language("en".to_owned()),
         Preference::TextScale("xlarge".to_owned()),
         Preference::Currency("JPY".to_owned()),
         Preference::FeeSpeed(FeeTier::Slow),

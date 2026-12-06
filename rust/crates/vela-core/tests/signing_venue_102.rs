@@ -681,8 +681,8 @@ fn the_web_opens_the_checked_page_for_post_message() {
     );
     let checked = admitted.page().unwrap_or_else(|| unreachable!());
     assert_eq!(
-        checked.post_launch("zh-HK", 10),
-        Ok(format!("{}?ch=post&lang=zh-HK", chosen.url()))
+        checked.post_launch("zh", 10),
+        Ok(format!("{}?ch=post&lang=zh", chosen.url()))
     );
     assert_eq!(
         checked.post_launch("bad tag\"", 10),
@@ -736,8 +736,8 @@ fn the_web_opens_the_bytes_it_checked_where_its_origin_can_use_the_keys() {
     assert!(newest.opens_from_bytes(wallet));
     assert!(newest.opens_from_bytes("https://getvela.app"));
     assert_eq!(
-        newest.bytes_launch(wallet, "zh-HK", 10),
-        Ok(format!("#ch=post&lang=zh-HK&b={}", FROM_BYTES[0]))
+        newest.bytes_launch(wallet, "zh", 10),
+        Ok(format!("#ch=post&lang=zh&b={}", FROM_BYTES[0]))
     );
     assert_eq!(
         newest.bytes_launch(wallet, "", 10),
@@ -809,7 +809,7 @@ fn enforcement_is_on() {
 }
 
 /// Every integrity line and every reason a venue is blocked is a string in
-/// all 15 languages, so no shell draws a bare key.
+/// every shipped language, so no shell draws a bare key.
 #[test]
 fn every_line_is_in_every_language() {
     let mut keys: Vec<&str> = [
@@ -874,5 +874,5 @@ fn every_line_is_in_every_language() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 15);
+    assert_eq!(checked, vela_core::i18n::SUPPORTED.len());
 }

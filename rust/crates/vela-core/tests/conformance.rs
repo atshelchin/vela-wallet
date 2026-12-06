@@ -510,11 +510,15 @@ fn run_case(case: &Case) -> Result<(), String> {
             let owned = i18n_opts(input.get("opts"))?;
             let key = in_key(input, "key")?;
             let lng = in_str(input, "lng").unwrap_or_else(|_| "en".to_owned());
+            // The catalog a host holds is the one `lng` resolves to: a tag
+            // nothing ships for (a locale removed in spec 111 D7) has none, and
+            // renders the fallback.
+            let catalog_lng = i18n::resolve_language(&lng).language;
             let mut scratch = i18n::Scratch::default();
             let opts = owned.as_options(&mut scratch);
             check_string(
                 expect,
-                i18n_engine_for(&key, &lng, &lng, mode).and_then(|e| e.t(&key, &opts)),
+                i18n_engine_for(&key, &catalog_lng, &lng, mode).and_then(|e| e.t(&key, &opts)),
             )
         }
         "i18n_t_keys" => {
@@ -530,9 +534,9 @@ fn run_case(case: &Case) -> Result<(), String> {
             })
         }
         // Per-call `{lng}` is a DIFFERENT code path in i18next from
-        // init/changeLanguage — proved by the corpus: `zh_TW`, `zh-Hant`,
-        // `zh-Hant-TW` and `es-AR` resolve to a real locale through
-        // changeLanguage but fall through to `en` here. Two arms, deliberately.
+        // init/changeLanguage — proved by the corpus: `zh_TW`, `zh-TW`,
+        // `zh-Hant` and `zh-Hant-TW` resolve to `zh` through changeLanguage
+        // but fall through to `en` here. Two arms, deliberately.
         "i18n_t_lng_option" => {
             let owned = i18n_opts(input.get("opts"))?;
             let key = in_key(input, "key")?;
@@ -1300,10 +1304,10 @@ fn i18n_exhaustive_corpus() {
     // silently tests fewer keys and still reports green — the precise false
     // confidence the REQUIRED_SUITES pin exists to prevent, one level down.
     assert_eq!(
-        suite.locales.len(),
-        15,
-        "locale set shrank to {} — the corpus must cover every shipped language",
-        suite.locales.len()
+        suite.locales,
+        i18n::SUPPORTED,
+        "locale set is not the shipped one ({:?}) — the corpus must cover every shipped language (spec 111 D7: en, zh)",
+        suite.locales
     );
     assert!(
         suite.keys.len() >= 1141,

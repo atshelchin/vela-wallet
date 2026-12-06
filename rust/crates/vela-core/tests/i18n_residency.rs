@@ -1,8 +1,10 @@
 //! SC-005: only the language in use gets loaded.
 //!
 //! The claim this file exists to *measure* rather than assert: a cold start in
-//! Japanese holds `ja` + `en`, not the whole corpus, and a language switch does not
-//! monotonically grow memory.
+//! Chinese holds `zh` + `en`, not the whole corpus, and a language switch does not
+//! monotonically grow memory. Until spec 111 D7 (2026-12-06) Vela shipped 15
+//! locales and this measured `ja` + `en`, the largest pair; it ships `en` and
+//! `zh` now, so the pair is `zh` + `en`.
 //!
 //! Baseline to beat: `src/i18n/resources.ts` statically imports all 240 files and
 //! spreads them into one object, so every user carries **990,499 bytes** of strings
@@ -17,7 +19,7 @@ use vela_core::i18n::{Catalog, I18n};
 
 /// The pre-feature cost: every locale resident on every device.
 const CORPUS_BYTES: usize = 990_499;
-/// The bloat guard for `ja` + `en`.
+/// The bloat guard for `zh` + `en` (`ja` + `en` until spec 111 D7).
 ///
 /// What SC-005 REQUIRES is the sentence, not the number: "cold start in any
 /// single language loads at most that language plus the `en` fallback". The
@@ -94,12 +96,18 @@ const CORPUS_BYTES: usize = 990_499;
 /// address-first sign-in (the address question, "can't read the chain", six
 /// refusals) and the describe-a-network form (its title, intro and seven field
 /// errors) — 58 leaves in every locale — put the runtime route at 221,940,
-/// 3,840 over. Same rule as before: ~1 KB above the measurement. NOT yet
-/// approved by the owner: the words the old index sign-in used
-/// (`onboarding.login.recover*`, `registryUnreachable*`) and the retired
-/// `contacts`/`explore` namespaces go once the shells stop reading them, which
-/// takes the line back under 218,100.
-const SC005_BUDGET: usize = 223_000;
+/// 3,840 over 218,100. A raise to 223,000 was proposed and never approved.
+///
+/// 2026-12-06 (spec 111 D7, later): Vela speaks `en` and `zh` only, so what a
+/// reader holds is `zh` + `en`. Measured on the corpus as it stands — the old
+/// index sign-in's words and the `contacts`/`explore` namespaces still in it,
+/// because the shells still read them — the runtime route (the larger of the
+/// two) is 176,383 bytes; compiled in, 175,765. The line goes to ~1 KB above
+/// the runtime measurement, as every move before has: 177,400 — 40,700 under
+/// the owner's last approved 218,100, so this is a cut, not a raise. Deleting
+/// the retired keys once the shells stop reading them takes the measurement
+/// down again; move the line with it.
+const SC005_BUDGET: usize = 177_400;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///
@@ -115,10 +123,9 @@ const SC005_BUDGET: usize = 223_000;
 /// 2026-10-29 (round 5): back with the budget to the reduction it allows
 /// (100 − 218,100 / 990,499 ≈ 77.98%).
 ///
-/// 2026-12-06 (spec 111 step 6): with the budget, to the reduction 223,000
-/// allows (100 − 223,000 / 990,499 ≈ 77.49%) — pending the owner's approval
-/// like the budget above.
-const SC005_REDUCTION_PERCENT: f64 = 77.4;
+/// 2026-12-06 (spec 111 D7): with the budget, to the reduction 177,400
+/// allows (100 − 177,400 / 990,499 ≈ 82.09%).
+const SC005_REDUCTION_PERCENT: f64 = 82.0;
 
 fn engine_with(active: &str) -> I18n {
     let en = match Catalog::embedded("en") {
@@ -143,13 +150,13 @@ fn engine_with(active: &str) -> I18n {
 
 #[test]
 fn cold_start_holds_only_the_active_language_and_the_fallback() {
-    let engine = engine_with("ja");
+    let engine = engine_with("zh");
 
     let resident = engine.resident_bytes();
-    println!("cold start (ja):");
+    println!("cold start (zh):");
     println!("  resident         {resident:>9} bytes");
     println!("  SC-005 budget    {SC005_BUDGET:>9} bytes");
-    println!("  whole corpus     {CORPUS_BYTES:>9} bytes  (what the app loads today)");
+    println!("  whole corpus     {CORPUS_BYTES:>9} bytes  (what the app loaded in July)");
     #[allow(clippy::cast_precision_loss, clippy::allow_attributes)]
     let saved = 100.0 - (resident as f64 / CORPUS_BYTES as f64) * 100.0;
     println!("  reduction        {saved:>8.1}%");
@@ -162,75 +169,80 @@ fn cold_start_holds_only_the_active_language_and_the_fallback() {
         saved >= SC005_REDUCTION_PERCENT,
         "reduction {saved:.2}% is below the >={SC005_REDUCTION_PERCENT}% SC-005 claims"
     );
-    assert_eq!(engine.resident_locales(), vec!["ja", "en"]);
+    assert_eq!(engine.resident_locales(), vec!["zh", "en"]);
 }
 
 #[test]
 fn switching_language_does_not_accumulate_catalogs() {
-    let mut engine = engine_with("ja");
-    let after_ja = engine.resident_bytes();
+    let mut engine = engine_with("zh");
+    let after_zh = engine.resident_bytes();
 
-    // Loading `de` DISPLACES `ja` — the API hands the dropped catalog back, so the
-    // release is observable rather than something the caller has to trust.
-    let displaced = match Catalog::embedded("de") {
+    // Loading a catalog DISPLACES the active one — the API hands the dropped
+    // catalog back, so the release is observable rather than something the
+    // caller has to trust. With two locales the only switch is zh -> en ->
+    // zh: back in English the slot is released, and loading zh again fills it.
+    let released = engine.release_catalog("zh");
+    engine.change_language("en");
+    assert_eq!(released.as_ref().map(Catalog::lang), Some("zh"));
+    assert_eq!(engine.resident_locales(), vec!["en"]);
+
+    let displaced = match Catalog::embedded("zh") {
         Ok(c) => engine.load_catalog(c),
-        Err(e) => unreachable!("de must be compiled in: {e}"),
+        Err(e) => unreachable!("zh must be compiled in: {e}"),
     };
-    engine.change_language("de");
-    assert!(
-        displaced.is_some(),
-        "loading a second locale must displace the first"
-    );
+    assert!(displaced.is_none(), "nothing was resident to displace");
+    let again = match Catalog::embedded("zh") {
+        Ok(c) => engine.load_catalog(c),
+        Err(e) => unreachable!("zh must be compiled in: {e}"),
+    };
+    engine.change_language("zh");
     assert_eq!(
-        displaced.as_ref().map(Catalog::lang),
-        Some("ja"),
-        "the displaced catalog must be the one that was active"
+        again.as_ref().map(Catalog::lang),
+        Some("zh"),
+        "loading a second catalog must displace the first"
     );
 
-    let after_de = engine.resident_bytes();
-    println!("after switch ja -> de:");
-    println!("  ja + en          {after_ja:>9} bytes");
-    println!("  de + en          {after_de:>9} bytes");
+    let after_switch = engine.resident_bytes();
+    println!("after switch zh -> en -> zh:");
+    println!("  zh + en          {after_zh:>9} bytes");
+    println!("  zh + en (again)  {after_switch:>9} bytes");
 
-    assert_eq!(engine.resident_locales(), vec!["de", "en"]);
-    assert!(
-        !engine.is_resident("ja"),
-        "ja must be gone, not merely inactive"
-    );
+    assert_eq!(engine.resident_locales(), vec!["zh", "en"]);
     // The point of SC-005: switching is a REPLACEMENT, never an accumulation.
+    assert_eq!(after_switch, after_zh);
     assert!(
-        after_de <= SC005_BUDGET,
-        "residency after a switch ({after_de}) must still fit the budget"
+        after_switch <= SC005_BUDGET,
+        "residency after a switch ({after_switch}) must still fit the budget"
     );
 }
 
 #[test]
 fn releasing_returns_to_the_fallback_alone() {
-    let mut engine = engine_with("ru");
-    let with_ru = engine.resident_bytes();
+    let mut engine = engine_with("zh");
+    let with_zh = engine.resident_bytes();
 
-    let released = engine.release_catalog("ru");
+    let released = engine.release_catalog("zh");
     assert!(released.is_some(), "the active catalog must be releasable");
     let en_only = engine.resident_bytes();
 
     println!("release:");
-    println!("  ru + en          {with_ru:>9} bytes");
+    println!("  zh + en          {with_zh:>9} bytes");
     println!("  en only          {en_only:>9} bytes");
 
-    assert!(en_only < with_ru, "releasing must actually free bytes");
+    assert!(en_only < with_zh, "releasing must actually free bytes");
     assert_eq!(engine.resident_locales(), vec!["en"]);
 }
 
 #[test]
 fn the_pinned_fallback_cannot_be_released() {
-    let mut engine = engine_with("fr");
+    let mut engine = engine_with("zh");
     // `en` is a field, not a slot, so this is not expressible — it returns None
     // rather than leaving the engine without a fallback. FR-013 is a type-level
     // guarantee here, not a runtime check anyone could forget.
     assert!(engine.release_catalog("en").is_none());
     assert!(engine.is_resident("en"));
 
-    engine.release_catalog("fr");
+    engine.release_catalog("zh");
     assert!(
         engine.is_resident("en"),
         "en survives releasing the active locale"
@@ -239,21 +251,21 @@ fn the_pinned_fallback_cannot_be_released() {
 
 #[test]
 fn residency_is_bounded_at_two_under_any_sequence() {
-    const SEQUENCE: [&str; 9] = ["ja", "de", "ru", "fr", "zh-TW", "it", "ko", "en", "pt-BR"];
+    // The shipped pair, and two removed locales (spec 111 D7): those have no
+    // catalog any more, so asking for one must leave residency where it was.
+    const SEQUENCE: [&str; 6] = ["zh", "en", "ja", "zh", "zh-TW", "en"];
     // The byte bound is the largest PAIR this sequence can legitimately hold —
-    // measured, not remembered. It was a flat 140,000, which says nothing about
-    // residency and everything about how long the Russian corpus happened to be
-    // on the day it was written: Cyrillic is two bytes a letter, `ru` + `en`
-    // grew past it with eleven ordinary sentences (issues 204-206), and nothing
-    // had leaked. A third catalog left resident WOULD exceed the largest pair,
-    // by a whole catalog — which is the failure this loop exists to catch.
-    // SC-005's own budget (`ja` + `en`) is asserted, unchanged, in
-    // `cold_start_holds_only_the_active_language_and_the_fallback`.
+    // `en` plus the largest catalog the slot can take (asking for `en` loads a
+    // second `en` into it) — measured, not remembered. A third catalog left
+    // resident WOULD exceed it, by a whole catalog — which is the failure this
+    // loop exists to catch.
+    let en_alone = engine_with("en").resident_bytes();
     let largest_pair = SEQUENCE
         .iter()
-        .map(|lng| engine_with(lng).resident_bytes())
+        .filter_map(|lng| Catalog::embedded(lng).ok())
+        .map(|c| en_alone + c.resident_bytes())
         .max()
-        .unwrap_or(0);
+        .unwrap_or(en_alone);
 
     let mut engine = engine_with("en");
     // Hammer every transition the API allows; residency must never exceed two, and
@@ -277,6 +289,17 @@ fn residency_is_bounded_at_two_under_any_sequence() {
             engine.resident_bytes()
         );
         engine.release_catalog(lng);
+    }
+}
+
+/// Spec 111 D7: the removed locales are not compiled in, whatever the features.
+#[test]
+fn no_removed_locale_is_compiled_in() {
+    for lng in vela_core::i18n::REMOVED {
+        assert!(
+            Catalog::embedded(lng).is_err(),
+            "{lng} still has a compiled-in catalog"
+        );
     }
 }
 
@@ -309,7 +332,7 @@ fn on_demand_namespaces_are_out_of_the_main_catalog_and_in_their_own() {
             .unwrap_or_else(|e| unreachable!("{} must be readable: {e}", p.display()));
         serde_json::from_str(&raw).unwrap_or_else(|e| unreachable!("{}: {e}", p.display()))
     };
-    for lng in ["en", "ja", "de", "ru"] {
+    for lng in vela_core::i18n::SUPPORTED {
         let main = read(assets.join(format!("{lng}.json")));
         let own = read(assets.join("multisig").join(format!("{lng}.json")));
         for path in ON_DEMAND {
@@ -384,17 +407,17 @@ fn runtime_json_catalogs_fit_the_same_budget() {
         Ok(e) => e,
         Err(e) => unreachable!("{e}"),
     };
-    match Catalog::from_json("ja", read("ja").as_bytes()) {
+    match Catalog::from_json("zh", read("zh").as_bytes()) {
         Ok(c) => {
             engine.load_catalog(c);
         }
-        Err(e) => unreachable!("ja must parse: {e}"),
+        Err(e) => unreachable!("zh must parse: {e}"),
     }
-    engine.change_language("ja");
+    engine.change_language("zh");
 
     let resident = engine.resident_bytes();
     println!("runtime-JSON route (what the web build uses):");
-    println!("  ja + en          {resident:>9} bytes");
+    println!("  zh + en          {resident:>9} bytes");
     assert!(
         resident <= SC005_BUDGET,
         "runtime residency {resident} exceeds the SC-005 budget of {SC005_BUDGET}"
@@ -404,9 +427,5 @@ fn runtime_json_catalogs_fit_the_same_budget() {
     // pass every byte assertion above.
     let opts = vela_core::i18n::Options::default();
     let got = engine.t("common.cancel", &opts);
-    assert_eq!(
-        got.as_deref(),
-        Ok("キャンセル"),
-        "runtime catalog must resolve"
-    );
+    assert_eq!(got.as_deref(), Ok("取消"), "runtime catalog must resolve");
 }

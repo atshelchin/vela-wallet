@@ -320,9 +320,9 @@ const DELIMITERS: [char; 3] = [',', '\t', ';'];
 ///   (what Notepad and PowerShell call "Unicode").
 ///
 /// Anything else is `None` ([`BatchFileFailure::UnsupportedEncoding`]), never
-/// guessed. A legacy code page does not say which one it is, and in this
-/// app's languages a guess is not safe: Shift_JIS (ja), EUC-KR (ko) and Big5
-/// (zh-TW, zh-HK) bytes are well-formed GBK too, so "GBK when it decodes"
+/// guessed. A legacy code page does not say which one it is, and a guess is
+/// not safe: Shift_JIS (Japanese), EUC-KR (Korean) and Big5 (Traditional
+/// Chinese) bytes are well-formed GBK too, so "GBK when it decodes"
 /// would read 田中太郎 as 揷拞懢榊 with no error to notice. Saving the file
 /// as UTF-8 is one step, and the refusal says how.
 ///

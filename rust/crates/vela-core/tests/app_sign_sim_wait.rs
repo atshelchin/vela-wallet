@@ -425,10 +425,7 @@ fn the_checking_line_stands_only_when_the_verdict_is_all_that_is_missing() {
 #[test]
 fn the_line_is_in_the_corpus_and_the_fields_default() {
     use vela_core::i18n::{Catalog, I18n, Options};
-    const LOCALES: [&str; 15] = [
-        "en", "zh", "zh-TW", "zh-HK", "ja", "ko", "vi", "id", "tr", "es-MX", "pt-BR", "fr", "de",
-        "ru", "it",
-    ];
+    const LOCALES: [&str; 2] = vela_core::i18n::SUPPORTED;
     let mut lines = std::collections::BTreeSet::new();
     for lng in LOCALES {
         let mut i18n = I18n::embedded().expect("the embedded corpus");

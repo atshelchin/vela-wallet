@@ -1,67 +1,65 @@
 //! Language-code normalisation, the resolve hierarchy, and candidate-key order.
 //!
-//! Under the app's config (`load: 'currentOnly'`, `fallbackLng: 'en'`,
-//! `supportedLngs`) the hierarchy is always `[active, "en"]`, or `["en"]` when the
-//! active language *is* `en`. **`zh-TW` therefore never reads `zh`**
-//! (`i18next.js:1010-1011`): a key present in `zh` but absent from `zh-TW` resolves
-//! to the *English* value, skipping Simplified entirely. That is correct behaviour
-//! under this configuration, not a bug to fix.
+//! Vela speaks two languages (spec 111 D7): English (`en`) and Simplified
+//! Chinese (`zh`). Every other locale it once shipped — de, es-MX, fr, id, it,
+//! ja, ko, pt-BR, ru, tr, vi, zh-TW, zh-HK — is gone ([`REMOVED`]).
 //!
-//! Normalisation is asymmetric, and the corpus pins all 17 rows:
+//! **Which language a person gets** is [`resolve_locale`] (spec 111 B12): any
+//! Chinese tag — Simplified or Traditional, any region (`zh`, `zh-CN`,
+//! `zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO`, `zh_TW.UTF-8`, `ZH`) — is `zh`;
+//! everything else is `en`. A device's preference list goes through
+//! [`system_language`], a stored choice through `prefs::language`; both apply
+//! that one rule, and the shells hand the engine only what it returns.
+//!
+//! **What the engine does with an arbitrary tag** is i18next's rule, kept so
+//! the conformance corpus (generated from i18next itself) still pins it. Under
+//! the app's config (`load: 'currentOnly'`, `fallbackLng: 'en'`,
+//! `supportedLngs: ['en', 'zh']`) the hierarchy is always `[active, "en"]`, or
+//! `["en"]` when the active language *is* `en`. Normalisation in
+//! `change_language` is asymmetric, and the corpus pins it:
 //!
 //! | input | result | why |
 //! |---|---|---|
-//! | `zh-tw`, `ZH-TW`, `ZH-tw`, `zH-Tw` | `zh-TW` | canonicalised — the code contains `-` |
-//! | `ZH`, `DE`, `De` | `en` | **not** canonicalised; bare codes skip the rewrite, so they miss `supportedLngs` and fall to `fallbackLng` |
-//! | `zh_TW` | `zh` | `_` is not a subtag separator, so only the language part survives — Traditional silently becomes Simplified |
+//! | `zh-TW`, `zh-tw`, `zh-HK`, `zh_TW` | `zh` | not supported, so the language part wins |
 //! | `zh-Hant`, `zh-Hant-TW` | `zh` | script-only match is not in `supportedLngs`, so the language part wins |
-//! | `es-AR` | `es-MX` | prefix match against `supportedLngs` |
+//! | `ZH`, `DE`, `De` | `en` | **not** canonicalised; bare codes skip the rewrite, so they miss `supportedLngs` and fall to `fallbackLng` |
+//! | `es-AR`, `ja` | `en` | nothing ships for them |
+//!
+//! [`resolve_locale`] has no such asymmetry (`ZH` is `zh` there) — which is
+//! why it, not `change_language`, is the shells' entry point.
 //!
 //! This table describes `change_language`. Per-call `t(key, {lng})` is a
-//! **different** function with no recovery ladder — `zh_TW`, `zh-Hant`,
-//! `zh-Hant-TW` and `es-AR` all fall through to `en` there. The corpus pins the two
-//! paths separately (D4 path-sensitivity finding 1).
+//! **different** function with no recovery ladder — `zh_TW`, `zh-TW`,
+//! `zh-Hant` and `zh-Hant-TW` all fall through to `en` there. The corpus pins
+//! the two paths separately (D4 path-sensitivity finding 1).
 
 use super::plural::{plural_category, plural_category_legacy, PluralMode};
 
-/// The locales the app ships, in `src/i18n/index.ts` order. Public so a
-/// conformance harness can tell a supported tag from one that falls through to
-/// the fallback.
-pub const SUPPORTED: [&str; 15] = [
-    "en", "zh", "zh-TW", "zh-HK", "ja", "ko", "vi", "id", "tr", "es-MX", "pt-BR", "fr", "de", "ru",
-    "it",
-];
+/// The locales the app ships (spec 111 D7). Public so a conformance harness
+/// can tell a supported tag from one that falls through to the fallback.
+pub const SUPPORTED: [&str; 2] = ["en", "zh"];
 pub(crate) const FALLBACK: &str = "en";
+
+/// The locales Vela shipped until spec 111 D7 and no longer does. A stored
+/// choice of one is rewritten to what [`resolve_locale`] makes of it
+/// (`prefs::migrations`): `zh-TW`/`zh-HK` become `zh`, the rest `en`.
+pub const REMOVED: [&str; 13] = [
+    "zh-TW", "zh-HK", "ja", "ko", "vi", "id", "tr", "es-MX", "pt-BR", "fr", "de", "ru", "it",
+];
 
 /// What each locale calls ITSELF, in its own script.
 ///
-/// A language row that says 简体中文 to somebody reading German is not a small
-/// wording slip — it tells them the app is in a language they can see it is
-/// not. Endonyms are deliberately NOT translated: the one person who most
-/// needs to read "日本語" is the one who has ended up in Japanese by accident
-/// and cannot read anything else on the screen.
+/// Endonyms are deliberately NOT translated: the one person who most needs to
+/// read "简体中文" is the one who has ended up in English by accident and
+/// cannot read anything else on the screen.
 ///
 /// Unknown tags answer with the tag, which is at least true. Lives here rather
-/// than in a shell because [`SUPPORTED`] is here, and four copies of a list of
-/// language names is four lists that drift.
+/// than in a shell because [`SUPPORTED`] is here.
 #[must_use]
 pub fn endonym(tag: &str) -> &str {
     match tag {
         "en" => "English",
         "zh" => "简体中文",
-        "zh-TW" => "繁體中文（台灣）",
-        "zh-HK" => "繁體中文（香港）",
-        "ja" => "日本語",
-        "ko" => "한국어",
-        "vi" => "Tiếng Việt",
-        "id" => "Bahasa Indonesia",
-        "tr" => "Türkçe",
-        "es-MX" => "Español (México)",
-        "pt-BR" => "Português (Brasil)",
-        "fr" => "Français",
-        "de" => "Deutsch",
-        "ru" => "Русский",
-        "it" => "Italiano",
         other => other,
     }
 }
@@ -69,10 +67,8 @@ pub fn endonym(tag: &str) -> &str {
 /// The localization code an Apple bundle declares for a shipped locale, in
 /// `CFBundleLocalizations` (spec 095): the Mac and iPhone apps list exactly
 /// [`SUPPORTED`], so the system's own UI (open/save panels, share sheets, the
-/// menu items AppKit adds) speaks the person's language and the App Store
-/// lists the 15 languages. Apple names the Chinese scripts, not the regions,
-/// except Hong Kong: `zh` → `zh-Hans`, `zh-TW` → `zh-Hant`, `zh-HK` stays.
-/// The rest are already Apple's codes.
+/// menu items AppKit adds) speaks the person's language. Apple names the
+/// Chinese script: `zh` → `zh-Hans`.
 ///
 /// Declaring these changes no wallet string: the app's language is still the
 /// corpus's, chosen by the person or followed from the system.
@@ -80,7 +76,6 @@ pub fn endonym(tag: &str) -> &str {
 pub fn apple_localization(tag: &str) -> &str {
     match tag {
         "zh" => "zh-Hans",
-        "zh-TW" => "zh-Hant",
         other => other,
     }
 }
@@ -95,75 +90,66 @@ pub fn apple_localizations() -> Vec<&'static str> {
         .collect()
 }
 
+/// The primary language subtag of a BCP-47 (`zh-Hant-HK`) or POSIX
+/// (`zh_TW.UTF-8`, `en_US@euro`) tag, lower-cased; `None` when there is none.
+fn primary_language(tag: &str) -> Option<String> {
+    let cleaned = tag.trim().split(['.', '@']).next().unwrap_or_default();
+    cleaned
+        .split(['-', '_'])
+        .find(|part| !part.is_empty())
+        .map(str::to_ascii_lowercase)
+}
+
+/// Whether `language` (a primary subtag, lower-case) is Chinese: `zh`, its
+/// ISO 639-2 spellings, and the two Chinese languages a platform reports by
+/// their own code — Mandarin (`cmn`) and Cantonese (`yue`, Hong Kong's).
+fn is_chinese(language: &str) -> bool {
+    matches!(language, "zh" | "zho" | "chi" | "cmn" | "yue")
+}
+
 /// The shipped locale ONE of the platform's preferred-language tags asks for,
 /// or `None` when nothing ships for it — the rule every client applies to
-/// what the system says (spec 095; it was three copies: iOS
-/// `Loc.mapPreferredLanguage`, Android `LocaleResolver`, the web's `matchTag`).
+/// what the system says (spec 095; spec 111 B12).
 ///
 /// Takes BCP-47 (`zh-Hant-HK`, Apple and Android) and POSIX (`zh_TW.UTF-8`,
-/// `LANG`) alike. Chinese goes by script first, then region: `Hant` is
-/// traditional (Hong Kong and Macau → `zh-HK`, else `zh-TW`), an explicit
-/// `Hans` is simplified, and an unmarked tag is traditional only for TW, HK
-/// or MO. One Spanish and one Portuguese ship, so any `es` is `es-MX` and any
-/// `pt` is `pt-BR`. `in` is Indonesian's legacy code. Otherwise
-/// language-region if it ships, then the language alone.
+/// `LANG`) alike, in any case. Any Chinese tag — Simplified or Traditional,
+/// any region — is `zh`: Simplified Chinese reads far better to a Traditional
+/// reader than English does. Any English tag is `en`. Nothing else ships.
 #[must_use]
 pub fn match_system_tag(tag: &str) -> Option<&'static str> {
-    let cleaned = tag
-        .split(['.', '@'])
-        .next()
-        .unwrap_or(tag)
-        .replace('_', "-");
-    let subtags: Vec<String> = cleaned
-        .split('-')
-        .filter(|part| !part.is_empty())
-        .map(str::to_ascii_lowercase)
-        .collect();
-    let first = subtags.first()?;
-    let code = if first == "in" { "id" } else { first.as_str() };
-    let script = subtags[1..]
-        .iter()
-        .find(|part| part.len() == 4)
-        .map(String::as_str);
-    let region = subtags[1..]
-        .iter()
-        .find(|part| {
-            part.len() == 2 || (part.len() == 3 && part.bytes().all(|b| b.is_ascii_digit()))
-        })
-        .map(|part| part.to_ascii_uppercase());
-    let region = region.as_deref();
-    match code {
-        "zh" => {
-            let traditional = script == Some("hant")
-                || (script.is_none() && matches!(region, Some("TW" | "HK" | "MO")));
-            Some(if !traditional {
-                "zh"
-            } else if matches!(region, Some("HK" | "MO")) {
-                "zh-HK"
-            } else {
-                "zh-TW"
-            })
-        }
-        "es" => Some("es-MX"),
-        "pt" => Some("pt-BR"),
-        _ => region
-            .and_then(|region| {
-                let regional = format!("{code}-{region}");
-                SUPPORTED.iter().copied().find(|s| *s == regional)
-            })
-            .or_else(|| SUPPORTED.iter().copied().find(|s| *s == code)),
+    let language = primary_language(tag)?;
+    if is_chinese(&language) {
+        Some("zh")
+    } else if language == "en" {
+        Some("en")
+    } else {
+        None
     }
 }
 
 /// What "follow the system" means: the first of the person's preferred
 /// languages, most preferred first, that a shipped locale serves — else
-/// `en`. A person whose first language Vela does not speak gets their second.
+/// `en`. A person whose first language Vela does not speak gets their
+/// second, if that one is English or Chinese.
 #[must_use]
 pub fn system_language<S: AsRef<str>>(preferred: &[S]) -> &'static str {
     preferred
         .iter()
         .find_map(|tag| match_system_tag(tag.as_ref()))
         .unwrap_or(FALLBACK)
+}
+
+/// Spec 111 B12: the shipped locale for ANY language tag — a device's, a
+/// browser's, a stored choice, a `lang=` parameter. Any Chinese tag
+/// (`zh`, `zh-CN`, `zh-Hans`, `zh-SG`, `zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO`,
+/// `zh_TW.UTF-8`, `ZH`) is `zh`; everything else, unknown and empty
+/// included, is `en`. Always one of [`SUPPORTED`].
+///
+/// A tag that is already a shipped locale is itself, so a shell can tell a
+/// stored choice that needs rewriting by `resolve_locale(stored) != stored`.
+#[must_use]
+pub fn resolve_locale(tag: &str) -> &'static str {
+    match_system_tag(tag).unwrap_or(FALLBACK)
 }
 
 /// Text direction of a locale.
@@ -553,12 +539,13 @@ pub(crate) fn candidates_for<'a>(
     }
 }
 
-/// CLDR **ordinal** categories./// CLDR **ordinal** categories. Only four of the fifteen shipped locales have a
-/// non-trivial ordinal rule; the rest are `other`-only (research.md D8).
+/// CLDR **ordinal** categories. Of the two shipped locales only `en` has a
+/// non-trivial ordinal rule; `zh` — and anything else — is `other`-only
+/// (research.md D8).
 fn ordinal_category(locale: &str, count: f64) -> super::plural::Category {
     use super::plural::Category;
     let primary = locale.split(['-', '_']).next().unwrap_or(locale);
-    if !count.is_finite() {
+    if primary != "en" || !count.is_finite() {
         return Category::Other;
     }
     let n = count.abs();
@@ -572,90 +559,88 @@ fn ordinal_category(locale: &str, count: f64) -> super::plural::Category {
     } else {
         n as u64
     };
-    match primary {
-        // en: one: n % 10 = 1 and n % 100 != 11
-        //     two: n % 10 = 2 and n % 100 != 12
-        //     few: n % 10 = 3 and n % 100 != 13
-        "en" => {
-            let (m10, m100) = (i % 10, i % 100);
-            if m10 == 1 && m100 != 11 {
-                Category::One
-            } else if m10 == 2 && m100 != 12 {
-                Category::Two
-            } else if m10 == 3 && m100 != 13 {
-                Category::Few
-            } else {
-                Category::Other
-            }
-        }
-        // it: many: n = 11, 8, 80, 800
-        "it" => {
-            if matches!(i, 11 | 8 | 80 | 800) {
-                Category::Many
-            } else {
-                Category::Other
-            }
-        }
-        // fr, vi: one: n = 1
-        "fr" | "vi" => {
-            if i == 1 && n.fract() == 0.0 {
-                Category::One
-            } else {
-                Category::Other
-            }
-        }
-        _ => Category::Other,
+    // en: one: n % 10 = 1 and n % 100 != 11
+    //     two: n % 10 = 2 and n % 100 != 12
+    //     few: n % 10 = 3 and n % 100 != 13
+    let (m10, m100) = (i % 10, i % 100);
+    if m10 == 1 && m100 != 11 {
+        Category::One
+    } else if m10 == 2 && m100 != 12 {
+        Category::Two
+    } else if m10 == 3 && m100 != 13 {
+        Category::Few
+    } else {
+        Category::Other
     }
 }
 
 #[cfg(test)]
 mod system_language_tests {
-    use super::{match_system_tag, system_language, SUPPORTED};
+    use super::{match_system_tag, resolve_locale, system_language, REMOVED, SUPPORTED};
 
-    /// The fixtures the iOS and Android shells pinned for their own copies of
-    /// this rule (iOS `LocaleMappingTests`, Android `LocaleResolverTest`),
-    /// now held by the one copy.
+    /// Spec 111 B12: every Chinese tag, Traditional included, is `zh`.
     #[test]
-    fn a_platform_tag_finds_its_shipped_locale() {
-        for (tag, want) in [
-            ("zh", "zh"),
-            ("zh-CN", "zh"),
-            ("zh-Hans-CN", "zh"),
-            ("zh-Hans", "zh"),
-            ("zh-Hans-HK", "zh"),
-            ("zh-Hant", "zh-TW"),
-            ("zh-TW", "zh-TW"),
-            ("zh-Hant-TW", "zh-TW"),
-            ("zh-HK", "zh-HK"),
-            ("zh-Hant-HK", "zh-HK"),
-            ("zh-Hant-MO", "zh-HK"),
-            ("zh-MO", "zh-HK"),
-            ("zh_TW.UTF-8", "zh-TW"),
-            ("es", "es-MX"),
-            ("es-AR", "es-MX"),
-            ("es-419", "es-MX"),
-            ("es-MX", "es-MX"),
-            ("pt", "pt-BR"),
-            ("pt-PT", "pt-BR"),
-            ("pt-BR", "pt-BR"),
-            ("pt_BR.UTF-8", "pt-BR"),
-            ("in", "id"),
-            ("id", "id"),
-            ("id-ID", "id"),
-            ("fr-CA", "fr"),
-            ("de-DE", "de"),
-            ("en-GB", "en"),
-            ("en_US.UTF-8", "en"),
-            ("ru-RU", "ru"),
-            ("ja-JP", "ja"),
+    fn every_chinese_tag_is_simplified_chinese() {
+        for tag in [
+            "zh",
+            "ZH",
+            "Zh",
+            "zh-CN",
+            "zh-Hans",
+            "zh-Hans-CN",
+            "zh-Hans-HK",
+            "zh-SG",
+            "zh-Hant",
+            "zh-Hant-TW",
+            "zh-TW",
+            "zh-tw",
+            "ZH-TW",
+            "zh-HK",
+            "zh-Hant-HK",
+            "zh-MO",
+            "zh-Hant-MO",
+            "zh_TW",
+            "zh_TW.UTF-8",
+            "zh_CN.GB18030",
+            "zh_HK@euro",
+            " zh-TW ",
+            "cmn-Hans-CN",
+            "yue-HK",
+            "zho",
         ] {
-            assert_eq!(match_system_tag(tag), Some(want), "{tag}");
+            assert_eq!(match_system_tag(tag), Some("zh"), "{tag}");
+            assert_eq!(resolve_locale(tag), "zh", "{tag}");
         }
-        for tag in ["ar", "hi-IN", "th", "C", "POSIX", "", "-"] {
+    }
+
+    /// Everything else is English: English itself, every removed locale,
+    /// languages Vela never spoke, junk and nothing.
+    #[test]
+    fn everything_else_is_english() {
+        for tag in ["en", "EN", "en-GB", "en_US.UTF-8", "en-Latn-US"] {
+            assert_eq!(match_system_tag(tag), Some("en"), "{tag}");
+            assert_eq!(resolve_locale(tag), "en", "{tag}");
+        }
+        for tag in [
+            "ja", "ja-JP", "ko", "vi", "id", "in", "tr", "es-MX", "es", "es-AR", "pt-BR", "pt",
+            "fr-CA", "de-DE", "ru", "it", "ar", "hi-IN", "th", "C", "POSIX", "", "-", "x", "!!!",
+        ] {
             assert_eq!(match_system_tag(tag), None, "{tag}");
+            assert_eq!(resolve_locale(tag), "en", "{tag}");
         }
+    }
+
+    /// A shipped tag is itself — the check a shell uses to tell a stored
+    /// choice that must be rewritten — and every removed one resolves away.
+    #[test]
+    fn a_shipped_tag_is_itself_and_a_removed_one_is_not() {
         for tag in SUPPORTED {
-            assert_eq!(match_system_tag(tag), Some(tag), "a shipped tag is itself");
+            assert_eq!(resolve_locale(tag), tag);
+        }
+        for tag in REMOVED {
+            assert!(!SUPPORTED.contains(&tag), "{tag}");
+            let want = if tag.starts_with("zh") { "zh" } else { "en" };
+            assert_eq!(resolve_locale(tag), want, "{tag}");
         }
     }
 
@@ -663,7 +648,10 @@ mod system_language_tests {
     #[test]
     fn the_first_served_preference_wins() {
         assert_eq!(system_language(&["zh-Hans-CN", "en-CN"]), "zh");
-        assert_eq!(system_language(&["ar-SA", "fr-CA", "de"]), "fr");
+        assert_eq!(system_language(&["zh-Hant-HK", "en-US"]), "zh");
+        assert_eq!(system_language(&["ar-SA", "ja-JP", "zh-TW"]), "zh");
+        assert_eq!(system_language(&["ja-JP", "en-US", "zh-CN"]), "en");
+        assert_eq!(system_language(&["de", "fr-CA"]), "en");
         assert_eq!(system_language(&["th", "hi"]), "en");
         assert_eq!(system_language::<&str>(&[]), "en");
     }
@@ -673,41 +661,21 @@ mod system_language_tests {
 mod endonym_tests {
     use super::{apple_localizations, endonym, SUPPORTED};
 
-    /// Spec 095: one Apple code per shipped locale, all distinct, Chinese by
-    /// script (Hong Kong by region, as Apple lists it).
+    /// Spec 095: one Apple code per shipped locale, Chinese by script.
     #[test]
     fn every_supported_locale_has_one_apple_code() {
-        let codes = apple_localizations();
-        assert_eq!(codes.len(), SUPPORTED.len());
-        let mut seen: Vec<&str> = Vec::new();
-        for code in &codes {
-            assert!(!seen.contains(code), "{code} declared twice");
-            seen.push(code);
-        }
-        assert_eq!(
-            codes,
-            [
-                "en", "zh-Hans", "zh-Hant", "zh-HK", "ja", "ko", "vi", "id", "tr", "es-MX",
-                "pt-BR", "fr", "de", "ru", "it"
-            ]
-        );
+        assert_eq!(apple_localizations(), ["en", "zh-Hans"]);
+        assert_eq!(apple_localizations().len(), SUPPORTED.len());
     }
 
-    /// Every shipped locale names itself, in its own script — and no two name
-    /// themselves the same, which is what a picker needs to be usable.
+    /// Every shipped locale names itself, in its own script.
     #[test]
     fn every_supported_locale_names_itself() {
-        let mut seen: Vec<&str> = Vec::new();
-        for tag in SUPPORTED {
-            let name = endonym(tag);
-            assert_ne!(
-                name, tag,
-                "{tag} falls through to its own tag — a picker would show a language code"
-            );
-            assert!(!name.is_empty());
-            assert!(!seen.contains(&name), "{name} names two locales");
-            seen.push(name);
-        }
+        assert_eq!(
+            SUPPORTED.map(endonym),
+            ["English", "简体中文"],
+            "a picker shows exactly these two"
+        );
     }
 
     /// An unknown tag answers with the tag. Wrong is worse than unhelpful: a
@@ -715,5 +683,6 @@ mod endonym_tests {
     #[test]
     fn an_unknown_tag_is_returned_as_itself() {
         assert_eq!(endonym("xx-YY"), "xx-YY");
+        assert_eq!(endonym("ja"), "ja");
     }
 }

@@ -33,31 +33,8 @@ const ZERO_DECIMAL: [&str; 30] = [
     "XAF", "XOF", "XPF", "YER",
 ];
 
-/// Where a locale writes the currency symbol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Placement {
-    /// `$1,234.50` — en, zh, zh-TW, zh-HK, ja, ko, id, tr, es-MX.
-    BeforeTight,
-    /// `R$ 1.234,50` — pt-BR only.
-    BeforeSpaced,
-    /// `1 234,50 €` — vi, fr, de, ru, it.
-    AfterSpaced,
-}
-
 /// The pattern space is **always U+00A0**, never U+0020 and never U+202F.
 const NBSP: char = '\u{00A0}';
-
-fn placement(locale: &str) -> Placement {
-    let primary = locale.split(['-', '_']).next().unwrap_or(locale);
-    match locale {
-        "pt-BR" => Placement::BeforeSpaced,
-        _ => match primary {
-            "vi" | "fr" | "de" | "ru" | "it" => Placement::AfterSpaced,
-            "pt" => Placement::BeforeSpaced,
-            _ => Placement::BeforeTight,
-        },
-    }
-}
 
 /// The display currencies every picker offers: USD, and exactly the
 /// currencies there is a Chainlink fiat / USD feed for on Ethereum
@@ -95,7 +72,7 @@ pub fn currency_fraction_digits(code: &str) -> usize {
 ///    price in a wallet is quoted in. Every other dollar and peso carries its
 ///    country: `HK$ CA$ A$ NZ$ S$ NT$ MX$ AR$`.
 /// 3. **`¥` alone belongs to the reader's own of the two that share it**:
-///    the yuan in Chinese (`zh`, `zh-TW`, `zh-HK`), the yen in every other
+///    the yuan in Chinese (any `zh` tag), the yen in every other
 ///    language. The other one carries its country: `JP¥` in Chinese, `CN¥`
 ///    elsewhere. This is the one place the language matters, and it is
 ///    CLDR's own answer: a Chinese reader's "¥188.44" is yuan and a Japanese
@@ -179,9 +156,8 @@ impl Default for FiatOptions {
 /// Whether CLDR's `currencySpacing` inserts a space here.
 ///
 /// It applies when the character of the symbol adjacent to the digits is
-/// alphabetic — live for Vela, because `currency-catalog.ts` supplies `CHF`, `Rp`,
-/// `zł`, `kr` and every code with no glyph at all. `Rp 1.235` in `id` is the
-/// visible case: `id` is otherwise a no-space locale.
+/// alphabetic — live for Vela, because [`fiat_symbol`] writes `CHF`, `Rp`, `zł`
+/// and every code with no glyph at all: `Rp 1,235`, `CHF 1,234.50`.
 fn needs_currency_spacing(symbol: &str, before: bool) -> bool {
     let adjacent = if before {
         symbol.chars().next_back()
@@ -192,6 +168,12 @@ fn needs_currency_spacing(symbol: &str, before: bool) -> bool {
 }
 
 /// Format `value` in `code`, displayed with `symbol`, for `locale`.
+///
+/// Both shipped locales (spec 111 D7) write the symbol before the digits with
+/// no space (`$1,234.50`, `¥188.44`), unless the symbol ends in a letter
+/// (`CHF 1,234.50`). `locale` is kept in the signature for the shells that
+/// pass it; the symbol-after and spaced placements went with the locales that
+/// used them (vi, fr, de, ru, it; pt-BR).
 #[must_use]
 pub fn format_fiat(
     value: f64,
@@ -216,16 +198,11 @@ pub fn format_fiat(
         },
     );
 
-    match placement(locale) {
-        Placement::BeforeTight => {
-            if needs_currency_spacing(symbol, true) {
-                format!("{symbol}{NBSP}{number}")
-            } else {
-                format!("{symbol}{number}")
-            }
-        }
-        Placement::BeforeSpaced => format!("{symbol}{NBSP}{number}"),
-        Placement::AfterSpaced => format!("{number}{NBSP}{symbol}"),
+    let _ = locale;
+    if needs_currency_spacing(symbol, true) {
+        format!("{symbol}{NBSP}{number}")
+    } else {
+        format!("{symbol}{number}")
     }
 }
 
@@ -243,11 +220,8 @@ mod tests {
 
     const OFFERED: [&str; 17] = OFFERED_CURRENCIES;
 
-    /// The fifteen languages the app ships.
-    const LANGUAGES: [&str; 15] = [
-        "en", "zh", "zh-TW", "zh-HK", "ja", "ko", "vi", "id", "tr", "es-MX", "pt-BR", "fr", "de",
-        "ru", "it",
-    ];
+    /// The languages the app ships (spec 111 D7).
+    const LANGUAGES: [&str; 2] = crate::i18n::SUPPORTED;
 
     /// The owner's phone: yuan, in Chinese. One string, whichever shell asks.
     #[test]
@@ -279,7 +253,7 @@ mod tests {
             assert_ne!(yuan, yen, "{language}");
             assert!(yuan == "¥" || yen == "¥", "{language}: one of them is bare");
         }
-        for language in ["en", "ja", "ko", "fr", "de", "es-MX", ""] {
+        for language in ["en", "en-GB", "ja", ""] {
             assert_eq!(fiat_symbol("JPY", language), "¥", "{language}");
             assert_eq!(fiat_symbol("CNY", language), "CN¥", "{language}");
         }
@@ -313,9 +287,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(fiat_symbol("HKD", "zh-HK"), "HK$");
-        assert_eq!(fiat_symbol("MXN", "es-MX"), "MX$");
-        assert_eq!(fiat_symbol("BRL", "pt-BR"), "R$");
+        assert_eq!(fiat_symbol("HKD", "zh"), "HK$");
+        assert_eq!(fiat_symbol("MXN", "en"), "MX$");
+        assert_eq!(fiat_symbol("BRL", "en"), "R$");
     }
 
     /// No glyph of its own, or a code nobody listed: the code, upper-cased —
@@ -398,30 +372,16 @@ mod tests {
     }
 
     #[test]
-    fn symbol_placement_matches_cldr_per_locale() {
-        // symbol-after + NBSP
-        for l in ["vi", "fr", "de", "ru", "it"] {
-            assert_eq!(
-                format_fiat(1234.5, "EUR", "€", l, opts()),
-                "1,234.50\u{00A0}€",
-                "{l}"
-            );
-        }
-        // pt-BR is the one before-with-space locale.
-        assert_eq!(
-            format_fiat(1234.5, "BRL", "R$", "pt-BR", opts()),
-            "R$\u{00A0}1,234.50"
-        );
-        // es-MX is BEFORE-TIGHT — measured with its own currency it is `$1,234.50`.
-        // The spec's first draft listed it as symbol-after; that was wrong.
-        assert_eq!(
-            format_fiat(1234.5, "MXN", "$", "es-MX", opts()),
-            "$1,234.50"
-        );
-        for l in ["en", "zh", "zh-TW", "zh-HK", "ja", "ko", "tr"] {
+    fn both_shipped_locales_write_the_symbol_first_and_tight() {
+        for l in crate::i18n::SUPPORTED {
             assert_eq!(
                 format_fiat(1234.5, "USD", "$", l, opts()),
                 "$1,234.50",
+                "{l}"
+            );
+            assert_eq!(
+                format_fiat(1234.5, "EUR", "€", l, opts()),
+                "€1,234.50",
                 "{l}"
             );
         }
@@ -429,14 +389,14 @@ mod tests {
 
     #[test]
     fn currency_spacing_applies_to_alphabetic_symbols() {
-        // `id` is a no-space locale, but `Rp` ends alphabetic, so CLDR inserts NBSP.
+        // `Rp` ends alphabetic, so CLDR inserts NBSP.
         assert_eq!(
-            format_fiat(1234.5, "IDR", "Rp", "id", opts()),
+            format_fiat(1234.5, "IDR", "Rp", "en", opts()),
             "Rp\u{00A0}1,235"
         );
-        // A code with no glyph behaves the same way in every no-space locale.
+        // A code with no glyph behaves the same way.
         assert_eq!(
-            format_fiat(1234.5, "CHF", "CHF", "en", opts()),
+            format_fiat(1234.5, "CHF", "CHF", "zh", opts()),
             "CHF\u{00A0}1,234.50"
         );
         // A glyph symbol does not get the space.
@@ -445,33 +405,32 @@ mod tests {
 
     #[test]
     fn the_preset_governs_grouping_not_cldr() {
-        // `fr` uses U+202F in CLDR and `ru` uses U+00A0; neither is emitted, because
-        // the user picked the preset. This is FR-020's explicit carve-out.
+        // The person picked the preset; the locale does not override it.
         assert_eq!(
             format_fiat(
                 1234.5,
                 "EUR",
                 "€",
-                "fr",
+                "en",
                 FiatOptions {
                     preset: NumberPreset::SpaceComma,
                     drop_minor_units_above: None
                 }
             ),
-            "1 234,50\u{00A0}€"
+            "€1 234,50"
         );
         assert_eq!(
             format_fiat(
                 1234.5,
                 "EUR",
                 "€",
-                "de",
+                "zh",
                 FiatOptions {
                     preset: NumberPreset::DotComma,
                     drop_minor_units_above: None
                 }
             ),
-            "1.234,50\u{00A0}€"
+            "€1.234,50"
         );
     }
 

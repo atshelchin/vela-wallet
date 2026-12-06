@@ -282,6 +282,8 @@ mod i18n_props {
     fn any_locale() -> impl Strategy<Value = String> {
         prop_oneof![
             Just("en".to_owned()),
+            Just("zh".to_owned()),
+            // Removed locales (spec 111 D7): tags that resolve to nothing shipped.
             Just("ru".to_owned()),
             Just("zh-TW".to_owned()),
             Just("zh_TW".to_owned()),
@@ -314,7 +316,7 @@ mod i18n_props {
         /// i18next itself throws on.
         #[test]
         fn t_never_panics(key in any_key(), lng in any_locale(), count in any_count()) {
-            let e = engine("ru");
+            let e = engine("zh");
             let owned = vela_core::i18n::OwnedOptions {
                 count,
                 lng: Some(lng),
@@ -331,7 +333,7 @@ mod i18n_props {
         /// Resolution is a pure function of (engine state, key, options).
         #[test]
         fn t_is_stable_across_repeated_calls(key in any_key(), n in -1000i32..1000) {
-            let e = engine("fr");
+            let e = engine("zh");
             let vars = [("v", Var::Str("x"))];
             let opts = Options {
                 count: Some(Count::Num(f64::from(n))),
@@ -419,7 +421,7 @@ mod i18n_props {
             // pinning the corpus to the narrowest common width was what made the
             // largest locale everyone's ceiling. What must still fail loudly is a
             // corpus that doubled unnoticed; 128 KiB is close to twice today's
-            // largest (`ru`, 71,637), and only the desktop build compiles these
+            // largest (then `ru`, 71,637), and only the desktop build compiles these
             // arrays in at all. That every key still renders byte-for-byte in
             // every locale is proved exhaustively, not sampled, by
             // `i18n_exhaustive_corpus` in conformance.rs. Raised to 192 KiB on

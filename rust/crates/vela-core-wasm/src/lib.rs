@@ -1302,10 +1302,11 @@ pub fn shown_networks_settle(stored: &str, evidence_json: &str) -> String {
 // i18n (spec 004-rust-i18n, contracts/i18n-api.md §1.3 / §2.3)
 // ---------------------------------------------------------------------------
 //
-// ENGINE ONLY — no catalogs are compiled in (T047). All 15 measured 1,315,023
-// wasm bytes against a 1,000,000 ceiling, and even one locale costs more over the
-// wire compiled in (+31,862 brotli'd) than fetched as plain JSON (15,353). The web
-// route fetches `/i18n/<lng>.json` and hands the bytes to `loadCatalog`.
+// ENGINE ONLY — no catalogs are compiled in (T047). When Vela shipped 15 locales
+// they measured 1,315,023 wasm bytes against a 1,000,000 ceiling, and even one
+// locale costs more over the wire compiled in (+31,862 brotli'd) than fetched as
+// plain JSON (15,353). The web route fetches `/i18n/<lng>.json` (`en` or `zh`,
+// spec 111 D7) and hands the bytes to `loadCatalog`.
 //
 // No lock, unlike the uniffi shell: `wasm_bindgen` exports `&mut self` directly and
 // the module is single-threaded.
@@ -1806,6 +1807,40 @@ pub fn i18n_interpolate(template: &str, opts: Option<TOptions>) -> Result<String
     let mut scratch = vela_core::i18n::Scratch::default();
     let borrowed = owned.as_options(&mut scratch);
     vela_core::i18n::interpolate(template, &borrowed).map_err(err)
+}
+
+/// Spec 111 B12: the shipped locale (`en` or `zh`) for any language tag —
+/// a browser's, a stored choice, a `lang=` parameter. Any Chinese tag,
+/// Traditional included (`zh-TW`, `zh-HK`, `zh-Hant`), is `zh`; everything
+/// else is `en`. A stored choice that needs rewriting is one where
+/// `i18nResolveLocale(stored) !== stored` (`prefsMigrations` does it).
+#[wasm_bindgen(js_name = i18nResolveLocale)]
+pub fn i18n_resolve_locale(tag: &str) -> String {
+    vela_core::i18n::resolve_locale(tag).to_owned()
+}
+
+/// What "follow the browser" resolves to: the first of the preferred
+/// languages (`navigator.languages`, most preferred first) a shipped locale
+/// serves, else `en` — the same rule the phones apply (spec 095, B12).
+#[wasm_bindgen(js_name = i18nSystemLanguage)]
+pub fn i18n_system_language(preferred: Vec<String>) -> String {
+    vela_core::i18n::system_language(&preferred).to_owned()
+}
+
+/// The shipped locales, in picker order: `["en", "zh"]` (spec 111 D7).
+#[wasm_bindgen(js_name = i18nSupportedLanguages)]
+pub fn i18n_supported_languages() -> Vec<String> {
+    vela_core::i18n::SUPPORTED
+        .iter()
+        .map(|tag| (*tag).to_owned())
+        .collect()
+}
+
+/// What a shipped locale calls itself (`English`, `简体中文`) — a language
+/// picker's row; an unknown tag answers with the tag.
+#[wasm_bindgen(js_name = i18nEndonym)]
+pub fn i18n_endonym(tag: &str) -> String {
+    vela_core::i18n::endonym(tag).to_owned()
 }
 
 #[wasm_bindgen(js_name = i18nPluralSuffix)]

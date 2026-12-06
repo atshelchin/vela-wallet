@@ -298,7 +298,7 @@ mod tests {
         }
     }
 
-    /// Every key a row can name is a string in all 15 languages, so no
+    /// Every key a row can name is a string in every shipped language, so no
     /// shell ever draws a bare key.
     #[test]
     fn every_key_is_in_every_language() {
@@ -357,7 +357,11 @@ mod tests {
             }
             checked += 1;
         }
-        assert_eq!(checked, 15, "every language checked");
+        assert_eq!(
+            checked,
+            crate::i18n::SUPPORTED.len(),
+            "every language checked"
+        );
     }
 
     /// Spec 102: three places and no fourth. The Trusted Signer's wire name

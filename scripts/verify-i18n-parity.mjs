@@ -23,11 +23,11 @@
  * failure is reproducible and a re-run is not a different experiment.
  *
  * Usage:
- *   node scripts/verify-i18n-parity.mjs          # 17,115 exhaustive + 50,000 fuzzed
+ *   node scripts/verify-i18n-parity.mjs          # every key x en/zh + 50,000 fuzzed
  *   node scripts/verify-i18n-parity.mjs 200000   # a bigger fuzz sweep
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -51,7 +51,8 @@ const FUZZ_CASES = Number(process.argv[2] ?? 50_000);
 // The two sides
 // ---------------------------------------------------------------------------
 
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
@@ -122,7 +123,7 @@ const assets = Object.fromEntries(
 // the Rust corpus, `i18n-all`). A declaration that misses a file ships an app
 // that echoes keys in one language, which no comparison of the files would
 // notice. So: every catalog file is declared by every app that bundles its
-// namespace, in all 15 languages — the main catalog by every app, an
+// namespace, in every shipped language — the main catalog by every app, an
 // on-demand one (`assets/i18n/<name>/`) by each app that bundles any of it.
 // An app that bundles none of an on-demand namespace is said, not failed: its
 // screens are not built there yet.
@@ -134,6 +135,10 @@ const catalogFiles = [
   ...ON_DEMAND.flatMap((name) => LOCALES.map((l) => `${name}/${l}.json`)),
 ];
 const namespaceOf = (rel) => (rel.includes('/') ? rel.split('/')[0] : 'main');
+// A declared file that no longer exists (a locale removed in spec 111 D7) is
+// a build break waiting in that app's toolchain: said, not failed here, since
+// the declarations are the app's to edit.
+const staleDeclarations = [];
 const linesOf = (path) =>
   readFileSync(join(REPO_ROOT, path), 'utf8')
     .split('\n')
@@ -151,6 +156,7 @@ const nativeBundles = {
     const shipped = new Set();
     inputs.forEach((input, i) => {
       const rel = input.replace('$(SRCROOT)/../../assets/i18n/', '');
+      if (!existsSync(join(REPO_ROOT, 'assets/i18n', rel))) staleDeclarations.push(`ios: assets/i18n/${rel}`);
       const want = `$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/${rel}`;
       if (outputs[i] !== want) bundleProblems.push(`ios: ${rel} is read but written as ${outputs[i]}`);
       else shipped.add(rel);
@@ -178,6 +184,9 @@ const nativeBundles = {
     const embedded = new Set(
       [...loc.matchAll(/include_str!\("(?:\.\.\/)+assets\/i18n\/([^"]+)"\)/g)].map((m) => m[1]),
     );
+    for (const rel of embedded) {
+      if (!existsSync(join(REPO_ROOT, 'assets/i18n', rel))) staleDeclarations.push(`desktop: assets/i18n/${rel}`);
+    }
     // The main catalogs are compiled in (`i18n-all`), from the same corpus.
     return (rel) => namespaceOf(rel) === 'main' || embedded.has(rel);
   })(),
@@ -287,6 +296,12 @@ console.log(
   `verify-i18n: pass 0 — ${catalogFiles.length} catalogs against ${Object.keys(nativeBundles).length} native bundle declarations` +
     (notBundled.length ? ` (not bundled, no screens there yet: ${notBundled.join('; ')})` : ''),
 );
+if (staleDeclarations.length) {
+  console.warn(
+    `verify-i18n: pass 0 — ${staleDeclarations.length} declared catalog file(s) no longer exist (removed locales, spec 111 D7; the app's to drop):\n` +
+      staleDeclarations.map((d) => `  ${d}`).join('\n'),
+  );
+}
 if (bundleProblems.length) {
   console.error(`\nverify-i18n: ${bundleProblems.length} NATIVE BUNDLE PROBLEM(S):\n`);
   for (const p of bundleProblems.slice(0, 25)) console.error(`  ${p}`);

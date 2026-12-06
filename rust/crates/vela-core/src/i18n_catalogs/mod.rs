@@ -5,36 +5,10 @@
 //! still reachable at runtime through `Catalog::from_json` (FR-015), which is the
 //! route the web build uses for all of them.
 
-#[cfg(feature = "i18n-de")]
-pub(crate) mod de;
 #[cfg(feature = "i18n-en")]
 pub(crate) mod en;
-#[cfg(feature = "i18n-es-mx")]
-pub(crate) mod es_mx;
-#[cfg(feature = "i18n-fr")]
-pub(crate) mod fr;
-#[cfg(feature = "i18n-id")]
-pub(crate) mod id;
-#[cfg(feature = "i18n-it")]
-pub(crate) mod it;
-#[cfg(feature = "i18n-ja")]
-pub(crate) mod ja;
-#[cfg(feature = "i18n-ko")]
-pub(crate) mod ko;
-#[cfg(feature = "i18n-pt-br")]
-pub(crate) mod pt_br;
-#[cfg(feature = "i18n-ru")]
-pub(crate) mod ru;
-#[cfg(feature = "i18n-tr")]
-pub(crate) mod tr;
-#[cfg(feature = "i18n-vi")]
-pub(crate) mod vi;
 #[cfg(feature = "i18n-zh")]
 pub(crate) mod zh;
-#[cfg(feature = "i18n-zh-hk")]
-pub(crate) mod zh_hk;
-#[cfg(feature = "i18n-zh-tw")]
-pub(crate) mod zh_tw;
 
 /// The compiled-in table for `lang`, if its feature is enabled.
 ///
@@ -59,84 +33,6 @@ pub(crate) fn embedded(
             zh::BLOB,
             crate::i18n::catalog::StaticOffsets::U32(&zh::OFFSETS),
             &zh::PRESENT,
-        )),
-        #[cfg(feature = "i18n-zh-tw")]
-        "zh-TW" => Some((
-            zh_tw::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&zh_tw::OFFSETS),
-            &zh_tw::PRESENT,
-        )),
-        #[cfg(feature = "i18n-zh-hk")]
-        "zh-HK" => Some((
-            zh_hk::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&zh_hk::OFFSETS),
-            &zh_hk::PRESENT,
-        )),
-        #[cfg(feature = "i18n-ja")]
-        "ja" => Some((
-            ja::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&ja::OFFSETS),
-            &ja::PRESENT,
-        )),
-        #[cfg(feature = "i18n-ko")]
-        "ko" => Some((
-            ko::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&ko::OFFSETS),
-            &ko::PRESENT,
-        )),
-        #[cfg(feature = "i18n-vi")]
-        "vi" => Some((
-            vi::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&vi::OFFSETS),
-            &vi::PRESENT,
-        )),
-        #[cfg(feature = "i18n-id")]
-        "id" => Some((
-            id::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&id::OFFSETS),
-            &id::PRESENT,
-        )),
-        #[cfg(feature = "i18n-tr")]
-        "tr" => Some((
-            tr::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&tr::OFFSETS),
-            &tr::PRESENT,
-        )),
-        #[cfg(feature = "i18n-es-mx")]
-        "es-MX" => Some((
-            es_mx::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&es_mx::OFFSETS),
-            &es_mx::PRESENT,
-        )),
-        #[cfg(feature = "i18n-pt-br")]
-        "pt-BR" => Some((
-            pt_br::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&pt_br::OFFSETS),
-            &pt_br::PRESENT,
-        )),
-        #[cfg(feature = "i18n-fr")]
-        "fr" => Some((
-            fr::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&fr::OFFSETS),
-            &fr::PRESENT,
-        )),
-        #[cfg(feature = "i18n-de")]
-        "de" => Some((
-            de::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&de::OFFSETS),
-            &de::PRESENT,
-        )),
-        #[cfg(feature = "i18n-ru")]
-        "ru" => Some((
-            ru::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&ru::OFFSETS),
-            &ru::PRESENT,
-        )),
-        #[cfg(feature = "i18n-it")]
-        "it" => Some((
-            it::BLOB,
-            crate::i18n::catalog::StaticOffsets::U32(&it::OFFSETS),
-            &it::PRESENT,
         )),
         _ => None,
     }

@@ -12,7 +12,7 @@
 //! - the record vocabularies the shells copy through unchanged line up;
 //! - a sheet's host line and the Activity row (G) name a site the same way;
 //! - the plain-send card (C) and the Activity row (G) state the same amount;
-//! - every corpus key these modules hand a shell is in all 15 locales.
+//! - every corpus key these modules hand a shell is in every shipped locale.
 
 #![cfg(feature = "crux")]
 
@@ -787,9 +787,9 @@ fn catalogs() -> Vec<(String, Value)> {
 }
 
 /// The keys `sim_outcome` and `activity_feed` hand a shell
-/// to draw — each a sentence in every one of the 15 locales, not an echo.
+/// to draw — each a sentence in every shipped locale, not an echo.
 #[test]
-fn every_key_the_082_core_hands_a_shell_is_in_all_15_locales() {
+fn every_key_the_082_core_hands_a_shell_is_in_every_locale() {
     let keys = [
         sim_outcome::KEY_WILL_FAIL_REASON,
         sim_outcome::KEY_WILL_FAIL,
@@ -801,7 +801,11 @@ fn every_key_the_082_core_hands_a_shell_is_in_all_15_locales() {
     ];
 
     let catalogs = catalogs();
-    assert_eq!(catalogs.len(), 15, "the 15 locales");
+    assert_eq!(
+        catalogs.len(),
+        vela_core::i18n::SUPPORTED.len(),
+        "the shipped locales"
+    );
     for (locale, catalog) in &catalogs {
         for key in &keys {
             let leaf = key
@@ -822,5 +826,9 @@ fn every_key_the_082_core_hands_a_shell_is_in_all_15_locales() {
         })
         .filter(|sentence| sentence.contains("{{reason}}"))
         .count();
-    assert_eq!(reason, 15, "every locale fills the revert reason in");
+    assert_eq!(
+        reason,
+        vela_core::i18n::SUPPORTED.len(),
+        "every locale fills the revert reason in"
+    );
 }

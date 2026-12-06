@@ -1,15 +1,2 @@
-$(SRCROOT)/../../assets/i18n/de.json
 $(SRCROOT)/../../assets/i18n/en.json
-$(SRCROOT)/../../assets/i18n/es-MX.json
-$(SRCROOT)/../../assets/i18n/fr.json
-$(SRCROOT)/../../assets/i18n/id.json
-$(SRCROOT)/../../assets/i18n/it.json
-$(SRCROOT)/../../assets/i18n/ja.json
-$(SRCROOT)/../../assets/i18n/ko.json
-$(SRCROOT)/../../assets/i18n/pt-BR.json
-$(SRCROOT)/../../assets/i18n/ru.json
-$(SRCROOT)/../../assets/i18n/tr.json
-$(SRCROOT)/../../assets/i18n/vi.json
-$(SRCROOT)/../../assets/i18n/zh-HK.json
-$(SRCROOT)/../../assets/i18n/zh-TW.json
 $(SRCROOT)/../../assets/i18n/zh.json

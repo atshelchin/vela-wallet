@@ -37,7 +37,7 @@ const INPUT_LIST = join(APP_ROOT, 'scripts', 'catalogs-input.xcfilelist');
 const OUTPUT_LIST = join(APP_ROOT, 'scripts', 'catalogs-output.xcfilelist');
 
 /** assets/i18n must carry exactly this many <lng>.json files (corpus pin). */
-const LOCALE_COUNT = 15;
+const LOCALE_COUNT = 2;
 
 /**
  * SRCROOT is app-ios/VelaWallet, so ../../ reaches the repo root. Xcode expands

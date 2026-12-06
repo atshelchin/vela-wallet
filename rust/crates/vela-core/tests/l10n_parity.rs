@@ -362,29 +362,24 @@ fn the_21_wrong_decimal_codes_are_corrected() {
     }
 }
 
+/// Spec 111 D7: both shipped locales write the symbol first and tight; an
+/// alphabetic symbol (`Rp`, a bare code) is spaced from the digits. The
+/// symbol-after and spaced placements went with vi/ru/fr/it/de and pt-BR.
 #[test]
-fn the_7_wrong_placement_locales_are_corrected() {
+fn both_shipped_locales_place_the_symbol_first() {
     let o = FiatOptions {
         preset: NumberPreset::CommaDot,
         drop_minor_units_above: None,
     };
-    // 5 symbol-after locales.
-    for l in ["vi", "ru", "fr", "it", "de"] {
+    for l in vela_core::i18n::SUPPORTED {
+        assert_eq!(format_fiat(1234.5, "EUR", "€", l, o), "€1,234.50", "{l}");
+        assert_eq!(format_fiat(1234.5, "BRL", "R$", l, o), "R$1,234.50", "{l}");
         assert_eq!(
-            format_fiat(1234.5, "EUR", "€", l, o),
-            "1,234.50\u{00A0}€",
+            format_fiat(1234.0, "IDR", "Rp", l, o),
+            "Rp\u{00A0}1,234",
             "{l}"
         );
     }
-    // pt-BR: symbol-before, with the NBSP.
-    assert_eq!(
-        format_fiat(1234.5, "BRL", "R$", "pt-BR", o),
-        "R$\u{00A0}1,234.50"
-    );
-    // id: no-space locale, but `Rp` is alphabetic so currencySpacing applies.
-    assert_eq!(format_fiat(1234.0, "IDR", "Rp", "id", o), "Rp\u{00A0}1,234");
-    // es-MX is NOT in the wrong set — measured with its own currency it is correct.
-    assert_eq!(format_fiat(1234.5, "MXN", "$", "es-MX", o), "$1,234.50");
 }
 
 // ---------------------------------------------------------------------------
@@ -519,22 +514,22 @@ fn relative_time_is_localised() {
     let now_ms = 1_781_358_300_000_i64;
     let now_s = now_ms / 1000;
     let d = DatePreset::MdySlash;
-    let ja = engine("ja");
+    let zh = engine("zh");
     assert_eq!(
-        ja.format_relative_time(now_s, now_ms, 0, d).as_deref(),
-        Ok("たった今")
+        zh.format_relative_time(now_s, now_ms, 0, d).as_deref(),
+        Ok("刚刚")
     );
     // The weekday comes from the compiled table, not the host.
     assert_eq!(
-        ja.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
+        zh.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
             .as_deref(),
-        Ok("水")
+        Ok("周三")
     );
-    let ru = engine("ru");
+    let en = engine("en");
     assert_eq!(
-        ru.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
+        en.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
             .as_deref(),
-        Ok("ср")
+        Ok("Wed")
     );
 }
 

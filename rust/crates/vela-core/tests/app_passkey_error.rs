@@ -50,10 +50,7 @@ fn every_key_is_in_every_locale() {
         .collect();
     keys.sort();
     keys.dedup();
-    for locale in [
-        "en", "de", "es-MX", "fr", "id", "it", "ja", "ko", "pt-BR", "ru", "tr", "vi", "zh",
-        "zh-HK", "zh-TW",
-    ] {
+    for locale in vela_core::i18n::SUPPORTED {
         let raw = std::fs::read_to_string(format!(
             "{}/i18n/locales/{locale}/onboarding.json",
             env!("CARGO_MANIFEST_DIR")

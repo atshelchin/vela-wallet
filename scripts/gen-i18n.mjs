@@ -3,7 +3,7 @@
  * Generates the compiled-in i18n tables in `rust/crates/vela-core/src/` from the
  * translation corpus (spec 004-rust-i18n, FR-010 / research D2).
  *
- * Source   <-  rust/crates/vela-core/i18n/locales/   240 files, THE source of truth
+ * Source   <-  rust/crates/vela-core/i18n/locales/   en + zh, THE source of truth
  * Stage 1  ->  rust/.../src/i18n/paths.rs             the SHARED path table, paid once
  * Stage 2  ->  rust/.../src/i18n_catalogs/<lng>.rs    one value blob per locale
  * Stage 4  ->  assets/i18n/<lng>.json                  the on-demand catalog every shell reads
@@ -14,8 +14,8 @@
  * with that app in spec 039. The numbering is kept so older notes still line up.)
  *
  * Why the split: the 1,141 dotted paths repeated per locale cost 460,471 bytes;
- * interned once they cost 31,198 — a 14.8x collapse, and the only reason `ja`+`en`
- * fits SC-005's 135,345-byte residency budget at a measured 126,352.
+ * interned once they cost 31,198 — a 14.8x collapse. The residency budget
+ * (tests/i18n_residency.rs, SC-005) measures `zh` + `en` since spec 111 D7.
  *
  * Usage:  node scripts/gen-i18n.mjs
  * Then:   git diff --stat rust/crates/vela-core/src/i18n/paths.rs \
@@ -54,16 +54,21 @@ const LIST_FILE = join(REPO_ROOT, 'rust/crates/vela-core/src/l10n/list_data.rs')
 // Locale order and namespace spread order are the ones the original
 // hand-maintained resource file had, so a later namespace overwriting an
 // earlier key behaves identically here (and in every artefact below).
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+//
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only. The other 13
+// (de, es-MX, fr, id, it, ja, ko, pt-BR, ru, tr, vi, zh-TW, zh-HK) were removed
+// with their source files; B12's fallback (any `zh*` → zh, else en) lives in
+// the core (`i18n::resolve_locale`).
+const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
   'componentsUi', 'settingsModals', 'contacts', 'explore',
 ];
 
-/** `es-MX` -> `es-mx`, matching the cargo feature name. */
+/** `zh` -> `i18n-zh`, the cargo feature name (a region tag would lower-case: `xx-YY` -> `i18n-xx-yy`). */
 const featureOf = (lng) => `i18n-${lng.toLowerCase()}`;
-/** `es-MX` -> `es_mx`, matching the Rust module name. */
+/** `zh` -> `zh`, the Rust module name (`xx-YY` -> `xx_yy`). */
 const modOf = (lng) => lng.toLowerCase().replace(/-/g, '_');
 
 function fail(message) {
@@ -76,8 +81,8 @@ function fail(message) {
 // ---------------------------------------------------------------------------
 //
 // 39 values are sentence fragments whose leading/trailing whitespace is
-// concatenated at render time, and zh/zh-TW/zh-HK deliberately OMIT that
-// whitespace, so no uniform rule applies. All 240 files are already NFC, so
+// concatenated at render time, and zh deliberately OMITS that
+// whitespace, so no uniform rule applies. All the files are already NFC, so
 // re-normalising is a no-op that can only ever become a spurious diff.
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -1598,8 +1603,13 @@ for (let i = 1; i < PATHS.length; i++) {
 //   permit's `expiry` of 0 reads as ("Never expires" / "永不过期"), beside
 //   `valueUnlimited` and `valueAll` under the existing branch. 2492 + 1 =
 //   2493 paths, 2362 leaves, 131 branches.
-if (PATHS.length !== 2493) fail(`expected 2493 paths (2362 leaf + 131 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2362) fail(`expected 2362 leaf paths, got ${leafSet.size}`);
+// 2465 (spec 111 D7, en + zh only, 2026-12-06): − 28 leaves that only the
+//   removed locales defined — the `_many` plural forms of es-MX/pt-BR/fr/ru/it
+//   (12) and the `_few` forms of ru (13), plus ru's `contacts.groupMembers_*`
+//   (3, a key en and zh never pluralised). No branch went. 2493 − 28 = 2465
+//   paths, 2334 leaves, 131 branches.
+if (PATHS.length !== 2465) fail(`expected 2465 paths (2334 leaf + 131 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2334) fail(`expected 2334 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 131) fail(`expected 131 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):
@@ -1748,7 +1758,10 @@ if (branchSet.size !== 131) fail(`expected 131 branch paths, got ${branchSet.siz
   //   AirKeys owner: "Scan AirKeys" in the member entry, "Approve with
   //   AirKeys" on a proposal, its code, its camera and their refusals.
   //   705 + 35 = 740.
-  const pins = { multisig: 740 };
+  // 728 (spec 111 D7, en + zh only, 2026-12-06): − the `_few` (ru) and
+  //   `_many` (es-MX/pt-BR/fr/ru/it) forms of six plural keys only the removed
+  //   locales defined. 740 − 12 = 728.
+  const pins = { multisig: 728 };
   for (const [name, docs] of Object.entries(onDemand)) {
     const leaves = new Set();
     for (const lng of LOCALES) walk(docs[lng], '', leaves, new Set());
@@ -1858,7 +1871,7 @@ for (const lng of LOCALES) {
 
   const blobBytes = Buffer.byteLength(blob, 'utf8');
   // Offset width is chosen PER LOCALE, not once for the corpus. u16 everywhere
-  // was the original call because u32 everywhere puts 64-bit ja+en at 135,992 —
+  // was the original call (15 locales then) because u32 everywhere put 64-bit ja+en at 135,992 —
   // 647 bytes OVER the SC-005 budget — while u16 lands it at 131,168 on every
   // pointer width. That reasoning is about ja+en, the two locales SC-005
   // measures, and it still holds: they stay u16 and the budget is untouched.
@@ -1888,8 +1901,7 @@ for (const lng of LOCALES) {
 //!
 //! Compiled-in value table for \`${lng}\` — ${leafCount} translations, ${blobBytes} blob bytes.
 //! Gated by the \`${featureOf(lng)}\` cargo feature; the DEFAULT feature set is zero
-//! locales, because all 15 compiled in measured 1,315,023 wasm bytes against the
-//! 1,000,000 ceiling at rust/scripts/build-web.mjs:42.
+//! locales: the web build fetches its catalog as JSON (FR-015) and compiles none.
 
 /// Every translation for this locale, concatenated in \`PATHS\` order.
 pub(super) static BLOB: &str = ${rustStr(blob)};
@@ -2005,8 +2017,8 @@ const dtRows = LOCALES.map((lng) => {
   const partsAm = hourFmt.formatToParts(new Date(Date.UTC(2026, 5, 13, 9, 5)));
   const pm = partsPm.find((p) => p.type === 'dayPeriod')?.value ?? 'PM';
   const am = partsAm.find((p) => p.type === 'dayPeriod')?.value ?? 'AM';
-  // Position matters: zh/zh-TW/zh-HK/ja/ko/tr write the marker BEFORE the hour,
-  // which today's hardcoded English `AM`/`PM` suffix gets wrong for six locales.
+  // Position matters: zh writes the marker BEFORE the hour (下午 1:45), which a
+  // hardcoded English `AM`/`PM` suffix gets wrong.
   const di = partsPm.findIndex((p) => p.type === 'dayPeriod');
   const hi = partsPm.findIndex((p) => p.type === 'hour');
   const periodFirst = di >= 0 && hi >= 0 && di < hi;
@@ -2022,10 +2034,9 @@ writeFileSync(DATETIME_FILE, `//! ${GENERATED_BY}
 //! Day-period markers and short weekday names for the ${LOCALES.length} shipped locales,
 //! extracted from ICU ${process.versions.icu}. Regenerate with \`node scripts/gen-i18n.mjs\`.
 //!
-//! This closes the last two host-\`Intl\` dependencies on the formatting path: the
-//! hardcoded English \`AM\`/\`PM\` in \`locale-format.ts\` (wrong in WORDING for 8 locales
-//! and in POSITION for 6) and \`activity.ts\`'s \`toLocaleDateString\` weekday lookup,
-//! which is unreliable on Hermes for exactly the reason the plural rules were.
+//! This closes the last two host-\`Intl\` dependencies on the formatting path: a
+//! hardcoded English \`AM\`/\`PM\` (wrong in wording and position for \`zh\`) and a
+//! host weekday lookup.
 
 /// \`(locale, am, pm, period_before_hour, [Sun..Sat])\`.
 pub(crate) static DATETIME: [(&str, &str, &str, bool, [&str; 7]); ${dtRows.length}] = [
@@ -2133,19 +2144,19 @@ for (const s of stats) {
   console.log(`  ${s.lng.padEnd(6)} ${String(s.leafCount).padStart(5)} values  blob ${String(s.blobBytes).padStart(6)}  table ${String(s.tableBytes).padStart(6)} bytes`);
 }
 const en = stats.find((s) => s.lng === 'en');
-const ja = stats.find((s) => s.lng === 'ja');
+const zh = stats.find((s) => s.lng === 'zh');
 const shared = keyBlobBytes + branchBitmap.length + PATHS.length * 8; // +ptr array (wasm32)
-console.log(`\nSC-005 check — ja + en resident, shared table included:`);
-console.log(`  shared ${shared} + ja ${ja.tableBytes} + en ${en.tableBytes} = ${shared + ja.tableBytes + en.tableBytes} bytes (SC-005 budget 218,100 — tests/i18n_residency.rs SC005_BUDGET)`);
-console.log(`  per-locale halves only: ${ja.tableBytes + en.tableBytes} bytes`);
+console.log(`\nSC-005 check — zh + en resident, shared table included:`);
+console.log(`  shared ${shared} + zh ${zh.tableBytes} + en ${en.tableBytes} = ${shared + zh.tableBytes + en.tableBytes} bytes (budget: tests/i18n_residency.rs SC005_BUDGET)`);
+console.log(`  per-locale halves only: ${zh.tableBytes + en.tableBytes} bytes`);
 const assetTotal = assetStats.reduce((n, a) => n + a.bytes, 0);
 const assetEn = assetStats.find((a) => a.lng === 'en').bytes;
-const assetJa = assetStats.find((a) => a.lng === 'ja').bytes;
+const assetZh = assetStats.find((a) => a.lng === 'zh').bytes;
 console.log(`assets     : ${LOCALES.length} files, ${assetTotal} bytes total -> ${relative(REPO_ROOT, ASSET_DIR)}/`);
-console.log(`  on-demand: a ja reader fetches ${assetJa} + ${assetEn} = ${assetJa + assetEn} bytes, not ${assetTotal}`);
+console.log(`  on-demand: a zh reader fetches ${assetZh} + ${assetEn} = ${assetZh + assetEn} bytes`);
 for (const name of Object.keys(onDemand)) {
   const of = (lng) => onDemandStats.find((o) => o.name === name && o.lng === lng).bytes;
-  console.log(`  + ${name} (its screens only): ${of('ja')} + ${of('en')} bytes -> ${relative(REPO_ROOT, join(ASSET_DIR, name))}/`);
+  console.log(`  + ${name} (its screens only): ${of('zh')} + ${of('en')} bytes -> ${relative(REPO_ROOT, join(ASSET_DIR, name))}/`);
 }
 const dtBytes = dtRows.reduce((n, r) => n + Buffer.byteLength(r.am) + Buffer.byteLength(r.pm) + r.weekdays.reduce((m, w) => m + Buffer.byteLength(w), 0), 0);
 console.log(`datetime   : ${dtRows.length} locales, ${dtBytes} bytes of strings (ICU ${process.versions.icu}) -> ${relative(REPO_ROOT, DATETIME_FILE)}`);

@@ -266,7 +266,7 @@ fn the_check_time_is_the_clock_today_and_the_date_before() {
         checked_time(AT, later, 0, "mdy_slash", "h12", "en"),
         "2:32 PM"
     );
-    assert_eq!(checked_time(AT, later, 0, "iso", "h12", "ja"), "午後 2:32");
+    assert_eq!(checked_time(AT, later, 0, "iso", "h12", "zh"), "下午 2:32");
     // In UTC+8 it is 22:32 the same day.
     assert_eq!(checked_time(AT, later, 480, "iso", "h24", "zh"), "22:32");
     // In UTC+10 the check ran at 00:32 on the 10th; read at 00:40 that day.
@@ -282,7 +282,7 @@ fn the_check_time_is_the_clock_today_and_the_date_before() {
         "10/09/2026, 14:32"
     );
     assert_eq!(
-        checked_time(AT, tomorrow, 0, "dmy_dot", "h12", "de"),
+        checked_time(AT, tomorrow, 0, "dmy_dot", "h12", "en"),
         "09.10.2026, 2:32 PM"
     );
     // `auto` and unknown words read as the defaults.
@@ -297,7 +297,6 @@ fn a_checked_time_never_breaks_inside() {
     let tomorrow = AT + 20 * 60 * 60 * 1000;
     for (now, language, clock) in [
         (later, "zh", "h12"),
-        (later, "ja", "h12"),
         (later, "en", "h12"),
         (tomorrow, "en", "h24"),
         (tomorrow, "zh", "h12"),
@@ -329,23 +328,17 @@ fn a_checked_time_never_breaks_inside_a_cjk_day_period() {
             !glue(pair[0]) && !glue(pair[1]) && (cjk(pair[0]) || cjk(pair[1]))
         })
     };
-    for language in ["zh", "zh-TW", "zh-HK", "ja", "ko"] {
+    for language in ["zh", "zh-CN"] {
         for (now, clock) in [(later, "h12"), (tomorrow, "h12"), (tomorrow, "h24")] {
             let moment = checked_time(AT, now, 0, "ymd_slash", clock, language);
             assert!(!breakable(&moment), "{language} {clock}: {moment:?}");
             assert!(!moment.contains(' '), "{language} {clock}: {moment:?}");
         }
     }
-    assert_eq!(
-        checked_time(AT, later, 0, "ymd_slash", "h12", "ja"),
-        "午\u{2060}後\u{a0}2:32"
-    );
-    // An alphabet: exactly as before, no joiner anywhere — "ÖS" and "CH"
-    // are words, and nothing breaks inside a word.
+    // An alphabet: exactly as before, no joiner anywhere — "PM" is a word,
+    // and nothing breaks inside a word.
     for (now, clock) in [(later, "h12"), (later, "h24"), (tomorrow, "h12")] {
-        for language in [
-            "en", "de", "fr", "es-MX", "pt-BR", "it", "id", "tr", "vi", "ru",
-        ] {
+        for language in ["en", "en-GB"] {
             let moment = checked_time(AT, now, 0, "ymd_slash", clock, language);
             assert!(!moment.contains('\u{2060}'), "{language}: {moment:?}");
         }
@@ -673,8 +666,8 @@ fn the_page_is_opened_in_the_apps_language() {
         page.url_launch(&json!({}), "velawallet://sign-result", "t", lang, 1_000)
             .unwrap_or_default()
     };
-    assert!(launched("zh-HK").starts_with(&format!("{url}?ch=url&lang=zh-HK#")));
-    assert!(launched("pt-BR").contains("&lang=pt-BR#"));
+    assert!(launched("zh").starts_with(&format!("{url}?ch=url&lang=zh#")));
+    assert!(launched("en").contains("&lang=en#"));
     // None, or not a language tag: the page follows the browser.
     for lang in ["", "  ", "zh&evil=1", "../x", "1zh", "zh HK"] {
         assert!(
@@ -683,8 +676,8 @@ fn the_page_is_opened_in_the_apps_language() {
         );
     }
     assert_eq!(
-        page.ws_launch(51_234, "t", "ja", 1_000).unwrap_or_default(),
-        format!("{url}?ch=ws&lang=ja#p=51234&t=t")
+        page.ws_launch(51_234, "t", "zh", 1_000).unwrap_or_default(),
+        format!("{url}?ch=ws&lang=zh#p=51234&t=t")
     );
 }
 
@@ -965,7 +958,7 @@ fn an_address_is_a_real_scheme_an_ascii_host_and_a_port() {
 }
 
 // ---------------------------------------------------------------------------
-// The words — every key this round names exists in all fifteen languages
+// The words — every key this round names exists in every shipped language
 // ---------------------------------------------------------------------------
 
 /// The titles a page is opened under (D6): the hand-off card's and each
@@ -983,25 +976,13 @@ const OWNS_NO_PAGE: [&str; 4] = [
 fn possessives(lang: &str) -> &'static [&'static str] {
     match lang {
         "en" => &[" your ", " my ", " own "],
-        "de" => &[" dein", " ihr ", " ihre", " mein"],
-        "es-MX" => &[" tu ", " tus ", " su ", " sus ", " mi "],
-        "fr" => &[" votre ", " vos ", " ta ", " ton ", " ma ", " mon "],
-        "id" => &[" anda", "-mu ", " saya "],
-        "it" => &[" tua ", " tuo ", " sua ", " suo ", " mia ", " mio "],
-        "ja" => &["あなたの", "自分の", "私の"],
-        "ko" => &["당신의", " 내 ", "나의"],
-        "pt-BR" => &[" sua ", " seu ", " minha ", " meu "],
-        "ru" => &[" сво", " ваш", " тво", " мой ", " моей ", " мою "],
-        "tr" => &["ınız", "iniz", "unuz", "ünüz", "nız", "niz", " benim "],
-        "vi" => &["của bạn", "của tôi"],
-        "zh" | "zh-TW" => &["你的", "您的", "我的", "自己的"],
-        "zh-HK" => &["你嘅", "您嘅", "我嘅", "自己嘅", "你的"],
-        other => unreachable!("a sixteenth language: {other}"),
+        "zh" => &["你的", "您的", "我的", "自己的"],
+        other => unreachable!("a language Vela does not ship (spec 111 D7): {other}"),
     }
 }
 
 #[test]
-fn every_new_line_is_in_fifteen_languages() {
+fn every_new_line_is_in_every_language() {
     let keys = [
         VenueBlock::NotOnWeb.key(),
         "settings.venue.inVela",
@@ -1080,5 +1061,5 @@ fn every_new_line_is_in_fifteen_languages() {
         assert!(!onboarding.contains("ownPageTitle"), "{}", dir.display());
         languages += 1;
     }
-    assert_eq!(languages, 15);
+    assert_eq!(languages, vela_core::i18n::SUPPORTED.len());
 }

@@ -1,6 +1,7 @@
 //! One locale's translations, loaded on demand.
 //!
-//! Shape (research.md D2, all figures measured):
+//! Shape (research.md D2, all figures measured when Vela shipped 15 locales;
+//! since spec 111 D7 it ships two, `en` and `zh`):
 //!
 //! - A **shared** compiled-in path table — the 1,205 sorted paths (1,141 leaf +
 //!   64 branch, proved identical in every locale) plus a 151-byte branch bitmap —
@@ -29,7 +30,7 @@ use super::resolve::Dir;
 use crate::error::CoreError;
 use alloc_free::LangTag;
 
-/// A BCP-47 tag stored inline. The longest shipped tag is 5 bytes (`zh-TW`), so a
+/// A BCP-47 tag stored inline. The shipped tags are 2 bytes (`en`, `zh`), so a
 /// `Catalog` carries no heap allocation for its own identity.
 mod alloc_free {
     /// Inline language tag: up to 15 bytes, `Copy`, no heap.

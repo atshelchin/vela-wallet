@@ -215,9 +215,8 @@ pub fn format_date(civil: &Civil, preset: DatePreset) -> String {
 /// Format a time with the chosen preset, in `locale`'s day-period convention.
 ///
 /// The `h12` form is where the old implementation was wrong twice over: it
-/// hardcoded English `AM`/`PM`, and it always appended them. Six of the fifteen
-/// shipped locales write the marker **before** the hour (`午後 1:45`), and eight
-/// use different text entirely (`p.m.`, `ÖS`, `SA`).
+/// hardcoded English `AM`/`PM`, and it always appended them. Chinese writes
+/// its own marker, **before** the hour (`下午 1:45`).
 #[must_use]
 pub fn format_time(civil: &Civil, preset: TimePreset, locale: &str) -> String {
     let mut out = String::with_capacity(12);
@@ -316,11 +315,10 @@ mod tests {
         assert_eq!(format_time(&c, TimePreset::H24, "en"), "13:45");
         // The old behaviour, preserved for English.
         assert_eq!(format_time(&c, TimePreset::H12, "en"), "1:45 PM");
-        // Four of the eight locales the hardcoded English suffix got wrong.
-        assert_eq!(format_time(&c, TimePreset::H12, "ja"), "午後 1:45");
-        assert_eq!(format_time(&c, TimePreset::H12, "es-MX"), "1:45 p.m.");
-        assert_eq!(format_time(&c, TimePreset::H12, "tr"), "ÖS 1:45");
-        assert_eq!(format_time(&c, TimePreset::H12, "vi"), "1:45 CH");
+        // Chinese writes its own day period, before the hour.
+        assert_eq!(format_time(&c, TimePreset::H12, "zh"), "下午 1:45");
+        // A removed locale falls back to English.
+        assert_eq!(format_time(&c, TimePreset::H12, "ja"), "1:45 PM");
     }
 
     #[test]
@@ -344,8 +342,8 @@ mod tests {
     fn weekday_names_come_from_the_generated_table() {
         let c = sample();
         assert_eq!(weekday_name(&c, "en"), "Sat");
-        assert_eq!(weekday_name(&c, "ja"), "土");
-        assert_eq!(weekday_name(&c, "ru"), "сб");
+        assert_eq!(weekday_name(&c, "zh"), "周六");
+        assert_eq!(weekday_name(&c, "zh-TW"), "周六");
         // An unknown locale falls back to `en`, like the resolver does.
         assert_eq!(weekday_name(&c, "xx"), "Sat");
     }

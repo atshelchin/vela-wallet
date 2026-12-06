@@ -157,8 +157,8 @@ pub fn stands_at(checked_at_ms: u64, now_ms: u64) -> bool {
 /// check vouches for a day, so "14:32" alone could be yesterday's.
 ///
 /// A moment rather than "2 min ago", because every line it fills says
-/// "checked AT" in its language (「检查于 {{time}}」, 「{{time}} に確認」,
-/// "{{time}} kontrol edildi"): a moment reads right in all fifteen, needs no
+/// "checked AT" in its language ("checked at {{time}}", 「检查于 {{time}}」):
+/// a moment reads right in every language, needs no
 /// new words, and does not go stale on a card left open — the relative words
 /// the corpus has ("2m", 「2分钟前」) are an activity list's, and read wrongly
 /// there. `utc_offset_minutes` is the host's offset now (the core has no
@@ -701,7 +701,7 @@ impl CheckedPage {
     /// The page, told to answer over `callback` (PROTOCOL.md §7.2): the request
     /// deflated into the URL's FRAGMENT, which no server sees. The address is
     /// [`Target::url`] — exactly what was checked — and the query names the
-    /// app's language (`lang=`, the language the app shows: `zh-HK`, `pt-BR`),
+    /// app's language (`lang=`, the language the app shows: `en` or `zh`),
     /// which the page resolves by the apps' own rule, so the page speaks the
     /// person's language and not the browser's. An empty or malformed `lang`
     /// is left out (the page then follows the browser).

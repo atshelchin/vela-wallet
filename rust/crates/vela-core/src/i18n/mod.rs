@@ -22,8 +22,8 @@ pub use plural::{
 };
 pub use plural::{Category, PluralMode};
 pub use resolve::{
-    apple_localizations, endonym, match_system_tag, resolve_language, resolve_locale,
-    system_language, Dir, LanguageState, REMOVED, SUPPORTED,
+    endonym, match_system_tag, resolve_language, resolve_locale, system_language, Dir,
+    LanguageState, REMOVED, SUPPORTED,
 };
 
 /// Canonicalise a BCP-47 tag the way i18next's `formatLanguageCode` does — which

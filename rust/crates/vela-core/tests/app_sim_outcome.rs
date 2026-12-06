@@ -13,7 +13,7 @@
 use serde_json::{json, Value};
 use vela_core::app::clear_signing::ClearRisk;
 use vela_core::app::sim_outcome::{
-    classify, derive_deltas, no_change_key, notice, revert_reason, verdict, verdict_json,
+    classify, derive_deltas, no_change_key, notice, revert_reason, verdict, verdict_json_valued,
     SimNotice, SimOutcome, SimReply, SimVerdict, ERROR_STRING_SELECTOR, KEY_NO_CHANGE,
     KEY_UNAVAILABLE, KEY_WILL_FAIL, KEY_WILL_FAIL_REASON, REVERT_REASON_MAX_CHARS,
 };
@@ -536,10 +536,11 @@ fn the_verdict_is_the_outcome_and_its_lines() {
     // and text that is not an envelope is "could not check". R22: the
     // envelope is a corroborated one — believed as two independent nodes
     // gave it, never on one node's word.
-    let wire: Value = serde_json::from_str(&verdict_json(
+    let wire: Value = serde_json::from_str(&verdict_json_valued(
         ME,
         r#"{"result":[{"calls":[{"status":"0x1","logs":[]}]}],
             "witness":{"result":[{"calls":[{"status":"0x1","logs":[]}]}]}}"#,
+        None,
     ))
     .expect("a record");
     assert_eq!(
@@ -555,9 +556,10 @@ fn the_verdict_is_the_outcome_and_its_lines() {
             "source": "corroborated",
         })
     );
-    let alone: Value = serde_json::from_str(&verdict_json(
+    let alone: Value = serde_json::from_str(&verdict_json_valued(
         ME,
         r#"{"result":[{"calls":[{"status":"0x1","logs":[]}]}]}"#,
+        None,
     ))
     .expect("a record");
     assert_eq!(alone["kind"], "unconfirmed");
@@ -566,13 +568,15 @@ fn the_verdict_is_the_outcome_and_its_lines() {
         Value::Null,
         "never \"No asset changes\""
     );
-    let unreadable: Value = serde_json::from_str(&verdict_json(ME, "not json")).expect("a record");
+    let unreadable: Value =
+        serde_json::from_str(&verdict_json_valued(ME, "not json", None)).expect("a record");
     assert_eq!(unreadable["kind"], "not_offered");
     assert_eq!(unreadable["notice_risk"], "caution");
     assert_eq!(unreadable["notice_key"], KEY_UNAVAILABLE);
     assert_eq!(unreadable["no_change_key"], Value::Null);
     let gone: Value =
-        serde_json::from_str(&verdict_json(ME, r#"{"unreachable":true}"#)).expect("a record");
+        serde_json::from_str(&verdict_json_valued(ME, r#"{"unreachable":true}"#, None))
+            .expect("a record");
     assert_eq!(gone["kind"], "unreachable");
     assert_eq!(gone["no_change_key"], Value::Null);
 }

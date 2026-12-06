@@ -30,21 +30,18 @@ use vela_core::app::signing_pages::{
 };
 use vela_core::app::Account;
 use vela_core::signing_venue::{
-    signing_route, trusted_versions, venue_choices, KeyLabel, SignatureKind, SigningPage,
-    SigningRoute, SigningVenue, VenueBlock, APP_DOMAIN,
+    signing_route, venue_choices, KeyLabel, SignatureKind, SigningPage, SigningRoute, SigningVenue,
+    VenueBlock, APP_DOMAIN,
 };
-use vela_core::trusted_signer::integrity::{CheckFailure, NoVersion, Verdict};
+use vela_core::trusted_signer::integrity::{CheckFailure, NoVersion};
 use vela_core::trusted_signer::launch::{
-    admit, checked_time, keep_or_replace, line_while_checking, refresh_due, target, Admission,
-    IntegrityState, CHECK_HEADERS, LINE_MAX_AGE_MS, MAX_CHECK_AGE_MS, REFRESH_AFTER_MS,
-    RETRY_AFTER_MS,
+    admit, checked_time, target, Admission, IntegrityState, CHECK_HEADERS,
 };
 use vela_core::trusted_signer::{signer_url, SignerUrlError, DEFAULT_SIGNER_URL};
 
 const OWN: &str = "https://sign.example.com/";
 /// A build Vela never published — a self-hoster's own.
 const OWN_BUILD: &str = "3f9a1c22aabbccddeeff00112233445566778899aabbccddeeff001122334455";
-const DAY: u64 = 24 * 60 * 60 * 1000;
 
 fn fixture(name: &str) -> Value {
     let path = format!(
@@ -122,7 +119,6 @@ fn a_self_hosters_build_is_trusted_on_its_page_and_then_opens() {
     let view = sut.view();
     assert_eq!(view.pages[1].trusted, [OWN_BUILD]);
     assert!(view.pages[0].trusted.is_empty(), "never the official page");
-    assert_eq!(trusted_versions(&view.saved, OWN), [OWN_BUILD]);
     // Asked again: nothing to write.
     assert!(sut
         .dispatch(Event::VersionTrusted {
@@ -133,7 +129,7 @@ fn a_self_hosters_build_is_trusted_on_its_page_and_then_opens() {
 
     // The next check of the page, with ITS trusted list: open, "trusted on
     // this device", and launched at the very version that was checked.
-    let trusted = trusted_versions(&view.saved, OWN);
+    let trusted = view.pages[1].trusted.clone();
     let opened = check(OWN, &[OWN_BUILD], &trusted, OWN_BUILD, 2_000);
     let line = opened.line();
     assert_eq!(line.state, IntegrityState::TrustedHere);
@@ -141,15 +137,9 @@ fn a_self_hosters_build_is_trusted_on_its_page_and_then_opens() {
     assert_eq!(line.version, &OWN_BUILD[..8]);
     let launch = opened
         .page()
-        .and_then(|page| {
-            page.url_launch(&json!({}), "velawallet://sign-result", "t", "", 2_000)
-                .ok()
-        })
+        .and_then(|page| page.post_launch("", 2_000).ok())
         .unwrap_or_default();
-    assert!(
-        launch.starts_with(&format!("{OWN}b/{OWN_BUILD}/sign.html?ch=url#")),
-        "{launch}"
-    );
+    assert_eq!(launch, format!("{OWN}b/{OWN_BUILD}/sign.html?ch=post"));
 
     // Stored, and read back as stored.
     let json = serde_json::to_string(&view.saved).unwrap_or_default();
@@ -206,11 +196,6 @@ fn the_official_page_and_non_versions_are_never_trusted() {
         );
     }
     assert!(sut.view().saved.is_empty());
-    assert!(trusted_versions(
-        &[SigningPage::new(DEFAULT_SIGNER_URL, "")],
-        DEFAULT_SIGNER_URL
-    )
-    .is_empty());
 }
 
 /// Even handed a "trusted" version for the official page, the rule ignores
@@ -361,7 +346,6 @@ fn the_key_is_named_by_its_own_label_when_it_has_one() {
     assert_eq!(label.name.as_deref(), Some("YubiKey"));
     assert_eq!(label.place_key, "onboarding.create.methodSecurityKeyTitle");
     assert_eq!(account.signing_plan().key_label, label);
-    assert_eq!(label.text(|key| format!("<{key}>")), "YubiKey");
 }
 
 /// The founding key carries the wallet's name, which the card's "Signing
@@ -377,10 +361,6 @@ fn a_key_named_after_the_wallet_is_named_by_its_place() {
     let label = read(&record).key_label();
     assert_eq!(label.name, None);
     assert_eq!(label.place_key, "onboarding.create.methodHybridTitle");
-    assert_eq!(
-        label.text(|key| key.rsplit('.').next().unwrap_or_default().to_owned()),
-        "methodHybridTitle"
-    );
     // Case and spaces do not make it another name.
     assert_eq!(
         KeyLabel::of(Some("  spending "), "Spending", "platform").name,
@@ -458,124 +438,6 @@ fn official_check(at: u64) -> Admission {
         false,
         at,
     )
-}
-
-fn unreachable_check(at: u64) -> Admission {
-    let launch =
-        target(DEFAULT_SIGNER_URL, None, &[], &[]).unwrap_or_else(|why| unreachable!("{why:?}"));
-    admit(
-        &launch,
-        None,
-        CheckFailure::Unreachable,
-        &[],
-        &[],
-        false,
-        at,
-    )
-}
-
-/// Ten minutes vouch for opening (§38, down from a day); past that the page is
-/// refused until checked again, and while that runs the line keeps the last
-/// verdict, with its time, and Open off — "checking" once that line is more
-/// than a day old.
-#[test]
-fn a_stale_check_reads_checking_while_it_runs_again() {
-    assert_eq!(MAX_CHECK_AGE_MS, 10 * 60 * 1000);
-    assert_eq!(LINE_MAX_AGE_MS, DAY);
-    let checked = official_check(1_000);
-    assert!(checked.is_fresh(1_000 + MAX_CHECK_AGE_MS));
-    assert!(!checked.is_fresh(1_001 + MAX_CHECK_AGE_MS));
-    assert!(!unreachable_check(1).is_fresh(1));
-
-    // Re-running a fresh check (a background refresh): the good line stays.
-    let during = line_while_checking(Some(&checked), 2_000);
-    assert_eq!(during.state, IntegrityState::Matches);
-    assert!(during.opens);
-    // Re-running one too old to open on (at Open): the morning's verdict,
-    // Open off until the new check lands.
-    let during = line_while_checking(Some(&checked), 2_000 + MAX_CHECK_AGE_MS);
-    assert_eq!(during.state, IntegrityState::Matches);
-    assert_eq!(during.checked_at_ms, Some(1_000));
-    assert!(!during.opens);
-    // Older than its line stands: "checking", Open off.
-    let during = line_while_checking(Some(&checked), 2_000 + LINE_MAX_AGE_MS);
-    assert_eq!(during.state, IntegrityState::Checking);
-    assert!(!during.opens);
-    assert_eq!(during.key, "componentsUi.signing.integrity.checking");
-    // Nothing before it, or a refusal: "checking".
-    assert_eq!(line_while_checking(None, 1).state, IntegrityState::Checking);
-    assert_eq!(
-        line_while_checking(Some(&unreachable_check(1)), 1).state,
-        IntegrityState::Checking
-    );
-}
-
-/// The background refresh: a page in use is checked again once its check is
-/// half a day old (or it has none), and attempts that cannot reach it are
-/// spaced out.
-#[test]
-fn checks_are_refreshed_in_the_background_before_they_expire() {
-    assert_eq!(REFRESH_AFTER_MS, LINE_MAX_AGE_MS / 2);
-    assert!(refresh_due(None, None, 5));
-    assert!(
-        !refresh_due(Some(0), None, REFRESH_AFTER_MS),
-        "half a day old"
-    );
-    assert!(refresh_due(Some(0), None, REFRESH_AFTER_MS + 1));
-    // An attempt just ran (and could not complete): wait.
-    assert!(!refresh_due(None, Some(100), 100 + RETRY_AFTER_MS - 1));
-    assert!(refresh_due(None, Some(100), 100 + RETRY_AFTER_MS));
-    let checked = official_check(0);
-    assert!(!checked.refresh_due(None, DAY / 4));
-    assert!(checked.refresh_due(None, DAY * 3 / 4));
-    assert!(checked
-        .page()
-        .is_some_and(|page| page.refresh_due(None, DAY * 3 / 4)));
-    // Always before the line stops standing. (Opening checks on its own,
-    // shorter clock: MAX_CHECK_AGE_MS.)
-    const { assert!(REFRESH_AFTER_MS + RETRY_AFTER_MS < LINE_MAX_AGE_MS) };
-}
-
-/// A refresh that could not complete keeps a check that still vouches; one
-/// that completed — a mismatch included — replaces it.
-#[test]
-fn a_refresh_that_could_not_complete_keeps_the_good_check() {
-    let now = DAY / 2 + 1;
-    let kept = keep_or_replace(Some(official_check(0)), unreachable_check(now), now);
-    assert_eq!(
-        kept.line().state,
-        IntegrityState::Matches,
-        "offline for a moment: the morning's check stands"
-    );
-    // ...as a line: opening on it needs a check minutes old.
-    assert!(!kept.is_fresh(now));
-
-    // Too old to stand: the failure is the news.
-    let late = LINE_MAX_AGE_MS + 1;
-    let replaced = keep_or_replace(Some(official_check(0)), unreachable_check(late), late);
-    assert_eq!(replaced.line().state, IntegrityState::CouldNotCheck);
-
-    // A completed refresh that refuses replaces a fresh admission.
-    let launch =
-        target(DEFAULT_SIGNER_URL, None, &[], &[]).unwrap_or_else(|why| unreachable!("{why:?}"));
-    let swapped = admit(
-        &launch,
-        Some(OWN_BUILD),
-        CheckFailure::NotChecked,
-        &[],
-        &[],
-        false,
-        now,
-    );
-    let replaced = keep_or_replace(Some(official_check(0)), swapped, now);
-    assert_eq!(replaced.line().state, IntegrityState::Mismatch);
-    assert!(matches!(
-        replaced,
-        Admission::Refused {
-            verdict: Verdict::Refused { .. },
-            ..
-        }
-    ));
 }
 
 // ---------------------------------------------------------------------------
@@ -661,24 +523,15 @@ fn the_hand_off_card_keeps_the_fee_and_speed_that_were_chosen() {
 fn the_page_is_opened_in_the_apps_language() {
     let checked = official_check(1_000);
     let page = checked.page().unwrap_or_else(|| unreachable!("admitted"));
-    let url = page.target().url().to_owned();
-    let launched = |lang: &str| {
-        page.url_launch(&json!({}), "velawallet://sign-result", "t", lang, 1_000)
-            .unwrap_or_default()
-    };
-    assert!(launched("zh").starts_with(&format!("{url}?ch=url&lang=zh#")));
-    assert!(launched("en").contains("&lang=en#"));
+    let launched = |lang: &str| page.post_launch(lang, 1_000).unwrap_or_default();
+    let url = launched("").replace("?ch=post", "");
+    assert!(url.starts_with("https://sign.getvela.app/b/"), "{url}");
+    assert_eq!(launched("zh"), format!("{url}?ch=post&lang=zh"));
+    assert_eq!(launched("en"), format!("{url}?ch=post&lang=en"));
     // None, or not a language tag: the page follows the browser.
     for lang in ["", "  ", "zh&evil=1", "../x", "1zh", "zh HK"] {
-        assert!(
-            launched(lang).starts_with(&format!("{url}?ch=url#")),
-            "{lang:?}"
-        );
+        assert_eq!(launched(lang), format!("{url}?ch=post"), "{lang:?}");
     }
-    assert_eq!(
-        page.ws_launch(51_234, "t", "zh", 1_000).unwrap_or_default(),
-        format!("{url}?ch=ws&lang=zh#p=51234&t=t")
-    );
 }
 
 // ---------------------------------------------------------------------------

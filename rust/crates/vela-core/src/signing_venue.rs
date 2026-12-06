@@ -304,22 +304,6 @@ impl SigningPage {
     }
 }
 
-/// The versions the person trusted for the page at `url` on this device —
-/// what a shell passes as `trusted` to `launch::target` and `launch::admit`
-/// when it checks that page. Empty for the official page and for a page that
-/// is not saved.
-#[must_use]
-pub fn trusted_versions(saved: &[SigningPage], url: &str) -> Vec<String> {
-    if trusted_signer::integrity::is_official(url) {
-        return Vec::new();
-    }
-    saved
-        .iter()
-        .find(|page| same_page(&page.url, url))
-        .map(|page| page.trusted.clone())
-        .unwrap_or_default()
-}
-
 /// One row of "Where you review and sign" (R1, R2).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -812,15 +796,6 @@ impl KeyLabel {
                 CONFIRM_WITH_LABEL
             }
             .to_owned(),
-        }
-    }
-
-    /// The words, given the shell's translator for `place_key`.
-    #[must_use]
-    pub fn text(&self, translate: impl FnOnce(&str) -> String) -> String {
-        match &self.name {
-            Some(name) => name.clone(),
-            None => translate(&self.place_key),
         }
     }
 }

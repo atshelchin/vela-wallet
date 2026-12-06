@@ -633,7 +633,7 @@ impl Account {
         let Some(url) = self.signing_venue.page_url() else {
             return;
         };
-        let origin = crate::trusted_signer::ws::origin_of(url);
+        let origin = crate::trusted_signer::origin_of(url);
         if origin.is_empty() {
             return;
         }
@@ -1259,7 +1259,7 @@ impl PromptKind {
     /// core's own) words, kept for the technical details.
     #[must_use]
     pub fn create_failed(detail: String) -> Self {
-        let phone_link = crate::cable::conn::is_link_failure(&detail);
+        let phone_link = passkey_error::is_link_failure(&detail);
         Self::CreateFailed {
             detail,
             phone_link,
@@ -1270,7 +1270,7 @@ impl PromptKind {
     /// A failed sign-in, classified as [`PromptKind::create_failed`].
     #[must_use]
     pub fn sign_in_failed(detail: String) -> Self {
-        let phone_link = crate::cable::conn::is_link_failure(&detail);
+        let phone_link = passkey_error::is_link_failure(&detail);
         Self::SignInFailed {
             detail,
             phone_link,
@@ -1285,8 +1285,7 @@ impl PromptKind {
     /// and still said to set up Face ID here (issue #446).
     #[must_use]
     pub fn create_failed_via(detail: String, method: KeyMethod) -> Self {
-        let phone_link =
-            method == KeyMethod::Hybrid || crate::cable::conn::is_link_failure(&detail);
+        let phone_link = method == KeyMethod::Hybrid || passkey_error::is_link_failure(&detail);
         Self::CreateFailed {
             detail,
             phone_link,
@@ -1343,8 +1342,7 @@ impl PromptKind {
     /// [`PromptKind::create_failed_via`].
     #[must_use]
     pub fn sign_in_failed_via(detail: String, method: KeyMethod) -> Self {
-        let phone_link =
-            method == KeyMethod::Hybrid || crate::cable::conn::is_link_failure(&detail);
+        let phone_link = method == KeyMethod::Hybrid || passkey_error::is_link_failure(&detail);
         Self::SignInFailed {
             detail,
             phone_link,

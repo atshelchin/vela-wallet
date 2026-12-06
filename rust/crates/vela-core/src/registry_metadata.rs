@@ -26,9 +26,6 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::primitives;
 
-/// The schema version legacy wallets wrote.
-pub const REGISTRY_METADATA_VERSION: u8 = 1;
-
 /// The per-wallet metadata written into the wallet's registry group. Encodes
 /// what the on-chain entries cannot: the counterfactual wallet address, the
 /// Safe deployment version, and each founding key's human label.
@@ -69,7 +66,7 @@ mod tests {
     fn decodes_the_legacy_wire_layout_bare_or_prefixed() -> Result<(), CoreError> {
         let hex = primitives::to_hex(WIRE.as_bytes(), true);
         let meta = RegistryMetadata::decode_hex(&hex)?;
-        assert_eq!(meta.version, REGISTRY_METADATA_VERSION);
+        assert_eq!(meta.version, 1);
         assert_eq!(meta.address, "0x762EdA60D3B68755c271D608644650278f88329F");
         // Founding order is load-bearing (it mirrors the address derivation).
         assert_eq!(meta.key_names, vec!["主钱包", "备用手机"]);

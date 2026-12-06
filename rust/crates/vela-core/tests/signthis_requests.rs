@@ -104,7 +104,7 @@ fn assert_envelope(case: &Case) {
         "{}: id {id}",
         case.name
     );
-    assert_eq!(request["method"], case.request.method().name());
+    assert_eq!(request["method"], case.request.kind.method().name());
     assert_eq!(request["rpId"], pins::RP_ID);
     let params = request["params"].as_object().unwrap();
     let allowed: &[&str] = match case.request.kind {
@@ -450,8 +450,7 @@ fn a_passkey_name_signthis_cannot_take_builds_no_request() {
 }
 
 /// B1: a request is handed over only when the challenge the core computed
-/// is the digest the shell signs — `request_over` refuses every other, and
-/// `over_digest` is the rule it uses.
+/// is the digest the shell signs — `over_digest` refuses every other.
 #[test]
 fn b1_a_request_not_over_the_shells_digest_is_not_built() {
     for case in all_cases() {
@@ -479,11 +478,11 @@ fn b1_a_request_not_over_the_shells_digest_is_not_built() {
     let id = signthis_support::id(96);
     let built = signthis::request(&input, &id).unwrap();
     assert_eq!(
-        signthis::request_over(&input, &id, &built.expect),
+        signthis::over_digest(signthis::request(&input, &id).unwrap(), &built.expect),
         Ok(built.clone())
     );
     assert_eq!(
-        signthis::request_over(&input, &id, &[0u8; 32]),
+        signthis::over_digest(built, &[0u8; 32]),
         Err(BuildError::NotOverDigest)
     );
 }

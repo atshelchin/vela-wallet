@@ -64,32 +64,6 @@ pub fn endonym(tag: &str) -> &str {
     }
 }
 
-/// The localization code an Apple bundle declares for a shipped locale, in
-/// `CFBundleLocalizations` (spec 095): the Mac and iPhone apps list exactly
-/// [`SUPPORTED`], so the system's own UI (open/save panels, share sheets, the
-/// menu items AppKit adds) speaks the person's language. Apple names the
-/// Chinese script: `zh` → `zh-Hans`.
-///
-/// Declaring these changes no wallet string: the app's language is still the
-/// corpus's, chosen by the person or followed from the system.
-#[must_use]
-pub fn apple_localization(tag: &str) -> &str {
-    match tag {
-        "zh" => "zh-Hans",
-        other => other,
-    }
-}
-
-/// [`SUPPORTED`] as Apple localization codes, in [`SUPPORTED`] order — the
-/// list both Apple bundles declare.
-#[must_use]
-pub fn apple_localizations() -> Vec<&'static str> {
-    SUPPORTED
-        .iter()
-        .map(|tag| apple_localization(tag))
-        .collect()
-}
-
 /// The primary language subtag of a BCP-47 (`zh-Hant-HK`) or POSIX
 /// (`zh_TW.UTF-8`, `en_US@euro`) tag, lower-cased; `None` when there is none.
 fn primary_language(tag: &str) -> Option<String> {
@@ -659,14 +633,7 @@ mod system_language_tests {
 
 #[cfg(test)]
 mod endonym_tests {
-    use super::{apple_localizations, endonym, SUPPORTED};
-
-    /// Spec 095: one Apple code per shipped locale, Chinese by script.
-    #[test]
-    fn every_supported_locale_has_one_apple_code() {
-        assert_eq!(apple_localizations(), ["en", "zh-Hans"]);
-        assert_eq!(apple_localizations().len(), SUPPORTED.len());
-    }
+    use super::{endonym, SUPPORTED};
 
     /// Every shipped locale names itself, in its own script.
     #[test]

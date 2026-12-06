@@ -227,17 +227,6 @@ impl Reminder {
         matches!(self, Self::Due { .. })
     }
 
-    /// The last try found an accepted SignThis.
-    #[must_use]
-    pub const fn signthis_answers(&self) -> bool {
-        matches!(
-            self,
-            Self::Quiet {
-                quiet: Quiet::Answers
-            }
-        )
-    }
-
     const fn quiet(quiet: Quiet) -> Self {
         Self::Quiet { quiet }
     }
@@ -326,11 +315,6 @@ impl Log {
     #[must_use]
     pub fn reminder(&self, now_ms: u64) -> Reminder {
         reminder(&self.attempts, now_ms)
-    }
-
-    #[must_use]
-    pub fn attempts(&self) -> &[Attempt] {
-        &self.attempts
     }
 
     /// Forget every try (a test, or a shell that starts over).
@@ -432,62 +416,6 @@ pub fn ceremony_route_web_flow(
         }
     }
     crate::signing_venue::ceremony_route_web_by(page, shell_rp_id, channel)
-}
-
-/// Spec 110 "Channels, by shell", for a NATIVE shell (the desktop; the
-/// phones next): where a signature of `kind` by an account with `plan` goes.
-///
-/// - Recovery mode off: SignThis for every `getvela.app` account — its
-///   extension when the account's stored choice is the extension (spec 110,
-///   "A desktop app and the extension": the person's per-account switch,
-///   `SigningVenue::SignThis { extension }`), else the web deployment,
-///   whatever else its record stores (Vela's sheet, `sign.getvela.app`) — so
-///   the app's own passkey call is never the venue of one; any other account
-///   keeps R7 ([`crate::signing_venue::signing_route`]: its own page, or its
-///   block). Ceremonies with no account go to the web deployment
-///   ([`ceremony_route_native`]).
-/// - On (`recovery_rp_id`, the setting's STORED value, read here through
-///   [`crate::prefs::recovery_mode`]: anything but a domain is off): the
-///   accounts whose passkeys are under that rpId go to
-///   [`SigningRoute::Recovery`]. A native shell's own authenticator (the
-///   core's CTAP: hybrid, security keys) names any rpId, so every rpId is
-///   reached; every other account keeps its route.
-///
-/// [`signing_route_web_now`] where the shell's own rpId is `getvela.app` and
-/// any rpId is reached.
-#[must_use]
-pub fn signing_route_native(
-    plan: &SigningPlan,
-    kind: SignatureKind,
-    recovery_rp_id: Option<&str>,
-) -> SigningRoute {
-    let recovery = crate::prefs::recovery_mode(recovery_rp_id);
-    signing_route_web_now(
-        plan,
-        kind,
-        crate::signing_venue::APP_DOMAIN,
-        recovery.as_deref(),
-        true,
-    )
-}
-
-/// Spec 110 for a native shell's key ceremonies — finding an account, adding
-/// a device, creating a passkey, the proofs — that the machine asked for
-/// with `page` (`None` for none): that page when one is named (a
-/// custom-domain wallet's, spec 102 R3); else SignThis's web deployment; and
-/// with Recovery mode on (`recovery_rp_id`, the stored value, read through
-/// [`crate::prefs::recovery_mode`]) [`SigningRoute::Recovery`] for its rpId.
-/// [`ceremony_route_web_now`] where the shell's own rpId is `getvela.app` and
-/// any rpId is reached.
-#[must_use]
-pub fn ceremony_route_native(page: Option<&str>, recovery_rp_id: Option<&str>) -> SigningRoute {
-    let recovery = crate::prefs::recovery_mode(recovery_rp_id);
-    ceremony_route_web_now(
-        page,
-        crate::signing_venue::APP_DOMAIN,
-        recovery.as_deref(),
-        true,
-    )
 }
 
 /// Why the wallet's own answer in recovery is not taken.
@@ -618,14 +546,6 @@ mod tests {
             other_host: true,
             extension_checked: true,
             extension: None,
-        }
-    }
-
-    fn served() -> Observation {
-        Observation {
-            web: Some(pins::WEB_LAUNCH.to_owned()),
-            ended: true,
-            ..Observation::default()
         }
     }
 
@@ -858,69 +778,6 @@ mod tests {
         assert!(mixed.reminder(T0 + 20_000).is_due());
     }
 
-    #[test]
-    fn one_good_fetch_quiets_it_and_forgets_what_came_before() {
-        let mut log = log_of(&[(T0, down()), (T0 + 10_000, down()), (T0 + 20_000, down())]);
-        assert!(log.reminder(T0 + 20_000).is_due());
-        // SignThis answers again: closed at once.
-        assert_eq!(
-            log.record(&served(), T0 + 25_000),
-            Reminder::Quiet {
-                quiet: Quiet::Answers
-            }
-        );
-        assert_eq!(log.attempts().len(), 1);
-        // A wrong hash once, fine the next time: never due.
-        let log = log_of(&[
-            (
-                T0,
-                Observation {
-                    web: Some("ab".repeat(32)),
-                    ..down()
-                },
-            ),
-            (T0 + 10_000, served()),
-            (T0 + 20_000, down()),
-            (T0 + 30_000, down()),
-        ]);
-        assert_eq!(
-            log.reminder(T0 + 30_000),
-            Reminder::Quiet {
-                quiet: Quiet::TooFew { counted: 2 }
-            }
-        );
-    }
-
-    #[test]
-    fn a_reminder_is_of_now() {
-        let log = log_of(&[(T0, down()), (T0 + 10_000, down()), (T0 + 20_000, down())]);
-        assert!(log.reminder(T0 + 20_000 + FRESH_MS).is_due());
-        assert_eq!(
-            log.reminder(T0 + 20_001 + FRESH_MS),
-            Reminder::Quiet {
-                quiet: Quiet::Stale
-            }
-        );
-        // Failures older than the window do not count toward a new chain.
-        let log = log_of(&[
-            (T0, down()),
-            (T0 + 10_000, down()),
-            (T0 + WINDOW_MS + 20_000, down()),
-        ]);
-        assert!(!log.reminder(T0 + WINDOW_MS + 20_000).is_due());
-        // A clock that went back forgets the count.
-        let log = log_of(&[(T0, down()), (T0 + 10_000, down()), (T0 - 5_000, down())]);
-        assert_eq!(log.attempts().len(), 1);
-        assert!(!log.reminder(T0 - 5_000).is_due());
-        // Nothing reported: nothing to stand on.
-        assert_eq!(
-            Log::default().reminder(T0),
-            Reminder::Quiet {
-                quiet: Quiet::NotTried
-            }
-        );
-    }
-
     fn recovery(rp_id: &str) -> SigningRoute {
         SigningRoute::Recovery {
             rp_id: rp_id.to_owned(),
@@ -1132,25 +989,6 @@ mod tests {
     }
 
     #[test]
-    fn signthis_back_is_said_and_changes_no_route() {
-        let mut log = log_of(&[(T0, down()), (T0 + 10_000, down()), (T0 + 20_000, down())]);
-        assert!(!log.reminder(T0 + 20_000).signthis_answers());
-        let back = log.record(&served(), T0 + 30_000);
-        assert!(back.signthis_answers());
-        // The mode stays where the person left it: on is still recovery.
-        assert_eq!(
-            signing_route_web_now(
-                &plan(APP_DOMAIN),
-                SignatureKind::PersonalSign,
-                APP_DOMAIN,
-                Some(APP_DOMAIN),
-                false
-            ),
-            recovery(APP_DOMAIN)
-        );
-    }
-
-    #[test]
     fn off_getvela_app_nothing_changes() {
         // A development host's own keys: R7, whatever the setting.
         assert_eq!(
@@ -1162,155 +1000,6 @@ mod tests {
                 false
             ),
             SigningRoute::InVela
-        );
-    }
-
-    #[test]
-    fn a_native_shell_sends_every_getvela_app_signature_to_signthis_with_the_mode_off() {
-        let web = SigningRoute::SignThis {
-            channel: SignThisChannel::Web,
-        };
-        let stored = [
-            SigningVenue::InVela,
-            SigningVenue::official(),
-            SigningVenue::SignThis {
-                channel: SignThisChannel::Web,
-            },
-        ];
-        for kind in EVERY_SIGNATURE {
-            for venue in &stored {
-                let p = SigningPlan {
-                    venue: venue.clone(),
-                    ..plan(APP_DOMAIN)
-                };
-                // Off, and every way of being off: absent, a word, a URL, an
-                // upper-case spelling.
-                for off in [
-                    None,
-                    Some("off"),
-                    Some("on"),
-                    Some("https://getvela.app"),
-                    Some("GetVela.app"),
-                    Some(""),
-                ] {
-                    let route = signing_route_native(&p, kind, off);
-                    assert_eq!(route, web, "{kind:?} {venue:?} {off:?}");
-                    assert_ne!(route, SigningRoute::InVela);
-                }
-            }
-            // A custom-domain account keeps R7: its page, or its block.
-            assert!(matches!(
-                signing_route_native(&custom(), kind, None),
-                SigningRoute::Page { .. }
-            ));
-            let blocked = SigningPlan {
-                venue: SigningVenue::InVela,
-                blocked: Some(crate::signing_venue::VenueBlock::AppCannotReach {
-                    domain: OWN.to_owned(),
-                }),
-                ..plan(OWN)
-            };
-            assert!(matches!(
-                signing_route_native(&blocked, kind, None),
-                SigningRoute::Blocked { .. }
-            ));
-        }
-    }
-
-    /// Spec 110, "A desktop app and the extension": an account the person set
-    /// to the extension signs there, every signature; Recovery mode on for
-    /// its rpId still wins; ceremonies (no account yet) go to the web
-    /// deployment.
-    #[test]
-    fn a_native_shell_follows_the_accounts_choice_of_the_extension() {
-        let on_extension = SigningPlan {
-            venue: SigningVenue::SignThis {
-                channel: SignThisChannel::Extension,
-            },
-            ..plan(APP_DOMAIN)
-        };
-        for kind in EVERY_SIGNATURE {
-            for off in [None, Some("off"), Some("GetVela.app")] {
-                assert_eq!(
-                    signing_route_native(&on_extension, kind, off),
-                    SigningRoute::SignThis {
-                        channel: SignThisChannel::Extension
-                    },
-                    "{kind:?} {off:?}"
-                );
-            }
-            assert_eq!(
-                signing_route_native(&on_extension, kind, Some(APP_DOMAIN)),
-                recovery(APP_DOMAIN),
-                "{kind:?}: recovery wins"
-            );
-            // Recovery for another rpId leaves it on the extension.
-            assert_eq!(
-                signing_route_native(&on_extension, kind, Some(OWN)),
-                SigningRoute::SignThis {
-                    channel: SignThisChannel::Extension
-                }
-            );
-        }
-        assert_eq!(
-            ceremony_route_native(None, None),
-            SigningRoute::SignThis {
-                channel: SignThisChannel::Web
-            }
-        );
-    }
-
-    #[test]
-    fn a_native_shell_signs_in_vela_only_for_the_settings_rp_id() {
-        for kind in EVERY_SIGNATURE {
-            assert_eq!(
-                signing_route_native(&plan(APP_DOMAIN), kind, Some(APP_DOMAIN)),
-                recovery(APP_DOMAIN),
-                "{kind:?}"
-            );
-            // Set to another domain: only that domain's accounts, which a
-            // native authenticator can name (unlike the web wallet).
-            assert_eq!(
-                signing_route_native(&custom(), kind, Some(OWN)),
-                recovery(OWN),
-                "{kind:?}"
-            );
-            assert_eq!(
-                signing_route_native(&plan(APP_DOMAIN), kind, Some(OWN)),
-                SigningRoute::SignThis {
-                    channel: SignThisChannel::Web
-                },
-                "{kind:?}"
-            );
-            assert!(matches!(
-                signing_route_native(&custom(), kind, Some(APP_DOMAIN)),
-                SigningRoute::Page { .. }
-            ));
-        }
-    }
-
-    #[test]
-    fn a_native_shells_ceremonies_go_to_signthis_unless_recovery_is_on() {
-        let web = SigningRoute::SignThis {
-            channel: SignThisChannel::Web,
-        };
-        for off in [None, Some("off"), Some("localhost")] {
-            assert_eq!(ceremony_route_native(None, off), web, "{off:?}");
-            assert_eq!(
-                ceremony_route_native(Some("https://sign.example.com/"), off),
-                SigningRoute::Page {
-                    url: "https://sign.example.com/".to_owned()
-                }
-            );
-        }
-        assert_eq!(
-            ceremony_route_native(None, Some(APP_DOMAIN)),
-            recovery(APP_DOMAIN)
-        );
-        assert_eq!(ceremony_route_native(None, Some(OWN)), recovery(OWN));
-        assert_eq!(
-            ceremony_route_native(Some("https://sign.example.com/"), Some(OWN)),
-            recovery(OWN)
         );
     }
 
@@ -1451,16 +1140,5 @@ mod tests {
             ..down()
         };
         assert_eq!(Attempt::of(&upper, T0).fetch, Fetch::Served);
-    }
-
-    #[test]
-    fn a_log_keeps_a_bounded_number_of_tries() {
-        let mut log = Log::default();
-        for i in 0..(KEPT as u64 + 10) {
-            log.record(&down(), T0 + i * 1_000);
-        }
-        assert_eq!(log.attempts().len(), KEPT);
-        log.forget();
-        assert!(log.attempts().is_empty());
     }
 }

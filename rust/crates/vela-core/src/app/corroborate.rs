@@ -54,33 +54,7 @@ pub enum Standing {
     Disagreed,
 }
 
-impl Standing {
-    /// May a plain verdict stand on it?
-    #[must_use]
-    pub fn believed(self) -> bool {
-        matches!(self, Self::Corroborated | Self::OwnNode)
-    }
-
-    /// The reason word a could-not-check carries (`uncorroborated`,
-    /// `disagreed`); `None` for a believed read.
-    #[must_use]
-    pub fn unread_reason(self) -> Option<&'static str> {
-        match self {
-            Self::Corroborated | Self::OwnNode => None,
-            Self::Single => Some(UNCORROBORATED),
-            Self::Disagreed => Some(DISAGREED),
-        }
-    }
-}
-
-/// The reason of a check nobody independent confirmed.
-pub const UNCORROBORATED: &str = "uncorroborated";
-/// The reason of a check two independent nodes answered differently.
-pub const DISAGREED: &str = "disagreed";
-/// §39 (r22-2): the reason of a check one node answered on a network whose
-/// pool holds no other provider ([`SOLE_PROVIDER_KEY`]): said as "only one
-/// node could check", with the way to add one's own node.
-pub const ONE_NODE: &str = "oneNode";
+impl Standing {}
 
 // ---------------------------------------------------------------------------
 // Independence
@@ -249,26 +223,6 @@ pub fn own_node(envelope: &Value) -> bool {
     envelope.get(OWN_NODE_KEY).and_then(Value::as_bool) == Some(true)
 }
 
-/// §39 (r22-2): did one node answer on a network whose pool holds no other
-/// provider to ask? Never with a witness or the person's own node.
-#[must_use]
-pub fn sole_provider(envelope: &Value) -> bool {
-    envelope.get(SOLE_PROVIDER_KEY).and_then(Value::as_bool) == Some(true)
-        && witness_of(envelope).is_none()
-        && !own_node(envelope)
-}
-
-/// §39 (r22-2): the reason a could-not-check carries for `standing` read
-/// from `envelope`: [`ONE_NODE`] for one node's word where the pool holds no
-/// other provider, else [`Standing::unread_reason`].
-#[must_use]
-pub fn unread_reason_of(envelope: &Value, standing: Standing) -> Option<&'static str> {
-    match standing {
-        Standing::Single if sole_provider(envelope) => Some(ONE_NODE),
-        other => other.unread_reason(),
-    }
-}
-
 /// `envelope` without its witness, own-node and sole-provider members: what
 /// one node said.
 #[must_use]
@@ -280,57 +234,4 @@ pub fn first_answer(envelope: &Value) -> Value {
         map.remove(SOLE_PROVIDER_KEY);
     }
     e
-}
-
-/// Do two envelopes say exactly the same thing? Two results equal as JSON
-/// (hex strings compared without regard to case), or two errors with the same
-/// code and `data` (a revert's payload). Silence agrees with nothing.
-#[must_use]
-pub fn same_answer(a: &Value, b: &Value) -> bool {
-    match (a.get("result"), b.get("result")) {
-        (Some(x), Some(y)) => return same_json(x, y),
-        (Some(_), None) | (None, Some(_)) => return false,
-        (None, None) => {}
-    }
-    match (
-        a.get("error").filter(|e| !e.is_null()),
-        b.get("error").filter(|e| !e.is_null()),
-    ) {
-        (Some(x), Some(y)) => {
-            x.get("code") == y.get("code")
-                && same_json(
-                    x.get("data").unwrap_or(&Value::Null),
-                    y.get("data").unwrap_or(&Value::Null),
-                )
-        }
-        _ => false,
-    }
-}
-
-fn same_json(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::String(x), Value::String(y)) => x.eq_ignore_ascii_case(y),
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_json(x, y))
-        }
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| same_json(v, w)))
-        }
-        _ => a == b,
-    }
-}
-
-/// The standing of an exact read's envelope ([`same_answer`]).
-#[must_use]
-pub fn standing_exact(envelope: &Value) -> Standing {
-    if own_node(envelope) {
-        return Standing::OwnNode;
-    }
-    match witness_of(envelope) {
-        None => Standing::Single,
-        Some(witness) if same_answer(&first_answer(envelope), witness) => Standing::Corroborated,
-        Some(_) => Standing::Disagreed,
-    }
 }

@@ -23,10 +23,9 @@ use serde::Serialize;
 use serde_json::Value;
 use support::DomainDriver;
 use vela_core::app::activity_feed::{
-    self, dapp_site, native_amount, ActivityFeed, FeedItem, FeedOperation as FeedOp, FeedRow,
+    self, dapp_site, ActivityFeed, FeedItem, FeedOperation as FeedOp, FeedRow,
     FeedShellResult as FeedRes, FeedTxKind, FeedTxRecord, FeedTxStatus,
 };
-use vela_core::app::clear_signing::{plain_send_of, ClearLocale};
 use vela_core::app::dapp_rpc;
 use vela_core::app::sign_request::{
     ending_of, ending_state, not_confirmed_detail, reverted_detail, Event as SignEvent,
@@ -720,28 +719,6 @@ fn the_sheet_and_the_activity_row_name_a_site_alike() {
         let host = dapp_rpc::url_host(&format!("{origin}/swap?x=1"));
         assert_eq!(dapp_site(origin), host, "{origin}");
     }
-}
-
-/// A dApp's plain send: the card on the sheet and the row in Activity state
-/// the same exact amount of the native coin (the card adds the locale's
-/// grouping marks; the row's number is the same one). A zero send has a card
-/// that says "0" and a row with no amount.
-#[test]
-fn the_plain_send_card_and_the_activity_row_state_one_amount() {
-    let locale = ClearLocale::default();
-    for (value, amount) in [
-        ("0x38d7ea4c68000", "0.001"),
-        ("0x1", "0.000000000000000001"),
-        ("0xde0b6b3a7640000", "1"),
-        ("0x1056e0f39c37a5c9b8000", "1234567.891"),
-    ] {
-        let card = plain_send_of(Some(TO), Some(value), &locale).expect("a card");
-        assert_eq!(card.amount.replace(',', ""), amount, "{value}");
-        assert_eq!(native_amount(value).as_deref(), Some(amount), "{value}");
-    }
-    let card = plain_send_of(Some(TO), Some("0x0"), &locale).expect("a card");
-    assert!(card.no_value);
-    assert_eq!(native_amount("0x0"), None);
 }
 
 // ---------------------------------------------------------------------------

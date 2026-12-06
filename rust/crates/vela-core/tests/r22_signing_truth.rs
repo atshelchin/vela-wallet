@@ -213,7 +213,11 @@ fn the_signing_truth_vectors_hold() {
         }
 
         // The wasm/UniFFI export reads the same envelope as text.
-        let text = vela_core::app::sim_outcome::verdict_json(user, &case["envelope"].to_string());
+        let text = vela_core::app::sim_outcome::verdict_json_valued(
+            user,
+            &case["envelope"].to_string(),
+            None,
+        );
         let again: serde_json::Value = serde_json::from_str(&text).expect("verdict json");
         assert_eq!(again["kind"], expect["kind"], "{name}");
     }

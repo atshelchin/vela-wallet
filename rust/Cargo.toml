@@ -3,22 +3,6 @@ resolver = "2"
 members = [
   "crates/vela-core",
   "crates/vela-core-wasm",
-  # The AI agent's shared core (spec 104 phase 7) and ClientMCP's Rust client,
-  # vendored (see its manifest). Since spec 111 (D8/D9) no shipped artifact
-  # links them: the phone and desktop apps were their only consumers.
-  "crates/vela-agent",
-  "vendor/clientmcp-client",
-]
-# The Lumen Code reference crate (rust/vendor/lumen-code), vendored (see its
-# manifest): a path dependency, NOT a member — its upstream tests need
-# dev-dependencies the copy leaves out, and its source stays byte for byte
-# upstream's, so the workspace's test, clippy and fmt gates don't run over it.
-# It is tested in its own repository and, against SignThis, by
-# rust/scripts/lumen-crosscheck.mjs.
-exclude = ["vendor/lumen-code"]
-default-members = [
-  "crates/vela-core",
-  "crates/vela-core-wasm",
 ]
 
 [workspace.package]
@@ -34,21 +18,8 @@ alloy-primitives = { version = "1.6.1", default-features = false, features = ["s
 alloy-dyn-abi = { version = "1.6.1", default-features = false, features = ["std", "eip712"] }
 alloy-json-abi = { version = "1.6.1", default-features = false, features = ["std"] }
 sha2 = "0.11.0"
-sha1 = { version = "0.11.0", default-features = false }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
 ecdsa = { version = "0.17.0", default-features = false, features = ["der", "alloc"] }
-# CTAP2's PIN/UV auth protocols (spec 019, research.md D4). Same RustCrypto
-# generation as the sha2 the core already uses (0.11 / crypto-common 0.2) —
-# mixing generations would pull a second copy of every trait crate.
-hkdf = { version = "0.13.0", default-features = false }
-hmac = { version = "0.13.0", default-features = false }
-aes = { version = "0.9.1", default-features = false }
-# AES-256-GCM for the caBLE v2 / hybrid Noise channel (spec 019 T174,
-# `Noise_KNpsk0_P256_AESGCM_SHA256`). Same RustCrypto generation as `aes` 0.9
-# (cipher 0.5 / crypto-common 0.2) so no second trait tree is pulled. Only the
-# hybrid "sign in with your phone" path needs it; hashing/PIN-UV do not.
-aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
-cbc = { version = "0.2.0", default-features = false, features = ["block-padding", "alloc"] }
 ciborium = { version = "0.2.2", default-features = false }
 ciborium-io = { version = "0.2.2", default-features = false }
 coset = { version = "0.4.2", default-features = false }
@@ -65,13 +36,6 @@ ryu-js = "1.0.3"
 # The one QR encoder (`vela_core::qr`), reached by the web through the wasm
 # crate.
 qrcode = { version = "0.14", default-features = false }
-# Identicon rasterization for the platforms without an SVG renderer (spec 015,
-# research.md D1). Behind vela-core's default-OFF `identicon-raster` feature,
-# which no crate enables since the phone and desktop apps went (spec 111
-# D8/D9) — NEVER the wasm build (web inlines the SVG string; the 1 MB gate
-# would also reject it).
-# default-features = false drops text/font machinery the identicon never uses.
-resvg = { version = "0.45", default-features = false }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -95,11 +59,3 @@ hex-literal = "1"
 lto = true
 opt-level = "z"
 codegen-units = 1
-
-# The Lumen Code scanner (spec 110 S3) runs on every camera frame, many times a
-# second: built for speed, not size, like the reference builds it (its own
-# release profile is opt-level 3). The rest of the core keeps "z". Its only
-# shipped consumer was the phone apps (removed, spec 111 D8); this goes with
-# vela-core's `lumen` feature.
-[profile.release.package.lumen-code]
-opt-level = 3

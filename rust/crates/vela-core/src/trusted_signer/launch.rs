@@ -35,15 +35,11 @@
 //! asks is what makes "the bytes that were checked" the bytes that open.
 //!
 //! **Freshness.** A check vouches for [`MAX_CHECK_AGE_MS`]; a launch past it
-//! is refused, and the line reads "checking" while the check runs again
-//! ([`line_while_checking`]). So that rarely happens at Open, a shell checks
-//! every page in use in the background ([`refresh_due`]): on start and on
-//! return to the foreground, and every [`REFRESH_POLL_MS`] while it runs, each
-//! page whose check is older than [`REFRESH_AFTER_MS`] (or missing) — spaced
-//! [`RETRY_AFTER_MS`] after an attempt that could not complete. A refresh that
-//! could not complete keeps the check before it while that one is fresh
-//! ([`keep_or_replace`]); one that completed — a mismatch included — replaces
-//! it.
+//! is refused, and the line reads "checking" while the check runs again.
+//! So that rarely happens at Open, a shell checks every page in use in the
+//! background ([`refresh_due`]): each page whose check is older than
+//! [`REFRESH_AFTER_MS`] (or missing) — spaced [`RETRY_AFTER_MS`] after an
+//! attempt that could not complete.
 //!
 //! **Trust is a self-hoster's.** The `trusted` versions a shell passes are the
 //! ones the person trusted for THIS page ([`crate::signing_venue::
@@ -52,7 +48,6 @@
 //! in its name.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
@@ -82,11 +77,6 @@ pub const LINE_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
 /// half of [`LINE_MAX_AGE_MS`], so the line a page in use shows is re-checked
 /// well before it stops standing. Opening re-checks on its own clock.
 pub const REFRESH_AFTER_MS: u64 = LINE_MAX_AGE_MS / 2;
-
-/// How often a running app asks [`refresh_due`] about the pages in use (on
-/// top of start and every return to the foreground). An hour: the question is
-/// a comparison of two numbers, and the answer changes twice a day.
-pub const REFRESH_POLL_MS: u64 = 60 * 60 * 1000;
 
 /// After a background check that could not complete (no network), the next
 /// attempt waits this long — so a phone offline for an afternoon does not
@@ -278,14 +268,6 @@ impl Target {
         &self.url
     }
 
-    /// A version this wallet does not know, that a custom page's own index
-    /// named. It can only ever end in [`Verdict::AskToTrust`] — the person
-    /// decides — never in a page that opens on the index's word.
-    #[must_use]
-    pub fn proposed_by_index(&self) -> bool {
-        self.proposed
-    }
-
     fn new(base: &str, version: String, proposed: bool) -> Self {
         let url = page_url(base, &version);
         Self {
@@ -312,74 +294,7 @@ fn page_url(base: &str, version: &str) -> String {
     }
 }
 
-/// The launch input a TEST build was started with (§38): the page version
-/// [`target`] picks instead of the index's choice and [`integrity::LAUNCH`].
-/// `None` in every release build — its shells never call
-/// [`set_test_launch`], and the core refuses one that says it is not a test
-/// build.
-static TEST_LAUNCH: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
-
-/// Why a test build's launch input was refused (§38).
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TestLaunchRefused {
-    /// Only a test build ([`crate::service_defaults::BuildFacts::is_test_build`])
-    /// may name the page version; a release build opens what it ships.
-    #[error("only a test build may name the signing page's version")]
-    NotATestBuild,
-    /// The input is not one of [`integrity::BUILD_ALLOWED`] (or not a hash):
-    /// a test build opens a version this build accepts, or none.
-    #[error("{0} is not a page version this build accepts (integrity::BUILD_ALLOWED)")]
-    NotAccepted(String),
-}
-
-/// §38 (the R21 finding): a TEST build names the page version it opens —
-/// the shells' debug-only launch input `VELA_PAGE_LAUNCH` (iOS
-/// `DevLaunchInputs`, Android `vela.pageLaunch` in the debug source set, the
-/// desktop's `dev_env::var!`), compiled out of release builds and proved
-/// absent by each one's release-binary check.
-///
-/// Why it exists: [`integrity::LAUNCH`] is a constant, and the deployed index
-/// lists only what is deployed, so a phone could not be pointed at a page
-/// built in this tree before it shipped — and after R21 the core refuses
-/// what an older page signs (no validity window), so the page path was
-/// untestable locally.
-///
-/// What it cannot do: name a version this build does not accept (refused,
-/// [`TestLaunchRefused::NotAccepted`]); skip the check (the version is still
-/// fetched, hashed and ruled on by [`admit`]); act in a release build
-/// ([`TestLaunchRefused::NotATestBuild`]). `None` clears it.
-///
-/// # Errors
-///
-/// [`TestLaunchRefused`], and nothing is set.
-pub fn set_test_launch(version: Option<&str>, test_build: bool) -> Result<(), TestLaunchRefused> {
-    if !test_build {
-        return Err(TestLaunchRefused::NotATestBuild);
-    }
-    let chosen = match version.map(str::trim).filter(|v| !v.is_empty()) {
-        None => None,
-        Some(given) => Some(
-            integrity::normalize_hash(given)
-                .filter(|hash| integrity::BUILD_ALLOWED.contains(&hash.as_str()))
-                .ok_or_else(|| TestLaunchRefused::NotAccepted(given.to_owned()))?,
-        ),
-    };
-    if let Ok(mut slot) = TEST_LAUNCH.write() {
-        *slot = chosen;
-    }
-    Ok(())
-}
-
-/// The version a test build's launch input named ([`set_test_launch`]).
-#[must_use]
-pub fn test_launch() -> Option<String> {
-    TEST_LAUNCH.read().ok().and_then(|slot| slot.clone())
-}
-
 /// R6 — which version of the page at `base` to open, and therefore to check.
-///
-/// In a test build started with a page version ([`set_test_launch`]), that
-/// version, unless it is blocked on this device.
 ///
 /// `index` is what the deployment's `index.json` lists, or `None` when it
 /// could not be read. The index narrows and never chooses
@@ -416,12 +331,6 @@ pub fn target(
         .chain(trusted.iter().cloned())
         .filter_map(|hash| integrity::normalize_hash(&hash))
         .collect();
-    // §38: a test build's launch input names the version, whatever the index
-    // says — it is one this build accepts (checked when it was set), and it
-    // is still fetched, hashed and ruled on like any other.
-    if let Some(version) = test_launch().filter(|version| !contains(blocked, version)) {
-        return Ok(Target::new(&base, version, false));
-    }
     let Some(listed) = index else {
         let launch = integrity::normalize_hash(integrity::LAUNCH).filter(|_| official);
         return launch
@@ -494,13 +403,6 @@ impl Admission {
         }
     }
 
-    /// Does this check admit the page AND still vouch for it at `now_ms`? A
-    /// launch at `now_ms` succeeds exactly when this is `true`.
-    #[must_use]
-    pub fn is_fresh(&self, now_ms: u64) -> bool {
-        self.page().is_some_and(|page| page.is_fresh(now_ms))
-    }
-
     /// The full version to store when the person answers "Trust this
     /// version" (`SigningPagesEvent::VersionTrusted`) — `Some` only when the
     /// check ended in [`Verdict::AskToTrust`], which only a self-hosted page
@@ -514,67 +416,6 @@ impl Admission {
             } => Some(actual),
             _ => None,
         }
-    }
-
-    /// Is a background refresh of this page due ([`refresh_due`])?
-    /// `last_attempt_ms` as there.
-    #[must_use]
-    pub fn refresh_due(&self, last_attempt_ms: Option<u64>, now_ms: u64) -> bool {
-        refresh_due(
-            self.page().map(CheckedPage::checked_at_ms),
-            last_attempt_ms,
-            now_ms,
-        )
-    }
-}
-
-/// Which check to keep after a background refresh: `next`, unless it could
-/// not complete ([`Verdict::CouldNotCheck`] — no network, a timeout) and
-/// `previous` still admits the page at `now_ms`; then `previous`, which
-/// [`refresh_due`] will ask about again after [`RETRY_AFTER_MS`].
-///
-/// A refresh that COMPLETED always wins, whatever it says: bytes that no
-/// longer match are the news the refresh exists to catch, and a page that now
-/// matches replaces an older refusal.
-#[must_use]
-pub fn keep_or_replace(previous: Option<Admission>, next: Admission, now_ms: u64) -> Admission {
-    match previous {
-        Some(previous) if keeps_previous(Some(&previous), &next, now_ms) => previous,
-        _ => next,
-    }
-}
-
-/// [`keep_or_replace`]'s question alone: does `previous` stay? While its line
-/// still stands ([`LINE_MAX_AGE_MS`]) — opening it needs a fresh check anyway.
-#[must_use]
-pub fn keeps_previous(previous: Option<&Admission>, next: &Admission, now_ms: u64) -> bool {
-    let incomplete = matches!(
-        next,
-        Admission::Refused {
-            verdict: Verdict::CouldNotCheck(_),
-            ..
-        }
-    );
-    incomplete
-        && previous
-            .and_then(Admission::page)
-            .is_some_and(|page| stands_at(page.checked_at_ms, now_ms))
-}
-
-/// The line to draw while a check of the page runs: the previous check's
-/// verdict while its line still stands (a refresh does not make a good line
-/// flicker to "checking"), with Open off unless that check still vouches for
-/// opening — the state a shell draws when a check older than
-/// [`MAX_CHECK_AGE_MS`] re-runs at Open; else "checking".
-#[must_use]
-pub fn line_while_checking(previous: Option<&Admission>, now_ms: u64) -> IntegrityLine {
-    match previous.and_then(Admission::page) {
-        Some(page) if page.is_fresh(now_ms) => page.line(now_ms),
-        Some(page) if stands_at(page.checked_at_ms, now_ms) => IntegrityLine {
-            opens: false,
-            ..page.line(now_ms)
-        },
-        _ => IntegrityLine::checking(),
     }
 }
 
@@ -655,31 +496,10 @@ pub enum LaunchRefused {
 }
 
 impl CheckedPage {
-    #[must_use]
-    pub fn target(&self) -> &Target {
-        &self.target
-    }
-
-    #[must_use]
-    pub fn verdict(&self) -> &Verdict {
-        &self.verdict
-    }
-
-    #[must_use]
-    pub fn checked_at_ms(&self) -> u64 {
-        self.checked_at_ms
-    }
-
     /// Does the check still vouch for the page at `now_ms`?
     #[must_use]
     pub fn is_fresh(&self, now_ms: u64) -> bool {
         is_fresh_at(self.checked_at_ms, now_ms)
-    }
-
-    /// Is a background refresh of this page due ([`refresh_due`])?
-    #[must_use]
-    pub fn refresh_due(&self, last_attempt_ms: Option<u64>, now_ms: u64) -> bool {
-        refresh_due(Some(self.checked_at_ms), last_attempt_ms, now_ms)
     }
 
     /// The line to draw at `now_ms`: the verdict with the time it was checked,
@@ -698,48 +518,19 @@ impl CheckedPage {
         }
     }
 
-    /// The page, told to answer over `callback` (PROTOCOL.md §7.2): the request
-    /// deflated into the URL's FRAGMENT, which no server sees. The address is
-    /// [`Target::url`] — exactly what was checked — and the query names the
-    /// app's language (`lang=`, the language the app shows: `en` or `zh`),
-    /// which the page resolves by the apps' own rule, so the page speaks the
-    /// person's language and not the browser's. An empty or malformed `lang`
-    /// is left out (the page then follows the browser).
-    ///
-    /// # Errors
-    ///
-    /// [`LaunchRefused::Stale`] when the check no longer vouches for the page.
-    pub fn url_launch(
-        &self,
-        request: &Value,
-        callback: &str,
-        token: &str,
-        lang: &str,
-        now_ms: u64,
-    ) -> Result<String, LaunchRefused> {
-        if !self.is_fresh(now_ms) {
-            return Err(LaunchRefused::Stale);
-        }
-        Ok(super::fragment_launch(
-            self.target.url(),
-            request,
-            callback,
-            token,
-            lang,
-        ))
-    }
-
     /// The page, opened by the web wallet's or the Chrome extension's own
     /// window and handed the request over `postMessage` (PROTOCOL.md §7.1,
-    /// §12) — the checked address, in the wallet's language as for
-    /// [`Self::url_launch`]. Every signature the account's venue sends there
+    /// §12) — the checked address — and the query names the wallet's language
+    /// (`lang=`, `en` or `zh`), which the page resolves by the wallet's own
+    /// rule; an empty or malformed `lang` is left out (the page then follows
+    /// the browser). Every signature the account's venue sends there
     /// ([`crate::signing_venue::signing_route`]); the page answers it to the
     /// web wallet's or the extension's exact origin, as the browser reports
     /// it, and to nobody else.
     ///
     /// # Errors
     ///
-    /// [`LaunchRefused::Stale`], as [`Self::url_launch`].
+    /// [`LaunchRefused::Stale`] when the check no longer vouches for the page.
     pub fn post_launch(&self, lang: &str, now_ms: u64) -> Result<String, LaunchRefused> {
         if !self.is_fresh(now_ms) {
             return Err(LaunchRefused::Stale);
@@ -787,7 +578,7 @@ impl CheckedPage {
     ///
     /// # Errors
     ///
-    /// [`LaunchRefused::Stale`], as [`Self::url_launch`];
+    /// [`LaunchRefused::Stale`], as [`Self::post_launch`];
     /// [`LaunchRefused::NotFromBytes`] when [`Self::opens_from_bytes`] says no.
     pub fn bytes_launch(
         &self,
@@ -802,26 +593,6 @@ impl CheckedPage {
             return Err(LaunchRefused::NotFromBytes);
         }
         Ok(super::bytes_launch(self.target.version(), lang))
-    }
-
-    /// The page, told to connect to the wallet's loopback WebSocket (spec 071)
-    /// — the same checked address, in the app's language as for
-    /// [`Self::url_launch`].
-    ///
-    /// # Errors
-    ///
-    /// [`LaunchRefused::Stale`], as [`Self::url_launch`].
-    pub fn ws_launch(
-        &self,
-        port: u16,
-        token: &str,
-        lang: &str,
-        now_ms: u64,
-    ) -> Result<String, LaunchRefused> {
-        if !self.is_fresh(now_ms) {
-            return Err(LaunchRefused::Stale);
-        }
-        Ok(super::socket_launch(self.target.url(), port, token, lang))
     }
 }
 

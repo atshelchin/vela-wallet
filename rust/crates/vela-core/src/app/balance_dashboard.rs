@@ -108,14 +108,6 @@ pub const MAX_PARTIAL_RETRIES: u32 = 3;
 pub const PARTIAL_RETRY_DELAYS_MS: [u32; 3] = [1_500, 4_000, 8_000];
 /// The `?? 8000` past the end of the table (`useHomeController.ts:357`).
 pub const FALLBACK_RETRY_DELAY_MS: u32 = 8_000;
-/// Aggregate poll cadence — the SHELL owns this timer and feeds
-/// [`Event::RefreshRequested`] (`useHomeController.ts:46`).
-pub const AUTO_REFRESH_MS: f64 = 600_000.0;
-/// Activity-tab live poll cadence — also shell-owned (`useHomeController.ts:47`).
-pub const LIVE_POLL_MS: f64 = 10_000.0;
-/// Persisted per-account total TTL (`balance-cache.ts:11`). The shell executor
-/// applies it on read (it owns the clock); the core owns the WRITE gate.
-pub const BALANCE_CACHE_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// How long one chain's balance read may take before the round gives up on it
 /// (spec 092). That chain is a failed chain for the round — it joins the

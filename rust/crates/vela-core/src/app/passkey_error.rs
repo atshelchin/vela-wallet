@@ -55,7 +55,7 @@ pub enum PasskeyErrorKind {
     NoNetwork,
     /// The other device (a phone, by QR) did not connect, or the link
     /// dropped — the core's own link-failure words
-    /// ([`crate::cable::conn::is_link_failure`]).
+    /// ([`is_link_failure`]).
     PhoneUnreachable,
     /// The authenticator already holds one of this wallet's keys
     /// (`InvalidStateError` with `excludeCredentials`,
@@ -208,13 +208,21 @@ pub fn words_of(facts: &PasskeyErrorFacts) -> PasskeyErrorWords {
     )
 }
 
-/// [`passkey_error_words`] over JSON text ([`PasskeyErrorFacts`] in,
-/// [`PasskeyErrorWords`] out). Facts that do not read are an unknown error:
-/// the generic words, never nothing.
+/// How the native apps' caBLE / hybrid stack (gone since spec 111 D8/D9)
+/// worded a failure of the link to the other device — the tunnel or BLE
+/// channel, and the handshake over it — as opposed to the authenticator's
+/// answer. A shell may still report one of these details, and the recorded
+/// rules (`tests/vectors/rules/passkey-errors.json`) still read them.
+const TRANSPORT_FAILURE: &str = "caBLE transport: ";
+const NOISE_FAILURE: &str = "caBLE Noise failure: ";
+
+/// Whether a ceremony's failure detail is the link to the other device
+/// failing rather than the authenticator: the sign-in and create sheets then
+/// say to scan again, not to set up Face ID (issue #446, where an iPad's
+/// tunnel was cancelled under it and the sheet blamed biometrics).
 #[must_use]
-pub fn passkey_error_words_json(facts_json: &str) -> String {
-    let facts: PasskeyErrorFacts = serde_json::from_str(facts_json).unwrap_or_default();
-    serde_json::to_string(&words_of(&facts)).unwrap_or_default()
+pub fn is_link_failure(detail: &str) -> bool {
+    detail.starts_with(TRANSPORT_FAILURE) || detail.starts_with(NOISE_FAILURE)
 }
 
 /// The last segment of a class name, type string or domain — the identity,
@@ -233,7 +241,7 @@ fn identity(domain: &str) -> &str {
 fn classify(platform: &str, domain: &str, code: Option<i32>, message: &str) -> PasskeyErrorKind {
     use PasskeyErrorKind as K;
     // The core's own words for a link to the other device that failed.
-    if crate::cable::conn::is_link_failure(message.trim()) {
+    if is_link_failure(message.trim()) {
         return K::PhoneUnreachable;
     }
     let platform = platform.trim().to_ascii_lowercase();
@@ -421,13 +429,5 @@ mod tests {
         let cancelled =
             passkey_error_words_on("ios", "ASAuthorizationErrorDomain", Some(1001), "", true);
         assert_eq!(cancelled.key, "onboarding.common.passkeyError.cancelled");
-    }
-
-    #[test]
-    fn unreadable_json_facts_are_the_generic_words() {
-        let words: PasskeyErrorWords =
-            serde_json::from_str(&passkey_error_words_json("{")).expect("words");
-        assert_eq!(words.kind, PasskeyErrorKind::Other);
-        assert_eq!(words.key, "onboarding.common.passkeyError.other");
     }
 }

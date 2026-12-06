@@ -248,12 +248,6 @@ pub fn settle_json(stored: &str, evidence_json: &str) -> String {
         .unwrap_or_else(|_| "{}".to_owned())
 }
 
-/// [`hidden_chain_ids`] for a shell holding the stored bytes (`""`: none).
-#[must_use]
-pub fn hidden_chain_ids_json(stored: &str) -> Vec<u32> {
-    hidden_chain_ids(read_record(Some(stored)).as_ref())
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

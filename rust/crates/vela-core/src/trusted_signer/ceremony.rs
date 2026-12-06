@@ -26,9 +26,9 @@ use base64::Engine as _;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::ws::origin_of;
+use super::origin_of;
 use super::TrustedSignerError;
-use crate::app::shell::{ProofPurpose, ShellOperation};
+use crate::app::shell::ProofPurpose;
 use crate::app::{Assertion, KeyMethod, Registration};
 use crate::types::ClientDataKind;
 use crate::webauthn::validate_client_data;
@@ -67,39 +67,6 @@ pub enum Ceremony {
 }
 
 impl Ceremony {
-    /// The ceremony a machine operation asks for, or `None` for any other.
-    #[must_use]
-    pub fn of(operation: &ShellOperation) -> Option<Self> {
-        Some(match operation {
-            ShellOperation::RegisterPasskey {
-                name,
-                exclude_credential_ids,
-                method,
-                ..
-            } => Self::RegisterPasskey {
-                name: name.clone(),
-                exclude_credential_ids: exclude_credential_ids.clone(),
-                method: *method,
-            },
-            ShellOperation::AuthenticatePasskey { method, .. } => {
-                Self::AuthenticatePasskey { method: *method }
-            }
-            ShellOperation::SignProof {
-                credential_id,
-                purpose,
-                method,
-                transports,
-                ..
-            } => Self::SignProof {
-                credential_id: credential_id.clone(),
-                purpose: *purpose,
-                method: *method,
-                transports: transports.clone(),
-            },
-            _ => return None,
-        })
-    }
-
     /// Read from an operation's wire JSON; `None` for any other operation.
     #[must_use]
     pub fn from_json(operation_json: &str) -> Option<Self> {

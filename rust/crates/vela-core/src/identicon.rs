@@ -391,15 +391,6 @@ pub fn sections_svg(face: i64, top: i64, sides: i64, bottom: i64) -> Result<Sect
     })
 }
 
-/// `colorsToRgb` — resolves the three palette indices, keeping the colours apart.
-///
-/// Note the asymmetry, which is upstream behaviour and not a bug to tidy: `main` is
-/// nudged **once**, `accent` is nudged in a **loop**.
-#[must_use]
-pub fn colors_from_indices(main: u8, background: u8, accent: u8) -> Colors {
-    resolve_colors(Some(main % 10), background % 10, accent % 10)
-}
-
 /// `main = None` models JavaScript's `NaN` index, where every `===` comparison is
 /// false and `colors[NaN]` is `undefined`.
 fn resolve_colors(main: Option<u8>, background: u8, accent: u8) -> Colors {

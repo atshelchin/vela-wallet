@@ -141,7 +141,7 @@ function patchGlue(js) {
  *
  * Narrowed from "every crate in the workspace" (spec 075): the workspace also
  * held crates the wasm does not link (then the uniffi shell, the dev fixtures
- * and the relay; today vela-agent). Hashing those renamed this 4 MB asset — and demanded a rebuild
+ * and the relay; later vela-agent). Hashing those renamed this 4 MB asset — and demanded a rebuild
  * and a commit of it — every time a relay file changed.
  *
  * This is what `--check` compares, instead of the wasm bytes. The wasm is NOT

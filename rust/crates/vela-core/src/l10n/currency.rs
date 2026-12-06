@@ -1,21 +1,7 @@
-//! Fiat formatting per CLDR (FR-020).
-//!
-//! Today's `formatFiat` (`src/services/currency.ts:108`) is `symbol + number` with
-//! no separator and a binary 2-or-0 decimal rule. That is wrong for **21 of the 137**
-//! catalog currencies and for **7 of the 15** shipped locales.
-//!
-//! Two rules are kept apart on purpose:
-//!
-//! - **CLDR governs the currency**: how many fraction digits the code takes, which
-//!   side the symbol sits on, and whether a space separates it.
-//! - **The user's preset governs the number**: grouping and the decimal mark come
-//!   from `l10n::number`, because the preset is a deliberate product decision the
-//!   user made in Settings. This is why `fr`'s CLDR U+202F group separator and
-//!   `ru`'s U+00A0 one are *not* emitted — the user chose "space", not "French".
-//!
-//! `format_fiat` composes the two rather than letting either win outright.
-
-use super::number::{format_number, FractionDigits, NumberPreset};
+//! Fiat currencies per CLDR (FR-020): how many fraction digits a code takes and
+//! the symbol it is drawn with, and the display currencies the wallet offers.
+//! CLDR governs the currency; the user's preset (`l10n::number`) governs the
+//! number.
 
 /// Codes CLDR gives **three** fraction digits. All six are in the app's catalog.
 const THREE_DECIMAL: [&str; 6] = ["KWD", "BHD", "OMR", "JOD", "TND", "LYD"];
@@ -32,9 +18,6 @@ const ZERO_DECIMAL: [&str; 30] = [
     "LAK", "LBP", "MGA", "MMK", "PKR", "PYG", "RWF", "SLL", "SOS", "SYP", "UGX", "VND", "VUV",
     "XAF", "XOF", "XPF", "YER",
 ];
-
-/// The pattern space is **always U+00A0**, never U+0020 and never U+202F.
-const NBSP: char = '\u{00A0}';
 
 /// The display currencies every picker offers: USD, and exactly the
 /// currencies there is a Chainlink fiat / USD feed for on Ethereum
@@ -133,90 +116,9 @@ pub fn fiat_symbol(code: &str, language: &str) -> String {
     symbol.to_owned()
 }
 
-/// Per-call fiat options.
-#[derive(Debug, Clone, Copy)]
-pub struct FiatOptions {
-    pub preset: NumberPreset,
-    /// Above this magnitude the minor units are dropped as visual noise on a large
-    /// balance. This is the app's **product** rule (`currency.ts:96-101`), not a
-    /// CLDR one, and it is an explicit field so the two cannot be confused. `None`
-    /// disables it; the app's current value is `Some(100_000.0)`.
-    pub drop_minor_units_above: Option<f64>,
-}
-
-impl Default for FiatOptions {
-    fn default() -> Self {
-        Self {
-            preset: NumberPreset::CommaDot,
-            drop_minor_units_above: Some(100_000.0),
-        }
-    }
-}
-
-/// Whether CLDR's `currencySpacing` inserts a space here.
-///
-/// It applies when the character of the symbol adjacent to the digits is
-/// alphabetic — live for Vela, because [`fiat_symbol`] writes `CHF`, `Rp`, `zł`
-/// and every code with no glyph at all: `Rp 1,235`, `CHF 1,234.50`.
-fn needs_currency_spacing(symbol: &str, before: bool) -> bool {
-    let adjacent = if before {
-        symbol.chars().next_back()
-    } else {
-        symbol.chars().next()
-    };
-    adjacent.is_some_and(char::is_alphabetic)
-}
-
-/// Format `value` in `code`, displayed with `symbol`, for `locale`.
-///
-/// Both shipped locales (spec 111 D7) write the symbol before the digits with
-/// no space (`$1,234.50`, `¥188.44`), unless the symbol ends in a letter
-/// (`CHF 1,234.50`). `locale` is kept in the signature for the shells that
-/// pass it; the symbol-after and spaced placements went with the locales that
-/// used them (vi, fr, de, ru, it; pt-BR).
-#[must_use]
-pub fn format_fiat(
-    value: f64,
-    code: &str,
-    symbol: &str,
-    locale: &str,
-    opts: FiatOptions,
-) -> String {
-    let mut digits = currency_fraction_digits(code);
-    if opts
-        .drop_minor_units_above
-        .is_some_and(|t| value.abs() >= t)
-    {
-        digits = 0;
-    }
-    let number = format_number(
-        value,
-        opts.preset,
-        FractionDigits {
-            min: digits,
-            max: digits,
-        },
-    );
-
-    let _ = locale;
-    if needs_currency_spacing(symbol, true) {
-        format!("{symbol}{NBSP}{number}")
-    } else {
-        format!("{symbol}{number}")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn opts() -> FiatOptions {
-        // Disable the product threshold so these assert the CLDR rule alone.
-        FiatOptions {
-            preset: NumberPreset::CommaDot,
-            drop_minor_units_above: None,
-        }
-    }
 
     const OFFERED: [&str; 17] = OFFERED_CURRENCIES;
 
@@ -238,10 +140,6 @@ mod tests {
             assert_eq!(fiat_symbol("CNY", language), "¥", "{language}");
             assert_eq!(fiat_symbol("JPY", language), "JP¥", "{language}");
         }
-        assert_eq!(
-            format_fiat(188.44, "CNY", &fiat_symbol("CNY", "zh"), "zh", opts()),
-            "¥188.44"
-        );
     }
 
     /// Everywhere else the bare sign is the yen's, and the yuan says whose
@@ -292,8 +190,7 @@ mod tests {
         assert_eq!(fiat_symbol("BRL", "en"), "R$");
     }
 
-    /// No glyph of its own, or a code nobody listed: the code, upper-cased —
-    /// which `format_fiat` then spaces from the digits.
+    /// No glyph of its own, or a code nobody listed: the code, upper-cased.
     #[test]
     fn a_currency_without_a_glyph_is_written_with_its_code() {
         for code in ["CHF", "SEK", "NOK", "DKK", "ISK", "RON", "BGN", "XYZ"] {
@@ -301,18 +198,6 @@ mod tests {
         }
         assert_eq!(fiat_symbol(" chf ", "en"), "CHF", "trimmed, upper-cased");
         assert_eq!(fiat_symbol("usd", "en"), "$", "case-insensitive");
-        assert_eq!(
-            format_fiat(1234.5, "CHF", &fiat_symbol("CHF", "en"), "en", opts()),
-            "CHF\u{00A0}1,234.50"
-        );
-        assert_eq!(
-            format_fiat(1234.5, "HKD", &fiat_symbol("HKD", "en"), "en", opts()),
-            "HK$1,234.50"
-        );
-        assert_eq!(
-            format_fiat(1234.5, "PLN", &fiat_symbol("PLN", "en"), "en", opts()),
-            "zł\u{00A0}1,234.50"
-        );
     }
 
     #[test]
@@ -353,91 +238,5 @@ mod tests {
             assert_eq!(currency_fraction_digits(c), 2, "{c}");
         }
         assert_eq!(currency_fraction_digits("usd"), 2, "case-insensitive");
-    }
-
-    #[test]
-    fn three_decimal_rendering_is_corrected() {
-        // Was `د.ك1234.50` — wrong digit count AND no separator. The catalog's KWD
-        // symbol `د.ك` ends in an Arabic LETTER, so currencySpacing applies and ICU
-        // renders the NBSP too (`en`+KWD gives `"KWD 1,234.500"` with U+00A0).
-        assert_eq!(
-            format_fiat(1234.5, "KWD", "د.ك", "en", opts()),
-            "د.ك\u{00A0}1,234.500"
-        );
-        // A three-decimal code with an alphabetic display code behaves identically.
-        assert_eq!(
-            format_fiat(1234.5, "BHD", "BHD", "en", opts()),
-            "BHD\u{00A0}1,234.500"
-        );
-    }
-
-    #[test]
-    fn both_shipped_locales_write_the_symbol_first_and_tight() {
-        for l in crate::i18n::SUPPORTED {
-            assert_eq!(
-                format_fiat(1234.5, "USD", "$", l, opts()),
-                "$1,234.50",
-                "{l}"
-            );
-            assert_eq!(
-                format_fiat(1234.5, "EUR", "€", l, opts()),
-                "€1,234.50",
-                "{l}"
-            );
-        }
-    }
-
-    #[test]
-    fn currency_spacing_applies_to_alphabetic_symbols() {
-        // `Rp` ends alphabetic, so CLDR inserts NBSP.
-        assert_eq!(
-            format_fiat(1234.5, "IDR", "Rp", "en", opts()),
-            "Rp\u{00A0}1,235"
-        );
-        // A code with no glyph behaves the same way.
-        assert_eq!(
-            format_fiat(1234.5, "CHF", "CHF", "zh", opts()),
-            "CHF\u{00A0}1,234.50"
-        );
-        // A glyph symbol does not get the space.
-        assert_eq!(format_fiat(1234.5, "USD", "$", "en", opts()), "$1,234.50");
-    }
-
-    #[test]
-    fn the_preset_governs_grouping_not_cldr() {
-        // The person picked the preset; the locale does not override it.
-        assert_eq!(
-            format_fiat(
-                1234.5,
-                "EUR",
-                "€",
-                "en",
-                FiatOptions {
-                    preset: NumberPreset::SpaceComma,
-                    drop_minor_units_above: None
-                }
-            ),
-            "€1 234,50"
-        );
-        assert_eq!(
-            format_fiat(
-                1234.5,
-                "EUR",
-                "€",
-                "zh",
-                FiatOptions {
-                    preset: NumberPreset::DotComma,
-                    drop_minor_units_above: None
-                }
-            ),
-            "€1.234,50"
-        );
-    }
-
-    #[test]
-    fn the_drop_threshold_is_a_product_rule_not_a_cldr_one() {
-        let app = FiatOptions::default();
-        assert_eq!(format_fiat(259_770.0, "USD", "$", "en", app), "$259,770");
-        assert_eq!(format_fiat(1234.5, "USD", "$", "en", app), "$1,234.50");
     }
 }

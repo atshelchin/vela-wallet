@@ -17,10 +17,8 @@
 //! the request given by hand ([`SignThisRequest::by_hand`]).
 //!
 //! These are the file rules only: what goes into the code and what is read
-//! back out of it. The code itself is `crate::lumen` (a module of its own,
-//! which I4 will use too); `vela-core-uniffi`'s `signthis_camera_sender` and
-//! `signthis_camera_receiver` put the two together for the phones. Pure: no
-//! I/O.
+//! back out of it. The animated code itself (Lumen Code) was the phones'; it
+//! left the core with them (spec 111 D8). Pure: no I/O.
 
 use serde_json::Value;
 

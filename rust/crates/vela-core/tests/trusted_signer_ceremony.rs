@@ -39,7 +39,20 @@ fn register_op() -> ShellOperation {
 }
 
 fn register() -> Ceremony {
-    Ceremony::of(&register_op()).unwrap()
+    let ShellOperation::RegisterPasskey {
+        name,
+        exclude_credential_ids,
+        method,
+        ..
+    } = register_op()
+    else {
+        unreachable!()
+    };
+    Ceremony::RegisterPasskey {
+        name,
+        exclude_credential_ids,
+        method,
+    }
 }
 
 fn sign_in() -> Ceremony {
@@ -95,29 +108,6 @@ fn registration(origin: &str) -> Value {
         },
         "origin": origin,
     })
-}
-
-#[test]
-fn a_ceremony_reads_from_the_operation_a_shell_already_holds() {
-    for operation in [
-        register_op(),
-        ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Hybrid,
-            page: Some(format!("{PAGE}/")),
-            rp_id: None,
-        },
-    ] {
-        let wire = serde_json::to_string(&operation).unwrap();
-        assert_eq!(
-            Ceremony::from_json(&wire),
-            Ceremony::of(&operation),
-            "{wire}"
-        );
-        assert!(Ceremony::of(&operation).is_some());
-    }
-    // Not a ceremony: nothing to ask.
-    assert!(Ceremony::of(&ShellOperation::LoadAccounts).is_none());
-    assert!(Ceremony::from_json(r#"{"type":"load_accounts"}"#).is_none());
 }
 
 /// Spec 102 R5: the page is told where the person said the key lives — the

@@ -13,24 +13,15 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod abi;
-/// Portable onboarding state machines. Feature-gated (`--features crux`) so the
-/// uniffi bindings — and therefore the iOS/Android binaries — never link the
-/// state-machine framework. See `specs/011-crux-onboarding-state/`.
+/// The portable state machines the web runs through `vela-core-wasm`.
+/// Feature-gated (`--features crux`) so a consumer that runs no machine does
+/// not link the framework. See `specs/011-crux-onboarding-state/`.
 #[cfg(feature = "crux")]
 pub mod app;
-/// The hybrid / caBLE v2 initiator, sans-IO: QR payload, key derivations, BLE
-/// advert decrypt, tunnel-server domain decode. The radio and the socket
-/// belong to a platform shell. See `specs/019-onboarding-live-wiring/`.
-pub mod cable;
 pub mod clientmcp_link;
-/// A CTAP2 client with no I/O in it: framing, commands, COSE, PIN/UV. The
-/// transport belongs to a platform shell; what is identical on every one of
-/// them lives here. See `specs/019-onboarding-live-wiring/research.md` D4.
-pub mod ctap;
-/// The parallel space's fixed keyset: a software P-256 signer that produces
-/// the exact WebAuthn bytes a real authenticator would. Feature-gated
-/// (`--features dev-fixtures`), DEFAULT OFF, never enabled by the uniffi or
-/// wasm crates — see the module note for why the scalars live here at all.
+/// The fixed test keyset (throwaway P-256 keys and the Safes they derive),
+/// for the tests. Feature-gated (`--features dev-fixtures`), DEFAULT OFF,
+/// never enabled by the wasm crate.
 #[cfg(feature = "dev-fixtures")]
 pub mod dev_fixtures;
 pub mod eip712;
@@ -44,17 +35,9 @@ pub mod i18n;
 mod i18n_catalogs;
 pub mod identicon;
 mod identicon_features;
-#[cfg(feature = "identicon-raster")]
-pub mod identicon_raster;
 pub mod l10n;
 /// When the launch animation plays: one replay rule for every shell (spec 012).
 pub mod launch;
-/// Lumen Code v1, the screen-to-camera transfer (spec 110 S3; I4 later): the
-/// frames a screen shows and the reading of camera frames. Feature-gated
-/// (`--features lumen`), DEFAULT OFF: only the phones' library links it, so
-/// the wasm build does not grow until a web shell films.
-#[cfg(feature = "lumen")]
-pub mod lumen;
 pub mod passkey;
 mod passkey_catalog;
 pub mod prefs;
@@ -62,7 +45,6 @@ pub mod primitives;
 /// Still-image QR decoding: the size ladder every shell retries a picked or
 /// dropped image at (spec 090).
 pub mod qr;
-pub mod qr_scan;
 pub mod registry_chain;
 pub mod registry_metadata;
 pub mod registry_resolve;
@@ -106,9 +88,5 @@ pub use i18n::{
 pub use identicon::{
     identicon_data_uri, identicon_params, identicon_svg, identicon_svg_circular, make_hash,
     normalize_seed, Colors, IdenticonHash, IdenticonParams, Section, Sections,
-};
-#[cfg(feature = "identicon-raster")]
-pub use identicon_raster::{
-    identicon_placeholder_png, identicon_png, passkey_provider_png, rasterize_svg_png,
 };
 pub use types::{ClientDataKind, P256PublicKey, SafeAddressInfo, WebAuthnAssertion};

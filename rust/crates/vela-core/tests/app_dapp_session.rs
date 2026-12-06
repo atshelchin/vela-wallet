@@ -16,11 +16,9 @@
 
 mod support;
 
-use serde_json::json;
 use support::DomainDriver;
 use vela_core::app::dapp_session::{
-    assert_request_chain_context, caip2_to_chain_id, classify_connect_input, declared_chain_id,
-    DappSession, DsessChainContextError, DsessConnectionType, DsessDappInfo, DsessError,
+    classify_connect_input, DappSession, DsessConnectionType, DsessDappInfo, DsessError,
     DsessInput, DsessOperation as Op, DsessReconnectCause as Cause, DsessRemoteInjectSession,
     DsessShellResult as Res, DsessStatus, DsessTimerKind as Timer, Event, DROP_IF_DEAD_MS,
     JOIN_TIMEOUT_MS, RECONNECT_DEADLINE_MS, RECONNECT_GRACE_MS, RECONNECT_STUCK_MS,
@@ -1230,154 +1228,6 @@ fn wallet_change_while_down_only_records_the_chain() {
 // ---------------------------------------------------------------------------
 // Plaintext chainId vs encrypted CAIP-2 context (invariant ⑧) — pure
 // ---------------------------------------------------------------------------
-
-/// ⑧ — hex, decimal-string and numeric plaintext declarations all normalize
-/// against the encrypted context (walletpair-transport.ts:56-68).
-#[test]
-fn chain_context_accepts_matching_declarations() {
-    let caip2 = "eip155:8453";
-    for params in [
-        json!([{ "chainId": "0x2105" }]),
-        json!([{ "chainId": 8453 }]),
-        json!([{ "chainId": "8453" }]),
-    ] {
-        assert_eq!(
-            assert_request_chain_context("eth_sendTransaction", &params, caip2),
-            Ok(())
-        );
-    }
-    assert_eq!(
-        assert_request_chain_context("wallet_sendCalls", &json!([{ "chainId": "0x2105" }]), caip2),
-        Ok(())
-    );
-}
-
-/// ⑧ — a plaintext chainId disagreeing with the encrypted CAIP-2 context is
-/// rejected (walletpair-transport.ts:78-81).
-#[test]
-fn chain_context_rejects_mismatches() {
-    assert_eq!(
-        assert_request_chain_context(
-            "eth_sendTransaction",
-            &json!([{ "chainId": "0x1" }]),
-            "eip155:8453"
-        ),
-        Err(DsessChainContextError::ChainMismatch)
-    );
-    // A declaration that fails to normalize (fractional) is also a mismatch.
-    assert_eq!(
-        assert_request_chain_context(
-            "eth_sendTransaction",
-            &json!([{ "chainId": 5.5 }]),
-            "eip155:5"
-        ),
-        Err(DsessChainContextError::ChainMismatch)
-    );
-}
-
-/// An absent or null chainId defers to the encrypted context alone.
-#[test]
-fn chain_context_allows_absent_declarations() {
-    assert_eq!(
-        assert_request_chain_context("eth_sendTransaction", &json!([{}]), "eip155:1"),
-        Ok(())
-    );
-    assert_eq!(
-        assert_request_chain_context(
-            "eth_sendTransaction",
-            &json!([{ "chainId": null }]),
-            "eip155:1"
-        ),
-        Ok(())
-    );
-    // Methods without an embedded chain are never inspected.
-    assert_eq!(
-        assert_request_chain_context("personal_sign", &json!([{ "chainId": 999 }]), "eip155:1"),
-        Ok(())
-    );
-}
-
-/// Typed-data domains are checked in both object and string form; a string
-/// that fails to parse as JSON passes HERE — the signing validator owns that
-/// rejection (ported verbatim, walletpair-transport.ts:69-77).
-#[test]
-fn chain_context_checks_typed_data_domains() {
-    // A typed-data request is read as its ONE document (audit 2026-10-01):
-    // the method's two params, a real account, an EIP-712 document.
-    let account = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
-    let doc = json!({"types": {"EIP712Domain": []}, "primaryType": "Mail",
-                     "domain": {"chainId": 137}, "message": {}});
-    assert_eq!(
-        assert_request_chain_context("eth_signTypedData_v4", &json!([account, doc]), "eip155:137"),
-        Ok(())
-    );
-    assert_eq!(
-        assert_request_chain_context(
-            "eth_signTypedData_v4",
-            &json!([account, doc.to_string()]),
-            "eip155:1"
-        ),
-        Err(DsessChainContextError::ChainMismatch)
-    );
-    assert_eq!(
-        assert_request_chain_context(
-            "eth_signTypedData_v4",
-            &json!(["0xabc", "not json"]),
-            "eip155:1"
-        ),
-        Ok(()),
-        "unparseable typed data is the signing validator's rejection"
-    );
-    // No fallback any more (audit 2026-10-01): a one-element request is not a
-    // typed-data request — the signing validator refuses it -32602, so the
-    // chain check lets it pass rather than answer it twice.
-    assert_eq!(
-        assert_request_chain_context(
-            "eth_signTypedData",
-            &json!([{ "domain": { "chainId": 1 } }]),
-            "eip155:2"
-        ),
-        Ok(())
-    );
-}
-
-/// `caip2ToChainId` quirks, ported verbatim: parseInt leading-digit semantics
-/// ("eip155:5x" → 5) and NO prefix check (any 7 chars are sliced off); zero
-/// and empty are invalid.
-#[test]
-fn caip2_parse_quirks_ported_verbatim() {
-    assert_eq!(caip2_to_chain_id("eip155:8453"), Some(8453));
-    assert_eq!(
-        caip2_to_chain_id("eip155:5x"),
-        Some(5),
-        "parseInt semantics"
-    );
-    assert_eq!(
-        caip2_to_chain_id("ZZZZZZ:7"),
-        Some(7),
-        "prefix never checked"
-    );
-    assert_eq!(caip2_to_chain_id("eip155:0"), None);
-    assert_eq!(caip2_to_chain_id("eip155:"), None);
-    assert_eq!(caip2_to_chain_id("short"), None);
-    assert_eq!(
-        assert_request_chain_context("eth_sendTransaction", &json!([{}]), "eip155:x"),
-        Err(DsessChainContextError::InvalidCaip2)
-    );
-}
-
-/// `declaredChainId` — number / 0x-hex / decimal string; everything else is
-/// not a declaration.
-#[test]
-fn declared_chain_id_forms() {
-    assert_eq!(declared_chain_id(&json!(31)), Some(31));
-    assert_eq!(declared_chain_id(&json!("0x1f")), Some(31));
-    assert_eq!(declared_chain_id(&json!("31")), Some(31));
-    assert_eq!(declared_chain_id(&json!(-1)), None);
-    assert_eq!(declared_chain_id(&json!(5.5)), None);
-    assert_eq!(declared_chain_id(&json!(true)), None);
-    assert_eq!(declared_chain_id(&json!("0x")), None);
-}
 
 // ---------------------------------------------------------------------------
 // Disconnect, terminal drops and the error-message quirks

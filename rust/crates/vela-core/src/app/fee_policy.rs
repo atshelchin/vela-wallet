@@ -271,8 +271,6 @@ pub const TEMPO_FEE_TOKEN_DECIMALS: u32 = 6;
 pub const TEMPO_MIN_FEE_USD_CENTS: u128 = 1;
 /// 20e9 attodollars/gas protocol base-fee fallback (`tempo.ts:66`).
 pub const TEMPO_BASE_FEE_ATTO: u128 = 20_000_000_000;
-/// Outer 0x76 overhead beyond the UserOp limits (`tempo.ts:69`).
-pub const TEMPO_OUTER_OVERHEAD_GAS: u128 = 150_000;
 /// TIP-20 transfers meter ~308k; 380k = measured + headroom (`tempo.ts:80`).
 pub const TEMPO_CALL_GAS_PER_SUBCALL: u128 = 380_000;
 /// 2× charge = 100% margin over realistic cost (`tempo.ts:100-101`).
@@ -282,13 +280,6 @@ pub const TEMPO_FEE_MARGIN_DEN: u128 = 1;
 pub const TEMPO_DEPLOYED_GAS_EST: u128 = 250_000;
 pub const TEMPO_DEPLOY_GAS_EST: u128 = 4_150_000;
 pub const TEMPO_PER_SUBCALL_GAS_EST: u128 = 110_000;
-/// Bundler-side accept-check buffer — must match vela-relay (`tempo.ts:160`).
-pub const TEMPO_COST_BUFFER_GAS: u128 = 80_000;
-/// Flat EOA-floor cushion (`tempo.ts:164`).
-pub const TEMPO_SPLIT_SAFETY_GAS: u128 = 20_000;
-/// Proportional cushion, basis points — the deploy-rejection fix
-/// (`tempo.ts:167-175`: reimbursed=89700 < cost=90025 incident).
-pub const TEMPO_SPLIT_SAFETY_BPS: u128 = 300;
 
 // ---------------------------------------------------------------------------
 // The fee-signal cache (issue 212) — a SHELL cache with core rules
@@ -314,19 +305,6 @@ pub const TEMPO_SPLIT_SAFETY_BPS: u128 = 300;
 /// relay again instead of the answer the previous one held; the three tier
 /// sessions priced at the same moment still share one read.
 pub const FEE_SIGNALS_CACHE_TTL_MS: u32 = 5_000;
-
-/// How long a shell may hold the relay's simulation of one exact operation
-/// (`EstimateUserOpGas`: chain, account, deployed, the calls byte for byte).
-///
-/// The tier previews (spec 069) price the SAME operation at other speeds;
-/// nothing the simulation measures depends on speed, so the in-force session
-/// and every preview share one simulation — asked once, answered to all of
-/// them at the same moment, instead of three simulations landing one after
-/// another. Held exactly as long as the gas signals — the same window, so a
-/// shell reading [`FEE_SIGNALS_CACHE_TTL_MS`] through its binding holds both
-/// right — and dropped with them when a submit starts (the account's state is
-/// about to change).
-pub const SIMULATION_CACHE_TTL_MS: u32 = FEE_SIGNALS_CACHE_TTL_MS;
 
 /// A decimal wei string as an integer, or `None` for anything that is not
 /// plain ASCII digits: "nothing was published" and "the price is zero" are
@@ -1285,6 +1263,11 @@ pub fn usd_price_scaled(value: Option<&str>, round_up: bool) -> Option<u128> {
 /// under the $0.01 floor, i.e. a 126 DAI fee quoted as one cent. The only
 /// honest answers are the exact one or a refusal; `None` is the refusal, and
 /// the machine turns it into `FeeFailure::CalculationFailed`.
+///
+/// The machine now prices at the relay's published per-gas price, so the web
+/// build no longer reaches this markup form; it stays because the conversion
+/// tests (`tests/app_fee_policy.rs`, the TS parity vectors) hold the shared
+/// rule — [`in_band_amount_with`] — through it.
 pub fn calculate_in_band_fee_amount(
     total_gas: u128,
     gas_price: u128,
@@ -1293,21 +1276,6 @@ pub fn calculate_in_band_fee_amount(
 ) -> Option<u128> {
     let charged = mul_wide(total_gas, gas_price).checked_mul(w(INBAND_MARKUP))?;
     in_band_amount(charged, fee_asset, native_asset)
-}
-
-/// The in-band fee at the relay's PUBLISHED per-gas price (CONTRACT v2):
-/// `total_gas × per_gas`, with the relay's markup and one block of drift
-/// already inside `per_gas` ([`IN_BAND_PRICE`]) — so, unlike
-/// [`calculate_in_band_fee_amount`], nothing is multiplied on top. Floored at
-/// the same $0.01 / admission minimum and converted to a stablecoin the same
-/// way, through the same code.
-pub fn published_in_band_fee_amount(
-    total_gas: u128,
-    per_gas: u128,
-    fee_asset: &AssetPricing,
-    native_asset: &AssetPricing,
-) -> Option<u128> {
-    in_band_amount(mul_wide(total_gas, per_gas), fee_asset, native_asset)
 }
 
 /// The minimums a relay published on its quote rows (`minimumAmount`, relay
@@ -1606,37 +1574,6 @@ pub struct FeeLimit {
     pub max_transfer_amount: u128,
 }
 
-/// `sameAssetFeeLimit` (`safe-transaction.ts:300-332`): `None` when the fee
-/// uses a different asset, so a caller must not apply this reserve to an
-/// unrelated token balance (invariant ⑧'s cousin on the amount screen).
-pub fn same_asset_fee_limit(
-    fee: Option<&FeeEstimate>,
-    transfer_asset: Option<&str>,
-    balance: u128,
-) -> Option<FeeLimit> {
-    let fee = fee?;
-    let fee_amount = match &fee.fee_asset {
-        FeeAsset::Erc20 { token, amount, .. } => {
-            let transfer = transfer_asset?;
-            if !token.eq_ignore_ascii_case(transfer) {
-                return None;
-            }
-            *amount
-        }
-        // Legacy native estimates consume the native asset via totalWei.
-        FeeAsset::Native => {
-            if transfer_asset.is_some() {
-                return None;
-            }
-            fee.total_wei
-        }
-    };
-    Some(FeeLimit {
-        fee_amount,
-        max_transfer_amount: balance.saturating_sub(fee_amount),
-    })
-}
-
 /// The fee in base units of `asset` (`None` = native) with `places`
 /// decimals, when it is drawn from the SAME balance as that asset: the same
 /// identity, or (r10-3) the native coin and its ERC-20 interface
@@ -1702,19 +1639,6 @@ pub fn same_balance_fee_limit(
         fee_amount,
         max_transfer_amount: balance.saturating_sub(fee_amount),
     })
-}
-
-/// `rawBundlerGasCost` (`safe-transaction.ts:424-427`): divide the tier
-/// markup back out so a funding pre-check compares against what the bundler
-/// actually requires.
-pub fn raw_bundler_gas_cost(fee: &FeeEstimate) -> u128 {
-    let (num, den) = tier_multiplier(fee.tier);
-    // `den < num` for every tier, so the exact quotient is ≤ `total_wei` and
-    // the narrow is provably lossless. Computed wide anyway so that a future
-    // tier with `den > num` cannot reintroduce the clamp-then-divide shape:
-    // a funding pre-check that reads LOW is the one that lets an underfunded
-    // op through.
-    narrow_saturating(mul_wide(fee.total_wei, den) / w(num))
 }
 
 /// `calcMaxFeePerGas` (`safe-transaction.ts:2005-2011`):
@@ -2020,30 +1944,6 @@ pub fn tempo_minimum_fee_token_units(decimals: u32) -> u128 {
     ceil_div_wide(scaled, w(100)).map_or(u128::MAX, narrow_saturating)
 }
 
-/// Attodollars (USD×1e-18) → fee-token base units (`tempo.ts:117-126`).
-///
-/// This is the second `x × 10^decimals / 10^18` in the file, i.e. the same
-/// clamp-then-divide shape as the in-band conversion; a clamped numerator here
-/// would deflate by up to 1e18. Exact in `U256`; an unrepresentable product
-/// answers `u128::MAX` (unpayable, hence refused), never a shrunken number.
-pub fn atto_to_token_units(atto: u128, decimals: u32) -> u128 {
-    atto_units_wide(w(atto), decimals).map_or(u128::MAX, narrow_saturating)
-}
-
-/// Raw gas fee incl. outer-tx overhead, no margin (`tempo.ts:128-141`).
-pub fn tempo_fee_token_units(total_gas: u128, gas_price_atto: u128, decimals: u32) -> u128 {
-    let price = if gas_price_atto > 0 {
-        gas_price_atto
-    } else {
-        TEMPO_BASE_FEE_ATTO
-    };
-    atto_units_wide(
-        mul_wide(add(total_gas, TEMPO_OUTER_OVERHEAD_GAS), price),
-        decimals,
-    )
-    .map_or(u128::MAX, narrow_saturating)
-}
-
 /// callGasLimit floor for a batch of `sub_calls` (`tempo.ts:82-84`).
 pub fn tempo_call_gas_limit(sub_calls: u32) -> u128 {
     // `u32 × 380_000 < 2^69`: cannot overflow `u128`.
@@ -2079,60 +1979,6 @@ pub fn tempo_reimbursement(expected_gas: u128, gas_price_atto: u128, decimals: u
             narrow_saturating(v / w(TEMPO_FEE_MARGIN_DEN))
         });
     with_margin.max(tempo_minimum_fee_token_units(decimals))
-}
-
-/// EOA-floor cushion: max(flat 20k, 3% of the priced gas) (`tempo.ts:177-180`).
-pub fn tempo_split_safety_gas(expected_gas: u128) -> u128 {
-    // 3% of a `u128` always fits a `u128`; wide only so the product is exact.
-    let proportional =
-        narrow_saturating(mul_wide(expected_gas, TEMPO_SPLIT_SAFETY_BPS) / w(10_000));
-    proportional.max(TEMPO_SPLIT_SAFETY_GAS)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TempoSplit {
-    pub eoa: u128,
-    pub treasury: u128,
-}
-
-/// Split the reimbursement between bundler EOA and treasury
-/// (`tempo.ts:182-203`): the EOA is floored at the bundler's cost so the
-/// transfer always clears its accept check; too thin a margin keeps
-/// everything on the EOA (treasury 0) so the tx is never rejected.
-pub fn tempo_settlement_split(
-    reimbursement: u128,
-    expected_gas: u128,
-    gas_price_atto: u128,
-    decimals: u32,
-) -> TempoSplit {
-    let price = if gas_price_atto > 0 {
-        gas_price_atto
-    } else {
-        TEMPO_BASE_FEE_ATTO
-    };
-    let eoa_floor = atto_units_wide(
-        mul_wide(
-            add(
-                add(expected_gas, TEMPO_COST_BUFFER_GAS),
-                tempo_split_safety_gas(expected_gas),
-            ),
-            price,
-        ),
-        decimals,
-    )
-    // A floor that cannot be represented keeps EVERYTHING on the bundler EOA
-    // (treasury 0) — the branch below that never lets the accept check fail.
-    .map_or(u128::MAX, narrow_saturating);
-    if reimbursement <= eoa_floor {
-        return TempoSplit {
-            eoa: reimbursement,
-            treasury: 0,
-        };
-    }
-    TempoSplit {
-        eoa: eoa_floor,
-        treasury: reimbursement - eoa_floor,
-    }
 }
 
 /// The Tempo submit-side "sign what was displayed" guard

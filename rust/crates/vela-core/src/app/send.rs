@@ -75,7 +75,6 @@ use super::fee_policy::{
 use super::manage_tokens::{native_alias_places, native_alias_token, rescale_units, same_balance};
 use super::money::{js_parse_float, Denom, DenominatedAmount, TokenPrice};
 use super::network_space::{self, NetworkSpace};
-use super::tx_tracker::{TrackEntryView, TrackOutcome, TrackStatus};
 use crate::signed_review::{ReviewedFee, ReviewedTransfer, SignedReview};
 
 #[cfg(feature = "bindings")]
@@ -1095,46 +1094,6 @@ pub enum SendReceiptOutcome {
     /// The relay has shown it holds an op whose submit reply was lost (spec
     /// 082 RA10): the receipt goes back to the ordinary "submitted" words.
     Acknowledged,
-}
-
-/// The receipt verdict a tracker entry stands for, or `None` while there is
-/// nothing new to say (spec 082 — the one mapping, where the desktop and the
-/// web each had their own). Only a definitive drop, rejection or never-sent
-/// may be `Failed`; a slow, unreachable or 24 h-old op sends nothing
-/// (invariant ⑤).
-pub fn receipt_outcome_of(entry: &TrackEntryView) -> Option<SendReceiptOutcome> {
-    match entry.status {
-        TrackStatus::Confirmed => entry
-            .tx_hash
-            .clone()
-            .filter(|hash| !hash.is_empty())
-            .map(|tx_hash| SendReceiptOutcome::Confirmed { tx_hash }),
-        TrackStatus::Dropped => Some(SendReceiptOutcome::Failed {
-            rejected: false,
-            not_sent: false,
-            refusal: None,
-        }),
-        TrackStatus::Rejected => Some(SendReceiptOutcome::Failed {
-            rejected: true,
-            not_sent: false,
-            refusal: entry.refusal,
-        }),
-        TrackStatus::NotSent => Some(SendReceiptOutcome::Failed {
-            rejected: false,
-            not_sent: true,
-            refusal: None,
-        }),
-        TrackStatus::FeeHeld => Some(SendReceiptOutcome::FeeHeld),
-        TrackStatus::RelayFunding => Some(SendReceiptOutcome::RelayFunding),
-        TrackStatus::Pending | TrackStatus::Unreachable | TrackStatus::AcceptedNotLanded => {
-            match entry.outcome {
-                TrackOutcome::Landing | TrackOutcome::StillConfirming => {
-                    Some(SendReceiptOutcome::Acknowledged)
-                }
-                TrackOutcome::MaybeSent | TrackOutcome::Unknown | TrackOutcome::Final => None,
-            }
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

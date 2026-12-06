@@ -419,9 +419,6 @@ pub fn add_outcome_error(outcome: &DappAddOutcome, chain_id: u32) -> Option<(i64
 // EIP-5792 — what a batch can be asked after it was sent (spec 094 S6)
 // ---------------------------------------------------------------------------
 
-/// `wallet_getCallsStatus` for an id this wallet never handed out (EIP-5792
-/// "Unknown bundle id").
-pub const UNKNOWN_BUNDLE_ID: i64 = 5730;
 /// The EIP-5792 answer shape [`calls_status`] speaks.
 pub const CALLS_STATUS_VERSION: &str = "2.0.0";
 
@@ -553,17 +550,6 @@ pub fn calls_status(
 /// EIP-5792 `400`: the batch was not included on chain, and the wallet will
 /// not retry it.
 pub const CALLS_STATUS_OFFCHAIN_FAILURE: u16 = 400;
-
-/// Whether `user_op_receipt` (an `eth_getUserOperationReceipt` result) names
-/// the transaction the operation landed in — [`calls_status`] needs no relay
-/// status then.
-pub fn calls_status_landed(user_op_receipt: Option<&Value>) -> bool {
-    user_op_receipt
-        .and_then(|value| value.get("receipt"))
-        .and_then(|receipt| receipt.get("transactionHash"))
-        .and_then(Value::as_str)
-        .is_some()
-}
 
 /// The relay's status method, asked when a batch has no receipt.
 pub use super::tx_tracker::USER_OP_STATUS_METHOD;
@@ -929,44 +915,6 @@ mod tests {
         }
     }
 
-    /// Spec 096 F3: with no receipt, the relay's own word decides between
-    /// pending and EIP-5792's 400 — its refusal before any block (the
-    /// tracker's terminal `rejected`) is final; a `rejected` naming a bundle
-    /// tx, any other status, or no answer, is still pending.
-    #[test]
-    fn a_batch_the_relay_refused_is_400_and_nothing_else_is() {
-        let refused = json!({"status": "rejected", "last_executor_error": "AA23"});
-        let status = calls_status(ID, 56, None, Some(&refused));
-        assert_eq!(status["status"], CALLS_STATUS_OFFCHAIN_FAILURE);
-        assert_eq!(status["chainId"], "0x38");
-        assert!(status.get("receipts").is_none());
-        for relay in [
-            Some(
-                json!({"status": "rejected", "transactionHash": format!("0x{}", "ee".repeat(32))}),
-            ),
-            Some(json!({"status": "submitted"})),
-            Some(json!({"status": "not_found"})),
-            Some(json!({"status": "who-knows"})),
-            Some(Value::Null),
-            None,
-        ] {
-            assert_eq!(
-                calls_status(ID, 56, None, relay.as_ref())["status"],
-                100,
-                "{relay:?}"
-            );
-        }
-        // A receipt outranks the relay: it landed.
-        let receipt = json!({"success": true, "receipt": {"transactionHash": "0x1"}});
-        assert_eq!(
-            calls_status(ID, 56, Some(&receipt), Some(&refused))["status"],
-            200
-        );
-        assert!(calls_status_landed(Some(&receipt)));
-        assert!(!calls_status_landed(Some(&json!({"receipt": {}}))));
-        assert!(!calls_status_landed(None));
-    }
-
     #[test]
     fn a_landed_batch_carries_its_operation_s_logs_and_status() {
         let op_log = json!({ "address": "0x01", "topics": [], "data": "0x" });
@@ -991,18 +939,6 @@ mod tests {
         assert_eq!(one["status"], "0x1");
         // The operation's own logs — never the other operations in its bundle.
         assert_eq!(one["logs"], json!([op_log]));
-    }
-
-    #[test]
-    fn a_reverted_batch_is_500_even_when_its_bundle_succeeded() {
-        let receipt = json!({
-            "success": false,
-            "receipt": { "transactionHash": "0xbb", "status": "0x1", "logs": [] }
-        });
-        let status = calls_status(ID, 8453, Some(&receipt), None);
-        assert_eq!(status["status"], 500);
-        assert_eq!(status["receipts"][0]["status"], "0x0");
-        assert_eq!(status["chainId"], "0x2105");
     }
 
     #[test]
@@ -1039,5 +975,17 @@ mod tests {
             capabilities(&json!([]), &[ALICE.to_owned()], &[1]).map_err(|e| e.0),
             Err(-32602)
         );
+    }
+
+    #[test]
+    fn a_reverted_batch_is_500_even_when_its_bundle_succeeded() {
+        let receipt = json!({
+            "success": false,
+            "receipt": { "transactionHash": "0xbb", "status": "0x1", "logs": [] }
+        });
+        let status = calls_status(ID, 8453, Some(&receipt), None);
+        assert_eq!(status["status"], 500);
+        assert_eq!(status["receipts"][0]["status"], "0x0");
+        assert_eq!(status["chainId"], "0x2105");
     }
 }

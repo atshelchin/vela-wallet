@@ -15,7 +15,7 @@ use serde_json::Value;
 use vela_core::app::{Account, KeyMethod};
 use vela_core::signing_venue::{SigningVenue, VenueBlock, APP_DOMAIN};
 use vela_core::trusted_signer::integrity::{
-    self, hash_page, CheckFailure, NoVersion, Verdict, BUILD_ALLOWED, LAUNCH,
+    self, CheckFailure, NoVersion, Verdict, BUILD_ALLOWED, LAUNCH,
 };
 use vela_core::trusted_signer::launch::{
     admit, target, Admission, IntegrityLine, IntegrityState, LaunchRefused, LINE_MAX_AGE_MS,
@@ -355,7 +355,6 @@ fn listed(hashes: &[&str]) -> Vec<String> {
 /// official page and for anybody's deployment, with or without an index.
 #[test]
 fn the_launch_url_is_the_checked_version() {
-    let request = serde_json::json!({ "intent": { "method": "personal_sign" } });
     for (base, index) in [
         (OFFICIAL, None),
         (
@@ -383,14 +382,14 @@ fn the_launch_url_is_the_checked_version() {
         );
         let checked = admitted.page().unwrap_or_else(|| unreachable!("{base}"));
         let url = checked
-            .url_launch(&request, "velawallet://sign-result", "t", "", 1_000)
+            .post_launch("", 1_000)
             .unwrap_or_else(|_| unreachable!());
-        assert!(
-            url.starts_with(&format!("{}?ch=url#", chosen.url())),
+        assert_eq!(
+            url,
+            format!("{}?ch=post", chosen.url()),
             "{base}: opened {url}, checked {}",
             chosen.url()
         );
-        assert_eq!(checked.target(), &chosen);
     }
 }
 
@@ -414,40 +413,6 @@ fn no_index_asks_the_official_page_for_its_launch_version() {
             BUILD_ALLOWED[0]
         )
     );
-}
-
-/// The desktop's checker, through the rule: read the index, take the target,
-/// fetch exactly its URL, hash the bytes, admit. Here with the committed
-/// bytes of the launch version, as the official host serves them.
-#[test]
-fn the_desktops_checker_works_through_the_rule() {
-    let available = listed(BUILD_ALLOWED);
-    let chosen = target(OFFICIAL, Some(&available), &[], &[]).unwrap_or_else(|_| unreachable!());
-    assert_eq!(
-        chosen.version(),
-        BUILD_ALLOWED[0],
-        "the newest the index lists"
-    );
-    let bytes = std::fs::read(format!(
-        "{}/../../../app-web/trusted-signer/dist/b/{}/sign.html",
-        env!("CARGO_MANIFEST_DIR"),
-        chosen.version()
-    ))
-    .unwrap_or_default();
-    let admitted = admit(
-        &chosen,
-        Some(&hash_page(&bytes)),
-        CheckFailure::NotChecked,
-        &[],
-        &[],
-        false,
-        5_000,
-    );
-    let line = admitted.line();
-    assert_eq!(line.state, IntegrityState::Matches);
-    assert_eq!(line.version, &chosen.version()[..8]);
-    assert_eq!(line.checked_at_ms, Some(5_000));
-    assert!(line.opens);
 }
 
 /// FR-006: a check that did not complete — unreachable, unreadable, or never
@@ -547,7 +512,6 @@ fn a_custom_build_is_asked_about_never_opened_on_the_indexs_word() {
     );
     let base = "https://sign.example.com/";
     let proposed = target(base, Some(&only_unknown), &[], &[]).unwrap_or_else(|_| unreachable!());
-    assert!(proposed.proposed_by_index());
     let asked = admit(
         &proposed,
         Some(UNKNOWN),
@@ -563,7 +527,6 @@ fn a_custom_build_is_asked_about_never_opened_on_the_indexs_word() {
     let trusted = vec![UNKNOWN.to_owned()];
     let chosen =
         target(base, Some(&only_unknown), &trusted, &[]).unwrap_or_else(|_| unreachable!());
-    assert!(!chosen.proposed_by_index());
     let admitted = admit(
         &chosen,
         Some(UNKNOWN),
@@ -634,16 +597,8 @@ fn a_stale_check_opens_nothing_until_it_is_run_again() {
         10,
     );
     let checked = admitted.page().unwrap_or_else(|| unreachable!());
-    let request = serde_json::json!({});
     let late = 10 + MAX_CHECK_AGE_MS + 1;
-    assert_eq!(
-        checked.url_launch(&request, "velawallet://sign-result", "t", "", late),
-        Err(LaunchRefused::Stale)
-    );
-    assert_eq!(
-        checked.ws_launch(1, "t", "", late),
-        Err(LaunchRefused::Stale)
-    );
+    assert_eq!(checked.post_launch("", late), Err(LaunchRefused::Stale));
     // The line still says what the check found, and when, for a day (§38);
     // opening needs a check minutes old.
     assert_eq!(checked.line(late).state, IntegrityState::Matches);
@@ -651,15 +606,7 @@ fn a_stale_check_opens_nothing_until_it_is_run_again() {
         checked.line(10 + LINE_MAX_AGE_MS + 1),
         IntegrityLine::checking()
     );
-    assert!(checked
-        .url_launch(
-            &request,
-            "velawallet://sign-result",
-            "t",
-            "",
-            10 + MAX_CHECK_AGE_MS
-        )
-        .is_ok());
+    assert!(checked.post_launch("", 10 + MAX_CHECK_AGE_MS).is_ok());
 }
 
 /// 2026-10-29: the web wallet opens the checked page with the request handed

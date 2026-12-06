@@ -16,10 +16,7 @@
 //! - [`pins`] — `getvela.app`, the web deployment and the extension.
 //! - [`recovery`] — D3: when no accepted SignThis can be had, and the route
 //!   a person who chose recovery gets.
-//! - [`url`] — the URL channel (CHANNELS §1) of the native shells: the
-//!   address the request travels in, and the answer link it comes back by.
-//! - [`native`] — native messaging (CHANNELS §5), the desktop's way to the
-//!   extension: the page says its version and rpId first.
+//! - [`url`] — what an answer given back by hand reads as.
 //! - [`paste`], [`camera`] — requests given by hand (CHANNELS §4, §3.3): the
 //!   texts and the files; their answers are held to the deployment their
 //!   signed origin names ([`SignThisRequest::by_hand`]).
@@ -34,7 +31,7 @@
 //! The request is returned as the exact bytes to send ([`SignThisRequest::
 //! bytes`]): `requestHash` is the SHA-256 of those bytes (SPEC §1), so a
 //! shell hands them over unchanged (CHANNELS: postMessage carries them as a
-//! string, the URL channel as their base64url). Keys are written sorted, so
+//! string). Keys are written sorted, so
 //! the bytes do not depend on how `serde_json` orders a map.
 //!
 //! Pure: no I/O, no clock, no randomness — the request id (and a ceremony's
@@ -51,9 +48,6 @@ pub mod ceremony;
 /// What a shell needs to hand a request over and take the answer back: the
 /// request it kept, read from its bytes; the web page's check.
 pub mod handoff;
-/// The native messaging channel (CHANNELS §5): the desktop's host, its
-/// manifest, the messages and their framing.
-pub mod native;
 /// The paste channel (CHANNELS §4): the request as a text block, the answer
 /// read back from one.
 pub mod paste;
@@ -62,8 +56,7 @@ pub mod recipe;
 /// Spec 110 D3: whether recovery may be offered, decided from what the shell
 /// saw of the deployment; the route a chosen recovery gives.
 pub mod recovery;
-/// The URL channel (CHANNELS §1): the request in the signing page's address,
-/// the answer back by `signthis-vela://sign-result`.
+/// What an answer given back by hand (paste, camera) reads as.
 pub mod url;
 
 use serde_json::{json, Map, Value};
@@ -166,19 +159,6 @@ pub fn over_digest(request: SignThisRequest, digest: &[u8]) -> Result<SignThisRe
     }
 }
 
-/// [`request`], refused unless its `expect` is `digest` ([`over_digest`]).
-///
-/// # Errors
-/// As [`request`]; [`BuildError::NotOverDigest`] when the core's challenge is
-/// not the shell's digest.
-pub fn request_over(
-    input: &RequestInput<'_>,
-    id: &[u8; 16],
-    digest: &[u8],
-) -> Result<SignThisRequest, BuildError> {
-    over_digest(request(input, id)?, digest)
-}
-
 /// A request the core built, and what its answer is held to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignThisRequest {
@@ -206,11 +186,6 @@ pub struct SignThisRequest {
 }
 
 impl SignThisRequest {
-    #[must_use]
-    pub const fn method(&self) -> Method {
-        self.kind.method()
-    }
-
     /// The same request, handed to `channel`'s SignThis: its answer is
     /// accepted from that deployment's origin only.
     #[must_use]

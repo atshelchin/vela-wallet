@@ -17,10 +17,6 @@ use sha2::{Digest, Sha256};
 
 /// The application this wallet is on clientmcp.dev.
 pub const APP: &str = "vela";
-/// The phones' return address (RFC 8252 §7.1), as registered on the site.
-pub const APP_REDIRECT: &str = "app.getvela.wallet:/clientmcp";
-/// The path of the web wallet's and the desktop's return address.
-pub const RETURN_PATH: &str = "/clientmcp";
 /// A sign-in left unfinished this long is forgotten.
 pub const PENDING_MS: u64 = 10 * 60 * 1000;
 /// The random bytes [`begin`] needs: the verifier's and the state's.
@@ -227,18 +223,6 @@ pub fn installation_id(random: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(&random[..random.len().min(16)])
 }
 
-/// The desktop's loopback return address on `port`.
-#[must_use]
-pub fn loopback_redirect(port: u16) -> String {
-    format!("http://127.0.0.1:{port}{RETURN_PATH}")
-}
-
-/// The site's account page, where the person connects their AI agent.
-#[must_use]
-pub fn account_url(site: &str) -> String {
-    format!("{}/account", site.trim_end_matches('/'))
-}
-
 fn is_loopback_http(site: &str) -> bool {
     ["http://127.0.0.1:", "http://localhost:"]
         .iter()
@@ -369,7 +353,7 @@ mod tests {
     fn started() -> Pending {
         begin(
             SITE,
-            APP_REDIRECT,
+            "app.getvela.wallet:/clientmcp",
             "iPhone 15",
             "inst-0123456789",
             &RANDOM,
@@ -402,132 +386,6 @@ mod tests {
             URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())),
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         );
-    }
-
-    #[test]
-    fn a_site_is_https_or_a_loopback_test_site() {
-        assert!(begin(
-            "http://clientmcp.dev",
-            APP_REDIRECT,
-            "x",
-            "inst-0123456789",
-            &RANDOM,
-            0
-        )
-        .is_err());
-        assert!(begin(
-            "https://clientmcp.dev?x",
-            APP_REDIRECT,
-            "x",
-            "inst-0123456789",
-            &RANDOM,
-            0
-        )
-        .is_err());
-        assert!(begin(
-            "http://127.0.0.1:18798",
-            APP_REDIRECT,
-            "x",
-            "inst-0123456789",
-            &RANDOM,
-            0
-        )
-        .is_ok());
-        assert_eq!(
-            begin(
-                "https://staging.clientmcp.dev/",
-                APP_REDIRECT,
-                "x",
-                "inst-0123456789",
-                &RANDOM,
-                0
-            )
-            .unwrap()
-            .site,
-            "https://staging.clientmcp.dev"
-        );
-        assert!(begin(SITE, APP_REDIRECT, "x", "i", &RANDOM[..63], 0).is_err());
-    }
-
-    #[test]
-    fn the_return_gives_the_code_only_to_its_own_sign_in() {
-        let p = started();
-        let back = |q: &str| format!("{APP_REDIRECT}?{q}");
-        let ok = back(&format!("code=abc%2Bd&state={}", p.state));
-        assert_eq!(returned(&p, &ok, 2_000).unwrap(), "abc+d");
-        assert_eq!(returned(&p, &format!("{ok}#frag"), 2_000).unwrap(), "abc+d");
-        assert_eq!(
-            returned(&p, &back("code=abc&state=other"), 2_000),
-            Err(LinkError::NotOurs)
-        );
-        assert_eq!(
-            returned(
-                &p,
-                &format!("velawallet://clientmcp?code=abc&state={}", p.state),
-                2_000
-            ),
-            Err(LinkError::NotOurs)
-        );
-        assert_eq!(
-            returned(&p, &ok, 1_000 + PENDING_MS + 1),
-            Err(LinkError::Expired)
-        );
-        assert_eq!(
-            returned(&p, &back(&format!("state={}", p.state)), 2_000),
-            Err(LinkError::Malformed("no code".into()))
-        );
-        assert_eq!(
-            returned(
-                &p,
-                &back(&format!(
-                    "error=access_denied&error_description=Not+now&state={}",
-                    p.state
-                )),
-                2_000
-            ),
-            Err(LinkError::Refused("Not now".into()))
-        );
-    }
-
-    #[test]
-    fn the_desktop_returns_to_its_own_port() {
-        let p = begin(
-            SITE,
-            &loopback_redirect(53682),
-            "Mac",
-            "inst-0123456789",
-            &RANDOM,
-            0,
-        )
-        .unwrap();
-        assert_eq!(p.redirect_uri, "http://127.0.0.1:53682/clientmcp");
-        let state = &p.state;
-        assert!(returned(
-            &p,
-            &format!("http://127.0.0.1:53682/clientmcp?code=c&state={state}"),
-            1
-        )
-        .is_ok());
-        assert_eq!(
-            returned(
-                &p,
-                &format!("http://127.0.0.1:53683/clientmcp?code=c&state={state}"),
-                1
-            ),
-            Err(LinkError::NotOurs)
-        );
-    }
-
-    #[test]
-    fn the_exchange_sends_the_verifier_to_the_site() {
-        let p = started();
-        let request = exchange(&p, "the-code");
-        assert_eq!(request.url, "https://clientmcp.dev/api/token");
-        let body: serde_json::Value = serde_json::from_str(&request.body).unwrap();
-        assert_eq!(body["grant_type"], "authorization_code");
-        assert_eq!(body["code"], "the-code");
-        assert_eq!(body["code_verifier"], p.verifier.as_str());
-        assert_eq!(body["redirect_uri"], APP_REDIRECT);
     }
 
     #[test]
@@ -576,37 +434,6 @@ mod tests {
             accept(200, &ok.replace("wss://", "https://")),
             Err(LinkError::Malformed(_))
         ));
-    }
-
-    #[test]
-    fn the_json_face_round_trips_the_pending_sign_in() {
-        let begun: serde_json::Value = serde_json::from_str(&json::begin(
-            SITE,
-            APP_REDIRECT,
-            "x",
-            "inst-0123456789",
-            &RANDOM,
-            5,
-        ))
-        .unwrap();
-        let pending = begun["ok"].to_string();
-        let state = begun["ok"]["state"].as_str().unwrap();
-        let code: serde_json::Value = serde_json::from_str(&json::returned(
-            &pending,
-            &format!("{APP_REDIRECT}?code=k&state={state}"),
-            6,
-        ))
-        .unwrap();
-        assert_eq!(code["ok"], "k");
-        let refused: serde_json::Value =
-            serde_json::from_str(&json::returned(&pending, "nope", 6)).unwrap();
-        assert_eq!(refused["error"]["kind"], "not_ours");
-        let request: serde_json::Value =
-            serde_json::from_str(&json::exchange(&pending, "k")).unwrap();
-        assert_eq!(request["ok"]["url"], "https://clientmcp.dev/api/token");
-        let answer: serde_json::Value = serde_json::from_str(&json::accept(503, "")).unwrap();
-        assert_eq!(answer["error"]["kind"], "unavailable");
-        assert_eq!(installation_id(&RANDOM).len(), 22);
     }
 
     #[test]

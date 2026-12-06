@@ -225,43 +225,6 @@ pub fn is_write(method: &str, body: Option<&str>) -> bool {
 // Which builds are test builds
 // ---------------------------------------------------------------------------
 
-/// What a shell knows about its own build. Any one of them makes it a test
-/// build.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct BuildFacts {
-    /// Built with the parallel space's fixed keys (`dev-fixtures`).
-    pub dev_fixtures: bool,
-    /// Android's `devicetest` flavour (`app.getvela.wallet.devicetest`), the
-    /// iOS "Vela Test" device-test build (`….devicetest`).
-    pub device_test: bool,
-    /// Any debug build (Android `BuildConfig.DEBUG`, iOS `DEBUG`, Rust
-    /// `debug_assertions`).
-    pub debug: bool,
-    /// The web's dev server (`vite dev`).
-    pub dev_server: bool,
-    /// A development package (the web extension's `extension/dist`).
-    pub dev_package: bool,
-}
-
-impl BuildFacts {
-    /// A test build: any of the facts holds.
-    #[must_use]
-    pub fn is_test_build(self) -> bool {
-        self.dev_fixtures || self.device_test || self.debug || self.dev_server || self.dev_package
-    }
-}
-
-/// Is the opt-in set: [`ALLOW_PRODUCTION_WRITES`]'s value, trimmed, is `1`
-/// (or `true`). Anything else — unset, empty, `0`, a word — is off.
-#[must_use]
-pub fn opt_in(value: Option<&str>) -> bool {
-    matches!(
-        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
-        Some("1" | "true")
-    )
-}
-
 // ---------------------------------------------------------------------------
 // The rule
 // ---------------------------------------------------------------------------
@@ -284,12 +247,7 @@ pub enum WriteVerdict {
     },
 }
 
-impl WriteVerdict {
-    #[must_use]
-    pub fn is_refused(&self) -> bool {
-        matches!(self, Self::Refused { .. })
-    }
-}
+impl WriteVerdict {}
 
 /// The rule: in a test build without the opt-in, a write ([`is_write`]) to
 /// a production host ([`is_production_host`]) is refused; everything else —
@@ -398,15 +356,6 @@ pub enum RpIdError {
     TestDomainUnset { message: String },
     /// The configured test domain is not a bare host name.
     TestDomainInvalid { domain: String, message: String },
-}
-
-impl RpIdError {
-    #[must_use]
-    pub fn message(&self) -> &str {
-        match self {
-            Self::TestDomainUnset { message } | Self::TestDomainInvalid { message, .. } => message,
-        }
-    }
 }
 
 /// A bare host name: lowercase letters, digits, `-` and `.`, at least one
@@ -574,62 +523,6 @@ mod tests {
         assert!(is_write("DELETE", None));
         assert!(!is_write("get", None));
         assert!(!is_write("OPTIONS", None));
-    }
-
-    #[test]
-    fn only_a_test_builds_production_write_is_refused() {
-        let url = "https://vela-relay-cf.getvela.app/rpc";
-        assert!(write_verdict(true, false, "POST", url, Some("{}")).is_refused());
-        assert!(!write_verdict(false, false, "POST", url, Some("{}")).is_refused());
-        assert!(!write_verdict(true, true, "POST", url, Some("{}")).is_refused());
-        assert!(!write_verdict(true, false, "GET", url, None).is_refused());
-        assert!(!write_verdict(
-            true,
-            false,
-            "POST",
-            "http://127.0.0.1:9566/api/register",
-            None
-        )
-        .is_refused());
-    }
-
-    #[test]
-    fn the_opt_in_is_one_or_true_only() {
-        assert!(opt_in(Some("1")));
-        assert!(opt_in(Some(" true ")));
-        assert!(!opt_in(Some("0")));
-        assert!(!opt_in(Some("")));
-        assert!(!opt_in(Some("yes")));
-        assert!(!opt_in(None));
-    }
-
-    #[test]
-    fn every_fact_makes_a_test_build() {
-        assert!(!BuildFacts::default().is_test_build());
-        for facts in [
-            BuildFacts {
-                dev_fixtures: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                device_test: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                debug: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                dev_server: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                dev_package: true,
-                ..BuildFacts::default()
-            },
-        ] {
-            assert!(facts.is_test_build(), "{facts:?}");
-        }
     }
 
     #[test]

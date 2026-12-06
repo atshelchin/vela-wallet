@@ -89,19 +89,7 @@ pub enum KeyBackup {
     RecoveryPhrase,
 }
 
-impl KeyBackup {
-    /// The corpus key of the create flow's badge for this answer
-    /// (`onboarding.create.*`). Settings draws "Device-bound" from its own
-    /// key (`settingsModals.keys.notSynced`), the same words.
-    #[must_use]
-    pub fn badge_key(self) -> &'static str {
-        match self {
-            Self::Synced => KEY_SYNCED_BADGE,
-            Self::DeviceBound => KEY_DEVICE_BOUND_BADGE,
-            Self::RecoveryPhrase => KEY_PHRASE_BADGE,
-        }
-    }
-}
+impl KeyBackup {}
 
 /// "Cloud-synced".
 pub const KEY_SYNCED_BADGE: &str = "onboarding.create.keySyncedBadge";
@@ -709,7 +697,6 @@ mod tests {
         // Unreadable: nothing is drawn.
         assert_eq!(key_backup(""), None);
         assert_eq!(key_backup("0xdead"), None);
-        assert_eq!(KeyBackup::RecoveryPhrase.badge_key(), KEY_PHRASE_BADGE);
     }
 
     #[test]

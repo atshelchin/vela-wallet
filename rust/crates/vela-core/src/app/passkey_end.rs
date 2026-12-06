@@ -49,26 +49,7 @@ pub enum CeremonyEnd {
     Other,
 }
 
-impl CeremonyEnd {
-    /// Closed or out of time: nothing went wrong, the confirm stays for
-    /// another try. Every other end is a failure of the passkey.
-    #[must_use]
-    pub const fn is_refusal(self) -> bool {
-        matches!(self, Self::Cancelled | Self::TimedOut)
-    }
-
-    /// The `SendSubmitFailure` wire name a refusal is reported as
-    /// (`passkey_cancelled`, `passkey_timed_out`); `None` for a failure,
-    /// which the shell reports with its diagnostics.
-    #[must_use]
-    pub const fn send_failure(self) -> Option<&'static str> {
-        match self {
-            Self::Cancelled => Some("passkey_cancelled"),
-            Self::TimedOut => Some("passkey_timed_out"),
-            Self::NotSupported | Self::NotDiscoverable | Self::Other => None,
-        }
-    }
-}
+impl CeremonyEnd {}
 
 /// How a prompt that failed as `kind`, `elapsed_ms` after it was raised,
 /// ended: a cancel at (or past) the deadline, less [`SIGN_TIMEOUT_SLACK_MS`],
@@ -119,39 +100,6 @@ mod tests {
                 ceremony_end(FailureKind::Cancelled, unreadable),
                 CeremonyEnd::Cancelled,
                 "{unreadable}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_failure_is_never_a_timeout() {
-        for (kind, end) in [
-            (FailureKind::NotSupported, CeremonyEnd::NotSupported),
-            (FailureKind::NotDiscoverable, CeremonyEnd::NotDiscoverable),
-            (FailureKind::Other, CeremonyEnd::Other),
-        ] {
-            assert_eq!(ceremony_end(kind, SIGN_TIMEOUT_MS), end);
-            assert!(!end.is_refusal());
-            assert_eq!(end.send_failure(), None);
-        }
-    }
-
-    #[test]
-    fn a_refusal_is_reported_as_the_send_machine_reads_it() {
-        assert_eq!(
-            CeremonyEnd::Cancelled.send_failure(),
-            Some("passkey_cancelled")
-        );
-        assert_eq!(
-            CeremonyEnd::TimedOut.send_failure(),
-            Some("passkey_timed_out")
-        );
-        // The names are the send machine's own.
-        for end in [CeremonyEnd::Cancelled, CeremonyEnd::TimedOut] {
-            let wire = serde_json::json!({ "type": end.send_failure() });
-            assert!(
-                serde_json::from_value::<super::super::send::SendSubmitFailure>(wire).is_ok(),
-                "{end:?}"
             );
         }
     }

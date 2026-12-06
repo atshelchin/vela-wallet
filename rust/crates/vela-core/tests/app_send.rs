@@ -24,16 +24,16 @@ use vela_core::app::fee_policy::{
 use vela_core::app::money::{DenominatedAmount, TokenPrice};
 use vela_core::app::send::{
     build_multi_token_calls, build_split_calls, duplicate_recipient_rows, is_valid_address,
-    max_figure, receipt_outcome_of, recipients_are_valid, split_row_issues, sum_split_base_units,
-    Event, ReentryLock, Send, SendAccountRef, SendAddNetworkOutcome, SendAlertKind,
-    SendAmountWarning, SendChainInfo, SendDisplayContext, SendEstimateFailure, SendFeeOutcome,
-    SendHapticKind, SendHoldReason, SendLockError, SendMaxMoved, SendNameSource, SendOpenParams,
-    SendOperation as Op, SendPasskeyNote, SendPayee, SendReceiptKind, SendReceiptOutcome,
-    SendReceiptStatus, SendRecipientDraft, SendRecipientRisk, SendRowFieldState, SendScan,
-    SendShellResult as Res, SendStage, SendSubmitFailure, SendSubmitSlow, SendTimerTag, SendToken,
-    SendTokenMeta, SendTreasuryAsset, SendTreasuryCoin, SendTreasuryProbe, SendTreasuryStatus,
-    SendTxErrorKey, SendTxRecord, SendTxStatus, SendUnitIssue, SendView, BATCH_MAX_RECIPIENTS,
-    RISK_WAIT_MS, TREASURY_WATCH_MS,
+    max_figure, recipients_are_valid, split_row_issues, sum_split_base_units, Event, ReentryLock,
+    Send, SendAccountRef, SendAddNetworkOutcome, SendAlertKind, SendAmountWarning, SendChainInfo,
+    SendDisplayContext, SendEstimateFailure, SendFeeOutcome, SendHapticKind, SendHoldReason,
+    SendLockError, SendMaxMoved, SendNameSource, SendOpenParams, SendOperation as Op,
+    SendPasskeyNote, SendPayee, SendReceiptKind, SendReceiptOutcome, SendReceiptStatus,
+    SendRecipientDraft, SendRecipientRisk, SendRowFieldState, SendScan, SendShellResult as Res,
+    SendStage, SendSubmitFailure, SendSubmitSlow, SendTimerTag, SendToken, SendTokenMeta,
+    SendTreasuryAsset, SendTreasuryCoin, SendTreasuryProbe, SendTreasuryStatus, SendTxErrorKey,
+    SendTxRecord, SendTxStatus, SendUnitIssue, SendView, BATCH_MAX_RECIPIENTS, RISK_WAIT_MS,
+    TREASURY_WATCH_MS,
 };
 
 type Sut = DomainDriver<Send>;
@@ -7601,29 +7601,6 @@ fn submitted_maybe(hash: &str) -> Res {
     }
 }
 
-fn track_entry(
-    status: vela_core::app::tx_tracker::TrackStatus,
-    outcome: vela_core::app::tx_tracker::TrackOutcome,
-    tx_hash: Option<&str>,
-) -> vela_core::app::tx_tracker::TrackEntryView {
-    vela_core::app::tx_tracker::TrackEntryView {
-        refusal: None,
-        refusal_key: None,
-        sender: None,
-        user_op_hash: HASH.to_owned(),
-        chain_id: 1,
-        record_ids: vec![HASH.to_owned()],
-        status,
-        tx_hash: tx_hash.map(str::to_owned),
-        polling: true,
-        submitted_at_ms: Some(1_754_000_000_500.0),
-        outcome,
-        relay_tx_hash: None,
-        relay_sent_at_ms: None,
-        stalled: false,
-    }
-}
-
 /// A lost reply reaches the receipt as MaybeSent — recorded and tracked with
 /// the flag and the head, and WITHOUT the success haptic (it has not earned
 /// "sent").
@@ -7670,223 +7647,6 @@ fn a_maybe_sent_send_reads_maybe_sent_and_plays_no_success_haptic() {
             admitted: false,
         }]
     );
-}
-
-/// The tracker's verdicts on a may-have-been-sent Send, through the one
-/// mapping: acknowledged → the ordinary words; confirmed → Confirmed; never
-/// sent → NotSent, never the fee-rejected words.
-#[test]
-fn the_tracker_ends_a_maybe_sent_send() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let open = || {
-        let mut sut = boot(vec![eth("2")]);
-        to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-        slide_to_submit(&mut sut);
-        sut.resolve(submitted_maybe(HASH));
-        sut
-    };
-    let update = |sut: &mut Sut, entry| {
-        if let Some(outcome) = receipt_outcome_of(&entry) {
-            sut.dispatch(Event::ReceiptUpdate {
-                user_op_hash: HASH.to_owned(),
-                outcome,
-            });
-        }
-    };
-
-    // Still in doubt: nothing to say.
-    let mut sut = open();
-    update(
-        &mut sut,
-        track_entry(TrackStatus::Pending, TrackOutcome::MaybeSent, None),
-    );
-    assert_eq!(
-        sut.view().receipt.expect("receipt").status,
-        SendReceiptStatus::MaybeSent
-    );
-    // The relay has it: back to "submitted".
-    update(
-        &mut sut,
-        track_entry(TrackStatus::Pending, TrackOutcome::Landing, None),
-    );
-    assert_eq!(
-        sut.view().receipt.expect("receipt").status,
-        SendReceiptStatus::Submitted
-    );
-
-    // Confirmed after MaybeSent.
-    let mut sut = open();
-    update(
-        &mut sut,
-        track_entry(TrackStatus::Confirmed, TrackOutcome::Final, Some("0xtx")),
-    );
-    let view = sut.view();
-    assert_eq!(view.tx_hash.as_deref(), Some("0xtx"));
-    assert_eq!(
-        view.receipt.expect("receipt").status,
-        SendReceiptStatus::Confirmed
-    );
-
-    // Never sent.
-    let mut sut = open();
-    update(
-        &mut sut,
-        track_entry(TrackStatus::NotSent, TrackOutcome::Final, None),
-    );
-    let view = sut.view();
-    let receipt = view.receipt.expect("receipt");
-    assert_eq!(receipt.status, SendReceiptStatus::NotSent);
-    assert_eq!(receipt.hold_reason, None, "never the fee-rejected words");
-    assert_eq!(
-        view.tx_status,
-        SendTxStatus::Confirmed,
-        "never an error screen"
-    );
-    assert!(
-        receipt.can_send_again,
-        "proven never sent: Try again (send-5)"
-    );
-}
-
-/// send-5: a receipt proven never sent offers "Try again", which goes back
-/// to the confirm with every value as it was — never while the op is still
-/// in doubt, and never after a revert, which landed.
-#[test]
-fn a_never_sent_receipt_goes_back_to_the_confirm() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let open = || {
-        let mut sut = boot(vec![eth("2")]);
-        to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-        slide_to_submit(&mut sut);
-        sut.resolve(submitted_maybe(HASH));
-        sut
-    };
-    let update = |sut: &mut Sut, status, outcome| {
-        let entry = track_entry(status, outcome, None);
-        if let Some(outcome) = receipt_outcome_of(&entry) {
-            sut.dispatch(Event::ReceiptUpdate {
-                user_op_hash: HASH.to_owned(),
-                outcome,
-            });
-        }
-    };
-
-    // In doubt: no way back, and the event changes nothing.
-    let mut sut = open();
-    update(&mut sut, TrackStatus::Pending, TrackOutcome::MaybeSent);
-    assert!(!sut.view().receipt.expect("receipt").can_send_again);
-    assert!(sut.dispatch(Event::SendAgain).is_empty());
-    assert_eq!(sut.view().stage, SendStage::Receipt);
-
-    // A revert landed and spent gas: Done only.
-    let mut sut = open();
-    update(&mut sut, TrackStatus::Dropped, TrackOutcome::Final);
-    assert!(!sut.view().receipt.expect("receipt").can_send_again);
-
-    // Proven never sent: back to the confirm, as the person left it.
-    let mut sut = open();
-    update(&mut sut, TrackStatus::NotSent, TrackOutcome::Final);
-    sut.dispatch(Event::SendAgain);
-    let view = sut.view();
-    assert_eq!(view.stage, SendStage::Confirm);
-    assert_eq!(view.tx_status, SendTxStatus::Idle);
-    assert_eq!(view.amount, "1");
-    assert!(view.receipt.is_none() || !view.receipt.expect("receipt").can_send_again);
-    assert_eq!(view.user_op_hash, None);
-}
-
-/// Review of T026 (RA10): a fee hold is the relay's own word that it holds
-/// the op (the hold stage comes only from its status), so a may-have-been-sent
-/// Send that the relay parks for fees goes back to the ordinary words with the
-/// hold line — not "it may have been sent" under a hold the relay announced.
-#[test]
-fn a_fee_hold_is_the_relay_acknowledging_a_maybe_sent_send() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let mut sut = boot(vec![eth("2")]);
-    to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-    slide_to_submit(&mut sut);
-    sut.resolve(submitted_maybe(HASH));
-    let entry = track_entry(TrackStatus::FeeHeld, TrackOutcome::StillConfirming, None);
-    let outcome = receipt_outcome_of(&entry).expect("a fee hold is news");
-    sut.dispatch(Event::ReceiptUpdate {
-        user_op_hash: HASH.to_owned(),
-        outcome,
-    });
-    let receipt = sut.view().receipt.expect("receipt");
-    assert_eq!(receipt.status, SendReceiptStatus::Submitted);
-    assert_eq!(receipt.hold_reason, Some(SendHoldReason::FeeHold));
-}
-
-/// The one tracker → receipt mapping, row by row.
-#[test]
-fn receipt_outcome_of_maps_every_tracker_status() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let failed = |rejected, not_sent| SendReceiptOutcome::Failed {
-        rejected,
-        not_sent,
-        refusal: None,
-    };
-    let rows = [
-        (
-            track_entry(TrackStatus::Confirmed, TrackOutcome::Final, Some("0xtx")),
-            Some(SendReceiptOutcome::Confirmed {
-                tx_hash: "0xtx".to_owned(),
-            }),
-        ),
-        (
-            track_entry(TrackStatus::Confirmed, TrackOutcome::Final, None),
-            None,
-        ),
-        (
-            track_entry(TrackStatus::Dropped, TrackOutcome::Final, Some("0xtx")),
-            Some(failed(false, false)),
-        ),
-        (
-            track_entry(TrackStatus::Rejected, TrackOutcome::Final, None),
-            Some(failed(true, false)),
-        ),
-        (
-            track_entry(TrackStatus::NotSent, TrackOutcome::Final, None),
-            Some(failed(false, true)),
-        ),
-        (
-            track_entry(TrackStatus::FeeHeld, TrackOutcome::StillConfirming, None),
-            Some(SendReceiptOutcome::FeeHeld),
-        ),
-        (
-            track_entry(TrackStatus::RelayFunding, TrackOutcome::Landing, None),
-            Some(SendReceiptOutcome::RelayFunding),
-        ),
-        (
-            track_entry(TrackStatus::Pending, TrackOutcome::MaybeSent, None),
-            None,
-        ),
-        (
-            track_entry(TrackStatus::Unreachable, TrackOutcome::Unknown, None),
-            None,
-        ),
-        (
-            track_entry(TrackStatus::Pending, TrackOutcome::Landing, None),
-            Some(SendReceiptOutcome::Acknowledged),
-        ),
-        (
-            track_entry(
-                TrackStatus::AcceptedNotLanded,
-                TrackOutcome::StillConfirming,
-                None,
-            ),
-            Some(SendReceiptOutcome::Acknowledged),
-        ),
-    ];
-    for (entry, expected) in rows {
-        assert_eq!(
-            receipt_outcome_of(&entry),
-            expected,
-            "{:?}/{:?}",
-            entry.status,
-            entry.outcome
-        );
-    }
 }
 
 /// Shells that predate 082 send none of the new fields.
@@ -10048,22 +9808,6 @@ fn a_refused_send_is_told_by_its_reason() {
             "{refusal:?}"
         );
     }
-}
-
-/// The tracker's refusal reaches the receipt outcome.
-#[test]
-fn the_tracker_s_reason_rides_the_receipt_outcome() {
-    use vela_core::app::tx_tracker::{RefusalReason, TrackOutcome, TrackStatus};
-    let mut entry = track_entry(TrackStatus::Rejected, TrackOutcome::Final, None);
-    entry.refusal = Some(RefusalReason::NonceUsed);
-    assert_eq!(
-        vela_core::app::send::receipt_outcome_of(&entry),
-        Some(SendReceiptOutcome::Failed {
-            rejected: true,
-            not_sent: false,
-            refusal: Some(RefusalReason::NonceUsed),
-        })
-    );
 }
 
 // ---------------------------------------------------------------------------

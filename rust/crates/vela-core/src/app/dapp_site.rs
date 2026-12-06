@@ -38,45 +38,9 @@ pub fn site_label(title: &str, host: &str) -> SiteLabel {
     }
 }
 
-/// The letter a site's avatar shows when it has no icon: the first ASCII
-/// letter or digit of the host once a leading `www.`, `app.` or `m.` is
-/// dropped (only when a dotted name remains, so `app.io` stays "A"),
-/// upper-cased; `?` when there is none.
-#[must_use]
-pub fn site_letter(host: &str) -> String {
-    let host = host.trim().to_ascii_lowercase();
-    let name = ["www.", "app.", "m."]
-        .iter()
-        .find_map(|prefix| host.strip_prefix(prefix).filter(|rest| rest.contains('.')))
-        .unwrap_or(&host);
-    name.chars()
-        .find(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_uppercase().to_string())
-        .unwrap_or_else(|| "?".to_owned())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_letter_skips_the_subdomain_everyone_puts_in_front() {
-        for (host, want) in [
-            ("app.uniswap.org", "U"),
-            ("www.example.com", "E"),
-            ("m.x.io", "X"),
-            ("APP.Aave.com", "A"),
-            ("app.io", "A"), // nothing dotted would remain: the prefix is the name
-            ("bscscan.com", "B"),
-            ("127.0.0.1", "1"),
-            ("127.0.0.1:8137", "1"),
-            ("xn--fiqs8s.com", "X"),
-            ("", "?"),
-            ("...", "?"),
-        ] {
-            assert_eq!(site_letter(host), want, "{host}");
-        }
-    }
 
     fn label(name: &str, host_line: Option<&str>) -> SiteLabel {
         SiteLabel {

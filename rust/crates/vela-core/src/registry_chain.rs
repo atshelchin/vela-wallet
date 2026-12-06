@@ -316,19 +316,6 @@ pub fn unit_json(unit_id: u64, unit_hex: &str, members_hex: &str) -> Option<Stri
 // JSON doors, for the bindings
 // ---------------------------------------------------------------------------
 
-/// `{"chains":[100],"calls":[{to,data},{to,data}]}` for a public key, or
-/// `None` for a key this build cannot read.
-#[must_use]
-pub fn key_status_plan_json(public_key_hex: &str) -> Option<String> {
-    Some(json!({ "chains": READ_CHAINS, "calls": key_status_calls(public_key_hex)? }).to_string())
-}
-
-/// The same for a unit.
-#[must_use]
-pub fn unit_plan_json(unit_id: u64) -> Option<String> {
-    Some(json!({ "chains": READ_CHAINS, "calls": unit_calls(unit_id)? }).to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Spec 111 D6 — finding a legacy wallet at an address, from a signature
 // ---------------------------------------------------------------------------
@@ -683,17 +670,5 @@ mod tests {
             None
         );
         assert_eq!(unit_json(10, "0x", &members_hex(0, vec![])), None);
-    }
-
-    #[test]
-    fn the_plans_name_the_chains_in_the_order_they_are_tried() {
-        let plan = key_status_plan_json(&key()).unwrap_or_default();
-        assert!(
-            plan.starts_with(r#"{"calls":["#) || plan.contains(r#""chains":[100]"#),
-            "{plan}"
-        );
-        assert!(unit_plan_json(3)
-            .unwrap_or_default()
-            .contains(r#""chains":[100]"#));
     }
 }

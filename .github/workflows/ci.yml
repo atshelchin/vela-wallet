@@ -312,7 +312,7 @@ jobs:
       - uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
         with:
           tool: cargo-deny@0.20.2,wasm-bindgen@0.2.129
-      - name: cargo deny — the core, its wasm build and the agent (rust/)
+      - name: cargo deny — the core and its wasm build (rust/)
         run: cargo deny --manifest-path rust/Cargo.toml --config deny.toml check
       - name: cargo deny — getvela.app's crypto module (rust/vela-site-crypto)
         run: cargo deny --manifest-path rust/vela-site-crypto/Cargo.toml --config deny.toml check
@@ -428,17 +428,16 @@ jobs:
         run: cargo fmt --all --check
       # The three features, on for the LINT and the TEST steps alike:
       #
-      #   - `dev-fixtures`: the parallel space's software signer (spec 032) is
-      #     compiled by no shipping crate, so this is the one place its golden
-      #     addresses are locked and its bytes are checked against the real
-      #     authenticator parsers. The wasm canary below deliberately does not
-      #     enable it.
+      #   - `dev-fixtures`: the fixed test keyset (spec 032) is compiled by no
+      #     shipping crate, so this is the one place its golden addresses are
+      #     locked, and `tests/erc6492.rs` builds its accounts from it. The
+      #     wasm canary below deliberately does not enable it.
       #   - `i18n-all`: REQUIRED, not a nicety. vela-core's default feature set
       #     is empty, so the compiled-in catalogs are absent and every i18n
       #     case of the conformance corpus fails with `I18nCatalogUnavailable`.
       #   - `crux`: every machine (onboarding, signing, the wallet…) and the
-      #     tests that drive them (`tests/app_*.rs`). vela-core-wasm and
-      #     vela-agent turn it on through feature unification today; named here
+      #     tests that drive them (`tests/app_*.rs`). vela-core-wasm turns it
+      #     on through feature unification today; named here
       #     so a `-p vela-core` run, or a workspace that stops unifying it,
       #     cannot silently drop the machine suites from the gate.
       #

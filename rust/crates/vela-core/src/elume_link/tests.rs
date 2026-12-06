@@ -113,7 +113,9 @@ fn the_digest_is_the_core_s_own_for_that_message_on_that_chain() {
         origin_seen_by_browser: false,
     };
     let digest = from_hex(&p.digest_hex).unwrap();
-    let request = crate::signthis::request_over(&input, &[9u8; 16], &digest).unwrap();
+    let request = crate::signthis::request(&input, &[9u8; 16])
+        .and_then(|request| crate::signthis::over_digest(request, &digest))
+        .unwrap();
     assert_eq!(request.kind, crate::signthis::Kind::PersonalSign);
     // Asked by the wallet itself: no site claim; the text is what is signed.
     assert!(!request.bytes.contains("\"site\""));
@@ -126,7 +128,9 @@ fn the_digest_is_the_core_s_own_for_that_message_on_that_chain() {
         chain_id: 100,
         ..input
     };
-    assert!(crate::signthis::request_over(&other, &[9u8; 16], &digest).is_err());
+    assert!(crate::signthis::request(&other, &[9u8; 16])
+        .and_then(|request| crate::signthis::over_digest(request, &digest))
+        .is_err());
 }
 
 #[test]

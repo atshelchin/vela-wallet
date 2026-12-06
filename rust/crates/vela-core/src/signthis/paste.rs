@@ -24,7 +24,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use serde_json::Value;
 
-use super::{url, SignThisRequest, MAX_REQUEST_BYTES};
+use super::{url, SignThisRequest};
 
 pub const REQUEST_BEGIN: &str = "-----BEGIN SIGNTHIS REQUEST-----";
 pub const REQUEST_END: &str = "-----END SIGNTHIS REQUEST-----";
@@ -59,12 +59,6 @@ fn block(begin: &str, end: &str, bytes: &[u8]) -> String {
 #[must_use]
 pub fn request_text(request: &SignThisRequest) -> String {
     block(REQUEST_BEGIN, REQUEST_END, request.bytes.as_bytes())
-}
-
-/// The text of an answer, as the page writes it — for tests and vectors.
-#[must_use]
-pub fn answer_text(answer: &[u8]) -> String {
-    block(ANSWER_BEGIN, ANSWER_END, answer)
 }
 
 /// A text, read as a block.
@@ -148,13 +142,6 @@ pub fn read_block(text: &str, begin: &str, end: &str, limit: usize) -> Block {
     Block::Bytes(bytes)
 }
 
-/// CHANNELS §4, the page's side: what it does with a pasted request — the
-/// core reads it the same way to prove the two ends agree (vectors).
-#[must_use]
-pub fn read_request_text(text: &str) -> Block {
-    read_block(text, REQUEST_BEGIN, REQUEST_END, MAX_REQUEST_BYTES)
-}
-
 /// Why a pasted text is not taken as an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PasteError {
@@ -168,8 +155,7 @@ pub enum PasteError {
     Unreadable,
 }
 
-/// An answer's text, read: what [`url::read_answer_link`] gives for a link —
-/// the `id` it names (which pending request; routing only, never part of
+/// An answer's text, read: the `id` it names (which pending request; routing only, never part of
 /// acceptance) and the answer's JSON verbatim.
 ///
 /// Strict: `-----BEGIN SIGNTHIS ANSWER-----`, unpadded base64url, `-----END
@@ -196,6 +182,21 @@ mod tests {
     use super::*;
     use crate::signthis::{assemble, Kind};
     use serde_json::{json, Map};
+
+    /// The text of an answer, as the page writes it.
+    fn answer_text(answer: &[u8]) -> String {
+        block(ANSWER_BEGIN, ANSWER_END, answer)
+    }
+
+    /// CHANNELS §4, the page's side: what it does with a pasted request.
+    fn read_request_text(text: &str) -> Block {
+        read_block(
+            text,
+            REQUEST_BEGIN,
+            REQUEST_END,
+            crate::signthis::MAX_REQUEST_BYTES,
+        )
+    }
 
     fn request(text: &str) -> SignThisRequest {
         let challenge = json!({ "op": "text", "text": text });

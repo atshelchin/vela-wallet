@@ -11,12 +11,6 @@
 
 use serde_json::Value;
 
-/// The methods signed as a message rather than submitted.
-#[must_use]
-pub fn is_message_method(method: &str) -> bool {
-    method == "personal_sign" || method == "eth_sign" || method.contains("signTypedData")
-}
-
 /// The request's own hash: `personal_sign` / `eth_sign` are the EIP-191
 /// envelope over their bytes (hex when the payload is hex, its UTF-8 text
 /// otherwise; `eth_sign` is `[address, data]`, EIP-1474), typed data is its

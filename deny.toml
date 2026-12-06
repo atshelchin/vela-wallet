@@ -3,9 +3,8 @@
 #
 #   rust/Cargo.lock                      the core: the web wallet's and the
 #                                        extension's wasm (vela-core,
-#                                        vela-core-wasm), and in the same
-#                                        workspace vela-agent with its vendored
-#                                        clientmcp-client
+#                                        vela-core-wasm) — the workspace's only
+#                                        members since spec 111
 #   rust/vela-site-crypto/Cargo.lock     getvela.app's crypto module (wasm)
 #
 #   cargo deny --manifest-path rust/Cargo.toml                  --config deny.toml check
@@ -30,9 +29,9 @@
 # What ships, and nothing else: a dependency that exists only for, say,
 # Redox or wasm32-wasi is not in any artifact and would be noise here. The
 # one shipped target is the browser's wasm (rust/scripts/build-web.mjs,
-# build-web-site.mjs). vela-agent's native-only dependencies (tokio's net,
-# rustls) are therefore outside this graph — and vela-agent itself is linked
-# by no shipped artifact since the phone and desktop apps went (spec 111).
+# build-web-site.mjs). (vela-agent and its vendored ClientMCP client, whose
+# native-only tokio/rustls stack sat outside this graph, left the workspace
+# with the phone and desktop apps, spec 111.)
 targets = [
   "wasm32-unknown-unknown",     # web wallet + extension (vela-core-wasm), getvela.app's crypto module
 ]
@@ -92,7 +91,6 @@ allow = [
 exceptions = [
   # Permissive, but used by exactly one crate each: scoped so a new crate
   # under them is a review, not a silent pass.
-  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },  # Mozilla's CA list as data
   { crate = "libbz2-rs-sys", allow = ["bzip2-1.0.6"] },        # bzip2's BSD-style licence
 ]
 
@@ -109,10 +107,6 @@ expression = "MIT"
 license-files = [{ path = "../../../LICENSE", hash = 0x2188f0ce }]
 [[licenses.clarify]]
 crate = "vela-core-wasm"
-expression = "MIT"
-license-files = [{ path = "../../../LICENSE", hash = 0x2188f0ce }]
-[[licenses.clarify]]
-crate = "vela-agent"
 expression = "MIT"
 license-files = [{ path = "../../../LICENSE", hash = 0x2188f0ce }]
 
@@ -140,9 +134,9 @@ highlight = "simplest-path"
 wildcards = "warn"
 allow-wildcard-paths = true
 deny = [
-  # TLS anywhere in these graphs is rustls (vela-agent's tungstenite and
-  # clientmcp). OpenSSL / native-tls is in no graph, not even at build time;
-  # a crate that brings it back is a decision.
+  # No graph carries TLS today (the last that did, vela-agent's rustls, went
+  # in spec 111). OpenSSL / native-tls is in no graph, not even at build
+  # time; a crate that brings it back is a decision.
   { crate = "native-tls", reason = "TLS is rustls everywhere" },
   { crate = "openssl", reason = "TLS is rustls everywhere" },
   { crate = "openssl-sys", reason = "TLS is rustls everywhere" },

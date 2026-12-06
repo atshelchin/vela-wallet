@@ -87,11 +87,6 @@ use crate::primitives::is_address;
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
 
-/// One batch's recipient cap, matching `BATCH_MAX_RECIPIENTS`
-/// (`batch-send.ts:42`). Passed to `Open` by the shell so the policy stays
-/// with batch-send; exported here as the canonical value.
-pub const BATCH_MAX_RECIPIENTS: u32 = 60;
-
 /// How many refused lines the view carries (see [`BatchView::errors`]).
 pub const BATCH_MAX_ERROR_ROWS: usize = 100;
 
@@ -1131,7 +1126,7 @@ pub enum Event {
     /// previous open is never reused (`BatchImportSheet.tsx:82-91`,
     /// inventory invariant ⑤). `currency_code` is the app's display
     /// currency, the default the amounts are read as; `max_recipients` is
-    /// [`BATCH_MAX_RECIPIENTS`] from batch-send.
+    /// batch-send's `BATCH_MAX_RECIPIENTS` (60).
     Open {
         token: BatchToken,
         currency_code: String,

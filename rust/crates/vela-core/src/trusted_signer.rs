@@ -25,11 +25,11 @@
 //!   the bytes the shell is about to sign with the answer.
 //! - Where any signature goes — the apps, the web and the extension alike since
 //!   2026-10-30 — is [`crate::signing_venue::signing_route`].
-//! - The channels: [`launch::CheckedPage::url_launch`] with [`parse_callback`]
-//!   (URL fragment in, `velawallet://` out), and
-//!   [`launch::CheckedPage::ws_launch`] with [`ws`] (a WebSocket on the
-//!   loopback), per `app-web/trusted-signer/PROTOCOL.md`. Both are reached
-//!   only through a page that was checked and admitted ([`launch`], R6).
+//! - The channel: the page opened by the web wallet's or the extension's own
+//!   window, answering by `postMessage` (`app-web/trusted-signer/PROTOCOL.md`
+//!   §7.1), reached only through a page that was checked and admitted
+//!   ([`launch`], R6). The native apps' channels (a `velawallet://` callback,
+//!   a loopback WebSocket) went with those apps (spec 111 D8/D9).
 //!
 //! Pure: no I/O, no clock, no randomness — the one-time token comes from the
 //! shell.
@@ -51,46 +51,11 @@ pub mod integrity;
 /// Spec 102 R6: the one rule for which page is opened and checked, and the
 /// only way to build a launch URL.
 pub mod launch;
-pub mod ws;
 
 /// The official signing page (spec 071 [D]) — the host PROTOCOL.md names. It
 /// is always the first of the saved signing pages (spec 102), and a person
 /// may add their own deployments beside it.
 pub const DEFAULT_SIGNER_URL: &str = crate::service_defaults::SIGNING_PAGE_URL;
-
-/// Where the page sends a signature back to (spec 076, owner 2026-09-23:
-/// 「我们在 android ios desktop(win linux mac) 都使用 custom schema」).
-///
-/// `velawallet://` is already registered by both phones (`CFBundleURLSchemes`,
-/// the Android intent filter) for `pay` and `open`; this is a third shape on
-/// the same door, so nothing new has to be claimed.
-///
-/// **Why a scheme and not the loopback callback it replaces.** Two measured
-/// reasons, not a preference:
-///
-/// - the published page carries `default-src` `none` INSIDE its hashed bytes,
-///   and a `WebSocket` from inside it cannot reach anything — measured, the
-///   server saw no byte. A NAVIGATION is not governed by that CSP, also
-///   measured: the page assigns `location.href` to a custom scheme with no
-///   violation, and survives when nothing handles it.
-/// - a phone app is suspended the moment the browser tab covers it, so it
-///   cannot catch a navigation to `127.0.0.1`. The OS can still hand it a
-///   scheme.
-///
-/// **What it does NOT give.** A custom scheme is not exclusive: any app may
-/// register `velawallet://`, and which one wins is a collision on Android and
-/// undefined on iOS. So this is a TRANSPORT and never an authorisation:
-///
-/// - integrity survives interception — [`verify`] accepts only a `webauthn.get`
-///   over exactly the digest this wallet computed, by a credential it holds, so
-///   a forged callback cannot be accepted;
-/// - what interception costs is availability (the wallet waits) and
-///   confidentiality (the interceptor learns the assertion and could front-run
-///   submitting the person's own operation). Worth saying out loud rather than
-///   implying the scheme is a boundary.
-///
-/// The one-time token travels with it and is checked by [`parse_callback`].
-pub const CALLBACK_URL: &str = "velawallet://sign-result";
 
 /// Why a signer page address cannot be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,15 +319,12 @@ pub enum TrustedSignerError {
     /// The person closed the page or declined.
     #[error("the Trusted Signer was closed without signing")]
     Declined,
-    /// The answer came back with another request's token.
-    #[error("the answer belongs to another request")]
-    WrongToken,
 }
 
 impl TrustedSignerError {
     /// A stable name for the refusal, for shells that carry it as text (the
     /// web, logs): `declined`, `refused`, `wrong_challenge`, `foreign_key`,
-    /// `bad_signature`, `not_verified`, `wrong_token`, `malformed`.
+    /// `bad_signature`, `not_verified`, `malformed`.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Malformed(_) => "malformed",
@@ -372,7 +334,6 @@ impl TrustedSignerError {
             Self::BadSignature => "bad_signature",
             Self::Refused(_) => "refused",
             Self::Declined => "declined",
-            Self::WrongToken => "wrong_token",
         }
     }
 }
@@ -792,27 +753,6 @@ pub fn accept_signature(
 // Channels
 // ---------------------------------------------------------------------------
 
-/// `<page>?ch=url#i=…&cb=…&t=…&z=1` (PROTOCOL.md §7.2): the request deflated
-/// (`z=1`) and base64url'd into the fragment, which never reaches a server
-/// and which the page wipes from history at once. `page` is a checked page's
-/// own URL — only [`launch::CheckedPage`] calls this.
-pub(crate) fn fragment_launch(
-    page: &str,
-    request: &Value,
-    callback: &str,
-    token: &str,
-    lang: &str,
-) -> String {
-    let deflated = miniz_oxide::deflate::compress_to_vec(request.to_string().as_bytes(), 9);
-    format!(
-        "{page}?ch=url{}#i={}&cb={}&t={}&z=1",
-        lang_param(lang),
-        URL_SAFE_NO_PAD.encode(deflated),
-        URL_SAFE_NO_PAD.encode(callback.as_bytes()),
-        percent(token),
-    )
-}
-
 /// `&lang=<tag>` for a launch's query — the app's language, which the page
 /// resolves by the apps' rule (spec 102) — or nothing for an empty or
 /// malformed tag. A BCP 47 tag is letters, digits and hyphens; anything else
@@ -832,93 +772,6 @@ fn lang_param(lang: &str) -> String {
     }
 }
 
-/// The path the loopback callback is served on — a launch's `callback`
-/// is `http://127.0.0.1:<port>` + this.
-pub const CALLBACK_PATH: &str = "/vela";
-
-/// The query of a loopback callback request — `GET /vela?t=…&result=…` (the
-/// page navigating to it) or `POST /vela?t=…&error=…` (its beacon while the
-/// tab closes) — or `None` for anything else a browser asks a listener for
-/// (`/favicon.ico`).
-pub fn callback_query(request_head: &str) -> Option<&str> {
-    let mut parts = request_head.lines().next()?.split(' ');
-    let method = parts.next()?;
-    if method != "GET" && method != "POST" {
-        return None;
-    }
-    let target = parts.next()?;
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    (path == CALLBACK_PATH).then_some(query)
-}
-
-/// The one-time token a [`CALLBACK_URL`] carries, or `None` when the URL is
-/// not one of this wallet's callbacks at all.
-///
-/// **Why this is the core's and not each shell's.** Every shell receives the
-/// callback somewhere different — `onNewIntent`, `onOpenURL`, an `argv` scan,
-/// an `on_open_urls` handler — and each of them needs the same answer before
-/// it can do anything: *which pending request is this for?* Written three
-/// times it is three chances to accept `velawallet://sign-resultXXX`, or to
-/// read a `t=` out of some other link's query. Written once it is one rule
-/// with one set of tests, and a shell that gets `None` knows to drop the URL
-/// in silence.
-///
-/// This deliberately does NOT say the callback is good: the token may belong
-/// to no attempt, and the answer still has to survive [`parse_callback`] and
-/// then [`verify`].
-#[must_use]
-pub fn callback_token(url: &str) -> Option<String> {
-    callback_of(url)?
-        .split('&')
-        .find_map(|pair| pair.strip_prefix("t="))
-        .map(unpercent)
-        .filter(|token| !token.is_empty())
-}
-
-/// The query of a [`CALLBACK_URL`], for [`parse_callback`] — `None` when the
-/// URL is not a callback.
-///
-/// The page navigates to `velawallet://sign-result?…`, but Windows hands the
-/// app `velawallet://sign-result/?…`: it gives the host an empty path, as it
-/// does for any URL with an authority. Measured on Windows 11 with the
-/// published page, where the token matched and the answer was dropped for the
-/// slash alone. That one slash is the only other spelling accepted.
-#[must_use]
-pub fn callback_of(url: &str) -> Option<&str> {
-    let rest = url.strip_prefix(CALLBACK_URL)?;
-    rest.strip_prefix('?').or_else(|| rest.strip_prefix("/?"))
-}
-
-/// What the callback carried: `?t=<token>&result=<b64url json>` or
-/// `?t=<token>&error=<code>`. The token must be this request's.
-pub fn parse_callback(query: &str, token: &str) -> Result<Value, TrustedSignerError> {
-    let mut got_token = None;
-    let mut result = None;
-    let mut error = None;
-    for pair in query.trim_start_matches('?').split('&') {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let value = unpercent(value);
-        match key {
-            "t" => got_token = Some(value),
-            "result" => result = Some(value),
-            "error" => error = Some(value),
-            _ => {}
-        }
-    }
-    if got_token.as_deref() != Some(token) {
-        return Err(TrustedSignerError::WrongToken);
-    }
-    if let Some(code) = error {
-        return Err(refusal(&code));
-    }
-    let encoded = result.ok_or_else(|| TrustedSignerError::Malformed("no result".into()))?;
-    let bytes = URL_SAFE_NO_PAD
-        .decode(encoded.trim_end_matches('='))
-        .map_err(|_| TrustedSignerError::Malformed("result is not base64url".into()))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|_| TrustedSignerError::Malformed("result is not JSON".into()))
-}
-
 /// `<page>?ch=post` (PROTOCOL.md §7.1, §12): the page opened by the web
 /// wallet's or the Chrome extension's own window, which hands the request over
 /// by `postMessage` once the page says it is ready, and receives the answer the
@@ -935,6 +788,25 @@ pub(crate) fn post_launch(page: &str, lang: &str) -> String {
 /// this.
 pub(crate) fn bytes_launch(version: &str, lang: &str) -> String {
     format!("#ch=post{}&b={version}", lang_param(lang))
+}
+
+/// `scheme://host[:port]` of a URL, lowercased — what a browser sends as
+/// `Origin`.
+pub fn origin_of(url: &str) -> String {
+    let url = url.trim();
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return String::new();
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority.rsplit('@').next().unwrap_or_default();
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = authority.to_ascii_lowercase();
+    // The default port is never written in an Origin.
+    let authority = match (scheme.as_str(), authority.rsplit_once(':')) {
+        ("https", Some((host, "443"))) | ("http", Some((host, "80"))) => host.to_owned(),
+        _ => authority,
+    };
+    format!("{scheme}://{authority}")
 }
 
 /// May a document at `origin` use passkeys of the relying party `rp_id`?
@@ -962,17 +834,6 @@ pub(crate) fn origin_can_use_rp(origin: &str, rp_id: &str) -> bool {
     secure && (host == rp || host.ends_with(&format!(".{rp}")))
 }
 
-/// `<page>?ch=ws#p=<port>&t=<token>` — the page, told to connect to the
-/// wallet's loopback WebSocket (spec 071). Only [`launch::CheckedPage`] calls
-/// this.
-pub(crate) fn socket_launch(page: &str, port: u16, token: &str, lang: &str) -> String {
-    format!(
-        "{page}?ch=ws{}#p={port}&t={}",
-        lang_param(lang),
-        percent(token)
-    )
-}
-
 /// `user_rejected` (the person) vs everything else (the page's rules).
 pub(crate) fn refusal(code: &str) -> TrustedSignerError {
     match code {
@@ -981,142 +842,26 @@ pub(crate) fn refusal(code: &str) -> TrustedSignerError {
     }
 }
 
-fn percent(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
-fn unpercent(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'%' if i + 2 < bytes.len() => {
-                let decoded = std::str::from_utf8(&bytes[i + 1..i + 3])
-                    .ok()
-                    .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-                match decoded {
-                    Some(byte) => {
-                        out.push(byte);
-                        i += 3;
-                    }
-                    None => {
-                        out.push(b'%');
-                        i += 1;
-                    }
-                }
-            }
-            b'+' => {
-                out.push(b' ');
-                i += 1;
-            }
-            other => {
-                out.push(other);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-
-    /// The custom-scheme callback goes out in the launch URL and comes back
-    /// through `parse_callback` — one round trip, so the two halves cannot
-    /// drift apart while each looks fine on its own.
     #[test]
-    fn a_custom_scheme_callback_survives_the_round_trip() {
-        let request = json!({ "intent": { "kind": "sign" } });
-        let launch = fragment_launch(
-            "https://sign.getvela.app/b/x/sign",
-            &request,
-            CALLBACK_URL,
-            "tok-1",
-            "",
+    fn origins_are_written_the_way_a_browser_sends_them() {
+        assert_eq!(
+            super::origin_of("https://sign.getvela.app/"),
+            "https://sign.getvela.app"
         );
-        // The callback rides in the FRAGMENT, base64url, never in a query: a
-        // query is sent to the server and logged there, and the whole point is
-        // that the server never sees what is being signed.
-        assert!(launch.contains("#i="), "{launch}");
-        assert!(
-            !launch.contains("?i="),
-            "the payload must not be in the query"
+        assert_eq!(
+            super::origin_of("https://Sign.GetVela.app:443/sign.html?x#y"),
+            "https://sign.getvela.app"
         );
-        let encoded = URL_SAFE_NO_PAD.encode(CALLBACK_URL.as_bytes());
-        assert!(launch.contains(&format!("cb={encoded}")), "{launch}");
-
-        // What the OS hands the app back, as the page would build it.
-        let answer = json!({ "signature": "0x30" });
-        let payload = URL_SAFE_NO_PAD.encode(answer.to_string().as_bytes());
-        let query = format!("t=tok-1&result={payload}");
-        assert_eq!(parse_callback(&query, "tok-1").ok(), Some(answer));
-
-        // Another app that registered the same scheme cannot replay it: the
-        // token is this attempt's.
-        assert!(matches!(
-            parse_callback(&query, "tok-2"),
-            Err(TrustedSignerError::WrongToken)
-        ));
+        assert_eq!(
+            super::origin_of("http://localhost:8140/clearsigning/"),
+            "http://localhost:8140"
+        );
+        assert_eq!(super::origin_of("not a url"), "");
     }
 
-    /// Which pending request a callback belongs to — the question every shell
-    /// asks first, answered in one place so three shells cannot each answer it
-    /// slightly differently.
-    #[test]
-    fn a_callback_names_the_attempt_it_belongs_to_and_nothing_else_does() {
-        let callback = format!("{CALLBACK_URL}?t=tok-1&result=e30");
-        assert_eq!(callback_token(&callback).as_deref(), Some("tok-1"));
-        assert_eq!(callback_of(&callback), Some("t=tok-1&result=e30"));
-
-        // The token is percent-decoded, because that is how it was written.
-        assert_eq!(
-            callback_token(&format!("{CALLBACK_URL}?t=a%2Fb&error=x")).as_deref(),
-            Some("a/b")
-        );
-
-        // Order does not matter: `t` is found wherever the page put it.
-        assert_eq!(
-            callback_token(&format!("{CALLBACK_URL}?error=user_rejected&t=tok-9")).as_deref(),
-            Some("tok-9")
-        );
-
-        // What Windows actually hands the app: the same URL with an empty path.
-        let windows = format!("{CALLBACK_URL}/?t=tok-1&result=e30");
-        assert_eq!(callback_token(&windows).as_deref(), Some("tok-1"));
-        assert_eq!(callback_of(&windows), Some("t=tok-1&result=e30"));
-
-        // Everything a shell must drop in SILENCE. The prefix check is on the
-        // whole URL, so a host that merely starts the same way is not ours —
-        // which is the one a naive `starts_with` gets wrong.
-        for other in [
-            "velawallet://pay?to=0x1&t=tok-1",
-            "velawallet://sign-results?t=tok-1",
-            "velawallet://sign-result",
-            "velawallet://sign-result/",
-            "velawallet://sign-result/x?t=tok-1",
-            "velawallet://sign-result//?t=tok-1",
-            "https://sign.getvela.app/?t=tok-1",
-            "",
-        ] {
-            assert_eq!(callback_token(other), None, "{other} is not a callback");
-            assert_eq!(callback_of(other), None, "{other} is not a callback");
-        }
-
-        // A callback with no token names no attempt, so it reaches none.
-        assert_eq!(callback_token(&format!("{CALLBACK_URL}?result=e30")), None);
-        assert_eq!(callback_token(&format!("{CALLBACK_URL}?t=")), None);
-    }
     use super::*;
 
     /// The rpId the registry must be asked for a key that lives behind a page:

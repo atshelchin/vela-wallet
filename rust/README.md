@@ -32,7 +32,6 @@ crates/vela-core          pure logic, zero FFI dependencies
   identicon               account avatars — exact port of identicons-esm@1.0.1
   identicon_features      GENERATED artwork table (84 SVG fragments)
 crates/vela-core-wasm     wasm-bindgen shell → the web app and the extension
-crates/vela-agent         the AI agent's shared core (no shipped consumer since spec 111)
 pkg-web/                  GENERATED, committed — the shipped web artifact
 scripts/                  build, verify, bench, cross-checks
 ```

@@ -100,16 +100,6 @@ impl NumberPreset {
         }
     }
 
-    /// Separators for seeding an **editable** numeric input: the decimal mark, but
-    /// no grouping — thousands separators must not jump around while typing.
-    #[must_use]
-    pub fn input_separators(self) -> Separators {
-        Separators {
-            group: "",
-            decimal: self.separators().decimal,
-        }
-    }
-
     const fn indian(self) -> bool {
         matches!(self, NumberPreset::Indian)
     }
@@ -440,44 +430,6 @@ pub fn format_signed_token_amount(
     };
     let sign = if negative { '\u{2212}' } else { '+' };
     Some(format!("{sign}{body}"))
-}
-
-/// Normalise a user-typed, locale-formatted amount into a **canonical** numeric
-/// string — ASCII digits, `.` decimal, no grouping — that a bigint parser can take.
-///
-/// Order matters and is copied from `locale-format.ts:144-154`: trim, map
-/// Arabic-Indic digits, strip grouping, then map the decimal mark. Mapping the
-/// decimal mark first would destroy `dot_comma`'s grouping dots.
-#[must_use]
-pub fn parse_locale_number(text: &str, preset: NumberPreset) -> String {
-    let mut s = String::with_capacity(text.len());
-    for c in text.trim().chars() {
-        // Arabic-Indic (U+0660..U+0669) and Extended Arabic-Indic (U+06F0..U+06F9).
-        let mapped = match c as u32 {
-            n @ 0x0660..=0x0669 => char::from_digit(n - 0x0660, 10),
-            n @ 0x06F0..=0x06F9 => char::from_digit(n - 0x06F0, 10),
-            _ => None,
-        };
-        s.push(mapped.unwrap_or(c));
-    }
-
-    let sep = preset.separators();
-    let stripped: String = if !sep.group.is_empty() && sep.group.chars().all(char::is_whitespace) {
-        // Space grouping: strip EVERY whitespace kind, so an NBSP or U+202F pasted
-        // from another app still parses. The preset writes U+0020, but the user did
-        // not necessarily type it.
-        s.chars().filter(|c| !c.is_whitespace()).collect()
-    } else if sep.group.is_empty() {
-        s
-    } else {
-        s.replace(sep.group, "")
-    };
-
-    if sep.decimal == "." {
-        stripped
-    } else {
-        stripped.replace(sep.decimal, ".")
-    }
 }
 
 #[cfg(test)]

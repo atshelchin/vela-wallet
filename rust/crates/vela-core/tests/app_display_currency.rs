@@ -411,26 +411,6 @@ fn every_launch_ends_in_a_committed_currency() {
     assert_eq!(view.code, "USD");
 }
 
-/// The rule names its surfaces once, here: a shell's list of the places it
-/// draws fiat is held to this one, so none is skipped again.
-#[test]
-fn the_withhold_rule_lists_every_fiat_surface_once() {
-    use vela_core::app::display_currency::FIAT_SURFACES;
-    let unique: std::collections::BTreeSet<&str> = FIAT_SURFACES.into_iter().collect();
-    assert_eq!(unique.len(), FIAT_SURFACES.len(), "a surface twice");
-    for surface in [
-        "send_form",
-        "signing_sheet",
-        "balance_detail",
-        "token_detail",
-    ] {
-        assert!(
-            unique.contains(surface),
-            "{surface}: the surfaces the first pass of the rule missed"
-        );
-    }
-}
-
 /// Spec 111 B5: the display currencies are exactly the ones there is a
 /// Chainlink fiat feed for. A stored pick from before (TWD) reads as USD —
 /// nothing asks for a rate no feed can give, and the stored word is left as it

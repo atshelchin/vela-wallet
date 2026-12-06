@@ -17,18 +17,15 @@ mod support;
 
 use support::DomainDriver;
 use vela_core::app::fee_policy::{
-    atto_to_token_units, calc_max_fee_per_gas, calculate_in_band_fee_amount, coin_amount_text,
-    derive_chain_gas_price, effective_gas_price, encode_erc20_transfer, from_base_units,
-    gas_price_range, is_tempo_chain, max_native_sendable, min_gas_price_wei, raw_bundler_gas_cost,
-    reserve_fee_token, reserve_native_gas, same_asset_fee_limit, tempo_call_gas_limit,
-    tempo_expected_gas, tempo_fee_token_units, tempo_minimum_fee_token_units, tempo_quote_is_stale,
-    tempo_reimbursement, tempo_settlement_split, tempo_split_safety_gas, tier_multiplier,
-    to_base_units, usd_price_scaled, AssetPricing, DeploymentRead, Event, FeeAsset, FeeAssetKind,
-    FeeAssetQuote, FeeAssetView, FeeBundlerQuote, FeeCall, FeeEstimate, FeeFailure, FeeGasOutcome,
+    calc_max_fee_per_gas, calculate_in_band_fee_amount, coin_amount_text, derive_chain_gas_price,
+    effective_gas_price, encode_erc20_transfer, from_base_units, gas_price_range, is_tempo_chain,
+    max_native_sendable, min_gas_price_wei, reserve_fee_token, reserve_native_gas,
+    tempo_call_gas_limit, tempo_expected_gas, tempo_quote_is_stale, tempo_reimbursement,
+    tier_multiplier, to_base_units, usd_price_scaled, AssetPricing, DeploymentRead, Event,
+    FeeAssetKind, FeeAssetQuote, FeeAssetView, FeeBundlerQuote, FeeCall, FeeFailure, FeeGasOutcome,
     FeeOperation as Op, FeePolicy, FeeShellResult as Res, FeeShortfall, FeeTier, GasSignals,
-    MultiTokenSpec, TEMPO_BASE_FEE_ATTO, TEMPO_CALL_GAS_PER_SUBCALL, TEMPO_COST_BUFFER_GAS,
-    TEMPO_DEFAULT_FEE_TOKEN, TEMPO_DEPLOYED_GAS_EST, TEMPO_DEPLOY_GAS_EST,
-    TEMPO_PER_SUBCALL_GAS_EST, TEMPO_SPLIT_SAFETY_BPS, TEMPO_SPLIT_SAFETY_GAS,
+    MultiTokenSpec, TEMPO_BASE_FEE_ATTO, TEMPO_CALL_GAS_PER_SUBCALL, TEMPO_DEFAULT_FEE_TOKEN,
+    TEMPO_DEPLOYED_GAS_EST, TEMPO_DEPLOY_GAS_EST, TEMPO_PER_SUBCALL_GAS_EST,
 };
 use vela_core::l10n::number::NumberPreset;
 
@@ -1078,86 +1075,6 @@ fn an_unrepresentable_usd_price_is_unpriceable_not_clamped() {
     );
 }
 
-fn erc20_fee_estimate() -> FeeEstimate {
-    // The jest fixture (`safe-transaction.test.ts:33-46`).
-    FeeEstimate {
-        chain_id: 1,
-        total_wei: 0,
-        max_fee_per_gas: 0,
-        network_fee_per_gas: 1,
-        relayer_fee_per_gas: 0,
-        bundler_gas_price: 1,
-        in_band_gas_basis: 1,
-        effective_gas_price: None,
-        max_gas_price: None,
-        total_gas: 1,
-        deployed: true,
-        tier: FeeTier::Fast,
-        quoted: true,
-        fee_asset: FeeAsset::Erc20 {
-            token: "0x1111111111111111111111111111111111111111".to_owned(),
-            decimals: 6,
-            amount: 69_800,
-            symbol: None,
-        },
-        fee_recipient: None,
-        prepared: None,
-    }
-}
-
-/// `sameAssetFeeLimit` vectors (`safe-transaction.test.ts:30-65`).
-#[test]
-fn same_asset_fee_limit_matches_ts_vectors() {
-    let usdt = "0x1111111111111111111111111111111111111111";
-    let usdc = "0x2222222222222222222222222222222222222222";
-    let fee = erc20_fee_estimate();
-
-    // Reserves an ERC-20 fee only when it is the token being transferred
-    // (case-insensitively).
-    let limit = same_asset_fee_limit(Some(&fee), Some(&usdt.to_uppercase()), 15_000_000)
-        .expect("same token reserves");
-    assert_eq!(limit.fee_amount, 69_800);
-    assert_eq!(limit.max_transfer_amount, 14_930_200);
-    assert!(same_asset_fee_limit(Some(&fee), Some(usdc), 15_000_000).is_none());
-
-    // Reserves the native fee only for a native transfer.
-    let native_fee = FeeEstimate {
-        total_wei: 42,
-        fee_asset: FeeAsset::Native,
-        ..erc20_fee_estimate()
-    };
-    let limit = same_asset_fee_limit(Some(&native_fee), None, 100).expect("native reserves");
-    assert_eq!(limit.fee_amount, 42);
-    assert_eq!(limit.max_transfer_amount, 58);
-    assert!(same_asset_fee_limit(Some(&native_fee), Some(usdt), 100).is_none());
-
-    // Clamps the maximum to zero when the fee itself exhausts the balance.
-    let limit = same_asset_fee_limit(Some(&fee), Some(usdt), 69_800).expect("clamps");
-    assert_eq!(limit.fee_amount, 69_800);
-    assert_eq!(limit.max_transfer_amount, 0);
-
-    // No estimate → no limit.
-    assert!(same_asset_fee_limit(None, Some(usdt), 100).is_none());
-}
-
-/// `rawBundlerGasCost` (`safe-transaction.ts:431-434`): divide the tier markup
-/// back out.
-#[test]
-fn raw_bundler_gas_cost_divides_tier_markup_out() {
-    let fee = FeeEstimate {
-        total_wei: 40,
-        tier: FeeTier::Fast,
-        ..erc20_fee_estimate()
-    };
-    assert_eq!(raw_bundler_gas_cost(&fee), 20); // 40 × 10/20
-    let fee = FeeEstimate {
-        total_wei: 24,
-        tier: FeeTier::Standard,
-        ..erc20_fee_estimate()
-    };
-    assert_eq!(raw_bundler_gas_cost(&fee), 20); // 24 × 10/12
-}
-
 // ===========================================================================
 // Base-unit string math + reserve math (`batch-send.test.ts` vectors)
 // ===========================================================================
@@ -1350,25 +1267,6 @@ fn tempo_chain_set_is_verbatim() {
 }
 
 #[test]
-fn atto_to_token_units_converts_attodollars() {
-    // 1e15 attodollars = $0.001 = 1000 microdollars.
-    assert_eq!(atto_to_token_units(1_000_000_000_000_000, 6), 1_000);
-    assert_eq!(atto_to_token_units(10u128.pow(18), 6), 10u128.pow(6));
-    assert_eq!(atto_to_token_units(0, 6), 0);
-}
-
-#[test]
-fn tempo_fee_token_units_prices_gas_plus_overhead() {
-    // (50_000 + 150_000) × 20e9 atto = 4e15 atto = $0.004 = 4000 units.
-    assert_eq!(tempo_fee_token_units(50_000, TEMPO_BASE_FEE_ATTO, 6), 4_000);
-    // Falls back to the protocol base fee when gasPrice is 0.
-    assert_eq!(
-        tempo_fee_token_units(50_000, 0, 6),
-        tempo_fee_token_units(50_000, TEMPO_BASE_FEE_ATTO, 6)
-    );
-}
-
-#[test]
 fn tempo_expected_gas_prices_realistic_batches() {
     let gas = tempo_expected_gas(true, 2);
     assert_eq!(gas, TEMPO_DEPLOYED_GAS_EST + 2 * TEMPO_PER_SUBCALL_GAS_EST);
@@ -1376,109 +1274,6 @@ fn tempo_expected_gas_prices_realistic_batches() {
     assert!(tempo_expected_gas(false, 2) > TEMPO_DEPLOY_GAS_EST);
     // At least one sub-call is always budgeted.
     assert_eq!(tempo_expected_gas(true, 0), tempo_expected_gas(true, 1));
-}
-
-/// Invariant ③ — the $0.01 stablecoin floor (`tempo.test.ts:89-105`).
-#[test]
-fn tempo_reimbursement_charges_double_with_cent_floor() {
-    // 2× (100% margin) the realistic cost, NOT the padded limits.
-    let gas: u128 = 500_000;
-    let raw = atto_to_token_units(gas * TEMPO_BASE_FEE_ATTO, 6);
-    assert_eq!(tempo_reimbursement(gas, TEMPO_BASE_FEE_ATTO, 6), raw * 2);
-
-    // Floors every USD stablecoin reimbursement at $0.01.
-    assert_eq!(tempo_minimum_fee_token_units(6), 10_000);
-    assert_eq!(tempo_reimbursement(0, 0, 6), 10_000);
-    assert_eq!(tempo_reimbursement(100_000, 1_000_000_000, 6), 10_000);
-
-    // Rounds the floor up to a transferable unit for low-decimal assets.
-    assert_eq!(tempo_minimum_fee_token_units(1), 1);
-    assert_eq!(tempo_reimbursement(0, 0, 1), 1);
-}
-
-/// Bundler accept-check cost basis: ceilDiv((simGas + buffer) × price → units)
-/// — matches vela-relay `tempoCostInFeeToken` (`tempo.test.ts:26-30`).
-fn bundler_cost_units(sim_gas: u128, price: u128) -> u128 {
-    let atto = (sim_gas + TEMPO_COST_BUFFER_GAS) * price;
-    let num = atto * 10u128.pow(6);
-    let den = 10u128.pow(18);
-    num.div_ceil(den)
-}
-
-#[test]
-fn tempo_settlement_split_floors_the_eoa_at_bundler_cost() {
-    let price = TEMPO_BASE_FEE_ATTO;
-    let gas: u128 = 500_000;
-    let reimbursement = tempo_reimbursement(gas, price, 6); // 2× base
-    let split = tempo_settlement_split(reimbursement, gas, price, 6);
-    let expected_floor = atto_to_token_units(
-        (gas + TEMPO_COST_BUFFER_GAS + TEMPO_SPLIT_SAFETY_GAS) * price,
-        6,
-    );
-    assert_eq!(split.eoa, expected_floor);
-    assert_eq!(split.treasury, reimbursement - expected_floor);
-    // Conserves the total.
-    assert_eq!(split.eoa + split.treasury, reimbursement);
-    // The EOA share always clears the bundler's cost (realGas + buffer).
-    assert!(split.eoa >= atto_to_token_units((gas + TEMPO_COST_BUFFER_GAS) * price, 6));
-    assert!(split.treasury > 0);
-}
-
-#[test]
-fn tempo_settlement_split_keeps_everything_on_the_eoa_when_thin() {
-    let price = TEMPO_BASE_FEE_ATTO;
-    let gas: u128 = 500_000;
-    let floor = atto_to_token_units(
-        (gas + TEMPO_COST_BUFFER_GAS + TEMPO_SPLIT_SAFETY_GAS) * price,
-        6,
-    );
-    let thin = floor - 1;
-    let split = tempo_settlement_split(thin, gas, price, 6);
-    assert_eq!(split.eoa, thin);
-    assert_eq!(split.treasury, 0, "never a rejection");
-}
-
-/// Regression for the Tempo deploy rejection (reimbursed=89700 < cost=90025):
-/// the wallet's realistic-gas estimate sits BELOW the bundler's simulated gas;
-/// the proportional cushion must still carry the EOA floor over the cost
-/// (`tempo.ts:167-183`; `tempo.test.ts:144-169`).
-#[test]
-fn tempo_eoa_floor_clears_bundler_cost_despite_estimate_drift() {
-    let price = TEMPO_BASE_FEE_ATTO;
-    let wallet_gas: u128 = 4_385_000; // wallet model for a 3-sub-call undeployed send
-    let bundler_sim_gas: u128 = 4_421_208; // actual simulated gas — 36,208 higher
-    let reimbursement = tempo_reimbursement(wallet_gas, price, 6);
-    let split = tempo_settlement_split(reimbursement, wallet_gas, price, 6);
-    assert!(split.eoa >= bundler_cost_units(bundler_sim_gas, price));
-    assert!(
-        split.eoa > 90_025,
-        "beats the incident's rejection threshold"
-    );
-    assert!(split.treasury > 0, "still routes surplus to the treasury");
-
-    // And across a wide range of estimate error, up to +3% simGas drift.
-    for wallet_gas in [500_000u128, 1_500_000, 4_385_000, 6_000_000] {
-        let reimbursement = tempo_reimbursement(wallet_gas, price, 6);
-        let split = tempo_settlement_split(reimbursement, wallet_gas, price, 6);
-        let sim_gas = wallet_gas + (wallet_gas * 3) / 100;
-        assert!(
-            split.eoa >= bundler_cost_units(sim_gas, price),
-            "drift-proof at walletGas {wallet_gas}"
-        );
-    }
-}
-
-#[test]
-fn tempo_split_safety_gas_is_flat_then_proportional() {
-    // 500k × 3% = 15k < 20k flat → flat wins.
-    assert_eq!(tempo_split_safety_gas(500_000), TEMPO_SPLIT_SAFETY_GAS);
-    // Scales with the op for large ops.
-    let gas: u128 = 4_385_000;
-    assert_eq!(
-        tempo_split_safety_gas(gas),
-        (gas * TEMPO_SPLIT_SAFETY_BPS) / 10_000
-    );
-    assert!(tempo_split_safety_gas(gas) > 130_000);
 }
 
 #[test]

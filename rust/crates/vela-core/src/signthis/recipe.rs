@@ -17,7 +17,7 @@ use alloy_primitives::U256;
 use serde_json::{json, Map, Value};
 
 use super::BuildError;
-use crate::primitives::{from_hex, to_hex};
+use crate::primitives::to_hex;
 use crate::user_op::UserOperation;
 
 /// The largest integer a JSON number carries exactly into JavaScript.
@@ -76,10 +76,6 @@ fn address(text: &str) -> Result<String, BuildError> {
     crate::primitives::parse_address(text)
         .map(|a| hex(a.as_slice()))
         .map_err(|e| BuildError::Malformed(e.to_string()))
-}
-
-fn bytes_of(text: &str) -> Result<Vec<u8>, BuildError> {
-    from_hex(text.trim()).map_err(|e| BuildError::Malformed(e.to_string()))
 }
 
 /// A hex QUANTITY as the 4337 path reads one (`primitives::abi_encode_uint256`:
@@ -284,34 +280,6 @@ fn multi_send_entries(bytes: &[u8]) -> Option<Vec<Value>> {
         packed = &packed[85 + length..];
     }
     Some(items)
-}
-
-/// A founding key's member proof for the key registry:
-/// `keccak256(abi.encode(chainId, registry, rpId, publicKey,
-/// keccak256(abi.encode(groupPublicKey, attestation))))` — the registry's
-/// `memberBindingFor` challenge (SignThis `EXAMPLES.md` 4).
-///
-/// # Errors
-/// An address or bytes the core cannot read.
-pub fn member_proof(
-    chain_id: u64,
-    registry: &str,
-    rp_id: &str,
-    public_key_hex: &str,
-    group_public_key_hex: &str,
-    attestation_hex: &str,
-) -> Result<Value, BuildError> {
-    let binding = json!({ "op": "keccak256", "data": { "op": "abi", "items": [
-        { "type": "bytes", "value": hex(&bytes_of(group_public_key_hex)?), "name": "groupPublicKey" },
-        { "type": "bytes", "value": hex(&bytes_of(attestation_hex)?), "name": "attestation" },
-    ] } });
-    Ok(json!({ "op": "keccak256", "data": { "op": "abi", "items": [
-        { "type": "uint256", "value": chain_id.to_string(), "name": "chainId" },
-        { "type": "address", "value": address(registry)?, "name": "registry" },
-        { "type": "string", "value": rp_id, "name": "rpId" },
-        { "type": "bytes", "value": hex(&bytes_of(public_key_hex)?), "name": "publicKey" },
-        { "type": "bytes32", "value": binding, "name": "binding" },
-    ] } }))
 }
 
 // ---------------------------------------------------------------------------

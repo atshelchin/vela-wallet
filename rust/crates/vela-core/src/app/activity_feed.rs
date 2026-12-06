@@ -3235,15 +3235,6 @@ pub fn dapp_site(origin: &str) -> Option<String> {
         .map(|(_, host_port)| host_port.to_owned())
 }
 
-/// A wei amount (hex `0x…` or decimal) as a human decimal of the native coin
-/// — the figure a dApp row shows for the call's own value; `None` for zero,
-/// and for anything that is not a whole number that fits.
-pub fn native_amount(value: &str) -> Option<String> {
-    wei(value)
-        .filter(|wei| *wei > 0)
-        .map(|wei| super::fee_policy::from_base_units(wei, 18))
-}
-
 /// `batchSendToActivity`: one row for the whole group, per-line breakdown
 /// attached. Split sums to one token figure; multi_select can't sum mixed
 /// tokens, so `value` is `None` and the shell leads with the fiat total +

@@ -237,41 +237,6 @@ impl World {
     }
 }
 
-/// What the person allows the agent, as the check reads it: its switch, and
-/// the wallets it may use (E8) — from the same world the judgements read.
-#[must_use]
-pub fn grants(world: &World) -> super::intents::Grants {
-    super::intents::Grants {
-        agent_enabled: world.agent_enabled,
-        wallets: world.agent_wallets.clone(),
-        // The account in front.
-        wallet: world.front().unwrap_or_default().to_owned(),
-        device_wallets: world
-            .session
-            .iter()
-            .flat_map(|session| {
-                session
-                    .accounts
-                    .iter()
-                    .map(|row| row.account.address.clone())
-            })
-            .collect(),
-        // ob-2: what an erase may lose for good, by the name the person knows.
-        unsynced_wallets: world
-            .session
-            .iter()
-            .flat_map(|session| session.unsynced.iter())
-            .map(|wallet| {
-                if wallet.name.trim().is_empty() {
-                    wallet.address.clone()
-                } else {
-                    wallet.name.clone()
-                }
-            })
-            .collect(),
-    }
-}
-
 /// Whether an agent may read `op`: a wallet is signed in, and the account it
 /// is sent from is one the person lets the agent use — the one in front, for
 /// a transfer that does not say (spec 107 E8).

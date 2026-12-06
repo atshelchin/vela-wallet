@@ -512,26 +512,6 @@ pub struct Page<'a> {
     pub verification_off: bool,
 }
 
-/// The hash of the bytes a page was served as, lowercase hex.
-///
-/// In the core so that every shell agrees on what "the page's hash" means:
-/// sha256 over the response body exactly as received, with no normalisation —
-/// no trimming, no re-encoding, no line-ending fixes. A page is its bytes, and
-/// anything that "helpfully" tidies them would make the published hash
-/// unreproducible.
-///
-/// The shells fetch, this hashes, [`decide`] rules.
-#[must_use]
-pub fn hash_page(bytes: &[u8]) -> String {
-    use sha2::{Digest as _, Sha256};
-    let digest = Sha256::digest(bytes);
-    digest.iter().fold(String::with_capacity(64), |mut out, b| {
-        use core::fmt::Write as _;
-        let _ = write!(out, "{b:02x}");
-        out
-    })
-}
-
 /// A sha256 hex string as this module compares them: lowercase, 64 hex
 /// characters, or `None` for anything else.
 ///
@@ -559,34 +539,6 @@ pub fn is_official(url: &str) -> bool {
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     let host = host.split_once(':').map_or(host, |(h, _)| h);
     host.eq_ignore_ascii_case(OFFICIAL_HOST)
-}
-
-/// The content-addressed URL for a known version (FR-002).
-///
-/// `https://sign.getvela.app/b/<sha256>/sign.html` — the client asks for a
-/// version it already knows, so there is no "which version is current" to get
-/// wrong, a mismatch is attributable and reproducible by anyone, and old
-/// clients keep working because the server keeps every published version.
-///
-/// It works for ANY address, not just the official one: content addressing is a
-/// property of the DEPLOYMENT — the `dist/` directory laid out as an index plus
-/// `b/<sha256>/sign.html` — and someone who deploys that directory on their own
-/// host has the same layout and deserves the same check. Limiting it to one
-/// hostname would mean the self-hoster's bytes were never fetched by hash, and
-/// the path everyone else relies on would go untested on any machine but the
-/// official one.
-///
-/// `None` only when the hash is not a hash. A deployment that serves a single
-/// page and no `b/` directory is handled by the caller falling back to the
-/// address as typed.
-#[must_use]
-pub fn content_addressed_url(url: &str, hash: &str) -> Option<String> {
-    let hash = normalize_hash(hash)?;
-    let base = url.trim().trim_end_matches('/');
-    if base.is_empty() {
-        return None;
-    }
-    Some(format!("{base}/b/{hash}/sign.html"))
 }
 
 /// Which published version to ask for, given what the endpoint still has.
@@ -709,6 +661,15 @@ fn contains<S: AsRef<str>>(list: &[S], hash: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sha256 of a page's bytes, lowercase hex — what `decide` compares.
+    fn hash_page(bytes: &[u8]) -> String {
+        use sha2::{Digest as _, Sha256};
+        Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
 
     const A: &str = "aa11223344556677889900aabbccddeeff00112233445566778899aabbccddee";
     const B: &str = "bb11223344556677889900aabbccddeeff00112233445566778899aabbccddee";
@@ -859,32 +820,6 @@ mod tests {
         assert!(!is_official("https://evil.test/?x=sign.getvela.app"));
         assert!(!is_official("https://sign.getvela.app@evil.test/"));
         assert!(!is_official("http://127.0.0.1:8080/"));
-    }
-
-    #[test]
-    fn a_deployment_is_addressed_by_hash_wherever_it_lives() {
-        // FR-002: ask for a version you already know. The `dist/` layout is
-        // what makes this possible, and it is the same layout wherever it is
-        // copied — so a self-hoster gets the same check, and the path everyone
-        // relies on is exercisable on a machine that is not the official one.
-        assert_eq!(
-            content_addressed_url("https://sign.getvela.app/", &A.to_ascii_uppercase()),
-            Some(format!("https://sign.getvela.app/b/{A}/sign.html"))
-        );
-        assert_eq!(
-            content_addressed_url("http://192.168.1.20:8080/", A),
-            Some(format!("http://192.168.1.20:8080/b/{A}/sign.html"))
-        );
-        // A base with a path keeps it: a deployment can live in a subdirectory.
-        assert_eq!(
-            content_addressed_url("https://example.test/signer", A),
-            Some(format!("https://example.test/signer/b/{A}/sign.html"))
-        );
-        // And a hash that is not a hash addresses nothing.
-        assert_eq!(
-            content_addressed_url("https://sign.getvela.app/", "nope"),
-            None
-        );
     }
 
     #[test]

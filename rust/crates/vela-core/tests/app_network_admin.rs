@@ -23,8 +23,8 @@ mod support;
 
 use support::DomainDriver;
 use vela_core::app::network_admin::{
-    chain_setup_url, clean_endpoint_value, default_endpoint, explorer_base_url,
-    is_allowed_endpoint_url, is_builtin_chain, is_code_deployed, is_localhost_http, net_blocker,
+    chain_setup_url, clean_endpoint_value, default_endpoint, is_allowed_endpoint_url,
+    is_builtin_chain, is_code_deployed, is_localhost_http, net_blocker,
     p256_call_indicates_support, public_rpc_urls, Event, NetBlocker, NetCustomNetwork,
     NetEndpointField, NetHealthBody, NetNetworkConfig, NetOperation as Op, NetOverrideField,
     NetProbeHealth, NetProviderKeys, NetRpcFailureKind, NetServiceEndpoints, NetServiceHealth,
@@ -2440,35 +2440,6 @@ fn a_retirement_sends_the_keys_nowhere_but_storage() {
 // ===========================================================================
 // Invariant ⑨ — unknown chain ⇒ NO explorer link
 // ===========================================================================
-
-#[test]
-fn an_unknown_chain_yields_no_explorer_link() {
-    assert_eq!(explorer_base_url(31_337, &[]), None);
-    assert_eq!(
-        explorer_base_url(1, &[]),
-        Some("https://etherscan.io".to_owned())
-    );
-    // A custom network's trailing slash is stripped.
-    assert_eq!(
-        explorer_base_url(999, &[custom_network(999)]),
-        Some("https://custom-scan.example".to_owned())
-    );
-    // An empty configured explorer is no link at all — never a fallback.
-    let mut bare = custom_network(998);
-    bare.explorer_url = String::new();
-    assert_eq!(explorer_base_url(998, &[bare]), None);
-    // set-7: an explorer the URL rule refuses is no link either — a
-    // `javascript:` one used to become the `href` of "View on explorer".
-    for bad in [
-        "javascript:alert(1)",
-        "data:text/html,x",
-        "http://scan.example",
-    ] {
-        let mut evil = custom_network(997);
-        evil.explorer_url = bad.to_owned();
-        assert_eq!(explorer_base_url(997, &[evil]), None, "{bad:?}");
-    }
-}
 
 /// set-6: a per-network RPC or explorer the URL rule refuses is never probed
 /// and never written — the previous endpoint keeps serving — and the card

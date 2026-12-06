@@ -14,6 +14,38 @@ use vela_core::app::intents::{Action, OperationState, ReasonCode};
 const ALICE: &str = "0x00000000219ab540356cbb839cbe05303d7705fa";
 const BOB: &str = "0x1111111111111111111111111111111111111111";
 
+/// What the person allows the agent, as the check reads it — the shell
+/// builds it from the same world the judgements read (spec 107 E8, ob-2).
+fn grants(world: &World) -> vela_core::app::intents::Grants {
+    vela_core::app::intents::Grants {
+        agent_enabled: world.agent_enabled,
+        wallets: world.agent_wallets.clone(),
+        wallet: world.front().unwrap_or_default().to_owned(),
+        device_wallets: world
+            .session
+            .iter()
+            .flat_map(|session| {
+                session
+                    .accounts
+                    .iter()
+                    .map(|row| row.account.address.clone())
+            })
+            .collect(),
+        unsynced_wallets: world
+            .session
+            .iter()
+            .flat_map(|session| session.unsynced.iter())
+            .map(|wallet| {
+                if wallet.name.trim().is_empty() {
+                    wallet.address.clone()
+                } else {
+                    wallet.name.clone()
+                }
+            })
+            .collect(),
+    }
+}
+
 fn world(value: Value) -> World {
     serde_json::from_value(value).expect("a world")
 }
@@ -723,7 +755,6 @@ fn a_review_says_the_wallets_recipient_warnings() {
 /// reads nothing of one it may not use.
 #[test]
 fn a_wallet_the_person_did_not_allow_is_neither_read_nor_used() {
-    use vela_core::app::intent_rules::grants;
     use vela_core::app::intents::{check, Action, Actor, Decision, ReasonCode, Screen};
     let base = json!({
         "session": { "has_wallet": true, "address": ALICE, "active_index": 0, "accounts": [
@@ -951,7 +982,6 @@ fn a_draft_with_more_places_than_the_token_is_refused_saying_how_many() {
 /// an approval tap. The person's own erase is theirs (their sheet warns).
 #[test]
 fn an_agent_may_not_erase_while_a_wallet_is_unsynced() {
-    use vela_core::app::intent_rules::grants;
     use vela_core::app::intents::{check, Action, Actor, Decision, ReasonCode};
     let mut value = json!({
         "session": { "has_wallet": true, "address": ALICE, "active_index": 0, "accounts": [

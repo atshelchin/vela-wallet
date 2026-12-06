@@ -175,16 +175,6 @@ pub const REQUIRED_CONTRACTS: [(&str, &str, bool); 12] = [
 /// RIP-7212 P256 precompile address (network-checker.ts:180).
 pub const P256_PRECOMPILE: &str = "0x0000000000000000000000000000000000000100";
 
-/// sha256("test") signed with a known P-256 key — the `eth_call` payload of
-/// probe strategy 1 (network-checker.ts:183-189). The shell sends it with
-/// `gas: 0x100000` for zkSync compatibility; exported so it cannot drift.
-pub const VALID_P256_CALL: &str = "0x\
-9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\
-7bf0e18d07660f15994adce5c3836d7bd6167cdb5726f631098f433ebe0be9c0\
-3936edbe5c791477e714e58244afb690b9b88b833ff4acdf0fbd1b28bf0b1182\
-3be8cbcb3f590087711ae5ed74b9cd06a88058d0bbe700b5f0ec5a1bfac15592\
-f989ef9bfaae0fee03c36625e88eae99806a879d813411f876e7e03a2ffd8314";
-
 // `DEFAULT_SERVICE_ENDPOINTS` (models/types.ts:317-324) — names kept, the
 // values are `crate::service_defaults`'s, the one spelling (§28).
 pub const DEFAULT_BUNDLER_SERVICE_URL: &str = crate::service_defaults::BUNDLER_SERVICE_URL;
@@ -823,12 +813,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         shown_by_default: true,
     },
 ];
-
-/// §40: the block explorer of a built-in network, for reading where a
-/// contract was created (a hint only: what it names is checked on the chain).
-pub fn builtin_explorer_url(chain_id: u32) -> Option<&'static str> {
-    builtin(chain_id).map(|c| c.explorer_url)
-}
 
 fn builtin(chain_id: u32) -> Option<&'static NetBuiltinChain> {
     BUILTIN_CHAINS.iter().find(|c| c.chain_id == chain_id)
@@ -4055,29 +4039,6 @@ fn provider_keys_retired(
 // ---------------------------------------------------------------------------
 // Explorer links (invariant ⑨)
 // ---------------------------------------------------------------------------
-
-/// `explorerBaseURL` (network.ts:87-90): the chain's explorer with one
-/// trailing slash stripped — or `None` for an unknown chain or an empty
-/// configured URL. Security surfaces (the signing sheet) must show NO link
-/// rather than a misleading etherscan.io one; the etherscan fallback lives
-/// only in the display-side tx/address/token builders, which stay in the
-/// shell.
-pub fn explorer_base_url(chain_id: u32, custom_networks: &[NetCustomNetwork]) -> Option<String> {
-    let url = builtin(chain_id)
-        .map(|b| b.explorer_url.to_owned())
-        .or_else(|| {
-            custom_networks
-                .iter()
-                .find(|n| n.chain_id == chain_id)
-                .map(|n| n.explorer_url.clone())
-        })?;
-    // An explorer the URL rule refuses is no explorer: no link, rather than a
-    // `javascript:` one.
-    if url.is_empty() || !is_allowed_endpoint_url(&url) {
-        return None;
-    }
-    Some(url.strip_suffix('/').unwrap_or(&url).to_owned())
-}
 
 // ---------------------------------------------------------------------------
 // Shell results — routing

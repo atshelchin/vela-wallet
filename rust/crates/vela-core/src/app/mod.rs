@@ -1138,7 +1138,7 @@ pub enum PromptKind {
     CreateFailed {
         detail: String,
         /// The link to the other device failed, not the authenticator
-        /// ([`crate::cable::conn::is_link_failure`]): the sheet says to scan
+        /// ([`passkey_error::is_link_failure`]): the sheet says to scan
         /// again (issue #446). `#[serde(default)]`: a reader that predates it
         /// reads `false`.
         #[serde(default)]

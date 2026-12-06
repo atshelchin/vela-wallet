@@ -5,7 +5,6 @@
  * words, so the languages stay out of the wasm.
  *
  * Spec 111: `SyncingKey` went — nothing is published at creation, so no
- * machine reported it. Its sentence (`onboarding.create.statusSyncingKey`)
- * stays in the corpus until the shells stop naming it.
+ * machine reports it — and its sentence left the corpus with it.
  */
 export type StatusKey = "setting_up_identity" | "verifying_identity" | "extracting_key" | "computing_address" | "setup_cancelled" | "verify_cancelled";

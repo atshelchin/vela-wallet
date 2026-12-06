@@ -8,7 +8,7 @@ import type { SignInRefusal } from "./SignInRefusal";
 export type PromptKind = { "type": "not_supported_create", security_key: boolean, } | { "type": "not_supported_login", security_key: boolean, } | { "type": "not_discoverable" } | { "type": "incompatible_create" } | { "type": "incompatible_login" } | { "type": "create_failed", detail: string, 
 /**
  * The link to the other device failed, not the authenticator
- * ([`crate::cable::conn::is_link_failure`]): the sheet says to scan
+ * ([`passkey_error::is_link_failure`]): the sheet says to scan
  * again (issue #446). `#[serde(default)]`: a reader that predates it
  * reads `false`.
  */

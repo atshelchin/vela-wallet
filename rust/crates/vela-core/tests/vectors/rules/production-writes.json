@@ -1,5 +1,5 @@
 {
-  "about": "§28: a test build never writes to production. `defaults` are vela_core::service_defaults::service_defaults() — the one source every shell reads (uniffi service_defaults_json, wasm serviceDefaults, the web's generated serviceDefaults.ts). `builds`: a build is a test build when any fact holds (BuildFacts::is_test_build). `optIn`: a VELA_ALLOW_PRODUCTION_WRITES value and whether it opts in (service_defaults::opt_in). `cases`: service_defaults::write_verdict(testBuild, allowProductionWrites, method, url, body); `refused` names the production host. A write is any method but GET/HEAD/OPTIONS, unless a POST's body is JSON-RPC asking only READ_RPC_METHODS. Replayed by rust/crates/vela-core/tests/production_writes.rs and by each shell's guard test.",
+  "about": "§28: a test build never writes to production. `defaults` are vela_core::service_defaults::service_defaults() — the one source the web wallet and its extension read (wasm serviceDefaults, the generated serviceDefaults.ts). `builds`: a build is a test build when any fact holds (the shell decides; since spec 111 only the web wallet and its extension ask). `optIn`: a VELA_ALLOW_PRODUCTION_WRITES value and whether it opts in (service_defaults::opt_in). `cases`: service_defaults::write_verdict(testBuild, allowProductionWrites, method, url, body); `refused` names the production host. A write is any method but GET/HEAD/OPTIONS, unless a POST's body is JSON-RPC asking only READ_RPC_METHODS. Replayed by rust/crates/vela-core/tests/production_writes.rs and by the web's guard test (app-web/vela-wallet/src/lib/services/production-guard.test.ts).",
   "refusedKey": "common.testBuild.productionWriteRefused",
   "optInName": "VELA_ALLOW_PRODUCTION_WRITES",
   "defaults": {
@@ -18,13 +18,6 @@
       "about": "dev-fixtures (the parallel space's fixed keys)",
       "facts": {
         "devFixtures": true
-      },
-      "testBuild": true
-    },
-    {
-      "about": "Android's devicetest flavour, iOS's Vela Test build",
-      "facts": {
-        "deviceTest": true
       },
       "testBuild": true
     },
@@ -82,49 +75,49 @@
   ],
   "cases": [
     {
-      "about": "the key index: a test build's registration (round 17)",
+      "about": "the relay's REST surface: a test build's POST is a write (round 17's lesson, kept after the key index went)",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://p256-index-v2.getvela.app/api/register",
-      "body": "{\"members\":[]}",
+      "url": "https://vela-relay-cf.getvela.app/v1/account/100",
+      "body": "{\"address\":\"0x\"}",
       "verdict": "refused",
-      "host": "p256-index-v2.getvela.app"
+      "host": "vela-relay-cf.getvela.app"
     },
     {
-      "about": "the key index: a test build's challenge, the first step of a registration",
+      "about": "the signing page's host: a POST that is not JSON-RPC is a write",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://p256-index-v2.getvela.app/api/challenge",
+      "url": "https://sign.getvela.app/",
       "body": "{\"publicKey\":\"0x04\"}",
       "verdict": "refused",
-      "host": "p256-index-v2.getvela.app"
+      "host": "sign.getvela.app"
     },
     {
-      "about": "the key index: a lookup is a read",
+      "about": "the signing page: fetching it is a read",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "GET",
-      "url": "https://p256-index-v2.getvela.app/api/query?publicKey=0x04",
+      "url": "https://sign.getvela.app/",
       "verdict": "allowed"
     },
     {
-      "about": "the key index: its health is a read",
+      "about": "the site's download list is a read",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "GET",
-      "url": "https://p256-index-v2.getvela.app/api/health",
+      "url": "https://getvela.app/api/downloads",
       "verdict": "allowed"
     },
     {
-      "about": "the key index: a DELETE is a write",
+      "about": "a DELETE is a write",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "DELETE",
-      "url": "https://p256-index-v2.getvela.app/api/keys/0xabc",
+      "url": "https://vela-relay-cf.getvela.app/v1/account/0xabc",
       "verdict": "refused",
-      "host": "p256-index-v2.getvela.app"
+      "host": "vela-relay-cf.getvela.app"
     },
     {
       "about": "the relay: a gas estimate is a read",
@@ -235,17 +228,17 @@
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://P256-INDEX-V2.GetVela.App.:443/api/register",
+      "url": "https://VELA-RELAY-CF.GetVela.App.:443/v1/account/100",
       "body": "{}",
       "verdict": "refused",
-      "host": "p256-index-v2.getvela.app"
+      "host": "vela-relay-cf.getvela.app"
     },
     {
       "about": "a look-alike host is not production",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://notgetvela.app/api/register",
+      "url": "https://notgetvela.app/api/bug-report",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -254,17 +247,17 @@
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://getvela.app.evil.test/api/register",
+      "url": "https://getvela.app.evil.test/api/bug-report",
       "body": "{}",
       "verdict": "allowed"
     },
     {
-      "about": "a local key index stand-in",
+      "about": "a local relay stand-in",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "http://127.0.0.1:9566/api/register",
-      "body": "{}",
+      "url": "http://127.0.0.1:4337/100",
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_sendUserOperation\",\"params\":[]}",
       "verdict": "allowed"
     },
     {
@@ -272,7 +265,7 @@
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "http://localhost:8787/api/register",
+      "url": "http://localhost:8787/api/bug-report",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -281,16 +274,16 @@
       "testBuild": true,
       "allowProductionWrites": true,
       "method": "POST",
-      "url": "https://p256-index-v2.getvela.app/api/register",
+      "url": "https://getvela.app/api/bug-report",
       "body": "{}",
       "verdict": "allowed"
     },
     {
-      "about": "a release build is never refused: the key index",
+      "about": "a release build is never refused: a bug report",
       "testBuild": false,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://p256-index-v2.getvela.app/api/register",
+      "url": "https://getvela.app/api/bug-report",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -308,7 +301,7 @@
       "testBuild": false,
       "allowProductionWrites": false,
       "method": "DELETE",
-      "url": "https://p256-index-v2.getvela.app/api/keys/0xabc",
+      "url": "https://vela-relay-cf.getvela.app/v1/account/0xabc",
       "verdict": "allowed"
     }
   ]

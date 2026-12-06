@@ -3,16 +3,15 @@
 //!
 //! ## One source of service defaults
 //!
-//! The relay (bundler and gas quotes), the bug report, the signing page — each shell used to carry its own copy of these addresses
-//! (Android's `RegistryClient.DEFAULT_REGISTRY_URL`, iOS's
-//! `RegistryClient.defaultURL`, the desktop's `registry::DEFAULT_REGISTRY_URL`,
-//! the web's `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget:
-//! the round that pointed one service at a local stand-in left the copy of
-//! another on production. Now the constants below are the only spelling;
-//! every shell reads [`service_defaults`] (uniffi `service_defaults_json`,
-//! the wasm crate's `serviceDefaults`, the web's generated
-//! `serviceDefaults.ts`, the desktop by path), and the older names in
-//! `app::network_admin` and friends are aliases of these.
+//! The relay (bundler and gas quotes), the bug report, the signing page —
+//! each shell used to carry its own copy of these addresses (the phone and
+//! desktop apps', until spec 111 removed them, and the web's
+//! `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget: the
+//! round that pointed one service at a local stand-in left the copy of
+//! another on production. Now the constants below are the only spelling; the
+//! web wallet and its extension read [`service_defaults`] (the wasm crate's
+//! `serviceDefaults` and the generated `serviceDefaults.ts`), and the older
+//! names in `app::network_admin` and friends are aliases of these.
 //!
 //! ## Test builds never write to production
 //!
@@ -21,8 +20,8 @@
 //! the production key index. A tester's checklist did not stop either. The
 //! build does now: [`write_verdict`] is asked by every shell's transport
 //! before a request leaves the device, and in a TEST build
-//! ([`BuildFacts::is_test_build`]: dev-fixtures, the device-test flavour, any
-//! debug build, the web's dev server or development package) it refuses a
+//! (dev-fixtures, any debug build, the web's dev server or the extension's
+//! development package) it refuses a
 //! WRITE ([`is_write`]) to a production host ([`is_production_host`]).
 //! Reads stay allowed, so a pass that needs production reads keeps working.
 //! [`ALLOW_PRODUCTION_WRITES`] set to `1` — an environment variable, a launch
@@ -86,7 +85,7 @@ pub fn service_defaults() -> ServiceDefaults {
     }
 }
 
-/// [`service_defaults`] as JSON — what the uniffi and wasm exports hand over.
+/// [`service_defaults`] as JSON — what the wasm export hands over.
 #[must_use]
 pub fn service_defaults_json() -> String {
     serde_json::to_string(&service_defaults()).unwrap_or_default()
@@ -277,7 +276,7 @@ pub fn write_verdict(
     }
 }
 
-/// One request a shell asks about, as JSON (the uniffi and wasm door).
+/// One request a shell asks about, as JSON (the wasm door).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WriteAsk {
@@ -315,32 +314,26 @@ pub fn write_verdict_json(ask_json: &str) -> String {
 // The relying party a build's passkeys live under (§35, review 0-1)
 // ---------------------------------------------------------------------------
 
-/// The release apps' relying party: every Vela account's passkeys are bound
-/// to it, and `getvela.app`'s association files (`assetlinks.json`,
-/// `apple-app-site-association`) list only the store apps — so only a
-/// release build can use them.
+/// The relying party every Vela account's passkeys are bound to. The web
+/// wallet on `wallet.getvela.app` and the packaged extension (whose
+/// `https://getvela.app/*` host permission lets it claim it) use it
+/// ([`web_relying_party_id`]). Since spec 111 (D8, D9) no native app does,
+/// and `getvela.app` serves no app-association files: only browsers on
+/// `getvela.app` and its subdomains are offered these passkeys.
 pub const RELEASE_RP_ID: &str = "getvela.app";
 
-/// The web dev server's and a simulator's / emulator's relying party. A
-/// browser on `localhost` mints passkeys of its own there; a simulator's
-/// platform authenticator answers no association for it, so a simulator
-/// signs with the parallel space's fixture keys, as it always has.
+/// The web dev server's relying party: a browser on `localhost` mints
+/// passkeys of its own there. (In the native rule below, also a simulator's.)
 pub const LOCAL_RP_ID: &str = "localhost";
 
-/// The relying party a TEST build on a real device uses — a debug build, the
-/// Android `devicetest` flavour, the iOS "Vela Test" build, a desktop debug
-/// build: **getvela.app, the production one** (owner, 2026-11-14: a test
-/// build creates and signs in exactly as the store app does, so what is
-/// tested is what ships). getvela.app's association files decide which
-/// builds may actually use it: iOS lists the app id, which only the team can
-/// sign; Android lists only the release certificate, so an Android test build
-/// must be signed with that key to use it (`docs/security/hardening.md` §6).
-/// A build can still be given a separate domain through its `TEST_RP_DOMAIN`
-/// build setting (Android `-PvelaTestRpDomain=…` or the `TEST_RP_DOMAIN`
-/// environment variable at build time; iOS the `TEST_RP_DOMAIN` build
-/// setting → the `VelaTestRpDomain` Info.plist key; the desktop
-/// `TEST_RP_DOMAIN` at compile time); that domain must serve association
-/// files of its own.
+/// The relying party the native rule ([`relying_party_id`]) gives a TEST
+/// build on a real device: **getvela.app, the production one** (owner,
+/// 2026-11-14: a test build creates and signs in exactly as a release does,
+/// so what is tested is what ships). No native build ships since spec 111
+/// (D8, D9); the rule and this default stay because the wasm exports it
+/// (`relyingPartyJson`) and the shared vector pins it. A separate domain
+/// would be given through a build's `TEST_RP_DOMAIN` setting, and would have
+/// to serve association files of its own.
 pub const TEST_RP_DOMAIN: Option<&str> = Some(RELEASE_RP_ID);
 
 /// What a build says when its passkey domain cannot be known: the ask it
@@ -375,8 +368,9 @@ fn is_host_name(domain: &str) -> bool {
         })
 }
 
-/// The relying party a NATIVE build's platform passkeys use — the one rule
-/// for Android, iOS and the desktop (§35):
+/// The relying party a NATIVE build's platform passkeys would use (§35) — the
+/// rule the removed phone and desktop apps shared; no native build ships since
+/// spec 111, and the web follows [`web_relying_party_id`]:
 ///
 /// - a release build → [`RELEASE_RP_ID`], always (the configured test domain
 ///   is never read);
@@ -385,10 +379,10 @@ fn is_host_name(domain: &str) -> bool {
 ///   the build's `TEST_RP_DOMAIN` setting), else [`TEST_RP_DOMAIN`], which is
 ///   getvela.app.
 ///
-/// `test_build` is [`BuildFacts::is_test_build`]. A security key reached over
-/// CTAP (USB, NFC, caBLE) is not gated by any association file — every CTAP
-/// client names its own relying party — so this rule is for the platform
-/// passkeys the association files gate.
+/// `test_build`: the build is a test build (a debug build, a development
+/// package). A security key reached over CTAP is not gated by any association
+/// file — every CTAP client names its own relying party — so this rule is for
+/// platform passkeys.
 pub fn relying_party_id(
     test_build: bool,
     simulator: bool,
@@ -448,7 +442,7 @@ pub fn web_relying_party_id(host: &str, packaged_extension: bool) -> String {
     host
 }
 
-/// One native build's ask, as JSON (the uniffi and wasm door, and the
+/// One native build's ask, as JSON (the wasm door, and the
 /// vector's `native` cases).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

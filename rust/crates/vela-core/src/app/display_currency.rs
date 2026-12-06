@@ -181,6 +181,26 @@ enum Phase {
     },
 }
 
+/// Every surface the withhold rule covers (the module doc): where a figure
+/// in the display currency is drawn. A shell's own list of the places it
+/// formats fiat is held to this one by its tests, so a new surface is added
+/// here first — the rule was once applied to five of these and missed the
+/// send form, the signing fee and the balance detail sheet.
+pub const FIAT_SURFACES: [&str; 12] = [
+    "home_total",
+    "holdings",
+    "account_switcher",
+    "token_detail",
+    "assets",
+    "balance_detail",
+    "activity_row",
+    "activity_detail",
+    "send_coin_list",
+    "send_form",
+    "signing_sheet",
+    "settings_total",
+];
+
 #[derive(Default)]
 pub struct Model {
     /// The ONLY pair any surface may render. `None` ⇒ USD/1 placeholder —

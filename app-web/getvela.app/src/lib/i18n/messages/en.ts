@@ -498,7 +498,7 @@ export const en = {
 				},
 				{
 					q: 'What can Vela do to my money, and what does it know about me?',
-					a: 'Vela holds no key and no role on your wallet, so it can\u2019t move or freeze your funds by itself. It does write the software that asks your keys to sign.\n\nThere\u2019s no email or account. Your address and your keys\u2019 public halves are public on Ethereum once your wallet is activated there; your wallet\u2019s name stays in your passkeys and on your devices. (Wallets created before December 2026 also have their name and key labels in a public on-chain registry.) Vela\u2019s services see your IP address and the transactions you send through them. Token issuers can still blocklist addresses.'
+					a: 'Vela holds no key and no role on your wallet, so it can\u2019t move or freeze your funds by itself. It does write the software that asks your keys to sign.\n\nThere\u2019s no email or account. Your address and your keys\u2019 public halves are public on Ethereum once your wallet is saved there; your wallet\u2019s name stays in your passkeys and on your devices. (Wallets created before December 2026 also have their name and key labels in a public on-chain registry.) Vela\u2019s services see your IP address and the transactions you send through them. Token issuers can still blocklist addresses.'
 				}
 			]
 		}

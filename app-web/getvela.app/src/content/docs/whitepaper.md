@@ -89,7 +89,7 @@ No data service sits behind the wallet. The networks are built into the apps;
 prices are read from **Chainlink** price feeds on Ethereum mainnet, and a feed
 older than its heartbeat is shown as unavailable; the record of a wallet's keys
 is its own Safe on Ethereum, written by the wallet's first transaction there
-(its **activation**). The **PeerConnect** relay carries a dApp connection made
+(the transaction that **saves the wallet to Ethereum**). The **PeerConnect** relay carries a dApp connection made
 by QR code. An optional **signing page** at sign.getvela.app can show and sign a
 request on its own. See the [self-hosting guide](/docs/self-hosting).
 
@@ -320,9 +320,9 @@ self-custody gives you is that Vela is not a second party who can.
 
 ## Recovery
 
-Creating a wallet publishes nothing. Until it is activated, its address setup is
-stored only in the browser that made it, it receives on Ethereum only, and it can
-send only its activation: the first transaction on Ethereum, which
+Creating a wallet publishes nothing. Until it is saved to Ethereum, its address
+setup is stored only in the browser that made it, it receives on Ethereum only,
+and it can send only on Ethereum: its first transaction there, which
 deploys the Safe and records every key's public key as its owner configuration.
 Every other network builds the wallet's deployment from the keys read from
 Ethereum and checks they derive the same address. On a new device you enter the
@@ -330,8 +330,9 @@ wallet's **address**; the app reads its keys from Ethereum, checks that they
 recompute to that address, and asks **any one** key to sign — the signature must
 verify against one of them. A single-key wallet that is not active yet is
 recognised from that one signature and the address; a wallet with several keys
-must be activated first. Wallets created before December 2026 are read from the
-public **registry contract** on Gnosis, which nothing writes to any more.
+needs every one of its passkeys until it is saved to Ethereum. Wallets created
+before December 2026 are found by the passkey alone in the public **registry
+contract** on Gnosis, which nothing writes to any more.
 
 <Callout type="warning" title="Your keys are your recovery">
 There is no seed phrase, no social recovery and no guardian — nothing Vela could
@@ -356,8 +357,8 @@ to support EIP-7951 / RIP-7212.
 
 ## Privacy
 
-No account, no email, no KYC. What becomes public is written by your wallet's
-activation on Ethereum: each key's public key, as the Safe's owner
+No account, no email, no KYC. What becomes public is written when your wallet is
+saved to Ethereum: each key's public key, as the Safe's owner
 configuration, and the address. The wallet name stays in your passkeys and on
 your devices. Vela's relay sees your address, the operations you submit and
 the RPC endpoint your app uses (including any API key in its URL), and keeps

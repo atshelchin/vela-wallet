@@ -18,7 +18,7 @@ and choose **Create a wallet**.
 1. **Name your wallet.** The name helps you recognise it. It is kept in your
    passkeys and on your devices, not written on-chain.
 2. **Confirm what happens.** You tick that your public keys are written to
-   Ethereum when you activate the wallet (public and permanent), that your
+   Ethereum when the wallet is saved there (public and permanent), that your
    private keys stay in your devices or security keys, and that you agree to the
    [terms](/terms) and [privacy policy](/privacy).
 3. **Create your first key.** Choose how: **this device** (Face ID, Touch ID,
@@ -55,19 +55,20 @@ transaction. [The account contract](/docs/account-contract) lists every contract
 involved.
 
 The address is **the same on every network**, and it is **counterfactual**: it is
-computed before anything is deployed, so you can receive funds on any network
-right away. The contract deploys itself the first time you send from a network,
+computed before anything is deployed. Until the wallet is saved to Ethereum, the
+app offers it for receiving on Ethereum only. The contract deploys itself the first time you send from a network,
 and that first transaction's fee includes the deployment. Ethereum comes first:
 every other network builds the deployment from the keys it reads there, so the
-wallet sends elsewhere only once it is active on Ethereum. Creating the wallet
-costs you nothing; activating it costs one Ethereum transaction fee, paid from
-the wallet's own ETH.
+wallet sends elsewhere only once it is saved to Ethereum. Creating the wallet
+costs you nothing; saving it to Ethereum costs one Ethereum transaction fee, paid
+from the wallet's own balance in ETH or a supported stablecoin (USDC, USDT, DAI
+or PYUSD).
 
 ## What is public
 
 <span id="what-is-public"></span>
 
-Activating your wallet deploys its Safe on Ethereum, and the deployment is a
+Saving your wallet to Ethereum deploys its Safe there, and the deployment is a
 permanent public record, readable by anyone and impossible to edit or delete:
 
 - each key's **public key** (never the private key), as the Safe's owner

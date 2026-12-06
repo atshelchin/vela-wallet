@@ -49,10 +49,10 @@
 		</p>
 		<ul>
 			<li>
-				<strong>Activate first.</strong> A wallet with more than one key can be added to another device
-				only once it is activated on Ethereum, because that is where its keys are read from. If this device
-				holds such a wallet and it is not activated yet, the app warns you before signing out or erasing:
-				activate it, or keep a device that holds it.
+				<strong>Save to Ethereum first.</strong> Until a wallet with more than one key is saved to Ethereum,
+				another device can add it only with every one of its passkeys, because Ethereum is where its keys
+				are read from. If this device holds a wallet that is not saved yet, the app warns you before signing
+				out or erasing: save it to Ethereum, or keep a device that holds it.
 			</li>
 			<li>
 				Removing the browser extension also deletes what it stored in that browser. Erasing does not
@@ -116,11 +116,11 @@
 			<li>
 				<strong>Your wallet's keys, once it is deployed.</strong> A wallet's first transaction on a
 				network deploys its Safe there, and the deployment records each key's public key and the
-				wallet address. On Ethereum this is the activation, and it is what lets any of your keys add
-				the wallet on a new device. Your wallet name is not written on-chain. A wallet created
-				before December 2026 also has a record in the public registry on Gnosis Chain, with its
-				keys' public keys, credential IDs, authenticator models and flags, its name and key labels,
-				its address and the signed registration data; you can view it on the
+				wallet address. On Ethereum this saves the wallet to Ethereum, and it is what lets any one
+				of your keys add the wallet on a new device. Your wallet name is not written on-chain. A
+				wallet created before December 2026 also has a record in the public registry on Gnosis
+				Chain, with its keys' public keys, credential IDs, authenticator models and flags, its name
+				and key labels, its address and the signed registration data; you can view it on the
 				<a href={resolve('registry')}>registry page</a>. None of this holds a private key or can
 				move your funds.
 			</li>

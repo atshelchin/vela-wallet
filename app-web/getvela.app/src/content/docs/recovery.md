@@ -16,13 +16,13 @@ Safe on Ethereum.
 ## Where your keys are recorded
 
 Your wallet's address is computed from all the keys you create it with. The
-record of those keys is the wallet itself: **activating** it on Ethereum deploys
-its Safe there, and the deployment stores each key's public key as the Safe's
+record of those keys is the wallet itself: **saving it to Ethereum** (its first
+transaction there) deploys its Safe, and the deployment stores each key's public key as the Safe's
 owner configuration. Nobody can edit or delete it, and anyone can read it. (What
 is public is listed on [create your wallet](/docs/create-wallet#what-is-public).)
 No Vela service holds a copy, and nothing is written anywhere when you create
-the wallet: until you activate, the keys exist only in your passkeys and on the
-device that made them.
+the wallet: until it is saved to Ethereum, the keys exist only in your passkeys
+and on the device that made them.
 
 ## Signing in on a new device
 
@@ -39,26 +39,31 @@ Each check that fails stops the sign-in and says why: an address with no Safe
 behind it, a Safe whose keys were changed outside Vela, or a passkey that isn't
 one of the wallet's keys. If no node answers, you can try again.
 
-You can also choose the passkey first; the app then asks for the address and
-finishes with the same signature. Account lists aren't synced between devices;
+You can also choose the passkey first. If that passkey made a wallet before
+December 2026, the app finds it with no address ([below](#wallets-created-before-december-2026));
+otherwise it asks for the address and finishes with the same signature. Account lists aren't synced between devices;
 signing in rebuilds them.
 
-<Callout type="warning" title="Activate a multi-key wallet before you need it">
+<Callout type="warning" title="Save a multi-key wallet to Ethereum before you need it">
 A wallet with a <strong>single key</strong> can be added to a new device before
-it is activated: one signature from that key recovers its public key, and the
-address you entered confirms it. A wallet with <strong>several keys</strong>
-cannot, because one key can't tell the app what the others were — it must be
-activated on Ethereum first, from a device that has it. The app warns you before
-you sign out of or erase a device holding such a wallet.
+it is saved to Ethereum: one signature from that key recovers its public key, and
+the address you entered confirms it. A wallet with <strong>several keys</strong>
+needs every one of its passkeys there, used one after another, because one key
+can't tell the app what the others were. Once it is saved to Ethereum, any one key
+is enough. The app warns you before you sign out of or erase a device holding a
+wallet that isn't saved yet.
 </Callout>
 
 ## Wallets created before December 2026
 
 Older wallets were recorded in a public **registry contract** on Gnosis Chain
-when they were created. When Ethereum holds no Safe at the address you entered,
-the app reads that contract directly — no Vela service in between — and checks
-that the recorded keys compute to the address. Nothing new is written to the
-registry.
+when they were created, and they still need no address on a new device: when you
+sign in with a passkey this device doesn't know, the app first looks that
+passkey's key up in the contract directly — no Vela service in between — and
+keeps only a wallet whose recorded keys compute to its address. If the passkey
+belongs to several wallets, you choose one from a list. The same check runs when
+you enter an address and Ethereum holds no Safe there. Nothing new is written to
+the registry.
 
 ## The honest limits
 
@@ -83,8 +88,8 @@ What makes that unlikely is having more than one way in:
 
 ## What Vela can and cannot do
 
-- **Can:** keep the relay running, so your transactions, including the activation,
-  are submitted.
+- **Can:** keep the relay running, so your transactions, including the one that
+  saves your wallet to Ethereum, are submitted.
 - **Cannot:** move your funds or freeze your wallet by itself, add or remove keys,
   or recover a key you have lost. Vela holds no key and no role on your Safe; it
   does write and serve the software that asks your keys to sign.

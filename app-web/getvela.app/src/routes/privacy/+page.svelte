@@ -55,10 +55,10 @@
 		<h2>What becomes public on-chain</h2>
 		<p>
 			Your wallet is a Safe contract. Its first transaction on a network deploys it there, and on
-			Ethereum that first transaction is its <strong>activation</strong>: Vela asks you to activate
-			a wallet on Ethereum before it sends anything on another network, because the other networks
-			read the wallet's keys from Ethereum. What a deployment records is readable by anyone,
-			permanent, and cannot be edited or deleted by us or anyone else:
+			Ethereum that first transaction <strong>saves the wallet to Ethereum</strong>: Vela asks you
+			to save a wallet to Ethereum before it sends anything on another network, because the other
+			networks read the wallet's keys from Ethereum. What a deployment records is readable by
+			anyone, permanent, and cannot be edited or deleted by us or anyone else:
 		</p>
 		<ul>
 			<li>

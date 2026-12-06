@@ -368,9 +368,9 @@
 			Vela wallets created before December 2026 have their passkey public keys recorded here, on
 			Gnosis, each entry signed by the passkey itself — no server can forge one. The registry is
 			read-only now: nothing new is written, and a newer wallet's keys are recorded by its own Safe
-			when it is activated on Ethereum. Your wallet doesn't depend on this registry. This page reads
-			the <a href={contractUrl} target="_blank" rel="noopener">contracts</a> straight from your browser.
-			Don't trust us — verify.
+			when the wallet is saved to Ethereum. Your wallet doesn't depend on this registry. This page
+			reads the <a href={contractUrl} target="_blank" rel="noopener">contracts</a> straight from your
+			browser. Don't trust us — verify.
 		</p>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		<div class="reg-stat" aria-live="polite">

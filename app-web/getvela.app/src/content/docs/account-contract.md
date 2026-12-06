@@ -24,7 +24,7 @@ authors:
 
 Vela's own contracts are not in this list. Your wallet's keys are recorded by
 the contracts above — the Safe's owners and the WebAuthn signers — when it is
-activated on Ethereum ([recovery](/docs/recovery)). Wallets created before
+saved to Ethereum by its first transaction there ([recovery](/docs/recovery)). Wallets created before
 December 2026 also have a record in Vela's **public-key registry** on Gnosis
 (with its companion domain registry, and the earlier index they replaced), which
 the apps now only read. They hold no funds and have no role in your Safe.

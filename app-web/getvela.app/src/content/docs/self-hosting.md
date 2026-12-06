@@ -29,15 +29,15 @@ funding an address on a chain. Nothing here is needed to use Vela day to day.
 
 ## The map
 
-| Piece                     | What it does                                                                          | Vela's default                      | Can you replace it?                                       | Without it                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------- |
-| **Relay**                 | Receives your signed operation, pays the gas, submits it, collects the fee you signed | `vela-relay-cf.getvela.app`         | Yes — run [vela-relay](#relay) and point the wallet at it | You can't send                                              |
-| **Your Safe on Ethereum** | The record of your wallet's keys: its owners and each key's public key                | Written by your wallet's activation | Not needed — it is your own contract                      | —                                                           |
-| **Networks**              | Each network's name, coin, RPC endpoint, explorer and logo                            | Built into the apps                 | Nothing to replace — add any other network in Settings    | —                                                           |
-| **Prices**                | Values in your display currency                                                       | Chainlink price feeds on Ethereum   | Nothing to replace — read through your Ethereum RPC node  | Values show as unavailable; amounts in coins are unaffected |
-| **RPC nodes**             | Reading balances, simulating transactions, reading prices and wallet keys             | Public endpoints per network        | Yes — per network, in Settings → Networks                 | Vela fails over between endpoints                           |
-| **The apps**              | The wallet itself                                                                     | wallet.getvela.app, release builds  | Yes — [build them](#web-app)                              | —                                                           |
-| **getvela.app**           | The domain your passkeys belong to                                                    | —                                   | **No** — see [below](#if-getvela-app-disappears)          | —                                                           |
+| Piece                     | What it does                                                                          | Vela's default                     | Can you replace it?                                       | Without it                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------- |
+| **Relay**                 | Receives your signed operation, pays the gas, submits it, collects the fee you signed | `vela-relay-cf.getvela.app`        | Yes — run [vela-relay](#relay) and point the wallet at it | You can't send                                              |
+| **Your Safe on Ethereum** | The record of your wallet's keys: its owners and each key's public key                | Its first transaction on Ethereum  | Not needed — it is your own contract                      | —                                                           |
+| **Networks**              | Each network's name, coin, RPC endpoint, explorer and logo                            | Built into the apps                | Nothing to replace — add any other network in Settings    | —                                                           |
+| **Prices**                | Values in your display currency                                                       | Chainlink price feeds on Ethereum  | Nothing to replace — read through your Ethereum RPC node  | Values show as unavailable; amounts in coins are unaffected |
+| **RPC nodes**             | Reading balances, simulating transactions, reading prices and wallet keys             | Public endpoints per network       | Yes — per network, in Settings → Networks                 | Vela fails over between endpoints                           |
+| **The apps**              | The wallet itself                                                                     | wallet.getvela.app, release builds | Yes — [build them](#web-app)                              | —                                                           |
+| **getvela.app**           | The domain your passkeys belong to                                                    | —                                  | **No** — see [below](#if-getvela-app-disappears)          | —                                                           |
 
 Wallets created before December 2026 also have a record in the public-key
 **registry contract** on Gnosis (`0x94fD…1EA9`). Nobody owns it and Vela no
@@ -170,8 +170,9 @@ Then put `https://your-relay` in the **Vela relay** field.
 - A custom network you added before changing the relay keeps the relay address
   it was added with.
 - The relay is an ordinary bundler for your wallet: it sponsors nothing. Your
-  wallet's activation on Ethereum, like every other transaction, is paid from the
-  wallet's own coin. The relay's README lists the settings of the release you
+  wallet's first transaction on Ethereum, which saves it there, is paid like every
+  other from the wallet's own balance (on Ethereum: ETH, or a supported stablecoin
+  — USDC, USDT, DAI or PYUSD). The relay's README lists the settings of the release you
   run, including where it reads each chain's details from.
 - A network on your own machine or local network (`localhost`, `192.168.…`) can
   only be served by a relay that can reach it. On a relay that only you can
@@ -192,10 +193,11 @@ their place:
   app reads that Safe's owners and each key's public key from Ethereum, checks
   that those keys derive the address you entered, and asks one of your passkeys
   to sign; the signature must verify against one of them. A wallet with more
-  than one key that is not activated yet can be added only with every one of its
-  passkeys: the app checks that together they derive the address. A one-key wallet that is not
-  activated yet is recognised from the signature alone. Older wallets are read
-  from the registry contract on Gnosis. No index is asked.
+  than one key that is not saved to Ethereum yet can be added only with every one
+  of its passkeys: the app checks that together they derive the address. A one-key
+  wallet that is not saved yet is recognised from the signature alone. Wallets
+  created before December 2026 are found from the registry contract on Gnosis by
+  the passkey alone, with no address to type. No index is asked.
 - **Network details.** The networks Vela ships, with their coins, endpoints,
   explorers and logos, are built into every app. A network you add is described
   by what you type, or by what the dApp that asked for it said.
@@ -224,7 +226,7 @@ chain is missing and deploys what anyone can deploy; [networks & fees](/docs/net
 explains the requirements. The check includes the two contracts a wallet with
 more than one key needs, and marks them as such — a chain without them still
 runs a one-key wallet. On any network other than Ethereum, the wallet builds its
-deployment from the keys it reads from Ethereum, so activate on Ethereum first.
+deployment from the keys it reads from Ethereum, so save the wallet to Ethereum first.
 
 ## What still points at Vela after all this
 

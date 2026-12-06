@@ -141,7 +141,7 @@ confirm screen and in Settings.
 
 ### Your first transaction on a network
 
-Once your wallet is activated on Ethereum, you can receive on any network before
+Once your wallet is saved to Ethereum, you can receive on any network before
 your wallet exists there. The first time
 you send from a network, that transaction also deploys your wallet contract (and
 one small signer contract for each extra key). The deployment gas is included in
@@ -189,8 +189,8 @@ The wallet checks again every few seconds while that screen is open. Once the
 treasury is funded it carries on by itself; on the confirm screen it only closes
 the notice, because signing is always yours to start.
 
-There is no per-wallet gas account and no activation deposit: an earlier version
-of Vela had one, and it no longer exists.
+There is no per-wallet gas account and no deposit to set a wallet up: an earlier
+version of Vela had one, and it no longer exists.
 
 ### When a relay can't reach a network
 

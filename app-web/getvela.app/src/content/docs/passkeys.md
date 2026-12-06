@@ -70,8 +70,8 @@ hardware security key that syncs nowhere.
 
 ## Where the public key goes
 
-Your keys' **public** halves are recorded on Ethereum when you activate the
-wallet: they are its Safe's owner configuration, so a new device can read them
+Your keys' **public** halves are recorded on Ethereum when the wallet is saved
+there: they are its Safe's owner configuration, so a new device can read them
 from the address you enter. That is the subject of
 [recovery & sign-in](/docs/recovery).
 

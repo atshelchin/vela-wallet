@@ -92,7 +92,9 @@ test('two doors: Sign in (the three places a passkey is) and Add a wallet', asyn
 	// No address field at the Sign in door any more: the address is its own door.
 	await expect(doors.getByRole('textbox')).toHaveCount(0);
 	await expect(page.getByTestId('signin-add-wallet')).toBeVisible();
-	await expect(page.getByTestId('signin-add-wallet')).toContainText(en('onboarding.login.addWallet'));
+	await expect(page.getByTestId('signin-add-wallet')).toContainText(
+		en('onboarding.login.addWallet')
+	);
 	await expect(page.getByTestId('signin-add-wallet')).toContainText(
 		en('onboarding.login.addWalletBody')
 	);
@@ -111,7 +113,9 @@ test('two doors: Sign in (the three places a passkey is) and Add a wallet', asyn
 	// Then where the passkey is, under the address as typed.
 	const method = page.getByTestId('signin-add-method');
 	await expect(method).toBeVisible();
-	await expect(method.getByRole('heading', { name: en('onboarding.login.addWallet') })).toBeVisible();
+	await expect(
+		method.getByRole('heading', { name: en('onboarding.login.addWallet') })
+	).toBeVisible();
 	await expect(page.getByTestId('signin-add-address')).toHaveText(ADDRESS);
 	await expect(method.locator('.methods .method')).toHaveCount(3);
 

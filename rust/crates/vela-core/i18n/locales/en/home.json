@@ -39,24 +39,19 @@
   },
   "activation": {
     "gate": {
-      "notActiveReason": "Activate this wallet on Ethereum first",
-      "notActiveWay": "Activate it first: send this wallet's first transaction on Ethereum mainnet.",
-      "unknownReason": "Can't confirm the wallet is active on Ethereum",
+      "notActiveReason": "Save this wallet to Ethereum first",
+      "notActiveWay": "Send this wallet's first transaction on Ethereum mainnet to save it.",
+      "unknownReason": "Can't confirm this wallet is saved to Ethereum",
       "unknownWay": "Ethereum didn't answer, so nothing was sent. Check your connection and try again."
     },
     "card": {
-      "title": "Activate on Ethereum",
-      "body": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, you'll need the wallet's address and its passkey to restore it.",
-      "bodyMultiKey": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, the wallet can't be restored.",
-      "addressLabel": "Your Ethereum address",
-      "fee": "Activation sends one transaction on Ethereum mainnet. Network fee: about {{amount}} ETH.",
-      "feePending": "Working out the network fee…",
-      "needEth": "Send at least {{amount}} ETH to this address first.",
-      "action": "Activate"
+      "title": "Save this wallet to Ethereum",
+      "body": "This wallet's address setup is stored only in this browser. Its first transaction on Ethereum mainnet saves the setup to Ethereum; after that it can be found from any device and network. If this browser's data is cleared before then, the wallet may not be recoverable.",
+      "action": "Save to Ethereum"
     },
     "send": {
-      "title": "Activate wallet",
-      "note": "This transaction moves no money. It sets up your wallet on Ethereum and records its passkeys' public keys there, so every other network can read them."
+      "title": "Save to Ethereum",
+      "note": "This transaction moves no money. It saves the wallet's address setup to Ethereum, where other networks and devices read it."
     },
     "storageAtRisk": "This browser may clear its data on its own."
   }

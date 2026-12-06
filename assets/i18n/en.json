@@ -224,21 +224,21 @@
    "anyway": "Sign Out Anyway",
    "cancel": "Cancel",
    "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted.",
-   "notActive": "A multi-key wallet on this device is not active on Ethereum yet, and no device can add it until it is. Sign out now and you may lose access to it.",
-   "notActiveNamed": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — sign out now and you may lose access to it."
+   "notActive": "A multi-key wallet on this device is not saved to Ethereum yet, and no device can add it until it is. Sign out now and you may lose access to it.",
+   "notActiveNamed": "Not saved to Ethereum yet: {{names}}. No device can add a wallet until it is — sign out now and you may lose access to it."
   },
   "eraseDevice": {
    "title": "Erase This Device",
    "subtitle": "Delete everything Vela stored here",
    "desc": "Everything Vela stored on this device is deleted. No backup, no undo.",
    "loses": "You lose: transaction history, dApp permissions, custom tokens and networks, endpoint settings and every preference.",
-   "keeps": "You keep the wallet: its passkeys are with your passkey provider, not this app — sign in again (with its address, if no device here has it) and the same address returns. Not erased: Vela Relay keeps sent transactions up to 14 days, and once the wallet is active on Ethereum its public keys are recorded there permanently; no one can delete them.",
+   "keeps": "You keep the wallet: its passkeys are with your passkey provider, not this app — sign in again (with its address, if no device here has it) and the same address returns. Not erased: Vela Relay keeps sent transactions up to 14 days, and once the wallet is saved to Ethereum its public keys are recorded there permanently; no one can delete them.",
    "confirm": "Erase Everything",
    "cancel": "Cancel",
    "failed": "The erase did not finish. Some data is still on this device and you are still signed in — try again.",
    "failedHeld": "Everything Vela stored here was deleted, but another tab still has Vela's storage open, so the erase could not finish. Close Vela in your other tabs and windows, then try again.",
-   "notActive": "Not active on Ethereum yet: {{names}}. No device can add a wallet until it is — erase now and you may lose access to it.",
-   "notActiveAck": "I understand I may lose a wallet that isn’t active on Ethereum"
+   "notActive": "Not saved to Ethereum yet: {{names}}. No device can add a wallet until it is — erase now and you may lose access to it.",
+   "notActiveAck": "I understand I may lose a wallet that isn’t saved to Ethereum"
   },
   "formatNote": {
    "system": "System",
@@ -351,24 +351,19 @@
  },
  "activation": {
   "gate": {
-   "notActiveReason": "Activate this wallet on Ethereum first",
-   "notActiveWay": "Activate it first: send this wallet's first transaction on Ethereum mainnet.",
-   "unknownReason": "Can't confirm the wallet is active on Ethereum",
+   "notActiveReason": "Save this wallet to Ethereum first",
+   "notActiveWay": "Send this wallet's first transaction on Ethereum mainnet to save it.",
+   "unknownReason": "Can't confirm this wallet is saved to Ethereum",
    "unknownWay": "Ethereum didn't answer, so nothing was sent. Check your connection and try again."
   },
   "card": {
-   "title": "Activate on Ethereum",
-   "body": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, you'll need the wallet's address and its passkey to restore it.",
-   "bodyMultiKey": "This wallet's address setup is stored only in this browser. Activation is this wallet's first transaction on Ethereum mainnet; after that it can be restored on any device. If this browser's data is cleared before then, the wallet can't be restored.",
-   "addressLabel": "Your Ethereum address",
-   "fee": "Activation sends one transaction on Ethereum mainnet. Network fee: about {{amount}} ETH.",
-   "feePending": "Working out the network fee…",
-   "needEth": "Send at least {{amount}} ETH to this address first.",
-   "action": "Activate"
+   "title": "Save this wallet to Ethereum",
+   "body": "This wallet's address setup is stored only in this browser. Its first transaction on Ethereum mainnet saves the setup to Ethereum; after that it can be found from any device and network. If this browser's data is cleared before then, the wallet may not be recoverable.",
+   "action": "Save to Ethereum"
   },
   "send": {
-   "title": "Activate wallet",
-   "note": "This transaction moves no money. It sets up your wallet on Ethereum and records its passkeys' public keys there, so every other network can read them."
+   "title": "Save to Ethereum",
+   "note": "This transaction moves no money. It saves the wallet's address setup to Ethereum, where other networks and devices read it."
   },
   "storageAtRisk": "This browser may clear its data on its own."
  },
@@ -589,8 +584,8 @@
    "body": "The registry on-chain holds a different set of keys for your passkey than the key index gave. Don't receive anything here — remove this wallet and sign in again."
   },
   "beforeActivation": {
-   "notActive": "Until this wallet is activated, receive on Ethereum only.",
-   "othersLocked": "Opens after activation"
+   "notActive": "Until this wallet is saved to Ethereum, receive on Ethereum only.",
+   "othersLocked": "Opens once saved to Ethereum"
   }
  },
  "assets": {
@@ -752,7 +747,7 @@
   },
   "create": {
    "accountNamePlaceholder": "Everyday wallet",
-   "ack0": "My public keys are written to Ethereum when I activate the wallet — public and permanent. My wallet's name stays in my passkeys and on my devices.",
+   "ack0": "My public keys are written to Ethereum when the wallet is saved there — public and permanent. My wallet's name stays in my passkeys and on my devices.",
    "ack1": "My private key stays in my device's password manager or security key. Vela never sees it.",
    "ack2": "I have read and agree to the ",
    "ack2And": " and ",
@@ -871,13 +866,13 @@
     "notOneOfKeysTitle": "This passkey isn't one of the wallet's keys",
     "notOneOfKeysBody": "The passkey you used doesn't control the wallet at this address. Check the address, or sign in with another passkey. Nothing was saved.",
     "multiKeyNotActiveTitle": "These passkeys don't make this address",
-    "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't activated on Ethereum, so Vela can't read its keys. Use every one of its passkeys, or activate it from a device that has it. Nothing was saved.",
+    "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't saved to Ethereum, so Vela can't read its keys. Use every one of its passkeys, or save it to Ethereum from a device that has it. Nothing was added.",
     "keyAlreadyUsedTitle": "Already used",
     "keyAlreadyUsedBody": "This passkey was already used for this wallet. Use a different one."
    },
    "collect": {
     "title": "Use each of this wallet's passkeys",
-    "body": "This passkey alone doesn't make this address, and the wallet isn't activated on Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
+    "body": "This passkey alone doesn't make this address, and the wallet isn't saved to Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
     "count": "{{used}} of up to {{max}} passkeys used",
     "next": "Use another passkey",
     "stop": "Stop",

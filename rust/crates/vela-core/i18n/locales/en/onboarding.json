@@ -59,7 +59,7 @@
     },
     "create": {
       "accountNamePlaceholder": "Everyday wallet",
-      "ack0": "My public keys are written to Ethereum when I activate the wallet — public and permanent. My wallet's name stays in my passkeys and on my devices.",
+      "ack0": "My public keys are written to Ethereum when the wallet is saved there — public and permanent. My wallet's name stays in my passkeys and on my devices.",
       "ack1": "My private key stays in my device's password manager or security key. Vela never sees it.",
       "ack2": "I have read and agree to the ",
       "ack2And": " and ",
@@ -178,13 +178,13 @@
         "notOneOfKeysTitle": "This passkey isn't one of the wallet's keys",
         "notOneOfKeysBody": "The passkey you used doesn't control the wallet at this address. Check the address, or sign in with another passkey. Nothing was saved.",
         "multiKeyNotActiveTitle": "These passkeys don't make this address",
-        "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't activated on Ethereum, so Vela can't read its keys. Use every one of its passkeys, or activate it from a device that has it. Nothing was saved.",
+        "multiKeyNotActiveBody": "The passkeys you used don't make this address together, and the wallet isn't saved to Ethereum, so Vela can't read its keys. Use every one of its passkeys, or save it to Ethereum from a device that has it. Nothing was added.",
         "keyAlreadyUsedTitle": "Already used",
         "keyAlreadyUsedBody": "This passkey was already used for this wallet. Use a different one."
       },
       "collect": {
         "title": "Use each of this wallet's passkeys",
-        "body": "This passkey alone doesn't make this address, and the wallet isn't activated on Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
+        "body": "This passkey alone doesn't make this address, and the wallet isn't saved to Ethereum, so its other keys can't be read there. If it has several passkeys, use each of them in turn. Vela adds the wallet once together they make this address.",
         "count": "{{used}} of up to {{max}} passkeys used",
         "next": "Use another passkey",
         "stop": "Stop",

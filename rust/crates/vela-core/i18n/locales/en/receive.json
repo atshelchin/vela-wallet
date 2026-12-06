@@ -42,8 +42,8 @@
       "body": "The registry on-chain holds a different set of keys for your passkey than the key index gave. Don't receive anything here — remove this wallet and sign in again."
     },
     "beforeActivation": {
-      "notActive": "Until this wallet is activated, receive on Ethereum only.",
-      "othersLocked": "Opens after activation"
+      "notActive": "Until this wallet is saved to Ethereum, receive on Ethereum only.",
+      "othersLocked": "Opens once saved to Ethereum"
     }
   }
 }

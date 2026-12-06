@@ -120,14 +120,15 @@ const CORPUS_BYTES: usize = 990_499;
 /// 100,900 under the owner's last approved 218,100: a cut, not a raise.
 ///
 /// 2026-12-07 (spec 111 B14, before activation): the owner's copy for a
-/// wallet not yet active — the home card's one- and several-passkey bodies,
-/// the storage line, Receive's "Ethereum only" and "opens after activation",
-/// and the key collection's six words and one refusal: 12 leaves in each
-/// locale. Measured: the runtime route 118,348, compiled in 111,718. The line
-/// goes to ~1 KB above the runtime measurement, as every move before has:
-/// 119,400 — still 58,000 under the 177,400 the D7 note required, and 98,700
-/// under the owner's last approved 218,100.
-const SC005_BUDGET: usize = 119_400;
+/// wallet not yet saved to Ethereum — the storage line, Receive's "Ethereum
+/// only" and "opens once saved to Ethereum", and the key collection's six
+/// words and one refusal: 11 leaves in each locale, while the card lost its
+/// address label and its three amount lines (4). Measured: the runtime route
+/// 117,502, compiled in 110,892. The line goes to ~1 KB above the runtime
+/// measurement, as every move before has: 118,500 — still 58,900 under the
+/// 177,400 the D7 note required, and 99,600 under the owner's last approved
+/// 218,100.
+const SC005_BUDGET: usize = 118_500;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///
@@ -149,9 +150,9 @@ const SC005_BUDGET: usize = 119_400;
 /// 2026-12-06 (spec 111 cleanup): with the budget again, to the reduction
 /// 117,200 allows (100 − 117,200 / 990,499 ≈ 88.17%).
 ///
-/// 2026-12-07 (spec 111 B14): with the budget, to the reduction 119,400
-/// allows (100 − 119,400 / 990,499 ≈ 87.95%).
-const SC005_REDUCTION_PERCENT: f64 = 87.9;
+/// 2026-12-07 (spec 111 B14): with the budget, to the reduction 118,500
+/// allows (100 − 118,500 / 990,499 ≈ 88.04%).
+const SC005_REDUCTION_PERCENT: f64 = 88.0;
 
 fn engine_with(active: &str) -> I18n {
     let en = match Catalog::embedded("en") {

@@ -45,6 +45,8 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 
 | B12 | **Language fallback (D7)**: a device or browser in any Chinese variant (`zh-*`, including Traditional `zh-Hant`/`zh-TW`/`zh-HK`) gets Simplified Chinese; every other language gets English. A stored choice of a removed language is cleared and falls back the same way. | Simplified Chinese is far more readable than English for a Traditional reader; English is the authoritative copy for everyone else. |
 
+| B13 | **Sign-in screen, one shape on every surface (D5)**: two doors. **Sign in** (passkey) opens a wallet already on this device, unchanged. **Add a wallet** asks for the address *first*, reads Ethereum (`reading_chain`), then asks for the passkey — the owner's flow. A passkey used at **Sign in** that matches no wallet here falls into the same path (`needs_address`), reusing its signature. | The owner's flow is the explicit door; the fallback avoids a dead end without a second prompt. |
+
 ## Removed services
 
 | Service | Was used for | After |

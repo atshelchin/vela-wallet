@@ -1,5 +1,5 @@
 {
- "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None).",
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None).",
  "cases": [
   {
    "name": "code-present",
@@ -38,6 +38,113 @@
    "fn": "activation_from_code",
    "input": {
     "code": "<html>"
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-code",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "0x6080604052"
+    }
+   },
+   "expect": "active"
+  },
+  {
+   "name": "answer-no-code",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "0x"
+    }
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "answer-zeros",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "0x0000"
+    }
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "answer-node-error-is-not-not-active",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "error",
+     "message": "header not found"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-revert-is-not-not-active",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "error",
+     "message": "execution reverted"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-unreachable",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "unreachable"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-not-hex",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "<html>"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-malformed-no-result",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-malformed-number",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": 42
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-unknown-type",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "maybe"
+    }
    },
    "expect": "unknown"
   },

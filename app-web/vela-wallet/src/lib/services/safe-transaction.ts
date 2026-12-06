@@ -50,7 +50,8 @@ import {
 	userOpSubmitStep,
 	type RelayRejection,
 	type SubmitReply,
-	userOpValidityWindow
+	userOpValidityWindow,
+	initCodeForAccount
 } from '#lib/core/kernels.ts';
 import { rpcCall } from './rpc-adapter';
 import { maybeDeliveredOf, PoolFailedError } from './rpc-pool';
@@ -1091,7 +1092,7 @@ export async function estimateTransactionFee(
 	const estimateAccount = deployed
 		? { nonce, initCode: new Uint8Array(0) }
 		: publicKeyHex
-			? { nonce: '0x0', initCode: buildInitCodeFor(publicKeyHex) }
+			? { nonce: '0x0', initCode: buildInitCodeFor(from, publicKeyHex) }
 			: null;
 	if (!estimateAccount) {
 		throw new Error(
@@ -1705,7 +1706,7 @@ async function runUserOpGasSimulation(params: {
 		} else {
 			if (!publicKeyHex) return { kind: 'context_unavailable' };
 			nonce = '0x0';
-			initCode = buildInitCodeFor(publicKeyHex);
+			initCode = buildInitCodeFor(account, publicKeyHex);
 		}
 	} catch {
 		return { kind: 'context_unavailable' };
@@ -1953,7 +1954,9 @@ async function sendUserOpTempo(
 			'Could not fetch the account nonce — the network may be unstable. Please try again.'
 		);
 	}
-	const initCode: Uint8Array = deployed ? new Uint8Array(0) : buildInitCodeFor(publicKeyHex);
+	const initCode: Uint8Array = deployed
+		? new Uint8Array(0)
+		: buildInitCodeFor(safeAddress, publicKeyHex);
 	const nonce: string = deployed ? (nonceResult as string) : '0x0';
 
 	// Static realistic-gas model — a floor/fallback for pricing the reimbursement.
@@ -2200,7 +2203,9 @@ async function sendUserOpInBand(
 			'Could not fetch the account nonce — the network may be unstable. Please try again.'
 		);
 	}
-	const initCode: Uint8Array = deployed ? new Uint8Array(0) : buildInitCodeFor(publicKeyHex);
+	const initCode: Uint8Array = deployed
+		? new Uint8Array(0)
+		: buildInitCodeFor(safeAddress, publicKeyHex);
 	const nonce: string = deployed ? (nonceResult as string) : '0x0';
 
 	// The batch: the user's calls + one fee leg (native value or stablecoin transfer).
@@ -2538,9 +2543,15 @@ export function buildInitCodeForKeys(publicKeyHexes: string[]): Uint8Array {
 	return assembleInitCode(setupData, saltNonce);
 }
 
-/** InitCode for whatever signer shape a call site carries. */
-export function buildInitCodeFor(signer: WalletSigner): Uint8Array {
-	return buildInitCodeForKeys(keyHexesOf(signer));
+/**
+ * The initCode an undeployed `account` is deployed with, from whatever signer
+ * shape a call site carries — through the core's guard
+ * (`initCodeForAccount`): refused unless the keys derive `account`, so a wrong
+ * key set (one key of a multi-key wallet, another wallet's keys) never reaches
+ * a passkey prompt or the bundler.
+ */
+export function buildInitCodeFor(account: string, signer: WalletSigner): Uint8Array {
+	return initCodeForAccount(account, keyHexesOf(signer));
 }
 
 // ---------------------------------------------------------------------------

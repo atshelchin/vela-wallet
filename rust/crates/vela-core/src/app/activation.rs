@@ -411,6 +411,22 @@ pub fn activation_of_wire(name: &str) -> Activation {
     serde_json::from_value(serde_json::Value::String(name.trim().to_owned())).unwrap_or_default()
 }
 
+/// [`activation_from_answer`] over the JSON a shell hands across — the
+/// [`ChainAnswer`] to its `eth_getCode(address)` read on chain 1, as the node
+/// gave it (`{"type":"ok","result":…}` | `{"type":"error","message":…}` |
+/// `{"type":"unreachable"}`) — answered as a wire name. The shell judges
+/// nothing: a node's JSON-RPC error is `unknown`, never `not_active`; a result
+/// that is not hex is `unknown`; an answer that does not parse is no answer,
+/// `unknown`. Only code is `active`.
+#[must_use]
+pub fn activation_from_answer_json(answer_json: &str) -> String {
+    activation_wire(
+        serde_json::from_str::<ChainAnswer>(answer_json).map_or(Activation::Unknown, |answer| {
+            activation_from_answer(&answer)
+        }),
+    )
+}
+
 /// The wire name of an [`Activation`].
 #[must_use]
 pub fn activation_wire(activation: Activation) -> String {
@@ -492,6 +508,25 @@ mod tests {
             }),
             Activation::Active
         );
+    }
+
+    #[test]
+    fn answer_json_is_judged_by_the_core() {
+        let read = |json: &str| activation_from_answer_json(json);
+        assert_eq!(read(r#"{"type":"ok","result":"0x6080"}"#), "active");
+        assert_eq!(read(r#"{"type":"ok","result":"0x"}"#), "not_active");
+        assert_eq!(read(r#"{"type":"ok","result":"<html>"}"#), "unknown");
+        // A node's error is not "not active".
+        assert_eq!(
+            read(r#"{"type":"error","message":"header not found"}"#),
+            "unknown"
+        );
+        assert_eq!(read(r#"{"type":"unreachable"}"#), "unknown");
+        // A shell's malformed answer is no answer — never active.
+        assert_eq!(read(r#"{"type":"ok"}"#), "unknown");
+        assert_eq!(read(r#"{"type":"ok","result":42}"#), "unknown");
+        assert_eq!(read("not json"), "unknown");
+        assert_eq!(read(""), "unknown");
     }
 
     #[test]

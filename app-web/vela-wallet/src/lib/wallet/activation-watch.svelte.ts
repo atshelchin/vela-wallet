@@ -4,7 +4,7 @@
  * account's ETH there.
  *
  * Three reads, none of them a judgement: `eth_getCode` on chain 1
- * (`readActivation`, the core's `activationFromCode`), the fee core's quote of
+ * (`readActivation`, the core's `activationFromAnswer`), the fee core's quote of
  * the activation call (`activationCall`: zero value to the account itself,
  * priced as a send of it would be — initCode included, D4), and
  * `eth_getBalance` on chain 1. What the card draws, and whether Activate is

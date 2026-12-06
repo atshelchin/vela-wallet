@@ -747,6 +747,18 @@ pub fn activation_from_code(code: Option<String>) -> String {
     activation::activation_wire(activation::activation_from_code(code.as_deref()))
 }
 
+/// The activation from the shell's answer to the `eth_getCode(address)` read
+/// on chain 1, as the node gave it — a `ChainAnswer` as JSON (`{"type":"ok",
+/// "result"}` | `{"type":"error","message"}` | `{"type":"unreachable"}`):
+/// `"active"` | `"not_active"` | `"unknown"`. The core's rule
+/// (`activation::activation_from_answer`): a node's error, a non-hex result or
+/// an answer that does not parse is `unknown`, never `not_active` or `active`.
+#[wasm_bindgen(js_name = activationFromAnswer)]
+#[must_use]
+pub fn activation_from_answer(answer_json: &str) -> String {
+    vela_core::app::activation::activation_from_answer_json(answer_json)
+}
+
 /// THE gate (spec 111 B8): `{"type":"allowed"}` |
 /// `{"type":"refused","refusal":"not_active"|"unknown"}` for a user operation
 /// on `chainId` from a wallet whose activation is `activation`.

@@ -357,7 +357,7 @@ const seenSuites = [];
 // tests, the extension twin). Named one by one, so a new file without a `suite`
 // fails here instead of being skipped unseen.
 const OTHER_RUNNERS = new Map([
-  ['activation.json', 'activation_vectors.rs (spec 111 step 6)'],
+  ['activation.json', 'activation_vectors.rs, services/activation.test.ts (spec 111 step 6)'],
   ['balance-pool-unreached.json', 'app_balance_dashboard.rs'],
   ['balance-stamp.json', 'app_balance_dashboard.rs'],
   ['incoming-scan.json', 'app_incoming_scan.rs'],

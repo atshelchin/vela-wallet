@@ -3,16 +3,26 @@
  * activation gate (B8), the home's "Activate on Ethereum" card and the
  * machines' `ReadActivation`.
  *
- * `eth_getCode(address)` on chain 1 through the RPC pool; what the answer
- * MEANS is the core's (`activationFromCode`): code is `active`, none is
- * `not_active`, no node answering is `unknown` — which never counts as
- * active. `active` is permanent (a Safe cannot be undeployed), so an account
- * the device already knows as activated is not read again.
+ * One `eth_getCode(address, "latest")` on chain 1 through the RPC pool — the
+ * pool's one endpoint that answers (it fails over on a transport failure; it
+ * does not ask a second node to agree). The answer goes to the core as the
+ * node gave it (`readChain`: the result verbatim, a JSON-RPC error as an
+ * error, nothing as `unreachable`), and what it MEANS is the core's
+ * (`activationFromAnswer`): code is `active`; no code is `not_active`; a
+ * node's error, a result that is not hex, or no node answering is `unknown`,
+ * which never counts as active. `active` is permanent (a Safe cannot be
+ * undeployed), so an account the device already knows as activated is not
+ * read again.
+ *
+ * Activation is a gate, not a key source: on another network the wallet's
+ * keys are read from Ethereum and must derive its address before anything is
+ * built from them (spec 111 B10), so a node that claims code it does not
+ * have opens the gate onto a refusal, not onto someone else's keys.
  */
-import { activationFromCode } from '#lib/core/kernels.ts';
+import { activationFromAnswer } from '#lib/core/kernels.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
+import { readChain } from '#lib/onboarding/core/chain-read.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
-import { rpcCall } from './rpc-adapter';
 
 /** Ethereum mainnet — where every wallet's configuration lives (D3). */
 export const ACTIVATION_CHAIN_ID = 1;
@@ -57,14 +67,16 @@ export async function readActivation(
 	known = knownActive(address)
 ): Promise<Activation> {
 	if (known) return 'active';
-	let code: string | null;
+	let activation: Activation;
 	try {
-		const response = await rpcCall('eth_getCode', [address, 'latest'], ACTIVATION_CHAIN_ID);
-		code = !response.error && typeof response.result === 'string' ? response.result : null;
+		activation = activationFromAnswer(
+			await readChain(ACTIVATION_CHAIN_ID, { type: 'get_code', address })
+		);
 	} catch {
-		code = null;
+		// `readChain` answers `unreachable` rather than throw; anything else
+		// here read nothing.
+		activation = 'unknown';
 	}
-	const activation = activationFromCode(code);
 	for (const listener of listeners) {
 		try {
 			listener(address, activation);

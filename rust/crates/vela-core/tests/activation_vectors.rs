@@ -1,15 +1,16 @@
 //! Spec 111 step 6 — one activation gate for every shell. The shared vectors
 //! (`tests/vectors/activation.json`) are answered here by the core's rule
 //! through the same text doors the bindings use (`activation_from_code`,
-//! `activation_submit_gate`, `activation_gate_view`, `activate_card`,
-//! `activation_call`), and by each shell through its binding of them.
+//! `activation_from_answer`, `activation_submit_gate`, `activation_gate_view`,
+//! `activate_card`, `activation_call`), and by the web through the wasm
+//! (`app-web/vela-wallet/src/lib/services/activation-vectors.test.ts`).
 
 #![cfg(feature = "crux")]
 
 use serde_json::Value;
 use vela_core::app::activation::{
-    activate_card_json, activation_call_json, activation_from_code, activation_wire,
-    gate_view_json, submit_gate_json,
+    activate_card_json, activation_call_json, activation_from_answer_json, activation_from_code,
+    activation_wire, gate_view_json, submit_gate_json,
 };
 
 fn vectors() -> Value {
@@ -51,6 +52,9 @@ fn every_activation_vector_is_the_cores_answer() {
         let got = match case["fn"].as_str().unwrap_or_default() {
             "activation_from_code" => {
                 Value::String(activation_wire(activation_from_code(text(input, "code"))))
+            }
+            "activation_from_answer" => {
+                Value::String(activation_from_answer_json(&input["answer"].to_string()))
             }
             "submit_gate" => parsed(Some(submit_gate_json(chain(), activation()))),
             "gate_view" => parsed(gate_view_json(chain(), activation())),

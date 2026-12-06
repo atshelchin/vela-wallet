@@ -22,6 +22,7 @@ import type { SigningPlan } from '#lib/core/generated/SigningPlan.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
 import type { Identity } from '#lib/core/generated/Identity.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
 import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
 import type { ActivationCall } from '#lib/core/generated/ActivationCall.ts';
 import type { GateView } from '#lib/core/generated/GateView.ts';
@@ -501,6 +502,18 @@ function concatKeyBlocks(publicKeyHexes: string[]): Uint8Array {
 }
 
 /** The counterfactual Safe for a founding key set; N=1 is byte-identical to `computeAddress`. */
+/**
+ * Spec 111 B10: the `initCode` of the account at `account`, from its key set —
+ * refused (a `CoreError`) unless those keys derive `account`
+ * (`user_op::init_code_for_account`). The guard that an undeployed Safe is
+ * only ever deployed from the keys that make its address, on any network.
+ */
+export function initCodeForAccount(account: string, publicKeyHexes: string[]): Uint8Array {
+	return translated(() =>
+		fromHex(stripHexPrefix(wasm.initCodeForAccount(account, JSON.stringify(publicKeyHexes))))
+	);
+}
+
 export function computeSafeAddressMulti(publicKeyHexes: string[]): {
 	address: string;
 	saltNonce: Uint8Array;
@@ -1353,11 +1366,14 @@ export function accountWithIdentity(account: unknown, identity: Identity): Accou
 // ---------------------------------------------------------------------------
 
 /**
- * The activation from an `eth_getCode(address)` answer on chain 1 — `null`
- * when no node answered, which is `unknown`, never `active`.
+ * The activation from the answer to the `eth_getCode(address)` read on chain
+ * 1, handed over as the node gave it — the core's rule
+ * (`activation::activation_from_answer`): only code is `active`; no code is
+ * `not_active`; a node's error, a result that is not hex, or no node
+ * answering is `unknown`, which never counts as active.
  */
-export function activationFromCode(code: string | null): Activation {
-	return wasm.activationFromCode(code ?? undefined) as Activation;
+export function activationFromAnswer(answer: ChainAnswer): Activation {
+	return wasm.activationFromAnswer(JSON.stringify(answer)) as Activation;
 }
 
 /** THE gate (B8): may a user operation on `chainId` go, for this activation? */

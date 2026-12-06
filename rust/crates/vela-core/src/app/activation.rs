@@ -591,18 +591,19 @@ pub fn is_activation_call(account: &str, to: &str, value_wei: &str, data: &str) 
 /// address, and the words every place says it in (B14) — the home card, the
 /// Receive screen, the end of creating.
 ///
-/// **Why.** Until the activation lands, the only record of a wallet's public
-/// keys is the device that made it (and, for a sign-in on a new device, the
-/// passkeys themselves). Web storage is volatile: a person clears site data, or
-/// Safari's tracking prevention wipes script-writable storage after seven days
-/// without a visit. A one-key wallet survives that — its address is its key's
-/// own Safe, so its passkey alone adds it again anywhere. A multi-key wallet
-/// does not: it can be added again only with **every** one of its passkeys
-/// (the sign-in's key collection, `login`), and without them what it holds is
-/// out of reach. So the address is offered on Ethereum only — to receive the
-/// ETH the activation needs — and every other network opens once Ethereum
-/// holds the keys. The address cannot be hidden (it is the same on every
-/// chain); the words say not to use it elsewhere yet.
+/// **Why (owner, 2026-12-07).** Until the activation — the wallet's first
+/// transaction on Ethereum mainnet, sent by the account itself; its ETH only
+/// pays the fee — lands, the wallet's address setup (the public-key
+/// configuration its address is computed from) is stored only in this
+/// browser. Web storage is volatile: a person clears site data, or Safari's
+/// tracking prevention wipes script-writable storage after seven days without
+/// a visit. A one-passkey wallet can then be restored only with its address
+/// and its passkey (its address is its key's own Safe); a multi-passkey wallet
+/// can't be restored (the key collection in `login` is a last resort that
+/// needs every one of its passkeys, and the words do not lean on it). So the
+/// address is offered on Ethereum only — where the fee for the activation is
+/// paid — and every other network opens once Ethereum holds the setup. The
+/// address cannot be hidden (it is the same on every chain).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct PreActivation {
@@ -611,64 +612,52 @@ pub struct PreActivation {
     /// The activation could not be confirmed (`Unknown`): treated as not
     /// active here, and said so.
     pub unconfirmed: bool,
-    /// More than one founding key: losing this device's record costs the
-    /// wallet unless every passkey is still at hand.
+    /// More than one founding passkey: clearing this browser before the
+    /// activation loses the wallet.
     pub multi_key: bool,
-    /// The home card's body (`activation.card.body` / `…bodyMultiKey`).
+    /// The home card's body, and the note under "Wallet created"
+    /// (`activation.card.body` one passkey / `…bodyMultiKey` several).
     pub card_body_key: String,
-    /// The Receive screen's warning title ("Receive only on Ethereum for
-    /// now" / "Can't confirm this wallet is activated").
+    /// Receive's warning title: "Until this wallet is activated, receive on
+    /// Ethereum only." — or, unconfirmed, "Can't confirm the wallet is active
+    /// on Ethereum" with that sentence as [`Self::receive_line_key`].
     pub receive_title_key: String,
-    /// Its first sentence: not active yet, or couldn't be confirmed.
-    pub receive_lead_key: String,
-    /// The rest: what clearing this browser costs (one key / several), and
-    /// not to use the address on other networks yet.
-    pub receive_body_key: String,
-    /// "Activation needs about {{amount}} ETH." — drawn when the fee is known.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub receive_line_key: Option<String>,
+    /// The activation's fee line ("Activation sends one transaction on
+    /// Ethereum mainnet. Network fee: about {{amount}} ETH.") — drawn when the
+    /// fee is quoted.
     pub amount_key: String,
     /// What a network other than Ethereum says in place of the address.
     pub others_key: String,
-    /// The line under "Wallet created".
+    /// The line under "Wallet created" (the card's body).
     pub created_key: String,
-    /// The browser has not agreed to keep this site's data (`persist()`
-    /// refused or unavailable) while a multi-key wallet is not active: the
-    /// warning says so. `None` otherwise — including before it was asked.
+    /// The browser refused to keep this site's data (`persist()` refused or
+    /// unavailable): "This browser may clear its data on its own." `None`
+    /// otherwise — including before it was asked.
     #[cfg_attr(feature = "bindings", ts(optional = nullable))]
     pub storage_key: Option<String>,
 }
 
 pub const CARD_BODY_KEY: &str = "activation.card.body";
 pub const CARD_BODY_MULTI_KEY: &str = "activation.card.bodyMultiKey";
+pub const CARD_FEE_KEY: &str = "activation.card.fee";
 pub const STORAGE_AT_RISK_KEY: &str = "activation.storageAtRisk";
-pub const RECEIVE_TITLE_KEY: &str = "receive.beforeActivation.title";
-pub const RECEIVE_UNKNOWN_TITLE_KEY: &str = "receive.beforeActivation.unknownTitle";
 pub const RECEIVE_NOT_ACTIVE_KEY: &str = "receive.beforeActivation.notActive";
-pub const RECEIVE_UNKNOWN_KEY: &str = "receive.beforeActivation.unknown";
-pub const RECEIVE_SINGLE_KEY: &str = "receive.beforeActivation.singleKey";
-pub const RECEIVE_MULTI_KEY: &str = "receive.beforeActivation.multiKey";
-pub const RECEIVE_AMOUNT_KEY: &str = "receive.beforeActivation.amount";
 pub const RECEIVE_OTHERS_KEY: &str = "receive.beforeActivation.othersLocked";
-pub const CREATED_SINGLE_KEY: &str = "onboarding.create.notActiveSingleKey";
-pub const CREATED_MULTI_KEY: &str = "onboarding.create.notActiveMultiKey";
 
 /// Every corpus key [`pre_activation`] can name — for the corpus test.
-pub const PRE_ACTIVATION_KEYS: [&str; 13] = [
+pub const PRE_ACTIVATION_KEYS: [&str; 7] = [
     CARD_BODY_KEY,
     CARD_BODY_MULTI_KEY,
+    CARD_FEE_KEY,
     STORAGE_AT_RISK_KEY,
-    RECEIVE_TITLE_KEY,
-    RECEIVE_UNKNOWN_TITLE_KEY,
     RECEIVE_NOT_ACTIVE_KEY,
-    RECEIVE_UNKNOWN_KEY,
-    RECEIVE_SINGLE_KEY,
-    RECEIVE_MULTI_KEY,
-    RECEIVE_AMOUNT_KEY,
     RECEIVE_OTHERS_KEY,
-    CREATED_SINGLE_KEY,
-    CREATED_MULTI_KEY,
+    UNKNOWN_REASON_KEY,
 ];
 
-/// [`PreActivation`] for a wallet of `key_count` founding keys whose
+/// [`PreActivation`] for a wallet of `key_count` founding passkeys whose
 /// activation is `activation`; `None` once it is active (receive anywhere).
 /// `storage_durable` is the browser's answer to `navigator.storage.persist()`
 /// (`Some(false)`: refused or unavailable; `None`: not asked yet).
@@ -683,30 +672,27 @@ pub fn pre_activation(
     }
     let unconfirmed = activation == Activation::Unknown;
     let multi_key = key_count > 1;
-    let pick = |single: &str, multi: &str| if multi_key { multi } else { single }.to_owned();
+    let body = if multi_key {
+        CARD_BODY_MULTI_KEY
+    } else {
+        CARD_BODY_KEY
+    };
     Some(PreActivation {
         receive_chain_id: ACTIVATION_CHAIN_ID,
         unconfirmed,
         multi_key,
-        card_body_key: pick(CARD_BODY_KEY, CARD_BODY_MULTI_KEY),
+        card_body_key: body.to_owned(),
         receive_title_key: if unconfirmed {
-            RECEIVE_UNKNOWN_TITLE_KEY
-        } else {
-            RECEIVE_TITLE_KEY
-        }
-        .to_owned(),
-        receive_lead_key: if unconfirmed {
-            RECEIVE_UNKNOWN_KEY
+            UNKNOWN_REASON_KEY
         } else {
             RECEIVE_NOT_ACTIVE_KEY
         }
         .to_owned(),
-        receive_body_key: pick(RECEIVE_SINGLE_KEY, RECEIVE_MULTI_KEY),
-        amount_key: RECEIVE_AMOUNT_KEY.to_owned(),
+        receive_line_key: unconfirmed.then(|| RECEIVE_NOT_ACTIVE_KEY.to_owned()),
+        amount_key: CARD_FEE_KEY.to_owned(),
         others_key: RECEIVE_OTHERS_KEY.to_owned(),
-        created_key: pick(CREATED_SINGLE_KEY, CREATED_MULTI_KEY),
-        storage_key: (multi_key && storage_durable == Some(false))
-            .then(|| STORAGE_AT_RISK_KEY.to_owned()),
+        created_key: body.to_owned(),
+        storage_key: (storage_durable == Some(false)).then(|| STORAGE_AT_RISK_KEY.to_owned()),
     })
 }
 

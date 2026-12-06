@@ -161,6 +161,7 @@
       "labelWalletName": "Wallet-Name",
       "valueUnlimited": "Unbegrenzt",
       "valueAll": "Alles",
+      "valueNeverExpires": "Läuft nie ab",
       "warnOrderTerms": "Die Beträge dieses Auftrags werden hier nicht angezeigt — vorher auf der Website prüfen.",
       "simResultLabel": "Simulationsergebnis",
       "simResultNoChange": "Keine Vermögensänderungen",

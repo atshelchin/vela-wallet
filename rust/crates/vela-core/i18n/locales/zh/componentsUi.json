@@ -161,6 +161,7 @@
       "labelWalletName": "钱包名称",
       "valueUnlimited": "无限额",
       "valueAll": "全部",
+      "valueNeverExpires": "永不过期",
       "warnOrderTerms": "此订单的金额不在这里显示 — 请先在网站上核对。",
       "batchSubtitle": "{{count}} 笔交易，一并签名",
       "batchCall": "合约调用",

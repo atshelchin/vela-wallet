@@ -1568,6 +1568,7 @@
    "labelWalletName": "Nome del wallet",
    "valueUnlimited": "Illimitato",
    "valueAll": "Tutto",
+   "valueNeverExpires": "Non scade mai",
    "warnOrderTerms": "Gli importi di questo ordine non sono mostrati qui — controllali prima sul sito.",
    "simResultLabel": "Risultato della simulazione",
    "simResultNoChange": "Nessuna variazione di asset",

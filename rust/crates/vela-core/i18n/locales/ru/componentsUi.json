@@ -161,6 +161,7 @@
       "labelWalletName": "Имя кошелька",
       "valueUnlimited": "Без лимита",
       "valueAll": "Всё",
+      "valueNeverExpires": "Бессрочно",
       "warnOrderTerms": "Суммы этой заявки здесь не показаны — сначала проверьте их на сайте.",
       "simResultLabel": "Результат симуляции",
       "simResultNoChange": "Нет изменений активов",

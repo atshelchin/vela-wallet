@@ -213,6 +213,7 @@
       "labelWalletName": "Wallet name",
       "valueUnlimited": "Unlimited",
       "valueAll": "All",
+      "valueNeverExpires": "Never expires",
       "warnOrderTerms": "This order's amounts aren't shown — check them on the site.",
       "batchSubtitle": "{{count}} transactions, signed together",
       "batchCall": "Contract call",

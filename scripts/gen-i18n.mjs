@@ -1593,8 +1593,13 @@ for (let i = 1; i < PATHS.length; i++) {
 //   describe`). `onboarding.create.ack0` changes value only (keys reach
 //   Ethereum at activation). 2462 + 30 = 2492 paths, 2361 leaves, 131
 //   branches.
-if (PATHS.length !== 2492) fail(`expected 2492 paths (2361 leaf + 131 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2361) fail(`expected 2361 leaf paths, got ${leafSet.size}`);
+// 2493 (spec 111, DAI's permit read clearly, 2026-12-06): + 1 leaf,
+//   `componentsUi.signing.valueNeverExpires` — the `ClearTerm` a DAI
+//   permit's `expiry` of 0 reads as ("Never expires" / "永不过期"), beside
+//   `valueUnlimited` and `valueAll` under the existing branch. 2492 + 1 =
+//   2493 paths, 2362 leaves, 131 branches.
+if (PATHS.length !== 2493) fail(`expected 2493 paths (2362 leaf + 131 branch), got ${PATHS.length}`);
+if (leafSet.size !== 2362) fail(`expected 2362 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 131) fail(`expected 131 branch paths, got ${branchSet.size}`);
 // The on-demand catalogs, pinned the same way (leaves of every locale's union):

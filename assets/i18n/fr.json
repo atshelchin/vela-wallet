@@ -1568,6 +1568,7 @@
    "labelWalletName": "Nom du portefeuille",
    "valueUnlimited": "Illimité",
    "valueAll": "Tout",
+   "valueNeverExpires": "N’expire jamais",
    "warnOrderTerms": "Les montants de cet ordre ne sont pas affichés ici — vérifiez-les d'abord sur le site.",
    "simResultLabel": "Résultat de la simulation",
    "simResultNoChange": "Aucun changement d’actif",

@@ -161,6 +161,7 @@
       "labelWalletName": "Tên ví",
       "valueUnlimited": "Không giới hạn",
       "valueAll": "Tất cả",
+      "valueNeverExpires": "Không bao giờ hết hạn",
       "warnOrderTerms": "Số tiền của lệnh này không hiển thị ở đây — hãy kiểm tra trên trang web trước.",
       "simResultLabel": "Kết quả mô phỏng",
       "simResultNoChange": "Không có thay đổi tài sản",

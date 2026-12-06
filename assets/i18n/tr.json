@@ -1563,6 +1563,7 @@
    "labelWalletName": "Cüzdan adı",
    "valueUnlimited": "Sınırsız",
    "valueAll": "Tümü",
+   "valueNeverExpires": "Süresiz",
    "warnOrderTerms": "Bu emrin tutarları burada gösterilmiyor — önce sitede kontrol edin.",
    "simResultLabel": "Simülasyon sonucu",
    "simResultNoChange": "Varlık değişikliği yok",

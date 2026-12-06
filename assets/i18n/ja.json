@@ -1563,6 +1563,7 @@
    "labelWalletName": "ウォレット名",
    "valueUnlimited": "無制限",
    "valueAll": "全額",
+   "valueNeverExpires": "無期限",
    "warnOrderTerms": "この注文の金額は表示されません — サイトでご確認ください。",
    "simResultLabel": "シミュレーション結果",
    "simResultNoChange": "資産の変動なし",

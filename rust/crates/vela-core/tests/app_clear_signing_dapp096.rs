@@ -665,9 +665,11 @@ fn a_permit2_batch_names_every_token() {
             "Amount: Unlimited",
             // BNB Chain's wrapped coin is the registry's there: no address (097 D).
             "Token: WBNB? (0xbb4cdb...bc095c)",
-            "Amount: 5 USDC",
-            "Spender: Uniswap Universal Router",
+            // Each token's allowance lapses on its own date, beside it.
             "Expires: 2026-11-01, 21:20",
+            "Amount: 5 USDC",
+            "Expires: 2026-11-01, 21:20",
+            "Spender: Uniswap Universal Router",
             "Valid until: 2026-10-02, 21:50",
             "record: Some(\"Approve\")",
         ]

@@ -161,6 +161,7 @@
       "labelWalletName": "Nombre de la billetera",
       "valueUnlimited": "Ilimitado",
       "valueAll": "Todo",
+      "valueNeverExpires": "Nunca vence",
       "warnOrderTerms": "Los montos de esta orden no se muestran aquí — revísalos primero en el sitio.",
       "simResultLabel": "Resultado de la simulación",
       "simResultNoChange": "Sin cambios de activos",

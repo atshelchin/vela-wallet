@@ -1863,8 +1863,9 @@ fn a_permit2_allowance_is_described_by_the_app_itself() {
 
 /// DAI's permit shares the primary type name `Permit` and nothing else — it
 /// takes `allowed`, not `value`. The built-in ERC-2612 descriptor, matched on
-/// the whole `encodeType`, does not apply, and nothing is fetched (spec 111):
-/// the message is shown as its raw typed data.
+/// the whole `encodeType`, does not apply: DAI's own reading does, which says
+/// what `allowed: true` grants — no amount, every DAI — rather than reading a
+/// `value` the message does not have. (Its cases: `app_clear_signing_dai_permit`.)
 #[test]
 fn a_dai_style_permit_is_not_the_standards_permit() {
     let mut sut = Sut::new();
@@ -1905,11 +1906,15 @@ fn a_dai_style_permit_is_not_the_standards_permit() {
     assert!(ops.is_empty(), "nothing is fetched");
     let view = sut.view();
     assert!(view.resolved);
-    assert!(
-        view.result.is_none(),
-        "not the standard's Permit: the built-in descriptor does not apply"
-    );
-    assert_eq!(view.surface, ClearSurface::BlindTypedData);
+    assert_eq!(view.surface, ClearSurface::ClearSign);
+    let result = view.result.expect("DAI's own reading");
+    let amount = result
+        .fields
+        .iter()
+        .find(|f| f.label == "Max spending amount")
+        .expect("what it grants");
+    assert_eq!(amount.value, "Unlimited", "no `value` read where none is");
+    assert_eq!(result.risk, ClearRisk::Danger);
 }
 
 fn permit2_single_typed_data() -> String {

@@ -161,6 +161,7 @@
       "labelWalletName": "Nama dompet",
       "valueUnlimited": "Tanpa batas",
       "valueAll": "Semua",
+      "valueNeverExpires": "Tidak pernah kedaluwarsa",
       "warnOrderTerms": "Jumlah order ini tidak ditampilkan di sini — periksa dulu di situs.",
       "simResultLabel": "Hasil simulasi",
       "simResultNoChange": "Tidak ada perubahan aset",

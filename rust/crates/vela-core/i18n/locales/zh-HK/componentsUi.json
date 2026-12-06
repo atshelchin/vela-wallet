@@ -161,6 +161,7 @@
       "labelWalletName": "錢包名稱",
       "valueUnlimited": "無上限",
       "valueAll": "全部",
+      "valueNeverExpires": "永不過期",
       "warnOrderTerms": "此訂單的金額不會在此顯示 — 請先在網站上核對。",
       "simResultLabel": "模擬結果",
       "simResultNoChange": "沒有資產變動",

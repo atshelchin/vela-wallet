@@ -179,6 +179,29 @@ pub(crate) const PERMIT2_ADDRESS: &str = "0x000000000022d473030f116ddee9f6b43ac7
 /// type first, then its dependencies alphabetically.
 const ERC2612_PERMIT_ENCODE_TYPE: &str =
     "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)";
+/// DAI's own permit, older than ERC-2612 and shaped differently: no amount,
+/// a boolean — `allowed: true` sets the spender's allowance to
+/// `type(uint256).max`, `false` sets it to zero — and an `expiry` of 0 that
+/// means the signature never lapses.
+const DAI_PERMIT_ENCODE_TYPE: &str =
+    "Permit(address holder,address spender,uint256 nonce,uint256 expiry,bool allowed)";
+/// The registry's DAI rows whose contract takes [`DAI_PERMIT_ENCODE_TYPE`],
+/// each read on chain (2026-12-06): `PERMIT_TYPEHASH()` answers its keccak
+/// (`0xea2aa0a1…511acb`), and a fresh key's signed
+/// `permit(holder,spender,nonce,expiry,bool allowed,v,r,s)` simulates — for
+/// `allowed` true and false, `expiry` 0 and not — while a tampered one
+/// reverts `invalid-permit`. Ethereum's DAI signs under `{name: "Dai
+/// Stablecoin", version: "1", chainId: 1}`; Polygon's PoS DAI under `{name:
+/// "(PoS) Dai Stablecoin", version: "1", salt: 137}` (no `chainId`).
+///
+/// The registry's other DAI rows take no such permit: Optimism's and
+/// Arbitrum's (version "2"), Unichain's and X Layer's take the standard
+/// ERC-2612 one (read by [`permit_descriptor`]); BNB Chain's Binance-Peg
+/// "Dai Token" and Base's bridged DAI take none.
+const DAI_STYLE_PERMIT_TOKENS: [(u32, &str); 2] = [
+    (1, "0x6b175474e89094c44da98b954eedeac495271d0f"),
+    (137, "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063"),
+];
 const PERMIT2_SINGLE_ENCODE_TYPE: &str = "PermitSingle(PermitDetails details,address spender,uint256 sigDeadline)PermitDetails(address token,uint160 amount,uint48 expiration,uint48 nonce)";
 const PERMIT2_TRANSFER_ENCODE_TYPE: &str = "PermitTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline)TokenPermissions(address token,uint256 amount)";
 const PERMIT2_BATCH_ENCODE_TYPE: &str = "PermitBatch(PermitDetails[] details,address spender,uint256 sigDeadline)PermitDetails(address token,uint160 amount,uint48 expiration,uint48 nonce)";
@@ -964,6 +987,10 @@ pub enum ClearTerm {
     /// An amount of `type(uint256).max` with no threshold: all of it — a
     /// withdraw-all (096 F5).
     ValueAll,
+    /// A deadline that never comes — a DAI permit's `expiry` of 0, a
+    /// permit's `type(uint256).max` deadline: the signature (or allowance)
+    /// can be used at any time, however long from now.
+    ValueNeverExpires,
     // The wallet's own headline words (spec 093): what the sheet calls a
     // request no descriptor names, and what Activity titles it with. Never
     // matched from a descriptor's text — they are not in `WORDS` — only named
@@ -1093,7 +1120,11 @@ impl ClearTerm {
             .enumerate()
             .filter(|(at, (_, term))| Self::WORDS[..*at].iter().all(|(_, seen)| seen != term))
             .map(|(_, (_, term))| *term)
-            .chain([Self::ValueUnlimited, Self::ValueAll])
+            .chain([
+                Self::ValueUnlimited,
+                Self::ValueAll,
+                Self::ValueNeverExpires,
+            ])
             .chain(Self::HEADLINES)
     }
 
@@ -1106,8 +1137,9 @@ impl ClearTerm {
             .unwrap_or_default()
     }
 
-    /// The term for a field's value: the "Unlimited" a threshold prints, or
-    /// the "All" an amount of `type(uint256).max` reads as.
+    /// The term for a field's value: the "Unlimited" a threshold prints, the
+    /// "All" an amount of `type(uint256).max` reads as, or the "Never
+    /// expires" a deadline of none reads as.
     #[must_use]
     pub fn of_value(text: &str) -> Option<Self> {
         let text = text.trim();
@@ -1115,6 +1147,8 @@ impl ClearTerm {
             Some(Self::ValueUnlimited)
         } else if text.eq_ignore_ascii_case(ALL_WORD) {
             Some(Self::ValueAll)
+        } else if text.eq_ignore_ascii_case(NEVER_EXPIRES_WORD) {
+            Some(Self::ValueNeverExpires)
         } else {
             None
         }
@@ -2318,10 +2352,12 @@ fn project_result(mut r: ClearSignResult) -> ClearSignResult {
             .then(|| ClearTerm::of(&field.label))
             .flatten();
         // "Unlimited" only where a threshold printed it (a warning); "All"
-        // only on an amount — a descriptor's own "all" elsewhere is its text.
+        // only on an amount — a descriptor's own "all" elsewhere is its text;
+        // "Never expires" only on a date.
         field.value_term = ClearTerm::of_value(&field.value).filter(|term| match term {
             ClearTerm::ValueUnlimited => field.warning,
             ClearTerm::ValueAll => matches!(field.format.as_str(), "tokenAmount" | "amount"),
+            ClearTerm::ValueNeverExpires => field.format == "date",
             _ => false,
         });
     }
@@ -3543,7 +3579,7 @@ fn try_eip712(
     let unknown = unknown_token_addrs(model, &run, &descriptor, &matched_sig, &ctx);
     if unknown.is_empty() {
         let outcome = finish_eip712(model, &run, &descriptor, &matched_sig, source);
-        return conclude(model, outcome);
+        return conclude_typed(model, &run, outcome);
     }
     let then = WarmThen::Eip712 {
         descriptor,
@@ -3621,7 +3657,7 @@ fn warm_done(model: &mut Model, run: Run, then: WarmThen) -> Command<ClearSignin
             source,
         } => {
             let outcome = finish_eip712(model, &run, &descriptor, &matched_sig, source);
-            conclude(model, outcome)
+            conclude_typed(model, &run, outcome)
         }
     }
 }
@@ -3667,7 +3703,26 @@ fn conclude(
     model: &mut Model,
     result: Option<ClearSignResult>,
 ) -> Command<ClearSigningEffect, Event> {
-    model.result = result.map(|result| finalize(model, result));
+    conclude_naming(model, result, true)
+}
+
+/// [`conclude`] for a typed-data reading: a DAI permit over a token that does
+/// not take it borrows no registry name for its contract
+/// ([`dai_permit_off_its_token`]).
+fn conclude_typed(
+    model: &mut Model,
+    run: &Run,
+    result: Option<ClearSignResult>,
+) -> Command<ClearSigningEffect, Event> {
+    conclude_naming(model, result, !dai_permit_off_its_token(&run.req))
+}
+
+fn conclude_naming(
+    model: &mut Model,
+    result: Option<ClearSignResult>,
+    lend_registry_name: bool,
+) -> Command<ClearSigningEffect, Event> {
+    model.result = result.map(|result| finalize(model, result, lend_registry_name));
     model.resolved = true;
     model.run = None;
     render()
@@ -3991,7 +4046,11 @@ fn reserved_labels(fields: &mut [ClearSignField]) -> Vec<String> {
 /// wrote each line, which address is the signing account, whether anything
 /// goes to an address that is not, a dust minimum, an allowance. The words a
 /// description used against the certain decode raise the risk to danger.
-fn finalize(model: &Model, mut result: ClearSignResult) -> ClearSignResult {
+fn finalize(
+    model: &Model,
+    mut result: ClearSignResult,
+    lend_registry_name: bool,
+) -> ClearSignResult {
     let source = result.reading.source;
     let from = model.from.as_deref().filter(|f| is_hex_address_shape(f));
     for field in &mut result.fields {
@@ -4046,8 +4105,10 @@ fn finalize(model: &Model, mut result: ClearSignResult) -> ClearSignResult {
     }
     // A token Vela's own registry lists on this chain names its contract on
     // a single call too, as a batch's row does (097 N8): "USDC", not "no
-    // name known" over USDC's own `transfer`. Never where nothing lives.
-    if result.contract_name.is_none() && !model.no_code {
+    // name known" over USDC's own `transfer`. Never where nothing lives, and
+    // never over a DAI permit that contract does not take: a DAI-shaped
+    // permit over USDC's address is no USDC permit.
+    if result.contract_name.is_none() && !model.no_code && lend_registry_name {
         if let Some(token) = chain_id
             .zip(result.contract_address.as_deref())
             .and_then(|(chain_id, to)| registry_token(chain_id, to))
@@ -4568,6 +4629,10 @@ fn eip712_context(typed: &Value) -> Ctx {
     if let Some(order) = read_oneinch_order(typed) {
         entries.push(("#order".to_owned(), oneinch_order_context(&order)));
     }
+    // A DAI permit's terms, as the contract will apply them.
+    if let Some(permit) = read_dai_permit(typed) {
+        entries.push(("#permit".to_owned(), dai_permit_context(&permit)));
+    }
     Ctx::Map(entries)
 }
 
@@ -4805,6 +4870,11 @@ const U256_MAX_DEC: &str =
 /// The word an amount of `type(uint256).max` reads as (096 F4/F5).
 const ALL_WORD: &str = "All";
 
+/// The words a deadline of none reads as, where a descriptor asks for them
+/// (`"never": true` on a `date` field): a permit's sentinel deadline or
+/// expiration ([`never_date`]), a DAI permit's `expiry` of 0.
+const NEVER_EXPIRES_WORD: &str = "Never expires";
+
 /// `$ref` merge: `{...definitions[refPath], ...fd}` — the field def wins.
 fn merged_def(fd: &Value, definitions: &Value) -> Value {
     let Some(ref_path) = fd.get("$ref").and_then(Value::as_str) else {
@@ -4934,7 +5004,8 @@ fn format_field(
         "addressName" => format_address(run.req.chain_id(), raw),
         "amount" => format_native_amount(run, raw),
         "raw" => format_raw(raw),
-        "date" => format_date_field(run, raw),
+        "date" => format_date_field(run, raw, params),
+        "token" => format_token(model, run, raw, params),
         "duration" => format_duration(raw),
         "enum" => format_enum(raw, params, metadata),
         "nftName" => format_nft_name(raw, &run.locale),
@@ -5032,9 +5103,12 @@ fn format_token_amount(
 
     // The registry of this chain first, then what the chain itself answered.
     // Only when both are silent is the token known by its address alone.
+    // `listed: false` — a reading that holds only for some of the registry's
+    // tokens (a DAI permit) — lends the registry's name to none.
+    let listed = params.get("listed").and_then(Value::as_bool) != Some(false);
     let named = token_addr
         .as_deref()
-        .and_then(|addr| token_symbol(model, chain_id, addr));
+        .and_then(|addr| token_symbol_as(model, chain_id, addr, listed));
     // cs-1: a symbol only the token's own contract gives is that contract's
     // word about itself — any contract can answer "USDC". It reads "USDC?",
     // and nothing prices it.
@@ -5051,7 +5125,7 @@ fn format_token_amount(
     // stands alone there (097 N8).
     let coin = || match &token_addr {
         Some(addr) => {
-            let name = token_name(model, chain_id, addr);
+            let name = token_name_as(model, chain_id, addr, listed);
             Some(NamedCoin {
                 address: name
                     .as_ref()
@@ -5235,14 +5309,47 @@ fn format_raw(raw: Option<&Ctx>) -> Option<Formatted> {
     Some(Formatted::plain(truncate_hex(&js_string(raw)), "raw"))
 }
 
-fn format_date_field(run: &Run, raw: Option<&Ctx>) -> Option<Formatted> {
+/// A token, by its address: the row a worded amount's coin gets
+/// ([`token_row`]), for a reading that names a token with no amount beside
+/// it (a DAI permit that revokes). The registry's symbol stands alone; a
+/// symbol the token answered goes with its short address; with neither, the
+/// short address. `listed: false` asks no registry ([`token_symbol_as`]).
+fn format_token(model: &Model, run: &Run, raw: Option<&Ctx>, params: &Value) -> Option<Formatted> {
+    let addr = token_ref(raw.cloned()).filter(|a| is_hex_address_shape(a))?;
+    let addr = addr.to_lowercase();
+    let listed = params.get("listed").and_then(Value::as_bool) != Some(false);
+    let name = token_name_as(model, run.req.chain_id(), &addr, listed);
+    let registry = name.as_ref().is_some_and(|(_, registry)| *registry);
+    Some(Formatted {
+        address: (!registry).then(|| addr.clone()),
+        named_by_contract: name.is_some() && !registry,
+        token_address: Some(addr.clone()),
+        ..Formatted::plain(
+            name.map_or_else(|| short_address(&addr), |(label, _)| label),
+            "token",
+        )
+    })
+}
+
+fn format_date_field(run: &Run, raw: Option<&Ctx>, params: &Value) -> Option<Formatted> {
     let ts = dec_to_f64(&to_bigint(raw));
-    if ts == 0.0 {
-        return None;
-    }
-    // "No expiry" sentinels overflow into "Invalid Date" — omit instead.
-    if ts >= NO_DEADLINE_THRESHOLD || !ts.is_finite() {
-        return None;
+    // 0 and the "no expiry" sentinels are no date. Omitted — they overflow
+    // into "Invalid Date" — unless the descriptor knows they mean "never":
+    // `never` for a sentinel (`type(uint256).max`, Permit2's uint48 max —
+    // anything from 2100 on), `neverAtZero` for a 0 that never comes too (a
+    // DAI permit's `expiry`; an ERC-2612 or Permit2 deadline of 0 has
+    // already passed, so it is not one). The sheet then says so, in the
+    // danger tone where a grant that never lapses is the risk (`neverWarns`).
+    let flag = |key: &str| params.get(key).and_then(Value::as_bool) == Some(true);
+    let sentinel = ts >= NO_DEADLINE_THRESHOLD || !ts.is_finite();
+    if ts == 0.0 || sentinel {
+        if !(flag("never") && (sentinel || flag("neverAtZero"))) {
+            return None;
+        }
+        return Some(Formatted {
+            warning: flag("neverWarns"),
+            ..Formatted::plain(NEVER_EXPIRES_WORD.to_owned(), "date")
+        });
     }
     let now_sec = (run.now_ms / 1000.0).floor();
     let expired = ts > 1_000_000_000.0 && ts < now_sec;
@@ -5344,6 +5451,18 @@ fn collect_token_addrs(
     let mut addrs = Vec::new();
     for fd in field_defs {
         let def = merged_def(fd, definitions);
+        // A token row names its token by what the chain answered, so its
+        // token is read like an amount's.
+        if def.get("format").and_then(Value::as_str) == Some("token") {
+            let token = def
+                .get("path")
+                .and_then(Value::as_str)
+                .and_then(|path| token_ref(resolve_path(path, ctx)));
+            if let Some(addr) = token.filter(|a| is_hex_address_shape(a)) {
+                addrs.push(addr);
+            }
+            continue;
+        }
         if def.get("format").and_then(Value::as_str) != Some("tokenAmount") {
             continue;
         }
@@ -6393,7 +6512,22 @@ pub(crate) fn known_contract(chain_id: u32, addr: &str) -> Option<&'static Known
 /// A token's symbol, and whether it is the registry's on `chain_id`
 /// ([`registry_token`]) or the token contract's own answer to `symbol()`.
 fn token_symbol(model: &Model, chain_id: u32, addr: &str) -> Option<(String, bool)> {
-    registry_token(chain_id, addr)
+    token_symbol_as(model, chain_id, addr, true)
+}
+
+/// [`token_symbol`], with the registry asked only when `listed`: a reading
+/// that holds for some of the registry's tokens and not others (a DAI
+/// permit) names every other token by what the chain answered, as it would
+/// a stranger's.
+fn token_symbol_as(
+    model: &Model,
+    chain_id: u32,
+    addr: &str,
+    listed: bool,
+) -> Option<(String, bool)> {
+    listed
+        .then(|| registry_token(chain_id, addr))
+        .flatten()
         .map(|token| (token.symbol.to_owned(), true))
         .or_else(|| {
             model
@@ -6410,7 +6544,13 @@ fn token_symbol(model: &Model, chain_id: u32, addr: &str) -> Option<(String, boo
 /// can answer "USDC", so its short address goes beside it. `None` when
 /// nobody named the token.
 fn token_name(model: &Model, chain_id: u32, addr: &str) -> Option<(String, bool)> {
-    let (symbol, registry) = token_symbol(model, chain_id, addr)?;
+    token_name_as(model, chain_id, addr, true)
+}
+
+/// [`token_name`], with the registry asked only when `listed`
+/// ([`token_symbol_as`]).
+fn token_name_as(model: &Model, chain_id: u32, addr: &str, listed: bool) -> Option<(String, bool)> {
+    let (symbol, registry) = token_symbol_as(model, chain_id, addr, listed)?;
     Some(if registry {
         (symbol, true)
     } else {
@@ -7184,7 +7324,8 @@ fn build_cow_presign_result(run: &Run) -> Option<ClearSignResult> {
         dust: false,
     };
     let mut fields = vec![field("Order", Formatted::plain(truncate_hex(&uid), "raw"))];
-    if let Some(date) = format_date_field(run, Some(&Ctx::Num(valid_to.to_string()))) {
+    if let Some(date) = format_date_field(run, Some(&Ctx::Num(valid_to.to_string())), &Value::Null)
+    {
         fields.push(field("Valid until", date));
     }
     let expired = fields.iter().any(|f| f.expired);
@@ -7405,12 +7546,14 @@ fn local_typed_descriptor(req: &Req) -> Option<(Value, DescriptorSource)> {
         .filter(|known| matches!(known.address, PERMIT2_ADDRESS | PANCAKE_PERMIT2));
     if let Some(permit2) = permit2 {
         let mut descriptor = match encode_type.as_str() {
-            PERMIT2_SINGLE_ENCODE_TYPE => permit2_single_descriptor(),
-            PERMIT2_TRANSFER_ENCODE_TYPE => permit2_transfer_descriptor(),
+            PERMIT2_SINGLE_ENCODE_TYPE => permit2_single_descriptor(typed),
+            PERMIT2_TRANSFER_ENCODE_TYPE => permit2_transfer_descriptor(typed),
             PERMIT2_BATCH_ENCODE_TYPE => permit2_batch_descriptor(typed)?,
             // §37 (review 1-12): the witness forms — the transfer with the
             // dApp's own struct bound in — read as the transfer they are.
-            _ if permit2_witness_shape(typed, false) => permit2_witness_descriptor(&encode_type),
+            _ if permit2_witness_shape(typed, false) => {
+                permit2_witness_descriptor(&encode_type, typed)
+            }
             _ if permit2_witness_shape(typed, true) => {
                 permit2_batch_witness_descriptor(&encode_type, typed)?
             }
@@ -7433,11 +7576,143 @@ fn local_typed_descriptor(req: &Req) -> Option<(Value, DescriptorSource)> {
         descriptor["metadata"]["owner"] = json!(router.owner);
         return Some((descriptor, DescriptorSource::built_in(true)));
     }
+    // DAI's own permit, read the way the ERC-2612 one is: Vela decodes the
+    // message itself, names no contract and borrows no owner. Its token is
+    // DAI only where the registry's DAI on this chain takes this permit;
+    // anywhere else it is a token that answered for itself, if at all. A
+    // message that does not hold together as DAI's (an `allowed` that is no
+    // boolean, an address that is none) has no reading: it shows as the raw
+    // typed data it is.
+    if encode_type == DAI_PERMIT_ENCODE_TYPE {
+        let permit = read_dai_permit(typed)?;
+        return Some((
+            dai_permit_descriptor(&permit, !dai_permit_off_its_token(req)),
+            DescriptorSource::certain(false),
+        ));
+    }
     // The ERC-2612 permit, on whatever token signs it: the STANDARD's message,
     // so the sheet names no contract and borrows no owner from a descriptor —
     // the token's symbol beside the amount comes from the chain.
     (encode_type == ERC2612_PERMIT_ENCODE_TYPE)
-        .then(|| (permit_descriptor(), DescriptorSource::certain(false)))
+        .then(|| (permit_descriptor(typed), DescriptorSource::certain(false)))
+}
+
+// ---------------------------------------------------------------------------
+// DAI's permit: a boolean allowance, an expiry that may never come
+// ---------------------------------------------------------------------------
+
+/// What a DAI permit does once redeemed, read from the message as the signer
+/// will hash it.
+struct DaiPermit {
+    /// `true`: the spender may take every DAI, now and later; `false`: the
+    /// spender's allowance goes to zero.
+    allowed: bool,
+    /// Unix seconds; 0 when the signature never lapses.
+    expiry: alloy_primitives::U256,
+    nonce: alloy_primitives::U256,
+}
+
+/// The permit's terms, when `typed` is exactly DAI's `Permit` and every field
+/// reads as the type it is hashed as — by the same coercion the signer hashes
+/// with (`eip712::digest`, alloy's), so the sheet reads the `allowed` that is
+/// signed, never a looser one. Its token is the domain's verifying contract,
+/// so a message without one has no reading either.
+fn read_dai_permit(typed: &Value) -> Option<DaiPermit> {
+    use alloy_dyn_abi::{DynSolType, DynSolValue};
+    if typed.get("primaryType").and_then(Value::as_str) != Some("Permit")
+        || build_encode_type("Permit", typed.get("types")?) != DAI_PERMIT_ENCODE_TYPE
+        || !verifying_contract(typed).is_some_and(|vc| is_hex_address_shape(&vc))
+    {
+        return None;
+    }
+    let message = typed.get("message")?;
+    let read = |key: &str, ty: DynSolType| ty.coerce_json(message.get(key)?).ok();
+    let uint = |key: &str| match read(key, DynSolType::Uint(256))? {
+        DynSolValue::Uint(value, _) => Some(value),
+        _ => None,
+    };
+    read("holder", DynSolType::Address)?;
+    read("spender", DynSolType::Address)?;
+    let Some(DynSolValue::Bool(allowed)) = read("allowed", DynSolType::Bool) else {
+        return None;
+    };
+    Some(DaiPermit {
+        allowed,
+        expiry: uint("expiry")?,
+        nonce: uint("nonce")?,
+    })
+}
+
+/// `#permit` in a DAI permit's context — what [`dai_permit_descriptor`]
+/// reads: the allowance it sets (`type(uint256).max`, or 0), its expiry and
+/// its nonce, in decimal.
+fn dai_permit_context(permit: &DaiPermit) -> Ctx {
+    let allowance = if permit.allowed {
+        U256_MAX_DEC.to_owned()
+    } else {
+        "0".to_owned()
+    };
+    Ctx::Map(vec![
+        ("allowance".to_owned(), Ctx::Num(allowance)),
+        ("expiry".to_owned(), Ctx::Num(permit.expiry.to_string())),
+        ("nonce".to_owned(), Ctx::Num(permit.nonce.to_string())),
+    ])
+}
+
+/// `address` on `chain_id` is a registry DAI that takes DAI's own permit
+/// ([`DAI_STYLE_PERMIT_TOKENS`]).
+fn takes_dai_permit(chain_id: u32, address: &str) -> bool {
+    let address = address.to_ascii_lowercase();
+    DAI_STYLE_PERMIT_TOKENS
+        .iter()
+        .any(|(chain, dai)| *chain == chain_id && *dai == address)
+}
+
+/// `req` is DAI's permit over a verifying contract that does not take it —
+/// any token but a registry DAI listed in [`DAI_STYLE_PERMIT_TOKENS`]. Its
+/// token is then read as an unverified one: the registry lends it no name,
+/// neither on the Token row nor as the contract's name.
+fn dai_permit_off_its_token(req: &Req) -> bool {
+    let Req::Typed { typed, chain_id } = req else {
+        return false;
+    };
+    typed_encode_type(req).as_deref() == Some(DAI_PERMIT_ENCODE_TYPE)
+        && !verifying_contract(typed).is_some_and(|vc| takes_dai_permit(*chain_id, &vc))
+}
+
+/// A DAI permit, read as the allowance it sets (built for the message in
+/// hand, since what it does is the message's `allowed` to say).
+///
+/// `allowed: true` is the ERC-2612 permit at its most dangerous: "Max
+/// spending amount — Unlimited", the token on its own row, the spender, and
+/// until when the signature can be used — "Never expires", in the danger
+/// tone, when its `expiry` is 0. `allowed: false` takes the allowance away:
+/// "Revoke", the token, the spender. The nonce is shown: it is the one thing
+/// that keeps a never-expiring signature from being redeemed after another
+/// permit.
+///
+/// `listed`: the token is the registry's DAI on this chain and takes this
+/// permit. Otherwise no registry name is lent to it — a DAI-shaped permit
+/// over USDC's address is no USDC permit.
+fn dai_permit_descriptor(permit: &DaiPermit, listed: bool) -> Value {
+    let mut fields = vec![if permit.allowed {
+        json!({ "path": "#permit.allowance", "label": "Max spending amount", "format": "tokenAmount", "params": { "tokenPath": "@.to", "threshold": UNLIMITED_256, "listed": listed }, "visible": "always" })
+    } else {
+        json!({ "path": "@.to", "label": "Token", "format": "token", "params": { "listed": listed }, "visible": "always" })
+    }];
+    fields.push(json!({ "path": "spender", "label": "Spender", "format": "addressName", "visible": "always" }));
+    fields.push(json!({ "path": "#permit.expiry", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp", "never": true, "neverAtZero": true, "neverWarns": permit.allowed } }));
+    fields.push(json!({ "path": "#permit.nonce", "label": "Nonce", "format": "raw" }));
+    fields.push(json!({ "path": "holder", "label": "Owner", "visible": "never" }));
+    json!({
+        "context": { "eip712": {} },
+        "display": { "formats": {
+            DAI_PERMIT_ENCODE_TYPE: {
+                "intent": if permit.allowed { "Authorize spending of tokens" } else { "Revoke" },
+                "fields": fields,
+            },
+        } },
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -7556,7 +7831,8 @@ fn oneinch_order_descriptor(order: &OneInchOrder) -> Value {
 /// `PermitSingle` — an off-chain allowance: a spender, a cap, and the date it
 /// stops. The cap is the field the approval guard edits, so it is the field
 /// the sheet leads with.
-fn permit2_single_descriptor() -> Value {
+fn permit2_single_descriptor(typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "details.amount"));
     json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -7565,8 +7841,8 @@ fn permit2_single_descriptor() -> Value {
                 "fields": [
                     { "path": "details.amount", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "details.token", "threshold": UNLIMITED_160 } },
                     { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "details.expiration", "label": "Expires", "format": "date", "params": { "encoding": "timestamp" } },
-                    { "path": "sigDeadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "details.expiration", "label": "Expires", "format": "date", "params": date },
+                    { "path": "sigDeadline", "label": "Valid until", "format": "date", "params": date },
                 ],
             },
         } },
@@ -7574,20 +7850,29 @@ fn permit2_single_descriptor() -> Value {
 }
 
 /// `PermitBatch` — `PermitSingle` for several tokens at once (096 F6): every
-/// token's own cap (and the token it is in) on its own rows, then the
-/// spender and the dates. Built for the message in hand, because how many
+/// token's own cap (and the token it is in) on its own rows, each followed by
+/// its own expiration — the tokens' allowances lapse each on its own date, so
+/// the first token's said nothing about the rest — then the spender and the
+/// signature's deadline. Built for the message in hand, because how many
 /// tokens it names is the message's to say.
 fn permit2_batch_descriptor(typed: &Value) -> Option<Value> {
     let count = typed.get("message")?.get("details")?.as_array()?.len();
     if count == 0 || count > PERMIT2_BATCH_MAX_TOKENS {
         return None;
     }
-    let mut fields: Vec<Value> = (0..count)
-        .map(|index| json!({ "path": format!("details.{index}.amount"), "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": format!("details.{index}.token"), "threshold": UNLIMITED_160 } }))
+    let unlimited: Vec<bool> = (0..count)
+        .map(|index| message_unlimited(typed, &format!("details.{index}.amount")))
         .collect();
+    let mut fields: Vec<Value> = Vec::new();
+    for (index, unlimited) in unlimited.iter().enumerate() {
+        fields.push(json!({ "path": format!("details.{index}.amount"), "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": format!("details.{index}.token"), "threshold": UNLIMITED_160 } }));
+        fields.push(json!({ "path": format!("details.{index}.expiration"), "label": "Expires", "format": "date", "params": never_date(*unlimited) }));
+    }
     fields.push(json!({ "path": "spender", "label": "Spender", "format": "addressName" }));
-    fields.push(json!({ "path": "details.0.expiration", "label": "Expires", "format": "date", "params": { "encoding": "timestamp" } }));
-    fields.push(json!({ "path": "sigDeadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } }));
+    let date = never_date(unlimited.iter().any(|u| *u));
+    fields.push(
+        json!({ "path": "sigDeadline", "label": "Valid until", "format": "date", "params": date }),
+    );
     Some(json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -7602,7 +7887,8 @@ fn permit2_batch_descriptor(typed: &Value) -> Option<Value> {
 /// `PermitTransferFrom` — a one-shot authorization to move an exact amount.
 /// Not an allowance: it names the amount it spends, so the sheet shows it as
 /// the send it is.
-fn permit2_transfer_descriptor() -> Value {
+fn permit2_transfer_descriptor(typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "permitted.amount"));
     json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -7611,7 +7897,7 @@ fn permit2_transfer_descriptor() -> Value {
                 "fields": [
                     { "path": "permitted.amount", "label": "Amount to spend", "format": "tokenAmount", "params": { "tokenPath": "permitted.token" } },
                     { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "deadline", "label": "Valid until", "format": "date", "params": date },
                 ],
             },
         } },
@@ -7673,7 +7959,8 @@ fn permit2_witness_shape(typed: &Value, batch: bool) -> bool {
 
 /// `PermitWitnessTransferFrom` — [`permit2_transfer_descriptor`]'s reading,
 /// keyed by the message's own `encodeType` (its witness type is the dApp's).
-fn permit2_witness_descriptor(encode_type: &str) -> Value {
+fn permit2_witness_descriptor(encode_type: &str, typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "permitted.amount"));
     json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -7682,7 +7969,7 @@ fn permit2_witness_descriptor(encode_type: &str) -> Value {
                 "fields": [
                     { "path": "permitted.amount", "label": "Amount to spend", "format": "tokenAmount", "params": { "tokenPath": "permitted.token" } },
                     { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "deadline", "label": "Valid until", "format": "date", "params": date },
                 ],
             },
         } },
@@ -7701,7 +7988,12 @@ fn permit2_batch_witness_descriptor(encode_type: &str, typed: &Value) -> Option<
         .map(|index| json!({ "path": format!("permitted.{index}.amount"), "label": "Amount to spend", "format": "tokenAmount", "params": { "tokenPath": format!("permitted.{index}.token") } }))
         .collect();
     fields.push(json!({ "path": "spender", "label": "Spender", "format": "addressName" }));
-    fields.push(json!({ "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } }));
+    let date = never_date(
+        (0..count).any(|index| message_unlimited(typed, &format!("permitted.{index}.amount"))),
+    );
+    fields.push(
+        json!({ "path": "deadline", "label": "Valid until", "format": "date", "params": date }),
+    );
     Some(json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -7713,11 +8005,46 @@ fn permit2_batch_witness_descriptor(encode_type: &str, typed: &Value) -> Option<
     }))
 }
 
+/// A permit's date params: a sentinel deadline (`type(uint256).max`,
+/// Permit2's uint48 max — anything from 2100 on) reads "Never expires", in
+/// the danger tone when `unlimited`: an unlimited grant whose signature, or
+/// allowance, never lapses. A 0 is no "never" here — an ERC-2612 or Permit2
+/// deadline of 0 has passed, and a Permit2 `expiration` of 0 ends with its
+/// own block — so it stays unsaid, as before.
+fn never_date(unlimited: bool) -> Value {
+    json!({ "encoding": "timestamp", "never": true, "neverWarns": unlimited })
+}
+
+/// The message's uint at `path` (dot-separated, array indices as numbers),
+/// read as the signer hashes it, is unlimited by the approval guard's line
+/// (2^128 — the same number the sheet calls "Unlimited", §37).
+fn message_unlimited(typed: &Value, path: &str) -> bool {
+    use alloy_dyn_abi::{DynSolType, DynSolValue};
+    let Some(mut node) = typed.get("message") else {
+        return false;
+    };
+    for key in path.split('.') {
+        let next = match key.parse::<usize>() {
+            Ok(index) if node.is_array() => node.get(index),
+            _ => node.get(key),
+        };
+        let Some(next) = next else {
+            return false;
+        };
+        node = next;
+    }
+    matches!(
+        DynSolType::Uint(256).coerce_json(node),
+        Ok(DynSolValue::Uint(amount, _)) if amount >= super::approval_guard::UNLIMITED_CAP_256
+    )
+}
+
 /// The ERC-2612 `Permit` descriptor this build ships — the same reading the
 /// universal file at [`PERMIT_FALLBACK_PATH`] publishes, kept here so a permit
 /// sheet can say "verified" and mean it. `@.to` binds the amount's token to
 /// the domain's verifying contract, which for ERC-2612 is the token itself.
-fn permit_descriptor() -> Value {
+fn permit_descriptor(typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "value"));
     json!({
         "context": { "eip712": {} },
         "display": { "formats": {
@@ -7726,7 +8053,7 @@ fn permit_descriptor() -> Value {
                 "fields": [
                     { "path": "spender", "label": "Spender", "format": "addressName", "visible": "always" },
                     { "path": "value", "label": "Max spending amount", "format": "tokenAmount", "params": { "tokenPath": "@.to", "threshold": UNLIMITED_256 }, "visible": "always" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "deadline", "label": "Valid until", "format": "date", "params": date },
                     { "path": "owner", "label": "Owner", "visible": "never" },
                     { "path": "nonce", "label": "Nonce", "visible": "never" },
                 ],
@@ -8364,6 +8691,41 @@ mod to_own_token_tests {
             vec![field(ClearFieldRole::Recipient, None)]
         )));
         assert!(!to_own_token(&result(Some(LOWER), vec![])));
+    }
+}
+
+#[cfg(test)]
+mod dai_permit_tests {
+    use super::{registry_token, DAI_PERMIT_ENCODE_TYPE, DAI_STYLE_PERMIT_TOKENS};
+    use crate::primitives;
+
+    /// The `encodeType` is the preimage of the `PERMIT_TYPEHASH()` Ethereum's
+    /// DAI and Polygon's PoS DAI answered on chain (2026-12-06).
+    #[test]
+    fn the_encode_type_hashes_to_the_typehash_dai_answers() {
+        assert_eq!(
+            primitives::to_hex(
+                &primitives::keccak256(DAI_PERMIT_ENCODE_TYPE.as_bytes()),
+                true
+            ),
+            "0xea2aa0a1be11a07ed86d755c93467f4f82362b452371d1ba94d1715123511acb"
+        );
+    }
+
+    /// Every token read as DAI is the registry's DAI on that chain: the two
+    /// lists cannot drift apart.
+    #[test]
+    fn every_dai_style_token_is_the_registrys_dai() {
+        for (chain_id, address) in DAI_STYLE_PERMIT_TOKENS {
+            let token = registry_token(chain_id, address);
+            assert!(
+                token.is_some(),
+                "{chain_id}:{address} is not in the registry"
+            );
+            let symbol = token.map(|t| t.symbol);
+            assert_eq!(symbol, Some("DAI"), "{chain_id}:{address}");
+            assert_eq!(address, address.to_lowercase(), "kept lowercased");
+        }
     }
 }
 

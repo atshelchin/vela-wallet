@@ -73,8 +73,6 @@ fn every_activation_vector_is_the_cores_answer() {
             ))),
             "pre_activation" => parsed(pre_activation_json(
                 activation(),
-                u32::try_from(input["key_count"].as_u64().unwrap_or_default())
-                    .unwrap_or_else(|_| unreachable!("{name}")),
                 input["storage_durable"].as_bool(),
             )),
             other => panic!("{name}: unknown fn {other}"),

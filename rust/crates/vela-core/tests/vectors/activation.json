@@ -1,5 +1,5 @@
 {
- "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own receipts on chain 1 when held: Active needs two independent providers (or the own deploying receipt, or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation, the founding key count and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words for it (null once active); the words are the owner's (2026-12-07).",
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own receipts on chain 1 when held: Active needs two independent providers (or the own deploying receipt, or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\").",
  "cases": [
   {
    "name": "code-present",
@@ -870,134 +870,58 @@
    "fn": "pre_activation",
    "input": {
     "activation": "active",
-    "key_count": 3,
     "storage_durable": false
    },
    "expect": null
   },
   {
-   "name": "pre-not-active-one-key",
+   "name": "pre-not-active",
    "fn": "pre_activation",
    "input": {
     "activation": "not_active",
-    "key_count": 1,
     "storage_durable": null
    },
    "expect": {
     "receive_chain_id": 1,
     "unconfirmed": false,
-    "multi_key": false,
     "card_body_key": "activation.card.body",
     "receive_title_key": "receive.beforeActivation.notActive",
     "receive_line_key": null,
-    "amount_key": "activation.card.fee",
     "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.body",
     "storage_key": null
    }
   },
   {
-   "name": "pre-not-active-one-key-storage-refused",
+   "name": "pre-not-active-storage-kept",
    "fn": "pre_activation",
    "input": {
     "activation": "not_active",
-    "key_count": 1,
-    "storage_durable": false
-   },
-   "expect": {
-    "receive_chain_id": 1,
-    "unconfirmed": false,
-    "multi_key": false,
-    "card_body_key": "activation.card.body",
-    "receive_title_key": "receive.beforeActivation.notActive",
-    "receive_line_key": null,
-    "amount_key": "activation.card.fee",
-    "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.body",
-    "storage_key": "activation.storageAtRisk"
-   }
-  },
-  {
-   "name": "pre-not-active-one-key-storage-kept",
-   "fn": "pre_activation",
-   "input": {
-    "activation": "not_active",
-    "key_count": 1,
     "storage_durable": true
    },
    "expect": {
     "receive_chain_id": 1,
     "unconfirmed": false,
-    "multi_key": false,
     "card_body_key": "activation.card.body",
     "receive_title_key": "receive.beforeActivation.notActive",
     "receive_line_key": null,
-    "amount_key": "activation.card.fee",
     "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.body",
     "storage_key": null
    }
   },
   {
-   "name": "pre-not-active-multi-key",
+   "name": "pre-not-active-storage-refused",
    "fn": "pre_activation",
    "input": {
     "activation": "not_active",
-    "key_count": 3,
-    "storage_durable": true
-   },
-   "expect": {
-    "receive_chain_id": 1,
-    "unconfirmed": false,
-    "multi_key": true,
-    "card_body_key": "activation.card.bodyMultiKey",
-    "receive_title_key": "receive.beforeActivation.notActive",
-    "receive_line_key": null,
-    "amount_key": "activation.card.fee",
-    "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.bodyMultiKey",
-    "storage_key": null
-   }
-  },
-  {
-   "name": "pre-not-active-multi-key-not-asked",
-   "fn": "pre_activation",
-   "input": {
-    "activation": "not_active",
-    "key_count": 2,
-    "storage_durable": null
-   },
-   "expect": {
-    "receive_chain_id": 1,
-    "unconfirmed": false,
-    "multi_key": true,
-    "card_body_key": "activation.card.bodyMultiKey",
-    "receive_title_key": "receive.beforeActivation.notActive",
-    "receive_line_key": null,
-    "amount_key": "activation.card.fee",
-    "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.bodyMultiKey",
-    "storage_key": null
-   }
-  },
-  {
-   "name": "pre-not-active-multi-key-storage-refused",
-   "fn": "pre_activation",
-   "input": {
-    "activation": "not_active",
-    "key_count": 7,
     "storage_durable": false
    },
    "expect": {
     "receive_chain_id": 1,
     "unconfirmed": false,
-    "multi_key": true,
-    "card_body_key": "activation.card.bodyMultiKey",
+    "card_body_key": "activation.card.body",
     "receive_title_key": "receive.beforeActivation.notActive",
     "receive_line_key": null,
-    "amount_key": "activation.card.fee",
     "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.bodyMultiKey",
     "storage_key": "activation.storageAtRisk"
    }
   },
@@ -1006,41 +930,33 @@
    "fn": "pre_activation",
    "input": {
     "activation": "unknown",
-    "key_count": 2,
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-unknown-storage-refused",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
     "storage_durable": false
    },
    "expect": {
     "receive_chain_id": 1,
     "unconfirmed": true,
-    "multi_key": true,
-    "card_body_key": "activation.card.bodyMultiKey",
-    "receive_title_key": "activation.gate.unknownReason",
-    "receive_line_key": "receive.beforeActivation.notActive",
-    "amount_key": "activation.card.fee",
-    "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.bodyMultiKey",
-    "storage_key": "activation.storageAtRisk"
-   }
-  },
-  {
-   "name": "pre-unknown-one-key",
-   "fn": "pre_activation",
-   "input": {
-    "activation": "unknown",
-    "key_count": 1,
-    "storage_durable": true
-   },
-   "expect": {
-    "receive_chain_id": 1,
-    "unconfirmed": true,
-    "multi_key": false,
     "card_body_key": "activation.card.body",
     "receive_title_key": "activation.gate.unknownReason",
     "receive_line_key": "receive.beforeActivation.notActive",
-    "amount_key": "activation.card.fee",
     "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.body",
-    "storage_key": null
+    "storage_key": "activation.storageAtRisk"
    }
   },
   {
@@ -1048,19 +964,15 @@
    "fn": "pre_activation",
    "input": {
     "activation": "maybe",
-    "key_count": 1,
-    "storage_durable": null
+    "storage_durable": true
    },
    "expect": {
     "receive_chain_id": 1,
     "unconfirmed": true,
-    "multi_key": false,
     "card_body_key": "activation.card.body",
     "receive_title_key": "activation.gate.unknownReason",
     "receive_line_key": "receive.beforeActivation.notActive",
-    "amount_key": "activation.card.fee",
     "others_key": "receive.beforeActivation.othersLocked",
-    "created_key": "activation.card.body",
     "storage_key": null
    }
   }

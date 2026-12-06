@@ -10,7 +10,6 @@ import * as wasm from '../../../../../rust/pkg-web/vela_core.js';
 import { WASM_URL } from '../../../../../rust/pkg-web/vela_core_wasm_url.js';
 import { SERVICE_DEFAULTS } from '#lib/core/generated/serviceDefaults.ts';
 import { DEFAULT_SERVICE_ENDPOINTS } from './endpoints';
-import { DEFAULT_REGISTRY_URL } from '#lib/onboarding/core/registry.ts';
 import { BUG_REPORT_ENDPOINT } from './bug-report';
 import {
 	ProductionWriteRefused,
@@ -157,8 +156,9 @@ describe('the core’s rule, through the wasm', () => {
 	it('the defaults are the core’s, with no copy of the web’s own', () => {
 		expect(SERVICE_DEFAULTS).toEqual(VECTOR.defaults);
 		expect(JSON.parse(wasm.serviceDefaults())).toEqual(VECTOR.defaults);
-		expect(DEFAULT_SERVICE_ENDPOINTS.passkeyIndexURL).toBe(SERVICE_DEFAULTS.passkeyIndexUrl);
-		expect(DEFAULT_REGISTRY_URL).toBe(SERVICE_DEFAULTS.passkeyIndexUrl);
+		expect(DEFAULT_SERVICE_ENDPOINTS.bundlerServiceURL).toBe(SERVICE_DEFAULTS.bundlerServiceUrl);
+		// Spec 111: no passkey index — nothing names one.
+		expect(Object.keys(SERVICE_DEFAULTS)).not.toContain('passkeyIndexUrl');
 		expect(BUG_REPORT_ENDPOINT).toBe(SERVICE_DEFAULTS.bugReportUrl);
 	});
 });

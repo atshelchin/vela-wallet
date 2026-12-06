@@ -67,14 +67,19 @@ function serveExamples(): Promise<Server> {
 	);
 }
 
-/** A deployed Safe on Ethereum holding 3 ETH at $3,000 — every window of the context sees it. */
-async function stubChain(context: BrowserContext): Promise<void> {
+/**
+ * A deployed Safe on Ethereum holding 3 ETH at $3,000 — every window of the
+ * context sees it. `active: false` (spec 111): Ethereum holds no code at the
+ * account — the wallet is not activated there yet — while every other
+ * network answers as before.
+ */
+async function stubChain(context: BrowserContext, { active = true } = {}): Promise<void> {
 	await denyOffOrigin(context);
 	await stubJsonRpc(context, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
 		if (method === 'eth_blockNumber') return '0x10';
-		if (method === 'eth_getCode') return '0x6080';
+		if (method === 'eth_getCode') return !active && chainId === 1 ? '0x' : '0x6080';
 		if (method === 'eth_getTransactionCount') return '0x0';
 		if (method === 'eth_gasPrice') return '0x3b9aca00';
 		if (method === 'eth_maxPriorityFeePerGas') return '0x3b9aca00';
@@ -309,6 +314,43 @@ test.describe('Vela Connect', () => {
 		});
 		expect(await read('eth_accounts')).toEqual({ result: [] });
 		expect(await read('personal_sign', ['0x00', FIXTURE_ONE])).toMatchObject({ code: 4100 });
+		await context.close();
+	});
+
+	test('spec 111: a wallet not active on Ethereum sends nothing elsewhere — the sheet says why, the site hears 4100', async ({
+		browser,
+		baseURL
+	}) => {
+		const context = await browser.newContext({ viewport: { width: 420, height: 800 } });
+		await stubChain(context, { active: false });
+		await stubLandingRelay(context);
+		await enterWallet(context);
+		const site = await openSite(context, baseURL!);
+		const popup = await clickOpening(context, site, 'connect');
+		await popup.getByRole('button', { name: 'Connect', exact: true }).click();
+		await answerFor(site, 'connect');
+
+		// The site moves to Gnosis and asks for a payment there.
+		await site.fill('#chain', '100');
+		await site.click('#switch');
+		expect(await answerFor(site, 'switch')).toEqual({ label: 'switch', result: null });
+		await site.click('#send');
+
+		// The sheet opens already refused: the reason and the way forward, no
+		// fee, no confirm — and Close is the one way out.
+		await expect(popup.getByText('Activate this wallet on Ethereum first')).toBeVisible({
+			timeout: 60_000
+		});
+		await expect(
+			popup.getByText(/sends only on Ethereum until it's activated there/)
+		).toBeVisible();
+		await expect(popup.getByTestId('signing-confirm')).toHaveCount(0);
+		await popup.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+		// The site is told — EIP-1193 4100 with the reason, never "user rejected".
+		const refused = await answerFor(site, 'send');
+		expect(refused.code).toBe(4100);
+		expect(refused.message).toContain('not active on Ethereum');
 		await context.close();
 	});
 

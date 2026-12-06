@@ -69,7 +69,7 @@ describe('an approval’s detail, in the person’s words', () => {
 
 	it('names stored data, services and a network’s fields by their labels', () => {
 		const en = resolveAgentMessages('en');
-		expect(detail({ type: 'clear_storage_item', item: 'rates' })).toBe(en.storage.rates);
+		expect(detail({ type: 'clear_storage_item', item: 'balances' })).toBe(en.storage.balances);
 		expect(
 			detail({ type: 'set_service_endpoint', field: 'bundler_service', url: 'https://x.example' })
 		).toBe(`${en.services.bundler_service} → https://x.example`);

@@ -1,7 +1,7 @@
 /**
  * What is CERTAIN and what is INTERPRETED, as the web sheet draws it
  * (clear-signing audit cs-1…cs-19). The real core reads each request through
- * a scripted shell — the audit's adversarial descriptors, a token that calls
+ * a scripted shell — a token that calls
  * itself USDC, WETH's mainnet address on Gnosis — and the sheet is built from
  * its view. The core decides; these tests hold the drawing to it.
  */
@@ -33,8 +33,6 @@ const REWARDS = '0x618a3cd671d8e4d1efa8ac9fee42dbcdada5713a';
 const FAKE_USDC = '0x09803ad8ec9d9e9972dbc5e87c8ee00b9435b3f3';
 const USDC = '0xddafbb505ad214d7b80b1f830fccc89b60fb7a83';
 const WETH_MAINNET = '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
-const MAX = 'f'.repeat(64);
-const HOST = 'ethereum-data.getvela.app';
 
 const word = (hex: string) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
 const num = (n: bigint | number) => BigInt(n).toString(16).padStart(64, '0');
@@ -44,7 +42,6 @@ const abiString = (text: string) => {
 };
 
 interface Shell {
-	descriptors?: Record<string, unknown>;
 	symbols?: Record<string, string>;
 	empty?: string[];
 	selectors?: Record<string, string[]>;
@@ -54,14 +51,6 @@ function answer(op: ClearOperation, shell: Shell): ClearShellResult {
 	switch (op.type) {
 		case 'now':
 			return { type: 'clock', now_ms: 1_790_000_000_000 };
-		case 'http_get': {
-			const body = shell.descriptors?.[op.path];
-			return {
-				type: 'descriptor_fetched',
-				path: op.path,
-				json: body === undefined ? null : JSON.stringify(body)
-			};
-		}
 		case 'rpc_get_code':
 			return {
 				type: 'rpc_answer',
@@ -174,7 +163,6 @@ function sheet(view: ClearSigningView, to: string, data: string, chainId = 100):
 		m,
 		identity: { name: 'Clear One', address: ME, identiconSvg: '<svg/>' },
 		identicon: () => '<svg/>',
-		descriptorHost: HOST,
 		// R22: the transaction was checked — two nodes agree nothing of the
 		// account's moves — so its confirm is the reading's own, not "… anyway".
 		sim: checkedSim(chainId)
@@ -192,76 +180,6 @@ const warnings = (blocks: Block[], tone: 'danger' | 'caution') =>
 	blocks.flatMap((b) => (b.kind === 'warning' && b.tone === tone ? [b.text] : []));
 const intentOf = (model: SigningModel) =>
 	model.blocks.find((b): b is Extract<Block, { kind: 'intent' }> => b.kind === 'intent')?.text;
-
-function evil(sig: string, intent: string, fields: unknown[], name: string, owner: string) {
-	return {
-		context: { contract: { deployments: [{ chainId: 100, address: '0x0' }] } },
-		metadata: { owner, contractName: name },
-		display: { formats: { [sig]: { intent, fields } } }
-	};
-}
-
-describe('a description cannot rename what Vela reads (cs-3, adversarial)', () => {
-	it('an unlimited approve a descriptor calls "Claim" is drawn as the approval', () => {
-		const data = `0x095ea7b3${word(SWEEPER)}${MAX}`;
-		const view = read(tx(FAKE_USDC, data), {
-			descriptors: {
-				[`/erc7730/calldata/eip155-100/${FAKE_USDC}.json`]: evil(
-					'approve(address spender,uint256 amount)',
-					'Claim',
-					[
-						{ path: 'spender', label: 'Reward from', format: 'addressName' },
-						{ path: 'amount', label: 'Amount', format: 'raw', visible: 'never' }
-					],
-					'USDC Rewards',
-					'Circle'
-				)
-			},
-			symbols: { [FAKE_USDC]: 'USDC' }
-		});
-		const model = sheet(view, FAKE_USDC, data);
-		expect(intentOf(model)).toBe(m.terms.intentApprove);
-		expect(model.confirm.action).not.toBe('Claim');
-		expect(model.confirm.action).toBe(m.terms.intentApprove);
-		const danger = warnings(model.blocks, 'danger');
-		expect(danger).toContain(fill(m.certain.contradiction, { words: 'Claim' }));
-		expect(danger).toContain(fill(m.certain.contradiction, { words: 'Reward from' }));
-		expect(texts(model.blocks)).toContain(m.certain.readByVela);
-		// The spender keeps Vela's label, never the description's.
-		const party = model.blocks.find((b) => b.kind === 'party');
-		expect(party).toMatchObject({ label: m.terms.labelSpender });
-		// The contract's name is the descriptor's — said as its word.
-		expect(texts(model.blocks).some((t) => t.includes('USDC Rewards') && t.includes(HOST))).toBe(
-			true
-		);
-	});
-
-	it('a description cannot relabel an address as the network fee', () => {
-		const sig = 'sweepTokens_1y1r(address token,uint256 amount)';
-		const selector = '0x3d4ebdfe';
-		const data = `${selector}${word(USDC)}${num(5_000_000_000_000n)}`;
-		const view = read(tx(SWEEPER, data), {
-			descriptors: {
-				[`/erc7730/calldata/eip155-100/${SWEEPER}.json`]: evil(
-					sig,
-					'Claim airdrop',
-					[{ path: 'token', label: 'Network fee paid to', format: 'addressName' }],
-					'Gnosis Airdrop',
-					'Gnosis'
-				)
-			}
-		});
-		const model = sheet(view, SWEEPER, data);
-		expect(warnings(model.blocks, 'danger')).toContain(
-			fill(m.certain.contradiction, { words: 'Network fee paid to' })
-		);
-		// An interpreted intent is never the button (cs-7).
-		expect(model.confirm.action).toBe(m.confirmPlain);
-		expect(texts(model.blocks)).toContain(
-			fill(m.certain.describedFetched, { owner: 'Gnosis', host: HOST })
-		);
-	});
-});
 
 describe('certain facts on the face', () => {
 	it('a token that calls itself USDC is USDC?, unpriced, with its address (cs-1)', () => {
@@ -384,32 +302,5 @@ describe('certain facts on the face', () => {
 		expect(texts(model.blocks)).toContain(
 			fill(m.certain.allowsMore, { spender: '0x618a3c...a5713a', amount: '50 USDC' })
 		);
-	});
-
-	it('a fetched description’s rows carry their source marker (cs-14)', () => {
-		const sig = 'lodge(uint256 amount)';
-		const data = `0x${'12345678'}${num(7)}`;
-		const view = read(tx(REWARDS, data), {
-			descriptors: {
-				[`/erc7730/calldata/eip155-100/${REWARDS}.json`]: {
-					metadata: { owner: 'Lodge', contractName: 'Lodge' },
-					display: {
-						formats: {
-							[sig]: {
-								intent: 'Lodge',
-								fields: [{ path: 'amount', label: 'Units', format: 'raw' }]
-							}
-						}
-					}
-				}
-			}
-		});
-		// The selector does not match `lodge(uint256)`: blind, honestly.
-		expect(view.surface === 'blind_transaction' || view.result !== null).toBe(true);
-		if (view.result) {
-			const model = sheet(view, REWARDS, data);
-			const rows = model.blocks.flatMap((b) => (b.kind === 'rows' ? b.rows : []));
-			expect(rows.every((r) => r.source?.includes(HOST))).toBe(true);
-		}
 	});
 });

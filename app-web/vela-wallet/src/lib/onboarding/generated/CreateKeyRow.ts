@@ -16,9 +16,9 @@ name: string,
  */
 authenticator_attachment: string, transports: string, 
 /**
- * The key confirmed its group membership at creation. A `false` row
- * (cancelled confirmation) offers a per-row retry, and FinishKeys is
- * gated on every row being `true`.
+ * The key proved it can sign at creation. A `false` row (cancelled
+ * verification) offers a per-row retry, and FinishKeys is gated on every
+ * row being `true`.
  */
 confirmed: boolean, 
 /**

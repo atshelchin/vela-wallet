@@ -1,7 +1,7 @@
 /**
  * The whole translation surface of the onboarding cores.
  *
- * The Rust machines emit semantic variants (`syncing_key`, `recover_offer`) and
+ * The Rust machines emit semantic variants (`computing_address`, `sign_in_refused`) and
  * never a word of user-facing text — that is what keeps 15 locales out of the
  * wasm and makes "the copy did not change" a diff a reviewer can read on one
  * screen.
@@ -39,7 +39,10 @@ export function statusKeyToI18n(status: StatusKey, onSignThis = false): string {
 		case 'computing_address':
 			return 'onboarding.create.statusComputingAddress';
 		case 'syncing_key':
-			return 'onboarding.create.statusSyncingKey';
+			// Spec 111: nothing is published any more and the core no longer
+			// reports it; the variant is only still in the type. Said as the
+			// address step, never as a sync that does not happen.
+			return 'onboarding.create.statusComputingAddress';
 		case 'setup_cancelled':
 			// Spec 110 step 3: on SignThis there was no system prompt of ours to close.
 			return onSignThis
@@ -53,20 +56,23 @@ export function statusKeyToI18n(status: StatusKey, onSignThis = false): string {
 }
 
 /**
- * The progress screen's three task rows, and how far along it is.
+ * The progress screen's task rows, and how far along it is.
  *
  * Derived from the core's reported stage, never from elapsed time: a bar that
  * advances on a timer tells the person something the wallet does not know. The
  * percentage exists because the design shows one; it is a rendering of the same
- * three-step fact, not a second source of truth.
+ * steps, not a second source of truth.
+ *
+ * Spec 111: two steps. The third ("Writing the key index") went with the index:
+ * the wallet is saved the moment its key set is frozen, and its keys reach
+ * Ethereum when it is activated.
  *
  * `setting_up_identity` is absent on purpose — it happens before the key list
  * exists, so it belongs to the form's status line rather than to this screen.
  */
 export const PROGRESS_TASKS = [
 	'onboarding.create.taskVerifyKey',
-	'onboarding.create.taskDeriveAddress',
-	'onboarding.create.taskWriteIndex'
+	'onboarding.create.taskDeriveAddress'
 ] as const;
 
 export type ProgressPosition = { activeTask: number; percent: number };
@@ -75,11 +81,10 @@ export function progressFor(status: StatusKey | null): ProgressPosition | null {
 	switch (status) {
 		case 'verifying_identity':
 		case 'extracting_key':
-			return { activeTask: 0, percent: 33 };
+			return { activeTask: 0, percent: 50 };
 		case 'computing_address':
-			return { activeTask: 1, percent: 62 };
 		case 'syncing_key':
-			return { activeTask: 2, percent: 100 };
+			return { activeTask: 1, percent: 100 };
 		default:
 			return null;
 	}
@@ -205,8 +210,8 @@ export function keyBadge(
 export type PromptCopy = {
 	title: string;
 	message: string;
-	/** Present only for the prompts whose answer changes the flow: the
-	 *  recovery offer, and the free retry of a lookup nobody answered. */
+	/** Present only for the prompts whose answer changes the flow: the free
+	 *  retry of a chain read nobody answered (`chain_unreachable`). */
 	confirm?: { confirmLabel: string; cancelLabel: string };
 };
 
@@ -257,23 +262,6 @@ export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): 
 				message: t('onboarding.login.alertIncompatibleBody')
 			};
 		case 'create_failed':
-			// ob-4: the new passkey is made and kept — only its confirmation
-			// could not reach the passkey index. Say that, and where to finish
-			// it (the row's Confirm), not "Error" over a raw fetch failure.
-			if (kind.key_kept)
-				return {
-					title: t('onboarding.create.keyKeptTitle'),
-					// S4 (r8): "offline" only when the device says it is — a fetch
-					// the browser refused (CORS, a 404 page) is the index not
-					// answering, never "This device is offline".
-					// r18-8 (§28, §32): the core's own sentence first — this test
-					// build refused to write to the live index — never the network's.
-					message: kind.words_key
-						? t(kind.words_key)
-						: kind.local && deviceOffline()
-							? t('onboarding.create.keyKeptBodyNetwork')
-							: t('onboarding.create.keyKeptBodyIndex')
-				};
 			// The platform's own words. Opaque by nature — it goes straight into
 			// the bug report, and inventing friendlier text here would lose the
 			// detail that makes the report worth filing.
@@ -292,36 +280,24 @@ export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): 
 								? t(kind.words_key)
 								: kind.detail
 			};
-		case 'recover_offer':
+		case 'chain_unreachable':
+			// Spec 111: no node answered the read of the wallet's keys. Nothing
+			// was saved; "Try again" reads again (no new passkey prompt).
 			return {
-				title: t('onboarding.login.recoverOfferTitle'),
-				message: t('onboarding.login.recoverOfferBody'),
-				confirm: {
-					confirmLabel: t('onboarding.login.recoverConfirm'),
-					cancelLabel: t('onboarding.login.recoverCancel')
-				}
-			};
-		case 'recover_failed':
-			return {
-				title: t('onboarding.login.recoverFailedTitle'),
-				message: t('onboarding.login.recoverFailedBody')
-			};
-		case 'registry_unreachable':
-			// Nobody could say which wallet this passkey opens, so nothing is
-			// offered and nothing was saved. "Try again" asks the registry again
-			// from the signature already made — no new passkey. A lookup that
-			// never left the device says so in the network's words.
-			return {
-				title: kind.local
-					? t('onboarding.common.networkTitle')
-					: t('onboarding.login.registryUnreachableTitle'),
-				message: kind.local
-					? t('onboarding.common.networkBody')
-					: t('onboarding.login.registryUnreachableBody'),
+				title: t('onboarding.login.chainUnreachableTitle'),
+				message: t('onboarding.login.chainUnreachableBody'),
 				confirm: {
 					confirmLabel: t('common.tryAgain'),
 					cancelLabel: t('common.cancel')
 				}
+			};
+		case 'sign_in_refused':
+			// Spec 111 (B11): Ethereum and the passkey are the proof; either
+			// failing is a refusal, with the reason the core names. A foreign
+			// owner is named, so the person can see what holds the wallet.
+			return {
+				title: t(kind.title_key),
+				message: kind.owner ? `${t(kind.body_key)}\n${kind.owner}` : t(kind.body_key)
 			};
 		case 'sign_in_failed':
 			return {
@@ -349,9 +325,4 @@ export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): 
 		default:
 			return unreachable(kind);
 	}
-}
-
-/** The device says it is offline (`navigator.onLine === false`); unknown is not offline. */
-function deviceOffline(): boolean {
-	return typeof navigator !== 'undefined' && navigator.onLine === false;
 }

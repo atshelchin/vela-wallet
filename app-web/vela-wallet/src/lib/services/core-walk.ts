@@ -1,20 +1,20 @@
 /**
  * The shell's half of a core "walk" — WEB.
  *
- * `vela_core::registry_lookup` and `vela_core::registry_backup` are pure
- * functions of a transcript: the core says what to fetch, the shell fetches it,
- * appends the answer and asks again. Both speak the same request/answer types,
- * so both are carried by this one transport. Every rule — what is asked, in
- * what order, what an answer means — is the core's; nothing here decides.
+ * The core's walks (`wallet_keys`, `name_verify`, `key_set_step`) are pure
+ * functions of a transcript: the core says what to read, the shell reads it,
+ * appends the answer and asks again. They speak the same request/answer types
+ * (`registry_chain::LookupRequest`), so they are carried by this one
+ * transport. Every rule — what is asked, in what order, what an answer means
+ * — is the core's; nothing here decides. Spec 111: chain reads only — the
+ * passkey index (`index_get`) is gone.
  */
-import { getPasskeyIndexURL } from './endpoints';
-import { fetchWithTimeout, NET_TIMEOUTS } from './net';
 import { poolRpcCall } from './rpc-pool';
 
-/** `registry_lookup::LookupRequest`, as it crosses the boundary. */
+/** `registry_chain::LookupRequest`, as it crosses the boundary. */
 export type WalkRequest =
 	| { type: 'eth_call'; id: string; chain_id: number; to: string; data: string }
-	| { type: 'index_get'; id: string; path: string };
+	| { type: 'get_code'; id: string; chain_id: number; address: string };
 
 /** `registry_lookup::LookupAnswer`. `not_found` is the other side SAYING no;
  *  `failed` is nobody saying anything — the core's caching rule hangs on it. */
@@ -45,17 +45,17 @@ export async function performWalkRequest(request: WalkRequest): Promise<WalkAnsw
 				? { id, outcome: 'ok', body: response.result }
 				: failed(id);
 		}
-		// Read per call, so a settings edit reaches the next lookup.
-		const baseUrl = getPasskeyIndexURL().trim().replace(/\/$/, '');
-		const response = await fetchWithTimeout(
-			baseUrl + request.path,
-			{},
-			{ timeoutMs: NET_TIMEOUTS.keyIndexRead }
+		const response = await poolRpcCall(
+			'eth_getCode',
+			[request.address, 'latest'],
+			request.chain_id
 		);
-		// "No such key / unit" is an answer; any other non-OK is the index failing.
-		if (response.status === 404) return { id, outcome: 'not_found', body: null };
-		if (!response.ok) return failed(id);
-		return { id, outcome: 'ok', body: await response.text() };
+		// `0x` (no code) is an answer; a JSON-RPC error is the node saying no
+		// (`not_found`, the core's word for it); no result is a silence.
+		if (response.error != null) return { id, outcome: 'not_found', body: null };
+		return typeof response.result === 'string'
+			? { id, outcome: 'ok', body: response.result }
+			: failed(id);
 	} catch {
 		return failed(id);
 	}

@@ -62,4 +62,12 @@ signing_venue: SigningVenue,
  * wallet. Absent on the wire reads `confirmed`, and `confirmed` is not
  * written — so the bindings say it may be absent.
  */
-identity?: Identity, };
+identity?: Identity, 
+/**
+ * Spec 111: the wallet's Safe has code on Ethereum — it is ACTIVE
+ * (`activation::Activation::Active`). Permanent once true (a Safe cannot
+ * be undeployed), so it is cached here and never read again; `false`
+ * means "not known to be active" and is re-read. Absent on the wire
+ * reads `false`, and `false` is not written.
+ */
+activated?: boolean, };

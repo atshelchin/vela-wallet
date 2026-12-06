@@ -19,7 +19,6 @@
 	import KeysScreen from './KeysScreen.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
 	import DoneScreen from './DoneScreen.svelte';
-	import RetryScreen from './RetryScreen.svelte';
 	import { loadOnboardingCore } from '#lib/onboarding/core/wasm-client.ts';
 	import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 	import {
@@ -73,7 +72,6 @@
 			});
 			return;
 		}
-		if (next.stage === 'sync_failed' && prev?.stage !== 'sync_failed') failed('network');
 		if (
 			next.status !== prev?.status &&
 			(next.status === 'setup_cancelled' || next.status === 'verify_cancelled')
@@ -178,7 +176,6 @@
 	const screen = $derived.by(() => {
 		if (!view) return 'loading' as const;
 		if (view.stage === 'created') return 'done' as const;
-		if (view.stage === 'sync_failed') return 'retry' as const;
 		if (view.busy && progressFor(view.status)) return 'progress' as const;
 		return view.stage === 'add_keys' ? ('keys' as const) : ('form' as const);
 	});
@@ -206,7 +203,6 @@
 			case 'keys':
 				return step(2, 'Keys');
 			case 'progress':
-			case 'retry':
 				return step(3, 'Create');
 			default:
 				return { kind: 'tagline', text: strings('onboarding.welcome.desktopTagline') };
@@ -254,8 +250,7 @@
 	$effect(() => {
 		if (!view) return;
 		try {
-			if (view.stage === 'created' || view.stage === 'sync_failed')
-				sessionStorage.removeItem(FORM_KEY);
+			if (view.stage === 'created') sessionStorage.removeItem(FORM_KEY);
 			else sessionStorage.setItem(FORM_KEY, JSON.stringify({ name: view.name, acks: view.acks }));
 		} catch {
 			// Storage refused: a reload starts blank, as it always did.
@@ -272,14 +267,6 @@
 	 */
 	let stepMarked = false;
 
-	/** ob-2: how often the retry screen has come back — its next wait is longer. */
-	let retryRound = $state(0);
-	let lastScreen: string | null = null;
-	$effect(() => {
-		const current = screen;
-		if (lastScreen === 'retry' && current === 'progress') untrack(() => (retryRound += 1));
-		lastScreen = current;
-	});
 	$effect(() => {
 		if (screen === 'keys' && !stepMarked) {
 			markHistory({ velaCreate: 'keys' });
@@ -404,18 +391,6 @@
 		/>
 	{:else if screen === 'progress'}
 		<ProgressScreen position={progressFor(view.status)!} keyCount={view.keys.length} {strings} />
-	{:else if screen === 'retry'}
-		<RetryScreen
-			round={retryRound}
-			detail={view.sync_error_detail}
-			wordsKey={view.sync_error_key ?? null}
-			busy={view.busy}
-			{strings}
-			onRetry={() => send({ type: 'retry_upload' })}
-			onEnter={() => send({ type: 'enter_wallet' })}
-			showStartOver={view.show_start_over}
-			onStartOver={() => send({ type: 'start_over' })}
-		/>
 	{:else if screen === 'done'}
 		<DoneScreen
 			address={view.address ?? ''}

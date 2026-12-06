@@ -904,6 +904,17 @@ export interface SendFormModel {
 	 * unfinished.
 	 */
 	hint?: string;
+	/**
+	 * Spec 111 (B8): the activation gate refused this network at Continue —
+	 * the reason and the way forward (`activation.gate.*`, the core's keys).
+	 * `retry`: the read of Ethereum failed; the button asks again.
+	 */
+	gate?: { reason: string; way: string; retry: boolean };
+	/**
+	 * Spec 111 "Activate": this form is the wallet's Ethereum activation —
+	 * what it does, said once (`activation.send.note`).
+	 */
+	activationNote?: string;
 	cta: string;
 }
 

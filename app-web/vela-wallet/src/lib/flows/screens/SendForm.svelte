@@ -234,7 +234,24 @@
 			/>
 		{/if}
 
-		{#if model.alert !== undefined}
+		{#if model.activationNote !== undefined}
+			<p class="alert hint" data-testid="send-activation-note">
+				<Icon icon={UTILITY_ICONS.info} size="sm" />
+				<span>{model.activationNote}</span>
+			</p>
+		{/if}
+
+		{#if model.gate !== undefined}
+			<!-- Spec 111 (B8): the activation gate refused this network. The
+			     reason, and the way forward — never a silent dark button. -->
+			<div class="gate" role="alert" data-testid="send-gate">
+				<Icon icon={UTILITY_ICONS['circle-alert']} size="sm" />
+				<div>
+					<p class="gate-reason">{model.gate.reason}</p>
+					<p class="gate-way">{model.gate.way}</p>
+				</div>
+			</div>
+		{:else if model.alert !== undefined}
 			<p class="alert" role="alert">
 				<Icon icon={UTILITY_ICONS['circle-alert']} size="sm" />
 				<span>{model.alert}</span>
@@ -401,5 +418,32 @@
 	.alert :global(svg) {
 		flex-shrink: 0;
 		margin-block-start: var(--space-xs);
+	}
+
+	.gate {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-sm);
+		color: var(--color-fg-base);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		line-height: var(--leading-normal);
+	}
+
+	.gate :global(svg) {
+		flex-shrink: 0;
+		margin-block-start: var(--space-xs);
+		color: var(--color-warning-base);
+	}
+
+	.gate p {
+		margin: 0;
+	}
+
+	.gate-reason {
+		font-weight: var(--weight-semibold);
+	}
+
+	.gate-way {
+		color: var(--color-fg-muted);
 	}
 </style>

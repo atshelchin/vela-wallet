@@ -43,23 +43,34 @@ describe('retired storage', () => {
 		expect(storageIsRetiredKey('vela.accounts')).toBe(false);
 	});
 
+	it('the core names step 6’s outbox and backup check, and the rate caches by prefix', () => {
+		expect(storageIsRetiredKey('vela.pendingUploads')).toBe(true);
+		expect(storageIsRetiredKey('vela.backupCheck')).toBe(true);
+		expect(storageIsRetiredKey('vela.fiatRates.v2')).toBe(true);
+		expect(storageIsRetiredKey('vela.chainlinkPrices')).toBe(false);
+	});
+
 	it('deletes them, and the retired rate caches, from both stores — and nothing else', async () => {
 		kv.set('vela.contacts', '[]');
 		kv.set('vela.fxRates.v1', '{}');
 		kv.set('vela.fiatFeedAddrs.v1', '{}');
+		kv.set('vela.pendingUploads', '[]');
 		kv.set('vela.transactionHistory', '[1]');
 		kv.set('vela.chainlinkPrices', '{}');
 		local.set('vela.contactGroups', '[]');
 		local.set('vela.explore', '{}');
+		local.set('vela.backupCheck', '{}');
 		local.set('vela.accounts', '[1]');
 
 		const deleted = await purgeRetiredStorage();
 		expect([...deleted].sort()).toEqual([
+			'vela.backupCheck',
 			'vela.contactGroups',
 			'vela.contacts',
 			'vela.explore',
 			'vela.fiatFeedAddrs.v1',
-			'vela.fxRates.v1'
+			'vela.fxRates.v1',
+			'vela.pendingUploads'
 		]);
 		expect([...kv.keys()].sort()).toEqual(['vela.chainlinkPrices', 'vela.transactionHistory']);
 		expect([...local.keys()]).toEqual(['vela.accounts']);

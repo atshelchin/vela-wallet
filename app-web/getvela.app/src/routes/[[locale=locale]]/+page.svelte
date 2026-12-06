@@ -11,6 +11,7 @@
 	import { seoConfig } from '#lib/seo.ts';
 	import { SHOWN_NETWORKS, chainLogo } from '#lib/networks.ts';
 	import { readMultisigCount, type MultisigCount } from '#lib/multisig-count.ts';
+	import { GNOSIS_RPCS } from '#lib/registry-chains.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -127,16 +128,10 @@
 		};
 	});
 
-	const FALLBACK_RPCS = [
-		'https://rpc.gnosischain.com',
-		'https://rpc.gnosis.gateway.fm',
-		'https://gnosis-rpc.publicnode.com',
-		'https://gnosis.drpc.org',
-		'https://1rpc.io/gnosis',
-		'https://gnosis.oat.farm'
-	];
+	// A fixed, vetted set of Gnosis nodes (the registry page's own list): the
+	// count's root of trust must not be a list fetched from somewhere else.
+	const RPCS: readonly string[] = GNOSIS_RPCS;
 
-	const RPC_SOURCE = 'https://ethereum-data.awesometools.dev/chains/eip155-100.json';
 	// Wallets created on-chain = the current possession-proven registry's group
 	// count PLUS the legacy index's count, so the number reflects the new
 	// contract without dropping the pre-migration wallets.
@@ -152,30 +147,11 @@
 	const LEGACY_CALLDATA =
 		'0x3ebcb2150000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000b67657476656c612e617070000000000000000000000000000000000000000000';
 
-	let rpcs = [...FALLBACK_RPCS];
 	let displayCount = $state(0);
 	let countReady = $state(false); // true once a count (even 0) has been read
 	let countFailed = $state(false); // true after repeated failures with no read yet
 	let failCount = 0;
 	let rpcIndex = 0;
-
-	async function refreshRpcs() {
-		try {
-			const res = await fetch(RPC_SOURCE);
-			const data = await res.json();
-			const urls: string[] = (data?.rpc ?? [])
-				.filter((r: { url: string }) => r.url.startsWith('https://') && !r.url.includes('${'))
-				.map((r: { url: string }) => r.url);
-			if (urls.length > 0) {
-				// Augment, don't replace: always keep the vetted built-ins in the pool so
-				// a degraded community list can't shadow the known-good endpoints.
-				rpcs = [...new Set([...urls, ...FALLBACK_RPCS])];
-				rpcIndex = 0;
-			}
-		} catch {
-			// keep using current rpcs
-		}
-	}
 
 	/** The first 32-byte word of an `eth_call` answer as a uint, or null. Only
 	 *  the first word: getGroupsByRpId answers `(total, unitIds)`. */
@@ -190,8 +166,8 @@
 	 *  RPCs. Both must answer; a single missing read fails the whole number
 	 *  rather than quietly under-reporting. */
 	async function fetchCount(): Promise<number | null> {
-		for (let attempts = 0; attempts < rpcs.length; attempts++) {
-			const rpc = rpcs[rpcIndex % rpcs.length];
+		for (let attempts = 0; attempts < RPCS.length; attempts++) {
+			const rpc = RPCS[rpcIndex % RPCS.length];
 			try {
 				const res = await fetch(rpc, {
 					method: 'POST',
@@ -286,13 +262,8 @@
 
 	// A new wallet is a rare event: every 30 s is live enough.
 	$effect(() => {
-		refreshRpcs().then(() => poll());
-		const stopPolling = whileVisible(poll, 30_000);
-		const rpcRefreshInterval = setInterval(refreshRpcs, 10 * 60_000);
-		return () => {
-			stopPolling();
-			clearInterval(rpcRefreshInterval);
-		};
+		void poll();
+		return whileVisible(poll, 30_000);
 	});
 
 	// Multisig accounts: a second, slower count from the Safe Genesis Registry.
@@ -668,15 +639,13 @@
 		<h2>{m.home.networks.heading}</h2>
 		<ul class="network-grid">
 			{#each NETWORKS as net (net.chainId)}
+				{@const logo = chainLogo(net.chainId)}
 				<li class="network-chip">
-					<img
-						class="network-logo"
-						src={chainLogo(net.chainId)}
-						alt=""
-						width="26"
-						height="26"
-						loading="lazy"
-					/>
+					{#if logo}
+						<img class="network-logo" src={logo} alt="" width="26" height="26" loading="lazy" />
+					{:else}
+						<span class="network-logo network-glyph" aria-hidden="true">{net.name.charAt(0)}</span>
+					{/if}
 					{net.name}
 				</li>
 			{/each}
@@ -1324,6 +1293,14 @@
 		border-radius: 50%;
 		flex-shrink: 0;
 		background: var(--border);
+	}
+	.network-glyph {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: max(0.75rem, var(--floor-note));
+		font-weight: 600;
+		color: var(--text-secondary);
 	}
 	.network-note {
 		max-width: 640px;

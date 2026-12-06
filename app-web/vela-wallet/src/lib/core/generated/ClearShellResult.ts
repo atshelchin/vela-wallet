@@ -5,4 +5,4 @@ import type { ClearProbe } from "./ClearProbe";
  * What the shell observed. Raw on purpose: revert-vs-unreachable and
  * value-vs-garbage judgments happen in the core (`clear-signing.ts:186-201`).
  */
-export type ClearShellResult = { "type": "descriptor_fetched", path: string, json: string | null, } | { "type": "rpc_answer", probe: ClearProbe, chain_id: number, to: string, result: string | null, rpc_error: boolean, } | { "type": "selector_candidates", sigs: Array<string>, } | { "type": "timed_out", token: number, } | { "type": "clock", now_ms: number, };
+export type ClearShellResult = { "type": "rpc_answer", probe: ClearProbe, chain_id: number, to: string, result: string | null, rpc_error: boolean, } | { "type": "selector_candidates", sigs: Array<string>, } | { "type": "timed_out", token: number, } | { "type": "clock", now_ms: number, };

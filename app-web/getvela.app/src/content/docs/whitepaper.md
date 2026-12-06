@@ -89,12 +89,12 @@ EVM chain
   Safe passkey module verifies P-256 via the EIP-7951 / RIP-7212 precompile
 ```
 
-Supporting services, all open source: a **public-key index** that registers new
-wallets in an on-chain registry and answers lookups, a **chain-data** directory,
-and an **exchange-rate** feed. For multisig (unreleased), a **genesis service**
-records a multisig's setup and runs a **mailbox** where members leave proposals
-and approvals, and the **PeerConnect** relay carries an outside owner's wallet
-session. An optional **signing page** at sign.getvela.app can show and sign a
+No data service sits behind the wallet. The networks are built into the apps;
+prices are read from **Chainlink** price feeds on Ethereum mainnet, and a feed
+older than its heartbeat is shown as unavailable; the record of a wallet's keys
+is its own Safe on Ethereum, written by the wallet's first transaction there
+(its **activation**). The **PeerConnect** relay carries a dApp connection made
+by QR code. An optional **signing page** at sign.getvela.app can show and sign a
 request on its own. See the [self-hosting guide](/docs/self-hosting).
 
 ### Account
@@ -181,12 +181,10 @@ Details: [networks & fees](/docs/networks-and-fees).
 ### Clear signing
 
 Calls and EIP-712 messages are decoded with **ERC-7730** descriptors — built into
-the app for common contracts, fetched from the chain-data service, or matched to
-standard token shapes — then, as a last resort, a public selector database,
-labelled best effort. Anything left gets an explicit blind-signing warning.
-A fetched descriptor is never labelled verified — only one built into the app,
-or a fetched one identical to it, earns that word — and only those can mark a
-call as low-risk (green). A typed-data message is not "just a signature": a
+the app for common contracts, or matched to standard token shapes — then, as a
+last resort, a public selector database, labelled best effort. Anything left gets
+an explicit blind-signing warning. Only a descriptor built into the app is
+labelled verified, and only those can mark a call as low-risk (green). A typed-data message is not "just a signature": a
 permit or an order can move assets, and it gets the same checks.
 
 A transaction is **simulated** before you sign, and the result counts only when
@@ -246,19 +244,19 @@ self-custody gives you is that Vela is not a second party who can.
   history. It cannot make a simulation or a safety check read as clean on its
   own, because those need two independent providers to agree — but two providers
   that are really one, or that collude, can. You can set your own node.
-- The **chain-data and exchange-rate services**: they supply token lists,
-  descriptors, the fee-token list and the rates used to turn a fiat amount into a
-  token amount.
+- **Chainlink's price feeds** on Ethereum: they supply the rates used to turn a
+  fiat amount into a token amount. A feed older than its heartbeat, zero or
+  negative is "price unavailable", never a number.
 - The **relay**: it can't change what you signed, but it can delay or refuse it,
   and choose when it lands — within the **30 minutes** every operation is valid
   for, after which the chain refuses it. So it could still trade ahead of a swap
   within your slippage inside that window. It sets the gas price your fee is
   based on, up to three times the wallet's own reading, and the gas it bills is
   capped as above.
-- The **public-key index**, only for finding your wallet on a new device: its
-  answer is checked against the registry contract on chain, and a wallet with
-  several keys that only the index vouches for shows no address to receive at
-  until the chain confirms it.
+- **Ethereum's record of your keys**, only for adding your wallet to a new
+  device: the keys read there must compute to the address you entered, and the
+  passkey's signature must verify against one of them; either failing is a
+  refusal with the reason.
 
 **Threats considered**
 
@@ -291,13 +289,10 @@ self-custody gives you is that Vela is not a second party who can.
 - **Lying RPC node** — it can show you wrong balances. It cannot, alone, make a
   simulation or a multisig's safety checks read as clean: those need a second,
   independent provider to agree, and otherwise the confirm is "… anyway".
-- **Compromised backend service** (relay, index, chain data, exchange rates) — no
-  signing power, but real influence: refusing service, misleading descriptors or
-  token lists, wrong exchange rates that change how much a fiat amount sends, and
-  (for the relay) the timing and gas price above. A description fetched from the
-  chain-data service is never called verified — only one built into the app, or
-  a fetched one identical to it, earns that word, and the rest are shown with a
-  line saying nothing authenticated them. Each service can be replaced.
+- **Compromised relay** — no signing power, but real influence: refusing
+  service, and the timing and gas price above. It can be replaced. No other
+  backend service is in the path: descriptions come built into the app, networks
+  are built in, and prices are read from Chainlink on Ethereum.
 - **Compromised app delivery** — a tampered web deployment, extension update or
   app build could present a malicious transaction for you to sign. This is the
   [Bybit](/docs/bybit-attack) class of attack, and **for a wallet whose keys
@@ -345,14 +340,17 @@ who knows a multisig's address can read its pending proposals.
 
 ## Recovery
 
-Creating a wallet publishes its public keys and address to a public
-**registry contract** on Gnosis (copyable to Ethereum). On a new device you sign
-in with **any one** key; the app finds the wallet through the index or, failing
-that, directly from the registry, and checks that the keys recompute to the
-recorded address. The index's answer is checked against the registry on chain;
-if no chain can confirm a wallet with several keys yet, you are signed in but the
-wallet shows no address to receive at until it is confirmed. A single-key wallet
-can also be rebuilt from two signatures with no registry at all.
+Creating a wallet publishes nothing. Until it is activated it can receive on any
+network but send only its activation: the first transaction on Ethereum, which
+deploys the Safe and records every key's public key as its owner configuration.
+Every other network builds the wallet's deployment from the keys read from
+Ethereum and checks they derive the same address. On a new device you enter the
+wallet's **address**; the app reads its keys from Ethereum, checks that they
+recompute to that address, and asks **any one** key to sign — the signature must
+verify against one of them. A single-key wallet that is not active yet is
+recognised from that one signature and the address; a wallet with several keys
+must be activated first. Wallets created before December 2026 are read from the
+public **registry contract** on Gnosis, which nothing writes to any more.
 
 <Callout type="warning" title="Your keys are your recovery">
 There is no seed phrase, no social recovery and no guardian — nothing Vela could
@@ -377,11 +375,10 @@ to support EIP-7951 / RIP-7212.
 
 ## Privacy
 
-No account, no email, no KYC. What becomes public is written to the registry when
-you create a wallet: each key's public key and credential ID, the authenticator
-model, your wallet name and key labels, the address, and the signed registration
-data. Vela's index sees that record before submitting it, and the addresses you
-look up names for; Vela's relay sees your address, the operations you submit and
+No account, no email, no KYC. What becomes public is written by your wallet's
+activation on Ethereum: each key's public key, as the Safe's owner
+configuration, and the address. The wallet name stays in your passkeys and on
+your devices. Vela's relay sees your address, the operations you submit and
 the RPC endpoint your app uses (including any API key in its URL), and keeps
 operations for a limited time to retry and diagnose. Every service sees your IP
 address. The multisig mailbox (unreleased) stores proposals and approvals with
@@ -396,8 +393,8 @@ authoritative list.
 
 ## Open source
 
-Everything is MIT-licensed: the wallet (all apps and the core), the relay, the
-public-key index, the exchange-rate service and the chain-data directory. Code:
+Everything is MIT-licensed: the wallet (all apps and the core) and the relay.
+Code:
 [github.com/mondaylabsltd](https://github.com/orgs/mondaylabsltd/repositories).
 
 ## No token

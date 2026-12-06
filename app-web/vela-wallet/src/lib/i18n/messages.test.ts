@@ -81,11 +81,11 @@ describe('onboarding flow messages resolve through the vela-core engine (spec 01
 			'onboarding.create.methodSecurityKeyBody',
 			'onboarding.create.taskDeriveAddress',
 			'onboarding.create.successTitle',
-			'onboarding.create.statusSyncingKey',
+			'onboarding.create.statusComputingAddress',
 			'onboarding.login.statusAwaitingPasskey',
-			'onboarding.login.recoverOfferBody',
-			'onboarding.login.registryUnreachableTitle',
-			'onboarding.login.registryUnreachableBody',
+			'onboarding.login.chainUnreachableTitle',
+			'onboarding.login.addressTitle',
+			'onboarding.login.refused.notOneOfKeysBody',
 			'onboarding.common.notDiscoverableTitle'
 		]) {
 			expect(FLOW_KEYS, sentinel).toContain(sentinel);

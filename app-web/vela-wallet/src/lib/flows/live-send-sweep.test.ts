@@ -137,7 +137,8 @@ const BASE: SendView = {
 	payees: [],
 	recipient_risk: null,
 	recipient_is_token_contract: false,
-	sim_json: null
+	sim_json: null,
+	activating: false
 };
 
 function inputs(send: Partial<SendView>, sweepPicking = false): SendLiveInputs {

@@ -347,7 +347,6 @@ describe('the testnet space', () => {
 					reading: {
 						source: 'vela',
 						descriptor_owner: null,
-						descriptor_path: null,
 						contract_named_by: null,
 						contradictions: [],
 						selector_name: null,
@@ -355,7 +354,6 @@ describe('the testnet space', () => {
 						dust_minimum: false,
 						allowance: false,
 						allowance_adds: false,
-						shape_intent: null,
 						collection_name: null
 					}
 				}
@@ -665,10 +663,10 @@ describe('no fiat figure before the display currency commits — every surface t
 		const detail = (item: FeedItem, currency: CurrencyView) =>
 			liveTxDetail(item, { m: fm, wm: m, currency, hidden: false, identicon, now: NOW });
 		// Every priced row: its "≈" line is there before and after.
+		// (The swap is unpriced since spec 111 — no $1 stablecoin peg; the
+		// core's fixture says so — so it carries no "≈" line to withhold.)
 		const priced = items.filter((item) => item.priced);
-		expect(priced.map((item) => item.id)).toEqual(
-			expect.arrayContaining(['received', 'sent', 'swap'])
-		);
+		expect(priced.map((item) => item.id)).toEqual(expect.arrayContaining(['received', 'sent']));
 		expectWithheld('activity_detail', (currency) => priced.map((item) => detail(item, currency)));
 		const received = items.find((item) => item.id === 'received')!;
 		expect(detail(received, ON_ITS_WAY).fiat).toBe(`≈ ${MONEY_PENDING}`);

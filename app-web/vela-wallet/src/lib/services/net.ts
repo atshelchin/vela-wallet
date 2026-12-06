@@ -16,14 +16,8 @@ export const NET_TIMEOUTS = {
 	rpcPing: 3_000,
 	/** Bundler REST account lookup (/v1/account). */
 	bundlerRest: 10_000,
-	/** Bundler REST sponsorship (/v1/sponsor) — treasury write, give it room. */
-	bundlerSponsor: 20_000,
 	/** The AAGUID directory's provider lookup. */
 	aaguidDirectory: 5_000,
-	/** Public-key index reads (query / queryByWalletRef). */
-	keyIndexRead: 8_000,
-	/** Public-key index writes (create) — an on-chain write sits behind it. */
-	keyIndexWrite: 15_000,
 	/** dApp transport response POST (relay). */
 	dappPost: 10_000,
 	/** SSE / EventSource initial connection open. */

@@ -6,7 +6,6 @@ export const SERVICE_DEFAULTS = {
 	aaguidDirectoryUrl: "https://aaguid-explorer.awesometools.dev",
 	bugReportUrl: "https://getvela.app/api/bug-report",
 	bundlerServiceUrl: "https://vela-relay-cf.getvela.app",
-	passkeyIndexUrl: "https://p256-index-v2.getvela.app",
 	signingPageUrl: "https://sign.getvela.app/",
 } as const;
 

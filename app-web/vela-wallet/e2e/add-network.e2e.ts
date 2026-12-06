@@ -110,7 +110,9 @@ async function describeChain(
 	await form
 		.getByRole('textbox', { name: t('addToken.labelRpcUrl') })
 		.fill(over.rpc ?? `${STUB}/${chainId}`);
-	await form.getByRole('textbox', { name: t('addToken.labelExplorer') }).fill(EXPLORER);
+	await form
+		.getByRole('textbox', { name: t('settingsModals.addNetwork.describe.explorerOptional') })
+		.fill(EXPLORER);
 	await form
 		.getByRole('button', { name: t('settingsModals.addNetwork.compatibilityCheck') })
 		.click();

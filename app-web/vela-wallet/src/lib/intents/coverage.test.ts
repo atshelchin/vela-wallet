@@ -128,7 +128,11 @@ const DISPATCHED: Record<string, Place> = {
 	'signRequest.sim_settled': { machine: 'the simulation' },
 	'signRequest.transport_dropped': { machine: 'the dApp’s connection' },
 	'login.sign_in': { later: 'signing in or creating a wallet: the passkey’s own ceremony' },
-	'login.recovery_known': { machine: "the person's Recovery mode, as stored (spec 110 D15)" }
+	'login.recovery_known': { machine: "the person's Recovery mode, as stored (spec 110 D15)" },
+	// Spec 111 (D5): the address a new device asks for, and leaving that ask —
+	// both inside the sign-in's own ceremony, never an agent's.
+	'login.address_entered': { later: 'signing in: the address beside the passkey’s own ceremony' },
+	'login.cancel': { later: 'signing in: leaving the address the sign-in asked for' }
 };
 
 /** Resident methods the screens call. */
@@ -206,11 +210,7 @@ const FUNCTIONS: Record<string, Place> = {
 	},
 	// D13: whether SignThis's extension is in this browser — a fetch and a hash.
 	'signing/signthis-offer.findSignThisExtension': { machine: 'a read: the extension, looked for' },
-	'signing/short-sheet.shortSheet': { view: 'what the sheet draws' },
-	'backup/ethereum-backup.foundingKeyOf': { machine: 'a read' },
-	'backup/ethereum-backup.startEthereumBackup': {
-		later: "copying the wallet's record to Ethereum (spec 107 phase 4)"
-	}
+	'signing/short-sheet.shortSheet': { view: 'what the sheet draws' }
 };
 
 const CALLED: Record<string, Place> = {

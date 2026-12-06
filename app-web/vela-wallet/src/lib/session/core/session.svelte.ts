@@ -16,7 +16,9 @@ import { createJsonWasmShell } from '#lib/core/json-shell.ts';
 import { clearSignedInWallet, STORAGE_KEYS } from '#lib/onboarding/core/storage.ts';
 import type { EffectLoop } from '#lib/core/effect-loop.ts';
 import { executeSession, sessionFailure, type SessionEffect } from './executor';
+import { onActivationLearned } from '#lib/services/activation.ts';
 
+import type { Activation } from '../generated/Activation';
 import type { CompletionMode } from '../generated/CompletionMode';
 import type { SessionEvent } from '../generated/SessionEvent';
 import type { SigningVenue } from '../generated/SigningVenue';
@@ -33,15 +35,8 @@ const BOOTING: SessionView = {
 	allowed_route: 'loading',
 	sign_out: null,
 	accounts_unreadable: false,
-	unsynced: []
+	unrecoverable: []
 };
-
-/**
- * ob-2: how long the session waits before asking the core to try an unsynced
- * wallet's publish again, widening, the last repeating. The connection coming
- * back asks at once; so does every launch (the core's own restore).
- */
-const SYNC_RETRY_MS = [15_000, 30_000, 60_000, 120_000, 300_000];
 
 class Session {
 	view = $state<SessionView>(BOOTING);
@@ -52,13 +47,6 @@ class Session {
 	/** `settled()` callers waiting for the restore to answer. */
 	#waiting: (() => void)[] = [];
 	#watching = false;
-	#syncTimer: ReturnType<typeof setTimeout> | null = null;
-	/**
-	 * ob-2: how many of the widening retries have gone by while a wallet is
-	 * still owed — what the home's line reads to say "not synced yet" rather
-	 * than "syncing…" once it has failed a while. Back to 0 when none is owed.
-	 */
-	syncRounds = $state(0);
 
 	/**
 	 * Read storage and settle on a route. Idempotent — every screen that needs
@@ -67,6 +55,7 @@ class Session {
 	boot(): Promise<void> {
 		if (this.#booted) return this.#booted;
 		this.#followOtherDocuments();
+		this.#hearActivations();
 		this.#booted = (async () => {
 			await loadOnboardingCore();
 			this.#loop = createJsonWasmShell<
@@ -85,7 +74,6 @@ class Session {
 					}
 					this.view = view;
 					if (!view.loading) this.#release();
-					this.#scheduleSync(view);
 				},
 				execute: (effect) => executeSession(effect),
 				toFailure: sessionFailure,
@@ -124,37 +112,6 @@ class Session {
 	}
 
 	/**
-	 * ob-2: ask the core to try the outbox again — a wallet saved here whose
-	 * registration has not landed. A round already running is the core's to
-	 * refuse, so this may be called freely.
-	 */
-	syncPending(): void {
-		this.#loop?.dispatch({ type: 'sync_pending' });
-	}
-
-	/**
-	 * Keep asking while the core says a wallet is still owed and it can finish
-	 * it on its own (`retrying`), on a widening timer; stop once none is.
-	 */
-	#scheduleSync(view: SessionView): void {
-		if (!view.unsynced.some((wallet) => wallet.retrying)) {
-			if (this.#syncTimer !== null) clearTimeout(this.#syncTimer);
-			this.#syncTimer = null;
-			this.syncRounds = 0;
-			return;
-		}
-		if (this.#syncTimer !== null) return;
-		const delay = SYNC_RETRY_MS[Math.min(this.syncRounds, SYNC_RETRY_MS.length - 1)];
-		this.#syncTimer = setTimeout(() => {
-			this.#syncTimer = null;
-			this.syncRounds += 1;
-			this.syncPending();
-			// The round may end without a new view; the chain must not.
-			this.#scheduleSync(this.view);
-		}, delay);
-	}
-
-	/**
 	 * Another document of this origin signed in, switched account or signed
 	 * out: read the session again (spec 086, issue 315).
 	 *
@@ -168,9 +125,6 @@ class Session {
 	#followOtherDocuments(): void {
 		if (this.#watching || typeof window === 'undefined') return;
 		this.#watching = true;
-		// ob-2: the connection is back — an unsynced wallet's publish may land
-		// now. The core ignores it when nothing is owed or a round is running.
-		window.addEventListener('online', () => this.syncPending());
 		window.addEventListener('storage', (event) => {
 			if (
 				event.key !== null &&
@@ -183,6 +137,18 @@ class Session {
 		});
 	}
 
+	#hearing = false;
+	/**
+	 * Spec 111: every activation a read learns (the home's card, a send's
+	 * gate, a dApp request's) goes to the core, which caches `active` on the
+	 * account — so a wallet is read once more at most after it activates.
+	 */
+	#hearActivations(): void {
+		if (this.#hearing) return;
+		this.#hearing = true;
+		onActivationLearned((address, activation) => this.activationKnown(address, activation));
+	}
+
 	/** A fresh core over what storage says now. */
 	async #restart(): Promise<void> {
 		this.#loop?.dispose();
@@ -192,7 +158,6 @@ class Session {
 		await this.boot();
 	}
 
-	/** Onboarding's exit. The core persists; this only forwards. */
 	/**
 	 * "Reset this browser's copy": drop the stored wallet list and start
 	 * over. The wallet itself lives on the chain behind the passkey; only this
@@ -200,15 +165,11 @@ class Session {
 	 */
 	async resetLocalCopy(): Promise<void> {
 		clearSignedInWallet();
-		try {
-			localStorage.removeItem(STORAGE_KEYS.pendingUploads);
-		} catch {
-			// Nothing to clear where there is no storage.
-		}
 		this.view = BOOTING;
 		await this.#restart();
 	}
 
+	/** Onboarding's exit. The core persists; this only forwards. */
 	accountEstablished(mode: CompletionMode): void {
 		this.#loop?.dispatch({ type: 'account_established', mode });
 	}
@@ -247,6 +208,16 @@ class Session {
 
 	dismissSignOut(): void {
 		this.#loop?.dispatch({ type: 'sign_out_dismissed' });
+	}
+
+	/**
+	 * Spec 111: what the chain said about `address` on Ethereum — learned by
+	 * the home's activation read, a send's gate or a dApp request's. The core
+	 * caches `active` on the account (permanent: a Safe cannot be undeployed)
+	 * and ignores the rest; nothing here decides which.
+	 */
+	activationKnown(address: string, activation: Activation): void {
+		this.#loop?.dispatch({ type: 'activation_known', address, activation });
 	}
 }
 

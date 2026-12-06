@@ -371,8 +371,7 @@ describe('fixture canon (zh mock verbatim)', () => {
 		const to = sd3.base.model.facts[1];
 		expect(to.label).toBe(zh['send.toLabel']);
 		expect(to.value).toBe('Alice');
-		expect(to.value).not.toBe(zh['send.velaUser']);
-		expect(to.detail).toBe(`${zh['send.velaUser']} · 0x9F3c…21aE`);
+		expect(to.detail).toBe('0x9F3c…21aE');
 		expect(to.lead?.kind).toBe('identicon');
 		expect(to.mono).toBeFalsy();
 

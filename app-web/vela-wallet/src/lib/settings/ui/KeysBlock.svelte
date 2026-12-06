@@ -33,10 +33,9 @@
 
 	interface Props {
 		model: WalletKeysModel;
-		onbackup?: () => void;
 	}
 
-	let { model, onbackup }: Props = $props();
+	let { model }: Props = $props();
 
 	/** A space the template cannot trim (vis-21): a block drops the whitespace it starts with. */
 	const SPACE = ' ';
@@ -196,52 +195,6 @@
 		<!-- Spec 102: a wallet on its own signing domain says so once — its keys
 		     answer only on that domain's page. -->
 		{#if model.domain}<p class="note domain">{model.domain}</p>{/if}
-	{/if}
-
-	{#if model.backup}
-		{@const backup = model.backup}
-		<button
-			type="button"
-			class="row backup"
-			data-tone={backup.tone}
-			data-action={backup.action}
-			disabled={backup.action === 'none'}
-			onclick={() => onbackup?.()}
-		>
-			<span class="mark-slot"><Icon icon={UTILITY_ICONS.upload} size="md" /></span>
-			<span class="who">
-				<span class="name">{backup.title}</span>
-				<!--
-					One height through "Checking…" and its answer: every line the
-					row can say is laid in the one cell, unseen, under the one it
-					is saying.
-				-->
-				<span class="lines">
-					{#each model.backupLines as line (line)}
-						<span class="meta room" aria-hidden="true">{line}</span>
-					{/each}
-					<span class="meta state">{backup.subtitle}</span>
-				</span>
-			</span>
-			<!-- …and one width: the glyph's room is kept when there is no glyph. -->
-			{#if backup.action === 'retry'}
-				<Icon icon={UTILITY_ICONS['refresh-cw']} size="sm" />
-			{:else if backup.action === 'copy'}
-				<Icon icon={UTILITY_ICONS['chevron-right']} size="sm" />
-			{:else if backup.tone === 'positive'}
-				<span class="done"><Icon icon={UTILITY_ICONS.check} size="sm" /></span>
-			{:else}
-				<span class="glyph-room" aria-hidden="true"></span>
-			{/if}
-		</button>
-		<!--
-			The core names the paragraph per state and names none for a record
-			that can never be copied (PR 3 note 6): then nothing is drawn here,
-			and no room is kept — the block ends on its row.
-		-->
-		{#if backup.explain !== undefined}
-			<p class="explain">{backup.explain}</p>
-		{/if}
 	{/if}
 </section>
 
@@ -576,43 +529,6 @@
 		color: var(--color-fg-base);
 	}
 
-	.explain {
-		margin: 0;
-		/* Under the backup's text, not under its icon. */
-		padding-inline-start: calc(var(--icon-2xl) + var(--space-lg));
-		color: var(--color-fg-muted);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		line-height: var(--leading-relaxed);
-	}
-
-	/* The backup: the block's last row, and its only button. */
-	.backup {
-		padding-inline: 0;
-		border: none;
-		border-bottom: none;
-		color: inherit;
-		background: none;
-		font-family: var(--font-ui);
-		text-align: start;
-		cursor: pointer;
-	}
-
-	.backup:disabled {
-		cursor: default;
-	}
-
-	/* The one tone that is not the row's own: copied. "Not copied yet" is a
-	   state, not a defect — it is optional and costs a fee — so it is never
-	   the warning colour (the core's `BackupTone` has no caution). */
-	.backup[data-tone='positive'] .state,
-	.done {
-		color: var(--color-success-base);
-	}
-
-	.backup:not(:disabled):hover .name {
-		text-decoration: underline;
-	}
-
 	.skeleton .bar {
 		display: block;
 		width: 30%;
@@ -646,21 +562,5 @@
 
 	.ghost.long {
 		width: 9em;
-	}
-
-	/* The copy row's second line, and every line it could be instead. */
-	.lines {
-		display: grid;
-	}
-
-	.lines > * {
-		grid-area: 1 / 1;
-	}
-
-	/* A trailing glyph's box (`Icon`'s `sm`) with no glyph in it. */
-	.glyph-room {
-		flex: none;
-		width: var(--icon-sm);
-		height: var(--icon-sm);
 	}
 </style>

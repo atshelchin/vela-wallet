@@ -305,7 +305,7 @@ describe('who may ask', () => {
 		const h = harness((_, now) => {
 			h.world = {
 				...now,
-				session: { ...now.session!, sign_out: { pending_upload_warning: true, account_count: 1 } }
+				session: { ...now.session!, sign_out: { unrecoverable_warning: true, account_count: 1 } }
 			};
 		});
 		const pending = h.intents.invoke('agent', { type: 'sign_out' });

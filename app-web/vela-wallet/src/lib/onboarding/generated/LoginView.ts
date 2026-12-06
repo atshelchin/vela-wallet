@@ -6,14 +6,12 @@ export type LoginView = {
  */
 busy: boolean, 
 /**
- * The index server did not answer its health probe. The screen surfaces
- * the endpoint settings so the user can point the app somewhere reachable.
+ * Spec 111: the passkey that signed has no account on this device — the
+ * screen asks for the wallet's address ([`Event::AddressEntered`], or
+ * [`Event::Cancel`]).
  */
-endpoint_unreachable: boolean, 
+needs_address: boolean, 
 /**
- * The probe could not get out of THIS MACHINE (spec 038): every route the
- * shell tried refused locally. Implies `endpoint_unreachable`. The screen
- * says "check your network" and does NOT offer the endpoint field — a
- * different URL cannot fix a machine that cannot reach any of them.
+ * Reading the wallet's keys from the chain (the screen may say so).
  */
-transport_failed: boolean, };
+reading_chain: boolean, };

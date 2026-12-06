@@ -64,7 +64,7 @@ function answer(operation: NetOperation, chain: Chain): NetShellResult | undefin
 				type: 'store_loaded',
 				custom_networks: [],
 				network_configs: [],
-				endpoints: { passkey_index_url: null, bundler_service_url: null },
+				endpoints: { bundler_service_url: null },
 				provider_keys: { alchemy: null, drpc: null, ankr: null }
 			};
 		case 'probe_rpc':

@@ -2,7 +2,7 @@
  * The only place onboarding touches the outside world.
  *
  * Each `ShellOperation` the core declares maps to exactly one call — a passkey
- * ceremony, a storage read or write, a registry request, a timer, a prompt.
+ * ceremony, a storage read or write, a chain read, a timer, a prompt.
  * There is no branching on business meaning here: if this file ever grows an
  * `if` that decides what happens next, that decision belongs in the Rust
  * machine instead.
@@ -14,16 +14,12 @@
 
 import * as Passkey from './passkey';
 import { PasskeyError } from './passkey';
-import * as Registry from './registry';
-import { RegistryError } from './registry';
-import { isProductionWriteRefused } from '#lib/services/production-guard.ts';
 import * as Storage from './storage';
 import { StorageError } from './storage';
-import { publish } from './publish';
+import { readChain } from './chain-read';
 import {
 	ceremonyRouteWebFlow,
 	signThisAccountAfterFlow,
-	trustedSignerRegistryRpId,
 	type SignThisChannel
 } from '#lib/core/kernels.ts';
 import { ceremonyOnPage, pageOf, type PageCeremony } from './page-ceremony';
@@ -31,7 +27,6 @@ import { ceremonyOnSignThis, newCeremonyFlow, type CeremonyFlow } from './signth
 import { ceremonyRouteWebNow } from '#lib/core/kernels.ts';
 import { markOffered } from '#lib/signing/signthis-offer.svelte.ts';
 import { anyRpHere, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
-import { groupPublicKeyFromSeed, toHex } from './wasm-client';
 
 import type { Assertion as AssertionWire } from '../generated/Assertion';
 import type { CompletionMode } from '../generated/CompletionMode';
@@ -71,7 +66,7 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 		const operation = effect.operation;
 		// ob-7: the core abandoned this ceremony (Cancel, or Back over its
 		// prompt) — close the browser's prompt rather than leave it standing.
-		if (operation.type === 'register_passkey' || operation.type === 'sign_member_proof') {
+		if (operation.type === 'register_passkey' || operation.type === 'sign_proof') {
 			signal.addEventListener('abort', () => Passkey.cancelCeremony(), { once: true });
 		}
 		switch (operation.type) {
@@ -185,108 +180,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				return { type: 'proof_signed', assertion: toAssertion(assertion), now_iso: nowIso() };
 			}
 
-			case 'generate_group_key': {
-				// The one-time software group key — the only randomness in the
-				// flow, and it stays in the shell. The core only echoes it into
-				// the final publish.
-				const seed = new Uint8Array(32);
-				crypto.getRandomValues(seed);
-				const seedHex = toHex(seed, false);
-				return {
-					type: 'group_key_generated',
-					seed_hex: seedHex,
-					group_public_key_hex: groupPublicKeyFromSeed(seedHex)
-				};
-			}
-
-			case 'sign_member_proof': {
-				// Creation-time membership confirmation: fetch the member-mode
-				// challenge (it binds only groupPublicKey + own attestation, so it
-				// exists before the rest of the set does), sign against exactly
-				// this credential, assemble the proof in the core. The publish
-				// later replays it without another prompt.
-				// Spec 102 R3: a proof is filed under the domain of the page it
-				// runs on (a key minted there belongs to that domain, and its
-				// authenticator signs that domain's hash), else the wallet's own.
-				// D15: in Recovery mode the key is the recovery rpId's, and so is
-				// its proof.
-				const recoveryRp = recoveryRpIdFor(operation);
-				const challenge = await Registry.memberChallenge({
-					rpId:
-						recoveryRp ??
-						trustedSignerRegistryRpId(operation.page ?? null) ??
-						Passkey.relyingPartyId(),
-					groupPublicKey: operation.group_public_key_hex,
-					publicKey: operation.public_key_hex,
-					attestation: operation.attestation_hex
-				});
-				const { buildMemberProof } = await import('./wasm-client');
-				if (recoveryRp !== null) {
-					const assertion = await Passkey.sign(
-						stripHex(challenge.challenge),
-						operation.credential_id,
-						operation.transports,
-						operation.method,
-						recoveryRp
-					);
-					return {
-						type: 'member_proof_signed',
-						proof: buildMemberProof(
-							assertion.authenticatorDataHex,
-							assertion.clientDataJSONHex,
-							assertion.signatureHex
-						)
-					};
-				}
-				// SignThis builds the challenge from the core's recipe and refuses
-				// to sign unless it is the one fetched here (`expect`).
-				if (onSignThis(operation, flow)) {
-					const asserted = await assertedOnSignThis(operation, walletName, signal, flow, {
-						memberChallengeHex: stripHex(challenge.challenge)
-					});
-					return {
-						type: 'member_proof_signed',
-						proof: buildMemberProof(
-							asserted.authenticator_data_hex,
-							asserted.client_data_json_hex,
-							asserted.signature_der_hex
-						)
-					};
-				}
-				// The page computes the challenge for the same inputs itself, and
-				// the core demands the two be EQUAL.
-				if (pageOf(operation)) {
-					const asserted = await assertedOnPage(operation, walletName, signal, {
-						memberChallengeHex: stripHex(challenge.challenge)
-					});
-					return {
-						type: 'member_proof_signed',
-						proof: buildMemberProof(
-							asserted.authenticator_data_hex,
-							asserted.client_data_json_hex,
-							asserted.signature_der_hex
-						)
-					};
-				}
-				const assertion = await Passkey.sign(
-					stripHex(challenge.challenge),
-					operation.credential_id,
-					operation.transports,
-					operation.method
-				);
-				return {
-					type: 'member_proof_signed',
-					proof: buildMemberProof(
-						assertion.authenticatorDataHex,
-						assertion.clientDataJSONHex,
-						assertion.signatureHex
-					)
-				};
-			}
-
-			case 'lookup_legacy_name':
-				return { type: 'legacy_name', name: await Registry.legacyName(operation.credential_id) };
-
 			case 'authenticate_passkey': {
 				// D14, D15: finding an account in Recovery mode — the wallet's own
 				// discovery call for the recovery rpId; the account is then looked
@@ -344,69 +237,13 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				return { type: 'account_saved' };
 			}
 
-			case 'save_pending_upload':
-				Storage.savePendingUpload(operation.record);
-				return { type: 'pending_upload_saved' };
-
-			case 'remove_pending_upload':
-				Storage.removePendingUpload(operation.credential_id);
-				return { type: 'pending_upload_removed' };
-
-			case 'registry_publish': {
-				const taskId = await publish({
-					// One relying party for the whole unit (ruling, 2026-09-23): the
-					// domain of the page the core names (spec 102 R3, a custom-domain
-					// wallet's), else the wallet's own. A member that proves itself live does
-					// so on that page (`publish`, which knows which members sign live).
-					// D15: a wallet made or found in Recovery mode is filed under
-					// its rpId (the core names it).
-					rpId:
-						operation.rp_id ??
-						trustedSignerRegistryRpId(operation.page ?? null) ??
-						Passkey.relyingPartyId(),
-					recoveryRpId: operation.rp_id ?? null,
-					page: operation.page ?? null,
-					method: operation.method,
-					metadataHex: operation.metadata_hex,
-					members: operation.members,
-					seedHex: operation.group_seed_hex,
-					groupPublicKeyHex: operation.group_public_key_hex,
-					answerWhenAccepted: operation.answer_when_accepted ?? false,
-					flow
-				});
-				// Issue 409: a one-key create is answered at the 202; its
-				// landing is the session's landing watch's to confirm.
-				return taskId === null
-					? { type: 'registry_published' }
-					: { type: 'registry_accepted', task_id: taskId };
-			}
-
-			case 'registry_query_by_public_key': {
-				const status = await Registry.queryByPublicKey(operation.public_key_hex);
+			case 'read_chain':
+				// Spec 111: the wallet's key set on Ethereum (or a legacy wallet's
+				// registry contract on Gnosis), read through the RPC pool.
 				return {
-					type: 'registry_key_status',
-					registered: status.registered,
-					unit_ids: status.unitIds,
-					// Who vouched for it, untouched: only Gnosis's "no record" may
-					// offer the rebuild (the core reads anything else as unverified).
-					verified_by: status.verifiedBy
+					type: 'chain_answered',
+					answer: await readChain(operation.chain_id, operation.read)
 				};
-			}
-
-			case 'registry_query_unit': {
-				const unit = await Registry.queryUnit(operation.unit_id);
-				return {
-					type: 'registry_unit',
-					metadata_hex: unit.metadataHex,
-					members: unit.members,
-					// §37: who vouched for the founding set, untouched — a multi-key
-					// group only the index vouched for signs in unconfirmed.
-					verified_by: unit.verifiedBy
-				};
-			}
-
-			case 'probe_index_health':
-				return { type: 'index_health', ok: await Registry.probeHealth() };
 
 			case 'wait':
 				await waitCancellably(operation.ms, signal);
@@ -441,10 +278,9 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 async function assertedOnPage(
 	operation: Parameters<typeof ceremonyOnPage>[0],
 	walletName: string,
-	signal: AbortSignal,
-	extra: { memberChallengeHex?: string } = {}
+	signal: AbortSignal
 ): Promise<AssertionWire> {
-	const answer = await ceremonyOnPage(operation, { walletName, signal, ...extra });
+	const answer = await ceremonyOnPage(operation, { walletName, signal });
 	if (answer.type !== 'asserted') throw new Error('the page did not sign');
 	return answer.assertion;
 }
@@ -533,20 +369,18 @@ export function ceremoniesOnSignThis(
 	);
 }
 
-/** A sign-in, a proof or a member proof on SignThis, as the machine's `Assertion`. */
+/** A sign-in or a proof on SignThis, as the machine's `Assertion`. */
 async function assertedOnSignThis(
 	operation: PageCeremony,
 	walletName: string,
 	signal: AbortSignal,
-	flow: CeremonyFlow,
-	extra: { memberChallengeHex?: string } = {}
+	flow: CeremonyFlow
 ): Promise<AssertionWire> {
 	const answer = await ceremonyOnSignThis(operation, {
 		walletName,
 		signal,
 		flow,
-		channel: () => signThisChannelFor(operation, flow),
-		...extra
+		channel: () => signThisChannelFor(operation, flow)
 	});
 	if (answer.type !== 'asserted') throw new Error('SignThis did not sign');
 	return answer.assertion;
@@ -571,31 +405,13 @@ export function operationFailure(effect: OnboardingEffect, error: unknown): Shel
 		case 'authenticate_passkey':
 			return passkeyFailure(error);
 
-		case 'sign_member_proof':
-			// Mixed: the ceremony and the challenge fetch can each fail, and the
-			// core branches differently on the two. Classify by what actually
-			// threw rather than by which operation it was.
-			return error instanceof RegistryError ? indexFailure(error) : passkeyFailure(error);
-
-		case 'generate_group_key':
 		case 'load_accounts':
 		case 'save_account':
-		case 'save_pending_upload':
-		case 'remove_pending_upload':
 			return { type: 'storage_failed', message: describe(error) };
 
-		case 'registry_publish':
-		case 'registry_query_by_public_key':
-		case 'registry_query_unit':
-			return indexFailure(error);
-
-		case 'lookup_legacy_name':
-			// Best-effort and read-only: a lost name degrades the label, never
-			// the flow.
-			return { type: 'legacy_name', name: null };
-
-		case 'probe_index_health':
-			return { type: 'index_health', ok: false };
+		case 'read_chain':
+			// `readChain` never throws; a throw here reached no node.
+			return { type: 'chain_answered', answer: { type: 'unreachable' } };
 
 		case 'wait':
 			return { type: 'waited' };
@@ -630,18 +446,6 @@ function passkeyFailure(error: unknown): ShellResult {
 		};
 	}
 	return { type: 'passkey_failed', kind: 'other', message: describe(error) };
-}
-
-function indexFailure(error: unknown): ShellResult {
-	// `network` is the one bit of classification only a shell can supply: a
-	// request that never arrived is not the same as one the server refused.
-	const network = error instanceof RegistryError ? error.network : true;
-	// r18-8 (§28, §32): this test build refused the write before it left —
-	// its own kind, never the network's or the index's.
-	if ((error instanceof RegistryError && error.refused) || isProductionWriteRefused(error)) {
-		return { type: 'index_failed', message: describe(error), network: false, refused: true };
-	}
-	return { type: 'index_failed', message: describe(error), network };
 }
 
 /**
@@ -692,16 +496,12 @@ function waitCancellably(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
-function stripHex(value: string): string {
-	return value.startsWith('0x') ? value.slice(2) : value;
-}
-
 function nowIso(): string {
 	return new Date().toISOString();
 }
 
 function describe(error: unknown): string {
-	if (error instanceof StorageError || error instanceof RegistryError) return error.message;
+	if (error instanceof StorageError) return error.message;
 	if (error instanceof Error) return error.message;
 	return String(error);
 }

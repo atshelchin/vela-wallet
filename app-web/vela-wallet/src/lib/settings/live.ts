@@ -89,7 +89,6 @@ import {
 	type DeviceFacts,
 	type EnvironmentLabels
 } from '#lib/services/bug-report.ts';
-import type { EthereumBackupRow } from '#lib/services/registry-backup.ts';
 import {
 	netRefusal,
 	netRpcField,
@@ -97,7 +96,7 @@ import {
 	stopIsRefusal,
 	type NetRefusal
 } from './net-refusal';
-import type { EthereumBackupRowModel, WalletKeysModel } from './model';
+import type { WalletKeysModel } from './model';
 import type { WalletKeyRow, WalletKeys } from '#lib/services/wallet-keys.ts';
 import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
 
@@ -622,7 +621,6 @@ type EndpointCopyKey = keyof SettingsMessages['endpoints'];
 
 /** The words for each service field the core lists. */
 const ENDPOINT_COPY: Record<NetEndpointField, { label: EndpointCopyKey; hint: EndpointCopyKey }> = {
-	passkey_index: { label: 'passkeyLabel', hint: 'passkeyHint' },
 	bundler_service: { label: 'bundlerLabel', hint: 'bundlerHint' }
 };
 
@@ -1209,22 +1207,23 @@ export function withEraseFailure<M extends { eraseSheet: ConfirmSheetModel }>(
 }
 
 /**
- * ob-2: erasing means everything, the pending-upload outbox included — so a
- * wallet on this device whose registration has not landed would go with it,
- * and no other device can find it yet. The sheet names every such wallet (the
- * session core's `unsynced`, by the name this device shows) and its confirm
- * waits for an explicit acknowledgement. Nothing owed: the sheet as it was.
+ * Spec 111: erasing means everything — so a multi-key wallet on this device
+ * that is not known to be active on Ethereum would go with it, and no other
+ * device can add it until it is activated (its keys are on no chain yet). The
+ * sheet names every such wallet (the session core's `unrecoverable`, by the
+ * name this device shows) and its confirm waits for an explicit
+ * acknowledgement. None: the sheet as it was.
  *
  * Both layouts draw the same `ConfirmSheet`, so one builder serves both.
  */
-export function withEraseUnsynced<M extends { eraseSheet: ConfirmSheetModel }>(
+export function withEraseUnrecoverable<M extends { eraseSheet: ConfirmSheetModel }>(
 	model: M,
 	m: SettingsMessages,
-	unsynced: readonly { name: string; address: string }[],
+	unrecoverable: readonly { name: string; address: string }[],
 	locale: string
 ): M {
-	if (unsynced.length === 0) return model;
-	const names = unsynced.map((wallet) =>
+	if (unrecoverable.length === 0) return model;
+	const names = unrecoverable.map((wallet) =>
 		wallet.name.trim() !== '' ? wallet.name : shortenAddress(wallet.address)
 	);
 	return {
@@ -1334,8 +1333,6 @@ export interface LiveAccountsInput {
 	 * loading, not as an empty cell — and never as a $0.00.
 	 */
 	loading?: boolean;
-	/** ob-2: the session's wallets saved here and not synced yet (`SessionView.unsynced`). */
-	unsynced?: readonly { address: string }[];
 	/** §18 item 2: stored account records this browser cannot read (`storedUnreadable()`). */
 	unreadable?: number;
 }
@@ -1390,12 +1387,9 @@ export function switcherBalances(
 	return balances;
 }
 
-function liveAccountRows(input: LiveAccountsInput, syncing: string) {
-	const unsynced = new Set((input.unsynced ?? []).map((wallet) => wallet.address.toLowerCase()));
+function liveAccountRows(input: LiveAccountsInput) {
 	return input.rows.map((row, position) => {
 		return {
-			// ob-2: saved here, not yet findable elsewhere — said on its row.
-			...(unsynced.has(row.account.address.toLowerCase()) ? { note: syncing } : {}),
 			name: row.account.name,
 			addressDisplay: shortenAddress(row.account.address),
 			addressFull: row.account.address,
@@ -1446,7 +1440,7 @@ export function liveAccountsSheet(
 	return {
 		title: m.title,
 		summary: liveAccountsSummary(input, m),
-		rows: liveAccountRows(input, m.syncing),
+		rows: liveAccountRows(input),
 		primary: m.createNew,
 		secondary: m.signInExisting,
 		remove: m.remove,
@@ -1473,7 +1467,7 @@ export function withLiveAccounts(
 		accountsSheet: {
 			...model.accountsSheet,
 			summary: liveAccountsSummary(input, m.accounts),
-			rows: liveAccountRows(input, m.accounts.syncing),
+			rows: liveAccountRows(input),
 			// ob-14: an account can be removed from Settings as from the
 			// header's switcher — the same ×, the same confirm.
 			remove: m.accounts.remove,
@@ -1496,7 +1490,7 @@ export function withLiveAccountsDesktop(
 		account: {
 			...model.account,
 			summary: liveAccountsSummary(input, m.accounts),
-			rows: liveAccountRows(input, m.accounts.syncing),
+			rows: liveAccountRows(input),
 			remove: m.accounts.remove,
 			removeNamed: m.accounts.removeNamed,
 			removeBody: m.accounts.removeBody,
@@ -1958,47 +1952,6 @@ export function liveRelayReport(m: RescueMessages, facts: DeviceFacts): Feedback
 	return { ...feedbackPanel(m), previewLines: environmentLines(feedbackLabels(m), facts) };
 }
 
-// ---------------------------------------------------------------------------
-// The Ethereum backup row (spec 062 §5a)
-// ---------------------------------------------------------------------------
-
-/**
- * The row the core says to draw (`registry_backup::BackupRow`), in words —
- * or `undefined` when it says to draw nothing: no registry on Ethereum (the
- * feature is dark) or no record to copy.
- *
- * Nothing here maps a state. Which words a state says, in which tone, what a
- * tap does and whether a paragraph stands under it are the core's, the same
- * on all four apps; this looks the corpus keys up. A key the manifest does not carry draws no row rather
- * than a dotted path — `ethereum-backup-row.test.ts` holds the manifest to
- * every key the core can name.
- */
-export function ethereumBackupRow(
-	row: EthereumBackupRow | null,
-	m: SettingsMessages
-): EthereumBackupRowModel | undefined {
-	if (row === null) return undefined;
-	const words = m.backup.words as Record<string, string | undefined>;
-	const title = words[row.title_key];
-	const subtitle = words[row.subtitle_key];
-	if (title === undefined || subtitle === undefined) return undefined;
-	// The paragraph under the row is the core's too (`explain_key`, PR 3 note
-	// 6): present while a copy can still be made or checked, absent for a
-	// record that can never be copied — which used to be told how to copy it.
-	const explains = m.backup.explains as Record<string, string | undefined>;
-	const explain =
-		row.explain_key && Object.hasOwn(explains, row.explain_key)
-			? explains[row.explain_key]
-			: undefined;
-	return {
-		title,
-		subtitle,
-		tone: row.tone,
-		action: row.action,
-		...(explain === undefined ? {} : { explain })
-	};
-}
-
 /**
  * The keys that control this wallet, with their Ethereum backup beneath them
  * (spec 062). ONE block on both layouts: a person reads which keys there are,
@@ -2052,8 +2005,6 @@ export function keyLabel(
 
 export function walletKeysModel(
 	keys: WalletKeys | null,
-	/** The core's row for where the record stands — `CHECKING_ROW` while asking. */
-	backup: EthereumBackupRow | null,
 	m: SettingsMessages,
 	/**
 	 * Spec 102 (P2-10): the account's signing domain when it is NOT the apps'
@@ -2157,15 +2108,6 @@ export function walletKeysModel(
 		domain:
 			customDomain === undefined ? undefined : fill(m.signing.keysOn, { domain: customDomain }),
 		rows,
-		backup: ethereumBackupRow(backup, m),
-		// The words map is keyed by every line the core's row can name
-		// (`BACKUP_ROW_KEYS`); all but the title are second lines.
-		backupLines:
-			backup === null
-				? []
-				: Object.entries(m.backup.words as Record<string, string>)
-						.filter(([key]) => key !== backup.title_key)
-						.map(([, line]) => line),
 		copy: { action: m.keys.copy, done: m.keys.copied }
 	};
 }

@@ -4,10 +4,9 @@
  * Ported from src/services/recipient-identity.ts @ c13e89d4 (rpc-adapter →
  * the pool facade; AsyncStorage → the KV; keccak via `services/ens`).
  *
- * Resolution priority:
- *   1. Passkey Index — the name a Vela user registered, by address
- *      (chain → founding key → index units; `public-key-index.ts`)
- *   2. Name services via on-chain RPC (no third-party API dependencies):
+ * Resolution (spec 111: the passkey index's "Vela user" names are gone with
+ * the index — a wallet's name lives only in its passkeys and its devices):
+ *   Name services via on-chain RPC (no third-party API dependencies):
  *      .bnb (BSC) · .arb (Arbitrum) · .g (Gravity) · Basenames (Base) · ENS
  *      — each asked only while its chain is one of the wallet's networks
  *      (`servicesOnWalletNetworks`)
@@ -36,11 +35,10 @@ import { runWalk } from './core-walk';
 import { namehash } from './ens';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 import { ensureCustomNetworks, inSpace, networkForChainId } from './networks';
-import { queryWalletName } from './public-key-index';
 import { poolRpcCall } from './rpc-pool';
 import { getItem, setItem } from './storage';
 
-export type IdentitySource = 'passkey' | 'ens' | string;
+export type IdentitySource = 'ens' | string;
 
 export interface RecipientIdentity {
 	/** Display name. */
@@ -348,8 +346,8 @@ export function decodeString(hex: string): string | null {
 
 /**
  * Resolve a recipient address to a display identity:
- *   1. local cache · 2. passkey index · 3. name services (all queried in
- *   parallel; first match by priority wins).
+ *   1. local cache · 2. name services (all queried in parallel; first match
+ *   by priority wins).
  */
 export async function resolveRecipientIdentity(address: string): Promise<RecipientIdentity | null> {
 	if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return null;
@@ -374,21 +372,9 @@ const inflight = new Map<string, Promise<RecipientIdentity | null>>();
 
 async function runWaterfall(address: string): Promise<RecipientIdentity | null> {
 	const cached = await getCache(address);
-	if (cached !== undefined) return cached;
-
-	// The passkey index, by address — three hops and its own long-lived cache
-	// (`public-key-index.ts`); it never throws.
-	//
-	// Not forward-verified, and not an omission: a Vela wallet name is a LABEL
-	// its owner registered beside their own founding key, proved by the chain's
-	// answer about THIS address (`registry_lookup`). It is not a record anything
-	// resolves, so it has no forward direction to check — `Unchecked`, and shown.
-	const record = await queryWalletName(address);
-	if (record !== null) {
-		const identity: RecipientIdentity = { name: record.name, source: 'passkey' };
-		await setCache(address, identity);
-		return identity;
-	}
+	// A name the retired passkey index gave (spec 111) is no longer shown,
+	// even from a cache written before.
+	if (cached !== undefined && cached?.source !== 'passkey') return cached;
 
 	const services = await servicesOnWalletNetworks();
 	const results = await Promise.allSettled(

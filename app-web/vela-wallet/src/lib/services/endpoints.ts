@@ -18,7 +18,6 @@ import { allowedOrNull } from './url-policy';
  * own. Named as the stored record names them.
  */
 export const DEFAULT_SERVICE_ENDPOINTS = {
-	passkeyIndexURL: SERVICE_DEFAULTS.passkeyIndexUrl,
 	bundlerServiceURL: SERVICE_DEFAULTS.bundlerServiceUrl,
 	// Spec 038 #E4: the AAGUID directory is meant to be OUR node; until it
 	// exists the default is the one the core's catalog names, and the field
@@ -40,10 +39,6 @@ export function getBundlerServiceURL(): string {
 		loadServiceEndpoints().bundlerServiceURL,
 		DEFAULT_SERVICE_ENDPOINTS.bundlerServiceURL
 	);
-}
-
-export function getPasskeyIndexURL(): string {
-	return stored(loadServiceEndpoints().passkeyIndexURL, DEFAULT_SERVICE_ENDPOINTS.passkeyIndexURL);
 }
 
 export function getAaguidDirectoryURL(): string {

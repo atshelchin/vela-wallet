@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * The phone settings surface (spec 023, ST1–ST16 + SR1–SR5).
+	 * The phone settings surface (spec 023, ST1–ST16 + SR1–SR4).
 	 *
 	 * One component, not sixteen. The mocks are a page (`home` plus seven
 	 * pushed sub-pages) crossed with an overlay (nine sheets), and everything
@@ -43,7 +43,6 @@
 	import DangerCard from './ui/DangerCard.svelte';
 	import EndpointsPanel from './ui/EndpointsPanel.svelte';
 	import FeedbackBody from './ui/FeedbackBody.svelte';
-	import IndexDownScreen from './ui/IndexDownScreen.svelte';
 	import NavHeader from './ui/NavHeader.svelte';
 	import NetworkDetailPanel from './ui/NetworkDetailPanel.svelte';
 	import NetworksPanel from './ui/NetworksPanel.svelte';
@@ -72,7 +71,6 @@
 		/** The one real behaviour behind this screen today. */
 		onsignout?: () => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
-		onethereumbackup?: () => void;
 		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
 		accountElume?: import('svelte').Snippet;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
@@ -154,7 +152,6 @@
 		destinations,
 		onselecttab,
 		onsignout,
-		onethereumbackup,
 		accountElume,
 		onnetevent,
 		oncurrencyselect,
@@ -416,393 +413,389 @@
 	const rescue = $derived(model.tab === 'wallet');
 </script>
 
-{#if model.state === 'sr5'}
-	<IndexDownScreen panel={model.indexDown} />
-{:else}
-	<div class="settings">
-		<div class="scroll" {@attach toastAnchor}>
-			{#if rescue}
-				<h1 class="backdrop">{model.backdropTitle}</h1>
-				{#if model.rpcBanner !== undefined}
-					<div class="banner"><RpcBanner banner={model.rpcBanner} /></div>
-				{/if}
-			{:else if header !== undefined}
-				<NavHeader
-					title={header.title}
-					subtitle={header.subtitle}
-					backLabel={model.closeLabel}
-					onback={back}
-				/>
-			{:else}
-				<h1 class="title">{model.title}</h1>
+<div class="settings">
+	<div class="scroll" {@attach toastAnchor}>
+		{#if rescue}
+			<h1 class="backdrop">{model.backdropTitle}</h1>
+			{#if model.rpcBanner !== undefined}
+				<div class="banner"><RpcBanner banner={model.rpcBanner} /></div>
 			{/if}
+		{:else if header !== undefined}
+			<NavHeader
+				title={header.title}
+				subtitle={header.subtitle}
+				backLabel={model.closeLabel}
+				onback={back}
+			/>
+		{:else}
+			<h1 class="title">{model.title}</h1>
+		{/if}
 
-			{#if !rescue}
-				{#if page === 'home'}
-					<AccountRow account={model.account} onselect={openAccounts} />
+		{#if !rescue}
+			{#if page === 'home'}
+				<AccountRow account={model.account} onselect={openAccounts} />
 
-					{#if model.keys !== undefined}
-						<!-- Under the account it belongs to (spec 062). -->
-						<div class="keys-block">
-							<KeysBlock model={model.keys} onbackup={() => onethereumbackup?.()} />
-							<!-- A Vela account is a standard Safe. -->
-							<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
-						</div>
-					{/if}
+				{#if model.keys !== undefined}
+					<!-- Under the account it belongs to (spec 062). -->
+					<div class="keys-block">
+						<KeysBlock model={model.keys} />
+						<!-- A Vela account is a standard Safe. -->
+						<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
+					</div>
+				{/if}
 
-					{#if model.venue !== undefined}
-						<!-- Spec 102: where THIS account reviews and signs — under its keys,
+				{#if model.venue !== undefined}
+					<!-- Spec 102: where THIS account reviews and signs — under its keys,
 						     because it is the account's, and because the keys do not
 						     change when it does. -->
-						<div class="venue-row">
-							<SettingsRow
-								row={{
-									id: 'signing-venue',
-									icon: 'eye',
-									title: model.venue.title,
-									subtitle: model.venue.summary,
-									trailing: 'chevron'
-								}}
-								divider={false}
-								onselect={selectRow}
+					<div class="venue-row">
+						<SettingsRow
+							row={{
+								id: 'signing-venue',
+								icon: 'eye',
+								title: model.venue.title,
+								subtitle: model.venue.summary,
+								trailing: 'chevron'
+							}}
+							divider={false}
+							onselect={selectRow}
+						/>
+					</div>
+				{/if}
+
+				{#if accountElume}
+					<div class="elume-row">{@render accountElume()}</div>
+				{/if}
+
+				{#each sections as section, index (index)}
+					{#if security !== undefined && section.collapsible === true}
+						<!-- R22: Security, above Advanced — "Refuse blind signing" is
+							     found without opening anything. -->
+						<SectionLabel label={security.title} />
+						<SwitchRow
+							row={security.row}
+							divider={false}
+							onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
+						/>
+						{#if securityExtra}{@render securityExtra()}{/if}
+					{/if}
+					{#if section.label === undefined && index > 0}
+						<!-- A group with no heading still starts a group: without the
+							     air a heading would have given it, About ran straight on
+							     from the last Community row and read as one of them. -->
+						<div class="group-gap" aria-hidden="true"></div>
+					{/if}
+					{#if section.label !== undefined}
+						<SectionLabel
+							label={section.label}
+							collapsible={section.collapsible}
+							collapsed={section.collapsed}
+							ontoggle={() => (advancedOpen = !advancedOpen)}
+						/>
+					{/if}
+
+					{#if section.collapsed !== true}
+						{#each section.rows as row, rowIndex (row.id)}
+							{@const last = rowIndex === section.rows.length - 1}
+							{@const switchHere = analytics !== undefined && row.id === analyticsAfter}
+							<SettingsRow {row} onselect={selectRow} divider={!last || switchHere} />
+							{#if switchHere && analytics !== undefined}
+								<SwitchRow
+									row={analytics}
+									divider={!last}
+									onchange={(on) => onprefevent?.({ kind: 'analytics', on })}
+								/>
+							{/if}
+						{/each}
+					{/if}
+
+					<!-- The two appearance controls are not rows: they are the
+						     control itself, shown inline under 语言 (ST1). -->
+					{#if section.appearanceControls === true}
+						<TextScaleSlider
+							model={model.appearance.textScale}
+							onchange={(index) => onprefevent?.({ kind: 'text-scale', index })}
+						/>
+						<div class="control">
+							<SegmentedControl
+								model={model.appearance.theme}
+								onselect={(id) => onprefevent?.({ kind: 'theme', id })}
 							/>
 						</div>
 					{/if}
+				{/each}
 
-					{#if accountElume}
-						<div class="elume-row">{@render accountElume()}</div>
-					{/if}
-
-					{#each sections as section, index (index)}
-						{#if security !== undefined && section.collapsible === true}
-							<!-- R22: Security, above Advanced — "Refuse blind signing" is
-							     found without opening anything. -->
-							<SectionLabel label={security.title} />
-							<SwitchRow
-								row={security.row}
-								divider={false}
-								onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
-							/>
-							{#if securityExtra}{@render securityExtra()}{/if}
-						{/if}
-						{#if section.label === undefined && index > 0}
-							<!-- A group with no heading still starts a group: without the
-							     air a heading would have given it, About ran straight on
-							     from the last Community row and read as one of them. -->
-							<div class="group-gap" aria-hidden="true"></div>
-						{/if}
-						{#if section.label !== undefined}
-							<SectionLabel
-								label={section.label}
-								collapsible={section.collapsible}
-								collapsed={section.collapsed}
-								ontoggle={() => (advancedOpen = !advancedOpen)}
-							/>
-						{/if}
-
-						{#if section.collapsed !== true}
-							{#each section.rows as row, rowIndex (row.id)}
-								{@const last = rowIndex === section.rows.length - 1}
-								{@const switchHere = analytics !== undefined && row.id === analyticsAfter}
-								<SettingsRow {row} onselect={selectRow} divider={!last || switchHere} />
-								{#if switchHere && analytics !== undefined}
-									<SwitchRow
-										row={analytics}
-										divider={!last}
-										onchange={(on) => onprefevent?.({ kind: 'analytics', on })}
-									/>
-								{/if}
-							{/each}
-						{/if}
-
-						<!-- The two appearance controls are not rows: they are the
-						     control itself, shown inline under 语言 (ST1). -->
-						{#if section.appearanceControls === true}
-							<TextScaleSlider
-								model={model.appearance.textScale}
-								onchange={(index) => onprefevent?.({ kind: 'text-scale', index })}
-							/>
-							<div class="control">
-								<SegmentedControl
-									model={model.appearance.theme}
-									onselect={(id) => onprefevent?.({ kind: 'theme', id })}
-								/>
-							</div>
-						{/if}
-					{/each}
-
-					<!-- Issue 322: Sign Out is a settings ROW — the glyph, the
+				<!-- Issue 322: Sign Out is a settings ROW — the glyph, the
 					     title and the chevron its neighbours carry — not centred
 					     grey text, which read as a caption rather than a control.
 					     Live, it ASKS THE CORE; the core's sheet is the one
 					     confirmation (ST3/ST3b stay the gallery's boards). -->
-					<div class="sign-out">
-						<SettingsRow
-							row={{ id: 'sign-out', title: model.signOut.label, icon: 'log-out' }}
-							divider={false}
-							onselect={() => (onsignout ? onsignout() : (overlay = 'sign-out'))}
-						/>
-					</div>
+				<div class="sign-out">
+					<SettingsRow
+						row={{ id: 'sign-out', title: model.signOut.label, icon: 'log-out' }}
+						divider={false}
+						onselect={() => (onsignout ? onsignout() : (overlay = 'sign-out'))}
+					/>
+				</div>
 
-					<div class="danger">
-						<DangerCard
-							title={model.erase.title}
-							subtitle={model.erase.subtitle}
-							onselect={() => (overlay = 'erase-device')}
-						/>
-					</div>
-				{:else if page === 'networks'}
-					<NetworksPanel
-						rows={model.networks.rows}
-						space={model.networks.space}
-						addLabel={model.networks.addLabel}
-						deleteLabel={model.networks.removeLabel}
-						onselect={(id) => {
-							onnetevent?.({ kind: 'select-network', id });
-							page = 'network-detail';
-						}}
-						ondelete={(id) => ask('remove-network', id, removeNetworkQuestion(model.networks, id))}
-						onadd={() => {
-							onnetevent?.({ kind: 'open-add' });
-							page = 'add-network';
-						}}
-						onmove={(id) => onnetevent?.({ kind: 'move-network', id })}
-						onswitch={() => onnetevent?.({ kind: 'switch-space' })}
+				<div class="danger">
+					<DangerCard
+						title={model.erase.title}
+						subtitle={model.erase.subtitle}
+						onselect={() => (overlay = 'erase-device')}
 					/>
-				{:else if page === 'network-detail'}
-					<NetworkDetailPanel
-						detail={model.networkDetail}
-						onfield={(field, value) => onnetevent?.({ kind: 'detail-field', field, value })}
-						onfieldblur={(field) => onnetevent?.({ kind: 'detail-blur', field })}
-						ononlymine={(on) => onnetevent?.({ kind: 'only-mine', on })}
-					/>
-				{:else if page === 'add-network'}
-					<AddNetworkPanel
-						panel={model.addNetwork}
-						onsearch={(query) => onnetevent?.({ kind: 'search', query })}
-						onselect={(id) => onnetevent?.({ kind: 'pick-suggestion', chainId: Number(id) })}
-						ondescribe={(network) => onnetevent?.({ kind: 'describe', network })}
-						oncustomrpc={(value) => onnetevent?.({ kind: 'custom-rpc', value })}
-						onprimary={() => onnetevent?.({ kind: 'confirm-add' })}
-						onrecheck={() => onnetevent?.({ kind: 'recheck' })}
-						onspace={(testnet) => onnetevent?.({ kind: 'add-space', testnet })}
-					/>
-				{:else if page === 'endpoints'}
-					<EndpointsPanel
-						panel={model.endpoints}
-						onfield={(id, value) =>
-							onnetevent?.({ kind: 'endpoint', field: id as NetEndpointField, value })}
-						onfieldblur={(id) =>
-							onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
-						onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
-					/>
-				{:else if page === 'storage'}
-					<StoragePanel
-						panel={model.storage}
-						onclear={(id) =>
-							// Ask first (spec 058, the founder's ruling).
-							ask(
-								'clear-storage-item',
-								id,
-								storageClearQuestion(model.storage, id, model.clearCachesSheet.cancel)
-							)}
-						onclearcaches={() => (overlay = 'clear-caches')}
-					/>
-				{:else if page === 'signing-venue' && model.venue !== undefined}
-					<VenueList
-						venue={model.venue}
-						onpick={(venue) => onprefevent?.({ kind: 'signing-venue', venue })}
-					/>
-				{:else if page === 'signing-pages' && model.signingPages !== undefined}
-					<SigningPagesPanel panel={model.signingPages} />
-				{:else if page === 'about'}
-					<AboutPanel panel={model.about} />
-				{:else if page === 'sites' && sites !== undefined}
-					<SitesPanel
-						panel={sites}
-						ondisconnect={(id) =>
-							// Asked first, as every storage row is.
-							ask(
-								'clear-storage-item',
-								id,
-								storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
-							)}
-					/>
-				{:else if page === 'agent' && agent !== undefined}
-					<AgentPanel
-						panel={agent}
-						onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-						onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-						ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-						onlink={() => onprefevent?.({ kind: 'agent-link' })}
-						onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-						onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-						onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
-					/>
-				{/if}
+				</div>
+			{:else if page === 'networks'}
+				<NetworksPanel
+					rows={model.networks.rows}
+					space={model.networks.space}
+					addLabel={model.networks.addLabel}
+					deleteLabel={model.networks.removeLabel}
+					onselect={(id) => {
+						onnetevent?.({ kind: 'select-network', id });
+						page = 'network-detail';
+					}}
+					ondelete={(id) => ask('remove-network', id, removeNetworkQuestion(model.networks, id))}
+					onadd={() => {
+						onnetevent?.({ kind: 'open-add' });
+						page = 'add-network';
+					}}
+					onmove={(id) => onnetevent?.({ kind: 'move-network', id })}
+					onswitch={() => onnetevent?.({ kind: 'switch-space' })}
+				/>
+			{:else if page === 'network-detail'}
+				<NetworkDetailPanel
+					detail={model.networkDetail}
+					onfield={(field, value) => onnetevent?.({ kind: 'detail-field', field, value })}
+					onfieldblur={(field) => onnetevent?.({ kind: 'detail-blur', field })}
+					ononlymine={(on) => onnetevent?.({ kind: 'only-mine', on })}
+				/>
+			{:else if page === 'add-network'}
+				<AddNetworkPanel
+					panel={model.addNetwork}
+					onsearch={(query) => onnetevent?.({ kind: 'search', query })}
+					onselect={(id) => onnetevent?.({ kind: 'pick-suggestion', chainId: Number(id) })}
+					ondescribe={(network) => onnetevent?.({ kind: 'describe', network })}
+					oncustomrpc={(value) => onnetevent?.({ kind: 'custom-rpc', value })}
+					onprimary={() => onnetevent?.({ kind: 'confirm-add' })}
+					onrecheck={() => onnetevent?.({ kind: 'recheck' })}
+					onspace={(testnet) => onnetevent?.({ kind: 'add-space', testnet })}
+				/>
+			{:else if page === 'endpoints'}
+				<EndpointsPanel
+					panel={model.endpoints}
+					onfield={(id, value) =>
+						onnetevent?.({ kind: 'endpoint', field: id as NetEndpointField, value })}
+					onfieldblur={(id) =>
+						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
+					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
+				/>
+			{:else if page === 'storage'}
+				<StoragePanel
+					panel={model.storage}
+					onclear={(id) =>
+						// Ask first (spec 058, the founder's ruling).
+						ask(
+							'clear-storage-item',
+							id,
+							storageClearQuestion(model.storage, id, model.clearCachesSheet.cancel)
+						)}
+					onclearcaches={() => (overlay = 'clear-caches')}
+				/>
+			{:else if page === 'signing-venue' && model.venue !== undefined}
+				<VenueList
+					venue={model.venue}
+					onpick={(venue) => onprefevent?.({ kind: 'signing-venue', venue })}
+				/>
+			{:else if page === 'signing-pages' && model.signingPages !== undefined}
+				<SigningPagesPanel panel={model.signingPages} />
+			{:else if page === 'about'}
+				<AboutPanel panel={model.about} />
+			{:else if page === 'sites' && sites !== undefined}
+				<SitesPanel
+					panel={sites}
+					ondisconnect={(id) =>
+						// Asked first, as every storage row is.
+						ask(
+							'clear-storage-item',
+							id,
+							storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
+						)}
+				/>
+			{:else if page === 'agent' && agent !== undefined}
+				<AgentPanel
+					panel={agent}
+					onenable={(on) => onprefevent?.({ kind: 'agent', on })}
+					onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
+					ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
+					onlink={() => onprefevent?.({ kind: 'agent-link' })}
+					onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
+					onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
+					onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
+				/>
 			{/if}
-		</div>
+		{/if}
+	</div>
 
-		<TabBar tabs={model.tabs} selected={model.tab} {destinations} onselect={onselecttab} />
+	<TabBar tabs={model.tabs} selected={model.tab} {destinations} onselect={onselecttab} />
 
-		{#if overlay !== 'none'}
-			<BottomSheet title={sheetTitle} closeLabel={model.closeLabel} height="tall" onclose={close}>
-				{#if sheetSubtitle !== undefined}
-					<p class="sheet-subtitle">{sheetSubtitle}</p>
-				{/if}
+	{#if overlay !== 'none'}
+		<BottomSheet title={sheetTitle} closeLabel={model.closeLabel} height="tall" onclose={close}>
+			{#if sheetSubtitle !== undefined}
+				<p class="sheet-subtitle">{sheetSubtitle}</p>
+			{/if}
 
-				{#if overlay === 'accounts'}
-					<AccountsSheetBody
-						sheet={model.accountsSheet}
-						onselect={(position) => {
-							onaccountselect?.(position);
-							close();
-						}}
-						oncreate={onaccountcreate}
-						onsignin={onaccountsignin}
-						onremove={onaccountremove === undefined
-							? undefined
-							: (position) => {
-									onaccountremove(position);
-									close();
-								}}
-					/>
-				{:else if overlay === 'sign-out'}
-					<ConfirmSheet sheet={model.signOutSheet} onconfirm={onsignout} oncancel={close} />
-				{:else if overlay === 'language'}
-					<SelectSheetBody
-						sheet={model.languageSheet}
-						onselect={(id) => {
-							onprefevent?.({ kind: 'language', id });
-							close();
-						}}
-					/>
-				{:else if overlay === 'currency'}
-					<SelectSheetBody
-						sheet={model.currencySheet}
-						onselect={(id) => {
-							oncurrencyselect?.(id);
-							close();
-						}}
-					/>
-				{:else if overlay === 'number-format'}
-					<SelectSheetBody
-						sheet={model.numberSheet}
-						onselect={(id) => {
-							onprefevent?.({ kind: 'number-format', id });
-							close();
-						}}
-					/>
-				{:else if overlay === 'date-format'}
-					<SelectSheetBody
-						sheet={model.dateSheet}
-						onselect={(id) => {
-							onprefevent?.({ kind: 'date-format', id });
-							close();
-						}}
-					/>
-				{:else if overlay === 'time-format'}
-					<SelectSheetBody
-						sheet={model.timeSheet}
-						onselect={(id) => {
-							onprefevent?.({ kind: 'time-format', id });
-							close();
-						}}
-					/>
-				{:else if overlay === 'fee-speed'}
-					<!-- Spec 068: the DEFAULT speed, stored. A per-transaction pick
+			{#if overlay === 'accounts'}
+				<AccountsSheetBody
+					sheet={model.accountsSheet}
+					onselect={(position) => {
+						onaccountselect?.(position);
+						close();
+					}}
+					oncreate={onaccountcreate}
+					onsignin={onaccountsignin}
+					onremove={onaccountremove === undefined
+						? undefined
+						: (position) => {
+								onaccountremove(position);
+								close();
+							}}
+				/>
+			{:else if overlay === 'sign-out'}
+				<ConfirmSheet sheet={model.signOutSheet} onconfirm={onsignout} oncancel={close} />
+			{:else if overlay === 'language'}
+				<SelectSheetBody
+					sheet={model.languageSheet}
+					onselect={(id) => {
+						onprefevent?.({ kind: 'language', id });
+						close();
+					}}
+				/>
+			{:else if overlay === 'currency'}
+				<SelectSheetBody
+					sheet={model.currencySheet}
+					onselect={(id) => {
+						oncurrencyselect?.(id);
+						close();
+					}}
+				/>
+			{:else if overlay === 'number-format'}
+				<SelectSheetBody
+					sheet={model.numberSheet}
+					onselect={(id) => {
+						onprefevent?.({ kind: 'number-format', id });
+						close();
+					}}
+				/>
+			{:else if overlay === 'date-format'}
+				<SelectSheetBody
+					sheet={model.dateSheet}
+					onselect={(id) => {
+						onprefevent?.({ kind: 'date-format', id });
+						close();
+					}}
+				/>
+			{:else if overlay === 'time-format'}
+				<SelectSheetBody
+					sheet={model.timeSheet}
+					onselect={(id) => {
+						onprefevent?.({ kind: 'time-format', id });
+						close();
+					}}
+				/>
+			{:else if overlay === 'fee-speed'}
+				<!-- Spec 068: the DEFAULT speed, stored. A per-transaction pick
 					     lives on the send screen and never comes through here. -->
-					<SelectSheetBody
-						sheet={model.feeSpeedSheet}
-						onselect={(id) => {
-							onprefevent?.({ kind: 'fee-speed', id });
-							close();
-						}}
-					/>
-				{:else if overlay === 'clear-storage-item' && pending}
-					<ConfirmSheet
-						sheet={pending.sheet}
-						onconfirm={() => {
-							const id = pending?.id;
-							close();
-							if (id !== undefined) onstorageclear?.(id);
-						}}
-						oncancel={close}
-					/>
-				{:else if overlay === 'remove-network' && pending}
-					<ConfirmSheet
-						sheet={pending.sheet}
-						onconfirm={() => {
-							const id = pending?.id;
-							close();
-							if (id !== undefined) onnetevent?.({ kind: 'delete-network', id });
-						}}
-						oncancel={close}
-					/>
-				{:else if overlay === 'discard-add-network' && pending}
-					<ConfirmSheet
-						sheet={pending.sheet}
-						onconfirm={() => {
-							close();
-							page = 'home';
-							onnetevent?.({ kind: 'discard-add' });
-						}}
-						oncancel={close}
-					/>
-				{:else if overlay === 'reset-endpoints' && pending}
-					<ConfirmSheet
-						sheet={pending.sheet}
-						onconfirm={() => {
-							close();
-							onnetevent?.({ kind: 'endpoints-reset' });
-						}}
-						oncancel={close}
-					/>
-				{:else if overlay === 'clear-caches'}
-					<ConfirmSheet
-						sheet={model.clearCachesSheet}
-						onconfirm={() => {
-							onclearcaches?.();
-							close();
-						}}
-						oncancel={close}
-					/>
-				{:else if overlay === 'erase-device'}
-					<!-- The sheet does NOT close on confirm: an erase that fails must
+				<SelectSheetBody
+					sheet={model.feeSpeedSheet}
+					onselect={(id) => {
+						onprefevent?.({ kind: 'fee-speed', id });
+						close();
+					}}
+				/>
+			{:else if overlay === 'clear-storage-item' && pending}
+				<ConfirmSheet
+					sheet={pending.sheet}
+					onconfirm={() => {
+						const id = pending?.id;
+						close();
+						if (id !== undefined) onstorageclear?.(id);
+					}}
+					oncancel={close}
+				/>
+			{:else if overlay === 'remove-network' && pending}
+				<ConfirmSheet
+					sheet={pending.sheet}
+					onconfirm={() => {
+						const id = pending?.id;
+						close();
+						if (id !== undefined) onnetevent?.({ kind: 'delete-network', id });
+					}}
+					oncancel={close}
+				/>
+			{:else if overlay === 'discard-add-network' && pending}
+				<ConfirmSheet
+					sheet={pending.sheet}
+					onconfirm={() => {
+						close();
+						page = 'home';
+						onnetevent?.({ kind: 'discard-add' });
+					}}
+					oncancel={close}
+				/>
+			{:else if overlay === 'reset-endpoints' && pending}
+				<ConfirmSheet
+					sheet={pending.sheet}
+					onconfirm={() => {
+						close();
+						onnetevent?.({ kind: 'endpoints-reset' });
+					}}
+					oncancel={close}
+				/>
+			{:else if overlay === 'clear-caches'}
+				<ConfirmSheet
+					sheet={model.clearCachesSheet}
+					onconfirm={() => {
+						onclearcaches?.();
+						close();
+					}}
+					oncancel={close}
+				/>
+			{:else if overlay === 'erase-device'}
+				<!-- The sheet does NOT close on confirm: an erase that fails must
 					     say so where the person is looking, and the route reports it
 					     through this sheet's own callout. A success leaves this page
 					     entirely. -->
-					<ConfirmSheet
-						sheet={model.eraseSheet}
-						onconfirm={() => onprefevent?.({ kind: 'erase' })}
-						oncancel={close}
-					/>
-				{:else if overlay === 'feedback'}
-					<!-- The sheet stays open across the send: the outcome — the issue
+				<ConfirmSheet
+					sheet={model.eraseSheet}
+					onconfirm={() => onprefevent?.({ kind: 'erase' })}
+					oncancel={close}
+				/>
+			{:else if overlay === 'feedback'}
+				<!-- The sheet stays open across the send: the outcome — the issue
 					     number, or the fallback form — is what the person came for,
 					     and a sheet that closed on tap would take it away. -->
-					<FeedbackBody
-						panel={model.feedback}
-						onsend={onfeedbacksend}
-						sending={feedbackSending}
-						result={feedbackResult}
-						draft={feedbackDraft}
-						ondone={() => {
-							onfeedbackdone?.();
-							close();
-						}}
-					/>
-				{:else if overlay === 'rpc-fix'}
-					<RpcFixBody panel={model.rpcFix} onprimary={close} />
-				{:else if overlay === 'balance-detail'}
-					<BalanceDetailBody panel={model.balanceDetail} />
-				{:else if overlay === 'relayer'}
-					<RelayerBody panel={model.relayer} onprimary={close} />
-				{/if}
-			</BottomSheet>
-		{/if}
-	</div>
-{/if}
+				<FeedbackBody
+					panel={model.feedback}
+					onsend={onfeedbacksend}
+					sending={feedbackSending}
+					result={feedbackResult}
+					draft={feedbackDraft}
+					ondone={() => {
+						onfeedbackdone?.();
+						close();
+					}}
+				/>
+			{:else if overlay === 'rpc-fix'}
+				<RpcFixBody panel={model.rpcFix} onprimary={close} />
+			{:else if overlay === 'balance-detail'}
+				<BalanceDetailBody panel={model.balanceDetail} />
+			{:else if overlay === 'relayer'}
+				<RelayerBody panel={model.relayer} onprimary={close} />
+			{/if}
+		</BottomSheet>
+	{/if}
+</div>
 
 <style>
 	.keys-block {

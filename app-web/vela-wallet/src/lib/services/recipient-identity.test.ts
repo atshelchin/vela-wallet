@@ -77,13 +77,6 @@ const standInVerifier = (
 		? done('verified', name.toLowerCase())
 		: done('mismatch');
 };
-const index = { record: null as { name: string } | null, calls: 0 };
-vi.mock('#lib/services/public-key-index.ts', () => ({
-	queryWalletName: vi.fn(async () => {
-		index.calls += 1;
-		return index.record;
-	})
-}));
 /** chainId → (`to:selector` → result). Anything unlisted answers `0x`. */
 const chain = new Map<number, Map<string, string>>();
 const rpcCalls: number[] = [];
@@ -131,8 +124,6 @@ beforeEach(async () => {
 	kv.clear();
 	chain.clear();
 	rpcCalls.length = 0;
-	index.record = null;
-	index.calls = 0;
 	coreVerifier = standInVerifier;
 	// The wallet's own networks, read again from the (emptied) store: the
 	// built-in ones and nothing the person added.
@@ -143,17 +134,23 @@ describe('resolveRecipientIdentity', () => {
 	it('malformed and zero addresses are null with zero network', async () => {
 		expect(await resolveRecipientIdentity('not-an-address')).toBeNull();
 		expect(await resolveRecipientIdentity('0x' + '0'.repeat(40))).toBeNull();
-		expect(index.calls).toBe(0);
 		expect(rpcCalls).toEqual([]);
 	});
 
-	it('the passkey index wins and the hit is cached — the second ask costs nothing', async () => {
-		index.record = { name: 'Alice' };
-		expect(await resolveRecipientIdentity(ADDR)).toEqual({ name: 'Alice', source: 'passkey' });
-		expect(rpcCalls).toEqual([]);
-		index.record = null;
-		expect(await resolveRecipientIdentity(ADDR)).toEqual({ name: 'Alice', source: 'passkey' });
-		expect(index.calls).toBe(1);
+	it('a verified hit is cached — the second ask costs nothing', async () => {
+		serve(1, '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e', 'alice.eth');
+		expect(await resolveRecipientIdentity(ADDR)).toEqual({ name: 'alice.eth', source: 'ENS' });
+		const asked = rpcCalls.length;
+		expect(await resolveRecipientIdentity(ADDR)).toEqual({ name: 'alice.eth', source: 'ENS' });
+		expect(rpcCalls).toHaveLength(asked);
+	});
+
+	it('a name the retired passkey index gave is not shown, even from the cache (spec 111)', async () => {
+		kv.set(
+			'recipient_id.v2:' + ADDR.toLowerCase(),
+			JSON.stringify({ identity: { name: 'Alice', source: 'passkey' }, cachedAt: Date.now() })
+		);
+		expect(await resolveRecipientIdentity(ADDR)).toBeNull();
 	});
 
 	it('name services answer in priority order (.bnb before ENS) and decode the string', async () => {
@@ -218,8 +215,8 @@ describe('resolveRecipientIdentity', () => {
 	it('nothing anywhere is null and NOT cached (a later positive still gets through)', async () => {
 		expect(await resolveRecipientIdentity(ADDR)).toBeNull();
 		expect([...kv.keys()].some((k) => k.startsWith('recipient_id.v2:'))).toBe(false);
-		index.record = { name: 'Late' };
-		expect(await resolveRecipientIdentity(ADDR)).toEqual({ name: 'Late', source: 'passkey' });
+		serve(1, '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e', 'late.eth');
+		expect(await resolveRecipientIdentity(ADDR)).toEqual({ name: 'late.eth', source: 'ENS' });
 	});
 
 	it('two askers in the same tick share ONE waterfall (the book and the feed, issue 191)', async () => {
@@ -230,14 +227,12 @@ describe('resolveRecipientIdentity', () => {
 		]);
 		expect(a).toBeNull();
 		expect(b).toBeNull();
-		expect(index.calls).toBe(1);
 		// One reverse lookup per name service on a network the wallet has, not
 		// two: four of the five (`.g`'s chain is not one of them — below).
 		expect(rpcCalls).toHaveLength(4);
 
 		// Coalescing is not caching: a miss is asked again the next time.
 		await resolveRecipientIdentity(ADDR);
-		expect(index.calls).toBe(2);
 	});
 });
 

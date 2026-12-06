@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet — Un portefeuille Ethereum qui vous appartient vraiment",
-			"description": "Un portefeuille Ethereum open source que vous pouvez compiler et héberger vous-même — les apps, le relais, l'index des clés publiques et les données de chaîne. Un Safe non modifié, signé avec des passkeys ou des clés de sécurité matérielles, sans phrase de récupération.",
+			"description": "Un portefeuille Ethereum open source que vous pouvez compiler et héberger vous-même — les apps et le relais. Un Safe non modifié, signé avec des passkeys ou des clés de sécurité matérielles, sans phrase de récupération.",
 			"ogTitle": "Vela Wallet — Un portefeuille Ethereum qui vous appartient vraiment",
 			"ogDescription": "Compilez-le et faites-le tourner vous-même : un portefeuille Ethereum sous licence MIT, bâti sur un Safe non modifié, avec des passkeys ou des clés de sécurité et tous ses services open source.",
 			"organization": "Un portefeuille Ethereum open source et auto-hébergeable, bâti sur un Safe non modifié, qui signe avec des passkeys ou des clés de sécurité, sans phrase de récupération."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "portefeuilles enregistrés on-chain",
 			"loading": "Chargement du nombre de portefeuilles",
-			"verify": "Chaque portefeuille est enregistré on-chain — voir le registre",
+			"verify": "Les portefeuilles créés avant décembre 2026 sont enregistrés on-chain — voir le registre",
 			"multisigLabel": "comptes multisig",
 			"multisigNotDeployed": "Registre multisig : pas encore déployé",
 			"multisigVerify": "Les comptes multisig sont enregistrés on-chain — voir le registre"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "Puis-je tout faire tourner moi-même ?",
-					"a": "Oui, sauf le domaine auquel appartiennent vos passkeys. Les apps et tous les services sur lesquels elles s'appuient — le relais, l'index des clés publiques, les données de chaîne et les taux de change — sont sous licence MIT et tournent sur Docker ou Cloudflare Workers, et les apps ont des réglages pour pointer vers vos propres services. Le guide d'auto-hébergement les passe en revue un par un, y compris les lacunes que certaines apps ont encore.\n\nLes passkeys sont liées à getvela.app : une copie du portefeuille web sur votre propre domaine est donc un autre portefeuille. L'extension de navigateur et les apps que vous compilez vous-même signent toujours pour votre portefeuille existant."
+					"a": "Oui, sauf le domaine auquel appartiennent vos passkeys. Les apps et le relais sur lequel elles s'appuient sont sous licence MIT et tournent sur Docker ou Cloudflare Workers, et les apps ont un réglage pour pointer vers votre propre relais. Il n'y a aucun service de données à remplacer : les réseaux sont intégrés au portefeuille, les prix viennent des flux Chainlink sur Ethereum, et les clés de votre portefeuille sont enregistrées par son propre Safe sur Ethereum. Le guide d'auto-hébergement passe chaque élément en revue, y compris les lacunes que certaines apps ont encore.\n\nLes passkeys sont liées à getvela.app : une copie du portefeuille web sur votre propre domaine est donc un autre portefeuille. L'extension de navigateur et les apps que vous compilez vous-même signent toujours pour votre portefeuille existant."
 				},
 				{
 					"q": "Que se passe-t-il si Vela ferme, ou si getvela.app tombe ?",
-					"a": "Vos fonds restent dans votre Safe, on-chain. Tous les services que Vela fait tourner sont open source, et vous pouvez faire tourner chacun d'eux vous-même — le relais, l'index des clés publiques, les données de chaîne et les taux de change.\n\nSi getvela.app est hors ligne, l'extension Vela pour navigateur signe toujours avec vos clés existantes — la passkey de cet appareil, une clé de sécurité ou un téléphone via QR code —, tout comme les apps que vous compilez vous-même, avec un téléphone ou une clé de sécurité."
+					"a": "Vos fonds restent dans votre Safe, on-chain. Le relais que fait tourner Vela est open source et vous pouvez faire tourner le vôtre ; les réseaux, les prix et les clés de votre portefeuille viennent de la chaîne elle-même, pas d'un service de Vela.\n\nSi getvela.app est hors ligne, l'extension Vela pour navigateur signe toujours avec vos clés existantes — la passkey de cet appareil, une clé de sécurité ou un téléphone via QR code —, tout comme les apps que vous compilez vous-même, avec un téléphone ou une clé de sécurité."
 				},
 				{
 					"q": "Puis-je faire tourner mon propre relais ?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

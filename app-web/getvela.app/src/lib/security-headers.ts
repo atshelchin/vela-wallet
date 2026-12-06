@@ -17,8 +17,8 @@
  *   (docs/FONT-POLICY.md), so text never changes face after it appears.
  * - **`X-Content-Type-Options: nosniff`.**
  *
- * The other `*.getvela.app` hosts (relay, key index, ethereum-data, genesis,
- * currency) live in other repositories; the same passkey denial is a go-live
+ * The other `*.getvela.app` hosts (the relay, the signing pages, PeerConnect)
+ * live in other repositories; the same passkey denial is a go-live
  * item there (docs/security/hardening.md).
  */
 

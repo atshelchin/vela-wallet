@@ -158,7 +158,9 @@ test.describe('the connected account follows the signed-in account (#315)', () =
 		await wallet
 			.getByRole('dialog')
 			.filter({ has: wallet.getByRole('button', { name: 'Cancel' }) })
-			.getByRole('button', { name: 'Sign Out', exact: true })
+			// Spec 111: the fixture's multi-key wallet is not activated on
+			// Ethereum, so the sheet warns and its button says "anyway".
+			.getByRole('button', { name: /^Sign Out( Anyway)?$/ })
 			.click();
 		await snapshotSays(wallet, null);
 

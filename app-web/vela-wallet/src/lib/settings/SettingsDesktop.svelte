@@ -106,7 +106,6 @@
 		/** The account page is showing: the balance core refreshes its rows while it is. */
 		onaccountsopen?: (open: boolean) => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
-		onethereumbackup?: () => void;
 		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
 		accountElume?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
@@ -143,7 +142,6 @@
 		onaccountsignin,
 		onaccountremove,
 		onaccountsopen,
-		onethereumbackup,
 		accountElume,
 		onstorageclear,
 		onclearcaches,
@@ -377,7 +375,7 @@
 					<!-- Which keys control this wallet, and their Ethereum backup beneath
 					     them (spec 062). Signed HERE: the page hosts the sheet. -->
 					<hr />
-					<KeysBlock model={model.account.keys} onbackup={() => onethereumbackup?.()} />
+					<KeysBlock model={model.account.keys} />
 					<!-- A Vela account is a standard Safe. -->
 					<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
 				{/if}

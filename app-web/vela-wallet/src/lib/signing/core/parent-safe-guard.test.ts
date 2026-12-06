@@ -21,6 +21,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 const submit = vi.hoisted(() => ({ calls: 0 }));
+// Spec 111: the wallet is active on Ethereum — this suite is about the
+// parent-Safe read, not the activation gate (`activation-gate.test.ts`).
+vi.mock('#lib/services/activation.ts', () => ({ readActivation: async () => 'active' }));
 vi.mock('#lib/services/dapp-submit.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/services/dapp-submit.ts')>();
 	return {

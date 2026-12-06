@@ -327,6 +327,48 @@ test.describe('signing for a dApp', () => {
 	});
 
 	/**
+	 * Spec 111 (B8): a transaction on a network other than Ethereum asks the
+	 * core's activation gate first. The parallel space's fixture wallet has no
+	 * code on Ethereum — not activated — so the window opens already refused:
+	 * the reason and the way forward, no confirm; closing it answers the site
+	 * EIP-1193 4100 with the reason.
+	 */
+	test('a transaction on Gnosis from a wallet not active on Ethereum: the gate says so, the site hears 4100', async () => {
+		const context = await loadExtension();
+		const id = extensionId();
+		await seedWallet(context, id);
+		const page = await context.newPage();
+		await page.goto(`http://localhost:${PORT}/`);
+		await connect(context, page);
+		const switched = (await page.evaluate(() =>
+			window.__ask('wallet_switchEthereumChain', [{ chainId: '0x64' }])
+		)) as AskResult;
+		expect(switched.ok).toBe(true);
+
+		const asked = page.evaluate(() => {
+			const self = window.ethereum.selectedAddress;
+			return window.__ask('eth_sendTransaction', [
+				{ from: self, to: '0x000000000000000000000000000000000000dEaD', value: '0x1' }
+			]);
+		}) as Promise<AskResult>;
+
+		const win = await requestWindow(context);
+		await expect(win.getByText('Activate this wallet on Ethereum first')).toBeVisible({
+			timeout: 30_000
+		});
+		await expect(win.getByText(/sends only on Ethereum until it's activated there/)).toBeVisible();
+		// Not a read that failed: nothing to try again.
+		await expect(win.getByTestId('signing-gate-retry')).toHaveCount(0);
+		await expect(win.getByTestId('signing-confirm')).toHaveCount(0);
+		await win.getByRole('button', { name: /^close$/i }).click();
+		const answer = await asked;
+		expect(answer.ok).toBe(false);
+		expect(answer.code).toBe(4100);
+		expect(answer.message).toContain('not active on Ethereum');
+		await context.close();
+	});
+
+	/**
 	 * The verdict's place, in the extension's request WINDOW. A transaction a
 	 * site asks for keeps the simulation verdict's place on its sheet from the
 	 * first frame, in this window as on the site; here no chain can be reached

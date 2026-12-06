@@ -18,7 +18,7 @@ import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
 import type { DescribeNetworkWords } from './messages';
 
 /**
- * Mobile mocks ST1–ST16 plus the SR1–SR5 rescue set, and spec 102's
+ * Mobile mocks ST1–ST16 plus the SR1–SR4 rescue set (SR5, the passkey index down, went with the index — spec 111), and spec 102's
  * ST17/ST17b ("Where you review and sign", a `getvela.app` account and one on
  * its own domain) and ST18/ST18b (Settings → Signing pages, and an address
  * refused).
@@ -54,8 +54,7 @@ export type MobileSettingsStateId =
 	| 'sr2'
 	| 'sr2b'
 	| 'sr3'
-	| 'sr4'
-	| 'sr5';
+	| 'sr4';
 
 /**
  * Desktop mocks DST1–DST8 (+ DST4b dialog), the DSR1 rescue dialog, and spec
@@ -97,8 +96,7 @@ export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'sr2',
 	'sr2b',
 	'sr3',
-	'sr4',
-	'sr5'
+	'sr4'
 ];
 
 export const DESKTOP_SETTINGS_STATES: DesktopSettingsStateId[] = [
@@ -345,8 +343,6 @@ export interface AccountsSheetModel {
 		/** ms-24: no figure yet, and it is being read: drawn as loading. */
 		loading?: boolean;
 		selected: boolean;
-		/** ob-2: a quiet line under the address — "saved on this device · syncing…". */
-		note?: string;
 	}[];
 	primary: string;
 	secondary: string;
@@ -931,17 +927,6 @@ export interface RelayerModel {
 	};
 }
 
-/** SR5: the passkey index is unreachable, and onboarding needs it. */
-export interface IndexDownModel {
-	title: string;
-	subtitle: string;
-	callout: CalloutModel;
-	field: UrlFieldModel;
-	primary: string;
-	secondary: string;
-	footer: string;
-}
-
 // ---------------------------------------------------------------------------
 // Spec 102 — where you review and sign, and the pages you trust
 // ---------------------------------------------------------------------------
@@ -1117,7 +1102,6 @@ export interface SettingsHomeModel {
 	rpcFix: RpcFixModel;
 	balanceDetail: BalanceDetailModel;
 	relayer: RelayerModel;
-	indexDown: IndexDownModel;
 	/** Scrim title behind a sheet — "设置", "钱包", "转账", "设备存储". */
 	backdropTitle: string;
 	closeLabel: string;
@@ -1153,40 +1137,7 @@ export interface DropdownModel {
 }
 
 /**
- * The Ethereum copy's row (spec 062). One line; the words, the tone and the
- * tap are the core's (`registry_backup::BackupRow`). The row is a button only
- * while there is something to do — a link is not a verdict, so the route
- * checks again before it opens the sheet.
- */
-export interface EthereumBackupRowModel {
-	title: string;
-	subtitle: string;
-	/**
-	 * The core's tone (`registry_backup::BackupTone`). Never a caution: a
-	 * copy is optional and costs a fee, so "not copied yet" is a state, not a
-	 * defect.
-	 */
-	tone: 'neutral' | 'positive';
-	/**
-	 * What a tap does (`registry_backup::BackupAction`): `copy` opens the
-	 * signing sheet, `retry` asks the chain again (only "couldn't check" —
-	 * the founder's ruling of 2026-09-23), `none` is a statement and takes no
-	 * tap at all.
-	 */
-	action: 'none' | 'copy' | 'retry';
-	/**
-	 * The paragraph under the row: what the copy makes public (the wallet's
-	 * name, each key's name, public key, credential ID and authenticator
-	 * model) and that it costs a network fee. The core names it per state
-	 * (`BackupRow.explain_key`) and names none for a record that can never be
-	 * copied — absent, no paragraph is drawn and no room is kept for one.
-	 */
-	explain?: string;
-}
-
-/**
- * The keys that control this wallet (spec 062) — drawn above the backup, because
- * a person offered "back up your keys" is owed the sight of them first.
+ * The keys that control this wallet (spec 062).
  *
  * `rows` is empty only before the device's record is read; while the registry
  * is being asked they are that record's (`asking`). `note` is set when the
@@ -1218,18 +1169,6 @@ export interface WalletKeysModel {
 	 */
 	domain?: string;
 	rows: WalletKeyRowModel[];
-	/**
-	 * The wallet record's standing on Ethereum, and the paragraph under it;
-	 * absent = nothing to draw.
-	 */
-	backup?: EthereumBackupRowModel;
-	/**
-	 * Every second line the copy's row can say, in this language. The line
-	 * keeps the room of the tallest, so the row is one height through
-	 * "Checking…" and whatever the chain answers (ru: "couldn't check" is two
-	 * lines on a phone where "checking" is one).
-	 */
-	backupLines: string[];
 	copy: { action: string; done: string };
 }
 

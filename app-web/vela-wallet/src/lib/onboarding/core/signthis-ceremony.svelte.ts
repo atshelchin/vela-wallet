@@ -1,7 +1,7 @@
 /**
  * Spec 110 step 3, the ceremonies: creating a passkey (a new account, or
  * another founding key), finding an account on this device (sign-in, its
- * recovery proof), a proof that a key signs, and a member proof — on
+ * recovery proof), and a proof that a key signs — on
  * SignThis, for every `getvela.app` ceremony of the web wallet and the Chrome
  * extension (`signThisCeremonyRouteWeb`). The wallet's own passkey call is
  * not made for them.
@@ -13,20 +13,18 @@
  * starts when the line appears; a page that fails it is never opened and the
  * sheet says why, with a way to check again.
  *
- * Creating a key is two requests — the key, then its membership proof, which
- * the registry's challenge for the new key makes possible only once the key
- * exists — so that press holds the window for both: the proof follows in the
- * same window with no second press. A window still held from the previous
- * request is used at once.
+ * Creating a key is two requests — the key, then the proof that it signs,
+ * which the core asks for only once the key exists — so that press holds the
+ * window for both: the proof follows in the same window with no second press.
+ * A window still held from the previous request is used at once.
  *
  * The request is the core's (`signThisCeremonyRequest`: the challenge is the
- * core's, made from this shell's clock and 8 random bytes, or the registry's
- * for a member proof), and the answer is accepted only by the core:
+ * core's, made from this shell's clock and 8 random bytes), and the answer is
+ * accepted only by the core:
  * `signThisAcceptCreate` for a new key (rules 1–5: its attestation holds the
  * key and the id it returns; an answer without a public key is refused),
  * `signThisAcceptDiscovery` for a sign-in or a proof (rules 1–4; the key is
- * then found by the machine), `signThisAccept` for a member proof (by the key
- * it names). Nothing the page says is used before that.
+ * then found by the machine). Nothing the page says is used before that.
  *
  * **The extension, by the person's choice** (spec 110 D16, B48). A create or
  * a sign-in is one *flow* ({@link CeremonyFlow}, one per machine). On a card
@@ -43,7 +41,6 @@
  * keeps the card up with that sentence and the button to open it again.
  */
 import {
-	signThisAccept,
 	signThisAcceptCreate,
 	signThisAcceptDiscovery,
 	signThisCeremonyRequest
@@ -68,7 +65,6 @@ import type { Assertion } from '../generated/Assertion';
 import type { Registration } from '../generated/Registration';
 import { PasskeyError } from './passkey';
 import type { PageCeremony } from './page-ceremony';
-import * as Registry from './registry';
 
 /** What the line says the ceremony is. */
 export type CeremonyLine = 'create' | 'sign_in' | 'confirm';
@@ -307,8 +303,6 @@ export async function ceremonyOnSignThis(
 	operation: PageCeremony,
 	options: {
 		walletName: string;
-		/** A member proof: the registry's challenge this shell fetched, hex. */
-		memberChallengeHex?: string | null;
 		signal?: AbortSignal;
 		/**
 		 * Spec 110 D16: the flow this ceremony belongs to (its person's choice
@@ -324,7 +318,6 @@ export async function ceremonyOnSignThis(
 ): Promise<
 	{ type: 'registered'; registration: Registration } | { type: 'asserted'; assertion: Assertion }
 > {
-	const deployment = operation.type === 'sign_member_proof' ? await Registry.deployment() : null;
 	let refusal: WaitingCeremony['refusal'] = null;
 	for (;;) {
 		await waitForPress(
@@ -335,7 +328,7 @@ export async function ceremonyOnSignThis(
 			refusal
 		);
 		try {
-			return await handOff(operation, options, deployment);
+			return await handOff(operation, options);
 		} catch (error) {
 			releaseSignThisWindow();
 			// The extension signs for another domain: nothing was signed, and the
@@ -352,8 +345,7 @@ export async function ceremonyOnSignThis(
 /** One request of `operation` on the SignThis the press opened, as the core accepted its answer. */
 async function handOff(
 	operation: PageCeremony,
-	options: { walletName: string; memberChallengeHex?: string | null; signal?: AbortSignal },
-	deployment: Awaited<ReturnType<typeof Registry.deployment>> | null
+	options: { walletName: string; signal?: AbortSignal }
 ): Promise<
 	{ type: 'registered'; registration: Registration } | { type: 'asserted'; assertion: Assertion }
 > {
@@ -362,9 +354,6 @@ async function handOff(
 			{
 				operation,
 				walletName: options.walletName || 'Vela',
-				registry: Registry.registryUrl(),
-				deployment,
-				memberChallengeHex: options.memberChallengeHex ?? null,
 				nowMs: Date.now(),
 				nonceHex: randomHex(8)
 			},
@@ -391,38 +380,6 @@ async function handOff(
 				transports: created.transports.join(','),
 				// A `getvela.app` key, made on SignThis: no page of its own to remember.
 				signer_origin: null
-			}
-		};
-	}
-	if (operation.type === 'sign_member_proof') {
-		const challenge = options.memberChallengeHex ?? '';
-		const signed = await handOffToSignThis(
-			{
-				kind: 'ceremony',
-				signer: options.walletName,
-				build,
-				accept: (answer, kept) =>
-					signThisAccept({
-						request: kept,
-						answer,
-						keys: [
-							{ credentialId: operation.credential_id, publicKeyHex: operation.public_key_hex }
-						],
-						digestHex: challenge
-					}),
-				signal: options.signal
-			},
-			deps
-		);
-		return {
-			type: 'asserted',
-			assertion: {
-				credential_id: signed.credentialId,
-				signature_der_hex: signed.signatureHex,
-				authenticator_data_hex: signed.authenticatorDataHex,
-				client_data_json_hex: signed.clientDataJSONHex,
-				user_id_hex: null,
-				authenticator_attachment: ''
 			}
 		};
 	}

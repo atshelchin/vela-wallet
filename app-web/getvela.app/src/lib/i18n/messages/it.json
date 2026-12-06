@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet — Un wallet Ethereum davvero tuo",
-			"description": "Un wallet Ethereum open source che puoi compilare e ospitare in proprio: le app, il relay, l'indice delle chiavi pubbliche e i dati delle chain. Un Safe non modificato, con firma tramite passkey o chiavi di sicurezza hardware, senza seed phrase.",
+			"description": "Un wallet Ethereum open source che puoi compilare e ospitare in proprio: le app e il relay. Un Safe non modificato, con firma tramite passkey o chiavi di sicurezza hardware, senza seed phrase.",
 			"ogTitle": "Vela Wallet — Un wallet Ethereum davvero tuo",
 			"ogDescription": "Compilalo tu, gestiscilo tu: un wallet Ethereum con licenza MIT basato su un Safe non modificato, con passkey o chiavi di sicurezza e ogni servizio open source.",
 			"organization": "Un wallet Ethereum open source che puoi ospitare in proprio, basato su un Safe non modificato, con firma tramite passkey o chiavi di sicurezza e senza seed phrase."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "wallet registrati on-chain",
 			"loading": "Caricamento del numero di wallet",
-			"verify": "Ogni wallet è registrato on-chain — vedi il registro",
+			"verify": "I wallet creati prima di dicembre 2026 sono registrati on-chain — vedi il registro",
 			"multisigLabel": "account multisig",
 			"multisigNotDeployed": "Registro multisig: non ancora distribuito",
 			"multisigVerify": "Gli account multisig sono registrati on-chain — vedi il registro"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "Posso gestire tutto in proprio?",
-					"a": "Sì, tranne il dominio a cui appartengono le tue passkey. Le app e ogni servizio su cui si appoggiano — il relay, l'indice delle chiavi pubbliche, i dati delle chain e i tassi di cambio — hanno licenza MIT e girano su Docker o Cloudflare Workers, e dalle impostazioni delle app puoi indirizzarle verso i tuoi servizi. La guida al self-hosting li affronta uno per uno, comprese le lacune che alcune app hanno ancora.\n\nLe passkey sono legate a getvela.app, quindi una copia del wallet web sul tuo dominio è un wallet diverso. L'estensione per il browser e le app che compili tu continuano a firmare per il wallet che hai già."
+					"a": "Sì, tranne il dominio a cui appartengono le tue passkey. Le app e il relay su cui si appoggiano hanno licenza MIT e girano su Docker o Cloudflare Workers, e dalle impostazioni delle app puoi indirizzarle verso il tuo relay. Non c'è nessun servizio di dati da sostituire: le reti sono integrate nel wallet, i prezzi arrivano dai feed Chainlink su Ethereum e le chiavi del tuo wallet le registra il suo stesso Safe su Ethereum. La guida al self-hosting affronta ogni parte una per una, comprese le lacune che alcune app hanno ancora.\n\nLe passkey sono legate a getvela.app, quindi una copia del wallet web sul tuo dominio è un wallet diverso. L'estensione per il browser e le app che compili tu continuano a firmare per il wallet che hai già."
 				},
 				{
 					"q": "Cosa succede se Vela chiude, o se getvela.app va offline?",
-					"a": "I tuoi fondi restano nel tuo Safe, on-chain. Ogni servizio gestito da Vela è open source, e ciascuno puoi gestirlo tu — il relay, l'indice delle chiavi pubbliche, i dati delle chain e i tassi di cambio.\n\nSe getvela.app va offline, l'estensione Vela per il browser firma ancora con le chiavi che hai già — la passkey di questo dispositivo, una chiave di sicurezza o un telefono tramite codice QR — e lo stesso vale per le app che compili tu, con un telefono o una chiave di sicurezza."
+					"a": "I tuoi fondi restano nel tuo Safe, on-chain. Il relay gestito da Vela è open source e puoi gestire il tuo; reti, prezzi e chiavi del tuo wallet vengono dalla chain stessa, non da un servizio di Vela.\n\nSe getvela.app va offline, l'estensione Vela per il browser firma ancora con le chiavi che hai già — la passkey di questo dispositivo, una chiave di sicurezza o un telefono tramite codice QR — e lo stesso vale per le app che compili tu, con un telefono o una chiave di sicurezza."
 				},
 				{
 					"q": "Posso gestire il mio relay?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

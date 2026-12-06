@@ -21,7 +21,6 @@
  */
 
 import type { Account } from '../generated/Account';
-import type { PendingUpload } from '../generated/PendingUpload';
 import {
 	storedAccountsRead,
 	storedAccountsRemove,
@@ -31,7 +30,6 @@ import {
 export const STORAGE_KEYS = {
 	accounts: 'vela.accounts',
 	activeAccountIndex: 'vela.activeAccountIndex',
-	pendingUploads: 'vela.pendingUploads',
 	serviceEndpoints: 'vela.serviceEndpoints'
 } as const;
 
@@ -306,25 +304,6 @@ export function saveActiveIndex(index: number): void {
 	writeList(STORAGE_KEYS.activeAccountIndex, index);
 }
 
-export function loadPendingUploads(): PendingUpload[] {
-	return readList<PendingUpload>(STORAGE_KEYS.pendingUploads);
-}
-
-/** Keyed by `id`, which for a pending upload IS the credential id of its first
- *  founding key — the scalar fields mirror `members[0]`. */
-export function savePendingUpload(record: PendingUpload): void {
-	const pending = loadPendingUploads().filter((existing) => existing.id !== record.id);
-	pending.push(record);
-	writeList(STORAGE_KEYS.pendingUploads, pending);
-}
-
-export function removePendingUpload(credentialId: string): void {
-	writeList(
-		STORAGE_KEYS.pendingUploads,
-		loadPendingUploads().filter((existing) => existing.id !== credentialId)
-	);
-}
-
 /**
  * Forget which wallet this browser is signed into — the account list and the
  * active index, and NOTHING else.
@@ -332,11 +311,7 @@ export function removePendingUpload(credentialId: string): void {
  * The scope is the decision, not an implementation detail. Contacts, history,
  * custom tokens and networks, endpoints and preferences belong to the account
  * rather than to the session, and the account comes back intact because its
- * address derives from the passkey rather than from disk. The pending-upload
- * outbox is excluded for a second, independent reason: a record there is a
- * public key the registry never confirmed, and the next launch can still retry
- * it — but a deleted record can never be retried, and that credential becomes
- * unfindable at sign-in.
+ * address derives from the passkey rather than from disk.
  */
 export function clearSignedInWallet(): void {
 	try {
@@ -350,13 +325,12 @@ export function clearSignedInWallet(): void {
 
 /**
  * The stored `vela.serviceEndpoints` record, camelCase as the Expo client
- * writes it. Onboarding reads only `passkeyIndexURL`; the settings screen's
+ * writes it. The settings screen's
  * network_admin executor (spec 024, research D3a) writes the whole record
  * THROUGH this module so the shared key keeps exactly one storage home.
  * Absent fields stay absent — the cores apply their own defaults merge.
  */
 export type ServiceEndpoints = {
-	passkeyIndexURL?: string;
 	bundlerServiceURL?: string;
 	/** Spec 038 #E4 — where an unknown AAGUID is looked up; absent = the default node. */
 	aaguidDirectoryURL?: string;

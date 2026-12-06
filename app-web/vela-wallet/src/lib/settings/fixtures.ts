@@ -32,7 +32,6 @@ import type {
 	DesktopSettingsStateId,
 	EndpointsModel,
 	FeedbackModel,
-	IndexDownModel,
 	MobileSettingsStateId,
 	NetworkDetailModel,
 	NetworkRowModel,
@@ -524,13 +523,6 @@ function endpoints(m: SettingsMessages, withGuide: boolean): EndpointsModel {
 		description: m.endpoints.description,
 		fields: [
 			{
-				id: 'passkey',
-				label: m.endpoints.passkeyLabel,
-				value: 'https://p256-index-rs.getvela.app',
-				info: m.endpoints.passkeyHint,
-				badge: latencyPill(88)
-			},
-			{
 				id: 'relay',
 				label: m.endpoints.bundlerLabel,
 				value: 'https://vela-relay-cf.getvela.app',
@@ -586,7 +578,6 @@ function storage(m: SettingsMessages): StorageModel {
 						meta: '0.6 MB',
 						action: m.storage.clear
 					},
-					{ id: 'rates', label: m.storage.itemRates, meta: '96 KB', action: m.storage.clear },
 					{ id: 'scan', label: m.storage.itemScan, meta: '31 KB', action: m.storage.clear }
 				]
 			},
@@ -1126,23 +1117,6 @@ function relayer(m: SettingsMessages): RelayerModel {
 	};
 }
 
-function indexDown(m: SettingsMessages): IndexDownModel {
-	return {
-		title: m.indexDown.title,
-		subtitle: m.indexDown.subtitle,
-		callout: { tone: 'warning', text: m.indexDown.warning },
-		field: {
-			id: 'endpoint',
-			label: m.indexDown.endpointLabel,
-			value: 'https://p256-index-rs.getvela.app',
-			badge: { tone: 'error', label: m.networks.offline, dot: true }
-		},
-		primary: m.common.tryAgain,
-		secondary: m.indexDown.editEndpoint,
-		footer: m.indexDown.passkeyHint
-	};
-}
-
 // ---------------------------------------------------------------------------
 // Spec 102 — where you review and sign, and the pages this device trusts
 // ---------------------------------------------------------------------------
@@ -1445,8 +1419,7 @@ const MOBILE_SHAPE: Record<
 	sr2: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr2b: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr3: { page: 'home', overlay: 'balance-detail', tab: 'wallet', backdrop: 'wallet' },
-	sr4: { page: 'home', overlay: 'relayer', tab: 'wallet', backdrop: 'send' },
-	sr5: { page: 'home', overlay: 'none', tab: 'wallet' }
+	sr4: { page: 'home', overlay: 'relayer', tab: 'wallet', backdrop: 'send' }
 };
 
 export function buildMobileState(
@@ -1551,7 +1524,6 @@ export function buildMobileState(
 		rpcFix: rpcFix(m, state === 'sr2b'),
 		balanceDetail: balanceDetail(m),
 		relayer: relayer(m),
-		indexDown: indexDown(m),
 		backdropTitle,
 		closeLabel: m.common.close
 	};

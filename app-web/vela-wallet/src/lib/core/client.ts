@@ -34,8 +34,6 @@ import init, {
 	ApprovalGuardCore,
 	BalanceDashboardCore,
 	BatchImportCore,
-	buildGroupProof,
-	buildMemberProof,
 	ClearSigningCore,
 	CreateWalletCore,
 	DappPermissionsCore,
@@ -49,7 +47,6 @@ import init, {
 	FeePolicyCore,
 	FeeSpeedCore,
 	FeeTierPrefCore,
-	groupPublicKeyFromSeed,
 	i18nPluralSuffix,
 	identiconNormalizeSeed,
 	identiconSvgCircular,
@@ -90,15 +87,7 @@ import init, {
 	productionWriteVerdict,
 	publicRpcUrls,
 	ReceiveWatchCore,
-	registryBackupStep,
-	registryChainKeyPlan,
-	registryChainKeyStatus,
-	registryChainUnit,
-	registryChainUnitPlan,
-	registryNameStep,
 	registryResolveConfirmStep,
-	registryResolveKeyStep,
-	registryResolveUnitStep,
 	RpcPoolCore,
 	SendCore,
 	SessionCore,
@@ -142,11 +131,9 @@ export {
 	TokenTrustCore,
 	TxTrackerCore
 };
-// Pure kernels callable once `loadCore()` has resolved. The comments they
-// shipped with in the onboarding client still apply: proofs and the group
-// key for the registry; identicon and passkey artwork resolved offline by
-// construction.
-export { buildGroupProof, buildMemberProof, groupPublicKeyFromSeed, toHex };
+// Pure kernels callable once `loadCore()` has resolved; identicon and passkey
+// artwork resolved offline by construction.
+export { toHex };
 // §28: the core's rule that a test build never writes to production
 // (`#lib/services/production-guard.ts`).
 export { productionWriteVerdict };
@@ -200,7 +187,7 @@ export {
 export { i18nPluralSuffix };
 export { passkeyFallbackIconDataUri, passkeyProviderIconDataUri };
 export { passkeyDirectoryEntry, passkeyDirectoryUrl };
-export { registryBackupStep, registryNameStep, walletKeysStep };
+export { walletKeysStep };
 // The curated public RPCs behind each built-in network's default — ONE list
 // for all four apps (`network_admin::PUBLIC_RPCS`), where each shell used to
 // keep its own copy and they drifted (the web's still named endpoints that
@@ -215,8 +202,6 @@ export { dpermSettleOnClose };
 // padlock used to be drawn from "safe to use the wallet from", which is true
 // of `http://127.0.0.1:8137` and says nothing about encryption.
 export { dappOriginLock };
-export { registryChainKeyPlan, registryChainKeyStatus, registryChainUnit, registryChainUnitPlan };
-export { registryResolveKeyStep, registryResolveUnitStep };
 // §37 (review 1-7): an unconfirmed account checked again on the chain alone —
 // `ask` with `eth_call`s, or `done` with its `identity`.
 export { registryResolveConfirmStep };

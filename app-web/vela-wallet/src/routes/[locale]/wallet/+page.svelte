@@ -117,10 +117,7 @@
 	import { identiconSvgForClient } from '#lib/wallet/identicon.ts';
 	import {
 		desktopWithIdentity,
-		desktopWithSync,
 		homeWithIdentity,
-		homeWithSync,
-		syncLine,
 		type WalletIdentity
 	} from '#lib/wallet/identity.ts';
 	import { receiveIdentity } from '#lib/onboarding/core/receive-identity.svelte.ts';
@@ -208,6 +205,8 @@
 	} from '#lib/wallet/core/tracker-resident.ts';
 	import { track } from '#lib/analytics/index.ts';
 	import AppPrompt from '#lib/app-prompt/AppPrompt.svelte';
+	import ActivateCard from '#lib/wallet/ui/ActivateCard.svelte';
+	import { ActivationWatch } from '#lib/wallet/activation-watch.svelte.ts';
 	import SigningHost from '#lib/signing/SigningHost.svelte';
 	import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
 	import type { SendOpenParams } from '#lib/core/generated/SendOpenParams.ts';
@@ -392,6 +391,30 @@
 		signingFee.dispose();
 		feeQuote.dispose();
 		speedControl.dispose();
+		activationWatch.dispose();
+	});
+
+	/**
+	 * Spec 111 "Activate": the home's card while the wallet is not active on
+	 * Ethereum. Read for the account on screen, again after a send of its own
+	 * (`activationAsked`: the first send on Ethereum activates it) and on a
+	 * refresh; not at all once the device knows it as active (permanent).
+	 */
+	const activationWatch = new ActivationWatch();
+	/** Activate: the ordinary send, opened as the activation (the core locks it). */
+	function openActivation(): void {
+		if (sendSession) closeSend();
+		nav.enter('send');
+		void openSend({ activate: true });
+	}
+	let activationAsked = $state(0);
+	const activeAccount = $derived(session.view.accounts[session.view.active_index]?.account);
+	$effect(() => {
+		const address = identity?.address ?? '';
+		const known = activeAccount?.activated === true;
+		const publicKeyHex = activeAccount?.public_key_hex;
+		void activationAsked;
+		void activationWatch.follow(address, publicKeyHex, known);
 	});
 	/** The fee in force, as the fee row reads it (`pending` folded into `busy`, issue 681). */
 	const feeInForce = $derived<FeeView>(speedControl.feeInForce);
@@ -819,6 +842,7 @@
 			// r10 follow-up: a send left this account — the incoming check
 			// looks at once and its back-off starts again.
 			feed.sent();
+			activationAsked += 1;
 		});
 		startTxTracker();
 		const account = identity.address;
@@ -901,6 +925,7 @@
 				prefilled_amount_base: null,
 				locked: false,
 				preselected_multi: null,
+				activate: false,
 				// A code scanned from the wallet home arrives here: the core reads
 				// these exactly as it reads the deep-link params on the phone.
 				...prefill
@@ -1962,6 +1987,7 @@
 		// Inert while it turns: a second press would only start a second round.
 		if (balance.view.refreshing || refreshHold.held) return;
 		refreshHold.press();
+		activationAsked += 1;
 		// Through the intents (spec 103): the same refresh an agent asks for.
 		void intents.invoke('person', { type: 'refresh_balances' });
 	}
@@ -1999,21 +2025,15 @@
 	function openActivity(row: { id?: string }) {
 		selectedTxId = row.id ?? null;
 	}
-	/** ob-2: the line under a wallet saved here that has not synced yet. */
-	const sync = $derived(
-		identity === null
-			? undefined
-			: syncLine(view.unsynced, identity.address, data.walletMessages.balance, session.syncRounds)
-	);
 	const liveHome = $derived(
 		identity === null
 			? data.home
-			: homeWithSync(withLiveWallet(homeWithIdentity(data.home, identity), liveInputs), sync)
+			: withLiveWallet(homeWithIdentity(data.home, identity), liveInputs)
 	);
 	const liveDesktop = $derived(
 		identity === null
 			? data.desktop
-			: withLiveWalletDesktop(desktopWithSync(desktopWithIdentity(data.desktop, identity), sync), {
+			: withLiveWalletDesktop(desktopWithIdentity(data.desktop, identity), {
 					customChainIds,
 					...liveInputs,
 					// Two things cannot occupy one column (founder, 2026-09-05: the
@@ -2807,6 +2827,13 @@
 <!-- "Get Vela on your phone" — draws nothing until the store links exist
      (`#lib/app-prompt/config.ts`), and never again once closed. -->
 {#snippet appPrompt()}
+	{#if activationWatch.card}
+		<ActivateCard
+			card={activationWatch.card}
+			copy={data.walletMessages.activation}
+			onactivate={openActivation}
+		/>
+	{/if}
 	<AppPrompt placement="home" messages={data.appPrompt} />
 {/snippet}
 

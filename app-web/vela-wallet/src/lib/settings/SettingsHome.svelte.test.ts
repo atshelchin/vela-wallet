@@ -35,7 +35,6 @@ const LOADING_KEYS = {
 	loading: true,
 	asking: false,
 	rows: [],
-	backupLines: [],
 	copy: { action: 'Copy', done: 'Copied' }
 } satisfies WalletKeysModel;
 

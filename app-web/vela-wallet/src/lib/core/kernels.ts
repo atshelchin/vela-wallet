@@ -21,6 +21,12 @@ import type { SigningPage } from '#lib/core/generated/SigningPage.ts';
 import type { SigningPlan } from '#lib/core/generated/SigningPlan.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
 import type { Identity } from '#lib/core/generated/Identity.ts';
+import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
+import type { ActivationCall } from '#lib/core/generated/ActivationCall.ts';
+import type { GateView } from '#lib/core/generated/GateView.ts';
+import type { SubmitGate } from '#lib/core/generated/SubmitGate.ts';
+import type { NetworkDescribeForm, NetworkDescribeIssue } from '#lib/core/network-describe.ts';
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
 import type { KeyLabel } from '#lib/core/generated/KeyLabel.ts';
 import type { Registration } from '#lib/onboarding/generated/Registration.ts';
@@ -995,9 +1001,6 @@ export function signThisCeremonyRequest(
 	args: {
 		operation: unknown;
 		walletName: string;
-		registry?: string;
-		deployment?: { chainId: number; contract: string } | null;
-		memberChallengeHex?: string | null;
 		nowMs: number;
 		nonceHex: string;
 	},
@@ -1345,6 +1348,81 @@ export function accountWithIdentity(account: unknown, identity: Identity): Accou
 	return next === undefined ? null : (JSON.parse(next) as Account);
 }
 
+// ---------------------------------------------------------------------------
+// Activation on Ethereum (spec 111, step 6)
+// ---------------------------------------------------------------------------
+
+/**
+ * The activation from an `eth_getCode(address)` answer on chain 1 — `null`
+ * when no node answered, which is `unknown`, never `active`.
+ */
+export function activationFromCode(code: string | null): Activation {
+	return wasm.activationFromCode(code ?? undefined) as Activation;
+}
+
+/** THE gate (B8): may a user operation on `chainId` go, for this activation? */
+export function activationSubmitGate(chainId: number, activation: Activation): SubmitGate {
+	return JSON.parse(wasm.activationSubmitGate(chainId, activation)) as SubmitGate;
+}
+
+/** A refused submit as a screen draws it; `null` when the gate allows it. */
+export function activationGateView(chainId: number, activation: Activation): GateView | null {
+	const view = wasm.activationGateView(chainId, activation);
+	return view === undefined ? null : (JSON.parse(view) as GateView);
+}
+
+/**
+ * The home's "Activate on Ethereum" card — `null` when there is none (the
+ * wallet is active, or its activation is not known). `feeWei` / `balanceWei`
+ * are decimal wei strings, `null` until quoted / read.
+ */
+export function activateCard(
+	activation: Activation,
+	address: string,
+	feeWei: string | null,
+	balanceWei: string | null
+): ActivateCard | null {
+	const card = wasm.activateCard(activation, address, feeWei ?? undefined, balanceWei ?? undefined);
+	return card === undefined ? null : (JSON.parse(card) as ActivateCard);
+}
+
+/** The activation's one call: zero value to the account itself on chain 1. */
+export function activationCall(address: string): ActivationCall {
+	return JSON.parse(wasm.activationCall(address)) as ActivationCall;
+}
+
+// ---------------------------------------------------------------------------
+// Describing a network Vela does not ship (spec 111 B3, "typed")
+// ---------------------------------------------------------------------------
+
+/** The form's corpus keys: title, body, submit and each field's label. */
+export function networkDescribeForm(): NetworkDescribeForm {
+	return JSON.parse(wasm.networkDescribeForm()) as NetworkDescribeForm;
+}
+
+/**
+ * What is wrong with a description, field by field (keys under
+ * `settingsModals.addNetwork.describe.*`) — advisory: the network check that
+ * follows is what decides.
+ */
+export function networkDescribeIssues(fields: {
+	chainId: string;
+	name: string;
+	nativeSymbol: string;
+	rpcUrl: string;
+	explorerUrl: string;
+}): NetworkDescribeIssue[] {
+	return JSON.parse(
+		wasm.networkDescribeIssues(
+			fields.chainId,
+			fields.name,
+			fields.nativeSymbol,
+			fields.rpcUrl,
+			fields.explorerUrl
+		)
+	) as NetworkDescribeIssue[];
+}
+
 /**
  * §37 (review 1-11, ERC-6492): the signature a site gets for a message —
  * `signatureHex` (the account's EIP-1271 signature) as it is when the account
@@ -1479,25 +1557,20 @@ export function trustedSignerRegistryRpId(page: string | null): string | null {
 
 /**
  * The page's request for a key ceremony a machine sent to a page (spec 102
- * R3, R8 — `register_passkey`, `authenticate_passkey`, `sign_proof`,
- * `sign_member_proof` with `page` set), built by the core from the operation
- * itself (`trusted_signer::ceremony::request`): `{id, intent, context}`.
- * `deployment` is the registry's `{chainId, contract}` for a member proof.
- * `null` for an operation that is not a ceremony.
+ * R3, R8 — `register_passkey`, `authenticate_passkey`, `sign_proof` with
+ * `page` set), built by the core from the operation itself
+ * (`trusted_signer::ceremony::request`): `{id, intent, context}`. `null` for
+ * an operation that is not a ceremony.
  */
 export function trustedSignerCeremonyRequest(args: {
 	operation: unknown;
 	id: string;
 	walletName: string;
-	registry: string;
-	deployment?: { chainId: number; contract: string } | null;
 }): { id: string; intent: unknown; context: unknown } | null {
 	const request = wasm.trustedSignerCeremonyRequest(
 		JSON.stringify(args.operation),
 		args.id,
-		args.walletName,
-		args.registry,
-		args.deployment ? JSON.stringify(args.deployment) : undefined
+		args.walletName
 	);
 	return request === undefined
 		? null
@@ -1514,21 +1587,18 @@ export type CeremonyAnswer =
  * (`trusted_signer::ceremony::verify`) — or a throw whose message is the
  * refusal's code (`declined`, `refused`, `wrong_challenge`, `foreign_key`,
  * `not_verified`, `malformed`). `signerOrigin` is the page this shell opened:
- * the origin the authenticator must have signed. `expectedMemberChallengeHex`
- * the registry's challenge this shell fetched, for a member proof.
+ * the origin the authenticator must have signed.
  */
 export function trustedSignerCeremonyVerify(args: {
 	operation: unknown;
 	answer: unknown;
 	signerOrigin: string;
-	expectedMemberChallengeHex?: string | null;
 }): CeremonyAnswer {
 	return JSON.parse(
 		wasm.trustedSignerCeremonyVerify(
 			JSON.stringify(args.operation),
 			JSON.stringify(args.answer),
-			args.signerOrigin,
-			args.expectedMemberChallengeHex ?? undefined
+			args.signerOrigin
 		)
 	) as CeremonyAnswer;
 }

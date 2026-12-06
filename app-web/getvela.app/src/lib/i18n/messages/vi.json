@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet — Ví Ethereum thực sự là của bạn",
-			"description": "Ví Ethereum mã nguồn mở mà bạn có thể tự biên dịch và tự triển khai — ứng dụng, relay, chỉ mục khóa công khai và dữ liệu chuỗi. Một Safe nguyên bản, ký bằng passkey hoặc khóa bảo mật phần cứng, không có cụm từ khôi phục.",
+			"description": "Ví Ethereum mã nguồn mở mà bạn có thể tự biên dịch và tự triển khai — ứng dụng và relay. Một Safe nguyên bản, ký bằng passkey hoặc khóa bảo mật phần cứng, không có cụm từ khôi phục.",
 			"ogTitle": "Vela Wallet — Ví Ethereum thực sự là của bạn",
 			"ogDescription": "Tự biên dịch, tự vận hành: ví Ethereum theo giấy phép MIT, dựng trên một Safe nguyên bản, ký bằng passkey hoặc khóa bảo mật, và mọi dịch vụ đều là mã nguồn mở.",
 			"organization": "Ví Ethereum mã nguồn mở, tự triển khai được, dựng trên một Safe nguyên bản, ký bằng passkey hoặc khóa bảo mật, không cần cụm từ khôi phục."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "ví đã đăng ký trên chuỗi",
 			"loading": "Đang đọc số lượng ví",
-			"verify": "Mọi ví đều được đăng ký trên chuỗi — xem sổ đăng ký",
+			"verify": "Các ví tạo trước tháng 12/2026 đều được đăng ký trên chuỗi — xem sổ đăng ký",
 			"multisigLabel": "tài khoản đa chữ ký",
 			"multisigNotDeployed": "Sổ đăng ký đa chữ ký: chưa triển khai",
 			"multisigVerify": "Tài khoản đa chữ ký được ghi trên chuỗi — xem sổ đăng ký"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "Tôi có thể tự vận hành toàn bộ không?",
-					"a": "Được, trừ tên miền mà passkey của bạn thuộc về. Các ứng dụng và mọi dịch vụ phía sau — relay, chỉ mục khóa công khai, dữ liệu chuỗi và tỷ giá — đều theo giấy phép MIT và chạy trên Docker hoặc Cloudflare Workers, còn các ứng dụng có thiết lập để trỏ tới dịch vụ của riêng bạn. Hướng dẫn tự triển khai đi qua từng thành phần, kể cả những thiếu sót mà một số ứng dụng vẫn còn.\n\nPasskey gắn với getvela.app, nên một bản sao ví web trên tên miền của riêng bạn là một ví khác. Tiện ích trình duyệt và các ứng dụng bạn tự biên dịch vẫn ký được cho ví hiện có của bạn."
+					"a": "Được, trừ tên miền mà passkey của bạn thuộc về. Các ứng dụng và relay phía sau đều theo giấy phép MIT và chạy trên Docker hoặc Cloudflare Workers, còn các ứng dụng có thiết lập để trỏ tới relay của riêng bạn. Không có dịch vụ dữ liệu nào cần thay thế: các mạng được tích hợp sẵn trong ví, giá lấy từ các nguồn giá Chainlink trên Ethereum, và khóa của ví được chính Safe của nó ghi lại trên Ethereum. Hướng dẫn tự triển khai đi qua từng thành phần, kể cả những thiếu sót mà một số ứng dụng vẫn còn.\n\nPasskey gắn với getvela.app, nên một bản sao ví web trên tên miền của riêng bạn là một ví khác. Tiện ích trình duyệt và các ứng dụng bạn tự biên dịch vẫn ký được cho ví hiện có của bạn."
 				},
 				{
 					"q": "Nếu Vela đóng cửa, hoặc getvela.app ngừng hoạt động thì sao?",
-					"a": "Tiền của bạn vẫn nằm trong Safe của bạn trên chuỗi. Mọi dịch vụ Vela vận hành đều là mã nguồn mở, và bạn có thể tự chạy từng dịch vụ — relay, chỉ mục khóa công khai, dữ liệu chuỗi và tỷ giá.\n\nNếu getvela.app ngừng hoạt động, tiện ích trình duyệt Vela vẫn ký được bằng các khóa bạn đang có — passkey trên thiết bị này, khóa bảo mật, hoặc điện thoại quét mã QR — và các ứng dụng bạn tự biên dịch cũng vậy, với điện thoại hoặc khóa bảo mật."
+					"a": "Tiền của bạn vẫn nằm trong Safe của bạn trên chuỗi. Relay mà Vela vận hành là mã nguồn mở, và bạn có thể tự chạy relay của mình; mạng, giá và khóa của ví đều đến từ chính chuỗi, không phải từ một dịch vụ của Vela.\n\nNếu getvela.app ngừng hoạt động, tiện ích trình duyệt Vela vẫn ký được bằng các khóa bạn đang có — passkey trên thiết bị này, khóa bảo mật, hoặc điện thoại quét mã QR — và các ứng dụng bạn tự biên dịch cũng vậy, với điện thoại hoặc khóa bảo mật."
 				},
 				{
 					"q": "Tôi có thể tự chạy relay của mình không?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

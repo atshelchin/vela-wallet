@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 12 November 2026</p>
+	<p class="updated">Last updated: 6 December 2026</p>
 
 	<section>
 		<h2>Who we are</h2>
@@ -54,38 +54,36 @@
 	<section>
 		<h2>What becomes public on-chain</h2>
 		<p>
-			Creating a wallet writes a record to a <strong>public registry contract</strong> on Gnosis
-			Chain. It is readable by anyone, permanent, and cannot be edited or deleted by us or anyone
-			else. You can browse the records on the <a href={resolve('registry')}>registry page</a>. For
-			each wallet it contains:
+			Your wallet is a Safe contract. Its first transaction on a network deploys it there, and on
+			Ethereum that first transaction is its <strong>activation</strong>: Vela asks you to activate
+			a wallet on Ethereum before it sends anything on another network, because the other networks
+			read the wallet's keys from Ethereum. What a deployment records is readable by anyone,
+			permanent, and cannot be edited or deleted by us or anyone else:
 		</p>
 		<ul>
 			<li>
-				each key's <strong>public key</strong> (never the private key) and its
-				<strong>credential ID</strong>;
+				each key's <strong>public key</strong> (never the private key), as the Safe's own owner configuration
+				— the first key in the standard WebAuthn signer's settings for your Safe, every other key in a
+				small signer contract deployed for it;
 			</li>
-			<li>
-				each key's <strong>authenticator model</strong> (its AAGUID, which identifies the password manager
-				or security key that made it) and flags showing whether you were verified and whether the key
-				is synced;
-			</li>
-			<li>the transports the browser reported (for example "internal", "hybrid", "usb");</li>
-			<li>
-				the <strong>wallet name</strong> you chose and a <strong>label for each key</strong> — anyone
-				can look these up from your address, and other Vela users see your wallet name when they send
-				to you, so choose a name you're happy to make public;
-			</li>
-			<li>the <strong>wallet address</strong>, its Safe version and its creation time;</li>
-			<li>
-				the complete <strong>signed registration data</strong>, including each key's WebAuthn client
-				data, which shows where the key was created (getvela.app, or our Android app's package and
-				signing identity).
-			</li>
+			<li>the <strong>wallet address</strong> and how its Safe was set up.</li>
 		</ul>
 		<p>
-			The same record is written if you sign in on a new device to a wallet that has none yet. You
-			(or anyone) can copy it to the same contract on Ethereum or Base. Older wallets may also
-			appear in the earlier index contracts this registry replaced. None of this can move your
+			Nothing else about your keys is published. Your <strong>wallet name</strong> is not written on-chain:
+			it is kept in your passkeys and on your devices. Signing in on a new device reads your wallet's
+			keys from Ethereum through public RPC nodes; no Vela service is asked.
+		</p>
+		<p>
+			<strong>Wallets created before December 2026</strong> also have a record in a
+			<strong>public registry contract</strong> on Gnosis Chain (and, where someone copied it, on
+			Ethereum or Base). You can browse those records on the
+			<a href={resolve('registry')}>registry page</a>. Each holds, for every key, its public key,
+			credential ID, authenticator model (its AAGUID) and flags and the transports the browser
+			reported, plus the wallet name and key labels, the wallet address, its Safe version and
+			creation time, and the complete signed registration data (including each key's WebAuthn client
+			data, which shows where the key was created). Older wallets may also appear in the earlier
+			index contracts that registry replaced. Vela no longer writes to the registry; the apps only
+			read it, so an older wallet can still be added to a new device. None of this can move your
 			funds.
 		</p>
 	</section>
@@ -100,14 +98,6 @@
 		</p>
 		<ul>
 			<li>
-				<strong>Public-key index</strong> (<code>p256-index-v2.getvela.app</code>) — receives your
-				registration record and your IP address before submitting the record on-chain (it pays the
-				gas), and keeps the submission record for 7 days after it lands, or 30 days if it fails.
-				When you sign in on a new device, it is asked which wallet your key belongs to. When you
-				enter or save an address, it may be asked for that address's Vela wallet name. Your IP
-				address is used, in a salted hashed form, to limit request rates.
-			</li>
-			<li>
 				<strong>Relay</strong> (<code>vela-relay-cf.getvela.app</code>) — receives your wallet
 				address and each transaction you send, both before you sign (to quote the fee) and after,
 				along with your IP address. It logs your address and each operation's hash, keeps operations
@@ -120,15 +110,6 @@
 				submits your transactions through it: it broadcasts only through its own endpoints. The apps
 				say this where you set an RPC address or a provider key. To keep your key from the relay,
 				use an address without one, or point the apps at your own relay.
-			</li>
-			<li>
-				<strong>Chain data</strong> (<code>ethereum-data.getvela.app</code>) — serves network
-				details, token lists, logos and transaction descriptors. Requests for logos and descriptors
-				include the token or contract address being displayed or signed (never your wallet address).
-			</li>
-			<li>
-				<strong>Exchange rates</strong> (<code>vela-currency.getvela.app</code>) — receives no
-				wallet data; its request logs include IP addresses.
 			</li>
 			<li>
 				<strong>Authenticator directory</strong> (<code>aaguid-explorer.awesometools.dev</code>, run
@@ -152,7 +133,10 @@
 			<li>
 				<strong>RPC node providers</strong> for each network — see your address, your IP address and the
 				transactions the app simulates. Built-in public endpoints are used unless you set your own or
-				add a provider key.
+				add a provider key. Prices are read the same way, from Chainlink's price-feed contracts on Ethereum:
+				the request names the feed, never your wallet. Signing in on a new device reads the wallet you
+				entered from Ethereum (and, for an older wallet, from the registry on Gnosis Chain) through these
+				nodes too.
 			</li>
 			<li>
 				<strong>Public function-selector databases</strong> (sourcify, openchain, 4byte) — receive a 4-byte
@@ -200,20 +184,14 @@
 	<section>
 		<h2>What stays on your device</h2>
 		<p>
-			Your account list, contacts, transaction history, settings, RPC provider keys, and the
-			permissions you've given dApps are stored in the app's storage on your device (in the browser
-			for the web wallet and extension). On iPhone, app storage can be included in your iCloud
-			device backup. The apps' built-in browsers keep site cookies and your browsing history
-			locally.
+			Your account list, transaction history, settings, RPC provider keys, and the permissions
+			you've given dApps are stored in the app's storage on your device (in the browser for the web
+			wallet and extension). On iPhone, app storage can be included in your iCloud device backup.
 		</p>
 		<p>
-			<strong>Signing out</strong> removes your accounts from the app but keeps your history,
-			contacts and settings. <strong>Settings → Erase This Device</strong> deletes them in every
-			Vela app — iPhone, Android, desktop and the web wallet — and the iPhone, Android and desktop
-			apps also clear their in-app browser's cookies and site data. It keeps one record until its
-			job is done: a new wallet's public keys that have not yet reached the public-key index,
-			retried on the next launch. On the desktop app for Mac, the in-app browser's site data is
-			cleared when the browser has been opened since the app started.
+			<strong>Signing out</strong> removes your accounts from the app but keeps your history and
+			settings. <strong>Settings → Erase This Device</strong> deletes them in every Vela app —
+			iPhone, Android, desktop and the web wallet.
 			<a href={resolve('delete')}>Delete your data</a> gives the steps, what our services keep and for
 			how long, and how to ask us to delete it sooner.
 		</p>
@@ -329,8 +307,10 @@
 	<section>
 		<h2>Retention</h2>
 		<ul>
-			<li>On-chain registry records: permanent, by design.</li>
-			<li>Index submission records: 7 days after landing on-chain, 30 days if they fail.</li>
+			<li>
+				On-chain records (your Safe's deployment, and an older wallet's registry record): permanent,
+				by design.
+			</li>
 			<li>
 				Relay operation records: between one hour and 14 days; logs as kept by our hosting provider.
 			</li>

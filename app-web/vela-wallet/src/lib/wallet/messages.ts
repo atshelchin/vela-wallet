@@ -39,14 +39,6 @@ export interface WalletMessages {
 		 */
 		nodeFallback: string;
 		nodeFallbackOpen: string;
-		/**
-		 * ob-2: under the name of a wallet saved here whose registration has
-		 * not landed — "syncing…", then, once it has failed a while, "not
-		 * synced yet" with a retry.
-		 */
-		syncing: string;
-		syncStalled: string;
-		syncRetry: string;
 		/** Spec 038: nothing could be read and nothing is known. */
 		unreachable: string;
 		noPrice: string;
@@ -70,6 +62,20 @@ export interface WalletMessages {
 		ago: { now: string; minutes: string; hours: string };
 	};
 	actions: { receive: string; send: string; scan: string };
+	/**
+	 * Spec 111: the home's "Activate on Ethereum" card while the wallet is not
+	 * active there (`activation.card.*`). `fee` and `needEth` carry
+	 * `{{amount}}` unfilled.
+	 */
+	activation: {
+		title: string;
+		body: string;
+		addressLabel: string;
+		fee: string;
+		feePending: string;
+		needEth: string;
+		action: string;
+	};
 	sections: { activity: string; assets: string; all: string; add: string };
 	activity: {
 		sent: string;
@@ -257,6 +263,14 @@ export const BALANCE_SAID_KEYS = ['componentsUi.funding.checking', 'home.liveInd
 
 /** Every corpus key the wallet screens consume (tests iterate this). */
 export const WALLET_KEYS = [
+	// Spec 111: the home's activation card.
+	'activation.card.title',
+	'activation.card.body',
+	'activation.card.addressLabel',
+	'activation.card.fee',
+	'activation.card.feePending',
+	'activation.card.needEth',
+	'activation.card.action',
 	'componentsUi.mainNav.wallet',
 	'componentsUi.mainNav.settings',
 	'home.totalBalance',
@@ -270,8 +284,6 @@ export const WALLET_KEYS = [
 	'home.currencyUnavailable',
 	'home.nodeFallbackNotice',
 	'home.nodeFallbackOpen',
-	'home.syncingLine',
-	'home.syncStalledLine',
 	'home.balanceDetailRetry',
 	'home.balanceDetailNoPrice',
 	'home.a11yHideBalance',

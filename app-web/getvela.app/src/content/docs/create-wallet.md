@@ -15,13 +15,12 @@ phone app — and choose **Create a wallet**.
 
 ## Steps
 
-1. **Name your wallet.** The name helps you recognise it, and it is written to a
-   public registry with your keys — treat it as public, and don't put anything
-   private in it.
-2. **Confirm what happens.** You tick that your public keys and wallet name are
-   written on-chain, that your private keys stay in your devices or security
-   keys, and that you agree to the [terms](/terms) and
-   [privacy policy](/privacy).
+1. **Name your wallet.** The name helps you recognise it. It is kept in your
+   passkeys and on your devices, not written on-chain.
+2. **Confirm what happens.** You tick that your public keys are written to
+   Ethereum when you activate the wallet (public and permanent), that your
+   private keys stay in your devices or security keys, and that you agree to the
+   [terms](/terms) and [privacy policy](/privacy).
 3. **Create your first key.** Choose how: **this device** (Face ID, Touch ID,
    fingerprint, Windows Hello), **a phone or tablet** (scan a QR code and create
    it there, where the app offers it), or a **USB security key**. Your device creates the passkey and then
@@ -30,11 +29,15 @@ phone app — and choose **Create a wallet**.
    them will be able to sign on its own. If your only key isn't synced anywhere —
    a security key, or Windows Hello — the app asks for a second one, because a
    single unsynced key is one lost device away from a lost wallet.
-5. **Create.** The app computes your wallet's address from the full set of keys
-   and publishes the set to the public registry on Gnosis Chain. A one-key wallet
-   opens as soon as the registry has accepted the record, and the record lands
-   on-chain in the background; a wallet with several keys opens once its record is
-   on-chain.
+5. **Create.** The app computes your wallet's address from the full set of keys,
+   saves the wallet on this device and opens it. Nothing is sent anywhere yet.
+6. **Activate on Ethereum.** Until then the wallet can receive on any network,
+   but the only thing it can send is its activation. Home shows an **Activate on
+   Ethereum** card with the fee; once the wallet's Ethereum address holds enough
+   ETH to cover it, **Activate** sends a transaction that deploys your Safe on
+   Ethereum and records every key there. Any first send you make on Ethereum
+   activates it just the same. A wallet with more than one key can be added to
+   another device only after this.
 
 <Callout type="warning" title="Choose your keys now">
 Your address is computed from the keys you finish with, so keys can't be added,
@@ -52,29 +55,29 @@ involved.
 The address is **the same on every network**, and it is **counterfactual**: it is
 computed before anything is deployed, so you can receive funds on any network
 right away. The contract deploys itself the first time you send from a network,
-and that first transaction's fee includes the deployment. Creating the wallet
-costs you nothing.
+and that first transaction's fee includes the deployment. Ethereum comes first:
+every other network builds the deployment from the keys it reads there, so the
+wallet sends elsewhere only once it is active on Ethereum. Creating the wallet
+costs you nothing; activating it costs one Ethereum transaction fee, paid from
+the wallet's own ETH.
 
 ## What is public
 
 <span id="what-is-public"></span>
 
-Creating a wallet writes a permanent record to a public registry contract on
-Gnosis Chain, readable by anyone and impossible to edit or delete:
+Activating your wallet deploys its Safe on Ethereum, and the deployment is a
+permanent public record, readable by anyone and impossible to edit or delete:
 
-- each key's **public key** (never the private key) and its **credential ID**;
-- each key's **authenticator model** (which password manager or security key
-  made it) and flags saying whether you were verified and whether the key is
-  synced;
-- the **wallet name** and a **label for each key**;
-- the **wallet address** and when it was created;
-- the **signed registration data** itself.
+- each key's **public key** (never the private key), as the Safe's owner
+  configuration;
+- the **wallet address** and how its Safe was set up.
 
-Vela's public-key index submits the record and pays its gas, so it sees the record
-first. Nothing in it can move your funds; it is what lets any one of your keys
-find the wallet again on a new device ([recovery](/docs/recovery)). The
-[privacy policy](/privacy) has the complete list, and the [registry page](/registry)
-shows every record.
+That is all. The wallet name, key labels, credential IDs and authenticator
+models are not published. Nothing in the record can move your funds; it is what
+lets any one of your keys add the wallet to a new device
+([recovery](/docs/recovery)). The [privacy policy](/privacy) has the complete
+list. Wallets created before December 2026 also have a record in the public
+registry on Gnosis Chain, shown on the [registry page](/registry).
 
 ## Next steps
 

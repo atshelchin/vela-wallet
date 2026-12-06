@@ -15,6 +15,7 @@ import {
 	NET_HINT_KEYS,
 	NET_RPC_FIELD_KEYS,
 	NET_STOP_KEYS,
+	DESCRIBE_ISSUE_KEYS,
 	DESCRIBE_NETWORK_KEYS,
 	VENUE_BLOCK_KEYS
 } from '#lib/settings/messages.ts';
@@ -227,6 +228,7 @@ export const WALLET_FLOW_KEYS = [
 	...NET_STOP_KEYS,
 	// Spec 111 B3: the describe-a-network form under the native tab's search.
 	...Object.values(DESCRIBE_NETWORK_KEYS),
+	...DESCRIBE_ISSUE_KEYS,
 	'settingsModals.addNetwork.unableToVerify',
 	'addToken.errorNotCompatible',
 	'settingsModals.addNetwork.openChainSetupTool',
@@ -542,7 +544,6 @@ export const WALLET_FLOW_KEYS = [
 	'send.toLabel',
 	// Spec 097 F: a name from the public wallet registry is tagged as such
 	// beside the address it claims, never drawn as if it were the person's own.
-	'send.velaUser',
 	'send.estFeeLabel',
 	'send.confirmSendBtn',
 	'send.confirmTotalLine',
@@ -572,7 +573,18 @@ export const WALLET_FLOW_KEYS = [
 	'componentsTx.receipt.userOpHash',
 	// vis-16: a hash's copy button said "Copy address".
 	'componentsTx.receipt.copyHash',
-	'componentsTx.receipt.statusFailed'
+	'componentsTx.receipt.statusFailed',
+
+	// ------------------------------------------------- activation (spec 111)
+	// The gate's refusal in Send (`SendView.gate`, keys the core names) and
+	// the form that IS the activation (`SendView.activating`).
+	'activation.gate.notActiveReason',
+	'activation.gate.notActiveWay',
+	'activation.gate.unknownReason',
+	'activation.gate.unknownWay',
+	'activation.send.title',
+	'activation.send.note',
+	'common.tryAgain'
 ] as const;
 
 export type WalletFlowKey = (typeof WALLET_FLOW_KEYS)[number];

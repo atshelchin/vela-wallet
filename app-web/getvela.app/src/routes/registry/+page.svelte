@@ -486,14 +486,14 @@
 			: source === 'legacy'
 				? 'Legacy index on Gnosis — wallets created before the move.'
 				: chainKey === 'gnosis'
-					? 'Every wallet is recorded here when it is created.'
+					? 'Wallets created before December 2026. Newer wallets are recorded by their own Safe on Ethereum.'
 					: 'Copies made from the wallet with “Back up the account record on Ethereum”.'
 	);
 </script>
 
 <Seo
 	title="On-chain wallet registry"
-	description="Every Vela wallet's passkey public keys, and every multisig setup, recorded on-chain. Browse them live — read straight from the contracts, from your browser."
+	description="The passkey public keys of Vela wallets created before December 2026, and multisig setups, recorded on-chain. Browse them live — read straight from the contracts, from your browser."
 	canonical="/registry"
 />
 
@@ -518,10 +518,14 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- block explorers: another origin -->
 		{#if category === 'vela'}
 			<p class="lede">
-				Every Vela wallet's passkey public keys are recorded on Gnosis, each entry signed by the
-				passkey itself — no server can forge one. Your wallet doesn't depend on it. This page reads
-				the <a href={contractUrl} target="_blank" rel="noopener">contracts</a> straight from your browser.
-				Don't trust us — verify.
+				Vela wallets created before December 2026 have their passkey public keys recorded here, on
+				Gnosis, each entry signed by the passkey itself — no server can forge one. Nothing new is
+				written: a newer wallet's keys are recorded by its own Safe when it is activated on
+				Ethereum. Your wallet doesn't depend on this registry. This page reads the <a
+					href={contractUrl}
+					target="_blank"
+					rel="noopener">contracts</a
+				> straight from your browser. Don't trust us — verify.
 			</p>
 		{:else}
 			<p class="lede">

@@ -256,6 +256,7 @@
 			{held}
 			onconfirm={confirmNow}
 			{onclose}
+			{onretry}
 			onphase={onconfirmphase}
 			{onretrycheck}
 			{onrecovery}
@@ -329,6 +330,7 @@
 			pinned={showsForm}
 			onconfirm={confirmNow}
 			{onclose}
+			{onretry}
 			{onchip}
 			{oncustom}
 			{onfee}

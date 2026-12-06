@@ -9,18 +9,16 @@
  * alike — is deleted.
  *
  * Beside them, the caches of the rate services the wallet no longer reads
- * (the fiat-rate endpoint and the ENS-resolved fiat feeds, spec 111 B5):
- * nothing writes them any more, and a value in them is a rate nobody will
- * judge again.
+ * (the fiat-rate endpoint and the ENS-resolved fiat feeds, spec 111 B5), and
+ * step 6's: the registry publish's pending-upload outbox and the registry
+ * backup's last check. The core names those too, prefixes included
+ * (`RETIRED_PREFIXES`: `vela.fiatRates.v2` is as retired as `.v1`).
  */
 import { storageIsRetiredKey } from '#lib/core/kernels.ts';
 import { getAllKeys, removeItem } from './storage';
 
-/** The retired rate caches' prefixes (`vela.fiatRates.v1`, `vela.fxRates.v1`, `vela.fiatFeedAddrs.v1`). */
-const RETIRED_CACHE_PREFIXES = ['vela.fiatRates', 'vela.fxRates', 'vela.fiatFeedAddrs'] as const;
-
 function retired(key: string): boolean {
-	return storageIsRetiredKey(key) || RETIRED_CACHE_PREFIXES.some((p) => key.startsWith(p));
+	return storageIsRetiredKey(key);
 }
 
 /**

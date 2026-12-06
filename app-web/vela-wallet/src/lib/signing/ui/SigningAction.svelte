@@ -19,6 +19,8 @@
 		onconfirm?: () => void;
 		/** Spec 081: the way out of a refused request. */
 		onclose?: () => void;
+		/** Spec 111: Try again on the activation gate's refusal (`gateRetry`). */
+		onretry?: () => void;
 		/**
 		 * The shell holds an open confirm a moment after a verdict lands
 		 * (`SigningSheet`'s `ARM_MS`): drawn shut, with no line of its own —
@@ -41,6 +43,7 @@
 		model,
 		onconfirm,
 		onclose,
+		onretry,
 		held = false,
 		onphase,
 		onretrycheck,
@@ -90,6 +93,11 @@
 	{#if model.dismissOnly}
 		<!-- RB12 (G16): the shared Button — bordered, full width, the control height. -->
 		<div class="dismiss">
+			{#if model.gateRetry && onretry}
+				<Button variant="primary" shape="rounded" testid="signing-gate-retry" onclick={onretry}>
+					{model.gateRetry}
+				</Button>
+			{/if}
 			<Button variant="secondary" shape="rounded" onclick={() => onclose?.()}>
 				{model.dismissOnly}
 			</Button>
@@ -216,6 +224,9 @@
 	.dismiss,
 	.confirm {
 		display: flex;
+	}
+	.dismiss {
+		gap: var(--space-md);
 	}
 	.door-failed {
 		display: flex;

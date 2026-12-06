@@ -41,19 +41,13 @@ Vela looks for a descriptor in this order:
 1. **Built into the app** — descriptors for widely used contracts: the Uniswap,
    PancakeSwap and SushiSwap routers, WETH, the Aave v3 pool, 1inch, Lido and
    wstETH, and Seaport.
-2. **Fetched from Vela's chain-data server**, which republishes the public
-   ERC-7730 registry.
-3. **Standard shapes** — ERC-20 tokens, ERC-721 and ERC-1155 NFTs, ERC-4626
+2. **Standard shapes** — ERC-20 tokens, ERC-721 and ERC-1155 NFTs, ERC-4626
    vaults and ERC-2612 permits — so most everyday actions still decode.
 
 **Verified** is reserved for the first source. A transaction is labelled verified
 only when the description came from a descriptor built into the app you are
-running — or from the chain-data server and is identical to the built-in copy,
-which proves nothing was changed in transit. Anything else the server sends is
-still decoded and still shown, with a line saying it came from the descriptor
-service and nothing authenticated it. That service is not signed, so it is only
-as trustworthy as whoever runs it — which is one reason you can
-[run your own](/docs/self-hosting#chain-data).
+running. Vela fetches no descriptors: nothing about how a call is described
+depends on a server.
 
 Token amounts are formatted using the token's **real on-chain decimals**. If Vela
 can't confirm a token's decimals, it shows the amount as if the token had 18 and
@@ -66,8 +60,8 @@ Every decoded transaction gets a risk level so the dangerous patterns stand out:
 - **Caution** for approvals and permits — you're granting spending power.
 - **Danger** for the genuinely risky, like an **unlimited token approval**.
 - Lower risk for routine actions like staking or depositing — but only when the
-  description is one built into the app. A description fetched from the
-  chain-data server, or recovered from a selector database, is never shown as
+  description is one built into the app. A description recovered from a selector
+  database is never shown as
   lower risk than normal, whatever it says the call does, so a tampered
   description can't paint a drain as safe.
 

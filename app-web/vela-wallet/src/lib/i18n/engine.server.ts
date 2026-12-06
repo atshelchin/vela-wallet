@@ -46,18 +46,15 @@ import {
 import { CLEAR_TERMS, INTENT_TERMS } from '#lib/signing/terms.ts';
 import { ELUME_KEYS, type ElumeMessages } from '#lib/elume/messages.ts';
 import {
-	BACKUP_EXPLAIN_KEYS,
-	BACKUP_ROW_KEYS,
 	BALANCE_STATUS_KEYS,
 	DRAWN_CURRENCY_CODES,
 	NET_HINT_KEYS,
 	NET_RPC_FIELD_KEYS,
 	NET_STOP_KEYS,
+	DESCRIBE_ISSUE_KEYS,
 	DESCRIBE_NETWORK_KEYS,
 	UNREACHABLE_LINE_KEYS,
 	VENUE_BLOCK_KEYS,
-	type BackupExplainKey,
-	type BackupRowKey,
 	type NetHintKey,
 	type NetRpcFieldKey,
 	type NetStopKey,
@@ -229,9 +226,6 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			currencyUnavailable: k('home.currencyUnavailable'),
 			nodeFallback: k('home.nodeFallbackNotice'),
 			nodeFallbackOpen: k('home.nodeFallbackOpen'),
-			syncing: k('home.syncingLine'),
-			syncStalled: k('home.syncStalledLine'),
-			syncRetry: k('home.balanceDetailRetry'),
 			unreachable: k('onboarding.common.networkBody'),
 			noPrice: k('home.balanceDetailNoPrice'),
 			a11yHide: k('home.a11yHideBalance'),
@@ -249,6 +243,15 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			receive: k('componentsUi.dock.receive'),
 			send: k('componentsUi.dock.send'),
 			scan: k('componentsUi.dock.scan')
+		},
+		activation: {
+			title: k('activation.card.title'),
+			body: k('activation.card.body'),
+			addressLabel: k('activation.card.addressLabel'),
+			fee: k('activation.card.fee'),
+			feePending: k('activation.card.feePending'),
+			needEth: k('activation.card.needEth'),
+			action: k('activation.card.action')
 		},
 		sections: {
 			activity: k('home.tabActivity'),
@@ -616,12 +619,15 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			description: k('settingsModals.addNetwork.description'),
 			searchPlaceholder: k('settingsModals.addNetwork.searchPlaceholder'),
 			describe: {
+				title: k(DESCRIBE_NETWORK_KEYS.title),
+				body: k(DESCRIBE_NETWORK_KEYS.body),
 				chainId: k(DESCRIBE_NETWORK_KEYS.chainId),
 				name: k(DESCRIBE_NETWORK_KEYS.name),
 				symbol: k(DESCRIBE_NETWORK_KEYS.symbol),
 				rpcUrl: k(DESCRIBE_NETWORK_KEYS.rpcUrl),
 				explorer: k(DESCRIBE_NETWORK_KEYS.explorer),
-				check: k(DESCRIBE_NETWORK_KEYS.check)
+				check: k(DESCRIBE_NETWORK_KEYS.check),
+				issues: Object.fromEntries(DESCRIBE_ISSUE_KEYS.map((key) => [key, k(key)]))
 			},
 			compatible: k('settingsModals.addNetwork.compatible'),
 			incompatible: k('settingsModals.addNetwork.incompatible'),
@@ -670,8 +676,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 
 		endpoints: {
 			description: k('settingsModals.endpoints.description'),
-			passkeyLabel: k('settingsModals.endpoints.passkeyLabel'),
-			passkeyHint: k('settingsModals.endpoints.passkeyHint'),
 			bundlerLabel: k('settingsModals.endpoints.bundlerLabel'),
 			bundlerHint: k('settingsModals.endpoints.bundlerHint'),
 			reset: k('settingsModals.endpoints.resetToDefaults'),
@@ -694,7 +698,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			itemTransactions: k('settings.storage.itemTransactions'),
 			itemCustom: k('settings.storage.itemCustom'),
 			itemBalances: k('settings.storage.itemBalances'),
-			itemRates: k('settings.storage.itemRates'),
 			itemScan: k('settings.storage.itemScan'),
 			itemDapps: k('settings.storage.itemDapps'),
 			records: k('settings.storage.records'),
@@ -732,7 +735,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			removeNamed: k('settings.account.removeNamed'),
 			removeBody: k('settings.account.removeBody'),
 			cancel: k('common.cancel'),
-			syncing: k('home.syncingLine'),
 			unreadable: k('onboarding.storage.unreadableTitle')
 		},
 		signOut: {
@@ -829,17 +831,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			retry: k('home.balanceDetailRetry'),
 			allUnpriced: k('home.allUnpriced')
 		},
-		backup: {
-			// By corpus key: the core names which one each state says.
-			words: Object.fromEntries(BACKUP_ROW_KEYS.map((key) => [key, k(key)])) as Record<
-				BackupRowKey,
-				string
-			>,
-			explains: Object.fromEntries(BACKUP_EXPLAIN_KEYS.map((key) => [key, k(key)])) as Record<
-				BackupExplainKey,
-				string
-			>
-		},
 		keys: {
 			title: k('settingsModals.keys.title'),
 			subtitle: k('settingsModals.keys.subtitle'),
@@ -885,14 +876,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			reportBtn: k('componentsUi.relayUnreachable.reportBtn'),
 			retryBtn: k('componentsUi.relayUnreachable.retryBtn'),
 			closeBtn: k('componentsUi.relayUnreachable.closeBtn')
-		},
-		indexDown: {
-			title: k('settings.indexDown.title'),
-			subtitle: k('settings.indexDown.subtitle'),
-			warning: k('onboarding.settings.warningText'),
-			endpointLabel: k('onboarding.settings.endpointUrlLabel'),
-			editEndpoint: k('settings.indexDown.editEndpoint'),
-			passkeyHint: k('onboarding.settings.passkeyHint')
 		},
 		common: {
 			cancel: k('common.cancel'),
@@ -968,8 +951,8 @@ export function resolveRequestMessages(locale: Locale): RequestMessages {
 		connect: k('connect.browser.connect'),
 		cancel: k('connect.browser.cancel'),
 		preparing: k('connect.browser.preparing'),
-		accountLabel: k('explore.account'),
-		networkLabel: k('explore.network'),
+		accountLabel: k('connect.browser.a11yAccount'),
+		networkLabel: k('componentsUi.signing.labelNetwork'),
 		noWallet: k('connect.browser.signedOut'),
 		createWallet: k('onboarding.welcome.createWallet'),
 		haveWallet: k('onboarding.welcome.alreadyHaveWallet'),
@@ -1097,12 +1080,10 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			transactions: k('settings.storage.itemTransactions'),
 			custom: k('settings.storage.itemCustom'),
 			balances: k('settings.storage.itemBalances'),
-			rates: k('settings.storage.itemRates'),
 			scan: k('settings.storage.itemScan'),
 			dapps: k('settings.storage.itemDapps')
 		},
 		services: {
-			passkey_index: detail('passkeyIndex'),
 			bundler_service: detail('bundlerService')
 		},
 		fields: { rpc: detail('rpc'), explorer: detail('explorer') },
@@ -1336,6 +1317,17 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		valueUnlimited: k('componentsUi.signingApprove.unlimitedValue'),
 		valueAllNfts: k('componentsUi.signingApprove.allNfts'),
 		unlimitedDisabled: k('componentsUi.signingApprove.unlimitedDisabled'),
+		gate: {
+			words: Object.fromEntries(
+				[
+					'activation.gate.notActiveReason',
+					'activation.gate.notActiveWay',
+					'activation.gate.unknownReason',
+					'activation.gate.unknownWay'
+				].map((key) => [key, k(key)])
+			),
+			tryAgain: k('common.tryAgain')
+		},
 		selfCallBlockedTitle: k('componentsUi.signing.selfCallBlockedTitle'),
 		selfCallBlockedBody: k('componentsUi.signing.selfCallBlockedBody'),
 		selfCallBlockedLegBody: k('componentsUi.signing.selfCallBlockedLegBody'),
@@ -1382,7 +1374,6 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		warnBestEffort: k('componentsUi.signing.bestEffortWarning'),
 		warnPartial: k('componentsUi.signing.partialWarning'),
 		warnVerifiedAbi: k('componentsUi.signing.verifiedAbiWarning'),
-		warnDescriptorFetched: k('componentsUi.signing.descriptorFetchedWarning'),
 		warnOrderTerms: k('componentsUi.signing.warnOrderTerms'),
 		warnSimUnavailable: k(SIM_COULD_NOT_CHECK_KEY),
 		spaceMoved: k('connect.browser.spaceMoved'),

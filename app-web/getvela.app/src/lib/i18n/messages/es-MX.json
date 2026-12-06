@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet — Una wallet de Ethereum que de verdad es tuya",
-			"description": "Una wallet de Ethereum de código abierto que puedes compilar y alojar tú mismo: las apps, el relay, el índice de llaves públicas y los datos de cadena. Un Safe sin modificar, que firmas con passkeys o llaves de seguridad físicas, sin frase semilla.",
+			"description": "Una wallet de Ethereum de código abierto que puedes compilar y alojar tú mismo: las apps y el relay. Un Safe sin modificar, que firmas con passkeys o llaves de seguridad físicas, sin frase semilla.",
 			"ogTitle": "Vela Wallet — Una wallet de Ethereum que de verdad es tuya",
 			"ogDescription": "Compílala y ejecútala tú mismo: una wallet de Ethereum con licencia MIT sobre un Safe sin modificar, con passkeys o llaves de seguridad y todos sus servicios de código abierto.",
 			"organization": "Una wallet de Ethereum de código abierto y autoalojable, construida sobre un Safe sin modificar, que firma con passkeys o llaves de seguridad y no usa frase semilla."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "wallets registradas on-chain",
 			"loading": "Cargando el número de wallets",
-			"verify": "Cada wallet está registrada on-chain — consulta el registro",
+			"verify": "Las wallets creadas antes de diciembre de 2026 están registradas on-chain — consulta el registro",
 			"multisigLabel": "cuentas multifirma",
 			"multisigNotDeployed": "Registro multifirma: aún no desplegado",
 			"multisigVerify": "Las cuentas multifirma se registran on-chain — consulta el registro"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "¿Puedo operar todo yo mismo?",
-					"a": "Sí, salvo el dominio al que pertenecen tus passkeys. Las apps y todos los servicios detrás de ellas (el relay, el índice de llaves públicas, los datos de cadena y los tipos de cambio) tienen licencia MIT y corren en Docker o en Cloudflare Workers, y las apps tienen ajustes para apuntar a tus propios servicios. La guía de autoalojamiento los explica uno por uno, incluidas las carencias que todavía tienen algunas apps.\n\nLas passkeys están ligadas a getvela.app, así que una copia de la wallet web en tu propio dominio es otra wallet. La extensión de navegador y las apps que compiles tú siguen firmando para tu wallet actual."
+					"a": "Sí, salvo el dominio al que pertenecen tus passkeys. Las apps y el relay detrás de ellas tienen licencia MIT y corren en Docker o en Cloudflare Workers, y las apps tienen un ajuste para apuntar a tu propio relay. No hay ningún servicio de datos que reemplazar: las redes vienen integradas en la wallet, los precios salen de los feeds de Chainlink en Ethereum y las llaves de tu wallet las registra su propio Safe en Ethereum. La guía de autoalojamiento explica cada pieza, incluidas las carencias que todavía tienen algunas apps.\n\nLas passkeys están ligadas a getvela.app, así que una copia de la wallet web en tu propio dominio es otra wallet. La extensión de navegador y las apps que compiles tú siguen firmando para tu wallet actual."
 				},
 				{
 					"q": "¿Qué pasa si Vela cierra, o si getvela.app se cae?",
-					"a": "Tus fondos se quedan en tu Safe, on-chain. Todos los servicios que opera Vela son de código abierto, y puedes operar cada uno tú mismo: el relay, el índice de llaves públicas, los datos de cadena y los tipos de cambio.\n\nSi getvela.app se cae, la extensión de Vela para el navegador sigue firmando con tus llaves actuales (la passkey de este dispositivo, una llave de seguridad o un celular por código QR), y lo mismo hacen las apps que compiles tú, con un celular o una llave de seguridad."
+					"a": "Tus fondos se quedan en tu Safe, on-chain. El relay que opera Vela es de código abierto y puedes operar el tuyo; las redes, los precios y las llaves de tu wallet vienen de la propia cadena, no de un servicio de Vela.\n\nSi getvela.app se cae, la extensión de Vela para el navegador sigue firmando con tus llaves actuales (la passkey de este dispositivo, una llave de seguridad o un celular por código QR), y lo mismo hacen las apps que compiles tú, con un celular o una llave de seguridad."
 				},
 				{
 					"q": "¿Puedo operar mi propio relay?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

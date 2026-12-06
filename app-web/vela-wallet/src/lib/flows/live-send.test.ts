@@ -168,7 +168,8 @@ const EMPTY_SEND: SendView = {
 	payees: [],
 	recipient_risk: null,
 	recipient_is_token_contract: false,
-	sim_json: null
+	sim_json: null,
+	activating: false
 };
 
 const IDLE_FEE: FeeView = {
@@ -3954,5 +3955,71 @@ describe('a token nobody vouches for', () => {
 			liveSendConfirm(confirmModel(), inputs({ selected_token: ARC_USDC, confirm_amount: '1' }))
 				.provenance
 		).toBeUndefined();
+	});
+});
+
+/**
+ * Spec 111 (B8): the activation gate refused this network at Continue — the
+ * form says the reason and the way forward in the core's keys, and Try again
+ * when Ethereum did not answer. "Activate" is the ordinary send, titled and
+ * explained as what it is.
+ */
+describe('the activation gate and the activation, on the send form (spec 111)', () => {
+	it('not active: the reason and the way forward, and Continue as it was', () => {
+		const form = liveSendForm(
+			formModel(),
+			inputs({
+				selected_token: USDT,
+				gate: {
+					refusal: 'not_active',
+					reason_key: 'activation.gate.notActiveReason',
+					way_forward_key: 'activation.gate.notActiveWay',
+					retry: false
+				}
+			})
+		);
+		expect(form.gate).toEqual({
+			reason: m['activation.gate.notActiveReason'],
+			way: m['activation.gate.notActiveWay'],
+			retry: false
+		});
+		expect(form.gate?.reason).toBe('Activate this wallet on Ethereum first');
+		expect(form.cta).toBe(m['send.continueBtn']);
+	});
+
+	it('Ethereum did not answer: its own words, and the button says Try again', () => {
+		const form = liveSendForm(
+			formModel(),
+			inputs({
+				selected_token: USDT,
+				gate: {
+					refusal: 'unknown',
+					reason_key: 'activation.gate.unknownReason',
+					way_forward_key: 'activation.gate.unknownWay',
+					retry: true
+				}
+			})
+		);
+		expect(form.gate?.reason).toBe(m['activation.gate.unknownReason']);
+		expect(form.gate?.retry).toBe(true);
+		expect(form.cta).toBe(m['common.tryAgain']);
+	});
+
+	it('nothing refused: no gate drawn', () => {
+		const form = liveSendForm(formModel(), inputs({ selected_token: USDT }));
+		expect(form.gate).toBeUndefined();
+		expect(form.activationNote).toBeUndefined();
+	});
+
+	it('the activation: titled "Activate wallet", and says what it does — on the form and the confirm', () => {
+		const form = liveSendForm(formModel(), inputs({ selected_token: ETH, activating: true }));
+		expect(form.header.title).toBe(m['activation.send.title']);
+		expect(form.activationNote).toBe(m['activation.send.note']);
+		const confirm = liveSendConfirm(
+			confirmModel(),
+			inputs({ stage: 'confirm', selected_token: ETH, activating: true, confirm_amount: '0' })
+		);
+		expect(confirm.header.title).toBe(m['activation.send.title']);
+		expect(confirm.subline).toBe(m['activation.send.note']);
 	});
 });

@@ -48,7 +48,7 @@ symbol: string, decimals: number | null,
 usd_value: number, 
 /**
  * `usd_value` is a figure the wallet knows: a price stored with the
- * record, or a stablecoin's face value (spec 097 N7). `false` when no
+ * record (spec 097 N7; no stablecoin peg since spec 111). `false` when no
  * price is known — the shell draws NO fiat figure then, never
  * "≈ $0.00": unknown is not zero.
  */

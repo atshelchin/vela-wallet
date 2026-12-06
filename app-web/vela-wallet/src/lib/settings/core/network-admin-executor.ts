@@ -184,7 +184,6 @@ function decodeArray<T>(raw: string | null, decode: (item: unknown) => T | null)
  */
 function decodeStoredEndpoints(stored: ServiceEndpoints): NetStoredEndpoints {
 	return {
-		passkey_index_url: asOptionalString(stored.passkeyIndexURL),
 		bundler_service_url: asOptionalString(stored.bundlerServiceURL)
 	};
 }
@@ -398,13 +397,12 @@ export async function executeNetworkAdminOperation(effect: NetEffect): Promise<N
 			// Through the onboarding module (D3a): same key, same camelCase shape.
 			// The core sends the complete merged record — its strings, verbatim,
 			// exactly as the Expo saver received them. The retired services'
-			// fields (chain data, fiat rates, multisig — spec 111) are not
+			// fields (chain data, fiat rates, multisig, the passkey index — spec 111) are not
 			// written back, so a record that held them drops them here.
 			const e = operation.endpoints;
 			// The AAGUID directory is not the core's field: kept as stored.
 			const { aaguidDirectoryURL } = loadServiceEndpoints();
 			saveServiceEndpoints({
-				passkeyIndexURL: e.passkey_index_url,
 				bundlerServiceURL: e.bundler_service_url,
 				...(aaguidDirectoryURL === undefined ? {} : { aaguidDirectoryURL })
 			});
@@ -495,7 +493,7 @@ export function networkAdminOperationFailure(effect: NetEffect): NetShellResult 
 				type: 'store_loaded',
 				custom_networks: [],
 				network_configs: [],
-				endpoints: { passkey_index_url: null, bundler_service_url: null },
+				endpoints: { bundler_service_url: null },
 				provider_keys: { alchemy: null, drpc: null, ankr: null }
 			};
 		case 'write_custom_networks':

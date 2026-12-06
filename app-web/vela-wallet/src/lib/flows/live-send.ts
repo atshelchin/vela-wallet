@@ -843,39 +843,36 @@ function unnamed(address: string): SendPayee {
 }
 
 /**
- * Whose word a payee's name is (spec 097 F): "Vela User" for the public
- * registry, where anyone can register any name; the service ("ENS") for a
- * name service; nothing for the person's own names. The core decided which
- * is which.
+ * Whose word a payee's name is (spec 097 F): the service ("ENS") for a name
+ * service; nothing for the person's own names. The core decided which is
+ * which. (Spec 111: the public registry's "Vela User" names are gone.)
  */
-function payeeTag(payee: SendPayee | undefined, m: WalletFlowMessages): string | undefined {
+function payeeTag(payee: SendPayee | undefined): string | undefined {
 	const source = payee?.name == null ? null : payee.name_source;
-	if (source?.type === 'registry') return m['send.velaUser'];
 	if (source?.type === 'service') return source.label;
 	return undefined;
 }
 
-/** "Wallet · Vela User", "bob.eth · ENS", "Savings" — a sentence's worth. */
-function payeeName(payee: SendPayee | undefined, m: WalletFlowMessages): string | undefined {
+/** "bob.eth · ENS", "Savings" — a sentence's worth. */
+function payeeName(payee: SendPayee | undefined): string | undefined {
 	if (payee?.name == null) return undefined;
-	const tag = payeeTag(payee, m);
+	const tag = payeeTag(payee);
 	return tag === undefined ? payee.name : `${payee.name} · ${tag}`;
 }
 
 /**
  * A named payee's two lines on the page that signs (spec 097 F, S2): the name
  * alone, which a long one may cut, and under it the line nothing cuts — whose
- * word the name is, and the short address it stands for ("Vela User ·
- * 0x14fB…eA5c"). A long registered name can push neither out of sight.
+ * word the name is, and the short address it stands for ("ENS ·
+ * 0x14fB…eA5c"). A long claimed name can push neither out of sight.
  * `undefined` when nobody named them: the address is then the whole row.
  */
 function payeeLines(
 	payee: SendPayee | undefined,
-	address: string,
-	m: WalletFlowMessages
+	address: string
 ): { name: string; detail: string } | undefined {
 	if (payee?.name == null) return undefined;
-	const tag = payeeTag(payee, m);
+	const tag = payeeTag(payee);
 	const short = shortenAddress(address);
 	return { name: payee.name, detail: tag === undefined ? short : `${tag} · ${short}` };
 }
@@ -891,7 +888,7 @@ function payeeFact(
 	m: WalletFlowMessages,
 	identicon: (seed: string) => string
 ): FactRowModel {
-	const lines = payeeLines(payee, payee.address, m);
+	const lines = payeeLines(payee, payee.address);
 	return {
 		label,
 		value: lines?.name ?? shortenAddress(payee.address),
@@ -1053,7 +1050,11 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		// is what the desktop's `send_form` has always done.
 		header: {
 			...model.header,
-			title: token ? fill(m['send.sendTitle'], { symbol: token.symbol }) : m['tokenDetail.send']
+			title: send.activating
+				? m['activation.send.title']
+				: token
+					? fill(m['send.sendTitle'], { symbol: token.symbol })
+					: m['tokenDetail.send']
 		},
 		token: token
 			? {
@@ -1214,7 +1215,32 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		// the core says WHICH row and which field, so the sentence names it.
 		hint: split && !send.estimating_gas ? splitHint(issues, m) : undefined,
 		fillEmpty: split ? fillEmpty(send, issues, m, token?.symbol ?? '') : undefined,
-		cta: m['send.continueBtn']
+		...activationParts(send, m),
+		cta: send.gate?.retry ? m['common.tryAgain'] : m['send.continueBtn']
+	};
+}
+
+/**
+ * Spec 111: what the form says about the wallet's activation on Ethereum —
+ * the gate's refusal at the last Continue (the core names the reason and the
+ * way forward), and, on the form that IS the activation, its title and what
+ * it does. The words are the core's keys; nothing here decides.
+ */
+function activationParts(
+	send: SendView,
+	m: WalletFlowMessages
+): Pick<SendFormModel, 'gate' | 'activationNote'> {
+	const words = m as Readonly<Record<string, string | undefined>>;
+	const gate = send.gate
+		? {
+				reason: words[send.gate.reason_key] ?? send.gate.reason_key,
+				way: words[send.gate.way_forward_key] ?? send.gate.way_forward_key,
+				retry: send.gate.retry
+			}
+		: undefined;
+	return {
+		...(gate ? { gate } : {}),
+		...(send.activating ? { activationNote: m['activation.send.note'] } : {})
 	};
 }
 
@@ -1463,7 +1489,7 @@ function duplicateNote(send: SendView, id: string, m: WalletFlowMessages): strin
 function recipientNote(send: SendView, m: WalletFlowMessages): string | undefined {
 	// Who the core says it is, and whose word that is — never the resolver's
 	// own label ("passkey") printed raw.
-	const name = payeeName(singlePayee(send), m);
+	const name = payeeName(singlePayee(send));
 	if (name !== undefined) return name;
 	// The core's own verdict, in the corpus's words. A contract recipient has
 	// no send-screen sentence written for it yet (recorded); the first-time
@@ -1895,7 +1921,7 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 		const breakdown = send.recipients.map((draft, index) => {
 			// The core's name for row `index` (spec 097 F) — never instead of
 			// the address it pays.
-			const lines = payeeLines(send.payees[index], draft.address, m);
+			const lines = payeeLines(send.payees[index], draft.address);
 			// The form's repeat warning, said again on the page that signs
 			// (issue 203): two lines paying one payee are hardest to spot
 			// exactly where the avatars are identical and the sum looks right —
@@ -1941,9 +1967,16 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 		// The exact amount is what is signed; what is READ is the asset list's
 		// figure for it — never an 18-digit remainder of a fee to the wei. The
 		// coin is its own quieter piece, as on the form's hero (078 round 2).
+		// Spec 111 "Activate": the confirm says what this zero-value call is —
+		// the wallet set up on Ethereum, its passkeys' public keys recorded.
+		...(send.activating ? { header: { ...model.header, title: m['activation.send.title'] } } : {}),
 		amount: sentAmountText(send.confirm_amount),
 		amountUnit: token?.symbol || undefined,
-		subline: usd === null ? '' : `≈ ${moneyText(usd, currency)}`,
+		subline: send.activating
+			? m['activation.send.note']
+			: usd === null
+				? ''
+				: `≈ ${moneyText(usd, currency)}`,
 		maxNote: maxMovedNote(send, m),
 		// r4a-2: on the page that signs, a coin nobody vouches for shows its
 		// contract — and a lookalike says it is not the real one.
@@ -1991,7 +2024,7 @@ export function liveSendReceipt(model: SendReceiptModel, inputs: SendLiveInputs)
 	// Who was paid, as the confirm said it (vis-24): the core's name with its
 	// tag and the short address beside it, or the address alone.
 	const payee = singlePayee(send);
-	const named = payeeName(payee, m);
+	const named = payeeName(payee);
 	const short = shortenAddress(payee?.address ?? send.recipient);
 	const to = named === undefined ? short : `${named} (${short})`;
 	// Every coin the operation sent, as the core summed them (spec 097 F, S3).

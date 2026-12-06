@@ -342,11 +342,23 @@ class Transfers {
 			if (alert) return `alert: ${named(alert)}`;
 			const view = port.view();
 			if (!view) return 'closed';
+			// Spec 111 (B8): the activation gate refused this chain at Continue.
+			if (view.gate) return `gate:${view.gate.refusal}`;
 			return view.stage === 'confirm' ? 'ok' : null;
 		}, STEP_MS.review);
 		if (reviewed !== 'ok') {
 			port.close();
 			if (stopped()) return halted;
+			// The wallet is not active on Ethereum: the way forward is the
+			// person's (receive ETH on Ethereum, then Activate). A read of
+			// Ethereum that failed is `not_ready` — asking again may answer it.
+			if (reviewed === 'gate:not_active')
+				return reason(
+					'not_activated',
+					'activate this wallet on Ethereum first: it sends only on Ethereum until then'
+				);
+			if (reviewed === 'gate:unknown')
+				return reason('not_ready', 'could not confirm the wallet is active on Ethereum');
 			return reason('refused', reviewed ?? 'the review did not open in time');
 		}
 		// The review measures the fee. One the account cannot pay leaves a

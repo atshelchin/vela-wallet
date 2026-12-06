@@ -1074,7 +1074,9 @@ function confirmTo(
 			label,
 			value: ALICE.name,
 			lead,
-			detail: `${m['send.velaUser']} · ${ALICE.addressDisplay}`
+			// One of the person's own names: untagged, over the address
+			// (spec 111: the registry's "Vela User" names are gone).
+			detail: ALICE.addressDisplay
 		};
 	}
 	return { label, value: ALICE.addressDisplay, lead, mono: true };

@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { rank, search, type ChainHit } from './search';
+import { BUILTIN_HITS, rank, search, type ChainHit } from './search';
 
 const idx: ChainHit[] = [
-	{ chainId: 1, name: 'Ethereum Mainnet', shortName: 'eth', nativeCurrencySymbol: 'ETH' },
-	{ chainId: 5042, name: 'Arc Network', shortName: 'arc', nativeCurrencySymbol: 'USDC' },
-	{
-		chainId: 5042002,
-		name: 'Arc Network Testnet',
-		shortName: 'arc-testnet',
-		nativeCurrencySymbol: 'USDC'
-	},
-	{ chainId: 50420, name: 'Somechain', shortName: 'some', nativeCurrencySymbol: 'SOME' },
-	{ chainId: 100, name: 'Gnosis', shortName: 'gno', nativeCurrencySymbol: 'XDAI' },
-	{ chainId: 42161, name: 'Arbitrum One', shortName: 'arb1', nativeCurrencySymbol: 'ETH' },
-	{ chainId: 988, name: 'Stable Mainnet', shortName: 'stable', nativeCurrencySymbol: 'USDT0' }
+	{ chainId: 1, name: 'Ethereum', nativeCurrencySymbol: 'ETH', testnet: false },
+	{ chainId: 5042, name: 'Arc', nativeCurrencySymbol: 'USDC', testnet: false },
+	{ chainId: 5042002, name: 'Arc Testnet', nativeCurrencySymbol: 'USDC', testnet: true },
+	{ chainId: 50420, name: 'Somechain', nativeCurrencySymbol: 'SOME', testnet: false },
+	{ chainId: 100, name: 'Gnosis', nativeCurrencySymbol: 'xDAI', testnet: false },
+	{ chainId: 42161, name: 'Arbitrum', nativeCurrencySymbol: 'ETH', testnet: false },
+	{ chainId: 988, name: 'Stable', nativeCurrencySymbol: 'USDT0', testnet: false }
 ];
 
 describe('search', () => {
@@ -26,11 +21,17 @@ describe('search', () => {
 	});
 	it('a name prefix is case-insensitive and ranks above a substring', () => {
 		expect(search(idx, 'Arc').map((h) => h.chainId)).toEqual([5042, 5042002]);
-		expect(search(idx, 'net').map((h) => h.name)).toContain('Arc Network');
+		expect(search(idx, 'chain').map((h) => h.name)).toContain('Somechain');
 	});
 	it('nothing matches an empty or unrelated query', () => {
 		expect(search(idx, '')).toEqual([]);
 		expect(search(idx, 'zzzz')).toEqual([]);
 		expect(rank(idx[0], '')).toBeNull();
+	});
+	it('searches the networks the wallet ships, and nothing else', () => {
+		expect(search(BUILTIN_HITS, 'arc').map((h) => h.chainId)).toEqual([5042, 5042002]);
+		expect(search(BUILTIN_HITS, 'Ethereum')[0]?.chainId).toBe(1);
+		// A chain Vela does not ship has no entry to suggest; its RPC URL is the way in.
+		expect(search(BUILTIN_HITS, '777777')).toEqual([]);
 	});
 });

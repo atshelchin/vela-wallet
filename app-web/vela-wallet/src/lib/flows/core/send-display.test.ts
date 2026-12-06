@@ -124,7 +124,8 @@ describe('the send machine, opened before the currency commits', () => {
 				prefilled_token_address: null,
 				prefilled_amount_base: null,
 				locked: false,
-				preselected_multi: null
+				preselected_multi: null,
+				activate: false
 			},
 			display: sendDisplayContext(currency)
 		});

@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet – Eine Ethereum-Wallet, die wirklich dir gehört",
-			"description": "Eine quelloffene Ethereum-Wallet, die du selbst bauen und hosten kannst: Apps, Relay, Public-Key-Index und Chain-Daten. Ein unverändertes Safe, signiert mit Passkeys oder Hardware-Sicherheitsschlüsseln, ohne Seed-Phrase.",
+			"description": "Eine quelloffene Ethereum-Wallet, die du selbst bauen und hosten kannst: die Apps und das Relay. Ein unverändertes Safe, signiert mit Passkeys oder Hardware-Sicherheitsschlüsseln, ohne Seed-Phrase.",
 			"ogTitle": "Vela Wallet – Eine Ethereum-Wallet, die wirklich dir gehört",
 			"ogDescription": "Selbst bauen, selbst betreiben: eine Ethereum-Wallet unter MIT-Lizenz auf einem unveränderten Safe, mit Passkeys oder Sicherheitsschlüsseln – und jeder Dienst ist Open Source.",
 			"organization": "Eine quelloffene, selbst hostbare Ethereum-Wallet, gebaut auf einem unveränderten Safe, signiert mit Passkeys oder Sicherheitsschlüsseln und ohne Seed-Phrase."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "on-chain registrierte Wallets",
 			"loading": "Wallet-Zahl wird geladen",
-			"verify": "Jede Wallet ist on-chain registriert – zum Register",
+			"verify": "Wallets von vor Dezember 2026 sind on-chain registriert – zum Register",
 			"multisigLabel": "Multisig-Konten",
 			"multisigNotDeployed": "Multisig-Register: noch nicht bereitgestellt",
 			"multisigVerify": "Multisig-Konten sind on-chain erfasst – zum Register"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "Kann ich alles selbst betreiben?",
-					"a": "Ja, bis auf die Domain, zu der deine Passkeys gehören. Die Apps und jeder Dienst dahinter – das Relay, der Public-Key-Index, die Chain-Daten und die Wechselkurse – stehen unter der MIT-Lizenz und laufen unter Docker oder auf Cloudflare Workers, und die Apps haben Einstellungen, mit denen du sie auf deine eigenen Dienste umstellst. Die Anleitung zum Selbsthosten geht jeden einzeln durch, einschließlich der Lücken, die manche Apps noch haben.\n\nDie Passkeys sind an getvela.app gebunden; eine Kopie der Web-Wallet auf deiner eigenen Domain ist deshalb eine andere Wallet. Die Browser-Erweiterung und selbst gebaute Apps signieren weiterhin für deine bestehende."
+					"a": "Ja, bis auf die Domain, zu der deine Passkeys gehören. Die Apps und das Relay dahinter stehen unter der MIT-Lizenz und laufen unter Docker oder auf Cloudflare Workers, und die Apps haben eine Einstellung, mit der du sie auf dein eigenes Relay umstellst. Einen Datendienst zum Ersetzen gibt es nicht: Die Netzwerke sind in die Wallet eingebaut, Preise kommen von Chainlink-Feeds auf Ethereum, und die Schlüssel deiner Wallet hält ihr eigenes Safe auf Ethereum fest. Die Anleitung zum Selbsthosten geht jeden Teil einzeln durch, einschließlich der Lücken, die manche Apps noch haben.\n\nDie Passkeys sind an getvela.app gebunden; eine Kopie der Web-Wallet auf deiner eigenen Domain ist deshalb eine andere Wallet. Die Browser-Erweiterung und selbst gebaute Apps signieren weiterhin für deine bestehende."
 				},
 				{
 					"q": "Was passiert, wenn Vela dichtmacht oder getvela.app offline geht?",
-					"a": "Dein Guthaben bleibt on-chain in deinem Safe. Jeder Dienst, den Vela betreibt, ist Open Source, und du kannst jeden davon selbst betreiben – das Relay, den Public-Key-Index, die Chain-Daten und die Wechselkurse.\n\nGeht getvela.app offline, signiert die Vela-Browser-Erweiterung weiter mit deinen vorhandenen Schlüsseln – dem Passkey dieses Geräts, einem Sicherheitsschlüssel oder einem per QR-Code verbundenen Handy –, und selbst gebaute Apps tun das auch, mit einem Handy oder einem Sicherheitsschlüssel."
+					"a": "Dein Guthaben bleibt on-chain in deinem Safe. Das Relay, das Vela betreibt, ist Open Source, und du kannst dein eigenes betreiben; Netzwerke, Preise und die Schlüssel deiner Wallet kommen von der Chain selbst, nicht von einem Vela-Dienst.\n\nGeht getvela.app offline, signiert die Vela-Browser-Erweiterung weiter mit deinen vorhandenen Schlüsseln – dem Passkey dieses Geräts, einem Sicherheitsschlüssel oder einem per QR-Code verbundenen Handy –, und selbst gebaute Apps tun das auch, mit einem Handy oder einem Sicherheitsschlüssel."
 				},
 				{
 					"q": "Kann ich mein eigenes Relay betreiben?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

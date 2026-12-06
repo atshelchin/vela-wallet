@@ -3,7 +3,8 @@
 /**
  * The stored (possibly partial) endpoints blob — a missing field falls back
  * to its default, exactly as `{...DEFAULT_SERVICE_ENDPOINTS, ...JSON.parse}`
- * merges (storage.ts:177). The chain-data and fiat-rates services a blob
- * written before spec 111 still names are read past: nothing uses them.
+ * merges (storage.ts:177). The key-index, chain-data and fiat-rates
+ * services a blob written before spec 111 still names are read past:
+ * nothing uses them.
  */
-export type NetStoredEndpoints = { passkey_index_url: string | null, bundler_service_url: string | null, };
+export type NetStoredEndpoints = { bundler_service_url: string | null, };

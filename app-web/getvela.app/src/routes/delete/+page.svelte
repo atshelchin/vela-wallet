@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Delete your data</h1>
-	<p class="updated">Last updated: 1 October 2026</p>
+	<p class="updated">Last updated: 6 December 2026</p>
 
 	<section>
 		<p>
@@ -42,21 +42,17 @@
 			<li>Confirm with <strong>Erase Everything</strong>.</li>
 		</ol>
 		<p>
-			It deletes your transaction history, contacts and groups, browsing history, dApp permissions,
-			custom tokens and networks, RPC and endpoint settings, and every preference, and signs every
-			wallet on the device out. In the iPhone, Android and desktop apps it also clears the in-app
-			browser's cookies and site data. The app then checks that the data is gone; if anything is
-			left, it says so and keeps you signed in so you can try again.
+			It deletes your transaction history, dApp permissions, custom tokens and networks, RPC and
+			endpoint settings, and every preference, and signs every wallet on the device out. The app
+			then checks that the data is gone; if anything is left, it says so and keeps you signed in so
+			you can try again.
 		</p>
 		<ul>
 			<li>
-				One record waits until its job is done: if a wallet's public keys have not yet reached our
-				public-key index, the app keeps them and retries on the next launch, so the wallet can still
-				be found when you sign in elsewhere. The record goes once the upload succeeds.
-			</li>
-			<li>
-				On the desktop app for Mac, the in-app browser's site data is cleared when the browser has
-				been opened since the app started — open it once before erasing.
+				<strong>Activate first.</strong> A wallet with more than one key can be added to another device
+				only once it is activated on Ethereum, because that is where its keys are read from. If this device
+				holds such a wallet and it is not activated yet, the app warns you before signing out or erasing:
+				activate it, or keep a device that holds it.
 			</li>
 			<li>
 				On iPhone and Android, uninstalling the app also deletes what it stored. Erasing does not
@@ -67,8 +63,7 @@
 			<strong>One wallet only.</strong> To take one wallet off a device and keep the others, tap
 			your wallet at the top of Settings and choose <strong>Remove from this device</strong> beside
 			it. Like <strong>Sign Out</strong>, this removes the wallet from the app's list and keeps its
-			history, contacts and settings, so signing in again brings it back. Erase This Device deletes
-			those too.
+			history and settings, so signing in again brings it back. Erase This Device deletes those too.
 		</p>
 	</section>
 
@@ -89,16 +84,9 @@
 	<section>
 		<h2>On our servers</h2>
 		<p>
-			Our services keep only what they need to register your wallet and send your transactions, and
-			delete it on their own:
+			Our services keep only what they need to send your transactions, and delete it on their own:
 		</p>
 		<ul>
-			<li>
-				<strong>Public-key index</strong> (<code>p256-index-v2.getvela.app</code>) — your wallet's
-				registration: its address, the wallet name and key labels you chose, each key's public key
-				and credential ID, and the signed registration data. Kept for <strong>7 days</strong> after
-				the registration lands on-chain, or <strong>30 days</strong> if it fails, then deleted.
-			</li>
 			<li>
 				<strong>Relay</strong> (<code>vela-relay-cf.getvela.app</code>) — the transactions you send,
 				with your wallet address. Kept for between <strong>one hour and 14 days</strong> so they can be
@@ -112,7 +100,7 @@
 			</li>
 		</ul>
 		<p>
-			If you point the apps at your own relay and index (see the
+			If you point the apps at your own relay (see the
 			<a href={resolve('docs/self-hosting')}>self-hosting guide</a>), our servers receive none of
 			this.
 		</p>
@@ -126,21 +114,22 @@
 		</p>
 		<ul>
 			<li>
-				<strong>Your wallet's registry record on Gnosis Chain.</strong> Creating a wallet publishes
-				each key's public key, credential ID, authenticator model and flags, your wallet name and
-				key labels, the wallet address, and the signed registration data. This record is what lets
-				any of your keys find the wallet on a new device. It holds no private key and cannot move
-				your funds. You can view it on the <a href={resolve('registry')}>registry page</a>.
+				<strong>Your wallet's keys, once it is deployed.</strong> A wallet's first transaction on a
+				network deploys its Safe there, and the deployment records each key's public key and the
+				wallet address. On Ethereum this is the activation, and it is what lets any of your keys add
+				the wallet on a new device. Your wallet name is not written on-chain. A wallet created
+				before December 2026 also has a record in the public registry on Gnosis Chain, with its
+				keys' public keys, credential IDs, authenticator models and flags, its name and key labels,
+				its address and the signed registration data; you can view it on the
+				<a href={resolve('registry')}>registry page</a>. None of this holds a private key or can
+				move your funds.
 			</li>
 			<li>
 				<strong>Your transactions.</strong> Every transaction your wallet makes is recorded on that network's
 				public blockchain, as with any wallet.
 			</li>
 		</ul>
-		<p>
-			When the index deletes its own copy after 7 or 30 days, the on-chain record stays, and erasing
-			a device does not change it.
-		</p>
+		<p>Erasing a device does not change either.</p>
 	</section>
 
 	<section>
@@ -151,7 +140,7 @@
 			<a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a> with:
 		</p>
 		<ul>
-			<li>your <strong>wallet address</strong>, for index and relay records;</li>
+			<li>your <strong>wallet address</strong>, for relay records;</li>
 			<li>
 				the <strong>issue link</strong>, for a bug report and its screenshots (wallet addresses are
 				removed from a report's device details, so we can't find one by address).

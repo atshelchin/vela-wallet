@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet — Dompet Ethereum yang benar-benar milik Anda",
-			"description": "Dompet Ethereum open source yang bisa Anda kompilasi dan hosting sendiri — aplikasinya, relay, indeks kunci publik, dan data chain. Safe yang tidak dimodifikasi, ditandatangani dengan passkey atau kunci keamanan fisik, tanpa frasa pemulihan.",
+			"description": "Dompet Ethereum open source yang bisa Anda kompilasi dan hosting sendiri — aplikasinya dan relay. Safe yang tidak dimodifikasi, ditandatangani dengan passkey atau kunci keamanan fisik, tanpa frasa pemulihan.",
 			"ogTitle": "Vela Wallet — Dompet Ethereum yang benar-benar milik Anda",
 			"ogDescription": "Kompilasi dan jalankan sendiri: dompet Ethereum berlisensi MIT di atas Safe yang tidak dimodifikasi, dengan passkey atau kunci keamanan, dan setiap layanannya open source.",
 			"organization": "Dompet Ethereum open source yang bisa di-hosting sendiri, dibangun di atas Safe yang tidak dimodifikasi, ditandatangani dengan passkey atau kunci keamanan, tanpa frasa pemulihan."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "dompet terdaftar on-chain",
 			"loading": "Memuat jumlah dompet",
-			"verify": "Setiap dompet terdaftar on-chain — lihat registrinya",
+			"verify": "Dompet yang dibuat sebelum Desember 2026 terdaftar on-chain — lihat registrinya",
 			"multisigLabel": "akun multisig",
 			"multisigNotDeployed": "Registri multisig: belum di-deploy",
 			"multisigVerify": "Akun multisig tercatat on-chain — lihat registrinya"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "Bisakah saya menjalankan semuanya sendiri?",
-					"a": "Bisa, kecuali domain tempat passkey Anda terikat. Aplikasi dan setiap layanan di baliknya — relay, indeks kunci publik, data chain, dan kurs — berlisensi MIT dan berjalan di Docker atau Cloudflare Workers, dan aplikasinya punya pengaturan untuk mengarahkannya ke layanan milik Anda sendiri. Panduan hosting sendiri membahasnya satu per satu, termasuk celah yang masih ada di sebagian aplikasi.\n\nPasskey terikat ke getvela.app, jadi salinan dompet web di domain Anda sendiri adalah dompet yang berbeda. Ekstensi browser dan aplikasi yang Anda kompilasi sendiri tetap bisa menandatangani untuk dompet Anda yang sudah ada."
+					"a": "Bisa, kecuali domain tempat passkey Anda terikat. Aplikasi dan relay di baliknya berlisensi MIT dan berjalan di Docker atau Cloudflare Workers, dan aplikasinya punya pengaturan untuk mengarahkannya ke relay milik Anda sendiri. Tidak ada layanan data yang perlu diganti: jaringan sudah tertanam di dompet, harga berasal dari feed Chainlink di Ethereum, dan kunci dompet Anda dicatat oleh Safe-nya sendiri di Ethereum. Panduan hosting sendiri membahasnya satu per satu, termasuk celah yang masih ada di sebagian aplikasi.\n\nPasskey terikat ke getvela.app, jadi salinan dompet web di domain Anda sendiri adalah dompet yang berbeda. Ekstensi browser dan aplikasi yang Anda kompilasi sendiri tetap bisa menandatangani untuk dompet Anda yang sudah ada."
 				},
 				{
 					"q": "Apa yang terjadi kalau Vela tutup, atau getvela.app mati?",
-					"a": "Dana Anda tetap berada di Safe Anda on-chain. Setiap layanan yang dijalankan Vela adalah open source, dan masing-masing bisa Anda jalankan sendiri — relay, indeks kunci publik, data chain, dan kurs.\n\nKalau getvela.app mati, ekstensi browser Vela tetap bisa menandatangani dengan kunci yang sudah Anda punya — passkey di perangkat ini, kunci keamanan, atau ponsel lewat kode QR — begitu pula aplikasi yang Anda kompilasi sendiri, dengan ponsel atau kunci keamanan."
+					"a": "Dana Anda tetap berada di Safe Anda on-chain. Relay yang dijalankan Vela adalah open source, dan Anda bisa menjalankan relay sendiri; jaringan, harga, dan kunci dompet Anda berasal dari chain itu sendiri, bukan dari layanan Vela.\n\nKalau getvela.app mati, ekstensi browser Vela tetap bisa menandatangani dengan kunci yang sudah Anda punya — passkey di perangkat ini, kunci keamanan, atau ponsel lewat kode QR — begitu pula aplikasi yang Anda kompilasi sendiri, dengan ponsel atau kunci keamanan."
 				},
 				{
 					"q": "Bisakah saya menjalankan relay sendiri?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

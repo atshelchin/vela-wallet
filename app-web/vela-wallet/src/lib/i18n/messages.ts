@@ -171,12 +171,6 @@ const FLOW_OUTCOME_SCREEN_KEYS = [
 	'onboarding.create.progressSubtitle',
 	'onboarding.create.taskVerifyKey',
 	'onboarding.create.taskDeriveAddress',
-	'onboarding.create.taskWriteIndex',
-	'onboarding.create.syncFailedTitle',
-	'onboarding.create.syncFailedMessage',
-	'onboarding.create.syncFailedHint',
-	'onboarding.create.syncFailedNext',
-	'onboarding.create.retryUploadBtn',
 	'onboarding.create.successTitle',
 	'onboarding.create.enterWalletBtn'
 ] as const;
@@ -214,17 +208,28 @@ export const PASSKEY_ERROR_KEYS = [
 	'onboarding.common.passkeyError.other'
 ] as const;
 
+/**
+ * Every refusal `PromptKind::SignInRefused` can name (spec 111 B11) — the
+ * core's `title_key` / `body_key` for each `SignInRefusal`.
+ */
+export const SIGN_IN_REFUSED_KEYS = [
+	'onboarding.login.refused.invalidAddressTitle',
+	'onboarding.login.refused.invalidAddressBody',
+	'onboarding.login.refused.notAWalletTitle',
+	'onboarding.login.refused.notAWalletBody',
+	'onboarding.login.refused.keysChangedTitle',
+	'onboarding.login.refused.keysChangedBody',
+	'onboarding.login.refused.foreignOwnerTitle',
+	'onboarding.login.refused.foreignOwnerBody',
+	'onboarding.login.refused.notOneOfKeysTitle',
+	'onboarding.login.refused.notOneOfKeysBody',
+	'onboarding.login.refused.multiKeyNotActiveTitle',
+	'onboarding.login.refused.multiKeyNotActiveBody'
+] as const;
+
 /** Every prompt the two machines can raise (spec 019). */
 const FLOW_PROMPT_KEYS = [
 	'onboarding.create.alertErrorTitle',
-	// ob-4: a new key kept, its confirmation still to do.
-	'onboarding.create.keyKeptTitle',
-	'onboarding.create.keyKeptBodyNetwork',
-	'onboarding.create.keyKeptBodyIndex',
-	// r18-8 (§28, §32): a test build's write to the live index, refused — the
-	// kept key's sheet and the sync-failed screen say it (`words_key`,
-	// `sync_error_key`).
-	'common.testBuild.productionWriteRefused',
 	// A notice is acknowledged, not backed out of (ob-4, ob-15).
 	'common.gotIt',
 	'onboarding.create.alertNotSupportedTitle',
@@ -255,18 +260,18 @@ const FLOW_PROMPT_KEYS = [
 	// person's language — the core names one (`PromptKind.words_key`, from
 	// `passkey_error::passkey_error_words`) in place of the browser's English.
 	...PASSKEY_ERROR_KEYS,
-	'onboarding.login.recoverOfferTitle',
-	'onboarding.login.recoverOfferBody',
-	'onboarding.login.recoverConfirm',
-	'onboarding.login.recoverCancel',
-	'onboarding.login.recoverFailedTitle',
-	'onboarding.login.recoverFailedBody',
-	// The registry could not be asked which wallet a passkey opens: a free
-	// retry from the signature already made (`PromptKind::RegistryUnreachable`).
-	// A lookup that never left the device takes the network's two lines.
-	'onboarding.login.registryUnreachableTitle',
-	'onboarding.login.registryUnreachableBody',
-	'onboarding.common.networkTitle',
+	// Spec 111: address-first sign-in. No node answered the read of the
+	// wallet's keys (`PromptKind::ChainUnreachable`, a free retry), or the
+	// chain and the passkey refused it (`SignInRefused`, the core names the
+	// title and body keys).
+	'onboarding.login.chainUnreachableTitle',
+	'onboarding.login.chainUnreachableBody',
+	...SIGN_IN_REFUSED_KEYS,
+	// The address a new device asks for (`LoginView.needs_address`).
+	'onboarding.login.addressTitle',
+	'onboarding.login.addressBody',
+	'onboarding.login.addressPlaceholder',
+	'onboarding.login.addressContinue',
 	'common.tryAgain',
 	'common.cancel',
 	'onboarding.login.switchDeviceBtn',
@@ -276,7 +281,6 @@ const FLOW_PROMPT_KEYS = [
 	'onboarding.login.statusCancelledSignThis',
 	// ob-13: said under it — a device with no Vela passkey looks the same.
 	'onboarding.login.noPasskeyHint',
-	'onboarding.settings.warningText',
 	'onboarding.storage.unreadableTitle',
 	'onboarding.storage.unreadableBody',
 	'onboarding.storage.signInAgain',
@@ -289,7 +293,6 @@ const FLOW_STATUS_KEYS = [
 	'onboarding.create.statusVerifyingIdentity',
 	'onboarding.create.statusExtractingKey',
 	'onboarding.create.statusComputingAddress',
-	'onboarding.create.statusSyncingKey',
 	'onboarding.create.statusSetupCancelled',
 	// Spec 110 step 3: the key was not made on SignThis — no system prompt.
 	'onboarding.create.statusSetupCancelledSignThis',

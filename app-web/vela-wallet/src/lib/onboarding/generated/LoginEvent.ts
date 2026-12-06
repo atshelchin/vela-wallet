@@ -3,10 +3,15 @@ import type { KeyMethod } from "./KeyMethod";
 
 export type LoginEvent = { "type": "start" } | { "type": "sign_in", method: KeyMethod, 
 /**
- * Spec 102: "Sign in on my own signing page" — a saved page, normalised
- * by the core. A page on a custom domain is where the ceremony runs
- * (its keys answer nowhere else, R3) and the account is locked to it
- * (R2); a `getvela.app` page signs in in the app and becomes the
- * account's venue. `None`: the app, and the account's venue as it was.
+ * Spec 102: "Sign in on my own signing page" — a saved page,
+ * normalised by the core. `None`: the app.
  */
-page: string | null, } | { "type": "recovery_known", rp_id: string | null, };
+page: string | null, 
+/**
+ * Spec 111 (D5): the wallet's address, when the person entered it
+ * first. Its key set is read from Ethereum BEFORE the passkey is
+ * asked, so a refusal costs no prompt. `None`: the passkey first —
+ * an account this device knows is entered at once; any other asks
+ * for the address ([`LoginView::needs_address`]).
+ */
+address: string | null, } | { "type": "address_entered", address: string, } | { "type": "cancel" } | { "type": "recovery_known", rp_id: string | null, };

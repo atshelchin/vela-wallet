@@ -97,6 +97,18 @@ function asStubUrl(url: string): string {
 }
 
 /**
+ * Spec 111: every home, send and dApp request reads whether the account is
+ * active on Ethereum (`eth_getCode` on chain 1). A suite that does not answer
+ * that read is about something else: its accounts are activated, as every
+ * wallet that ever sent was — code at the address. A suite about activation
+ * answers the read itself (its handler's answer wins).
+ */
+function activatedByDefault(method: string, url: string, result: unknown): unknown {
+	if (result !== undefined || method !== 'eth_getCode') return result;
+	return /\/rpc\/1$/.test(asStubUrl(url)) ? '0x6080' : result;
+}
+
+/**
  * Answer JSON-RPC POSTs on matching URLs; other non-matching methods 500
  * (the background reads: a JSON-RPC "method not found", see above).
  */
@@ -118,10 +130,14 @@ export async function stubJsonRpc(
 			return route.fulfill({ status: 400, body: 'bad json' });
 		}
 		if (roundsGate && readsRounds(body.method ?? '', body.params ?? [])) await roundsGate;
-		const result = slimCoreReads(
+		const result = activatedByDefault(
 			body.method ?? '',
-			body.params ?? [],
-			handle(body.method ?? '', body.params ?? [], request.url())
+			request.url(),
+			slimCoreReads(
+				body.method ?? '',
+				body.params ?? [],
+				handle(body.method ?? '', body.params ?? [], request.url())
+			)
 		);
 		if (result === undefined && BACKGROUND_READS.has(body.method ?? ''))
 			return route.fulfill({

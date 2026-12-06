@@ -4,4 +4,4 @@
  * The service endpoints — 1:1 `ServiceEndpoints` under
  * `vela.serviceEndpoints`.
  */
-export type NetServiceEndpoints = { passkey_index_url: string, bundler_service_url: string, };
+export type NetServiceEndpoints = { bundler_service_url: string, };

@@ -58,7 +58,6 @@
 		noValue: networkSpace.testnet,
 		// ms-24: a row the core is still reading is drawn as loading.
 		loading: balance.view.switcher.loading,
-		unsynced: view.unsynced,
 		// §18 item 2: a stored record this browser cannot read, said under the list.
 		unreadable: storedUnreadable()
 	}));

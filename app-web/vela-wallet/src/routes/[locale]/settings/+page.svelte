@@ -41,16 +41,8 @@
 	import { desktopWithIdentity, homeWithIdentity } from '#lib/settings/identity.ts';
 	import { BREAKPOINT_DESKTOP } from '#lib/tokens/tokens.ts';
 	import { session } from '#lib/session/core/session.svelte.ts';
-	import { foundingKeyOf, startEthereumBackup } from '#lib/backup/ethereum-backup.ts';
 	import { FeeQuote } from '#lib/flows/core/fee-quote.svelte.ts';
 	import SigningHost from '#lib/signing/SigningHost.svelte';
-	import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
-	import {
-		CHECKING_ROW,
-		checkEthereumBackup,
-		lastBackupRow,
-		type EthereumBackupRow
-	} from '#lib/services/registry-backup.ts';
 	import {
 		deviceOnlyKeys,
 		keysWorthAskingAgain,
@@ -116,7 +108,7 @@
 		themeFromSegment,
 		withEraseFailure,
 		withEraseFailureDesktop,
-		withEraseUnsynced,
+		withEraseUnrecoverable,
 		withFeedback,
 		withFeedbackDesktop,
 		walletKeysModel,
@@ -306,48 +298,6 @@
 		await reportSend.send(() => fileReport(payload), copy);
 	}
 
-	// --- The Ethereum copy's row (spec 062) ---------------------------------
-	//
-	// Where the active wallet's record stands on Ethereum, asked of the chain
-	// (never of our server) each time this page meets an account — and again
-	// whenever a copy request settles, because the chain is what knows whether
-	// it landed. What is kept is the ROW the core says to draw for where it
-	// stands (`registry_backup::BackupRow`): its words, its tone and what a tap
-	// does. `null` is "draw nothing" (no registry on Ethereum, no record).
-	//
-	// While the chain is asked, the block stands on the row it drew last time
-	// for this account (perf-8): "Checking…" with its paragraph, then nothing
-	// at all for a wallet with no record to copy, dropped everything under it
-	// by a block's height. Asked AGAIN on this visit — a retry, a copy that
-	// settled — it says "Checking…": the person is waiting on that answer.
-	let backupRow = $state<EthereumBackupRow | null>(CHECKING_ROW);
-	let backupAsked = $state(0);
-	// Which account, and which ask, the row was last drawn for. The effect also
-	// re-runs whenever the session's view moves: the same account and the same
-	// ask keep the row on screen while the chain is asked again.
-	let backupDrawn: { account: string; asked: number } | null = null;
-	$effect(() => {
-		const account = session.view.accounts[session.view.active_index]?.account;
-		const asked = backupAsked;
-		if (!account) return;
-		const foundingKey = foundingKeyOf(account);
-		const drawnFor = `${account.address}#${foundingKey}`;
-		const sameAccount = backupDrawn?.account === drawnFor;
-		const sameAsk = sameAccount && backupDrawn?.asked === asked;
-		backupDrawn = { account: drawnFor, asked };
-		let cancelled = false;
-		if (!sameAsk) {
-			const remembered = sameAccount ? undefined : lastBackupRow(account.address, foundingKey);
-			backupRow = remembered === undefined ? CHECKING_ROW : remembered;
-		}
-		void checkEthereumBackup(account.address, foundingKey).then((check) => {
-			if (!cancelled) backupRow = check.row;
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
 	// Which passkeys control the active wallet — read from the registry contract
 	// each time this page meets an account. The device's own record stands in
 	// the block from the first frame (`deviceOnlyKeys`: its rows, marked as
@@ -391,10 +341,10 @@
 	}
 
 	/**
-	 * The backup is signed on THIS page (founder, 2026-09-18: tapping the row
-	 * used to land a person on the wallet home with a sheet over it). The
-	 * signing machine is app-resident; this route mounts a host for its sheet
-	 * and an idle fee session, exactly as the extension's request window does.
+	 * A signing sheet requested while this page is in front is drawn HERE.
+	 * The signing machine is app-resident; this route mounts a host for its
+	 * sheet and an idle fee session, exactly as the extension's request
+	 * window does.
 	 */
 	const feeQuote = new FeeQuote();
 	onMount(() => () => feeQuote.dispose());
@@ -464,37 +414,6 @@
 			})
 			.then(() => present({ type: 'settings', page: 'agent' }));
 	});
-	let backupOpening = false;
-	function startBackup(): void {
-		// What a tap does is the core's (`BackupRow.action`). `retry` — only
-		// "couldn't check" — asks again rather than starting a copy: there is
-		// nothing to sign until we know whether it is already there, and the
-		// effect above does the asking. `none` is a statement: copied, still
-		// checking, or an older wallet that can never be copied — which used
-		// to read "could not check" and be asked again for ever.
-		if (backupRow === null || backupRow.action === 'none') return;
-		if (backupRow.action === 'retry') {
-			backupAsked += 1;
-			return;
-		}
-		const account = session.view.accounts[session.view.active_index]?.account;
-		if (!account || backupOpening) return;
-		backupOpening = true;
-		void (async () => {
-			try {
-				await signRequest.boot();
-				signRequest.syncNetworks();
-				signRequest.syncAccounts();
-				const outcome = await startEthereumBackup(account);
-				// No usage statistics here (§35, review 1-8): the backup is an
-				// on-chain operation, and no event may be linked to one.
-				if (outcome.kind === 'requested') await outcome.settled;
-			} finally {
-				backupOpening = false;
-				backupAsked += 1;
-			}
-		})();
-	}
 
 	/**
 	 * What "Follow system" follows: the browser's own languages, resolved to a
@@ -723,7 +642,6 @@
 			noValue: networkSpace.testnet,
 			// ms-24: a row the core is still reading is drawn as loading.
 			loading: balance.view.switcher.loading,
-			unsynced: view.unsynced,
 			// §18 item 2: a stored record this browser cannot read, said under the list.
 			unreadable: storedUnreadable()
 		};
@@ -1092,12 +1010,12 @@
 		model = withLiveConnections(model, grants, m);
 		model = withLivePreferences(model, m, languageValue, data.locale, systemLocale);
 		// ob-2: the wallets an erase would take before they sync, by name.
-		model = withEraseUnsynced(model, m, view.unsynced, data.locale);
+		model = withEraseUnrecoverable(model, m, view.unrecoverable, data.locale);
 		model = withEraseFailure(model, m, eraseFailed);
 		model = withFeedback(model, m, deviceFacts);
 		model = {
 			...model,
-			keys: walletKeysModel(walletKeys, backupRow, m, customDomain),
+			keys: walletKeysModel(walletKeys, m, customDomain),
 			// Where an account signs is a passkey account's choice.
 			venue: liveVenue,
 			// Spec 102: no Signing pages on the web — it opens none, so a list of
@@ -1146,7 +1064,7 @@
 			...model,
 			account: {
 				...model.account,
-				keys: walletKeysModel(walletKeys, backupRow, m, customDomain),
+				keys: walletKeysModel(walletKeys, m, customDomain),
 				venue: liveVenue
 			},
 			// Spec 102: the web opens no signing page — see the phone model above.
@@ -1174,7 +1092,7 @@
 					: [item, agentItem, privacyItem];
 			})
 		};
-		model = withEraseUnsynced(model, m, view.unsynced, data.locale);
+		model = withEraseUnrecoverable(model, m, view.unrecoverable, data.locale);
 		model = withEraseFailure(model, m, eraseFailed);
 		// Spec 081: the wide layout's own two dead controls — the danger card
 		// with no handler, and a report panel that did not exist.
@@ -1406,7 +1324,6 @@
 				feedbackDraft={reportSend.draft}
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
-				onethereumbackup={startBackup}
 				accountElume={elumeShown ? elumeRow : undefined}
 			/>
 		</div>
@@ -1439,7 +1356,6 @@
 				feedbackDraft={reportSend.draft}
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
-				onethereumbackup={startBackup}
 				accountElume={elumeShown ? elumeRow : undefined}
 			/>
 		</main>
@@ -1452,20 +1368,11 @@
 <IdenticonViewerHost copy={data.identiconViewer} />
 
 <!-- The way out of a signed-in wallet. The row is on this route, so the core's
-     sheet — the one carrying the pending-upload warning — has to be here too;
+     sheet — the one carrying the unrecoverable-wallet warning — has to be here too;
      rendering it only on the wallet route left the confirm button doing
      nothing at all (issue 214). -->
 <SignOutHost copy={data.signOut} />
 
-<!--
-	The wallet's own request to copy its keys to Ethereum is answered HERE
-	(spec 062). Same host, same four machines, same sheet as a page's request.
--->
-<!--
-	Spec 077: the backup to Ethereum is a transaction, and it lands here
-	like any other — it posts into the same seam a dApp does, so it gets the
-	same receipt rather than a second one written for it.
--->
 <SigningHost
 	messages={data.signingMessages}
 	fee={feeQuote}

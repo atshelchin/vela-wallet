@@ -41,11 +41,10 @@ Either way you sign once, and the transaction pays one fee.
 
 ### Names for addresses
 
-When you enter an address, Vela looks up a name for it: first in its own
-registry (the name of another Vela wallet), then in `.bnb`, `.arb`, `.g`,
+When you enter an address, Vela looks up a name for it in `.bnb`, `.arb`, `.g`,
 Basename and ENS reverse records, read directly from each chain. This goes one
 way — it names an address you've entered. Typing a name such as `alice.eth` does
-not look up an address. Your saved **contacts** show their names too.
+not look up an address. Your own wallets show their names too.
 
 A name from those reverse records is shown only if it **resolves forward to the
 same address**. Anyone can set their own reverse record to any string, so the

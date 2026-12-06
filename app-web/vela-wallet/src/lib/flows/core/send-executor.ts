@@ -56,6 +56,7 @@ import {
 } from '#lib/signing/sign-challenge.ts';
 import { addCustomNetworkByChainId } from '#lib/services/add-network.svelte.ts';
 import { parseBundlerUnderfunded, probeTreasury } from '#lib/services/bundler-service.ts';
+import { readActivation } from '#lib/services/activation.ts';
 import { hapticError, hapticSuccess } from '#lib/services/platform.ts';
 import { resolveRecipientIdentity } from '#lib/services/recipient-identity.ts';
 import { resolveRecipientRisk } from '#lib/services/recipient-risk.ts';
@@ -473,6 +474,11 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				prewarmFees(operation.account, operation.chain_ids, ports.feeTier?.() ?? 'standard');
 				return { type: 'fees_prewarmed' };
 			}
+
+			case 'read_activation':
+				// Spec 111 (B8): asked at Continue and again at confirm — is the
+				// account active on Ethereum? The gate's ruling is the core's.
+				return { type: 'activation_read', activation: await readActivation(operation.address) };
 
 			case 'probe_treasury': {
 				const probe = await probeTreasury(operation.chain_id);
@@ -968,6 +974,10 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 			case 'prewarm_fees':
 				// Nothing to report either way: the reads are best effort.
 				return { type: 'fees_prewarmed' };
+			case 'read_activation':
+				// `readActivation` never throws; a throw here read nothing — which
+				// never counts as active.
+				return { type: 'activation_read', activation: 'unknown' };
 			case 'probe_treasury':
 				// `probeTreasury` swallows its own errors; this is the defensive tail,
 				// and "unknown" is the only honest answer — never routed as uncovered.

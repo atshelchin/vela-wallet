@@ -375,8 +375,6 @@ export interface SettingsMessages {
 
 	endpoints: {
 		description: string;
-		passkeyLabel: string;
-		passkeyHint: string;
 		bundlerLabel: string;
 		bundlerHint: string;
 		reset: string;
@@ -401,7 +399,6 @@ export interface SettingsMessages {
 		itemTransactions: string;
 		itemCustom: string;
 		itemBalances: string;
-		itemRates: string;
 		itemScan: string;
 		itemDapps: string;
 		/** Templates with `{{count}}`. */
@@ -456,8 +453,6 @@ export interface SettingsMessages {
 		removeBody: string;
 		/** That question's way out (ob-5: the button was drawn with no words). */
 		cancel: string;
-		/** ob-2: under a row saved here that has not synced yet — the home's line. */
-		syncing: string;
 		/**
 		 * §18 item 2: under the list, when a stored account record this browser
 		 * cannot read is kept (the desktop's DESKTOP-1 line, in the web's words).
@@ -624,24 +619,6 @@ export interface SettingsMessages {
 		/** home-11: the summary when nothing held can be priced. */
 		allUnpriced: string;
 	};
-	/** The Ethereum backup row (spec 062): the founding record's standing there. */
-	backup: {
-		/**
-		 * The row's words BY CORPUS KEY. The core names the key for each state
-		 * (`registry_backup::BackupRow`: its title, its second line); the shell
-		 * only looks the key up, so which words a state says is never decided
-		 * here. Every key the core can name is in `BACKUP_ROW_KEYS`.
-		 */
-		words: Record<BackupRowKey, string>;
-		/**
-		 * The paragraph under the block, BY CORPUS KEY — the core names it for
-		 * each state (`BackupRow.explain_key`) and names none for a record that
-		 * can never be copied. The one there is says what the copy makes public
-		 * — the wallet's name, and each key's name, public key, credential ID
-		 * and authenticator model — and that it costs a network fee.
-		 */
-		explains: Record<BackupExplainKey, string>;
-	};
 	/** The keys that control this wallet (spec 062). */
 	keys: {
 		title: string;
@@ -706,14 +683,6 @@ export interface SettingsMessages {
 		reportBtn: string;
 		retryBtn: string;
 		closeBtn: string;
-	};
-	indexDown: {
-		title: string;
-		subtitle: string;
-		warning: string;
-		endpointLabel: string;
-		editEndpoint: string;
-		passkeyHint: string;
 	};
 	common: {
 		cancel: string;
@@ -817,58 +786,58 @@ export const NET_RPC_FIELD_KEYS = [
 export type NetRpcFieldKey = (typeof NET_RPC_FIELD_KEYS)[number];
 
 /**
- * Every corpus key the core's backup row can name
- * (`vela_core::registry_backup`: `TITLE_KEY`, `CHECKING_KEY` and each
- * `BackupState::row()` second line). `ethereum-backup-row.test.ts` reads the
- * core's source and fails if it names one that is not here.
- */
-export const BACKUP_ROW_KEYS = [
-	'settingsModals.backup.title',
-	'settingsModals.backup.backedUp',
-	'settingsModals.backup.notBackedUp',
-	'settingsModals.backup.couldNotCheck',
-	'settingsModals.backup.cannotCopy',
-	'componentsUi.funding.checking'
-] as const;
-
-export type BackupRowKey = (typeof BACKUP_ROW_KEYS)[number];
-
-/**
- * Every paragraph the core's backup row can name under the Keys block
- * (`registry_backup::EXPLAIN_KEY`, via `BackupRow.explain_key`). Held to the
- * core's source by the same test as the row's lines.
- */
-export const BACKUP_EXPLAIN_KEYS = ['settingsModals.backup.explain'] as const;
-
-export type BackupExplainKey = (typeof BACKUP_EXPLAIN_KEYS)[number];
-
-/**
  * Every corpus key the settings screens consume, in the order the manifest
  * declares them. The parity test iterates this, so a key that stops resolving
  * fails the build rather than shipping a dotted path onto a screen.
  */
 /** The words of the describe-a-network form (spec 111 B3), shared by both wizards. */
 export interface DescribeNetworkWords {
+	title: string;
+	body: string;
 	chainId: string;
 	name: string;
 	symbol: string;
 	rpcUrl: string;
 	explorer: string;
 	check: string;
+	/**
+	 * A field's error BY CORPUS KEY — the core names which field is wrong and
+	 * the key that says it (`network_describe_issues`, every key in
+	 * {@link DESCRIBE_ISSUE_KEYS}).
+	 */
+	issues: Readonly<Record<string, string>>;
 }
 
-/** Their corpus keys, in the form's order. */
+/**
+ * Their corpus keys — the CORE's (`network_describe_form()`: its title, body,
+ * submit and each field's label, in the form's order). Mirrored here because
+ * the manifest is static; `describe-network.test.ts` holds the two equal.
+ */
 export const DESCRIBE_NETWORK_KEYS = {
+	title: 'settingsModals.addNetwork.describe.title',
+	body: 'settingsModals.addNetwork.describe.body',
 	chainId: 'addToken.labelChainId',
 	name: 'addToken.labelName',
 	symbol: 'addToken.labelSymbol',
 	rpcUrl: 'addToken.labelRpcUrl',
-	explorer: 'addToken.labelExplorer',
+	explorer: 'settingsModals.addNetwork.describe.explorerOptional',
 	check: 'settingsModals.addNetwork.compatibilityCheck'
-} as const satisfies Record<keyof DescribeNetworkWords, string>;
+} as const satisfies Record<Exclude<keyof DescribeNetworkWords, 'issues'>, string>;
+
+/** Every field error the core can name (`network_admin::describe_issues`). */
+export const DESCRIBE_ISSUE_KEYS = [
+	'settingsModals.addNetwork.describe.chainIdInvalid',
+	'settingsModals.addNetwork.describe.nameRequired',
+	'settingsModals.addNetwork.describe.symbolRequired',
+	'settingsModals.addNetwork.describe.symbolInvalid',
+	'settingsModals.addNetwork.describe.rpcRequired',
+	'settingsModals.addNetwork.describe.rpcInvalid',
+	'settingsModals.addNetwork.describe.explorerInvalid'
+] as const;
 
 export const SETTINGS_KEYS = [
 	...Object.values(DESCRIBE_NETWORK_KEYS),
+	...DESCRIBE_ISSUE_KEYS,
 	'settings.title',
 	'settings.sites.title',
 	'settings.sites.subtitle',
@@ -1019,11 +988,6 @@ export const SETTINGS_KEYS = [
 	'settings.networks.online',
 	'settings.networks.slow',
 	'settingsModals.health.offline',
-	'settingsModals.backup.title',
-	'settingsModals.backup.backedUp',
-	'settingsModals.backup.notBackedUp',
-	'settingsModals.backup.couldNotCheck',
-	'settingsModals.backup.cannotCopy',
 	'componentsUi.funding.checking',
 	'settingsModals.keys.title',
 	'settingsModals.keys.subtitle',
@@ -1037,7 +1001,6 @@ export const SETTINGS_KEYS = [
 	'settingsModals.keys.attestation',
 	'settingsModals.keys.userVerified',
 	'settingsModals.keys.signsHere',
-	'settingsModals.backup.explain',
 	'componentsUi.signing.copyValue',
 	'receive.copied',
 	'onboarding.create.keySyncedBadge',
@@ -1092,8 +1055,6 @@ export const SETTINGS_KEYS = [
 	'settingsModals.addNetwork.checkRemaining',
 
 	'settingsModals.endpoints.description',
-	'settingsModals.endpoints.passkeyLabel',
-	'settingsModals.endpoints.passkeyHint',
 	'settingsModals.endpoints.bundlerLabel',
 	'settingsModals.endpoints.bundlerHint',
 	'settingsModals.endpoints.resetToDefaults',
@@ -1114,7 +1075,6 @@ export const SETTINGS_KEYS = [
 	'settings.storage.itemTransactions',
 	'settings.storage.itemCustom',
 	'settings.storage.itemBalances',
-	'settings.storage.itemRates',
 	'settings.storage.itemScan',
 	'settings.storage.itemDapps',
 	'settings.storage.records',
@@ -1248,12 +1208,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.relayUnreachable.reportBtn',
 	'componentsUi.relayUnreachable.retryBtn',
 	'componentsUi.relayUnreachable.closeBtn',
-	'settings.indexDown.title',
-	'settings.indexDown.subtitle',
-	'onboarding.settings.warningText',
-	'onboarding.settings.endpointUrlLabel',
-	'settings.indexDown.editEndpoint',
-	'onboarding.settings.passkeyHint',
 	'common.cancel',
 	'common.system',
 	'common.automatic',

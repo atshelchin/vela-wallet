@@ -9,11 +9,11 @@
 	 *
 	 * Two things here are the core's, not this sheet's:
 	 *
-	 * - **The warning.** `pendingUploadWarning` is the session machine's answer
-	 *   after it asks storage whether any public key is still unconfirmed — not
-	 *   this screen's guess. The dialog does not open until the machine has one,
-	 *   which is why the caller renders on `sign_out !== null` rather than on a
-	 *   local flag.
+	 * - **The warning.** `unrecoverableWarning` is the session machine's answer
+	 *   (spec 111): this device holds a multi-key wallet not known to be active
+	 *   on Ethereum, which no other device can add until it is activated — not
+	 *   this screen's guess. The sheet names them (`unrecoverable`), so the
+	 *   person knows WHICH wallet the warning is about.
 	 * - **What sign-out clears.** The account list and the active index, and
 	 *   nothing else; contacts, history, tokens and settings belong to the
 	 *   account, and the account comes back because its address derives from
@@ -30,15 +30,30 @@
 
 	interface Props {
 		copy: WalletMessages['signOut'];
-		/** The core's answer about unconfirmed key uploads. */
-		pendingUploadWarning: boolean;
+		/** Spec 111: the core's answer — a wallet here only this device can open. */
+		unrecoverableWarning: boolean;
+		/** Which wallets those are, by the name this device shows. */
+		unrecoverable?: readonly { name: string; address: string }[];
 		/** How many wallets go with it. One and six cannot read the same. */
 		accountCount?: number;
 		onConfirm: () => void;
 		onDismiss: () => void;
 	}
 
-	let { copy, pendingUploadWarning, accountCount = 1, onConfirm, onDismiss }: Props = $props();
+	let {
+		copy,
+		unrecoverableWarning,
+		unrecoverable = [],
+		accountCount = 1,
+		onConfirm,
+		onDismiss
+	}: Props = $props();
+
+	/** The wallet's name, or its short address when it has none. */
+	function label(wallet: { name: string; address: string }): string {
+		const name = wallet.name.trim();
+		return name !== '' ? name : `${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`;
+	}
 
 	const desktop = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
 	let sheet = $state<{ requestClose: () => void }>();
@@ -73,8 +88,17 @@
 		{/if}
 		<p class="keeps">{copy.keeps}</p>
 
-		{#if pendingUploadWarning}
-			<p class="warning">{copy.warning}</p>
+		{#if unrecoverableWarning}
+			<div class="warning" data-testid="signout-unrecoverable">
+				<p>{copy.warning}</p>
+				{#if unrecoverable.length > 0}
+					<ul class="wallets">
+						{#each unrecoverable as wallet (wallet.address)}
+							<li>{label(wallet)}</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
 		{/if}
 
 		<div class="actions">
@@ -85,7 +109,7 @@
 			     'danger'`) and like the settings dialog this is now the only
 			     sign-out confirm in place of. -->
 			<Button variant="danger" shape="rounded" onclick={confirm}>
-				{pendingUploadWarning ? copy.anyway : copy.button}
+				{unrecoverableWarning ? copy.anyway : copy.button}
 			</Button>
 			<Button variant="secondary" shape="rounded" onclick={close}>{copy.cancel}</Button>
 		</div>
@@ -159,6 +183,16 @@
 		line-height: var(--leading-relaxed);
 		border-left: var(--border-emphasis) solid var(--color-warning-base);
 		padding-left: var(--space-lg);
+	}
+
+	.warning p {
+		margin: 0;
+	}
+
+	.wallets {
+		margin: var(--space-xs) 0 0;
+		padding-left: var(--space-lg);
+		font-weight: var(--weight-semibold);
 	}
 
 	.actions {

@@ -55,6 +55,10 @@ vi.mock('#lib/services/rpc-pool.ts', async (importOriginal) => ({
 	}
 }));
 
+// Spec 111: the wallet is active on Ethereum — this suite is about the
+// simulation's wait, not the activation gate (`activation-gate.test.ts`).
+vi.mock('#lib/services/activation.ts', () => ({ readActivation: async () => 'active' }));
+
 vi.mock('#lib/signing/core/sign-resident.svelte.ts', () => ({
 	signRequest: {
 		get view() {

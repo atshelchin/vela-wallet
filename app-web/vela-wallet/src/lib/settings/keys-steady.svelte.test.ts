@@ -8,7 +8,7 @@
  *
  * Here the block is drawn the way the page draws it while the registry is
  * being asked — over the device's own record, the core's device-only answer —
- * and then each answer lands. Every row, the copy's row and the first thing
+ * and then each answer lands. Every row and the first thing
  * under the block are read both times and must not have moved; and while
  * asking, nothing is said that the answer may contradict. Words are the
  * corpus's own (English, and Russian for its long badges), because the
@@ -21,14 +21,13 @@ import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
-import { CHECKING_ROW, type EthereumBackupRow } from '#lib/services/registry-backup.ts';
 import { deviceOnlyKeys, type WalletKeys, type WalletKeyRow } from '#lib/services/wallet-keys.ts';
 import en from '../../../../../assets/i18n/en.json';
 import ru from '../../../../../assets/i18n/ru.json';
 import { words } from './__fixtures__/words';
 import { buildDesktopState, buildMobileState } from './fixtures';
 import { walletKeysModel } from './live';
-import { BACKUP_EXPLAIN_KEYS, BACKUP_ROW_KEYS, type SettingsMessages } from './messages';
+import type { SettingsMessages } from './messages';
 import type { WalletKeysModel } from './model';
 import SettingsDesktop from './SettingsDesktop.svelte';
 import SettingsHome from './SettingsHome.svelte';
@@ -74,10 +73,6 @@ function blockWords(corpus: unknown): SettingsMessages {
 			signsHere: k('settingsModals.keys.signsHere'),
 			copy: k('componentsUi.signing.copyValue'),
 			copied: k('receive.copied')
-		},
-		backup: {
-			words: Object.fromEntries(BACKUP_ROW_KEYS.map((key) => [key, k(key)])),
-			explains: Object.fromEntries(BACKUP_EXPLAIN_KEYS.map((key) => [key, k(key)]))
 		},
 		signing: { keysOn: k('settings.signing.keysOn') }
 	} as unknown as SettingsMessages;
@@ -173,57 +168,29 @@ function registryAnswer(count: 1 | 3): WalletKeys {
 	return { source: 'registry', chainId: 100, keys };
 }
 
-const EXPLAIN = 'settingsModals.backup.explain';
-const TITLE = 'settingsModals.backup.title';
-/** The core's rows for where the record's copy stands (`BackupState::*.row()`). */
-const NOT_COPIED: EthereumBackupRow = {
-	title_key: TITLE,
-	subtitle_key: 'settingsModals.backup.notBackedUp',
-	tone: 'neutral',
-	action: 'copy',
-	explain_key: EXPLAIN
-};
-const COPIED: EthereumBackupRow = {
-	title_key: TITLE,
-	subtitle_key: 'settingsModals.backup.backedUp',
-	tone: 'positive',
-	action: 'none',
-	explain_key: EXPLAIN
-};
-const COULD_NOT_CHECK: EthereumBackupRow = {
-	title_key: TITLE,
-	subtitle_key: 'settingsModals.backup.couldNotCheck',
-	tone: 'neutral',
-	action: 'retry',
-	explain_key: EXPLAIN
-};
-
 /** The device's rows as an ANSWER: what a chain that holds no record, or none at all, leaves. */
 function deviceRows(count: 1 | 3): WalletKeyRow[] {
 	return deviceOnlyKeys(wallet(count))?.keys ?? [];
 }
 
 /** Every way the asking can end with the block still whole. */
-const ENDINGS: Record<string, (count: 1 | 3) => [WalletKeys, EthereumBackupRow]> = {
-	'the registry answers, every badge': (count) => [registryAnswer(count), NOT_COPIED],
-	'the registry answers, its attestations unreadable': (count) => [
-		{
-			source: 'registry',
-			chainId: 100,
-			keys: registryAnswer(count).keys.map((row) => ({
-				...row,
-				synced: null,
-				user_verified: null,
-				attestation_hex: ''
-			}))
-		},
-		COPIED
-	],
-	'no chain holds a record': (count) => [
-		{ source: 'not_registered', chainId: null, keys: deviceRows(count) },
-		NOT_COPIED
-	],
-	'the copy could not be checked': (count) => [registryAnswer(count), COULD_NOT_CHECK]
+const ENDINGS: Record<string, (count: 1 | 3) => WalletKeys> = {
+	'the registry answers, every badge': (count) => registryAnswer(count),
+	'the registry answers, its attestations unreadable': (count) => ({
+		source: 'registry',
+		chainId: 100,
+		keys: registryAnswer(count).keys.map((row) => ({
+			...row,
+			synced: null,
+			user_verified: null,
+			attestation_hex: ''
+		}))
+	}),
+	'no chain holds a record': (count) => ({
+		source: 'not_registered',
+		chainId: null,
+		keys: deviceRows(count)
+	})
 };
 
 interface Reading {
@@ -231,7 +198,7 @@ interface Reading {
 	block: number;
 	/** The top of the first thing under the block. */
 	under: number;
-	/** The top of each key's row, then of the copy's row. */
+	/** The top of each key's row. */
 	rows: number[];
 }
 
@@ -246,7 +213,7 @@ function read(root: Element, layout: 'phone' | 'wide'): Reading {
 	return {
 		block: round(block.getBoundingClientRect().height),
 		under: topOf(under),
-		rows: [...block.querySelectorAll('li.key, .row.skeleton, button.backup')].map(topOf)
+		rows: [...block.querySelectorAll('li.key, .row.skeleton')].map(topOf)
 	};
 }
 
@@ -301,7 +268,7 @@ const CASES = LAYOUTS.flatMap((layout) =>
 
 /** The block as the page draws it while a chain is being asked. */
 const asking = (count: 1 | 3, m: SettingsMessages) =>
-	walletKeysModel(deviceOnlyKeys(wallet(count)), CHECKING_ROW, m);
+	walletKeysModel(deviceOnlyKeys(wallet(count)), m);
 
 describe('the keys block, from the device’s record to the registry’s answer', () => {
 	for (const { layout, count, language, m } of CASES) {
@@ -309,11 +276,11 @@ describe('the keys block, from the device’s record to the registry’s answer'
 			it(`${layout}, ${count} key(s), ${language} — ${ending}: nothing moves`, async () => {
 				const view = await screenWith(layout, asking(count, m));
 				const before = read(view.root, layout);
-				await view.to(walletKeysModel(...answer(count), m));
+				await view.to(walletKeysModel(answer(count), m));
 				const after = read(view.root, layout);
 				LOG.push({ layout, count, language, ending, before, after });
 
-				expect(before.rows, 'a row for every key, and the copy’s row').toHaveLength(count + 1);
+				expect(before.rows, 'a row for every key').toHaveLength(count);
 				expect(after.rows, 'each row where it stood').toEqual(before.rows);
 				expect(after.block, 'the block as tall as it was').toBe(before.block);
 				expect(after.under, 'what is under the block where it was').toBe(before.under);
@@ -325,11 +292,7 @@ describe('the keys block, from the device’s record to the registry’s answer'
 			const view = await screenWith(layout, asking(count, m));
 			const before = read(view.root, layout);
 			await view.to(
-				walletKeysModel(
-					{ source: 'device', chainId: null, keys: deviceRows(count) },
-					COULD_NOT_CHECK,
-					m
-				)
+				walletKeysModel({ source: 'device', chainId: null, keys: deviceRows(count) }, m)
 			);
 			const after = read(view.root, layout);
 			const note = view.root.querySelector('section.keys p.note');
@@ -396,7 +359,7 @@ describe('while the registry is being asked', () => {
 			expect(block.querySelector('ul')?.getAttribute('aria-busy')).toBe('true');
 
 			// The answer says it: the mark, the holder, the badges, and a row that opens.
-			await view.to(walletKeysModel(registryAnswer(count), NOT_COPIED, m));
+			await view.to(walletKeysModel(registryAnswer(count), m));
 			const answered = [...block.querySelectorAll('li.key')];
 			expect(answered[0].querySelector('.meta')?.textContent).toContain('iCloud Keychain');
 			if (count === 3) {
@@ -418,10 +381,7 @@ describe('while the registry is being asked', () => {
 		const m = LANGUAGES.en;
 		const unnamed = wallet(3);
 		unnamed.keys[2].name = '';
-		const view = await screenWith(
-			'phone',
-			walletKeysModel(deviceOnlyKeys(unnamed), CHECKING_ROW, m)
-		);
+		const view = await screenWith('phone', walletKeysModel(deviceOnlyKeys(unnamed), m));
 		const third = () => view.root.querySelectorAll('section.keys li.key')[2];
 		const before = read(view.root, 'phone');
 		// Its place in the founding order, which no registry contradicts.
@@ -431,50 +391,24 @@ describe('while the registry is being asked', () => {
 		// The registry's record names it…
 		const named = registryAnswer(3);
 		named.keys[2] = { ...named.keys[2], name: 'Work phone' };
-		await view.to(walletKeysModel(named, NOT_COPIED, m));
+		await view.to(walletKeysModel(named, m));
 		expect(third().querySelector('.name')?.textContent?.trim()).toBe('Work phone');
 		expect(read(view.root, 'phone').rows).toEqual(before.rows);
 
 		// …and when it does not, the key is "Key 3", in the same place.
 		named.keys[2] = { ...named.keys[2], name: '' };
-		await view.to(walletKeysModel(named, NOT_COPIED, m));
+		await view.to(walletKeysModel(named, m));
 		expect(third().querySelector('.name')?.textContent?.trim()).toBe('Key 3');
 		expect(read(view.root, 'phone').rows).toEqual(before.rows);
 		view.unmount();
 	});
 
 	it('before the device’s record is read there is one quiet row and no count, as there was', async () => {
-		const view = await screenWith('phone', walletKeysModel(null, CHECKING_ROW, LANGUAGES.en));
+		const view = await screenWith('phone', walletKeysModel(null, LANGUAGES.en));
 		const block = view.root.querySelector('section.keys') as HTMLElement;
 		expect(block.querySelectorAll('.row.skeleton')).toHaveLength(1);
 		expect(block.querySelector('li.key')).toBeNull();
 		expect(block.querySelector('h2 .count')).toBeNull();
 		view.unmount();
 	});
-});
-
-describe('the copy’s row', () => {
-	for (const [language, m] of Object.entries(LANGUAGES)) {
-		it(`${language}, phone: one height and one width through "checking" and every answer the row keeps`, async () => {
-			const view = await screenWith('phone', asking(3, m));
-			const row = () => view.root.querySelector('button.backup') as HTMLElement;
-			const box = () => {
-				const rect = row().getBoundingClientRect();
-				const who = (row().querySelector('.who') as HTMLElement).getBoundingClientRect();
-				return { top: round(rect.top), height: round(rect.height), who: round(who.width) };
-			};
-			const checking = box();
-			expect(row().querySelector('.state')?.textContent).toBe(
-				m.backup.words['componentsUi.funding.checking']
-			);
-			for (const answer of [NOT_COPIED, COPIED, COULD_NOT_CHECK]) {
-				await view.to(walletKeysModel(registryAnswer(3), answer, m));
-				expect(row().querySelector('.state')?.textContent).toBe(
-					m.backup.words[answer.subtitle_key as keyof typeof m.backup.words]
-				);
-				expect(box(), answer.subtitle_key).toEqual(checking);
-			}
-			view.unmount();
-		});
-	}
 });

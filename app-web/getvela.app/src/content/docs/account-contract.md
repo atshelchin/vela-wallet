@@ -22,10 +22,12 @@ authors:
 | [SafeWebAuthnSignerFactory v0.2.1](https://github.com/safe-global/safe-modules/tree/passkey/v0.2.1/modules/passkey) and the signers it creates | One small signer contract per additional key                    | Safe             |
 | [ERC-4337 EntryPoint v0.7](https://github.com/eth-infinitism/account-abstraction/releases/tag/v0.7.0)                                          | Runs your signed operation                                      | ERC-4337 authors |
 
-Vela's own contracts are not in this list: the **public-key registry** that
-records each wallet's keys so a new device can find it
-([recovery](/docs/recovery)), its companion domain registry, and the earlier
-index they replaced. They hold no funds and have no role in your Safe.
+Vela's own contracts are not in this list. Your wallet's keys are recorded by
+the contracts above — the Safe's owners and the WebAuthn signers — when it is
+activated on Ethereum ([recovery](/docs/recovery)). Wallets created before
+December 2026 also have a record in Vela's **public-key registry** on Gnosis
+(with its companion domain registry, and the earlier index they replaced), which
+the apps now only read. They hold no funds and have no role in your Safe.
 
 The wallet repository contains no Solidity at all — you can check that in one
 command:

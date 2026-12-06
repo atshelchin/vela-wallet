@@ -36,8 +36,9 @@ export interface RequestMessages {
 	spaceMoved: string;
 	/**
 	 * Spec 096 F11: the consent names what a Connect shares — the account and
-	 * the network — under the labels the in-app browsers' consent uses
-	 * (`explore.account`, `explore.network`).
+	 * the network (`connect.browser.a11yAccount`,
+	 * `componentsUi.signing.labelNetwork`; spec 111 retired the in-app
+	 * browser's `explore` words).
 	 */
 	accountLabel: string;
 	networkLabel: string;

@@ -18,12 +18,6 @@ export const UNREAD_CHAIN = 8453;
 export const UNREAD_RPC = `http://127.0.0.1:${port('UNREAD_PORT', 8546)}`;
 const RPCS: Record<number, string> = { 100: FORK_RPC, [UNREAD_CHAIN]: UNREAD_RPC };
 export const RELAY = `http://127.0.0.1:${port('RELAY_PORT', 8790)}`;
-/**
- * The key index (up.sh, `scripts/onchain/key-index/server.mjs`): every
- * service is local, so a run that creates an account never writes it to the
- * production index (§28).
- */
-export const KEY_INDEX = `http://127.0.0.1:${port('KEY_INDEX_PORT', 8793)}`;
 
 export const FIXTURES = {
 	one: '0xD400866e00B055B20752a826CD5C89b811de130b',
@@ -53,14 +47,11 @@ export async function balanceOf(address: string, chainId = 100): Promise<bigint>
 /** Point the profile at the harness before any page runs. */
 export async function useHarness(context: BrowserContext): Promise<void> {
 	await context.addInitScript(
-		([relay, keyIndex]) => {
+		([relay]) => {
 			localStorage.setItem('vela.intro.seen', String(Date.now()));
-			localStorage.setItem(
-				'vela.serviceEndpoints',
-				JSON.stringify({ bundlerServiceURL: relay, passkeyIndexURL: keyIndex })
-			);
+			localStorage.setItem('vela.serviceEndpoints', JSON.stringify({ bundlerServiceURL: relay }));
 		},
-		[RELAY, KEY_INDEX]
+		[RELAY]
 	);
 }
 

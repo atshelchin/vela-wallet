@@ -99,7 +99,7 @@
 	"home": {
 		"meta": {
 			"title": "Vela Wallet — Gerçekten size ait bir Ethereum cüzdanı",
-			"description": "Kendiniz derleyip barındırabileceğiniz açık kaynaklı bir Ethereum cüzdanı — uygulamalar, relay, açık anahtar dizini ve zincir verisi. Değiştirilmemiş bir Safe; geçiş anahtarları ya da donanım güvenlik anahtarlarıyla imzalanır, kurtarma ifadesi yok.",
+			"description": "Kendiniz derleyip barındırabileceğiniz açık kaynaklı bir Ethereum cüzdanı — uygulamalar ve relay. Değiştirilmemiş bir Safe; geçiş anahtarları ya da donanım güvenlik anahtarlarıyla imzalanır, kurtarma ifadesi yok.",
 			"ogTitle": "Vela Wallet — Gerçekten size ait bir Ethereum cüzdanı",
 			"ogDescription": "Kendiniz derleyin, kendiniz çalıştırın: değiştirilmemiş bir Safe üzerinde MIT lisanslı bir Ethereum cüzdanı; geçiş anahtarı ya da güvenlik anahtarıyla imzalanır ve her servisi açık kaynaktır.",
 			"organization": "Değiştirilmemiş bir Safe üzerine kurulu, geçiş anahtarları ya da güvenlik anahtarlarıyla imzalanan, kurtarma ifadesi olmayan, açık kaynaklı ve kendi sunucunuzda barındırılabilen bir Ethereum cüzdanı."
@@ -135,7 +135,7 @@
 		"seal": {
 			"label": "zincir üstünde kayıtlı cüzdan",
 			"loading": "Cüzdan sayısı okunuyor",
-			"verify": "Her cüzdan zincir üstünde kayıtlı — kayıt defterine bakın",
+			"verify": "Aralık 2026 öncesinde oluşturulan cüzdanlar zincir üstünde kayıtlı — kayıt defterine bakın",
 			"multisigLabel": "çoklu imza hesabı",
 			"multisigNotDeployed": "Çoklu imza kayıt defteri: henüz kurulmadı",
 			"multisigVerify": "Çoklu imza hesapları zincir üstünde kayıtlı — kayıt defterine bakın"
@@ -276,11 +276,11 @@
 			"items": [
 				{
 					"q": "Hepsini kendim çalıştırabilir miyim?",
-					"a": "Evet, geçiş anahtarlarınızın ait olduğu alan adı dışında. Uygulamalar ve arkalarındaki her servis — relay, açık anahtar dizini, zincir verisi ve döviz kurları — MIT lisanslıdır ve Docker ya da Cloudflare Workers üzerinde çalışır; uygulamalarda da kendi servislerinize yönlendirmek için ayarlar var. Kendi sunucunuzda barındırma kılavuzu her birini tek tek anlatıyor, bazı uygulamalarda hâlâ bulunan eksikler de dahil.\n\nGeçiş anahtarları getvela.app'e bağlıdır; bu yüzden web cüzdanının sizin alan adınızdaki bir kopyası başka bir cüzdandır. Tarayıcı uzantısı ve kendi derlediğiniz uygulamalar mevcut cüzdanınız için imzalamaya devam eder."
+					"a": "Evet, geçiş anahtarlarınızın ait olduğu alan adı dışında. Uygulamalar ve arkalarındaki relay MIT lisanslıdır ve Docker ya da Cloudflare Workers üzerinde çalışır; uygulamalarda da kendi relay'inize yönlendirmek için bir ayar var. Değiştirilecek bir veri servisi yok: ağlar cüzdanın içinde yerleşik, fiyatlar Ethereum'daki Chainlink fiyat akışlarından gelir ve cüzdanınızın anahtarlarını Ethereum'daki kendi Safe'i kaydeder. Kendi sunucunuzda barındırma kılavuzu her parçayı tek tek anlatıyor, bazı uygulamalarda hâlâ bulunan eksikler de dahil.\n\nGeçiş anahtarları getvela.app'e bağlıdır; bu yüzden web cüzdanının sizin alan adınızdaki bir kopyası başka bir cüzdandır. Tarayıcı uzantısı ve kendi derlediğiniz uygulamalar mevcut cüzdanınız için imzalamaya devam eder."
 				},
 				{
 					"q": "Vela kapanırsa ya da getvela.app erişilemez olursa ne olur?",
-					"a": "Paranız zincir üstünde, kendi Safe'inizde kalır. Vela'nın çalıştırdığı her servis açık kaynaktır ve her birini kendiniz çalıştırabilirsiniz — relay, açık anahtar dizini, zincir verisi ve döviz kurları.\n\ngetvela.app çevrimdışı olursa Vela tarayıcı uzantısı mevcut anahtarlarınızla imzalamayı sürdürür — bu cihazdaki geçiş anahtarı, bir güvenlik anahtarı ya da QR kodla bağlanan bir telefon; kendiniz derlediğiniz uygulamalar da bir telefon ya da güvenlik anahtarıyla aynısını yapar."
+					"a": "Paranız zincir üstünde, kendi Safe'inizde kalır. Vela'nın çalıştırdığı relay açık kaynaktır ve kendinizinkini çalıştırabilirsiniz; ağlar, fiyatlar ve cüzdanınızın anahtarları bir Vela servisinden değil, zincirin kendisinden gelir.\n\ngetvela.app çevrimdışı olursa Vela tarayıcı uzantısı mevcut anahtarlarınızla imzalamayı sürdürür — bu cihazdaki geçiş anahtarı, bir güvenlik anahtarı ya da QR kodla bağlanan bir telefon; kendiniz derlediğiniz uygulamalar da bir telefon ya da güvenlik anahtarıyla aynısını yapar."
 				},
 				{
 					"q": "Kendi relay'imi çalıştırabilir miyim?",
@@ -498,7 +498,7 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "d6a9c4a11acd",
+		"home": "e4aa716c661b",
 		"about": "44b20f016140",
 		"roadmap": "d0c4fe1c85ad",
 		"getStarted": "8bcd961ee0e8"

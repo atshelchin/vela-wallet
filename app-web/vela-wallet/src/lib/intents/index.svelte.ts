@@ -60,8 +60,9 @@ export const intents = new Intents({
 					wallet: seen.session?.address ?? '',
 					// Every wallet here: what an erase takes with it.
 					device_wallets: (seen.session?.accounts ?? []).map((row) => row.account.address),
-					// ob-2: what an erase may lose for good — never an agent's to take.
-					unsynced_wallets: (seen.session?.unsynced ?? []).map(
+					// Spec 111: what an erase may lose for good (multi-key wallets not
+					// known to be active) — never an agent's to take.
+					unsynced_wallets: (seen.session?.unrecoverable ?? []).map(
 						(wallet) => wallet.name.trim() || wallet.address
 					)
 				})

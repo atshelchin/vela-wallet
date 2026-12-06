@@ -39,6 +39,8 @@
 		onfeerefresh?: () => void;
 		/** Spec 081: the way out of a refused request. */
 		onclose?: () => void;
+		/** Spec 111: Try again on the activation gate's refusal. */
+		onretry?: () => void;
 		/** Spec 102 (D4): Open on the hand-off card — the apps' only; absent on the web. */
 		onopenpage?: () => void;
 		/** cs-10: the message has, or has not, been read to its end. */
@@ -61,6 +63,7 @@
 		pinned = false,
 		onconfirm,
 		onclose,
+		onretry,
 		onchip,
 		oncustom,
 		onfee,
@@ -143,7 +146,7 @@
 				/>
 			{/if}
 			{#if !pinned}
-				<SigningAction {model} {onconfirm} {onclose} {onretrycheck} {onrecovery} />
+				<SigningAction {model} {onconfirm} {onclose} {onretry} {onretrycheck} {onrecovery} />
 			{/if}
 		</div>
 	{/if}

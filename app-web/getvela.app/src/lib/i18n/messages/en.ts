@@ -158,7 +158,7 @@ export const en = {
 		meta: {
 			title: 'Vela Wallet — An Ethereum wallet you actually own',
 			description:
-				'An open-source Ethereum wallet you can build and host yourself — the apps, the relay, the key index and chain data. An unmodified Safe, signed with passkeys or hardware security keys, no seed phrase.',
+				'An open-source Ethereum wallet you can build and host yourself — the apps and the relay. An unmodified Safe, signed with passkeys or hardware security keys, no seed phrase.',
 			ogTitle: 'Vela Wallet — An Ethereum wallet you actually own',
 			ogDescription:
 				'Build it and run it yourself: an MIT-licensed Ethereum wallet on an unmodified Safe, with passkeys or security keys and every service open source.',
@@ -279,7 +279,7 @@ export const en = {
 		seal: {
 			label: 'wallets registered on-chain',
 			loading: 'Loading wallet count',
-			verify: 'Every wallet is registered on-chain — see the registry',
+			verify: 'Wallets created before December 2026 are registered on-chain — see the registry',
 			/**
 			 * The second, smaller line under the counter: multisig accounts from
 			 * their own registry. `multisigLabel` follows the number ("12 multisig
@@ -502,11 +502,11 @@ export const en = {
 			items: [
 				{
 					q: 'Can I run all of it myself?',
-					a: 'Yes, except the domain your passkeys belong to. The apps and every service behind them — the relay, the public-key index, chain data and exchange rates — are MIT-licensed and run on Docker or Cloudflare Workers, and the apps have settings to point at your own. The self-hosting guide walks through each one, including the gaps some apps still have.\n\nThe passkeys are bound to getvela.app, so a copy of the web wallet on your own domain is a different wallet. The browser extension and apps you build yourself still sign for your existing one.'
+					a: 'Yes, except the domain your passkeys belong to. The apps and the relay behind them are MIT-licensed and run on Docker or Cloudflare Workers, and the apps have a setting to point at your own relay. There is no data service to replace: networks are built into the wallet, prices come from Chainlink feeds on Ethereum, and your wallet\u2019s keys are recorded by its own Safe on Ethereum. The self-hosting guide walks through each piece, including the gaps some apps still have.\n\nThe passkeys are bound to getvela.app, so a copy of the web wallet on your own domain is a different wallet. The browser extension and apps you build yourself still sign for your existing one.'
 				},
 				{
 					q: 'What if Vela shuts down or getvela.app goes offline?',
-					a: 'Your funds stay in your Safe on-chain. Every service Vela runs is open source, and you can run each one yourself \u2014 the relay, the public-key index, chain data and exchange rates.\n\nIf getvela.app goes offline, the Vela browser extension still signs with your existing keys \u2014 this device\u2019s passkey, a security key, or a phone by QR code \u2014 and so do apps you build yourself, with a phone or a security key.'
+					a: 'Your funds stay in your Safe on-chain. The relay Vela runs is open source and you can run your own; networks, prices and your wallet\u2019s keys come from the chain itself, not from a Vela service.\n\nIf getvela.app goes offline, the Vela browser extension still signs with your existing keys \u2014 this device\u2019s passkey, a security key, or a phone by QR code \u2014 and so do apps you build yourself, with a phone or a security key.'
 				},
 				{
 					q: 'Can I run my own relay?',
@@ -781,11 +781,11 @@ export const en = {
 		heading: 'Set up a chain for Vela',
 		lede: 'Vela runs on any EVM chain that has twelve known contracts and one precompile. Enter a chain and this page will tell you which of those it has, which it lacks, and who can put them there. Two of the twelve are needed only by a wallet holding more than one passkey; the list says which.',
 		input: {
-			label: 'Chain, by name, ID or symbol — or an RPC URL',
-			placeholder: 'e.g. Arc, 5042, USDC — or https://rpc.example.org',
+			label: 'An RPC URL — or a network Vela ships, by name, ID or symbol',
+			placeholder: 'https://rpc.example.org — or Arc, 5042, USDC',
 			action: 'Check',
-			suggestions: 'Matching chains',
-			hint: 'Names, IDs and gas-coin symbols are looked up in the chain directory. An RPC URL is used as given, so this works for a private or local chain too.'
+			suggestions: 'Matching networks Vela ships',
+			hint: 'A chain Vela does not ship is reached by its RPC URL, used as given, so this works for a private or local chain too. Names, IDs and gas-coin symbols find only the networks built into the wallet; nothing is looked up anywhere else.'
 		},
 		resolving: 'Finding endpoints…',
 		checking: 'Checking the chain…',
@@ -793,8 +793,9 @@ export const en = {
 		changeRpc: 'Change endpoint',
 		recheck: 'Check again',
 		errors: {
-			'not-a-chain': 'Enter a numeric chain ID, or an RPC URL starting with https://.',
-			'no-rpc': 'No public endpoint is known for this chain. Paste an RPC URL instead.',
+			'not-a-chain': 'Enter an RPC URL starting with https://, or the ID of a network Vela ships.',
+			'no-rpc':
+				'Vela does not ship this network, so it knows no endpoint for it. Paste the chain’s RPC URL instead.',
 			'rpc-unreachable':
 				'None of the endpoints answered for this chain. Paste an RPC URL that does.',
 			unknown: 'Something failed while checking. Try again.'

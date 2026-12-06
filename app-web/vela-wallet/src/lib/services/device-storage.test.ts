@@ -50,12 +50,13 @@ describe('classification', () => {
 		expect(itemOfKey('vela.customNetworks')).toBe('custom');
 		expect(itemOfKey('vela.customTokens')).toBe('custom');
 		expect(itemOfKey('vela.balanceCache')).toBe('balances');
-		expect(itemOfKey('vela.fiatRates.v1')).toBe('rates');
-		expect(itemOfKey('vela.fxRates.v1')).toBe('rates');
+		// The retired rate caches (spec 111 B5) belong to no row: deleted on start.
+		expect(itemOfKey('vela.fiatRates.v1')).toBeNull();
+		expect(itemOfKey('vela.fxRates.v1')).toBeNull();
 		expect(itemOfKey('vela.tokenMeta.1.0xabc')).toBe('scan');
 		expect(itemOfKey('recipient_id:0xabc')).toBe('scan');
-		// perf-8: the Keys block's last backup row is a cache, cleared with the rest.
-		expect(itemOfKey('vela.backupCheck')).toBe('scan');
+		// Spec 111: the registry backup's last check is retired — no row.
+		expect(itemOfKey('vela.backupCheck')).toBeNull();
 		expect(itemOfKey('vela.perm.https://app.example')).toBe('dapps');
 		expect(itemOfKey('vela.req.r1')).toBe('dapps');
 		expect(itemOfKey('vela.ext.cache')).toBe('dapps');
@@ -78,14 +79,7 @@ describe('classification', () => {
 	});
 
 	test('the cache group is exactly what "clear all caches" sweeps', () => {
-		for (const key of [
-			'vela.balanceCache',
-			'vela.fiatRates.v1',
-			'vela.fxRates.v1',
-			'vela.fiatFeedAddrs.v1',
-			'vela.tokenMeta.137.0x1',
-			'vela.rpc.banned'
-		]) {
+		for (const key of ['vela.balanceCache', 'vela.tokenMeta.137.0x1', 'vela.rpc.banned']) {
 			expect(isCacheKey(key), key).toBe(true);
 		}
 		// `balanceHidden` is a preference: filed as a cache, "clear all caches"
@@ -131,16 +125,11 @@ describe('measure and clear', () => {
 		local.set('vela.accounts', '[1]');
 		local.set('vela.contacts', '[2]');
 		local.set('vela.balanceCache', '{}');
-		local.set('vela.fxRates.v1', '{}');
 		local.set('vela.tokenMeta.1.0x1', '{}');
 		local.set('vela.perm.https://a.example', '{}');
 
 		const removed = await clearAllCaches();
-		expect([...removed].sort()).toEqual([
-			'vela.balanceCache',
-			'vela.fxRates.v1',
-			'vela.tokenMeta.1.0x1'
-		]);
+		expect([...removed].sort()).toEqual(['vela.balanceCache', 'vela.tokenMeta.1.0x1']);
 		expect(local.get('vela.accounts')).toBe('[1]');
 		expect(local.get('vela.contacts')).toBe('[2]');
 		expect(local.get('vela.perm.https://a.example')).toBe('{}');

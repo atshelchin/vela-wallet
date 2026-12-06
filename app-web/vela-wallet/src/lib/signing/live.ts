@@ -159,12 +159,6 @@ export interface SigningLiveInputs {
 	m: SigningMessages;
 	identity: WalletIdentity;
 	identicon: (seed: string) => string;
-	/**
-	 * The descriptor service's host, as the provenance line names it
-	 * ("… via ERC-7730 · <host> · unauthenticated"). Absent: none — no
-	 * descriptor is fetched from a service (spec 111).
-	 */
-	descriptorHost?: string;
 }
 
 /** The core's risk grade, in the drawn vocabulary. */
@@ -224,22 +218,11 @@ function fieldRow(field: ClearSignField, inputs?: SigningLiveInputs): KeyValueRo
 	};
 }
 
-/**
- * The descriptor service's host, for the provenance line, never a name the
- * descriptor gives itself. No descriptor is fetched any more (spec 111: the
- * chain-data service is gone), so there is no host to name unless a caller
- * gives one.
- */
-function descriptorHostOf(inputs: SigningLiveInputs): string {
-	return inputs.descriptorHost ?? '';
-}
-
 /** Who a line's label is from, in the words a row's marker says it. */
 /** What a reading says when nothing graded it (`ClearReading::default`). */
 const UNGRADED_READING: ClearSignResult['reading'] = {
 	source: 'vela',
 	descriptor_owner: null,
-	descriptor_path: null,
 	contract_named_by: null,
 	contradictions: [],
 	selector_name: null,
@@ -247,7 +230,6 @@ const UNGRADED_READING: ClearSignResult['reading'] = {
 	dust_minimum: false,
 	allowance: false,
 	allowance_adds: false,
-	shape_intent: null,
 	collection_name: null
 };
 
@@ -258,18 +240,14 @@ function sourceName(source: ClearLineSource | undefined, inputs: SigningLiveInpu
 			return null;
 		case 'built_in':
 			return c.sourceBuiltIn;
-		case 'fetched':
-			return fill(c.sourceFetched, { host: descriptorHostOf(inputs) });
 		case 'selector_db':
 			return c.sourceSelectorDb;
-		case 'shape':
-			return c.sourceShape;
 	}
 }
 
 /**
  * Who read a call, said as the sheet's "Read by" row says it: Vela, from
- * the transaction — or whose description, or a name database, or a shape.
+ * the transaction — or a built-in description, or a name database.
  */
 export function readBy(source: ClearLineSource, m: SigningMessages): string {
 	return sourceName(source, { m } as SigningLiveInputs) ?? m.certain.byVela;
@@ -306,22 +284,6 @@ function provenanceBlock(result: ClearSignResult, inputs: SigningLiveInputs): Bl
 				text: owner ? fill(c.describedBuiltIn, { owner }) : c.describedBuiltInPlain,
 				tone: 'neutral'
 			};
-		case 'fetched': {
-			const host = descriptorHostOf(inputs);
-			return {
-				kind: 'source',
-				text: owner
-					? fill(c.describedFetched, { owner, host })
-					: fill(c.describedFetchedPlain, { host }),
-				tone: 'neutral'
-			};
-		}
-		case 'shape':
-			return {
-				kind: 'source',
-				text: fill(c.shapeOnly, { intent: result.intent }),
-				tone: 'neutral'
-			};
 		case 'selector_db':
 			// A name anyone can register is a caution in itself (cs-7).
 			return {
@@ -352,9 +314,7 @@ function contractBlock(
 	if (!name)
 		return { kind: 'source', text: fill(c.contractUnnamed, { address: short }), tone: 'neutral' };
 	const source =
-		namedBy === 'fetched'
-			? fill(c.sourceFetched, { host: descriptorHostOf(inputs) })
-			: ((namedBy && namedBy !== 'built_in' ? sourceName(namedBy, inputs) : null) ?? c.sourceList);
+		(namedBy && namedBy !== 'built_in' ? sourceName(namedBy, inputs) : null) ?? c.sourceList;
 	return {
 		kind: 'source',
 		text: fill(c.contractNamed, { address: short, name, source }),
@@ -843,11 +803,6 @@ function batchBlocks(inputs: SigningLiveInputs, batch: ClearBatchView): Block[] 
 	if (results.some((r) => r.to_own_token)) {
 		blocks.push({ kind: 'warning', tone: 'danger', text: m.warnDrain });
 	}
-	// A fetched description is the service's word; a shape match is no one's
-	// (cs-15), so it is not blamed on the service.
-	if (results.some((r) => r.reading.source === 'fetched')) {
-		blocks.push({ kind: 'warning', tone: 'caution', text: m.warnDescriptorFetched });
-	}
 	if (results.some((r) => r.terms_off_chain)) {
 		blocks.push({ kind: 'warning', tone: 'caution', text: m.warnOrderTerms });
 	}
@@ -908,6 +863,28 @@ function blocksFor(inputs: SigningLiveInputs): Block[] {
 	 * exactly the confusion the refusal exists to prevent. The confirm is shut
 	 * by `confirm_gate_open`, which the core leaves false for a blocked request.
 	 */
+	/*
+	 * Spec 111 (B8): the activation gate refused this transaction — the
+	 * wallet is not active on Ethereum (or that could not be read). The
+	 * reason and the way forward, and nothing of the transaction: it cannot
+	 * be signed here, and the page is answered 4100 with the reason when the
+	 * sheet closes.
+	 */
+	if (sign.gate) {
+		const words = m.gate?.words ?? {};
+		blocks.push({
+			kind: 'intent',
+			text: words[sign.gate.reason_key] ?? sign.gate.reason_key,
+			tone: 'danger'
+		});
+		blocks.push({
+			kind: 'warning',
+			tone: 'caution',
+			text: words[sign.gate.way_forward_key] ?? sign.gate.way_forward_key
+		});
+		return blocks;
+	}
+
 	if (sign.blocked) {
 		// §37 (review 1-11): a sign-in that does not bind to the site asking
 		// and its network — refused, and said as the sign-in it is, never as
@@ -1016,20 +993,6 @@ function blocksFor(inputs: SigningLiveInputs): Block[] {
 		// its ⟨U+…⟩ marker, and the sheet says why those are there.
 		if (clear.has_invisible_chars) {
 			blocks.push({ kind: 'warning', tone: 'danger', text: m.warnHiddenChars });
-		}
-		/*
-		 * Spec 081 FR-008: where the description came from, in the one case
-		 * the person can act on. This used to read "no ERC-7730 descriptor,
-		 * selector not listed" for every unverified result — said over a
-		 * descriptor the wallet had just fetched and decoded, and over an
-		 * ordinary ERC-20 transfer, both of which listed the selector fine.
-		 * The other values say nothing here: built in and pinned are the
-		 * verified ones, a token-standard shape is the standard doing its
-		 * job, the 4-byte database has `best_effort` below, and a deployment
-		 * claims nothing to warn about.
-		 */
-		if (reading.source === 'fetched') {
-			blocks.push({ kind: 'warning', tone: 'caution', text: m.warnDescriptorFetched });
 		}
 		if (result.terms_off_chain) {
 			blocks.push({ kind: 'warning', tone: 'caution', text: m.warnOrderTerms });
@@ -1578,7 +1541,9 @@ function withRecheck(said: VerdictSaid, inputs: SigningLiveInputs): VerdictSaid 
 function verdictNow(inputs: SigningLiveInputs): VerdictShown {
 	const { sign, sim, m } = inputs;
 	const request = sign.request;
-	if (!request || sign.blocked) return { stage: 'none' };
+	// Spec 081 / spec 111: a refused request (the self-call guard, the
+	// activation gate) has no verdict to draw — it is not going anywhere.
+	if (!request || sign.blocked || sign.gate) return { stage: 'none' };
 	// dapp-15: asked again — the last verdict, stale, until the new one lands.
 	if (inputs.simRechecking && sim && (request.kind === 'transaction' || request.kind === 'batch')) {
 		return {
@@ -1674,8 +1639,9 @@ function techModel(inputs: SigningLiveInputs, own: boolean, shown: VerdictShown)
 	// card entirely under a refusal; web was still putting the raw
 	// `params_json` of the very request the wallet would not touch behind a
 	// disclosure — the one shell that stayed lax about it.
-	const request = sign.blocked ? null : sign.request;
-	const result = sign.blocked ? null : clear.result;
+	const refusedHere = sign.blocked !== null || sign.gate != null;
+	const request = refusedHere ? null : sign.request;
+	const result = refusedHere ? null : clear.result;
 	// "No asset changes", when the core's judged view says so and in its line.
 	const simResult =
 		shown.stage === 'landed' && shown.said.kind === 'no_change' ? shown.said.line : undefined;
@@ -2032,7 +1998,7 @@ function withEstimateVerdict(
 ): Block[] {
 	const { sign, m, identity } = inputs;
 	const request = sign.request;
-	if (!request || sign.blocked) return blocks;
+	if (!request || sign.blocked || sign.gate) return blocks;
 	if (request.kind !== 'transaction' && request.kind !== 'batch') return blocks;
 	if (verdictSaysItFails(shown)) return blocks;
 	const reverts = estimateRevertsFor(request.chain_id, request.signer_address ?? identity.address);
@@ -2129,7 +2095,8 @@ export function buildSigningModel(raw: SigningLiveInputs): SigningModel | null {
 		inputs,
 		own
 	);
-	const status = sign.blocked ? null : signingStatus(sign, inputs.progress, summaryOf(drawn), m);
+	const refused = sign.blocked !== null || sign.gate != null;
+	const status = refused ? null : signingStatus(sign, inputs.progress, summaryOf(drawn), m);
 	// The wallet's own request names no requester: its intent is the header's
 	// headline, beside the ✕, and is not said a second time below it. While
 	// the reading is still out there is no intent yet; the sheet's own title
@@ -2171,18 +2138,21 @@ export function buildSigningModel(raw: SigningLiveInputs): SigningModel | null {
 				}
 			: {}),
 		blocks,
-		...(!sign.blocked && stillReading(clear) ? { reading: 'out' as const } : {}),
+		...(!refused && stillReading(clear) ? { reading: 'out' as const } : {}),
 		tech: techModel(inputs, own, shown),
 		techOpen: false,
-		fee: sign.blocked ? { kind: 'hidden' } : feeModel(inputs),
+		fee: refused ? { kind: 'hidden' } : feeModel(inputs),
 		signer: {
 			label: m.signingAccount,
 			name: identity.name,
 			identiconSvg: identicon(identity.address),
 			address: identity.address
 		},
-		// Spec 081: refused — no fee, no confirm, one way out.
-		dismissOnly: sign.blocked ? m.close : undefined,
+		// Spec 081: refused — no fee, no confirm, one way out. Spec 111: the
+		// activation gate's refusal too, with Try again when Ethereum did not
+		// answer.
+		dismissOnly: refused ? m.close : undefined,
+		...(sign.gate?.retry ? { gateRetry: m.gate?.tryAgain ?? m.close } : {}),
 		confirm: {
 			/*
 			 * The control's whole label is the action, a PHRASE ("Confirm

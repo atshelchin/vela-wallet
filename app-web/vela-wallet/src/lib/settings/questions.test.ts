@@ -21,7 +21,7 @@ describe('storageClearQuestion', () => {
 			tone: 'danger'
 		});
 		// A cache's Clear is not destructive, and its question says so by tone.
-		expect(storageClearQuestion(storage, 'rates', m.common.cancel)?.tone).toBe('accent');
+		expect(storageClearQuestion(storage, 'balances', m.common.cancel)?.tone).toBe('accent');
 		expect(storageClearQuestion(storage, 'nothing-drawn', m.common.cancel)).toBeUndefined();
 	});
 });

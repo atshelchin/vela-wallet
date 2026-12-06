@@ -81,7 +81,6 @@ interface Reading {
 	block: number;
 	under: number;
 	rows: number[];
-	copy: number;
 	count: string | null;
 	names: string[];
 	said: string;
@@ -120,7 +119,6 @@ async function read(page: Page, wide: boolean): Promise<Reading> {
 			block: round(block.getBoundingClientRect().height),
 			under: top(under),
 			rows: [...block.querySelectorAll('li.key, .row.skeleton')].map(top),
-			copy: top(block.querySelector('button.backup') as HTMLElement),
 			count: block.querySelector('h2 .count')?.textContent ?? null,
 			names: [...block.querySelectorAll('li.key .name')].map((n) => n.textContent?.trim() ?? ''),
 			said: block.innerText
@@ -152,12 +150,10 @@ for (const { layout, viewport, wide } of LAYOUTS) {
 				await seedSignedIn(page);
 				await page.goto('/en/settings');
 				await expect(page.getByText('E2E Wallet').first()).toBeVisible();
-				// The copy's row is asking — so the page has met its account, and
-				// both walks are out with nothing come back.
+				// The page has met its account, and the keys' walk is out with
+				// nothing come back.
 				const block = page.locator('section.keys');
-				await expect(block.locator('button.backup .state')).toHaveText(
-					en('componentsUi.funding.checking')
-				);
+				await expect(block.locator('li.key')).toHaveCount(count);
 				await expect.poll(() => chains.asked()).toBeGreaterThan(0);
 
 				const asking = await read(page, wide);
@@ -203,10 +199,6 @@ for (const { layout, viewport, wide } of LAYOUTS) {
 				await chains.refuse();
 				const note = block.locator('p.note').first();
 				await expect(note).toHaveText(en('settingsModals.keys.fromDevice'), { timeout: 60_000 });
-				await expect(block.locator('button.backup .state')).toHaveText(
-					en('settingsModals.backup.couldNotCheck'),
-					{ timeout: 60_000 }
-				);
 				const silent = await read(page, wide);
 				const added = Math.round(((await note.boundingBox())?.height ?? 0) * 100) / 100;
 				console.log(
@@ -215,10 +207,6 @@ for (const { layout, viewport, wide } of LAYOUTS) {
 				expect(silent.rows, 'each key’s row where it stood').toEqual(asking.rows);
 				expect(silent.names).toEqual(asking.names);
 				expect(added).toBeGreaterThan(0);
-				expect(silent.copy - asking.copy, 'the copy’s row, down by the sentence').toBeCloseTo(
-					added,
-					1
-				);
 				expect(silent.under - asking.under, 'and what is under the block').toBeCloseTo(added, 1);
 				expect(silent.block - asking.block).toBeCloseTo(added, 1);
 				// Now the device's own reading of where a key lives is all there is, and is said.

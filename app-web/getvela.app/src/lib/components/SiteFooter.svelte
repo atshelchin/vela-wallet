@@ -49,15 +49,6 @@
 				<a href="https://github.com/mondaylabsltd/vela-relay" target="_blank" rel="noopener"
 					>Vela Relay</a
 				>
-				<a href="https://github.com/mondaylabsltd/p256-index" target="_blank" rel="noopener"
-					>Passkey Index</a
-				>
-				<a href="https://github.com/atshelchin/ethereum-data" target="_blank" rel="noopener"
-					>Chain Data Index</a
-				>
-				<a href="https://github.com/mondaylabsltd/vela-currency" target="_blank" rel="noopener"
-					>Vela Currency</a
-				>
 				<a href={L('/chain-setup')}>{m.chrome.footer.links.chainSetup}</a>
 			</div>
 			<div class="col">

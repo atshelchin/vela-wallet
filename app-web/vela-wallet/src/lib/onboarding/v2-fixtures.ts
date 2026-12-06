@@ -120,7 +120,6 @@ function base(
 		status: null,
 		show_start_over: false,
 		address: null,
-		sync_error_detail: null,
 		can_go_back: true,
 		keys: [],
 		can_add_key: false,
@@ -309,21 +308,6 @@ export const CREATE_FIXTURES: CreateFixture[] = [
 		})
 	},
 	{
-		code: 'P3',
-		label: 'Progress · writing the index',
-		view: view({ stage: 'add_keys', busy: true, status: 'syncing_key', keys: [key()] })
-	},
-	{
-		code: 'R1',
-		label: 'Retry · the publish never landed',
-		view: view({
-			stage: 'sync_failed',
-			name: 'Everyday wallet',
-			keys: [key()],
-			sync_error_detail: 'Register failed: 503'
-		})
-	},
-	{
 		code: 'D1',
 		label: 'Done · one key',
 		view: view({
@@ -418,19 +402,39 @@ export const PROMPT_FIXTURES: { code: string; label: string; kind: PromptKind }[
 	},
 	{
 		code: 'E7',
-		label: 'Recovery offer (the one confirmable prompt)',
-		kind: { type: 'recover_offer' }
+		label: 'Can’t read the blockchain — Try again reads again (the one confirmable prompt)',
+		kind: { type: 'chain_unreachable' }
 	},
-	{ code: 'E8', label: 'Recovery did not pin one key', kind: { type: 'recover_failed' } },
+	{
+		code: 'E8',
+		label: 'Sign-in refused — this passkey is not one of the wallet’s keys',
+		kind: {
+			type: 'sign_in_refused',
+			refusal: 'not_one_of_keys',
+			title_key: 'onboarding.login.refused.notOneOfKeysTitle',
+			body_key: 'onboarding.login.refused.notOneOfKeysBody'
+		}
+	},
 	{
 		code: 'E10',
-		label: 'Can’t look up your wallet — a free retry, no new passkey',
-		kind: { type: 'registry_unreachable', local: false }
+		label: 'Sign-in refused — a multi-key wallet not activated yet',
+		kind: {
+			type: 'sign_in_refused',
+			refusal: 'multi_key_not_active',
+			title_key: 'onboarding.login.refused.multiKeyNotActiveTitle',
+			body_key: 'onboarding.login.refused.multiKeyNotActiveBody'
+		}
 	},
 	{
 		code: 'E11',
-		label: 'The lookup never left this device',
-		kind: { type: 'registry_unreachable', local: true }
+		label: 'Sign-in refused — an owner Vela cannot sign for',
+		kind: {
+			type: 'sign_in_refused',
+			refusal: 'foreign_owner',
+			title_key: 'onboarding.login.refused.foreignOwnerTitle',
+			body_key: 'onboarding.login.refused.foreignOwnerBody',
+			owner: '0x1111111111111111111111111111111111111111'
+		}
 	},
 	{
 		code: 'E9',

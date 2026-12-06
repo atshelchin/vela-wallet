@@ -113,16 +113,11 @@ export const CERTAIN_KEYS = [
 	'readByVelaSignature',
 	'describedBuiltIn',
 	'describedBuiltInPlain',
-	'describedFetched',
-	'describedFetchedPlain',
-	'shapeOnly',
 	'selectorName',
 	'siteClaim',
 	'labelFrom',
 	'sourceBuiltIn',
-	'sourceFetched',
 	'sourceSelectorDb',
-	'sourceShape',
 	'sourceList',
 	'contractNamed',
 	'contractUnnamed',
@@ -290,6 +285,13 @@ export interface SigningMessages {
 	 */
 	selfCallBlockedTitle: string;
 	selfCallBlockedBody: string;
+	/**
+	 * Spec 111 (B8): the activation gate's words, BY CORPUS KEY — the core
+	 * names the reason and the way forward (`SignView.gate`), and Try again
+	 * when the read of Ethereum failed. Optional only for fixtures that draw
+	 * no gate.
+	 */
+	gate?: { words: Readonly<Record<string, string>>; tryAgain: string };
 	selfCallBlockedLegBody: string;
 	selfCallBlockedSafeTx: string;
 	/**
@@ -351,14 +353,6 @@ export interface SigningMessages {
 	/** The core's `partial`: the reading is incomplete (spec 097 N1). */
 	warnPartial: string;
 	warnVerifiedAbi: string;
-	/**
-	 * Spec 081 FR-008: this description came from the descriptor service and
-	 * nobody authenticated it. Optional only until its corpus key lands with
-	 * the feature's i18n pass — the resolver hands `undefined` while the
-	 * catalogs lack it, and the sheet says one thing less rather than drawing
-	 * a raw key path.
-	 */
-	warnDescriptorFetched: string;
 	/**
 	 * Spec 096 F5: the call signs an order whose amounts live off chain (a CoW
 	 * pre-signature) — the core's `terms_off_chain`.

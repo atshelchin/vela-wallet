@@ -108,6 +108,12 @@ test.describe('the packaged extension', () => {
 
 		await page.goto(`chrome-extension://${id}/en/settings.html`);
 		await page.getByText('Erase This Device', { exact: true }).click();
+		// Spec 111: the fixture wallet has several keys and is not activated on
+		// Ethereum — no other device could add it — so the sheet asks for the
+		// acknowledgement first.
+		const ack = page.getByRole('checkbox');
+		await expect(ack).toBeVisible();
+		await ack.check();
 		await page.getByRole('button', { name: 'Erase Everything' }).click();
 		await page.waitForURL(/\/en\.html$/, { timeout: 30_000 });
 		expect(page.url()).toBe(`chrome-extension://${id}/en.html`);

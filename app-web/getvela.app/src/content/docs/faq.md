@@ -63,20 +63,19 @@ wallet.getvela.app doesn't connect to dApps. See [install](/docs/install#dapps).
 
 ## What can Vela see or do?
 
-Vela can't read your keys or move your funds by itself. Its services see your IP
-address and what the app asks them: the index sees your public keys and wallet
-name when it registers a new wallet, and the addresses you look up; the relay sees
-your address, the operations you submit and the RPC endpoint your app uses; the
-chain-data service sees which tokens and contracts your app asks about. What becomes public on-chain
+Vela can't read your keys or move your funds by itself. The one service the
+wallet uses for every transaction, the relay, sees your IP address, your
+address, the operations you submit and the RPC endpoint your app uses. Prices
+and your wallet's keys are read from Ethereum through RPC nodes, not from a Vela
+service. What becomes public on-chain
 is listed on [create your wallet](/docs/create-wallet#what-is-public). The
 [privacy policy](/privacy) is the full, authoritative version.
 
 ## Is Vela open source?
 
-Yes, all of it, under the MIT licence: the wallet apps and the core, the relay,
-the public-key index, the exchange-rate service and the chain-data directory, on
-[GitHub](https://github.com/orgs/mondaylabsltd/repositories). Each service can be
-run by you — see the
+Yes, all of it, under the MIT licence: the wallet apps and the core, and the
+relay, on [GitHub](https://github.com/orgs/mondaylabsltd/repositories). You can
+run your own relay — see the
 [self-hosting guide](/docs/self-hosting).
 
 ## Is Vela audited?

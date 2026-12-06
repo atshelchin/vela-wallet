@@ -170,16 +170,17 @@ describe('Settings → Community', () => {
 });
 
 describe('state-id inventory (one id per mock in design/settings/)', () => {
-	it('mobile states cover ST1–ST18 and SR1–SR5', () => {
+	it('mobile states cover ST1–ST18 and SR1–SR4', () => {
 		expect(MOBILE_STATES).toEqual(MOBILE_SETTINGS_STATES);
 		// 16 ST mocks — ST1b, ST3b, ST9b, ST10b, ST10c and ST13b are their own
 		// states, so the ST count is 22 — plus spec 102's ST17/ST17b (where you
 		// review and sign) and ST18/ST18b (signing pages): 26 — plus ST10d, the
 		// second refusal (no P-256 verifier; ST10c is missing contracts): 27 —
 		// less ST11, RPC Providers, retired 2026-10-29: 26.
-		// Then SR1, SR2, SR2b, SR3, SR4, SR5.
+		// Then SR1, SR2, SR2b, SR3, SR4 (SR5, the passkey index down, went with
+		// the index — spec 111).
 		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(26);
-		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(6);
+		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(5);
 	});
 
 	it('desktop states cover DST1–DST9 (less the retired DST5) plus DST4b and DSR1', () => {
@@ -265,7 +266,7 @@ describe('page / overlay shape (what each mock actually shows)', () => {
 	});
 
 	it('the rescue states sit on the 钱包 tab, not on 设置', () => {
-		for (const state of ['sr1', 'sr2', 'sr2b', 'sr3', 'sr4', 'sr5'] as const) {
+		for (const state of ['sr1', 'sr2', 'sr2b', 'sr3', 'sr4'] as const) {
 			expect(buildMobileState(state, zh, IDENTICON_STUB).tab, state).toBe('wallet');
 		}
 	});
@@ -327,8 +328,9 @@ describe('canon numbers (pinned against the PNGs)', () => {
 		expect(st1.storage.unit).toBe('MB');
 		expect(st1.storage.summary).toContain('216');
 		// The web's user data: history and custom items (no address book, no
-		// browser history — spec 111).
-		expect(st1.storage.groups.map((g) => g.items.length)).toEqual([2, 3, 1]);
+		// browser history — spec 111); its caches: balances and scan data (no
+		// exchange rates — spec 111 B5, prices are Chainlink's).
+		expect(st1.storage.groups.map((g) => g.items.length)).toEqual([2, 2, 1]);
 		// Only the cache group offers a clear-them-all action.
 		expect(st1.storage.groups.map((g) => g.action !== undefined)).toEqual([false, true, false]);
 		// User data and connections clear destructively; caches do not.

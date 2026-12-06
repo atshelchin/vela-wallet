@@ -20,7 +20,12 @@ import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { MtokView } from '#lib/core/generated/MtokView.ts';
 import type { NetCompatibility } from '#lib/core/generated/NetCompatibility.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
-import { DESCRIBE_NETWORK_KEYS, NET_HINT_KEYS, NET_STOP_KEYS } from '#lib/settings/messages.ts';
+import {
+	DESCRIBE_ISSUE_KEYS,
+	DESCRIBE_NETWORK_KEYS,
+	NET_HINT_KEYS,
+	NET_STOP_KEYS
+} from '#lib/settings/messages.ts';
 import { netRefusal, netRpcField, netStopLine, stopIsRefusal } from '#lib/settings/net-refusal.ts';
 import type { WalletFlowMessages } from './messages';
 import {
@@ -823,12 +828,15 @@ function liveAddNetworkTab(
 		...(addedChainId === null && (wizard.phase === 'idle' || wizard.phase === 'suggested')
 			? {
 					describe: {
+						title: m[DESCRIBE_NETWORK_KEYS.title],
+						body: m[DESCRIBE_NETWORK_KEYS.body],
 						chainId: m[DESCRIBE_NETWORK_KEYS.chainId],
 						name: m[DESCRIBE_NETWORK_KEYS.name],
 						symbol: m[DESCRIBE_NETWORK_KEYS.symbol],
 						rpcUrl: m[DESCRIBE_NETWORK_KEYS.rpcUrl],
 						explorer: m[DESCRIBE_NETWORK_KEYS.explorer],
-						check: m[DESCRIBE_NETWORK_KEYS.check]
+						check: m[DESCRIBE_NETWORK_KEYS.check],
+						issues: Object.fromEntries(DESCRIBE_ISSUE_KEYS.map((key) => [key, m[key]]))
 					}
 				}
 			: {}),

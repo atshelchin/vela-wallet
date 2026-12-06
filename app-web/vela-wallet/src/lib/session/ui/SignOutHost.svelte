@@ -14,10 +14,10 @@
 	 * the web's answer to the app-level host the phones get for free (Android
 	 * draws it in `VelaNavHost`, iOS in `RootView`).
 	 *
-	 * The open condition is the CORE's `sign_out`, never a local flag: it is
-	 * non-null only after the machine has asked storage whether any public key
-	 * is still unconfirmed, so the warning the sheet carries is an answer
-	 * rather than this screen's guess (session invariant ⑤).
+	 * The open condition is the CORE's `sign_out`, never a local flag, and the
+	 * warning it carries is the machine's answer (spec 111: a multi-key wallet
+	 * here not known to be active on Ethereum, named in `unrecoverable`) rather
+	 * than this screen's guess (session invariant ⑤).
 	 */
 	import { session } from '../core/session.svelte';
 	import type { WalletMessages } from '#lib/wallet/messages.ts';
@@ -35,7 +35,8 @@
 {#if signOut}
 	<SignOutSheet
 		{copy}
-		pendingUploadWarning={signOut.pending_upload_warning}
+		unrecoverableWarning={signOut.unrecoverable_warning}
+		unrecoverable={session.view.unrecoverable}
 		accountCount={signOut.account_count}
 		onConfirm={() => session.confirmSignOut()}
 		onDismiss={() => session.dismissSignOut()}

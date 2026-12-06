@@ -48,13 +48,12 @@ import { dropHoldingsMemory } from './holdings-cache';
 export type StorageGroupId = 'user' | 'cache' | 'sessions';
 
 /** The drawn rows, by the ids the fixture layer gives them — the catalog's own. */
-export type StorageItemId = 'transactions' | 'custom' | 'balances' | 'rates' | 'scan' | 'dapps';
+export type StorageItemId = 'transactions' | 'custom' | 'balances' | 'scan' | 'dapps';
 
 export const STORAGE_ITEM_IDS: readonly StorageItemId[] = [
 	'transactions',
 	'custom',
 	'balances',
-	'rates',
 	'scan',
 	'dapps'
 ];

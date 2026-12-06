@@ -15,4 +15,12 @@ prefilled_amount_base: string | null, locked: boolean,
 /**
  * Comma-joined `tokenId()`s → multiSelect hand-off.
  */
-preselected_multi: string | null, };
+preselected_multi: string | null, 
+/**
+ * Spec 111 "Activate": open as the wallet's Ethereum activation — the
+ * zero-value call to the account itself on chain 1
+ * ([`activation::activation_call`]), quoted, previewed, signed and
+ * submitted like any send. Every other field is ignored: the core locks
+ * the form to that one call. Absent: an ordinary send.
+ */
+activate: boolean, };

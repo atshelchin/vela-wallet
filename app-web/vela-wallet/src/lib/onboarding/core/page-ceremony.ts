@@ -1,6 +1,6 @@
 /**
  * A key ceremony on the trusted signing page (spec 102 R3, R8) — creating a
- * key, signing in, a proof, a member proof — when the core names a `page` on
+ * key, signing in, a proof — when the core names a `page` on
  * the operation. The web's twin of the apps' `onTheTrustedSigner`
  * (`OnboardingExecutor.swift`).
  *
@@ -11,8 +11,7 @@
  * the page checked as the apps check it (R6), the card, Open, and the page's
  * answer accepted only as the core accepts it — the ceremony asked for, from
  * the page this opened (the origin its authenticator signed), over a challenge
- * the page derived itself, and for a member proof over exactly the challenge
- * this shell fetched (`trustedSignerCeremonyVerify`). The request is the
+ * the page derived itself (`trustedSignerCeremonyVerify`). The request is the
  * core's, built from the operation as the machine sent it.
  */
 import {
@@ -28,13 +27,12 @@ import {
 	type PageHandoffDeps
 } from '#lib/signing/page-handoff.svelte.ts';
 import { PasskeyError } from './passkey';
-import * as Registry from './registry';
 import type { ShellOperation } from '../generated/ShellOperation';
 
-/** The four operations a page can run as a ceremony. */
+/** The three operations a page can run as a ceremony. */
 export type PageCeremony = Extract<
 	ShellOperation,
-	{ type: 'register_passkey' | 'authenticate_passkey' | 'sign_proof' | 'sign_member_proof' }
+	{ type: 'register_passkey' | 'authenticate_passkey' | 'sign_proof' }
 >;
 
 /** Stands in for the browser in tests. */
@@ -68,24 +66,17 @@ export async function ceremonyOnPage(
 	operation: PageCeremony,
 	options: {
 		walletName: string;
-		/** A member proof: the registry's challenge this shell fetched, hex. */
-		memberChallengeHex?: string | null;
 		signal?: AbortSignal;
 	}
 ): Promise<CeremonyAnswer> {
 	const page = pageOf(operation);
 	if (page === null) throw new PasskeyError('other', 'no signing page named for this ceremony');
 	const card = trustedSignerCeremonyCard(operation);
-	// A member proof needs the registry's deployment: the page computes the
-	// challenge itself, and the published page reaches no network (076).
-	const deployment = operation.type === 'sign_member_proof' ? await Registry.deployment() : null;
 	const id = `vc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 	const request = trustedSignerCeremonyRequest({
 		operation,
 		id,
-		walletName: options.walletName,
-		registry: Registry.registryUrl(),
-		deployment
+		walletName: options.walletName
 	});
 	if (card === null || request === null) {
 		throw new PasskeyError('other', `not a ceremony the signing page runs: ${operation.type}`);
@@ -105,8 +96,7 @@ export async function ceremonyOnPage(
 					trustedSignerCeremonyVerify({
 						operation,
 						answer,
-						signerOrigin,
-						expectedMemberChallengeHex: options.memberChallengeHex ?? null
+						signerOrigin
 					}),
 				signal: options.signal
 			},

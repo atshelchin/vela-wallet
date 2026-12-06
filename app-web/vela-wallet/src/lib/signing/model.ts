@@ -606,6 +606,12 @@ export interface SigningModel {
 	 */
 	dismissOnly?: string;
 	/**
+	 * Spec 111 (B8): beside `dismissOnly`, Try again — the activation gate
+	 * refused because Ethereum did not answer (`GateView.retry`), and the
+	 * core reads it again (`retry_tapped`).
+	 */
+	gateRetry?: string;
+	/**
 	 * Spec 102 (D4): this account reviews and signs on a trusted page, so the
 	 * sheet is a HAND-OFF, not a second preview — the page is the authority,
 	 * and two previews that could disagree left people unsure which to trust.

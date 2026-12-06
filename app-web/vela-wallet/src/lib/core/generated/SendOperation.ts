@@ -21,7 +21,7 @@ export type SendOperation = { "type": "fetch_tokens", address: string, } | { "ty
  * reader downstream — Max, the balance gates, the submit — takes
  * the coin from that estimate, never from `gas_fee_token`.
  */
-auto_fee_token: boolean, } | { "type": "probe_treasury", chain_id: number, } | { "type": "prewarm_fees", account: string, chain_ids: Array<number>, } | { "type": "load_account_credential", account_id: string, } | { "type": "submit_user_op", chain_id: number, account: string, public_key_hex: string, calls: Array<FeeCall>, max_fee_per_gas: string | null, gas_fee_token: string | null, 
+auto_fee_token: boolean, } | { "type": "probe_treasury", chain_id: number, } | { "type": "prewarm_fees", account: string, chain_ids: Array<number>, } | { "type": "read_activation", address: string, } | { "type": "load_account_credential", account_id: string, } | { "type": "submit_user_op", chain_id: number, account: string, public_key_hex: string, calls: Array<FeeCall>, max_fee_per_gas: string | null, gas_fee_token: string | null, 
 /**
  * Present ⇔ in-band: sign EXACTLY this (invariant ①).
  */

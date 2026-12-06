@@ -9,9 +9,11 @@
 	 * full page of its own.
 	 *
 	 * Creating a wallet NAVIGATES: it is a stepped journey, so it owns a URL and
-	 * back works. Signing in has no steps — one system passkey sheet and you are
-	 * either in or you are not — so it runs here, in place, and speaks only
-	 * through the button's busy state and the failure sheet.
+	 * back works. Signing in runs here, in place: one passkey sheet, and — on a
+	 * device that has not opened the wallet before — its address (spec 111 D5,
+	 * address first: the wallet's keys are read from Ethereum and the passkey
+	 * must be one of them). It speaks through the button's busy state, the
+	 * address sheet and the refusal sheet.
 	 *
 	 * This page is also the site's landing page: prerendered in 15 locales with
 	 * canonical + hreflang. The wasm the flow needs is fetched by the flow, not
@@ -35,6 +37,8 @@
 	import OnboardingRail from '#lib/ui/onboarding/v2/OnboardingRail.svelte';
 	import IntroCarousel from '#lib/ui/intro/IntroCarousel.svelte';
 	import AddMethodPicker from '#lib/ui/onboarding/v2/AddMethodPicker.svelte';
+	import AddressEntry from '#lib/ui/onboarding/v2/AddressEntry.svelte';
+	import NameField from '#lib/ui/onboarding/NameField.svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import SocialMeta from '#lib/ui/SocialMeta.svelte';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
@@ -137,19 +141,24 @@
 	const signingIn = $derived(starting || (loginView?.busy ?? false));
 
 	/**
-	 * The registry is unreachable. Sign-in stays attemptable — the core decides
-	 * that, not this screen — so this only surfaces the warning.
+	 * Spec 111 (D5): the wallet's address, when the person typed it in the
+	 * way-in sheet before choosing where their passkey is — its keys are read
+	 * from Ethereum BEFORE the passkey is asked, so a refusal costs no prompt.
+	 * Empty: the passkey first, and the core asks for the address only when no
+	 * account on this device knows the passkey (`needs_address`).
 	 */
-	const endpointUnreachable = $derived(loginView?.endpoint_unreachable ?? false);
-	/**
-	 * The probe could not get out of THIS machine (spec 038). A browser cannot
-	 * usually tell this apart from the service being down — only the desktop
-	 * produces it today — but the sentence is different, so it is read here too.
-	 */
-	const transportFailed = $derived(loginView?.transport_failed ?? false);
+	let enteredAddress = $state('');
+
+	/** The passkey signed and no account here knows it: the address sheet. */
+	const needsAddress = $derived(loginView?.needs_address ?? false);
+	/** The wallet's keys are being read from the chain. */
+	const readingChain = $derived(loginView?.reading_chain ?? false);
+	/** The person closed the address sheet — not a passkey sheet closed (ob-13). */
+	let addressCancelled = false;
 
 	function prompt(kind: PromptKind): Promise<boolean> {
-		if (kind.type === 'sign_in_failed' || kind.type === 'recover_failed') signInEnded('error');
+		if (kind.type === 'sign_in_failed') signInEnded('error');
+		else if (kind.type === 'sign_in_refused') signInEnded('rejected');
 		else if (kind.type === 'not_supported_login' || kind.type === 'incompatible_login')
 			signInEnded('unsupported');
 		return new Promise((settle) => {
@@ -182,8 +191,10 @@
 			setTimeout(() => {
 				// ob-13: still open means no prompt said anything — the passkey
 				// sheet was closed or refused, or this device had no passkey to
-				// offer. The person is told, not dropped back in silence.
-				if (signInOpen) signInCancelled = true;
+				// offer. The person is told, not dropped back in silence — unless
+				// it was the address sheet they closed themselves.
+				if (signInOpen && !addressCancelled) signInCancelled = true;
+				addressCancelled = false;
 				signInEnded('cancelled');
 			}, 0);
 	}
@@ -205,8 +216,7 @@
 
 	/**
 	 * Sign-in loads the core on FIRST USE, never on mount: this page is
-	 * prerendered and must stay wasm-free until someone commits. The health
-	 * probe the core starts is part of that commitment.
+	 * prerendered and must stay wasm-free until someone commits.
 	 */
 	async function signIn(method: KeyMethod) {
 		if (signingIn) return;
@@ -240,7 +250,15 @@
 			signInOpen = true;
 			track('sign_in_started', { method: analyticsMethod(method) });
 			// `page: null` — no page chosen: the core names where it runs.
-			login.dispatch({ type: 'sign_in', method, page: null });
+			// `address`: what the person typed, as typed — the core judges it
+			// (`invalid_address` is its refusal, never this screen's guess).
+			const address = enteredAddress.trim();
+			login.dispatch({
+				type: 'sign_in',
+				method,
+				page: null,
+				address: address === '' ? null : address
+			});
 		} finally {
 			// Handed over to `loginView.busy` — or released, if the core never
 			// came up, so the button can be pressed again.
@@ -380,16 +398,6 @@
 					</p>
 				</div>
 			{/if}
-
-			{#if transportFailed}
-				<p class="endpointWarning" role="status">
-					{strings('onboarding.common.networkBody')}
-				</p>
-			{:else if endpointUnreachable}
-				<p class="endpointWarning" role="status">
-					{strings('onboarding.settings.warningText')}
-				</p>
-			{/if}
 		</div>
 	</main>
 {/if}
@@ -407,6 +415,18 @@
 	>
 		<div class="methodsSheet">
 			<h2 class="methodsTitle">{strings('onboarding.login.header')}</h2>
+			<!-- Spec 111 (D5): address first, when the person knows it — the
+			     wallet's keys are read from Ethereum before the passkey is
+			     asked. Left empty, the passkey goes first. -->
+			<div class="addressFirst" data-testid="welcome-address">
+				<NameField
+					label={strings('onboarding.login.addressTitle')}
+					placeholder={strings('onboarding.login.addressPlaceholder')}
+					value={enteredAddress}
+					maxlength={64}
+					oninput={(value) => (enteredAddress = value)}
+				/>
+			</div>
 			<AddMethodPicker
 				open={true}
 				chooser="sign_in"
@@ -425,6 +445,30 @@
 					: ''}</button
 			>
 		</div>
+	</BottomSheet>
+{/if}
+{#if needsAddress}
+	<!-- Spec 111 (D5): the passkey signed, and no account on this device knows
+	     it — the wallet's address, then the same signature is checked against
+	     the keys Ethereum holds for it. -->
+	<BottomSheet
+		title={strings('onboarding.login.addressTitle')}
+		hideTitle
+		variant="prompt"
+		onclose={() => {
+			addressCancelled = true;
+			login?.dispatch({ type: 'cancel' });
+		}}
+	>
+		<AddressEntry
+			{strings}
+			reading={readingChain}
+			onSubmit={(address) => login?.dispatch({ type: 'address_entered', address })}
+			onCancel={() => {
+				addressCancelled = true;
+				login?.dispatch({ type: 'cancel' });
+			}}
+		/>
 	</BottomSheet>
 {/if}
 <RecoveryModeSheet m={data.signthis} closeLabel={strings('common.cancel')} />
@@ -617,11 +661,8 @@
 		color: var(--color-fg-muted);
 	}
 
-	.endpointWarning {
-		margin: 0;
-		color: var(--color-warning-base);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
+	.addressFirst {
+		margin-bottom: var(--space-lg);
 	}
 
 	/* ------------------------------------------------------------------ */

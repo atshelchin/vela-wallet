@@ -322,7 +322,8 @@ describe('a picker opened while the home’s round is still out', () => {
 				prefilled_token_address: null,
 				prefilled_amount_base: null,
 				locked: false,
-				preselected_multi: null
+				preselected_multi: null,
+				activate: false
 			},
 			display: { code: 'USD', rate: 1, fiat_decimals: 2, space: 'mainnet' }
 		});

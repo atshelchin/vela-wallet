@@ -84,10 +84,8 @@ describe('read_store', () => {
 		});
 		expect(result.provider_keys).toEqual({ alchemy: 'key-a', drpc: null, ankr: null });
 		// Absent endpoint fields stay absent (null) — the core applies defaults.
-		expect(result.endpoints).toEqual({
-			passkey_index_url: 'https://idx.example',
-			bundler_service_url: null
-		});
+		// A stored passkey-index address (spec 111: retired) is not read.
+		expect(result.endpoints).toEqual({ bundler_service_url: null });
 	});
 
 	// set-2: `[null]`, a record with no chain, a chain id serde cannot read as
@@ -169,15 +167,13 @@ describe('writes', () => {
 			effect({
 				type: 'write_service_endpoints',
 				endpoints: {
-					passkey_index_url: 'https://idx.example',
 					bundler_service_url: 'https://relay.example'
 				}
 			})
 		);
-		// The retired services' fields (chain data, fiat rates — spec 111) are
-		// not written back.
+		// The retired services' fields (chain data, fiat rates, the passkey
+		// index — spec 111) are not written back.
 		expect(saveServiceEndpoints).toHaveBeenCalledWith({
-			passkeyIndexURL: 'https://idx.example',
 			bundlerServiceURL: 'https://relay.example'
 		});
 	});
@@ -284,7 +280,7 @@ describe('the failure twin', () => {
 	});
 	it('fetch_service_health failure lands in the failed body', () => {
 		const result = networkAdminOperationFailure(
-			effect({ type: 'fetch_service_health', field: 'passkey_index', base_url: 'https://x' })
+			effect({ type: 'fetch_service_health', field: 'bundler_service', base_url: 'https://x' })
 		);
 		expect(result).toMatchObject({ type: 'service_health', body: { type: 'failed' } });
 	});

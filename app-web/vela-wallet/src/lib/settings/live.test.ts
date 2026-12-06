@@ -20,7 +20,7 @@ import {
 	liveUnreachable,
 	withEraseFailure,
 	withEraseFailureDesktop,
-	withEraseUnsynced,
+	withEraseUnrecoverable,
 	chosenCurrency,
 	withLiveCurrency,
 	withLiveCurrencyDesktop,
@@ -100,13 +100,6 @@ const VIEW: NetView = {
 	networks: [ROW, CUSTOM],
 	wizard: WIZARD_IDLE,
 	endpoints: [
-		{
-			field: 'passkey_index',
-			value: 'https://idx.example',
-			default_value: 'https://p256-index-v2.getvela.app',
-			health: { type: 'ok', latency_ms: 88 },
-			refused: false
-		},
 		{
 			field: 'bundler_service',
 			value: '',
@@ -739,22 +732,41 @@ describe('liveAddNetwork', () => {
 describe('liveEndpoints', () => {
 	it('maps field ids to their corpus labels and words every health state', () => {
 		const model = liveEndpoints(VIEW, m);
+		// Spec 111: the relay is the one service field (no passkey index).
+		expect(model.fields).toHaveLength(1);
 		expect(model.fields[0]).toMatchObject({
-			id: 'passkey_index',
-			label: m.endpoints.passkeyLabel,
-			value: 'https://idx.example',
+			id: 'bundler_service',
+			label: m.endpoints.bundlerLabel
+		});
+		expect(model.fields[0].badge).toMatchObject({ tone: 'error', label: m.networks.offline });
+		// The default rides as the placeholder — an empty override shows it.
+		expect(model.fields[0].placeholder).toContain('vela-relay');
+		expect(model.fields[0].tone).toBe('default');
+		const answering = liveEndpoints(
+			{
+				...VIEW,
+				endpoints: [
+					{
+						field: 'bundler_service',
+						value: 'https://relay.example',
+						default_value: 'https://vela-relay-cf.getvela.app',
+						health: { type: 'ok', latency_ms: 88 },
+						refused: false
+					}
+				]
+			},
+			m
+		);
+		expect(answering.fields[0]).toMatchObject({
+			value: 'https://relay.example',
 			badge: { tone: 'ok', label: '88ms' }
 		});
-		expect(model.fields[1].badge).toMatchObject({ tone: 'error', label: m.networks.offline });
-		// The default rides as the placeholder — an empty override shows it.
-		expect(model.fields[1].placeholder).toContain('vela-relay');
-		expect(model.fields[0].tone).toBe('default');
 	});
 
 	// What a field is for rides behind its ⓘ (`info`); `hint` is for a state.
 	it('keeps what a field is for apart from what state it is in', () => {
 		const model = liveEndpoints(VIEW, m);
-		expect(model.fields[0].info).toBe(m.endpoints.passkeyHint);
+		expect(model.fields[0].info).toBe(m.endpoints.bundlerHint);
 		expect(model.fields[0].hint).toBeUndefined();
 	});
 
@@ -764,9 +776,9 @@ describe('liveEndpoints', () => {
 			...VIEW,
 			endpoints: [
 				{
-					field: 'passkey_index',
+					field: 'bundler_service',
 					value: 'javascript:alert(1)',
-					default_value: 'https://p256-index-v2.getvela.app',
+					default_value: 'https://vela-relay-cf.getvela.app',
 					health: { type: 'not_https' },
 					refused: true
 				}
@@ -818,8 +830,7 @@ describe('device storage counts what it lists (set-19)', () => {
 		items: {
 			transactions: item('user', 512, 3),
 			custom: item('user', 0, 0),
-			balances: item('cache', 0, 0),
-			rates: item('cache', 512, 1),
+			balances: item('cache', 512, 1),
 			scan: item('cache', 0, 0),
 			dapps: item('sessions', 0, 0)
 		}
@@ -892,11 +903,11 @@ describe('withEraseFailure', () => {
 	});
 });
 
-describe('withEraseUnsynced (ob-2)', () => {
+describe('withEraseUnrecoverable (ob-2)', () => {
 	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
 
 	it('names every wallet an erase would take before it syncs, and asks for an explicit confirm', () => {
-		const home = withEraseUnsynced(
+		const home = withEraseUnrecoverable(
 			buildMobileState('st16', m, IDENTICON),
 			m,
 			[
@@ -917,7 +928,7 @@ describe('withEraseUnsynced (ob-2)', () => {
 
 	it('leaves the sheet as it was when nothing is owed', () => {
 		const desktop = buildDesktopState('dst1', m, IDENTICON);
-		expect(withEraseUnsynced(desktop, m, [], 'en')).toBe(desktop);
+		expect(withEraseUnrecoverable(desktop, m, [], 'en')).toBe(desktop);
 		expect(desktop.eraseSheet.warning).toBeUndefined();
 		expect(desktop.eraseSheet.ack).toBeUndefined();
 	});
@@ -992,24 +1003,6 @@ describe('liveAccountsSheet', () => {
 		expect(sheet.rows[0]!.amount).toContain('100');
 		expect(sheet.summary).toContain('2');
 		expect(sheet.summary).toContain('120');
-	});
-
-	it('says on its row that a wallet saved here has not synced yet (ob-2)', async () => {
-		const { liveAccountsSheet } = await import('./live');
-		const sheet = liveAccountsSheet(
-			{
-				rows,
-				activeIndex: 0,
-				balances: new Map(),
-				hidden: false,
-				currency: usd,
-				identicon: () => '',
-				unsynced: [{ address: rows[1]!.account.address.toLowerCase() }]
-			},
-			m.accounts
-		);
-		expect(m.accounts.syncing).toBe('Saved on this device · syncing…');
-		expect(sheet.rows.map((r) => r.note)).toEqual([undefined, m.accounts.syncing]);
 	});
 
 	it('leaves an unpriced row blank rather than inventing a figure', async () => {

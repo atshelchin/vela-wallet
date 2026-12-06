@@ -72,13 +72,6 @@ export async function executeClearOperation(
 ): Promise<ClearShellResult> {
 	const operation = effect.operation;
 	switch (operation.type) {
-		case 'http_get':
-			// Published ERC-7730 descriptors lived on Vela's chain-data service,
-			// which is gone (spec 111 B3). Nothing is fetched: the answer is "no
-			// descriptor" at once, and the core decodes with its built-in and
-			// standard tables (the core stops asking in a later step).
-			return { type: 'descriptor_fetched', path: operation.path, json: null };
-
 		case 'rpc_eth_call': {
 			// Keyed on the whole question (probe included), so one leg's answer is
 			// only ever reused for the identical question.
@@ -153,8 +146,6 @@ export async function executeClearOperation(
 export function clearOperationFailure(effect: ClearEffect): ClearShellResult {
 	const operation = effect.operation;
 	switch (operation.type) {
-		case 'http_get':
-			return { type: 'descriptor_fetched', path: operation.path, json: null };
 		case 'rpc_eth_call':
 			// Threw / unreachable — NOT a revert. `rpc_error: false` with no result
 			// is the core's "unknown", which it refuses to cache (invariant ②).

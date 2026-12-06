@@ -36,7 +36,7 @@ expired: boolean,
  */
 address: string | null, 
 /**
- * USD magnitude when cheaply known (stablecoin peg = $1).
+ * USD magnitude when a price feed gave one (spec 111: no stablecoin peg).
  */
 usd_value: number | null, 
 /**

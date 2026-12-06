@@ -8,6 +8,14 @@ principle, an incident that forced a design, or what a small piece of UI is for.
   the relay and p256-index repos, issues, and the published site; a second pass added the
   settings, cost, speed and security notes (Part 0). ~400 candidates after merging duplicates;
   the target is the best 220 or more.
+- **Spec 111 (2026-12-06) retired many rows.** Vela now ships as the web wallet and the browser
+  extension built from it (self-distributed, not on any store). Rows whose story rests on the
+  iOS, Android or desktop apps (the desktop went in D9: gpui, its CTAP/USB path, Windows Hello, the
+  updater, the Mac App Store), multisig (vaults, proposals, genesis), the address book, the dApp browser /
+  Explore, the `ethereum-data` chain-data service, the `vela-currency` rate service, the
+  `p256-index` passkey index (registry publish, index sign-in), the four service-endpoint fields, or
+  the fifteen languages (now English and Simplified Chinese) are dead leads: don't write them as
+  current. Some survive as "why we removed it" stories (📜), sourced from `specs/111-slim-vela/spec.md`.
 - **Every row is a lead, not a fact.** Re-read the cited source when you write the page. The
   harvest is a day old the moment it is written.
 - **[`specs/080-site-content-accuracy/claim-ledger.md`](../../specs/080-site-content-accuracy/claim-ledger.md) wins** over this file, over
@@ -193,7 +201,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 |---|---|---|---|---|
 | 1 | No email, no KYC, and exactly what goes on-chain instead | Each key's public key, credential ID, model, flags, wallet name, labels, address; "choose a name you're happy to make public" | ledger C-reg-1; privacy page | ✅ |
 | 2 | What the web wallet counts, and what it never sends | Cookieless events, masked paths, never addresses/amounts; native apps send none | privacy page (7 Oct 2026) | 🗣 requirements A03 says "no analytics" |
-| 3 | Why the apps have no crash reporter | No third-party package on iOS (lottie-ios removed 2026-11-14); `NSPrivacyTracking=false` | docs/store-submission/privacy-and-review.md | 🗣 confirm what apps keep today |
+| 3 | Why the apps have no crash reporter | No crash-report or analytics SDK in the desktop app, the web wallet or the core; the web wallet's and extension's usage statistics are opt-in and off by default | docs/privacy-evidence.md §4 | 🗣 confirm what apps keep today |
 | 4 | Why a bug report becomes a public GitHub issue | Public by design; IP held in memory for rate limiting only | privacy page "Bug reports" | ✅ |
 | 5 | What a bug report can never contain | Built from an allowlist; RPC URLs excluded because they often carry an API key | W/services/bug-report.ts header | ✅ |
 | 6 | The feedback button that used to send nothing | Five made-up preview lines over a button wired to nothing; now the preview is the payload | bug-report.ts; S/081 FR-016; W/settings/ui/FeedbackBody.svelte | 📜 |
@@ -589,7 +597,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 1 | 100 specs in ten weeks | Spec 001 on 2026-07-28, spec 100 on 2026-10-04 | specs/; git log | ✅ |
 | 2 | AI writes the code; a person owns it | "Prove this code is unsafe until you can't" | docs/agent-rules/ | 🗣 how openly |
 | 3 | "The owner should not be the diff" | Desktop showed 16 items where web showed 23 | S/078 | ✅ |
-| 4 | The web is the spec | One report turned out to be a core bug in all four apps | docs/PARITY-2026-09-21.md | ✅ |
+| 4 | The web is the spec | One report turned out to be a core bug in all four apps | docs/PARITY-2026-09-21.md (deleted in spec 111; in git history) | ✅ |
 | 5 | A sentence the iPhone can't say | A key Android uses and iOS never mentions | S/058 | ✅ |
 | 6 | 9,695 lines of screens nobody could open | A rebase dropped the wiring; CI never built Android or iOS | S/029 | 📜 |
 | 7 | The setting that never saved while every check was green | iOS sent `id` where the core wanted `field` | S/081 results T003 | 📜 |

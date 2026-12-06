@@ -1,5 +1,7 @@
 # D04 · Token Metadata & Known-Tokens Registry
 
+> **Spec 111 (2026-12-06):** the known-tokens table is now USDC, USDT, USDT0 and DAI on the chains where their issuers deployed them (B4), generated with every row's `symbol()`/`decimals()` re-read on chain; any other token is read on chain like any contract. No token list is fetched. What is true: `rust/crates/vela-core/src/app/token_registry.rs`.
+
 | | |
 |---|---|
 | **Epic** | D — Balances, Portfolio & Activity |

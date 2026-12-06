@@ -5,14 +5,11 @@
  * Source   <-  docs/design/onboarding-new-2/*.png   the founder's boards, MEASURED
  * Output   ->  specs/020-intro-carousel/contracts/intro-illustrations.json
  *
- * Why a generator and not three hand-written SVG files: the four apps cannot
- * share an SVG. Web inlines `<svg>`, Android builds an `ImageVector`, iOS hands
- * a document to vela-core's rasterizer, and the desktop tints a template and
- * runs it through resvg — the same split the lucide corpus already lives with
- * (specs/015-wallet-home-ui/contracts/icons.json). What they CAN share is one
- * list of `d` strings with a role per element, so a change to the artwork is a
- * change to this file and four mechanical re-ports, never four drawings that
- * drift.
+ * Why a generator and not three hand-written SVG files: one list of `d`
+ * strings with a role per element, so a change to the artwork is a change to
+ * this file and a mechanical re-port, never drawings that drift. The web
+ * inlines it as `<svg>`. (The Android, iOS and desktop ports, which could not
+ * share an SVG, went with those apps, spec 111 D8/D9.)
  *
  * Every number below was read off the 392x852 boards with a pixel probe, not
  * eyeballed — the fingerprint's ridge gaps included. The boards are LIGHT mode;
@@ -339,7 +336,7 @@ const doc = {
       fill: 'fill the path in the role colour; no stroke',
       outline: 'fill with color.bg.base, then stroke in the role colour — it sits OVER the drawing',
     },
-    consumers: 'web inline <svg> · android ImageVector · ios vela-core rasterizer · desktop resvg',
+    consumers: 'web inline <svg>',
   },
   viewBox: { width: VIEW_W, height: VIEW_H },
   illustrations: [noSeedPhrase(), keysAreYours(), oneAddress()],

@@ -7,20 +7,16 @@ at one host and repeated while nothing else on the device notices. The rules
 and every row: specs/082-dapp-browser-mac-ext-ios/quickstart.md §0.
 
 Run:   CHAOS_UPSTREAM=127.0.0.1:1088 python3 scripts/device/chaos-proxy.py chaos.log
-       (CHAOS_UPSTREAM: an HTTP proxy the Mac itself needs to reach the internet;
-        unset = connect directly.  CHAOS_BIND=0.0.0.0 to serve a phone on the LAN.)
+       (CHAOS_UPSTREAM: an HTTP proxy the machine itself needs to reach the
+        internet; unset = connect directly.  CHAOS_BIND=0.0.0.0 to serve
+        another device on the LAN.)
 
-Point ONE app at it, never a device:
-Desktop:   a dev-fixtures build launched with VELA_DEV_PROXY=127.0.0.1:8899 sends
-           its page AND wallet traffic here and nothing else on the Mac.
-iPhone:    a Debug build launched with "VELA_DEV_PROXY":"<mac-lan-ip>:8899" in the
-           devicectl -e JSON (per-app ProxyConfiguration), with CHAOS_BIND=0.0.0.0.
-Extension: Chrome for Testing in its own --user-data-dir, started with
+Point ONE browser at it, never a whole machine:
+Web / extension: Chrome for Testing in its own --user-data-dir, started with
            --proxy-server=http://127.0.0.1:8899 (never the owner's Chrome profile).
-Android:   no fault rows; the only switch that exists is device-wide (082 RH3).
-Never (each one moves every app's traffic, ruling 6): the macOS system proxy or
-network location, the iPhone's Settings > Wi-Fi > Configure Proxy, Shadowrocket
-toggles, airplane mode, or `adb shell settings put global http_proxy`.
+Never (each one moves every app's traffic, ruling 6): the system proxy or
+network location, a phone's Wi-Fi proxy setting, or airplane mode.
+(The desktop and iPhone switches went with those apps, spec 111 D8/D9.)
 
 Control: curl 'http://127.0.0.1:8899/__chaos?mode=drop&match=vela-relay'
          (CHAOS_PORT=<n> runs another instance on its own port: one per client under test.)

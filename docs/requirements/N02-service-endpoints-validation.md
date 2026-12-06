@@ -1,19 +1,21 @@
 # N02 · Service Endpoints Configuration & On-Entry Validation
 
+> **Spec 111 (2026-12-06):** three of the four configurable services are gone — the chain-data index (`ethereum-data`), the passkey index (`p256-index`, former B08) and the FX endpoint. The relay (bundler, F07) is the Vela service left to point elsewhere, beside the bug report and the signing page (`rust/crates/vela-core/src/service_defaults.rs`); RPC endpoints stay configurable per network.
+
 | | |
 |---|---|
 | **Epic** | N — Settings, Self-Host & Diagnostics |
 | **Status** | ✅ Shipped |
 | **Owner** | Shelchin |
 | **Depends on** | A06 |
-| **Related** | N01, B08, E05, F07, F03 |
+| **Related** | N01, E05, F07, F03 |
 
 ## 1. Summary
 
 Vela is **self-hostable end-to-end**: users configure custom endpoints in **Settings → Advanced →
 Service Endpoints**. Each candidate is **validated before acceptance** — HTTPS only, reachable within
 10s, and `/api/health` returns the correct `service` id + `status: "ok"`. Services: **Chain Data Index**
-(`atshelchin/ethereum-data`), **Passkey Index** (B08), **Bundler** (`mondaylabsltd/vela-relay`, F07), plus
+(`atshelchin/ethereum-data`), **Passkey Index** (former B08), **Bundler** (`mondaylabsltd/vela-relay`, F07), plus
 **FX = Frankfurter** (E05).
 
 ## 2. Background & context
@@ -29,7 +31,7 @@ candidate prove itself before it's trusted.
 
 ## 4. Functional requirements
 
-- **FR-1** — Let users set custom endpoints for: Chain Data Index, Passkey Index (B08), Bundler (F07), FX (E05).
+- **FR-1** — Let users set custom endpoints for: Chain Data Index, Passkey Index (former B08), Bundler (F07), FX (E05) — since spec 111, only the Bundler remains (see the note above).
 - **FR-2** — Validate a candidate before accepting: **HTTPS only**, reachable within **10s**, `/api/health` returns the correct `service` id + `status: "ok"`.
 - **FR-3** — Persist accepted endpoints (A06); a config change refetches endpoint-keyed caches (E05/A06).
 - **FR-4** — Reject and explain an invalid/unreachable/mismatched-service endpoint; keep the previous value.

@@ -10,7 +10,7 @@
 
 ## 1. Summary
 
-The core send flow: choose a **recipient** (address, contact, name, or QR), a **token**, and an
+The core send flow: choose a **recipient** (address, name, or QR), a **token**, and an
 **amount** (token or fiat, E07), then review a clearly-decoded confirmation (I01) before a single
 biometric signature (B02). **Max-send reserves native gas** (the EntryPoint prefund) so a "send
 everything" can never revert for lack of gas.
@@ -29,7 +29,7 @@ native balance must leave enough for gas, or the op fails (AA21-class errors).
 
 ## 4. Functional requirements
 
-- **FR-1** — Recipient entry accepts raw address, saved contact (H05), resolved name (H02), or QR/EIP-681 (H04); show risk signals (H03).
+- **FR-1** — Recipient entry accepts raw address, one of the wallet's own accounts, resolved name (H02), or QR/EIP-681 (H04); show risk signals (H03).
 - **FR-2** — Token selection from the account's tokens (D03); amount in token or fiat (E07).
 - **FR-3** — **Max-send** reserves native gas (fee model G05) so the remaining sendable amount can't underfund gas.
 - **FR-4** — Review step decodes the transaction via clear-signing (I01) and shows the split fee (G05).
@@ -42,7 +42,7 @@ native balance must leave enough for gas, or the op fails (AA21-class errors).
 
 ## 6. UX / flow notes
 
-`SendScreen` → recipient → token → amount → review (`GasFeeCard`, I01 sheet) → biometric. Known-contact badge (H05) and risk banners (H03) appear inline. Native gas reservation is transparent on "Max."
+`SendScreen` → recipient → token → amount → review (`GasFeeCard`, I01 sheet) → biometric. Risk banners (H03) appear inline. (The address book and its known-contact badge were removed in spec 111, B6.) Native gas reservation is transparent on "Max."
 
 ## 7. Acceptance criteria
 

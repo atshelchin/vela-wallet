@@ -10,6 +10,8 @@
 | CVSS vector | `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:H/A:N` |
 | Weakness | CWE-451: User Interface Misrepresentation of Critical Information |
 | Credit | An external researcher (reported 2026-09-29) |
+
+*Spec 111 (2026-12-06): the iOS and Android apps (D8) and the desktop app (D9) named below have since been removed; the tables are the record as published.*
 | Status | Fixed. Advisory not yet published. |
 
 ## Summary
@@ -126,9 +128,10 @@ per-platform tests that the sheet's document hashes to the signed digest (web
 
 ## Workarounds
 
-- Update. The web wallet has served v0.9.6 or later since 2026-10-03. Install the newest desktop
-  package and **re-install the Chrome extension** from the newest release. The extension is
-  installed by hand and does not update itself.
+- Update. The web wallet has served v0.9.6 or later since 2026-10-03. **Re-install the Chrome
+  extension** from the newest release; it is installed by hand and does not update itself. If you
+  still run an affected desktop app, stop: the desktop app was removed in spec 111 (D9) and gets
+  no fixes — use the web wallet or the extension.
 - If you signed typed data from a site you do not fully trust while on an affected version, check
   the ERC-20 approvals your Safe has given to Permit2 (`0x000000000022D473030F116dDEE9F6B43aC78BA3`)
   and revoke the ones you do not need. A SignatureTransfer permit can only pull a token the Safe

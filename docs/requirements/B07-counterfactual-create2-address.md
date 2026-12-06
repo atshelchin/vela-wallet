@@ -60,7 +60,7 @@ the account is "created on-chain" until the first tx — it is *counterfactual* 
 
 ## 7. Acceptance criteria
 
-- [ ] **AC-1** — For a fixed test public key, the derived address equals the golden-vector address when the corpus is replayed through Rust, the Swift and Kotlin bindings and the shipped wasm.
+- [ ] **AC-1** — For a fixed test public key, the derived address equals the golden-vector address when the corpus is replayed through Rust and the shipped wasm.
 - [ ] **AC-2** — The derived address is identical across all supported chainIds for the same key.
 - [ ] **AC-3** — `eth_getCode` on an undeployed account returns the expected non-empty runtime bytecode.
 - [ ] **AC-4** — Address derivation completes with the device offline (no network).
@@ -68,7 +68,7 @@ the account is "created on-chain" until the first tx — it is *counterfactual* 
 ## 8. Out of scope / non-goals
 
 - The actual on-chain deployment / initCode assembly — see **G01**.
-- Publishing the public key to the index — see **B08**.
+- Publishing the public keys: since spec 111 there is no index; the Safe's own first transaction on Ethereum (the activation) records them, and every other network reads them from there (spec 111 B9/B10).
 
 ## 9. Dependencies, risks & open questions
 

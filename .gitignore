@@ -3,8 +3,8 @@
 # dependencies
 node_modules/
 
-# Native
-.kotlin/
+# Signing material and stray merge files: never committed, even though no
+# phone or desktop build is signed here any more (spec 111 D8/D9).
 *.orig.*
 *.jks
 *.keystore
@@ -45,8 +45,6 @@ specs/002-penpot-design-source/generator/assets/library.json
 # the findings are in specs/084-mobile-web-083-parity/results*.md.
 specs/084-mobile-web-083-parity/evidence/
 .vscode
-app-android/vela-wallet/.idea/deploymentTargetSelector.xml
-app-android/vela-wallet/.idea/inspectionProfiles/Project_Default.xml
 
 # Python dev scripts (scripts/device)
 __pycache__/

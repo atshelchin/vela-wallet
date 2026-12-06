@@ -1,4 +1,6 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README（桌面应用已于 spec 111 D9 移除），以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误（2026-12-06，spec 111）**：Vela 现在只有两个形态：网页钱包，以及由它构建的浏览器扩展（由 Vela 自行分发，release 下载后「加载已解压的扩展程序」，不上任何商店）。iOS / Android 应用已删除（D8），桌面应用也已删除（D9，标「桌面」的条目已失效），文中标「平台 iOS / Android」的条目只能在手机浏览器里的网页钱包上验证，或已失效。同时删除的还有：多签、通讯录（#46 的 Passkey Index 名字、联系人徽标等）、内置 dApp 浏览器、`ethereum-data`（网络与 logo 内置；内置代币只剩 USDC / USDT / USDT0 / DAI）、`vela-currency` 与 DEX 定价（价格只来自以太坊主网的 Chainlink 喂价）、`p256-index` 公钥索引（创建后不再「同步密钥」/ 上传；新设备先输入地址、从以太坊读取钱包的公钥再用 passkey 验证；钱包须先在以太坊上激活）。语言只剩英文和简体中文。涉及这些的条目是历史记录，不是现行测试。
 
  
 

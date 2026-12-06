@@ -61,6 +61,8 @@ export const DEFAULT_DOCS = [
 const KNOWN_FIRST = new Set([
 	'rust',
 	'app-web',
+	// Removed surfaces (spec 111 D8/D9), kept on purpose: a living document that
+	// still cites one of them is read as citing this tree, and fails.
 	'app-ios',
 	'app-android',
 	'app-desktop',

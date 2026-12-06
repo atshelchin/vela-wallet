@@ -2,20 +2,20 @@
 /**
  * Do the shells send the core the FIELDS the event actually has?
  *
- * The two existing rulers (`check-android-event-parity.mjs`,
- * `check-ios-android-parity.mjs`) compare `"type"` strings: they answer "does
- * this client dispatch this event at all". Spec 081 FR-001 was a gap neither
- * could see. iOS dispatched `{"type":"endpoint_edited","id":…,"value":…}` where
- * the core declares `field`, so serde rejected the whole event and it never
- * reached `update`. Every type-string ruler was green, the Service Endpoints
- * page silently saved nothing, and it stayed that way for a release.
+ * A ruler that compares `"type"` strings answers "does this client dispatch
+ * this event at all". Spec 081 FR-001 was a gap no such ruler could see: a
+ * shell dispatched `{"type":"endpoint_edited","id":…,"value":…}` where the core
+ * declares `field`, so serde rejected the whole event and it never reached
+ * `update`. Every type-string ruler was green, the Service Endpoints page
+ * silently saved nothing, and it stayed that way for a release.
  *
- * So this one reads the payload. For each dispatch site written as a literal —
- * a Swift dictionary, a Kotlin `buildJsonObject`/`JSONObject`, a TypeScript
- * object — it takes the keys sitting beside `"type"` and compares them with the
- * variant's fields in `app-web/vela-wallet/src/lib/core/generated/*Event.ts`,
- * which ts-rs writes from the Rust enum. A key the core does not declare, or a
- * declared field nobody sends, is printed with its file and line.
+ * So this one reads the payload. For each dispatch site the web shell writes
+ * as a TypeScript object literal, it takes the keys sitting beside `"type"`
+ * and compares them with the variant's fields in the ts-rs mirrors
+ * (`app-web/vela-wallet/src/lib/{core,onboarding}/generated/*.ts`), which ts-rs
+ * writes from the Rust enums. A key the core does not declare, or a declared
+ * field nobody sends, is printed with its file and line. (The iOS and Android
+ * arms went with those apps, spec 111 D8.)
  *
  * What it deliberately does NOT do: follow variables. A dispatch whose payload
  * is built up in pieces is skipped, and skipped sites are counted in the
@@ -29,18 +29,23 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, basename, relative } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-// The core's ts-rs mirror. (The multisig family's own directory went with
-// multisig in spec 111.)
-const GENS = [join(ROOT, 'app-web/vela-wallet/src/lib/core/generated')];
-const SHELLS = [
-	{ name: 'ios', dir: join(ROOT, 'app-ios/VelaWallet/VelaWallet'), ext: /\.swift$/ },
-	{
-		name: 'android',
-		dir: join(ROOT, 'app-android/vela-wallet/app/src/main/java/app/getvela/wallet'),
-		ext: /\.kt$/
-	},
-	{ name: 'web', dir: join(ROOT, 'app-web/vela-wallet/src'), ext: /\.(ts|svelte)$/ }
+// The core's ts-rs mirrors: the app machines and the onboarding machines.
+// (The multisig family's own directory went with multisig in spec 111.)
+const GENS = [
+	join(ROOT, 'app-web/vela-wallet/src/lib/core/generated'),
+	join(ROOT, 'app-web/vela-wallet/src/lib/onboarding/generated')
 ];
+const SHELLS = [{ name: 'web', dir: join(ROOT, 'app-web/vela-wallet/src'), ext: /\.(ts|svelte)$/ }];
+/**
+ * Files whose `type`-tagged literals are not the core's wire, each with its
+ * reason. Keep it short: an entry that cannot say why hides a bug.
+ */
+const NOT_CORE_WIRE = new Map([
+	[
+		'app-web/vela-wallet/src/lib/connect/protocol.ts',
+		"Vela Connect's own envelope to a dApp ({ vela, type, id, … }, docs/vela-connect/PROTOCOL.md); never dispatched to the core"
+	]
+]);
 
 const arg = (flag) =>
 	process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : null;
@@ -151,11 +156,12 @@ function enclosingLiteral(text, at) {
 		else if (text[end] === close && --depth === 0) break;
 	}
 	if (end >= text.length) return null;
-	// A literal merged with more keys is a payload built in pieces (Swift's
-	// `[…].merging(MsRules.pressFields(door)) { a, _ in a }`): not followed,
-	// so skipped and counted like any other.
-	if (/^\s*\.merging\(/.test(text.slice(end + 1, end + 200))) return null;
-	return text.slice(start, end + 1);
+	const literal = text.slice(start, end + 1);
+	// A literal that spreads another object in (`{ type: 'op_event', …, ...found }`)
+	// is a payload built in pieces: its keys are not all written here, so it is
+	// not followed — skipped and counted like any other.
+	if (/(?<=[,{]\s*)\.\.\./.test(literal)) return null;
+	return literal;
 }
 
 const findings = [];
@@ -164,11 +170,11 @@ let skipped = 0;
 
 for (const shell of SHELLS) {
 	for (const file of walk(shell.dir).filter((f) => shell.ext.test(f))) {
-		if (/Wire\.(swift|kt)$|CoreViews\.(swift|kt)$|\.test\.|Tests?\.swift$/.test(file)) continue;
+		if (/\.test\./.test(file) || NOT_CORE_WIRE.has(relative(ROOT, file))) continue;
 		const raw = readFileSync(file, 'utf8');
-		if (!raw.includes('"type"')) continue;
+		if (!/\btype\b/.test(raw)) continue;
 		const text = stripComments(raw);
-		for (const m of text.matchAll(/"type"\s*[:=]\s*"([a-z0-9_]+)"/g)) {
+		for (const m of text.matchAll(/(?:"type"|(?<![\w.$])type)\s*:\s*['"]([a-z0-9_]+)['"]/g)) {
 			const options = declared.get(m[1]);
 			if (!options) continue;
 			const literal = enclosingLiteral(text, m.index);
@@ -181,15 +187,19 @@ for (const shell of SHELLS) {
 			const keys = [];
 			let nest = 0;
 			// A key follows an opening bracket or a comma. Without that anchor a
-			// Swift ternary — `method == "eth_sign" ? "eth_sign" : "personal_sign"`
-			// — reads as a key called `eth_sign`, and the script reports a bug
-			// that is a colon.
+			// ternary — `method == "eth_sign" ? "eth_sign" : "personal_sign"` —
+			// reads as a key called `eth_sign`, and the script reports a bug that
+			// is a colon.
 			for (const k of literal.matchAll(
-				/[{}[\]]|(?<=[,{[]\s*)"([A-Za-z_][A-Za-z0-9_]*)"\s*[:=]/g
+				/[{}[\]()]|(?<=[,{[]\s*)(["']?)([A-Za-z_][A-Za-z0-9_]*)\1\s*:|(?<=[,{[]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*(?=[,}])/g
 			)) {
-				if (k[0] === '{' || k[0] === '[') nest++;
-				else if (k[0] === '}' || k[0] === ']') nest--;
-				else if (nest === 1 && k[1] !== 'type') keys.push(k[1]);
+				if (k[0] === '{' || k[0] === '[' || k[0] === '(') nest++;
+				else if (k[0] === '}' || k[0] === ']' || k[0] === ')') nest--;
+				else if (nest === 1) {
+					// `key: value`, or the shorthand `{ key }`.
+					const key = k[2] ?? k[3];
+					if (key && key !== 'type') keys.push(key);
+				}
 			}
 			if (!keys.length && options.some((o) => !o.fields.length)) {
 				checked++;

@@ -6,15 +6,14 @@
  *   node scripts/ci/check-scenarios.mjs --summary <file> also append the matrix as markdown
  *   node scripts/ci/check-scenarios.mjs --self-test      prove the matcher bites
  *
- * For docs/scenarios/multisig.yaml, fails when:
+ * For docs/scenarios/scenarios.yaml, fails when:
  *   - a listed file does not exist;
  *   - a listed test is not declared in it under that exact name (Rust `fn`,
- *     Kotlin `fun`, Swift `func`, a quoted vitest/Playwright title, or a
- *     trusted-signer check label quoted in its sample);
+ *     a quoted vitest/Playwright title, or a trusted-signer check label
+ *     quoted in its sample);
  *   - a test marked `ci: required` carries a skip marker where it is
- *     declared (`#[ignore]`, `@Ignore`, `.disabled`, `.enabled(if:`,
- *     `XCTSkip`, `.skip(`, `skipIf`) — a required test that does not run is
- *     not coverage;
+ *     declared (`#[ignore]`, `.skip(`, `skipIf`, `test.fixme`) — a required
+ *     test that does not run is not coverage;
  *   - a platform, `ci` value, or scenario shape the manifest does not define.
  *
  * Gaps (`gap:`) are printed, never failed: they are the backlog.
@@ -39,7 +38,7 @@ const option = (name) => {
 	return at >= 0 ? args[at + 1] : undefined;
 };
 
-const SKIP = /#\[ignore\b|@Ignore\b|\.disabled\s*\(|\.enabled\s*\(\s*if:|XCTSkip|\b(?:it|test|describe)\.skip\b|\.skipIf\s*\(|\btest\.fixme\b/;
+const SKIP = /#\[ignore\b|\b(?:it|test|describe)\.skip\b|\.skipIf\s*\(|\btest\.fixme\b/;
 
 /** A skip marker on the declaration: the few lines above it, and its own line. */
 export function skipMarker(source, index) {
@@ -63,9 +62,6 @@ function selfTest() {
 	const cases = [
 		['rust fn', findDeclaration('#[test]\nfn a_b() {}', 'rs', 'a_b') >= 0],
 		['rust fn: prefix is not a match', findDeclaration('fn a_b_c() {}', 'rs', 'a_b') < 0],
-		['kotlin backticks', findDeclaration('@Test\nfun `a b c`() {}', 'kt', 'a b c') >= 0],
-		['swift func', findDeclaration('@Test func reads() {}', 'swift', 'reads') >= 0],
-		['swift XCTest', findDeclaration('func testX() async throws {', 'swift', 'testX') >= 0],
 		['vitest title', findDeclaration("it('does a thing', () => {", 'ts', 'does a thing') >= 0],
 		['vitest title only as a title', findDeclaration("const s = 'does a thing';", 'ts', 'does a thing') < 0],
 		['playwright test.describe', findDeclaration('test.describe.serial(`x y`, () =>', 'ts', 'x y') >= 0],
@@ -73,10 +69,6 @@ function selfTest() {
 		[
 			'ignored rust test is caught',
 			skipMarker('#[test]\n#[ignore = "net"]\nfn a() {}', '#[test]\n#[ignore = "net"]\n'.length) !== null
-		],
-		[
-			'enabled(if:) swift test is caught',
-			skipMarker('@Test(.enabled(if: x)) func a() {}', '@Test(.enabled(if: x)) '.length) !== null
 		],
 		[
 			'a previous test’s marker is not this one’s',
@@ -179,7 +171,7 @@ for (const g of gaps) console.log(`  ${g.scenario} / ${g.platform}: ${g.gap}`);
 const summary = option('--summary');
 if (summary) {
 	const md = [
-		'### Multisig scenario manifest (docs/scenarios/multisig.yaml)',
+		'### Scenario manifest (docs/scenarios/scenarios.yaml)',
 		'',
 		`| scenario | ${PLATFORMS.join(' | ')} |`,
 		`|---|${PLATFORMS.map(() => '---').join('|')}|`,

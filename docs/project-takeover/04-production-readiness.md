@@ -1,5 +1,7 @@
 > **勘误（2026-09-11，spec 039）**：本文是 2026-07 的审计/进度快照，写于 Expo / React Native 应用仍在仓库内的时期。该应用及其工具链已退役并删除；文中的 `src/**` 路径与 `tsc` / `expo lint` / `jest` / `build:web` / `playwright` / `npm audit`（Expo 基线）/ config plugin 等根目录命令已不存在，现行门禁见 `.github/workflows/ci.yml` 与 `02-local-development.md`。正文按原样保留，作为历史记录。
 
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
+
 # 04 — 生产就绪审计 (Production Readiness Audit)
 
 > 审计日期 2026-07-02。方法:源码/配置全面探查 + 全部检查命令实际执行 + 关键声明逐条亲自复核(含证伪一例:子代理称 `.dev.vars` 密钥"已提交入库",经 `git log --all` 验证从未提交)。
@@ -73,5 +75,5 @@
 | `cd app-web/getvela.app && bun run check` | ✅ 0 errors / 4 CSS warnings(650 文件) |
 | `npm audit` | ✅ critical/high/low 归零;剩 11 moderate 全在 @expo/* 构建工具链(修复前 1 critical + 2 high + 14 moderate + 1 low) |
 | config plugin 离线验证 | ✅ `plugins/with-release-signing.js` 对原始模板 6/6 断言 + 幂等;`npx expo config --type prebuild` 解析成功 |
-| 原生 iOS/Android 构建 | ❌ **本审计未执行 = 未验证**(需 Xcode/模拟器长流程+真机 passkey);依据 `docs/NATIVE-LAUNCH-CHECKLIST.md` D 节清单执行,git 历史显示 2026-07-01 有 native 修复轮 |
+| 原生 iOS/Android 构建 | ❌ **本审计未执行 = 未验证**(需 Xcode/模拟器长流程+真机 passkey);依据当时的 `docs/NATIVE-LAUNCH-CHECKLIST.md` D 节清单执行(该清单已随手机应用在 spec 111 删除),git 历史显示 2026-07-01 有 native 修复轮 |
 | 生产域 Smoke(wallet.getvela.app) | ❌ **未执行 = 未验证**(部署是不可逆的对外操作,留给发布流程;步骤见 05) |

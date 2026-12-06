@@ -1,10 +1,12 @@
-# The Chrome extension build of the web wallet (app-web/vela-wallet, spec 027):
-# two zips from one build (spec 094), both without developer pages (owner
-# ruling 2026-10-02) — the package Chrome loads unpacked (artifact
-# `chrome-extension`, attached to a release; it keeps the manifest `key`, so a
-# tester's id stays the same), and the Chrome Web Store upload (artifact
-# `chrome-web-store`: no `key` — the store assigns the id and refuses a first
-# upload that carries one).
+# The Chrome extension build of the web wallet (app-web/vela-wallet, spec 027),
+# without developer pages (owner ruling 2026-10-02): the package a person
+# downloads from the release and loads unpacked (artifact `chrome-extension`,
+# attached to the GitHub Release). It keeps the manifest `key`, so the
+# extension's id is the same on every install and every update.
+#
+# Self-distributed, never listed on the Chrome Web Store (spec 111 D8, owner
+# 2026-12-06): an app store must never be a precondition for a person to reach
+# their assets. No store package is uploaded or kept.
 #
 # Same shape as the desktop release triad (desktop-*-packages.yml): a tag cuts
 # a release and attaches the package, a manual run builds without releasing,
@@ -57,7 +59,7 @@ jobs:
           const csp = m.content_security_policy?.extension_pages ?? '';
           if (!csp.includes("'wasm-unsafe-eval'")) fail("extension_pages CSP lost 'wasm-unsafe-eval' — WebAssembly.compile fails under MV3 without it (README constraint 1)");
           if (!(m.host_permissions ?? []).includes('https://getvela.app/*')) fail("host_permissions lost https://getvela.app/* — the passkey ceremony would run under a different relying party and the extension would be a different, empty wallet (README constraint 3)");
-          if (!m.key) fail('the fixed `key` is missing — the development package\'s id would change on every load (the store package drops it at build time)');
+          if (!m.key) fail('the fixed `key` is missing — the extension\'s id would change on every load, and an installed wallet would not recognise its own update');
           if (Number(m.minimum_chrome_version) < 122) fail('minimum_chrome_version is below 122 — an extension page may use the getvela.app passkey only from Chrome 122 (spec 094)');
           const js = (m.content_scripts ?? []).flatMap((s) => s.js ?? []);
           for (const f of ['inpage.js', 'content.js']) if (!js.includes(f)) fail(`content_scripts no longer inject ${f}`);
@@ -84,42 +86,33 @@ jobs:
       - run: bun install --frozen-lockfile
       # `extension/build.mjs` runs the two pre-steps `bun run build` runs — the
       # token drift check and the gitignored static/ copy of the committed
-      # wasm — itself (spec 094 B2), then `vite build`, then derives the store
-      # package and zips both.
-      - name: Build both packages
+      # wasm — itself (spec 094 B2), then `vite build`, then zips the package.
+      - name: Build the package
         run: bun run package:extension
-      # The silent install failures, the release packages' manifests (`key`
-      # kept / dropped, no developer pages) and the wasm the code names —
-      # asserted on the packages just built.
-      - name: The packages keep their measured constraints
+      # The silent install failures, the release package's manifest (`key`
+      # kept, no developer pages) and the wasm the code names — asserted on
+      # the package just built.
+      - name: The package keeps its measured constraints
         run: npx vitest run --project server src/lib/extension/package.test.ts
       # Spec 064 §3, asserted where it matters: in the package, not in a test beside it.
       - name: The extension says which build it is
         run: |
           version=$(node -p "require('./extension/manifest.json').version")
-          for dist in extension/dist-release extension/dist-store; do
-            grep -rqF "${GITHUB_SHA:0:7}" "$dist" || {
-              echo "::error::$dist does not carry commit ${GITHUB_SHA:0:7}"; exit 1; }
-            if grep -rqF '6ab8f' "$dist"; then
-              echo "::error::$dist still carries the design mock's commit 6ab8f"; exit 1; fi
-          done
+          dist=extension/dist-release
+          grep -rqF "${GITHUB_SHA:0:7}" "$dist" || {
+            echo "::error::$dist does not carry commit ${GITHUB_SHA:0:7}"; exit 1; }
+          if grep -rqF '6ab8f' "$dist"; then
+            echo "::error::$dist still carries the design mock's commit 6ab8f"; exit 1; fi
           echo "extension $version @ ${GITHUB_SHA:0:7}"
       - name: Package names
         id: package
         run: |
           version=$(node -p "require('./extension/manifest.json').version")
           name="vela-wallet-extension-${version}"
-          ls -l "${name}.zip" "${name}-chrome-web-store.zip"
+          ls -l "${name}.zip"
           echo "name=${name}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chrome-extension
           path: app-web/vela-wallet/${{ steps.package.outputs.name }}.zip
-          if-no-files-found: error
-      # Not attached to a release (release.yml downloads `chrome-extension`
-      # only): this one is uploaded to the Chrome Web Store dashboard by hand.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: chrome-web-store
-          path: app-web/vela-wallet/${{ steps.package.outputs.name }}-chrome-web-store.zip
           if-no-files-found: error

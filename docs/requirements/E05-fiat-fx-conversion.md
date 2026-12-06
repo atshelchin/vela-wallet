@@ -1,9 +1,13 @@
 # E05 · Fiat FX Conversion (Configurable Endpoint + Optional Chainlink ENS)
 
+> **Superseded (Spec 111 (2026-12-06), B5): there is no FX endpoint.** The display-currency rate comes only from that currency's Chainlink fiat/USD feed on Ethereum mainnet (USD is 1); a missing or stale round keeps amounts in USD rather than guessing. The exchange-rate service and the configurable FX endpoint are gone.
+>
+> **What is true:** `rust/crates/vela-core/src/app/price_feeds.rs`, `app-web/vela-wallet/src/lib/services/currency-rate.ts`. This document is kept as history; it does not describe the product.
+
 | | |
 |---|---|
 | **Epic** | E — Pricing & Fiat |
-| **Status** | ✅ Shipped |
+| **Status** | ⚠️ Superseded (spec 111, 2026-12-06): see the note above |
 | **Owner** | Shelchin |
 | **Depends on** | A06 |
 | **Related** | E06, E07, N02 |

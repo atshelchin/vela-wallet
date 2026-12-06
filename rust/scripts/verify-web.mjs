@@ -361,15 +361,15 @@ const failures = [];
 const seenSuites = [];
 
 // Vector files at the top level that are NOT suites of this runner: each is a
-// rule's table replayed by its own runners (core conformance, the native vector
+// rule's table replayed by its own runners (core conformance, the web's vector
 // tests, the extension twin). Named one by one, so a new file without a `suite`
 // fails here instead of being skipped unseen.
 const OTHER_RUNNERS = new Map([
-  ['activation.json', 'activation_vectors.rs (spec 111 step 6); the shells replay it through their bindings'],
-  ['balance-pool-unreached.json', 'app_balance_dashboard.rs, PoolUnreachedVectorsTest.kt, R13NativeAdoptionTests.swift, desktop balance_dashboard.rs'],
-  ['balance-stamp.json', 'app_balance_dashboard.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift'],
-  ['incoming-scan.json', 'app_incoming_scan.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift'],
-  ['price-feeds.json', 'price_feed_vectors.rs (spec 111 B5); the shells replay it through their bindings'],
+  ['activation.json', 'activation_vectors.rs (spec 111 step 6)'],
+  ['balance-pool-unreached.json', 'app_balance_dashboard.rs'],
+  ['balance-stamp.json', 'app_balance_dashboard.rs'],
+  ['incoming-scan.json', 'app_incoming_scan.rs'],
+  ['price-feeds.json', 'price_feed_vectors.rs (spec 111 B5)'],
   ['site-start-chain.json', 'site_start_chain_vectors.rs, dapp/protocol.test.ts'],
 ]);
 const otherRunnerFiles = [];
@@ -558,11 +558,12 @@ if (boundary.length) {
 }
 
 // ---------------------------------------------------------------------------
-// F0.2 native parity: the exports the native apps take over from the web. The
-// corpus lives in its own directory (it is not a conformance suite: its
-// expectations ARE this artifact's answers, recorded); this run says the
-// shipped wasm still gives them, and the uniffi tests, smoke-kotlin.sh and
-// smoke-swift.sh say the native bindings give the same.
+// F0.2 native parity: exports the native apps used to take over from the web.
+// The corpus lives in its own directory (it is not a conformance suite: its
+// expectations ARE this artifact's answers, recorded). The native apps that
+// held their bindings to it are gone (spec 111 D8/D9); it stays as a recorded
+// regression of these wasm exports: this run says the shipped wasm still gives
+// the same answers.
 // ---------------------------------------------------------------------------
 
 let parityTotal = 0;
@@ -593,8 +594,7 @@ let parityTotal = 0;
 // parent-safe-guard.json`), through the shipped wasm's door to it
 // (`parentSafeCheck`). The table lives under `rules/`, which the corpus scan
 // above never reads; it is replayed here case for case — deep equality with
-// `expect` — as `app_parent_safe_guard.rs` replays it in the crate and the
-// uniffi bridge on the natives.
+// `expect` — as `app_parent_safe_guard.rs` replays it in the crate.
 // ---------------------------------------------------------------------------
 
 let parentSafeTotal = 0;
@@ -633,7 +633,7 @@ console.log(
     ` (${skipped} skipped — core-only functions with no binding surface: ${[...CORE_ONLY_FNS].join(', ')})`,
 );
 console.log(`verify-web: ${2 + 3} boundary regressions green (FR-023 borrow safety, FR-024 non-finite vars)`);
-console.log(`verify-web: ${parityTotal} native-parity cases green (the uniffi exports' recorded answers)`);
+console.log(`verify-web: ${parityTotal} native-parity cases green (the wasm exports' recorded answers)`);
 console.log(`verify-web: ${parentSafeTotal} parent-safe-guard cases green (§31, parentSafeCheck)`);
 console.log(
   `verify-web: ${otherRunnerFiles.length} rule tables left to their own runners: ` +

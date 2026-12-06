@@ -1,12 +1,11 @@
 # Vela Design Language — "Quiet, typographic, de-containered"
 
 The confirmed visual language for the whole app (Apple Wallet / Wise register). Every
-screen — and every future change — MUST follow it, on all four shells. Reference screen:
+screen — and every future change — MUST follow it, in the web wallet and the extension built from it (the phone and desktop shells were removed in spec 111, D8/D9). Reference screen:
 the **wallet home**.
 
 The principles are the contract; the component and API names below are named where they live in
-the web shell (`app-web/vela-wallet/src/lib/`), and each of the other shells has its own
-equivalent. Where a name was left over from the retired Expo tree it has been corrected.
+the web shell (`app-web/vela-wallet/src/lib/`), the one shell there is. Where a name was left over from the retired Expo tree it has been corrected.
 
 ## Principles
 
@@ -45,7 +44,7 @@ equivalent. Where a name was left over from the retired Expo tree it has been co
    low contrast with the page.
 
 9. **Tokens only.** All values from the generated token layer — `tokens.css` / `tokens.ts` on
-   web, `Tokens.swift` on iOS, and so on — whose one source is
+   the web (the one surface since spec 111 removed the phone and desktop apps) — whose one source is
    [`docs/design-tokens.json`](design-tokens.json) (`color.* space.* text.* radius.* weight.*
    leading.*`). Never hardcode hex/px; literals are test-banned in product UI. Must work in
    **light AND dark** (uses `color.*`).
@@ -56,9 +55,7 @@ equivalent. Where a name was left over from the retired Expo tree it has been co
 ## Accessibility is not optional (already in place — keep it)
 
 Every pressable carries its role and a **translated** accessible name, and a selected control
-says it is selected — in each platform's own idiom (`aria-*` and real `<button>` elements on the
-web, `accessibilityLabel`/`accessibilityAddTraits` on iOS, `contentDescription`/`semantics` on
-Android). ≥44×44 targets; a visible keyboard focus ring (web `:focus-visible`); sheets and
+says it is selected — with `aria-*` and real `<button>` elements, on the web and in the extension. ≥44×44 targets; a visible keyboard focus ring (web `:focus-visible`); sheets and
 dialogs trap focus and close on Escape.
 
 ## Shared primitives to reuse (don't reinvent)
@@ -66,5 +63,5 @@ dialogs trap focus and close on Escape.
 `SectionLabel`, `Divider` (DetailRow), `AmountText` (`--amount-symbolScale`, 0.58),
 `SegmentedToggle` (the **only** segmented control — no second dialect), `VelaButton` (CTA),
 `DetailRow`, and the sheet/dialog family (`Sheet.svelte`, `ConfirmSheet.svelte`,
-`Dialog.svelte` — the old `AppModal`/`AppAlert` names are gone). On the desktop a sheet becomes a
+`Dialog.svelte` — the old `AppModal`/`AppAlert` names are gone). On a wide (desktop-sized) screen a sheet becomes a
 third column or a `Dialog`, never a bottom sheet.

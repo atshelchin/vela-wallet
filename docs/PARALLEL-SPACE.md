@@ -22,8 +22,9 @@ Because the only swap is the signer, and the true keys live in the device passke
 in local storage), entering/exiting the parallel space is safe and fully reversible.
 
 On the web the fixture signer is reached only through a dynamic import behind the dev gate
-(spec 026 D18), so it is never in a production page's startup chunk; on the desktop it is the
-`dev-fixtures` cargo feature, which release packages do not compile. Entering is always explicit,
+(spec 026 D18), so it is never in a production page's startup chunk; in the core's own tests it
+is the `dev-fixtures` cargo feature. (The desktop app, which also used it, was removed in spec 111
+D9.) Entering is always explicit,
 and the badge is unconditional — it gates itself rather than being compiled out, so a fixture
 wallet can never be on screen without saying so.
 

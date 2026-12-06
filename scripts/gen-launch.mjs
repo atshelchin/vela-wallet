@@ -8,19 +8,15 @@
  * the wordmark as vector paths, their colours in each appearance, and the
  * timeline (the mark slides from the centre to its place, the letters fade in
  * one after another). It replaced the eight Lottie files on 2026-11-14: a
- * wallet does not need an animation runtime (lottie-web, lottie-ios,
- * lottie-compose, dotlottie-rs) to draw thirteen shapes and two kinds of
+ * wallet does not need an animation runtime (lottie-web, dotlottie-rs) to draw thirteen shapes and two kinds of
  * tween, and every platform already has a vector and an animation API.
  *
  * Output, one file per platform, drawn by that platform's own APIs:
  *   web      app-web/vela-wallet/src/lib/launch/generated/scene.ts  (SVG + Web Animations)
- *   iOS      app-ios/VelaWallet/VelaWallet/DesignSystem/LaunchScene.swift  (SwiftUI Path)
- *   Android  app-android/.../core/designsystem/tokens/VelaLaunchScene.kt   (Compose Path)
- *   desktop  app-desktop/vela-wallet/src/ui/launch_scene.rs    (gpui PathBuilder)
  *
- * The web keeps the paths as SVG `d` text, which the browser draws as is; the
- * native files carry them as typed path operations, so no platform parses
- * anything at run time and there is no load that can fail.
+ * The web keeps the paths as SVG `d` text, which the browser draws as is.
+ * (The SwiftUI, Compose and gpui outputs went with the iOS, Android and desktop
+ * apps, spec 111 D8/D9.)
  *
  * Paths fill with the NONZERO rule on every platform: the crossbars of "e" and
  * "t" are separate contours wound the same way as the letter, and even-odd
@@ -89,7 +85,6 @@ const f = (n) => {
 	return s.includes('.') || s.includes('e') ? s : `${s}.0`;
 };
 const msText = (frame) => f(Number(ms(frame).toFixed(6)));
-const hex = (c) => c.slice(1).toUpperCase();
 
 const HEADER = (comment) =>
 	[
@@ -150,285 +145,6 @@ export type ColorRole = keyof (typeof SCENE)['colors']['dark'];
 
 // --- native op lists -----------------------------------------------------------
 
-function opsList(ops, { move, line, curve, close }, indent) {
-	return ops
-		.map(([cmd, ...a]) => {
-			const n = a.map(f);
-			if (cmd === 'M') return move(n);
-			if (cmd === 'L') return line(n);
-			if (cmd === 'C') return curve(n);
-			return close;
-		})
-		.map((s) => indent + s)
-		.join(',\n');
-}
-
-function swift() {
-	const ops = (o, indent) =>
-		opsList(
-			o,
-			{
-				move: ([x, y]) => `.move(${x}, ${y})`,
-				line: ([x, y]) => `.line(${x}, ${y})`,
-				curve: (n) => `.curve(${n.join(', ')})`,
-				close: '.close'
-			},
-			indent
-		);
-	const color = (a) =>
-		`Colors(${ROLES.map((r) => `${r}: 0x${hex(scene.colors[a][r])}`).join(', ')})`;
-	return `${HEADER('//')}
-
-import CoreGraphics
-
-enum LaunchScene {
-    enum Op: Equatable {
-        case move(CGFloat, CGFloat)
-        case line(CGFloat, CGFloat)
-        case curve(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)
-        case close
-    }
-
-    enum ColorRole { case wordmark, sunset, peach, hull }
-
-    /// 0xRRGGBB, sRGB.
-    struct Colors: Equatable {
-        let wordmark: UInt32, sunset: UInt32, peach: UInt32, hull: UInt32
-        subscript(role: ColorRole) -> UInt32 {
-            switch role {
-            case .wordmark: wordmark
-            case .sunset: sunset
-            case .peach: peach
-            case .hull: hull
-            }
-        }
-    }
-
-    struct MarkPath { let fill: ColorRole; let ops: [Op] }
-    struct Letter { let glyph: String; let startMs: Double; let endMs: Double; let ops: [Op] }
-
-    static let durationMs: Double = ${msText(frames)}
-    /// When the last tween ends; the rest of \`durationMs\` is the finished lockup, still.
-    static let settledMs: Double = ${msText(last)}
-    /// CSS cubic-bezier control points (x1, y1, x2, y2).
-    static let easing: (Double, Double, Double, Double) = (${scene.easing.map(f).join(', ')})
-
-    static let canvas = CGSize(width: ${scene.canvas.w}, height: ${scene.canvas.h})
-    static let largeCanvas = CGSize(width: ${scene.largeScreen.w}, height: ${scene.largeScreen.h})
-    static let largeScale: CGFloat = ${f(scene.largeScreen.scale)}
-    static let largeOffset = CGPoint(x: ${scene.largeScreen.offset[0]}, y: ${scene.largeScreen.offset[1]})
-    static let phoneFullBleed = CGSize(width: ${scene.fullBleed.phone.w}, height: ${scene.fullBleed.phone.h})
-    static let largeFullBleed = CGSize(width: ${scene.fullBleed.largeScreen.w}, height: ${scene.fullBleed.largeScreen.h})
-
-    static let dark = ${color('dark')}
-    static let light = ${color('light')}
-
-    static let markFrom = CGPoint(x: ${mark.from[0]}, y: ${mark.from[1]})
-    static let markTo = CGPoint(x: ${mark.to[0]}, y: ${mark.to[1]})
-    static let markStartMs: Double = ${msText(mark.startFrame)}
-    static let markEndMs: Double = ${msText(mark.endFrame)}
-
-    /// In the mark's own coordinates: (0, 0) is the point that moves.
-    static let markPaths: [MarkPath] = [
-${markPaths.map((p) => `        MarkPath(fill: .${p.fill}, ops: [\n${ops(p.ops, '            ')},\n        ])`).join(',\n')},
-    ]
-
-    /// In canvas coordinates, all filled with \`Colors.wordmark\`.
-    static let letters: [Letter] = [
-${letters.map((l) => `        Letter(glyph: "${l.glyph}", startMs: ${msText(l.start)}, endMs: ${msText(l.end)}, ops: [\n${ops(l.ops, '            ')},\n        ])`).join(',\n')},
-    ]
-}
-`;
-}
-
-function kotlin() {
-	const ops = (o, indent) =>
-		opsList(
-			o,
-			{
-				move: ([x, y]) => `Op.Move(${x}f, ${y}f)`,
-				line: ([x, y]) => `Op.Line(${x}f, ${y}f)`,
-				curve: (n) => `Op.Curve(${n.map((x) => `${x}f`).join(', ')})`,
-				close: 'Op.Close'
-			},
-			indent
-		);
-	const color = (a) =>
-		`Colors(${ROLES.map((r) => `${r} = Color(0xFF${hex(scene.colors[a][r])})`).join(', ')})`;
-	return `${HEADER('//')}
-
-package app.getvela.wallet.core.designsystem.tokens
-
-import androidx.compose.ui.graphics.Color
-
-object VelaLaunchScene {
-    sealed interface Op {
-        data class Move(val x: Float, val y: Float) : Op
-        data class Line(val x: Float, val y: Float) : Op
-        data class Curve(
-            val x1: Float, val y1: Float,
-            val x2: Float, val y2: Float,
-            val x: Float, val y: Float,
-        ) : Op
-        data object Close : Op
-    }
-
-    enum class ColorRole { Wordmark, Sunset, Peach, Hull }
-
-    data class Colors(val wordmark: Color, val sunset: Color, val peach: Color, val hull: Color) {
-        operator fun get(role: ColorRole): Color = when (role) {
-            ColorRole.Wordmark -> wordmark
-            ColorRole.Sunset -> sunset
-            ColorRole.Peach -> peach
-            ColorRole.Hull -> hull
-        }
-    }
-
-    class MarkPath(val fill: ColorRole, val ops: List<Op>)
-    class Letter(val glyph: String, val startMs: Float, val endMs: Float, val ops: List<Op>)
-
-    const val durationMs: Float = ${msText(frames)}f
-    /** When the last tween ends; the rest of [durationMs] is the finished lockup, still. */
-    const val settledMs: Float = ${msText(last)}f
-    /** CSS cubic-bezier control points (x1, y1, x2, y2). */
-    val easing: FloatArray = floatArrayOf(${scene.easing.map((x) => `${f(x)}f`).join(', ')})
-
-    const val canvasW: Float = ${f(scene.canvas.w)}f
-    const val canvasH: Float = ${f(scene.canvas.h)}f
-    const val largeCanvasW: Float = ${f(scene.largeScreen.w)}f
-    const val largeCanvasH: Float = ${f(scene.largeScreen.h)}f
-    const val largeScale: Float = ${f(scene.largeScreen.scale)}f
-    const val largeOffsetX: Float = ${f(scene.largeScreen.offset[0])}f
-    const val largeOffsetY: Float = ${f(scene.largeScreen.offset[1])}f
-    const val phoneFullBleedW: Float = ${f(scene.fullBleed.phone.w)}f
-    const val largeFullBleedW: Float = ${f(scene.fullBleed.largeScreen.w)}f
-
-    val dark = ${color('dark')}
-    val light = ${color('light')}
-
-    const val markFromX: Float = ${f(mark.from[0])}f
-    const val markFromY: Float = ${f(mark.from[1])}f
-    const val markToX: Float = ${f(mark.to[0])}f
-    const val markToY: Float = ${f(mark.to[1])}f
-    const val markStartMs: Float = ${msText(mark.startFrame)}f
-    const val markEndMs: Float = ${msText(mark.endFrame)}f
-
-    /** In the mark's own coordinates: (0, 0) is the point that moves. */
-    val markPaths: List<MarkPath> = listOf(
-${markPaths.map((p) => `        MarkPath(\n            ColorRole.${p.fill[0].toUpperCase() + p.fill.slice(1)},\n            listOf(\n${ops(p.ops, '                ')},\n            ),\n        )`).join(',\n')},
-    )
-
-    /** In canvas coordinates, all filled with [Colors.wordmark]. */
-    val letters: List<Letter> = listOf(
-${letters.map((l) => `        Letter(\n            "${l.glyph}", ${msText(l.start)}f, ${msText(l.end)}f,\n            listOf(\n${ops(l.ops, '                ')},\n            ),\n        )`).join(',\n')},
-    )
-}
-`;
-}
-
-function rust() {
-	const ops = (o, indent) =>
-		opsList(
-			o,
-			{
-				move: ([x, y]) => `Op::Move(${x}, ${y})`,
-				line: ([x, y]) => `Op::Line(${x}, ${y})`,
-				curve: (n) => `Op::Curve(${n.join(', ')})`,
-				close: 'Op::Close'
-			},
-			indent
-		);
-	const color = (a) =>
-		`Colors {\n${ROLES.map((r) => `    ${r}: 0x${hex(scene.colors[a][r])},`).join('\n')}\n}`;
-	return `${HEADER('//!')}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Op {
-    Move(f32, f32),
-    Line(f32, f32),
-    Curve(f32, f32, f32, f32, f32, f32),
-    Close,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ColorRole {
-    Wordmark,
-    Sunset,
-    Peach,
-    Hull,
-}
-
-/// 0xRRGGBB, sRGB.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Colors {
-    pub wordmark: u32,
-    pub sunset: u32,
-    pub peach: u32,
-    pub hull: u32,
-}
-
-impl Colors {
-    pub fn get(&self, role: ColorRole) -> u32 {
-        match role {
-            ColorRole::Wordmark => self.wordmark,
-            ColorRole::Sunset => self.sunset,
-            ColorRole::Peach => self.peach,
-            ColorRole::Hull => self.hull,
-        }
-    }
-}
-
-pub struct MarkPath {
-    pub fill: ColorRole,
-    pub ops: &'static [Op],
-}
-
-pub struct Letter {
-    pub glyph: &'static str,
-    pub start_ms: f32,
-    pub end_ms: f32,
-    pub ops: &'static [Op],
-}
-
-pub const DURATION_MS: f32 = ${msText(frames)};
-/// When the last tween ends; the rest of \`DURATION_MS\` is the finished lockup, still.
-pub const SETTLED_MS: f32 = ${msText(last)};
-/// CSS cubic-bezier control points (x1, y1, x2, y2).
-pub const EASING: [f32; 4] = [${scene.easing.map(f).join(', ')}];
-
-pub const CANVAS: (f32, f32) = (${f(scene.canvas.w)}, ${f(scene.canvas.h)});
-pub const LARGE_CANVAS: (f32, f32) = (${f(scene.largeScreen.w)}, ${f(scene.largeScreen.h)});
-pub const LARGE_SCALE: f32 = ${f(scene.largeScreen.scale)};
-pub const LARGE_OFFSET: (f32, f32) = (${f(scene.largeScreen.offset[0])}, ${f(scene.largeScreen.offset[1])});
-pub const PHONE_FULL_BLEED_W: f32 = ${f(scene.fullBleed.phone.w)};
-pub const LARGE_FULL_BLEED_W: f32 = ${f(scene.fullBleed.largeScreen.w)};
-
-pub const DARK: Colors = ${color('dark')};
-pub const LIGHT: Colors = ${color('light')};
-
-pub const MARK_FROM: (f32, f32) = (${f(mark.from[0])}, ${f(mark.from[1])});
-pub const MARK_TO: (f32, f32) = (${f(mark.to[0])}, ${f(mark.to[1])});
-pub const MARK_START_MS: f32 = ${msText(mark.startFrame)};
-pub const MARK_END_MS: f32 = ${msText(mark.endFrame)};
-
-/// In the mark's own coordinates: (0, 0) is the point that moves.
-pub const MARK_PATHS: &[MarkPath] = &[
-${markPaths.map((p) => `    MarkPath {\n        fill: ColorRole::${p.fill[0].toUpperCase() + p.fill.slice(1)},\n        ops: &[\n${ops(p.ops, '            ')},\n        ],\n    }`).join(',\n')},
-];
-
-/// In canvas coordinates, all filled with \`Colors::wordmark\`.
-pub const LETTERS: &[Letter] = &[
-${letters.map((l) => `    Letter {\n        glyph: "${l.glyph}",\n        start_ms: ${msText(l.start)},\n        end_ms: ${msText(l.end)},\n        ops: &[\n${ops(l.ops, '            ')},\n        ],\n    }`).join(',\n')},
-];
-`;
-}
-
-// --- timeline vectors ----------------------------------------------------------
-
-/**
- * CSS cubic-bezier(x1, y1, x2, y2) at progress x, solved to well below a pixel:
- * the reference every platform's own easing is held to.
- */
 function cubicBezier([x1, y1, x2, y2], x) {
 	const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
 	let lo = 0;
@@ -476,12 +192,6 @@ function vectors() {
 const OUTPUTS = [
 	['docs/design/onboarding/launch/launch-timeline.vectors.json', vectors()],
 	['app-web/vela-wallet/src/lib/launch/generated/scene.ts', web()],
-	['app-ios/VelaWallet/VelaWallet/DesignSystem/LaunchScene.swift', swift()],
-	[
-		'app-android/vela-wallet/app/src/main/java/app/getvela/wallet/core/designsystem/tokens/VelaLaunchScene.kt',
-		kotlin()
-	],
-	['app-desktop/vela-wallet/src/ui/launch_scene.rs', rust()]
 ];
 
 const check = process.argv.includes('--check');

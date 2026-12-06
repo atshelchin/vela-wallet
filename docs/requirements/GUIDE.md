@@ -1,13 +1,13 @@
 # Vela Wallet — Requirements Reading Guide (导读指南)
 
-> **What this is.** A navigation layer over the 100 requirement documents. The
+> **What this is.** A navigation layer over the requirement documents (100 written; 95 remain after spec 111 removed five — see the README). The
 > [README.md](./README.md) is the *index* (the flat list). This is the *guide* (how to read it):
 > curated reading paths by role and question, which docs are high-risk, and how to keep the set
 > honest. If you only read one thing first, read this, then [A01](./A01-product-vision-scope-non-goals.md).
 
 ## 30-second orientation
 
-- **100 PRDs**, IDs `A01`…`O04`, grouped into **15 epics (A–O)** in dependency order
+- **95 PRDs** (100 written; B08, E02, H05, H06 and O03 were deleted in spec 111), IDs `A01`…`O04`, grouped into **15 epics (A–O)** in dependency order
   (foundations → identity → money movement → dApp → polish → ops).
 - Each file is **independent** (read one, it stands alone) but the set is **ordered** (read
   top-to-bottom, the product assembles itself).
@@ -52,7 +52,7 @@ Pick your track. Each is an ordered short list — read these first, then follow
 2. Read its **Depends on** (header) and **§9** — those are your prerequisites and landmines.
 3. Read **§10 Source anchors** to jump straight into the code.
 4. Check the **status tag**: 🚧 means roadmap "now"; expect churn. A 🚧 citing the
-   `feat/contacts-groups-payroll-batch` branch is stale — that work shipped.
+   `feat/contacts-groups-payroll-batch` branch is stale — the payroll batch import shipped; contacts and groups shipped and were then removed (spec 111).
 
 ### 📊 PM / evaluator / partner — scope & posture
 `A01` (scope & non-goals) · `A02` (voice, honesty, audit stance) · `A03` (privacy/no-token) · `O04` (roadmap, alpha, on-chain verification) · `O02` (how it's built) · `G05` (fee/business model).
@@ -71,17 +71,17 @@ Pick your track. Each is an ordered short list — read these first, then follow
 | …decide gas / fees? | `G03`, `G04`, `G05` (+ `G06`, `G07`) |
 | …pay gas in a stablecoin (Tempo)? | `G10` |
 | …stay up when RPCs fail or rate-limit? | `F03`, `F04`, `F05`, `F08` |
-| …price tokens without a price API? | `E01`, `E02`, `E03`, `E04` |
+| …price tokens without a price API? | `E01`, `E03`, `E04` (all superseded by spec 111: Chainlink feeds on Ethereum mainnet only) |
 | …show my balance in my currency? | `E05`, `E06` (+ `M02`, `M03`) |
 | …avoid blind signing? | `I01`, `I02`, `I06`, `I08` |
 | …stop unlimited approvals? | `J05` (+ `I08`) |
 | …preview what a transaction does? | `J01`, `J02`, `J03` |
 | …connect to a dApp? | `K04`, `K05`, `K06`, `K07` (K01–K03 describe WalletPair, which was never built) |
 | …batch multiple calls atomically? | `K07`, `H07` |
-| …pay many people at once (payroll)? | `H06`, `H07`, `H08` (+ `E07`) |
+| …pay many people at once (payroll)? | `H07`, `H08` (+ `E07`) |
 | …resist address poisoning / phishing? | `H03`, `H02`, `K06` |
 | …keep my data private? | `A03`, `N04`, `N05` |
-| …let me self-host everything? | `A06`, `N02` (+ `F03`, `F07`, `E05`, `B08`) |
+| …let me self-host everything? | `A06`, `N02` (+ `F03`, `F07`) |
 | …recover a lost device? | `B09`, `C04`, `B04` |
 
 ## High-risk docs (a bug here can strand funds or break the trust model)
@@ -89,7 +89,7 @@ Pick your track. Each is an ordered short list — read these first, then follow
 Per the engineering rules (`O02`), any change touching these is **auto-High-risk** and must pass
 golden vectors / red-team review. Read them with extra care:
 
-`B05` · `B06` · `B07` · `B08` · `G01` · `G02` · `G05` · `I07` · `I08` · `J03` · `J05` · `K05` · `K06`
+`B05` · `B06` · `B07` · `G01` · `G02` · `G05` · `I07` · `I08` · `J03` · `J05` · `K05` · `K06`
 
 Rule of thumb: **anything that derives an address, builds/signs a UserOp or message, sets a
 spending limit, or renders an amount/risk color** is on the critical path.

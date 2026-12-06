@@ -103,7 +103,7 @@ There are two distinct assets. Do not mix their rules.
    - Preserve the orange main sail and peach secondary sail.
    - Do not redraw, recolor, or add an app-icon background in a UI header.
 
-2. **Fixed home-screen app icon** — the same asset on iOS and Android, regardless of system appearance.
+2. **Fixed app icon** — the same asset for the extension and the site's favicons, regardless of system appearance.
    - Background: Sunset Orange `#E8572A`.
    - Main sail: Porcelain `#FFF3EC`.
    - Secondary sail: Peach `#FFC6B0`.
@@ -189,6 +189,8 @@ two properties animate on one element at once; an entrance completes within
   dividers — label muted, value semibold.
 
 ## Haptics (spec 048, the founder's rule of 2026-09-12: 很多地方应该加，但不能泛滥)
+
+> **Spec 111 (2026-12-06):** no surface Vela ships vibrates today — the Android and iOS apps that implemented this were removed (D8), the desktop app (which had none) went in D9, and the web wallet does not call `navigator.vibrate`. The rule below is kept for any surface that vibrates in future.
 
 Vibration marks what the eye cannot confirm and what really changed. Nothing else.
 

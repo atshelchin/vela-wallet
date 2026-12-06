@@ -101,7 +101,7 @@ Native 扫码（iOS/Android）
 9. **扫码反馈动画**：扫码成功时绿色闪烁 + 震动，失败时不要打断用户。
 10. **iPhone 引导**：检测到 iOS + 相机扫码失败多次 → 提示"截图上传更可靠"。
 11. **粘贴 URI 快捷入口**：Connect 页面已有粘贴输入框，可以在扫码界面也加一个"粘贴"按钮。
-12. **Native app 推荐**：在 iPhone Web 上提示下载 native app 以获得最佳扫码体验。
+12. ~~**Native app 推荐**：在 iPhone Web 上提示下载 native app 以获得最佳扫码体验。~~ 作废（2026-12-06）：iOS / Android 应用已在 spec 111 删除，网页钱包就是手机上的 Vela。
 
 ## 调试工具
 

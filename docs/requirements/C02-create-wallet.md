@@ -1,12 +1,14 @@
 # C02 · Create Wallet (Passkey Enrollment → Address)
 
+> **Spec 111 (2026-12-06):** creating a wallet uploads nothing. The account is saved the moment its key set is frozen; its public keys become public on **Ethereum** when the wallet is activated (its first transaction there, paid by the account, D3/D4), and its name lives only in the passkeys (`user.id`) and on the devices. Until then the wallet can receive on any network and send only the Ethereum activation (B8). What is true: `rust/crates/vela-core/src/app/create_wallet.rs`, `rust/crates/vela-core/src/app/activation.rs`.
+
 | | |
 |---|---|
 | **Epic** | C — Onboarding & Wallet Lifecycle |
 | **Status** | ✅ Shipped |
 | **Owner** | Shelchin |
 | **Depends on** | B01, B07 |
-| **Related** | C03, B05, B08, D01 |
+| **Related** | C03, B05, D01 |
 
 ## 1. Summary
 
@@ -29,12 +31,12 @@ for derivation, and must fail *before* persistence if the passkey provider is in
 - **FR-1** — Trigger WebAuthn registration (B01) gated by biometric; extract the P-256 public key.
 - **FR-2** — Reject incompatible providers before saving anything (B05).
 - **FR-3** — Derive the counterfactual address (B07) locally, with no RPC call.
-- **FR-4** — Persist the account locally (A06) and kick off the background public-key upload (B08).
+- **FR-4** — Persist the account locally (A06) and kick off the background public-key upload (B08, removed in spec 111 — see the note above).
 - **FR-5** — Land the user on home (D01) with a receivable address and $0 balance.
 
 ## 5. Non-functional requirements
 
-- **NFR-1** — Derivation works offline; publish (B08) retries silently later if offline.
+- **NFR-1** — Derivation works offline; publish (removed in spec 111) retried silently later if offline.
 - **NFR-2** — No private key is ever stored (A03/B01).
 
 ## 6. UX / flow notes
@@ -49,7 +51,7 @@ One biometric prompt → home. Optional account naming (C03) can follow or be de
 
 ## 8. Out of scope / non-goals
 
-- Address math — **B07**; naming/publish — **C03/B08**; first-tx deploy — **G01**.
+- Address math — **B07**; naming — **C03**; first-tx deploy — **G01**.
 
 ## 9. Dependencies, risks & open questions
 

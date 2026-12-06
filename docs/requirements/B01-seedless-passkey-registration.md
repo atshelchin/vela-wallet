@@ -31,12 +31,12 @@ exists in app memory — Vela only ever sees the public key.
 - **FR-1** — Registration calls WebAuthn `create()` bound to the resolved rpId (B03), producing a platform passkey (secure enclave / synced credential).
 - **FR-2** — Parse the attestation to extract the **COSE P-256 public key** (`{1:2, 3:-7, -1:1, -2:x, -3:y}`) via the CBOR/attestation parser (B06).
 - **FR-3** — Validate the passkey provider is compatible **before** persisting anything (B05); reject incompatible providers non-retryably.
-- **FR-4** — The extracted (x, y) feed deterministic address derivation (B07) and public-key upload (B08).
+- **FR-4** — The extracted (x, y) feed deterministic address derivation (B07). (Spec 111 (2026-12-06): there is no public-key upload; the keys become public on Ethereum when the wallet's first transaction there — the activation — deploys the Safe.)
 - **FR-5** — The private key is **never** read, stored, or transmitted — only the public key leaves the WebAuthn boundary.
 
 ## 5. Non-functional requirements
 
-- **NFR-1** — Works identically across iOS, Android, and web (via rpId resolution B03 + proxy extension B04 on non-canonical domains).
+- **NFR-1** — Works identically in the web wallet and the browser extension (via rpId resolution B03; the proxy extension B04 was deleted in spec 039).
 - **NFR-2** — Registration is a one-time, biometric-gated action; failure is recoverable (retry) except for incompatibility (B05).
 
 ## 6. UX / flow notes
@@ -51,7 +51,7 @@ Entered from Create Wallet (C02). Copy avoids "backup your phrase" language enti
 
 ## 8. Out of scope / non-goals
 
-- Address derivation math — **B07**. Public-key upload — **B08**. Per-tx signing — **B02/G02**.
+- Address derivation math — **B07**. Activation on Ethereum — **G01**. Per-tx signing — **B02/G02**.
 
 ## 9. Dependencies, risks & open questions
 

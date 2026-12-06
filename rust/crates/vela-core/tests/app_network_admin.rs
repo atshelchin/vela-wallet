@@ -2833,7 +2833,7 @@ fn every_wizard_stop_has_its_own_sentence_in_the_corpus() {
 }
 
 // ===========================================================================
-// PR 3 notes 20, 25: the public tier, its dead hosts, and what the store is told
+// PR 3 notes 20, 25: the public tier, its dead hosts, and what the privacy page is told
 // ===========================================================================
 
 /// The host is compared, never a substring: a path that mentions the name is
@@ -2874,7 +2874,7 @@ fn a_dead_rpc_host_is_matched_by_host_only() {
     }
 }
 
-const PRIVACY_EVIDENCE: &str = "../../../docs/store-submission/privacy-evidence.md";
+const PRIVACY_EVIDENCE: &str = "../../../docs/privacy-evidence.md";
 const DOC_BEGIN: &str = "<!-- public-rpcs:begin -->";
 const DOC_END: &str = "<!-- public-rpcs:end -->";
 
@@ -2899,7 +2899,7 @@ fn public_rpc_table() -> String {
     out
 }
 
-/// What the store is told about third parties is what the wallet contacts:
+/// What people are told about third parties is what the wallet contacts:
 /// the privacy evidence's list of public RPC hosts IS the core's list, host
 /// for host. It was written by hand, and named `1rpc.io` for weeks after
 /// the wallet had stopped asking it. Regenerate after changing the list:
@@ -2907,7 +2907,7 @@ fn public_rpc_table() -> String {
 #[test]
 fn the_privacy_evidence_names_exactly_the_public_rpc_hosts() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(PRIVACY_EVIDENCE);
-    let doc = std::fs::read_to_string(&path).expect("docs/store-submission/privacy-evidence.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/privacy-evidence.md");
     let (head, rest) = doc.split_once(DOC_BEGIN).expect("the begin marker");
     let (have, tail) = rest.split_once(DOC_END).expect("the end marker");
     let want = format!("\n{}", public_rpc_table());
@@ -2918,7 +2918,7 @@ fn the_privacy_evidence_names_exactly_the_public_rpc_hosts() {
     }
     assert!(
         have == want,
-        "docs/store-submission/privacy-evidence.md lists other public RPC hosts than \
+        "docs/privacy-evidence.md lists other public RPC hosts than \
          PUBLIC_RPCS — regenerate with VELA_WRITE_FIXTURES=1 cargo test -p vela-core \
          --features crux --test app_network_admin\n--- doc\n{have}\n--- core\n{want}"
     );

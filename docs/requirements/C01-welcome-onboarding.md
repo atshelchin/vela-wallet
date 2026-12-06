@@ -35,7 +35,7 @@ later.
 
 ## 5. Non-functional requirements
 
-- **NFR-1** — Localized across all 15 locales (M05); honesty framing preserved (A02).
+- **NFR-1** — Localized in both locales, English and Simplified Chinese (M05); honesty framing preserved (A02).
 - **NFR-2** — Fast, skippable where appropriate; never blocks a returning user.
 
 ## 6. UX / flow notes

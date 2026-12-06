@@ -1,8 +1,12 @@
 # Known bugs
 
-## R22v-10 (open, S4, 2026-11-11, desktop) — found in the Round 22 verification on Arc Testnet
-
-**Platform:** desktop. **Symptom:** A site's `eth_requestAccounts` sometimes does not raise the Connection sheet; it waits behind the toolbar account chip (the tab's badge reads "1") until the chip is clicked. Seen 3 of 4 times after a restart with restored tabs; on a fresh tab it opened by itself. **Likely cause:** the Connection column opens only on a NEW consent (`browser_host_changed`); a consent already standing when Explore shows its tab (a restored tab's request) is never raised again. **Fix direction:** re-raise a standing consent when Explore shows its tab. **Severity:** S4 — nothing is granted or signed; the request is answered once the chip is clicked. **Workaround:** click the account chip.
+> **Spec 111 (2026-12-06):** Vela now ships as the web wallet and the browser extension built from it
+> (D9 removed the desktop app too). The iOS and Android apps, the desktop app, multisig, the address book
+> and the dApp browsers were removed,
+> so the open entries that only concerned them were closed by removal. Vela sponsors nothing any more (D4): the
+> sponsorship and gas-account mechanics in older fixed entries are history. Fixed entries below are kept as
+> history; where they cite `docs/multisig-machines.md` (deleted in spec 111), that record is in git
+> history.
 
 ## R22-PLAN-1 (planned, feature, every surface; from review 1-12, 2026-11-07) — no allowance list, no revoke screen
 
@@ -59,13 +63,9 @@ fork harness (`multisig_fork.rs` `parent::…`).
 
 **Platform:** web, Chrome extension. **Symptom:** In the 360 px side panel, an everyday host beside the network chip ("app.uniswap.org" + "Ethereum") wraps at its seam: "app.uniswap." / "org". Whole and readable, two lines instead of one. Pinned as an expected failure in `src/lib/signing/ui/SigningHeader.svelte.test.ts`. **Severity:** S4. **Workaround:** Cosmetic; every character of the origin stays on screen.
 
-## R20b-1 (open, S4, 2026-11-08, web, Chrome extension, desktop) — found in the R20b re-verification of §34
+## R20b-1 (open, S4, 2026-11-08, web, Chrome extension) — found in the R20b re-verification of §34
 
-**Platform:** web, Chrome extension, desktop. **Symptom:** A red "Insufficient USDC to cover amount + gas fees" can show under a frozen press whose own figures fit (computed against the newer, unshown quote, or the balance re-read after the operation landed). The press either stops or sends correctly; no money effect. **Severity:** S4. **Workaround:** Trust the frozen "Signing at this fee and amount…" line.
-
-## R20b-2 (open, S4, 2026-11-08, iOS) — found in the R20b re-verification of §34
-
-**Platform:** iOS. **Symptom:** A sweep's Max confirm says "Max is now 0.05 USDC (it was 0.014)" when the form already showed 0.05 at Continue. Charged = shown. **Severity:** S4. **Workaround:** Cosmetic.
+**Platform:** web, Chrome extension. **Symptom:** A red "Insufficient USDC to cover amount + gas fees" can show under a frozen press whose own figures fit (computed against the newer, unshown quote, or the balance re-read after the operation landed). The press either stops or sends correctly; no money effect. **Severity:** S4. **Workaround:** Trust the frozen "Signing at this fee and amount…" line.
 
 ## R20b-3 (open, S4, 2026-11-08, web (stop logic shared)) — found in the R20b re-verification of §34
 
@@ -75,117 +75,21 @@ fork harness (`multisig_fork.rs` `parent::…`).
 
 **Platform:** web. **Symptom:** The stop sentence can be replaced about 2 s later by the next re-quote's "Max is now…" line. Nothing was signed; the next press charges what is drawn. **Severity:** S4. **Workaround:** Read the figures before pressing again.
 
-## R20-2 (open, S3, 2026-11-08, Android) — found in the R20 release-candidate acceptance
-
-**Platform:** Android. **Symptom:** Testnet, fresh install, first switch from Mainnet: "No activity yet" beside "Can't reach 2 networks right now" from about 21 s to 39 s (r18-1 fixed on Mainnet, web and iOS, not here). **Severity:** S3. **Workaround:** Wait for the networks to answer, or pull to refresh.
-
-## R20-3 (open, S4, 2026-11-08, desktop) — found in the R20 release-candidate acceptance
-
-**Platform:** desktop. **Symptom:** The parent-Safe refusal names the Safe in lowercase ("0xd276…1ef9"); the desktop twin of r18-23. **Severity:** S4. **Workaround:** Compare the address case-insensitively.
-
-## R20-4 (open, S4, 2026-11-08, desktop) — found in the R20 release-candidate acceptance
-
-**Platform:** desktop. **Symptom:** An Activity row can keep the language it was recorded in (a zh row in the English UI); intermittent. **Severity:** S4. **Workaround:** Open the row; the sheet is in the current language.
-
-## R20-5 (open, S4, 2026-11-08, desktop) — found in the R20 release-candidate acceptance
-
-**Platform:** desktop. **Symptom:** In the dark theme, Settings → Account's "Create New Account" button is white on light grey (about 1.2:1 contrast). **Severity:** S4. **Workaround:** Use the switcher's Create New Account, or the light theme.
-
-## R20-6 (open, S4, 2026-11-08, desktop) — found in the R20 release-candidate acceptance
-
-**Platform:** desktop. **Symptom:** Approve and execute pressed under a refused Arc draws the review's "can't check" line, not "nothing was sent" beside the button (r18-13 partly fixed). Nothing is signed. **Severity:** S4. **Workaround:** Check again once the network answers.
-
-## R20-7 (open, S4, 2026-11-08, iOS) — found in the R20 release-candidate acceptance
-
-**Platform:** iOS. **Symptom:** Settings → Change members shows the plan line "2 of 0 → 2 of 0" under a correct header; the review sheet after the press is correct. **Severity:** S4. **Workaround:** Read the rule on the proposal's review sheet before approving.
-
-## R20-8 (open, S4, 2026-11-08, iOS) — found in the R20 release-candidate acceptance
-
-**Platform:** iOS. **Symptom:** The deep4 and delegate member sheets have no Reject (R18-15's twin). Vela never signs these. **Severity:** S4. **Workaround:** Reject from web or desktop, or replace it with another proposal at the same number.
-
-## R20-9 (open, S4, 2026-11-08, iOS) — found in the R20 release-candidate acceptance
-
-**Platform:** iOS. **Symptom:** Change members still says "Proposed on Arc Testnet" right after the change executed. **Severity:** S4. **Workaround:** Reopen Settings.
-
-## R20-10 (open, S4, 2026-11-08, iOS) — found in the R20 release-candidate acceptance
-
-**Platform:** iOS. **Symptom:** A deployed multisig's home keeps the first-run cards ("Get it ready / Add funds…"). **Severity:** S4. **Workaround:** Dismiss them with Got it.
-
 ## R20-11 (closed 2026-11-29: the Safari Web Extension was dropped, spec 110 D11; S4, 2026-11-08) — found in the R20 release-candidate acceptance
 
 **Platform:** Safari Web Extension. **Symptom:** After declining a multisig dApp request and switching the front account, the request tab stays on "Opening the transaction…". **Severity:** S4. **Workaround:** Press Done.
-
-## R20-12 (open, S4, 2026-11-08, iOS) — found in the R20 release-candidate acceptance
-
-**Platform:** iOS. **Symptom:** After creating an account, Enter wallet lands on the previous front account. **Severity:** S4. **Workaround:** Switch accounts in the header.
-
-## R20-13 (open, S4, 2026-11-08, Android) — found in the R20 release-candidate acceptance
-
-**Platform:** Android. **Symptom:** For 1.0–1.7 s after an execution the chip says "Executing…" over an "Executed" body (r18-16 partly fixed). **Severity:** S4. **Workaround:** Transient.
-
-## R20-14 (open, S4, 2026-11-08, Android (test builds only)) — found in the R20 release-candidate acceptance
-
-**Platform:** Android (test builds only). **Symptom:** After a §28-refused create, the home line says "Vela keeps trying" though nothing is retried. **Severity:** S4. **Workaround:** Point the build at a local service; use Share again.
 
 ## R20-15 (✅ FIXED 2026-11-12, §39; found 2026-11-08, Android; seen again in Round 22 on desktop, web and Android) — found in the R20 release-candidate acceptance
 
 **Platform:** Android, desktop, web. **Symptom:** A press stop reads "That didn't go through: Network fee ≈ …", naming the fee line as the reason. Nothing is signed. **Severity:** S4 (S2 with the loop it hid, r22-3). **Fix:** a quote at or under the figure shown now signs the figure shown, so a stop happens only when the fee went up; and the stop says why — `home.multisig.proposal.feeRose`, "The network fee went up to ≈ {{fee}} since you pressed; nothing was signed. Press again to pay {{fee}}." (`docs/multisig-machines.md` §39, `docs/security/hardening.md` §18).
 
-## R20-16 (open, S4, 2026-11-08, Android) — found in the R20 release-candidate acceptance
-
-**Platform:** Android. **Symptom:** Wording: the zh Send form says the relay "couldn't test-run… retrying" before anything is typed; the unchecked-owner refusal says "when you're online" while the device is online; the hash copy button is announced "Copy address". **Severity:** S4. **Workaround:** Cosmetic.
-
-## R20-17 (open, S4, 2026-11-08, Android) — found in the R20 release-candidate acceptance
-
-**Platform:** Android. **Symptom:** A cold start flashes a deployed multisig's "Get it ready" card for about 0.2 s before the settled home. **Severity:** S4. **Workaround:** Clears itself.
-
-## R20-18 (open, S4, 2026-11-08, web) — found in the R20 release-candidate acceptance
-
-**Platform:** web. **Symptom:** The approvals heading says "Executed" while "Executing…" is still in the sheet for 0.7–1.1 s. **Severity:** S4. **Workaround:** Transient.
-
-## R20-19 (open, S4, 2026-11-08, outside /connect page, zh) — found in the R20 release-candidate acceptance
-
-**Platform:** outside /connect page, zh. **Symptom:** The approval title doubles the ordinal: "批准第 第 5 号 号". **Severity:** S4. **Workaround:** Cosmetic.
-
 ## R20-T1 (open, test only, 2026-11-08, web) — `FeedbackBody` "keeps Tab inside itself" fails under full-suite load
 
 **Platform:** web client vitest. **Symptom:** fails once under a fully loaded host, passes 3/3 alone. **Severity:** test flake, no product effect.
 
-## R18-11 (open, S4, 2026-11-07, desktop) — a site's request to the connected multisig flashes a "passkey prompt was closed" sheet first
+## R18-20 (open, S4, 2026-11-07, web; first seen also on iOS, since removed) — "Couldn't check whether it would run" lingers after the network recovers
 
-**Platform:** desktop. **Symptom:** a request arriving as the multisig (in-app browser, a site connected to a multisig) shows a sheet that says the passkey prompt was closed, with live Decline / Try again, for 0.7–2 s before the parent-Safe refusal replaces it (Round 18, desk-2). Nothing is signed; the refusal and the site's `-32603` are right. **Severity:** S4. Not fixed in Round 19 (scope frozen).
-
-## R18-12 (open, S4, 2026-11-07, desktop) — after a multisig's parent refusal the tab's banner blames the relay
-
-**Platform:** desktop. **Symptom:** after a connected multisig's request is refused in the parent-Safe words, the tab's status banner says "Vela's relay couldn't take it · eth_sendTransaction" — the Vela-account case says "Vela refused this request" (Round 18, desk-3, shot desktop-61). **Severity:** S4.
-
-## R18-15 (open, S4, 2026-11-07, Android) — the deep4 and delegate member sheets have no Reject
-
-**Platform:** Android. **Symptom:** a member's sheet for a transaction Vela refuses to sign (deep4, delegate) offers no Reject, where the web, iOS, desktop and the outside page (r17, `can_reject` on Blocked) do. **Severity:** S4.
-
-## R18-16 (open, S4, 2026-11-07, Android) — "Executing…" over an "Executed" body after an execution
-
-**Platform:** Android. **Symptom:** for about 2.2 s after an execution lands, the chip says "Executing…" over a body that already says "Executed", with a transient "isn't recorded" line (r17-6's family). **Severity:** S4.
-
-## R18-17 (open, S4, 2026-11-07, Android) — after a locale change an "Opening the transaction…" sheet never resolves
-
-**Platform:** Android. **Symptom:** a proposal sheet opened after switching the app's language stays on "Opening the transaction…" and never shows the transaction. **Severity:** S4.
-
-## R18-19 (open, S4, 2026-11-07, iOS) — the executing member's fee has no History row
-
-**Platform:** iOS. **Symptom:** the member who executed a multisig transaction paid its network fee (B 0.248201775, A 0.12 in Round 18), but that member's own History shows no row for it — only "+0.5 Received", still an hour later. **Severity:** S4.
-
-## R18-20 (open, S4, 2026-11-07, iOS, web) — "Couldn't check whether it would run" lingers after the network recovers
-
-**Platform:** iOS, web. **Symptom:** after an outage lifts and one Try again recovers the review, the fee line keeps "Couldn't check whether it would run…" for 23 s on iOS and 7–28 s on the web before the priced line returns. No "… anyway" is drawn meanwhile. **Severity:** S4.
-
-## R18-21 (open, S4, 2026-11-07, iOS, Android) — a refusal aimed at the connected multisig's own address offers a Try again that can't help
-
-**Platform:** iOS, Android. **Symptom:** a site's request refused because it targets the connected multisig's own address shows Try again, which can only meet the same refusal. **Severity:** S4. Related to the §31 open item below (the self-call rule for a connected multisig's own address).
-
-## R18-22 (open, S4, 2026-11-07, desktop, dev-only) — a parallel-space keyset replaced an existing fixture account
-
-**Platform:** desktop (dev-fixtures builds only). **Symptom:** entering the parallel space with a keyset re-created a fixture account over an existing one in the profile, instead of refusing or adding beside it. Release builds have no parallel space. **Severity:** S4.
+**Platform:** web. **Symptom:** after an outage lifts and one Try again recovers the review, the fee line keeps "Couldn't check whether it would run…" for 7–28 s on the web (23 s on the since-removed iOS app) before the priced line returns. No "… anyway" is drawn meanwhile. **Severity:** S4.
 
 ## SEC-PARENT-2 (✅ FIXED 2026-11-08, §35; found 2026-11-07, every platform; §31 left open) — a connected multisig's own address is not held to the self-call rule
 
@@ -196,20 +100,6 @@ fork harness (`multisig_fork.rs` `parent::…`).
 
 **Platform:** every wallet surface. **Symptom:** for a Safe that is not on this device's multisig list, whether the account owns it is one `isOwner(account)` `eth_call` answered by the request chain's RPC pool; a lying or compromised node answering `false` would clear the request (a Safe on the list never depends on the read; a node that fails or answers junk refuses "couldn't check"). The signing page stays stricter (it refuses these shapes on any Safe but the account). **Severity:** S4 (recorded in §31 "Left open").
 **Fix (§36, `docs/security/hardening.md` §12):** the read is corroborated — the pool asks a second, independent provider (each checked for its chain id), and "not an owner" / "not a Safe" clears the request only when both agree (`parent_safe_guard::classify_corroborated`), or when the person's own node answered alone ("Only use my node"). One node's "no", or two that differ, refuses "couldn't check". The same holds for a multisig's dApp flow. Vector `signing-truth.json` `owner` (8 cases).
-
-## ANDROID-1 (open, 2026-09-12, spec 047) — the parallel-space flag was found off at 047's first launch
-
-**Symptom:** after 046's last device run (badge on, fixture account active), 047's first
-launch showed the founder's real account and the light theme; `shared_prefs/vela.parallel.xml`
-read `active=false`. No sign-out was tapped and no launch carried `vela.parallelSpace=false`.
-**Status:** not reproduced since; re-entered with `--ez vela.parallelSpace true`. Watch for a
-second occurrence before hunting; `DebugParallelSpace.leave()` is the only writer.
-
-## ANDROID-2 (open, 2026-09-12, spec 045) — the sweep pick opened during the first launch after install once showed no rows
-
-**Symptom:** tapping 发送多个代币 before the balances had arrived, on the first launch after
-an install, left the pick empty for the wait's length; the plain pick and later cold starts
-showed rows in ~2 s. Not reproduced.
 
 ## ANDROID-3 (fixed 2026-09-12, spec 046) — SIWE verdicts printed the corpus placeholders
 

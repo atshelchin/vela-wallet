@@ -40,7 +40,7 @@ without a third-party service or heavy analysis.
 
 ## 6. UX / flow notes
 
-`RecipientTrust` shows a "first time sending here" or "this is a contract" caution. Known contacts (H05) get a positive "known contact" badge that coexists with risk info.
+`RecipientTrust` shows a "first time sending here" or "this is a contract" caution. (The "known contact" badge went with the address book in spec 111, B6.)
 
 ## 7. Acceptance criteria
 

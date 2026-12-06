@@ -40,11 +40,10 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCALES_DIR = join(REPO_ROOT, 'rust/crates/vela-core/i18n/locales');
 const PATHS_FILE = join(REPO_ROOT, 'rust/crates/vela-core/src/i18n/paths.rs');
 const CATALOG_DIR = join(REPO_ROOT, 'rust/crates/vela-core/src/i18n_catalogs');
-// `assets/i18n/` is read AT THIS PATH by every shell and two gates: app-ios
-// (Xcode file lists + bundle-catalogs.sh), app-android (build.gradle.kts and the
-// fixture tests), app-web/vela-wallet (engine.server.ts, at build time), the
-// Kotlin/Swift harnesses, scripts/verify-i18n-parity.mjs and
-// rust/scripts/verify-web.mjs. Moving it is a five-toolchain edit — spec 039
+// `assets/i18n/` is read AT THIS PATH by the web wallet and two gates:
+// app-web/vela-wallet (engine.server.ts, at build time),
+// scripts/verify-i18n-parity.mjs and rust/scripts/verify-web.mjs. Moving it
+// is a multi-place edit — spec 039
 // did exactly one, from the Expo-era `public/i18n`, and the list above is
 // where to look if it ever has to happen again.
 const ASSET_DIR = join(REPO_ROOT, 'assets/i18n');

@@ -1,4 +1,6 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README（桌面应用已于 spec 111 D9 移除），以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误（2026-12-06，spec 111）**：Vela 现在只有网页钱包和由它构建的浏览器扩展（自行分发，不上任何商店）两个形态；iOS / Android 应用、桌面应用（D9）、多签、通讯录、内置 dApp 浏览器、`ethereum-data`、`vela-currency`、`p256-index` 均已删除，语言只剩英文和简体中文。文中涉及这些的模块、依赖与用例是历史记录。
 
 # Vela Wallet — 测试大纲（以用户故事为中心）
 

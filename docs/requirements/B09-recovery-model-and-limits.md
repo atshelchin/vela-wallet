@@ -1,5 +1,7 @@
 # B09 · Recovery Model (OS Passkey Sync) & Honest Limits
 
+> **Spec 111 (2026-12-06):** there is no key index. A new device adds a wallet **address first**: the wallet reads the Safe's passkey public keys from Ethereum, the person asserts once with a local passkey, and the derived address must equal the one entered (D5, B11, B13). A wallet created before spec 111 and not yet on Ethereum is found through the Gnosis registry **contract**, read-only (D6). A multi-key wallet must be activated on Ethereum before it can be added on another device. What is true: `rust/crates/vela-core/src/app/login.rs`, `rust/crates/vela-core/src/registry_chain.rs`; `specs/111-slim-vela/spec.md`.
+
 > **Superseded (R23): the code contradicts the recovery model in part. The limits are right (1–7 founding keys, any one signs, keys fixed, no social recovery). What is too narrow or missing: any founding key recovers the account, not only a synced passkey (a phone over hybrid, a security key that never syncs); the index's answer is checked against the registry contract on Gnosis, then the Ethereum backup copy; a multi-key group only the index vouches for is saved unconfirmed and shows no address to receive at until the chain confirms it; a single-key wallet can be rebuilt on the device from two signatures.**
 >
 > **What is true:** `rust/crates/vela-core/src/registry_resolve.rs` (`identity_of`, `confirm_step`), `rust/crates/vela-core/src/app/login.rs`; `docs/security/hardening.md` §7; `docs/SECURITY-MODEL.md` §8 (keys and accounts). Checked against the code at commit `fa6083c87` (R23, 2026-11-09). This document is kept as history; it does not describe the product.
@@ -44,7 +46,7 @@ stated plainly, not hidden.
 ## 5. Non-functional requirements
 
 - **NFR-1** — No false comfort: never imply Vela can restore an account it architecturally cannot (A02/A03).
-- **NFR-2** — Guidance is consistent across all 15 locales (M05).
+- **NFR-2** — Guidance is consistent across both locales (M05).
 
 ## 6. UX / flow notes
 

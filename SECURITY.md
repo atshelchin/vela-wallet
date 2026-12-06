@@ -25,8 +25,8 @@ we will arrange it.
 
 - The component and the version or commit. The version is on each app's About or Settings page,
   for example `0.9.8 (ced8298)`.
-- The platform: web wallet, Chrome extension, iOS, Android, desktop (and which
-  OS), the signing page, or a service.
+- The platform: web wallet (and which browser and OS), Chrome extension, the signing page, or a
+  service.
 - What an attacker needs before the attack works: a connected site, a malicious RPC, a
   compromised service, an installed app, physical access, and so on.
 - Steps to reproduce, ideally with a proof of concept on a testnet or a local fork. Synthetic
@@ -54,8 +54,7 @@ If we miss a target, say so in the thread.
 ## Coordinated disclosure
 
 - By default we ask for **90 days** from your report before public disclosure. We may ask for an
-  extension if a fix needs an app-store review or a slow-to-update package, such as the
-  hand-installed browser extension.
+  extension if a fix needs a slow-to-update package, such as the hand-installed browser extension.
 - If a fix ships sooner, we would like to publish together once enough users have updated.
 - Once a fix is released, we publish an advisory. That includes issues found internally if they
   affected released versions.
@@ -72,16 +71,15 @@ under this policy, which means you:
   reach any by accident;
 - do not degrade our services: no load testing, no denial of service, and no spam against
   production hosts;
-- do not write to production services more than a test requires. Key-index registrations and
-  Safe Genesis Registry records go on-chain and are permanent. Prefer a local stand-in (both
-  services are open source; see Scope).
+- do not write to production services more than a test requires. What the relay submits goes
+  on-chain and is permanent. Prefer a local stand-in (the relay is open source; see Scope).
 - do not use social engineering, phishing or physical attacks against Vela staff or users;
 - give us reasonable time to fix the issue before you disclose it, as described above.
 
 If someone else brings a legal claim over research you did under this policy, we will make it
 known that your research was authorised under this policy. This safe harbour covers only Vela's
 own code and services. It cannot authorise testing against third parties, such as chains, RPC
-providers, Safe's contracts, passkey providers or app stores. Their own policies apply.
+providers, Safe's contracts, passkey providers or browser vendors. Their own policies apply.
 
 ## Scope
 
@@ -89,23 +87,16 @@ In scope: code in these repositories, as released, and these services as Vela ru
 
 | Component | Where |
 | --- | --- |
-| Shared Rust core (`vela-core`): signing, clear signing, guards, fees, multisig rules | [`rust/`](rust/) |
+| Shared Rust core (`vela-core`): signing, clear signing, guards, fees, the Ethereum activation gate, address-first sign-in | [`rust/`](rust/) |
 | Web wallet (`wallet.getvela.app`) and the Chrome extension | [`app-web/vela-wallet/`](app-web/vela-wallet/) |
-| iOS, Android and desktop (macOS, Windows, Linux) apps | [`app-ios/`](app-ios/), [`app-android/`](app-android/), [`app-desktop/`](app-desktop/) |
 | Trusted Signer page (`sign.getvela.app`) | [`app-web/trusted-signer/`](app-web/trusted-signer/) |
-| Website and its API (`getvela.app`), including `/.well-known/` association files | [`app-web/getvela.app/`](app-web/getvela.app/) |
-| Relay: bundler and fee sponsor | [mondaylabsltd/vela-relay](https://github.com/mondaylabsltd/vela-relay) |
-| Public-key index and its registry contracts | [mondaylabsltd/p256-index](https://github.com/mondaylabsltd/p256-index) |
-| Multisig genesis service, its mailbox, and the `SafeGenesisRegistry` contract | [mondaylabsltd/safe-genesis-registry](https://github.com/mondaylabsltd/safe-genesis-registry) |
-| Exchange-rate service | [mondaylabsltd/vela-currency](https://github.com/mondaylabsltd/vela-currency) |
-| Chain data and ERC-7730 descriptors as served by `ethereum-data.getvela.app` | [atshelchin/ethereum-data](https://github.com/atshelchin/ethereum-data) |
+| Website and its API (`getvela.app`), including the bug-report endpoint | [`app-web/getvela.app/`](app-web/getvela.app/) |
+| Relay: bundler and gas quotes (it sponsors nothing) | [mondaylabsltd/vela-relay](https://github.com/mondaylabsltd/vela-relay) |
+| The Gnosis registry contract that wallets created before December 2026 (spec 111) are recorded in — read only now — and how the wallet reads it at sign-in | [mondaylabsltd/p256-index](https://github.com/mondaylabsltd/p256-index) |
 | Release integrity: build provenance, signed packages | [`.github/workflows/`](.github/workflows/), [`docs/RELEASING.md`](docs/RELEASING.md) |
 
-The multisig feature has not been released yet; it is on the `feat/multisig-account` branch.
-Reports against it are welcome and in scope.
-
 **Supported versions.** We fix the latest release only. The web wallet always runs the latest
-release. On desktop and with the extensions, update to the newest
+release. With the extension, update to the newest
 [release](https://github.com/mondaylabsltd/vela-wallet/releases). A report against `main` or a
 feature branch is welcome; tell us the commit.
 

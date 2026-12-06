@@ -1,8 +1,8 @@
 # Vendored copy of ClientMCP's Rust client (`crates/client` in
-# github.com/atshelchin/clientmcp), every native shell's end of the AI agent's
-# bridge (spec 103, spec 104): the desktop's directly, the phones' through
-# `vela-agent` in vela-core-uniffi. The owner chose a copy over a git
-# dependency (2026-10-21).
+# github.com/atshelchin/clientmcp), the native shells' end of the AI agent's
+# bridge (spec 103, spec 104), through `vela-agent`. The owner chose a copy
+# over a git dependency (2026-10-21). Its consumers (the phone and desktop
+# apps) are gone since spec 111 D8/D9; nothing shipped links it today.
 #
 # Source: clientmcp crates/client at 76e801facf484dc3f0f7e55d53e65a21c5ce76e5
 # (branch rust-client; not yet on GitHub).

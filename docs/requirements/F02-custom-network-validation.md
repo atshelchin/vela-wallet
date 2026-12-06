@@ -41,7 +41,7 @@ sign — the same failure B05 guards at the passkey layer. Validation up-front p
 
 ## 6. UX / flow notes
 
-Add-network form: RPC URL + chain metadata → validation progress → success or a specific "missing X" error. Custom/test networks never get sponsored gas (G06).
+Add-network form: RPC URL + chain metadata → validation progress → success or a specific "missing X" error. Nothing is sponsored on any network (spec 111 D4).
 
 ## 7. Acceptance criteria
 

@@ -1,5 +1,5 @@
 {
-  "about": "The launch animation, the one source for every platform (web, iOS, Android, desktop). scripts/gen-launch.mjs writes each platform's scene from this file; edit it here and run `npm --prefix scripts run gen:launch`. Coordinates are the phone canvas's; time is frames at `fps`. Converted from the Lottie files it replaces (2026-11-14), and drawn by each platform's own vector and animation APIs — no animation runtime.",
+  "about": "The launch animation, the one source for every platform (web and desktop; the iOS and Android apps were removed in spec 111). scripts/gen-launch.mjs writes each platform's scene from this file; edit it here and run `npm --prefix scripts run gen:launch`. Coordinates are the phone canvas's; time is frames at `fps`. Converted from the Lottie files it replaces (2026-11-14), and drawn by each platform's own vector and animation APIs — no animation runtime.",
   "fps": 60,
   "durationFrames": 102,
   "easing": [

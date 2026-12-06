@@ -1,5 +1,7 @@
 # F01 · Supported Networks Registry (24 Chains + Custom)
 
+> **Spec 111 (2026-12-06) (B3):** chain metadata and logos ship in the build; nothing about a network is fetched (the chain-data service is gone). A network a dApp or a person adds is described by what they gave.
+
 > **Superseded (R23): the code contradicts the network list in part. The 24 mainnets (20 shown by default; Stable, MegaETH, Plume and XRPL EVM hidden) match the code. Not in this document: the built-in list also holds 9 testnets for the testnet environment (spec 105), and every read a signing verdict stands on is asked of two independent providers and chain-id probed first.**
 >
 > **What is true:** `rust/crates/vela-core/src/app/network_admin.rs` (`BUILTIN_CHAINS`), `rust/crates/vela-core/src/app/shown_networks.rs`; `docs/security/hardening.md` §12. Checked against the code at commit `fa6083c87` (R23, 2026-11-09). This document is kept as history; it does not describe the product.
@@ -27,13 +29,12 @@ Plume and XRPL EVM** stay Vela networks (relay, fees, logos, clear signing) but 
 only on their word (`shown_by_default: false`; `shown_networks.rs`, stored as `vela.shownNetworks`):
 Settings → Add network (or a site's `wallet_addEthereumChain`) shows one again as a Vela network in one
 step, and removing one keeps its settings. A device with no record is settled once, by the core: each
-of the four stays shown where the device finds the person using it — a last-known balance, activity, a
-multisig, a token added there, an RPC/explorer of their own, the network added by hand earlier.
+of the four stays shown where the device finds the person using it — a last-known balance, activity, a token added there, an RPC/explorer of their own, the network added by hand earlier.
 
 ## 2. Background & context
 
 The account model (B06) and address (B07) are chain-independent, so "supporting a chain" is mostly
-configuration: RPC discovery (F03), price venue (E02), Chainlink feed (E04), and — for custom chains —
+configuration: RPC discovery (F03), Chainlink feed (E04; on Ethereum mainnet only since spec 111), and — for custom chains —
 a contract-suite check (F02). Tempo is special: no native coin, gas in stablecoins (G10).
 
 ## 3. Users & stories

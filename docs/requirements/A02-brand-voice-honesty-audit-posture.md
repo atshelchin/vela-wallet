@@ -12,7 +12,7 @@
 
 Vela's brand stance is **candor over hype**: honest about trade-offs, honest about alpha status,
 honest about the audit gap. This doc codifies the verbatim taglines, the voice constraints, and the
-**mandated audit/alpha phrasing** so that no screen, doc, or store listing drifts into false comfort or
+**mandated audit/alpha phrasing** so that no screen, doc, or release page drifts into false comfort or
 false alarm.
 
 ## 2. Background & context
@@ -38,7 +38,7 @@ scheduled. The brand is a solo founder building fully in the open, which is itse
 ## 5. Non-functional requirements
 
 - **NFR-1** — Voice: plain, specific, "we write down what, and why." No FOMO, no scarcity, no speculation hooks.
-- **NFR-2** — All 15 locales (M05) must preserve the honesty framing, not soften or dramatize it.
+- **NFR-2** — Both locales (English and Simplified Chinese, M05) must preserve the honesty framing, not soften or dramatize it.
 
 ## 6. UX / flow notes
 
@@ -62,5 +62,5 @@ Feedback is a quiet Settings row → prefilled GitHub bug report (N04), not a na
 ## 10. Source anchors
 
 - `app-web/getvela.app/src/content/docs/whitepaper.md`, `app-web/getvela.app/src/content/blog/vela-is-in-alpha.md`.
-- `docs/store-submission/privacy-and-review.md`.
+- `docs/privacy-evidence.md` (the data-flow evidence behind the privacy policy).
 - `docs/CONTENT-SOURCE-100-CLUES.md` — guardrails + clues 2, 9, 10, 16, 93, 94.

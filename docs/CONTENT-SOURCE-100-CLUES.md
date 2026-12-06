@@ -1,4 +1,4 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README（iOS / Android 应用已在 spec 111 D8 删除，桌面应用已在 D9 删除），以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
 
 nnmpmpnpsp
 
@@ -16,6 +16,8 @@ nnmpmpnpsp
 
 ## ⚠️ Content-Accuracy Guardrails (read before writing anything)
 
+> **Superseded facts — spec 111, 2026-12-06 (wins over everything below, including the spec 080 list).** Vela ships as **two surfaces**: the web wallet and the browser extension built from it (distributed by Vela as a release download, loaded unpacked — **not** on the Chrome Web Store or any store). **No iOS, Android or desktop app (D8, D9), no app-store listing, no paid download.** Gone: multisig, the address book (contacts), the built-in dApp browser (desktop included), the `ethereum-data` chain-data service (networks and logos are built in; built-in tokens are only USDC, USDT/USDT0 and DAI, plus tokens added by address), the `vela-currency` rate service and DEX pricing (prices come only from Chainlink feeds on Ethereum mainnet; a stale, zero or negative answer is "price unavailable"), and the `p256-index` passkey index (a wallet is recorded by its own first transaction on Ethereum, paid by the account; sign-in on a new device is address first; the Gnosis registry contract is only read, for wallets made before). Languages: **English and Simplified Chinese** only. The wallet name lives only in the passkeys and on the devices. Clues 11, 13, 15, 16, 20, 26, 28, 30, 35, 46, 49, 62, 75, 76, 81, 82, 85, 99 and cluster L carry facts this removes.
+>
 > **Superseded facts — spec 080, 2026-09-22.** The public site and docs at getvela.app were re-verified against the code and the service repositories. Where this document disagrees with [`specs/080-site-content-accuracy/claim-ledger.md`](../specs/080-site-content-accuracy/claim-ledger.md), **the claim ledger wins**. The corrections most likely to be reintroduced from the clues below:
 > - **20 networks shown by default** (owner decision 2026-10-29; Stable, MegaETH, Plume and XRPL EVM are still supported, hidden by default, added back in Settings → Add network), not 12 or 24 (clue 14 and elsewhere).
 > - **Keys**: one to seven per wallet, any one signs (1-of-n), fixed at creation; kinds are synced passkeys, another phone (QR), and hardware security keys. A single unsynced key needs a second. Not "a passkey in the secure enclave unlocked by your face".
@@ -29,9 +31,9 @@ nnmpmpnpsp
 
 These come straight from the codebase and override intuition. Violating them produces factually wrong content.
 
-- **The main repo `README.md` is STALE. Treat `getvela.app/` docs + `docs/store-submission/` as canonical.** The README still says **"8 EVM networks"**, a **"~60% markup (gasPrice × 1.6)"**, a **"one-time" gas deposit**, and **"DApp Connect over Bluetooth (BLE)"**. The current facts are **12 networks**, **~2× cost with a ~3× cap**, a **non-refundable + re-activatable** gas account, and **dApp Connect over a WalletPair WebSocket relay — Bluetooth was dropped entirely.**
+- **The main repo `README.md` is STALE. Treat `getvela.app/` docs + `docs/privacy-evidence.md` as canonical.** The README still says **"8 EVM networks"**, a **"~60% markup (gasPrice × 1.6)"**, a **"one-time" gas deposit**, and **"DApp Connect over Bluetooth (BLE)"**. The current facts are **12 networks**, **~2× cost with a ~3× cap**, a **non-refundable + re-activatable** gas account, and **dApp Connect over a WalletPair WebSocket relay — Bluetooth was dropped entirely.**
 - **There is NO Bluetooth.** Source headers say so explicitly ([src/services/walletpair-transport.ts](../src/services/walletpair-transport.ts):5-9). Legacy type names like `BLEIncomingRequest` are artifacts. Never write "pair over Bluetooth."
-- **Audit phrasing is mandated.** There is **no third-party audit and none is scheduled.** Never write "audit planned/coming." Allowed framing: Safe contracts are independently audited; Vela's *own integration* is not, and review = open source + community + AI-assisted, explicitly *not* equivalent to a professional audit. (`app-web/getvela.app/src/content/docs/whitepaper.md`, `docs/store-submission/privacy-and-review.md`)
+- **Audit phrasing is mandated.** There is **no third-party audit and none is scheduled.** Never write "audit planned/coming." Allowed framing: Safe contracts are independently audited; Vela's *own integration* is not, and review = open source + community + AI-assisted, explicitly *not* equivalent to a professional audit. (`app-web/getvela.app/src/content/docs/whitepaper.md`)
 - **"No token, ever."** No airdrop, no farming, nothing to buy.
 - **Vela is in alpha** — say so honestly; do **not** add scary "tolerate bugs / beta" banners (brand stance is trust > disclaimers).
 - **`src/services/deployer-api.ts` is a mock/placeholder.** Its address-derivation and deployment flow are simulated — never present them as production behavior. Production bundler facts come from [bundler-service.ts](../src/services/bundler-service.ts).
@@ -62,7 +64,7 @@ These come straight from the codebase and override intuition. Violating them pro
 
 **9. Alpha status — honesty as positioning.** Status is shown openly as **"alpha · v0.1"** in the site top bar. Brand voice = candor over hype ("Honest about trade-offs… we write down what, and why"). Source: `app-web/getvela.app/src/content/blog/vela-is-in-alpha.md` (2026-06-16), `about/+page.svelte`.
 
-**10. Audit status (mandated phrasing).** Safe contracts are independently audited; **Vela's own integration has NOT had a third-party audit and none is scheduled** — "a goal for when the project can fund one, not a commitment with a date." Source: whitepaper.md, `docs/store-submission/privacy-and-review.md`. See guardrails above.
+**10. Audit status (mandated phrasing).** Safe contracts are independently audited; **Vela's own integration has NOT had a third-party audit and none is scheduled** — "a goal for when the project can fund one, not a commitment with a date." Source: whitepaper.md. See guardrails above.
 
 **11. Fully open source and self-hostable.** App + all four backend services (relay, p256-index, chain data, exchange rates) are **MIT-licensed and self-hostable** via Settings → Advanced → Service Endpoints. Source: whitepaper.md, [README.md](../README.md). This "self-hostable wallet" claim is uniquely defensible — competitors can't match it.
 
@@ -108,7 +110,7 @@ These come straight from the codebase and override intuition. Violating them pro
 
 **29. Resilient multi-source RPC pool with auto-failover.** Each chain auto-discovers ~15–25 RPC endpoints, scored by source tier + measured latency + reliability, with automatic failover, exponential-cooldown banning, and self-healing (if everything is banned, it clears and rebuilds). No single hardcoded RPC. Source: [src/services/rpc-pool.ts](../src/services/rpc-pool.ts).
 
-**30. Privacy: no accounts, no email, no KYC, no tracking.** Servers store only your passkey public key + chosen account name (published on-chain on Gnosis by design). The **app ships with zero analytics/crash/tracking SDK**, `NSPrivacyTracking=false`, and the only app permission is **Camera (QR)**. The website uses cookieless self-hosted analytics (Rybbit). Source: whitepaper.md, `docs/store-submission/privacy-and-review.md`, [package.json](../package.json). **Keywords:** no KYC wallet, privacy wallet, no tracking.
+**30. Privacy: no accounts, no email, no KYC, no tracking.** Servers store only your passkey public key + chosen account name (published on-chain on Gnosis by design). The **app ships with zero analytics/crash/tracking SDK**, `NSPrivacyTracking=false`, and the only app permission is **Camera (QR)**. The website uses cookieless self-hosted analytics (Rybbit). Source: whitepaper.md, `docs/privacy-evidence.md`, [package.json](../package.json). **Keywords:** no KYC wallet, privacy wallet, no tracking.
 
 **31. One passkey per wallet (current constraint), backup is the OS sync.** A second backup passkey is not yet supported (a signer-module constraint); the redundancy is iCloud/Google passkey sync. Source: `+page.svelte`:1191-1198. State this honestly in recovery content.
 

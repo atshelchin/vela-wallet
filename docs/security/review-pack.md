@@ -10,6 +10,11 @@ release, v0.9.8 on `main`, predates the Round 21–22 hardening and the multisig
 ([SECURITY-MODEL §1](../SECURITY-MODEL.md#1-scope-and-status)). Every path and symbol below is
 checked to exist by `scripts/ci/check-doc-claims.mjs` in CI.
 
+**Spec 111 (2026-12-06).** Vela now ships as the web wallet and the Chrome extension built from
+it (self-distributed, not on any store). The iOS and Android apps (D8), the desktop app (D9), multisig,
+the address book, the dApp browser and the key-index, chain-data and exchange-rate services are
+gone; this pack was updated to match. The line counts in §1 are from the commit above (the desktop app's 228,459 lines, removed in D9, are no longer listed).
+
 ---
 
 ## 1. Components and size
@@ -19,27 +24,20 @@ above. "Core" is where every rule lives; the shells render it and perform I/O.
 
 | Component | Language | Scope | Lines |
 | --- | --- | --- | ---: |
-| **Core** (`vela-core`): signing, clear signing, guards, fees, RPC pool, multisig rules, WebAuthn, CTAP | Rust | `rust/crates/vela-core/src` (includes inline unit tests) | 180,223 |
+| **Core** (`vela-core`): signing, clear signing, guards, fees, RPC pool, WebAuthn, CTAP (multisig rules then; removed) | Rust | `rust/crates/vela-core/src` (includes inline unit tests) | 180,223 |
 | Core integration tests and fork tests | Rust | `rust/crates/vela-core/tests` | 130,704 |
-| Bindings: UniFFI (iOS, Android), wasm (web) | Rust | `rust/crates/vela-core-uniffi`, `rust/crates/vela-core-wasm` | 15,833 |
+| Bindings: wasm (web) (then also UniFFI for the phones, removed in spec 111) | Rust | `rust/crates/vela-core-wasm` | 15,833 (with UniFFI) |
 | AI agent runner (spec 103) | Rust | `rust/crates/vela-agent` | 3,653 |
-| Desktop app (gpui) | Rust | `app-desktop/vela-wallet/src` | 227,735 |
-| Windows passkey crate | Rust | `app-desktop/vela-passkey-win` | 724 |
 | Web wallet and Chrome extension | TypeScript, Svelte | `app-web/vela-wallet/src`, excluding tests and generated code | 167,718 |
 | Web wallet tests | TypeScript | `*.test.ts` / `*.spec.ts` under `app-web/vela-wallet/src` | 104,235 |
 | Web generated wire types | TypeScript | `app-web/vela-wallet/src/lib/*/generated` | 13,746 |
 | Extension background and content scripts | JavaScript | `app-web/vela-wallet/extension` | 5,324 |
 | **Signing page** | JavaScript | `app-web/trusted-signer/src` (6,315 of it locale strings) | 15,161 |
-| iOS app | Swift | `app-ios/VelaWallet/VelaWallet` | 114,899 |
-| iOS tests (unit, UI) | Swift | `app-ios/VelaWallet/VelaWalletTests`, `app-ios/VelaWallet/VelaWalletUITests` | 88,043 |
-| Android app | Kotlin | `app-android/vela-wallet/app/src/main` | 120,859 |
-| Android tests (unit, instrumented) | Kotlin | `app-android/vela-wallet/app/src/test`, `app-android/vela-wallet/app/src/androidTest` | 65,035 |
 | Website (association files, headers, analytics, docs) | TypeScript, Svelte, Markdown | `app-web/getvela.app` | — |
 
 **Out of this repository, in scope of [SECURITY.md](../../SECURITY.md#scope):** the relay
-(`vela-relay`), the key index and its registry contract (`p256-index`), the multisig genesis
-service, mailbox and `SafeGenesisRegistry` (`safe-genesis-registry`), rates (`vela-currency`)
-and chain data (`ethereum-data`). **Out of scope:** Safe, Safe4337Module, the Safe passkey
+(`vela-relay`) and the Gnosis registry contract that pre-111 wallets are recorded in
+(`p256-index`; read only by the wallet now). **Out of scope:** Safe, Safe4337Module, the Safe passkey
 contracts, EntryPoint and Multicall3, used unmodified.
 
 ---
@@ -57,10 +55,9 @@ Where a bug costs funds or authority. Start here.
 | **Simulation and corroboration** | `rust/crates/vela-core/src/app/corroborate.rs`, `sim_outcome::classify_envelope`, `rust/crates/vela-core/src/app/rpc_pool.rs` (witness phase, chain-id probe) | one lying node producing a plain verdict; two endpoints of one provider counted as independent; a witness answer reused across chains |
 | **Fees** | `rust/crates/vela-core/src/app/fee_policy.rs` (`settlement_gas_cap`, `IN_BAND_PRICE`, `fee_figure`), `send::press_frozen`, `send::max_shown_exact` | a charge above what was shown; a relay bill above the cap; a quote change under the press that signs |
 | **SafeOp validity** | `user_op::validity_window`, `user_op::stamp_validity`, `user_op::is_expired_rejection` | an operation signed with no expiry, or one a relay can land late |
-| **Multisig authority** | `rust/crates/vela-core/src/multisig.rs` (`review`, `read_batch`, `deployed_check`, `counterfactual_authority`, `approval_from_assertion`), `rust/crates/vela-core/src/multisig_review.rs` (`StateVerdict`, `signing_gate`), `rust/crates/vela-core/src/app/multisig_proposals.rs` (`read_proposal`, `next_nonce_of`, `authorize_signing`), `multisig_review_state::door_with` | a member signing a safeTxHash its device did not recompute; an undeclared control change that reads as declared; a stranger's approval counted; the review door open on an unread review |
-| **Key index** | `rust/crates/vela-core/src/registry_resolve.rs` (`identity_of`, `confirm_step`), `rust/crates/vela-core/src/app/login.rs`, `app::receive_standing`, `webauthn::recover_candidates` | a lying index that gets a co-owned address shown as a receive address |
+| **Activation and sign-in (spec 111)** | `rust/crates/vela-core/src/app/activation.rs` (the Ethereum activation gate), `rust/crates/vela-core/src/app/login.rs` (address-first sign-in), `rust/crates/vela-core/src/registry_chain.rs` (Gnosis registry contract reads, legacy wallets), `rust/crates/vela-core/src/registry_resolve.rs` (`confirm_step`), `app::receive_standing`, `webauthn::recover_candidates` | a send off Ethereum before the Safe has code there; a sign-in that saves a wallet whose key set does not derive the address entered, or whose assertion verifies against none of its keys; an unconfirmed pre-111 record shown as a receive address |
 | **The signing page** | `app-web/trusted-signer/src/lib/resolve.js`, `app-web/trusted-signer/src/lib/digest.js`, `app-web/trusted-signer/src/lib/safeop.js`, `app-web/trusted-signer/src/sw.js`; core side `rust/crates/vela-core/src/trusted_signer/integrity.rs`, `rust/crates/vela-core/src/trusted_signer/launch.rs`, `rust/crates/vela-core/src/signing_venue.rs`; web `app-web/vela-wallet/src/lib/signing/page-handoff.svelte.ts` | the page signing a digest it did not compute; the wallet opening bytes other than the hashed ones; the Service Worker serving bytes that do not hash to their path |
-| **Passkey domain and app associations** | `app-web/getvela.app/src/routes/.well-known/assetlinks.json/+server.ts`, `app-web/getvela.app/src/routes/.well-known/apple-app-site-association/+server.ts`, `service_defaults::relying_party_id`, `service_defaults::web_relying_party_id` | an identity beyond the two release apps; a test build reaching `getvela.app` platform passkeys |
+| **Passkey domain and app associations** | `service_defaults::relying_party_id`, `service_defaults::web_relying_party_id`; getvela.app's association files (`app-web/getvela.app/src/routes/.well-known/`), which still name the two former phone apps until they are removed (spec 111 D8) | an identity beyond those; a test build reaching `getvela.app` platform passkeys |
 | **Web origin** | `app-web/vela-wallet/src/lib/security-headers.ts`, `app-web/vela-wallet/vite.config.ts` (CSP hashes), `app-web/vela-wallet/src/hooks.server.ts` | script execution on `wallet.getvela.app` (it holds the passkey ceremony for every `getvela.app` account) |
 
 ---
@@ -81,13 +78,12 @@ Prerequisites, per component, are in each README. The short version:
 # Core: unit, conformance corpus, proptests, machines (what CI runs)
 cd rust && cargo test --workspace --features vela-core/i18n-all,vela-core/dev-fixtures,vela-core/crux
 
-# Core fork tests (ignored by default): a local anvil fork of Gnosis, the genesis service,
-# the relay and the key index as local stand-ins. Needs foundry and the safe-genesis-registry
-# checkout (scripts/onchain/multisig-fork/README.md).
+# Core fork tests (ignored by default): a local anvil fork of Gnosis and the relay as local
+# stand-ins. The harness is still the multisig-era one (it also starts the genesis service and
+# needs the safe-genesis-registry checkout; scripts/onchain/multisig-fork/README.md).
 FORK_PORT=97xx scripts/onchain/multisig-fork/up.sh
 VELA_MULTISIG_FORK=1 FORK_PORT=97xx cargo test -p vela-core --features crux,dev-fixtures \
-  --test signing_truth_fork -- --ignored --nocapture        # also multisig_fork, lying_index_fork,
-                                                             # safe_op_window_fork, erc6492_fork
+  --test signing_truth_fork -- --ignored --nocapture        # also safe_op_window_fork, erc6492_fork
 
 # Web wallet (Node 22, Bun package manager)
 cd app-web/vela-wallet && bun install --frozen-lockfile && bun run check && bun run test:unit -- --run && bun run build
@@ -97,23 +93,22 @@ cd app-web/trusted-signer && node samples/build-single.mjs --check
 
 # The web core, byte for byte in the pinned container
 rust/scripts/reproduce-web.sh
-
-# Desktop
-cd app-desktop/vela-wallet && cargo test
 ```
 
 The fork harness uses local stand-ins for every service; nothing here needs a Vela account,
 key or production service. **Please do not write to production services** (SECURITY.md, safe
-harbour): key-index registrations and registry records are permanent.
+harbour): what the relay submits lands on chain and is permanent.
 
-CI (`.github/workflows/ci.yml`) runs on every pull request: the core on Linux and macOS, the
-Kotlin and Swift binding corpora, the web unit suite and two e2e specs
-(`extension-site-start.e2e.ts`, `security-headers.e2e.ts`), the website's unit suite (its
-app-association files, security.txt and headers among them), the signing page's rebuild under
+CI (`.github/workflows/ci.yml`) runs on every pull request: the core (Linux), the
+web unit suite and two e2e specs
+(`extension-site-start.e2e.ts`, `security-headers.e2e.ts`), the website's unit suite (security.txt
+and headers among them), the signing page's rebuild under
 Bun and Node, the supply-chain gates, the web-core rebuild, and the claims check. Which of
 these stop a merge is the repository's branch-protection setting, an owner action this
-repository cannot show. The full web e2e suite, the signing-page suites and the fork suites run
-nightly (`.github/workflows/nightly.yml`); nightly runs gate no merge.
+repository cannot show. The full web e2e suite and the signing-page suites run nightly
+(`.github/workflows/nightly.yml`); nightly runs gate no merge. The fork suites
+(`*_fork.rs`) run in no CI job since the multisig fork job went (spec 111):
+run them by hand against the harness above.
 
 ---
 
@@ -121,13 +116,12 @@ nightly (`.github/workflows/nightly.yml`); nightly runs gate no merge.
 
 | Corpus | Where | Replayed by |
 | --- | --- | --- |
-| Conformance vectors (crypto, ABI, EIP-712, Safe addresses, WebAuthn, identicons, i18n) | `rust/crates/vela-core/tests/vectors/` (65 files) | Rust, the Kotlin and Swift bindings, the shipped wasm (`rust/crates/vela-core/tests/conformance.rs`) |
-| Security rules | `rust/crates/vela-core/tests/vectors/rules/`: `parent-safe-guard.json`, `multisig-self-call.json`, `signing-truth.json`, `lying-index.json`, `settlement-gas-cap.json`, `send-fee-cover.json`, `rp-id.json`, `production-writes.json`, `passkey-errors.json`, `transport-failures.json` | the core and every shell through the real core |
-| Multisig review | `rust/crates/vela-core/tests/vectors/multisig/`, `rust/crates/vela-core/tests/vectors/multisig-review/` | the core and every shell's review replay |
-| Fork tests (real contracts on a local Gnosis fork) | `rust/crates/vela-core/tests/multisig_fork.rs`, `rust/crates/vela-core/tests/signing_truth_fork.rs`, `rust/crates/vela-core/tests/lying_index_fork.rs`, `rust/crates/vela-core/tests/safe_op_window_fork.rs`, `rust/crates/vela-core/tests/erc6492_fork.rs` (with `scripts/onchain/erc6492/verify.mjs`); the lying RPC is `rust/crates/vela-core/tests/fork_proxy` | nightly CI, all five in the `multisig-fork` job; the job skips itself while `vars.SGR_MAILBOX_REF` (the pinned genesis service the harness starts) is unset |
+| Conformance vectors (crypto, ABI, EIP-712, Safe addresses, WebAuthn, identicons, i18n) | `rust/crates/vela-core/tests/vectors/` | Rust and the shipped wasm (`rust/crates/vela-core/tests/conformance.rs`) |
+| Security rules | `rust/crates/vela-core/tests/vectors/rules/`: `parent-safe-guard.json`, `signing-truth.json`, `settlement-gas-cap.json`, `send-fee-cover.json`, `rp-id.json`, `production-writes.json`, `passkey-errors.json`, `transport-failures.json` | the core and the shells through the real core |
+| Activation (spec 111) | `rust/crates/vela-core/tests/vectors/activation.json` | `rust/crates/vela-core/tests/activation_vectors.rs` |
+| Fork tests (real contracts on a local Gnosis fork) | `rust/crates/vela-core/tests/signing_truth_fork.rs`, `rust/crates/vela-core/tests/safe_op_window_fork.rs`, `rust/crates/vela-core/tests/erc6492_fork.rs` (with `scripts/onchain/erc6492/verify.mjs`); the lying RPC is `rust/crates/vela-core/tests/fork_proxy` | nightly CI, in the multisig-era `multisig-fork` job, which skips itself while `vars.SGR_MAILBOX_REF` (the pinned genesis service the harness starts) is unset |
 | Signing-page suites (hostile inputs, takeover shapes, digests, the SW pin) | `app-web/trusted-signer/samples/` (`hostile-test.mjs`, `takeover-test.mjs`, `safeop-test.mjs`, `sw-pin-test.mjs`, …) | `scripts/ci/trusted-signer-suites.sh` |
-| Web end to end | `app-web/vela-wallet/e2e/` (`parent-safe-guard.e2e.ts`, `page-from-bytes.e2e.ts`, `security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `extension-site-start.e2e.ts` also in CI `web`) |
-| Cross-platform scenario manifest | `docs/scenarios/multisig.yaml` | `scripts/ci/check-scenarios.mjs` |
+| Web end to end | `app-web/vela-wallet/e2e/` (`page-from-bytes.e2e.ts`, `security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `extension-site-start.e2e.ts` also in CI `web`) |
 
 ---
 
@@ -178,14 +172,15 @@ procedure is [`verify.md`](verify.md).
    page you are served is a published, rebuildable version. *Does not prove:* authority for a
    `getvela.app` account ([SECURITY-MODEL §6.7](../SECURITY-MODEL.md#67-the-signing-page)).
 4. **The release you downloaded came from CI.** `gh attestation verify <file> --repo
-   mondaylabsltd/vela-wallet` for every release file; macOS images also pass `xcrun stapler
-   validate`. *Proves:* provenance. *Does not prove:* reproducibility; native builds are attested,
-   not reproducible.
-5. **Who may use your passkeys.** `curl https://getvela.app/.well-known/assetlinks.json` and
-   `curl https://getvela.app/.well-known/apple-app-site-association` must list exactly the two
-   release apps in [SECURITY-MODEL §4](../SECURITY-MODEL.md#4-trust-assumptions). *Proves:* which
-   native apps the OS lets use platform passkeys. *Does not prove:* anything about CTAP clients or
-   browser extensions, which these files do not gate.
+   mondaylabsltd/vela-wallet` for every release file (today the extension zip and `SHA256SUMS`).
+   *Proves:* provenance. *Does not prove:* reproducibility; the extension zip is attested, and only
+   its web core is rebuilt byte for byte.
+5. **Who may use your passkeys.** Vela has no phone apps since spec 111, so
+   `curl https://getvela.app/.well-known/assetlinks.json` and
+   `curl https://getvela.app/.well-known/apple-app-site-association` should list no app; until
+   they are removed (D8) they list exactly the two former release apps and nothing else.
+   *Proves:* which native apps the OS lets use platform passkeys. *Does not prove:* anything
+   about CTAP clients or browser extensions, which these files do not gate.
 6. **The defences exist.** Run the core tests and the vectors (§4 above), and the claims check
    `node scripts/ci/check-doc-claims.mjs`, which fails if a code location cited in the security
    documents names nothing. *Proves:* the cited rules and tests exist and pass. *Does not prove:*

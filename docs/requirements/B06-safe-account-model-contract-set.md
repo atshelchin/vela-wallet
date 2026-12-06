@@ -50,7 +50,7 @@ No direct UI. Surfaces indirectly as counterfactual addresses (B07) and as the "
 
 - [ ] **AC-1** — A deployed Vela account matches the expected Safe v1.4.1 + 4337 module + WebAuthn-owner configuration on-chain.
 - [ ] **AC-2** — The contract addresses are identical across all supported chains.
-- [ ] **AC-3** — Keccak/CBOR outputs match the golden vectors when the corpus is replayed through Rust, the Swift and Kotlin bindings and the shipped wasm.
+- [ ] **AC-3** — Keccak/CBOR outputs match the golden vectors when the corpus is replayed through Rust and the shipped wasm. (The Swift and Kotlin bindings went with the phone apps, spec 111 D8.)
 
 ## 8. Out of scope / non-goals
 

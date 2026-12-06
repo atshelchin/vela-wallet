@@ -304,6 +304,12 @@ The `role` field enables the modal to decide layout:
 
 ## 5. ERC-7730 Registry Integration
 
+> **Spec 111 (2026-12-06):** no descriptor is fetched any more — the `ethereum-data` service that
+> served the `erc7730/…` paths below is gone. The ERC-7730 documents Vela reads are the ones compiled
+> into the build (`rust/crates/vela-core/src/app/clear_signing.rs`, "No descriptor is fetched"),
+> beside its standard decoding; the lookup order and coverage figures below describe the earlier
+> fetched registry.
+
 ### 5.1 Lookup Priority
 
 **For `eth_sendTransaction`:**
@@ -452,9 +458,6 @@ What the sheet says a transaction will do comes from two sources: the decoding a
   so "Sign anyway" never flashes over a check that comes back plain.
 - **Refuse blind signing** (Settings → Security, `prefs::keys::REFUSE_BLIND_SIGNING`, off by
   default) turns every "… anyway" into a refusal.
-- **Multisig.** A multisig review adds a state diff (`debug_traceCall`) that refuses any
-  undeclared change to who controls the multisig, with no override
-  (`multisig_review::StateVerdict`).
 
 What simulation does not do: it is one block's view, not the execution; two colluding providers
-can agree on a lie; and a Vela account's own transactions get no state diff.
+can agree on a lie; and there is no state diff (the multisig review that had one was removed in spec 111).

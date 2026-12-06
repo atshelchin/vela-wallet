@@ -180,7 +180,6 @@ and a wallet ignores any version it does not already know.
 | --- | --- | --- |
 | Web wallet (`wallet.getvela.app`), official page | **from the bytes it hashed**, as a `blob:` URL (`CheckedPage::opens_from_bytes`) | the window never asks the host |
 | Web wallet, a self-hosted page; the Chrome extension | at the checked address | the page's Service Worker pin, after the first visit |
-| iOS, Android, desktop | at the checked address, in the system browser | the Service Worker pin, after the first visit; a check at most 10 minutes old |
 
 The Service Worker (`dist/sw.js`, registered by the page at `b/<h>/`) serves each version only
 as bytes whose sha256 is the version in its address. It pins the version it was first opened
@@ -191,12 +190,12 @@ Testing) serves the page from a host that later swaps it.
 
 This depends on the account (see `hardening.md`, Round 22, §3):
 
-- **A `getvela.app` account** (made in the apps or on the official page). The page gives
+- **A `getvela.app` account** (made in the wallet or on the official page). The page gives
   *display assurance*: it decodes the request with its own code, from bytes that match a
   published version, and signs only the digest it computed itself. A wallet whose interface is
   wrong or tampered with cannot make the page show one thing and sign another. **It is not an
-  authority boundary.** The wallet's own origin, the extension and the apps can all ask the
-  same passkey for a signature directly. A fully compromised wallet does not need the page.
+  authority boundary.** The wallet's own origin and the extension can both ask
+  the same passkey for a signature directly. A fully compromised wallet does not need the page.
 - **An account on its own domain** (made on a self-hosted page). Only pages on that domain can
   use its keys. The wallet cannot sign without the page. The page is the boundary, as long as
   the page's host is honest, or the Service Worker has pinned it.
@@ -205,19 +204,13 @@ This depends on the account (see `hardening.md`, Round 22, §3):
 
 ## 3. The vendored PeerConnect client
 
-`app-web/vela-wallet/src/lib/vendor/peerconnect/` is PeerConnect's built JavaScript client
-(multisig pairing). `VENDOR.json` records its source commit, toolchain and file hashes.
-
-```sh
-node scripts/check-peerconnect-vendor.mjs             # the hashes
-node scripts/check-peerconnect-vendor.mjs --rebuild   # clone the commit, build, compare byte for byte
-```
+Removed in spec 111 (2026-12-06). The vendored client existed for multisig pairing and went with
+multisig; there is nothing left to check.
 
 ## 4. Dependencies
 
 ```sh
 cargo deny --manifest-path rust/Cargo.toml --config deny.toml check
-cargo deny --manifest-path app-desktop/vela-wallet/Cargo.toml --config deny.toml check
 (cd app-web/vela-wallet && bun audit --prod --audit-level high && bun audit --audit-level critical)
 (cd app-web/getvela.app && bun audit --prod --audit-level=high)
 ```
@@ -225,10 +218,10 @@ cargo deny --manifest-path app-desktop/vela-wallet/Cargo.toml --config deny.toml
 Every advisory, licence or source this tree allows is in `deny.toml`, each with its reason and
 the way out.
 
-## 5. Native releases
+## 5. Releases
 
-Release files (APK/AAB, IPA, DMG, MSI, Linux packages, the extension zips) carry GitHub build
-provenance: `gh attestation verify <file> --repo mondaylabsltd/vela-wallet` (see
-[`docs/RELEASING.md`](../RELEASING.md)). Those builds are attested, not yet reproducible
-byte for byte. The native apps link the same Rust core as the web, built from the same
-`rust/Cargo.lock`.
+Release files (the extension zip and `SHA256SUMS`) carry GitHub build provenance:
+`gh attestation verify <file> --repo mondaylabsltd/vela-wallet` (see
+[`docs/RELEASING.md`](../RELEASING.md)). The zip is attested, not reproducible byte for byte as a
+whole; its web core is (§1). (Vela has no iOS, Android or desktop apps since spec 111, D8 and D9;
+earlier releases also carried desktop packages.)

@@ -1,12 +1,16 @@
 # E01 · On-Chain USD Pricing Engine (DEX → Chainlink → null)
 
+> **Superseded (Spec 111 (2026-12-06), B5): there is no DEX layer.** Every price comes from Chainlink `AggregatorV3` feeds on **Ethereum mainnet**: token/USD for the built-in native coins and stablecoins that have a feed. A feed answer older than its heartbeat (plus half), zero or negative is "price unavailable", never a stale number; everything without a feed is unavailable. Still true: no third-party price API, and a missing price is never `0`.
+>
+> **What is true:** `rust/crates/vela-core/src/app/price_feeds.rs`; `app-web/vela-wallet/src/lib/services/chainlink-feeds.ts`; `specs/111-slim-vela/spec.md` Appendix A. This document is kept as history; it does not describe the product.
+
 | | |
 |---|---|
 | **Epic** | E — Pricing & Fiat |
-| **Status** | ✅ Shipped |
+| **Status** | ⚠️ Superseded (spec 111, 2026-12-06): see the note above |
 | **Owner** | Shelchin |
 | **Depends on** | F03 |
-| **Related** | E02, E03, E04, D02 |
+| **Related** | E03, E04, D02 |
 
 ## 1. Summary
 
@@ -27,7 +31,7 @@ with "don't trust — verify." Packed into the Multicall3 portfolio call (D02), 
 
 ## 4. Functional requirements
 
-- **FR-1** — Resolve a token's USD price via: (1) DEX quote (E02), (2) Chainlink feed (E04), (3) `null`.
+- **FR-1** — Resolve a token's USD price via: (1) DEX quote (former E02, removed), (2) Chainlink feed (E04), (3) `null`.
 - **FR-2** — Never fall back to a third-party price API.
 - **FR-3** — Return `null` for unpriceable tokens; consumers render "—", never `0`.
 - **FR-4** — Stablecoins are hard-pegged to $1 (E03).
@@ -50,11 +54,11 @@ No direct UI; feeds fiat values on home (D01), token list (D03), token detail (D
 
 ## 8. Out of scope / non-goals
 
-- DEX adapter specifics — **E02**; native price guard — **E03**; fiat conversion — **E05**.
+- DEX adapter specifics — former E02 (removed); native price guard — **E03**; fiat conversion — **E05**.
 
 ## 9. Dependencies, risks & open questions
 
-- **Risk:** low-liquidity DEX quotes can be manipulated — the native guard (E03) bounds this for native; token quotes rely on curated DEX overrides (E02).
+- **Risk:** low-liquidity DEX quotes can be manipulated — the native guard (E03) bounds this for native; token quotes rely on curated DEX overrides (former E02).
 - **Open question:** None.
 
 ## 10. Source anchors

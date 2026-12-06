@@ -1,5 +1,7 @@
 # "Why We Charge $39.99" — 宣言初稿
 
+> **前提已失效（2026-12-06，spec 111 D8；创始人 2026-12-05）：** Vela 不再有 iOS / Android 应用，也不在任何应用商店或扩展商店上架；收入不来自下载，没有付费 App。Vela 现在是网页钱包和由它构建的浏览器扩展（自行分发），全部免费；桌面应用也已移除（D9）。下文以「商店付费下载」为前提的定价、门槛与渠道分析保留为历史记录，不再执行。
+
 > 用途:getvela.app 博客 + Show HN / Crypto Twitter 投放 + 商店 listing 与官网定价区的叙事底稿。
 > 语气:创始人第一人称,honest-alpha。所有事实句均对应 claim ledger 条目(见文末核对表)。
 > 2026-09-22 按 spec 080 更正:手续费按代码写(预留 gas × 3 × 所选速度价格,签名前显示,付给中继,中继可换可自建),去掉"约 2×/拆分显示";去掉"Apple Pay 同款芯片、私钥不出芯片";网页版不连 dApp;服务许可证按实际写。
@@ -37,7 +39,7 @@ One bad blind signature costs more than every app you have ever bought, combined
 
 ## Try everything free first
 
-The web version at wallet.getvela.app is free, forever — and so are the browser extension and the desktop apps. It is not a demo. Create a wallet in your browser, put in a small amount — small amounts first is genuinely how we think you should start — send a transaction, connect a dApp through the extension, read every screen.
+The web version at wallet.getvela.app is free, forever — and so is the browser extension built from it. It is not a demo. Create a wallet in your browser, put in a small amount — small amounts first is genuinely how we think you should start — send a transaction, connect a dApp through the extension, read every screen.
 
 If, and only if, it earns your trust: the mobile app is there. The web version is our refund policy — you will know exactly what you are paying for before you pay.
 
@@ -82,7 +84,7 @@ You pay once. You get a signing device you already carry, a business model with 
 | 许可证:App/中继/公钥索引/汇率/链数据全部 MIT(p256-index#7);中继链目录可配置 | claim ledger C-lic-1、C-selfhost-2 |
 | "无限"级授权(≥2^200)须改成具体金额才能提交 | claim ledger C-approve-1 |
 | 最便宜硬件钱包 ~$50 起 | Trezor Safe 3 $59 / Nano S Plus ≈$44(pricing-analysis.md 已核实) |
-| Web 版、扩展、桌面版免费;网页版不连 dApp(扩展连) | 创始人定价决策;claim ledger C-dapp-1 |
+| Web 版、扩展免费(桌面版已在 spec 111 D9 移除);网页版不连 dApp(扩展连) | 创始人定价决策;claim ledger C-dapp-1 |
 | 通行密钥由系统/密码管理器端到端加密保管,私钥不交给 Vela;要"不出硬件"就加安全密钥 | claim ledger C-sign-1、C-keys-1(已删 "Apple Pay 同款芯片/私钥不出芯片":同步的通行密钥会离开设备) |
 
 ## 发布注意

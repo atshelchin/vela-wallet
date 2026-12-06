@@ -1,5 +1,7 @@
 # D02 · Portfolio Aggregation (Multicall3 Per Chain)
 
+> **Spec 111 (2026-12-06) (B5):** there are no per-token DEX quotes and no per-chain Chainlink reads. Prices come from one Multicall3 `aggregate3` on Ethereum mainnet that reads every Chainlink feed's `latestRoundData()` (`app-web/vela-wallet/src/lib/services/chainlink-feeds.ts`, `rust/crates/vela-core/src/app/price_feeds.rs`); each chain's multicall carries balances and decimals.
+
 | | |
 |---|---|
 | **Epic** | D — Balances, Portfolio & Activity |

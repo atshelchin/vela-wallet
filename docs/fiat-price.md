@@ -1,5 +1,16 @@
 # Fiat Price / Exchange-Rate System
 
+> **Superseded in part — spec 111 (2026-12-06), B5.** Vela no longer fetches exchange rates from any
+> HTTP service: the `vela-currency` service (and the Frankfurter/HTTP rate-provider tier described in
+> §3, §6–§7 and §9) is gone. Every price and every display-currency rate now comes from Chainlink
+> `AggregatorV3` feeds on **Ethereum mainnet**, judged by the core (`rust/crates/vela-core/src/app/price_feeds.rs`;
+> web `app-web/vela-wallet/src/lib/services/currency-rate.ts`, `chainlink-feeds.ts`). The display
+> currencies are USD plus the 16 fiat feeds listed in `specs/111-slim-vela/spec.md` Appendix A; a feed
+> whose answer is older than its heartbeat (plus margin), zero or negative is "price unavailable",
+> never a stale number, and a currency with no rate falls back to USD (never shown at 1). The
+> `rate(code)` contract (§1) and the display rules (§5) still hold; the rest of this document is the
+> pre-spec-111 design, kept as a portable reference.
+
 A small, portable system for **converting USD-denominated values into a user-chosen
 fiat currency and displaying them** — with a swappable rate source, a data-driven
 currency list, and locale-aware formatting.
@@ -64,7 +75,7 @@ no code change.
 ## 3. The rate-provider contract (HTTP endpoint)
 
 The endpoint must return **USD-based** rates in one of two shapes. Both are accepted by
-`normalizeRates` (see [`fiat-fx.ts`](../app-web/vela-wallet/src/lib/services/fiat-fx.ts)), so providers are swappable:
+`normalizeRates` (see `fiat-fx.ts`), so providers are swappable:
 
 **A. Array shape** (Frankfurter v2):
 ```json
@@ -85,7 +96,7 @@ The endpoint must return **USD-based** rates in one of two shapes. Both are acce
 
 | Provider | URL | Currencies | Shape | Notes |
 |---|---|---|---|---|
-| **Vela Frankfurter** (default) | `https://vela-currency.getvela.app/v2/rates?base=USD` | ~160 (84 central banks, incl. VND) | array | Vela's self-hosted Frankfurter ([mondaylabsltd/vela-currency](https://github.com/mondaylabsltd/vela-currency)). Same v2 API as below. **`?base=USD` is mandatory** — without it the base is EUR (wrong). |
+| **Vela Frankfurter** (was the default; service removed in spec 111) | `https://vela-currency.getvela.app/v2/rates?base=USD` | ~160 (84 central banks, incl. VND) | array | Vela's self-hosted Frankfurter ([mondaylabsltd/vela-currency](https://github.com/mondaylabsltd/vela-currency)). Same v2 API as below. **`?base=USD` is mandatory** — without it the base is EUR (wrong). |
 | Frankfurter v2 (public) | `https://api.frankfurter.dev/v2/rates?base=USD` | ~160 (84 central banks, incl. VND) | array | FOSS, self-hostable, no key. |
 | Frankfurter v1 | `https://api.frankfurter.dev/v1/latest?base=USD` | 29 (ECB only, **no VND**) | object | |
 | open.er-api | `https://open.er-api.com/v6/latest/USD` | ~160 (incl. VND) | object | Free tier, not self-hostable. |
@@ -121,7 +132,7 @@ loadSupportedCurrencies(): Promise<Currency[]>   // full list driven by the endp
 loadCurrency() / getCurrencyCode() / setCurrency(code)   // persisted user preference
 ```
 
-From [`fiat-fx.ts`](../app-web/vela-wallet/src/lib/services/fiat-fx.ts) (the HTTP source — this one is still live, at that path):
+From `fiat-fx.ts` (the HTTP source — deleted in spec 111, in git history):
 
 ```ts
 fetchFxRates(): Promise<Record<string, number>>  // { USD:1, EUR:0.86, … }, cached + persisted
@@ -130,7 +141,7 @@ getSupportedFxCodes(): Promise<string[]>         // drives the currency list
 normalizeRates(data): Record<string, number> | null   // array OR {rates} → map
 ```
 
-From [`fiat-rates.ts`](../app-web/vela-wallet/src/lib/services/fiat-rates.ts) (optional Chainlink tier):
+From `fiat-rates.ts` (optional Chainlink tier):
 
 ```ts
 getChainlinkRate(code): Promise<number | null>
@@ -197,7 +208,7 @@ formatFiat(2460539, 'USD', '$')   → "$2,460,539"     // large → no cents
 ## 8. Optional: Chainlink tier (on-chain rates)
 
 Skippable. If you want decentralized rates for major currencies
-([`fiat-rates.ts`](../app-web/vela-wallet/src/lib/services/fiat-rates.ts)):
+(`fiat-rates.ts`):
 
 - Feeds are addressed by ENS: `<ccy>-usd.data.eth` (e.g. `gbp-usd.data.eth`), resolved on
   Ethereum mainnet, then read with `latestRoundData()`.

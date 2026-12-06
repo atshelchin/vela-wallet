@@ -2,13 +2,14 @@
  * The wasm side of the native-parity corpus (F0.2):
  * `crates/vela-core/tests/vectors/native-parity/exports.json`.
  *
- * Every case there names a function by its uniffi name and carries its
- * arguments as the uniffi export takes them (`*_json` keys are JSON TEXT, as a
- * shell sends it). This table calls the web's export of the same rule and
- * reduces the answer to the shape the vector records — JSON text parsed
- * (`""` kept as `""`, `undefined` as `null`), a refusal as `{ refused: code }`,
- * an accepted signature as `{ accepted: {…hex} }` — so the Rust, Kotlin and
- * Swift runners can hold the uniffi exports to the very same values.
+ * Every case there names a function by the name the native apps' (uniffi)
+ * export had and carries its arguments as that export took them (`*_json` keys
+ * are JSON TEXT, as a shell sends it). This table calls the web's export of
+ * the same rule and reduces the answer to the shape the vector records — JSON
+ * text parsed (`""` kept as `""`, `undefined` as `null`), a refusal as
+ * `{ refused: code }`, an accepted signature as `{ accepted: {…hex} }`. The
+ * native apps are gone (spec 111 D8/D9); the corpus stays as a recorded
+ * regression of the wasm exports.
  *
  * Used by `verify-web.mjs` (which replays the corpus through the SHIPPED wasm)
  * and by whoever regenerates the corpus from it.

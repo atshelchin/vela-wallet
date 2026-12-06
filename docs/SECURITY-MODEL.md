@@ -12,6 +12,19 @@ final review's CI and documentation fixes on top of it (branch `final-docs-ci`; 
 Where this document and the code disagree, the code is right and this document has a bug. Please
 [report it](../SECURITY.md).
 
+**Updated for spec 111 (2026-12-06, branch `feat/slim-vela`).** Vela was slimmed after the
+verification above: the iOS and Android apps, multisig (vaults, proposals, the genesis service and
+mailbox, outside owners and the PeerConnect channel they used), the address book, the built-in dApp
+browser, and the chain-data, exchange-rate and key-index services are gone. Vela ships the web wallet
+and the Chrome extension built from it (distributed by Vela, not through any store); the desktop app
+went too (D9).
+A wallet's own record is now its Safe on Ethereum (activated by its first transaction there, paid by
+the account); sign-in on a new device is address first ([§6.12](#612-sign-in-verification)).
+Sections that existed only for removed features (§6.5, §6.14, §9) are kept as one-line stubs so the
+numbering holds. Bare "§28"–"§41" references are to the security rounds of the former multisig
+machines record, which is in git history. Release status (§1) and the gap list (§13) are as at the
+stamp above unless a row says otherwise.
+
 ---
 
 ## Contents
@@ -24,7 +37,7 @@ Where this document and the code disagree, the code is right and this document h
 6. [Defences: guarantees and non-guarantees](#6-defences-guarantees-and-non-guarantees)
 7. [Fail-open and "… anyway" inventory](#7-fail-open-and--anyway-inventory)
 8. [Keys and accounts](#8-keys-and-accounts)
-9. [The multisig model](#9-the-multisig-model)
+9. [The multisig model (removed)](#9-the-multisig-model-removed)
 10. [Network and RPC](#10-network-and-rpc)
 11. [Privacy](#11-privacy)
 12. [Build and release verifiability](#12-build-and-release-verifiability)
@@ -38,11 +51,10 @@ Where this document and the code disagree, the code is right and this document h
 
 **What this covers.** The code in this repository at the commit above: the shared Rust core
 (`rust/crates/vela-core`), the shells that render it (web wallet and Chrome extension in
-`app-web/vela-wallet`, iOS, Android, desktop), the signing page
+`app-web/vela-wallet`), the signing page
 (`app-web/trusted-signer`), and the website's security-relevant parts (`app-web/getvela.app`:
-the app-association files, headers, analytics). It describes the services Vela runs (relay, key
-index, chain data, rates, the multisig genesis service and mailbox) only as the wallet sees
-them. Their code is in other repositories (see [SECURITY.md](../SECURITY.md#scope)), and this
+the app-association files, headers, analytics). It describes the services Vela runs (the relay,
+and the bug-report endpoint) only as the wallet sees them. Their code is in other repositories (see [SECURITY.md](../SECURITY.md#scope)), and this
 document makes no claim about their internals.
 
 **Release status.**
@@ -50,15 +62,14 @@ document makes no claim about their internals.
 | | State at this commit |
 | --- | --- |
 | Latest release | v0.9.8 (`main`). It predates every Round 21 and Round 22 change below: no SafeOp expiry, no `settlementGas` cap, no two-provider corroboration, no hold-to-confirm, no parent-Safe guard, no ERC-6492. A Vela account that owns another Safe is exposed to [VELA-2026-002](security/advisories/VELA-2026-002-parent-safe-authority.md) in v0.9.8. |
-| This branch | 1,514 commits ahead of `main` at `dff291256`, including the multisig feature. **Not released.** Several links in the published pages (security.txt's `Policy`, the audits page, the whitepaper) point at files under `main` that exist only on this branch, so they 404 until it is merged ([hardening go-live](security/hardening.md#round-22-go-live-the-owner)). |
-| Multisig services | The genesis service's and mailbox's Round 22 changes are uncommitted in their own repository and not deployed ([hardening §10](security/hardening.md#10-the-mailbox-cannot-stall-or-phish-a-multisig-review-1-13-wallet-side)); `docs/multisig-vault-design.md` still lists deploying the service and mailbox, and a small mainnet run with real passkeys, as pending. No mainnet end-to-end multisig run is on record. |
-| Signing page | The newest pages are built and committed here; deploying them is an owner go-live step, and `integrity::LAUNCH` (the version the phones open) is still an older page that is to move after that deployment. See [§6.7](#67-the-signing-page) and the go-live lists in [hardening.md](security/hardening.md#go-live-checklist-the-owner). |
+| This branch | 1,514 commits ahead of `main` at `dff291256`, then including the multisig feature (removed since, spec 111). **Not released.** Several links in the published pages (security.txt's `Policy`, the audits page, the whitepaper) point at files under `main` that exist only on this branch, so they 404 until it is merged ([hardening go-live](security/hardening.md#round-22-go-live-the-owner)). |
+| Signing page | The newest pages are built and committed here; deploying them is an owner go-live step, and `integrity::LAUNCH` (the version the phone apps opened) is still an older page that is to move after that deployment. See [§6.7](#67-the-signing-page) and the go-live lists in [hardening.md](security/hardening.md#go-live-checklist-the-owner). |
 | Audits | Vela's own code is not audited, and no audit is scheduled. The contracts it uses are; see [Audits & known issues](https://getvela.app/docs/security-audits). |
 
 **Where the detail is.** Every decision summarised here, with its reasons and the proofs run, is
 in [`docs/security/hardening.md`](security/hardening.md) (Rounds 21 and 22). The multisig
-machines are in [`docs/multisig-machines.md`](multisig-machines.md) (§28–§38 for the security
-rounds). The review that prompted Rounds 21–23 was an internal review of 2026-11-07; its items
+machines record (§28–§41 for the security rounds) was removed with multisig and is in git
+history. The review that prompted Rounds 21–23 was an internal review of 2026-11-07; its items
 are cited below as "review 1-6" and so on.
 
 ---
@@ -71,12 +82,12 @@ performs the I/O the core asks for (`docs/ARCHITECTURE.md`). The trust boundarie
 ```text
                          ┌──────────────────────── the person's device ────────────────────────┐
                          │                                                                      │
-  dApp (web page,        │   Shell: web / extension / iOS / Android / desktop                   │
-  in-app browser) ──────▶│     │ renders views, runs effects (passkey, storage, HTTP)           │
-  EIP-1193 / 6963        │     ▼                                                                │
-                         │   vela-core (Rust; wasm on the web, UniFFI on phones, crate on       │
-                         │   desktop): clear signing, guards, fee rules, simulation verdicts,   │
-                         │   multisig rules, the SafeOp hash it lets a key sign                 │
+  dApp (web page)  ─────▶│   Shell: web wallet / Chrome extension                               │
+  EIP-1193 / 6963,       │     │ renders views, runs effects (passkey, storage, HTTP)           │
+  Vela Connect           │     ▼                                                                │
+                         │   vela-core (Rust, compiled to wasm): clear                          │
+                         │   signing, guards, fee rules, simulation verdicts, the activation    │
+                         │   gate, sign-in checks, the SafeOp hash it lets a key sign           │
                          │     │                                   │                            │
                          │     │ challenge (a digest the core       │ hand-off (optional venue)  │
                          │     │ computed and checked)              ▼                            │
@@ -85,30 +96,29 @@ performs the I/O the core asks for (`docs/ARCHITECTURE.md`). The trust boundarie
                          │   (platform passkey, phone over      one file, CSP default-src none) │
                          │    hybrid/caBLE, USB/NFC key)                                        │
                          └───────┬──────────────────────┬────────────────────────┬──────────────┘
-                                 │ signed UserOperation  │ reads                  │ lookups / records
+                                 │ signed UserOperation  │ reads                  │ sign-in reads
                                  ▼                       ▼                        ▼
-  RP ID "getvela.app" ─┐   Relay (bundler,         RPC pool (public nodes,   Key index ─▶ registry
-  app associations,    │   in-band fee)            the person's node,         contract (Gnosis,
-  DNS, TLS             │      │                    two providers per          Ethereum backup)
-  (the domain)         │      ▼                    verdict read)             Chain data (tokens,
-                       │   EntryPoint v0.7 ─▶ Safe v1.4.1 ─▶ Safe4337Module   descriptors), rates,
-                       │   passkey module ─▶ P-256 precompile 0x100           genesis service +
-                       │                                                       mailbox, PeerConnect
-                       └─ decides which apps and pages may use the passkeys
+  RP ID "getvela.app" ─┐   Relay (bundler,         RPC pool (built-in and    Ethereum: the Safe's
+  DNS, TLS             │   in-band fee)            public nodes, the          owners and passkey
+  (the domain)         │      │                    person's node; two         configurations;
+                       │      ▼                    providers per verdict;     Gnosis registry
+                       │   EntryPoint v0.7 ─▶ Safe v1.4.1 ─▶ Safe4337Module   contract (older
+                       │   passkey module ─▶ P-256 precompile 0x100           wallets, read only);
+                       │                                                       Chainlink feeds
+                       └─ decides which pages may use the passkeys
 ```
 
 What crosses each boundary, and what checks it:
 
 | Boundary | Crosses | Checked by |
 | --- | --- | --- |
-| dApp → shell | a JSON-RPC request | the core's request readers and guards ([§6](#6-defences-guarantees-and-non-guarantees)); nothing a dApp writes is a field the core trusts to choose a path (`docs/multisig-machines.md` §31) |
+| dApp → shell | a JSON-RPC request | the core's request readers and guards ([§6](#6-defences-guarantees-and-non-guarantees)); nothing a dApp writes is a field the core trusts to choose a path |
 | core → authenticator | a WebAuthn challenge | the core computes the digest itself and refuses to hash an operation that differs from the reviewed one (`signed_review::reviewed_safe_op_hash`, `signed_review::dapp_safe_op_hash`) |
 | shell → signing page | a request; the page re-derives the digest | the page decodes with its own code and signs only its own digest; the core accepts only the digest it computed ([§6.7](#67-the-signing-page)) |
 | device → relay | a signed UserOperation | the signature: the relay cannot change it. It can delay, refuse or time it ([§5](#5-adversaries-and-outcomes)) |
 | device → RPC | reads | two independent providers for every read a verdict stands on ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
-| device → key index | lookups, registrations | checked against the registry contract on chain ([§6.12](#612-key-index-verification)) |
-| device → chain data | token lists, ERC-7730 descriptors | a fetched descriptor is never "verified" and never grades green ([§6.1](#61-clear-signing-and-provenance)) |
-| the domain → OS / browser | which apps and pages may use `getvela.app` passkeys | the association files ([§4](#4-trust-assumptions)); the domain itself is trusted |
+| device → Ethereum | the activation check (`eth_getCode`); at sign-in on a new device, the Safe's owners and passkey configurations | a key set read from Ethereum must make the address entered, and the assertion must verify under one of its keys ([§6.12](#612-sign-in-verification)); an unanswered read is never "active" ([§6.16](#616-the-activation-gate)) |
+| the domain → OS / browser | which pages (and, while the association files still list them, which apps) may use `getvela.app` passkeys | the WebAuthn RP ID rule and the association files ([§4](#4-trust-assumptions)); the domain itself is trusted |
 
 ---
 
@@ -117,10 +127,9 @@ What crosses each boundary, and what checks it:
 | Asset | Where it lives | Lost if… |
 | --- | --- | --- |
 | Funds in a Vela account | a Safe v1.4.1 on each chain, counterfactual until its first transaction there | any one founding key signs a transfer (1-of-N) |
-| Multisig funds and authority | a Safe owned by Vela accounts, EOAs or contracts, M-of-N | M owners' approvals are obtained, or one owner meets the threshold alone (1-of-N) |
 | The passkeys (P-256 private keys) | the person's authenticators; synced passkeys also in the Apple / Google / password-manager account | never leave the authenticator; a signature is obtained by asking the authenticator |
 | The RP ID `getvela.app` and its domain | DNS, the registrar, TLS, `/.well-known/` files | whoever controls it can serve pages and app associations that ask any `getvela.app` passkey for a signature |
-| Account discovery data | the key index and the registry contract (public keys, credential ids, names, the address) | it is public by design; integrity matters, secrecy does not ([§6.12](#612-key-index-verification)) |
+| Account configuration | the Safe on Ethereum once activated (its owners and each passkey's public key); for wallets created before spec 111, the Gnosis registry contract (public keys, credential ids, names, the address) | it is public by design; integrity matters, secrecy does not ([§6.12](#612-sign-in-verification)) |
 | Privacy: address ↔ IP ↔ identity | every service request carries an IP; the relay sees operations | [§11](#11-privacy) |
 
 ---
@@ -134,20 +143,16 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | --- | --- | --- |
 | **Contracts, per chain**: Safe v1.4.1 (`safe::SAFE_SINGLETON`, `safe::SAFE_PROXY_FACTORY`), Safe4337Module v0.3.0 (`safe::SAFE_4337_MODULE`), Safe passkey module v0.2.1 (`safe::WEBAUTHN_SIGNER`, `safe::WEBAUTHN_SIGNER_FACTORY`), EntryPoint v0.7 (`safe::ENTRY_POINT`), MultiSend, Multicall3 | executing exactly what was signed, verifying the passkey signature | — (they are unmodified and audited upstream; Vela holds no role on them) |
 | **The P-256 precompile at `0x100`** (EIP-7951 / RIP-7212) | verifying every passkey signature; there is no fallback verifier | presence: a network is only added after a real signature check against it (`network_admin::P256_PRECOMPILE`) |
-| **Multisig contracts**: CompatibilityFallbackHandler, MultiSendCallOnly (`multisig::MULTI_SEND_CALL_ONLY`), SafeToL2Setup, SafeGenesisRegistry v4 | a multisig's setup and execution; the registry records a multisig's genesis and name | the registry is an index, not authority: authority is read from the chain ([§9](#9-the-multisig-model)). **SafeGenesisRegistry is not audited.** |
-| **The key index's registry contract** (Gnosis, with an Ethereum backup copy) | a durable public record of which keys found which address | it holds no funds; the wallet recomputes addresses from it |
+| **Ethereum mainnet as the wallet's record** (`safe_config::CONFIG_CHAIN_ID`, `activation::ACTIVATION_CHAIN_ID`) | the Safe deployed by the wallet's first transaction there holds its owners and passkey configurations, which every other network and every new device read | which keys make the address: a key set read from it must derive the wallet's address (`safe_config::keys_make_address`), or it is refused (`KeySetRefusal::KeysChanged`) |
+| **The Gnosis registry contract** (`registry_chain::REGISTRY`), read only, for wallets created before spec 111 | a durable public record of which keys founded which address | it holds no funds, and nothing new is written to it; a unit counts only if one of its members is the signing key and its members derive the address (`registry_chain::legacy_step`) |
 | **Authenticators and sync providers** (iCloud Keychain, Google Password Manager, password managers, security keys) | keeping the private key secret; performing user verification on every signature | the content of the signature: the OS prompt names the RP ID only, never the transaction |
 | **The domain `getvela.app`** (registrar, DNS, TLS) | deciding which pages and apps can use `getvela.app` passkeys | — (it is a single point of control; [§5](#5-adversaries-and-outcomes), [§8](#8-keys-and-accounts)) |
-| **App associations** (`app-web/getvela.app/src/routes/.well-known/assetlinks.json/+server.ts`, `app-web/getvela.app/src/routes/.well-known/apple-app-site-association/+server.ts`) | which native apps may use `getvela.app` passkeys. **Exactly two identities**: Android `app.getvela.wallet` with release-key (upload key, since 2026-11-14) SHA-256 `7D:74:AF:4A:A4:78:CD:B1:C4:02:01:7F:7D:12:7A:99:46:5E:DF:93:25:40:73:0F:5A:19:EE:4D:B9:BA:C8:8B` (`get_login_creds` and `handle_all_urls`), and iOS `F9W689P9NE.app.getvela.VelaWallet` (`webcredentials`; app links for `/pay`, `/pay/` — the Safari extension's `/sign` went with it, spec 110 D11). No `/.well-known/webauthn` related-origins file is served. | pinned exactly by `assetlinks.test.ts` and `association.test.ts`, which run in CI's `site` job on every pull request (since the final review; before it they ran only by hand) and before every `bun run deploy` of the site; test builds use their own RP ID (`service_defaults::relying_party_id`, [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up)). When Play App Signing is enabled its certificate is to be added, and nothing else. |
-| **The app code you run** (the web wallet as served, an extension or app build) | everything it renders and every request it asks the authenticator to sign | — (this is the Bybit class: [§5](#5-adversaries-and-outcomes), [§6.7](#67-the-signing-page), [§12](#12-build-and-release-verifiability)) |
+| **App associations** (`app-web/getvela.app/src/routes/.well-known/assetlinks.json/+server.ts`, `app-web/getvela.app/src/routes/.well-known/apple-app-site-association/+server.ts`) | which native apps may use `getvela.app` passkeys. **Vela ships no native app since spec 111 (D8); the files still name the two former phone identities and are to be removed (G28).** They list: Android `app.getvela.wallet` with release-key (upload key, since 2026-11-14) SHA-256 `7D:74:AF:4A:A4:78:CD:B1:C4:02:01:7F:7D:12:7A:99:46:5E:DF:93:25:40:73:0F:5A:19:EE:4D:B9:BA:C8:8B` (`get_login_creds` and `handle_all_urls`), and iOS `F9W689P9NE.app.getvela.VelaWallet` (`webcredentials`; app links for `/pay`, `/pay/` — the Safari extension's `/sign` went with it, spec 110 D11). No `/.well-known/webauthn` related-origins file is served. | pinned exactly by `assetlinks.test.ts` and `association.test.ts`, which run in CI's `site` job on every pull request (since the final review; before it they ran only by hand) and before every `bun run deploy` of the site; test builds use their own RP ID (`service_defaults::relying_party_id`, [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up)). |
+| **The app code you run** (the web wallet as served, or an extension build) | everything it renders and every request it asks the authenticator to sign | — (this is the Bybit class: [§5](#5-adversaries-and-outcomes), [§6.7](#67-the-signing-page), [§12](#12-build-and-release-verifiability)) |
 | **The Chrome extension's permissions** (`app-web/vela-wallet/extension/manifest.json`) | it holds `https://getvela.app/*` (so it can use `getvela.app` passkeys) and `*://*/*` (to inject the provider) | — |
 | **RPC nodes** | liveness; balances and history shown (one node's word) | a signing verdict: simulation, state diff, code and authority reads need two independent providers, or the person's own node ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
 | **Relay** (vela-relay, `service_defaults::BUNDLER_SERVICE_URL`) | inclusion and timing within the operation's validity window; quoting the gas price | the operation's content, the fee amount and recipient (signed); `settlementGas` above the cap ([§6.11](#611-the-settlementgas-cap)); a per-gas price above 3× the wallet's own reading |
-| **Key index** (`service_defaults::PASSKEY_INDEX_URL`) | availability of sign-in on a new device | which keys co-own an address: checked against the registry on chain, and an unchecked multi-key answer shows no receive address ([§6.12](#612-key-index-verification)) |
-| **Chain data** (`service_defaults::ETHEREUM_DATA_URL`) | token lists, logos, ERC-7730 descriptors as served (not signed, not hash-pinned: G25); the chain index, from which the RPC pool takes endpoints on a network Vela's own lists do not cover with two providers (G26) | grading a call green or "verified" ([§6.1](#61-clear-signing-and-provenance)) |
-| **Rates** (`service_defaults::FIAT_RATES_URL`) | the fiat figure shown, and the token amount a fiat-denominated entry becomes | — (a wrong rate changes how much a fiat amount sends; the token amount is shown before signing) |
-| **Genesis service and mailbox** (`service_defaults::GENESIS_SERVICE_URL`) | availability of a multisig's genesis record and proposal list | authority, hashes, approvals: recomputed and re-verified on the device ([§9](#9-the-multisig-model)) |
-| **PeerConnect relay** (`service_defaults::PEERCONNECT_RELAY_URL`) and its token endpoint, with PeerConnect's trial-token fallback (`service_defaults::PEERCONNECT_TRIAL_URL`) | carrying an outside owner's wallet session for a multisig | the signatures it carries: checked by the core (ecrecover) before use |
+| **Chainlink price feeds on Ethereum mainnet** (`price_feeds::FEEDS`), read through the RPC pool | the fiat figure shown, and the token amount a fiat-denominated entry becomes | a stale, zero or negative answer: it is "price unavailable", never a number (spec 111 B5). A wrong but fresh answer changes how much a fiat amount sends; the token amount is shown before signing |
 | **Passkey model directory** (`service_defaults::AAGUID_DIRECTORY_URL`) | naming an authenticator model | — (display only) |
 | **Analytics host** `tj.appsdata.org` (Rybbit) | — | the web wallet and extension send nothing unless the person turns statistics on (`app-web/vela-wallet/src/lib/analytics/consent.svelte.ts`); the website getvela.app loads Rybbit's script, unpinned and with no `script-src` CSP, on every page except `/chain-setup` (`app-web/getvela.app/src/routes/+layout.svelte`; G27). [§11](#11-privacy) |
 
@@ -161,18 +166,12 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **Phishing website** (not on `getvela.app`) | imitate Vela | use `getvela.app` passkeys: browsers offer them only to `getvela.app` and its subdomains | WebAuthn's RP ID rule; the website's own pages deny themselves passkeys (`app-web/getvela.app/src/lib/security-headers.ts`); only `wallet.getvela.app` and `sign.getvela.app` keep them | a person who types a seed-like secret or approves something on a site that uses its own keys |
 | **Compromised wallet frontend or CDN** (the served web wallet, an extension update) | show anything; ask the `getvela.app` passkey for any signature, directly | — | for a page-only or custom-domain account, the page is the authority ([§6.7](#67-the-signing-page)); otherwise only build verification after the fact ([§12](#12-build-and-release-verifiability)) | **this is not stopped for `getvela.app` accounts.** The signing page gives display assurance, not authority (`signing_venue.rs`, "What this does NOT claim") |
 | **Compromised Vela service** — relay | delay, refuse, reorder or time an operation inside its 30-minute window; set the per-gas price, up to 3× the wallet's own reading | change what was signed; bill gas above the cap; land an operation after `validUntil` | the signature; `user_op::SAFE_OP_LIFETIME_SECS`; `fee_policy::settlement_gas_cap` | censorship (switch relays or run your own; there is no self-submit button); a swap landed at the worst moment within its slippage and window |
-| — key index | refuse sign-in; return a wrong group | make the wallet show an attacker-co-owned address to receive at | `registry_resolve::identity_of`, `app::receive_standing`, `registry_resolve::confirm_step` | a person who signs with an unconfirmed account (it can sign; it cannot receive) |
-| — chain data | serve wrong token lists, logos, descriptors | make a descriptor "verified" or a call green | `ClearProvenance::is_verified`; the provenance floor in `project_result` | a wrong but plausible description of a call, graded Normal or worse, which the person believes |
-| — rates | misstate fiat values | change a token amount after it is shown | the token amount on the confirm screen | a person who enters a fiat amount and does not read the token figure |
-| — genesis service / mailbox | drop, delay or invent proposals; link owners to Safes (privacy) | make a member sign a hash it did not compute; count a non-member's approval; stall the nonce with far-ahead posts | `read_proposal` recomputes and re-verifies; `next_nonce_of`; `from_non_member` ([§6.14](#614-the-mailbox-rules)) | liveness: a dropped proposal is lost to the members who did not see it |
-| **Malicious RPC** (one provider) | lie about balances, history, simulation, state diff, code, owners | give a plain (non-"anyway") verdict alone | two independent providers per verdict read (`app::corroborate`); chain-id probe | balances and history (one node's word); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
-| **Malicious co-signer** (multisig) | propose anything; withhold approval | make another member sign a hash its own device did not compute; execute without M approvals | per-device review; the state-diff guard; safe-shape rules | social engineering of the other members |
-| **Mailbox spammer** (stranger) | post proposals for any Safe | stall the nonce; appear as "needs your approval" | `from_non_member`; server `nonceTooFar` (not yet deployed) | the posts themselves are stored and readable by anyone |
+| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; let a send through the activation gate on an unanswered read | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `activation::activation_from_answer` ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
 | **Malware or a rogue native app** on the device | ask an authenticator for a `getvela.app` signature over CTAP (it writes its own `clientDataJSON` origin, `ctap::ceremony::client_data_json`); a browser extension with `getvela.app` permission can use the passkeys | — | nothing in Vela. App associations limit which apps the OS lets use platform passkeys; they do not gate CTAP | **not in scope to stop**: software you run is trusted (SECURITY.md "Out of scope") |
 | **Device theft** | hold the device | sign without user verification | the authenticator's user verification on every signature | a thief who passes it (knows the PIN): then move funds ([§8](#8-keys-and-accounts)) |
 | **Passkey-sync account takeover** (Apple / Google account) | obtain the synced passkey | — | — | **nothing in Vela stops this.** A synced key is as strong as the account behind it; a security key does not sync |
 | **Domain, registrar or DNS takeover** | serve pages and association files that use every `getvela.app` passkey | — | — | **not stopped.** Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented here ([§13](#13-known-gaps-and-accepted-risks)) |
-| **Supply chain** (dependencies, vendored code, CI, the committed wasm) | ship code into a build | change the committed web core without CI noticing | cargo-deny, JS audits, Dependabot, the PeerConnect rebuild check, the byte-for-byte web-core rebuild ([§12](#12-build-and-release-verifiability)) | a malicious dependency that passes audit; native builds are attested, not reproducible |
+| **Supply chain** (dependencies, vendored code, CI, the committed wasm) | ship code into a build | change the committed web core without CI noticing | cargo-deny, JS audits, Dependabot, the byte-for-byte web-core rebuild ([§12](#12-build-and-release-verifiability)) | a malicious dependency that passes audit; desktop builds are attested, not reproducible |
 | **AI agent / prompt injection** (spec 103; off unless the person turns it on) | read reviews, draft transfers, give an opinion in its own card | confirm a transfer; change what is signed, a button or a risk | `rust/crates/vela-core/src/app/intents.rs` (an agent's transfer only asks; the person confirms); `rust/crates/vela-core/src/app/agent_review.rs` (requester words reach the agent as untrusted data) | a person persuaded by the agent's opinion |
 
 ---
@@ -186,27 +185,25 @@ replayed by the core and by every shell through the real core.
 ### 6.1 Clear signing and provenance
 
 - **Rule.** `rust/crates/vela-core/src/app/clear_signing.rs`: calls and EIP-712 messages are
-  decoded with ERC-7730 descriptors (built in, fetched from chain data, or a token-standard
-  shape), then a public selector database as a last resort. Each reading records where its bytes
-  came from (`ClearProvenance`). Only `BuiltIn` and `PinnedMatch` are "verified"
-  (`ClearProvenance::is_verified`), and every other reading is floored at Normal risk by
+  decoded with the ERC-7730 descriptors compiled into the build (`BuiltIn`; none is fetched since
+  spec 111) or a token-standard shape (`Standard`), then a public selector database as a last
+  resort (`SelectorDb`). Each reading records where its bytes came from (`ClearProvenance`). Only
+  `BuiltIn` is "verified" (`ClearProvenance::is_verified`), and every other reading is floored at Normal risk by
   `project_result`, so only the app's own words can grade a call green
   ([hardening §14](security/hardening.md#14-only-the-apps-own-words-grade-a-call-green-review-1-4)).
   Typed-data requests are read as exactly one document; a request with more than one is refused
   (`rust/crates/vela-core/src/typed_data_request.rs`, the VELA-2026-001 fix).
 - **Guarantees.** The sheet shows Vela's own decoding of the bytes that will be signed, with the
-  provenance said. A compromised descriptor service cannot make a call "verified" or green. A
-  reading whose only source is the selector database (4byte) or a fetched descriptor lifts nothing
+  provenance said. No service supplies descriptors, so none can make a call "verified" or green. A
+  reading whose only source is the selector database (4byte) lifts nothing
   out of "… anyway" (§41, P2-6, `sign_confirm::posture`): a transaction it describes is a plain
   press only when its simulation is corroborated, and a signature it describes is "… anyway".
-- **Does not guarantee.** That a Fetched or SelectorDb description is true: fetched descriptors are
-  neither signed by a publisher nor pinned by hash in the build, and the only fetched one called
-  verified is one equal to a built-in (`ClearProvenance::PinnedMatch`; G25). That an EIP-712
+- **Does not guarantee.** That a SelectorDb description is true: anyone can register a selector
+  name. That a contract without a built-in descriptor is described at all. That an EIP-712
   message is harmless: typed data can authorise asset movement (Permit, Permit2, orders), and
   the guards in §6.2–§6.3 apply to it. Recipient facts ("is it a contract", "first time") and the
   `no_code` probe are one node's word; they only add cautions.
-- **Tests.** `tests/app_clear_signing.rs`; `tests/typed_data_wysiwys.rs`;
-  `r22_signing_truth.rs` (`a_fetched_descriptor_saying_claim_is_never_graded_safe`).
+- **Tests.** `tests/app_clear_signing.rs`; `tests/typed_data_wysiwys.rs`; `r22_signing_truth.rs`.
 
 ### 6.2 The self-call and parent-Safe guards
 
@@ -225,11 +222,9 @@ replayed by the core and by every shell through the real core.
   typed-data `verifyingContract` that is not `0x` and exactly 40 hex digits is refused -32602
   (`tx_request::is_canonical_address`, `TxRequestError::BadAddress`); and the guards themselves
   read an address the way the encoders do — bare, `0X`, or under-width and left-padded
-  (`self_call_guard::normalise_address`). "Owns" is the device's multisig
-  list, or an `isOwner(account)` read (`SignOperation::ReadSafeOwner`) that must be corroborated
+  (`self_call_guard::normalise_address`). "Owns" is an `isOwner(account)` read (`SignOperation::ReadSafeOwner`) that must be corroborated
   by two providers; `true`, an unreadable answer or a disagreement refuses. The submit step
-  checks the final params again (`parent_safe_guard::enforce`). The same self-call rule holds at
-  a connected multisig's own address (`multisig_dapp::self_call_refusal`, SEC-PARENT-2).
+  checks the final params again (`parent_safe_guard::enforce`).
 - **Guarantees.** A connected site cannot obtain a signature that changes who controls the
   account or a Safe it owns, through any of these shapes, however the target address is written
   (a non-canonical spelling is refused at arrival; G24, closed by §41), on any shell or the
@@ -239,13 +234,9 @@ replayed by the core and by every shell through the real core.
   new admin function, a module's own admin calls on a Safe that has one). An `isOwner` read for a
   Safe on another chain is made on the request's chain only. The signing page cannot read the
   chain, so it refuses these shapes on **any** Safe but the account, which is stricter.
-- **Tests.** Vectors `tests/vectors/rules/parent-safe-guard.json` (59 cases, `at_arrival` among
-  them),
-
-  `tests/vectors/rules/multisig-self-call.json` (13); `tests/app_self_call_guard.rs`,
-  `tests/app_parent_safe_guard.rs`; fork `tests/multisig_fork.rs`
-  (`parent_safe_takeover_is_refused_while_the_multisigs_own_flow_runs`); the page's
-  `samples/takeover-test.mjs`; web `e2e/parent-safe-guard.e2e.ts`.
+- **Tests.** Vector `tests/vectors/rules/parent-safe-guard.json` (59 cases, `at_arrival` among
+  them); `tests/app_self_call_guard.rs`, `tests/app_parent_safe_guard.rs`; the page's
+  `samples/takeover-test.mjs`.
 
 ### 6.3 The approval guard
 
@@ -280,18 +271,11 @@ replayed by the core and by every shell through the real core.
   hedged), after each endpoint has reported the chain's id. The core compares meaning, not bytes: simulation within 2 %
   (`sim_outcome::SIM_AGREE_BPS`, showing the worse figure), the state diff by its verdict, code,
   storage and `eth_call` exactly (`corroborate::same_answer`). This covers the sign sheet's
-  `eth_simulateV1`, every read of the multisig review, the gate before every multisig signature
-  (`authorize_signing`), and the parent-Safe `isOwner` read. With "Only use my node", the
-  person's node is trusted alone, and the sheet says so (`corroborate::own_node`). The
-  **state-diff guard** (`multisig_review::StateVerdict`, `debug_traceCall` prestate diff and the
-  SafeStateProbe) applies to multisig reviews: a change to who controls the multisig that the
-  transaction does not declare refuses signing with no override (`StateVerdict::Undeclared`); a
-  refusal from either node stands alone. **One provider** (§39): where the pool holds no other
-  provider at all (`RpcCallVerdict::Respond::sole_provider`, `corroborate::SOLE_PROVIDER_KEY`), an
-  authority read in the member's own multisig flow (`Io::corroborating_own`,
-  `corroborate::authority_read`) goes on as "… anyway", held and said
-  (`home.multisig.review.stateOneNode`, with the way to add one's own node); a site's guard
-  (`isOwner`) stays strict; two that disagree refuse (`ActionState::SigningDisagreed`).
+  `eth_simulateV1` and the parent-Safe `isOwner` read. With "Only use my node", the
+  person's node is trusted alone, and the sheet says so (`corroborate::own_node`). Where the pool
+  holds no other provider at all (`corroborate::SOLE_PROVIDER_KEY`), a simulation is "… anyway";
+  a site's guard (`isOwner`) stays strict. The **state-diff guard** (`debug_traceCall` prestate
+  diff) applied only to multisig reviews and went with multisig (spec 111).
 - **Guarantees.** One lying or compromised node cannot produce a plain verdict: alone it gives
   "unconfirmed" ("… anyway"); beside an honest node it gives "disagreed". The verdict counts NFTs
   (ERC-721, ERC-1155) and the approvals the account grants (ERC-20 / ERC-721 `Approval`,
@@ -301,34 +285,21 @@ replayed by the core and by every shell through the real core.
   whatever carried it (`sim_outcome::derive_deltas`, `grants_unlimited`, `changes_unread`; §41,
   P2-3). "Only use my node" trusts a node the person chose, never a URL built from a retired
   provider key (`network_admin::has_own_rpc`; §41, P2-8). A lie can make Vela
-  refuse; it cannot make a multisig member change look declared. A network with one public
-  provider never locks a member out of their own multisig.
+  refuse; it cannot make a verdict plain.
 - **Does not guarantee.** Independence beyond a registrable-domain heuristic (two brands reselling
-  one backend count as two). Two colluding providers. Independence from the chain-data service on a
-  network Vela's own lists do not cover with two providers: there the other source, or both, come
-  from its chain index (G26). The state diff for a **Vela account's own**
-  transactions: there is none; those rest on simulation and the guards. Ordinary display reads
-  (balances, history) are one node's word. On a single-provider network, who can act for a
-  multisig is one node's word (held "… anyway"; G22).
-- **Tests.** Vector `tests/vectors/rules/signing-truth.json` (23 simulation envelopes, 9 `isOwner`
-
-  readings, 12 provider URLs, 8 `authority` reads); `tests/r22_signing_truth.rs`; fork `tests/signing_truth_fork.rs`
-  (a real drain behind a lying proxy, `tests/fork_proxy`) and `tests/multisig_fork.rs`
-  (`a_lying_node_never_gives_a_member_change_a_plain_review`,
-  `one_provider_lets_the_members_sign_and_execute_as_anyway`,
-  `two_disagreeing_providers_refuse_the_member`).
+  one backend count as two). Two colluding providers. On a network Vela's curated lists cover with
+  one provider, the other source comes from the public RPCs built into the core
+  (`rust/crates/vela-core/src/app/chain_rpcs.rs`; no service names it since spec 111, G26). A state
+  diff for a Vela account's transactions: there is none; those rest on simulation and the guards.
+  Ordinary display reads (balances, history, prices) are one node's word.
+- **Tests.** Vector `tests/vectors/rules/signing-truth.json` (simulation envelopes, `isOwner`
+  readings, provider URLs); `tests/r22_signing_truth.rs`; fork `tests/signing_truth_fork.rs`
+  (a real drain behind a lying proxy, `tests/fork_proxy`).
 
 ### 6.5 The review door
 
-- **Rule.** A multisig review that is loading, failed, or not read cannot be signed: the door is
-  shut until the review lands (`multisig_review_state::door_with`), and the core enforces it again
-  at the action (`docs/multisig-machines.md` §12, §14). A review whose state diff or simulation is
-  unread is "… anyway"; one refused for its content (safe-shape rules, undeclared control change)
-  cannot be signed at all.
-- **Guarantees.** Nothing is signed on a review that was not read.
-- **Does not guarantee.** That a read review is correct: it inherits the limits of §6.1 and §6.4.
-- **Tests.** Vector `tests/vectors/multisig/review-state.json` (with `hold_ms` and `refuseBlind`
-  cases); `tests/app_multisig_review_state.rs`; web `e2e/multisig-review-recovery.e2e.ts`.
+Removed with multisig (spec 111): it kept an unread multisig review from being signed. A Vela
+account's own signing is gated by §6.6.
 
 ### 6.6 Hold-to-confirm and "Refuse blind signing"
 
@@ -346,8 +317,7 @@ replayed by the core and by every shell through the real core.
   hold the gate themselves (§41, P2-5): `sign_request` works the posture out again at approve
   time from the views the sheet showed (`SignApproveOpts::review`) and takes an "… anyway" only on
   the person's explicit "… anyway" press (`anyway_confirmed`), never with the setting on, and
-  nothing with no review; the multisig machine does the same in `authorize_signing`
-  (`anyway_confirmed`, `refuse_blind` on every signing event). A transaction whose reading never
+  nothing with no review. A transaction whose reading never
   started cannot be confirmed (`sign_confirm::is_transaction`, §41, P2-7).
 - **Does not guarantee.** That a person reads a held warning. The hold's duration: the core
   cannot observe a press, only what the shell reports of it (`anyway_confirmed`); a shell that
@@ -357,8 +327,7 @@ replayed by the core and by every shell through the real core.
   networks with one provider or no `eth_simulateV1` would otherwise refuse ordinary transactions.
   The signing page draws "… anyway" as the app's word and has no hold of its own. Hold and the
   assistive path have not been walked by a person on real hardware.
-- **Tests.** `tests/r22_signing_truth.rs` (posture for every simulation kind, refuse-blind);
-  `review-state.json`; Android `HoldToConfirmDeviceTest`.
+- **Tests.** `tests/r22_signing_truth.rs` (posture for every simulation kind, refuse-blind).
 
 ### 6.7 The signing page
 
@@ -371,7 +340,7 @@ and signs only a digest it computed; the core accepts only the digest **it** com
 
 | Account | Guarantees | Does not guarantee |
 | --- | --- | --- |
-| **`getvela.app`** (made in the apps or on the official page) | **display assurance**: a wrong or tampered wallet interface cannot make the page show one thing and sign another | **authority.** The web wallet's origin, the extensions and the apps can call the same passkey directly. A fully compromised wallet does not need the page. On the web the wallet's own code runs the check, so a compromised wallet can also open a page of its choosing. |
+| **`getvela.app`** (made in the wallet or on the official page) | **display assurance**: a wrong or tampered wallet interface cannot make the page show one thing and sign another | **authority.** The web wallet's origin and the extension can call the same passkey directly. A fully compromised wallet does not need the page. On the web the wallet's own code runs the check, so a compromised wallet can also open a page of its choosing. |
 | **Its own domain** (made on a self-hosted page) | display assurance **and authority**: only pages on that domain can use its keys | an honest page host on the first visit (trust on first use); the host chooses which `sw.js` it serves |
 
 **Integrity of the bytes that run:**
@@ -384,7 +353,7 @@ and signs only a digest it computed; the core accepts only the digest **it** com
   `launch::CheckedPage::opens_from_bytes`; `app-web/vela-wallet/src/lib/signing/page-handoff.svelte.ts`).
   The host is not asked again, so it cannot swap the page after the check.
 - **The Service Worker pin** (`app-web/trusted-signer/src/sw.js`), where bytes cannot be opened
-  (extensions, a self-hosted page, the natives' system browser): after the first visit, `b/<h>/`
+  (the extension, a self-hosted page): after the first visit, `b/<h>/`
   is served only as bytes hashing to `h`. First visit is trust on first use; the browser updates
   the worker from the host; a browser that keeps no worker is unpinned.
 - **Freshness.** Opening needs a check at most `launch::MAX_CHECK_AGE_MS` (10 minutes) old; check
@@ -392,7 +361,7 @@ and signs only a digest it computed; the core accepts only the digest **it** com
   agent and timing still differ.
 - **Tests.** `tests/signing_venue_102.rs`; web `e2e/page-from-bytes.e2e.ts`; the page's
   `samples/sw-pin-test.mjs` (10/10); `samples/build-single.mjs --check` in CI (`signing-page`).
-- **Not done.** A page-signed send and a multisig approval on a phone, end to end. The page-scoped
+- **Not done.** The page-scoped
   RP ID that would make the page an authority boundary for every account is an owner decision,
   not built ([§13](#13-known-gaps-and-accepted-risks)).
 
@@ -401,8 +370,10 @@ and signs only a digest it computed; the core accepts only the digest **it** com
 What a build pins rather than fetches: the signing page's hashes (`integrity::BUILD_ALLOWED`,
 §6.7); built-in descriptors (§6.1); the contract addresses that make an account's address
 (`rust/crates/vela-core/src/safe.rs`, frozen by the identity vector in `tests/vectors/safe.json`);
-the production service defaults (`rust/crates/vela-core/src/service_defaults.rs`); the app
-associations (§4). Pinned by tests, not by a signature: whoever can change the source and ship a
+the production service defaults (`rust/crates/vela-core/src/service_defaults.rs`); the built-in
+networks and their public RPCs (`network_admin::BUILTIN_CHAINS`, `rust/crates/vela-core/src/app/chain_rpcs.rs`),
+the stablecoin table (`rust/crates/vela-core/src/app/token_registry.rs`) and the Chainlink feed
+addresses (`price_feeds::FEEDS`), none of which is fetched since spec 111; the app associations (§4). Pinned by tests, not by a signature: whoever can change the source and ship a
 build can change any of them.
 
 ### 6.9 Fee binding and the press freeze
@@ -416,11 +387,10 @@ build can change any of them.
   hash (`signed_review::reviewed_safe_op_hash`); a dApp's request is bound to the review frozen at
   the confirm (`signed_review::DappReview`, `signed_review::dapp_safe_op_hash`,
   `signed_review::dapp_message_hash`). From the press to its signature the figures pressed are
-  frozen; a quote that moved under the press signs nothing and says so (`send::press_frozen`,
-  `docs/multisig-machines.md` §34). Fees round up at the shown places (`fee_policy::fee_figure`);
+  frozen; a quote that moved under the press signs nothing and says so (`send::press_frozen`). Fees round up at the shown places (`fee_policy::fee_figure`);
   Max sends exactly what it shows (`send::max_shown_exact`). **§39:** a quote at or under the
   figure on screen signs exactly the figure on screen (charged = shown, the relay gets at least
-  its quote); only a rise stops, said why (`send::quote_within`, the multisig execution, a site's
+  its quote); only a rise stops, said why (`send::quote_within`, a site's
   request through `SignApproveOpts::current_fee` and `sign_request::fee_rose`). A fee at the
   relay's published price carries `fee_policy::FEE_HEADROOM_BPS` (12.5 %, one block's base-fee
   rise). A site's sheet carries the fee drawn when the confirm began and holds it still while
@@ -462,23 +432,31 @@ build can change any of them.
   relay's limits).
 - **Tests.** Vector `tests/vectors/rules/settlement-gas-cap.json` (16 cases).
 
-### 6.12 Key-index verification
+### 6.12 Sign-in verification
 
-- **Rule.** Sign-in checks the index's group against the registry contract on Gnosis, then the
-  Ethereum backup (`rust/crates/vela-core/src/registry_resolve.rs`, `VerifiedBy`). The signing
-  member is matched by one of the two public keys the assertion itself recovers
-  (`webauthn::recover_candidates`), not by credential id. A multi-key group nobody on chain
-  vouched for is saved unconfirmed (`registry_resolve::identity_of`), and an unconfirmed or
-  refuted account shows no address, QR, share, payment request or deposit watch
-  (`app::receive_standing`) until `registry_resolve::confirm_step`, reading the chain alone,
-  confirms or refutes it.
-- **Guarantees.** A lying index cannot make the wallet show an address it co-owns as the person's
-  receive address.
-- **Does not guarantee.** An unconfirmed account can still sign, and could be added as a multisig
-  member (its address would be the one only the index vouched for). An older build reading an
-  unconfirmed record ignores the field.
-- **Tests.** Vector `rust/crates/vela-core/tests/vectors/rules/lying-index.json` (8 cases);
-  `tests/app_login.rs`; fork `tests/lying_index_fork.rs`.
+- **Rule.** A passkey this device already holds an account for enters at once, with no chain read.
+  On a new device the person enters the wallet's address first (spec 111, D5/B13), and the core
+  reads Ethereum (`rust/crates/vela-core/src/app/login.rs`, `rust/crates/vela-core/src/safe_config.rs`):
+  if the address holds a Safe, its owners (`getOwners`) and each passkey signer's configuration
+  give the key set, which must derive the address entered (`safe_config::keys_make_address`;
+  otherwise `KeySetRefusal::KeysChanged`, or `NotASafe` / `ForeignOwner` for an owner that is no
+  passkey signer), and the one assertion asked must verify under a key in that set. If the address
+  holds no code, the keys the assertion recovers (`webauthn::recover_candidates`) are tried: a
+  one-key wallet not yet activated is one whose own address is the address entered; a wallet
+  created before spec 111 is found in the Gnosis registry contract, read only, and counts only if
+  its members derive the address (`registry_chain::legacy_step`). Neither: refused, "a multi-key
+  wallet must be activated on Ethereum first". Accounts saved before spec 111 that only the old key
+  index vouched for stay unconfirmed and show no receive address (`app::receive_standing`) until
+  `registry_resolve::confirm_step`, reading the chain alone, confirms or refutes them.
+- **Guarantees.** Nothing read is believed unchecked: a lying node or a forged registry entry
+  cannot make a new device save a key set that does not make the address entered (a collision with
+  the address is infeasible), and a passkey that is not one of the wallet's keys is refused.
+- **Does not guarantee.** Availability: with no Ethereum (or Gnosis) node answering, sign-in on a
+  new device waits ("can't read the chain", retry). A multi-key wallet that was never activated
+  cannot be added on another device. The wallet's name comes from the asserting passkey's
+  `user.id`; other keys are named generically.
+- **Tests.** `tests/app_login.rs`; `tests/activation_vectors.rs` with
+  `tests/vectors/activation.json`.
 
 ### 6.13 ERC-6492 and SIWE
 
@@ -497,25 +475,7 @@ build can change any of them.
 
 ### 6.14 The mailbox rules
 
-- **Rule.** Everything read from the mailbox is recomputed (`multisig_proposals::read_proposal`:
-  the safeTxHash, the review, each approval's signature, current membership). The next nonce
-  comes only from open proposals with at least one counting member approval
-  (`multisig_proposals::next_nonce_of`). A proposal no member vouches for is `from_non_member`: out
-  of the default list and every count, behind "Show proposals from non-members" with a warning.
-  Contract members must be bound to their own genesis (`multisig::counterfactual_authority`,
-  `Refusal::OwnerNotBound`). Where a member is a contract on one of the multisig's networks, its
-  genesis may be read from its own creation transaction (§40): the network's explorer names the
-  transaction, as a hint only; the transaction is read from the chain, and a genesis is kept only
-  if it makes exactly that member (`multisig::genesis_in_creation_input`).
-- **Guarantees.** The mailbox cannot make a member sign a hash its device did not compute, cannot
-  stall the nonce with a stranger's far-ahead post, and cannot present a stranger's post as
-  "needs your approval".
-- **Does not guarantee.** Liveness or privacy: the mailbox needs no authentication, serves CORS
-  `*`, and links accounts, Safes and pending transactions ([§11](#11-privacy)). A contract member
-  that exists only on a network neither the multisig nor the registry uses is not seen.
-- **Tests.** `tests/app_multisig_proposals.rs`; `multisig.rs`
-  (`a_contract_member_must_be_bound_to_its_own_genesis`); fork `tests/multisig_fork.rs`
-  (`a_strangers_far_proposal_does_not_stall_the_multisig`).
+Removed with multisig (spec 111): the multisig proposal mailbox is gone.
 
 ### 6.15 The production-write guard (development builds only)
 
@@ -528,6 +488,23 @@ build can change any of them.
   ([incidents.md](security/incidents.md)).
 - **Tests.** Vector `rust/crates/vela-core/tests/vectors/rules/production-writes.json`;
   `tests/production_writes.rs`; each shell's guard tests.
+
+### 6.16 The activation gate
+
+- **Rule.** A wallet is activated by its first UserOperation on Ethereum (chain 1), paid from its
+  own ETH there and sent through the relay as an ordinary bundler; nothing is sponsored (spec 111,
+  D4). Its state is the core's fact from `eth_getCode` on chain 1: active (code, then cached for
+  good), not active, or unknown (no node answered), which never counts as active
+  (`activation::activation_from_answer`, `activation::effective_activation`). Every path that
+  submits a UserOperation asks the gate first (`activation::submit_gate`): on Ethereum everything
+  is allowed; on another network a wallet not known to be active is refused with the reason and the
+  way forward, and a dApp gets EIP-1193 error 4100 (`activation::GATE_DAPP_CODE`). Another network
+  builds its `initCode` from the key set read from Ethereum and checks it derives the wallet's
+  address first (§6.12). Message signatures are not gated.
+- **Guarantees.** No network deploys a wallet from a configuration Ethereum does not hold.
+- **Does not guarantee.** That a receive on another network before activation is spendable soon:
+  it is, after activation on Ethereum.
+- **Tests.** `tests/activation_vectors.rs` with `tests/vectors/activation.json`.
 
 ---
 
@@ -542,24 +519,20 @@ blind signing" unless marked otherwise.
 | **Sign anyway: unread batch leg** | one leg of `wallet_sendCalls` nobody reads (`ClearSigningView::sign_anyway`) | same | as above, per leg |
 | **… anyway: simulation not read** | `eth_simulateV1` did not come back, timed out, is not offered, only one provider answered, or two disagreed (`sim_outcome::SimOutcome`) | caution or danger, held; "Check again"; the own-node hint | a single-provider pool or a network without `eth_simulateV1` would otherwise block ordinary use |
 | **… anyway: simulation says it reverts** | the simulation reverts | danger, held | a simulation is one block's view on one or two nodes, not the execution; the decision (review 1-3) was "a revert blocks unless the person goes through … anyway" |
-| **… anyway: multisig state diff or simulation unread** | `Concern::StateUnread` or `Concern::Unsimulated` in a multisig review | held; door `blindRefused` with the setting on | networks without `debug_traceCall`, or one provider |
-| **… anyway: one provider says who can act** (§39) | the member's own multisig flow on a network whose pool holds no other provider (`corroborate::authority_read` → `one_node`): owners, threshold, modules, guard and nonce are one node's word; the review says `home.multisig.review.stateOneNode`, never "checked" | held; every signature asked "… anyway"; refused with Refuse blind signing; "Add your own node" one link away. **Not** for a site's request (§6.2 stays strict) | a network with one public provider would otherwise lock its members out of their own multisig with no way forward |
-| **… anyway: a reading only 4byte or a fetched descriptor gave** (§41, P2-6) | `ClearProvenance::SelectorDb` / `Fetched` and no corroborated simulation (every signature such a reading describes) | held; refused with Refuse blind signing | anyone can register a selector name; a fetched descriptor is the service's word (G25) |
+| **… anyway: a reading only 4byte gave** (§41, P2-6) | `ClearProvenance::SelectorDb` and no corroborated simulation (every signature such a reading describes) | held; refused with Refuse blind signing | anyone can register a selector name |
 | **… anyway: something Vela can't read in the simulation** (§41, P2-3) | a log of an asset or approval event naming the account in a shape Vela does not read (`TrustDeltaKind::Unread`, `sim_outcome::changes_unread`) | held; "This changes something Vela can't read"; refused with Refuse blind signing | an unknown event shape must not read as "No asset changes" |
 | **… anyway: a carrier past the guard's limits** (§41, P2-4) | a call nested deeper than four carriers, carrying more than 64 calls, or whose encoding does not hold together (`GuardView::carrier_unread`) | held; refused with Refuse blind signing | the guard bounds its own work; what it did not read is not "no approval" |
 | **eth_sign** | `eth_sign` (signed as EIP-191 wrapped in the account's `SafeMessage`, `rust/crates/vela-core/src/sign_message.rs`) | blind, held; the signing page refuses `eth_sign` | dApp compatibility |
 | **Unlimited approval kept** | an unbounded amount the person does not cap | red line, cap one chip away; consent per approval per leg. **Not** gated by Refuse blind signing (it is read, not blind) | Permit2 and EIP-5792 bundles revert if the approve leg is re-encoded |
-| **Multisig account risk** | a deployed multisig has a module, guard, unknown singleton or unknown fallback handler (`multisig::Risk`, `Gate::Risk`) | a confirmation before **every** signature (`MultisigOperation::AskRisk`). Not gated by Refuse blind signing. **The design document said "stop signing"; the code asks** (`docs/multisig-vault-design.md` §5.2 note). **Decided 2026-11-09: the code's behaviour stands.** Vela never creates a multisig with a module or guard, so one exists only after the members approved adding it (and the state-diff guard flags that write); stopping would lock the funds with no way out, while a held confirmation that names the risk keeps the members informed and the Safe recoverable | members may knowingly use a module; the chain read itself is corroborated |
 | **Unknown signing-page hash on a custom address** | a self-hosted page whose bytes this build does not list | asked once; the person may trust it (`integrity.rs`, rule 4) | self-hosting must be possible |
 | **Kill switch** | `integrity::ENFORCE = false` opens a refused page with its refusal drawn | a source change and a release | recovery from a self-inflicted outage |
 | **Test-build production writes** | `VELA_ALLOW_PRODUCTION_WRITES=1` | test builds only; off by default | real-device passes that must write |
 
-Where Vela fails **closed** with no override: two independent nodes that disagree about who can
-act for a multisig (`ActionState::SigningDisagreed`, §6.4); the self-call and parent-Safe shapes (§6.2); a
-sign-in that does not bind (§6.13); an undeclared control change in a multisig (§6.4); the
-multisig safe-shape rules (§9); an operation with no expiry (§6.10); a fee or calldata that drifted
-from the review (§6.9); an unknown page hash on the official host (§6.7); a refuted account's
-receive address (§6.12).
+Where Vela fails **closed** with no override: the self-call and parent-Safe shapes (§6.2); a
+sign-in that does not bind (§6.13); an operation with no expiry (§6.10); a fee or calldata that
+drifted from the review (§6.9); an unknown page hash on the official host (§6.7); a key set read
+from Ethereum that does not make the address, and a refuted account's receive address (§6.12); a
+send on another network before the wallet is known to be active on Ethereum (§6.16).
 
 ---
 
@@ -574,20 +547,20 @@ receive address (§6.12).
   founding set on every chain where it is not yet deployed.
 - **Compromise means migrating.** A key that may be in someone else's hands cannot be removed. The
   only remedy is to move funds to a new account, on every chain where they are.
-- **Recovery.** Sign in with any one founding key (a synced passkey, a phone over hybrid, a
-  security key). The wallet finds the account through the key index, or directly from the
-  registry contract, and checks the group against the chain (§6.12). A single-key account can be
-  rebuilt on the device from two signatures (`webauthn::recover_candidates`). There is no seed,
-  no guardian and no social recovery: if every founding key is lost, the account is lost.
-- **Index down.** Sign-in falls back to the registry contract on Gnosis, then Ethereum. With no
-  chain answering, a multi-key account is saved unconfirmed and cannot receive until checked.
-- **Index lying.** §6.12: a forged member is caught by its public key; an unchecked multi-key
-  group shows no receive address; the chain-only confirm step refutes a group that does not make
-  the address.
+- **Recovery.** Enter the wallet's address and sign with any one founding key (a synced passkey,
+  a phone over hybrid, a security key). The wallet reads the key set from the Safe on Ethereum (or,
+  for a wallet created before spec 111, from the Gnosis registry contract) and checks it against
+  the address (§6.12). A one-key wallet not yet activated is found from the assertion alone. A
+  multi-key wallet must be activated on Ethereum, from a device that has it, before another device
+  can add it. There is no seed, no guardian and no social recovery: if every founding key is lost,
+  the account is lost.
+- **No Vela service in sign-in.** There is no key index (spec 111): the only reads are Ethereum and,
+  for older wallets, the Gnosis registry contract, through the RPC pool. With no node answering,
+  sign-in on a new device waits and says why.
 - **Domain loss.** The RP ID cannot move. Existing accounts keep working through the Chrome
-  extension (which can use `getvela.app` passkeys by permission) and through self-built apps that
-  reach a phone or a security key over CTAP; platform passkeys in the store apps work only while
-  the OS can still verify the app against the domain (`app-web/getvela.app/src/content/docs/self-hosting.md`).
+  extension (which can use `getvela.app` passkeys by permission), and through native software that
+  reaches a phone or a security key over CTAP, which Vela no longer ships (the desktop app did until
+  D9; the core's `ctap` module remains) (`app-web/getvela.app/src/content/docs/self-hosting.md`).
   A new owner of the domain could serve pages and association files that use every
   `getvela.app` passkey.
 - **Not supported.** EIP-7702 delegation of a Vela account; migration to EntryPoint v0.8/v0.9 or
@@ -595,55 +568,20 @@ receive address (§6.12).
 
 ---
 
-## 9. The multisig model
+## 9. The multisig model (removed)
 
-**Not released.** A Vela multisig is a Safe v1.4.1 (SafeL2, CompatibilityFallbackHandler, no
-guard, owners in the order given) whose owners are Vela accounts, EOAs or contracts, M-of-N.
-
-- **Genesis.** Created counterfactually; the genesis service records it (owner-proved), and the
-  SafeGenesisRegistry v4 contract can hold the record and the name. The registry is an index, not
-  the multisig's chain or authority. Contract members must be bound to their own genesis
-  (§6.14).
-- **Authority comes from the chain.** Members, threshold, nonce, modules, guard, handler and
-  singleton are read on chain, corroborated by two providers (`multisig::deployed_check`,
-  `authorize_signing`); for an undeployed multisig, from its verified genesis.
-- **What a member signs.** Its own account's `SafeMessage` over the multisig's safeTxHash, which
-  the core recomputes (`multisig::approval_from_assertion`). This is the very shape §6.2 refuses
-  to a dApp; approvals enter only from the multisig's own flows, decided by the path in the core,
-  not by a field.
-- **Safe shapes only** (`multisig::review`): `operation = 0` except a delegatecall to v1.4.1
-  MultiSendCallOnly (`multisig::MULTI_SEND_CALL_ONLY`) whose legs are all calls;
-  `safeTxGas = baseGas = gasPrice = 0` and no gas token or refund receiver; calls to the multisig
-  itself only for the member changes and a cancel; never `enableModule`, `setGuard`,
-  `setFallbackHandler`. A transaction proposed elsewhere outside these shapes is decoded and shown
-  as "Vela won't sign this".
-- **Review.** Every member's device decodes, simulates and state-diffs the transaction itself
-  (§6.4, §6.5) and shows the domain, message and safeTxHash for an independent hardware-wallet
-  check.
-- **Execution.** Any local Vela account sends an ordinary UserOperation calling `execTransaction`
-  (`v = 1` for itself), paying the in-band fee shown (§6.9).
-- **Outside owners.** An EOA owner signs the SafeTx EIP-712 in its own wallet over PeerConnect /
-  WalletPair (Vela's `/connect` page is the wallet side); the core ecrecovers every signature
-  before it is posted.
-- **Sites.** A site connected to a multisig gets proposals, not signatures; the multisig signs no
-  messages for sites (4200). The self-call rule holds at the multisig's own address
-  (`multisig_dapp::self_call_refusal`).
-
-**Known limits.** The mailbox is a liveness and privacy dependency (§6.14, §11). Proposal links
-name a transaction (`multisig_link::proposal_link`); they do not carry it, so without the mailbox
-members cannot see each other's proposals. Not built: push notifications, Safe Transaction
-Service sync, batch on-chain approval, reject votes, soft expiry, proposers. An abandoned
-proposal keeps its nonce until it is cancelled. A Vela passkey member's approval for a Safe
-v1.5.0 multisig is not supported. The multisig account check asks rather than refuses (§7). An
-unconfirmed Vela account can be made a member (§6.12). The full list is the
-`docs/multisig-vault-design.md` §5.2 / §5.3.2 notes.
+Multisig (vaults with outside owners, proposals, the genesis service and mailbox, outside-owner
+signing over PeerConnect / WalletPair) was removed in spec 111 (B1). A wallet's own 1–7 passkeys
+are not multisig and stay (§8). The model as it was is in git history.
 
 ---
 
 ## 10. Network and RPC
 
-- **The pool.** Each network is read through a pool of endpoints: built-in, public fallbacks, and
-  the person's own endpoints and provider keys (`rust/crates/vela-core/src/app/rpc_pool.rs`). It
+- **The pool.** Each network is read through a pool of endpoints: the person's own, Vela's
+  built-in default, the curated public fallbacks, and the public RPCs built into the core
+  (`rust/crates/vela-core/src/app/rpc_pool.rs`, `RpcSource`; `rust/crates/vela-core/src/app/chain_rpcs.rs`).
+  Nothing about a network is fetched (spec 111 B3). It
   scores, fails over, bans and self-heals. Endpoint URLs are filtered by
   `network_admin::is_allowed_endpoint_url`.
 - **Verdict reads** need two independent providers (§6.4). Every source of a corroborated read
@@ -664,20 +602,19 @@ unconfirmed Vela account can be made a member (§6.12). The full list is the
 
 | Party | Sees | Retention | Opt-out |
 | --- | --- | --- | --- |
-| Registry contract (public, on chain) | each key's public key and credential id, the authenticator model, the wallet name and key labels, the address, the signed registration | permanent | none once written |
-| Key index | the record before it submits it; the addresses you look up names for; your IP | the service's | use your own index |
+| Ethereum (public, on chain) | once the wallet is activated: the address and each key's public key (the Safe's owners and passkey signer configurations); the wallet name is not written anywhere | permanent | none once activated |
+| Gnosis registry contract (public, on chain) | wallets created before spec 111 only: each key's public key and credential id, the authenticator model, the wallet name and key labels, the address, the signed registration, as written then | permanent | none; nothing new is written |
 | Relay | your address, the operations you submit, the RPC URL (with any key), your IP | operations kept for a limited time to retry and diagnose | run your own relay |
 | RPC providers | every read, your IP | theirs | "Only use my node" |
-| Chain data, rates, passkey directory | what you ask (tokens, descriptors, rates, a model id), your IP | theirs | self-host chain data and rates |
+| Passkey directory | a model id, your IP | theirs | — |
 | Selector databases (sourcify, openchain, 4byte) | a function selector, as a last resort | theirs | — |
-| Genesis service and mailbox | multisig owners, threshold, name; proposals and approvals; **no authentication, CORS `*`**: anyone who knows a Safe's address can read its pending proposals | the service's | — |
-| PeerConnect relay | an encrypted session between Vela and an outside owner's wallet; tokens from `getvela.app/api/peerconnect-token`, or PeerConnect's trial token as a fallback | theirs | — |
 | Bug report service | what you type and attach; filed as a **public** GitHub issue | until deleted | do not send one |
-| Rybbit analytics (`tj.appsdata.org`) | web wallet and extension: **only if turned on** — screens and named moments with coarse details, never an address, amount or transaction outcome (`app-web/vela-wallet/src/lib/analytics/catalog.ts#TX_OUTCOME_EVENTS`, `payload.test.ts`), and a site's approved request with no kind or network (`app-web/vela-wallet/src/lib/analytics/catalog.ts#dapp_request_approved`); the website: page views and some clicks, on every page but `/chain-setup` | Rybbit's | off by default in the wallet; the native apps send none |
+| Rybbit analytics (`tj.appsdata.org`) | web wallet and extension: **only if turned on** — screens and named moments with coarse details, never an address, amount or transaction outcome (`app-web/vela-wallet/src/lib/analytics/catalog.ts#TX_OUTCOME_EVENTS`, `payload.test.ts`), and a site's approved request with no kind or network (`app-web/vela-wallet/src/lib/analytics/catalog.ts#dapp_request_approved`); the website: page views and some clicks, on every page but `/chain-setup` | Rybbit's | off by default in the wallet; the desktop app (removed, D9) sent none |
 | Apple / Google / your password manager | your synced passkeys; Apple's and Google's tunnel servers carry a hybrid (QR) ceremony | theirs | use a security key |
 
 The authoritative list for users is the privacy page
-(`app-web/getvela.app/src/routes/privacy/+page.svelte`). Requirement A03 is superseded where it
+(`app-web/getvela.app/src/routes/privacy/+page.svelte`); the evidence behind it is
+[`docs/privacy-evidence.md`](privacy-evidence.md). Requirement A03 is superseded where it
 says servers keep only a public key and a name ([A03](requirements/A03-privacy-no-token-no-tracking.md)).
 
 ---
@@ -694,7 +631,7 @@ branch-protection setting, which is an owner action that this repository cannot 
 ([hardening go-live](security/hardening.md#round-22-go-live-the-owner), item 2). Read every "blocks"
 below with that condition.
 
-- **Web core** (the wasm the web wallet and extensions run): rebuilt in a pinned container by
+- **Web core** (the wasm the web wallet and the extension run): rebuilt in a pinned container by
   `rust/scripts/reproduce-web.sh` (`rust/scripts/web-build.Dockerfile`) and compared byte for byte
   with the committed module; CI job `web-core-reproducible` runs that on every PR. Measured
   byte-identical on two clean macOS builds; **Linux not yet measured** (G5): a CI run of this job is
@@ -710,19 +647,18 @@ below with that condition.
   (`signing-page`) under Bun and Node.
 - **The rest of the web wallet's JavaScript** is built by Vite on Cloudflare and is **not**
   compared byte for byte.
-- **Native releases** carry GitHub build-provenance attestations (macOS: Apple notarization, then
-  an attestation of the published bytes). They are attested, **not reproducible**.
-- **Supply chain**: `deny.toml` (cargo-deny over both lockfiles), JS audits, Dependabot
-  (`.github/dependabot.yml`), the PeerConnect vendor check
-  (`scripts/check-peerconnect-vendor.mjs`, `app-web/vela-wallet/src/lib/vendor/peerconnect/VENDOR.json`).
-  Every third-party GitHub Action is pinned to a full commit SHA, its release named in a comment;
+- **Release files** (the extension zip and `SHA256SUMS`) carry GitHub build-provenance
+  attestations from the `publish` job. The zip's web core is the reproducible part; the rest of
+  its JavaScript is attested, **not reproducible**. (Desktop packages went with D9.)
+- **Supply chain**: `deny.toml` (cargo-deny over the Rust lockfile), JS audits, Dependabot
+  (`.github/dependabot.yml`). (The vendored PeerConnect client and its rebuild check went with
+  multisig.) Every third-party GitHub Action is pinned to a full commit SHA, its release named in a comment;
   Dependabot moves the SHA with the release, and `dtolnay/rust-toolchain` (pinned to its `stable`
   branch head, which has no release tags) is moved by hand. No CodeQL, secret scanning or SBOM
   (G18).
-- **Tests that run where.** The fork tests (`tests/multisig_fork.rs`, `tests/signing_truth_fork.rs`,
-  `tests/lying_index_fork.rs`, `tests/safe_op_window_fork.rs`, `tests/erc6492_fork.rs`) run only in
-  the nightly `multisig-fork` job, which is not a pull-request check, and which skips itself when
-  `vars.SGR_MAILBOX_REF` (the pinned genesis service) is unset. The web e2e suite runs nightly,
+- **Tests that run where.** The fork tests (`tests/signing_truth_fork.rs`,
+  `tests/safe_op_window_fork.rs`, `tests/erc6492_fork.rs`) run only in a nightly job, which is not
+  a pull-request check. The web e2e suite runs nightly,
   except `e2e/extension-site-start.e2e.ts` and `e2e/security-headers.e2e.ts`, which run in the `web`
   job on every PR.
 
@@ -737,30 +673,31 @@ Each item is open at the commit above. "Accepted" means decided and recorded; th
 | G1 | **Provider independence is a registrable-domain heuristic.** Two brands on one backend count as two; it is no stronger than the pool's list. | accepted, documented | `corroborate::provider_of`; [hardening §12](security/hardening.md#12-one-rpc-never-decides-what-the-signer-believes-review-1-2-sec-parent-3) |
 | G2 | **`getvela.app` accounts: the signing page is display assurance, not authority.** The page-scoped RP ID (keys only the page can use) is the fix. | owner decision, not built | `signing_venue.rs`; [hardening R22-3](security/hardening.md#owner-decision-a-page-scoped-rp-id-the-real-fix-not-built-this-round) |
 | G3 | **The page-only passkey domain is not built** (same item, as a product: an opt-in "page-only signing" account on a dedicated registrable domain). | owner decision | as G2 |
-| G4 | **First-party key backup simulation is one node's word**: the wallet's own key-record backup gets no exemption and is "… anyway", held, when its simulation is uncorroborated. Honest; a candidate for a first-party rule. | open | [hardening "Left open (Round 22, signing truth)"](security/hardening.md#left-open-round-22-signing-truth) |
+| G4 | Moot since spec 111: the wallet's own key-record backup (whose simulation was one node's word) is gone with the key index. | moot | — |
 | G5 | **Closed for the web core in 0.9.11.** CI's pinned container built different bytes from the macOS build, so the container's build is what is committed and served (#551, `b7bbd1271`, as [verify.md](security/verify.md) prescribes). `main` run 43775774188 at `1956617cf` rebuilt it byte for byte and attested it, and `gh attestation verify` passed for 0.9.11's core. The module's name changes with its source, so this row does not give it: `rust/pkg-web/vela_core_wasm_url.js` names the current file in `assets/wasm/`, and each later core is attested by its own `main` run (`gh attestation verify assets/wasm/<that file> --repo mondaylabsltd/vela-wallet`, [verify.md](security/verify.md)). Every later change to the core must keep `web-core-reproducible` green. | closed | [hardening R22-2](security/hardening.md#r22-2-reproducible-builds-review-1-9); [verify.md](security/verify.md) |
-| G6 | **Closed by #558** (the gpui move to Zed v1.28.1). The GPL-3.0 `zlog` / `ztracing` / `ztracing_macro` were linked into the desktop through the old gpui pin, accepted by the owner for 0.9.11 only. The pin is now Zed v1.28.1 (`e8bc16ac…`), which carries the Apache-2.0 relicense (zed `ac5af8b9`): the same gpui as the Zed release, as the owner chose — a commit Zed shipped, rather than the smallest move past the relicense. `zlog` is out of the desktop graph and `ztracing` / `ztracing_macro` are Apache-2.0; the three GPL exceptions are gone from `deny.toml`, and `cargo deny` passes without them. | closed | `deny.toml`; [hardening R22-1](security/hardening.md#r22-1-dependency-gates-review-1-10) |
-| G7 | **SafeGenesisRegistry v4 is not audited** (internal adversarial review only). The multisig rules do not take its word for authority, but it records geneses and names. | accepted for an unreleased feature | [Audits & known issues](https://getvela.app/docs/security-audits) |
-| G8 | The mailbox server's Round 22 changes (`nonceTooFar`, stranger allowance, open-first listing) are committed (`safe-genesis-registry` `main` `98de81c`) and deployed to the `safe-genesis` Worker (version `c0196f6a`, 2026-11-16), with two fixes found in review: write limits are charged only after a write verifies, so a stranger cannot spend a Safe's or a member's allowance, and the chain's owner list, once read, decides who counts as a member. CI's nightly fork job still runs without a pin: `vars.SGR_MAILBOX_REF` is unset. | owner item (set the pin) | [hardening §10](security/hardening.md#10-the-mailbox-cannot-stall-or-phish-a-multisig-review-1-13-wallet-side) |
-| G9 | An unconfirmed account can sign and can be made a multisig member; iOS can re-save a confirmed account as unconfirmed (fail-safe); an older build drops `identity`. | open (R23 candidate) | [hardening "Round 22: left open"](security/hardening.md#round-22-left-open) |
+| G6 | **Closed by #558** (the gpui move to Zed v1.28.1), and moot since spec 111 D9 (no desktop app). The GPL-3.0 `zlog` / `ztracing` / `ztracing_macro` were linked into the desktop through the old gpui pin, accepted by the owner for 0.9.11 only. The pin is now Zed v1.28.1 (`e8bc16ac…`), which carries the Apache-2.0 relicense (zed `ac5af8b9`): the same gpui as the Zed release, as the owner chose — a commit Zed shipped, rather than the smallest move past the relicense. `zlog` is out of the desktop graph and `ztracing` / `ztracing_macro` are Apache-2.0; the three GPL exceptions are gone from `deny.toml`, and `cargo deny` passes without them. | closed | `deny.toml`; [hardening R22-1](security/hardening.md#r22-1-dependency-gates-review-1-10) |
+| G7 | Moot since spec 111: SafeGenesisRegistry v4 (unaudited) served only multisig, which is removed. | moot | — |
+| G8 | Moot since spec 111: the multisig mailbox server is no longer used by the wallet. | moot | — |
+| G9 | An account saved unconfirmed before spec 111 can sign (it cannot receive until confirmed); an older build drops `identity`. (The multisig-member and iOS parts went with spec 111.) | open | [hardening "Round 22: left open"](security/hardening.md#round-22-left-open) |
 | G10 | No allowance list or revoke screen. | planned | KNOWN-BUGS R22-PLAN-1 |
 | G11 | The signing page reads Permit2's batch forms, `PermitBatch`, `PermitBatchTransferFrom` and `PermitBatchWitnessTransferFrom`, as generic typed data (caution, never green). It reads `PermitSingle`, `PermitTransferFrom` and `PermitWitnessTransferFrom` as the permit or transfer they are (`app-web/trusted-signer/src/lib/resolve.js`). The wallet's own sheet and guard read both witness forms. Batch legs are judged by 2^128 alone. | open | [hardening "Round 22: left open"](security/hardening.md#round-22-left-open) |
 | G12 | A relay older than CONTRACT v2 is priced on its own limits, not capped against the wallet's model. | open | [hardening §2](security/hardening.md#2-the-relays-settlementgas-is-capped-review-1-6) |
 | G13 | No self-submit path: censorship by the relay is answered only by switching relays or running one. | open | [§5](#5-adversaries-and-outcomes) |
-| G14 | CTAP security keys keep `getvela.app` in every build; the key index's recorded RP for a test build's keys follows each shell's own reading. | open (test builds only) | [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up) |
-| G15 | Other `*.getvela.app` hosts (relay, index, ethereum-data, safe-genesis, currency) must send `publickey-credentials-*=()` and the anti-framing pair; they are in other repositories. Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented. | owner item | [hardening §4](security/hardening.md#4-origin-hardening-review-1-1) |
+| G14 | CTAP security keys keep `getvela.app` in every build. | open (test builds only) | [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up) |
+| G15 | Other `*.getvela.app` hosts (the relay; the index, ethereum-data, safe-genesis and currency hosts are no longer used by the wallet) must send `publickey-credentials-*=()` and the anti-framing pair; they are in other repositories. Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented. | owner item | [hardening §4](security/hardening.md#4-origin-hardening-review-1-1) |
 | G16 | **Closed in 0.9.11.** `integrity::LAUNCH` moved to `e8ce5134` (#551) after that page was deployed and verified, so a phone's page-route transaction is no longer refused `WrongChallenge`. | closed | [hardening go-live](security/hardening.md#go-live-checklist-the-owner) |
 | G17 | `eth_sendRawTransaction` from a dApp is forwarded to the node, not refused (it carries a transaction someone else signed; Vela signs nothing). | open, P2 | `rust/crates/vela-core/src/app/dapp_rpc.rs` |
 | G18 | No CodeQL, secret scanning or SBOM. The extension ships as a hand-loaded zip, so fixes do not auto-update. | open | [§12](#12-build-and-release-verifiability) |
 | G19 | No EIP-7702 stance, no migration to newer EntryPoint or Safe versions for existing accounts; the audits page names EntryPoint v0.7's interception issue. | open | [Audits & known issues](https://getvela.app/docs/security-audits) |
 | G20 | An AI agent may ask to switch statistics on (a `Manage` intent the person approves). | open | [hardening §3](security/hardening.md#3-usage-statistics-are-opt-in-review-1-8) |
-| G21 | The phones' page path has no end-to-end harness; hold-to-confirm and the assistive path have not been walked on real hardware. | open | [hardening R22-3](security/hardening.md#r22-3-the-signing-page-check-then-open-review-0-5) |
-| G22 | **On a network whose pool holds one provider, who can act for a multisig is one node's word** in the member's own flows (held "… anyway", said, refused with Refuse blind signing). A lying sole node can hide a module or guard from the review; it cannot move funds (the Safe enforces its owners on chain; the state-diff guard's refusal stands alone). A provider-diverse default pool is the fix. | accepted, documented | [hardening §18](security/hardening.md#18-round-22-follow-ups-one-provider-a-fee-that-moves-39) |
+| G21 | Hold-to-confirm and the assistive path have not been walked on real hardware. (The phones' page path went with spec 111.) | open | [hardening R22-3](security/hardening.md#r22-3-the-signing-page-check-then-open-review-0-5) |
+| G22 | Moot since spec 111: it concerned who can act for a multisig on a one-provider network. | moot | — |
 | G23 | **The fee headroom is paid, not refunded**: a fee at the relay's published price is shown and signed 12.5 % above the quote (`fee_policy::FEE_HEADROOM_BPS`), and the relay keeps it. | accepted, documented | [hardening §18](security/hardening.md#18-round-22-follow-ups-one-provider-a-fee-that-moves-39) |
 | G24 | **Closed by §41 (`f09326124`).** The parent-Safe guard walked a call's `to` or a typed-data `verifyingContract` only when it was `0x` and exactly 40 hex digits, while `primitives::parse_address` and the EIP-712 encoder (`rust/crates/vela-core/src/eip712.rs#pad_scalar`) read other spellings as addresses. Now arrival refuses every non-canonical spelling -32602 (`tx_request::is_canonical_address`) and the guards read addresses as the encoders do (`self_call_guard::normalise_address`); the vector's `at_arrival` cases replay it on every shell. | closed | [§6.2](#62-the-self-call-and-parent-safe-guards) |
-| G25 | **Fetched ERC-7730 descriptors are neither signed nor hash-pinned.** One equal to a built-in descriptor is `ClearProvenance::PinnedMatch`; every other is `ClearProvenance::Fetched`, floored at Normal risk and said as unauthenticated, but what it says a call does is the chain-data service's word. No publisher signature or build-time hash list exists. | open | [§6.1](#61-clear-signing-and-provenance) |
-| G26 | **On a network Vela's own RPC lists do not cover with two providers, the chain index supplies the other source.** The pool's tiers are the person's own, Vela's built-in and curated public lists, then the chain index (`RpcSource::Builtin`, `RpcSource::Fallback`), which the chain-data service serves. Where Vela's lists name one provider, the corroborating source comes from that index; where they name none (a network added from the index), both do. Two endpoints one compromised service names under two registrable domains pass `corroborate::independent`, so a "two-provider" verdict there rests on the chain-data service. | open | [§6.4](#64-two-provider-simulation-and-the-state-diff-guard); G1 |
+| G25 | **Closed by spec 111.** Fetched ERC-7730 descriptors were neither signed nor hash-pinned; no descriptor is fetched any more, and only the built-in ones (`ClearProvenance::BuiltIn`) are "verified". | closed | [§6.1](#61-clear-signing-and-provenance) |
+| G26 | **Closed by spec 111 (B3).** On a network Vela's curated lists cover with fewer than two providers, the other source came from the chain-data service's index. The public RPCs of that tier are now built into the core (`RpcSource::Builtin`, `rust/crates/vela-core/src/app/chain_rpcs.rs`), so no service names a corroborating source. Two endpoints of one backend under two registrable domains still pass `corroborate::independent` (G1). | closed | [§6.4](#64-two-provider-simulation-and-the-state-diff-guard); G1 |
 | G27 | **getvela.app loads a third-party analytics script, and has no `script-src` CSP.** Rybbit's `https://tj.appsdata.org/api/script.js` is loaded, unpinned and without Subresource Integrity, on every page but `/chain-setup` (`app-web/getvela.app/src/routes/+layout.svelte`), and the site's CSP is `frame-ancestors 'none'` alone (`app-web/getvela.app/src/lib/security-headers.ts`). The Permissions-Policy keeps that script from using `getvela.app` passkeys, but whoever controls it can rewrite any page it runs on, including the download links and the docs that say how to verify a build. Leaving the tag off `/chain-setup` does not keep the script from that page's deployer key: the key is in the origin's `localStorage` (`app-web/getvela.app/src/lib/chain-setup/deployer-wallet.ts#STORAGE_KEY`), which the script can read from any other page of the site, and a client-side navigation to `/chain-setup` from a page that loaded the script keeps it running there. Recommended: remove it, or self-host a pinned copy with SRI, and add a `script-src` CSP. Not changed here: the site's inline SvelteKit scripts would first need kit's hash-mode CSP. | open | [§11](#11-privacy); [hardening §4](security/hardening.md#4-origin-hardening-review-1-1) |
+| G28 | **The association files still name the former phone apps.** Vela ships no iOS or Android app since spec 111 (D8), but `assetlinks.json` and `apple-app-site-association` (§4) still list the Android upload key's app and the iOS app id, so whoever holds those signing identities could ship an app the OS lets use `getvela.app` platform passkeys. Remove both entries (and their tests' pins). | open, owner item | [§4](#4-trust-assumptions); [VELA-2026-003](security/advisories/VELA-2026-003-passkey-app-association.md) |
 
 Open bugs in the tracker are in [`docs/KNOWN-BUGS.md`](KNOWN-BUGS.md); the security-relevant ones
 are SEC-PARENT-1, SEC-PARENT-2 and SEC-PARENT-3 (all fixed on this branch) and R22-PLAN-1.
@@ -791,3 +728,4 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-11-09 | `fa6083c87` | First version (Round 23), following the outline of the 2026-11-07 internal review. Supersedes the whitepaper's "Threats considered" as the reference threat model. |
 | 2026-11-12 | `41d0c60b2` | Round 22 follow-ups (§39): the one-provider rule and `SigningDisagreed` (§6.4, §7, G22); charged = shown with no livelock and the fee headroom (§6.9, G23); every unbounded grant held (§6.6). |
 | 2026-11-12 | `dff291256` | Final review, docs and CI: re-stamped (§1); the association tests run in CI (§4); §6.2's guarantee limited to canonical addresses (G24); descriptors not signed or pinned (§6.1, G25); the chain index as second source (G26); getvela.app's analytics script and missing `script-src` (G27); "blocking" and the web core's attestation said as they are (§12, G5); G11 aligned with the page's code; a member's genesis read from its creation (§6.14, §40); a site's approved request counted without kind or network (§11). |
+| 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). |

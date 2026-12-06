@@ -6,7 +6,7 @@
 | **Status** | ✅ Shipped |
 | **Owner** | Shelchin |
 | **Depends on** | G01, K07 |
-| **Related** | H08, H06, G05 |
+| **Related** | H08, G05 |
 
 ## 1. Summary
 
@@ -41,7 +41,7 @@ the payroll importer (H08).
 
 ## 6. UX / flow notes
 
-`MultiRecipientEditor` for split; multi-select token list for sweep. Group selection (H06) prefills split recipients. Fee shown once (G05) for the whole batch.
+`MultiRecipientEditor` for split; multi-select token list for sweep. Fee shown once (G05) for the whole batch.
 
 ## 7. Acceptance criteria
 
@@ -51,7 +51,7 @@ the payroll importer (H08).
 
 ## 8. Out of scope / non-goals
 
-- Table import (payroll) — **H08**; groups — **H06**; EIP-5792 batch from dApps — **K07**.
+- Table import (payroll) — **H08**; EIP-5792 batch from dApps — **K07**.
 
 ## 9. Dependencies, risks & open questions
 

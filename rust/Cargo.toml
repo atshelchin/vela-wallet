@@ -2,18 +2,10 @@
 resolver = "2"
 members = [
   "crates/vela-core",
-  "crates/vela-core-uniffi",
   "crates/vela-core-wasm",
-  # Debug Android only: the parallel space's fixed keyset (spec 043, D2).
-  "crates/vela-dev-fixtures-uniffi",
-  # Build-time only: the uniffi generator, so that no SHIPPED crate enables
-  # `uniffi/cli` (spec 081 FR-014). Excluded from `default-members` because
-  # cargo unifies features across one invocation: a bare `cargo build` here
-  # would otherwise fold `cli` — and `uniffi_bindgen` — back into the library
-  # that goes to the App Store.
-  "crates/vela-uniffi-bindgen",
   # The AI agent's shared core (spec 104 phase 7) and ClientMCP's Rust client,
-  # vendored (see its manifest).
+  # vendored (see its manifest). Since spec 111 (D8/D9) no shipped artifact
+  # links them: the phone and desktop apps were their only consumers.
   "crates/vela-agent",
   "vendor/clientmcp-client",
 ]
@@ -26,9 +18,7 @@ members = [
 exclude = ["vendor/lumen-code"]
 default-members = [
   "crates/vela-core",
-  "crates/vela-core-uniffi",
   "crates/vela-core-wasm",
-  "crates/vela-dev-fixtures-uniffi",
 ]
 
 [workspace.package]
@@ -37,7 +27,6 @@ edition = "2021"
 rust-version = "1.85"
 
 # Single source of truth for versions — pins per specs/001-rust-core-bindings/research.md.
-# NEVER bump uniffi alone: Kotlin/Swift/wasm bindings must regenerate together (checksum coupling).
 [workspace.dependencies]
 vela-core = { path = "crates/vela-core" }
 
@@ -73,13 +62,14 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 # its tie-break rule — are part of the algorithm. std's formatter disagrees with V8
 # on ties: specs/003-rust-identicon/research.md D2.
 ryu-js = "1.0.3"
-# The one QR encoder every platform draws with (`vela_core::qr`): web through
-# the wasm crate, the phones through uniffi, the desktop directly.
+# The one QR encoder (`vela_core::qr`), reached by the web through the wasm
+# crate.
 qrcode = { version = "0.14", default-features = false }
 # Identicon rasterization for the platforms without an SVG renderer (spec 015,
-# research.md D1). Behind vela-core's default-OFF `identicon-raster` feature:
-# only the uniffi shell (Android/iOS) and app-desktop enable it — NEVER the wasm
-# build (web inlines the SVG string; the 1 MB gate would also reject it).
+# research.md D1). Behind vela-core's default-OFF `identicon-raster` feature,
+# which no crate enables since the phone and desktop apps went (spec 111
+# D8/D9) — NEVER the wasm build (web inlines the SVG string; the 1 MB gate
+# would also reject it).
 # default-features = false drops text/font machinery the identicon never uses.
 resvg = { version = "0.45", default-features = false }
 thiserror = "2"
@@ -87,14 +77,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Portable business state machines (spec 011-crux-onboarding-state). Behind
-# vela-core's default-OFF `crux` feature: the uniffi bindings never compile it,
-# so the iOS static library and the Android .so are byte-identical without it.
+# vela-core's default-OFF `crux` feature: a consumer that runs no machine does
+# not compile it.
 crux_core = "0.20"
 # TypeScript mirrors of the Core<->Shell wire types, generated behind the
 # `bindings` feature. Never a runtime dependency.
 ts-rs = { version = "12.0.1", features = ["serde-compat"] }
 
-uniffi = "0.32.0"
 wasm-bindgen = "0.2.126"
 tsify = { version = "0.5.6", default-features = false, features = ["js"] }
 serde-wasm-bindgen = "0.6.5"
@@ -108,18 +97,9 @@ opt-level = "z"
 codegen-units = 1
 
 # The Lumen Code scanner (spec 110 S3) runs on every camera frame, many times a
-# second, on the phones: built for speed, not size, like the reference builds
-# it (its own release profile is opt-level 3). The rest of the core keeps "z".
+# second: built for speed, not size, like the reference builds it (its own
+# release profile is opt-level 3). The rest of the core keeps "z". Its only
+# shipped consumer was the phone apps (removed, spec 111 D8); this goes with
+# vela-core's `lumen` feature.
 [profile.release.package.lumen-code]
 opt-level = 3
-
-# CI's iOS simulator tests only (ci.yml `ios`, via VELA_IOS_SIM_ONLY=1 in
-# rust/scripts/build-ios-xcframework.sh). The same code, built for build time:
-# `release`'s whole-program LTO, single codegen unit and size optimisation made
-# this the longest step of the slowest CI job. Never used for anything shipped —
-# ios-package.yml and every release build keep `release`.
-[profile.ci-ios]
-inherits = "release"
-lto = false
-codegen-units = 16
-opt-level = 1

@@ -27,8 +27,7 @@ each its raw bytes plus a `Charset` (`wire` serializes it for the C ABIs):
 - **Named for the platform**: `Charset::Table(label)` with the WHATWG label —
   `shift_jis` (also what Kanji mode becomes), `gb18030` (also Hanzi mode),
   `gbk`, `big5`, `euc-kr`, `iso-8859-2…16`, `windows-1250…1256`. A browser's
-  `TextDecoder(label, { fatal: true })` decodes it; iOS, Android and the
-  desktop have their own decoders for the same names. This is what keeps the
+  `TextDecoder(label, { fatal: true })` decodes it. This is what keeps the
   crate small: the CJK tables are most of what makes other readers 150 KB+.
 - **Undeclared bytes** (no ECI, as older generators write GBK or Shift_JIS):
   `Segment::guessed` is set and `Segment::candidates()` lists what to try in
@@ -84,20 +83,15 @@ for shipping.
 ## Standalone
 
 Not a member of `rust/Cargo.toml`: it is neither compiled into nor
-fingerprinted with the core the native shells ship. Platforms opt in:
+fingerprinted with the core. Platforms opt in:
 
 - **web** — `wasm/` (a plain C ABI, no wasm-bindgen), built by
   `node rust/scripts/build-web-qr.mjs` into the committed `rust/pkg-web-qr/`;
   the scanner (`app-web/vela-wallet/src/lib/services/qr-decode.ts`) fetches it
   when it opens. CI: `build-web-qr.mjs --check`, and this crate's tests.
-- **desktop** — a path dependency (`app-desktop/vela-wallet/src/executor/qr.rs`),
-  table charsets through `encoding_rs`.
-- **Android** — `ffi/` (a plain C ABI, `libvela_qr.so`), cross-compiled by
-  `rust/scripts/build-android.sh` beside the core and loaded over JNA
-  (`app/.../feature/scan/QrDecoder.kt`), which replaced ZXing. Panics unwind
-  and are caught at the boundary: a decoder bug reads as no code, never a
-  crash.
-- **iOS** keeps Apple's readers: VisionKit for the live camera, CoreImage's
-  `CIDetector` for a picked photo — measured in `rust/qr-lab/apple` at 94.9%
-  of the lab's images (96.5% with a doubling retry for small pictures),
-  against vela-qr's 96.9%.
+
+(The desktop's path dependency and the Android library, `ffi/` over JNA, went
+with those apps, spec 111 D8/D9. For comparison, Apple's own readers —
+CoreImage's `CIDetector`, measured in `rust/qr-lab/apple` — read 94.9% of the
+lab's images, 96.5% with a doubling retry for small pictures, against
+vela-qr's 96.9%.)

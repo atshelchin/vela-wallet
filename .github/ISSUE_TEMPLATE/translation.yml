@@ -16,9 +16,8 @@ body:
         4. ✅ **Write your suggestion** (what it should say)
         5. 💬 **Say why** your version is better
 
-        > 💬 **Please write your notes in English if you can.** One maintainer reviews every
-        > language, so English keeps reviews fast. Your **suggested translation** should of
-        > course stay in the target language — that's exactly what we need.
+        > 💬 Vela speaks **English** and **Simplified Chinese (简体中文)**. Notes in either are
+        > welcome; your **suggested text** should of course stay in the language it fixes.
 
         Every fix counts — even a single word. ❤️
   - type: dropdown
@@ -29,17 +28,6 @@ body:
       options:
         - English (en)
         - 简体中文 (zh)
-        - 繁體中文（台灣） (zh-TW)
-        - 繁體中文（香港） (zh-HK)
-        - 日本語 (ja)
-        - 한국어 (ko)
-        - Tiếng Việt (vi)
-        - Bahasa Indonesia (id)
-        - Türkçe (tr)
-        - Español (México) (es-MX)
-        - Português (Brasil) (pt-BR)
-        - Français (fr)
-        - Deutsch (de)
     validations:
       required: true
   - type: textarea
@@ -65,10 +53,10 @@ body:
       label: 4. ❌ Current text (what the app shows NOW)
       description: |
         Copy it exactly — character for character, including any punctuation.
-        Tip: in the app you can usually tap-and-hold to select and copy the text.
+        Tip: in the app you can usually select and copy the text.
       placeholder: |
-        Example (한국어):
-        받기
+        Example (简体中文):
+        接收
       render: text
     validations:
       required: true
@@ -78,8 +66,8 @@ body:
       label: 5. ✅ Suggested text (what it SHOULD say)
       description: Your more accurate or more natural translation. If the length matters (e.g. it must fit a button), keep it short.
       placeholder: |
-        Example (한국어):
-        입금
+        Example (简体中文):
+        收款
       render: text
     validations:
       required: true
@@ -102,10 +90,10 @@ body:
     id: reason
     attributes:
       label: 7. 💬 Why is your version better? (optional but helpful)
-      description: "A short reason helps us trust the change. Please write in English if you can."
+      description: "A short reason helps us trust the change. English or Chinese is fine."
       placeholder: |
-        e.g. "받기 means 'to receive/accept' generally, but for deposits 입금 is the
-        standard banking term users expect here."
+        e.g. "接收 is a literal 'receive', but for incoming payments 收款 is the
+        term people expect from a wallet."
   - type: input
     id: key
     attributes:
@@ -130,8 +118,10 @@ body:
         - **Per-screen strings** → `rust/crates/vela-core/i18n/locales/<lang>/<screen>.json`
 
         Find the English value under `rust/crates/vela-core/i18n/locales/en…`, copy the
-        **key** next to it, then edit that same key in **your language's** file.
+        **key** next to it, then edit that same key in the `zh` file (or fix the English
+        itself).
 
-        One build step: run **`npm run gen:i18n`** and include its output in the same PR.
+        One build step: run **`npm --prefix scripts run gen:i18n`** from the repository root
+        and include its output in the same PR.
         The corpus is the source of truth for every platform, so a few files are generated
         from it — CI will fail if they get out of sync. Thank you! ❤️

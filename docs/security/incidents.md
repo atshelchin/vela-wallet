@@ -7,6 +7,9 @@ process failures are as visible as the code ones.
 
 ## 2026-11-07: a test build may have written a record to the production key index
 
+*Spec 111 (2026-12-06): the key index, the multisig service and the phone apps named here are
+gone; the test-build write guard (`vela_core::service_defaults`) remains.*
+
 **What happened.** During Round 17 of the multisig acceptance testing, an iOS simulator build with
 dev fixtures was creating a throwaway passkey account. At 2026-11-06 20:25:12 UTC
 (2026-11-07 04:25 UTC+8), it connected to the **production** key index,
@@ -29,7 +32,7 @@ the second such event. On 2026-11-01, real-device pass 1's Android build had rec
 genesis in the production multisig service. That one service was fixed in `ab5aad2a2`.
 
 **Fix.** Merge `0e38b44434d67b1bf5d0d58f9959aab932409bc8` (2026-11-07, "Merge no-prod-writes",
-[`docs/multisig-machines.md` §28](../multisig-machines.md#28-test-builds-never-write-to-production)):
+documented in the multisig machines doc §28, deleted in spec 111 and kept in git history):
 
 - one core source of every production service default (`vela_core::service_defaults`);
 - every **test build** on every platform refuses a write to a production host before the request

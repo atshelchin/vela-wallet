@@ -92,7 +92,8 @@ function rule3(paths, read) {
   const out = [];
   for (const p of paths) {
     if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(p)) {
-      read(p).split('\n').forEach((line, i) => {
+      // null: deleted from the working tree, not yet committed — nothing to read.
+      (read(p) ?? '').split('\n').forEach((line, i) => {
         if (/^\s*#/.test(line) || SELF_REF_RE.test(line)) return;
         if (TERM_RE.test(line)) out.push(`${p}:${i + 1}: ${line.trim()}`);
       });

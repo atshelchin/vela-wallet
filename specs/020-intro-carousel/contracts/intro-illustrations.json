@@ -12,7 +12,7 @@
       "fill": "fill the path in the role colour; no stroke",
       "outline": "fill with color.bg.base, then stroke in the role colour — it sits OVER the drawing"
     },
-    "consumers": "web inline <svg> · android ImageVector · ios vela-core rasterizer · desktop resvg"
+    "consumers": "web inline <svg>"
   },
   "viewBox": {
     "width": 160,

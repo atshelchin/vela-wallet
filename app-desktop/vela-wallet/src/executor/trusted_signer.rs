@@ -71,7 +71,7 @@ use serde_json::Value;
 
 use vela_core::app::network_admin::BUILTIN_CHAINS;
 use vela_core::app::shell::ShellOperation;
-use vela_core::app::{Assertion, FailureKind, KeyMethod, RegistryPublishMember};
+use vela_core::app::{Assertion, FailureKind};
 use vela_core::primitives::{to_base64url, to_hex};
 use vela_core::signing_venue::{KeyLabel, KeyRoute};
 use vela_core::trusted_signer::launch::{CheckedPage, IntegrityLine};
@@ -1044,7 +1044,7 @@ pub fn check_page(channel: &Channel) -> bool {
 
 /// One page visit over the loopback socket on this device. A visit carries
 /// **several requests in order** —
-/// create then member proof, sign-in then recovery's two proofs — and ends on
+/// create then its verification proof, sign-in then recovery's two proofs — and ends on
 /// `bye` (contract §1.5).
 pub trait Line: Send {
     /// The id the next request of this session carries.
@@ -1367,7 +1367,7 @@ impl Line for SchemeLine {
 // ---------------------------------------------------------------------------
 
 /// The visit a ceremony flow holds open between operations (contract §1.5):
-/// create → member proof, sign-in → recovery's two proofs. One page visit, one
+/// create → verification proof, sign-in → recovery's two proofs. One page visit, one
 /// passkey prompt each, rather than a new tab per ceremony.
 struct Flow {
     /// The page it is a visit to — a second ceremony for a different page
@@ -1563,18 +1563,14 @@ fn assertion_of(verified: Verified, page: &str) -> Assertion {
 pub use vela_core::trusted_signer::ceremony::Answer;
 
 /// One passkey ceremony through the Trusted Signer — a create, a sign-in, a
-/// proof, a member proof (contract §1.3).
+/// proof (contract §1.3).
 ///
-/// `operation` is the machine's own operation; `expected_member_challenge` is
-/// the bytes THIS wallet fetched from the registry, which the page's own fetch
-/// has to agree with. The page visit is the flow's: a create's member proof and
-/// a recovery's second signature ride on the socket the first ceremony opened,
-/// and `last` ends it.
+/// `operation` is the machine's own operation. The page visit is the flow's: a
+/// create's verification proof and a recovery's second signature ride on the
+/// socket the first ceremony opened, and `last` ends it.
 pub fn run_ceremony(
     operation: &ShellOperation,
     page: &str,
-    expected_member_challenge: Option<&[u8]>,
-    registry: &str,
     channel: &Channel,
     last: bool,
 ) -> Option<Result<Answer, PasskeyFailure>> {
@@ -1590,8 +1586,6 @@ pub fn run_ceremony(
         &ceremony,
         &page,
         &wallet_name,
-        registry,
-        expected_member_challenge,
         channel,
         last,
     ))
@@ -1609,8 +1603,7 @@ pub fn page_of(operation: &ShellOperation) -> Option<&str> {
     match operation {
         ShellOperation::RegisterPasskey { page, .. }
         | ShellOperation::AuthenticatePasskey { page, .. }
-        | ShellOperation::SignProof { page, .. }
-        | ShellOperation::SignMemberProof { page, .. } => page.as_deref(),
+        | ShellOperation::SignProof { page, .. } => page.as_deref(),
         _ => None,
     }
     .filter(|page| !page.trim().is_empty())
@@ -1628,8 +1621,6 @@ fn ceremony_on_flow(
     ceremony: &core_ceremony::Ceremony,
     page: &str,
     wallet_name: &str,
-    registry: &str,
-    expected_member_challenge: Option<&[u8]>,
     channel: &Channel,
     last: bool,
 ) -> Result<Answer, PasskeyFailure> {
@@ -1647,7 +1638,7 @@ fn ceremony_on_flow(
     // `page` may have come from a key's recorded origin, so comparing the two
     // strings would have found them different on every second ceremony of
     // every real flow — and torn the page down between a create and its
-    // member proof, which is the one thing this whole channel exists to avoid.
+    // verification proof, which is the one thing this whole channel exists to avoid.
     if open
         .as_ref()
         .is_some_and(|flow| !same_page(&flow.page, page))
@@ -1664,18 +1655,10 @@ fn ceremony_on_flow(
     };
 
     let id = visit.line.next_id();
-    // A member proof needs the registry's deployment: the page computes the
-    // challenge itself now, and the published page reaches no network to look it
-    // up (spec 076 — the create's second step failed at 「注册表没有应答」 until
-    // the wallet carried it). Fetched only for the ceremony that needs it, so no
-    // other one waits on a round trip.
-    let deployment = matches!(ceremony, core_ceremony::Ceremony::SignMemberProof { .. })
-        .then(crate::executor::registry::deployment)
-        .flatten();
-    let request = core_ceremony::request(ceremony, &id, wallet_name, registry, deployment.as_ref());
+    let request = core_ceremony::request(ceremony, &id, wallet_name);
     let answered = visit.line.ask(&id, &request, channel, deadline);
     let outcome = answered.and_then(|answer| {
-        core_ceremony::verify(ceremony, &answer, page, expected_member_challenge).map_err(|error| {
+        core_ceremony::verify(ceremony, &answer, page).map_err(|error| {
             eprintln!("[vela-wallet] trusted signer: ceremony not accepted: {error}");
             Refusal::of(&error)
         })
@@ -1701,63 +1684,13 @@ fn ceremony_on_flow(
     }
 }
 
-/// A member proof asked for OUTSIDE the create machine: the re-publish a
-/// sign-in does (`registry::publish` signs each member that has no
-/// creation-time proof). It is the same `vela_memberProof` ceremony, on the
-/// same page visit, so a sign-in that re-publishes three keys opens the page
-/// once and shows three cards.
-///
-/// `expected_challenge` is the bytes THIS wallet was given for this member;
-/// the page fetches its own and the core refuses an answer over anything else.
-///
-/// `page` is the publish's own (`RegistryPublish.page`, spec 102 R3): the
-/// custom-domain wallet's page, the only place its keys answer. `method` is
-/// where the key lives, told to the page as hints (R5).
-pub fn member_proof(
-    member: &RegistryPublishMember,
-    page: &str,
-    method: KeyMethod,
-    group_public_key_hex: &str,
-    expected_challenge: &[u8],
-    registry: &str,
-    channel: &Channel,
-) -> Result<Assertion, PasskeyFailure> {
-    let ceremony = core_ceremony::Ceremony::SignMemberProof {
-        credential_id: member.credential_id.clone(),
-        public_key_hex: member.public_key_hex.clone(),
-        attestation_hex: member.attestation_hex.clone(),
-        group_public_key_hex: group_public_key_hex.to_owned(),
-        method,
-        transports: member.transports.clone(),
-    };
-    let page = trusted_signer::signer_url(page).unwrap_or_else(|_| page.to_owned());
-    let wallet_name = channel.wallet_name();
-    // Not the last: a publish signs its members in a row, and the caller ends
-    // the visit once they are all in.
-    match ceremony_on_flow(
-        &ceremony,
-        &page,
-        &wallet_name,
-        registry,
-        Some(expected_challenge),
-        channel,
-        false,
-    )? {
-        Answer::Assertion(assertion) => Ok(assertion),
-        Answer::Registration(_) => Err(PasskeyFailure::other(
-            "the Trusted Signer answered a member proof with a new key",
-        )),
-    }
-}
-
-/// Is this the last ceremony of its flow? A create ends with the member proof;
-/// a recovery with its second signature. Everything else leaves the page open
-/// for what comes next.
+/// Is this the last ceremony of its flow? A create ends with each key's
+/// verification proof; a recovery with its second signature. Everything else
+/// leaves the page open for what comes next.
 #[must_use]
 pub fn ends_the_flow(operation: &ShellOperation) -> bool {
     use vela_core::app::shell::ProofPurpose;
     match operation {
-        ShellOperation::SignMemberProof { .. } => true,
         ShellOperation::SignProof { purpose, .. } => {
             matches!(purpose, ProofPurpose::RecoverSecond | ProofPurpose::Verify)
         }
@@ -1768,6 +1701,7 @@ pub fn ends_the_flow(operation: &ShellOperation) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use vela_core::app::KeyMethod;
 
     use p256::ecdsa::signature::hazmat::PrehashSigner as _;
     use p256::ecdsa::{Signature, SigningKey};
@@ -2298,14 +2232,7 @@ pub(crate) mod tests {
             page: Some(base.clone()),
             rp_id: None,
         };
-        let ended = run_ceremony(
-            &sign_in,
-            &base,
-            None,
-            "https://registry.test",
-            &channel,
-            true,
-        );
+        let ended = run_ceremony(&sign_in, &base, &channel, true);
         assert!(matches!(ended, Some(Err(_))), "a page nobody checked ran");
         assert_eq!(channel.ended(), Some(Refusal::NotOpened));
         assert_eq!(channel.title_key(), "componentsUi.signing.ceremonySignIn");
@@ -2346,7 +2273,7 @@ pub(crate) mod tests {
     /// One page visit is one ORIGIN. The create's launch URL and the origin
     /// its key records differ by a trailing slash, and a flow that compared
     /// them as strings would open a second tab — and, cross-device, a second
-    /// QR and a second code — between a create and its member proof.
+    /// QR and a second code — between a create and its verification proof.
     #[test]
     fn a_visit_is_the_same_visit_however_its_address_was_written() {
         assert!(same_page(

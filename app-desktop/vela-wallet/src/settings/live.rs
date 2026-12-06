@@ -1459,6 +1459,126 @@ pub fn wizard_rpc_label_key(view: &NetWizardView) -> Option<&str> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Spec 111 (B3): describing a network Vela does not ship
+// ---------------------------------------------------------------------------
+
+/// The describe-a-network form as typed: chain ID, name, native symbol, RPC
+/// URL and (optional) explorer. `tried`: the person pressed the check once,
+/// so a field left empty is said to be missing too (before that only what
+/// is typed wrong is said).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DescribeDraft {
+    pub chain_id: String,
+    pub name: String,
+    pub native_symbol: String,
+    pub rpc_url: String,
+    pub explorer_url: String,
+    pub tried: bool,
+}
+
+impl DescribeDraft {
+    /// The text of one field.
+    #[must_use]
+    pub fn value(&self, field: vela_core::app::network_admin::DescribeField) -> &str {
+        use vela_core::app::network_admin::DescribeField;
+        match field {
+            DescribeField::ChainId => &self.chain_id,
+            DescribeField::Name => &self.name,
+            DescribeField::NativeSymbol => &self.native_symbol,
+            DescribeField::RpcUrl => &self.rpc_url,
+            DescribeField::ExplorerUrl => &self.explorer_url,
+        }
+    }
+
+    /// One field, as the person typed it.
+    pub fn set(&mut self, field: vela_core::app::network_admin::DescribeField, text: String) {
+        use vela_core::app::network_admin::DescribeField;
+        match field {
+            DescribeField::ChainId => self.chain_id = text,
+            DescribeField::Name => self.name = text,
+            DescribeField::NativeSymbol => self.native_symbol = text,
+            DescribeField::RpcUrl => self.rpc_url = text,
+            DescribeField::ExplorerUrl => self.explorer_url = text,
+        }
+    }
+
+    /// What is wrong, field by field — the core's `describe_issues`.
+    #[must_use]
+    pub fn issues(&self) -> Vec<vela_core::app::network_admin::DescribeIssue> {
+        vela_core::app::network_admin::describe_issues(
+            &self.chain_id,
+            &self.name,
+            &self.native_symbol,
+            &self.rpc_url,
+            &self.explorer_url,
+        )
+    }
+
+    /// The event the check sends — `None` while the core finds anything
+    /// wrong (then the form says what).
+    #[must_use]
+    pub fn submit(&self) -> Option<vela_core::app::network_admin::Event> {
+        if !self.issues().is_empty() {
+            return None;
+        }
+        Some(vela_core::app::network_admin::Event::ChainDescribed {
+            chain_id: vela_core::app::network_admin::describe_chain_id(&self.chain_id)?,
+            name: self.name.trim().to_owned(),
+            native_symbol: self.native_symbol.trim().to_owned(),
+            rpc_url: self.rpc_url.trim().to_owned(),
+            explorer_url: self.explorer_url.trim().to_owned(),
+        })
+    }
+}
+
+/// One field of the form as drawn: its label, and what is wrong with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DescribeFieldModel {
+    pub field: vela_core::app::network_admin::DescribeField,
+    pub label: SharedString,
+    pub error: Option<SharedString>,
+}
+
+/// The form as drawn, in the core's keys (`DESCRIBE_*`): its title, its
+/// line, each field's label and its error, and the check's label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DescribeFormModel {
+    pub title: SharedString,
+    pub body: SharedString,
+    pub fields: Vec<DescribeFieldModel>,
+    pub submit: SharedString,
+}
+
+/// [`DescribeFormModel`] for `draft`. A field's error is said once it is
+/// typed in (it is wrong as written), or after a check was pressed (it is
+/// missing) — never at a person who has not started.
+#[must_use]
+pub fn describe_form(draft: &DescribeDraft, loc: &crate::loc::Loc) -> DescribeFormModel {
+    use vela_core::app::network_admin::{
+        DESCRIBE_BODY_KEY, DESCRIBE_LABEL_KEYS, DESCRIBE_SUBMIT_KEY, DESCRIBE_TITLE_KEY,
+    };
+    let issues = draft.issues();
+    let fields = DESCRIBE_LABEL_KEYS
+        .iter()
+        .map(|(field, key)| DescribeFieldModel {
+            field: *field,
+            label: loc.t(key),
+            error: issues
+                .iter()
+                .find(|issue| issue.field == *field)
+                .filter(|_| draft.tried || !draft.value(*field).trim().is_empty())
+                .map(|issue| loc.t(&issue.key)),
+        })
+        .collect();
+    DescribeFormModel {
+        title: loc.t(DESCRIBE_TITLE_KEY),
+        body: loc.t(DESCRIBE_BODY_KEY),
+        fields,
+        submit: loc.t(DESCRIBE_SUBMIT_KEY),
+    }
+}
+
 #[cfg(test)]
 mod wizard_tests {
     use super::*;
@@ -2332,7 +2452,8 @@ mod parity_tests {
         assert_eq!(groups.len(), 2, "connections are the browser machine's");
         let ids = |group: &StorageGroup| group.items.iter().map(|item| item.id).collect::<Vec<_>>();
         assert_eq!(ids(&groups[0]), ["transactions", "custom"]);
-        assert_eq!(ids(&groups[1]), ["balances", "rates", "scan"]);
+        // Spec 111: the fiat-rate cache's row went with the rate service.
+        assert_eq!(ids(&groups[1]), ["balances", "scan"]);
         assert!(groups[0].items.iter().all(|item| item.destructive));
         assert!(groups[1].items.iter().all(|item| !item.destructive));
         assert_eq!(groups[0].label, s.storage_user_data);
@@ -2343,7 +2464,7 @@ mod parity_tests {
         assert!(transactions.contains('2'), "two records: {transactions}");
         assert!(transactions.ends_with(" B"), "{transactions}");
         // A cache row states its size and nothing else; an empty row says 0.
-        assert_eq!(groups[1].items[2].meta.as_ref(), "0 B");
+        assert_eq!(groups[1].items[1].meta.as_ref(), "0 B");
     }
 
     /// Sizes are 1024s — what the operating system says beside them — and the
@@ -2833,47 +2954,106 @@ mod keys_tests {
                 .all(|name| !name.is_empty() && name != "Savings")
         );
     }
+}
 
-    /// The copy-record row's status is drawn on ONE line, so the row is one
-    /// height through "Checking…" and every answer. That holds as long as
-    /// the longest status fits the row at the narrowest window — about 490
-    /// pt for the words, at 13 pt type: 60 characters with room to spare —
-    /// in every language. A status longer than that would be cut; this is
-    /// where the corpus is held to it.
+#[cfg(test)]
+mod describe_tests {
+    use super::*;
+    use vela_core::app::network_admin::{DescribeField, Event as NetEvent};
+
+    fn zora() -> DescribeDraft {
+        DescribeDraft {
+            chain_id: "7777777".to_owned(),
+            name: "Zora".to_owned(),
+            native_symbol: "ETH".to_owned(),
+            rpc_url: "https://rpc.zora.energy".to_owned(),
+            explorer_url: String::new(),
+            tried: false,
+        }
+    }
+
+    /// Spec 111 (B3): a network described in full, the explorer left out,
+    /// is checked as typed — `ChainDescribed`, trimmed.
     #[test]
-    fn the_copy_record_rows_status_fits_one_line_in_every_language() {
-        use crate::executor::registry::{BackupAnswer, backup_line};
-        use vela_core::registry_backup::BackupState;
-        const ONE_LINE: usize = 60;
-        let states = [
-            BackupState::BackedUp,
-            BackupState::NotBackedUp,
-            BackupState::CouldNotCheck,
-            BackupState::NotCopyable,
-        ];
-        let mut statuses = vec![backup_line(None)];
-        statuses.extend(states.into_iter().map(|state| {
-            backup_line(Some(&BackupAnswer {
-                state,
-                call: None,
-                row: state.row(),
-            }))
-        }));
-        let lines: Vec<_> = statuses.into_iter().flatten().collect();
-        assert_eq!(lines.len(), 5, "checking, and a row for each of the four");
-        for (tag, loc) in crate::loc::Loc::every_language() {
-            for line in &lines {
-                let said = loc.t(&line.subtitle_key);
-                assert!(
-                    !said.is_empty() && said.as_ref() != line.subtitle_key,
-                    "{tag}"
-                );
-                assert!(
-                    said.chars().count() <= ONE_LINE,
-                    "{tag}: `{said}` is {} characters",
-                    said.chars().count()
-                );
+    fn a_described_network_is_sent_as_typed() {
+        let mut draft = zora();
+        draft.name = "  Zora ".to_owned();
+        match draft.submit() {
+            Some(NetEvent::ChainDescribed {
+                chain_id,
+                name,
+                native_symbol,
+                rpc_url,
+                explorer_url,
+            }) => {
+                assert_eq!(chain_id, 7_777_777);
+                assert_eq!(name, "Zora");
+                assert_eq!(native_symbol, "ETH");
+                assert_eq!(rpc_url, "https://rpc.zora.energy");
+                assert!(explorer_url.is_empty());
             }
+            other => unreachable!("not sent: {other:?}"),
+        }
+    }
+
+    /// Each field's error is the core's, in the corpus's words, under the
+    /// field it is about: a wrong value as soon as it is typed, a missing one
+    /// only once the check was pressed; and nothing is sent while any stands.
+    #[test]
+    fn the_form_says_each_fields_error_in_the_cores_words() {
+        for (tag, loc) in [
+            ("en", crate::loc::Loc::for_tag("en")),
+            ("zh", crate::loc::Loc::for_tag("zh")),
+        ] {
+            let empty = DescribeDraft::default();
+            let quiet = describe_form(&empty, &loc);
+            assert_eq!(quiet.fields.len(), 5, "{tag}");
+            assert!(
+                quiet.fields.iter().all(|field| field.error.is_none()),
+                "{tag}: nothing said before anything was typed"
+            );
+            assert!(!quiet.title.contains("settingsModals."), "{tag}");
+            assert!(!quiet.submit.contains("settingsModals."), "{tag}");
+            assert!(empty.submit().is_none());
+
+            let tried = DescribeDraft {
+                tried: true,
+                ..DescribeDraft::default()
+            };
+            let said = describe_form(&tried, &loc);
+            let error = |field: DescribeField| {
+                said.fields
+                    .iter()
+                    .find(|f| f.field == field)
+                    .and_then(|f| f.error.clone())
+            };
+            for field in [
+                DescribeField::ChainId,
+                DescribeField::Name,
+                DescribeField::NativeSymbol,
+                DescribeField::RpcUrl,
+            ] {
+                let text = error(field).unwrap_or_else(|| unreachable!("{tag}: {field:?}"));
+                assert!(!text.contains("settingsModals."), "{tag}: {text}");
+            }
+            assert_eq!(error(DescribeField::ExplorerUrl), None, "optional");
+
+            let mut wrong = zora();
+            wrong.chain_id = "abc".to_owned();
+            wrong.explorer_url = "not a url".to_owned();
+            let said = describe_form(&wrong, &loc);
+            let bad: Vec<DescribeField> = said
+                .fields
+                .iter()
+                .filter(|f| f.error.is_some())
+                .map(|f| f.field)
+                .collect();
+            assert_eq!(
+                bad,
+                [DescribeField::ChainId, DescribeField::ExplorerUrl],
+                "{tag}"
+            );
+            assert!(wrong.submit().is_none());
         }
     }
 }

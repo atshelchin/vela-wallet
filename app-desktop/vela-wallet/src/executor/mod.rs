@@ -1,7 +1,7 @@
 //! The only place onboarding touches the outside world.
 //!
 //! Each `ShellOperation` the core declares maps to exactly one call — a passkey
-//! ceremony, a storage read or write, a registry request, a timer, a prompt.
+//! ceremony, a storage read or write, a chain read, a timer, a prompt.
 //! There is no branching on business meaning here: **if this file ever grows an
 //! `if` that decides what happens next, that decision belongs in the Rust
 //! machine instead.**
@@ -23,11 +23,13 @@
 //!
 //! [`perform`] BLOCKS: it opens a USB device, waits for a finger, does TLS.
 //! Callers run it on gpui's background executor and hand the answer back to the
-//! core on the main thread. Two of the eighteen operations are not performed
+//! core on the main thread. Two of the operations are not performed
 //! here at all — `Prompt` and `CompleteOnboarding` belong to the screen, which
 //! is why [`Performed`] exists.
 
 pub mod abi;
+/// Spec 111: the facts the home's Activate card stands on.
+pub mod activation;
 pub mod activity_feed;
 pub mod appearance_prefs;
 pub mod approval_guard;
@@ -109,8 +111,6 @@ use vela_core::app::FailureKind;
 use vela_core::app::session::{SessionOperation, SessionShellResult};
 use vela_core::app::shell::{ProofPurpose, ShellOperation, ShellResult};
 use vela_core::l10n::datetime::Civil;
-use vela_core::primitives;
-use vela_core::registry_proof::{build_member_proof, group_public_key_from_seed};
 
 use passkey::{Ceremony, PasskeyFailure};
 
@@ -144,8 +144,8 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             page: _,
             rp_id: _,
         } => match venue_of(operation) {
-            Venue::Page(page) => trusted_signer_ceremony(operation, page, None, ceremony),
-            Venue::SignThis => signthis_ceremony(operation, None, ceremony),
+            Venue::Page(page) => trusted_signer_ceremony(operation, page, ceremony),
+            Venue::SignThis => signthis_ceremony(operation, ceremony),
             venue => match passkey::register(
                 name,
                 exclude_credential_ids,
@@ -176,8 +176,8 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             page: _,
             rp_id: _,
         } => match venue_of(operation) {
-            Venue::Page(page) => trusted_signer_ceremony(operation, page, None, ceremony),
-            Venue::SignThis => signthis_ceremony(operation, None, ceremony),
+            Venue::Page(page) => trusted_signer_ceremony(operation, page, ceremony),
+            Venue::SignThis => signthis_ceremony(operation, ceremony),
             venue => match passkey::assert(
                 &challenge_for(*purpose),
                 Some(credential_id),
@@ -190,90 +190,6 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
                 },
                 Err(failure) => passkey_failed(failure),
             },
-        },
-
-        ShellOperation::GenerateGroupKey => {
-            // The one-time software group key — the only randomness in the flow
-            // that is not a challenge, and it stays in the shell. The core only
-            // echoes it into the final publish.
-            let seed_hex = primitives::to_hex(&passkey::random(32), false);
-            match group_public_key_from_seed(&seed_hex) {
-                Ok(group_public_key_hex) => ShellResult::GroupKeyGenerated {
-                    seed_hex,
-                    group_public_key_hex,
-                },
-                // A seed the P-256 scalar field rejects is a CSPRNG that is not
-                // one. It is reported as a storage failure because that is the
-                // variant this operation owes; the message says what happened.
-                Err(error) => ShellResult::StorageFailed {
-                    message: format!("could not derive the group key: {error}"),
-                },
-            }
-        }
-
-        ShellOperation::SignMemberProof {
-            credential_id,
-            public_key_hex,
-            attestation_hex,
-            // `transports` steers a platform that routes for itself; this shell
-            // is its own CTAP client, so it routes on `method` instead.
-            transports: _,
-            method,
-            group_public_key_hex,
-            // Spec 102 R3 / spec 110: as on `SignProof` — and the relying
-            // party this member's challenge must be fetched under.
-            page: _,
-            rp_id: _,
-        } => {
-            let venue = venue_of(operation);
-            let member_rp = match &venue {
-                Venue::Page(page) => vela_core::trusted_signer::registry_rp_id(Some(page))
-                    .unwrap_or_else(|| passkey::RELYING_PARTY.to_owned()),
-                Venue::Recovery(rp_id) => rp_id.clone(),
-                Venue::SignThis | Venue::InVela => passkey::RELYING_PARTY.to_owned(),
-            };
-            // Mixed failure modes: the challenge fetch and the ceremony can each
-            // fail, and the core branches differently on the two. Classify by
-            // what actually failed rather than by which operation it was.
-            match registry::member_challenge(
-                &member_rp,
-                group_public_key_hex,
-                public_key_hex,
-                attestation_hex,
-            ) {
-                Err(error) => index_failed(error),
-                Ok(challenge) => match primitives::from_hex(&challenge) {
-                    Err(error) => ShellResult::IndexFailed {
-                        message: format!("the registry challenge is not hex: {error}"),
-                        network: false,
-                        refused: None,
-                    },
-                    // Spec 075: the page fetches its OWN member challenge and
-                    // must agree with these bytes; the core refuses an answer
-                    // over anything else.
-                    Ok(bytes) => match venue {
-                        Venue::Page(page) => {
-                            trusted_signer_ceremony(operation, page, Some(&bytes), ceremony)
-                        }
-                        // Spec 110: the registry's challenge is the request's
-                        // `expect`; the core holds the answer to it.
-                        Venue::SignThis => signthis_ceremony(operation, Some(&bytes), ceremony),
-                        venue => match passkey::assert(
-                            &bytes,
-                            Some(credential_id),
-                            *method,
-                            &venue.ceremony(ceremony),
-                        ) {
-                            Err(failure) => passkey_failed(failure),
-                            Ok(assertion) => member_proof_signed(&assertion),
-                        },
-                    },
-                },
-            }
-        }
-
-        ShellOperation::LookupLegacyName { credential_id } => ShellResult::LegacyName {
-            name: registry::legacy_name(credential_id),
         },
 
         // The method is the person's sign-in choice, and now it routes: the scan
@@ -289,8 +205,8 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             // wallet's random 32 bytes never leave this process. Spec 110: on
             // SignThis it is the core's (`vela-signin-<ms>-<hex>`, from this
             // shell's clock and 8 random bytes).
-            Venue::Page(page) => trusted_signer_ceremony(operation, page, None, ceremony),
-            Venue::SignThis => signthis_ceremony(operation, None, ceremony),
+            Venue::Page(page) => trusted_signer_ceremony(operation, page, ceremony),
+            Venue::SignThis => signthis_ceremony(operation, ceremony),
             venue => match passkey::assert(
                 &passkey::random(32),
                 None,
@@ -319,72 +235,11 @@ pub fn perform(operation: &ShellOperation, ceremony: &Ceremony) -> Performed {
             },
         },
 
-        ShellOperation::SavePendingUpload { record } => {
-            match storage::save_pending_upload(record) {
-                Ok(()) => ShellResult::PendingUploadSaved,
-                Err(error) => ShellResult::StorageFailed {
-                    message: error.to_string(),
-                },
-            }
-        }
-
-        ShellOperation::RemovePendingUpload { credential_id } => {
-            match storage::remove_pending_upload(credential_id) {
-                Ok(()) => ShellResult::PendingUploadRemoved,
-                Err(error) => ShellResult::StorageFailed {
-                    message: error.to_string(),
-                },
-            }
-        }
-
-        ShellOperation::RegistryPublish {
-            metadata_hex,
-            members,
-            group_seed_hex,
-            group_public_key_hex,
-            method,
-            answer_when_accepted,
-            page,
-            rp_id,
-        } => published(registry::publish(
-            metadata_hex,
-            members,
-            group_seed_hex,
-            group_public_key_hex,
-            *method,
-            page.as_deref(),
-            vela_core::prefs::recovery_mode(rp_id.as_deref()).as_deref(),
-            *answer_when_accepted,
-            Some(ceremony),
-        )),
-
-        ShellOperation::RegistryQueryByPublicKey { public_key_hex } => {
-            match registry::query_by_public_key(public_key_hex) {
-                Ok(status) => ShellResult::RegistryKeyStatus {
-                    registered: status.registered,
-                    unit_ids: status.unit_ids,
-                    verified_by: status.verified_by,
-                },
-                Err(error) => index_failed(error),
-            }
-        }
-
-        ShellOperation::RegistryQueryUnit { unit_id } => match registry::query_unit(*unit_id) {
-            Ok(unit) => ShellResult::RegistryUnit {
-                metadata_hex: unit.metadata_hex,
-                members: unit.members,
-                // §37: the resolver's own word on these members, untouched.
-                verified_by: unit.verified_by,
-            },
-            Err(error) => index_failed(error),
-        },
-
-        ShellOperation::ProbeIndexHealth => match registry::probe_health() {
-            registry::Probe::Reachable => ShellResult::IndexHealth { ok: true },
-            registry::Probe::Down => ShellResult::IndexHealth { ok: false },
-            // Every route out of this machine refused: the person's network,
-            // not our service, and the screen says so (spec 038).
-            registry::Probe::Local => ShellResult::IndexTransportFailed,
+        // Spec 111: one chain read for the sign-in machine (the wallet's keys
+        // on Ethereum, or a legacy wallet's record on Gnosis), through the RPC
+        // pool. The answer is the node's, untouched; the core decides.
+        ShellOperation::ReadChain { chain_id, read } => ShellResult::ChainAnswered {
+            answer: registry::read_chain(*chain_id, read),
         },
 
         ShellOperation::Wait { ms } => {
@@ -429,12 +284,6 @@ pub fn perform_session(operation: &SessionOperation) -> SessionShellResult {
             let _ = storage::save_active_index(*index);
             SessionShellResult::ActiveIndexSaved
         }
-        SessionOperation::CheckPendingUploads => match storage::has_pending_uploads() {
-            Ok(has_pending) => SessionShellResult::PendingUploads { has_pending },
-            // Fail closed: the sign-out dialog simply does not open, so no
-            // unwarned logout path appears.
-            Err(_) => SessionShellResult::PendingUploadsUnavailable,
-        },
         SessionOperation::RemoveAccount { address } => {
             let _ = storage::remove_account(address);
             SessionShellResult::AccountRemoved
@@ -449,92 +298,13 @@ pub fn perform_session(operation: &SessionOperation) -> SessionShellResult {
             // rather than skipped, because the core is waiting for the ack.
             SessionShellResult::ExtensionCacheCleared
         }
-        // Issue #409 — the landing watch. The outbox goes over as stored; the
-        // core decides which records a read can settle.
-        SessionOperation::LoadPendingUploads => match storage::load_pending_uploads() {
-            Ok(records) => SessionShellResult::PendingUploadsLoaded { records },
-            Err(_) => SessionShellResult::PendingUploadsUnavailable,
-        },
-        // Blocking — up to the publish's own 120 s budget. `session.rs` runs
-        // this one on the background executor (`session_blocks`).
-        SessionOperation::AwaitRegistryLanding { task_id } => match registry::await_task(task_id) {
-            Ok(()) => SessionShellResult::RegistryLanded,
-            Err(error) => landing_unconfirmed(error),
-        },
-        SessionOperation::RemovePendingUpload { credential_id } => {
-            let _ = storage::remove_pending_upload(credential_id);
-            SessionShellResult::PendingUploadRemoved
-        }
-        // ob-2: a wallet's publish that never landed, replayed as its create
-        // would have sent it — every member's creation-time proof and the
-        // group key ride in the record, so no passkey and no window. Blocking,
-        // like the landing wait above, and it waits for the landing itself:
-        // only a landed group lets the record go.
-        SessionOperation::PublishPendingUpload { publish } => match registry::publish(
-            &publish.metadata_hex,
-            &publish.members,
-            &publish.group_seed_hex,
-            &publish.group_public_key_hex,
-            vela_core::app::KeyMethod::default(),
-            publish.page.as_deref(),
-            // D15: a unit made in Recovery mode is filed under its rpId.
-            vela_core::prefs::recovery_mode(publish.rp_id.as_deref()).as_deref(),
-            false,
-            None,
-        ) {
-            Ok(_) => SessionShellResult::RegistryLanded,
-            Err(error) => landing_unconfirmed(error),
-        },
     }
-}
-
-/// A publish (or its landing) the index did not confirm. r18-8 (§28, §32):
-/// one this test build refused before it left says so (`refused`), and the
-/// session asks nothing more by itself.
-fn landing_unconfirmed(error: registry::RegistryError) -> SessionShellResult {
-    SessionShellResult::RegistryLandingUnconfirmed {
-        message: error.message,
-        refused: error.refused.then_some(true),
-    }
-}
-
-/// A publish's answer. Issue #409: one the core asked to have answered on
-/// acceptance comes back as `RegistryAccepted` with its task, never as
-/// published — the landing is the session's landing watch's to confirm.
-fn published(outcome: registry::Result<registry::Published>) -> ShellResult {
-    match outcome {
-        Ok(registry::Published::Landed) => ShellResult::RegistryPublished,
-        Ok(registry::Published::Accepted { task_id }) => ShellResult::RegistryAccepted { task_id },
-        Err(error) => index_failed(error),
-    }
-}
-
-/// Does this session operation leave the machine — and so must not run on the
-/// main thread? Every other session operation is one small local file.
-pub fn session_blocks(operation: &SessionOperation) -> bool {
-    matches!(
-        operation,
-        SessionOperation::AwaitRegistryLanding { .. }
-            | SessionOperation::PublishPendingUpload { .. }
-    )
 }
 
 // ---------------------------------------------------------------------------
 // The small conversions
 // ---------------------------------------------------------------------------
 
-/// Spec 102 R3: one passkey ceremony on the person's own signing page rather
-/// than on the OS sheet — a create, a sign-in, a proof, a member proof, for a
-/// wallet on a custom signing domain.
-///
-/// The verdict is reported in the SAME result variant a platform ceremony's
-/// would be (`PasskeyRegistered`, `PasskeyAuthenticated`, `ProofSigned`,
-/// `MemberProofSigned`), and a refusal in the same `PasskeyFailed` — the
-/// machines branch on where it ran nowhere.
-///
-/// `expected_member_challenge` is the bytes the WALLET fetched from the
-/// registry for this member; the page fetches its own and the core refuses an
-/// answer over anything else.
 /// Spec 110: where a key ceremony runs on the desktop.
 enum Venue<'a> {
     /// Spec 102 R3: a custom-domain wallet's own page.
@@ -570,8 +340,7 @@ fn venue_of(operation: &ShellOperation) -> Venue<'_> {
     let rp_id = match operation {
         ShellOperation::RegisterPasskey { rp_id, .. }
         | ShellOperation::AuthenticatePasskey { rp_id, .. }
-        | ShellOperation::SignProof { rp_id, .. }
-        | ShellOperation::SignMemberProof { rp_id, .. } => rp_id.as_deref(),
+        | ShellOperation::SignProof { rp_id, .. } => rp_id.as_deref(),
         _ => None,
     };
     if let Some(rp_id) = vela_core::prefs::recovery_mode(rp_id) {
@@ -593,46 +362,16 @@ fn venue_of(operation: &ShellOperation) -> Venue<'_> {
     }
 }
 
-/// A member proof as the registry takes it, from an assertion.
-fn member_proof_signed(assertion: &vela_core::app::Assertion) -> ShellResult {
-    match build_member_proof(
-        &assertion.authenticator_data_hex,
-        &assertion.client_data_json_hex,
-        &assertion.signature_der_hex,
-    ) {
-        Ok(proof) => ShellResult::MemberProofSigned { proof },
-        Err(error) => ShellResult::IndexFailed {
-            message: format!("could not assemble the member proof: {error}"),
-            network: false,
-            refused: None,
-        },
-    }
-}
-
 /// Spec 110: one ceremony on SignThis's web deployment, answered in the
-/// machine's own result variant. `member_challenge` is the registry's
-/// challenge this app fetched for a member proof.
-fn signthis_ceremony(
-    operation: &ShellOperation,
-    member_challenge: Option<&[u8]>,
-    ceremony: &Ceremony,
-) -> ShellResult {
+/// machine's own result variant.
+fn signthis_ceremony(operation: &ShellOperation, ceremony: &Ceremony) -> ShellResult {
     use signthis::Ceremonied;
     let wallet_name = match operation {
         // The first key's name IS the wallet's name.
         ShellOperation::RegisterPasskey { name, .. } => name.clone(),
         _ => ceremony.trusted_signer.wallet_name(),
     };
-    let deployment = matches!(operation, ShellOperation::SignMemberProof { .. })
-        .then(registry::deployment)
-        .flatten();
-    let answered = signthis::ceremony(
-        operation,
-        &wallet_name,
-        member_challenge,
-        deployment.as_ref(),
-        &ceremony.trusted_signer,
-    );
+    let answered = signthis::ceremony(operation, &wallet_name, &ceremony.trusted_signer);
     match (operation, answered) {
         (_, None) => passkey_failed(PasskeyFailure::other(
             "SignThis was asked for a ceremony it does not run",
@@ -657,34 +396,31 @@ fn signthis_ceremony(
                 now_iso: now_iso(),
             }
         }
-        (ShellOperation::SignMemberProof { .. }, Some(Ok(Ceremonied::Asserted(assertion)))) => {
-            member_proof_signed(&assertion)
-        }
         _ => passkey_failed(PasskeyFailure::other(
             "SignThis answered with the wrong kind of answer",
         )),
     }
 }
 
+/// Spec 102 R3: one passkey ceremony on the person's own signing page rather
+/// than on the OS sheet — a create, a sign-in, a proof, for a wallet on a
+/// custom signing domain.
+///
+/// The verdict is reported in the SAME result variant a platform ceremony's
+/// would be (`PasskeyRegistered`, `PasskeyAuthenticated`, `ProofSigned`), and
+/// a refusal in the same `PasskeyFailed` — the machines branch on where it ran
+/// nowhere.
 fn trusted_signer_ceremony(
     operation: &ShellOperation,
     page: &str,
-    expected_member_challenge: Option<&[u8]>,
     ceremony: &Ceremony,
 ) -> ShellResult {
     use vela_core::trusted_signer::ceremony::Answer;
 
     let last = trusted_signer::ends_the_flow(operation);
-    let answered = trusted_signer::run_ceremony(
-        operation,
-        page,
-        expected_member_challenge,
-        &registry::registry_url(),
-        &ceremony.trusted_signer,
-        last,
-    );
+    let answered = trusted_signer::run_ceremony(operation, page, &ceremony.trusted_signer, last);
     let answer = match answered {
-        // Only the four ceremonies reach here; anything else is this file
+        // Only the three ceremonies reach here; anything else is this file
         // having grown an arm the Trusted Signer cannot run.
         None => {
             return passkey_failed(PasskeyFailure::other(
@@ -713,22 +449,6 @@ fn trusted_signer_ceremony(
                 now_iso: now_iso(),
             }
         }
-        (ShellOperation::SignMemberProof { .. }, Answer::Assertion(assertion)) => {
-            // Assembled exactly as the platform path assembles it, from the
-            // same three fields — the proof is the core's either way.
-            match build_member_proof(
-                &assertion.authenticator_data_hex,
-                &assertion.client_data_json_hex,
-                &assertion.signature_der_hex,
-            ) {
-                Ok(proof) => ShellResult::MemberProofSigned { proof },
-                Err(error) => ShellResult::IndexFailed {
-                    message: format!("could not assemble the member proof: {error}"),
-                    network: false,
-                    refused: None,
-                },
-            }
-        }
         // A registration where an assertion was asked for, or the other way
         // round: the core's verifier already refused everything but the right
         // shape, so this is a build mismatch rather than a page's doing.
@@ -754,22 +474,6 @@ fn passkey_failed(failure: PasskeyFailure) -> ShellResult {
         // Real-device S3: the platform error's facts, where it handed one;
         // the core words them (`PromptKind::*Failed.words_key`).
         error: failure.facts,
-    }
-}
-
-fn index_failed(error: registry::RegistryError) -> ShellResult {
-    // The one place every registry failure funnels through; without this line a
-    // publish that fails after three signatures vanishes without a trace (the
-    // recovery flow deliberately enters the wallet anyway).
-    eprintln!(
-        "[vela-registry] index operation failed (network={}, local={}): {}",
-        error.network, error.local, error.message
-    );
-    ShellResult::IndexFailed {
-        message: error.message,
-        network: error.network,
-        // r18-8 (§28, §32): the test build's refusal, said as its own kind.
-        refused: error.refused.then_some(true),
     }
 }
 
@@ -996,159 +700,5 @@ mod timezone_tests {
     fn a_failed_call_falls_back_to_utc_rather_than_to_garbage() {
         assert_eq!(windows_offset_seconds(u32::MAX, 999, 999, 999), 0);
         assert_eq!(windows_offset_seconds(7, -60, 0, -60), 0);
-    }
-}
-
-#[cfg(test)]
-mod landing_409_tests {
-    use super::*;
-    use vela_core::app::{OutboxRecord, PendingUpload};
-
-    fn record(id: &str, task_id: Option<&str>) -> PendingUpload {
-        PendingUpload {
-            id: id.to_owned(),
-            name: "Everyday wallet".to_owned(),
-            public_key_hex: "04aa".to_owned(),
-            attestation_object_hex: "a0".to_owned(),
-            created_at_iso: "2026-10-04T00:00:00.000Z".to_owned(),
-            authenticator_attachment: String::new(),
-            transports: String::new(),
-            members: Vec::new(),
-            task_id: task_id.map(str::to_owned),
-            publish: None,
-        }
-    }
-
-    /// Issue #409: a publish the core asked to have answered on acceptance
-    /// comes back as accepted, with its task — never as published.
-    #[test]
-    fn an_accepted_publish_is_answered_with_its_task() {
-        assert_eq!(
-            published(Ok(registry::Published::Accepted {
-                task_id: "t1".to_owned()
-            })),
-            ShellResult::RegistryAccepted {
-                task_id: "t1".to_owned()
-            }
-        );
-        assert_eq!(
-            published(Ok(registry::Published::Landed)),
-            ShellResult::RegistryPublished
-        );
-    }
-
-    /// Only the registry's network calls leave the machine — the wait on a
-    /// task, and (ob-2) the replay of a pending record's publish; every other
-    /// session operation stays on the synchronous pump.
-    #[test]
-    fn only_the_landing_wait_blocks() {
-        assert!(session_blocks(&SessionOperation::AwaitRegistryLanding {
-            task_id: "t1".to_owned()
-        }));
-        assert!(session_blocks(&SessionOperation::PublishPendingUpload {
-            publish: vela_core::app::PendingPublish {
-                metadata_hex: String::new(),
-                members: Vec::new(),
-                group_seed_hex: String::new(),
-                group_public_key_hex: String::new(),
-                page: None,
-                rp_id: None,
-            }
-        }));
-        for local in [
-            SessionOperation::LoadPendingUploads,
-            SessionOperation::CheckPendingUploads,
-            SessionOperation::RemovePendingUpload {
-                credential_id: "cred0".to_owned(),
-            },
-        ] {
-            assert!(!session_blocks(&local), "{local:?}");
-        }
-    }
-
-    /// The outbox goes to the core as stored — the task id included — and a
-    /// record this build cannot read costs only itself.
-    #[test]
-    fn the_outbox_is_read_whole_and_leniently_and_a_confirmed_record_goes() {
-        storage::tests::with_temp_state("landing-409-outbox", || {
-            storage::tests::write_pending_upload("unreadable");
-            assert!(storage::save_pending_upload(&record("cred0", Some("t1"))).is_ok());
-
-            let SessionShellResult::PendingUploadsLoaded { records } =
-                perform_session(&SessionOperation::LoadPendingUploads)
-            else {
-                unreachable!("the outbox reads")
-            };
-            assert_eq!(records.len(), 2);
-            assert_eq!(records[0], OutboxRecord(None));
-            assert_eq!(
-                records[1]
-                    .0
-                    .as_ref()
-                    .and_then(PendingUpload::awaits_landing),
-                Some("t1")
-            );
-
-            assert_eq!(
-                perform_session(&SessionOperation::RemovePendingUpload {
-                    credential_id: "cred0".to_owned()
-                }),
-                SessionShellResult::PendingUploadRemoved
-            );
-            let SessionShellResult::PendingUploadsLoaded { records } =
-                perform_session(&SessionOperation::LoadPendingUploads)
-            else {
-                unreachable!("the outbox reads")
-            };
-            assert_eq!(records, vec![OutboxRecord(None)], "only cred0 went");
-        });
-    }
-}
-
-#[cfg(test)]
-mod refusal_tests {
-    use super::*;
-
-    fn error(refused: bool, network: bool) -> registry::RegistryError {
-        registry::RegistryError {
-            message: "Register: refused".to_owned(),
-            network,
-            local: network,
-            refused,
-        }
-    }
-
-    /// r18-8 (§28, §32): the guard's refusal of a write to the live key
-    /// index reaches the core as `refused: Some(true)` — the challenge, the
-    /// publish and the session's publish alike — and nothing else does.
-    #[test]
-    fn a_refused_index_write_reaches_the_core_as_refused() {
-        assert!(matches!(
-            index_failed(error(true, false)),
-            ShellResult::IndexFailed {
-                refused: Some(true),
-                network: false,
-                ..
-            }
-        ));
-        assert!(matches!(
-            index_failed(error(false, true)),
-            ShellResult::IndexFailed {
-                refused: None,
-                network: true,
-                ..
-            }
-        ));
-        assert!(matches!(
-            landing_unconfirmed(error(true, false)),
-            SessionShellResult::RegistryLandingUnconfirmed {
-                refused: Some(true),
-                ..
-            }
-        ));
-        assert!(matches!(
-            landing_unconfirmed(error(false, true)),
-            SessionShellResult::RegistryLandingUnconfirmed { refused: None, .. }
-        ));
     }
 }

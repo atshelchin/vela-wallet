@@ -511,28 +511,16 @@ pub fn perform(operation: &SignOperation, ctx: &SignContext) -> SignAnswer {
             }))
         }
 
-        // `attemptSilentSponsorship`: the treasury, asked only now that the
-        // person has approved (078 W-05).
-        SignOperation::AttemptSponsorship { funding, force } => {
-            let force = *force;
-            let funding = relay::FundingNeeded {
-                deposit_address: funding.deposit_address.clone(),
-                safe_address: funding.safe_address.clone(),
-                chain_id: funding.chain_id,
-                native_symbol: funding.native_symbol.clone(),
-                threshold_wei: parse_wei(&funding.threshold_wei).unwrap_or(0),
-                recommended_wei: parse_wei(&funding.recommended_wei).unwrap_or(0),
-                current_balance: parse_wei(&funding.current_balance_wei).unwrap_or(0),
-            };
-            SignAnswer::Blocking(Box::new(move || {
-                use vela_core::app::sign_request::SignSponsorship;
-                SignShellResult::Sponsorship {
-                    outcome: match relay::attempt_sponsorship(&funding, force) {
-                        relay::Sponsorship::Funded => SignSponsorship::Funded,
-                        relay::Sponsorship::Confirming => SignSponsorship::Confirming,
-                        relay::Sponsorship::Denied { reason } => SignSponsorship::Denied { reason },
-                    },
-                }
+        // Spec 111 (B8): is the account active on Ethereum? The host answers
+        // `active` from the account record when it is cached there
+        // (`SigningHost::pump_sign`), and tells the session what a read
+        // learned; this is the read itself — `eth_getCode` on chain 1
+        // through the pool, `unknown` when no node answered.
+        SignOperation::ReadActivation { id, address } => {
+            let (id, address) = (id.clone(), address.clone());
+            SignAnswer::Blocking(Box::new(move || SignShellResult::ActivationRead {
+                id,
+                activation: super::registry::read_activation(&address),
             }))
         }
 
@@ -1452,6 +1440,7 @@ mod tests {
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue,
             identity: Default::default(),
+            activated: false,
         };
         let mut ctx = SignContext::new(
             &account,
@@ -1874,7 +1863,7 @@ mod tests {
             }],
             active_index: 0,
         });
-        host.dispatch(Event::RequestArrived {
+        let arrived = host.dispatch(Event::RequestArrived {
             id: id.to_owned(),
             method: "eth_sendTransaction".to_owned(),
             params_json:
@@ -1891,6 +1880,7 @@ mod tests {
             now_ms: 1_000.0,
             first_party: false,
         });
+        let _ = crate::signing::fixtures::answer_active(&mut host, arrived);
         let ops = host.dispatch(Event::ApproveTapped {
             opts: crate::signing::fixtures::admitted_opts(),
         });
@@ -3042,7 +3032,9 @@ mod tests {
             .unwrap_or_else(|| unreachable!("the row exists: {id}"));
             assert_eq!(detail.title.as_ref(), "在 app.uniswap.org 合约交互");
             assert_eq!(detail.amount.as_ref(), "≈ \u{2212}0.1 USDC");
-            assert!(detail.fiat.contains("0.10"), "{}", detail.fiat);
+            // Spec 111: no $1 peg — USDC with no stored price is not said to
+            // be worth $0.10 on a guess.
+            assert!(!detail.fiat.contains("0.10"), "{}", detail.fiat);
             let facts: Vec<(&str, &str)> = detail
                 .facts
                 .iter()

@@ -797,8 +797,6 @@ fn base_view() -> CreateView {
         status: None,
         show_start_over: false,
         address: None,
-        sync_error_detail: None,
-        sync_error_key: None,
         can_go_back: false,
         keys: Vec::new(),
         can_add_key: true,
@@ -1039,7 +1037,6 @@ fn entries() -> Vec<Entry> {
     for (code, status) in [
         ("progress · verify", StatusKey::VerifyingIdentity),
         ("progress · derive", StatusKey::ComputingAddress),
-        ("progress · publish", StatusKey::SyncingKey),
     ] {
         flow(code, {
             let mut view = base_view();
@@ -1053,14 +1050,6 @@ fn entries() -> Vec<Entry> {
             view
         });
     }
-    flow("retry · publish failed", {
-        let mut view = base_view();
-        view.stage = CreateStage::SyncFailed;
-        view.sync_error_detail =
-            Some("Register failed: 503 · p256-index-v2.getvela.app".to_owned());
-        view.keys = vec![key("Everyday wallet", KeyMethod::SecurityKey, true, true)];
-        view
-    });
     flow("done", {
         let mut view = base_view();
         view.stage = CreateStage::Created;
@@ -1499,18 +1488,25 @@ fn entries() -> Vec<Entry> {
     sheet("not discoverable", PromptKind::NotDiscoverable, false);
     sheet("incompatible", PromptKind::IncompatibleCreate, false);
     sheet("incompatible · login", PromptKind::IncompatibleLogin, false);
-    sheet("recover offer", PromptKind::RecoverOffer, true);
+    sheet("chain unreachable", PromptKind::ChainUnreachable, true);
     sheet(
-        "registry unreachable",
-        PromptKind::RegistryUnreachable { local: false },
-        true,
+        "sign-in refused · not one of the keys",
+        PromptKind::sign_in_refused(vela_core::app::SignInRefusal::NotOneOfKeys, None),
+        false,
     );
     sheet(
-        "registry unreachable · local",
-        PromptKind::RegistryUnreachable { local: true },
-        true,
+        "sign-in refused · foreign owner",
+        PromptKind::sign_in_refused(
+            vela_core::app::SignInRefusal::ForeignOwner,
+            Some("0x1111111111111111111111111111111111111111".to_owned()),
+        ),
+        false,
     );
-    sheet("recover failed", PromptKind::RecoverFailed, false);
+    sheet(
+        "sign-in refused · multi-key not active",
+        PromptKind::sign_in_refused(vela_core::app::SignInRefusal::MultiKeyNotActive, None),
+        false,
+    );
     sheet(
         "create failed · unknown",
         PromptKind::create_failed("the security key returned no pinUvAuthToken".to_owned()),
@@ -2210,13 +2206,10 @@ mod tests {
             ("create failed · no key", OutcomeKind::Unsupported),
             ("create failed · unknown", OutcomeKind::Unknown),
             ("sign-in failed", OutcomeKind::SignInFailed),
+            ("chain unreachable", OutcomeKind::ChainUnreachable),
             (
-                "registry unreachable",
-                OutcomeKind::RegistryUnreachable { local: false },
-            ),
-            (
-                "registry unreachable · local",
-                OutcomeKind::RegistryUnreachable { local: true },
+                "sign-in refused · not one of the keys",
+                OutcomeKind::SignInRefused,
             ),
         ];
         for entry in entries() {

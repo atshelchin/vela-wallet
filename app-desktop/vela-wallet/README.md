@@ -754,7 +754,7 @@ VELA_THEME=light VELA_LANG=zh cargo run    # both
 | `VELA_SKIP_LAUNCH_ANIMATION=1` | [theme.rs:218](src/theme.rs#L218) | Skips the launch animation outright. For tests and screenshots — the deterministic alternative to sleeping ~1.9 s |
 | `VELA_UPDATE_GOLDEN=1` | [launch_animation.rs](src/ui/launch_animation.rs) | Rewrites the launch animation's golden references instead of asserting against them. Review the diff — a change here means the animation changed |
 | `VELA_LAUNCH_PREVIEW=<dir>` | [launch_animation.rs](src/ui/launch_animation.rs) | With `cargo test golden`, also writes each golden frame at the full 680 × 220 canvas over the app's background into `<dir>`, to look at |
-| `VELA_SERVICE_ENDPOINTS` | [dev_seed.rs](src/dev_seed.rs) | JSON object of stored endpoint names (`bundlerServiceURL`, `passkeyIndexURL`) merged into `vela.serviceEndpoints` at launch — a local relay |
+| `VELA_SERVICE_ENDPOINTS` | [dev_seed.rs](src/dev_seed.rs) | JSON object of stored endpoint names (`bundlerServiceURL`) merged into `vela.serviceEndpoints` at launch — a local relay |
 | `VELA_RPC_OVERRIDES` | [dev_seed.rs](src/dev_seed.rs) | JSON object chain id → RPC URL written into `vela.networkConfig` at launch (each chain's other settings kept) — a fork |
 | `VELA_PERF=1` | [perf.rs](src/perf.rs) | The performance recorder: `[vela-perf]` lines on stderr — see [Performance](#performance) |
 | `VELA_PERF_ACTIVITY=<n>` | [dev_seed.rs](src/dev_seed.rs) | The signed-in account's history topped up to `n` transfers, and a last-known hero total and rows when it has none — the harness's 200-row History |

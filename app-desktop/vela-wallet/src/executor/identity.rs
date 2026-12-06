@@ -11,9 +11,7 @@
 //! 1. **The person's own accounts**, on disk, no network. A wallet that misses
 //!    its own account labels it a stranger.
 //! 2. **Cache**, positive entries only, 24 hours.
-//! 3. **The passkey index** — the name a Vela user registered, by address
-//!    (chain → founding key → index units; `vela_core::registry_lookup`).
-//! 4. **Name services**, in priority order: `.bnb`, `.arb`, `.g`, Basename, ENS
+//! 3. **Name services**, in priority order: `.bnb`, `.arb`, `.g`, Basename, ENS
 //!    — each one only while its chain is one of the wallet's networks
 //!    ([`name_service_identity`]).
 //!
@@ -36,9 +34,9 @@ use serde_json::{Value, json};
 use vela_core::app::name_verify::RecipientIdentity;
 use vela_core::app::name_verify::{self, ForwardState, VerifyStep};
 use vela_core::ens::ens_reverse_node;
-use vela_core::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
+use vela_core::registry_chain::{LookupAnswer, LookupOutcome, LookupRequest};
 
-use crate::executor::{pool, registry, storage};
+use crate::executor::{pool, storage};
 
 /// `vela.recipientIdentity.v2` — `{ "0xlowercase": { name, source, at } }`.
 ///
@@ -192,7 +190,7 @@ fn perform(request: &LookupRequest, call: Transport<'_>) -> LookupAnswer {
         // This walk only ever asks for `eth_call`; anything else is a core the
         // shell is too old for, and silence is the safe reading of it.
         return LookupAnswer {
-            id: String::new(),
+            id: request.id().to_owned(),
             outcome: LookupOutcome::Failed,
             body: None,
         };
@@ -288,9 +286,15 @@ fn cached(address: &str, now_ms: f64) -> Option<RecipientIdentity> {
     if now_ms - at > CACHE_TTL_MS {
         return None;
     }
+    let source = entry.get("source").and_then(Value::as_str)?;
+    // Spec 111: the key index names nobody any more, so a name it gave an
+    // earlier build is not shown from the cache either.
+    if source == "passkey" {
+        return None;
+    }
     Some(RecipientIdentity {
         name: entry.get("name").and_then(Value::as_str)?.to_owned(),
-        source: entry.get("source").and_then(Value::as_str)?.to_owned(),
+        source: source.to_owned(),
     })
 }
 
@@ -359,17 +363,7 @@ pub fn resolve(address: &str) -> Option<RecipientIdentity> {
         return Some(identity);
     }
 
-    // 3. The passkey index.
-    if let Some(name) = registry::wallet_name_by_address(address) {
-        let identity = RecipientIdentity {
-            name,
-            source: "passkey".to_owned(),
-        };
-        remember(address, &identity, now_ms);
-        return Some(identity);
-    }
-
-    // 4. Name services, in priority order — on the wallet's own networks,
+    // 3. Name services, in priority order — on the wallet's own networks,
     // both spaces' (spec 105): a name is not a holding.
     let networks = crate::executor::network_admin::all_wallet_chain_ids();
     let identity = name_service_identity(address, &networks, &pool_call)?;
@@ -498,6 +492,7 @@ mod tests {
                 signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
                 signing_venue: vela_core::signing_venue::SigningVenue::InVela,
                 identity: Default::default(),
+                activated: false,
             };
             if storage::save_account(&account).is_err() {
                 unreachable!("could not save");

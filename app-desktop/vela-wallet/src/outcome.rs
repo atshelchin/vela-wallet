@@ -11,11 +11,11 @@
 //! | --- | --- |
 //! | `Created` | the Done screen |
 //! | `SignedIn` | the wallet itself |
-//! | `SyncFailed` | the Retry screen, with the whole key list intact |
+//! | `SyncFailed` | gone with the registry publish (spec 111) |
 //! | `VerifyStuck` | the Name screen, with the 完成验证 submit label |
 //! | `CancelledSetup` / `CancelledVerify` | the Name screen's quiet status line |
 //! | `LoginCancelled` | the same, on the sign-in path |
-//! | `AccountNotFound` | a `sign_in_failed` prompt carrying the registry's words |
+//! | `AccountNotFound` | a `sign_in_refused` prompt in the core's words (spec 111) |
 //!
 //! Their COPY survives — that is what D13 asked for, and the corpus keys are
 //! unchanged. What did not survive is the idea that all eighteen are the same
@@ -68,17 +68,15 @@ pub const SCRIM_OPACITY: f32 = 0.55;
 /// Every press the sheet can emit.
 ///
 /// Trimmed from spec 014, whose ids addressed a container the redesign removed.
-/// What is left is the ANSWER — which the core owns — plus the two affordances
-/// that deliberately do NOT answer, because opening the endpoint settings or
-/// copying a diagnostic is not a reply to "did you accept?".
+/// What is left is the ANSWER — which the core owns — plus the affordances
+/// that deliberately do NOT answer, because copying a diagnostic is not a
+/// reply to "did you accept?".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionId {
     /// `prompt_answered { accepted: true }`.
     Accept,
     /// `prompt_answered { accepted: false }`. A dismissal produces this too.
     Decline,
-    /// Opens the endpoint surface. Leaves the sheet up.
-    EditIndexEndpoint,
     /// Copies the diagnostics for a bug report. Leaves the sheet up.
     ReportError,
     ToggleDetails,
@@ -90,7 +88,6 @@ pub enum BadgeVariant {
     Warning,
     Error,
     Timeout,
-    Info,
 }
 
 /// Every outcome a failure sheet can raise. See the module note for the
@@ -106,24 +103,15 @@ pub enum OutcomeKind {
     Incompatible,
     NotDiscoverable,
     Unknown,
-    RecoverOffer,
-    RecoverFailed,
-    /// Sign-in could not find out which wallet this passkey opens — a lookup
-    /// failed, or nobody but the index vouched for its answer. Nothing was
-    /// saved; "Try again" asks again from the signature already made, with
-    /// no new passkey prompt. `local`: every failed lookup never left this
-    /// device, so the sheet says "check your network" instead.
-    RegistryUnreachable {
-        local: bool,
-    },
+    /// Spec 111: sign-in could not read the wallet's keys from the chain —
+    /// no RPC answered. Nothing was saved; "Try again" reads again, from the
+    /// signature already made.
+    ChainUnreachable,
+    /// Spec 111 (B11): sign-in refused, and why — the chain and the passkey
+    /// are the proof, and one of them did not hold. The words are the
+    /// core's (`PromptKind::SignInRefused.title_key / body_key`).
+    SignInRefused,
     SignInFailed,
-    /// ob-4 / r18-8: the passkey was made and stays on the key list,
-    /// unconfirmed — only its member confirmation did not reach the index
-    /// (`local`: never left this device). A sentence the core keys
-    /// (`words_key`, the test build's refusal) replaces the body.
-    KeyKept {
-        local: bool,
-    },
     /// The link to the other device failed, not the authenticator — the
     /// core's `phone_link` (issue #446): scan again, not "set up Face ID".
     PhoneLink,
@@ -189,27 +177,19 @@ impl OutcomeKind {
                 loc.t("onboarding.common.unknownTitle"),
                 loc.t("onboarding.common.unknownBody"),
             ),
-            Self::RecoverOffer => (
-                BadgeVariant::Info,
-                loc.t("onboarding.login.recoverOfferTitle"),
-                loc.t("onboarding.login.recoverOfferBody"),
+            // A warning, not a failure of the person's: the answer is "a
+            // little later", and asking again costs nothing.
+            Self::ChainUnreachable => (
+                BadgeVariant::Warning,
+                loc.t("onboarding.login.chainUnreachableTitle"),
+                loc.t("onboarding.login.chainUnreachableBody"),
             ),
-            Self::RecoverFailed => (
+            // The core's own title and body replace these (`prompt_spec`);
+            // this is only what a kind with no prompt behind it says.
+            Self::SignInRefused => (
                 BadgeVariant::Error,
-                loc.t("onboarding.login.recoverFailedTitle"),
-                loc.t("onboarding.login.recoverFailedBody"),
-            ),
-            // A warning, not an offer and not a failure of the person's: the
-            // answer is "a little later", and asking again costs nothing.
-            Self::RegistryUnreachable { local: false } => (
-                BadgeVariant::Warning,
-                loc.t("onboarding.login.registryUnreachableTitle"),
-                loc.t("onboarding.login.registryUnreachableBody"),
-            ),
-            Self::RegistryUnreachable { local: true } => (
-                BadgeVariant::Warning,
-                loc.t("onboarding.common.networkTitle"),
-                loc.t("onboarding.common.networkBody"),
+                loc.t("onboarding.login.alertSignInFailedTitle"),
+                loc.t("onboarding.login.signInFailedBody"),
             ),
             Self::SignInFailed => (
                 BadgeVariant::Error,
@@ -221,15 +201,6 @@ impl OutcomeKind {
                 loc.t("onboarding.common.unknownTitle"),
                 loc.t("onboarding.common.phoneLinkFailed"),
             ),
-            Self::KeyKept { local } => (
-                BadgeVariant::Warning,
-                loc.t("onboarding.create.keyKeptTitle"),
-                loc.t(if local {
-                    "onboarding.create.keyKeptBodyNetwork"
-                } else {
-                    "onboarding.create.keyKeptBodyIndex"
-                }),
-            ),
         };
 
         OutcomeSpec {
@@ -240,21 +211,15 @@ impl OutcomeKind {
     }
 
     /// The two buttons of a confirmable sheet — what accepting and declining
-    /// it are called. The rebuild offer asks for a signature; the registry
-    /// sheet only asks again.
+    /// it are called. Spec 111: the one confirmable prompt left, "can't read
+    /// the chain", only asks again.
     pub fn answers(self) -> (&'static str, &'static str) {
-        match self {
-            Self::RegistryUnreachable { .. } => ("common.tryAgain", "common.cancel"),
-            _ => (
-                "onboarding.login.recoverConfirm",
-                "onboarding.login.recoverCancel",
-            ),
-        }
+        ("common.tryAgain", "common.cancel")
     }
 
     /// Which outcome a core prompt is.
     ///
-    /// Ten `PromptKind` variants, thirteen outcomes: the two that carry a `detail`
+    /// Ten `PromptKind` variants, twelve outcomes: the two that carry a `detail`
     /// string are refined by reading it, which is where the extra ones come
     /// from. See the module note on what that refinement is allowed to change —
     /// a sentence, never a path.
@@ -267,23 +232,14 @@ impl OutcomeKind {
             }
             PromptKind::NotDiscoverable => Self::NotDiscoverable,
             PromptKind::IncompatibleCreate | PromptKind::IncompatibleLogin => Self::Incompatible,
-            PromptKind::RecoverOffer => Self::RecoverOffer,
-            PromptKind::RecoverFailed => Self::RecoverFailed,
-            PromptKind::RegistryUnreachable { local } => {
-                Self::RegistryUnreachable { local: *local }
-            }
+            PromptKind::ChainUnreachable => Self::ChainUnreachable,
+            PromptKind::SignInRefused { .. } => Self::SignInRefused,
             PromptKind::CreateFailed {
                 phone_link: true, ..
             }
             | PromptKind::SignInFailed {
                 phone_link: true, ..
             } => Self::PhoneLink,
-            // ob-4 / r18-8: the core's classification, never the detail's words.
-            PromptKind::CreateFailed {
-                key_kept: true,
-                local,
-                ..
-            } => Self::KeyKept { local: *local },
             PromptKind::CreateFailed { detail, .. } => refine(detail, Self::Unknown),
             PromptKind::SignInFailed { detail, .. } => refine(detail, Self::SignInFailed),
         }
@@ -292,8 +248,8 @@ impl OutcomeKind {
 
 /// Read a failure's own words for a shape the corpus has better copy for.
 ///
-/// The messages come from this app's own executor — `registry.rs` prefixes
-/// every one with its label, and `usb.rs` with its own — so these are not
+/// The messages come from this app's own executor — `usb.rs` prefixes every
+/// one with its own label — so these are not
 /// guesses at somebody else's error strings. `fallback` is what a message that
 /// matches nothing keeps, which is the honest answer rather than a nearest fit.
 fn refine(detail: &str, fallback: OutcomeKind) -> OutcomeKind {
@@ -350,11 +306,14 @@ pub struct Prompt {
 impl Prompt {
     pub fn new(kind: PromptKind, confirmable: bool, effect_id: u64) -> Self {
         // The two prompts that carry the platform's own words are the two whose
-        // detail belongs in the disclosure rather than in the body.
+        // detail belongs in the disclosure rather than in the body. Spec 111:
+        // a refusal over an owner Vela cannot sign for names that owner
+        // there — a fact to check, not a sentence.
         let details = match &kind {
             PromptKind::CreateFailed { detail, .. } | PromptKind::SignInFailed { detail, .. } => {
                 Some(detail.clone())
             }
+            PromptKind::SignInRefused { owner, .. } => owner.clone(),
             _ => None,
         };
         Self {
@@ -365,27 +324,13 @@ impl Prompt {
             details_expanded: false,
         }
     }
-
-    /// Whether the endpoint affordance belongs on this sheet: it does when the
-    /// failure was the registry not answering, and nowhere else.
-    pub fn offers_endpoint(&self) -> bool {
-        matches!(
-            OutcomeKind::for_prompt(&self.kind),
-            OutcomeKind::Network
-                | OutcomeKind::Server
-                | OutcomeKind::Timeout
-                | OutcomeKind::RegistryUnreachable { .. }
-                | OutcomeKind::KeyKept { local: false }
-        )
-    }
 }
 
 /// The centred failure card, over a scrim.
 ///
 /// `on_action` receives every press. The two answering ids close the sheet and
-/// resolve the core's prompt; the other two are affordances that leave it open,
-/// because opening the endpoint settings or copying a diagnostic is not an
-/// answer to "did you accept?".
+/// resolve the core's prompt; the others are affordances that leave it open,
+/// because copying a diagnostic is not an answer to "did you accept?".
 /// A prompt's copy: its outcome's, with the core's sentence for a failed
 /// passkey prompt in the body when the core gave one (real-device S3,
 /// `PromptKind::{CreateFailed, SignInFailed}.words_key` — the platform
@@ -394,6 +339,24 @@ impl Prompt {
 #[must_use]
 pub fn prompt_spec(kind: &PromptKind, loc: &Loc) -> OutcomeSpec {
     let mut spec = OutcomeKind::for_prompt(kind).spec(loc);
+    // Spec 111: a chain nobody answered, when the system's proxy (or its
+    // automatic configuration) kept the reads in, says so — which proxy, and
+    // where to turn it off — rather than "check your connection" (r8-23).
+    if matches!(kind, PromptKind::ChainUnreachable) {
+        spec.body = chain_unreachable_words(loc, crate::executor::proxy::stuck().as_ref());
+        return spec;
+    }
+    // Spec 111: a refused sign-in is said in the core's own pair of keys.
+    if let PromptKind::SignInRefused {
+        title_key,
+        body_key,
+        ..
+    } = kind
+    {
+        spec.headline = loc.t(title_key);
+        spec.body = loc.t(body_key);
+        return spec;
+    }
     let key = match kind {
         PromptKind::CreateFailed { words_key, .. } | PromptKind::SignInFailed { words_key, .. } => {
             words_key.as_deref()
@@ -408,6 +371,28 @@ pub fn prompt_spec(kind: &PromptKind, loc: &Loc) -> OutcomeSpec {
         }
     }
     spec
+}
+
+/// Why the chain could not be read (r8-23, spec 111): the system's proxy,
+/// when the proxy itself (or its automatic configuration) kept the requests
+/// in — which one, and where to turn it off — else the sheet's own sentence.
+#[must_use]
+pub fn chain_unreachable_words(
+    loc: &Loc,
+    stuck: Option<&crate::executor::proxy::ProxyFailure>,
+) -> SharedString {
+    use crate::executor::proxy::ProxyFailureKind;
+    match stuck {
+        Some(failure) if failure.kind == ProxyFailureKind::PacFailed => loc.t_texts(
+            "onboarding.common.proxyPacBody",
+            &[("proxy", failure.proxy.as_str())],
+        ),
+        Some(failure) if failure.kind.is_the_proxys() => loc.t_texts(
+            "onboarding.common.proxyServerBody",
+            &[("proxy", failure.proxy.as_str())],
+        ),
+        _ => loc.t("onboarding.login.chainUnreachableBody"),
+    }
 }
 
 pub fn outcome_sheet(
@@ -493,17 +478,6 @@ pub fn outcome_sheet(
             loc.t(key),
             theme,
             move |_, window, cx| on_action(id, window, cx),
-        ));
-    }
-
-    if prompt.offers_endpoint() {
-        let on_action = on_action.clone();
-        actions = actions.child(vela_button(
-            "outcome-endpoint",
-            ButtonVariant::Row,
-            loc.t("onboarding.common.editIndexEndpoint"),
-            theme,
-            move |_, window, cx| on_action(ActionId::EditIndexEndpoint, window, cx),
         ));
     }
 
@@ -651,71 +625,6 @@ mod tests {
         );
     }
 
-    /// §39 (R22 follow-up, r22-8): a key-index group that does not make its
-    /// recorded address is said in the core's catalog words
-    /// (`login::REGISTRY_MISMATCH_WORDS`) — never the core's English detail,
-    /// and never the biometric advice, which is about the passkey and this
-    /// failure is not — in every language.
-    #[test]
-    fn a_registry_mismatch_is_said_in_catalog_words_without_biometric_advice() {
-        let detail = "registry group does not match its address";
-        let kind = PromptKind::SignInFailed {
-            detail: detail.to_owned(),
-            phone_link: false,
-            words_key: Some(vela_core::app::login::REGISTRY_MISMATCH_WORDS.to_owned()),
-        };
-        for (tag, loc) in Loc::every_language() {
-            let spec = prompt_spec(&kind, &loc);
-            assert_eq!(
-                spec.body,
-                loc.t("onboarding.login.registryUnreachableBody"),
-                "{tag}"
-            );
-            assert_ne!(
-                spec.body,
-                loc.t("onboarding.login.signInFailedBody"),
-                "{tag}: no biometric advice"
-            );
-            assert!(!spec.body.contains(detail), "{tag}: never the detail");
-        }
-    }
-
-    /// r18-8 (§28, §32) and ob-4: a key kept because its member challenge
-    /// was refused by this test build says the key is kept and the test
-    /// build's sentence (`words_key`) — never the index, never the network,
-    /// whatever the detail's words; one kept because the index didn't answer
-    /// (or the device is offline) says that, and the raw detail stays in the
-    /// disclosure.
-    #[test]
-    fn a_kept_key_is_said_kept_in_the_cores_words() {
-        for tag in ["en", "zh"] {
-            let loc = Loc::for_tag(tag);
-            let detail = format!(
-                "Member challenge: {} (p256-index-v2.getvela.app) connection host",
-                vela_core::service_defaults::REFUSED_ENGLISH
-            );
-            let refused = PromptKind::key_kept_refused(detail.clone());
-            let spec = prompt_spec(&refused, &loc);
-            assert_eq!(spec.headline, loc.t("onboarding.create.keyKeptTitle"));
-            crate::executor::production_guard::assert_test_builds_words(&loc, &spec.body);
-            assert_eq!(
-                Prompt::new(refused, false, 1).details.as_deref(),
-                Some(detail.as_str()),
-                "the raw words only in the disclosure"
-            );
-            for (local, body) in [
-                (true, "onboarding.create.keyKeptBodyNetwork"),
-                (false, "onboarding.create.keyKeptBodyIndex"),
-            ] {
-                let kept =
-                    PromptKind::key_kept_unconfirmed("Member challenge failed: 503".into(), local);
-                let spec = prompt_spec(&kept, &loc);
-                assert_eq!(spec.headline, loc.t("onboarding.create.keyKeptTitle"));
-                assert_eq!(spec.body, loc.t(body));
-            }
-        }
-    }
-
     /// The prompt a missing key produces really is the one above.
     #[test]
     fn a_missing_key_prompt_lands_on_unsupported() {
@@ -725,48 +634,84 @@ mod tests {
         );
     }
 
-    /// The correctness batch, item 1: a lookup nobody could answer is its
-    /// own sheet — a warning that names the registry (or, when nothing left
-    /// the device, the network), whose buttons are "Try again" and "Cancel",
-    /// never the rebuild offer's "sign once more".
+    /// Spec 111: a chain nobody answered is its own sheet — a warning whose
+    /// buttons are "Try again" and "Cancel".
     #[test]
-    fn a_registry_nobody_answered_asks_again_and_offers_nothing() {
+    fn a_chain_nobody_answered_asks_again() {
         let loc = Loc::from_env();
-        for local in [false, true] {
-            let kind = OutcomeKind::for_prompt(&PromptKind::RegistryUnreachable { local });
-            assert_eq!(kind, OutcomeKind::RegistryUnreachable { local });
-            let spec = kind.spec(&loc);
-            assert_eq!(spec.badge, BadgeVariant::Warning, "local={local}");
-            let (title, body) = if local {
-                (
-                    "onboarding.common.networkTitle",
-                    "onboarding.common.networkBody",
-                )
-            } else {
-                (
-                    "onboarding.login.registryUnreachableTitle",
-                    "onboarding.login.registryUnreachableBody",
-                )
-            };
-            assert_eq!(spec.headline, loc.t(title));
-            assert_eq!(spec.body, loc.t(body));
-            assert_eq!(kind.answers(), ("common.tryAgain", "common.cancel"));
-            assert!(
-                Prompt::new(PromptKind::RegistryUnreachable { local }, true, 1).offers_endpoint(),
-                "the index endpoint is one way out"
-            );
-        }
-        // The rebuild offer keeps its own words — it asks for a signature.
+        let kind = OutcomeKind::for_prompt(&PromptKind::ChainUnreachable);
+        assert_eq!(kind, OutcomeKind::ChainUnreachable);
+        let spec = kind.spec(&loc);
+        assert_eq!(spec.badge, BadgeVariant::Warning);
         assert_eq!(
-            OutcomeKind::RecoverOffer.answers(),
-            (
-                "onboarding.login.recoverConfirm",
-                "onboarding.login.recoverCancel"
-            )
+            spec.headline,
+            loc.t("onboarding.login.chainUnreachableTitle")
         );
+        assert_eq!(spec.body, loc.t("onboarding.login.chainUnreachableBody"));
+        assert_eq!(kind.answers(), ("common.tryAgain", "common.cancel"));
+        assert!(
+            Prompt::new(PromptKind::ChainUnreachable, true, 1)
+                .details
+                .is_none()
+        );
+    }
+
+    /// r8-23 on the chain sheet: reads the system's proxy kept in are said as
+    /// the proxy's — which one — never "check your connection"; otherwise the
+    /// sheet's own sentence.
+    #[test]
+    fn a_proxy_that_keeps_the_chain_reads_in_is_named() {
+        use crate::executor::proxy::{ProxyFailure, ProxyFailureKind};
+        let loc = Loc::for_language("en");
+        let pac = ProxyFailure {
+            proxy: "wpad.corp.example".into(),
+            kind: ProxyFailureKind::PacFailed,
+        };
+        let said = chain_unreachable_words(&loc, Some(&pac));
+        assert!(said.contains("wpad.corp.example"), "{said}");
+        let dead = ProxyFailure {
+            proxy: "127.0.0.1:9".into(),
+            kind: ProxyFailureKind::Unreachable,
+        };
+        assert!(chain_unreachable_words(&loc, Some(&dead)).contains("127.0.0.1:9"));
         assert_eq!(
-            OutcomeKind::RecoverOffer.spec(&loc).badge,
-            BadgeVariant::Info
+            chain_unreachable_words(&loc, None),
+            loc.t("onboarding.login.chainUnreachableBody")
+        );
+    }
+
+    /// Spec 111 (B11): every refusal is said in the core's own title and
+    /// body, in every language — never the generic sign-in failure, never a
+    /// key echoed — and a foreign owner is named in the disclosure.
+    #[test]
+    fn every_sign_in_refusal_says_the_cores_words() {
+        use vela_core::app::SignInRefusal;
+        let refusals = [
+            SignInRefusal::InvalidAddress,
+            SignInRefusal::NotAWallet,
+            SignInRefusal::KeysChanged,
+            SignInRefusal::ForeignOwner,
+            SignInRefusal::NotOneOfKeys,
+            SignInRefusal::MultiKeyNotActive,
+        ];
+        for (tag, loc) in Loc::every_language() {
+            for refusal in refusals {
+                let kind = PromptKind::sign_in_refused(refusal, None);
+                let (title, body) = refusal.keys();
+                let spec = prompt_spec(&kind, &loc);
+                assert_eq!(spec.headline, loc.t(title), "{tag} {refusal:?}");
+                assert_eq!(spec.body, loc.t(body), "{tag} {refusal:?}");
+                assert!(!spec.headline.contains("onboarding."), "{tag} {refusal:?}");
+                assert!(!spec.body.contains("onboarding."), "{tag} {refusal:?}");
+                assert_eq!(spec.badge, BadgeVariant::Error);
+            }
+        }
+        let owner = "0x1111111111111111111111111111111111111111";
+        let foreign =
+            PromptKind::sign_in_refused(SignInRefusal::ForeignOwner, Some(owner.to_owned()));
+        assert_eq!(
+            Prompt::new(foreign, false, 1).details.as_deref(),
+            Some(owner)
         );
     }
 }

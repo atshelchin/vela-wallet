@@ -521,14 +521,6 @@ fn main() {
         // per device (owner decision 2026-10-29) before anything lists or
         // reads networks — never a network read and then hidden.
         crate::executor::network_admin::ensure_shown_networks();
-        // Spec 081 FR-002: the person's own public-key index, applied before
-        // anything asks one a question. This used to happen inside
-        // `OnboardingPage::new`, so a session that started already signed in —
-        // the common case — looked names up against ours no matter what
-        // Settings said.
-        if let Some(url) = crate::executor::storage::load_registry_endpoint() {
-            crate::executor::registry::set_registry_url(&url);
-        }
         session::boot(cx);
         // The AI agent (spec 103): its settings read, and its bridge dialled
         // if the person turned it on.

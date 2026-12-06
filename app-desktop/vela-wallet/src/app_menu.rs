@@ -277,7 +277,7 @@ pub fn menus(loc: &Loc) -> Vec<Menu> {
         Menu::new(loc.t("componentsUi.mainNav.wallet")).items(vec![
             MenuItem::action(loc.t("componentsUi.dock.send"), NewSend),
             MenuItem::action(loc.t("componentsUi.dock.receive"), Receive),
-            MenuItem::action(loc.t("explore.refresh"), Refresh),
+            MenuItem::action(loc.t("settings.agent.action.refreshBalances"), Refresh),
             MenuItem::separator(),
             MenuItem::action(t("commandPalette"), CommandPalette),
         ]),

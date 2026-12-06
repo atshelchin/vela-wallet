@@ -2,15 +2,16 @@
 //!
 //! `clear_signing` decides; this file only fetches, calls, waits and reports.
 //! The division matters more here than anywhere else in the app, because every
-//! rung of the ERC-7730 degradation ladder is a JUDGMENT about how much is
-//! known, and a shell that pre-judged would collapse rungs silently:
+//! rung of the degradation ladder is a JUDGMENT about how much is known, and a
+//! shell that pre-judged would collapse rungs silently (spec 111: no
+//! descriptor is fetched any more — the built-in ones and standard decoding
+//! are the ladder):
 //!
-//! - a descriptor that 404s is not a descriptor that failed to parse
 //! - an `eth_call` that REVERTED is not one that could not be reached (the
 //!   first says "this is not an ERC-721", the second says "we could not ask")
 //! - a selector nothing recognises is not a selector we forgot to look up
 //!
-//! So the answers go back raw: body-or-`None`, result-or-`None` plus a
+//! So the answers go back raw: result-or-`None` plus a
 //! separate `rpc_error` flag, `[]` for no candidates. The core reads those and
 //! picks the rung.
 
@@ -44,14 +45,6 @@ impl Machine for ClearSigning {
 
     fn perform(operation: &ClearOperation) -> Answer<ClearShellResult, Self::Event> {
         match operation {
-            // A published ERC-7730 descriptor lived on the chain-data service,
-            // which is gone (spec 111): the answer is "no descriptor" at once,
-            // and the core takes its built-in and standard decoding.
-            ClearOperation::HttpGet { path } => Answer::Now(ClearShellResult::DescriptorFetched {
-                json: None,
-                path: path.clone(),
-            }),
-
             ClearOperation::RpcEthCall {
                 chain_id,
                 to,

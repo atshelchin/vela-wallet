@@ -50,7 +50,7 @@ use vela_core::signthis::pins;
 use vela_core::signthis::recovery::{self, Observation, Reminder};
 use vela_core::signthis::url::{self, LaunchError};
 use vela_core::signthis::{self, BuildError, SignThisRequest};
-use vela_core::trusted_signer::ceremony::{Ceremony as CoreCeremony, RegistryDeployment};
+use vela_core::trusted_signer::ceremony::Ceremony as CoreCeremony;
 use vela_core::trusted_signer::{RequestInput, Verified};
 use vela_core::user_op::WalletKey;
 
@@ -837,44 +837,30 @@ fn ceremony_line(ceremony: &CoreCeremony) -> &'static str {
         CoreCeremony::SignProof { purpose, .. } if *purpose != ProofPurpose::Verify => {
             "componentsUi.signing.signthis.ceremonySignIn"
         }
-        CoreCeremony::SignProof { .. } | CoreCeremony::SignMemberProof { .. } => {
-            "componentsUi.signing.signthis.ceremonyConfirm"
-        }
+        CoreCeremony::SignProof { .. } => "componentsUi.signing.signthis.ceremonyConfirm",
     }
 }
 
 /// One passkey ceremony on SignThis — creating a passkey, finding an
-/// account, a proof, a member proof — for the machine's `operation`.
-/// `member_challenge` is the registry's challenge THIS app fetched for a
-/// member proof: the request's `expect`, and what the answer is held to.
-/// `None` for an operation that is not a ceremony.
+/// account, a proof — for the machine's `operation`. `None` for an operation
+/// that is not a ceremony.
 ///
 /// The answer is accepted by the core's door for its kind: a new key by
 /// `accept_create` (its attestation holds the key and the id it returns), a
 /// sign-in or a proof by `accept_discovery` (the key is then found by the
-/// machine), a member proof by `accept_over`, by the member's own key.
+/// machine).
 pub fn ceremony(
     operation: &ShellOperation,
     wallet_name: &str,
-    member_challenge: Option<&[u8]>,
-    deployment: Option<&RegistryDeployment>,
     channel: &Channel,
 ) -> Option<Result<Ceremonied, PasskeyFailure>> {
     let core = CoreCeremony::of(operation)?;
-    Some(ceremony_of(
-        &core,
-        wallet_name,
-        member_challenge,
-        deployment,
-        channel,
-    ))
+    Some(ceremony_of(&core, wallet_name, channel))
 }
 
 fn ceremony_of(
     core: &CoreCeremony,
     wallet_name: &str,
-    member_challenge: Option<&[u8]>,
-    deployment: Option<&RegistryDeployment>,
     channel: &Channel,
 ) -> Result<Ceremonied, PasskeyFailure> {
     let deadline = Instant::now() + TIMEOUT;
@@ -887,7 +873,6 @@ fn ceremony_of(
     } else {
         wallet_name
     };
-    let registry = crate::executor::registry::registry_url();
     let build = |id: &[u8; 16]| {
         let mut nonce = [0u8; 8];
         nonce.copy_from_slice(&passkey::random(8));
@@ -895,9 +880,6 @@ fn ceremony_of(
             &signthis::ceremony::CeremonyInput {
                 ceremony: core,
                 wallet_name: name,
-                registry: &registry,
-                deployment,
-                member_challenge,
                 now_ms: crate::executor::now_ms() as u64,
                 nonce,
             },
@@ -938,24 +920,6 @@ fn ceremony_of(
                 })
             })
             .map_err(|error| refusal_of(&error, on)),
-        CoreCeremony::SignMemberProof {
-            credential_id,
-            public_key_hex,
-            ..
-        } => {
-            let keys = [WalletKey {
-                credential_id: credential_id.clone(),
-                public_key_hex: public_key_hex.clone(),
-            }];
-            answer::accept_over(
-                &request,
-                &answer,
-                &keys,
-                member_challenge.unwrap_or_default(),
-            )
-            .map(|verified| Ceremonied::Asserted(assertion_of(verified)))
-            .map_err(|error| refusal_of(&error, on))
-        }
         CoreCeremony::AuthenticatePasskey { .. } | CoreCeremony::SignProof { .. } => {
             answer::accept_discovery(&request, &answer)
                 .map(|found| {
@@ -978,39 +942,6 @@ fn ceremony_of(
             Ok(answer)
         }
         Err(refusal) => Err(gave_up(channel, refusal)),
-    }
-}
-
-/// A member proof asked for outside the create machine (a sign-in's
-/// re-publish, `registry::publish`), on SignThis.
-pub fn member_proof(
-    member: &vela_core::app::RegistryPublishMember,
-    method: vela_core::app::KeyMethod,
-    group_public_key_hex: &str,
-    challenge: &[u8],
-    wallet_name: &str,
-    channel: &Channel,
-) -> Result<Assertion, PasskeyFailure> {
-    let core = CoreCeremony::SignMemberProof {
-        credential_id: member.credential_id.clone(),
-        public_key_hex: member.public_key_hex.clone(),
-        attestation_hex: member.attestation_hex.clone(),
-        group_public_key_hex: group_public_key_hex.to_owned(),
-        method,
-        transports: member.transports.clone(),
-    };
-    let deployment = crate::executor::registry::deployment();
-    match ceremony_of(
-        &core,
-        wallet_name,
-        Some(challenge),
-        deployment.as_ref(),
-        channel,
-    )? {
-        Ceremonied::Asserted(assertion) => Ok(assertion),
-        Ceremonied::Registered(_) => Err(PasskeyFailure::other(
-            "SignThis answered a member proof with a new key",
-        )),
     }
 }
 

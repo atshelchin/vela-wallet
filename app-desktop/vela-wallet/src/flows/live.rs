@@ -1965,18 +1965,23 @@ pub enum SendClass {
 impl SendClass {
     pub const CHIPS: [Self; 4] = [Self::All, Self::Stable, Self::Gas, Self::Other];
 
-    /// Which chip a token answers to — the web's `sendTokenClass`, word for
-    /// word. A chain's native coin is what pays its gas; a stable is one by
-    /// the symbol table the core's activity feed keeps; everything else is
-    /// "other". One rule, so the chip and the row can never disagree.
+    /// Which chip a token answers to. A chain's native coin is what pays its
+    /// gas; a stable is one of the core's built-in stablecoins (spec 111 B4:
+    /// USDC, USDT, USDT0 and DAI at their issuers' addresses) — by contract,
+    /// never by symbol, so a stranger's token that calls itself "USDC" is
+    /// not filed with them; everything else is "other". One rule, so the
+    /// chip and the row can never disagree.
     #[must_use]
     pub fn of(token: &SendToken) -> Self {
-        if token.token_address.is_none() {
-            Self::Gas
-        } else if vela_core::app::activity_feed::is_stable(&token.symbol) {
-            Self::Stable
-        } else {
-            Self::Other
+        match token.token_address.as_deref() {
+            None => Self::Gas,
+            Some(address)
+                if vela_core::app::token_registry::registry_token(token.chain_id, address)
+                    .is_some() =>
+            {
+                Self::Stable
+            }
+            Some(_) => Self::Other,
         }
     }
 }
@@ -2017,7 +2022,7 @@ fn chain_notice(chain_id: u32, template: &str) -> (u32, u32, SharedString, Share
 /// whom they are paying while they choose what. Nobody held, no line;
 /// artwork only for a real address.
 fn pick_recipient(i: &SendInputs<'_>) -> Option<FactRow> {
-    single_payee(i.send).map(|payee| payee_fact(&i.s.to_label, &payee, i.s))
+    single_payee(i.send).map(|payee| payee_fact(&i.s.to_label, &payee))
 }
 
 /// The one recipient of a single send or a sweep, as the core names them
@@ -2038,21 +2043,20 @@ fn single_payee(send: &SendView) -> Option<SendPayee> {
 }
 
 /// The tag beside a payee's name — whose word the name is, as the core
-/// decided (spec 097 F, S2): the public registry's says "Vela User", a name
-/// service's its own label ("ENS"), the person's own word nothing.
-fn payee_tag(payee: &SendPayee, s: &FlowStrings) -> Option<SharedString> {
+/// decided (spec 097 F, S2): a name service's its own label ("ENS"), the
+/// person's own word nothing. Spec 111: the key index names nobody.
+fn payee_tag(payee: &SendPayee) -> Option<SharedString> {
     match payee.name_source.as_ref()? {
         SendNameSource::Own => None,
-        SendNameSource::Registry => Some(s.vela_user.clone()),
         SendNameSource::Service { label } => Some(label.clone().into()),
     }
 }
 
-/// A payee's name as every send surface draws it — "Wallet · Vela User",
-/// "bob.eth · ENS", "Savings" — or `None` when the core gave no name.
-fn payee_name(payee: &SendPayee, s: &FlowStrings) -> Option<String> {
+/// A payee's name as every send surface draws it — "bob.eth · ENS",
+/// "Savings" — or `None` when the core gave no name.
+fn payee_name(payee: &SendPayee) -> Option<String> {
     let name = payee.name.as_deref()?;
-    Some(match payee_tag(payee, s) {
+    Some(match payee_tag(payee) {
         Some(tag) => format!("{name} · {tag}"),
         None => name.to_owned(),
     })
@@ -2060,15 +2064,15 @@ fn payee_name(payee: &SendPayee, s: &FlowStrings) -> Option<String> {
 
 /// How a payee is named on a row (spec 097 F, S2): the name alone — the line
 /// a long name may cut — over the line nothing cuts, whose word the name is
-/// and the short address it stands for ("Vela User · 0x14fB1f…D1eA5c"); or the
+/// and the short address it stands for ("ENS · 0x76875e…C0D141"); or the
 /// short address alone, in mono. A name never stands in for the address on
 /// the page that signs, and a long registered name cannot push the tag out
 /// of sight.
-fn payee_lines(payee: &SendPayee, s: &FlowStrings) -> (SharedString, bool, Option<SharedString>) {
+fn payee_lines(payee: &SendPayee) -> (SharedString, bool, Option<SharedString>) {
     let short = shorten(&payee.address);
     match payee.name.as_deref() {
         Some(name) => {
-            let detail = match payee_tag(payee, s) {
+            let detail = match payee_tag(payee) {
                 Some(tag) => format!("{tag} · {short}"),
                 None => short,
             };
@@ -2080,8 +2084,8 @@ fn payee_lines(payee: &SendPayee, s: &FlowStrings) -> (SharedString, bool, Optio
 
 /// The "To" row of the confirm and the picker: the payee's lines, and the
 /// identicon seeded with the whole address (a tap shows it in full).
-fn payee_fact(label: &SharedString, payee: &SendPayee, s: &FlowStrings) -> FactRow {
-    let (value, mono, detail) = payee_lines(payee, s);
+fn payee_fact(label: &SharedString, payee: &SendPayee) -> FactRow {
+    let (value, mono, detail) = payee_lines(payee);
     FactRow {
         label: label.clone(),
         value,
@@ -2237,14 +2241,25 @@ mod sweep_tests {
     }
 
     /// The chips narrow by the web's rule, the sidebar's network narrows with
-    /// them, and the lit chip is the one the person pressed.
+    /// them, and the lit chip is the one the person pressed. Spec 111: a
+    /// stable is a built-in stablecoin by CONTRACT — a token that only calls
+    /// itself "USDC" is "other".
     #[test]
     fn the_picker_narrows_by_class_and_by_the_sidebars_network() {
         let tokens = vec![
             token(1, "ETH", None),
-            token(1, "USDT", Some("0xaa")),
+            token(
+                1,
+                "USDT",
+                Some("0xdAC17F958D2ee523a2206206994597C13D831ec7"),
+            ),
             token(1, "PEPE", Some("0xbb")),
             token(100, "xDAI", None),
+            token(
+                100,
+                "USDC",
+                Some("0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"),
+            ),
             token(100, "USDC", Some("0xcc")),
         ];
         let symbols = |class, chain| {
@@ -2255,11 +2270,11 @@ mod sweep_tests {
                 .map(|token| token.symbol.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(symbols(SendClass::All, None).len(), 5);
+        assert_eq!(symbols(SendClass::All, None).len(), 6);
         assert_eq!(symbols(SendClass::Gas, None), ["ETH", "xDAI"]);
         assert_eq!(symbols(SendClass::Stable, None), ["USDT", "USDC"]);
-        assert_eq!(symbols(SendClass::Other, None), ["PEPE"]);
-        assert_eq!(symbols(SendClass::All, Some(100)), ["xDAI", "USDC"]);
+        assert_eq!(symbols(SendClass::Other, None), ["PEPE", "USDC"]);
+        assert_eq!(symbols(SendClass::All, Some(100)), ["xDAI", "USDC", "USDC"]);
         assert_eq!(symbols(SendClass::Stable, Some(100)), ["USDC"]);
 
         crate::executor::storage::tests::with_temp_state("send-chips", || {
@@ -3219,6 +3234,12 @@ pub fn send_token_ids(view: &SendView) -> Vec<String> {
 /// resolver's raw "passkey"), else the first-interaction tell (the one that
 /// matters for a poisoned look-alike).
 fn recipient_note(send: &SendView, s: &FlowStrings) -> Option<SharedString> {
+    // Spec 111 "Activate": the call to the account itself is the point — it
+    // moves no money and sets the wallet up on Ethereum; said so here, where
+    // the form would otherwise be silent about whom it pays.
+    if send.activating {
+        return Some(s.activate_note.clone());
+    }
     // send-2: a mixed case that is not its EIP-55 checksum — `Continue`
     // refuses it as not an address, and this says which way it is not one.
     if send.recipient_checksum_mismatch {
@@ -3235,7 +3256,7 @@ fn recipient_note(send: &SendView, s: &FlowStrings) -> Option<SharedString> {
             SendRecipientWarning::OwnAddress => s.recipient_self.clone(),
         });
     }
-    if let Some(name) = single_payee(send).and_then(|payee| payee_name(&payee, s)) {
+    if let Some(name) = single_payee(send).and_then(|payee| payee_name(&payee)) {
         return Some(name.into());
     }
     send.recipient_risk
@@ -3325,6 +3346,9 @@ pub enum NoticeWayOut {
     /// The failed submit's "Try again" — back to a confirm that can be
     /// confirmed (`SendEvent::RetryAfterError`).
     RetryAfterError,
+    /// Spec 111 (B8): "Try again" on the activation gate's "can't confirm" —
+    /// Continue again, which reads Ethereum again (`SendEvent::Continue`).
+    RetryActivation,
 }
 
 /// Why a locked request's "Add this network" stopped, as it rides through
@@ -3384,6 +3408,23 @@ impl AddNetworkStop {
 }
 
 /// The notice a screen shows, if any.
+/// Spec 111 (B8): the activation gate's refusal in the corpus's words — its
+/// reason and its way forward, by the core's refusal.
+#[must_use]
+pub fn gate_words(
+    gate: &vela_core::app::activation::GateView,
+    s: &FlowStrings,
+) -> (SharedString, SharedString) {
+    use vela_core::app::activation::GateRefusal;
+    match gate.refusal {
+        GateRefusal::NotActive => (
+            s.gate_not_active_reason.clone(),
+            s.gate_not_active_way.clone(),
+        ),
+        GateRefusal::Unknown => (s.gate_unknown_reason.clone(), s.gate_unknown_way.clone()),
+    }
+}
+
 pub(crate) fn send_notice(i: &SendInputs<'_>, confirming: bool) -> Option<SendNotice> {
     build_notice(i, confirming).map(|(notice, _)| notice)
 }
@@ -3409,6 +3450,27 @@ fn build_notice(
         .selected_token
         .as_ref()
         .map_or(1, |token| token.chain_id);
+
+    // Spec 111 (B8): the activation gate refused this chain at Continue —
+    // the wallet is not active on Ethereum (or that could not be read).
+    // Nothing was quoted or signed; the reason and the way forward, with
+    // Try again only where the read failed.
+    if let Some(gate) = send.gate.as_ref() {
+        let (reason, way) = gate_words(gate, s);
+        let notice = SendNotice {
+            title: Some(reason),
+            body: way,
+            detail: None,
+            action: gate.retry.then(|| s.tx_retry.clone()),
+            dismiss: None,
+            copy: None,
+            report: None,
+            link: None,
+            error: !gate.retry,
+            calm: false,
+        };
+        return Some((notice, gate.retry.then_some(NoticeWayOut::RetryActivation)));
+    }
 
     // Spec 098 §2: the relay cannot serve this chain at all. Gas would not
     // help, so this is not the funding stop — and before 098 the send went on
@@ -4339,7 +4401,7 @@ pub fn send_confirm(i: &SendInputs<'_>) -> SendConfirm {
     // The fee line, third: From, the network, the fee.
     let mut fee_at = 2;
     if let Some(payee) = single_payee(send) {
-        facts.insert(1, payee_fact(&s.to_label, &payee, s));
+        facts.insert(1, payee_fact(&s.to_label, &payee));
         fee_at += 1;
     }
     // The speed, but only when it was CHOSEN for this send, or taken because
@@ -4452,7 +4514,7 @@ pub fn send_confirm(i: &SendInputs<'_>) -> SendConfirm {
                             name_source: None,
                             first_time: false,
                         });
-                    let (label, mono, detail) = payee_lines(&payee, s);
+                    let (label, mono, detail) = payee_lines(&payee);
                     BreakdownRow {
                         seed: (!payee.address.is_empty())
                             .then(|| SharedString::from(payee.address.clone())),
@@ -6536,6 +6598,7 @@ mod tests {
                 signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
                 signing_venue: vela_core::signing_venue::SigningVenue::InVela,
                 identity: Identity::Confirmed,
+                activated: false,
             };
             account.identity = identity;
             vela_core::app::receive_standing(&account)
@@ -10310,8 +10373,8 @@ mod payee_tests {
         SendShellResult,
     };
 
-    /// The developer wallet of the real-money pass, which the public
-    /// registry calls "Wallet".
+    /// The developer wallet of the real-money pass, which the retired public
+    /// key index called "Wallet".
     const DEV_WALLET: &str = "0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c";
     /// One of the person's own accounts.
     const SAVINGS: &str = "0x031d7D57c99CAF891e1C250554691Fd12D84772b";
@@ -10438,40 +10501,143 @@ mod payee_tests {
         facts.iter().find(|fact| fact.label == s.to_label).cloned()
     }
 
-    /// S2: the confirm's To row said "Wallet" — a name anyone can register
-    /// in the public registry — with the address one tap away, and the
-    /// form's line printed the resolver's raw source ("Wallet · passkey").
-    /// Through the real machine, all three places now say the name is the
-    /// registry's, and the two rows carry the address under it.
+    /// Spec 111 (B8): Continue on Gnosis asks whether the wallet is active
+    /// on Ethereum, before anything is quoted. "Not active" refuses with the
+    /// reason and the way forward and no retry; "can't confirm" offers Try
+    /// again, which is Continue again — a fresh read. An active wallet goes on.
     #[test]
-    fn a_registry_name_is_tagged_and_never_stands_for_the_address() {
+    fn the_activation_gate_refuses_on_the_form_and_says_the_way_forward() {
+        use vela_core::app::activation::Activation;
+        crate::executor::storage::tests::with_temp_state("send-gate", || {
+            for (read, retry) in [(Activation::NotActive, false), (Activation::Unknown, true)] {
+                let mut host = form_paying(BOB);
+                drive(
+                    &mut host,
+                    SendEvent::SetAmount {
+                        amount: "1".to_owned(),
+                    },
+                );
+                let pending = host.dispatch(SendEvent::Continue);
+                let asked = pending
+                    .iter()
+                    .find(|op| matches!(op.operation, SendOperation::ReadActivation { .. }))
+                    .map(|op| op.id)
+                    .unwrap_or_else(|| unreachable!("Continue off Ethereum asks the gate"));
+                let _ = host.resolve(asked, SendShellResult::ActivationRead { activation: read });
+                let view = host.view();
+                assert!(view.gate.is_some(), "{read:?}: refused");
+                with_en(&view, |i, s| {
+                    let notice =
+                        send_notice(i, false).unwrap_or_else(|| unreachable!("the gate's notice"));
+                    let (reason, way) = match read {
+                        Activation::Unknown => (&s.gate_unknown_reason, &s.gate_unknown_way),
+                        _ => (&s.gate_not_active_reason, &s.gate_not_active_way),
+                    };
+                    assert_eq!(notice.title.as_ref(), Some(reason), "{read:?}");
+                    assert_eq!(&notice.body, way, "{read:?}");
+                    assert!(!notice.body.contains("activation."), "a key on screen");
+                    assert_eq!(notice.action.is_some(), retry, "{read:?}");
+                    assert_eq!(
+                        notice_way_out(i, false),
+                        retry.then_some(NoticeWayOut::RetryActivation),
+                        "{read:?}"
+                    );
+                });
+            }
+
+            // Active: no refusal, and the form goes on to its quote.
+            let mut host = form_paying(BOB);
+            drive(
+                &mut host,
+                SendEvent::SetAmount {
+                    amount: "1".to_owned(),
+                },
+            );
+            let pending = host.dispatch(SendEvent::Continue);
+            let asked = pending
+                .iter()
+                .find(|op| matches!(op.operation, SendOperation::ReadActivation { .. }))
+                .map(|op| op.id)
+                .unwrap_or_else(|| unreachable!("Continue off Ethereum asks the gate"));
+            let _ = host.resolve(
+                asked,
+                SendShellResult::ActivationRead {
+                    activation: Activation::Active,
+                },
+            );
+            assert!(
+                host.view().gate.is_none(),
+                "an active wallet is not refused"
+            );
+        });
+    }
+
+    /// Spec 111 "Activate": the send opened as the activation is titled so
+    /// and says, where the recipient note goes, that it moves no money.
+    #[test]
+    fn the_activation_send_says_what_it_is() {
+        crate::executor::storage::tests::with_temp_state("send-activate", || {
+            let mut host = CoreHost::<SendMachine>::new();
+            drive(
+                &mut host,
+                SendEvent::Open {
+                    account: Some(SendAccountRef {
+                        id: "cred0".to_owned(),
+                        address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
+                        name: None,
+                    }),
+                    params: SendOpenParams {
+                        activate: true,
+                        ..SendOpenParams::default()
+                    },
+                    display: SendDisplayContext::default(),
+                },
+            );
+            let view = host.view();
+            assert_eq!(
+                view.recipient.to_lowercase(),
+                "0x88cca0eedbf2c4426110bbfc998f048689266894",
+                "the activation is a call to the account itself"
+            );
+            let (s, _) = en();
+            if view.activating {
+                assert_eq!(recipient_note(&view, &s), Some(s.activate_note.clone()));
+            }
+            let mut drawn = view.clone();
+            drawn.activating = true;
+            assert_eq!(recipient_note(&drawn, &s), Some(s.activate_note.clone()));
+            assert!(!s.activate_note.contains("activation."));
+            assert!(!s.activate_title.contains("activation."));
+        });
+    }
+
+    /// Spec 111: the public key index names nobody. A resolver that still
+    /// answers with its "Wallet" (an older cache, an older build's source
+    /// label) is not drawn anywhere — not on the form, not on the confirm —
+    /// and the address stands for itself.
+    #[test]
+    fn a_registry_name_is_never_drawn() {
         crate::executor::storage::tests::with_temp_state("payee-registry", || {
             let view = form_paying(DEV_WALLET).view();
+            assert!(
+                view.payees.iter().all(|payee| payee.name.is_none()),
+                "the core drew the index's name: {:?}",
+                view.payees
+            );
             with_en(&view, |i, s| {
-                let note = send_form(i)
-                    .recipient_note
-                    .unwrap_or_else(|| unreachable!("the form named nobody"));
-                assert_eq!(note.as_ref(), "Wallet · Vela User");
-                assert!(!note.contains("passkey"), "{note}");
-
+                let note = send_form(i).recipient_note;
+                assert!(
+                    note.as_ref().is_none_or(|note| !note.contains("Wallet")),
+                    "{note:?}"
+                );
                 let confirm = send_confirm(i);
                 let to = to_row(&confirm.facts, s).unwrap_or_else(|| unreachable!("no To row"));
-                // The name may be cut; the tag rides with the address on the
-                // line that never is.
-                assert_eq!(to.value.as_ref(), "Wallet");
-                assert_eq!(to.detail.as_deref(), Some("Vela User · 0x14fB1f…D1eA5c"));
-                // Issue #423: the first line is the NAME — "Vela User" is
-                // whose word it is, on the line under it, never the name.
-                assert_ne!(to.value.as_ref(), s.vela_user.as_ref());
-                assert!(!to.mono, "a name is words, not an address");
+                assert!(!to.value.contains("Wallet"), "{}", to.value);
                 assert!(
-                    matches!(to.lead, FactLead::Identicon(ref seed) if seed.as_ref() == DEV_WALLET),
-                    "the identicon opens the address in full"
+                    to.detail.as_ref().is_none_or(|d| !d.contains("Vela User")),
+                    "{:?}",
+                    to.detail
                 );
-
-                let pick = pick_recipient(i).unwrap_or_else(|| unreachable!("no To line"));
-                assert_eq!(pick.value, to.value);
-                assert_eq!(pick.detail, to.detail);
             });
         });
     }
@@ -10765,6 +10931,10 @@ mod press_freeze_tests {
                         network: "arc-testnet".to_owned(),
                         native_symbol: "USDC".to_owned(),
                     }],
+                },
+                // Spec 111 (B8): the account is active on Ethereum.
+                SendOperation::ReadActivation { .. } => SendShellResult::ActivationRead {
+                    activation: vela_core::app::activation::Activation::Active,
                 },
                 SendOperation::PrewarmFees { .. } => SendShellResult::FeesPrewarmed,
                 SendOperation::EstimateFee { .. } => SendShellResult::FeeEstimated {

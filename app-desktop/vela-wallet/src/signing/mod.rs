@@ -48,6 +48,14 @@ pub struct SigningStrings {
     pub receipt_submitted: SharedString,
     pub receipt_confirmed: SharedString,
     pub receipt_failed: SharedString,
+    /// Spec 111 (B8): the activation gate's four sentences
+    /// (`activation.gate.*`) — why a transaction off Ethereum was refused and
+    /// what to do, for a wallet not active there (or whose activation could
+    /// not be read).
+    pub gate_not_active_reason: SharedString,
+    pub gate_not_active_way: SharedString,
+    pub gate_unknown_reason: SharedString,
+    pub gate_unknown_way: SharedString,
     pub receipt_failed_hint: SharedString,
     pub receipt_op_hash: SharedString,
     pub receipt_tx_hash: SharedString,
@@ -241,7 +249,6 @@ pub struct SigningStrings {
     pub funding_address_label: SharedString,
     pub funding_amount_label: SharedString,
     pub funding_check_now: SharedString,
-    pub funding_confirming: SharedString,
     /// The approval editor's own two sentences.
     pub decimals_unverified: SharedString,
     pub resulting_total_unknown: String,
@@ -253,11 +260,6 @@ pub struct SigningStrings {
     /// desktop used to borrow `warn_verified_abi` here, which says the
     /// opposite: that there is no descriptor at all (spec 081 FR-008).
     pub warn_partial: SharedString,
-    /// Where a fetched description came from, said once, under the fields.
-    /// Its corpus key lands with spec 081's i18n pass
-    /// (`specs/081-audit-product-gaps/pending-corpus/descriptor-provenance.json`);
-    /// until then `t` echoes it, as it does any missing key.
-    pub warn_descriptor_fetched: SharedString,
     /// The certain decode's words (cs-1…cs-14, `componentsUi.signing.certain.*`):
     /// where a reading came from, the contract on the card's face, and what
     /// a description said against the bytes. Templates, by key.
@@ -395,19 +397,16 @@ pub struct SigningStrings {
 
 /// The certain decode's corpus keys under `componentsUi.signing.certain.` —
 /// the web's `CERTAIN_KEYS` that this shell draws (P2.3).
-pub const CERTAIN_KEYS: [&str; 20] = [
+/// Spec 111: no description is fetched, so the fetched and shape-only
+/// sentences are not drawn.
+pub const CERTAIN_KEYS: [&str; 15] = [
     "readByVela",
     "readByVelaSignature",
     "describedBuiltIn",
     "describedBuiltInPlain",
-    "describedFetched",
-    "describedFetchedPlain",
-    "shapeOnly",
     "selectorName",
     "sourceBuiltIn",
-    "sourceFetched",
     "sourceSelectorDb",
-    "sourceShape",
     "sourceList",
     "contractNamed",
     "contractUnnamed",
@@ -419,6 +418,26 @@ pub const CERTAIN_KEYS: [&str; 20] = [
 ];
 
 impl SigningStrings {
+    /// Spec 111 (B8): what the activation gate's refusal says — its reason
+    /// and its way forward, by the core's refusal.
+    #[must_use]
+    pub fn gate_words(
+        &self,
+        gate: &vela_core::app::activation::GateView,
+    ) -> (SharedString, SharedString) {
+        use vela_core::app::activation::GateRefusal;
+        match gate.refusal {
+            GateRefusal::NotActive => (
+                self.gate_not_active_reason.clone(),
+                self.gate_not_active_way.clone(),
+            ),
+            GateRefusal::Unknown => (
+                self.gate_unknown_reason.clone(),
+                self.gate_unknown_way.clone(),
+            ),
+        }
+    }
+
     /// One certain-decode template, its `{{…}}` filled.
     #[must_use]
     pub fn certain_words(&self, key: &str, vars: &[(&str, &str)]) -> SharedString {
@@ -456,6 +475,10 @@ impl SigningStrings {
             receipt_submitted: loc.t("componentsTx.receipt.statusSubmitted"),
             receipt_confirmed: loc.t("componentsTx.receipt.statusConfirmed"),
             receipt_failed: loc.t("componentsTx.receipt.statusFailed"),
+            gate_not_active_reason: loc.t(vela_core::app::activation::NOT_ACTIVE_REASON_KEY),
+            gate_not_active_way: loc.t(vela_core::app::activation::NOT_ACTIVE_WAY_KEY),
+            gate_unknown_reason: loc.t(vela_core::app::activation::UNKNOWN_REASON_KEY),
+            gate_unknown_way: loc.t(vela_core::app::activation::UNKNOWN_WAY_KEY),
             receipt_failed_hint: loc.t("componentsTx.receipt.failedHint"),
             receipt_op_hash: loc.t("componentsTx.receipt.userOpHash"),
             receipt_tx_hash: loc.t("componentsTx.receipt.txHash"),
@@ -615,10 +638,6 @@ impl SigningStrings {
             funding_address_label: loc.t("componentsUi.treasuryBootstrap.addressLabel"),
             funding_amount_label: loc.t("componentsUi.treasuryBootstrap.suggested"),
             funding_check_now: loc.t("componentsUi.treasuryBootstrap.retryBtn"),
-            // Not "your network fee is on its way": whose money it is, is the
-            // one thing this surface was getting wrong. This says only what
-            // the wallet will do, which is true either way.
-            funding_confirming: loc.t("componentsUi.funding.autoCheckNote"),
             decimals_unverified: a("decimalsUnverified"),
             resulting_total_unknown: loc
                 .t("componentsUi.signingApprove.resultingTotalUnknown")
@@ -628,7 +647,6 @@ impl SigningStrings {
             warn_best_effort: s("bestEffortWarning"),
             warn_verified_abi: s("verifiedAbiWarning"),
             warn_partial: s("partialWarning"),
-            warn_descriptor_fetched: s("descriptorFetchedWarning"),
             certain: CERTAIN_KEYS
                 .iter()
                 .map(|key| (*key, raw(&format!("certain.{key}"))))

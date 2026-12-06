@@ -170,6 +170,14 @@ pub struct Transport {
     /// It never got out of this machine: the proxy (or PAC) could not be
     /// used, or a direct attempt could not resolve or route to the host.
     /// `false` means a route existed and the far end did not answer.
+    ///
+    /// Spec 111 took its one reader with the key-index client (whose sheets
+    /// said "check your network" rather than "the service is down"); the
+    /// classification stays, proven by this module's tests, for the next.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "its reader went with the key index (spec 111)")
+    )]
     pub local: bool,
     /// The proxy's own failure, when it was one.
     pub proxy: Option<ProxyFailure>,

@@ -767,56 +767,102 @@ pub struct DetailChain {
     pub retry: bool,
 }
 
-/// The header's sync line (ob-2, the web's `syncLine`).
+/// Spec 111 "Activate": the home card as drawn — the core's facts
+/// (`activation::activate_card`) in the corpus's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SyncLine {
-    pub text: SharedString,
-    /// Not synced yet — said in the caution ink, not the quiet one.
-    pub stalled: bool,
-    /// "Retry": ask the session to try now (`Event::SyncPending`). Only for
-    /// a wallet the session can finish on its own, once its own widening
-    /// retries have failed for a while.
-    pub retry: Option<SharedString>,
+pub struct ActivateCardLines {
+    pub title: SharedString,
+    pub body: SharedString,
+    pub address_label: SharedString,
+    pub address: String,
+    /// "Network fee: 0.0012 ETH", or "Working out the network fee…".
+    pub fee: SharedString,
+    /// "Receive 0.0004 more ETH on Ethereum to activate." — only while the
+    /// balance does not cover the fee.
+    pub need: Option<SharedString>,
+    pub action: SharedString,
+    /// The core's `enabled`: the fee is quoted and the balance covers it.
+    pub enabled: bool,
 }
 
-/// How many of the session's own widening retries fail before the line
-/// stops saying "syncing…" and offers Retry (the web's `stalledRounds`).
-pub const SYNC_STALLED_ROUNDS: usize = 2;
-
-/// ob-2: the line under the wallet at `address` when the session names it
-/// unsynced (`SessionView.unsynced`) — no other device can find it yet.
-/// "Syncing…" while the session is still trying on its own, then "not synced
-/// yet" with Retry; a wallet the session cannot finish on its own (a record
-/// from before ob-2) says so, with no retry to offer.
+/// An ETH amount from wei, for a fee or a shortfall: at most six places,
+/// rounded UP — a figure that says less than is needed would send somebody
+/// to top up too little — with trailing zeros dropped.
 #[must_use]
-pub fn sync_line(
-    unsynced: &[vela_core::app::session::SessionUnsynced],
-    address: &str,
+pub fn eth_amount_up(wei: u128) -> String {
+    const UNIT: u128 = 1_000_000_000_000; // 1e-6 ETH in wei
+    let micros = wei.div_ceil(UNIT);
+    let whole = micros / 1_000_000;
+    let frac = micros % 1_000_000;
+    if frac == 0 {
+        return whole.to_string();
+    }
+    let frac = format!("{frac:06}");
+    format!("{whole}.{}", frac.trim_end_matches('0'))
+}
+
+/// The card's lines for the core's `card` — `None` when there is no card.
+#[must_use]
+pub fn activate_card_lines(
+    card: Option<&vela_core::app::activation::ActivateCard>,
     s: &WalletStrings,
-    failed_rounds: usize,
-) -> Option<SyncLine> {
-    let owed = unsynced.iter().find(|wallet| {
-        !wallet.address.is_empty() && wallet.address.eq_ignore_ascii_case(address)
-    })?;
-    Some(if !owed.retrying {
-        SyncLine {
-            text: s.sync_stalled.clone(),
-            stalled: true,
-            retry: None,
-        }
-    } else if failed_rounds < SYNC_STALLED_ROUNDS {
-        SyncLine {
-            text: s.sync_syncing.clone(),
-            stalled: false,
-            retry: None,
-        }
-    } else {
-        SyncLine {
-            text: s.sync_stalled.clone(),
-            stalled: true,
-            retry: Some(s.detail_retry.clone()),
-        }
+) -> Option<ActivateCardLines> {
+    let card = card?;
+    let wei = |value: &Option<String>| value.as_deref().and_then(|v| v.parse::<u128>().ok());
+    let fee = match wei(&card.fee_wei) {
+        Some(fee) => SharedString::from(crate::wallet::fill(
+            &s.activate_fee,
+            "amount",
+            &eth_amount_up(fee),
+        )),
+        None => s.activate_fee_pending.clone(),
+    };
+    let need = wei(&card.shortfall_wei).map(|short| {
+        SharedString::from(crate::wallet::fill(
+            &s.activate_need,
+            "amount",
+            &eth_amount_up(short),
+        ))
+    });
+    Some(ActivateCardLines {
+        title: s.activate_title.clone(),
+        body: s.activate_body.clone(),
+        address_label: s.activate_address_label.clone(),
+        address: card.address.clone(),
+        fee,
+        need,
+        action: s.activate_action.clone(),
+        enabled: card.enabled,
     })
+}
+
+/// Spec 111: the warning a sign-out or an erase says when this device holds
+/// multi-key wallets not known to be active on Ethereum
+/// (`SessionView.unrecoverable`) — which they are, by name (an unnamed one by
+/// its address), and why it matters: such a wallet cannot be added on another
+/// device, or here again, until it is activated on Ethereum.
+#[must_use]
+pub fn unrecoverable_warning(
+    unrecoverable: &[vela_core::app::session::SessionUnrecoverable],
+    s: &WalletStrings,
+    loc: &crate::loc::Loc,
+) -> SharedString {
+    let names: Vec<String> = unrecoverable
+        .iter()
+        .map(|wallet| {
+            if wallet.name.trim().is_empty() {
+                vela_core::primitives::short_address(&wallet.address)
+            } else {
+                wallet.name.clone()
+            }
+        })
+        .collect();
+    SharedString::from(format!(
+        "{}: {}. {}",
+        s.unrecoverable_title,
+        loc.list(&names),
+        s.unrecoverable_body
+    ))
 }
 
 #[must_use]
@@ -1334,32 +1380,86 @@ mod tests {
         WalletStrings::resolve(&crate::loc::Loc::from_env())
     }
 
-    /// P2.4 (ob-2): the header's sync line — "syncing…" while the session
-    /// tries on its own, then "not synced yet" with Retry; a wallet the
-    /// session cannot finish says so without one; a synced wallet, nothing.
+    /// Spec 111 "Activate": the card's three states, through the core's own
+    /// `activate_card` — fee not quoted yet (Activate off), quoted but the
+    /// balance short (Activate off, the shortfall said, rounded up), and
+    /// covered (Activate on); an active wallet, or one whose activation
+    /// could not be read, has no card.
     #[test]
-    fn an_unsynced_wallet_says_so_under_its_name() {
-        use vela_core::app::session::SessionUnsynced;
+    fn the_activate_card_has_its_three_states_and_none_when_active() {
+        use vela_core::app::activation::{Activation, activate_card};
         let s = strings();
-        let me = "0xAbC0000000000000000000000000000000000001";
-        let owed = |retrying: bool| {
-            vec![SessionUnsynced {
-                name: "Wallet".to_owned(),
-                address: me.to_lowercase(),
-                retrying,
-            }]
+        let me = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
+        let card = |fee: Option<&str>, balance: Option<&str>| {
+            activate_card_lines(
+                activate_card(Activation::NotActive, me, fee, balance).as_ref(),
+                &s,
+            )
+            .unwrap_or_else(|| unreachable!("a card while not active"))
         };
-        let early = sync_line(&owed(true), me, &s, 0).unwrap_or_else(|| unreachable!("a line"));
-        assert_eq!(early.text, s.sync_syncing);
-        assert!(!early.stalled && early.retry.is_none());
-        let late = sync_line(&owed(true), me, &s, SYNC_STALLED_ROUNDS)
-            .unwrap_or_else(|| unreachable!("a line"));
-        assert!(late.stalled);
-        assert_eq!(late.retry.as_ref(), Some(&s.detail_retry));
-        let legacy = sync_line(&owed(false), me, &s, 0).unwrap_or_else(|| unreachable!("a line"));
-        assert!(legacy.stalled && legacy.retry.is_none());
-        assert!(sync_line(&[], me, &s, 9).is_none());
-        assert!(sync_line(&owed(true), "0x1", &s, 0).is_none());
+
+        let pending = card(None, Some("0"));
+        assert_eq!(pending.fee, s.activate_fee_pending);
+        assert!(!pending.enabled && pending.need.is_none());
+        assert_eq!(pending.address, me);
+
+        // 0.0012 ETH fee, 0.0008 ETH held: 0.0004 short.
+        let short = card(Some("1200000000000000"), Some("800000000000000"));
+        assert!(short.fee.contains("0.0012"), "{}", short.fee);
+        assert!(!short.enabled);
+        let need = short.need.unwrap_or_else(|| unreachable!("a shortfall"));
+        assert!(need.contains("0.0004"), "{need}");
+
+        let covered = card(Some("1200000000000000"), Some("5000000000000000"));
+        assert!(covered.enabled && covered.need.is_none());
+        assert!(!covered.title.contains("activation."), "a key on screen");
+
+        for activation in [Activation::Active, Activation::Unknown] {
+            assert!(
+                activate_card_lines(
+                    activate_card(activation, me, Some("1"), Some("2")).as_ref(),
+                    &s
+                )
+                .is_none(),
+                "{activation:?}"
+            );
+        }
+    }
+
+    /// Never less than is needed: a fee or a shortfall rounds up.
+    #[test]
+    fn an_eth_amount_rounds_up_to_six_places() {
+        assert_eq!(eth_amount_up(0), "0");
+        assert_eq!(eth_amount_up(1), "0.000001");
+        assert_eq!(eth_amount_up(1_200_000_000_000_000), "0.0012");
+        assert_eq!(eth_amount_up(1_000_000_000_000_000_000), "1");
+        assert_eq!(eth_amount_up(1_234_567_890_000_000_001), "1.234568");
+    }
+
+    /// Spec 111: the sign-out / erase warning names every wallet that cannot
+    /// be added elsewhere until it is activated — an unnamed one by its
+    /// address — and says why, in the corpus's words, in every language.
+    #[test]
+    fn the_unrecoverable_warning_names_each_wallet_and_says_why() {
+        use vela_core::app::session::SessionUnrecoverable;
+        let wallets = vec![
+            SessionUnrecoverable {
+                name: "Everyday".to_owned(),
+                address: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
+            },
+            SessionUnrecoverable {
+                name: " ".to_owned(),
+                address: "0x031d7D57c99CAF891e1C250554691Fd12D84772b".to_owned(),
+            },
+        ];
+        for (tag, loc) in crate::loc::Loc::every_language() {
+            let s = WalletStrings::resolve(&loc);
+            let said = unrecoverable_warning(&wallets, &s, &loc);
+            assert!(said.contains("Everyday"), "{tag}: {said}");
+            assert!(said.contains("0x031d"), "{tag}: {said}");
+            assert!(said.contains(s.unrecoverable_body.as_ref()), "{tag}");
+            assert!(!said.contains("onboarding."), "{tag}: {said}");
+        }
     }
 
     use vela_core::app::activity_feed::{

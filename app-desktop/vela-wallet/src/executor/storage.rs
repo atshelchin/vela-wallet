@@ -2,8 +2,7 @@
 //!
 //! One JSON file under the platform config directory, holding the SAME KEYS the
 //! browser puts in `localStorage` and the Expo client puts in AsyncStorage:
-//! `vela.accounts`, `vela.activeAccountIndex`, `vela.pendingUploads`,
-//! `vela.serviceEndpoints`. Those names are not decoration — they are how a
+//! `vela.accounts`, `vela.activeAccountIndex`, `vela.serviceEndpoints`. Those names are not decoration — they are how a
 //! record written by one client is still legible after it is copied to another,
 //! and they are what the operations contract pins.
 //!
@@ -24,12 +23,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Map, Value, json};
 
-use vela_core::app::{Account, OutboxRecord, PendingUpload, stored_accounts};
+use vela_core::app::{Account, stored_accounts};
 
-/// The four keys, spelled exactly as every other client spells them.
+/// The three keys, spelled exactly as every other client spells them.
 pub const KEY_ACCOUNTS: &str = "vela.accounts";
 pub const KEY_ACTIVE_INDEX: &str = "vela.activeAccountIndex";
-pub const KEY_PENDING_UPLOADS: &str = "vela.pendingUploads";
 pub const KEY_SERVICE_ENDPOINTS: &str = "vela.serviceEndpoints";
 
 /// The keys the wallet-state machines own (spec 030). Same names, and the same
@@ -288,6 +286,7 @@ fn write_all(map: Map<String, Value>) -> Result<()> {
     written
 }
 
+#[cfg(test)]
 fn read_list(key: &str) -> Result<Vec<Value>> {
     Ok(match read_shared()?.get(key) {
         Some(Value::Array(items)) => items.clone(),
@@ -403,9 +402,9 @@ pub fn update_list(key: &str, change: impl FnOnce(&mut Vec<Value>) -> bool) -> R
 
 /// Merge fields into an object-valued key, leaving its siblings alone.
 ///
-/// `vela.serviceEndpoints` has two independent writers — onboarding's registry
-/// override and `network_admin`'s endpoint editor — and a whole-value write from
-/// either erases the other's fields. See `save_registry_endpoint`.
+/// `vela.serviceEndpoints` carries fields this build no longer writes (an
+/// older build's, another client's), and a whole-value write from
+/// `network_admin`'s endpoint editor would erase them.
 pub fn merge_value(key: &str, fields: Map<String, Value>) -> Result<()> {
     let Ok(_guard) = LOCK.lock() else {
         return Err(StorageError("the storage lock is poisoned".to_owned()));
@@ -584,85 +583,9 @@ pub fn save_active_index(index: usize) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Pending uploads
-// ---------------------------------------------------------------------------
-
-pub fn has_pending_uploads() -> Result<bool> {
-    Ok(!read_list(KEY_PENDING_UPLOADS)?.is_empty())
-}
-
-/// Every record in the outbox, as stored — for the session's landing watch
-/// (issue #409). A record this build cannot read is handed over as `None`
-/// rather than failing the read: the core skips it, and the others are still
-/// confirmed.
-pub fn load_pending_uploads() -> Result<Vec<OutboxRecord>> {
-    Ok(read_list(KEY_PENDING_UPLOADS)?
-        .into_iter()
-        .map(|item| OutboxRecord(serde_json::from_value(item).ok()))
-        .collect())
-}
-
-/// Keyed by `id`, which for a pending upload IS the credential id of its first
-/// founding key.
-pub fn save_pending_upload(record: &PendingUpload) -> Result<()> {
-    let Ok(_guard) = LOCK.lock() else {
-        return Err(StorageError("the storage lock is poisoned".to_owned()));
-    };
-    let mut map = read_all()?;
-    let encoded = serde_json::to_value(record).map_err(|error| StorageError(error.to_string()))?;
-    let mut pending = match map.get(KEY_PENDING_UPLOADS) {
-        Some(Value::Array(items)) => items.clone(),
-        _ => Vec::new(),
-    };
-    pending.retain(|item| item.get("id") != encoded.get("id"));
-    pending.push(encoded);
-    map.insert(KEY_PENDING_UPLOADS.to_owned(), Value::Array(pending));
-    write_all(map)
-}
-
-pub fn remove_pending_upload(credential_id: &str) -> Result<()> {
-    let Ok(_guard) = LOCK.lock() else {
-        return Err(StorageError("the storage lock is poisoned".to_owned()));
-    };
-    let mut map = read_all()?;
-    let mut pending = match map.get(KEY_PENDING_UPLOADS) {
-        Some(Value::Array(items)) => items.clone(),
-        _ => Vec::new(),
-    };
-    pending.retain(|item| item.get("id").and_then(Value::as_str) != Some(credential_id));
-    map.insert(KEY_PENDING_UPLOADS.to_owned(), Value::Array(pending));
-    write_all(map)
-}
-
-// ---------------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------------
 
-/// The saved passkey-index endpoint override, if any.
-///
-/// Reads `passkeyIndexURL` and falls back to the legacy desktop-only `registry`.
-/// Those are the same fact under two names: the desktop's "registry" IS the
-/// passkey index (`executor/registry.rs` defaults to `p256-index-v2.getvela.app`
-/// and accepts the identity `webauthn-p256-publickey-index`), and every other
-/// client — web's `services/endpoints.ts`, the Expo client — spells it
-/// `passkeyIndexURL`. Until spec 030 the desktop wrote a name nothing else could
-/// read, so a self-hosted index configured here was invisible everywhere else.
-pub fn load_registry_endpoint() -> Option<String> {
-    let endpoints = read_shared().ok()?;
-    let object = endpoints.get(KEY_SERVICE_ENDPOINTS)?;
-    object
-        .get("passkeyIndexURL")
-        .or_else(|| object.get("registry"))?
-        .as_str()
-        .map(str::to_owned)
-}
-
-/// Save it under the cross-client name, and drop the legacy one in the same
-/// write so the two cannot disagree on the next launch.
-///
-/// MERGES rather than replaces. `network_admin` writes the other field of this
-/// key (`bundlerServiceURL`), and the whole-value write this used to do would
-/// have erased it — and its would have erased this.
 /// A first-run / replay flag: epoch milliseconds, or `None` when never
 /// written (spec 038). The two callers — the intro's "seen" and the launch
 /// animation's "played" — use the SAME key names as the web (`vela.intro.seen`,
@@ -683,13 +606,6 @@ pub fn write_epoch_ms(key: &str, now_ms: f64) {
     }
 }
 
-pub fn save_registry_endpoint(url: &str) -> Result<()> {
-    let mut fields = Map::new();
-    fields.insert("passkeyIndexURL".to_owned(), json!(url));
-    fields.insert("registry".to_owned(), Value::Null);
-    merge_value(KEY_SERVICE_ENDPOINTS, fields)
-}
-
 // ---------------------------------------------------------------------------
 // Sign-out
 // ---------------------------------------------------------------------------
@@ -697,14 +613,10 @@ pub fn save_registry_endpoint(url: &str) -> Result<()> {
 /// Forget which wallet this computer is signed into — the account list and the
 /// active index, and NOTHING else.
 ///
-/// The scope is the decision, not an implementation detail. Contacts, history,
-/// custom tokens and networks, endpoints and preferences belong to the ACCOUNT
-/// rather than to the session, and the account comes back intact because its
-/// address derives from the passkey rather than from disk. The pending-upload
-/// outbox is excluded for a second, independent reason: a record there is a
-/// public key the registry never confirmed, and the next launch can still retry
-/// it — but a deleted record can never be retried, and that credential becomes
-/// unfindable at sign-in.
+/// The scope is the decision, not an implementation detail. History, custom
+/// tokens and networks, endpoints and preferences belong to the ACCOUNT rather
+/// than to the session, and the account comes back intact because its address
+/// is found again on Ethereum (spec 111) rather than on disk.
 /// Drop ONE account from the stored list, by ADDRESS — spec 017's narrow half
 /// (2026-09-23: 「有时候不想退出所有，只想退出单个」).
 ///
@@ -850,80 +762,6 @@ pub(crate) mod tests {
         });
     }
 
-    /// Two writers share `vela.serviceEndpoints`, and until spec 030 either
-    /// erased the other. Onboarding saves the passkey-index override;
-    /// `network_admin` saves the bundler's URL. The whole-value write this
-    /// replaced meant configuring a self-hosted index silently unset the
-    /// bundler endpoint — and saving that silently unset the index, sending
-    /// the next launch back to the public default.
-    #[test]
-    fn saving_one_service_endpoint_leaves_its_siblings_alone() {
-        with_temp_state("endpoints-merge", || {
-            let mut others = Map::new();
-            others.insert(
-                "bundlerServiceURL".to_owned(),
-                json!("https://relay.example"),
-            );
-            if merge_value(KEY_SERVICE_ENDPOINTS, others).is_err() {
-                unreachable!("could not seed the endpoints");
-            }
-
-            if save_registry_endpoint("https://idx.example").is_err() {
-                unreachable!("could not save the index endpoint");
-            }
-
-            let stored = read_value(KEY_SERVICE_ENDPOINTS)
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| unreachable!("the endpoints vanished"));
-            assert_eq!(
-                stored.get("bundlerServiceURL").and_then(Value::as_str),
-                Some("https://relay.example"),
-                "a sibling endpoint was erased"
-            );
-            assert_eq!(
-                stored.get("passkeyIndexURL").and_then(Value::as_str),
-                Some("https://idx.example")
-            );
-        });
-    }
-
-    /// The desktop used to spell this field `registry`; every other client
-    /// spells it `passkeyIndexURL`. A record written by an older desktop must
-    /// still be read, and must converge on the shared name the moment anything
-    /// writes it — so the two names cannot disagree on the next launch.
-    #[test]
-    fn a_legacy_registry_endpoint_is_read_and_then_converged() {
-        with_temp_state("endpoints-legacy", || {
-            let mut legacy = Map::new();
-            legacy.insert("registry".to_owned(), json!("https://old.example"));
-            if merge_value(KEY_SERVICE_ENDPOINTS, legacy).is_err() {
-                unreachable!("could not seed the legacy record");
-            }
-            assert_eq!(
-                load_registry_endpoint().as_deref(),
-                Some("https://old.example"),
-                "an older desktop's record became unreadable"
-            );
-
-            if save_registry_endpoint("https://new.example").is_err() {
-                unreachable!("could not save");
-            }
-            let stored = read_value(KEY_SERVICE_ENDPOINTS)
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| unreachable!("the endpoints vanished"));
-            assert!(
-                stored.get("registry").is_none(),
-                "the legacy field survived, so two names can now disagree"
-            );
-            assert_eq!(
-                load_registry_endpoint().as_deref(),
-                Some("https://new.example")
-            );
-        });
-    }
-
     /// Every key this cut's machines own round-trips whole, and reads as absent
     /// rather than failing when it has never been written.
     #[test]
@@ -1040,24 +878,6 @@ pub(crate) mod tests {
         });
     }
 
-    /// Put one un-confirmed public key in the outbox. Written as JSON rather
-    /// than through `save_pending_upload` because the shape is what matters to
-    /// the caller, not the record.
-    pub(crate) fn write_pending_upload(credential_id: &str) {
-        let Ok(path) = path() else {
-            unreachable!("path");
-        };
-        let mut map = read_all().unwrap_or_default();
-        map.insert(
-            KEY_PENDING_UPLOADS.to_owned(),
-            json!([{ "id": credential_id }]),
-        );
-        let Ok(body) = serde_json::to_string(&Value::Object(map)) else {
-            unreachable!("serialize");
-        };
-        let _ = fs::write(&path, body);
-    }
-
     fn account(id: &str, keys: usize) -> Account {
         Account {
             id: id.to_owned(),
@@ -1078,6 +898,7 @@ pub(crate) mod tests {
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: vela_core::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
         }
     }
 
@@ -1392,32 +1213,21 @@ pub(crate) mod tests {
         });
     }
 
-    /// Sign-out drops the account list and the active index, and NOTHING else.
-    /// The pending-upload outbox in particular survives: a record there is a
-    /// public key the registry never confirmed, and a deleted record can never
-    /// be retried — that credential becomes unfindable at sign-in.
+    /// Sign-out drops the account list and the active index, and NOTHING else:
+    /// the endpoints belong to the machine, not to the session.
     #[test]
-    fn signing_out_leaves_the_pending_outbox_and_the_endpoint_alone() {
+    fn signing_out_leaves_the_endpoints_alone() {
         with_temp_state("sign-out", || {
             let _ = save_account(&account("wallet-1", 2));
             let _ = save_active_index(1);
-            let _ = save_registry_endpoint("https://example.invalid");
-            let Ok(path) = path() else {
-                unreachable!("path");
-            };
-            // Written directly: the point is the KEY surviving, and building a
-            // whole `PendingUpload` would test serde rather than the scope.
-            let Ok(raw) = fs::read_to_string(&path) else {
-                unreachable!("read");
-            };
-            let Ok(Value::Object(mut map)) = serde_json::from_str::<Value>(&raw) else {
-                unreachable!("parse");
-            };
-            map.insert(KEY_PENDING_UPLOADS.to_owned(), json!([{ "id": "cred0" }]));
-            let Ok(body) = serde_json::to_string(&Value::Object(map)) else {
-                unreachable!("serialize");
-            };
-            let _ = fs::write(&path, body);
+            let mut endpoints = Map::new();
+            endpoints.insert(
+                "bundlerServiceURL".to_owned(),
+                json!("https://relay.example"),
+            );
+            if merge_value(KEY_SERVICE_ENDPOINTS, endpoints).is_err() {
+                unreachable!("could not seed the endpoints");
+            }
 
             if clear_signed_in_wallet().is_err() {
                 unreachable!("clear failed");
@@ -1427,13 +1237,13 @@ pub(crate) mod tests {
                 Err(error) => unreachable!("{error}"),
             }
             assert_eq!(load_active_index(), 0);
-            match has_pending_uploads() {
-                Ok(pending) => assert!(pending, "the outbox must survive a sign-out"),
-                Err(error) => unreachable!("{error}"),
-            }
+            let stored = read_value(KEY_SERVICE_ENDPOINTS).ok().flatten();
             assert_eq!(
-                load_registry_endpoint().as_deref(),
-                Some("https://example.invalid"),
+                stored
+                    .as_ref()
+                    .and_then(|v| v.get("bundlerServiceURL"))
+                    .and_then(Value::as_str),
+                Some("https://relay.example"),
                 "the endpoint belongs to the machine, not to the session"
             );
         });

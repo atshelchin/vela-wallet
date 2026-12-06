@@ -106,9 +106,8 @@ pub enum PanelId {
     None,
     Receive,
     AssetDetail,
-    /// Spec 022 DCS1–8 — a signing request the wallet made of itself (the
-    /// Ethereum backup), on the same sheet every signature of the account
-    /// goes to.
+    /// Spec 022 DCS1–8 — a signing request the wallet made of itself, on the
+    /// same sheet every signature of the account goes to.
     Signing,
     /// Spec 021 — whatever is on top of `flows`. The stack is the state; this
     /// variant only says the column belongs to it.
@@ -435,6 +434,18 @@ impl GalleryTab {
     }
 }
 
+/// Spec 111 "Activate": the home card's read for one wallet.
+struct ActivateCheck {
+    address: String,
+    facts: Option<crate::executor::activation::ActivateFacts>,
+    asked: Option<std::time::Instant>,
+}
+
+/// How long a "not active" answer stands before the home asks again — a
+/// wallet somebody is funding, or whose activation is landing, should not
+/// keep its card for long after the chain has moved on.
+const ACTIVATE_RECHECK: std::time::Duration = std::time::Duration::from_secs(120);
+
 pub struct WalletPage {
     mode: ThemeMode,
     /// Gallery-only appearance override (the VELA_THEME pin still wins at
@@ -593,14 +604,20 @@ pub struct WalletPage {
     /// which is what the gallery and an unsigned-in window get.
     #[cfg(not(target_os = "linux"))]
     signing_host: Option<gpui::Entity<crate::wallet::signing_host::SigningHost>>,
-    /// Where the active wallet's founding record stands on Ethereum (spec 062):
-    /// the address it was asked about, and the answer once there is one
-    /// (`None` = still asking). Asked of the chain, never of our server, each
-    /// time the Account page meets a different account.
-    backup_for: Option<String>,
-    backup_check: Option<crate::executor::registry::BackupAnswer>,
-    /// Which passkeys control that same wallet (spec 062), read from the
-    /// registry contract; `None` = still asking.
+    /// The account the keys block was last asked about (spec 062) — asked of
+    /// the chain, never of our server, each time the Account page meets a
+    /// different account.
+    keys_for: Option<String>,
+    /// Spec 111 "Activate": what Ethereum last said about the active wallet,
+    /// for the home card — the address asked about, the facts once read, and
+    /// when they were asked (`None` = ask again on the next home frame).
+    activate: Option<ActivateCheck>,
+    /// Spec 111 (B3): the add-network dialog's describe-a-network form, as
+    /// typed, and its five fields' focus handles.
+    describe: settings_live::DescribeDraft,
+    describe_focus: Vec<gpui::FocusHandle>,
+    /// Which passkeys control that wallet (spec 062), read from the chain;
+    /// `None` = still asking.
     keys_check: Option<(
         vela_core::wallet_keys::KeysSource,
         Vec<vela_core::wallet_keys::WalletKeyRow>,
@@ -971,7 +988,7 @@ impl WalletPage {
                 }
             }
         }
-        // `VELA_SIGNING_STATE=cs36`: the third column on one drawn request —
+        // `VELA_SIGNING_STATE=cs35`: the third column on one drawn request —
         // there is no live request on this route, and no way to click to one.
         if gallery && let Some(state) = signing_fixtures::from_env() {
             page.signing_state = state;
@@ -1393,8 +1410,10 @@ impl WalletPage {
             send_background: Vec::new(),
             #[cfg(not(target_os = "linux"))]
             signing_host: None,
-            backup_for: None,
-            backup_check: None,
+            keys_for: None,
+            activate: None,
+            describe: settings_live::DescribeDraft::default(),
+            describe_focus: Vec::new(),
             keys_check: None,
             // `VELA_KEYS_OPEN=1` (developer builds): the first key row starts open, so
             // the details card can be looked at without a click — the same env-pin
@@ -1485,14 +1504,6 @@ impl WalletPage {
         }
     }
 
-    /// The confirmation the core opens, with the warning it decided on.
-    ///
-    /// `pending_upload_warning` is not this screen's judgement: the session
-    /// machine asks storage whether any public key never reached the registry
-    /// and puts the answer here. A key in that state is one this wallet may not
-    /// be able to sign in with from anywhere else yet, which is the one fact
-    /// that should give someone pause — so the dialog does not open until the
-    /// core has the answer.
     /// What the open receive screen would save.
     ///
     /// Built from the SAME facts the panel is drawing — the identity, the
@@ -1599,6 +1610,13 @@ impl WalletPage {
         .detach();
     }
 
+    /// The confirmation the core opens, with the warning it decided on.
+    ///
+    /// `unrecoverable_warning` is not this screen's judgement (spec 111): the
+    /// session names the multi-key wallets on this device not known to be
+    /// active on Ethereum (`SessionView.unrecoverable`). Such a wallet cannot
+    /// be added on another device — or here again, once signed out — until it
+    /// is activated, which is the one fact that should give someone pause.
     fn sign_out_dialog(
         &mut self,
         theme: &Theme,
@@ -1626,8 +1644,15 @@ impl WalletPage {
         };
         // The destructive label changes with the warning, as the shipping
         // client does: "Sign Out Anyway" is the acknowledgement.
-        let (confirm, callout) = if dialog.pending_upload_warning {
-            (s.sign_out_anyway.clone(), Some(s.sign_out_warning.clone()))
+        let (confirm, callout) = if dialog.unrecoverable_warning {
+            (
+                s.sign_out_anyway.clone(),
+                Some(wallet_live::unrecoverable_warning(
+                    &view.unrecoverable,
+                    s,
+                    &self.loc,
+                )),
+            )
         } else {
             (s.sign_out_title.clone(), None)
         };
@@ -2122,11 +2147,10 @@ impl WalletPage {
                 self.settings_dialog = None;
                 self.erase_failed = None;
                 // What the process still holds about this wallet goes back to
-                // a first launch's: the preferences, the formats, a saved
-                // index endpoint, the endpoint pools.
+                // a first launch's: the preferences, the formats, the
+                // endpoint pools.
                 crate::executor::preferences::load();
                 format_prefs::reload();
-                crate::executor::registry::set_registry_url("");
                 crate::executor::pool::refresh(None);
                 // No wallet on disk: the session reads that, and the root
                 // takes the window to the first run. `reboot` is the whole of
@@ -2544,18 +2568,6 @@ impl WalletPage {
                 } else {
                     (None, None)
                 };
-                // ob-2: a wallet no other device can find yet says so under
-                // its name — "syncing…", then "not synced yet" with Retry.
-                let sync = live
-                    .then(|| {
-                        wallet_live::sync_line(
-                            &session::view(cx).unsynced,
-                            &identity.address,
-                            &self.strings,
-                            session::sync_rounds(),
-                        )
-                    })
-                    .flatten();
                 // 20 under the header before the nav, as the web's `.top`
                 // pads it (078 H-11): the column's gap supplies 16.
                 let header = wallet_header(
@@ -2569,41 +2581,7 @@ impl WalletPage {
                     on_account,
                     space,
                 );
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .mb(px(4.))
-                    .child(header)
-                    .children(sync.map(|sync| {
-                        div()
-                            .id("sidebar-sync")
-                            .px(px(12.))
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap(px(6.))
-                            .text_size(theme::text_label())
-                            .text_color(if sync.stalled {
-                                theme.warning_base
-                            } else {
-                                theme.fg_muted
-                            })
-                            .child(sync.text)
-                            .children(sync.retry.map(|retry| {
-                                div()
-                                    .id("sidebar-sync-retry")
-                                    .cursor_pointer()
-                                    .text_color(theme.fg_base)
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .hover(|el| el.underline())
-                                    .child(retry)
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        session::sync_pending(cx);
-                                        cx.notify();
-                                    }))
-                            }))
-                    }))
+                div().flex().flex_col().gap(px(6.)).mb(px(4.)).child(header)
             })
             .child(nav_col)
             // The network list is the Wallet's filter, as on the web (spec 028
@@ -2647,6 +2625,12 @@ impl WalletPage {
         let activity = self.activity_models(cx);
         let assets = self.asset_models(cx);
         self.keep_hero_clock(cx);
+        // Spec 111 "Activate": while the wallet is not active on Ethereum,
+        // one card above the actions says so and offers the activation.
+        self.ensure_activation(cx);
+        let activate = self
+            .activate_lines(cx)
+            .map(|lines| self.activate_card(lines, theme, cx));
         // Phase 4 (`VELA_PERF`): the frame a signed-in home first reaches the
         // screen, and the frame its figure does — from the stored rows, or
         // from the network when there were none.
@@ -2962,6 +2946,7 @@ impl WalletPage {
                     .child(
                         div()
                             .max_w(px(WALLET_ROW_MEASURE))
+                            .children(activate)
                             .child(pills)
                             .child({
                                 // Both halves open the activity, as the whole
@@ -3619,6 +3604,173 @@ impl WalletPage {
     /// pull-to-refresh sends. The control turns for at least
     /// `REFRESH_MIN_SPIN`, so a round answered in a blink still shows the
     /// press took; while it turns it takes no press.
+    /// Spec 111 "Activate": ask Ethereum about the active wallet for the home
+    /// card — whether its Safe has code, and while it has none, its ETH there
+    /// and the activation's fee. Once per wallet, again after
+    /// [`ACTIVATE_RECHECK`] or a refresh; never for a wallet the session
+    /// already knows is active (that is permanent). What the read learned
+    /// reaches the session, which caches `active` on the account record.
+    fn ensure_activation(&mut self, cx: &mut Context<Self>) {
+        let Some(address) = self
+            .identity
+            .as_ref()
+            .map(|identity| identity.address.clone())
+        else {
+            return;
+        };
+        if session::account_activated(&address, cx) {
+            return;
+        }
+        let fresh = self.activate.as_ref().is_some_and(|check| {
+            check.address == address
+                && check
+                    .asked
+                    .is_some_and(|asked| asked.elapsed() < ACTIVATE_RECHECK)
+        });
+        if fresh {
+            return;
+        }
+        let facts = self
+            .activate
+            .take()
+            .filter(|check| check.address == address)
+            .and_then(|check| check.facts);
+        self.activate = Some(ActivateCheck {
+            address: address.clone(),
+            facts,
+            asked: Some(std::time::Instant::now()),
+        });
+        cx.spawn(async move |page, cx| {
+            let asked = address.clone();
+            let facts = cx
+                .background_executor()
+                .spawn(async move { crate::executor::activation::read(&asked) })
+                .await;
+            page.update(cx, |page, cx| {
+                session::activation_known(&address, facts.activation, cx);
+                if let Some(check) = page.activate.as_mut()
+                    && check.address == address
+                {
+                    check.facts = Some(facts);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Spec 111 "Activate": the home card's lines for the active wallet, or
+    /// `None` — no card while active, while its activation could not be
+    /// read, or before the first answer.
+    fn activate_lines(&self, cx: &gpui::App) -> Option<wallet_live::ActivateCardLines> {
+        let identity = self.identity.as_ref()?;
+        if session::account_activated(&identity.address, cx) {
+            return None;
+        }
+        let facts = self
+            .activate
+            .as_ref()
+            .filter(|check| check.address == identity.address)?
+            .facts
+            .as_ref()?;
+        let card = vela_core::app::activation::activate_card(
+            facts.activation,
+            &identity.address,
+            facts.fee_wei.as_deref(),
+            facts.balance_wei.as_deref(),
+        );
+        wallet_live::activate_card_lines(card.as_ref(), &self.strings)
+    }
+
+    /// Spec 111 "Activate": the card itself — what it is, the address, the
+    /// fee, what is still missing, and Activate, which opens the ordinary
+    /// send as the activation (`SendOpenParams.activate`).
+    fn activate_card(
+        &self,
+        lines: wallet_live::ActivateCardLines,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut card = div()
+            .id("home-activate")
+            .mb(px(20.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .p(px(20.))
+            .rounded(px(16.))
+            .bg(theme.bg_raised)
+            .border_1()
+            .border_color(theme.border_card)
+            .child(
+                div()
+                    .text_size(theme::text_row_title())
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.fg_base)
+                    .child(lines.title),
+            )
+            .child(
+                div()
+                    .text_size(theme::text_row_sub())
+                    .text_color(theme.fg_muted)
+                    .child(crate::ui::prose(lines.body)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(theme::text_label())
+                            .text_color(theme.fg_subtle)
+                            .child(lines.address_label),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::font_mono())
+                            .text_size(theme::text_row_sub())
+                            .text_color(theme.fg_base)
+                            .child(SharedString::from(lines.address)),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(theme::text_row_sub())
+                    .text_color(theme.fg_base)
+                    .child(lines.fee),
+            );
+        if let Some(need) = lines.need {
+            card = card.child(
+                div()
+                    .text_size(theme::text_row_sub())
+                    .text_color(theme.warning_base)
+                    .child(crate::ui::prose(need)),
+            );
+        }
+        div().child(
+            card.child(div().pt(px(4.)).child(crate::ui::vela_button_opts(
+                "home-activate-action",
+                crate::ui::ButtonVariant::Primary,
+                lines.action,
+                lines.enabled,
+                theme,
+                cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                    this.enter_flow_with(
+                        FlowEntry::Send,
+                        SendOpenParams {
+                            activate: true,
+                            ..SendOpenParams::default()
+                        },
+                        cx,
+                    );
+                    cx.notify();
+                }),
+            ))),
+        )
+    }
+
     fn refresh_by_hand(&mut self, cx: &mut Context<Self>) {
         if self.identity.is_none() {
             return;
@@ -3633,6 +3785,11 @@ impl WalletPage {
         }
         let until = now + wallet_live::REFRESH_MIN_SPIN;
         self.refresh_hold = Some(until);
+        // Spec 111: a refresh asks Ethereum again too — the Activate card's
+        // balance and fee are what a person refreshing is waiting on.
+        if let Some(check) = self.activate.as_mut() {
+            check.asked = None;
+        }
         crate::executor::balance_dashboard::pull(cx);
         // r10 follow-up: a refresh, to the incoming check's cadence — the
         // store read and the scan, and its back-off starts again.
@@ -5623,6 +5780,7 @@ impl WalletPage {
                 }
                 flows_live::NoticeWayOut::EditAmount => to_host(SendEvent::EditAmount),
                 flows_live::NoticeWayOut::RetryAfterError => to_host(SendEvent::RetryAfterError),
+                flows_live::NoticeWayOut::RetryActivation => to_host(SendEvent::Continue),
             });
             match panel {
                 FlowPanel::Dsd1 => {
@@ -6984,6 +7142,8 @@ impl WalletPage {
                     .hover(|el| el.bg(theme.bg_sunken))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.settings_dialog = Some(SettingsDialog::AddNetwork);
+                        // A fresh dialog starts a fresh description.
+                        this.describe = settings_live::DescribeDraft::default();
                         cx.notify();
                     }))
                     .child(icon_img(
@@ -7157,7 +7317,7 @@ impl WalletPage {
         session: &vela_core::app::session::SessionView,
         cx: &mut Context<Self>,
     ) -> Div {
-        self.ensure_backup_check(cx);
+        self.ensure_keys_check(cx);
         let s = &self.settings;
         let sign_out = s.sign_out_button.clone();
         let sign_out_desc = s.sign_out_desc.clone();
@@ -7661,14 +7821,14 @@ impl WalletPage {
             ))
     }
 
-    /// Ask the chain where the active wallet's founding record stands, once
-    /// per account this page meets (spec 062). Blocking reads, so off the
-    /// frame; a stale answer for a previous account is dropped.
-    fn ensure_backup_check(&mut self, cx: &mut Context<Self>) {
+    /// Ask the chain which keys control the active wallet, once per account
+    /// this page meets (spec 062). Blocking reads, so off the frame; a stale
+    /// answer for a previous account is dropped.
+    fn ensure_keys_check(&mut self, cx: &mut Context<Self>) {
         let Some(account) = money::active_account() else {
             return;
         };
-        if self.backup_for.as_deref() == Some(account.address.as_str()) {
+        if self.keys_for.as_deref() == Some(account.address.as_str()) {
             return;
         }
         // `VELA_SIGN_PROBE=1` (debug builds): raise the wallet's own signing column
@@ -7677,18 +7837,9 @@ impl WalletPage {
         // itself on Gnosis; nothing is signed unless somebody confirms.
         #[cfg(all(debug_assertions, not(target_os = "linux")))]
         if crate::dev_env::flag!("VELA_SIGN_PROBE") {
-            self.open_backup_signing(
-                vela_core::registry_backup::BackupCall {
-                    chain_id: 100,
-                    to: account.address.clone(),
-                    value: "0".to_owned(),
-                    data: "0x".to_owned(),
-                },
-                cx,
-            );
+            self.open_signing_request(&account, self_request(&account.address, 100), cx);
         }
-        self.backup_for = Some(account.address.clone());
-        self.backup_check = None;
+        self.keys_for = Some(account.address.clone());
         self.keys_check = None;
         self.copied = None;
         // The record's key list in founding order; a legacy record is one key.
@@ -7740,7 +7891,7 @@ impl WalletPage {
                 })
                 .await;
             page.update(cx, |page, cx| {
-                if page.backup_for.as_deref() == Some(asked.as_str()) {
+                if page.keys_for.as_deref() == Some(asked.as_str()) {
                     page.keys_check = Some(answer);
                     page.pin_settings_scroll();
                     cx.notify();
@@ -7749,204 +7900,6 @@ impl WalletPage {
             .ok();
         })
         .detach();
-        self.ask_ethereum_backup(cx);
-    }
-
-    /// `VELA_BACKUP_STATE` (developer builds): the copy-record row's answer
-    /// in the state it names — see [`Self::ask_ethereum_backup`].
-    fn pinned_backup() -> Option<crate::executor::registry::BackupAnswer> {
-        use vela_core::registry_backup::{BackupCall, BackupState, REGISTRY, TARGET_CHAIN};
-        let state = crate::dev_env::var!("VELA_BACKUP_STATE").and_then(|want| {
-            serde_json::from_value::<BackupState>(serde_json::Value::String(want)).ok()
-        })?;
-        Some(crate::executor::registry::BackupAnswer {
-            state,
-            call: (state == BackupState::NotBackedUp).then(|| BackupCall {
-                chain_id: TARGET_CHAIN,
-                to: REGISTRY.to_owned(),
-                value: "0".to_owned(),
-                data: "0x".to_owned(),
-            }),
-            row: state.row(),
-        })
-    }
-
-    /// The copy-record row's answer as the block draws it: the session's —
-    /// or, under `VELA_KEYS`, still out while the keys are being asked about
-    /// and `VELA_BACKUP_STATE`'s once they are in (the two reads start
-    /// together and their answers land a moment apart).
-    fn backup_answer(&self) -> Option<crate::executor::registry::BackupAnswer> {
-        match self.pinned_keys() {
-            Some(settings_fixtures::KeysPin::Asking(_)) => None,
-            Some(_) => Self::pinned_backup(),
-            None => self.backup_check.clone(),
-        }
-    }
-
-    /// The backup half of the check, alone — what "Could not check" asks
-    /// again, without taking the key list back to its skeleton.
-    fn ask_ethereum_backup(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = money::active_account() else {
-            return;
-        };
-        self.backup_check = None;
-        // `VELA_BACKUP_STATE=backed_up|not_backed_up|could_not_check|
-        // not_copyable` (developer builds): the row in that state, with no
-        // walk — a wallet from before registry V13, or one never copied,
-        // cannot be had on demand, and each state's row has to be looked at.
-        // The same env-pin family as `VELA_SETTINGS_STATE`.
-        if let Some(pinned) = Self::pinned_backup() {
-            self.backup_check = Some(pinned);
-            return;
-        }
-        let address = account.address.clone();
-        let key = account.keys.first().map_or_else(
-            || account.public_key_hex.clone(),
-            |key| key.public_key_hex.clone(),
-        );
-        cx.spawn(async move |page, cx| {
-            let asked = address.clone();
-            let answer = cx
-                .background_executor()
-                .spawn(async move {
-                    crate::executor::registry::ethereum_backup_check(
-                        &address,
-                        &key,
-                        vela_core::registry_backup::TARGET_CHAIN,
-                    )
-                })
-                .await;
-            page.update(cx, |page, cx| {
-                if page.backup_for.as_deref() == Some(asked.as_str()) {
-                    page.backup_check = Some(answer);
-                    cx.notify();
-                }
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// "Copy this wallet's record to Ethereum" (spec 062): one line, a button
-    /// only while there is something to do. Nothing at all when the registry
-    /// is not on Ethereum or the wallet has no record there to copy.
-    ///
-    /// The row is the CORE's (`BackupState::row`): its words, its tone and
-    /// what a tap does — copy, ask again, or nothing. "Not copied yet" is a
-    /// state, not a warning (a copy is optional and costs a fee), and a
-    /// wallet from before registry V13 gets a calm end with nothing to tap
-    /// rather than a "could not check" that retries forever.
-    fn backup_row(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
-        use crate::executor::registry::{BackupPress, backup_line};
-        use vela_core::registry_backup::BackupState;
-        let answer = self.backup_answer();
-        let line = backup_line(answer.as_ref())?;
-        let title = self.loc.t(&line.title_key);
-        let subtitle = self.loc.t(&line.subtitle_key);
-        let colour = if line.positive {
-            theme.success
-        } else {
-            theme.fg_subtle
-        };
-        let (call, retry) = match line.press {
-            BackupPress::Copy(call) => (Some(call), false),
-            BackupPress::Retry => (None, true),
-            BackupPress::Nothing => (None, false),
-        };
-        let backed_up = answer
-            .as_ref()
-            .is_some_and(|answer| answer.state == BackupState::BackedUp);
-        let actionable = call.is_some() || retry;
-        let mut row = div()
-            .id("settings-ethereum-backup")
-            .flex()
-            .items_center()
-            // The key rows' own mark column, so the block reads as one list.
-            .gap(px(12.))
-            .child(
-                div()
-                    .size(px(theme::KEY_ROW_MARK))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon_img(
-                        &mut self.icons,
-                        Icon::Upload,
-                        false,
-                        theme.fg_subtle,
-                        18.,
-                    )),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            // An id, so the element keeps the group's hover
-                            // between frames: a text's colour is fixed at
-                            // layout, before the group's hitbox exists, and
-                            // without its own state it never saw the hover.
-                            .id("backup-row-title")
-                            .text_size(theme::text_row_title())
-                            .text_color(theme.fg_base)
-                            // The web: the title is underlined while the row
-                            // is a button, and only then — never the accent.
-                            .when(actionable, |title| {
-                                title.group_hover("backup-row", |style| style.underline())
-                            })
-                            .child(title),
-                    )
-                    .child(
-                        // The row's status: ONE line through "Checking…" and
-                        // every answer that replaces it (PR 4 item 13.1), so
-                        // the row is one height whatever the chain says. The
-                        // longest of them, in any language, is well inside
-                        // the column at the narrowest window (a test holds
-                        // the corpus to that); past it, it is cut, not
-                        // wrapped.
-                        div()
-                            .min_w(px(0.))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .text_size(theme::text_row_sub())
-                            .text_color(colour)
-                            .child(subtitle),
-                    ),
-            );
-        // What the row's end says it will do: ask again, go on, or — done.
-        let trailing = if retry {
-            Some((Icon::RefreshCw, theme.fg_muted))
-        } else if actionable {
-            Some((Icon::ChevronRight, theme.fg_muted))
-        } else if backed_up {
-            Some((Icon::Check, theme.success))
-        } else {
-            None
-        };
-        if let Some((icon, tint)) = trailing {
-            row = row.child(icon_img(&mut self.icons, icon, false, tint, 14.));
-        }
-        if actionable {
-            row = row
-                .group("backup-row")
-                .cursor_pointer()
-                .on_click(cx.listener(move |page, _, _, cx| {
-                    if let Some(call) = call.clone() {
-                        page.open_backup_signing(call, cx);
-                    } else {
-                        // Could not check: ask the chain again.
-                        page.ask_ethereum_backup(cx);
-                        cx.notify();
-                    }
-                }));
-        }
-        Some(div().child(row.py(px(14.))))
     }
 
     /// "Where you review and sign" (spec 102 D1): for the active account, on
@@ -8297,11 +8250,9 @@ impl WalletPage {
         }
     }
 
-    /// The keys that control this wallet, with their Ethereum backup beneath
-    /// them (spec 062) — one block. A person offered "back up your keys" is
-    /// owed the sight of them first: what each is called, who is holding it,
-    /// whether it is synced. De-containered and hairline-divided like the rest
-    /// of the page; only the backup is a button.
+    /// The keys that control this wallet (spec 062) — one block: what each is
+    /// called, who is holding it, whether it is synced. De-containered and
+    /// hairline-divided like the rest of the page.
     fn keys_block(&mut self, theme: &Theme, cx: &mut Context<Self>) -> Div {
         use vela_core::wallet_keys::KeysSource;
         let s = &self.settings;
@@ -8328,12 +8279,6 @@ impl WalletPage {
         );
         let copy_label = s.keys_copy.clone();
         let copied_label = s.keys_copied.clone();
-        // The paragraph under the backup row, when the core names one
-        // (`BackupLine::explain_key`): none under a wallet that can never be
-        // copied (PR 3 note 6).
-        let explain = crate::executor::registry::backup_line(self.backup_answer().as_ref())
-            .and_then(|line| line.explain_key)
-            .map(|key| self.loc.t(&key));
         // `VELA_KEYS`: the block in the pinned state.
         let pinned = self.pinned_keys();
         let check = match pinned {
@@ -8823,56 +8768,7 @@ impl WalletPage {
                     .child(from_device),
             );
         }
-        let backup = self.backup_row(theme, cx).map(|row| {
-            div()
-                .relative()
-                .child(row)
-                .children(crate::dev_probe::mark("keys-backup"))
-        });
-        match (backup, explain) {
-            // Under the row, what the copy makes public and what it costs
-            // (`registry_backup::EXPLAIN_KEY`): the wallet's name, each key's
-            // name, public key, credential ID and authenticator model, for
-            // one Ethereum transaction and its fee — never "only public keys".
-            (Some(backup), Some(explain)) => block.child(backup).child(
-                div()
-                    .pl(px(theme::KEY_ROW_MARK + 12.))
-                    .pb(px(8.))
-                    .text_size(theme::text_row_sub())
-                    .text_color(theme.fg_subtle)
-                    .child(crate::ui::prose(explain)),
-            ),
-            // No paragraph for this state: the row ends the block, and no
-            // empty slot is kept where the paragraph would have been.
-            (Some(backup), None) => block.child(backup),
-            (None, _) => block,
-        }
-    }
-
-    /// The backup is one transaction the wallet asks ITSELF to sign: the same
-    /// signing column a dApp request opens, so the estimate, the fee, the
-    /// funding guidance, the passkey and the receipt are the existing ones.
-    #[cfg(not(target_os = "linux"))]
-    fn open_backup_signing(
-        &mut self,
-        call: vela_core::registry_backup::BackupCall,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(account) = money::active_account() else {
-            return;
-        };
-        let request = backup_request(&account.address, &call);
-        // After it closes, ask again: the row should say what is true now.
-        self.backup_for = None;
-        self.open_signing_request(&account, request, cx);
-    }
-
-    #[cfg(target_os = "linux")]
-    fn open_backup_signing(
-        &mut self,
-        _call: vela_core::registry_backup::BackupCall,
-        _cx: &mut Context<Self>,
-    ) {
+        block
     }
 
     /// "Create a new account" / "Sign in to an existing account". Live, they
@@ -11775,12 +11671,98 @@ impl WalletPage {
                     })),
             );
         }
+        let describe = self.describe_network_form(theme, window, cx);
         div()
             .flex()
             .flex_col()
             .gap(px(16.))
             .child(field)
             .child(results)
+            .child(describe)
+    }
+
+    /// Spec 111 (B3): a network Vela does not ship, described by the person —
+    /// chain ID, name, native coin, RPC URL and (optional) explorer — then
+    /// checked like any other (`ChainDescribed`). Nothing about it is looked
+    /// up. The labels, the field errors and the check's words are the core's
+    /// (`network_admin::DESCRIBE_*`, `describe_issues`).
+    fn describe_network_form(
+        &mut self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let model = settings_live::describe_form(&self.describe, &self.loc);
+        while self.describe_focus.len() < model.fields.len() {
+            self.describe_focus.push(cx.focus_handle());
+        }
+        let page = cx.entity();
+        let mut form = div()
+            .id("describe-network")
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .pt(px(8.))
+            .border_t_1()
+            .border_color(theme.divider)
+            .child(
+                div()
+                    .pt(px(8.))
+                    .text_size(theme::text_row_title())
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.fg_base)
+                    .child(model.title.clone()),
+            )
+            .child(
+                div()
+                    .text_size(theme::text_row_sub())
+                    .text_color(theme.fg_muted)
+                    .child(crate::ui::prose(model.body.clone())),
+            );
+        for (i, field) in model.fields.iter().enumerate() {
+            let strings = crate::ui::NameFieldStrings {
+                label: field.label.clone(),
+                placeholder: SharedString::default(),
+                helper: SharedString::default(),
+                too_long_hint: field.error.clone().unwrap_or_default(),
+            };
+            let which = field.field;
+            let page = page.clone();
+            form = form.child(crate::ui::text_field(
+                ElementId::from(("describe-field", i)),
+                theme,
+                &strings,
+                self.describe.value(which),
+                field.error.is_some(),
+                false,
+                &self.describe_focus[i],
+                window,
+                move |text: String, _window: &mut Window, cx: &mut gpui::App| {
+                    page.update(cx, |page, cx| {
+                        page.describe.set(which, text);
+                        cx.notify();
+                    });
+                },
+            ));
+        }
+        form.child(crate::ui::vela_button(
+            "describe-network-check",
+            crate::ui::ButtonVariant::Primary,
+            model.submit,
+            theme,
+            cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                match this.describe.submit() {
+                    Some(event) => {
+                        resident::resident::<NetworkAdmin>(cx).update(cx, |resident, cx| {
+                            resident.dispatch(event, cx);
+                        });
+                    }
+                    // Nothing is sent: every field's error is said now.
+                    None => this.describe.tried = true,
+                }
+                cx.notify();
+            }),
+        ))
     }
 
     /// DST4b's body: the chosen chain, its verdict, and the CTA.
@@ -12136,26 +12118,13 @@ impl WalletPage {
         let failed = self.erase_failed.as_ref().map(|left| {
             gpui::SharedString::from(format!("{} ({})", s.erase_failed, self.loc.list(left)))
         });
-        // ob-2: erasing means everything, the pending-upload outbox too — so a
-        // wallet not yet synced, which no other device can find, is named
-        // here, and the confirm waits for the person to tick that they know.
-        let unsynced: Vec<String> = session::view(cx)
-            .unsynced
-            .iter()
-            .map(|wallet| {
-                if wallet.name.trim().is_empty() {
-                    wallet.address.clone()
-                } else {
-                    wallet.name.clone()
-                }
-            })
-            .collect();
-        let warning = (!unsynced.is_empty()).then(|| {
-            gpui::SharedString::from(
-                s.erase_unsynced
-                    .replace("{{names}}", &self.loc.list(&unsynced)),
-            )
-        });
+        // Spec 111: erasing means everything — so a multi-key wallet not
+        // known to be active on Ethereum, which no other device can add until
+        // it is activated, is named here, and the confirm waits for the
+        // person to tick that they know.
+        let unrecoverable = session::view(cx).unrecoverable;
+        let warning = (!unrecoverable.is_empty())
+            .then(|| wallet_live::unrecoverable_warning(&unrecoverable, &self.strings, &self.loc));
         let ack_text = s.erase_unsynced_ack.clone();
         let acked = self.erase_ack;
         let blocked = warning.is_some() && !acked;
@@ -12584,6 +12553,13 @@ impl WalletPage {
     }
 
     #[cfg(not(target_os = "linux"))]
+    #[cfg_attr(
+        not(debug_assertions),
+        allow(
+            dead_code,
+            reason = "only the debug sign probe opens the wallet's own column"
+        )
+    )]
     fn signing_busy(&self, cx: &gpui::App) -> bool {
         self.signing_host.as_ref().is_some_and(|host| {
             let host = host.read(cx);
@@ -12597,6 +12573,13 @@ impl WalletPage {
     /// column busy shows it instead — the row can be pressed again once the
     /// open request is done.
     #[cfg(not(target_os = "linux"))]
+    #[cfg_attr(
+        not(debug_assertions),
+        allow(
+            dead_code,
+            reason = "only the debug sign probe opens the wallet's own column"
+        )
+    )]
     fn open_signing_request(
         &mut self,
         account: &vela_core::app::Account,
@@ -14246,11 +14229,11 @@ impl WalletPage {
             .min_h(px(0.))
             .flex()
             .child(self.sidebar(theme, cx));
-        // The backup row's answer is about the visit it was asked on: leaving
+        // The keys block's answer is about the visit it was asked on: leaving
         // the Account page forgets it, so coming back asks the chain again, as
         // the web's page does each time it meets an account (078 S-02).
         if !(self.section == Section::Settings && self.settings_page == SettingsPage::Account) {
-            self.backup_for = None;
+            self.keys_for = None;
         }
         columns = match self.section {
             Section::Wallet => {
@@ -14318,6 +14301,13 @@ impl WalletPage {
                     // wallet holding ETH and xDAI. The web's rule, same
                     // reason (`flows/live-send.ts`).
                     let title = match (&send, panel) {
+                        // Spec 111 "Activate": the send that is the wallet's
+                        // activation says so, on every step of it.
+                        (Some(_), _)
+                            if self.send_views(cx).is_some_and(|(view, _)| view.activating) =>
+                        {
+                            self.flow_strings.activate_title.clone()
+                        }
                         // A sweep is several coins: "Send tokens", never the
                         // first pick's "Send ETH" (the web's `multiSendTitle`)
                         // — its receipt too (spec 097 F).
@@ -15986,7 +15976,7 @@ impl Render for WalletPage {
                                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(details));
                                 }
                             }
-                            ActionId::Accept | ActionId::Decline | ActionId::EditIndexEndpoint => {
+                            ActionId::Accept | ActionId::Decline => {
                                 page.crash = None;
                             }
                         }
@@ -16179,30 +16169,26 @@ fn confirmed_sends(
 const SIGNING_TECH_COPY: &str = "signing-tech-copy";
 const CONTACTS_COPY_HOLD: std::time::Duration = std::time::Duration::from_millis(1500);
 
-/// The Ethereum key backup, as a request for the SHARED signing sheet.
-///
-/// A pure function so the sheet it goes to can be pinned by a test: the backup
-/// is an ordinary `eth_sendTransaction` on the wallet's own transport, which
-/// means it goes where every other signature of the account goes — its venue
-/// (spec 102), Vela's sheet or its trusted page. A backup with a sheet of its
-/// own would be the one signature a person could not review on their page.
-fn backup_request(
-    address: &str,
-    call: &vela_core::registry_backup::BackupCall,
-) -> crate::wallet::signing_host::IncomingRequest {
+/// `VELA_SIGN_PROBE` (debug builds): a zero-value call the wallet asks of
+/// itself on `chain_id`, for the SHARED signing sheet — so the column can be
+/// looked at; nothing is signed unless somebody confirms. Spec 111 retired the
+/// one product request that used the wallet's own column (the registry
+/// record's copy to Ethereum); the activation is an ordinary Send.
+#[cfg(all(debug_assertions, not(target_os = "linux")))]
+fn self_request(address: &str, chain_id: u32) -> crate::wallet::signing_host::IncomingRequest {
     let params = serde_json::json!([{
         "from": address,
-        "to": call.to,
+        "to": address,
         "value": "0x0",
-        "data": call.data,
+        "data": "0x",
     }]);
     crate::wallet::signing_host::IncomingRequest {
-        id: format!("vela-ethereum-backup-{}", crate::executor::now_ms()),
+        id: format!("vela-sign-probe-{}", crate::executor::now_ms()),
         method: "eth_sendTransaction".to_owned(),
         params_json: params.to_string(),
         origin: "https://getvela.app".to_owned(),
         transport_id: crate::wallet::signing_host::WALLET_TRANSPORT.to_owned(),
-        chain_id: call.chain_id,
+        chain_id,
         granted_address: None,
     }
 }
@@ -16384,42 +16370,6 @@ mod tests {
             ..rows[1].clone()
         };
         assert_eq!(super::key_holder(&vaulted, &lines).as_ref(), "1Password");
-    }
-
-    /// **The Ethereum key backup goes where the account reviews and signs**
-    /// (spec 075: "创建/登录/转账/dapp签名/公钥备份 等" — the owner listed the
-    /// backup with the rest; spec 102: by the account's venue).
-    ///
-    /// It gets it by being an ordinary request on the shared signing sheet
-    /// rather than a sheet of its own: the same `eth_sendTransaction` on the
-    /// wallet's own transport that a send is, so the same venue and the same
-    /// hand-off. If this ever grew its own sheet, the backup would be the one
-    /// signature a person could not review on their page — and the backup is
-    /// the signature that matters most to a wallet on its own signing domain.
-    #[test]
-    #[cfg(not(target_os = "linux"))]
-    fn the_key_backup_goes_to_the_shared_signing_sheet() {
-        let call = vela_core::registry_backup::BackupCall {
-            chain_id: 1,
-            to: "0x031d7D57c99CAF891e1C250554691Fd12D84772b".to_owned(),
-            value: "0".to_owned(),
-            data: "0xabcdef".to_owned(),
-        };
-        let address = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
-        let request = backup_request(address, &call);
-        assert_eq!(request.method, "eth_sendTransaction");
-        assert_eq!(
-            request.transport_id,
-            crate::wallet::signing_host::WALLET_TRANSPORT,
-            "the backup is the wallet's own request, not a site's"
-        );
-        assert_eq!(request.granted_address, None);
-        assert_eq!(request.chain_id, 1);
-        // The calls the sheet reads out of it are the backup's own.
-        let calls = vela_core::sign_message::is_message_method(&request.method);
-        assert!(!calls, "a backup is submitted, not signed as a message");
-        assert!(request.params_json.contains(&call.data));
-        assert!(request.params_json.contains(address));
     }
 
     /// Spec 023's half of the same contract: one chip per settings mock, in

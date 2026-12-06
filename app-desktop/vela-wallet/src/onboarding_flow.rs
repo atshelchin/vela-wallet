@@ -37,7 +37,7 @@ use crate::loc::Loc;
 use crate::passkey_directory::PasskeyDirectory;
 use crate::passkey_icons::{Palette, PasskeyIcon, PasskeyIconCache};
 use crate::theme::{
-    self, FLOW_GAP_LG, FLOW_GAP_MD, FLOW_GAP_SM, HAIRLINE, OPACITY_DISABLED, RADIUS_FIELD, Theme,
+    self, FLOW_GAP_LG, FLOW_GAP_MD, FLOW_GAP_SM, OPACITY_DISABLED, RADIUS_FIELD, Theme,
 };
 use crate::ui::{
     ButtonState, ButtonVariant, NameFieldStrings, ack_row, name_field, spinner, vela_button_opts,
@@ -68,7 +68,6 @@ pub enum Screen {
     Name,
     Keys,
     Progress,
-    Retry,
     Done,
 }
 
@@ -83,7 +82,6 @@ impl Screen {
     pub fn of(view: &CreateView) -> Self {
         match view.stage {
             CreateStage::Created => Self::Done,
-            CreateStage::SyncFailed => Self::Retry,
             CreateStage::AddKeys if view.busy && progress_for(view.status).is_some() => {
                 Self::Progress
             }
@@ -102,18 +100,20 @@ impl Screen {
 /// being frozen.
 pub fn progress_for(status: Option<StatusKey>) -> Option<(usize, u32)> {
     match status? {
-        StatusKey::VerifyingIdentity | StatusKey::ExtractingKey => Some((0, 33)),
-        StatusKey::ComputingAddress => Some((1, 62)),
-        StatusKey::SyncingKey => Some((2, 100)),
+        StatusKey::VerifyingIdentity | StatusKey::ExtractingKey => Some((0, 50)),
+        StatusKey::ComputingAddress => Some((1, 100)),
+        // Spec 111: nothing is published at creation any more, so the core
+        // no longer reports a sync; were an older core to, it is no row.
         _ => None,
     }
 }
 
-/// The three task rows, in order.
-const PROGRESS_TASKS: [&str; 3] = [
+/// The task rows, in order. Spec 111: the third, "Writing the key index",
+/// went with the index — the keys reach Ethereum when the wallet is
+/// activated, not while it is made.
+const PROGRESS_TASKS: [&str; 2] = [
     "onboarding.create.taskVerifyKey",
     "onboarding.create.taskDeriveAddress",
-    "onboarding.create.taskWriteIndex",
 ];
 
 /// The transient status line's corpus key. Exhaustive: a new `StatusKey` in the
@@ -124,7 +124,9 @@ pub fn status_key(status: StatusKey) -> &'static str {
         StatusKey::VerifyingIdentity => "onboarding.create.statusVerifyingIdentity",
         StatusKey::ExtractingKey => "onboarding.create.statusExtractingKey",
         StatusKey::ComputingAddress => "onboarding.create.statusComputingAddress",
-        StatusKey::SyncingKey => "onboarding.create.statusSyncingKey",
+        // Spec 111: no core reports a sync any more (nothing is published at
+        // creation); should one, the last step it can be in is said.
+        StatusKey::SyncingKey => "onboarding.create.statusComputingAddress",
         StatusKey::SetupCancelled => "onboarding.create.statusSetupCancelled",
         StatusKey::VerifyCancelled => "onboarding.create.statusVerifyCancelled",
     }
@@ -178,7 +180,6 @@ pub enum FlowEvent {
     ConfirmKey(usize),
     RemoveKey(usize),
     FinishKeys,
-    RetryUpload,
     EnterWallet,
     /// The top-left affordance. The CORE owns whether there is a step to go
     /// back to (`can_go_back`); leaving the flow entirely is the host's,
@@ -283,7 +284,6 @@ pub fn render_create_flow(host: &FlowHost<'_>, window: &Window) -> Div {
         Screen::Name => render_name(host, window),
         Screen::Keys => render_keys(host),
         Screen::Progress => render_progress(host),
-        Screen::Retry => render_retry(host),
         Screen::Done => render_done(host),
     };
 
@@ -344,9 +344,7 @@ pub fn rail_step(view: &CreateView) -> Option<(usize, &'static str, &'static str
             "onboarding.create.stepKeysLabel",
             "onboarding.create.stepKeysDetail",
         )),
-        // Retry is not a fourth step — it is the third one having failed to
-        // land, and the rail keeps saying so.
-        Screen::Progress | Screen::Retry => Some((
+        Screen::Progress => Some((
             3,
             "onboarding.create.stepCreateLabel",
             "onboarding.create.stepCreateDetail",
@@ -1194,8 +1192,8 @@ fn render_progress(host: &FlowHost<'_>) -> Div {
     // has happened, and v2 draws them as one.
     let mut tasks = div().w_full().flex().flex_col().gap(px(2.));
     for (index, key) in PROGRESS_TASKS.iter().enumerate() {
-        // The RUNNING row turns. Each of these three waits on something outside
-        // the app — a passkey prompt, a derivation, a network write — and a
+        // The RUNNING row turns. Each of these waits on something outside the
+        // app — a passkey prompt, a derivation — and a
         // still dot says nothing about whether anything is still happening
         // (founder call, 2026-08-25).
         let mark: AnyElement = if index < active {
@@ -1262,79 +1260,6 @@ fn render_progress(host: &FlowHost<'_>) -> Div {
                 .child(subtitle(theme, subtitle_text)),
         )
         .child(tasks)
-}
-
-// ---------------------------------------------------------------------------
-// Retry
-// ---------------------------------------------------------------------------
-
-/// The keys were minted; the group never landed.
-///
-/// Nothing is lost and nothing is re-minted: the core keeps the whole founding
-/// set and a pending record it wrote BEFORE the first publish attempt, so retry
-/// resumes at the publish. That is why the primary here is a retry, and why
-/// starting over is the quiet secondary rather than the obvious escape.
-fn render_retry(host: &FlowHost<'_>) -> Div {
-    let theme = host.theme;
-    let loc = host.loc;
-    let view = host.view;
-
-    let mut column = div().w_full().flex().flex_col().gap(px(FLOW_GAP_LG)).child(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(FLOW_GAP_SM))
-            .child(title(theme, loc.t("onboarding.create.syncFailedTitle")))
-            .child(subtitle(
-                theme,
-                loc.t("onboarding.create.syncFailedMessage"),
-            ))
-            .child(caption(theme, retry_hint(loc, view))),
-    );
-
-    if let Some(detail) = &view.sync_error_detail {
-        column = column.child(
-            div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(px(FLOW_GAP_SM))
-                .child(div().h(px(HAIRLINE)).w_full().bg(theme.divider))
-                .child(caption(theme, loc.t("onboarding.create.technicalDetails")))
-                .child(
-                    div()
-                        .w_full()
-                        .p(px(FLOW_GAP_MD))
-                        .rounded(px(RADIUS_FIELD))
-                        .bg(theme.bg_well)
-                        .font_family(theme::font_mono())
-                        .text_size(theme::text_flow_caption())
-                        .text_color(theme.error_base)
-                        .child(SharedString::from(detail.clone())),
-                ),
-        );
-    }
-
-    let sink_retry = host.sink.clone();
-    let sink_over = host.sink.clone();
-    column
-        // The retry carries the wait; the way out beside it only closes.
-        .child(vela_button_state(
-            "flow-retry-upload",
-            ButtonVariant::Primary,
-            loc.t("onboarding.create.retryUploadBtn"),
-            submit_state(true, view.busy),
-            theme,
-            move |_, window, cx| sink_retry(FlowEvent::RetryUpload, window, cx),
-        ))
-        .child(vela_button_opts(
-            "flow-start-over",
-            ButtonVariant::Row,
-            loc.t("onboarding.create.startOverBtn"),
-            !view.busy,
-            theme,
-            move |_, window, cx| sink_over(FlowEvent::StartOver, window, cx),
-        ))
 }
 
 // ---------------------------------------------------------------------------
@@ -1520,19 +1445,6 @@ fn render_done(host: &FlowHost<'_>) -> Div {
         ))
 }
 
-/// The retry screen's hint: "Vela keeps trying on its own…" — or, r18-8
-/// (§28, §32), the sentence the core keys for this failure
-/// (`CreateView.sync_error_key`: this test build refused to write to the
-/// live index, which nothing retries by itself). A key this build's corpus
-/// lacks keeps the screen's own hint.
-fn retry_hint(loc: &Loc, view: &CreateView) -> SharedString {
-    view.sync_error_key
-        .as_deref()
-        .map(|key| loc.t(key))
-        .filter(|words| !words.starts_with("common.") && !words.starts_with("onboarding."))
-        .unwrap_or_else(|| loc.t("onboarding.create.syncFailedHint"))
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -1580,8 +1492,6 @@ mod tests {
             status,
             show_start_over: false,
             address: None,
-            sync_error_detail: None,
-            sync_error_key: None,
             can_go_back: false,
             keys: Vec::new(),
             can_add_key: true,
@@ -1748,24 +1658,6 @@ mod tests {
         }
     }
 
-    /// r18-8 (§28, §32): a publish this test build refused says so on the
-    /// retry screen — never "Vela keeps trying on its own", which it doesn't.
-    #[test]
-    fn a_refused_publish_says_the_test_builds_words_on_the_retry_screen() {
-        for tag in ["en", "zh"] {
-            let loc = Loc::for_tag(tag);
-            let mut failed = view(CreateStage::SyncFailed, false, None);
-            assert_eq!(
-                retry_hint(&loc, &failed),
-                loc.t("onboarding.create.syncFailedHint")
-            );
-            failed.sync_error_key = Some(vela_core::service_defaults::REFUSED_KEY.to_owned());
-            let hint = retry_hint(&loc, &failed);
-            crate::executor::production_guard::assert_test_builds_words(&loc, &hint);
-            assert_ne!(hint, loc.t("onboarding.create.syncFailedHint"));
-        }
-    }
-
     /// data-model §3's screen-selection table, which is the whole of the create
     /// UI's logic. If this drifts, a screen appears at the wrong moment — and
     /// the moment that matters is the progress screen, which is the only one
@@ -1779,10 +1671,6 @@ mod tests {
         assert_eq!(
             Screen::of(&view(CreateStage::AddKeys, false, None)),
             Screen::Keys
-        );
-        assert_eq!(
-            Screen::of(&view(CreateStage::SyncFailed, false, None)),
-            Screen::Retry
         );
         assert_eq!(
             Screen::of(&view(CreateStage::Created, false, None)),
@@ -1819,20 +1707,22 @@ mod tests {
         }
     }
 
-    /// The three progress rows advance only on what the core reported.
+    /// The progress rows advance only on what the core reported — and,
+    /// spec 111, there is no index row to wait on.
     #[test]
     fn progress_positions_come_from_the_reported_stage() {
         assert_eq!(
             progress_for(Some(StatusKey::VerifyingIdentity)),
-            Some((0, 33))
+            Some((0, 50))
         );
-        assert_eq!(progress_for(Some(StatusKey::ExtractingKey)), Some((0, 33)));
+        assert_eq!(progress_for(Some(StatusKey::ExtractingKey)), Some((0, 50)));
         assert_eq!(
             progress_for(Some(StatusKey::ComputingAddress)),
-            Some((1, 62))
+            Some((1, 100))
         );
-        assert_eq!(progress_for(Some(StatusKey::SyncingKey)), Some((2, 100)));
+        assert_eq!(progress_for(Some(StatusKey::SyncingKey)), None);
         assert_eq!(progress_for(None), None);
-        assert_eq!(PROGRESS_TASKS.len(), 3);
+        assert_eq!(PROGRESS_TASKS.len(), 2);
+        assert!(!PROGRESS_TASKS.contains(&"onboarding.create.taskWriteIndex"));
     }
 }

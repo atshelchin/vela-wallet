@@ -14,7 +14,7 @@
 //!
 //! Both onboarding machines, the ceremony channel that carries "touch your key"
 //! and "type your PIN" up from a background thread, the failure sheet, and the
-//! endpoint surface. It is the whole shell for onboarding; `main.rs` decides
+//! address question a sign-in on a new device asks (spec 111). It is the whole shell for onboarding; `main.rs` decides
 //! only whether onboarding is the route at all.
 
 use std::cell::RefCell;
@@ -38,7 +38,7 @@ use crate::executor::passkey::WindowHandle;
 use crate::executor::{
     self, Performed,
     passkey::{CredentialChoice, PinRequest},
-    registry, storage,
+    storage,
 };
 use crate::hardware;
 use crate::identicon::IdenticonCache;
@@ -56,7 +56,7 @@ use crate::theme::{
 };
 use crate::ui::{
     ButtonState, ButtonVariant, LaunchAnimation, NameFieldStrings, RailSlot, onboarding_rail,
-    text_field, vela_button, vela_button_opts, welcome_cta, welcome_cta_state,
+    text_field, vela_button, vela_button_opts, vela_button_state, welcome_cta, welcome_cta_state,
 };
 use crate::wallet::components::balanced_wrap_width;
 use crate::window_frame::{
@@ -89,13 +89,10 @@ enum Machine {
     Login,
 }
 
-/// The endpoint surface's editable state.
-struct EndpointSurface {
-    url: String,
+/// Spec 111: the address a sign-in on a new device asks for, as typed.
+struct AddressDraft {
+    text: String,
     focus: FocusHandle,
-    /// Opened by the health probe rather than by a press. Dismissing it must
-    /// not re-open it on the next frame, so the automatic open happens once.
-    automatic: bool,
 }
 
 /// Which chooser opened "Use a trusted signing page" (spec 102) — and so where a
@@ -174,14 +171,9 @@ pub struct OnboardingPage {
     recovery_draft: Option<crate::recovery_mark::Draft>,
     /// The key offered several wallets and one has to be chosen.
     pick: Option<Vec<CredentialChoice>>,
-    endpoint: Option<EndpointSurface>,
-    /// The person closed the endpoint card the probe had opened. Recorded
-    /// HERE rather than as `endpoint == None`, because `None` is also the
-    /// state that makes the probe open it again — which is exactly what made
-    /// Close hand the card straight back (spec 038 finding 6). Cleared by a
-    /// re-probe (`save_endpoint` → `Event::Start`), so a new answer from the
-    /// index is allowed to raise it once more.
-    endpoint_dismissed: bool,
+    /// Spec 111: the address field of a sign-in whose passkey this device has
+    /// no account for (`LoginView::needs_address`).
+    address: AddressDraft,
     /// Opened over a signed-in wallet to add another account (spec 072), so
     /// every way out of it leads back to that wallet rather than to a first
     /// run nobody is on.
@@ -243,13 +235,6 @@ impl OnboardingPage {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
 
-        // A saved endpoint override is the person's, and it applies before the
-        // first probe — otherwise the health check tests the default and the
-        // sign-in tests theirs.
-        if let Some(url) = storage::load_registry_endpoint() {
-            registry::set_registry_url(&url);
-        }
-
         let create = CoreHost::<CreateWallet>::new();
         let login = CoreHost::<Login>::new();
         let create_view = create.view();
@@ -295,22 +280,22 @@ impl OnboardingPage {
             },
             login,
             login_view,
-            endpoint_dismissed: false,
+            address: AddressDraft {
+                text: String::new(),
+                focus: cx.focus_handle(),
+            },
             channel: CeremonyChannel::new(),
             window_handle: native_window_handle(window),
             prompt: None,
             pin: None,
             recovery_draft: None,
             pick: None,
-            endpoint: None,
             adding: false,
             watching: false,
         };
 
-        // The reachability probe starts with the page. On the web this waits
-        // for a press because the core is a 3.4 MB download; here it is already
-        // in the binary, so the person learns the index is unreachable BEFORE
-        // they press a button rather than after.
+        // Spec 111: nothing to probe any more (no index service); the machine
+        // is told the screen is up.
         let pending = page.login.dispatch(vela_core::app::login::Event::Start);
         page.pump_login(pending, cx);
         #[cfg(feature = "dev-fixtures")]
@@ -374,9 +359,14 @@ impl OnboardingPage {
                 rp_id: crate::executor::preferences::recovery_mode(),
             });
         self.pump_login(said, cx);
+        // Spec 111 (D5): the passkey first. An account this device knows is
+        // entered at once; any other asks for the address afterwards
+        // (`needs_address`) and continues with the same signature.
+        self.address.text.clear();
         let pending = self.login.dispatch(vela_core::app::login::Event::SignIn {
             method,
             page: self.signin_page.clone(),
+            address: None,
         });
         self.pump_login(pending, cx);
         cx.notify();
@@ -449,7 +439,7 @@ impl OnboardingPage {
 
     /// Start one operation.
     ///
-    /// Two of the eighteen never leave this thread: a prompt is the screen, and
+    /// Two of them never leave this thread: a prompt is the screen, and
     /// a completion is a hand-off to the session. Everything else is blocking
     /// work — a USB device, TLS, a person's finger — and goes to the background
     /// executor with the answer routed back by effect id.
@@ -620,7 +610,6 @@ impl OnboardingPage {
             FlowEvent::ConfirmKey(index) => CreateEvent::ConfirmKey { index },
             FlowEvent::RemoveKey(index) => CreateEvent::RemoveKey { index },
             FlowEvent::FinishKeys => CreateEvent::FinishKeys,
-            FlowEvent::RetryUpload => CreateEvent::RetryUpload,
             FlowEvent::EnterWallet => CreateEvent::EnterWallet,
             FlowEvent::Back => {
                 // The CORE owns whether there is a step to go back to; leaving
@@ -681,9 +670,6 @@ impl OnboardingPage {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(details));
                 }
             }
-            ActionId::EditIndexEndpoint => {
-                self.open_endpoint(false, cx);
-            }
             ActionId::Accept | ActionId::Decline => {
                 let accepted = id == ActionId::Accept;
                 let machine = *machine;
@@ -699,35 +685,27 @@ impl OnboardingPage {
         }
     }
 
-    fn open_endpoint(&mut self, automatic: bool, cx: &mut Context<Self>) {
-        if self.endpoint.is_some() {
+    /// Spec 111: the address typed after a passkey this device has no
+    /// account for. The core checks it (a refusal names what is wrong) and
+    /// reads its keys from the chain; the signature already made is used.
+    fn submit_address(&mut self, cx: &mut Context<Self>) {
+        if !self.login_view.needs_address || self.login_view.reading_chain {
             return;
         }
-        self.endpoint = Some(EndpointSurface {
-            url: registry::registry_url(),
-            focus: cx.focus_handle(),
-            automatic,
-        });
-        cx.notify();
+        let address = self.address.text.trim().to_owned();
+        if address.is_empty() {
+            return;
+        }
+        let pending = self
+            .login
+            .dispatch(vela_core::app::login::Event::AddressEntered { address });
+        self.pump_login(pending, cx);
     }
 
-    fn save_endpoint(&mut self, cx: &mut Context<Self>) {
-        let Some(surface) = self.endpoint.take() else {
-            return;
-        };
-        // Pointing somewhere new is a fresh question to the index; its answer
-        // may open the card again.
-        self.endpoint_dismissed = false;
-        registry::set_registry_url(&surface.url);
-        // Persisted through the same file every other setting lives in. A write
-        // failure is not fatal — the endpoint is already applied in memory —
-        // but it is worth saying, because the next launch will not have it.
-        if let Err(error) = storage::save_registry_endpoint(&registry::registry_url()) {
-            eprintln!("[vela-wallet] endpoint could not be saved: {error}");
-        }
-        // Re-probe: `Event::Start` resets the health state, which is exactly
-        // what pointing somewhere new should do.
-        let pending = self.login.dispatch(vela_core::app::login::Event::Start);
+    /// Spec 111: back out of the address question — nothing is saved.
+    fn cancel_address(&mut self, cx: &mut Context<Self>) {
+        self.address.text.clear();
+        let pending = self.login.dispatch(vela_core::app::login::Event::Cancel);
         self.pump_login(pending, cx);
     }
 
@@ -805,40 +783,6 @@ impl OnboardingPage {
             top = top.child(unreadable_notice(&self.loc, theme));
         }
 
-        // The registry is unreachable. Sign-in stays attemptable — the CORE
-        // decides that, not this screen — so this only says so, and offers the
-        // surface that can fix it. It belongs to the copy block: hung off the
-        // buttons it would float in the middle of the page.
-        if self.login_view.transport_failed {
-            // This machine could not get out — the person's network, not our
-            // service. A different endpoint would not help, so no card and
-            // no click (spec 038 SC-421).
-            top = top.child(
-                div()
-                    .id("transport-warning")
-                    .text_size(theme::text_flow_caption())
-                    .line_height(theme::line_height_body())
-                    .text_color(theme.warning_base)
-                    .child(crate::ui::prose(transport_words(
-                        &self.loc,
-                        crate::executor::proxy::stuck().as_ref(),
-                    ))),
-            );
-        } else if self.login_view.endpoint_unreachable {
-            top = top.child(
-                div()
-                    .id("endpoint-warning")
-                    .cursor_pointer()
-                    .text_size(theme::text_flow_caption())
-                    .line_height(theme::line_height_body())
-                    .text_color(theme.warning_base)
-                    .on_click(cx.listener(|this, _, _, cx| this.open_endpoint(false, cx)))
-                    .child(crate::ui::prose(
-                        self.loc.t("onboarding.settings.warningText"),
-                    )),
-            );
-        }
-
         let buttons = div()
             .flex()
             .flex_row()
@@ -871,7 +815,6 @@ impl OnboardingPage {
                 }),
             ));
 
-        let endpoint = self.endpoint_surface(theme, window, cx);
         // Over a signed-in wallet the welcome is a detour — a sign-in that
         // failed lands here — so it carries the way back to that wallet.
         let back = self.adding.then(|| {
@@ -896,7 +839,6 @@ impl OnboardingPage {
             .children(back)
             .child(top)
             .child(buttons.mt(px(GAP_HERO_CTA)))
-            .children(endpoint)
     }
 
     // -- overlays -----------------------------------------------------------
@@ -1587,21 +1529,29 @@ impl OnboardingPage {
         Some(scrim(theme, "pin-scrim").child(card))
     }
 
-    fn endpoint_surface(
+    /// Spec 111: "Enter your wallet's address" — asked when the passkey that
+    /// signed has no account on this device. The address is the person's
+    /// claim; the core reads its keys from Ethereum (or a legacy wallet's
+    /// record on Gnosis) and checks this passkey is one of them.
+    fn address_prompt(
         &self,
         theme: &Theme,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let surface = self.endpoint.as_ref()?;
+        if !self.login_view.needs_address {
+            return None;
+        }
+        let reading = self.login_view.reading_chain;
         let strings = NameFieldStrings {
-            label: self.loc.t("onboarding.settings.endpointUrlLabel"),
-            placeholder: SharedString::from(registry::DEFAULT_REGISTRY_URL),
-            helper: self.loc.t("onboarding.settings.passkeyHint"),
-            too_long_hint: self.loc.t("onboarding.settings.warningText"),
+            label: SharedString::default(),
+            placeholder: self.loc.t("onboarding.login.addressPlaceholder"),
+            helper: SharedString::default(),
+            too_long_hint: SharedString::default(),
         };
-
-        let mut card = div()
+        let page = cx.entity();
+        let card = div()
+            .id("address-card")
             .w(px(SHEET_W))
             .flex()
             .flex_col()
@@ -1611,46 +1561,41 @@ impl OnboardingPage {
             .bg(theme.bg_raised)
             .border_1()
             .border_color(theme.border_card)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "enter" {
+                    this.submit_address(cx);
+                } else if event.keystroke.key == "escape" {
+                    this.cancel_address(cx);
+                }
+            }))
             .child(
                 div()
-                    .text_size(theme::text_flow_caption())
+                    .text_size(theme::text_flow_sub())
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.fg_muted)
-                    .child(self.loc.t("onboarding.settings.sectionPasskeyIndex")),
-            );
-
-        if surface.automatic || self.login_view.endpoint_unreachable {
-            card = card.child(
+                    .text_color(theme.fg_base)
+                    .child(self.loc.t("onboarding.login.addressTitle")),
+            )
+            .child(
                 div()
                     .text_size(theme::text_body())
                     .line_height(theme::line_height_body())
-                    .text_color(theme.warning_base)
-                    .child(crate::ui::prose(
-                        self.loc.t("onboarding.settings.warningText"),
-                    )),
-            );
-        }
-
-        card = card
+                    .text_color(theme.fg_muted)
+                    .child(crate::ui::prose(self.loc.t("onboarding.login.addressBody"))),
+            )
             .child(text_field(
-                "endpoint-field",
+                "address-field",
                 theme,
                 &strings,
-                &surface.url,
+                &self.address.text,
                 false,
                 false,
-                &surface.focus,
+                &self.address.focus,
                 window,
-                {
-                    let page = cx.entity();
-                    move |next: String, _window: &mut Window, cx: &mut App| {
-                        page.update(cx, |page, cx| {
-                            if let Some(surface) = page.endpoint.as_mut() {
-                                surface.url = next;
-                                cx.notify();
-                            }
-                        });
-                    }
+                move |next: String, _window: &mut Window, cx: &mut App| {
+                    page.update(cx, |page, cx| {
+                        page.address.text = next;
+                        cx.notify();
+                    });
                 },
             ))
             .child(
@@ -1658,42 +1603,29 @@ impl OnboardingPage {
                     .flex()
                     .flex_col()
                     .gap(px(FLOW_GAP_MD))
-                    .child(vela_button(
-                        "endpoint-save",
+                    .child(vela_button_state(
+                        "address-continue",
                         ButtonVariant::Primary,
-                        self.loc.t("onboarding.common.retry"),
+                        self.loc.t("onboarding.login.addressContinue"),
+                        if reading {
+                            ButtonState::Busy
+                        } else if self.address.text.trim().is_empty() {
+                            ButtonState::Disabled
+                        } else {
+                            ButtonState::Enabled
+                        },
                         theme,
-                        cx.listener(|this, _, _, cx| this.save_endpoint(cx)),
+                        cx.listener(|this, _, _, cx| this.submit_address(cx)),
                     ))
                     .child(vela_button(
-                        "endpoint-reset",
+                        "address-cancel",
                         ButtonVariant::Row,
-                        self.loc.t("onboarding.settings.resetToDefault"),
+                        self.loc.t("common.cancel"),
                         theme,
-                        cx.listener(|this, _, _, cx| {
-                            if let Some(surface) = this.endpoint.as_mut() {
-                                surface.url = registry::DEFAULT_REGISTRY_URL.to_owned();
-                                cx.notify();
-                            }
-                        }),
-                    ))
-                    .child(vela_button(
-                        "endpoint-close",
-                        ButtonVariant::Row,
-                        self.loc.t("onboarding.common.close"),
-                        theme,
-                        cx.listener(|this, _, _, cx| {
-                            this.endpoint = None;
-                            this.endpoint_dismissed = true;
-                            cx.notify();
-                        }),
+                        cx.listener(|this, _, _, cx| this.cancel_address(cx)),
                     )),
             );
-
-        // A card under the two ways in, not a scrim over them: the endpoint
-        // is a setting, and a setting must never stand between a person and
-        // the front door (spec 038 SC-420).
-        Some(card.id("endpoint-card").mt(px(FLOW_GAP_LG)))
+        Some(scrim(theme, "address-scrim").child(card))
     }
 }
 
@@ -1829,7 +1761,9 @@ impl Render for OnboardingPage {
         // re-focusing every frame would fight anything else the person clicks.
         for handle in [
             self.pin.as_ref().map(|dialog| dialog.focus.clone()),
-            self.endpoint.as_ref().map(|surface| surface.focus.clone()),
+            self.login_view
+                .needs_address
+                .then(|| self.address.focus.clone()),
         ]
         .into_iter()
         .flatten()
@@ -1837,17 +1771,6 @@ impl Render for OnboardingPage {
             if !handle.is_focused(window) {
                 handle.focus(window, cx);
             }
-        }
-
-        // Opened by the probe, once. A person who dismissed it has answered —
-        // and stays answered until the index is asked again.
-        if endpoint_should_auto_open(
-            self.login_view.endpoint_unreachable && !self.login_view.transport_failed,
-            self.endpoint.is_some(),
-            self.endpoint_dismissed,
-            self.creating,
-        ) {
-            self.open_endpoint(true, cx);
         }
 
         let content = if self.creating {
@@ -1961,9 +1884,8 @@ impl Render for OnboardingPage {
             .bg(theme.bg_base)
             .child(page.opacity(page_opacity));
 
-        // The three modals, in the order they can stack: a PIN request belongs
-        // to a ceremony that a prompt has not been raised about yet, and the
-        // endpoint surface can be opened FROM a prompt — so it goes on top.
+        // The modals, in the order they can stack: a PIN request belongs to a
+        // ceremony that a prompt has not been raised about yet.
         if let Some((_, prompt)) = &self.prompt {
             let entity = cx.entity();
             root = root.child(outcome_sheet(
@@ -1991,6 +1913,9 @@ impl Render for OnboardingPage {
             root = root.child(picker);
         }
         if let Some(dialog) = self.pin_dialog(&theme, window, cx) {
+            root = root.child(dialog);
+        }
+        if let Some(dialog) = self.address_prompt(&theme, window, cx) {
             root = root.child(dialog);
         }
         // Last, so it sits over the method picker it was opened from.
@@ -2083,41 +2008,6 @@ impl Render for OnboardingPage {
     }
 }
 
-/// Whether the probe's verdict should raise the endpoint card on this frame.
-///
-/// Pure, so the one rule that trapped the front door (spec 038 finding 6) is
-/// a unit test rather than a render pass: a dismissed card stays dismissed
-/// until a re-probe clears the flag, and the create journey never gets one.
-fn endpoint_should_auto_open(
-    unreachable: bool,
-    open: bool,
-    dismissed: bool,
-    creating: bool,
-) -> bool {
-    unreachable && !open && !dismissed && !creating
-}
-
-/// Why nothing got out (r8-23): the system's proxy, when the proxy itself
-/// (or its automatic configuration) kept the requests in — which one, and
-/// where to turn it off — else the network.
-fn transport_words(
-    loc: &crate::loc::Loc,
-    stuck: Option<&crate::executor::proxy::ProxyFailure>,
-) -> SharedString {
-    use crate::executor::proxy::ProxyFailureKind;
-    match stuck {
-        Some(failure) if failure.kind == ProxyFailureKind::PacFailed => loc.t_texts(
-            "onboarding.common.proxyPacBody",
-            &[("proxy", failure.proxy.as_str())],
-        ),
-        Some(failure) if failure.kind.is_the_proxys() => loc.t_texts(
-            "onboarding.common.proxyServerBody",
-            &[("proxy", failure.proxy.as_str())],
-        ),
-        _ => loc.t("onboarding.common.networkBody"),
-    }
-}
-
 /// DESKTOP-1: the stored-accounts notice's title — device-neutral words (r13
 /// native adoption): the web's pair says "this browser".
 pub(crate) const UNREADABLE_TITLE: &str = "onboarding.storage.deviceUnreadableTitle";
@@ -2147,64 +2037,6 @@ fn unreadable_notice(loc: &crate::loc::Loc, theme: &Theme) -> Stateful<Div> {
                 .text_color(theme.fg_muted)
                 .child(crate::ui::prose(loc.t(UNREADABLE_BODY))),
         )
-}
-
-#[cfg(test)]
-mod endpoint_rule {
-    use super::endpoint_should_auto_open;
-
-    /// r8-23: requests the system's proxy kept in are said as the proxy's —
-    /// which one, and where to turn it off — never "check your network".
-    #[test]
-    fn a_proxy_that_keeps_requests_in_is_named() {
-        use crate::executor::proxy::{ProxyFailure, ProxyFailureKind};
-        let loc = crate::loc::Loc::for_language("en");
-        let pac = ProxyFailure {
-            proxy: "wpad.corp.example".into(),
-            kind: ProxyFailureKind::PacFailed,
-        };
-        let said = super::transport_words(&loc, Some(&pac));
-        assert!(
-            said.contains("automatic proxy configuration (wpad.corp.example)"),
-            "{said}"
-        );
-        assert!(said.contains("Proxies"), "{said}");
-        let dead = ProxyFailure {
-            proxy: "127.0.0.1:9".into(),
-            kind: ProxyFailureKind::Unreachable,
-        };
-        let said = super::transport_words(&loc, Some(&dead));
-        assert!(said.contains("(127.0.0.1:9) isn't responding"), "{said}");
-        let network = super::transport_words(&loc, None);
-        assert_eq!(network, loc.t("onboarding.common.networkBody"));
-        // Every language says it, none echoes its key.
-        for tag in ["zh", "ja", "de", "ru", "it", "pt-BR"] {
-            let loc = crate::loc::Loc::for_language(tag);
-            let said = super::transport_words(&loc, Some(&pac));
-            assert!(!said.contains("onboarding.common"), "{tag}: {said}");
-            assert!(said.contains("wpad.corp.example"), "{tag}: {said}");
-        }
-    }
-
-    #[test]
-    fn opens_once_for_an_unreachable_index() {
-        assert!(endpoint_should_auto_open(true, false, false, false));
-        assert!(!endpoint_should_auto_open(false, false, false, false));
-        assert!(!endpoint_should_auto_open(true, true, false, false));
-    }
-
-    #[test]
-    fn close_means_closed_until_the_index_is_asked_again() {
-        // SC-419: the frame after Close must not re-open it …
-        assert!(!endpoint_should_auto_open(true, false, true, false));
-        // … and a re-probe (dismissed cleared) may.
-        assert!(endpoint_should_auto_open(true, false, false, false));
-    }
-
-    #[test]
-    fn never_during_the_create_journey() {
-        assert!(!endpoint_should_auto_open(true, false, false, true));
-    }
 }
 
 #[cfg(test)]

@@ -1371,7 +1371,6 @@ pub fn random(len: usize) -> Vec<u8> {
 mod tests {
     use super::*;
     use vela_core::ctap::Status;
-    use vela_core::registry_proof::build_member_proof;
     use vela_core::webauthn;
 
     /// §35 (review 0-1 follow-up): the shared vector `rp-id.json`, replayed
@@ -1761,40 +1760,6 @@ mod tests {
         }
     }
 
-    /// A member proof is assembled by FINDING two substrings in whatever the
-    /// authenticator produced, and reporting their byte offsets to the registry
-    /// contract. Our envelope has to contain both, in the shape the finder
-    /// expects.
-    #[test]
-    fn a_member_proof_can_be_built_from_our_envelope() {
-        let json = ceremony::client_data_json(ClientDataKind::Get, &[0x22; 32], ORIGIN);
-        let mut authenticator_data = vec![0u8; 32];
-        authenticator_data.push(0x05);
-        authenticator_data.extend_from_slice(&[0, 0, 0, 0]);
-        // A syntactically valid DER signature is all `build_member_proof` needs
-        // to reach the offsets; its VALUE is the authenticator's business.
-        let signature = signature_der();
-
-        let proof = match build_member_proof(
-            &primitives::to_hex(&authenticator_data, false),
-            &primitives::to_hex(json.as_bytes(), false),
-            &primitives::to_hex(&signature, false),
-        ) {
-            Ok(proof) => proof,
-            Err(error) => unreachable!("{error:?}"),
-        };
-        assert_eq!(
-            &proof.client_data_json[proof.type_index as usize
-                ..proof.type_index as usize + r#""type":"webauthn.get""#.len()],
-            r#""type":"webauthn.get""#
-        );
-        assert_eq!(
-            &proof.client_data_json[proof.challenge_index as usize
-                ..proof.challenge_index as usize + r#""challenge":""#.len()],
-            r#""challenge":""#
-        );
-    }
-
     /// Spec 038 finding 18 / SC-427: a phone that hangs up mid-assertion must
     /// take the "check your phone" card down and be reported as a
     /// cancellation — the sheet then names it, and Back works.
@@ -1866,27 +1831,6 @@ mod tests {
             Some(&false),
             "the card must come down on the failure path"
         );
-    }
-
-    /// A low-S DER signature over a fixed digest, produced here rather than
-    /// hard-coded so the vector cannot drift out of the curve.
-    fn signature_der() -> Vec<u8> {
-        use p256::ecdsa::signature::hazmat::PrehashSigner as _;
-        use p256::ecdsa::{Signature, SigningKey};
-        let key = match SigningKey::from_slice(&[0x42u8; 32]) {
-            Ok(key) => key,
-            Err(error) => unreachable!("{error}"),
-        };
-        let signature: Signature = match key.sign_prehash(&[0x33u8; 32]) {
-            Ok(signature) => signature,
-            Err(error) => unreachable!("{error}"),
-        };
-        signature
-            .normalize_s()
-            .unwrap_or(signature)
-            .to_der()
-            .to_bytes()
-            .to_vec()
     }
 
     /// Two handles for the same name must differ: the uuid tail is what stops

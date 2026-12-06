@@ -444,7 +444,6 @@ mod tests {
         with_temp_state("clear-caches", || {
             seed(&[
                 ("vela.balanceCache", json!({ "0x1": [] })),
-                ("vela.fiatRates.v1", json!([])),
                 ("vela.tokenMeta.100:0xabc", json!({})),
                 ("vela.balanceHidden", json!("1")),
                 ("vela.contacts", json!([{ "address": "0x2" }])),
@@ -452,14 +451,7 @@ mod tests {
             ]);
             let mut cleared = clear_caches().unwrap_or_else(|error| unreachable!("{error}"));
             cleared.sort();
-            assert_eq!(
-                cleared,
-                [
-                    "vela.balanceCache",
-                    "vela.fiatRates.v1",
-                    "vela.tokenMeta.100:0xabc"
-                ]
-            );
+            assert_eq!(cleared, ["vela.balanceCache", "vela.tokenMeta.100:0xabc"]);
             assert_eq!(
                 keys(),
                 [

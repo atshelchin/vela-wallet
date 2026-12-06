@@ -761,9 +761,6 @@ fn an_operation_that_is_not_the_request_is_refused_by_the_page() {
 /// own clock, which the core checks the form of before it accepts anything —
 /// so a "sign-in" cannot be a transaction hash in disguise.
 ///
-/// The member proof that finishes a real create is NOT here: it needs the
-/// registry's deployment facts. The verification of that answer is covered by
-/// `executor::trusted_signer::tests::a_create_and_its_member_proof_share_one_page_visit`.
 #[test]
 #[ignore = "needs a real browser: scripts/trusted-signer-e2e.sh"]
 fn the_page_creates_a_key_and_then_signs_in_with_it() {
@@ -783,28 +780,13 @@ fn the_page_creates_a_key_and_then_signs_in_with_it() {
         page: Some(rig.page.clone()),
         rp_id: None,
     };
-    let registry = vela_core::service_defaults::PASSKEY_INDEX_URL;
 
     let (created, found) = std::thread::scope(|scope| {
         let flow = scope.spawn(|| {
-            let created = trusted_signer::run_ceremony(
-                &register,
-                &rig.page,
-                None,
-                registry,
-                &rig.channel,
-                false,
-            )
-            .unwrap_or_else(|| unreachable!("a create is a ceremony"));
-            let found = trusted_signer::run_ceremony(
-                &sign_in,
-                &rig.page,
-                None,
-                registry,
-                &rig.channel,
-                true,
-            )
-            .unwrap_or_else(|| unreachable!("a sign-in is a ceremony"));
+            let created = trusted_signer::run_ceremony(&register, &rig.page, &rig.channel, false)
+                .unwrap_or_else(|| unreachable!("a create is a ceremony"));
+            let found = trusted_signer::run_ceremony(&sign_in, &rig.page, &rig.channel, true)
+                .unwrap_or_else(|| unreachable!("a sign-in is a ceremony"));
             (created, found)
         });
         let _stop = rig.guard();

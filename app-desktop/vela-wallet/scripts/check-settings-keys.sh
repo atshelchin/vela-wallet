@@ -6,8 +6,8 @@
 # Settings → Account lists the passkeys that control the wallet. Which they
 # are is the registry's to say, and the registry answers a second or so after
 # the page opens. The block used to be ONE skeleton row until then; when the
-# answer landed it grew to the wallet's keys and everything under it — the
-# copy-to-Ethereum row, Sign Out, Erase — dropped: about 250 pt on the
+# answer landed it grew to the wallet's keys and everything under it — Sign
+# Out, Erase — dropped: about 250 pt on the
 # iPhone, 151 px on the Xiaomi, and 177 pt here for a wallet of three keys.
 #
 # The block now opens on the rows this device's own record gives (how many
@@ -15,21 +15,22 @@
 # and the registry's answer fills them in:
 #
 #   1. asked or answered, the block is one height, every key's row is one
-#      box, and the copy-record row and the first row under the block stand
-#      in one place — for a wallet of one key and of three;
+#      box, and the first row under the block stands in one place — for a
+#      wallet of one key and of three;
 #   2. the same when the answer LANDS on an open page: the first frame
 #      against the settled one;
 #   3. a registry that never answers leaves every row where it stood and adds
 #      one sentence under them ("Couldn't reach the registry…") — the block
-#      grows by that line and nothing else;
-#   4. the copy-record row is one height through "Checking…" and every answer
-#      that replaces it (its status is one line).
+#      grows by that line and nothing else.
+#
+# (Spec 111 retired the copy-record-to-Ethereum row that stood under the
+# block: a wallet's keys reach Ethereum with its activation.)
 #
 # What a row SAYS while the registry is asked — nothing the registry may
 # contradict — is `settings::live::key_row`'s, and unit-tested there. Where
 # gpui puts the boxes is not arithmetic a unit test can do. So this opens the
-# drawn Account page with its keys block pinned to each state (VELA_KEYS,
-# over VELA_BACKUP_STATE for the copy-record row) — at the narrowest window
+# drawn Account page with its keys block pinned to each state (VELA_KEYS) —
+# at the narrowest window
 # the app allows and at a wider one, in English and in Chinese — and reads
 # the layout's own account of it (VELA_LAYOUT_PROBE, src/dev_probe.rs).
 #
@@ -40,7 +41,7 @@
 # whatever is in front, and a window that is wholly covered is drawn once and
 # not again — the landings (rule 2, and rule 3's) watch a second frame, so
 # they need a desktop on which some of the window shows; the pinned states
-# (rules 1 and 4, and rule 3's silent block against the asked one) read the
+# (rule 1, and rule 3's silent block against the asked one) read the
 # first frame, and are measured either way.
 #
 # Usage: scripts/check-settings-keys.sh [seconds-per-window]
@@ -62,9 +63,8 @@ fail() {
 
 LANGS="en zh"
 WINDOWS="narrowest wide"
-# The keys' states, then the copy-record row's answers under three keys.
+# The keys' states.
 STATES="asking1 1 asking3 3 silent3"
-BACKUPS="backed_up could_not_check not_copyable"
 LANDINGS="asking1>1 asking3>3 asking3>silent3"
 
 # open <name> <lang> <window> <landing: yes|no> ENV... — one window, in the
@@ -128,15 +128,11 @@ batch() {
 for lang in $LANGS; do
   for window in $WINDOWS; do
     for state in $STATES; do
-      open "$lang-$window-$state" "$lang" "$window" no "VELA_KEYS=$state" VELA_BACKUP_STATE=not_backed_up
-      batch
-    done
-    for backup in $BACKUPS; do
-      open "$lang-$window-backup-$backup" "$lang" "$window" no VELA_KEYS=3 "VELA_BACKUP_STATE=$backup"
+      open "$lang-$window-$state" "$lang" "$window" no "VELA_KEYS=$state"
       batch
     done
     for landing in $LANDINGS; do
-      open "$lang-$window-lands-${landing/>/-}" "$lang" "$window" yes "VELA_KEYS=$landing" VELA_BACKUP_STATE=not_backed_up
+      open "$lang-$window-lands-${landing/>/-}" "$lang" "$window" yes "VELA_KEYS=$landing"
       batch
     done
   done
@@ -153,11 +149,11 @@ if grep -l "camera: opening the default camera" "$WORK"/*.log >/dev/null 2>&1; t
   fail "a camera was opened"
 fi
 
-# alike <probe> <reference> <what> <rows> — the block, each of its rows, the
-# copy-record row and the row under the block: the same boxes in both.
+# alike <probe> <reference> <what> <rows> — the block, each of its rows and
+# the row under the block: the same boxes in both.
 alike() {
   local probe="$1" reference="$2" what="$3" rows="$4" mark field got want marks
-  marks="keys-block keys-backup keys-next"
+  marks="keys-block keys-next"
   for row in $(seq 0 $((rows - 1))); do marks="$marks keys-row-$row"; done
   for mark in $marks; do
     for field in 3 5; do
@@ -172,13 +168,12 @@ alike() {
   done
 }
 
-printf '\n%-4s %-9s %-22s %8s %7s %7s %7s %9s %9s %8s\n' \
-  lang window state "block h" "row0 h" "row1 h" "row2 h" "backup y" "backup h" "next y"
+printf '\n%-4s %-9s %-22s %8s %7s %7s %7s %8s\n' \
+  lang window state "block h" "row0 h" "row1 h" "row2 h" "next y"
 show() { # <probe> <lang> <window> <state>
-  printf '%-4s %-9s %-22s %8s %7s %7s %7s %9s %9s %8s\n' "$2" "$3" "$4" \
+  printf '%-4s %-9s %-22s %8s %7s %7s %7s %8s\n' "$2" "$3" "$4" \
     "$(value "$1" keys-block 5)" "$(value "$1" keys-row-0 5)" "$(value "$1" keys-row-1 5)" \
-    "$(value "$1" keys-row-2 5)" "$(value "$1" keys-backup 3)" "$(value "$1" keys-backup 5)" \
-    "$(value "$1" keys-next 3)"
+    "$(value "$1" keys-row-2 5)" "$(value "$1" keys-next 3)"
 }
 for lang in $LANGS; do
   for window in $WINDOWS; do
@@ -243,8 +238,6 @@ for lang in $LANGS; do
         more "$grew" 0 || fail "$lang/$window/$landing: the sentence took no room (this case measures nothing)"
         same "$(minus "$(value "$late" keys-next 3)" "$(value "$early" keys-next 3)")" "$grew" ||
           fail "$lang/$window/$landing: the row under the block moved by more than the sentence"
-        same "$(minus "$(value "$late" keys-backup 3)" "$(value "$early" keys-backup 3)")" "$grew" ||
-          fail "$lang/$window/$landing: the copy-record row moved by more than the sentence"
         awk -v grew="$grew" 'BEGIN { exit !(grew < 60) }' ||
           fail "$lang/$window/$landing: the block grew by $grew — more than a sentence"
         printf '%-4s %-9s %-22s next y %s -> %s (+%s: the one sentence)\n' "$lang" "$window" "$landing" \
@@ -263,29 +256,6 @@ for lang in $LANGS; do
       same "$(value "$at-silent3.txt" "keys-row-$row" 5)" "$(value "$at-asking3.txt" "keys-row-$row" 5)" ||
         fail "$lang/$window/silent3: row $row changed height"
     done
-
-    # 4. The copy-record row: one height through "Checking…" (while the keys
-    # are asked) and every answer.
-    checking=$(value "$at-asking3.txt" keys-backup 5)
-    for backup in not_backed_up $BACKUPS; do
-      probe="$at-backup-$backup.txt"
-      [ "$backup" != not_backed_up ] || probe="$at-3.txt"
-      if [ ! -s "$probe" ]; then
-        fail "$lang/$window/backup $backup: the layout said nothing"
-        continue
-      fi
-      got=$(value "$probe" keys-backup 5)
-      same "$got" "$checking" ||
-        fail "$lang/$window/backup $backup: the copy-record row is $got tall, $checking while checking"
-      same "$(value "$probe" keys-backup 3)" "$(value "$at-asking3.txt" keys-backup 3)" ||
-        fail "$lang/$window/backup $backup: the copy-record row moved"
-    done
-    # The paragraph under the row goes when the chain says this wallet can
-    # never be copied — an answer nobody has before it is asked. Said, not
-    # failed: it is the one thing under the block that still moves.
-    printf '%-4s %-9s %-22s next y %s (the paragraph is gone: %s)\n' "$lang" "$window" \
-      "backup not_copyable" "$(value "$at-backup-not_copyable.txt" keys-next 3)" \
-      "$(minus "$(value "$at-backup-not_copyable.txt" keys-next 3)" "$(value "$at-3.txt" keys-next 3)")"
   done
 done
 

@@ -552,25 +552,16 @@ pub struct EndpointFixture {
     pub latency_ms: u32,
 }
 
-pub const ENDPOINTS: [EndpointFixture; 2] = [
-    EndpointFixture {
-        url: "https://p256-index-rs.getvela.app",
-        latency_ms: 88,
-    },
-    EndpointFixture {
-        url: "https://vela-relay-cf.getvela.app",
-        latency_ms: 104,
-    },
-];
+pub const ENDPOINTS: [EndpointFixture; 1] = [EndpointFixture {
+    url: "https://vela-relay-cf.getvela.app",
+    latency_ms: 104,
+}];
 
 /// Label + hint per endpoint, in `ENDPOINTS` order — the core's
 /// `ENDPOINT_FIELDS` order, which the live panel draws by (spec 111: the
-/// chain-data and fiat-rate services are gone).
-pub fn endpoint_copy(s: &SettingsStrings) -> [(SharedString, SharedString); 2] {
-    [
-        (s.endpoint_passkey.clone(), s.endpoint_passkey_hint.clone()),
-        (s.endpoint_relay.clone(), s.endpoint_relay_hint.clone()),
-    ]
+/// chain-data, fiat-rate and key-index services are gone).
+pub fn endpoint_copy(s: &SettingsStrings) -> [(SharedString, SharedString); 1] {
+    [(s.endpoint_relay.clone(), s.endpoint_relay_hint.clone())]
 }
 
 /// Label + hint for one live endpoint, by its field.
@@ -580,9 +571,6 @@ pub fn endpoint_copy_of(
 ) -> (SharedString, SharedString) {
     use vela_core::app::network_admin::NetEndpointField;
     match field {
-        NetEndpointField::PasskeyIndex => {
-            (s.endpoint_passkey.clone(), s.endpoint_passkey_hint.clone())
-        }
         NetEndpointField::BundlerService => {
             (s.endpoint_relay.clone(), s.endpoint_relay_hint.clone())
         }

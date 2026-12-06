@@ -128,30 +128,6 @@ impl Middleware for ProductionWriteGuard {
     }
 }
 
-/// What a refusal of this test build's guard must never be said as (r18-8):
-/// the catalog's test-build sentence, never the network or the service.
-#[cfg(test)]
-pub(crate) fn assert_test_builds_words(loc: &crate::loc::Loc, line: &str) {
-    assert_eq!(
-        line,
-        loc.t(vela_core::service_defaults::REFUSED_KEY).as_ref(),
-        "the catalog's test-build sentence"
-    );
-    assert!(!line.starts_with("common."), "a key, not words: {line}");
-    let lowered = line.to_lowercase();
-    for network in [
-        "can't be reached",
-        "can’t be reached",
-        "couldn't reach",
-        "couldn’t reach",
-        "didn't answer",
-        "didn’t answer",
-        "offline",
-    ] {
-        assert!(!lowered.contains(network), "worded as the network: {line}");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     //! Proven with a local server and the production host names mapped to

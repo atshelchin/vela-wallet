@@ -1080,6 +1080,38 @@ impl SendHost {
                     return;
                 }
             }
+            // Spec 111 (B8): `active` is permanent, so an account the session
+            // already knows is active is answered at once, with no read.
+            // Otherwise the chain is read off the main thread and what it
+            // said reaches the session too, which caches `active` on the
+            // account record for good.
+            SendOperation::ReadActivation { address } => {
+                let address = address.clone();
+                if crate::session::account_activated(&address, cx) {
+                    self.resolve_send(
+                        id,
+                        SendShellResult::ActivationRead {
+                            activation: vela_core::app::activation::Activation::Active,
+                        },
+                        cx,
+                    );
+                    return;
+                }
+                cx.spawn(async move |host, cx| {
+                    let read = address.clone();
+                    let activation = cx
+                        .background_executor()
+                        .spawn(async move { crate::executor::registry::read_activation(&read) })
+                        .await;
+                    host.update(cx, |host, cx| {
+                        crate::session::activation_known(&address, activation, cx);
+                        host.resolve_send(id, SendShellResult::ActivationRead { activation }, cx);
+                    })
+                    .ok();
+                })
+                .detach();
+                return;
+            }
             SendOperation::ShowAlert { kind } => {
                 self.alert = Some(kind.clone());
                 self.resolve_send(id, SendShellResult::AlertAcknowledged, cx);
@@ -2546,6 +2578,7 @@ mod tests {
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: vela_core::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
         };
         storage::save_account(&account).unwrap_or_else(|e| unreachable!("{e}"));
         storage::save_active_index(0).unwrap_or_else(|e| unreachable!("{e}"));
@@ -3443,6 +3476,7 @@ mod tests {
                 signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
                 signing_venue: vela_core::signing_venue::SigningVenue::InVela,
                 identity: Default::default(),
+                activated: false,
             };
             let _ = storage::save_account(&account);
             account.id = "cred1".to_owned();

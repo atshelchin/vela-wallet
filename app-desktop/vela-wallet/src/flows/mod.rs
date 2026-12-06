@@ -427,9 +427,6 @@ pub struct FlowStrings {
     pub confirm_title: SharedString,
     pub from_label: SharedString,
     pub to_label: SharedString,
-    /// The tag beside a name from the public wallet registry (spec 097 F,
-    /// S2): "Wallet · Vela User" — anyone can register any name there.
-    pub vela_user: SharedString,
     pub est_fee: SharedString,
     pub confirm_send: SharedString,
     pub confirm_total_line: String,
@@ -517,6 +514,16 @@ pub struct FlowStrings {
     /// `SendEvent::RetryAfterError`), and its "Review again" after another
     /// transaction spent the nonce first (send-15).
     pub tx_retry: SharedString,
+    /// Spec 111 (B8): the activation gate's refusal on Send — why, and what
+    /// to do (`activation.gate.*`).
+    pub gate_not_active_reason: SharedString,
+    pub gate_not_active_way: SharedString,
+    pub gate_unknown_reason: SharedString,
+    pub gate_unknown_way: SharedString,
+    /// Spec 111 "Activate": the send that is the wallet's activation — its
+    /// title, and the note that it moves no money.
+    pub activate_title: SharedString,
+    pub activate_note: SharedString,
     /// send-15: "Not sent" over "Another transaction from this account went
     /// first — nothing was sent."
     pub status_not_sent: SharedString,
@@ -1161,7 +1168,6 @@ impl FlowStrings {
             confirm_title: s("send.confirmTitle"),
             from_label: s("send.fromLabel"),
             to_label: s("send.toLabel"),
-            vela_user: s("send.velaUser"),
             est_fee: s("send.estFeeLabel"),
             confirm_send: s("send.confirmSendBtn"),
             confirm_total_line: raw("send.confirmTotalLine"),
@@ -1206,6 +1212,12 @@ impl FlowStrings {
             not_sent_title: s(vela_core::app::sign_confirm::NOT_SENT_TITLE_KEY),
             not_sent_body: s(vela_core::app::sign_confirm::NOT_SENT_BODY_KEY),
             tx_retry: s("send.txRetryBtn"),
+            gate_not_active_reason: s(vela_core::app::activation::NOT_ACTIVE_REASON_KEY),
+            gate_not_active_way: s(vela_core::app::activation::NOT_ACTIVE_WAY_KEY),
+            gate_unknown_reason: s(vela_core::app::activation::UNKNOWN_REASON_KEY),
+            gate_unknown_way: s(vela_core::app::activation::UNKNOWN_WAY_KEY),
+            activate_title: s("activation.send.title"),
+            activate_note: s("activation.send.note"),
             status_not_sent: s("componentsTx.receipt.statusNotSent"),
             went_first: s("componentsUi.signing.wentFirst"),
             expired: s(vela_core::app::send::EXPIRED_KEY),
@@ -1356,7 +1368,6 @@ mod tests {
                 s.not_sent_body.as_ref(),
                 vela_core::app::sign_confirm::NOT_SENT_BODY_KEY,
             ),
-            (s.vela_user.as_ref(), "send.velaUser"),
             (s.tx_sent.as_ref(), "componentsTx.detail.sent"),
             (s.multi_send_title.as_ref(), "send.multiSendTitle"),
             (s.native_alias_title.as_ref(), "addToken.nativeAliasTitle"),

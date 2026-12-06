@@ -1701,18 +1701,18 @@ fn send_confirm(s: &FlowStrings) -> SendConfirm {
                 danger: false,
                 detail: None,
             },
-            // Issue #423: a payee the public registry names — the name beside
-            // the identicon, as From, over whose word it is and the short
+            // Issue #423: a payee a name service names — the name beside the
+            // identicon, as From, over whose word it is and the short
             // address, in the body face.
             FactRow {
                 label: s.to_label.clone(),
-                value: "Alice".into(),
+                value: "alice.eth".into(),
                 lead: FactLead::Identicon(ALICE_FULL.into()),
                 mono: false,
                 copy: None,
                 note: None,
                 danger: false,
-                detail: Some(format!("{} · {ALICE_DISPLAY}", s.vela_user).into()),
+                detail: Some(format!("ENS · {ALICE_DISPLAY}").into()),
             },
             FactRow {
                 label: s.detail_chain.clone(),
@@ -1860,11 +1860,10 @@ mod tests {
             .iter()
             .find(|fact| fact.label == s.to_label)
             .unwrap_or_else(|| panic!("no To row"));
-        assert_eq!(to.value.as_ref(), "Alice");
-        assert_ne!(to.value, s.vela_user);
+        assert_eq!(to.value.as_ref(), "alice.eth");
         assert_eq!(
             to.detail.as_ref().map(ToString::to_string),
-            Some(format!("{} · {ALICE_DISPLAY}", s.vela_user))
+            Some(format!("ENS · {ALICE_DISPLAY}"))
         );
         assert!(matches!(to.lead, FactLead::Identicon(_)));
         assert!(!to.mono);

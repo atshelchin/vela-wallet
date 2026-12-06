@@ -156,7 +156,6 @@ pub struct SettingsStrings {
     pub erase_failed: SharedString,
     /// ob-2: the wallets not finished syncing (`{{names}}`) — what an erase
     /// may lose for good — and the box the person ticks before it may go.
-    pub erase_unsynced: SharedString,
     pub erase_unsynced_ack: SharedString,
     /// Every other question's way out.
     pub cancel: SharedString,
@@ -220,8 +219,6 @@ pub struct SettingsStrings {
 
     // endpoints panel
     pub endpoints_desc: SharedString,
-    pub endpoint_passkey: SharedString,
-    pub endpoint_passkey_hint: SharedString,
     pub endpoint_relay: SharedString,
     pub endpoint_relay_hint: SharedString,
     /// The three ways a service endpoint can be wrong, in the same words the
@@ -458,7 +455,6 @@ impl SettingsStrings {
             erase_keeps: s("settings.eraseDevice.keeps"),
             erase_cancel: s("settings.eraseDevice.cancel"),
             erase_failed: s("settings.eraseDevice.failed"),
-            erase_unsynced: s("settings.eraseDevice.unsynced"),
             erase_unsynced_ack: s("settings.eraseDevice.unsyncedAck"),
             cancel: s("common.cancel"),
             language: s("language.title"),
@@ -503,8 +499,6 @@ impl SettingsStrings {
             best_rpc: raw("settingsModals.addNetwork.bestRpc"),
 
             endpoints_desc: s("settingsModals.endpoints.description"),
-            endpoint_passkey: s("settingsModals.endpoints.passkeyLabel"),
-            endpoint_passkey_hint: s("settingsModals.endpoints.passkeyHint"),
             endpoint_relay: s("settingsModals.endpoints.bundlerLabel"),
             endpoint_relay_hint: s("settingsModals.endpoints.bundlerHint"),
             health_https_required: s("settingsModals.health.httpsRequired"),
@@ -683,7 +677,6 @@ mod tests {
             (&s.erase_keeps, "settings.eraseDevice.keeps"),
             (&s.erase_cancel, "settings.eraseDevice.cancel"),
             (&s.erase_failed, "settings.eraseDevice.failed"),
-            (&s.erase_unsynced, "settings.eraseDevice.unsynced"),
             (&s.keys_phrase, "onboarding.create.keyPhraseBadge"),
             (&s.erase_unsynced_ack, "settings.eraseDevice.unsyncedAck"),
             (&s.cancel, "common.cancel"),

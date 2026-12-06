@@ -14,7 +14,6 @@ pub fn status_badge(theme: &Theme, variant: BadgeVariant) -> Div {
     let (bg, fg) = match variant {
         BadgeVariant::Warning | BadgeVariant::Timeout => (theme.warning_soft, theme.warning_base),
         BadgeVariant::Error => (theme.error_soft, theme.error_base),
-        BadgeVariant::Info => (theme.info_soft, theme.info_base),
     };
 
     let circle = div()
@@ -58,7 +57,7 @@ pub fn status_badge(theme: &Theme, variant: BadgeVariant) -> Div {
 pub(crate) fn glyph(variant: BadgeVariant) -> Option<&'static str> {
     match variant {
         BadgeVariant::Timeout => None,
-        BadgeVariant::Error | BadgeVariant::Warning | BadgeVariant::Info => Some("!"),
+        BadgeVariant::Error | BadgeVariant::Warning => Some("!"),
     }
 }
 
@@ -104,7 +103,6 @@ mod tests {
             assert_ne!(glyph(BadgeVariant::Error), Some(close));
         }
         assert_eq!(glyph(BadgeVariant::Warning), glyph(BadgeVariant::Error));
-        assert_eq!(glyph(BadgeVariant::Info), glyph(BadgeVariant::Error));
         assert_eq!(glyph(BadgeVariant::Timeout), None, "the clock is painted");
     }
 }

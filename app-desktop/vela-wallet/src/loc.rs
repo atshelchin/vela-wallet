@@ -455,7 +455,7 @@ mod tests {
     /// Var-bearing keys (`{{seconds}}` …) resolve with the placeholder left in
     /// place under default options — still a non-echo, non-empty value, which
     /// is all this sweep asserts about them.
-    const FLOW_KEYS: [&str; 122] = [
+    const FLOW_KEYS: [&str; 121] = [
         "common.cancel",
         "onboarding.create.keyUnreadableTitle",
         "onboarding.create.keyUnreadableBody",
@@ -546,7 +546,6 @@ mod tests {
         "onboarding.create.providerGeneric",
         "onboarding.create.providerPlatform",
         "onboarding.create.providerSecurityKey",
-        "onboarding.create.retryUploadBtn",
         "onboarding.create.securityKeyRequiredBody",
         "onboarding.create.securityKeyRequiredTitle",
         "onboarding.create.startOverBtn",
@@ -554,33 +553,34 @@ mod tests {
         "onboarding.create.statusExtractingKey",
         "onboarding.create.statusSettingUpIdentity",
         "onboarding.create.statusSetupCancelled",
-        "onboarding.create.statusSyncingKey",
         "onboarding.create.statusVerifyCancelled",
         "onboarding.create.statusVerifyingIdentity",
         "onboarding.create.successTitle",
-        "onboarding.create.syncFailedHint",
-        "onboarding.create.syncFailedMessage",
-        "onboarding.create.syncFailedTitle",
         "onboarding.create.taskDeriveAddress",
         "onboarding.create.taskVerifyKey",
-        "onboarding.create.taskWriteIndex",
         "onboarding.create.technicalDetails",
         "onboarding.login.alertSignInFailedTitle",
-        "onboarding.login.recoverCancel",
-        "onboarding.login.recoverConfirm",
-        "onboarding.login.recoverFailedBody",
-        "onboarding.login.recoverFailedTitle",
-        "onboarding.login.recoverOfferBody",
-        "onboarding.login.recoverOfferTitle",
-        "onboarding.login.registryUnreachableTitle",
-        "onboarding.login.registryUnreachableBody",
         "common.tryAgain",
         "onboarding.login.signInFailedBody",
-        "onboarding.settings.endpointUrlLabel",
-        "onboarding.settings.passkeyHint",
-        "onboarding.settings.resetToDefault",
-        "onboarding.settings.sectionPasskeyIndex",
-        "onboarding.settings.warningText",
+        // Spec 111: the address question and the sign-in refusals.
+        "onboarding.login.addressTitle",
+        "onboarding.login.addressBody",
+        "onboarding.login.addressPlaceholder",
+        "onboarding.login.addressContinue",
+        "onboarding.login.chainUnreachableTitle",
+        "onboarding.login.chainUnreachableBody",
+        "onboarding.login.refused.invalidAddressTitle",
+        "onboarding.login.refused.invalidAddressBody",
+        "onboarding.login.refused.notAWalletTitle",
+        "onboarding.login.refused.notAWalletBody",
+        "onboarding.login.refused.keysChangedTitle",
+        "onboarding.login.refused.keysChangedBody",
+        "onboarding.login.refused.foreignOwnerTitle",
+        "onboarding.login.refused.foreignOwnerBody",
+        "onboarding.login.refused.notOneOfKeysTitle",
+        "onboarding.login.refused.notOneOfKeysBody",
+        "onboarding.login.refused.multiKeyNotActiveTitle",
+        "onboarding.login.refused.multiKeyNotActiveBody",
     ];
 
     /// Where a translation is CORRECTLY identical to the English.
@@ -601,7 +601,11 @@ mod tests {
     /// "code" around them. Listing nine locale/key pairs would be a list of
     /// coincidences; the fact is about the KEY, so it is stated once about the
     /// key. Every other string in that dialog is still checked per locale.
-    const SAME_AS_ENGLISH_KEYS: [&str; 1] = ["onboarding.create.pinLabel"];
+    /// Spec 111: an address's shape, "0x…", is the same in every language.
+    const SAME_AS_ENGLISH_KEYS: [&str; 2] = [
+        "onboarding.create.pinLabel",
+        "onboarding.login.addressPlaceholder",
+    ];
 
     /// Does this value contain anything a translator could translate?
     ///

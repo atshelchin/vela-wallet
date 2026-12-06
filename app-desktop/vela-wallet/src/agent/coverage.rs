@@ -113,7 +113,6 @@ const EVENTS: &[(&str, Place)] = &[
     ("CreateEvent::NameChanged", Later(ONBOARD)),
     ("CreateEvent::RecoveryKnown", Later(ONBOARD)),
     ("CreateEvent::RemoveKey", Later(ONBOARD)),
-    ("CreateEvent::RetryUpload", Later(ONBOARD)),
     ("CreateEvent::SigningPageChosen", Later(ONBOARD)),
     ("CreateEvent::StartOver", Later(ONBOARD)),
     ("CreateEvent::Submit", Later(ONBOARD)),
@@ -138,7 +137,6 @@ const EVENTS: &[(&str, Place)] = &[
     ("FlowEvent::MethodUnavailable", Later(ONBOARD)),
     ("FlowEvent::NameChanged", Later(ONBOARD)),
     ("FlowEvent::RemoveKey", Later(ONBOARD)),
-    ("FlowEvent::RetryUpload", Later(ONBOARD)),
     ("FlowEvent::StartOver", Later(ONBOARD)),
     ("FlowEvent::Submit", Later(ONBOARD)),
     ("FlowEvent::TogglePicker", Later(ONBOARD)),
@@ -364,6 +362,10 @@ const EVENTS: &[(&str, Place)] = &[
     ),
     ("create_wallet::Event::SigningPageChosen", Later(ONBOARD)),
     ("create_wallet::Event::Start", Later(ONBOARD)),
+    // Spec 111: the address a sign-in on a new device asks for, and backing
+    // out of it — the passkey's own ceremony, as the rest of the sign-in.
+    ("login::Event::AddressEntered", Later(ONBOARD)),
+    ("login::Event::Cancel", Later(ONBOARD)),
     ("login::Event::RecoveryKnown", Later(ONBOARD)),
     ("login::Event::SignIn", Later(ONBOARD)),
     ("login::Event::Start", Later(ONBOARD)),
@@ -405,7 +407,6 @@ const CALLS: &[(&str, Place)] = &[
     // R12 S4: the balances read again after a send was handed off.
     ("balance_dashboard::after_send", Step("submit_transfer")),
     ("activity_feed::interacting", Machine("a list scrolled")),
-    ("activity_feed::is_stable", Machine("a read")),
     (
         "activity_feed::privacy_changed",
         Step("set_balance_privacy"),
@@ -506,11 +507,13 @@ const CALLS: &[(&str, Place)] = &[
     ("session::reboot", Step("erase_device")),
     ("session::sign_out_confirmed", Step("sign_out")),
     ("session::sign_out_dismissed", Step("sign_out")),
+    // Spec 111: a read of the cached activation, and what a read of
+    // Ethereum learned, told to the session.
+    ("session::account_activated", Machine("a read")),
     (
-        "session::sync_pending",
-        Machine("the outbox retried now (ob-2)"),
+        "session::activation_known",
+        Machine("what Ethereum said of the account's activation"),
     ),
-    ("session::sync_rounds", Machine("a read")),
     ("session::view", Machine("a read")),
     ("tracker::focused", Machine("the chain tracker")),
     ("tracker::in_flight_news", Machine("the chain tracker")),

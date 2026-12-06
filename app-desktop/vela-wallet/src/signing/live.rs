@@ -17,12 +17,12 @@ use vela_core::app::approval_guard::{
 };
 use vela_core::app::clear_signing::{
     ClearBatchCall, ClearBatchView, ClearBlindTyped, ClearDangerClass, ClearMessageView,
-    ClearNativeValue, ClearProvenance, ClearRisk, ClearSignField, ClearSignResult,
-    ClearSigningView, ClearSiweBinding, ClearSurface, UNKNOWN_AMOUNT,
+    ClearNativeValue, ClearRisk, ClearSignField, ClearSignResult, ClearSigningView,
+    ClearSiweBinding, ClearSurface, UNKNOWN_AMOUNT,
 };
 use vela_core::app::fee_policy::{FeeTier, FeeView};
 use vela_core::app::parent_safe_guard::ParentReason;
-use vela_core::app::sign_request::{SignErrorKind, SignFundingPresentation, SignPhase, SignView};
+use vela_core::app::sign_request::{SignErrorKind, SignPhase, SignView};
 
 use crate::signing::fixtures::{AllowanceInput, Block, ChipState, FeeModel, FeeTokenOption};
 use crate::signing::{SigningStrings, Tone};
@@ -636,15 +636,6 @@ fn batch_blocks(batch: &ClearBatchView, facts: &RequestFacts, s: &SigningStrings
         out.push(Block::Warning {
             tone: Tone::Caution,
             text: s.warn_partial.clone(),
-        });
-    }
-    if results
-        .iter()
-        .any(|result| result.provenance == ClearProvenance::Fetched)
-    {
-        out.push(Block::Warning {
-            tone: Tone::Caution,
-            text: s.warn_descriptor_fetched.clone(),
         });
     }
     if results.iter().any(|result| result.terms_off_chain) {
@@ -1943,11 +1934,6 @@ pub fn funding_blocks(sign: &SignView, s: &SigningStrings) -> Vec<Block> {
         text: s.funding_disclaimer.clone(),
     });
 
-    if funding.presentation == SignFundingPresentation::Confirming {
-        // The top-up is on its way. A positive line, because this is the one
-        // state on this surface where the person has already done their part.
-        out.push(Block::Positive(s.funding_confirming.clone()));
-    }
     out
 }
 
@@ -2640,7 +2626,7 @@ fn result_blocks(
         text: SharedString::from(result.intent.clone()),
         tone: tone_of(result.risk),
     }];
-    out.extend(certain_blocks(result, &descriptor_host(), s));
+    out.extend(certain_blocks(result, s));
     out.extend(warnings(result, s));
     // Spec 096 F4: the coin the call sends leads the rows, in a batch call's
     // own words, when the reading does not say it itself.
@@ -2661,14 +2647,6 @@ fn result_blocks(
         out.push(Block::Rows(rows));
     }
     out
-}
-
-/// The host a fetched description came from. None is fetched any more
-/// (spec 111: the descriptor service went with the chain-data service, and
-/// `executor::clear_signing` answers every descriptor request with nothing),
-/// so a "fetched" provenance never arises and no host is named.
-fn descriptor_host() -> String {
-    String::new()
 }
 
 /// §37 (review 1-11): a refused sign-in's sentence — its key's words with
@@ -2733,11 +2711,7 @@ pub(crate) fn short_address(address: &str) -> String {
 /// contract on the card's face with who named it (or that nobody did, or
 /// that no code lives there), and what a description said against the
 /// bytes, an output paid to a stranger, a dust minimum.
-pub(crate) fn certain_blocks(
-    result: &ClearSignResult,
-    host: &str,
-    s: &SigningStrings,
-) -> Vec<Block> {
+pub(crate) fn certain_blocks(result: &ClearSignResult, s: &SigningStrings) -> Vec<Block> {
     use vela_core::app::clear_signing::{ClearLineSource, ClearSignType};
     let reading = &result.reading;
     let owner = reading.descriptor_owner.as_deref();
@@ -2759,13 +2733,6 @@ pub(crate) fn certain_blocks(
             Some(owner) => s.certain_words("describedBuiltIn", &[("owner", owner)]),
             None => s.certain_words("describedBuiltInPlain", &[]),
         }),
-        ClearLineSource::Fetched => source(match owner {
-            Some(owner) => s.certain_words("describedFetched", &[("owner", owner), ("host", host)]),
-            None => s.certain_words("describedFetchedPlain", &[("host", host)]),
-        }),
-        ClearLineSource::Shape => {
-            source(s.certain_words("shapeOnly", &[("intent", &result.intent)]))
-        }
         // A name anyone can register is a caution in itself (cs-7).
         ClearLineSource::SelectorDb => Block::Warning {
             tone: Tone::Caution,
@@ -2781,11 +2748,7 @@ pub(crate) fn certain_blocks(
         // blind rung's to say (`blind_tx_blocks`).
         out.push(if let Some(name) = result.contract_name.as_deref() {
             let named_by = match reading.contract_named_by {
-                Some(ClearLineSource::Fetched) => {
-                    s.certain_words("sourceFetched", &[("host", host)])
-                }
                 Some(ClearLineSource::SelectorDb) => s.certain_words("sourceSelectorDb", &[]),
-                Some(ClearLineSource::Shape) => s.certain_words("sourceShape", &[]),
                 Some(ClearLineSource::BuiltIn | ClearLineSource::Vela) | None => {
                     s.certain_words("sourceList", &[])
                 }
@@ -2891,19 +2854,6 @@ fn warnings(result: &ClearSignResult, s: &SigningStrings) -> Vec<Block> {
         out.push(Block::Warning {
             tone: Tone::Caution,
             text: s.warn_partial.clone(),
-        });
-    }
-    if result.provenance == ClearProvenance::Fetched
-        && result.reading.source != vela_core::app::clear_signing::ClearLineSource::Fetched
-    {
-        // Spec 081 FR-008: the descriptor service answered, over plain HTTP,
-        // from a base URL the person can edit — and nothing signed the
-        // answer. Said here unless the reading's own provenance line
-        // (`certain_blocks`, cs-14: "via ERC-7730 · host · unauthenticated")
-        // already says it, so it is said once.
-        out.push(Block::Warning {
-            tone: Tone::Caution,
-            text: s.warn_descriptor_fetched.clone(),
         });
     }
     if result.terms_off_chain {
@@ -3335,6 +3285,8 @@ pub fn confirm_label(clear: &ClearSigningView, s: &SigningStrings) -> SharedStri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vela_core::app::clear_signing::ClearProvenance;
+    use vela_core::app::sign_request::SignFundingPresentation;
     use vela_core::app::sign_request::SignSurface;
 
     use vela_core::app::clear_signing::{ClearFieldRole, ClearSignType};
@@ -3427,31 +3379,6 @@ mod tests {
         }
     }
 
-    /// The wallet's own key backup as the REAL core reads it: the registry's
-    /// `register` call (the core's own fixture — the bytes the backup
-    /// replays) on `chain_id`, which needs nothing fetched.
-    fn registry_backup_reading(chain_id: u32) -> ClearSigningView {
-        use vela_core::app::clear_signing::{ClearLocale, Event};
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../rust/crates/vela-core/tests/fixtures/registry-register-unit10.hex"
-        );
-        let hex = std::fs::read_to_string(path).unwrap_or_else(|e| unreachable!("{path}: {e}"));
-        let mut host =
-            crate::core_host::CoreHost::<vela_core::app::clear_signing::ClearSigning>::new();
-        let ops = host.dispatch(Event::ResolveTransaction {
-            to: Some(vela_core::registry_backup::REGISTRY.to_owned()),
-            data: Some(format!("0x{}", hex.trim())),
-            value: Some("0x0".to_owned()),
-            chain_id,
-            locale: ClearLocale::default(),
-            from: None,
-            probe_code: false,
-        });
-        assert!(ops.is_empty(), "the backup reads with nothing to fetch");
-        host.view()
-    }
-
     /// Issue #461: the confirm is a tap, and its words are the action alone —
     /// "Sign", "Confirm swap", "Confirm" — never "Slide to confirm · …"
     /// telling a button how to be pressed.
@@ -3475,103 +3402,6 @@ mod tests {
             intent_term: None,
         };
         assert_eq!(confirm_label(&clear, &s), s.confirm_plain);
-    }
-
-    /// The gallery's cs36 is the live column's backup, not a drawing of what
-    /// somebody remembered: the real core's reading, localized and built as
-    /// the column builds it, draws the same blocks — the headline intent, then
-    /// Network / Address / Public keys with the same values, tones and faces —
-    /// and the same confirm, in English and in Chinese.
-    #[test]
-    fn the_drawn_backup_is_the_live_backup() {
-        fn shape(blocks: &[Block]) -> Vec<String> {
-            blocks
-                .iter()
-                .map(|block| match block {
-                    Block::Intent { text, tone } => format!("intent {text} {tone:?}"),
-                    Block::Rows(rows) => rows
-                        .iter()
-                        .map(|(label, value, tone, mono)| {
-                            format!("row {label}={value} {tone:?} mono={mono}")
-                        })
-                        .collect::<Vec<_>>()
-                        .join(" | "),
-                    Block::Party { label, name, .. } => format!("party {label} {name}"),
-                    Block::Sentence { text, .. } => format!("sentence {text}"),
-                    Block::Source { text, .. } => format!("source {text}"),
-                    Block::Warning { text, .. } => format!("warning {text}"),
-                    Block::Positive(text) => format!("positive {text}"),
-                    _ => "another block".to_owned(),
-                })
-                .collect()
-        }
-        for lang in ["en", "zh"] {
-            let s = SigningStrings::resolve(&crate::loc::Loc::for_language(lang));
-            let reading = registry_backup_reading(1);
-            let live = blocks(&localized_terms(&reading, &s), &RequestFacts::default(), &s);
-            let drawn = crate::signing::fixtures::build("cs36", &s);
-            assert_eq!(shape(&drawn.blocks), shape(&live), "{lang}");
-            assert_eq!(drawn.confirm_label, confirm_label(&reading, &s), "{lang}");
-            assert!(drawn.first_party, "the wallet's own request");
-        }
-    }
-
-    /// "Technical details" names the contract it folds — but not on the
-    /// wallet's own request, where "· Vela passkey registry" names a contract
-    /// to somebody who asked nobody. The same reading from a site keeps it:
-    /// first-party is the request's fact, never the bytes'.
-    #[test]
-    fn the_wallets_own_request_folds_its_details_under_the_bare_toggle() {
-        let backup = registry_backup_reading(1);
-        assert_eq!(tech_summary(&backup, true), None);
-        assert_eq!(
-            tech_summary(&backup, false).as_deref(),
-            Some("Vela passkey registry"),
-            "a site sending the same bytes still sees whose contract it is"
-        );
-    }
-
-    /// The copy of the wallet's record speaks the reader's language through
-    /// the core's terms alone: its intent, then Network / Address / Wallet
-    /// name / Keys included, in that order. Nothing relabels by position — that swap put
-    /// "Registered as" over whichever row came first, which is the Network
-    /// row now. The confirm says the intent too, not a generic "Confirm".
-    #[test]
-    fn the_key_backup_reads_in_the_readers_language_through_the_terms() {
-        let zh = SigningStrings::resolve(&crate::loc::Loc::for_language("zh"));
-        let rows_of = |chain_id: u32| {
-            let shown = localized_terms(&registry_backup_reading(chain_id), &zh);
-            let drawn = blocks(&shown, &RequestFacts::default(), &zh);
-            let intent = match drawn.first() {
-                Some(Block::Intent { text, .. }) => text.to_string(),
-                _ => unreachable!("the backup opens with its intent"),
-            };
-            let rows: Vec<(String, String)> = drawn
-                .iter()
-                .filter_map(|block| match block {
-                    Block::Rows(rows) => Some(rows.clone()),
-                    _ => None,
-                })
-                .flatten()
-                .map(|row| (row.0.to_string(), row.1.to_string()))
-                .collect();
-            (intent, rows)
-        };
-        let (intent, rows) = rows_of(1);
-        assert_eq!(intent, "复制钱包记录");
-        let labels: Vec<&str> = rows.iter().map(|(label, _)| label.as_str()).collect();
-        assert_eq!(labels, ["网络", "地址", "钱包名称", "包含的钥匙"]);
-        assert_eq!(rows[0].1, "Ethereum", "the network the header chip said");
-        assert_eq!(rows[2].1, "Interleave", "the name the copy makes public");
-        assert_eq!(rows[3].1, "3");
-        assert_eq!(
-            confirm_label(&registry_backup_reading(1), &zh).as_ref(),
-            "复制钱包记录",
-            "the confirm says what it does, and nothing else"
-        );
-        // The rehearsal chain names itself the same way.
-        let (_, base) = rows_of(8453);
-        assert_eq!(base[0], ("网络".to_owned(), "Base".to_owned()));
     }
 
     fn view(result: ClearSignResult) -> ClearSigningView {
@@ -3860,8 +3690,8 @@ mod tests {
 
     /// Spec 097: one of the pass's own requests (the core's fixture), read
     /// by the REAL core with the pass's shell scripted — the chain names WBNB
-    /// and USDC unless `chain_down`, the descriptor service serves the native
-    /// order's descriptor, the 4-byte database knows nothing — then
+    /// and USDC unless `chain_down`, the 4-byte database knows nothing (spec
+    /// 111: no descriptor is fetched) — then
     /// localized as the sheet does.
     fn real_pass_reading(name: &str, chain_down: bool) -> ClearSigningView {
         use vela_core::app::clear_signing::{
@@ -3925,25 +3755,17 @@ mod tests {
                     now_ms: 1_790_957_000_000.0,
                 },
                 Op::RpcGetCode { .. } => unreachable!("this shell asks no code check"),
-                Op::HttpGet { path } => Res::DescriptorFetched {
-                    path: path.clone(),
-                    json: path
-                        .ends_with("/eip155-56/0xe12e0f117d23a5ccc57f8935cd8c4e80cd91ff01.json")
-                        .then(|| {
-                            read(format!(
-                                "{core_fixtures}/descriptors/calldata-eip155-56-0xe12e0f117d23a5ccc57f8935cd8c4e80cd91ff01.json"
-                            ))
-                        }),
-                },
                 Op::RpcEthCall {
-                    chain_id, to, probe, ..
+                    chain_id,
+                    to,
+                    probe,
+                    ..
                 } => {
                     let result = symbol_of(to).filter(|_| !chain_down).map(|symbol| {
                         if *probe == ClearProbe::Decimals {
                             format!("0x{:064x}", 18)
                         } else {
-                            let body: String =
-                                symbol.bytes().map(|b| format!("{b:02x}")).collect();
+                            let body: String = symbol.bytes().map(|b| format!("{b:02x}")).collect();
                             format!("0x{:064x}{:064x}{body:0<64}", 32, symbol.len())
                         }
                     });
@@ -4014,11 +3836,11 @@ mod tests {
         assert!(!rows.iter().any(|row| row.1.contains("0x00000000")));
     }
 
-    /// Spec 097 N1/N2/N8: an unscaled amount says so in words and the
-    /// reading says it is incomplete (a token the wallet does not know on
-    /// BNB Chain: 097 D made BNB Chain's USDC the registry's); a borrow is
-    /// drawn by its own label; a batch call on the registry's USDC names it
-    /// by its symbol.
+    /// Spec 097 N8: a batch call on the registry's USDC names it by its
+    /// symbol. (Spec 111: the 1inch native order's reading came from a
+    /// descriptor fetched from the chain-data service, which no build asks
+    /// any more; what is said of a request with no built-in description is
+    /// the blind rung's, tested with it.)
     #[test]
     fn the_pass_requests_say_nothing_unknown_as_certain() {
         let s = strings();
@@ -4026,28 +3848,6 @@ mod tests {
             native_symbol: "BNB".to_owned(),
             ..RequestFacts::default()
         };
-        let down = blocks(
-            &real_pass_reading("oneinch-native-order-unlisted.json", true),
-            &facts,
-            &s,
-        );
-        assert!(rows_of(&down).iter().any(|row| row.1 == s.amount_unknown));
-        assert!(
-            down.iter().any(
-                |block| matches!(block, Block::Warning { text, .. } if *text == s.warn_partial)
-            )
-        );
-        let up = blocks(
-            &real_pass_reading("oneinch-native-order.json", false),
-            &facts,
-            &s,
-        );
-        assert!(
-            rows_of(&up)
-                .iter()
-                .any(|row| row.0 == "Beneficiary" && row.1 == "0x88cca0...266894")
-        );
-
         let batch = blocks(
             &real_pass_reading("pancakeswap-usdc-batch.json", false),
             &facts,
@@ -4950,17 +4750,6 @@ mod tests {
             )),
             "the relay's denial text reached the sheet"
         );
-
-        // Once it is on its way, the sheet says so.
-        let mut confirming = sign;
-        if let Some(funding) = confirming.funding.as_mut() {
-            funding.presentation = SignFundingPresentation::Confirming;
-        }
-        assert!(
-            funding_blocks(&confirming, &s)
-                .iter()
-                .any(|block| matches!(block, Block::Positive(_)))
-        );
     }
 
     /// The top-up's "check again" is a live button that checks again. It was
@@ -4972,13 +4761,13 @@ mod tests {
     fn the_top_up_button_says_check_again_and_sends_it() {
         use vela_core::app::sign_request::{
             Event as SignEvent, SignAccountRef, SignFundingNeeded, SignOperation, SignShellResult,
-            SignSponsorship,
         };
         const ME: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
         let s = strings();
 
-        // A live request, approved, on a chain whose gas account is short and
-        // whose silent sponsorship was turned down.
+        // A live request, approved, on a chain whose gas account is short.
+        // Spec 111: nothing is sponsored — a short account goes straight to
+        // the top-up.
         let mut host =
             crate::core_host::CoreHost::<vela_core::app::sign_request::SignRequest>::new();
         host.dispatch(SignEvent::NetworksChanged {
@@ -4991,7 +4780,7 @@ mod tests {
             }],
             active_index: 0,
         });
-        host.dispatch(SignEvent::RequestArrived {
+        let arrived = host.dispatch(SignEvent::RequestArrived {
             id: "rid-top-up".to_owned(),
             method: "eth_sendTransaction".to_owned(),
             params_json:
@@ -5008,6 +4797,20 @@ mod tests {
             now_ms: 1_000.0,
             first_party: false,
         });
+        // Spec 111 (B8): off Ethereum the transaction asks whether the
+        // account is active there; it is.
+        let read = arrived
+            .iter()
+            .find(|op| matches!(op.operation, SignOperation::ReadActivation { .. }))
+            .map(|op| op.id)
+            .unwrap_or_else(|| unreachable!("a transaction off Ethereum asks the gate"));
+        let _ = host.resolve(
+            read,
+            SignShellResult::ActivationRead {
+                id: "rid-top-up".to_owned(),
+                activation: vela_core::app::activation::Activation::Active,
+            },
+        );
         let ops = host.dispatch(SignEvent::ApproveTapped {
             opts: crate::signing::fixtures::admitted_opts(),
         });
@@ -5016,7 +4819,7 @@ mod tests {
             .find(|op| matches!(op.operation, SignOperation::CheckBundlerFunding { .. }))
             .map(|op| op.id)
             .unwrap_or_else(|| unreachable!("an approval asks about the gas account first"));
-        let ops = host.resolve(
+        let _ = host.resolve(
             precheck,
             SignShellResult::PreCheck {
                 funding: Some(SignFundingNeeded {
@@ -5028,17 +4831,6 @@ mod tests {
                     recommended_wei: "1100000000000000000".to_owned(),
                     current_balance_wei: "0".to_owned(),
                 }),
-            },
-        );
-        let sponsor = ops
-            .iter()
-            .find(|op| matches!(op.operation, SignOperation::AttemptSponsorship { .. }))
-            .map(|op| op.id)
-            .unwrap_or_else(|| unreachable!("a short account asks the treasury first"));
-        let _ = host.resolve(
-            sponsor,
-            SignShellResult::Sponsorship {
-                outcome: SignSponsorship::Denied { reason: None },
             },
         );
         let view = host.view();
@@ -5485,13 +5277,13 @@ mod tests {
         let mut result = result(vec![field("To", "0xbbb")]);
         result.contract_address = Some("0x1111111111111111111111111111111111111111".to_owned());
         result.contract_name = Some("Router".to_owned());
-        result.reading.source = ClearLineSource::Fetched;
+        result.reading.source = ClearLineSource::BuiltIn;
         result.reading.descriptor_owner = Some("Uniswap".to_owned());
-        result.reading.contract_named_by = Some(ClearLineSource::Fetched);
+        result.reading.contract_named_by = Some(ClearLineSource::BuiltIn);
         result.reading.contradictions = vec!["Swap".to_owned()];
         result.reading.goes_elsewhere = true;
         result.reading.dust_minimum = true;
-        let said = certain_blocks(&result, "data.example", &s);
+        let said = certain_blocks(&result, &s);
         let texts: Vec<String> = said
             .iter()
             .map(|block| match block {
@@ -5501,10 +5293,7 @@ mod tests {
                 _ => "another".to_owned(),
             })
             .collect();
-        assert!(
-            texts[0].contains("Uniswap") && texts[0].contains("data.example"),
-            "{texts:?}"
-        );
+        assert!(texts[0].contains("Uniswap"), "{texts:?}");
         assert!(
             texts[1].contains("0x111111…111111") && texts[1].contains("Router"),
             "{texts:?}"
@@ -5521,14 +5310,14 @@ mod tests {
         result.reading.source = ClearLineSource::SelectorDb;
         result.reading.selector_name = Some("transfer(address,uint256)".to_owned());
         result.contract_address = None;
-        let said = certain_blocks(&result, "", &s);
+        let said = certain_blocks(&result, &s);
         assert!(
             matches!(&said[0], Block::Warning { tone: Tone::Caution, text } if text.contains("transfer("))
         );
     }
 
     #[test]
-    fn an_incomplete_decode_and_a_fetched_one_say_what_they_are() {
+    fn an_incomplete_decode_says_what_it_is() {
         let s = strings();
         let said = |mutate: &dyn Fn(&mut ClearSignResult)| {
             let mut result = result(vec![field("To", "0xbbb")]);
@@ -5543,14 +5332,10 @@ mod tests {
         };
 
         assert_eq!(said(&|r| r.partial = true), vec![s.warn_partial.clone()]);
-        assert_eq!(
-            said(&|r| r.provenance = ClearProvenance::Fetched),
-            vec![s.warn_descriptor_fetched.clone()]
-        );
-        // Built in, pinned, a token standard, a deployment: nothing to say.
+        // Built in, a token standard, a deployment: nothing to say (spec 111:
+        // no description is fetched, so none is ever "unauthenticated").
         for provenance in [
             ClearProvenance::BuiltIn,
-            ClearProvenance::PinnedMatch,
             ClearProvenance::Standard,
             ClearProvenance::None,
         ] {

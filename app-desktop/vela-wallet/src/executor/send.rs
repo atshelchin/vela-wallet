@@ -900,6 +900,18 @@ pub fn perform(operation: &SendOperation, ctx: &SendContext) -> SendAnswer {
             SendAnswer::Now(SendShellResult::FeesPrewarmed)
         }
 
+        // Spec 111 (B8): is the account active on Ethereum? The host answers
+        // `active` from the account record when it is cached there
+        // (`SendHost::perform_send`), and tells the session what a read
+        // learned; this is the read itself — `eth_getCode` on chain 1
+        // through the pool, `unknown` when no node answered.
+        SendOperation::ReadActivation { address } => {
+            let address = address.clone();
+            SendAnswer::Blocking(Box::new(move || SendShellResult::ActivationRead {
+                activation: super::registry::read_activation(&address),
+            }))
+        }
+
         SendOperation::LoadAccountCredential { account_id } => {
             SendAnswer::Now(SendShellResult::AccountCredential {
                 public_key_hex: stored_public_key(account_id),
@@ -1237,6 +1249,7 @@ mod tests {
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
         }
     }
 

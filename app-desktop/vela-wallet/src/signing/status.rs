@@ -247,6 +247,22 @@ pub fn approved(
     s: &SigningStrings,
 ) -> Option<SigningReceipt> {
     let lead = || summary.cloned().into_iter().collect::<Vec<_>>();
+    // Spec 111 (B8): the activation gate refused the transaction — the
+    // wallet is not active on Ethereum (or that could not be read). Nothing
+    // was signed; the reason and the way forward are the whole column, with
+    // Try again where a read failed. Closing answers the page 4100.
+    if let Some(gate) = sign.gate.as_ref() {
+        let (reason, way) = s.gate_words(gate);
+        let mut out = receipt(
+            ReceiptStage::Failed,
+            reason,
+            vec![way],
+            s.close.clone(),
+            false,
+        );
+        out.retry = gate.retry.then(|| s.retry.clone());
+        return Some(out);
+    }
     if !on_chain && sign.phase != SignPhase::Idle {
         return Some(receipt(
             ReceiptStage::Submitting,
@@ -1012,6 +1028,45 @@ mod tests {
         assert_eq!(signed.stage, ReceiptStage::Confirmed);
         assert_eq!(signed.title, s.signed);
         assert_eq!(signed.closes_after_ms(&SignEnding::Signed), Some(1_400));
+    }
+
+    /// Spec 111 (B8): a transaction the activation gate refused is the
+    /// whole column — its reason and its way forward, in the corpus's words;
+    /// Try again only where the read failed (a wallet Ethereum says is not
+    /// active stays so until it is activated).
+    #[test]
+    fn a_gate_refusal_says_why_and_what_to_do() {
+        use vela_core::app::activation::{GateRefusal, GateView};
+        let s = strings();
+        for (refusal, reason, way, retry) in [
+            (
+                GateRefusal::NotActive,
+                &s.gate_not_active_reason,
+                &s.gate_not_active_way,
+                false,
+            ),
+            (
+                GateRefusal::Unknown,
+                &s.gate_unknown_reason,
+                &s.gate_unknown_way,
+                true,
+            ),
+        ] {
+            let out = approved(
+                &view(|v| v.gate = Some(GateView::from(refusal))),
+                true,
+                Some(&summary()),
+                None,
+                &clock(0.),
+                &s,
+            )
+            .unwrap_or_else(|| unreachable!("the refusal is drawn"));
+            assert_eq!(out.stage, ReceiptStage::Failed, "{refusal:?}");
+            assert_eq!(&out.title, reason, "{refusal:?}");
+            assert_eq!(out.captions, vec![way.clone()], "{refusal:?}");
+            assert_eq!(out.retry.is_some(), retry, "{refusal:?}");
+            assert!(!out.title.contains("activation."), "a key on screen");
+        }
     }
 
     /// A submission that failed says so in the send flow's words; a refusal

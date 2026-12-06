@@ -81,8 +81,6 @@ pub struct WalletStrings {
     pub detail_all_unpriced: SharedString,
     /// ob-2: the header line under a wallet no other device can find yet —
     /// "syncing…", then "not synced yet" with Retry (`SessionView.unsynced`).
-    pub sync_syncing: SharedString,
-    pub sync_stalled: SharedString,
     pub detail_networks_label: SharedString,
     pub detail_networks_note: SharedString,
     pub detail_retrying: SharedString,
@@ -147,7 +145,20 @@ pub struct WalletStrings {
     /// client's, already translated in all fifteen locales.
     pub sign_out_title: SharedString,
     pub sign_out_keeps: SharedString,
-    pub sign_out_warning: SharedString,
+    /// Spec 111: the sign-out / erase warning's two halves — a multi-key
+    /// wallet not known to be active on Ethereum cannot be added elsewhere
+    /// (or here again) until it is (`live::unrecoverable_warning`).
+    pub unrecoverable_title: SharedString,
+    pub unrecoverable_body: SharedString,
+    /// Spec 111 "Activate": the home card's words (`activation.card.*`).
+    /// `activate_fee` and `activate_need` carry `{{amount}}`.
+    pub activate_title: SharedString,
+    pub activate_body: SharedString,
+    pub activate_address_label: SharedString,
+    pub activate_fee: String,
+    pub activate_fee_pending: SharedString,
+    pub activate_need: String,
+    pub activate_action: SharedString,
     pub sign_out_anyway: SharedString,
     pub sign_out_cancel: SharedString,
     /// How many wallets a sign-out takes, when it is more than one
@@ -235,8 +246,6 @@ impl WalletStrings {
             detail_title: s("home.balanceDetailTitle"),
             detail_total: raw("assets.switcherTotal"),
             detail_all_unpriced: s("home.allUnpriced"),
-            sync_syncing: s("home.syncingLine"),
-            sync_stalled: s("home.syncStalledLine"),
             detail_networks_label: s("home.balanceDetailNetworksLabel"),
             detail_networks_note: s("home.balanceDetailNetworksNote"),
             detail_retrying: s("home.balanceDetailStatusRetrying"),
@@ -297,7 +306,15 @@ impl WalletStrings {
             // carries the part the decision actually turns on — the address and
             // everything under it comes back — and is true everywhere.
             sign_out_keeps: s("settings.signOut.keeps"),
-            sign_out_warning: s("settings.signOut.warning"),
+            unrecoverable_title: s("onboarding.login.refused.multiKeyNotActiveTitle"),
+            unrecoverable_body: s("onboarding.login.refused.multiKeyNotActiveBody"),
+            activate_title: s("activation.card.title"),
+            activate_body: s("activation.card.body"),
+            activate_address_label: s("activation.card.addressLabel"),
+            activate_fee: raw("activation.card.fee"),
+            activate_fee_pending: s("activation.card.feePending"),
+            activate_need: raw("activation.card.needEth"),
+            activate_action: s("activation.card.action"),
             sign_out_anyway: s("settings.signOut.anyway"),
             sign_out_cancel: s("settings.signOut.cancel"),
             sign_out_desc_many: s("settings.signOut.descMany"),

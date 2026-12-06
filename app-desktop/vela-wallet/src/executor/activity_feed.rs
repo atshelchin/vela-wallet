@@ -1045,10 +1045,11 @@ mod tests {
             assert_eq!(records[0].kind, Some(FeedTxKind::Receive));
             assert_eq!(records[0].symbol, "USDC");
             assert_eq!(records[0].decimals, 6);
-            // The core's own valuation of what we wrote: a stablecoin with no
-            // stored price is worth its amount, not zero.
+            // The core's own valuation of what we wrote. Spec 111: no $1
+            // peg — a stablecoin with no stored price has no value said for
+            // it, never a guessed one.
             let usd = vela_core::app::activity_feed::tx_usd_value(&records[0]);
-            assert!((usd - 1.5).abs() < 1e-9, "{usd}");
+            assert!(usd.abs() < 1e-9, "{usd}");
         });
     }
 

@@ -10,8 +10,6 @@
 
 use gpui::{Hsla, SharedString, rgb};
 
-use vela_core::app::clear_signing::ClearTerm;
-
 use super::{SigningStrings, Tone, fill};
 use crate::wallet::fixtures::{ADDRESS_FULL, WALLET_NAME, chain_ethereum};
 
@@ -262,17 +260,13 @@ pub const DESKTOP_STATES: [&str; 10] = [
     dead_code,
     reason = "cross-platform scenario inventory (data-model.md §3)"
 )]
-pub const ALL_STATES: [&str; 46] = [
+pub const ALL_STATES: [&str; 45] = [
     "cs1", "cs2", "cs3", "cs4", "cs5", "cs6", "cs7", "cs8", "cs9", "cs10", "cs11", "cs12", "cs13",
     "cs14", "cs15", "cs16", "cs17", "cs18", "cs19", "cs20", "cs21", "cs22", "cs23", "cs24", "cs25",
     "cs26", "cs27", "cs28", "cs29", "cs30", "cs31", "cs32", "cs33",
     // Spec 032 phase 39: the state nobody had drawn — a cap being TYPED, and
     // the same field with the core refusing what is in it.
     "cs34", "cs35",
-    // The wallet asking itself: the key backup to Ethereum, first-party —
-    // no requester header, the intent as the headline, the network as the
-    // first row, the confirm saying the intent.
-    "cs36",
     // The correctness batch: cs1's transfer with the fee row and the confirm
     // drawn by the live builders from a real fee view — the chain out of
     // reach, a fault inside Vela (#483), the account's previous transaction
@@ -585,7 +579,7 @@ pub fn pin_confirm(
     ))
 }
 
-/// The scenario `VELA_SIGNING_STATE=cs36` names, if it names one — with
+/// The scenario `VELA_SIGNING_STATE=cs35` names, if it names one — with
 /// `VELA_PAGE=gallery`, the window opens with the signing column on that
 /// drawing. Same env-pin family as `VELA_FLOW` and `VELA_GALLERY_TAB`: a
 /// screenshot pass cannot click its way to a request nobody raised.
@@ -1061,60 +1055,6 @@ pub fn build(state: &str, s: &SigningStrings) -> SigningModel {
                 &s.intent_approve,
             );
             m.confirm_enabled = false;
-            m
-        }
-
-        // "Copy this wallet's record to Ethereum", as the live column draws
-        // the core's reading of it (a test holds the two together): the
-        // intent leads as the headline, then Network / Address / Wallet name
-        // / Keys included, each in the core's words — the name is on the
-        // sheet because the copy makes it public; the confirm says the intent.
-        "cs36" => {
-            let term = |term: ClearTerm| s.terms.get(&term).cloned().unwrap_or_default();
-            let intent = term(ClearTerm::IntentBackUpPublicKeys);
-            let mut m = base(
-                s,
-                "cs36",
-                Dapp {
-                    name: "Vela Wallet",
-                    host: "",
-                    letter: "V",
-                    tint: unknown_tint(),
-                },
-                vec![
-                    // Success: the core grades the backup safe — the
-                    // headline still draws it in the base ink.
-                    Block::Intent {
-                        text: intent.clone(),
-                        tone: Tone::Success,
-                    },
-                    // P2.3 (cs-14): where the reading came from, and the
-                    // registry on the card's face with who named it.
-                    Block::Source {
-                        text: s.certain_words("readByVela", &[]),
-                        tone: Tone::Neutral,
-                    },
-                    Block::Source {
-                        text: s.certain_words(
-                            "contractNamed",
-                            &[
-                                ("address", "0x94fD1A…941EA9"),
-                                ("name", "Vela passkey registry"),
-                                ("source", &s.certain_words("sourceList", &[])),
-                            ],
-                        ),
-                        tone: Tone::Neutral,
-                    },
-                    Block::Rows(vec![
-                        row(term(ClearTerm::LabelNetwork), "Ethereum"),
-                        mono_row(term(ClearTerm::LabelAddress), "0x88cCA0…266894"),
-                        row(term(ClearTerm::LabelWalletName), "Interleave"),
-                        row(term(ClearTerm::LabelPublicKeys), "3"),
-                    ]),
-                ],
-                &intent,
-            );
-            m.first_party = true;
             m
         }
 
@@ -2205,6 +2145,34 @@ pub fn admitted_opts() -> vela_core::app::sign_request::SignApproveOpts {
 
 /// [`refusal_pin`]'s sheet for `want`, or `None` for a name it does not know.
 #[must_use]
+/// Spec 111 (B8): answer every activation read in `pending` with "active" —
+/// the wallet these drawings and tests sign for is active on Ethereum, so a
+/// transaction off it is not refused at the gate. What those answers caused
+/// is handed back.
+pub fn answer_active(
+    host: &mut crate::core_host::CoreHost<vela_core::app::sign_request::SignRequest>,
+    pending: Vec<crate::core_host::Pending<vela_core::app::sign_request::SignOperation>>,
+) -> Vec<crate::core_host::Pending<vela_core::app::sign_request::SignOperation>> {
+    use vela_core::app::sign_request::{SignOperation, SignShellResult};
+    let mut rest = Vec::new();
+    for op in pending {
+        match &op.operation {
+            SignOperation::ReadActivation { id, .. } => {
+                let id = id.clone();
+                rest.extend(host.resolve(
+                    op.id,
+                    SignShellResult::ActivationRead {
+                        id,
+                        activation: vela_core::app::activation::Activation::Active,
+                    },
+                ));
+            }
+            _ => rest.push(op),
+        }
+    }
+    rest
+}
+
 pub fn refusal_view(want: &str) -> Option<vela_core::app::sign_request::SignView> {
     use crate::core_host::CoreHost;
     use vela_core::app::sign_request::{
@@ -2249,7 +2217,7 @@ pub fn refusal_view(want: &str) -> Option<vela_core::app::sign_request::SignView
         }],
         active_index: 0,
     });
-    host.dispatch(Event::RequestArrived {
+    let arrived = host.dispatch(Event::RequestArrived {
         id: ID.to_owned(),
         method: "eth_sendTransaction".to_owned(),
         params_json:
@@ -2266,6 +2234,7 @@ pub fn refusal_view(want: &str) -> Option<vela_core::app::sign_request::SignView
         now_ms: 1_000.0,
         first_party: false,
     });
+    let _ = answer_active(&mut host, arrived);
     let ops = host.dispatch(Event::ApproveTapped {
         opts: crate::signing::fixtures::admitted_opts(),
     });
@@ -3130,12 +3099,6 @@ mod tests {
             &s.intent_safe,
             &s.intent_sign_in,
         ];
-        let backup = s
-            .terms
-            .get(&ClearTerm::IntentBackUpPublicKeys)
-            .cloned()
-            .unwrap_or_default();
-        let verbs: Vec<&SharedString> = verbs.into_iter().chain([&backup]).collect();
         for state in ALL_STATES {
             let model = build(state, &s);
             assert!(

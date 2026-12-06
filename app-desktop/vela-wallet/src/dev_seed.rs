@@ -4,7 +4,7 @@
 //!
 //! | Variable | Shape | Written to |
 //! |---|---|---|
-//! | `VELA_SERVICE_ENDPOINTS` | JSON object, the stored camelCase names: `{"bundlerServiceURL": "http://127.0.0.1:9190", "passkeyIndexURL": …}` | `vela.serviceEndpoints`, merged field by field |
+//! | `VELA_SERVICE_ENDPOINTS` | JSON object, the stored camelCase names: `{"bundlerServiceURL": "http://127.0.0.1:9190"}` | `vela.serviceEndpoints`, merged field by field |
 //! | `VELA_RPC_OVERRIDES` | JSON object, chain id → RPC URL: `{"100": "http://127.0.0.1:9145"}` | `vela.networkConfig`, each chain's `rpcURL` (its other settings kept) |
 //!
 //! Each is read ONCE, at launch, before anything reads the store, and is
@@ -26,7 +26,7 @@ use crate::diag::vlog;
 use crate::executor::storage;
 
 /// The stored endpoint names a seed may set — the services this wallet uses.
-const ENDPOINT_FIELDS: [&str; 2] = ["passkeyIndexURL", "bundlerServiceURL"];
+const ENDPOINT_FIELDS: [&str; 1] = ["bundlerServiceURL"];
 
 /// Apply every launch input that is set. Never fails the launch: a seed that
 /// does not parse is said in the log and skipped.
@@ -236,14 +236,16 @@ mod tests {
 
     #[test]
     fn endpoints_are_laid_over_what_is_stored() {
-        let stored = json!({ "bundlerServiceURL": "https://relay.example" });
+        let stored = json!({ "otherClientURL": "https://other.example" });
         let merged = merge_endpoints(
             Some(stored),
-            r#"{"passkeyIndexURL":" http://127.0.0.1:9187 "}"#,
+            r#"{"bundlerServiceURL":" http://127.0.0.1:9190 "}"#,
         )
         .unwrap_or_default();
-        assert_eq!(merged["bundlerServiceURL"], "https://relay.example");
-        assert_eq!(merged["passkeyIndexURL"], "http://127.0.0.1:9187");
+        assert_eq!(merged["otherClientURL"], "https://other.example");
+        assert_eq!(merged["bundlerServiceURL"], "http://127.0.0.1:9190");
+        // Spec 111: the key index is no service this wallet uses.
+        assert!(merge_endpoints(None, r#"{"passkeyIndexURL":"http://127.0.0.1:9187"}"#).is_err());
         assert!(
             merge_endpoints(None, r#"{"bundler":"x"}"#).is_err(),
             "an unknown name"

@@ -151,8 +151,6 @@ impl From<StoredConfig> for NetNetworkConfig {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct StoredEndpoints {
-    #[serde(rename = "passkeyIndexURL", skip_serializing_if = "Option::is_none")]
-    passkey_index_url: Option<String>,
     #[serde(rename = "bundlerServiceURL", skip_serializing_if = "Option::is_none")]
     bundler_service_url: Option<String>,
 }
@@ -160,8 +158,16 @@ struct StoredEndpoints {
 /// The endpoints of the services the wallet no longer uses, as a store from
 /// before keeps them under `vela.serviceEndpoints` (spec 111): the chain data
 /// (`ethereumDataURL`), the fiat rates (`fiatRatesURL`), the multisig service
-/// (`genesisServiceURL`). Dropped at the next endpoint write.
-const RETIRED_ENDPOINT_FIELDS: [&str; 3] = ["ethereumDataURL", "fiatRatesURL", "genesisServiceURL"];
+/// (`genesisServiceURL`), and the key index (`passkeyIndexURL`, and the
+/// older desktop's own spelling of it, `registry`). Dropped at the next
+/// endpoint write.
+const RETIRED_ENDPOINT_FIELDS: [&str; 5] = [
+    "ethereumDataURL",
+    "fiatRatesURL",
+    "genesisServiceURL",
+    "passkeyIndexURL",
+    "registry",
+];
 
 /// The retired RPC provider keys (owner decision 2026-10-29), as a wallet
 /// from before may still hold them — read only for the core to turn them into
@@ -350,7 +356,6 @@ fn read_store() -> NetShellResult {
         // the services always did, and a shell that filled them in would hide
         // "never configured" behind "configured to the default".
         endpoints: NetStoredEndpoints {
-            passkey_index_url: endpoints.passkey_index_url,
             bundler_service_url: endpoints.bundler_service_url,
         },
         provider_keys: NetProviderKeys {
@@ -486,11 +491,6 @@ impl Machine for NetworkAdmin {
             }
             NetOperation::WriteServiceEndpoints { endpoints } => {
                 let _ = write_service_endpoints(endpoints);
-                // Spec 081 FR-002: the registry client holds the endpoint in a
-                // process-wide slot, so saving it to disk is only half the
-                // save. Without this line the new index took effect on the
-                // next launch — and the screen said it had been saved.
-                super::registry::set_registry_url(&endpoints.passkey_index_url);
                 Answer::Now(NetShellResult::Written)
             }
             NetOperation::WriteShownNetworks { record } => {
@@ -633,20 +633,14 @@ impl Machine for NetworkAdmin {
 /// Write the service endpoints, MERGING rather than replacing — and drop the
 /// retired services' fields ([`RETIRED_ENDPOINT_FIELDS`]) on the way.
 ///
-/// `vela.serviceEndpoints` has a second writer — onboarding's passkey-index
-/// override — and a whole-value write from either erases the other's fields.
-/// See `storage::save_registry_endpoint`, which is the same hazard from the
-/// other side.
+/// `vela.serviceEndpoints` may hold fields this build does not write (another
+/// client's), and a whole-value write would erase them.
 fn write_service_endpoints(endpoints: &NetServiceEndpoints) -> Result<(), storage::StorageError> {
     let mut fields = serde_json::Map::new();
     for retired in RETIRED_ENDPOINT_FIELDS {
         // A null field is removed by the merge.
         fields.insert(retired.to_owned(), Value::Null);
     }
-    fields.insert(
-        "passkeyIndexURL".to_owned(),
-        json!(endpoints.passkey_index_url),
-    );
     fields.insert(
         "bundlerServiceURL".to_owned(),
         json!(endpoints.bundler_service_url),
@@ -942,19 +936,17 @@ mod tests {
     fn unconfigured_endpoints_stay_absent_rather_than_defaulted() {
         storage::tests::with_temp_state("net-endpoints-absent", || match read_store() {
             NetShellResult::StoreLoaded { endpoints, .. } => {
-                assert_eq!(endpoints.passkey_index_url, None);
                 assert_eq!(endpoints.bundler_service_url, None);
             }
             other => unreachable!("wrong variant: {other:?}"),
         });
     }
 
-    /// Writing the endpoints must not erase onboarding's index override, and
-    /// vice versa. The two writers share one key; this is the same hazard
-    /// `storage::save_registry_endpoint` guards from the other side. The
-    /// retired services' fields (spec 111) go with the write.
+    /// Writing the endpoints merges: a field this build does not write
+    /// survives it, and the retired services' fields (spec 111, the key
+    /// index's among them) go with the write.
     #[test]
-    fn the_two_writers_of_service_endpoints_do_not_erase_each_other() {
+    fn writing_the_endpoints_merges_and_drops_the_retired_fields() {
         storage::tests::with_temp_state("net-endpoints-two-writers", || {
             if storage::merge_value(
                 storage::KEY_SERVICE_ENDPOINTS,
@@ -965,28 +957,22 @@ mod tests {
                         "genesisServiceURL".to_owned(),
                         json!("https://genesis.example"),
                     ),
+                    ("passkeyIndexURL".to_owned(), json!("https://idx.example")),
+                    ("registry".to_owned(), json!("https://old.example")),
+                    ("otherClientURL".to_owned(), json!("https://other.example")),
                 ]),
             )
             .is_err()
             {
                 unreachable!("could not seed the retired endpoints");
             }
-            if storage::save_registry_endpoint("https://idx.example").is_err() {
-                unreachable!("could not save the index override");
-            }
             if write_service_endpoints(&NetServiceEndpoints {
-                passkey_index_url: "https://idx.example".to_owned(),
                 bundler_service_url: "https://bundler.example".to_owned(),
             })
             .is_err()
             {
                 unreachable!("could not save the endpoints");
             }
-            assert_eq!(
-                storage::load_registry_endpoint().as_deref(),
-                Some("https://idx.example"),
-                "network_admin's write erased onboarding's index endpoint"
-            );
             match read_store() {
                 NetShellResult::StoreLoaded { endpoints, .. } => assert_eq!(
                     endpoints.bundler_service_url.as_deref(),
@@ -1004,6 +990,11 @@ mod tests {
                     "{retired} survived the write"
                 );
             }
+            assert_eq!(
+                stored.get("otherClientURL").and_then(Value::as_str),
+                Some("https://other.example"),
+                "a field this build does not write was erased"
+            );
         });
     }
 

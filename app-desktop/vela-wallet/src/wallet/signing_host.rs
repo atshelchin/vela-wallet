@@ -1199,6 +1199,49 @@ impl SigningHost {
         let was_running = self.pipeline_running();
         for effect in pending {
             let id = effect.id;
+            // Spec 111 (B8): `active` is permanent, so an account the session
+            // already knows is active is answered at once, with no read; a
+            // read's answer reaches the session too, which caches `active`
+            // on the account record for good.
+            if let SignOperation::ReadActivation {
+                id: request,
+                address,
+            } = &effect.operation
+            {
+                let (request, address) = (request.clone(), address.clone());
+                if crate::session::account_activated(&address, cx) {
+                    self.resolve_sign(
+                        id,
+                        SignShellResult::ActivationRead {
+                            id: request,
+                            activation: vela_core::app::activation::Activation::Active,
+                        },
+                        cx,
+                    );
+                    continue;
+                }
+                cx.spawn(async move |host, cx| {
+                    let read = address.clone();
+                    let activation = cx
+                        .background_executor()
+                        .spawn(async move { crate::executor::registry::read_activation(&read) })
+                        .await;
+                    host.update(cx, |host, cx| {
+                        crate::session::activation_known(&address, activation, cx);
+                        host.resolve_sign(
+                            id,
+                            SignShellResult::ActivationRead {
+                                id: request,
+                                activation,
+                            },
+                            cx,
+                        );
+                    })
+                    .ok();
+                })
+                .detach();
+                continue;
+            }
             match sign_executor::perform(&effect.operation, &self.ctx) {
                 SignAnswer::Now(result) => self.resolve_sign(id, result, cx),
                 SignAnswer::Blocking(work) => {
@@ -2499,7 +2542,7 @@ mod tests {
             }],
             active_index: 0,
         });
-        host.dispatch(SignEvent::RequestArrived {
+        let arrived = host.dispatch(SignEvent::RequestArrived {
             id: "rid-w3".to_owned(),
             method: "eth_sendTransaction".to_owned(),
             params_json:
@@ -2516,6 +2559,7 @@ mod tests {
             now_ms: 1_000.0,
             first_party: false,
         });
+        let _ = crate::signing::fixtures::answer_active(&mut host, arrived);
         let ops = host.dispatch(SignEvent::ApproveTapped {
             opts: crate::signing::fixtures::admitted_opts(),
         });
@@ -3531,6 +3575,7 @@ mod approve_tests {
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: vela_core::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
         };
         SignContext::new(&account, CeremonyChannel::new().ceremony(0))
     }
@@ -3749,6 +3794,7 @@ mod sim_wait_tests {
             signing_domain: vela_core::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: vela_core::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
         };
         SignContext::new(&account, CeremonyChannel::new().ceremony(0))
     }

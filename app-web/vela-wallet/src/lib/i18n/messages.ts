@@ -272,6 +272,12 @@ const FLOW_PROMPT_KEYS = [
 	// title and body keys).
 	'onboarding.login.chainUnreachableTitle',
 	'onboarding.login.chainUnreachableBody',
+	// D6: the legacy registry, asked by the passkey's key alone, did not
+	// answer — the address question is offered as well as Try again.
+	'onboarding.login.enterAddressInstead',
+	// D6: a key that founded several wallets — the person picks one.
+	'onboarding.login.chooseWallet.title',
+	'onboarding.login.chooseWallet.body',
 	...SIGN_IN_REFUSED_KEYS,
 	// The address a new device asks for (`LoginView.needs_address`).
 	'onboarding.login.addressTitle',
@@ -290,6 +296,8 @@ const FLOW_PROMPT_KEYS = [
 	'onboarding.login.addWalletBody',
 	'onboarding.login.addAddressBody',
 	'onboarding.login.statusReadingChain',
+	// D6: the read in flight is the legacy registry's — not "from Ethereum".
+	'onboarding.login.statusReadingSetup',
 	'onboarding.login.addressPlaceholder',
 	'onboarding.login.addressContinue',
 	'common.tryAgain',

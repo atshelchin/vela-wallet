@@ -20,7 +20,10 @@ export async function readChain(chainId: number, read: ChainRead): Promise<Chain
 			: (['eth_call', [{ to: read.to, data: read.data }, 'latest']] as const);
 	let response: Awaited<ReturnType<typeof rpcCall>>;
 	try {
-		response = await rpcCall(method, [...params], chainId);
+		// The person's own ask — they pressed Sign in, or Try again after
+		// "Can't read the blockchain": every node is tried past its cooldown
+		// (r17-10), so a Try again is never answered from the last failure.
+		response = await rpcCall(method, [...params], chainId, { person: true });
 	} catch {
 		return { type: 'unreachable' };
 	}

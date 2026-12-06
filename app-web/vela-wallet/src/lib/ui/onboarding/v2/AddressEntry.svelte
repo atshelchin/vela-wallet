@@ -27,6 +27,11 @@
 		/** The core is reading the wallet's keys from the chain. */
 		reading: boolean;
 		/**
+		 * The read is the legacy registry's on Gnosis (`reading_registry`), not
+		 * Ethereum's: the line says "Reading the wallet setup…".
+		 */
+		readingRegistry?: boolean;
+		/**
 		 * Which door asks: `add` (Add a wallet — the address first, the passkey
 		 * after) or `fallback` (a passkey already signed and matched no wallet
 		 * here). Only the sentence under the title differs.
@@ -43,6 +48,7 @@
 	let {
 		strings,
 		reading,
+		readingRegistry = false,
 		door = 'fallback',
 		initial = '',
 		cancelLabel,
@@ -84,7 +90,11 @@
 	/>
 	{#if reading}
 		<p class="reading" role="status" data-testid="signin-address-reading">
-			{strings('onboarding.login.statusReadingChain')}
+			{strings(
+				readingRegistry
+					? 'onboarding.login.statusReadingSetup'
+					: 'onboarding.login.statusReadingChain'
+			)}
 		</p>
 	{/if}
 	<div class="actions">

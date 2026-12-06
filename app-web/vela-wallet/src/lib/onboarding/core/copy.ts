@@ -210,6 +210,10 @@ export type PromptCopy = {
 	/** Present only for the prompts whose answer changes the flow: the free
 	 *  retry of a chain read nobody answered (`chain_unreachable`). */
 	confirm?: { confirmLabel: string; cancelLabel: string };
+	/** A secondary way on, beside the confirm: the legacy registry unanswered
+	 *  by key (`chain_unreachable` with `address_instead`) — "Enter the address
+	 *  instead". */
+	alternative?: string;
 };
 
 /** One entry per notice or question the core can raise. */
@@ -280,13 +284,16 @@ export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): 
 		case 'chain_unreachable':
 			// Spec 111: no node answered the read of the wallet's keys. Nothing
 			// was saved; "Try again" reads again (no new passkey prompt).
+			// D6: the legacy registry, asked by the passkey's key before any
+			// address, may also be passed by: the address question instead.
 			return {
 				title: t('onboarding.login.chainUnreachableTitle'),
 				message: t('onboarding.login.chainUnreachableBody'),
 				confirm: {
 					confirmLabel: t('common.tryAgain'),
 					cancelLabel: t('common.cancel')
-				}
+				},
+				...(kind.address_instead ? { alternative: t('onboarding.login.enterAddressInstead') } : {})
 			};
 		case 'sign_in_refused':
 			// Spec 111 (B11): Ethereum and the passkey are the proof; either

@@ -135,7 +135,10 @@ const DISPATCHED: Record<string, Place> = {
 	'login.cancel': { later: 'signing in: leaving the address the sign-in asked for' },
 	// Spec 111 B14: a not-yet-active wallet, from each of its passkeys.
 	'login.add_wallet_key': { later: 'signing in: the next passkey’s own ceremony' },
-	'login.stop_collecting': { later: 'signing in: leaving the passkey collection' }
+	'login.stop_collecting': { later: 'signing in: leaving the passkey collection' },
+	// Spec 111 D6: a passkey whose key founded several legacy wallets — the
+	// person picks one, inside the sign-in's own ceremony.
+	'login.wallet_chosen': { later: 'signing in: picking the wallet the passkey founded' }
 };
 
 /** Resident methods the screens call. */

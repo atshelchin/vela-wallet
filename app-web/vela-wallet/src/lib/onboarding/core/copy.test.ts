@@ -232,6 +232,31 @@ describe('address-first sign-in prompts', () => {
 		}
 	});
 
+	it('the legacy registry unanswered by key also offers the address instead (D6)', async () => {
+		const { promptCopy } = await import('./copy');
+		const { FLOW_KEYS } = await import('#lib/i18n/messages.ts');
+		const t = (key: string) => key;
+		const copy = promptCopy({ type: 'chain_unreachable', address_instead: true }, t);
+		expect(copy.confirm).toEqual({
+			confirmLabel: 'common.tryAgain',
+			cancelLabel: 'common.cancel'
+		});
+		expect(copy.alternative).toBe('onboarding.login.enterAddressInstead');
+		expect(FLOW_KEYS as readonly string[]).toContain(copy.alternative);
+		expect(promptCopy({ type: 'chain_unreachable' }, t).alternative).toBeUndefined();
+	});
+
+	it('the wallet picker and the registry’s reading line are handed to the page (D6)', async () => {
+		const { FLOW_KEYS } = await import('#lib/i18n/messages.ts');
+		for (const key of [
+			'onboarding.login.chooseWallet.title',
+			'onboarding.login.chooseWallet.body',
+			'onboarding.login.statusReadingSetup'
+		]) {
+			expect(FLOW_KEYS as readonly string[], key).toContain(key);
+		}
+	});
+
 	it('a refusal is said in the core’s title and body, a notice with no confirm', async () => {
 		const { promptCopy } = await import('./copy');
 		const t = (key: string) => `«${key}»`;

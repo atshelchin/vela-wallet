@@ -40,8 +40,11 @@ export type OnboardingEffect = { id: number; operation: ShellOperation };
 
 export type ExecutorDeps = {
 	/** Show a notice or ask a question. `confirmable` selects a two-button
-	 *  dialog whose answer is a business decision the core acts on. */
-	prompt(kind: PromptKind, confirmable: boolean): Promise<boolean>;
+	 *  dialog whose answer is a business decision the core acts on.
+	 *  `'alternative'`: the person chose the prompt's secondary action
+	 *  (`chain_unreachable` with `address_instead`: "Enter the address
+	 *  instead"). */
+	prompt(kind: PromptKind, confirmable: boolean): Promise<boolean | 'alternative'>;
 	/** Hand the wallet to the app and leave onboarding. */
 	complete(mode: CompletionMode): Promise<void>;
 };
@@ -249,11 +252,12 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				await waitCancellably(operation.ms, signal);
 				return { type: 'waited' };
 
-			case 'prompt':
-				return {
-					type: 'prompt_answered',
-					accepted: await deps.prompt(operation.kind, operation.confirmable)
-				};
+			case 'prompt': {
+				const answer = await deps.prompt(operation.kind, operation.confirmable);
+				return answer === 'alternative'
+					? { type: 'prompt_alternative' }
+					: { type: 'prompt_answered', accepted: answer };
+			}
 
 			case 'complete_onboarding':
 				await deps.complete(operation.mode);

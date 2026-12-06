@@ -19,6 +19,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { en } from './live-helpers';
 
 const ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7';
+/** The legacy registry contract (`registry_chain::REGISTRY`), lowercase. */
+const REGISTRY = '0x94fd1a891eb6c5f340622baf2f3a0cb70a941ea9';
 
 /** Every JSON-RPC call off this origin, with when it was made; answered as an empty chain. */
 async function emptyChain(
@@ -35,6 +37,23 @@ async function emptyChain(
 		}
 		if (!body || typeof body.method !== 'string') return route.abort('failed');
 		calls.push({ method: body.method, params: body.params ?? [], at: Date.now() });
+		// The legacy registry on Gnosis (spec 111 D6, asked by key at Sign in)
+		// answers as the contract does for a key it never heard of: no entry,
+		// no groups.
+		const call = body.params?.[0] as { to?: string; data?: string } | undefined;
+		if (body.method === 'eth_call' && call?.to?.toLowerCase() === REGISTRY) {
+			const data = call.data ?? '';
+			const result = data.startsWith('0x2776d098')
+				? '0x' + '0'.repeat(64)
+				: data.startsWith('0xcc7aae8e')
+					? '0x' + '0'.repeat(64) + '0'.repeat(62) + '40' + '0'.repeat(64)
+					: null;
+			if (result)
+				return route.fulfill({
+					contentType: 'application/json',
+					body: JSON.stringify({ jsonrpc: '2.0', id: body.id ?? 1, result })
+				});
+		}
 		const answers: Record<string, unknown> = { eth_chainId: '0x1', eth_getCode: '0x' };
 		return route.fulfill({
 			contentType: 'application/json',

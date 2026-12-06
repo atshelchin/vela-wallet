@@ -40,6 +40,7 @@
 	import AddMethodPicker from '#lib/ui/onboarding/v2/AddMethodPicker.svelte';
 	import AddressEntry from '#lib/ui/onboarding/v2/AddressEntry.svelte';
 	import KeyCollection from '#lib/ui/onboarding/v2/KeyCollection.svelte';
+	import WalletPicker from '#lib/ui/onboarding/v2/WalletPicker.svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import SocialMeta from '#lib/ui/SocialMeta.svelte';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
@@ -84,7 +85,10 @@
 
 	let loginView = $state<LoginView | null>(null);
 	let login: LoginSession | null = null;
-	let pending = $state<{ copy: PromptCopy; resolve: (accepted: boolean) => void } | null>(null);
+	let pending = $state<{
+		copy: PromptCopy;
+		resolve: (answer: boolean | 'alternative') => void;
+	} | null>(null);
 
 	/**
 	 * The press has been accepted but the core is not up yet.
@@ -165,6 +169,10 @@
 	const needsAddress = $derived(loginView?.needs_address ?? false);
 	/** The wallet's keys are being read from the chain. */
 	const readingChain = $derived(loginView?.reading_chain ?? false);
+	/** …from the legacy registry on Gnosis (D6), not from Ethereum. */
+	const readingRegistry = $derived(loginView?.reading_registry ?? false);
+	/** D6: the passkey's key founded several wallets — the person picks one. */
+	const choosing = $derived(loginView?.choosing_wallet ?? null);
 	/** The person closed the address sheet — not a passkey sheet closed (ob-13). */
 	let addressCancelled = false;
 	/**
@@ -173,7 +181,7 @@
 	 */
 	const collecting = $derived(loginView?.collecting_keys ?? null);
 
-	function prompt(kind: PromptKind): Promise<boolean> {
+	function prompt(kind: PromptKind): Promise<boolean | 'alternative'> {
 		if (kind.type === 'sign_in_failed') signInEnded('error');
 		else if (kind.type === 'sign_in_refused') signInEnded('rejected');
 		else if (kind.type === 'not_supported_login' || kind.type === 'incompatible_login')
@@ -203,10 +211,16 @@
 	function noteLoginView(prev: LoginView | null, next: LoginView): void {
 		// The prompt a refusal raises is requested in the same step that goes
 		// idle; it reaches `prompt` before this timer fires, and closes the
-		// attempt first.
-		// B14: waiting for the next passkey of a wallet being assembled is
-		// not the end of the attempt.
-		if (prev?.busy === true && !next.busy && !next.collecting_keys)
+		// attempt first. The address question, the wallet picker and the wait
+		// for the next passkey of a wallet being assembled (B14) are not the
+		// end of an attempt: the passkey signed, and the same attempt goes on.
+		if (
+			prev?.busy === true &&
+			!next.busy &&
+			!next.needs_address &&
+			!next.collecting_keys &&
+			!next.choosing_wallet
+		)
 			setTimeout(() => {
 				// ob-13: still open means no prompt said anything — the passkey
 				// sheet was closed or refused, or this device had no passkey to
@@ -401,9 +415,15 @@
 
 			{#if readingChain && !needsAddress}
 				<!-- Add a wallet: the core reads the wallet's keys from Ethereum
-				     before any passkey is asked. -->
+				     before any passkey is asked. Sign in: a passkey no wallet here
+				     knows is looked up in the legacy registry on Gnosis first (D6)
+				     — that read is not "from Ethereum". -->
 				<p class="readingChain" role="status" data-testid="signin-reading-chain">
-					{strings('onboarding.login.statusReadingChain')}
+					{strings(
+						readingRegistry
+							? 'onboarding.login.statusReadingSetup'
+							: 'onboarding.login.statusReadingChain'
+					)}
 				</p>
 			{/if}
 
@@ -512,9 +532,35 @@
 		<AddressEntry
 			{strings}
 			reading={readingChain}
+			{readingRegistry}
 			onSubmit={(address) => login?.dispatch({ type: 'address_entered', address })}
 			onCancel={() => {
 				addressCancelled = true;
+				login?.dispatch({ type: 'cancel' });
+			}}
+		/>
+	</BottomSheet>
+{/if}
+{#if choosing}
+	<!-- Spec 111 D6: the passkey's key founded several wallets made before
+	     spec 111 — each by its recorded name and short address. -->
+	<BottomSheet
+		title={strings('onboarding.login.chooseWallet.title')}
+		hideTitle
+		variant="prompt"
+		onclose={() => {
+			// Closed by the person, from a resting state: the attempt ends
+			// here, without the "nothing was signed" notice.
+			signInEnded('cancelled');
+			login?.dispatch({ type: 'cancel' });
+		}}
+	>
+		<WalletPicker
+			{strings}
+			wallets={choosing}
+			onPick={(address) => login?.dispatch({ type: 'wallet_chosen', address })}
+			onCancel={() => {
+				signInEnded('cancelled');
 				login?.dispatch({ type: 'cancel' });
 			}}
 		/>
@@ -558,6 +604,10 @@
 		dismissLabel={strings('common.gotIt')}
 		onAnswer={(accepted) => {
 			pending?.resolve(accepted);
+			pending = null;
+		}}
+		onAlternative={() => {
+			pending?.resolve('alternative');
 			pending = null;
 		}}
 	/>

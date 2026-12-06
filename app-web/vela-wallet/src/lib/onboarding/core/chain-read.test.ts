@@ -8,11 +8,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 const pool = vi.hoisted(() => ({
 	calls: [] as { method: string; params: unknown[]; chainId: number }[],
+	options: [] as unknown[],
 	answer: (() => ({ jsonrpc: '2.0', id: 1, result: '0x' })) as () => unknown
 }));
 vi.mock('#lib/services/rpc-adapter.ts', () => ({
-	rpcCall: vi.fn(async (method: string, params: unknown[], chainId: number) => {
+	rpcCall: vi.fn(async (method: string, params: unknown[], chainId: number, options?: unknown) => {
 		pool.calls.push({ method, params, chainId });
+		pool.options.push(options);
 		return pool.answer();
 	})
 }));
@@ -28,6 +30,13 @@ describe('readChain', () => {
 		expect(pool.calls).toEqual([
 			{ method: 'eth_getCode', params: ['0xabc', 'latest'], chainId: 1 }
 		]);
+	});
+
+	it('is the person’s own ask: the pool tries every node past its cooldowns', async () => {
+		pool.options.length = 0;
+		pool.answer = () => ({ jsonrpc: '2.0', id: 1, result: '0x' });
+		await readChain(100, { type: 'call', to: '0xreg', data: '0x1234' });
+		expect(pool.options).toEqual([{ person: true }]);
 	});
 
 	it('call: eth_call with the core’s data; an empty `0x` is an answer', async () => {

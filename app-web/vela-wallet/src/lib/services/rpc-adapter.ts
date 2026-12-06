@@ -59,11 +59,14 @@ interface RPCResponse {
  *
  * Bundler methods are routed through the bundler endpoint pool.
  * Standard RPC methods are routed through the RPC endpoint pool.
+ * `options.person`: the person asked for this read themselves (r17-10) — the
+ * pool sweeps every node past its cooldowns, and always actually sends it.
  */
 export async function rpcCall(
 	method: string,
 	params: unknown[],
-	chainId: number
+	chainId: number,
+	options: { person?: boolean } = {}
 ): Promise<RPCResponse> {
 	if (BUNDLER_METHODS.has(method)) {
 		// The relay faults (spec 026 T223) sit at this chokepoint, so every
@@ -89,7 +92,7 @@ export async function rpcCall(
 		}
 		return poolBundlerCall(method, params, chainId);
 	}
-	return poolRpcCall(method, params, chainId);
+	return poolRpcCall(method, params, chainId, 0, options);
 }
 
 /**

@@ -24,6 +24,11 @@
 		dismissLabel: string;
 		/** true = accepted, false = declined or dismissed. */
 		onAnswer: (accepted: boolean) => void;
+		/**
+		 * The person chose `copy.alternative` (drawn only with this). Called
+		 * INSTEAD of `onAnswer`, once the sheet has closed.
+		 */
+		onAlternative?: () => void;
 		/** The confirm takes no tap yet (an agent's request just up). */
 		confirmDisabled?: boolean;
 		/**
@@ -38,7 +43,8 @@
 		dismissLabel,
 		onAnswer,
 		confirmDisabled = false,
-		refuseFirst = false
+		refuseFirst = false,
+		onAlternative
 	}: Props = $props();
 
 	const desktop = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
@@ -54,7 +60,17 @@
 	});
 
 	/** A dismissal is a refusal — the core reads it as `accepted: false`. */
-	let answer = false;
+	let answer: boolean | 'alternative' = false;
+
+	function alternative() {
+		answer = 'alternative';
+		close();
+	}
+
+	function settle() {
+		if (answer === 'alternative' && onAlternative) onAlternative();
+		else onAnswer(answer === true);
+	}
 
 	function accept() {
 		answer = true;
@@ -68,7 +84,7 @@
 
 	function close() {
 		if (sheet) sheet.requestClose();
-		else onAnswer(answer);
+		else settle();
 	}
 </script>
 
@@ -88,6 +104,14 @@
 				<Button variant="primary" shape="rounded" disabled={confirmDisabled} onclick={accept}
 					>{copy.confirm.confirmLabel}</Button
 				>
+				{#if copy.alternative && onAlternative}
+					<Button
+						variant="secondary"
+						shape="rounded"
+						testid="prompt-alternative"
+						onclick={alternative}>{copy.alternative}</Button
+					>
+				{/if}
 				<Button variant="secondary" shape="rounded" onclick={decline}
 					>{copy.confirm.cancelLabel}</Button
 				>
@@ -113,13 +137,7 @@
 		<div class="card" transition:dialogPop|global>{@render body()}</div>
 	</div>
 {:else}
-	<BottomSheet
-		bind:this={sheet}
-		title={copy.title}
-		hideTitle
-		variant="prompt"
-		onclose={() => onAnswer(answer)}
-	>
+	<BottomSheet bind:this={sheet} title={copy.title} hideTitle variant="prompt" onclose={settle}>
 		{@render body()}
 	</BottomSheet>
 {/if}

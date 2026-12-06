@@ -93,9 +93,11 @@ import type {
 	HistoryModel,
 	ReceiveHeldModel,
 	ReceiveListModel,
+	ReceiveNoticeModel,
 	ReceiveQrModel
 } from './model';
 import type { ReceiveStanding } from '#lib/core/kernels.ts';
+import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
 
 export interface FlowsLiveInputs {
 	balance: BalanceView;
@@ -159,6 +161,32 @@ export interface FlowsLiveInputs {
 	 * now. Absent: Receive as ever (a receivable account, a multisig).
 	 */
 	receiveHeld?: { standing: ReceiveStanding; checking: boolean };
+	/**
+	 * Spec 111 B14: the core's `pre_activation` for the account shown while
+	 * it is not known to be active (not saved to Ethereum). Absent: active —
+	 * Receive as ever.
+	 */
+	receiveScope?: { pre: PreActivation };
+}
+
+/**
+ * Spec 111 B14: the warning Receive draws before activation — the core's
+ * title ("Until this wallet is saved to Ethereum, receive on Ethereum only.",
+ * or the gate's "can't confirm" with that sentence under it), and the storage
+ * line when the core names it. No amounts (owner, 2026-12-07). `undefined`
+ * when the account is active (or the words are not here).
+ */
+export function receiveNoticeOf(
+	scope: FlowsLiveInputs['receiveScope'],
+	fm: WalletFlowMessages | undefined
+): ReceiveNoticeModel | undefined {
+	if (scope === undefined || fm === undefined) return undefined;
+	const word = (key: string | null | undefined) =>
+		key ? ((fm as Record<string, string>)[key] ?? '') : '';
+	const { pre } = scope;
+	const lines = [word(pre.receive_line_key)];
+	if (pre.storage_key) lines.push(word(pre.storage_key));
+	return { title: word(pre.receive_title_key), lines: lines.filter((l) => l !== '') };
 }
 
 /**
@@ -289,23 +317,35 @@ function liveReceiveList(model: ReceiveListModel, inputs: FlowsLiveInputs): Rece
 	if (held !== undefined) return { ...model, rows: [], held };
 	const template = model.rows[0];
 	const networks = receiveNetworks();
+	// B14: not active yet — Ethereum only; every other network says it opens
+	// after activation, with no copy and no code.
+	const scope = inputs.receiveScope;
+	const notice = receiveNoticeOf(scope, inputs.fm);
+	const locked = (chainId: number) =>
+		scope !== undefined && chainId !== scope.pre.receive_chain_id
+			? (inputs.fm?.['receive.beforeActivation.othersLocked'] ?? '')
+			: undefined;
 	return {
 		...model,
+		...(notice === undefined ? {} : { notice }),
 		subtitle:
 			inputs.fm === undefined
 				? model.subtitle
 				: fill(inputs.fm['receive.networksLine'], { count: networks.length }),
-		rows: networks.map((n) => ({
-			name: n.displayName,
-			code: nativeSymbol(n.chainId),
-			badgeColor: chainColor(n.chainId),
-			chainId: n.chainId,
-			logoUrl: chainLogoURL(n.chainId),
-			addressDisplay: shortenAddress(identity.address),
-			addressFull: identity.address,
-			copyLabel: template?.copyLabel ?? '',
-			qrLabel: template?.qrLabel ?? ''
-		}))
+		rows: networks.map((n) => {
+			const closed = locked(n.chainId);
+			return {
+				name: n.displayName,
+				code: nativeSymbol(n.chainId),
+				badgeColor: chainColor(n.chainId),
+				chainId: n.chainId,
+				logoUrl: chainLogoURL(n.chainId),
+				addressDisplay: shortenAddress(identity.address),
+				...(closed === undefined ? { addressFull: identity.address } : { locked: closed }),
+				copyLabel: template?.copyLabel ?? '',
+				qrLabel: template?.qrLabel ?? ''
+			};
+		})
 	};
 }
 
@@ -408,6 +448,33 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 		};
 	}
 	const { chainId, token } = receiveSubject(inputs, model.contract !== undefined);
+	// B14: a wallet not active yet shows no code for a network other than
+	// Ethereum — its words in the code's place (a held token's code, or the
+	// sidebar's filter, can name another chain).
+	const scope = inputs.receiveScope;
+	const notice = receiveNoticeOf(scope, inputs.fm);
+	if (scope !== undefined && notice !== undefined && chainId !== scope.pre.receive_chain_id) {
+		const {
+			code: _code,
+			share: _share,
+			network: _network,
+			watch: _watch,
+			explorerUrl: _explorer,
+			...rest
+		} = model;
+		void [_code, _share, _network, _watch, _explorer];
+		return {
+			...rest,
+			contract: model.contract && { ...model.contract, copyValue: undefined },
+			account: {
+				...model.account,
+				name: identity.name,
+				identiconSvg: identity.identiconSvg,
+				lines: ['', '']
+			},
+			held: { title: notice.title, body: notice.lines.join(' ') }
+		};
+	}
 	const network = chainName(chainId);
 	const fm = inputs.fm;
 	const title =
@@ -432,6 +499,7 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 	return {
 		...model,
 		...(watch === undefined ? {} : { watch }),
+		...(notice === undefined ? {} : { notice }),
 		title,
 		// The code is the ADDRESS, encoded (spec 028 T411). Until now this screen
 		// drew 021's placeholder pattern, which never encoded anything — a person

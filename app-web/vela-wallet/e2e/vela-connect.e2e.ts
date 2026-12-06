@@ -338,19 +338,17 @@ test.describe('Vela Connect', () => {
 
 		// The sheet opens already refused: the reason and the way forward, no
 		// fee, no confirm — and Close is the one way out.
-		await expect(popup.getByText('Activate this wallet on Ethereum first')).toBeVisible({
+		await expect(popup.getByText(en('activation.gate.notActiveReason'))).toBeVisible({
 			timeout: 60_000
 		});
-		await expect(
-			popup.getByText(/sends only on Ethereum until it's activated there/)
-		).toBeVisible();
+		await expect(popup.getByText(en('activation.gate.notActiveWay'))).toBeVisible();
 		await expect(popup.getByTestId('signing-confirm')).toHaveCount(0);
 		await popup.getByRole('button', { name: 'Close', exact: true }).last().click();
 
 		// The site is told — EIP-1193 4100 with the reason, never "user rejected".
 		const refused = await answerFor(site, 'send');
 		expect(refused.code).toBe(4100);
-		expect(refused.message).toContain('not active on Ethereum');
+		expect(refused.message).toContain('not saved to Ethereum');
 		await context.close();
 	});
 

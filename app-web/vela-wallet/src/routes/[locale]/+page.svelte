@@ -39,6 +39,7 @@
 	import IntroCarousel from '#lib/ui/intro/IntroCarousel.svelte';
 	import AddMethodPicker from '#lib/ui/onboarding/v2/AddMethodPicker.svelte';
 	import AddressEntry from '#lib/ui/onboarding/v2/AddressEntry.svelte';
+	import KeyCollection from '#lib/ui/onboarding/v2/KeyCollection.svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import SocialMeta from '#lib/ui/SocialMeta.svelte';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
@@ -166,6 +167,11 @@
 	const readingChain = $derived(loginView?.reading_chain ?? false);
 	/** The person closed the address sheet — not a passkey sheet closed (ob-13). */
 	let addressCancelled = false;
+	/**
+	 * Spec 111 B14: no Safe on Ethereum and the passkey alone doesn't make the
+	 * address — the core collects the wallet's passkeys, one by one.
+	 */
+	const collecting = $derived(loginView?.collecting_keys ?? null);
 
 	function prompt(kind: PromptKind): Promise<boolean> {
 		if (kind.type === 'sign_in_failed') signInEnded('error');
@@ -198,7 +204,9 @@
 		// The prompt a refusal raises is requested in the same step that goes
 		// idle; it reaches `prompt` before this timer fires, and closes the
 		// attempt first.
-		if (prev?.busy === true && !next.busy)
+		// B14: waiting for the next passkey of a wallet being assembled is
+		// not the end of the attempt.
+		if (prev?.busy === true && !next.busy && !next.collecting_keys)
 			setTimeout(() => {
 				// ob-13: still open means no prompt said anything — the passkey
 				// sheet was closed or refused, or this device had no passkey to
@@ -509,6 +517,28 @@
 				addressCancelled = true;
 				login?.dispatch({ type: 'cancel' });
 			}}
+		/>
+	</BottomSheet>
+{/if}
+{#if collecting}
+	<!-- Spec 111 B14: a wallet not activated yet, from each of its passkeys. -->
+	<BottomSheet
+		title={strings('onboarding.login.collect.title')}
+		hideTitle
+		variant="prompt"
+		onclose={() => {
+			// Closed by the person, from a resting state: no timer runs, so
+			// the attempt ends here, without the "nothing was signed" notice.
+			signInEnded('cancelled');
+			login?.dispatch({ type: 'cancel' });
+		}}
+	>
+		<KeyCollection
+			{strings}
+			collection={collecting}
+			busy={loginView?.busy ?? false}
+			onNext={(method) => login?.dispatch({ type: 'add_wallet_key', method })}
+			onStop={() => login?.dispatch({ type: 'stop_collecting' })}
 		/>
 	</BottomSheet>
 {/if}

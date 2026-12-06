@@ -355,7 +355,7 @@ class Transfers {
 			if (reviewed === 'gate:not_active')
 				return reason(
 					'not_activated',
-					'activate this wallet on Ethereum first: it sends only on Ethereum until then'
+					'save this wallet to Ethereum first: it sends only on Ethereum until then'
 				);
 			if (reviewed === 'gate:unknown')
 				return reason('not_ready', 'could not confirm the wallet is active on Ethereum');

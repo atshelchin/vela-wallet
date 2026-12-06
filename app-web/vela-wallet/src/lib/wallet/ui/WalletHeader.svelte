@@ -2,6 +2,7 @@
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import { identiconViewer } from '../identicon-viewer.svelte';
 	import { receiveIdentity } from '#lib/onboarding/core/receive-identity.svelte.ts';
+	import { preActivation } from '../pre-activation.svelte';
 	import type { WalletHeaderModel } from '../model';
 	import { UTILITY_ICONS } from '../icons';
 	import Icon from './Icon.svelte';
@@ -31,6 +32,10 @@
 
 	async function copyAddress(): Promise<void> {
 		if (receiveIdentity.held(header.addressFull) !== null) return;
+		// Spec 111 B14: not active yet — Receive (Ethereum only, with the
+		// warning) instead of a bare copy that says nothing about where it is
+		// safe to use.
+		if (preActivation.redirect(header.addressFull)) return;
 		try {
 			await navigator.clipboard.writeText(header.addressFull);
 		} catch {

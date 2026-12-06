@@ -22,6 +22,7 @@ import {
 	requestWindow,
 	confirmSigning
 } from './extension-helpers';
+import { en } from './live-helpers';
 
 const APP_ROOT = join(import.meta.dirname, '..');
 const PORT = 8813;
@@ -353,10 +354,10 @@ test.describe('signing for a dApp', () => {
 		}) as Promise<AskResult>;
 
 		const win = await requestWindow(context);
-		await expect(win.getByText('Activate this wallet on Ethereum first')).toBeVisible({
+		await expect(win.getByText(en('activation.gate.notActiveReason'))).toBeVisible({
 			timeout: 30_000
 		});
-		await expect(win.getByText(/sends only on Ethereum until it's activated there/)).toBeVisible();
+		await expect(win.getByText(en('activation.gate.notActiveWay'))).toBeVisible();
 		// Not a read that failed: nothing to try again.
 		await expect(win.getByTestId('signing-gate-retry')).toHaveCount(0);
 		await expect(win.getByTestId('signing-confirm')).toHaveCount(0);
@@ -364,7 +365,7 @@ test.describe('signing for a dApp', () => {
 		const answer = await asked;
 		expect(answer.ok).toBe(false);
 		expect(answer.code).toBe(4100);
-		expect(answer.message).toContain('not active on Ethereum');
+		expect(answer.message).toContain('not saved to Ethereum');
 		await context.close();
 	});
 

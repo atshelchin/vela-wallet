@@ -1,39 +1,38 @@
 <script lang="ts">
 	/**
-	 * Spec 111 "Activate": the home's one card while the wallet is not active
-	 * on Ethereum — its Ethereum address, the ETH the activation needs (its
-	 * quoted fee), and Activate once the balance covers it.
+	 * Spec 111 "Activate" — in the copy, "Save this wallet to Ethereum" (the
+	 * copy never says "activate"; the code keeps `activation`): the home's one
+	 * card while the wallet is not active on Ethereum.
 	 *
-	 * Every fact is the core's (`activate_card`): whether there is a card at
-	 * all (none while the activation is unknown or the wallet is active), the
-	 * fee and the balance it was handed, what is still missing, and whether the
-	 * button is live. This draws them. Activate opens the ordinary send as the
-	 * activation (`activate: true`): quoted, previewed, signed and submitted
-	 * like any send, paid from the account's own ETH (D4).
+	 * B14 (owner, 2026-12-07): a title, ONE body for every wallet (its address
+	 * setup is stored only in this browser until its first transaction on
+	 * Ethereum mainnet saves it; cleared before then, it may not be
+	 * recoverable), the browser line when `navigator.storage.persist()` was
+	 * refused (`storage_key`), and Save to Ethereum — only once the core says
+	 * the balance already covers it (`activate_card`'s `enabled`). No address
+	 * and no amounts: an address beside "send money here" reads like a scam.
+	 * The button opens the ordinary send as the activation (`activate:
+	 * true`), where the fee is shown at confirm like any send's, paid from the
+	 * account's own ETH (D4).
 	 */
-	import AddressText from '#lib/ui/AddressText.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import { formatWeiToEth } from '#lib/services/format-eth.ts';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
 	import Icon from '#lib/wallet/ui/Icon.svelte';
 	import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
+	import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
 	import type { WalletMessages } from '../messages';
 
 	interface Props {
 		card: ActivateCard;
+		/** The core's pre-activation answer; `null`: nothing more to say. */
+		pre?: PreActivation | null;
 		copy: WalletMessages['activation'];
 		onactivate: () => void;
 	}
 
-	let { card, copy, onactivate }: Props = $props();
+	let { card, pre = null, copy, onactivate }: Props = $props();
 
-	const eth = (wei: string) => formatWeiToEth(BigInt(wei));
-	const fee = $derived(
-		card.fee_wei == null ? copy.feePending : copy.fee.replace('{{amount}}', eth(card.fee_wei))
-	);
-	const need = $derived(
-		card.shortfall_wei == null ? null : copy.needEth.replace('{{amount}}', eth(card.shortfall_wei))
-	);
+	const storage = $derived(pre?.storage_key ? copy.storageAtRisk : null);
 </script>
 
 <section class="activate" data-testid="activate-card" aria-labelledby="activate-title">
@@ -41,27 +40,18 @@
 		<span class="glyph"><Icon icon={UTILITY_ICONS['circle-alert']} size="md" /></span>
 		<div class="text">
 			<h2 class="title" id="activate-title">{copy.title}</h2>
-			<p class="body">{copy.body}</p>
+			<p class="body" data-testid="activate-body">{copy.body}</p>
+			{#if storage !== null}
+				<p class="body" data-testid="activate-storage">{storage}</p>
+			{/if}
 		</div>
 	</div>
-	<div class="facts">
-		<span class="label">{copy.addressLabel}</span>
-		<span class="address" data-testid="activate-address"><AddressText text={card.address} /></span>
-		<span class="fee" data-testid="activate-fee">{fee}</span>
-		{#if need !== null}
-			<span class="need" data-testid="activate-need">{need}</span>
-		{/if}
-	</div>
-	<!-- Neutral, not the accent: this opens the send that signs (rule 4). -->
-	<Button
-		variant="primary"
-		shape="rounded"
-		disabled={!card.enabled}
-		testid="activate-button"
-		onclick={onactivate}
-	>
-		{copy.action}
-	</Button>
+	{#if card.enabled}
+		<!-- Neutral, not the accent: this opens the send that signs (rule 4). -->
+		<Button variant="primary" shape="rounded" testid="activate-button" onclick={onactivate}>
+			{copy.action}
+		</Button>
+	{/if}
 </section>
 
 <style>
@@ -107,26 +97,6 @@
 		margin: 0;
 		font-size: calc(var(--text-base) * var(--text-scale, 1));
 		line-height: var(--leading-normal);
-		color: var(--color-fg-muted);
-	}
-
-	.facts {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-	}
-
-	.label {
-		color: var(--color-fg-muted);
-	}
-
-	.address {
-		font-family: var(--font-mono);
-		overflow-wrap: anywhere;
-	}
-
-	.need {
 		color: var(--color-fg-muted);
 	}
 </style>

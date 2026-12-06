@@ -42,9 +42,9 @@ import type { SignShellPorts } from './sign-types';
 const ACCOUNT = '0x88cCA0EeDbF2C4426110bbFc998F048689266894';
 const TO = '0x76875e38fc6Bc2dEDCaed807cE00782DB5C0D141';
 const NOT_ACTIVE =
-	'This wallet is not active on Ethereum yet. Activate it on Ethereum first (receive ETH on Ethereum, then Activate in the wallet); until then it can send only on Ethereum.';
+	'This wallet is not saved to Ethereum yet. Its first transaction on Ethereum mainnet saves it; until then it can send only on Ethereum.';
 const UNKNOWN =
-	"The wallet can't confirm it is active on Ethereum right now, so it can't send on this network. Try again in a moment.";
+	"The wallet can't confirm it is saved to Ethereum right now, so it can't send on this network. Try again in a moment.";
 
 type Answer = {
 	id: string;

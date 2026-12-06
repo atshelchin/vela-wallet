@@ -172,6 +172,10 @@ const FLOW_OUTCOME_SCREEN_KEYS = [
 	'onboarding.create.taskVerifyKey',
 	'onboarding.create.taskDeriveAddress',
 	'onboarding.create.successTitle',
+	// Spec 111 B14: under "Wallet created" — the home card's body and the
+	// storage line.
+	'activation.card.body',
+	'activation.storageAtRisk',
 	'onboarding.create.enterWalletBtn'
 ] as const;
 
@@ -224,7 +228,9 @@ export const SIGN_IN_REFUSED_KEYS = [
 	'onboarding.login.refused.notOneOfKeysTitle',
 	'onboarding.login.refused.notOneOfKeysBody',
 	'onboarding.login.refused.multiKeyNotActiveTitle',
-	'onboarding.login.refused.multiKeyNotActiveBody'
+	'onboarding.login.refused.multiKeyNotActiveBody',
+	'onboarding.login.refused.keyAlreadyUsedTitle',
+	'onboarding.login.refused.keyAlreadyUsedBody'
 ] as const;
 
 /** Every prompt the two machines can raise (spec 019). */
@@ -269,6 +275,13 @@ const FLOW_PROMPT_KEYS = [
 	...SIGN_IN_REFUSED_KEYS,
 	// The address a new device asks for (`LoginView.needs_address`).
 	'onboarding.login.addressTitle',
+	// Spec 111 B14: a not-yet-active wallet, from each of its passkeys.
+	'onboarding.login.collect.title',
+	'onboarding.login.collect.body',
+	'onboarding.login.collect.count',
+	'onboarding.login.collect.next',
+	'onboarding.login.collect.stop',
+	'onboarding.login.collect.unnamed',
 	'onboarding.login.addressBody',
 	// Spec 111 B13: the two doors — Sign in (a wallet on this device) and Add
 	// a wallet (the address first), and the line while Ethereum is read.

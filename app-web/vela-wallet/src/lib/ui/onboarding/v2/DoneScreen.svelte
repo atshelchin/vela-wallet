@@ -10,6 +10,13 @@
 	 * The identicon is rendered from the address by the same core that derived
 	 * it, so what the person memorises here is what every other client will
 	 * draw.
+	 *
+	 * Spec 111 B14: a new wallet is not saved to Ethereum yet, so under
+	 * "Wallet created" the core's `pre_activation` names the home card's body
+	 * — the address setup lives only in this browser until the wallet's first
+	 * transaction on Ethereum mainnet saves it there, and it may not be
+	 * recoverable if this browser's data is cleared before then — and the
+	 * storage line when the browser refused to keep this site's data.
 	 */
 	import type { Snippet } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -23,6 +30,8 @@
 		identiconSvgCircular
 	} from '#lib/onboarding/core/wasm-client.ts';
 	import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
+	import { preActivation } from '#lib/core/kernels.ts';
+	import { durableStorage } from '#lib/services/durable-storage.svelte.ts';
 
 	interface Props {
 		address: string;
@@ -51,6 +60,15 @@
 		copiedTimer = setTimeout(() => (copied = false), 2000);
 	}
 
+	/** B14: the not-yet-active line(s) — the core picks the words. */
+	const notActive = $derived.by(() => {
+		try {
+			return preActivation('not_active', durableStorage.durable);
+		} catch {
+			return null;
+		}
+	});
+
 	// The core owns seed normalization (spec 003's drift rule: never a local
 	// toLowerCase). An unrenderable seed degrades to no artwork rather than
 	// throwing on the one screen that must not fail.
@@ -73,6 +91,12 @@
 			<h1 class="title">{strings('onboarding.create.successTitle')}</h1>
 		</div>
 		<p class="subtitle">{strings('onboarding.create.successMessage', { count: keys.length })}</p>
+		{#if notActive}
+			<p class="notActive" data-testid="created-not-active">
+				{strings(notActive.card_body_key)}
+				{#if notActive.storage_key}{strings(notActive.storage_key)}{/if}
+			</p>
+		{/if}
 	</header>
 
 	<div class="card">
@@ -193,6 +217,17 @@
 		margin: 0;
 		color: var(--color-fg-muted);
 		font-size: calc(var(--text-lg) * var(--text-scale, 1));
+		line-height: var(--leading-normal);
+	}
+
+	.notActive {
+		margin: 0;
+		padding: var(--space-lg);
+		border-radius: var(--radius-xl);
+		background: var(--color-warning-soft);
+		border: var(--border-hairline) solid var(--color-warning-border);
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 		line-height: var(--leading-normal);
 	}
 

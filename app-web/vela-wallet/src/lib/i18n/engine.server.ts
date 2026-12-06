@@ -203,10 +203,7 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 		activation: {
 			title: k('activation.card.title'),
 			body: k('activation.card.body'),
-			addressLabel: k('activation.card.addressLabel'),
-			fee: k('activation.card.fee'),
-			feePending: k('activation.card.feePending'),
-			needEth: k('activation.card.needEth'),
+			storageAtRisk: k('activation.storageAtRisk'),
 			action: k('activation.card.action')
 		},
 		sections: {

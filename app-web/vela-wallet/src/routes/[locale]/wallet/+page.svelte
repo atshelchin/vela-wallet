@@ -206,6 +206,11 @@
 	import { track } from '#lib/analytics/index.ts';
 	import ActivateCard from '#lib/wallet/ui/ActivateCard.svelte';
 	import { ActivationWatch } from '#lib/wallet/activation-watch.svelte.ts';
+	import { preActivation } from '#lib/wallet/pre-activation.svelte.ts';
+	import { durableStorage } from '#lib/services/durable-storage.svelte.ts';
+	import { preActivation as preActivationOf } from '#lib/core/kernels.ts';
+	import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
+	import type { Activation } from '#lib/core/generated/Activation.ts';
 	import SigningHost from '#lib/signing/SigningHost.svelte';
 	import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
 	import type { SendOpenParams } from '#lib/core/generated/SendOpenParams.ts';
@@ -394,8 +399,8 @@
 	});
 
 	/**
-	 * Spec 111 "Activate": the home's card while the wallet is not active on
-	 * Ethereum. Read for the account on screen, again after a send of its own
+	 * Spec 111 "Activate" ("Save to Ethereum" in the copy): the home's card
+	 * while the wallet is not active on Ethereum. Read for the account on screen, again after a send of its own
 	 * (`activationAsked`: the first send on Ethereum activates it) and on a
 	 * refresh; not at all once the device knows it as active (permanent).
 	 */
@@ -420,6 +425,44 @@
 		const publicKeyHex = activationKeyHex;
 		void activationAsked;
 		untrack(() => void activationWatch.follow(address, publicKeyHex, known));
+	});
+	/**
+	 * Spec 111 B14: while the account is not known to be active, the core's
+	 * `pre_activation` — Receive offers Ethereum only (unconfirmed said as
+	 * such), the home card says the address setup lives only in this browser
+	 * until it is saved to Ethereum, and the header's copy opens Receive
+	 * instead. Not read yet and not known active: treated as not
+	 * confirmed (`unknown`), never as active.
+	 */
+	const preActivationView = $derived.by<PreActivation | null>(() => {
+		if (activationAddress === '' || activationKnown) return null;
+		const activation: Activation = activationWatch.activation ?? 'unknown';
+		try {
+			return preActivationOf(activation, durableStorage.durable);
+		} catch {
+			return null;
+		}
+	});
+	$effect(() => {
+		preActivation.address = activationAddress;
+		preActivation.view = networkSpace.testnet ? null : preActivationView;
+		preActivation.openReceive = () => enter('receive');
+	});
+	onMount(() => () => {
+		preActivation.view = null;
+		preActivation.openReceive = null;
+	});
+	// B14: a wallet not yet active depends on this browser's storage — ask
+	// the browser what it will keep, and ask it to keep it.
+	let durableAsked = false;
+	$effect(() => {
+		if (preActivationView === null || durableAsked) return;
+		durableAsked = true;
+		untrack(() => {
+			void durableStorage.read().then((kept) => {
+				if (!kept) void durableStorage.request();
+			});
+		});
 	});
 	/** The fee in force, as the fee row reads it (`pending` folded into `busy`, issue 681). */
 	const feeInForce = $derived<FeeView>(speedControl.feeInForce);
@@ -2058,6 +2101,10 @@
 		pay: payView ?? undefined,
 		receiveWatch: receiveWatchView ?? undefined,
 		receiveHeld: receiveHeld ? { standing: receiveHeld, checking: receiveChecking } : undefined,
+		// B14: Ethereum only before activation — in the mainnet space; the
+		// testnet space lists no Ethereum and its coins carry no value.
+		receiveScope:
+			preActivationView && !networkSpace.testnet ? { pre: preActivationView } : undefined,
 		emptyCopy: data.flows.t4.base.kind === 'assets' ? data.flows.t4.base.model.empty : undefined,
 		send: sendInputs,
 		batch: batchInputs,
@@ -2834,6 +2881,7 @@
 	{#if activationWatch.card}
 		<ActivateCard
 			card={activationWatch.card}
+			pre={preActivationView}
 			copy={data.walletMessages.activation}
 			onactivate={openActivation}
 		/>

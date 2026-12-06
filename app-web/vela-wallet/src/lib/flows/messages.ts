@@ -87,6 +87,13 @@ export const WALLET_FLOW_KEYS = [
 	'receive.unconfirmed.checking',
 	'receive.refuted.title',
 	'receive.refuted.body',
+	// Spec 111 B14: Receive before the wallet is saved to Ethereum — Ethereum
+	// only (the owner's words, `pre_activation`'s keys), the other networks'
+	// "opens once saved to Ethereum", and the storage line. The gate's "can't
+	// confirm" (an unconfirmed activation) is listed with the gate.
+	'receive.beforeActivation.notActive',
+	'receive.beforeActivation.othersLocked',
+	'activation.storageAtRisk',
 	'home.toastReceived',
 	// 087 F13: a receive row's button that shows its network's code.
 	'componentsUi.funding.showQr',

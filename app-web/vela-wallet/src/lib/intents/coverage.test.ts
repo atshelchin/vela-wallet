@@ -132,7 +132,10 @@ const DISPATCHED: Record<string, Place> = {
 	// Spec 111 (D5): the address a new device asks for, and leaving that ask —
 	// both inside the sign-in's own ceremony, never an agent's.
 	'login.address_entered': { later: 'signing in: the address beside the passkey’s own ceremony' },
-	'login.cancel': { later: 'signing in: leaving the address the sign-in asked for' }
+	'login.cancel': { later: 'signing in: leaving the address the sign-in asked for' },
+	// Spec 111 B14: a not-yet-active wallet, from each of its passkeys.
+	'login.add_wallet_key': { later: 'signing in: the next passkey’s own ceremony' },
+	'login.stop_collecting': { later: 'signing in: leaving the passkey collection' }
 };
 
 /** Resident methods the screens call. */

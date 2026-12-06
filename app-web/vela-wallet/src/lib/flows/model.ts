@@ -188,6 +188,21 @@ export interface NetworkRowModel {
 	addressFull?: string;
 	copyLabel: string;
 	qrLabel: string;
+	/**
+	 * Spec 111 B14: this network does not take the address yet — "Opens after
+	 * activation" in place of the copy and the code. Absent: as ever.
+	 */
+	locked?: string;
+}
+
+/**
+ * Spec 111 B14: Receive before activation — the warning above the list and
+ * the Ethereum code: why only Ethereum for now, what clearing this browser
+ * would cost, the activation's ETH, and the storage line when it applies.
+ */
+export interface ReceiveNoticeModel {
+	title: string;
+	lines: string[];
 }
 
 /**
@@ -216,6 +231,8 @@ export interface ReceiveListModel {
 	rows: NetworkRowModel[];
 	/** §37: no address may be shown — `rows` is empty and this is drawn instead. */
 	held?: ReceiveHeldModel;
+	/** Spec 111 B14: not active yet — Ethereum only, said above the rows. */
+	notice?: ReceiveNoticeModel;
 }
 
 /** The account card that sits above every QR: who this address belongs to. */
@@ -269,6 +286,8 @@ export interface ReceiveQrModel {
 	 * no request, no watch; this is drawn instead.
 	 */
 	held?: ReceiveHeldModel;
+	/** Spec 111 B14: the Ethereum code of a wallet not active yet — the warning. */
+	notice?: ReceiveNoticeModel;
 }
 
 /** R4 — the image "Save image" produces, not a screen someone navigates to. */

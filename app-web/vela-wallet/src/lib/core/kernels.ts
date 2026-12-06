@@ -24,6 +24,7 @@ import type { Identity } from '#lib/core/generated/Identity.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
 import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
+import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
 import type { ActivationCall } from '#lib/core/generated/ActivationCall.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
 import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
@@ -1414,6 +1415,21 @@ export function activateCard(
 ): ActivateCard | null {
 	const card = wasm.activateCard(activation, address, feeWei ?? undefined, balanceWei ?? undefined);
 	return card === undefined ? null : (JSON.parse(card) as ActivateCard);
+}
+
+/**
+ * Spec 111 B14: what a wallet not known to be active ("not saved to
+ * Ethereum" in the copy) may receive where, and the corpus keys every place
+ * says it in — `null` once it is active. `storageDurable`: the browser's
+ * answer to `navigator.storage.persist()` (`false` refused or unavailable,
+ * `null` not asked yet).
+ */
+export function preActivation(
+	activation: Activation,
+	storageDurable: boolean | null
+): PreActivation | null {
+	const view = wasm.preActivation(activation, storageDurable ?? undefined);
+	return view === undefined ? null : (JSON.parse(view) as PreActivation);
 }
 
 /** The activation's one call: zero value to the account itself on chain 1. */

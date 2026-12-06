@@ -43,7 +43,8 @@ import {
 	activationFromAnswer,
 	activationFromAnswers,
 	activationGateView,
-	activationSubmitGate
+	activationSubmitGate,
+	preActivation
 } from '#lib/core/kernels.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
@@ -110,6 +111,9 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 				case 'activation_call':
 					got = activationCall(input.address as string);
 					break;
+				case 'pre_activation':
+					got = preActivation(activation, (input.storage_durable as boolean | null) ?? null);
+					break;
 				default:
 					throw new Error(`${c.name}: no arm for ${c.fn}`);
 			}
@@ -121,6 +125,7 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 		expect(
 			VECTORS.cases.filter((c) => c.fn === 'activation_from_answers').length
 		).toBeGreaterThanOrEqual(6);
+		expect(VECTORS.cases.filter((c) => c.fn === 'pre_activation').length).toBeGreaterThanOrEqual(6);
 	});
 });
 

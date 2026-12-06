@@ -35,12 +35,17 @@
 		<span class="name">{row.name}</span>
 		<span class="address">{row.addressDisplay}</span>
 	</span>
-	<button type="button" aria-label={row.copyLabel} class:copied onclick={oncopy}>
-		<Icon icon={copied ? UTILITY_ICONS.check : UTILITY_ICONS.copy} size="md" />
-	</button>
-	<button type="button" aria-label={row.qrLabel} onclick={onqr}>
-		<Icon icon={UTILITY_ICONS['qr-code']} size="md" />
-	</button>
+	{#if row.locked !== undefined}
+		<!-- Spec 111 B14: not before activation — no copy, no code. -->
+		<span class="locked" data-testid="receive-row-locked">{row.locked}</span>
+	{:else}
+		<button type="button" aria-label={row.copyLabel} class:copied onclick={oncopy}>
+			<Icon icon={copied ? UTILITY_ICONS.check : UTILITY_ICONS.copy} size="md" />
+		</button>
+		<button type="button" aria-label={row.qrLabel} onclick={onqr}>
+			<Icon icon={UTILITY_ICONS['qr-code']} size="md" />
+		</button>
+	{/if}
 </div>
 
 <style>
@@ -112,5 +117,11 @@
 
 	.copied {
 		color: var(--color-success-base);
+	}
+
+	.locked {
+		flex-shrink: 0;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-subtle);
 	}
 </style>

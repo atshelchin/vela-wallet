@@ -63,17 +63,16 @@ export interface WalletMessages {
 	};
 	actions: { receive: string; send: string; scan: string };
 	/**
-	 * Spec 111: the home's "Activate on Ethereum" card while the wallet is not
-	 * active there (`activation.card.*`). `fee` and `needEth` carry
-	 * `{{amount}}` unfilled.
+	 * Spec 111 B14: the home's "Save this wallet to Ethereum" card while the
+	 * wallet is not active there (`activation.card.*`; the copy never says
+	 * "activate"): one body for every wallet, `storageAtRisk` when the browser
+	 * refused to keep this site's data, and the button. No address and no
+	 * amounts on it (owner, 2026-12-07).
 	 */
 	activation: {
 		title: string;
 		body: string;
-		addressLabel: string;
-		fee: string;
-		feePending: string;
-		needEth: string;
+		storageAtRisk: string;
 		action: string;
 	};
 	sections: { activity: string; assets: string; all: string; add: string };
@@ -272,10 +271,7 @@ export const WALLET_KEYS = [
 	// Spec 111: the home's activation card.
 	'activation.card.title',
 	'activation.card.body',
-	'activation.card.addressLabel',
-	'activation.card.fee',
-	'activation.card.feePending',
-	'activation.card.needEth',
+	'activation.storageAtRisk',
 	'activation.card.action',
 	'componentsUi.mainNav.wallet',
 	'componentsUi.mainNav.settings',

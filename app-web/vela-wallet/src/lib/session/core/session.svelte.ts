@@ -17,6 +17,7 @@ import { clearSignedInWallet, STORAGE_KEYS } from '#lib/onboarding/core/storage.
 import type { EffectLoop } from '#lib/core/effect-loop.ts';
 import { executeSession, sessionFailure, type SessionEffect } from './executor';
 import { onActivationLearned } from '#lib/services/activation.ts';
+import { durableStorage } from '#lib/services/durable-storage.svelte.ts';
 
 import type { Activation } from '../generated/Activation';
 import type { CompletionMode } from '../generated/CompletionMode';
@@ -169,9 +170,15 @@ class Session {
 		await this.#restart();
 	}
 
-	/** Onboarding's exit. The core persists; this only forwards. */
+	/**
+	 * Onboarding's exit. The core persists; this only forwards — and asks the
+	 * browser to keep this site's data (spec 111 B14: until a wallet is
+	 * activated, its address setup is stored only in this browser). Never awaited:
+	 * the answer only colours the not-yet-active warning.
+	 */
 	accountEstablished(mode: CompletionMode): void {
 		this.#loop?.dispatch({ type: 'account_established', mode });
+		void durableStorage.request();
 	}
 
 	switchAccount(index: number): void {

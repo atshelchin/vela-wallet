@@ -3983,7 +3983,7 @@ describe('the activation gate and the activation, on the send form (spec 111)', 
 			way: m['activation.gate.notActiveWay'],
 			retry: false
 		});
-		expect(form.gate?.reason).toBe('Activate this wallet on Ethereum first');
+		expect(form.gate?.reason).toBe('Save this wallet to Ethereum first');
 		expect(form.cta).toBe(m['send.continueBtn']);
 	});
 
@@ -4011,7 +4011,7 @@ describe('the activation gate and the activation, on the send form (spec 111)', 
 		expect(form.activationNote).toBeUndefined();
 	});
 
-	it('the activation: titled "Activate wallet", and says what it does — on the form and the confirm', () => {
+	it('the activation: titled "Save to Ethereum", and says what it does — on the form and the confirm', () => {
 		const form = liveSendForm(formModel(), inputs({ selected_token: ETH, activating: true }));
 		expect(form.header.title).toBe(m['activation.send.title']);
 		expect(form.activationNote).toBe(m['activation.send.note']);

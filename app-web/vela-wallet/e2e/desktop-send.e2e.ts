@@ -123,7 +123,12 @@ test('a send completes in the third column, through the same session as the phon
 	// 5. Submitted: signed by the fixture key, accepted by the relay, pending
 	//    in the store — the same three facts `send-lands` checks on the phone.
 	await expect(page.getByText(en('send.txSubmittedTitle'))).toBeVisible({ timeout: 30_000 });
+	// The record is written by the executor's `persist_tx_records` effect, which
+	// can land a moment after the screen paints: read until it is there, as
+	// `send-lands` does on the phone.
+	await expect
+		.poll(() => readKv(page, 'vela.transactionHistory'), { timeout: 10_000 })
+		.toContain(USER_OP_HASH);
 	const pending = await readKv(page, 'vela.transactionHistory');
-	expect(pending).toContain(USER_OP_HASH);
 	expect(pending).toContain('"status":"pending"');
 });

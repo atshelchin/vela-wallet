@@ -9,11 +9,13 @@
 	 * Ethereum mainnet saves it; cleared before then, it may not be
 	 * recoverable), the browser line when `navigator.storage.persist()` was
 	 * refused (`storage_key`), and Save to Ethereum — only once the core says
-	 * the balance already covers it (`activate_card`'s `enabled`). No address
-	 * and no amounts: an address beside "send money here" reads like a scam.
-	 * The button opens the ordinary send as the activation (`activate:
-	 * true`), where the fee is shown at confirm like any send's, paid from the
-	 * account's own ETH (D4).
+	 * the account can pay for it (`activate_card`'s `enabled`: some coin the
+	 * relay takes on Ethereum — ETH or a supported stablecoin — covers the
+	 * activation's live quote in it). No address and no amounts: an address
+	 * beside "send money here" reads like a scam. The button opens the
+	 * ordinary send as the activation (`activate: true`), where the fee is
+	 * shown at confirm like any send's, paid in a coin that covers it (the fee
+	 * machine's own choice, D4).
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';

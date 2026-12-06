@@ -419,12 +419,16 @@
 	const activationAddress = $derived(identity?.address ?? '');
 	const activationKnown = $derived(activeAccount?.activated === true);
 	const activationKeyHex = $derived(activeAccount?.public_key_hex);
+	// The person's own speed: the send prices the activation at it, so the
+	// card's quote does too (the stored default, `fee_tier_pref`).
+	const activationTier = $derived(feeTierPreference.view.tier);
 	$effect(() => {
 		const address = activationAddress;
 		const known = activationKnown;
 		const publicKeyHex = activationKeyHex;
+		const tier = activationTier;
 		void activationAsked;
-		untrack(() => void activationWatch.follow(address, publicKeyHex, known));
+		untrack(() => void activationWatch.follow(address, publicKeyHex, known, tier));
 	});
 	/**
 	 * Spec 111 B14: while the account is not known to be active, the core's

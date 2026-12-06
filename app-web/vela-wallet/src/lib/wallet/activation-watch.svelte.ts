@@ -1,69 +1,68 @@
 /**
  * Spec 111 "Activate": what the home's card stands on, for the account on
- * screen — its activation on Ethereum, the activation's quoted fee and the
- * account's ETH there.
+ * screen — its activation on Ethereum and the activation's live quote.
  *
- * Three reads, none of them a judgement: `eth_getCode` on chain 1, asked of
+ * Two reads, neither of them a judgement: `eth_getCode` on chain 1, asked of
  * two independent providers (`readActivation`, the core's
- * `activationFromAnswers`), the fee core's quote of the activation call
- * (`activationCall`: zero value to the account itself, priced as a send of it
- * would be — initCode included, D4), and
- * `eth_getBalance` on chain 1. What the card draws, and whether Activate is
- * live, is the core's (`activateCard`). A wallet the device knows as active is
- * not read again (Active is permanent); `unknown` draws no card and is read
- * again on the next `follow`.
+ * `activationFromAnswers`), and the fee core's quote of the activation call
+ * (`activationCall`: zero value to the account itself) — the SAME question
+ * the send asks when it opens as the activation: initCode from every founding
+ * key (the fee executor builds it from the stored key set), the coin left to
+ * the machine (`autoFeeToken`, so an account holding only a stablecoin the
+ * relay takes is priced in it) and the person's own speed (`tier`, the speed
+ * the send prices at). The quote is a live session: it prices again once a
+ * block, and the card follows its view, never a first answer frozen on
+ * screen. Whether Activate is shown — some coin's balance covers its fee —
+ * is the core's (`activateCard`). A wallet the device knows as active is not
+ * read again (Active is permanent); `unknown` draws no card and is read again
+ * on the next `follow`.
  */
 import { activateCard, activationCall } from '#lib/core/kernels.ts';
 import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { FeeTier } from '#lib/core/generated/FeeTier.ts';
+import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import { FeeQuote } from '#lib/flows/core/fee-quote.svelte.ts';
 import { ACTIVATION_CHAIN_ID, readActivation } from '#lib/services/activation.ts';
-import { rpcCall } from '#lib/services/rpc-adapter.ts';
 
 /** The reads, so a test can stand in for the chain. */
 export interface ActivationReads {
 	activation(address: string, known: boolean): Promise<Activation>;
-	/** The activation's quoted fee, decimal wei — `null` when it could not be quoted. */
-	fee(address: string, publicKeyHex: string | undefined): Promise<string | null>;
-	/** The account's ETH on Ethereum, decimal wei — `null` when no node answered. */
-	balance(address: string): Promise<string | null>;
+	/** Price the activation of `address` (again). Resolves when the first quote settles. */
+	quote(address: string, publicKeyHex: string | undefined, tier: FeeTier): Promise<void>;
+	/** The quote's view as it stands now — reactive; `null` before one was asked. */
+	feeView(): FeeView | null;
 	dispose?(): void;
 }
 
 function liveReads(): ActivationReads {
 	const quote = new FeeQuote();
+	let asked = false;
 	return {
 		activation: (address, known) => readActivation(address, known),
-		async fee(address, publicKeyHex) {
+		async quote(address, publicKeyHex, tier) {
+			asked = true;
 			const call = activationCall(address);
-			const outcome = await quote.requestQuote({
+			await quote.requestQuote({
 				chainId: ACTIVATION_CHAIN_ID,
 				account: address,
 				calls: [{ to: call.to, value: call.value_wei, data: call.data }],
 				feeToken: null,
-				publicKeyHex
+				autoFeeToken: true,
+				publicKeyHex,
+				tier
 			});
-			return outcome.kind === 'ok' ? outcome.estimate.total_wei : null;
 		},
-		async balance(address) {
-			try {
-				const response = await rpcCall('eth_getBalance', [address, 'latest'], ACTIVATION_CHAIN_ID);
-				return typeof response.result === 'string' && !response.error
-					? BigInt(response.result).toString()
-					: null;
-			} catch {
-				return null;
-			}
-		},
+		feeView: () => (asked ? quote.view : null),
 		dispose: () => quote.dispose()
 	};
 }
 
 export class ActivationWatch {
 	activation = $state<Activation | null>(null);
-	feeWei = $state<string | null>(null);
-	balanceWei = $state<string | null>(null);
 	address = $state('');
+	/** The quote was asked for the account on screen. */
+	#quoted = $state(false);
 	#reads: ActivationReads | null;
 	#seq = 0;
 
@@ -74,21 +73,26 @@ export class ActivationWatch {
 	/** The card the core says to draw, or `null` (active, unknown, not read yet). */
 	get card(): ActivateCard | null {
 		if (this.activation === null || this.address === '') return null;
-		return activateCard(this.activation, this.address, this.feeWei, this.balanceWei);
+		const view = this.#quoted ? (this.#reads?.feeView() ?? null) : null;
+		return activateCard(this.activation, this.address, view);
 	}
 
 	/**
 	 * Read again for `address`: its activation, then — only while it is not
-	 * active — the fee and the balance. A newer `follow` wins; an older one's
-	 * answers are dropped.
+	 * active — price the activation at `tier`. A newer `follow` wins; an
+	 * older one's answers are dropped.
 	 */
-	async follow(address: string, publicKeyHex: string | undefined, known: boolean): Promise<void> {
+	async follow(
+		address: string,
+		publicKeyHex: string | undefined,
+		known: boolean,
+		tier: FeeTier = 'standard'
+	): Promise<void> {
 		const seq = ++this.#seq;
 		if (address !== this.address) {
 			this.address = address;
 			this.activation = null;
-			this.feeWei = null;
-			this.balanceWei = null;
+			this.#quoted = false;
 		}
 		if (address === '') return;
 		this.#reads ??= liveReads();
@@ -97,13 +101,8 @@ export class ActivationWatch {
 		if (seq !== this.#seq) return;
 		this.activation = activation;
 		if (activation !== 'not_active') return;
-		const [fee, balance] = await Promise.all([
-			reads.fee(address, publicKeyHex),
-			reads.balance(address)
-		]);
-		if (seq !== this.#seq) return;
-		this.feeWei = fee;
-		this.balanceWei = balance;
+		this.#quoted = true;
+		await reads.quote(address, publicKeyHex, tier);
 	}
 
 	dispose(): void {

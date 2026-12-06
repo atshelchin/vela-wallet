@@ -46,6 +46,7 @@ import {
 	activationSubmitGate,
 	preActivation
 } from '#lib/core/kernels.ts';
+import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
 import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
@@ -104,8 +105,7 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 					got = activateCard(
 						activation,
 						input.address as string,
-						(input.fee_wei as string | null) ?? null,
-						(input.balance_wei as string | null) ?? null
+						(input.fee_view as FeeView | null) ?? null
 					);
 					break;
 				case 'activation_call':

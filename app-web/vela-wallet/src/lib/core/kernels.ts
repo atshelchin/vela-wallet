@@ -1404,16 +1404,20 @@ export function activationGateView(chainId: number, activation: Activation): Gat
 
 /**
  * The home's "Activate on Ethereum" card — `null` when there is none (the
- * wallet is active, or its activation is not known). `feeWei` / `balanceWei`
- * are decimal wei strings, `null` until quoted / read.
+ * wallet is active, or its activation is not known). `feeView` is the
+ * activation quote's live `FeeView` (`null` before one): the core weighs each
+ * coin's fee against its balance and says whether Activate is shown.
  */
 export function activateCard(
 	activation: Activation,
 	address: string,
-	feeWei: string | null,
-	balanceWei: string | null
+	feeView: FeeView | null
 ): ActivateCard | null {
-	const card = wasm.activateCard(activation, address, feeWei ?? undefined, balanceWei ?? undefined);
+	const card = wasm.activateCard(
+		activation,
+		address,
+		feeView === null ? undefined : JSON.stringify(feeView)
+	);
 	return card === undefined ? null : (JSON.parse(card) as ActivateCard);
 }
 

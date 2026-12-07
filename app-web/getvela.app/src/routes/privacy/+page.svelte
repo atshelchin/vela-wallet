@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 6 December 2026</p>
+	<p class="updated">Last updated: 7 December 2026</p>
 
 	<section>
 		<h2>Who we are</h2>
@@ -47,6 +47,10 @@
 			<li>
 				<strong>Your identity.</strong> We don't ask for your name, email, phone number or any ID, and
 				the website has no sign-up or newsletter.
+			</li>
+			<li>
+				<strong>How you use Vela.</strong> The web wallet and the browser extension collect no usage statistics:
+				which screens you open and what you do in them is never sent anywhere.
 			</li>
 		</ul>
 	</section>
@@ -154,30 +158,6 @@
 				<strong>dApp sites</strong> you connect to — see your wallet address once you connect; the signing
 				screen also loads the site's icon from the site itself.
 			</li>
-			<li>
-				<strong
-					>Usage statistics, in the web wallet and the browser extension, only if you turn them on</strong
-				>
-				(nowhere else). They are off until you switch on
-				<strong>Share anonymous usage statistics</strong>
-				(Settings → Advanced on a phone-sized screen, Settings → Privacy on a wide one); a browser that
-				never chose is off, and switching it off again stops them at once. When on, they are sent to Rybbit,
-				the cookieless analytics tool the website uses, at
-				<code>tj.appsdata.org</code>, by the wallet's own code: no outside script runs in it. What
-				is sent: which screen is open, as its path with anything that could identify you masked;
-				named moments such as "wallet created", "send screen opened" or "network added", with only
-				coarse details — the network's chain ID, which kind of passkey, whether it worked or why
-				not; the campaign tags of the link you arrived by (<code>utm_source</code> and the like, never
-				any other part of the address — a payment link's recipient and amount stay out); your screen size,
-				your browser's language and the domain of the site that linked you there. Nothing about a transaction
-				is ever sent: no event says that a transaction was sent, confirmed or failed, and a site's request
-				to send one is not counted. When you approve a site's other requests (a signature, for example,
-				which the site may later use on chain itself), only the approval is counted: not what kind of
-				request it was, and not its network. Never your addresses, amounts, transaction hashes or ENS
-				names. Like any web request it reaches Rybbit with your IP address and browser type, which it
-				uses to count visits and tell countries and devices apart. It sets no cookies and stores no identifier
-				on your device, and we don't use it for advertising or share it.
-			</li>
 		</ul>
 	</section>
 
@@ -229,8 +209,8 @@
 				<strong>Analytics:</strong> we use Rybbit, a cookieless analytics tool, served from
 				<code>tj.appsdata.org</code>, to count page views and clicks on some buttons and which
 				sections of the home page are viewed. It sets no cookies and we don't use it for advertising
-				or share it. Links from the website to the web wallet carry campaign tags that name the
-				website and the button, so a visit can be counted as coming from here.
+				or share it. This is the website only: the web wallet and the extension load no analytics
+				and send none.
 			</li>
 			<li>
 				<strong>Fonts:</strong> pages load fonts from Google Fonts, so Google receives your IP address
@@ -289,13 +269,6 @@
 			<li>
 				<strong>Feedback</strong> sent from the extension works as described under Bug reports. Its device
 				details also include counts of the extension's own errors, never site names.
-			</li>
-			<li>
-				<strong>Usage statistics</strong> — off unless you turn them on in the extension's Settings. When
-				on, the extension's wallet reports which of its screens are opened and how its steps end, as described
-				under Third parties the apps contact directly, including whether you approved or declined a site's
-				request to connect, sign a message or add a network (by kind and network, never the site or the
-				message). A site's request to send a transaction is never counted.
 			</li>
 		</ul>
 		<p>

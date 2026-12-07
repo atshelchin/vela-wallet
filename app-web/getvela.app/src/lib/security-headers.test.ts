@@ -2,8 +2,7 @@
  * §35 (review 1-1): getvela.app's headers are one list. The static assets'
  * `_headers` `/*` block is exactly `SITE_HEADERS`; the Worker's responses get
  * the same from `applySiteHeaders`, which keeps a response's own CSP. And the
- * privacy page says what the wallet's usage statistics now are (review 1-8):
- * opt-in, and never about a transaction.
+ * privacy page says the wallet collects no usage statistics (spec 111 D10).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -53,20 +52,11 @@ describe('the privacy page', () => {
 		'utf8'
 	).replace(/\s+/g, ' ');
 
-	it('says usage statistics are off unless turned on, and never about a transaction', () => {
-		expect(page).toContain('only if you turn them on');
-		expect(page).toContain('They are off until you switch on');
-		expect(page).toContain('Nothing about a transaction is ever sent');
-		expect(page).toContain("A site's request to send a transaction is never counted.");
-		// Final review: an approval is counted bare, and the page says so
-		// rather than claiming nothing can be matched to a transaction.
-		expect(page).toContain(
-			'only the approval is counted: not what kind of request it was, and not its network'
-		);
-		expect(page).not.toContain('no statistic can be matched to a transaction on chain');
-		// The words of the opt-out era are gone.
-		expect(page).not.toContain('"send confirmed"');
-		expect(page).not.toContain('turns it off on that browser');
-		expect(page).not.toContain('Settings → About turns it off');
+	it('says the wallet collects no usage statistics (spec 111 D10)', () => {
+		expect(page).toContain('The web wallet and the browser extension collect no usage statistics');
+		// The opt-in era's words are gone.
+		expect(page).not.toContain('Share anonymous usage statistics');
+		expect(page).not.toContain('only if you turn them on');
+		expect(page).not.toContain('tj.appsdata.org/api/track');
 	});
 });

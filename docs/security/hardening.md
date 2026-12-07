@@ -151,44 +151,22 @@ schedule, because another quote may be honest.
 fee is the basis × the signed limits, and those limits are the relay's. They are not capped
 against the wallet's model here; that is an R22 candidate.
 
-## 3. Usage statistics are opt-in (review 1-8)
+## 3. Usage statistics: none (review 1-8, then spec 111 D10)
 
-**Decision.**
-- Product analytics in the web wallet and the extension are **off by default**.
-  `analytics/consent.svelte.ts` counts only an explicit `vela.analytics = on`. Before R21 the
-  default was on and only `off` was written, so a browser that never chose carries no value,
-  gets the new default (off), and is never reported. One that switched it off stays off.
-- **Every transaction-outcome event is removed**, so that no event says how a transaction
-  ended:
-  - `send_submitted`, `send_confirmed`, `send_failed` (the tracker watch that fed them is
-    deleted);
-  - `backup_keys_started` / `_done`;
-  - a site's request whose kind becomes a transaction (`send_transaction`, `send_calls`).
-  `catalog.ts` `TX_OUTCOME_EVENTS` and `TX_REQUEST_KINDS`, held by `payload.test.ts`.
-- **A site's approved request is counted bare** (final review, 2026-11-12):
-  `dapp_request_approved` carries no `kind` and no `chain`. An approved signature (a permit,
-  an order) is something a site may take on chain itself, and "a typed-data signature on
-  chain N at time T" would point at that transaction. A rejection signs nothing, so
-  `dapp_request_rejected` keeps both. The catalog drops the fields whatever a call site
-  passes (`payload.test.ts`, "a site's approved request says neither its kind nor its
-  network").
-- **What is still sent with every hit**: its time, and the IP and browser type every web
-  request carries. No event carries an address, an amount or a hash.
-- Words:
-  - the Settings subtitle, in every locale (fifteen then; English and Simplified Chinese since spec 111): "Off unless you turn it on. Only which screens
-    open and which steps finish — never addresses, amounts, names or transactions.";
-  - getvela.app's privacy page (opt-in, the real Settings path, nothing about a
-    transaction);
-  - requirement A03 (the opt-in exception, FR-6, AC-3, AC-4).
+Review 1-8 made the web wallet's and the extension's usage statistics opt-in and stripped every
+event that could be linked to a transaction. Spec 111 D10 (owner, 2026-12-07) removed them
+entirely: the Settings switch, the wallet's own Rybbit sender, every call site, the agent's
+`set_preference` `analytics` option and its core enum variant. Vela collects no
+usage statistics.
 
-The phone and desktop apps (removed in spec 111, D8/D9) had none.
-
-**Left open.**
-- An AI agent's `Preference::Analytics(true)` is still a `Manage`-risk intent that the person
-  approves. It is the person's approval, but an R22 review should decide whether an agent
-  may ever turn statistics on.
-- The whitepaper's Privacy section still mentions only the website's analytics. Its R23
-  rewrite should say the wallet's are opt-in.
+- An older build's stored choice, `vela.analytics`, is a retired key
+  (`rust/crates/vela-core/src/storage_catalog.rs` `RETIRED_KEYS`): deleted on start.
+- An agent asking for `{"kind":"analytics"}` is refused as an invalid preference
+  (`rust/crates/vela-core/tests/app_intents.rs`, `there_is_no_usage_statistics_preference`).
+- The packaged extension names no analytics host
+  (`app-web/vela-wallet/src/lib/extension/package.test.ts`).
+- Words: getvela.app's privacy page and whitepaper say the wallet collects no usage statistics;
+  the website's own analytics (§4) are disclosed as the website's.
 
 ## 4. Origin hardening (review 1-1)
 

@@ -1,11 +1,7 @@
 /**
- * Where this site sends people to get Vela, with the campaign tags that let
- * the place count the visit as coming from here.
- *
- * The web wallet (`wallet.getvela.app`) reads `utm_source=getvela.app`,
- * `utm_medium=site`, `utm_campaign=<location>` and reports them with its own
- * usage statistics, so a visit sent from a button here can be followed into
- * the wallet. The desktop app and the browser extension are downloaded from
+ * Where this site sends people to get Vela: the web wallet, untagged — the
+ * wallet collects no usage statistics (spec 111 D10), so a campaign tag on
+ * the link would be read by nobody. The browser extension is downloaded from
  * this site (`/download/<platform>`).
  *
  * There are no store links, and there will be none: an app store must never
@@ -15,16 +11,6 @@
  */
 
 export const WEB_WALLET = 'https://wallet.getvela.app/';
-
-/** The web wallet, tagged with the place on this site that linked to it. */
-export function webWalletLink(location: string): string {
-	const query = new URLSearchParams({
-		utm_source: 'getvela.app',
-		utm_medium: 'site',
-		utm_campaign: location
-	});
-	return `${WEB_WALLET}?${query}`;
-}
 
 /**
  * A named event through the page's Rybbit tag (`window.rybbit`), for a link

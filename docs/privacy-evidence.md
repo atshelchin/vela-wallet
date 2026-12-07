@@ -33,8 +33,8 @@ read from Chainlink feeds on Ethereum mainnet through the person's RPC nodes; ne
 built-in stablecoins ship in the build.
 
 What is *not* collected: no private key, no seed phrase, no name, email, phone or government ID, no
-advertising identifier, no crash reporter, no location, no cross-app tracking. Usage statistics exist
-only in the web wallet and the extension, only after the person switches them on (§4).
+advertising identifier, no crash reporter, no location, no cross-app tracking, and no usage
+statistics: the web wallet and the extension send nothing about how they are used (spec 111 D10, §4).
 
 ---
 
@@ -66,7 +66,6 @@ descriptors — descriptors are now compiled in, `clear_signing.rs` "No descript
 | Gnosis Chain RPC | sign-in to a wallet created before spec 111, when Ethereum holds no Safe at the address: the registry **contract** is read, never written (spec 111, D6) | the public key being looked up + IP |
 | `api.4byte.sourcify.dev`, `api.openchain.xyz`, `www.4byte.directory` | a transaction the wallet cannot otherwise decode (`app-web/vela-wallet/src/lib/services/selector-registry.ts`) | a 4-byte function selector + IP, **never** the address |
 | The connected dApp's own origin | a signing sheet opens | the sheet loads `{origin}/apple-touch-icon.png`, then `{origin}/favicon.ico` (`app-web/vela-wallet/src/lib/signing/live.ts`), so **the dApp's server sees the IP when the person is asked to sign**. No favicon proxy. |
-| `tj.appsdata.org` (Rybbit) | **web wallet and extension only, and only after the person turns on "Share anonymous usage statistics"** | screen paths with identifying parts masked, named moments with coarse properties, UTM tags, screen size, language, referrer domain; never addresses, amounts, hashes or anything about a transaction (`app-web/vela-wallet/src/lib/analytics/payload.ts`) |
 | Apple's or Google's hybrid tunnel servers | the person signs with a phone's passkey by scanning a QR code | the browser and OS run the standard end-to-end encrypted hybrid (caBLE) exchange; Vela's code is not part of it |
 | Block explorers | the person opens "view on explorer" | nothing from the wallet: the URL is opened in the browser / OS browser |
 | An RPC endpoint the person sets for a network (their own node, or a provider URL with their key in it) | from then on, for that network | same as any RPC: address + IP. (The separate keyed Alchemy/dRPC/Ankr tier was retired on 2026-10-29; such keys became per-network RPCs, `rpc_pool.rs` `RpcSource`.) |
@@ -178,7 +177,7 @@ wallet opens a prefilled GitHub form and nothing is sent until the person submit
 
 | Surface | Read | Finding |
 |-------|------|---------|
-| Web wallet / extension | `app-web/vela-wallet/package.json`, `src/` | No analytics SDK or third-party script. The one analytics path is the wallet's own opt-in Rybbit sender (`src/lib/analytics/`), **off until the person switches it on**; a browser that never chose is off. |
+| Web wallet / extension | `app-web/vela-wallet/package.json`, `src/` | No analytics SDK, no third-party script and no usage statistics of its own: the opt-in Rybbit sender was removed with its Settings switch (spec 111 D10), and the packaged extension is held to naming no analytics host (`app-web/vela-wallet/src/lib/extension/package.test.ts`). A choice stored by an older build (`vela.analytics`) is deleted on start (`rust/crates/vela-core/src/storage_catalog.rs` `RETIRED_KEYS`). |
 | Rust core | `rust/Cargo.lock` | No telemetry crate. The core has no clock and no network; shells own all transport. |
 
 In-app "metrics" are counters in memory that feed only the bug report's preview lines.

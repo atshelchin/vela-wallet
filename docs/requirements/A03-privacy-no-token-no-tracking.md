@@ -1,5 +1,7 @@
 # A03 · Privacy, No-Token & No-Tracking Principles
 
+> **Spec 111 D10 (2026-12-07):** the web wallet's and extension's opt-in usage statistics are gone too — the Settings switch, the sender and its call sites. Vela collects no usage statistics; every analytics passage below (and the `analytics/` files it cites) is history. Evidence: `docs/privacy-evidence.md` §4, `docs/security/hardening.md` §3.
+
 > **Spec 111 (2026-12-06):** the multisig genesis service and its mailbox, the public-key index, the chain-data service and the exchange-rate service are gone, and there are no native (iOS/Android) apps. What Vela's servers keep today is the relay's operation records (one hour to 14 days) and public bug reports; a new wallet's public keys become public on Ethereum through its own activation, not through a Vela service. Evidence: `docs/privacy-evidence.md`.
 
 > **Superseded (R23): the code contradicts FR-3 and §1 in part. The R21 analytics text (opt-in, off by default, no transaction-outcome event) matches the code. What does not: servers persist more than "the passkey public key + account name" — the multisig genesis service and its mailbox store multisig geneses, proposals and approvals (unauthenticated, CORS `*`), and the relay keeps submitted operations for a limited time; and §1's "the only device permission is Camera" contradicts FR-1's own list.**

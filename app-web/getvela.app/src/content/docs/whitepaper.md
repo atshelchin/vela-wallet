@@ -366,10 +366,8 @@ operations for a limited time to retry and diagnose. Every service sees your IP
 address. Bug reports become public GitHub issues.
 
 The website uses cookieless analytics (Rybbit). The web wallet and the browser
-extension send usage statistics **only if you turn them on** (off by default),
-and never anything about a transaction, an address or an amount. Nothing else
-does. The [privacy policy](/privacy) is the
-authoritative list.
+extension collect **no usage statistics** at all. The [privacy policy](/privacy)
+is the authoritative list.
 
 ## Open source
 

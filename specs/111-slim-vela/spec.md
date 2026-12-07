@@ -60,6 +60,7 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | `ethereum-data.getvela.app` | chain documents, token lists, logos | gone; built in |
 | `vela-currency.getvela.app` | fiat rates | gone; Chainlink on Ethereum |
 | `p256-index-v2.getvela.app` | key → wallet lookup, registry writes | gone; address-first sign-in, Ethereum record |
+| Rybbit site `51bb55d72d55` at `tj.appsdata.org` (third-party ingestion, not ours) | the wallet's opt-in usage statistics | gone (D10); the website's own Rybbit site `d9a1055d13df` stays |
 
 Kept: the Vela relay (bundler, gas quotes), the signing page, the bug report, PeerConnect where B2 keeps it.
 

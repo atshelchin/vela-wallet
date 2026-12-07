@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { megabytes, type DownloadsManifest, type PlatformId } from '#lib/downloads/platforms.ts';
 	import { pathFor } from '#lib/i18n/locales.ts';
-	import { rybbitEvent, webWalletLink } from '#lib/app-links.ts';
+	import { WEB_WALLET, rybbitEvent } from '#lib/app-links.ts';
 	import { catalog, namespaceState, translatedLocales } from '#lib/i18n/resolve.ts';
 	import type { PageData } from './$types';
 
@@ -34,10 +34,8 @@
 	const d = $derived(m.getStarted.downloads);
 
 	const RELEASES = 'https://github.com/mondaylabsltd/vela-wallet/releases';
-	// The wallet reads these campaign tags into its own statistics, so a visit
-	// sent from here is followed into it (`#lib/app-links.ts`).
+	// The website's own click count names the button (the wallet counts nothing).
 	const WEB_WALLET_LOCATION = 'get-started-web';
-	const WEB_WALLET = webWalletLink(WEB_WALLET_LOCATION);
 	const fill = (s: string, vars: Record<string, string | number>) =>
 		s.replace(/\{\{(\w+)\}\}/g, (_, k) => String(vars[k] ?? ''));
 

@@ -58,6 +58,14 @@ registry writes), `ethereum-data.getvela.app` (chain documents, token lists, log
 descriptors — descriptors are now compiled in, `clear_signing.rs` "No descriptor is fetched"),
 `vela-currency.getvela.app` (exchange rates), `safe-genesis.getvela.app` (multisig).
 
+**The wallet never calls Elume** (`elume.dev`, spec 111 D11). Explaining a request is SignThis's
+business: SignThis may link out to Elume, and following that link is the person's own visit to
+Elume, not a request of the wallet's. The wallet's former Elume client (its sign-in, the credential
+it kept per account, the explanation it asked for before opening SignThis) is gone from the code,
+and what an older build stored for it (`vela.elume.clients`, `vela.elume.installation`,
+`vela.elume.site`) is deleted on start (`rust/crates/vela-core/src/storage_catalog.rs`
+`RETIRED_KEYS`, `RETIRED_PREFIXES`; `app-web/vela-wallet/src/lib/services/retired-storage.ts`).
+
 ### 1.2 Third parties the surfaces contact directly
 
 | Host | When | What it carries |

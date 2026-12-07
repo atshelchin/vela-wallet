@@ -171,6 +171,8 @@ The wallet uses one Vela-operated service in the funds path, the relay. It can b
 
 The same file names the bug-report endpoint and the passkey model directory. The public-key index, chain data and exchange-rate services are gone (spec 111): networks, their public RPCs and the stablecoin table are built in, prices are read from Chainlink feeds on Ethereum mainnet ([docs/fiat-price.md](fiat-price.md)), and sign-in reads the wallet's keys from Ethereum (or, for wallets created before spec 111, from the Gnosis registry contract, read only).
 
+Service endpoints lists three: **Relay**, **Signing** (the SignThis endpoints, spec 111 B18) and the **AI agent** (spec 111 B16). The wallet never calls Elume (spec 111 D11): explaining a request is SignThis's business, and SignThis may link out to Elume itself. Elume credentials an older build kept are deleted on start (`storage_catalog::RETIRED_KEYS`, `vela.elume.*`).
+
 The health check drives a badge; it does **not** gate the save (`network_admin.rs`: "Health badges never gate saves"). "Empty means the default" is one rule, `NetServiceEndpoints::effective` in `network_admin.rs`, and each shell reads the endpoint at the moment it uses it rather than caching one at start-up (spec 081 FR-002).
 
 ## Fee model

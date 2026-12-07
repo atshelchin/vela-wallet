@@ -51,9 +51,10 @@
 //! different levers"), so arithmetic across tiers would be wrong as well as a
 //! second writer of the same number.
 //!
-//! It never touches the stored preference either. A pick here is one-shot:
-//! only Settings dispatches `fee_tier_pref`'s `UserChose`, and this machine
-//! only ever reads the preference it is handed in [`Event::Configure`].
+//! It never touches the stored preference either: it only ever reads the
+//! preference it is handed in [`Event::Configure`]. Remembering a pick is the
+//! shell's — it dispatches `fee_tier_pref`'s `UserChose` with the tier the
+//! person tapped (spec 111 B17); a free upgrade is never remembered.
 
 use std::collections::BTreeSet;
 
@@ -511,8 +512,9 @@ pub enum Event {
     StageChanged { on_form: bool },
     /// The folded control was opened or closed.
     Toggle,
-    /// The person tapped an option. One-shot: it prices and submits this send
-    /// and never reaches the stored preference. Folds the control.
+    /// The person tapped an option: it prices and submits this send (the
+    /// shell also remembers it as the stored speed, spec 111 B17). Folds the
+    /// control.
     Pick { tier: FeeTier },
     /// Every fee session's state, whole, after any of them changed.
     ///

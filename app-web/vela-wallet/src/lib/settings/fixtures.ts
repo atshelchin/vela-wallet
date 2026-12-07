@@ -276,21 +276,6 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					subtitle: m.advanced.endpointsSubtitle,
 					trailing: 'chevron'
 				},
-				// Spec 068. It sits in 高级 rather than 本地化 because it is not
-				// about how a figure READS — it changes what a transaction costs
-				// and how fast it lands. The value shown is the committed
-				// preference; the fixture draws the factory default.
-				// `clock`, not the `zap` above it: two adjacent rows wearing the same
-				// lightning bolt read as one group and neither is scannable, and a
-				// money-and-speed preference is nothing like a list of endpoints.
-				{
-					id: 'fee-speed',
-					icon: 'clock',
-					title: m.advanced.feeSpeedTitle,
-					subtitle: m.advanced.feeSpeedSubtitle,
-					value: m.feeSpeed.fast,
-					trailing: 'chevron'
-				},
 				// Spec 102: the pages this device trusts to show and sign requests.
 				// A device preference beside the others — which page an ACCOUNT
 				// signs on is that account's own row, under it.
@@ -756,30 +741,6 @@ function languageSheet(m: SettingsMessages, current: string): SelectSheetModel {
 		rows: languageRows(m, current),
 		footerNote: m.language.contributeNote,
 		footerLink: m.language.contributeCta
-	};
-}
-
-/**
- * The default-speed sheet (spec 068).
- *
- * Three rows, fastest first, each NAMED by its speed and DESCRIBED by what
- * that speed buys — the owner's ruling: the heading asks 交易速度, so every
- * option has to be a speed, and the advantage goes on the second line where it
- * is the reason somebody would pick the slow one. `rapid` is not offered — it
- * is a dead variant nothing constructs and the bundler refuses on the wire.
- * The subtitle is load-bearing: it says that this is where every transaction
- * STARTS, and that a single send can still be changed, so nobody reads the
- * send screen's picker as having quietly rewritten this.
- */
-function feeSpeedSheet(m: SettingsMessages): SelectSheetModel {
-	return {
-		title: m.feeSpeed.title,
-		subtitle: m.feeSpeed.subtitle,
-		rows: [
-			{ id: 'fast', label: m.feeSpeed.fast, detail: m.feeSpeed.fastHint, selected: true },
-			{ id: 'standard', label: m.feeSpeed.standard, detail: m.feeSpeed.standardHint },
-			{ id: 'slow', label: m.feeSpeed.slow, detail: m.feeSpeed.slowHint }
-		]
 	};
 }
 
@@ -1478,7 +1439,6 @@ export function buildMobileState(
 		signOutSheet: signOutSheet(m, state === 'st3b'),
 		languageSheet: languageSheet(m, 'zh'),
 		currencySheet: currencySheet(m),
-		feeSpeedSheet: feeSpeedSheet(m),
 		numberSheet: formatSheet(
 			m,
 			m.localization.numberTitle,
@@ -1535,9 +1495,6 @@ export function buildDesktopState(
 		{ id: 'networks', icon: 'network', label: m.advanced.networksTitle },
 
 		{ id: 'endpoints', icon: 'zap', label: m.advanced.endpointsTitle },
-		// Spec 068, in the phone's own order: the 高级 section puts 交易速度
-		// between 服务端点 and 存储, and this list mirrors that list.
-		{ id: 'fee-speed', icon: 'clock', label: m.advanced.feeSpeedTitle },
 		// Spec 102, in the phone's order: Signing pages sits just before Storage.
 		{ id: 'signing-pages', icon: 'shield-check', label: m.signing.title },
 		{ id: 'storage', icon: 'hard-drive', label: m.storage.title },
@@ -1625,18 +1582,6 @@ export function buildDesktopState(
 					label: m.localization.timeTitle,
 					kind: 'dropdown',
 					value: TIME_SAMPLES[0]
-				}
-			]
-		},
-		feeSpeed: {
-			title: m.feeSpeed.title,
-			description: m.feeSpeed.subtitle,
-			rows: [
-				{
-					id: 'fee-speed',
-					label: m.advanced.feeSpeedTitle,
-					kind: 'dropdown',
-					value: m.feeSpeed.fast
 				}
 			]
 		},

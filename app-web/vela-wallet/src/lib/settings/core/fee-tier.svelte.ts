@@ -1,16 +1,16 @@
 /**
  * The ONE resident `fee_tier_pref` session — WEB (spec 068).
  *
- * App-resident for the same reason `currency.svelte.ts` is: two surfaces read
- * this preference (Settings, where it is chosen, and the send form's folded
- * speed control, which shows THEIR default rather than a hardcoded one), and
- * two readers with their own copies of a preference is how the two surfaces
- * come to disagree about what the default is.
+ * App-resident for the same reason `currency.svelte.ts` is: every fee surface
+ * reads it (the send form, the dApp signing sheet, the save-to-Ethereum
+ * quote), and readers with their own copies of a preference come to
+ * disagree about it.
  *
- * What it is NOT: the per-transaction picker. A pick on the send screen is
- * one-shot — it changes what that one send is priced and submitted at and
- * never reaches this machine, so the next send is back at the default. A
- * setting that silently drifts is a setting nobody can trust.
+ * Spec 111 B17 (owner, 2026-12-07): there is no Settings row any more. The
+ * speed a person picks at confirm is remembered here
+ * (`SpeedControl.pick` → `choose`), under the same key as before
+ * (`vela.feeTier`), so a choice made in the old Settings row carries over.
+ * An agent's `set_preference fee_speed` writes the same preference.
  */
 
 import { FeeTierPrefCore, loadCore } from '#lib/core/client.ts';
@@ -66,7 +66,7 @@ class FeeTierPreference {
 		return this.#booted;
 	}
 
-	/** The person chose a default in Settings. The core persists and commits. */
+	/** The person picked a speed at confirm (or an agent set it). The core persists and commits. */
 	choose(tier: FeeTier): void {
 		this.#loop?.dispatch({ type: 'user_chose', tier });
 	}

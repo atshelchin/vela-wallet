@@ -769,10 +769,10 @@ export interface FeeSpeedOptionModel {
 /**
  * The speed control (spec 068), folded away until the person opens it.
  *
- * Folded, it shows THEIR default (the `fee_tier_pref` core's committed tier),
- * never a hardcoded one, so this row and the Settings row can never disagree.
- * A pick here is ONE-SHOT: it prices and submits this send and never rewrites
- * the stored preference — which is what `onceNote` says out loud.
+ * Folded, it shows THEIR speed (the `fee_tier_pref` core's committed tier),
+ * never a hardcoded one. A pick here prices and submits this send and is
+ * remembered for the next ones (spec 111 B17) — which is what `onceNote`
+ * says out loud.
  */
 export interface FeeSpeedModel {
 	label: string;

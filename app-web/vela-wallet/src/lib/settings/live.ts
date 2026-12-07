@@ -41,7 +41,6 @@ import type { NetView } from '#lib/core/generated/NetView.ts';
 import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
-import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
 import {
 	dateFormatOptions,
 	formatDate,
@@ -771,56 +770,6 @@ export function withLiveCurrency(
 		currencySheet: {
 			...model.currencySheet,
 			rows: liveCurrencyRows(model.currencySheet.rows, view, catalog)
-		}
-	};
-}
-
-/**
- * The default-speed preference, live (spec 068).
- *
- * One shape for both layouts: the row shows the tier in force and the picker
- * marks it. `view.tier` is ALWAYS a real tier — the core answers the factory
- * `standard` when nothing was stored — so neither surface ever has to draw an
- * "unknown speed", and neither can disagree with the send screen's folded
- * control, which reads the same view.
- */
-export function withLiveFeeSpeed(
-	model: SettingsHomeModel,
-	view: FeeTierPrefView
-): SettingsHomeModel {
-	const label =
-		model.feeSpeedSheet.rows.find((row) => row.id === view.tier)?.label ??
-		model.feeSpeedSheet.rows[0]?.label ??
-		'';
-	return {
-		...model,
-		sections: model.sections.map((section) => ({
-			...section,
-			rows: section.rows.map((row) => (row.id === 'fee-speed' ? { ...row, value: label } : row))
-		})),
-		feeSpeedSheet: {
-			...model.feeSpeedSheet,
-			rows: model.feeSpeedSheet.rows.map((row) => ({
-				...row,
-				selected: row.id === view.tier
-			}))
-		}
-	};
-}
-
-/** DST's 交易速度 row, live: the committed tier, and the menu it opens. */
-export function withLiveFeeSpeedDesktop(
-	model: SettingsDesktopModel,
-	view: FeeTierPrefView,
-	sheet: SelectSheetModel
-): SettingsDesktopModel {
-	const rows = sheet.rows.map((row) => ({ ...row, selected: row.id === view.tier }));
-	const label = rows.find((row) => row.selected)?.label ?? rows[0]?.label ?? '';
-	return {
-		...model,
-		feeSpeed: {
-			...model.feeSpeed,
-			rows: model.feeSpeed.rows.map((row) => ({ ...row, value: label, options: rows }))
 		}
 	};
 }

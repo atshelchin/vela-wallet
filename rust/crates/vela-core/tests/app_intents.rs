@@ -784,6 +784,13 @@ fn every_action_shows_where_its_change_is_seen() {
             ),
         }
     }
+    // Spec 111 B17: the remembered speed has no Settings page; it shows at the
+    // next send's confirm.
+    let speed = Action::SetPreference {
+        preference: Preference::FeeSpeed(FeeTier::Slow),
+    };
+    assert_eq!(shows(&speed), None);
+    assert!(!SETTINGS_PAGES.contains(&"fee-speed"));
 }
 
 /// Owner, 2026-10-28: a wallet the agent may not use is not its to remove,

@@ -392,9 +392,6 @@ describe('desktop canon', () => {
 			'appearance',
 			'networks',
 			'endpoints',
-			// Spec 068 — the stored default transaction speed, in the position
-			// the phone's 高级 section gives it (after 服务端点, before 存储).
-			'fee-speed',
 			// Spec 102 — the signing pages this device trusts, in the phone's
 			// 高级 position (just before 存储).
 			'signing-pages',

@@ -30,7 +30,6 @@ export type SettingsPrefEvent =
 	 * the send screen is NOT this event: that choice is one-shot and never
 	 * rewrites the stored default.
 	 */
-	| { kind: 'fee-speed'; id: string }
 	/**
 	 * Spec 102: where the active account reviews and signs — the session core
 	 * refuses a venue that cannot reach its keys (R1). Never raised on the

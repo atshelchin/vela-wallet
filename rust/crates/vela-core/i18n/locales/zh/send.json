@@ -65,7 +65,7 @@
     "feeRefresh": "刷新费用",
     "feeStale": "这个数字有点旧了",
     "feeSpeedLabel": "速度",
-    "feeSpeedOnce": "仅这一笔，下次仍用默认",
+    "feeSpeedOnce": "之后的交易也会从这个速度开始。",
     "feeSpeedFree": "这条网络上选「超快」不额外收费，这笔已改用「超快」。",
     "feeSpeedSingle": "这条网络只有一种速度。",
     "lock": {

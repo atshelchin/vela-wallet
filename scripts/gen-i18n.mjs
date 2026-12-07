@@ -1630,10 +1630,15 @@ for (let i = 1; i < PATHS.length; i++) {
 // Owner, 2026-12-07 (Region format under Appearance): −
 //   `settings.sections.localization`, the heading of the section that went:
 //   1553 paths, 1453 leaves, 100 branches.
-if (PATHS.length !== 1553) fail(`expected 1553 paths (1453 leaf + 100 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1453) fail(`expected 1453 leaf paths, got ${leafSet.size}`);
+// Spec 111 B17 (2026-12-07, no Transaction speed setting — the confirm
+//   remembers the pick): − `settings.feeSpeed.{title,subtitle}` and
+//   `settings.advanced.feeSpeed{Title,Subtitle}` (4 leaves) and the
+//   `settings.feeSpeed` branch; `send.feeSpeedOnce` now says the pick is
+//   remembered: 1548 paths, 1449 leaves, 99 branches.
+if (PATHS.length !== 1548) fail(`expected 1548 paths (1449 leaf + 99 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1449) fail(`expected 1449 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 99) fail(`expected 99 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

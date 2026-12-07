@@ -482,20 +482,7 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			addNetworkTitle: k('settings.advanced.addNetworkTitle'),
 			addNetworkSubtitle: k('settings.advanced.addNetworkSubtitle'),
 			endpointsTitle: k('settings.advanced.endpointsTitle'),
-			endpointsSubtitle: k('settings.advanced.endpointsSubtitle'),
-			feeSpeedTitle: k('settings.advanced.feeSpeedTitle'),
-			feeSpeedSubtitle: k('settings.advanced.feeSpeedSubtitle')
-		},
-		feeSpeed: {
-			title: k('settings.feeSpeed.title'),
-			subtitle: k('settings.feeSpeed.subtitle'),
-			// The send form's own tier words, so the two surfaces cannot drift.
-			fast: k('send.gasTier.fast'),
-			standard: k('send.gasTier.standard'),
-			slow: k('send.gasTier.slow'),
-			fastHint: k('send.gasTierHintFast'),
-			standardHint: k('send.gasTierHintStandard'),
-			slowHint: k('send.gasTierHintSlow')
+			endpointsSubtitle: k('settings.advanced.endpointsSubtitle')
 		},
 		signing: {
 			title: k('settings.signing.title'),
@@ -1006,7 +993,8 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			date_format: k('settings.localization.dateTitle'),
 			time_format: k('settings.localization.timeTitle'),
 			currency: k('settings.localization.currencyTitle'),
-			fee_speed: k('settings.feeSpeed.title')
+			// The send confirm's own word: the speed is chosen there (spec 111 B17).
+			fee_speed: k('send.feeSpeedLabel')
 		},
 		values: {
 			'theme.system': k('settings.appearance.themeAuto'),

@@ -51,7 +51,6 @@
 	} from '#lib/services/wallet-keys.ts';
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
-	import { feeTierPreference } from '#lib/settings/core/fee-tier.svelte.ts';
 	import { i18nSystemLanguage, signingVenueBlock, signingVenueChoices } from '#lib/core/kernels.ts';
 	import { loadCore } from '#lib/core/client.ts';
 	import { signThisVenueModel, venueModel } from '#lib/settings/venue.ts';
@@ -85,8 +84,6 @@
 		withLiveConnections,
 		withLiveCurrency,
 		withLiveCurrencyDesktop,
-		withLiveFeeSpeed,
-		withLiveFeeSpeedDesktop,
 		withLiveNetworks,
 		withLiveNetworksDesktop,
 		withLiveStorage
@@ -211,7 +208,6 @@
 		void session.boot();
 		void networkAdmin.boot();
 		void currency.boot();
-		void feeTierPreference.boot();
 		void balance.boot();
 		preferences.boot();
 		agentSettings.boot();
@@ -470,16 +466,9 @@
 				prefer({ kind: 'time_format', value: event.id });
 				return;
 			case 'currency':
-				// One of the two preferences with a core behind it: the committed
+				// A preference with a core behind it: the committed
 				// pair reaches every money surface through `display_currency`.
 				chooseCurrency(event.id);
-				return;
-			case 'fee-speed':
-				// The other (spec 068). The core validates the name — an id this
-				// build does not offer is refused there rather than reaching
-				// storage and, later, the relay (which answers -32602).
-				if (event.id === 'fast' || event.id === 'standard' || event.id === 'slow')
-					prefer({ kind: 'fee_speed', value: event.id });
 				return;
 			// Spec 102: where the account reviews and signs. The core rules (R1).
 			case 'signing-venue':
@@ -981,7 +970,6 @@
 		);
 		if (storageReport !== null) model = withLiveStorage(model, storageReport, m);
 		model = withLiveCurrency(model, currency.view, currencyCatalog);
-		model = withLiveFeeSpeed(model, feeTierPreference.view);
 		// After the storage numbers: the connections row is the grants', not a key count.
 		model = withLiveConnections(model, grants, m);
 		model = withLivePreferences(model, m, languageValue, data.locale, systemLocale);
@@ -1032,9 +1020,6 @@
 		// grants', not the drawn "4 sites" (spec 028 Phase 9, T485).
 		model = withLiveConnections(model, grants, m);
 		model = withLiveCurrencyDesktop(model, currency.view, currencyCatalog);
-		// The desktop page reuses the phone sheet's rows — one list of tiers,
-		// one set of words, whichever layout is showing.
-		model = withLiveFeeSpeedDesktop(model, feeTierPreference.view, liveHome.feeSpeedSheet);
 		model = {
 			...model,
 			account: {

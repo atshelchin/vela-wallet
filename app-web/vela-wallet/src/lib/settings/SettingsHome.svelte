@@ -205,7 +205,6 @@
 		'number-format': 'number-format',
 		'date-format': 'date-format',
 		'time-format': 'time-format',
-		'fee-speed': 'fee-speed',
 		feedback: 'feedback'
 	};
 
@@ -339,8 +338,6 @@
 				return model.dateSheet.title;
 			case 'time-format':
 				return model.timeSheet.title;
-			case 'fee-speed':
-				return model.feeSpeedSheet.title;
 			case 'clear-caches':
 				return model.clearCachesSheet.title;
 			// The row being cleared or removed names it: "localhost:8814",
@@ -376,8 +373,6 @@
 				return model.dateSheet.subtitle;
 			case 'time-format':
 				return model.timeSheet.subtitle;
-			case 'fee-speed':
-				return model.feeSpeedSheet.subtitle;
 			case 'feedback':
 				// Once filed, the sheet is a thank-you: "tell us what happened"
 				// above it would ask for what was just given.
@@ -676,16 +671,6 @@
 					sheet={model.timeSheet}
 					onselect={(id) => {
 						onprefevent?.({ kind: 'time-format', id });
-						close();
-					}}
-				/>
-			{:else if overlay === 'fee-speed'}
-				<!-- Spec 068: the DEFAULT speed, stored. A per-transaction pick
-					     lives on the send screen and never comes through here. -->
-				<SelectSheetBody
-					sheet={model.feeSpeedSheet}
-					onselect={(id) => {
-						onprefevent?.({ kind: 'fee-speed', id });
 						close();
 					}}
 				/>

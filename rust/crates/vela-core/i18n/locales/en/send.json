@@ -65,7 +65,7 @@
     "feeRefresh": "Refresh fee",
     "feeStale": "Measured a while ago",
     "feeSpeedLabel": "Speed",
-    "feeSpeedOnce": "For this transaction only",
+    "feeSpeedOnce": "Your next transactions start at this speed too.",
     "feeSpeedFree": "Fast costs no more on this network, so this send uses Fast.",
     "feeSpeedSingle": "This network has one speed.",
     "lock": {

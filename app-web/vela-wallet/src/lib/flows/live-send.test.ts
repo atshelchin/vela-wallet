@@ -2949,9 +2949,8 @@ describe('the folded speed control (spec 068)', () => {
 		).toEqual(tokenMarkFor(1, 'ETH', null));
 	});
 
-	// The promise the picker makes, in words, before the tap that would
-	// otherwise look like it rewrote a setting.
-	it('says out loud that a pick here is one-shot', () => {
+	// What the picker does, in words: the pick is remembered (spec 111 B17).
+	it('says out loud that a pick here is remembered', () => {
 		const model = liveSendForm(formModel(), speedInputs(true, 'slow', THREE));
 		expect(model.speed?.onceNote).toBe(m['send.feeSpeedOnce']);
 		expect(model.speed?.label).toBe(m['send.feeSpeedLabel']);

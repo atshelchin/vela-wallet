@@ -338,7 +338,6 @@ const SETTINGS: Record<string, Place> = {
 	'pref.date-format': { intent: 'set_preference' },
 	'pref.time-format': { intent: 'set_preference' },
 	'pref.currency': { intent: 'set_preference' },
-	'pref.fee-speed': { intent: 'set_preference' },
 	'pref.erase': { intent: 'erase_device' },
 	'pref.agent': { intent: 'configure_agent' },
 	'pref.agent-url': { intent: 'configure_agent' },

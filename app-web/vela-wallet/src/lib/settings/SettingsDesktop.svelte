@@ -172,8 +172,6 @@
 				return { title: model.account.title, description: undefined };
 			case 'appearance':
 				return { title: model.appearance.title, description: undefined };
-			case 'fee-speed':
-				return { title: model.feeSpeed.title, description: model.feeSpeed.description };
 			case 'networks':
 				return { title: model.networks.title, description: model.networks.subtitle };
 
@@ -228,7 +226,6 @@
 		'networks',
 		'endpoints',
 		'storage',
-		'fee-speed',
 		'feedback',
 		'about',
 		'agent',
@@ -449,25 +446,6 @@
 							ontoggle={() => toggleDropdown(row.id)}
 							onselect={(id) => {
 								onprefevent?.({ kind: row.id as 'number-format', id });
-								openDropdown = undefined;
-							}}
-						/>
-					</FormRow>
-				{/each}
-			{:else if page === 'fee-speed'}
-				<!-- Spec 068. The same FormRow + Dropdown the region-format rows
-				     use: one preference, chosen the way every other desktop
-				     preference is chosen. -->
-				{#each model.feeSpeed.rows as row (row.id)}
-					<FormRow label={row.label}>
-						<Dropdown
-							value={row.value ?? ''}
-							label={row.label}
-							open={openDropdown === row.id}
-							rows={row.options}
-							ontoggle={() => toggleDropdown(row.id)}
-							onselect={(id) => {
-								onprefevent?.({ kind: 'fee-speed', id });
 								openDropdown = undefined;
 							}}
 						/>

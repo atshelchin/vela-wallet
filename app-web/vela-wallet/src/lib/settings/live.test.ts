@@ -24,8 +24,6 @@ import {
 	chosenCurrency,
 	withLiveCurrency,
 	withLiveCurrencyDesktop,
-	withLiveFeeSpeed,
-	withLiveFeeSpeedDesktop,
 	withLiveNetworks,
 	withLivePreferences,
 	withLivePreferencesDesktop,
@@ -36,8 +34,7 @@ import { buildDesktopState, buildMobileState } from './fixtures';
 import { removeNetworkQuestion } from './questions';
 import { resolveNetworkSpaceMessages } from '#lib/i18n/engine.server.ts';
 import { fill } from '#lib/wallet/messages.ts';
-import { DisplayCurrencyCore, FeeTierPrefCore } from '#lib/core/client.ts';
-import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
+import { DisplayCurrencyCore } from '#lib/core/client.ts';
 import type { SendTreasuryStatus } from '#lib/core/generated/SendTreasuryStatus.ts';
 import { resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
@@ -1317,7 +1314,7 @@ describe('the unreachable-networks list (spec 092)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Spec 068 — the stored default transaction speed
+// Preferences with a core behind them
 // ---------------------------------------------------------------------------
 
 /**
@@ -1464,55 +1461,17 @@ describe('the currency picker writes each currency the way every figure does', (
 	});
 });
 
-describe('the default transaction speed, live (spec 068)', () => {
+describe('no transaction-speed setting (spec 111 B17)', () => {
 	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-	const view = (tier: FeeTierPrefView['tier'], committed: boolean): FeeTierPrefView => ({
-		tier,
-		committed,
-		offered: ['fast', 'standard', 'slow']
-	});
-	const row = (model: ReturnType<typeof buildMobileState>) =>
-		model.sections.flatMap((section) => section.rows).find((r) => r.id === 'fee-speed');
-
-	it('shows the committed tier on the row and ticks it in the sheet', () => {
-		const model = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), view('slow', true));
-		expect(row(model)?.value).toBe(m.feeSpeed.slow);
-		expect(model.feeSpeedSheet.rows.filter((r) => r.selected).map((r) => r.id)).toEqual(['slow']);
-	});
-
-	// A device that never chose still has to read as something, and the
-	// something is the factory default — the core's own view before any read,
-	// `standard` since the Ethereum fee fix (it was `fast`).
-	it('reads as the factory default when nothing was ever chosen', () => {
-		const core = new FeeTierPrefCore();
-		const factory = JSON.parse(core.view()) as FeeTierPrefView;
-		core.free();
-		expect(factory).toMatchObject({ tier: 'standard', committed: false });
-		const model = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), factory);
-		expect(row(model)?.value).toBe(m.feeSpeed.standard);
-		expect(model.feeSpeedSheet.rows.filter((r) => r.selected).map((r) => r.id)).toEqual([
-			'standard'
-		]);
-	});
-
-	it('never offers the dead `rapid` tier', () => {
-		const model = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), view('standard', true));
-		expect(model.feeSpeedSheet.rows.map((r) => r.id)).toEqual(['fast', 'standard', 'slow']);
-	});
-
-	// One list of tiers for both layouts: the desktop dropdown is filled from
-	// the phone sheet's own rows, so the two surfaces cannot drift apart.
-	it('fills the desktop dropdown from the same rows, with the same tick', () => {
-		const phone = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), view('standard', true));
-		const desktop = withLiveFeeSpeedDesktop(
-			buildDesktopState('dst1', m, IDENTICON),
-			view('standard', true),
-			phone.feeSpeedSheet
+	it('has no speed row, sheet or desktop page: the send confirm remembers the pick', () => {
+		const phone = buildMobileState('st1b', m, IDENTICON);
+		expect(phone.sections.flatMap((section) => section.rows).map((r) => r.id)).not.toContain(
+			'fee-speed'
 		);
-		expect(desktop.feeSpeed.rows[0].value).toBe(m.feeSpeed.standard);
-		expect(desktop.feeSpeed.rows[0].options?.filter((r) => r.selected).map((r) => r.id)).toEqual([
-			'standard'
-		]);
+		expect(Object.keys(phone)).not.toContain('feeSpeedSheet');
+		const desktop = buildDesktopState('dst1', m, IDENTICON);
+		expect(desktop.nav.map((item) => item.id)).not.toContain('fee-speed');
+		expect(Object.keys(desktop)).not.toContain('feeSpeed');
 	});
 });
 

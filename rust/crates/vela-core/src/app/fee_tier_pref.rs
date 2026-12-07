@@ -32,10 +32,12 @@
 //! as absent, which is the factory default — the same refusal shape as
 //! `display_currency`'s ISO guard.
 //!
-//! **A per-transaction choice never comes here.** The send screen's picker is
-//! one-shot by design (spec 068: "a setting that silently drifts is a setting
-//! nobody can trust"), so it changes what one send is priced and submitted at
-//! and nothing else. Only Settings dispatches [`Event::UserChose`].
+//! **The person's pick at confirm comes here** (spec 111 B17, owner
+//! 2026-12-07). There is no Settings row any more: the speed picked on a send
+//! or a dApp's transaction is remembered, so the next one starts from it. The
+//! shell dispatches [`Event::UserChose`] on that pick (and for an agent's
+//! `set_preference fee_speed`); a free upgrade the speed machine takes is not
+//! a pick and never comes here.
 //!
 //! The shell owns the storage key (`vela.feeTier`, under the `vela.` prefix
 //! that survives sign-out — a speed preference belongs to the person and the

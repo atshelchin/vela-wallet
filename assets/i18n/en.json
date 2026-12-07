@@ -52,10 +52,6 @@
    "timeTitle": "Time format",
    "timeSubtitle": "12-hour or 24-hour clock."
   },
-  "feeSpeed": {
-   "title": "Transaction speed",
-   "subtitle": "Every send you start in Vela begins here. You can still change a single one when you send it."
-  },
   "signing": {
    "title": "Signing pages",
    "subtitle": "Pages you trust to show and sign requests.",
@@ -90,9 +86,7 @@
    "addNetworkTitle": "Add Network",
    "addNetworkSubtitle": "Add custom EVM network",
    "endpointsTitle": "Service Endpoints",
-   "endpointsSubtitle": "Transaction relay",
-   "feeSpeedTitle": "Transaction speed",
-   "feeSpeedSubtitle": "What every send starts at"
+   "endpointsSubtitle": "Transaction relay"
   },
   "feedback": {
    "title": "Send feedback",
@@ -427,7 +421,7 @@
   "feeRefresh": "Refresh fee",
   "feeStale": "Measured a while ago",
   "feeSpeedLabel": "Speed",
-  "feeSpeedOnce": "For this transaction only",
+  "feeSpeedOnce": "Your next transactions start at this speed too.",
   "feeSpeedFree": "Fast costs no more on this network, so this send uses Fast.",
   "feeSpeedSingle": "This network has one speed.",
   "lock": {

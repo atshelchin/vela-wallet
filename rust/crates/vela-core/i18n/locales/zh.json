@@ -52,10 +52,6 @@
       "timeTitle": "时间格式",
       "timeSubtitle": "12 小时制或 24 小时制。"
     },
-    "feeSpeed": {
-      "title": "交易速度",
-      "subtitle": "在 Vela 发起的每笔转账都从这里开始。发送时仍可单独调整某一笔。"
-    },
     "signing": {
       "title": "签名页",
       "subtitle": "你信任、用来显示并签署请求的页面。",
@@ -90,9 +86,7 @@
       "addNetworkTitle": "添加网络",
       "addNetworkSubtitle": "添加自定义 EVM 网络",
       "endpointsTitle": "服务节点",
-      "endpointsSubtitle": "交易中继",
-      "feeSpeedTitle": "交易速度",
-      "feeSpeedSubtitle": "每笔转账默认使用的速度"
+      "endpointsSubtitle": "交易中继"
     },
     "feedback": {
       "title": "反馈",

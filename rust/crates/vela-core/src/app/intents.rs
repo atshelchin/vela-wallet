@@ -31,14 +31,13 @@ use crate::{i18n, prefs, storage_catalog};
 
 /// The settings pages a [`Screen::Settings`] may name (each shell lays out
 /// the ones it has).
-pub const SETTINGS_PAGES: [&str; 11] = [
+pub const SETTINGS_PAGES: [&str; 10] = [
     "account",
     // Region format (currency, number, date, time) is on Appearance.
     "appearance",
     "networks",
     "endpoints",
     "storage",
-    "fee-speed",
     "feedback",
     // The official accounts are part of About (owner, 2026-12-07): there is
     // no Community page to open.
@@ -1294,7 +1293,9 @@ pub fn shows(action: &Action) -> Option<Screen> {
             | Preference::DateFormat(_)
             | Preference::TimeFormat(_)
             | Preference::Currency(_) => settings("appearance"),
-            Preference::FeeSpeed(_) => settings("fee-speed"),
+            // Spec 111 B17: no Settings page — the remembered speed shows at
+            // the next send's confirm.
+            Preference::FeeSpeed(_) => None,
         },
         Action::RemoveWallet { .. } => settings("account"),
         Action::ClearStorageItem { .. } | Action::ClearCaches => settings("storage"),

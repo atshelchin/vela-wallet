@@ -90,7 +90,8 @@ their testnets, with Vela's relay):
 - **Price per gas (`inBandFeePerGas`).** The relay publishes one per speed:
   1.1 × (1.5 × the next block's base fee + a tip) for _slow_ and _standard_, with
   1.75 × the base fee for _fast_, the tips being the 25th, 50th and 70th
-  percentile of recent blocks' rewards. The default speed is _standard_.
+  percentile of recent blocks' rewards. The default speed is _standard_; the speed
+  you pick at confirm is remembered, and your next transactions start at it.
 - **Fee = `settlementGas × inBandFeePerGas`, plus 12.5%**, with a minimum of about
   $0.01. The 12.5% is the most a base fee can rise in one block: it lets the relay's
   quote move a little between the screen and your signature without stopping the

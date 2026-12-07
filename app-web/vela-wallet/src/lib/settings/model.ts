@@ -129,9 +129,6 @@ export type SettingsPageId =
 	| 'add-network'
 	| 'endpoints'
 	| 'storage'
-	/** Spec 068 — the stored default transaction speed (desktop page; on the
-	 *  phone the same preference is a row that opens a sheet). */
-	| 'fee-speed'
 	/**
 	 * Spec 081 FR-016 — the report, as a desktop panel. The phone opens the
 	 * same body in a sheet; a wide layout has no sheets (founder, 2026-09-05),
@@ -175,8 +172,6 @@ export type SettingsOverlayId =
 	| 'number-format'
 	| 'date-format'
 	| 'time-format'
-	/** Spec 068: the stored default transaction speed. */
-	| 'fee-speed'
 	| 'clear-caches'
 	/** Spec 058: one storage row's Clear, asked before it happens. */
 	| 'clear-storage-item'
@@ -1084,8 +1079,6 @@ export interface SettingsHomeModel {
 	numberSheet: SelectSheetModel;
 	dateSheet: SelectSheetModel;
 	timeSheet: SelectSheetModel;
-	/** Spec 068 — the default transaction speed, three rows named by what they buy. */
-	feeSpeedSheet: SelectSheetModel;
 	clearCachesSheet: ConfirmSheetModel;
 	eraseSheet: ConfirmSheetModel;
 	feedback: FeedbackModel;
@@ -1244,16 +1237,6 @@ export interface SettingsDesktopModel {
 	};
 	/** Region format: drawn on the Appearance page, under the theme (owner, 2026-12-07). */
 	localization: {
-		rows: FormRowModel[];
-	};
-	/**
-	 * Spec 068 — the same shape as `localization` on purpose: one dropdown
-	 * row, so the desktop's control is the desktop's usual control and not a
-	 * second pattern invented for one preference.
-	 */
-	feeSpeed: {
-		title: string;
-		description: string;
 		rows: FormRowModel[];
 	};
 	networks: {

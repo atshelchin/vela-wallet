@@ -692,7 +692,7 @@
 			}
 			return;
 		}
-		// A new request starts at the stored default, never at the last one's pick.
+		// A new request starts at the remembered speed (spec 111 B17).
 		speedControl.reset();
 		quotedFor = request.id;
 		const account = view.accounts.find(

@@ -5468,8 +5468,8 @@ fn a_page_that_did_not_sign_is_said_as_the_pages() {
     }
 }
 
-/// Spec 102: the account cannot sign here (its keys answer only on its page,
-/// and this is the web; or no page for its domain is known here). The sheet
+/// Spec 111 B18: the account cannot sign here (no SignThis endpoint here
+/// signs for its domain). The sheet
 /// says why with the block's own words, Try again is not offered, and the
 /// page hears -32603 in a calm sentence.
 #[test]
@@ -5480,7 +5480,9 @@ fn a_blocked_venue_is_said_and_not_retried() {
     sut.dispatch(approve(support::reviewed_opts()));
     let ops = sut.resolve(Res::Submit {
         outcome: SignSubmitOutcome::VenueBlocked {
-            block: VenueBlock::NotOnWeb,
+            block: VenueBlock::NoSignThis {
+                domain: "example.com".to_owned(),
+            },
         },
         now_ms: 11_000.0,
     });
@@ -5488,10 +5490,9 @@ fn a_blocked_venue_is_said_and_not_retried() {
     let view = sut.view();
     let error = view.error.clone().expect("a failure on the sheet");
     assert_eq!(error.kind, SignErrorKind::VenueBlocked);
-    assert_eq!(error.venue_block, Some(VenueBlock::NotOnWeb));
     assert_eq!(
         error.venue_block.as_ref().map(VenueBlock::key),
-        Some("settings.venue.blockedWeb")
+        Some("settings.signthis.noEndpoint")
     );
     assert!(!view.failure_retryable);
     let ops = sut.dispatch(Event::RejectTapped);

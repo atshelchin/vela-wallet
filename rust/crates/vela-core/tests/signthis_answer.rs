@@ -656,3 +656,46 @@ fn an_answer_given_by_hand_is_held_to_the_deployment_its_origin_names() {
         );
     }
 }
+
+/// Spec 111 B18: a request handed to the person's own SignThis endpoint is
+/// answered from that origin only, at a pinned release — Vela's own origin is
+/// then another deployment — and an endpoint that cannot sign for the rpId
+/// is not one the request can be handed to.
+#[test]
+fn an_answer_is_held_to_the_endpoint_the_request_was_handed_to() {
+    let request = transaction().at("https://signthis.getvela.app/").unwrap();
+    assert!(accept(&request, &Answer::to(&request, 7).get(), &keys()).is_ok());
+    // A getvela.app request cannot go to an endpoint outside getvela.app.
+    assert!(transaction().at("https://sign.example.com").is_err());
+    assert!(transaction().at("http://sign.example.com").is_err());
+
+    let own = transaction()
+        .for_rp("example.com")
+        .unwrap()
+        .at("https://sign.example.com")
+        .unwrap();
+    assert_eq!(own.rp_id, "example.com");
+    let mut answer = Answer::to(&own, 7);
+    answer.origin = "https://sign.example.com".into();
+    answer.rp_id_hash = sha256(b"example.com");
+    answer.signer_rp_id = "example.com".into();
+    assert!(accept(&own, &answer.get(), &keys()).is_ok());
+    // Vela's own deployment, for a request handed to the person's: refused.
+    let mut official = answer.clone();
+    official.origin = pins::WEB_ORIGIN.into();
+    assert_eq!(refused(&own, &official.get()), AnswerError::WrongOrigin);
+    // The right origin, a version that is not a pinned release: refused.
+    let mut unknown = answer.clone();
+    unknown.version = format!("0x{}", "0".repeat(64));
+    assert_eq!(refused(&own, &unknown.get()), AnswerError::UnknownVersion);
+    // Signed for getvela.app instead of the request's rpId: refused.
+    let mut wrong_rp = answer.clone();
+    wrong_rp.rp_id_hash = sha256(pins::RP_ID.as_bytes());
+    assert_eq!(refused(&own, &wrong_rp.get()), AnswerError::WrongRpIdHash);
+    let mut wrong_signer = answer;
+    wrong_signer.signer_rp_id = pins::RP_ID.into();
+    assert_eq!(
+        refused(&own, &wrong_signer.get()),
+        AnswerError::WrongSignerRpId
+    );
+}

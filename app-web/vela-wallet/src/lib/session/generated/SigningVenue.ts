@@ -2,7 +2,12 @@
 import type { SignThisChannel } from "./SignThisChannel";
 
 /**
- * Where an account's transactions and messages are previewed and signed on
- * this device.
+ * Where an account's transactions and messages are confirmed on this
+ * device. Its JSON is `{type: 'in_vela'}` | `{type: 'signthis', channel}`.
+ *
+ * A record from before spec 111 B18 may say `{type: 'page', url}` — the
+ * retired trusted signing page (`sign.getvela.app`, or a self-hosted one):
+ * it reads as SignThis, and is written so the next time the record is
+ * saved.
  */
-export type SigningVenue = { "type": "in_vela" } | { "type": "page", url: string, } | { "type": "signthis", channel: SignThisChannel, };
+export type SigningVenue = { "type": "in_vela" } | { "type": "signthis", channel: SignThisChannel, };

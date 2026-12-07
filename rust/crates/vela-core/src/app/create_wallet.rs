@@ -87,12 +87,9 @@ pub const ADD_HEADING_FULL: &str = "onboarding.create.keyLimitReached";
 /// Which methods may mint a key for this set: the three places a key can
 /// live, always (spec 102).
 ///
-/// Spec 075 offered a fourth — the Trusted Signer — and then had to take
-/// methods away again once a set's first key had committed it to one relying
-/// party, because the page Settings named might mint for another. Now the
-/// domain is chosen BEFORE the first key ([`Event::SigningPageChosen`]) and
-/// every key of the set is minted for it — in the app for `getvela.app`, on the
-/// page for a custom domain (R3) — so no place is ever the wrong one.
+/// The domain is chosen BEFORE the first key (in the extension,
+/// [`Event::OwnRpIdChosen`]) and every key of the set is minted for it, so no
+/// place is ever the wrong one.
 fn methods_for() -> Vec<KeyMethod> {
     KeyMethod::ALL.to_vec()
 }
@@ -123,33 +120,16 @@ pub enum Event {
         #[serde(default)]
         method: KeyMethod,
     },
-    /// Spec 102: "Use my own signing page" — create this wallet on a saved
-    /// page, and so on that page's domain. `None` goes back to the app.
-    ///
-    /// Only before the first key exists: the first key commits the set to one
-    /// domain (every key of a wallet lives under one `rpId`), so a page on another
-    /// domain is refused once it does. A page on a custom domain mints every
-    /// key and runs every ceremony (R3), and the wallet is locked to it (R2);
-    /// a `getvela.app` page runs them in the app and becomes the wallet's
-    /// venue. An address no browser would sign on is ignored.
-    SigningPageChosen {
-        #[serde(default)]
-        url: Option<String>,
-    },
-    /// Spec 110 D14, D15: the person's Recovery mode, said before the first
-    /// key — its rpId when it is on and this shell makes keys for it
-    /// (`None`: off). Every key of this wallet is then made, and its
-    /// membership confirmed, in Vela for that rpId; the wallet is filed
-    /// under it. `served_rp_id`: the rpId of the domain the wallet is served
-    /// from, so the screen can say when a key made here works only through
-    /// the extension or an app. Anything but a domain
-    /// [`crate::prefs::recovery_rp_id`] writes is off. Ignored once a key
-    /// exists: the set's keys are all made in one place.
-    RecoveryKnown {
+    /// Spec 111 B18: in Vela's Chrome extension, a domain the person
+    /// controls for this wallet's passkeys (`None`: `getvela.app`). Every key
+    /// is then made, and confirmed, by the extension's own passkey call for
+    /// it, and the wallet is filed under it and confirms in the extension.
+    /// Anything but a domain [`crate::prefs::rp_id_domain`] writes is
+    /// ignored; so is a choice once a key exists (the set's keys all live
+    /// under one rpId).
+    OwnRpIdChosen {
         #[serde(default)]
         rp_id: Option<String>,
-        #[serde(default)]
-        served_rp_id: Option<String>,
     },
     /// Drop a not-yet-frozen draft key. Index 0 (the wallet's pinned first
     /// key) is only removable via `StartOver`.
@@ -249,8 +229,8 @@ pub struct Prepared {
     pub keys: Vec<PreparedKey>,
     pub address: String,
     pub created_at_iso: String,
-    /// Spec 102: the domain the keys were minted for, and where the wallet
-    /// reviews and signs — settled by the page chosen before the first key.
+    /// The domain the keys were minted for, and where the wallet confirms —
+    /// settled before the first key.
     pub signing_domain: String,
     pub signing_venue: crate::signing_venue::SigningVenue,
 }
@@ -263,7 +243,7 @@ impl Prepared {
 
     fn account(&self) -> Account {
         let first = self.first();
-        let mut account = Account {
+        Account {
             id: first.credential_id.clone(),
             name: first.name.clone(),
             address: self.address.clone(),
@@ -291,9 +271,7 @@ impl Prepared {
             signing_venue: self.signing_venue.clone(),
             identity: Default::default(),
             activated: false,
-        };
-        account.stamp_page_origin();
-        account
+        }
     }
 }
 
@@ -331,13 +309,9 @@ impl Stage {
 pub struct Model {
     name: String,
     acks: [bool; ACK_COUNT],
-    /// Spec 102: the signing page the person chose to create this wallet on
-    /// ("Use my own signing page"), normalised. `None`: the app.
-    signing_page: Option<String>,
-    /// Spec 110 D15: Recovery mode's rpId ([`Event::RecoveryKnown`]); `None`: off.
-    recovery_rp_id: Option<String>,
-    /// The rpId of the domain the wallet is served from, as the shell said it.
-    served_rp_id: Option<String>,
+    /// Spec 111 B18: the domain the person gave this wallet's passkeys in
+    /// the extension ([`Event::OwnRpIdChosen`]); `None`: `getvela.app`.
+    own_rp_id: Option<String>,
     /// Founding-order draft keys; `drafts[0]` is the pinned first key.
     drafts: Vec<Draft>,
     /// The label of the registration currently in flight, claimed by the
@@ -463,27 +437,18 @@ pub struct CreateView {
     pub keys: Vec<CreateKeyRow>,
     /// May one more key be added (below the cap, nothing in flight)?
     pub can_add_key: bool,
-    /// Spec 102: the domain this wallet's keys are minted for — `getvela.app`,
-    /// or the domain of the page chosen with "Use my own signing page".
-    /// Shown, so a person sees which site their keys will belong to.
+    /// The domain this wallet's keys are minted for — `getvela.app`, or (in
+    /// the extension) the domain the person gave them. Shown, so a person
+    /// sees which site their keys will belong to.
     pub signing_domain: String,
-    /// Spec 102: that page, normalised, when one was chosen. The shell draws
-    /// its integrity line beside it; on a custom domain every ceremony runs
-    /// there (R3).
+    /// May the domain still be chosen (the extension's own domain)? Only
+    /// before the first key: the first key commits the set to one domain.
+    pub can_choose_rp_id: bool,
+    /// Spec 111 B18: this flow's keys are made for this domain, by the
+    /// extension's own passkey call (fixed at its first key); `None`:
+    /// `getvela.app`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signing_page: Option<String>,
-    /// May a signing page still be chosen? Only before the first key: the
-    /// first key commits the set to one domain.
-    pub can_choose_page: bool,
-    /// Spec 110 D15: the keys are made in Recovery mode for an rpId other
-    /// than the one the wallet is served from — the screen says, in one
-    /// line, that they work only through the extension or an app.
-    #[serde(default)]
-    pub keys_only_outside: bool,
-    /// Spec 110 D14: this flow's keys are made in Recovery mode, for this
-    /// rpId (fixed at its first key); `None`: not in recovery.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recovery_rp_id: Option<String>,
+    pub own_rp_id: Option<String>,
     /// The places a key may be minted in — always the three.
     pub add_methods: Vec<KeyMethod>,
     /// The corpus key of the heading over them (issue 475):
@@ -565,15 +530,16 @@ impl App for CreateWallet {
             }
             Event::Submit => submit(model),
             Event::AddKey { name, method } => add_key(model, name, method),
-            Event::SigningPageChosen { url } => choose_page(model, url),
-            Event::RecoveryKnown {
-                rp_id,
-                served_rp_id,
-            } => {
-                if !model.stage.is_busy() && model.drafts.is_empty() {
-                    model.recovery_rp_id = crate::prefs::recovery_mode(rp_id.as_deref());
-                    model.served_rp_id = served_rp_id.map(|rp| rp.trim().to_ascii_lowercase());
+            Event::OwnRpIdChosen { rp_id } => {
+                if model.stage.is_busy() || !model.drafts.is_empty() {
+                    return Command::done();
                 }
+                model.own_rp_id = rp_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|rp| !rp.is_empty())
+                    .and_then(|rp| crate::prefs::rp_id_domain(rp).ok())
+                    .filter(|rp| !crate::signing_venue::is_app_domain(rp));
                 render()
             }
             Event::RemoveKey { index } => remove_key(model, index),
@@ -705,15 +671,8 @@ impl App for CreateWallet {
                 .collect(),
             can_add_key,
             signing_domain: new_signing(model).0,
-            signing_page: model.signing_page.clone(),
-            can_choose_page: !busy && !has_draft && model.recovery_rp_id.is_none(),
-            recovery_rp_id: model.recovery_rp_id.clone(),
-            keys_only_outside: model.recovery_rp_id.as_ref().is_some_and(|rp| {
-                model
-                    .served_rp_id
-                    .as_ref()
-                    .is_some_and(|served| served != rp)
-            }),
+            can_choose_rp_id: !busy && !has_draft,
+            own_rp_id: model.own_rp_id.clone(),
             add_methods: methods_for(),
             add_heading_key: add_heading_key(model.drafts.len()).to_owned(),
             // Still drawn while the first key's prompt is up (ob-7): the
@@ -831,38 +790,16 @@ fn add_key(model: &mut Model, label: String, method: KeyMethod) -> Command<Effec
         .iter()
         .map(|draft| draft.credential_id.clone())
         .collect();
-    let page = ceremony_page(model);
     request(
         model,
         ShellOperation::RegisterPasskey {
             name,
             exclude_credential_ids,
             method,
-            page,
-            // D14: the flow's mode, fixed at its first key.
-            rp_id: model.recovery_rp_id.clone(),
+            // B18: the flow's own domain, fixed at its first key.
+            rp_id: model.own_rp_id.clone(),
         },
     )
-}
-
-/// "Use my own signing page" (spec 102): only before the first key, and only
-/// an address a browser would sign on.
-fn choose_page(model: &mut Model, url: Option<String>) -> Command<Effect, Event> {
-    if model.stage.is_busy() || !model.drafts.is_empty() {
-        return Command::done();
-    }
-    let page = match url {
-        None => None,
-        Some(url) => match crate::trusted_signer::signer_url(&url) {
-            Ok(url) => Some(url),
-            Err(_) => return Command::done(),
-        },
-    };
-    if page == model.signing_page {
-        return Command::done();
-    }
-    model.signing_page = page;
-    render()
 }
 
 fn remove_key(model: &mut Model, index: usize) -> Command<Effect, Event> {
@@ -938,7 +875,6 @@ fn begin_verify(model: &mut Model, index: usize) -> Command<Effect, Event> {
     model.signing_index = Some(index);
     model.stage = Stage::SigningKey;
     model.status = Some(StatusKey::VerifyingIdentity);
-    let page = ceremony_page(model);
     request(
         model,
         ShellOperation::SignProof {
@@ -949,8 +885,7 @@ fn begin_verify(model: &mut Model, index: usize) -> Command<Effect, Event> {
             // return to the same authenticator.
             method: draft.method,
             purpose: ProofPurpose::Verify,
-            page,
-            rp_id: model.recovery_rp_id.clone(),
+            rp_id: model.own_rp_id.clone(),
         },
     )
 }
@@ -970,23 +905,10 @@ fn signed_by(assertion: &Assertion, public_key_hex: &str) -> bool {
         && assertion.is_safe_compatible()
 }
 
-/// R3: where this wallet's ceremonies run — the app, or the chosen page on a
-/// custom domain.
-fn ceremony_page(model: &Model) -> Option<String> {
-    if model.recovery_rp_id.is_some() {
-        // D15: in Recovery mode every ceremony runs in Vela, for its rpId.
-        return None;
-    }
-    crate::signing_venue::ceremony_page(model.signing_page.as_deref())
-}
-
-/// The domain this wallet is filed under and how it signs: Recovery mode's
-/// rpId, signed in Vela (D15), else the chosen page's (spec 102).
+/// The domain this wallet is filed under and how it starts to confirm: the
+/// extension's own domain and its built-in confirm (B18), else `getvela.app`.
 fn new_signing(model: &Model) -> (String, crate::signing_venue::SigningVenue) {
-    match &model.recovery_rp_id {
-        Some(rp_id) => (rp_id.clone(), crate::signing_venue::SigningVenue::InVela),
-        None => super::new_signing(model.signing_page.as_deref()),
-    }
+    super::new_signing(model.own_rp_id.as_deref())
 }
 
 /// Retry a drafted key's verification (its row's own recovery).

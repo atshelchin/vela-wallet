@@ -306,7 +306,6 @@ fn drive(sut: &mut Sut, chain: &mut Chain, mut next: Vec<ShellOperation>) -> Vec
 fn sign_in(sut: &mut Sut, method: KeyMethod, address: Option<&str>) -> Vec<ShellOperation> {
     let first = sut.dispatch(Event::SignIn {
         method,
-        page: None,
         address: address.map(str::to_owned),
     });
     assert_eq!(first, vec![ShellOperation::CheckPasskeySupport]);
@@ -530,7 +529,6 @@ fn an_invalid_address_is_refused_at_once() {
     let mut sut = Sut::new();
     let next = sut.dispatch(Event::SignIn {
         method: KeyMethod::Platform,
-        page: None,
         address: Some("0x1234".to_owned()),
     });
     assert_eq!(refused(&next), SignInRefusal::InvalidAddress);
@@ -1562,7 +1560,6 @@ fn not_supported_is_said_for_the_route() {
     let mut sut = Sut::new();
     sut.dispatch(Event::SignIn {
         method: KeyMethod::Platform,
-        page: None,
         address: None,
     });
     let next = sut.resolve(ShellResult::PasskeySupport { supported: false });
@@ -1675,14 +1672,12 @@ fn late_result_after_supersede_cannot_overwrite() {
     let mut sut = Sut::new();
     sut.dispatch(Event::SignIn {
         method: KeyMethod::Platform,
-        page: None,
         address: None,
     });
     let stale = sut.resolve(ShellResult::PasskeySupport { supported: false });
     assert!(matches!(stale.as_slice(), [ShellOperation::Prompt { .. }]));
     let fresh = sut.dispatch(Event::SignIn {
         method: KeyMethod::Platform,
-        page: None,
         address: None,
     });
     assert_eq!(fresh, vec![ShellOperation::CheckPasskeySupport]);
@@ -1700,7 +1695,6 @@ fn late_result_after_supersede_cannot_overwrite() {
         next,
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Platform,
-            page: None,
             rp_id: None,
         }]
     );
@@ -1715,13 +1709,11 @@ fn the_sign_in_method_choice_reaches_the_ceremony_and_one_runs_at_a_time() {
         next,
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::SecurityKey,
-            page: None,
             rp_id: None,
         }]
     );
     let again = sut.dispatch(Event::SignIn {
         method: KeyMethod::Platform,
-        page: None,
         address: None,
     });
     assert!(again.is_empty());
@@ -1867,10 +1859,10 @@ fn a_new_wallet_is_saved_naming_its_sign_in_key() {
     );
 }
 
-/// Spec 110 D15: found while Recovery mode is on, it is filed under the
-/// recovery rpId; a value that is not a domain is no recovery rpId.
+/// Spec 111 B18: found in the extension under the person's own domain, it is
+/// filed under it; a value that is not a domain is no own domain.
 #[test]
-fn an_account_found_in_recovery_is_saved_under_the_recovery_rp_id() {
+fn an_account_found_under_its_own_domain_is_saved_under_it() {
     let a = support::test_key(3);
     let address = support::address_of_keys(&[pk(&a)]);
     for (said, saved_on) in [
@@ -1881,14 +1873,13 @@ fn an_account_found_in_recovery_is_saved_under_the_recovery_rp_id() {
     ] {
         let mut chain = Chain::default();
         let mut sut = Sut::new();
-        sut.dispatch(Event::RecoveryKnown {
+        sut.dispatch(Event::OwnRpIdChosen {
             rp_id: said.map(str::to_owned),
         });
         let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
         let next = drive(&mut sut, &mut chain, next);
         match next.as_slice() {
-            [ShellOperation::AuthenticatePasskey { rp_id, page, .. }] => {
-                assert_eq!(page, &None);
+            [ShellOperation::AuthenticatePasskey { rp_id, .. }] => {
                 assert_eq!(
                     rp_id.as_deref(),
                     (saved_on != "getvela.app").then_some(saved_on),
@@ -1903,21 +1894,20 @@ fn an_account_found_in_recovery_is_saved_under_the_recovery_rp_id() {
     }
 }
 
-/// A sign-in keeps the mode it started with.
+/// A sign-in keeps the domain it started with.
 #[test]
-fn a_sign_in_keeps_the_mode_it_started_with() {
-    const RP: &str = "vela-recovery-e2e.example";
+fn a_sign_in_keeps_the_domain_it_started_with() {
+    const RP: &str = "vela-own-rp-e2e.example";
     for (start, later) in [(Some(RP), None), (None, Some(RP))] {
         let mut sut = Sut::new();
-        sut.dispatch(Event::RecoveryKnown {
+        sut.dispatch(Event::OwnRpIdChosen {
             rp_id: start.map(str::to_owned),
         });
         sut.dispatch(Event::SignIn {
             method: KeyMethod::Platform,
-            page: None,
             address: None,
         });
-        sut.dispatch(Event::RecoveryKnown {
+        sut.dispatch(Event::OwnRpIdChosen {
             rp_id: later.map(str::to_owned),
         });
         let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
@@ -1929,92 +1919,6 @@ fn a_sign_in_keeps_the_mode_it_started_with() {
         }
     }
 }
-
-/// An address no browser would run a ceremony on is not a page: nothing starts.
-#[test]
-fn an_address_no_browser_signs_on_starts_nothing() {
-    let mut sut = Sut::new();
-    let next = sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: Some("http://192.168.1.4:8140/".to_owned()),
-        address: None,
-    });
-    assert!(next.is_empty(), "{next:?}");
-}
-
-/// Spec 102 R3: a custom page runs the ceremony and the account is saved on
-/// its domain, locked to it, every key naming the page.
-#[test]
-fn a_custom_page_sign_in_is_saved_on_its_domain() {
-    let a = support::test_key(3);
-    let mut chain = Chain::default();
-    let address = support::address_of_keys(&[pk(&a)]);
-    let mut sut = Sut::new();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Hybrid,
-        page: Some("http://localhost:8140".to_owned()),
-        address: Some(address.clone()),
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    let next = drive(&mut sut, &mut chain, next);
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Hybrid,
-            page: Some("http://localhost:8140/".to_owned()),
-            rp_id: None,
-        }]
-    );
-    let mut assertion = signed(&a, CRED, "Ann");
-    assertion.signer_origin = Some("http://localhost:8140".to_owned());
-    authenticate(&mut sut, assertion);
-    let account = saved(&sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] }));
-    assert_eq!(account.signing_domain, "localhost");
-    assert_eq!(
-        account.signing_venue,
-        vela_core::signing_venue::SigningVenue::Page {
-            url: "http://localhost:8140/".to_owned()
-        }
-    );
-    assert!(account
-        .keys
-        .iter()
-        .all(|key| key.signer_origin.as_deref() == Some("http://localhost:8140")));
-}
-
-/// Spec 102 R3: a `getvela.app` page signs in in the app and becomes the
-/// account's venue.
-#[test]
-fn signing_in_on_the_official_page_runs_in_the_app_and_keeps_the_page() {
-    let mut sut = Sut::new();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: Some("https://sign.getvela.app".to_owned()),
-        address: None,
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Platform,
-            page: None,
-            rp_id: None,
-        }]
-    );
-    authenticate(&mut sut, support::assertion(CRED));
-    let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
-    let account = saved(&sut.resolve(ShellResult::AccountsLoaded {
-        accounts: vec![stored],
-    }));
-    assert_eq!(
-        account.signing_venue,
-        vela_core::signing_venue::SigningVenue::official()
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Wire
-// ---------------------------------------------------------------------------
 
 /// The refusal travels with its corpus keys; the retry prompt is a bare tag.
 #[test]

@@ -74,9 +74,6 @@ use vela_core::app::sign_confirm::ConfirmState;
 use vela_core::app::sign_request::{
     Event as SignEvent, SignEnding, SignEndingState, SignOperation, SignShellResult, SignView,
 };
-use vela_core::app::signing_pages::{
-    Event as SigningPagesEvent, SigningPagesOperation, SigningPagesShellResult, SigningPagesView,
-};
 use vela_core::app::token_trust::{
     Event as TrustEvent, TrustOperation, TrustShellResult, TrustView,
 };
@@ -132,20 +129,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     IntentPreferences::export_all(&config)?;
     IntentCeremony::export_all(&config)?;
     IntentProgress::export_all(&config)?;
-    SigningPagesEvent::export_all(&config)?;
-    SigningPagesOperation::export_all(&config)?;
-    SigningPagesShellResult::export_all(&config)?;
-    SigningPagesView::export_all(&config)?;
-    // Spec 102: the JSON the venue doors answer in (`signingPlan`,
-    // `signingVenueChoices`, `signingVenueReachable`) and the integrity line
-    // the hand-off card draws.
+    // The JSON the signing doors answer in (`signingPlan`, `signingRoute`).
     vela_core::signing_venue::SigningPlan::export_all(&config)?;
     vela_core::signing_venue::KeyLabel::export_all(&config)?;
-    vela_core::signing_venue::VenueChoice::export_all(&config)?;
-    // R7 (2026-10-30): where each signature goes (`signingRoute`).
     vela_core::signing_venue::SigningRoute::export_all(&config)?;
     vela_core::signing_venue::SignatureKind::export_all(&config)?;
-    vela_core::trusted_signer::launch::IntegrityLine::export_all(&config)?;
     GuardEvent::export_all(&config)?;
     GuardOperation::export_all(&config)?;
     GuardShellResult::export_all(&config)?;

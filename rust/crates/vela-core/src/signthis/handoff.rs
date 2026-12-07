@@ -7,11 +7,12 @@
 //!   with the kind of request they are. The core reads the `id`, the `expect`
 //!   and the credentials from THOSE bytes, so `requestHash` (rule 1) is
 //!   checked against what was sent, not against a description of it.
-//! - **The web page's check** ([`admit_web`]): before it opens the web
-//!   deployment a shell fetches [`web_check_url`] (no cache) and hashes the
-//!   body; the core decides whether that hash is a version it opens, and only
-//!   then gives the address to open ([`web_launch`], `#ch=post`). The shell
-//!   fetches and hashes; it never compares.
+//! - **A web endpoint's check** ([`super::endpoints::admit`], spec 111 B18):
+//!   before it opens an endpoint — Vela's own or the person's — a shell
+//!   fetches its pinned addresses (no cache) and hashes the body; the core
+//!   decides whether that hash is the release the address names, and only
+//!   then gives the address to open (`#ch=post`). The shell fetches and
+//!   hashes; it never compares.
 //! - **Finding the extension** ([`admit_extension`], spec 110 S6, B3;
 //!   `DEPLOY.md` §1.5): a web shell fetches the extension's `sign.html`
 //!   ([`super::pins::EXTENSION_PAGE`]) and hashes it; the core says whether
@@ -25,7 +26,6 @@ use serde_json::Value;
 
 use super::{pins, BuildError, Kind, Method, SignThisRequest};
 use crate::primitives::{from_hex, to_hex};
-use crate::trusted_signer::launch::{IntegrityLine, IntegrityState};
 
 /// The postMessage channel's fragment (`CHANNELS.md` §2).
 pub const POST_FRAGMENT: &str = "#ch=post";
@@ -77,9 +77,12 @@ impl SignThisRequest {
         if value.get("v").and_then(Value::as_u64) != Some(1) {
             return Err(malformed("not version 1"));
         }
-        if value.get("rpId").and_then(Value::as_str) != Some(pins::RP_ID) {
-            return Err(malformed("another rpId"));
-        }
+        let rp_id = value
+            .get("rpId")
+            .and_then(Value::as_str)
+            .filter(|rp| crate::prefs::rp_id_domain(rp).as_deref() == Ok(*rp))
+            .ok_or_else(|| malformed("no rpId"))?
+            .to_owned();
         let method = match value.get("method").and_then(Value::as_str) {
             Some("get") => Method::Get,
             Some("create") => Method::Create,
@@ -125,6 +128,8 @@ impl SignThisRequest {
             credentials,
             bytes: bytes.to_owned(),
             channel: crate::signing_venue::SignThisChannel::Web,
+            endpoint: super::endpoints::OFFICIAL.to_owned(),
+            rp_id,
             by_hand: false,
         })
     }
@@ -138,55 +143,6 @@ fn is_request_id(id: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     })
-}
-
-/// The address a shell fetches to check the web deployment before it opens
-/// it: `b/<H>/sign.html` of the version it opens ([`pins::WEB_LAUNCH`]).
-#[must_use]
-pub fn web_check_url() -> String {
-    pins::web_page(pins::WEB_LAUNCH).unwrap_or_default()
-}
-
-/// The address a shell opens for the postMessage channel: the checked page
-/// with `#ch=post`.
-#[must_use]
-pub fn web_launch() -> String {
-    format!("{}{POST_FRAGMENT}", web_check_url())
-}
-
-/// The core's ruling on the bytes [`web_check_url`] served.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WebAdmission {
-    /// The line the hand-off card draws about the page.
-    pub line: IntegrityLine,
-    /// The address to open ([`web_launch`]) — `None` unless the bytes are a
-    /// version this build opens.
-    pub launch: Option<String>,
-}
-
-/// The web deployment's check (`DEPLOY.md` §1.5): `observed` is the SHA-256
-/// (hex) of the body the shell fetched from [`web_check_url`], `None` when it
-/// could not fetch or read it. Opened only when it is the version this build
-/// opens; any other bytes — another accepted version included, since the
-/// address names one version and that is what must be served there — are
-/// not opened.
-#[must_use]
-pub fn admit_web(observed: Option<&str>, now_ms: u64) -> WebAdmission {
-    let observed = observed.map(|hash| hash.trim().trim_start_matches("0x").to_ascii_lowercase());
-    match observed.as_deref() {
-        None | Some("") => WebAdmission {
-            line: line(IntegrityState::CouldNotCheck, "", None),
-            launch: None,
-        },
-        Some(hash) if hash == pins::WEB_LAUNCH => WebAdmission {
-            line: line(IntegrityState::Matches, hash, Some(now_ms)),
-            launch: Some(web_launch()),
-        },
-        Some(hash) => WebAdmission {
-            line: line(IntegrityState::Mismatch, hash, None),
-            launch: None,
-        },
-    }
 }
 
 /// The address a web shell opens for the extension's postMessage channel.
@@ -247,19 +203,6 @@ pub fn admit_extension(observed: Option<&str>) -> ExtensionAdmission {
     }
 }
 
-/// An integrity line, written the way [`IntegrityLine`]'s own constructors
-/// write one: the version's first eight digits, the state's key and whether
-/// it opens.
-fn line(state: IntegrityState, version: &str, checked_at_ms: Option<u64>) -> IntegrityLine {
-    IntegrityLine {
-        state,
-        version: version.get(..8).unwrap_or(version).to_owned(),
-        checked_at_ms,
-        key: state.key().to_owned(),
-        opens: state.opens(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,47 +221,6 @@ mod tests {
             assert_eq!(Kind::of_name(kind.name()), Some(kind));
         }
         assert_eq!(Kind::of_name("page"), None);
-    }
-
-    #[test]
-    fn only_the_launch_version_opens() {
-        let opened = admit_web(Some(pins::WEB_LAUNCH), 7);
-        assert_eq!(
-            opened.launch.as_deref(),
-            Some(
-                "https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html#ch=post"
-            )
-        );
-        assert_eq!(opened.line.state, IntegrityState::Matches);
-        assert_eq!(opened.line.version, "624cc5a6");
-        assert_eq!(opened.line.checked_at_ms, Some(7));
-        assert!(opened.line.opens);
-        // Upper case and a 0x are the same hash.
-        let upper = format!("0x{}", pins::WEB_LAUNCH.to_ascii_uppercase());
-        assert!(admit_web(Some(&upper), 7).launch.is_some());
-
-        // d405c34 is still accepted, no longer opened (spec 110 O5, settled
-        // 2026-12-03): its hash at the launch address is not the version
-        // opened there, so it does not open.
-        let older = admit_web(
-            Some("3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"),
-            7,
-        );
-        assert_eq!(older.launch, None);
-        assert_eq!(older.line.state, IntegrityState::Mismatch);
-        assert_eq!(older.line.version, "3226f51e");
-
-        let other = admit_web(Some(&"ab".repeat(32)), 7);
-        assert_eq!(other.launch, None);
-        assert_eq!(other.line.state, IntegrityState::Mismatch);
-        assert_eq!(other.line.version, "abababab");
-        assert!(!other.line.opens);
-
-        for nothing in [None, Some(""), Some("  ")] {
-            let unread = admit_web(nothing, 7);
-            assert_eq!(unread.launch, None);
-            assert_eq!(unread.line.state, IntegrityState::CouldNotCheck);
-        }
     }
 
     #[test]
@@ -361,16 +263,6 @@ mod tests {
             assert_eq!(absent.found, ExtensionFound::Absent);
             assert_eq!(absent.launch, None);
         }
-    }
-
-    #[test]
-    fn the_checked_address_is_the_pinned_page() {
-        assert_eq!(
-            web_check_url(),
-            pins::web_page(pins::WEB_LAUNCH).unwrap_or_default()
-        );
-        assert!(web_check_url().starts_with(pins::WEB_ORIGIN));
-        assert_eq!(web_launch(), format!("{}#ch=post", web_check_url()));
     }
 
     #[test]

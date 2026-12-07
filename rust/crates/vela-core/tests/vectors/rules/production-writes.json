@@ -5,8 +5,7 @@
   "defaults": {
     "bundlerServiceUrl": "https://vela-relay-cf.getvela.app",
     "aaguidDirectoryUrl": "https://aaguid-explorer.awesometools.dev",
-    "bugReportUrl": "https://getvela.app/api/bug-report",
-    "signingPageUrl": "https://sign.getvela.app/"
+    "bugReportUrl": "https://getvela.app/api/bug-report"
   },
   "builds": [
     {
@@ -85,21 +84,21 @@
       "host": "vela-relay-cf.getvela.app"
     },
     {
-      "about": "the signing page's host: a POST that is not JSON-RPC is a write",
+      "about": "Vela's SignThis host: a POST that is not JSON-RPC is a write",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://sign.getvela.app/",
+      "url": "https://signthis.getvela.app/",
       "body": "{\"publicKey\":\"0x04\"}",
       "verdict": "refused",
-      "host": "sign.getvela.app"
+      "host": "signthis.getvela.app"
     },
     {
-      "about": "the signing page: fetching it is a read",
+      "about": "SignThis: fetching its page to check it is a read",
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "GET",
-      "url": "https://sign.getvela.app/",
+      "url": "https://signthis.getvela.app/",
       "verdict": "allowed"
     },
     {

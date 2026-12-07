@@ -1,6 +1,5 @@
 //! Spec 110 I1 for the web wallet and the Chrome extension: what they need of
-//! the core to sign through SignThis (`vela_core::signthis`), in the manner of
-//! the trusted-signer exports beside it.
+//! the core to sign through SignThis (`vela_core::signthis`).
 //!
 //! - **The request** — `signThisSignatureRequest` (a transaction, a batch,
 //!   the wallet's own send, a site's message or typed data),
@@ -13,21 +12,19 @@
 //!   the request the shell kept and reads its `id`, `expect` and credentials
 //!   from those bytes (`SignThisRequest::sent`), so `requestHash` is checked
 //!   against what was sent.
-//! - **The pins** — `signThisPins` (the rpId, the addresses, the versions per
-//!   origin), `signThisWebAdmit` (the core's ruling on the hash of the page
-//!   the shell fetched: the line to draw, and the address to open, or none)
-//!   and `signThisExtensionAdmit` (the same for the extension's page: there
-//!   or not, accepted or not).
-//! - **The ceremonies' route** — `signThisCeremonyRouteWeb`.
-//! - **Recovery (D3, D14)** — `signThisTryReport` (what the shell saw on one
-//!   try of the web page's check, read by the core's pins into the log this
-//!   module holds), `signThisReminder` (whether the failure sheet may remind
-//!   the person that Recovery mode exists). The log lives in this instance's
-//!   memory and nowhere else, and it changes no route: the route follows the
-//!   person's setting alone (`signingRouteWebNow`, `recoveryMode`).//!
-//! Where a signature goes under spec 110 is `signThisRoute` (`signing.rs`).
+//! - **The pins** — `signThisPins` (the rpId, Vela's own deployment, the
+//!   versions per origin) and `signThisExtensionAdmit` (the core's ruling on
+//!   the SignThis extension's page: there or not, accepted or not).
+//! - **The endpoints** (spec 111 B18) — the person's SignThis endpoints
+//!   (`signThisEndpoints`, `…Add`, `…Remove`, `…Default`, `…Rows`) and each
+//!   one's check (`signThisEndpointCheckUrls`, `signThisEndpointAdmit`): every
+//!   endpoint, the person's own too, opens only when it serves a pinned
+//!   release.
+//!
+//! Where a signature or a ceremony goes is `signingRoute` / `ceremonyRoute`
+//! (`signing.rs`).
 
-use vela_core::signthis::{self, handoff, pins, BuildError, Kind, SignThisRequest};
+use vela_core::signthis::{self, endpoints, handoff, pins, BuildError, Kind, SignThisRequest};
 use wasm_bindgen::prelude::*;
 
 fn js(error: impl std::fmt::Display) -> JsValue {
@@ -88,6 +85,21 @@ fn over(request: SignThisRequest, digest_hex: Option<&str>) -> Result<String, Js
 // The request
 // ---------------------------------------------------------------------------
 
+/// A call's value as the core's hex quantity: `0x` hex kept, a decimal read.
+pub(crate) fn hex_quantity(value: &str) -> String {
+    let value = value.trim();
+    if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        return format!("0x{}", if hex.is_empty() { "0" } else { hex });
+    }
+    match value.parse::<u128>() {
+        Ok(n) => format!("0x{n:x}"),
+        Err(_) => "0x0".to_owned(),
+    }
+}
+
 /// One call of an operation, as the web's `OperationToSign.calls` carries it.
 #[derive(serde::Deserialize)]
 struct CallArgs {
@@ -126,6 +138,10 @@ struct SignatureRequestArgs {
     origin_seen_by_browser: bool,
     #[serde(default)]
     digest_hex: Option<String>,
+    /// Spec 111 B18: the account's signing domain (`undefined`:
+    /// `getvela.app`) — the request's `rpId`.
+    #[serde(default)]
+    rp_id: Option<String>,
 }
 
 /// The SignThis request for a transaction, a batch, the wallet's own send
@@ -152,7 +168,7 @@ pub fn signthis_signature_request(args_json: &str, id_hex: &str) -> Result<Strin
         .map(|call| {
             Ok(vela_core::user_op::MultiSendCall {
                 to: call.to.clone(),
-                value_hex: crate::trusted_signer::hex_quantity(&call.value),
+                value_hex: hex_quantity(&call.value),
                 data: match call.data.trim() {
                     "" | "0x" => Vec::new(),
                     hex => vela_core::primitives::from_hex(hex).map_err(js)?,
@@ -180,7 +196,16 @@ pub fn signthis_signature_request(args_json: &str, id_hex: &str) -> Result<Strin
         &id,
     )
     .map_err(|e| build_error(&e))?;
+    let request = for_rp(request, a.rp_id.as_deref())?;
     over(request, a.digest_hex.as_deref())
+}
+
+/// The request for the account's rpId, when one is named.
+fn for_rp(request: SignThisRequest, rp_id: Option<&str>) -> Result<SignThisRequest, JsValue> {
+    match rp_id.map(str::trim).filter(|rp| !rp.is_empty()) {
+        Some(rp) => request.for_rp(rp).map_err(|e| build_error(&e)),
+        None => Ok(request),
+    }
 }
 
 /// What `signThisCeremonyRequest` reads.
@@ -196,6 +221,10 @@ struct CeremonyRequestArgs {
     now_ms: u64,
     /// 8 random bytes from the shell, hex.
     nonce_hex: String,
+    /// Spec 111 B18: the rpId the ceremony is for (`undefined`:
+    /// `getvela.app`).
+    #[serde(default)]
+    rp_id: Option<String>,
 }
 
 /// The SignThis request for a key ceremony (`signthis::ceremony::request`):
@@ -205,8 +234,8 @@ struct CeremonyRequestArgs {
 /// is not a ceremony.
 #[wasm_bindgen(js_name = signThisCeremonyRequest)]
 pub fn signthis_ceremony_request(args_json: &str, id_hex: &str) -> Result<String, JsValue> {
+    use vela_core::signthis::ceremony::Ceremony;
     use vela_core::signthis::ceremony::{request, CeremonyInput};
-    use vela_core::trusted_signer::ceremony::Ceremony;
     let a: CeremonyRequestArgs = serde_json::from_str(args_json).map_err(js)?;
     let id = request_id(id_hex)?;
     let ceremony = Ceremony::from_json(&a.operation.to_string())
@@ -225,7 +254,7 @@ pub fn signthis_ceremony_request(args_json: &str, id_hex: &str) -> Result<String
         &id,
     )
     .map_err(|e| build_error(&e))?;
-    Ok(kept(&built))
+    Ok(kept(&for_rp(built, a.rp_id.as_deref())?))
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +274,11 @@ struct KeptRequest {
     /// held to whichever pinned deployment its signed origin names.
     #[serde(default, rename = "byHand")]
     by_hand: bool,
+    /// Spec 111 B18: the web endpoint the request was handed to (its
+    /// origin; `undefined`: Vela's own). Its answer is accepted from that
+    /// origin only.
+    #[serde(default)]
+    endpoint: Option<String>,
 }
 
 /// The request as sent, held to the deployment it was handed to: an answer
@@ -252,15 +286,21 @@ struct KeptRequest {
 /// held to the one its answer's signed origin names, of the two.
 fn sent(kept: &KeptRequest) -> Result<SignThisRequest, JsValue> {
     let kind = Kind::of_name(&kept.kind).ok_or_else(|| JsValue::from_str("malformed"))?;
-    SignThisRequest::sent(kind, &kept.request)
-        .map(|request| {
-            if kept.by_hand {
-                request.by_hand()
-            } else {
-                request.on(kept.channel)
-            }
-        })
-        .map_err(|_| JsValue::from_str("malformed"))
+    let request =
+        SignThisRequest::sent(kind, &kept.request).map_err(|_| JsValue::from_str("malformed"))?;
+    let request = match kept.endpoint.as_deref() {
+        Some(endpoint) => request
+            .at(endpoint)
+            .map_err(|_| JsValue::from_str("malformed"))?,
+        None => request,
+    };
+    Ok(if kept.by_hand {
+        request.by_hand()
+    } else if kept.channel == vela_core::signing_venue::SignThisChannel::Web {
+        request
+    } else {
+        request.on(kept.channel)
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -454,22 +494,19 @@ pub fn signthis_accept_create(args_json: &str) -> Result<String, JsValue> {
 // ---------------------------------------------------------------------------
 
 /// The deployments this build accepts an answer from, as JSON: `{rpId,
-/// webOrigin, webCheckUrl, webLaunch, launchVersion, webVersions,
+/// webOrigin, launchVersion, webVersions,
 /// extensionId, extensionOrigin, extensionPage, extensionVersions,
 /// newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
 /// paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
 /// 2026-12-03).
-/// `webCheckUrl` is what a shell fetches and hashes before it opens
-/// `webLaunch` (`b/<H>/sign.html` and the same with `#ch=post`); whether the
-/// hash is accepted is `signThisWebAdmit`'s, never the shell's.
+/// A web endpoint's check is `signThisEndpointCheckUrls` /
+/// `signThisEndpointAdmit` (spec 111 B18).
 #[wasm_bindgen(js_name = signThisPins)]
 #[must_use]
 pub fn signthis_pins() -> String {
     serde_json::json!({
         "rpId": pins::RP_ID,
         "webOrigin": pins::WEB_ORIGIN,
-        "webCheckUrl": handoff::web_check_url(),
-        "webLaunch": handoff::web_launch(),
         "launchVersion": pins::WEB_LAUNCH,
         "webVersions": pins::WEB_VERSIONS,
         "extensionId": pins::EXTENSION_ID,
@@ -494,21 +531,6 @@ pub fn signthis_extension_admit(observed: Option<String>) -> String {
     serde_json::to_string(&handoff::admit_extension(observed.as_deref())).unwrap_or_default()
 }
 
-/// Where this shell runs a key ceremony (`signing_venue::ceremony_route_web`):
-/// `page` is the page the machine named on the operation (`null` for none),
-/// `rp_id` the relying party this shell's own WebAuthn call would name. A
-/// `SigningRoute`: `{type: 'page', url}`, `{type: 'signthis', channel:
-/// 'web'}`, or `{type: 'in_vela'}`.
-#[wasm_bindgen(js_name = signThisCeremonyRouteWeb)]
-#[must_use]
-pub fn signthis_ceremony_route_web(page: Option<String>, rp_id: &str) -> String {
-    serde_json::to_string(&vela_core::signing_venue::ceremony_route_web(
-        page.as_deref(),
-        rp_id,
-    ))
-    .unwrap_or_default()
-}
-
 /// Spec 110 D16, B48: the record a create or a sign-in saves when the person
 /// took that flow to `channel` (`'web'` | `'extension'`) —
 /// `app::account_after_signthis_flow_json`: the extension's venue for a
@@ -520,90 +542,78 @@ pub fn signthis_account_after_flow(account_json: &str, channel: &str) -> Option<
     vela_core::app::account_after_signthis_flow_json(account_json, channel)
 }
 
-/// The core's ruling on the web deployment's page (`handoff::admit_web`):
-/// `observed` is the SHA-256 hex of what `webCheckUrl` served (`null` when it
-/// could not be fetched); `now_ms` the shell's clock. `{line, launch}` — the
-/// `IntegrityLine` the hand-off card draws, and the address to open, `null`
-/// unless the bytes are the version this build opens.
-#[wasm_bindgen(js_name = signThisWebAdmit)]
+// ---------------------------------------------------------------------------
+// Spec 111 B18: the person's SignThis endpoints
+// ---------------------------------------------------------------------------
+
+/// The store key of the endpoints (`vela.signthis.endpoints`).
+#[wasm_bindgen(js_name = signThisEndpointsKey)]
 #[must_use]
-pub fn signthis_web_admit(observed: Option<String>, now_ms: f64) -> String {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let now = if now_ms.is_finite() && now_ms > 0.0 {
-        now_ms as u64
-    } else {
-        0
-    };
-    let admission = handoff::admit_web(observed.as_deref(), now);
-    serde_json::json!({ "line": admission.line, "launch": admission.launch }).to_string()
+pub fn signthis_endpoints_key() -> String {
+    vela_core::prefs::keys::SIGNTHIS_ENDPOINTS.to_owned()
 }
 
-// ---------------------------------------------------------------------------
-// Recovery (spec 110 D3, D14): the tries, for the reminder alone
-// ---------------------------------------------------------------------------
-
-thread_local! {
-    /// The tries of this session. In memory only: a page that loads again
-    /// starts with none.
-    static TRIES: std::cell::RefCell<signthis::recovery::Log> =
-        std::cell::RefCell::new(signthis::recovery::Log::default());
+/// The endpoints from their stored value (`undefined`: none): `{list,
+/// default}` — Vela's own first, the default one of the list.
+#[wasm_bindgen(js_name = signThisEndpoints)]
+#[must_use]
+pub fn signthis_endpoints(raw: Option<String>) -> String {
+    let endpoints = endpoints::read(raw.as_deref());
+    serde_json::json!({ "list": endpoints.list, "default": endpoints.default }).to_string()
 }
 
-/// A JS clock reading as the core's ms; NaN and negatives read as 0.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-pub(crate) fn clock(now_ms: f64) -> u64 {
-    if now_ms.is_finite() && now_ms > 0.0 {
-        now_ms.floor() as u64
-    } else {
-        0
+/// Add `input`: `{ok: newStoredValue}` or `{error: 'invalid' | 'insecure' |
+/// 'duplicate' | 'full', key}` (`key`: the corpus key of the line to show).
+#[wasm_bindgen(js_name = signThisEndpointAdd)]
+#[must_use]
+pub fn signthis_endpoint_add(raw: Option<String>, input: &str) -> String {
+    match endpoints::add(raw.as_deref(), input) {
+        Ok(stored) => serde_json::json!({ "ok": stored }).to_string(),
+        Err(why) => serde_json::json!({ "error": why, "key": why.key() }).to_string(),
     }
 }
 
-/// Whether the reminder is due now, from this instance's log.
-pub(crate) fn reminder_now(now_ms: f64) -> signthis::recovery::Reminder {
-    TRIES.with_borrow(|log| log.reminder(clock(now_ms)))
-}
-
-/// What the shell saw on one try of the web page's check, at `now_ms`:
-/// `{web: sha256 hex | null, ended, otherHost, extensionChecked, extension:
-/// sha256 hex | null}` (`signthis::recovery::Observation`). The core reads it
-/// by its own pins and keeps it; the answer is the reminder now — `{state:
-/// 'due', failed, failures}` or `{state: 'quiet', quiet: {why, …}}` (`why:
-/// 'answers'` is SignThis serving an accepted version again).
-#[wasm_bindgen(js_name = signThisTryReport)]
-pub fn signthis_try_report(observation_json: &str, now_ms: f64) -> Result<String, JsValue> {
-    let observation: signthis::recovery::Observation =
-        serde_json::from_str(observation_json).map_err(js)?;
-    let reminder = TRIES.with_borrow_mut(|log| log.record(&observation, clock(now_ms)));
-    serde_json::to_string(&reminder).map_err(js)
-}
-
-/// Whether the reminder is due at `now_ms`, from what was reported.
-#[wasm_bindgen(js_name = signThisReminder)]
+/// Remove `origin` (never Vela's own): the new stored value.
+#[wasm_bindgen(js_name = signThisEndpointRemove)]
 #[must_use]
-pub fn signthis_reminder(now_ms: f64) -> String {
-    serde_json::to_string(&reminder_now(now_ms)).unwrap_or_default()
+pub fn signthis_endpoint_remove(raw: Option<String>, origin: &str) -> String {
+    endpoints::remove(raw.as_deref(), origin)
 }
 
-/// Forget every try (tests). It can only quiet the reminder.
-#[wasm_bindgen(js_name = signThisTriesForget)]
-pub fn signthis_tries_forget() {
-    TRIES.with_borrow_mut(signthis::recovery::Log::forget);
-}
-
-/// Spec 110 D14, D15: the rpId Recovery mode signs for, from its stored
-/// value (`raw`, `null` for none) — the core's reading
-/// (`prefs::recovery_mode`): a domain as `recoveryRpId` writes it, else
-/// `undefined` (off).
-#[wasm_bindgen(js_name = recoveryMode)]
+/// Make `origin` the default: the new stored value.
+#[wasm_bindgen(js_name = signThisEndpointDefault)]
 #[must_use]
-pub fn recovery_mode(raw: Option<String>) -> Option<String> {
-    vela_core::prefs::recovery_mode(raw.as_deref())
+pub fn signthis_endpoint_default(raw: Option<String>, origin: &str) -> String {
+    endpoints::set_default(raw.as_deref(), origin)
 }
 
-/// Spec 110 D14: the store key of Recovery mode (`vela.recoveryMode`).
-#[wasm_bindgen(js_name = recoveryModeKey)]
+/// The rows of Settings → Service endpoints → SignThis for an account whose
+/// passkeys are under `rp_id`: `[{origin, host, official, default,
+/// compatible, in_use}]`.
+#[wasm_bindgen(js_name = signThisEndpointRows)]
 #[must_use]
-pub fn recovery_mode_key() -> String {
-    vela_core::prefs::keys::RECOVERY_MODE.to_owned()
+pub fn signthis_endpoint_rows(raw: Option<String>, rp_id: &str) -> String {
+    serde_json::to_string(&endpoints::rows(&endpoints::read(raw.as_deref()), rp_id))
+        .unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// The addresses a shell fetches, in order, to check `origin` before it opens
+/// it (the first that answers 200 is hashed).
+#[wasm_bindgen(js_name = signThisEndpointCheckUrls)]
+#[must_use]
+pub fn signthis_endpoint_check_urls(origin: &str) -> String {
+    let urls = endpoints::normalize(origin)
+        .map(|origin| endpoints::check_urls(&origin))
+        .unwrap_or_default();
+    serde_json::to_string(&urls).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// The core's ruling on a check: `url` is the address fetched, `observed` the
+/// SHA-256 hex of its body (`undefined`: nothing came back). `{state:
+/// 'verified', version, launch} | {state: 'unreachable'} | {state:
+/// 'not_release', observed} | {state: 'invalid'}` — only `verified` opens.
+#[wasm_bindgen(js_name = signThisEndpointAdmit)]
+#[must_use]
+pub fn signthis_endpoint_admit(url: &str, observed: Option<String>) -> String {
+    serde_json::to_string(&endpoints::admit(url, observed.as_deref())).unwrap_or_default()
 }

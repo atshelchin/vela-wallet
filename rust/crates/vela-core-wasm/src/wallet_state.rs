@@ -42,14 +42,6 @@ bridge_class!(
 );
 
 bridge_class!(
-    /// Settings → Signing pages (spec 102): the pages this device trusts to
-    /// show and sign requests, the official one always first, and the 071
-    /// "Trusted Signer page" imported once.
-    SigningPagesCore,
-    vela_core::app::signing_pages::SigningPages
-);
-
-bridge_class!(
     /// The speed control of one send surface (spec 069): the tier in force,
     /// the free upgrade, the one-speed statement and each tier's gas bid.
     FeeSpeedCore,

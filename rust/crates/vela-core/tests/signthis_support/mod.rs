@@ -585,8 +585,8 @@ pub mod ceremonies {
     use super::*;
     use vela_core::app::shell::ProofPurpose;
     use vela_core::app::KeyMethod;
+    use vela_core::signthis::ceremony::Ceremony;
     use vela_core::signthis::ceremony::{self, CeremonyInput};
-    use vela_core::trusted_signer::ceremony::Ceremony;
 
     pub const NOW_MS: u64 = 1_800_000_000_000;
     pub const NONCE: [u8; 8] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];

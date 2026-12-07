@@ -2,12 +2,11 @@
 import type { KeyLabel } from "./KeyLabel";
 import type { KeyRoute } from "./KeyRoute";
 import type { SigningVenue } from "./SigningVenue";
-import type { VenueBlock } from "./VenueBlock";
 
 /**
  * How an account signs on this device, in one answer: its signing domain,
- * the venue its transactions and messages go to (already checked against R1),
- * the key route (R5), and the name of that key as the person reads it.
+ * where it confirms, the key route (R5), and the name of that key as the
+ * person reads it.
  */
 export type SigningPlan = { 
 /**
@@ -15,15 +14,10 @@ export type SigningPlan = {
  */
 domain: string, 
 /**
- * Where transactions and messages are previewed and signed.
+ * Where transactions and messages are confirmed (as stored; the route
+ * decides per surface, [`signing_route`]).
  */
 venue: SigningVenue, 
-/**
- * Set when nothing on this device can reach the account's keys — a
- * custom-domain account whose page is unknown here. The shell signs
- * nothing and shows this reason. `None` in every ordinary case.
- */
-blocked?: VenueBlock | null, 
 /**
  * The key this device signs with, and where it lives. `None` for a record
  * written before the sign-in key was kept, which signs as it always did.
@@ -31,8 +25,7 @@ blocked?: VenueBlock | null,
 key?: KeyRoute | null, 
 /**
  * The key row — "Confirm with | {key}" — the key's name as the person
- * reads it ([`KeyLabel`]): its own label when that is not the wallet's name, else
- * its place. Always set: a record with no sign-in key names the place of
- * its first key.
+ * reads it ([`KeyLabel`]): its own label when that is not the wallet's
+ * name, else its place.
  */
 key_label: KeyLabel, };

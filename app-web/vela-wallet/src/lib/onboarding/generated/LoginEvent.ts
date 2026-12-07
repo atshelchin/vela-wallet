@@ -3,15 +3,10 @@ import type { KeyMethod } from "./KeyMethod";
 
 export type LoginEvent = { "type": "start" } | { "type": "sign_in", method: KeyMethod, 
 /**
- * Spec 102: "Sign in on my own signing page" — a saved page,
- * normalised by the core. `None`: the app.
- */
-page: string | null, 
-/**
  * Spec 111 (D5): the wallet's address, when the person entered it
  * first. Its key set is read from Ethereum BEFORE the passkey is
  * asked, so a refusal costs no prompt. `None`: the passkey first —
  * an account this device knows is entered at once; any other asks
  * for the address ([`LoginView::needs_address`]).
  */
-address: string | null, } | { "type": "address_entered", address: string, } | { "type": "wallet_chosen", address: string, } | { "type": "cancel" } | { "type": "add_wallet_key", method: KeyMethod, } | { "type": "stop_collecting" } | { "type": "recovery_known", rp_id: string | null, };
+address: string | null, } | { "type": "address_entered", address: string, } | { "type": "wallet_chosen", address: string, } | { "type": "cancel" } | { "type": "add_wallet_key", method: KeyMethod, } | { "type": "stop_collecting" } | { "type": "own_rp_id_chosen", rp_id: string | null, };

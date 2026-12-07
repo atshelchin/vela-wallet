@@ -17,8 +17,30 @@ pub fn constants() -> String {
         "installationKey": elume_link::INSTALLATION_KEY,
         "clientsKey": elume_link::CLIENTS_KEY,
         "chains": elume_link::CHAINS,
+        "siteKey": vela_core::prefs::keys::ELUME_SITE,
     })
     .to_string()
+}
+
+/// Spec 111 B18: the Elume the wallet asks — the stored setting
+/// (`vela.elume.site`) when it reads as one, else Elume's own. `dev`: a
+/// development build, which may name a loopback stand-in.
+#[wasm_bindgen(js_name = elumeSiteOf)]
+#[must_use]
+pub fn site_of(stored: Option<String>, dev: bool) -> String {
+    elume_link::site_of(stored.as_deref(), dev)
+}
+
+/// Spec 111 B18: an Elume a person typed on Service endpoints, as it is
+/// stored: `{ok: origin}` or `{error: …}` (https only; a loopback only in a
+/// development build).
+#[wasm_bindgen(js_name = elumeSiteSetting)]
+#[must_use]
+pub fn site_setting(typed: &str, dev: bool) -> String {
+    match elume_link::site_setting(typed, dev) {
+        Ok(origin) => serde_json::json!({ "ok": origin }).to_string(),
+        Err(error) => serde_json::json!({ "error": error }).to_string(),
+    }
 }
 
 /// A new installation id for Elume alone, from 16 random bytes.

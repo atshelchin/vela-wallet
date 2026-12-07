@@ -87,7 +87,6 @@ pub mod shell;
 pub mod shown_networks;
 pub mod sign_confirm;
 pub mod sign_request;
-pub mod signing_pages;
 pub mod sim_outcome;
 pub mod stored_accounts;
 pub mod token_provenance;
@@ -359,80 +358,21 @@ pub fn signing_plan_json(account_json: &str) -> Option<String> {
     serde_json::to_string(&account.signing_plan()).ok()
 }
 
-/// Where a request of `method` by the stored account goes (R7,
-/// [`crate::signing_venue::signing_route_for_method`]) — the JSON of a
-/// `SigningRoute`: `{type: 'in_vela'}`, `{type: 'page', url}` or
-/// `{type: 'blocked', block}`. The same answer on every surface (owner,
-/// 2026-10-30): the web wallet and the Chrome extension follow it as the apps
-/// do. `None` for a record this build cannot read, or a method no venue signs
-/// (`eth_sign`, anything unknown) — the shell refuses it.
+/// Where a request of `method` by the stored account goes from `here`
+/// ([`crate::signing_venue::signing_route_for_method`], spec 111 B18) — the
+/// JSON of a `SigningRoute`: `{type: 'in_vela', rp_id?}`, `{type:
+/// 'signthis', channel, endpoint?}` or `{type: 'blocked', block}`. `None` for
+/// a record this build cannot read, or a method nothing signs (`eth_sign`,
+/// anything unknown) — the shell refuses it.
 #[must_use]
-pub fn signing_route_json(account_json: &str, method: &str) -> Option<String> {
-    let account: Account = serde_json::from_str(account_json).ok()?;
-    let route = crate::signing_venue::signing_route_for_method(&account.signing_plan(), method)?;
-    serde_json::to_string(&route).ok()
-}
-
-/// Spec 110, additive: where a request of `method` by the stored account
-/// WOULD go with SignThis as its venue ([`crate::signing_venue::
-/// signthis_route_for_method`]) — `{type: 'signthis', channel}` for a
-/// `getvela.app` account, `{type: 'blocked', block}` otherwise. Asked for
-/// explicitly; [`signing_route_json`] is unchanged by it. `None` as there.
-#[must_use]
-pub fn signthis_route_json(account_json: &str, method: &str) -> Option<String> {
-    let account: Account = serde_json::from_str(account_json).ok()?;
-    let route = crate::signing_venue::signthis_route_for_method(&account.signing_plan(), method)?;
-    serde_json::to_string(&route).ok()
-}
-
-/// Spec 110 step 3: where the WEB wallet sends a request of `method` by the
-/// stored account ([`crate::signing_venue::signing_route_web_for_method`]) —
-/// SignThis for a `getvela.app` account, R7 for any other. The record is
-/// read as stored; nothing in it changes. `None` as [`signing_route_json`].
-#[must_use]
-pub fn signing_route_web_json(account_json: &str, method: &str) -> Option<String> {
-    let account: Account = serde_json::from_str(account_json).ok()?;
-    let route =
-        crate::signing_venue::signing_route_web_for_method(&account.signing_plan(), method)?;
-    serde_json::to_string(&route).ok()
-}
-
-/// [`signing_route_web_json`] where the web wallet runs for `rp_id`
-/// ([`crate::signing_venue::signing_route_web_on`]): R7 unchanged off
-/// `getvela.app`.
-#[must_use]
-pub fn signing_route_web_on_json(account_json: &str, method: &str, rp_id: &str) -> Option<String> {
-    let account: Account = serde_json::from_str(account_json).ok()?;
-    let kind = crate::signing_venue::SignatureKind::of_method(method)?;
-    let route = crate::signing_venue::signing_route_web_on(&account.signing_plan(), kind, rp_id);
-    serde_json::to_string(&route).ok()
-}
-
-/// Spec 110 D14, D15: [`signing_route_web_on_json`], or `{type: 'recovery',
-/// rp_id}` when the person's Recovery mode is on for the rpId the account's
-/// passkeys are under and this shell can name it
-/// ([`crate::signthis::recovery::signing_route_web_now`]). `recovery_rp_id` is
-/// the setting's stored value; the core reads it ([`crate::prefs::
-/// recovery_mode`]: anything but a domain is off). `None` as
-/// [`signing_route_json`].
-#[must_use]
-pub fn signing_route_web_now_json(
+pub fn signing_route_json(
     account_json: &str,
     method: &str,
-    rp_id: &str,
-    recovery_rp_id: Option<&str>,
-    any_rp: bool,
+    here: &crate::signing_venue::Here,
 ) -> Option<String> {
     let account: Account = serde_json::from_str(account_json).ok()?;
-    let kind = crate::signing_venue::SignatureKind::of_method(method)?;
-    let recovery = crate::prefs::recovery_mode(recovery_rp_id);
-    let route = crate::signthis::recovery::signing_route_web_now(
-        &account.signing_plan(),
-        kind,
-        rp_id,
-        recovery.as_deref(),
-        any_rp,
-    );
+    let route =
+        crate::signing_venue::signing_route_for_method(&account.signing_plan(), method, here)?;
     serde_json::to_string(&route).ok()
 }
 
@@ -446,25 +386,6 @@ pub fn account_after_signthis_flow_json(account_json: &str, channel: &str) -> Op
     let channel: crate::signing_venue::SignThisChannel =
         serde_json::from_value(serde_json::Value::String(channel.to_owned())).ok()?;
     serde_json::to_string(&account.after_signthis_flow(channel)).ok()
-}
-
-/// Spec 110 D14: whether the failure sheet for a request of `method` by the
-/// stored account may remind the person of Recovery mode now
-/// ([`crate::signthis::recovery::reminds`]). `false` for a record this build
-/// cannot read and a method no venue signs.
-#[must_use]
-pub fn recovery_reminder_json(
-    account_json: &str,
-    method: &str,
-    rp_id: &str,
-    reminder: &crate::signthis::recovery::Reminder,
-) -> bool {
-    let Ok(account) = serde_json::from_str::<Account>(account_json) else {
-        return false;
-    };
-    crate::signing_venue::SignatureKind::of_method(method).is_some_and(|kind| {
-        crate::signthis::recovery::reminds(&account.signing_plan(), kind, rp_id, reminder)
-    })
 }
 
 /// Which of the wallet's keys this device signs with, and where that key
@@ -518,18 +439,13 @@ impl Account {
         ))
     }
 
-    /// How this account signs on this device: its signing domain, the venue
-    /// its transactions and messages go to (R4), and its key route (R5).
-    ///
-    /// The venue the reader produced always reaches the keys when anything
-    /// can; [`crate::signing_venue::SigningPlan::blocked`] is set only when
-    /// nothing on this device can — and then the shell signs nothing.
+    /// How this account signs on this device: its signing domain, where it
+    /// confirms (as stored — the route decides per surface,
+    /// [`crate::signing_venue::signing_route`]), and its key route (R5).
     #[must_use]
     pub fn signing_plan(&self) -> crate::signing_venue::SigningPlan {
         crate::signing_venue::SigningPlan {
             domain: self.signing_domain.clone(),
-            blocked: crate::signing_venue::reachability(&self.signing_domain, &self.signing_venue)
-                .err(),
             venue: self.signing_venue.clone(),
             key: self.key_route(),
             key_label: self.key_label(),
@@ -569,24 +485,21 @@ impl Account {
         )
     }
 
-    /// Choose where this account reviews and signs (D1) — refused, and nothing
-    /// changed, when the venue cannot reach the account's keys (R1).
+    /// Choose where this account confirms — refused, and nothing changed,
+    /// when no surface could honour it for the account's keys: SignThis's
+    /// Chrome extension signs for `getvela.app` only (spec 110 D13). The
+    /// extension's built-in confirm is stored for any account; the web reads
+    /// it as SignThis ([`crate::signing_venue::signing_route`]).
     ///
     /// # Errors
     ///
-    /// Why that venue cannot be used for this account.
-    pub fn choose_venue(
-        &mut self,
-        venue: crate::signing_venue::SigningVenue,
-    ) -> Result<(), crate::signing_venue::VenueBlock> {
-        let venue = match venue {
-            crate::signing_venue::SigningVenue::Page { url } => {
-                crate::signing_venue::SigningVenue::page(&url)
-                    .unwrap_or(crate::signing_venue::SigningVenue::Page { url })
-            }
-            in_vela => in_vela,
-        };
-        crate::signing_venue::reachability(&self.signing_domain, &venue)?;
+    /// `Err(())` when that venue cannot be used for this account.
+    #[allow(clippy::result_unit_err)]
+    pub fn choose_venue(&mut self, venue: crate::signing_venue::SigningVenue) -> Result<(), ()> {
+        use crate::signing_venue::{venue_allowed, Surface};
+        if !venue_allowed(&self.signing_domain, &venue, Surface::Extension) {
+            return Err(());
+        }
         self.signing_venue = venue;
         Ok(())
     }
@@ -594,13 +507,12 @@ impl Account {
     /// Spec 110 D16, B48: the record a create or a sign-in saves when the
     /// person took that flow to SignThis's `channel`. The extension: the
     /// account signs there from now on, `SignThis { extension }`, if that venue
-    /// can reach its keys (R1: a `getvela.app` account); anything else is
-    /// saved as the machine made it. The web deployment: unchanged — the
-    /// account is offered the extension on its first signature (D13).
+    /// can reach its keys (a `getvela.app` account); anything else is saved as
+    /// the machine made it.
     #[must_use]
     pub fn after_signthis_flow(mut self, channel: crate::signing_venue::SignThisChannel) -> Self {
         if channel == crate::signing_venue::SignThisChannel::Extension {
-            // Refused (R1): nothing changes, the record stays as made.
+            // Refused: nothing changes, the record stays as made.
             let _ = self.choose_venue(crate::signing_venue::SigningVenue::SignThis { channel });
         }
         self
@@ -621,45 +533,17 @@ impl Account {
     pub(crate) fn matches_credential(&self, credential_id: &str) -> bool {
         self.id == credential_id || self.keys.iter().any(|k| k.credential_id == credential_id)
     }
-
-    /// The origin every key of a custom-domain account carries ([`AccountKey::
-    /// signer_origin`]) — its page's — so an older build, which opens the page
-    /// the first key names, keeps signing for it. Keys of a `getvela.app`
-    /// account are left as they are.
-    pub(crate) fn stamp_page_origin(&mut self) {
-        if !crate::signing_venue::locked_to_page(&self.signing_domain) {
-            return;
-        }
-        let Some(url) = self.signing_venue.page_url() else {
-            return;
-        };
-        let origin = crate::trusted_signer::origin_of(url);
-        if origin.is_empty() {
-            return;
-        }
-        for key in &mut self.keys {
-            if key.signer_origin.as_deref().is_none_or(str::is_empty) {
-                key.signer_origin = Some(origin.clone());
-            }
-        }
-    }
 }
 
-/// How an account signs, settled for a new record by the machine that makes
-/// it: the domain its keys live under and the venue it starts with. A page
-/// the person chose (`page`) is the venue — locked to it when it is on a
-/// custom domain (R2) — and otherwise Vela's own sheet.
-pub(crate) fn new_signing(page: Option<&str>) -> (String, crate::signing_venue::SigningVenue) {
-    use crate::signing_venue::{domain_of_page, SigningVenue, APP_DOMAIN};
-    match page.and_then(SigningVenue::page) {
-        Some(venue) => {
-            let domain = venue
-                .page_url()
-                .map(domain_of_page)
-                .filter(|domain| !domain.is_empty())
-                .unwrap_or_else(|| APP_DOMAIN.to_owned());
-            (domain, venue)
-        }
+/// How a new account signs, settled by the machine that makes it: the domain
+/// its keys live under and the venue it starts with. `own_rp_id`: the domain
+/// the person gave its passkeys in the extension (spec 111 B18) — the account
+/// is filed under it and confirms in the extension; otherwise `getvela.app`,
+/// with the default venue.
+pub(crate) fn new_signing(own_rp_id: Option<&str>) -> (String, crate::signing_venue::SigningVenue) {
+    use crate::signing_venue::{SigningVenue, APP_DOMAIN};
+    match own_rp_id {
+        Some(rp_id) => (rp_id.to_owned(), SigningVenue::InVela),
         None => (APP_DOMAIN.to_owned(), SigningVenue::InVela),
     }
 }
@@ -793,7 +677,6 @@ impl<'de> Deserialize<'de> for Account {
             .filter(|domain| !domain.is_empty())
             .unwrap_or(migrated.domain);
         account.signing_venue = settle_venue(&account, stored, migrated.venue);
-        account.stamp_page_origin();
         Ok(account)
     }
 }
@@ -872,7 +755,7 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
                 })
                 // Empty: "the person's page from Settings" — the official one
                 // (spec 102, Migration).
-                .unwrap_or(crate::trusted_signer::DEFAULT_SIGNER_URL)
+                .unwrap_or("https://sign.getvela.app/")
                 .to_owned(),
         ),
         Some(_) => None,
@@ -887,29 +770,23 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
     // keys all share one), else the apps'.
     let domain = page_origin
         .as_deref()
-        .and_then(|origin| crate::trusted_signer::registry_rp_id(Some(origin)))
+        .and_then(domain_of_origin)
         .or_else(|| {
             account
                 .keys
                 .iter()
                 .filter_map(|key| origin_of_record(key.signer_origin.as_ref()))
-                .find_map(|origin| crate::trusted_signer::registry_rp_id(Some(origin)))
+                .find_map(domain_of_origin)
         })
         .unwrap_or_else(|| APP_DOMAIN.to_owned());
-    let venue = page_origin
-        .as_deref()
-        .and_then(SigningVenue::page)
-        .filter(|venue| crate::signing_venue::reachability(&domain, venue).is_ok())
-        .or_else(|| {
-            crate::signing_venue::default_venue(
-                &domain,
-                account
-                    .keys
-                    .iter()
-                    .filter_map(|key| origin_of_record(key.signer_origin.as_ref())),
-            )
-        })
-        .unwrap_or(SigningVenue::InVela);
+    // A record that signed on a trusted page signs on SignThis now (B18).
+    let venue = if page_origin.is_some() {
+        SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Web,
+        }
+    } else {
+        SigningVenue::InVela
+    };
     let sign_in_key = legacy.map(|sign_in| {
         let stored = held(&sign_in.credential_id)
             .map(|key| key.transports.as_str())
@@ -945,32 +822,37 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
     }
 }
 
-/// The venue a record is read with: the stored one when it can reach the
-/// account's keys (R1); otherwise the migrated one, then the domain's default.
-/// A record never comes out of the reader pointing at a venue that cannot
-/// sign for it, unless nothing can — a custom domain with no page known —
-/// and then [`Account::signing_plan`] says so.
+/// The RP ID a retired signing page at `origin` minted and used keys for —
+/// its host, except that every `*.getvela.app` page folded to `getvela.app`.
+/// `None` for something that is not an address.
+fn domain_of_origin(origin: &str) -> Option<String> {
+    let host = crate::service_defaults::url_host(origin)?;
+    let app = crate::signing_venue::APP_DOMAIN;
+    Some(if host == app || host.ends_with(&format!(".{app}")) {
+        app.to_owned()
+    } else {
+        host
+    })
+}
+
+/// The venue a record is read with: the stored one (a retired page reads as
+/// SignThis, [`crate::signing_venue::SigningVenue`]'s reader), else the
+/// migrated one. SignThis's Chrome extension signs for `getvela.app` only: a
+/// record of another domain that names it reads as a SignThis web endpoint.
 fn settle_venue(
     account: &Account,
     stored: Option<crate::signing_venue::SigningVenue>,
     migrated: crate::signing_venue::SigningVenue,
 ) -> crate::signing_venue::SigningVenue {
-    use crate::signing_venue::reachability;
-    let domain = &account.signing_domain;
-    stored
-        .into_iter()
-        .chain(std::iter::once(migrated.clone()))
-        .find(|venue| reachability(domain, venue).is_ok())
-        .or_else(|| {
-            crate::signing_venue::default_venue(
-                domain,
-                account
-                    .keys
-                    .iter()
-                    .filter_map(|key| origin_of_record(key.signer_origin.as_ref())),
-            )
-        })
-        .unwrap_or(migrated)
+    use crate::signing_venue::{venue_allowed, SignThisChannel, SigningVenue, Surface};
+    let venue = stored.unwrap_or(migrated);
+    if venue_allowed(&account.signing_domain, &venue, Surface::Extension) {
+        venue
+    } else {
+        SigningVenue::SignThis {
+            channel: SignThisChannel::Web,
+        }
+    }
 }
 
 impl Serialize for Account {
@@ -1013,7 +895,7 @@ impl Serialize for Account {
         let copy = self
             .sign_in_key
             .as_ref()
-            .filter(|_| !crate::signing_venue::locked_to_page(&self.signing_domain))
+            .filter(|_| !crate::signing_venue::is_custom_domain(&self.signing_domain))
             .map(|key| OlderBuildsCopy {
                 credential_id: &key.credential_id,
                 method: key.method,
@@ -1611,40 +1493,27 @@ mod tests {
         );
     }
 
-    /// The plan answers venue and key together, and a `getvela.app` account
-    /// is never blocked.
+    /// The plan answers venue and key together; choosing where to confirm
+    /// changes nothing else.
     #[test]
     fn the_plan_is_venue_domain_and_key() {
+        use crate::signing_venue::{SignThisChannel, SigningVenue};
         let mut account = two_keys(signed_in("second", KeyMethod::SecurityKey));
         let plan = account.signing_plan();
         assert_eq!(plan.domain, "getvela.app");
-        assert_eq!(plan.venue, crate::signing_venue::SigningVenue::InVela);
-        assert_eq!(plan.blocked, None);
+        assert_eq!(plan.venue, SigningVenue::InVela);
         assert_eq!(plan.key, account.key_route());
-
-        // Choosing the official page: allowed, nothing else changes.
-        assert_eq!(
-            account.choose_venue(crate::signing_venue::SigningVenue::official()),
-            Ok(())
-        );
-        assert_eq!(
-            account.signing_plan().venue,
-            crate::signing_venue::SigningVenue::official()
-        );
-        assert_eq!(account.signing_plan().key, plan.key);
-
-        // A page on another domain: refused, and the venue stands (R1).
-        let other = crate::signing_venue::SigningVenue::Page {
-            url: "https://sign.example.com".to_owned(),
+        let ext = SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
         };
-        assert!(matches!(
-            account.choose_venue(other),
-            Err(crate::signing_venue::VenueBlock::PageOnOtherDomain { .. })
-        ));
-        assert_eq!(
-            account.signing_venue,
-            crate::signing_venue::SigningVenue::official()
-        );
+        assert_eq!(account.choose_venue(ext.clone()), Ok(()));
+        assert_eq!(account.signing_plan().venue, ext);
+        assert_eq!(account.signing_plan().key, plan.key);
+        // SignThis's extension signs for getvela.app only: refused elsewhere.
+        account.signing_domain = "example.com".to_owned();
+        account.signing_venue = SigningVenue::InVela;
+        assert_eq!(account.choose_venue(ext), Err(()));
+        assert_eq!(account.signing_venue, SigningVenue::InVela);
     }
 
     /// A record this build wrote reads back as it was — and carries, beside
@@ -1652,11 +1521,13 @@ mod tests {
     #[test]
     fn a_record_round_trips_with_its_copy_for_older_builds() {
         let mut account = two_keys(signed_in("second", KeyMethod::Hybrid));
-        account.signing_venue = crate::signing_venue::SigningVenue::official();
+        account.signing_venue = crate::signing_venue::SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Web,
+        };
         let value = serde_json::to_value(&account).unwrap_or_default();
         assert_eq!(read(&value), account);
         assert_eq!(value["signing_domain"], "getvela.app");
-        assert_eq!(value["signing_venue"]["type"], "page");
+        assert_eq!(value["signing_venue"]["type"], "signthis");
         // The copy: the sign-in key in the shape a build before 102 reads.
         assert_eq!(value["signed_in_with"]["credential_id"], "second");
         assert_eq!(value["signed_in_with"]["method"], "hybrid");
@@ -1694,45 +1565,43 @@ mod tests {
         );
     }
 
-    /// A stored venue that cannot reach the keys is never read back (R1): the
-    /// reader falls to one that can.
+    /// Spec 111 B18, the migration: a record that signed on the retired
+    /// trusted page (official or self-hosted) reads as SignThis; "in Vela"
+    /// stays as stored (the extension honours it, the web reads it as
+    /// SignThis); SignThis's extension on another domain reads as a web
+    /// endpoint; garbage costs only the venue.
     #[test]
-    fn a_stored_venue_that_cannot_reach_the_keys_is_replaced() {
+    fn a_retired_page_venue_reads_as_signthis_and_the_rest_as_stored() {
+        use crate::signing_venue::{SignThisChannel, SigningVenue};
+        let web = SigningVenue::SignThis {
+            channel: SignThisChannel::Web,
+        };
         let account = two_keys(None);
         let mut value = serde_json::to_value(&account).unwrap_or_default();
-        value["signing_venue"] =
-            serde_json::json!({ "type": "page", "url": "https://sign.example.com/" });
-        assert_eq!(
-            read(&value).signing_venue,
-            crate::signing_venue::SigningVenue::InVela
-        );
-        // Garbage costs only the venue.
+        for page in ["https://sign.getvela.app/", "https://sign.example.com/"] {
+            value["signing_venue"] = serde_json::json!({ "type": "page", "url": page });
+            assert_eq!(read(&value).signing_venue, web, "{page}");
+        }
+        value["signing_venue"] = serde_json::json!({ "type": "in_vela" });
+        assert_eq!(read(&value).signing_venue, SigningVenue::InVela);
+        value["signing_domain"] = "example.com".into();
+        value["signing_venue"] = serde_json::json!({ "type": "signthis", "channel": "extension" });
+        let custom = read(&value);
+        assert_eq!(custom.signing_venue, web);
+        assert_eq!(custom.signing_domain, "example.com");
         value["signing_venue"] = serde_json::json!(42);
-        assert_eq!(
-            read(&value).signing_venue,
-            crate::signing_venue::SigningVenue::InVela
-        );
+        assert_eq!(read(&value).signing_venue, SigningVenue::InVela);
     }
 
-    /// A custom-domain account: no copy for older builds (they would sign
-    /// natively with keys they cannot reach), and every key names the page —
-    /// which is what an older build follows.
+    /// A custom-domain account gets no copy for older builds (they would
+    /// sign natively with keys they cannot reach), and reads back as it was.
     #[test]
-    fn a_custom_domain_account_keeps_older_builds_on_its_page() {
+    fn a_custom_domain_account_writes_no_copy_for_older_builds() {
         let mut account = two_keys(signed_in("first", KeyMethod::Platform));
-        account.signing_domain = "sign.example.com".to_owned();
-        account.signing_venue = crate::signing_venue::SigningVenue::Page {
-            url: "https://sign.example.com/".to_owned(),
-        };
-        account.stamp_page_origin();
+        account.signing_domain = "example.com".to_owned();
         let value = serde_json::to_value(&account).unwrap_or_default();
         assert!(value.get("signed_in_with").is_none(), "{value}");
-        for key in value["keys"].as_array().into_iter().flatten() {
-            assert_eq!(key["signer_origin"], "https://sign.example.com");
-        }
-        let back = read(&value);
-        assert_eq!(back, account);
-        assert!(back.signing_plan().blocked.is_none());
+        assert_eq!(read(&value), account);
     }
 
     /// The door the web and the phones call: the stored record in, the plan
@@ -1749,29 +1618,15 @@ mod tests {
     }
 
     #[test]
-    fn a_new_record_starts_in_vela_or_on_the_page_the_person_chose() {
+    fn a_new_record_is_on_getvela_app_or_the_extensions_own_domain() {
         use crate::signing_venue::SigningVenue;
         assert_eq!(
             new_signing(None),
             ("getvela.app".to_owned(), SigningVenue::InVela)
         );
         assert_eq!(
-            new_signing(Some("https://sign.getvela.app")),
-            ("getvela.app".to_owned(), SigningVenue::official())
-        );
-        assert_eq!(
-            new_signing(Some("http://localhost:8140")),
-            (
-                "localhost".to_owned(),
-                SigningVenue::Page {
-                    url: "http://localhost:8140/".to_owned()
-                }
-            )
-        );
-        // Not a page: nothing to lock to.
-        assert_eq!(
-            new_signing(Some("ftp://nope")),
-            ("getvela.app".to_owned(), SigningVenue::InVela)
+            new_signing(Some("example.com")),
+            ("example.com".to_owned(), SigningVenue::InVela)
         );
     }
 

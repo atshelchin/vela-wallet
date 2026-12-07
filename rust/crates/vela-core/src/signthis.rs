@@ -13,9 +13,11 @@
 //! - [`ceremony::request`] — creating a passkey, sign-in, the proofs, a
 //!   member proof (feature `crux`, as [`trusted_signer::ceremony`]).
 //! - [`answer`] — the answer (SPEC §6), accepted by spec 110's five rules.
-//! - [`pins`] — `getvela.app`, the web deployment and the extension.
-//! - [`recovery`] — D3: when no accepted SignThis can be had, and the route
-//!   a person who chose recovery gets.
+//! - [`pins`] — the release versions this build accepts, Vela's own
+//!   deployment and the extension.
+//! - [`endpoints`] — spec 111 B18: the SignThis endpoints the person signs
+//!   on (Vela's own and their own deployments), each verified the same way,
+//!   and which one an account uses.
 //! - [`url`] — what an answer given back by hand reads as.
 //! - [`paste`], [`camera`] — requests given by hand (CHANNELS §4, §3.3): the
 //!   texts and the files; their answers are held to the deployment their
@@ -45,6 +47,8 @@ pub mod camera;
 /// `crux`: the ceremonies are the machines' operations).
 #[cfg(feature = "crux")]
 pub mod ceremony;
+/// Spec 111 B18: the person's SignThis endpoints.
+pub mod endpoints;
 /// What a shell needs to hand a request over and take the answer back: the
 /// request it kept, read from its bytes; the web page's check.
 pub mod handoff;
@@ -53,9 +57,6 @@ pub mod handoff;
 pub mod paste;
 pub mod pins;
 pub mod recipe;
-/// Spec 110 D3: whether recovery may be offered, decided from what the shell
-/// saw of the deployment; the route a chosen recovery gives.
-pub mod recovery;
 /// What an answer given back by hand (paste, camera) reads as.
 pub mod url;
 
@@ -172,16 +173,25 @@ pub struct SignThisRequest {
     pub credentials: Vec<String>,
     /// The request exactly as it is sent.
     pub bytes: String,
-    /// The SignThis it is handed to — the web deployment unless the shell
-    /// says the extension ([`Self::on`]). Not part of the bytes: the same
-    /// request goes to either. Rule 3 holds the answer's origin to exactly
-    /// this deployment's, so an answer from the other one is refused.
+    /// The SignThis it is handed to — a web endpoint unless the shell says
+    /// the extension ([`Self::on`]). Not part of the bytes: the same request
+    /// goes to either. Rule 3 holds the answer's origin to exactly this
+    /// deployment's, so an answer from another one is refused.
     pub channel: SignThisChannel,
+    /// Spec 111 B18: the web endpoint's origin, for [`SignThisChannel::Web`]
+    /// ([`Self::at`]) — Vela's own deployment unless the shell names
+    /// another. Rule 3 holds a web answer's origin to exactly this one.
+    pub endpoint: String,
+    /// SPEC §1 `rpId`: the relying party the account's passkeys are under —
+    /// `getvela.app`, or the account's own domain ([`Self::for_rp`]). Part of
+    /// the bytes; rules 2 and 4 hold the answer to it.
+    pub rp_id: String,
     /// Spec 110, "Requests given by hand": the request was given to the
     /// person (paste, camera), who takes it to a SignThis of their choosing —
     /// it was handed to no deployment, and [`Self::channel`] is not read. Its
     /// answer is held to the deployment its signed `clientDataJSON.origin`
-    /// names, of the two pinned, and to the versions listed for that one.
+    /// names — Vela's own, the extension, or [`Self::endpoint`] — and to the
+    /// versions listed for that one.
     pub by_hand: bool,
 }
 
@@ -193,6 +203,49 @@ impl SignThisRequest {
         self.channel = channel;
         self.by_hand = false;
         self
+    }
+
+    /// The same request, handed to the web endpoint at `endpoint` (an origin
+    /// [`endpoints::normalize`] writes): its answer is accepted from that
+    /// origin only.
+    ///
+    /// # Errors
+    /// [`BuildError::Malformed`]: not an endpoint, or one that cannot sign
+    /// for the request's rpId ([`endpoints::compatible`]).
+    pub fn at(mut self, endpoint: &str) -> Result<Self, BuildError> {
+        let origin = endpoints::normalize(endpoint)
+            .map_err(|_| BuildError::Malformed(format!("`{endpoint}` is not an endpoint")))?;
+        if !endpoints::compatible(&self.rp_id, &origin) {
+            return Err(BuildError::Malformed(format!(
+                "{origin} cannot sign for {}",
+                self.rp_id
+            )));
+        }
+        self.channel = SignThisChannel::Web;
+        self.endpoint = origin;
+        self.by_hand = false;
+        Ok(self)
+    }
+
+    /// The same request for an account whose passkeys are under `rp_id`
+    /// (SPEC §1 `rpId`): its bytes are written again with it.
+    ///
+    /// # Errors
+    /// [`BuildError::Malformed`]: not a domain a passkey can belong to.
+    pub fn for_rp(mut self, rp_id: &str) -> Result<Self, BuildError> {
+        let rp_id = crate::prefs::rp_id_domain(rp_id)
+            .map_err(|_| BuildError::Malformed(format!("`{rp_id}` is not an rpId")))?;
+        if rp_id == self.rp_id {
+            return Ok(self);
+        }
+        let mut value: Value = serde_json::from_str(&self.bytes)
+            .map_err(|_| BuildError::Malformed("the request is not JSON".to_owned()))?;
+        if let Some(map) = value.as_object_mut() {
+            map.insert("rpId".into(), json!(rp_id));
+        }
+        self.bytes = canonical_json(&value);
+        self.rp_id = rp_id;
+        Ok(self)
     }
 
     /// The same request, given to the person instead (paste, camera): its
@@ -416,6 +469,8 @@ pub(crate) fn assemble(
         credentials,
         bytes,
         channel: SignThisChannel::Web,
+        endpoint: endpoints::OFFICIAL.to_owned(),
+        rp_id: pins::RP_ID.to_owned(),
         by_hand: false,
     })
 }

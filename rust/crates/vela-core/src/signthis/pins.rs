@@ -1,6 +1,8 @@
-//! Spec 110, "Deployments Vela accepts": the SignThis pages this build
-//! accepts an answer from, pinned the way [`crate::trusted_signer::integrity`]
-//! pins `sign.getvela.app` (`BUILD_ALLOWED`, `LAUNCH`).
+//! Spec 110, "Deployments Vela accepts": the SignThis releases this build
+//! accepts an answer from, and the deployments it knows by name — Vela's own
+//! web deployment and SignThis's Chrome extension. Spec 111 B18 adds the
+//! person's own web deployments ([`super::endpoints`]): the same releases,
+//! at an origin the person names, verified the same way.
 //!
 //! A page's version `H` is the SHA-256 of its `sign.html` (SignThis
 //! `DEPLOY.md` §1.1). In an answer it is `signer.version`, a label the page
@@ -13,7 +15,9 @@
 //!
 //! **There is one build** (SignThis `d405c34`, `DEPLOY.md` §1.6): no
 //! deployment options any more, so every web deployment and the Chrome
-//! extension serve the same three files and report the same `H`. The web page
+//! extension serve the same three files and report the same `H` — and so
+//! does any deployment of a release, the person's own included (B18). The web
+//! page
 //! takes the rpId from the request when its host is under it (`DEPLOY.md` §2):
 //! on `signthis.getvela.app` it signs for `getvela.app` because the request
 //! names it. Both lists below therefore hold the same version; they stay two
@@ -29,8 +33,9 @@
 //! `d405c34`'s stays accepted, for an extension that has not updated and an
 //! answer made on it before the switch.
 
-/// The relying party every Vela passkey belongs to, and the one both
-/// deployments sign for (spec 110 D4; SignThis `DEPLOY.md` §2).
+/// The relying party a Vela passkey belongs to unless the person gave its
+/// wallet a domain of their own (B18), and the one Vela's deployment and the
+/// extension sign for (spec 110 D4; SignThis `DEPLOY.md` §2).
 pub const RP_ID: &str = "getvela.app";
 
 /// Vela's web deployment of SignThis (D4). `signthis.dev` is a demonstration
@@ -227,7 +232,7 @@ mod tests {
     #[test]
     fn the_web_origin_may_use_the_rp_and_the_extension_id_is_chromes_form() {
         // WebAuthn's rule: https, and a host that is the rpId or under it.
-        assert!(crate::trusted_signer::origin_can_use_rp(WEB_ORIGIN, RP_ID));
+        assert!(super::super::endpoints::compatible(RP_ID, WEB_ORIGIN));
         // Chrome's id: 16 bytes of a SHA-256, each hex digit as a–p.
         assert_eq!(EXTENSION_ID.len(), 32);
         assert!(EXTENSION_ID.bytes().all(|b| (b'a'..=b'p').contains(&b)));

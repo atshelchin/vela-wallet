@@ -167,6 +167,44 @@ pub fn site(origin: &str) -> Result<(String, String), LinkError> {
     Ok((format!("{scheme}://{authority}"), authority.to_owned()))
 }
 
+/// Spec 111 B18: the Elume a person typed on Service endpoints, as it is
+/// stored — their own deployment, or Elume's (`https://elume.dev`). Read
+/// with [`site`]'s rule after lower-casing the scheme and host; `https://`
+/// only, and `http://localhost` / `http://127.0.0.1` only in a development
+/// build (`dev`), as the developer's stand-in always was.
+///
+/// # Errors
+/// [`LinkError::Malformed`] for anything else.
+pub fn site_setting(typed: &str, dev: bool) -> Result<String, LinkError> {
+    let typed = typed.trim();
+    let lowered = match typed.split_once("://") {
+        Some((scheme, rest)) => {
+            let (authority, tail) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
+            format!(
+                "{}://{}{tail}",
+                scheme.to_ascii_lowercase(),
+                authority.to_ascii_lowercase()
+            )
+        }
+        None => typed.to_owned(),
+    };
+    let (origin, _) = site(&lowered)?;
+    if !dev && !origin.starts_with("https://") {
+        return Err(LinkError::Malformed(format!("site {origin}")));
+    }
+    Ok(origin)
+}
+
+/// The Elume the wallet asks: the stored setting when it reads as one
+/// ([`site_setting`]), else Elume's own ([`DEFAULT_SITE`]).
+#[must_use]
+pub fn site_of(stored: Option<&str>, dev: bool) -> String {
+    stored
+        .filter(|raw| !raw.trim().is_empty())
+        .and_then(|raw| site_setting(raw, dev).ok())
+        .unwrap_or_else(|| DEFAULT_SITE.to_owned())
+}
+
 /// Elume's account page, where the plan is bought and clients are removed.
 #[must_use]
 pub fn account_url(site: &str) -> String {

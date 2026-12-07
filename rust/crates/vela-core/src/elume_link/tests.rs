@@ -954,3 +954,28 @@ fn read_it_on_elume_links_the_request_as_elume_is_sent_it() {
         "https://elume.dev/inspect#r=eA"
     );
 }
+
+/// Spec 111 B18: the Elume on Service endpoints — the person's own, https
+/// only; a loopback stand-in only in a development build.
+#[test]
+fn the_elume_setting_is_https_and_a_loopback_only_in_development() {
+    assert_eq!(
+        site_setting(" HTTPS://Elume.Example.com/ ", false).as_deref(),
+        Ok("https://elume.example.com")
+    );
+    assert!(site_setting("http://localhost:8787", false).is_err());
+    assert_eq!(
+        site_setting("http://localhost:8787", true).as_deref(),
+        Ok("http://localhost:8787")
+    );
+    assert!(site_setting("http://elume.example.com", true).is_err());
+    assert!(site_setting("elume.example.com", false).is_err());
+    assert!(site_setting("https://elume.example.com/x", false).is_err());
+    assert_eq!(site_of(None, false), DEFAULT_SITE);
+    assert_eq!(site_of(Some("junk"), false), DEFAULT_SITE);
+    assert_eq!(site_of(Some("http://localhost:1"), false), DEFAULT_SITE);
+    assert_eq!(
+        site_of(Some("https://elume.example.com"), false),
+        "https://elume.example.com"
+    );
+}

@@ -4,18 +4,20 @@
 //! 1. `requestHash` is the SHA-256 of the request bytes the core built, and
 //!    `id` is the request's.
 //! 2. `signer.version` is a version this build accepts ([`pins`]), and
-//!    `signer.rpId` is `getvela.app`.
+//!    `signer.rpId` is the request's rpId ([`SignThisRequest::rp_id`]).
 //! 3. `clientDataJSON.challenge` is the core's own `expect`; `type` is
 //!    `webauthn.get` (`webauthn.create` for a new passkey); `origin` is
 //!    exactly the origin of the deployment the request was handed to
-//!    ([`SignThisRequest::channel`]: the web page, or the extension the
-//!    person chose) — never the other one — and the version is one listed
-//!    for that deployment (both list `d405c34`'s and `25768ce`'s `H`). For a
-//!    request given by hand ([`SignThisRequest::by_hand`]: paste, camera) the
-//!    deployment is the one of the two whose origin the signed
-//!    `clientDataJSON` names, with the version listed for it.
-//! 4. `authenticatorData` starts with SHA-256(`getvela.app`) and has user
-//!    verification set.
+//!    ([`SignThisRequest::channel`]: the web endpoint
+//!    [`SignThisRequest::endpoint`] — Vela's own or the person's — or the
+//!    extension the person chose) — never another — and the version is one
+//!    listed for that deployment (every web endpoint serves the one build,
+//!    so the web versions hold for each). For a request given by hand
+//!    ([`SignThisRequest::by_hand`]: paste, camera) the deployment is the one
+//!    whose origin the signed `clientDataJSON` names — Vela's own, the
+//!    extension or the request's endpoint — with the version listed for it.
+//! 4. `authenticatorData` starts with SHA-256(the request's rpId) and has
+//!    user verification set.
 //! 5. The signature verifies under one of the account's own keys; for a new
 //!    passkey, the attestation is well formed and holds the key and the id
 //!    the answer returns.
@@ -263,8 +265,8 @@ pub fn accept_discovery(
     Ok(assertion)
 }
 
-/// Rules 1–5 for a new passkey: the attestation is well formed, for
-/// `getvela.app`, user-verified, and holds the key (`publicKey`), the id and
+/// Rules 1–5 for a new passkey: the attestation is well formed, for the
+/// request's rpId, user-verified, and holds the key (`publicKey`), the id and
 /// the algorithm (ES256) the answer returns.
 ///
 /// # Errors
@@ -284,7 +286,7 @@ pub fn accept_create(request: &SignThisRequest, answer: &str) -> Result<Created,
     webauthn::validate_client_data(ClientDataKind::Create, &client_data_json, &[])
         .map_err(|e| AnswerError::Malformed(e.to_string()))?;
     let auth_data = auth_data_of(&attestation_object)?;
-    authenticator_data(&auth_data)?;
+    authenticator_data(request, &auth_data)?;
     let attested_id =
         webauthn::attested_credential_id(&auth_data).map_err(|_| AnswerError::BadAttestation)?;
     let attested_key = webauthn::extract_attestation_public_key(&attestation_object)
@@ -332,7 +334,7 @@ fn get_assertion(request: &SignThisRequest, answer: &str) -> Result<Discovered, 
     let client_data_json = hex_field(assertion, "clientDataJSON")?;
     let signature_der = hex_field(assertion, "signature")?;
     client_data(request, ClientDataKind::Get, &client_data_json, &version)?;
-    authenticator_data(&authenticator)?;
+    authenticator_data(request, &authenticator)?;
     // The Safe verifier's own byte rules: what it rebuilds `clientDataJSON`
     // from (the `{"type":"webauthn.get","challenge":"` prefix, the closing
     // brace). An answer that breaks them would verify here and fail on chain.
@@ -385,7 +387,7 @@ fn open(request: &SignThisRequest, answer: &str) -> Result<(Value, String), Answ
     if !pins::is_accepted_version(&version) {
         return Err(AnswerError::UnknownVersion);
     }
-    if signer.get("rpId").and_then(Value::as_str) != Some(pins::RP_ID) {
+    if signer.get("rpId").and_then(Value::as_str) != Some(request.rp_id.as_str()) {
         return Err(AnswerError::WrongSignerRpId);
     }
     let result = value
@@ -423,30 +425,46 @@ fn client_data(
         .and_then(Value::as_str)
         .unwrap_or_default();
     // The deployment the shell handed the request to, and only that one: an
-    // answer from the other SignThis (or any other page) is not this one's.
-    // A request given by hand (paste, camera) was handed to none: the person
-    // chose, and the signed origin says which — one of the two pinned, never
-    // any other page (spec 110 B24).
-    let deployment = if request.by_hand {
-        pins::deployment_of(origin).ok_or(AnswerError::WrongOrigin)?
+    // answer from another SignThis (or any other page) is not this one's. A
+    // web endpoint is the request's (Vela's own unless the shell named the
+    // person's, B18); every one serves the one build, so the web versions
+    // hold. A request given by hand (paste, camera) was handed to none: the
+    // person chose, and the signed origin says which — Vela's own, the
+    // extension or the request's endpoint, never any other page (spec 110
+    // B24).
+    let (expected, versions): (&str, &[&str]) = if request.by_hand {
+        if origin == request.endpoint {
+            (request.endpoint.as_str(), pins::WEB_VERSIONS)
+        } else {
+            let deployment = pins::deployment_of(origin).ok_or(AnswerError::WrongOrigin)?;
+            (deployment.origin, deployment.versions)
+        }
     } else {
-        pins::deployment(request.channel)
+        match request.channel {
+            crate::signing_venue::SignThisChannel::Web => {
+                (request.endpoint.as_str(), pins::WEB_VERSIONS)
+            }
+            channel => {
+                let deployment = pins::deployment(channel);
+                (deployment.origin, deployment.versions)
+            }
+        }
     };
-    if origin != deployment.origin {
+    if origin != expected {
         return Err(AnswerError::WrongOrigin);
     }
-    if !deployment.versions.contains(&version) {
+    if !versions.contains(&version) {
         return Err(AnswerError::UnknownVersion);
     }
     Ok(())
 }
 
 /// Rule 4: the rpId's hash, and the UV flag.
-fn authenticator_data(auth: &[u8]) -> Result<(), AnswerError> {
+fn authenticator_data(request: &SignThisRequest, auth: &[u8]) -> Result<(), AnswerError> {
     let flags = *auth
         .get(32)
         .ok_or_else(|| AnswerError::Malformed("authenticatorData is too short".into()))?;
-    if auth[..32] != sha256(pins::RP_ID.as_bytes())[..] {
+    if auth[..32] != sha256(request.rp_id.as_bytes())[..] {
         return Err(AnswerError::WrongRpIdHash);
     }
     if flags & 0x04 == 0 {

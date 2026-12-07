@@ -3,9 +3,7 @@ import type { SignThisChannel } from "./SignThisChannel";
 import type { VenueBlock } from "./VenueBlock";
 
 /**
- * Where one signature goes (R7). Its JSON is `{type: 'in_vela' | 'page' |
- * 'blocked', url?, block?}`, and since spec 110 also `{type: 'signthis',
- * channel}` and `{type: 'recovery'}` (given by no rule of R7: by
- * [`crate::signthis::recovery::signing_route_web_now`] alone).
+ * Where one signature goes. Its JSON is `{type: 'in_vela', rp_id?}` |
+ * `{type: 'signthis', channel, endpoint?}` | `{type: 'blocked', block}`.
  */
-export type SigningRoute = { "type": "in_vela" } | { "type": "page", url: string, } | { "type": "blocked", block: VenueBlock, } | { "type": "signthis", channel: SignThisChannel, } | { "type": "recovery", rp_id: string, };
+export type SigningRoute = { "type": "in_vela", rp_id?: string, } | { "type": "blocked", block: VenueBlock, } | { "type": "signthis", channel: SignThisChannel, endpoint?: string, };

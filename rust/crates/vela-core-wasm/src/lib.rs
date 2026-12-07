@@ -39,7 +39,6 @@ mod signthis;
 /// Only the REGISTRY's relying party: the web wallet offers no Trusted Signer
 /// (owner, 2026-09-23), but it can publish a unit whose keys were minted on
 /// one.
-mod trusted_signer;
 mod wallet_state;
 
 // ---------------------------------------------------------------------------

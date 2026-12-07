@@ -844,31 +844,8 @@ fn the_heading_keys_are_in_the_corpus() {
     }
 }
 
-/// Form → (a signing page chosen) → key 1 registered on `page`'s terms and
-/// verified — the key list, one key.
-fn registered_on(page: &str, origin: Option<&str>) -> (Sut, Vec<ShellOperation>) {
-    let mut sut = filled("Ann");
-    sut.dispatch(Event::Submit);
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.dispatch(Event::SigningPageChosen {
-        url: Some(page.to_owned()),
-    });
-    let mut asked = sut.dispatch(Event::AddKey {
-        name: String::new(),
-        method: KeyMethod::Platform,
-    });
-    let mut registration = support::registration(CRED);
-    registration.signer_origin = origin.map(str::to_owned);
-    asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
-        registration,
-        now_iso: NOW.to_owned(),
-    }));
-    sut.resolve(verified(CRED));
-    (sut, asked)
-}
-
-/// Spec 102: three places, always — the Trusted Signer is not a fourth. Before
-/// the first key the domain is the app's and a page may still be chosen.
+/// Spec 102: three places, always. Before the first key the domain is the
+/// app's and the extension's own domain may still be chosen.
 #[test]
 fn a_new_wallet_offers_three_places_and_the_apps_domain() {
     let mut sut = filled("Ann");
@@ -877,125 +854,8 @@ fn a_new_wallet_offers_three_places_and_the_apps_domain() {
     let view = sut.view();
     assert_eq!(view.add_methods, KeyMethod::ALL.to_vec());
     assert_eq!(view.signing_domain, "getvela.app");
-    assert_eq!(view.signing_page, None);
-    assert!(view.can_choose_page);
-}
-
-/// Spec 102 R3: a wallet on the person's own page (a custom domain) mints every
-/// key there — the place still chosen, and still told to the page — and
-/// confirms each one there too.
-#[test]
-fn a_custom_page_mints_and_confirms_every_key() {
-    let (sut, asked) = registered_on("http://localhost:8140", Some("http://localhost:8140"));
-    match asked.as_slice() {
-        [ShellOperation::RegisterPasskey { method, page, .. }, ShellOperation::SignProof {
-            page: proof_page,
-            method: proof_method,
-            ..
-        }] => {
-            assert_eq!(*method, KeyMethod::Platform, "the place the person chose");
-            assert_eq!(page.as_deref(), Some("http://localhost:8140/"));
-            assert_eq!(proof_page, page, "confirmed where it was minted");
-            assert_eq!(*proof_method, KeyMethod::Platform);
-        }
-        other => panic!("expected the page ceremonies, got {other:?}"),
-    }
-    let view = sut.view();
-    assert_eq!(view.signing_domain, "localhost");
-    assert_eq!(view.signing_page.as_deref(), Some("http://localhost:8140/"));
-    assert!(!view.can_choose_page, "the first key committed the domain");
-    // The row says where the key lives, as its authenticator reported — never
-    // the page (spec 102).
-    assert_eq!(view.keys[0].kind, KeyMethod::Platform);
-    assert_eq!(view.add_methods, KeyMethod::ALL.to_vec());
-}
-
-/// The first key commits the set to one domain (every key of a wallet lives
-/// under one `rpId`): a page cannot be changed, or dropped, after it.
-#[test]
-fn the_page_cannot_change_after_the_first_key() {
-    let (mut sut, _) = registered_on("http://localhost:8140", Some("http://localhost:8140"));
-    assert!(sut
-        .dispatch(Event::SigningPageChosen { url: None })
-        .is_empty());
-    assert!(sut
-        .dispatch(Event::SigningPageChosen {
-            url: Some("https://sign.getvela.app".to_owned())
-        })
-        .is_empty());
-    assert_eq!(sut.view().signing_domain, "localhost");
-    // And a key added later is minted on the same page.
-    let next = sut.dispatch(Event::AddKey {
-        name: "Backup".to_owned(),
-        method: KeyMethod::SecurityKey,
-    });
-    assert!(matches!(
-        next.as_slice(),
-        [ShellOperation::RegisterPasskey { page: Some(page), method: KeyMethod::SecurityKey, .. }]
-            if page == "http://localhost:8140/"
-    ));
-}
-
-/// An address no browser would sign on is not a page: ignored, and the wallet
-/// stays the app's.
-#[test]
-fn an_insecure_page_is_not_chosen() {
-    let mut sut = filled("Ann");
-    sut.dispatch(Event::SigningPageChosen {
-        url: Some("http://192.168.1.4/".to_owned()),
-    });
-    assert_eq!(sut.view().signing_page, None);
-    assert_eq!(sut.view().signing_domain, "getvela.app");
-}
-
-/// Spec 102 R3: the official page is a `getvela.app` page — its keys are made
-/// in the app, where there is nothing to preview — and it becomes the new
-/// wallet's venue.
-#[test]
-fn the_official_page_mints_in_the_app_and_becomes_the_venue() {
-    let (mut sut, asked) = registered_on("https://sign.getvela.app", None);
-    assert!(
-        matches!(
-            asked.as_slice(),
-            [
-                ShellOperation::RegisterPasskey { page: None, .. },
-                ShellOperation::SignProof { page: None, .. }
-            ]
-        ),
-        "{asked:?}"
-    );
-    let account = finish(&mut sut);
-    assert_eq!(account.signing_domain, "getvela.app");
-    assert_eq!(
-        account.signing_venue,
-        vela_core::signing_venue::SigningVenue::official()
-    );
-    assert!(account.keys.iter().all(|key| key.signer_origin.is_none()));
-}
-
-/// A custom-domain wallet is saved on its domain, locked to its page (R2), and
-/// every key naming the page — what an older build follows to keep signing.
-#[test]
-fn a_custom_domain_wallet_is_saved_locked_to_its_page() {
-    let (mut sut, _) = registered_on("http://localhost:8140", Some("http://localhost:8140"));
-    let account = finish(&mut sut);
-    assert_eq!(account.signing_domain, "localhost");
-    assert_eq!(
-        account.signing_venue,
-        vela_core::signing_venue::SigningVenue::Page {
-            url: "http://localhost:8140/".to_owned()
-        }
-    );
-    assert!(account
-        .keys
-        .iter()
-        .all(|key| key.signer_origin.as_deref() == Some("http://localhost:8140")));
-    let value = serde_json::to_value(&account).unwrap_or_default();
-    assert!(
-        value.get("signed_in_with").is_none(),
-        "no native route an older build could not reach: {value}"
-    );
-    assert!(!value.to_string().contains("trusted_signer"));
+    assert_eq!(view.own_rp_id, None);
+    assert!(view.can_choose_rp_id);
 }
 
 /// The creation-time verification must run on the route that MINTED the key.
@@ -1608,22 +1468,19 @@ fn a_security_key_that_cannot_register_is_not_blamed_on_biometrics() {
     );
 }
 
-/// Spec 110 D14, D15: a wallet made in Recovery mode — every key made, and
-/// verified, in Vela (no page), the account saved under the recovery rpId and
-/// signed in Vela; and the screen says the keys work only through the
-/// extension or an app when that rpId is not the one the wallet is served from.
+/// Spec 111 B18: a wallet made in the extension under the person's own
+/// domain — every key made, and verified, by the extension's own call for
+/// it, the account saved under it and confirming in the extension.
 #[test]
-fn a_wallet_made_in_recovery_mode_is_made_and_filed_under_its_rp_id() {
-    const RP: &str = "vela-recovery-e2e.example";
+fn a_wallet_made_under_its_own_domain_is_made_and_filed_under_it() {
+    const RP: &str = "vela-own-rp-e2e.example";
     let mut sut = filled("Ann");
-    sut.dispatch(Event::RecoveryKnown {
-        rp_id: Some(RP.to_owned()),
-        served_rp_id: Some("getvela.app".to_owned()),
+    sut.dispatch(Event::OwnRpIdChosen {
+        rp_id: Some(format!(" {} ", RP.to_ascii_uppercase())),
     });
     let view = sut.view();
     assert_eq!(view.signing_domain, RP);
-    assert!(view.keys_only_outside);
-    assert!(!view.can_choose_page);
+    assert_eq!(view.own_rp_id.as_deref(), Some(RP));
     sut.dispatch(Event::Submit);
     sut.resolve(ShellResult::PasskeySupport { supported: true });
     let mut asked = sut.dispatch(Event::AddKey {
@@ -1635,12 +1492,7 @@ fn a_wallet_made_in_recovery_mode_is_made_and_filed_under_its_rp_id() {
         now_iso: NOW.to_owned(),
     }));
     match asked.as_slice() {
-        [ShellOperation::RegisterPasskey {
-            page: None,
-            rp_id: made,
-            ..
-        }, ShellOperation::SignProof {
-            page: None,
+        [ShellOperation::RegisterPasskey { rp_id: made, .. }, ShellOperation::SignProof {
             rp_id: verified_under,
             ..
         }] => {
@@ -1649,6 +1501,7 @@ fn a_wallet_made_in_recovery_mode_is_made_and_filed_under_its_rp_id() {
         }
         other => panic!("{other:?}"),
     }
+    assert!(!sut.view().can_choose_rp_id);
     sut.resolve(verified(CRED));
     let account = finish(&mut sut);
     assert_eq!(account.signing_domain, RP);
@@ -1658,53 +1511,34 @@ fn a_wallet_made_in_recovery_mode_is_made_and_filed_under_its_rp_id() {
     );
 }
 
-/// Recovery mode for the rpId the wallet is served from: no line; a malformed
-/// value reads as off and changes nothing; once a key exists it is ignored.
+/// Anything but a domain — and `getvela.app` itself — is no own domain.
 #[test]
-fn recovery_mode_in_the_create_reads_as_the_core_writes_it() {
-    let mut sut = filled("Ann");
-    sut.dispatch(Event::RecoveryKnown {
-        rp_id: Some("getvela.app".to_owned()),
-        served_rp_id: Some("getvela.app".to_owned()),
-    });
-    assert_eq!(sut.view().signing_domain, "getvela.app");
-    assert!(!sut.view().keys_only_outside);
+fn an_own_domain_must_be_a_domain() {
     for raw in [
         "https://evil.example",
-        "Evil.Example",
         "",
         "localhost",
-        "off",
+        "getvela.app",
+        "1.2.3.4",
     ] {
         let mut sut = filled("Ann");
-        sut.dispatch(Event::RecoveryKnown {
+        sut.dispatch(Event::OwnRpIdChosen {
             rp_id: Some(raw.to_owned()),
-            served_rp_id: Some("getvela.app".to_owned()),
         });
         assert_eq!(sut.view().signing_domain, "getvela.app", "{raw}");
-        assert!(!sut.view().keys_only_outside, "{raw}");
-        assert!(sut.view().can_choose_page, "{raw}");
+        assert_eq!(sut.view().own_rp_id, None, "{raw}");
     }
-    let (mut sut, _) = registered_on("https://sign.getvela.app", None);
-    sut.dispatch(Event::RecoveryKnown {
-        rp_id: Some("vela-recovery-e2e.example".to_owned()),
-        served_rp_id: Some("getvela.app".to_owned()),
-    });
-    assert_eq!(sut.view().signing_domain, "getvela.app");
 }
 
-/// Spec 110 D14 ("For which rpId"): the mode and its rpId are fixed for a
-/// create flow at its first key — every key and verification of it goes where the
-/// first one went, whatever the setting says later; a change applies to the
-/// next flow.
+/// The domain is fixed for a create flow at its first key: a change after
+/// it is ignored, and every key and verification goes where the first went.
 #[test]
 fn every_key_and_proof_of_one_create_goes_where_its_first_key_went() {
-    const RP: &str = "vela-recovery-e2e.example";
+    const RP: &str = "vela-own-rp-e2e.example";
     for (first, later) in [(Some(RP), None), (None, Some(RP))] {
         let mut sut = filled("Ann");
-        sut.dispatch(Event::RecoveryKnown {
+        sut.dispatch(Event::OwnRpIdChosen {
             rp_id: first.map(str::to_owned),
-            served_rp_id: Some("getvela.app".to_owned()),
         });
         sut.dispatch(Event::Submit);
         sut.resolve(ShellResult::PasskeySupport { supported: true });
@@ -1717,10 +1551,8 @@ fn every_key_and_proof_of_one_create_goes_where_its_first_key_went() {
             now_iso: NOW.to_owned(),
         }));
         sut.resolve(verified(CRED));
-        // The setting changes after the first key.
-        sut.dispatch(Event::RecoveryKnown {
+        sut.dispatch(Event::OwnRpIdChosen {
             rp_id: later.map(str::to_owned),
-            served_rp_id: Some("getvela.app".to_owned()),
         });
         asked.extend(sut.dispatch(Event::AddKey {
             name: "Second".to_owned(),
@@ -1738,7 +1570,6 @@ fn every_key_and_proof_of_one_create_goes_where_its_first_key_went() {
                 _ => None,
             })
             .collect();
-        // Both keys made, the first verified: all where the first key went.
         assert!(places.len() >= 3, "{asked:?}");
         assert!(
             places.iter().all(|place| *place == first),

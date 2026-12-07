@@ -41,11 +41,22 @@ pub mod keys {
     /// R22: "Refuse blind signing" — `on` / `off` (absent: off). See
     /// [`refuse_blind_signing`](super::refuse_blind_signing).
     pub const REFUSE_BLIND_SIGNING: &str = "vela.refuseBlindSigning";
-    /// Spec 110 D14: "Recovery mode" — `on` / `off` (absent: off), a
-    /// setting of this installation for its `getvela.app` accounts (web
-    /// wallet and Chrome extension). See
-    /// [`recovery_mode`](super::recovery_mode).
-    pub const RECOVERY_MODE: &str = "vela.recoveryMode";
+    /// RETIRED (spec 111 B18): spec 110's "Recovery mode". The web wallet
+    /// confirms only in SignThis, and the extension chooses per account
+    /// where it confirms, so the setting has no purpose left;
+    /// [`migrations`](super::migrations) removes what was stored.
+    pub const RETIRED_RECOVERY_MODE: &str = "vela.recoveryMode";
+    /// RETIRED (spec 111 B18): the trusted signing pages a device saved
+    /// (spec 102) and spec 071's one page. `sign.getvela.app` is gone from
+    /// the wallet; [`migrations`](super::migrations) removes both.
+    pub const RETIRED_SIGNING_PAGES: &str = "vela.signingPages";
+    pub const RETIRED_TRUSTED_SIGNER_URL: &str = "vela.trustedSignerUrl";
+    /// Spec 111 B18: the person's SignThis endpoints and their default
+    /// (`crate::signthis::endpoints`).
+    pub const SIGNTHIS_ENDPOINTS: &str = "vela.signthis.endpoints";
+    /// Spec 111 B18: the Elume the wallet asks for explanations — absent:
+    /// Elume's own (`crate::elume_link::site_of`).
+    pub const ELUME_SITE: &str = "vela.elume.site";
 }
 
 /// `system` follows the device; the others pin it.
@@ -233,28 +244,7 @@ pub fn refuse_blind_signing(raw: Option<&str>) -> bool {
 /// R22: "Refuse blind signing" is off until the person turns it on.
 pub const REFUSE_BLIND_SIGNING_DEFAULT: bool = false;
 
-/// Spec 110 D14, D15: the person's **Recovery mode**, from the value stored
-/// under [`keys::RECOVERY_MODE`] — the rpId it signs for when it is on,
-/// `None` when it is off. With it on, everything Vela does with a passkey for
-/// that rpId it does itself, without a signing page — every signature, from
-/// the full sheet, for the accounts whose passkeys are under it, and finding
-/// an account, creating a passkey and their proofs
-/// ([`crate::signthis::recovery::signing_route_web_now`],
-/// [`crate::signthis::recovery::ceremony_route_web_now`]).
-///
-/// What is stored is the rpId itself (`getvela.app` unless the person set
-/// another), or `off`. **Off unless it reads exactly as one**: only a domain
-/// name as [`recovery_rp_id`] writes it — lower-case, no scheme, port, path
-/// or space, no trailing dot, two labels at least — turns it on. Absent,
-/// empty, `on`, `true`, `1`, a URL, an address, a JSON object, an upper-case
-/// spelling: off. No malformed or foreign value can open it.
-#[must_use]
-pub fn recovery_mode(raw: Option<&str>) -> Option<String> {
-    let raw = raw?;
-    (recovery_rp_id(raw).as_deref() == Ok(raw)).then(|| raw.to_owned())
-}
-
-/// Why a typed rpId is not one Recovery mode can sign for.
+/// Why a typed rpId is not a domain a passkey can belong to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RpIdRefusal {
@@ -268,14 +258,14 @@ pub enum RpIdRefusal {
     NotPublic,
 }
 
-/// Spec 110 D15: the rpId a person typed, as Recovery mode stores it —
-/// trimmed and lower-cased; refused unless it is a domain name and nothing
+/// Spec 111 B18: an rpId a person typed (the extension's own domain for a
+/// wallet's passkeys) — trimmed and lower-cased; refused unless it is a domain name and nothing
 /// else (labels of `a-z`, `0-9` and inner `-`, 1–63 characters each, 253 in
 /// all, at least two, the last not all digits).
 ///
 /// # Errors
 /// [`RpIdRefusal`].
-pub fn recovery_rp_id(typed: &str) -> Result<String, RpIdRefusal> {
+pub fn rp_id_domain(typed: &str) -> Result<String, RpIdRefusal> {
     let domain = typed.trim().to_ascii_lowercase();
     if domain.is_empty() {
         return Err(RpIdRefusal::Empty);
@@ -385,9 +375,13 @@ pub fn migrations(entries: &[(String, String)]) -> Vec<(String, Option<String>)>
     // address behind them pointed at a WebSocket the wallet no longer opens,
     // so keeping it would only leave a stale answer for a question no screen
     // asks.
+    // Spec 111 B18: Recovery mode and the trusted signing pages are gone.
     for retired in [
         keys::RETIRED_CLEAR_SIGNER_TUNNEL,
         keys::RETIRED_CLEAR_SIGNER_RELAY,
+        keys::RETIRED_RECOVERY_MODE,
+        keys::RETIRED_SIGNING_PAGES,
+        keys::RETIRED_TRUSTED_SIGNER_URL,
     ] {
         if get(retired).is_some() {
             writes.push((retired.to_owned(), None));
@@ -402,15 +396,12 @@ mod tests {
 
     #[test]
     fn a_typed_rp_id_is_a_domain_and_nothing_else() {
+        assert_eq!(rp_id_domain("  Example.COM "), Ok("example.com".to_owned()));
         assert_eq!(
-            recovery_rp_id("  Example.COM "),
-            Ok("example.com".to_owned())
-        );
-        assert_eq!(
-            recovery_rp_id("xn--bcher-kva.example").as_deref(),
+            rp_id_domain("xn--bcher-kva.example").as_deref(),
             Ok("xn--bcher-kva.example")
         );
-        assert_eq!(recovery_rp_id(" "), Err(RpIdRefusal::Empty));
+        assert_eq!(rp_id_domain(" "), Err(RpIdRefusal::Empty));
         for bad in [
             "https://example.com",
             "example.com/x",
@@ -420,10 +411,10 @@ mod tests {
             "example.com.",
             "ex_ample.com",
         ] {
-            assert_eq!(recovery_rp_id(bad), Err(RpIdRefusal::NotADomain), "{bad}");
+            assert_eq!(rp_id_domain(bad), Err(RpIdRefusal::NotADomain), "{bad}");
         }
         for bad in ["localhost", "10.0.0.1"] {
-            assert_eq!(recovery_rp_id(bad), Err(RpIdRefusal::NotPublic), "{bad}");
+            assert_eq!(rp_id_domain(bad), Err(RpIdRefusal::NotPublic), "{bad}");
         }
     }
 

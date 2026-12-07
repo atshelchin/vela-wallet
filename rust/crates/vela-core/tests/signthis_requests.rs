@@ -423,8 +423,8 @@ fn a_ceremony_names_its_key_or_none_and_signs_text_it_can_be_shown() {
 #[test]
 fn a_passkey_name_signthis_cannot_take_builds_no_request() {
     use vela_core::app::KeyMethod;
+    use vela_core::signthis::ceremony::Ceremony;
     use vela_core::signthis::ceremony::{self, CeremonyInput};
-    use vela_core::trusted_signer::ceremony::Ceremony;
     let input = CeremonyInput {
         ceremony: &Ceremony::AuthenticatePasskey {
             method: KeyMethod::Platform,

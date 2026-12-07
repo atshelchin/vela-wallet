@@ -86,16 +86,10 @@ pub enum ShellOperation {
         /// by this.
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 102 R3: the signing page this ceremony runs on — `Some` only
-        /// for a wallet on a custom domain, whose keys only its page can mint.
-        /// `None`: in the app. The place (`method`) rides along either way, so
-        /// a page can hint the browser to it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
-        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
-        /// ceremony belongs to when it started — the shell makes the call
-        /// itself, for this rpId. `None`: not in recovery, whatever the
-        /// setting says now (a change applies to the next flow).
+        /// Spec 111 B18: the domain the person gave this wallet's passkeys in
+        /// the extension, fixed for the flow this ceremony belongs to — the
+        /// shell makes the call itself, for this rpId. `None`: the shell's
+        /// own default (`getvela.app`), through SignThis.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rp_id: Option<String>,
     },
@@ -122,14 +116,10 @@ pub enum ShellOperation {
         #[serde(default)]
         method: KeyMethod,
         purpose: ProofPurpose,
-        /// Spec 102 R3: the page this proof is signed on — the custom-domain
-        /// wallet's, as the sign-in's. `None`: in the app.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
-        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
-        /// ceremony belongs to when it started — the shell makes the call
-        /// itself, for this rpId. `None`: not in recovery, whatever the
-        /// setting says now (a change applies to the next flow).
+        /// Spec 111 B18: the domain the person gave this wallet's passkeys in
+        /// the extension, fixed for the flow this ceremony belongs to — the
+        /// shell makes the call itself, for this rpId. `None`: the shell's
+        /// own default (`getvela.app`), through SignThis.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rp_id: Option<String>,
     },
@@ -142,15 +132,10 @@ pub enum ShellOperation {
     AuthenticatePasskey {
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 102 R3: sign in on this page — the person's own signing page
-        /// on a custom domain, the only place its keys answer. `None`: in the
-        /// app.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
-        /// Spec 110 D14, D15: Recovery mode's rpId, fixed for the flow this
-        /// ceremony belongs to when it started — the shell makes the call
-        /// itself, for this rpId. `None`: not in recovery, whatever the
-        /// setting says now (a change applies to the next flow).
+        /// Spec 111 B18: the domain the person gave this wallet's passkeys in
+        /// the extension, fixed for the flow this ceremony belongs to — the
+        /// shell makes the call itself, for this rpId. `None`: the shell's
+        /// own default (`getvela.app`), through SignThis.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rp_id: Option<String>,
     },

@@ -113,10 +113,6 @@ pub enum Event {
     SignIn {
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 102: "Sign in on my own signing page" — a saved page,
-        /// normalised by the core. `None`: the app.
-        #[serde(default)]
-        page: Option<String>,
         /// Spec 111 (D5): the wallet's address, when the person entered it
         /// first. Its key set is read from Ethereum BEFORE the passkey is
         /// asked, so a refusal costs no prompt. `None`: the passkey first —
@@ -144,10 +140,12 @@ pub enum Event {
     /// B14: stop collecting — refused, with what it means (the passkeys used
     /// don't make this address). Nothing is saved.
     StopCollecting,
-    /// Spec 110 D14, D15: the person's Recovery mode, said before signing in —
-    /// its rpId when it is on (`None`: off). Ignored while a sign-in is under
-    /// way.
-    RecoveryKnown {
+    /// Spec 111 B18: in Vela's Chrome extension, the domain the wallet's
+    /// passkeys are under when it is not `getvela.app` (`None`:
+    /// `getvela.app`) — said before signing in; the extension's own passkey
+    /// call then names it, and the wallet is filed under it. Anything but a
+    /// domain is ignored, and so is a change while a sign-in is under way.
+    OwnRpIdChosen {
         #[serde(default)]
         rp_id: Option<String>,
     },
@@ -249,10 +247,9 @@ pub struct Model {
     asking: Vec<LookupRequest>,
     /// The authenticator the person chose on the sign-in screen.
     method: KeyMethod,
-    /// Spec 102: the signing page the person chose to sign in on, normalised.
-    page: Option<String>,
-    /// Spec 110 D15: the recovery rpId the account is being found under.
-    recovery_rp_id: Option<String>,
+    /// Spec 111 B18: the extension's own domain the account is being found
+    /// under ([`Event::OwnRpIdChosen`]); `None`: `getvela.app`.
+    own_rp_id: Option<String>,
     /// Entering as the stored account at this index, whose record is being
     /// re-saved to name the key that just signed in ([`enter_known`]).
     entering: Option<usize>,
@@ -336,11 +333,7 @@ impl App for Login {
     fn update(&self, event: Event, model: &mut Model) -> Command<Effect, Event> {
         match event {
             Event::Start => render(),
-            Event::SignIn {
-                method,
-                page,
-                address,
-            } => sign_in(model, method, page, address),
+            Event::SignIn { method, address } => sign_in(model, method, address),
             Event::AddressEntered { address } => {
                 if model.stage != Stage::AwaitingAddress {
                     return Command::done();
@@ -407,9 +400,14 @@ impl App for Login {
                     PromptKind::sign_in_refused(SignInRefusal::MultiKeyNotActive, None),
                 )
             }
-            Event::RecoveryKnown { rp_id } => {
+            Event::OwnRpIdChosen { rp_id } => {
                 if model.stage == Stage::Idle {
-                    model.recovery_rp_id = crate::prefs::recovery_mode(rp_id.as_deref());
+                    model.own_rp_id = rp_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|rp| !rp.is_empty())
+                        .and_then(|rp| crate::prefs::rp_id_domain(rp).ok())
+                        .filter(|rp| !crate::signing_venue::is_app_domain(rp));
                 }
                 Command::done()
             }
@@ -479,20 +477,11 @@ fn normalized_address(address: &str) -> Option<String> {
 fn sign_in(
     model: &mut Model,
     method: KeyMethod,
-    page: Option<String>,
     address: Option<String>,
 ) -> Command<Effect, Event> {
     if model.stage != Stage::Idle {
         return Command::done(); // one ceremony at a time
     }
-    // An address no browser would sign on is not a page to sign in on.
-    let page = match page {
-        None => None,
-        Some(url) => match crate::trusted_signer::signer_url(&url) {
-            Ok(url) => Some(url),
-            Err(_) => return Command::done(),
-        },
-    };
     let address = match address.filter(|a| !a.trim().is_empty()) {
         None => None,
         Some(raw) => match normalized_address(&raw) {
@@ -506,7 +495,6 @@ fn sign_in(
             }
         },
     };
-    model.page = page;
     model.attempt += 1;
     model.assertion = None;
     model.pending = None;
@@ -603,14 +591,12 @@ fn advance(model: &mut Model) -> Command<Effect, Event> {
 
 fn authenticate(model: &mut Model) -> Command<Effect, Event> {
     model.stage = Stage::Authenticating;
-    let page = ceremony_page(model);
     request(
         model,
         ShellOperation::AuthenticatePasskey {
             method: model.method,
-            page,
-            // D14: the sign-in's mode, fixed when it started.
-            rp_id: model.recovery_rp_id.clone(),
+            // B18: the sign-in's own domain, fixed when it started.
+            rp_id: model.own_rp_id.clone(),
         },
     )
 }
@@ -1298,15 +1284,10 @@ fn begin_save(model: &mut Model, mut account: Account) -> Command<Effect, Event>
         return enter_known(model, active_index);
     }
     account.sign_in_key = sign_in_key(model);
-    let (domain, venue) = match &model.recovery_rp_id {
-        // D15: found in recovery, for its rpId: its keys are under that rpId,
-        // and recovery signs for it there. No page is known for it.
-        Some(rp_id) => (rp_id.clone(), crate::signing_venue::SigningVenue::InVela),
-        None => super::new_signing(model.page.as_deref()),
-    };
+    // B18: found under the extension's own domain, its keys are under it.
+    let (domain, venue) = super::new_signing(model.own_rp_id.as_deref());
     account.signing_domain = domain;
     account.signing_venue = venue;
-    account.stamp_page_origin();
     model.pending = Some(account.clone());
     model.stage = Stage::Saving;
     request(model, ShellOperation::SaveAccount { account })
@@ -1323,43 +1304,20 @@ fn sign_in_key(model: &Model) -> Option<SignInKey> {
     })
 }
 
-/// R3: the page this sign-in's ceremonies run on — the chosen page, when it is
-/// on a custom domain.
-fn ceremony_page(model: &Model) -> Option<String> {
-    if model.recovery_rp_id.is_some() {
-        // D15: in Recovery mode every ceremony runs in Vela, for its rpId.
-        return None;
-    }
-    crate::signing_venue::ceremony_page(model.page.as_deref())
-}
-
 /// Enter as an account this device already holds, found by credential or by
 /// address. Its record now names the key that just signed in: signing in with
 /// another key is how a person changes the key they sign with. It is re-saved
 /// only when that changed, and a failed write still enters. A record that does
 /// not list the credential (found by address) keeps its key too.
-///
-/// Spec 102: a sign-in on a chosen page also makes that page the account's
-/// venue, when it can reach the account's keys.
 fn enter_known(model: &mut Model, active_index: usize) -> Command<Effect, Event> {
     let key = sign_in_key(model);
-    let venue = model
-        .page
-        .as_deref()
-        .and_then(crate::signing_venue::SigningVenue::page);
     let mut known = model.known.take().unwrap_or_default();
     let mut save = None;
     if let (Some(account), Some(key)) = (known.get_mut(active_index), key) {
         if account.matches_credential(&key.credential_id) {
-            let mut changed = account.sign_in_key.as_ref() != Some(&key);
+            let changed = account.sign_in_key.as_ref() != Some(&key);
             account.sign_in_key = Some(key);
-            if let Some(venue) = venue {
-                if !account.signing_venue.same_as(&venue) && account.choose_venue(venue).is_ok() {
-                    changed = true;
-                }
-            }
             if changed {
-                account.stamp_page_origin();
                 save = Some(account.clone());
             }
         }

@@ -1638,10 +1638,18 @@ for (let i = 1; i < PATHS.length; i++) {
 // Spec 111 B16 (2026-12-07, the AI agent on Service endpoints): no key
 //   added or removed; `settings.advanced.endpointsSubtitle` names both
 //   services now. 1548 paths, 1449 leaves, 99 branches.
-if (PATHS.length !== 1548) fail(`expected 1548 paths (1449 leaf + 99 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1449) fail(`expected 1449 leaf paths, got ${leafSet.size}`);
+// Spec 111 B18 (2026-12-07, the web confirms only in SignThis; several
+//   verified SignThis endpoints; sign.getvela.app and Recovery mode gone):
+//   − the `settings.signing` (signing pages) and `settings.venue` branches,
+//   the trusted page's hand-off card and integrity lines (all but
+//   `integrity.couldNotCheck`, which a send's page failure still says), and
+//   Recovery mode's words; + `settings.signthis.*` (Service endpoints →
+//   Signing, Elume) and the extension's own passkey domain
+//   (`onboarding.create.ownDomain*`): 1527 paths, 1429 leaves, 98 branches.
+if (PATHS.length !== 1527) fail(`expected 1527 paths (1429 leaf + 98 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1429) fail(`expected 1429 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 99) fail(`expected 99 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 98) fail(`expected 98 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

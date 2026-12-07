@@ -559,7 +559,7 @@ fn switch_account(model: &mut Model, index: usize) -> Command<SessionEffect, Eve
     requests(model, vec![SessionOperation::SaveActiveIndex { index }])
 }
 
-/// Spec 102: an account's venue, chosen in its settings. The write is best
+/// Where an account confirms, chosen in its settings (spec 111 B18). The write is best
 /// effort, like every write here; the choice stands in memory either way.
 fn choose_venue(
     model: &mut Model,
@@ -576,10 +576,9 @@ fn choose_venue(
     else {
         return Command::done();
     };
-    if account.signing_venue.same_as(&venue) || account.choose_venue(venue).is_err() {
+    if account.signing_venue == venue || account.choose_venue(venue).is_err() {
         return Command::done();
     }
-    account.stamp_page_origin();
     let account = account.clone();
     requests(model, vec![SessionOperation::SaveAccount { account }])
 }

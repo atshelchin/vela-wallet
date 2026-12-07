@@ -5397,8 +5397,8 @@ fn a_blocked_venue_is_said_with_its_reason() {
     let mut sut = boot(vec![eth("2")]);
     to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
     slide_to_submit(&mut sut);
-    let block = VenueBlock::AppCannotReach {
-        domain: "sign.example.com".to_owned(),
+    let block = VenueBlock::NoSignThis {
+        domain: "example.com".to_owned(),
     };
     let ops = sut.resolve(Res::SubmitFailed {
         failure: SendSubmitFailure::VenueBlocked {
@@ -5422,12 +5422,14 @@ fn a_blocked_venue_is_said_with_its_reason() {
     assert_eq!(view.tx_venue_block, None, "the reason goes with its error");
     // On the wire, as the web reports it.
     let wire = serde_json::to_value(SendSubmitFailure::VenueBlocked {
-        block: VenueBlock::NotOnWeb,
+        block: VenueBlock::NoSignThis {
+            domain: "example.com".to_owned(),
+        },
     })
     .unwrap_or_default();
     assert_eq!(
         wire,
-        serde_json::json!({"type": "venue_blocked", "block": {"type": "not_on_web"}})
+        serde_json::json!({"type": "venue_blocked", "block": {"type": "no_sign_this", "domain": "example.com"}})
     );
 }
 

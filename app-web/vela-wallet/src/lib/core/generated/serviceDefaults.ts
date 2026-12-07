@@ -6,7 +6,6 @@ export const SERVICE_DEFAULTS = {
 	aaguidDirectoryUrl: "https://aaguid-explorer.awesometools.dev",
 	bugReportUrl: "https://getvela.app/api/bug-report",
 	bundlerServiceUrl: "https://vela-relay-cf.getvela.app",
-	signingPageUrl: "https://sign.getvela.app/",
 } as const;
 
 /** `getvela.app` and every host under it are production hosts. */

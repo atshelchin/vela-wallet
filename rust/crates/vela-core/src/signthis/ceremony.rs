@@ -1,7 +1,6 @@
 //! Spec 110 I1 for the ceremonies besides signing — creating a passkey,
 //! sign-in and the proofs — from the operation a shell
-//! already holds ([`Ceremony`], as [`crate::trusted_signer::ceremony::request`]
-//! takes it).
+//! already holds ([`Ceremony`]).
 //!
 //! Today the page MADE these challenges (32 random bytes for a creation, its
 //! clock and 8 random bytes for a sign-in, `PROTOCOL.md` §10.1). SignThis
@@ -26,8 +25,92 @@ use serde_json::{json, Map};
 use super::SignThisRequest;
 use super::{assemble, claim, credential_id, recipe, route, transports, BuildError, Kind};
 use crate::app::shell::ProofPurpose;
+use crate::app::KeyMethod;
 use crate::primitives::to_hex;
-use crate::trusted_signer::ceremony::Ceremony;
+use serde::Deserialize;
+
+/// The three passkey operations a ceremony runs, with only the fields a
+/// ceremony needs. It reads the operation's own wire JSON (anything else in
+/// it is ignored), so a shell passes the operation it already holds — and the
+/// web's wasm does not link a reader for every machine operation.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Ceremony {
+    RegisterPasskey {
+        name: String,
+        #[serde(default)]
+        exclude_credential_ids: Vec<String>,
+        #[serde(default)]
+        method: KeyMethod,
+    },
+    AuthenticatePasskey {
+        #[serde(default)]
+        method: KeyMethod,
+    },
+    SignProof {
+        credential_id: String,
+        purpose: ProofPurpose,
+        #[serde(default)]
+        method: KeyMethod,
+        #[serde(default)]
+        transports: String,
+    },
+}
+
+impl Ceremony {
+    /// Read from an operation's wire JSON; `None` for any other operation.
+    #[must_use]
+    pub fn from_json(operation_json: &str) -> Option<Self> {
+        serde_json::from_str(operation_json).ok()
+    }
+
+    /// The corpus key of the title a shell draws while this ceremony waits on
+    /// SignThis (spec 102 core round) — not the hand-off card's "Review and
+    /// sign on a trusted signing page": a ceremony has nothing to review,
+    /// and the person is making a key, signing in, or confirming with one.
+    ///
+    /// - create a key (the first, or another) → `ceremonyCreate`;
+    /// - sign in, and the two recovery proofs of a sign-in → `ceremonySignIn`;
+    /// - the proof that a new key signs → `ceremonyConfirm`.
+    #[must_use]
+    pub const fn title_key(&self) -> &'static str {
+        match self {
+            Self::RegisterPasskey { .. } => "componentsUi.signing.ceremonyCreate",
+            Self::AuthenticatePasskey { .. }
+            | Self::SignProof {
+                purpose: ProofPurpose::RecoverFirst | ProofPurpose::RecoverSecond,
+                ..
+            } => "componentsUi.signing.ceremonySignIn",
+            Self::SignProof {
+                purpose: ProofPurpose::Verify,
+                ..
+            } => "componentsUi.signing.ceremonyConfirm",
+        }
+    }
+
+    /// The key row a shell draws while this ceremony waits on the page
+    /// (spec 102 integration), as the page draws its own: "New key on | This
+    /// device" while a key is made, "Confirm with | Phone or tablet" when one
+    /// signs in or proves.
+    #[must_use]
+    pub fn key_label(&self) -> crate::signing_venue::KeyLabel {
+        let place = self.place().unwrap_or_default();
+        crate::signing_venue::KeyLabel::of_ceremony(
+            place.name(),
+            matches!(self, Self::RegisterPasskey { .. }),
+        )
+    }
+
+    /// Where the key this ceremony makes or uses lives.
+    #[must_use]
+    pub fn place(&self) -> Option<KeyMethod> {
+        Some(match self {
+            Self::RegisterPasskey { method, .. }
+            | Self::AuthenticatePasskey { method }
+            | Self::SignProof { method, .. } => *method,
+        })
+    }
+}
 
 /// SPEC §2: `name` is 1 to 64 bytes.
 const MAX_NAME_BYTES: usize = 64;

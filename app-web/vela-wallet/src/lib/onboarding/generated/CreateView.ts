@@ -21,33 +21,22 @@ keys: Array<CreateKeyRow>,
  */
 can_add_key: boolean, 
 /**
- * Spec 102: the domain this wallet's keys are minted for — `getvela.app`,
- * or the domain of the page chosen with "Use my own signing page".
- * Shown, so a person sees which site their keys will belong to.
+ * The domain this wallet's keys are minted for — `getvela.app`, or (in
+ * the extension) the domain the person gave them. Shown, so a person
+ * sees which site their keys will belong to.
  */
 signing_domain: string, 
 /**
- * Spec 102: that page, normalised, when one was chosen. The shell draws
- * its integrity line beside it; on a custom domain every ceremony runs
- * there (R3).
+ * May the domain still be chosen (the extension's own domain)? Only
+ * before the first key: the first key commits the set to one domain.
  */
-signing_page?: string | null, 
+can_choose_rp_id: boolean, 
 /**
- * May a signing page still be chosen? Only before the first key: the
- * first key commits the set to one domain.
+ * Spec 111 B18: this flow's keys are made for this domain, by the
+ * extension's own passkey call (fixed at its first key); `None`:
+ * `getvela.app`.
  */
-can_choose_page: boolean, 
-/**
- * Spec 110 D15: the keys are made in Recovery mode for an rpId other
- * than the one the wallet is served from — the screen says, in one
- * line, that they work only through the extension or an app.
- */
-keys_only_outside: boolean, 
-/**
- * Spec 110 D14: this flow's keys are made in Recovery mode, for this
- * rpId (fixed at its first key); `None`: not in recovery.
- */
-recovery_rp_id?: string | null, 
+own_rp_id?: string | null, 
 /**
  * The places a key may be minted in — always the three.
  */

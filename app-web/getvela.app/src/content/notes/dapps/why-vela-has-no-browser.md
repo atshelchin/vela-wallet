@@ -1,43 +1,46 @@
 ---
-title: 'Why the web wallet has no dApp browser'
-description: "The web wallet is itself a page in your browser, and a page can't give other sites a wallet. To use dApps in a desktop browser, install the Vela extension."
+title: 'Why Vela has no dApp browser'
+description: 'Vela already runs inside your browser, so it has no browser of its own. dApps reach it through the Vela extension or, where a site supports it, Vela Connect.'
 facts:
-  - 'Web wallet tabs | Wallet, Contacts, Settings'
-  - 'Explore tab | macOS, Windows, iPhone, Android'
-  - 'dApps in a desktop browser | The Vela extension'
-checked: '2026-10-09'
-commit: '8e70878dd'
+  - 'Web wallet tabs | Wallet, Settings'
+  - 'Any dApp, desktop browser | The Vela extension'
+  - 'Sites with Vela Connect | Open the web wallet in a window'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
-  - app-web/vela-wallet/src/lib/wallet/destinations.ts#L1-L15
-  - app-web/vela-wallet/src/lib/wallet/ui/TabBar.svelte#L10-L23
-  - specs/022-explore-signing-ui/data-model.md#L18-L24
-  - specs/080-site-content-accuracy/claim-ledger.md#L27
-  - specs/080-site-content-accuracy/claim-ledger.md#L29
-  - docs/ARCHITECTURE.md#L149
+  - app-web/vela-wallet/src/lib/wallet/destinations.ts
+  - app-web/vela-wallet/src/lib/dapp/area.ts
+  - app-web/vela-wallet/src/lib/connect/protocol.ts
+  - docs/vela-connect/PROTOCOL.md
+  - rust/crates/vela-core/provider/inpage.js
+  - docs/ARCHITECTURE.md
 docs: install
 related:
   - dapps/metamask-flag
-  - browser/lock-without-a-label
 draft: true
 ---
 
-The desktop app on macOS and Windows, the iPhone app and the Android app each have an Explore tab.
-It holds a built-in browser that puts Vela's provider into the pages it opens, so dApps connect
-through EIP-1193 and EIP-6963 as they would to any browser wallet.
+Vela comes in two forms: the web wallet at wallet.getvela.app and the Vela browser extension, both
+built from the same app. Each of them already runs inside your browser, so neither has a browser of
+its own. The web wallet shows two tabs, Wallet and Settings.
 
-The web wallet at wallet.getvela.app leaves Explore out. It runs as a page inside your browser, and
-a page can't add its own script to a page from another site. So it has no way to give a dApp a
-wallet to talk to. The web wallet shows three tabs instead of four: Wallet, Contacts and Settings.
-This was decided on 2 September 2026.
+A page can't add its own script to a page from another site. That is why the web wallet can't give
+an ordinary dApp a wallet to talk to by itself. There are two ways for a dApp to reach Vela.
 
-The web wallet doesn't connect to dApps in any other way, and there is no WalletConnect.
+## The browser extension
 
-## How to use dApps from a desktop browser
+The extension puts Vela's provider into the pages you open, so dApps connect through EIP-1193 and
+EIP-6963 as they would to any browser wallet. It uses the same `getvela.app` passkeys as the web
+wallet, so the same keys open the same address.
 
-Install the Vela browser extension. It gives dApp pages the same provider as the apps' built-in
-browsers. It also uses the same `getvela.app` passkeys as the web wallet, so the same keys open the
-same address. The extension isn't on the Chrome Web Store yet, so you download it and load it
-unpacked.
+The extension isn't on the Chrome Web Store. You download it from getvela.app and load it unpacked,
+in Chrome, Edge or Brave.
 
-The Linux desktop app has no Explore tab either. It runs as a native Wayland client, and Wayland
-doesn't let one program place another program's page inside its window.
+## Vela Connect
+
+A site that supports Vela Connect opens the web wallet itself, in a popup or by a redirect to
+`wallet.getvela.app/dapp`, and sends its request there. The request is shown in the web wallet and
+confirmed in SignThis, as every web wallet signature is, and nothing is installed. The site's connection is kept in the web wallet's own storage, so it outlasts
+that window and can be revoked in Settings.
+
+Vela Connect is a protocol a site has to adopt. For a dApp that hasn't, use the extension.

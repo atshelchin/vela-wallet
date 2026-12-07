@@ -94,7 +94,7 @@ export const NOTE_PARTS: NotePart[] = [
 				slug: 'sign-in',
 				title: 'Signing in and the registry',
 				intro:
-					'Signing in on a new device, the public registry, and what signing out really removes.'
+					'Adding your wallet on a new device by its address, and what signing out really removes.'
 			},
 			{
 				slug: 'security-keys',
@@ -116,7 +116,7 @@ export const NOTE_PARTS: NotePart[] = [
 			{
 				slug: 'speed',
 				title: 'Speed',
-				intro: 'The speed setting: what it buys, and when it buys nothing.'
+				intro: 'The speed you pick at confirm: what it buys, and when it buys nothing.'
 			},
 			{
 				slug: 'relay',
@@ -161,11 +161,6 @@ export const NOTE_PARTS: NotePart[] = [
 				slug: 'dapps',
 				title: 'dApps',
 				intro: 'How a website talks to Vela, and the rules every request goes through.'
-			},
-			{
-				slug: 'browser',
-				title: 'The built-in browser',
-				intro: 'The browser inside the desktop and phone apps.'
 			}
 		]
 	},
@@ -181,7 +176,8 @@ export const NOTE_PARTS: NotePart[] = [
 			{
 				slug: 'language',
 				title: 'Language and readability',
-				intro: 'Fifteen languages, six text sizes, and the bugs that only showed up in one of them.'
+				intro:
+					'English and Simplified Chinese, text size, and the bugs that only showed up in one of them.'
 			}
 		]
 	},
@@ -197,12 +193,12 @@ export const NOTE_PARTS: NotePart[] = [
 			{
 				slug: 'engineering',
 				title: "How it's built",
-				intro: 'One Rust core under four apps, and how it got that way.'
+				intro: 'One Rust core under the web wallet and the extension, and how it got that way.'
 			},
 			{
 				slug: 'practice',
 				title: 'How the work is done',
-				intro: 'How one person keeps four apps telling the same truth.'
+				intro: 'How one person keeps the wallet, the site and the docs telling the same truth.'
 			},
 			{
 				slug: 'releases',

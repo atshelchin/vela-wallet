@@ -5,8 +5,8 @@ description: "Vela shows a name service's name for an address only if looking th
 facts:
   - 'Name shown when | It resolves back to the address'
   - 'Lookup fails or times out | Address shown alone'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/app/name_verify.rs#L1-L51
   - rust/crates/vela-core/src/app/name_verify.rs#L75-L99
@@ -34,8 +34,8 @@ and compares the address that comes back with the one it started from. The name 
 address only when the two match.
 
 The rule covers every name service Vela reads: ENS, Basenames, .bnb, .arb and .g. It lives in the
-shared core, so every Vela app applies it. The check was added on 22 September 2026. Before that,
-every Vela app showed the reverse name as it was.
+shared core, so the web wallet and the extension apply the same check. The check was added on 22
+September 2026. Before that, Vela showed the reverse name as it was.
 
 ## When the check can't finish
 

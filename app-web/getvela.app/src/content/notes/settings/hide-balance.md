@@ -5,8 +5,8 @@ facts:
   - 'Where | Tap the total on the home screen'
   - 'Remembered | On this device, for every wallet'
   - 'Reset by | Tapping the total again'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/app/balance_dashboard.rs#L800-L807
   - rust/crates/vela-core/src/app/balance_dashboard.rs#L969-L984
@@ -33,7 +33,7 @@ to every wallet on that device.
 
 ## What it hides
 
-In the web wallet, the extension, the desktop app and the iPhone app, hiding covers:
+In the web wallet and the extension, hiding covers:
 
 - the total on the home screen
 - each asset's balance and value
@@ -43,13 +43,11 @@ In the web wallet, the extension, the desktop app and the iPhone app, hiding cov
 One figure stays visible. An approval that lets a dApp spend an unlimited amount of a token still
 reads "Unlimited" in your activity, because it's a standing risk rather than part of your balance.
 
-The Android app currently hides only the total. Asset values and activity amounts stay visible there.
-
 ## What resets it
 
 "Clear all caches" leaves it as it is, because it's a preference, not a cache. Signing out doesn't
 change it either. Clearing the browser's data for this site resets it, along with every other
 preference.
 
-Hiding only changes what the app shows. Anyone who knows your address can still read its balances on
+Hiding only changes what the wallet shows. Anyone who knows your address can still read its balances on
 a block explorer.

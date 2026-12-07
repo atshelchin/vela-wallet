@@ -7,18 +7,17 @@ facts:
   - "Remove from this device | One wallet's row"
   - "Settings → Device storage | Vela's data, item by item"
   - 'Your keys and funds | Not touched by any of them'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
-  - rust/crates/vela-core/src/app/session.rs#L38-L89
-  - rust/crates/vela-core/src/app/session.rs#L149-L183
-  - rust/crates/vela-core/src/app/session.rs#L564-L623
+  - rust/crates/vela-core/src/app/session.rs#L392-L396
+  - rust/crates/vela-core/src/app/session.rs
   - rust/crates/vela-core/src/storage_catalog.rs#L120-L168
   - app-web/vela-wallet/src/lib/session/ui/SignOutSheet.svelte#L1-L24
   - app-web/vela-wallet/src/lib/onboarding/core/storage.ts#L226-L233
   - app-web/vela-wallet/src/lib/services/storage.ts
-  - rust/crates/vela-core/i18n/locales/en.json#L32-L36
-  - rust/crates/vela-core/i18n/locales/en.json#L104-L123
+  - rust/crates/vela-core/i18n/locales/en.json#L30-L35
+  - rust/crates/vela-core/i18n/locales/en.json
   - specs/080-site-content-accuracy/claim-ledger.md#L11
   - specs/080-site-content-accuracy/claim-ledger.md#L25-L26
 docs: recovery
@@ -34,15 +33,16 @@ devices, so none of them affects another device.
 ## Sign Out
 
 Sign Out signs every wallet on this device out. It removes the list of wallets and which one was
-open, and nothing else. Contacts, transaction history, custom tokens and networks, dApp permissions
-and your settings stay on the device.
+open, and nothing else. Transaction history, custom tokens and networks, dApp permissions and your
+settings stay on the device.
 
 They can stay because your address is derived from all the keys you create the wallet with. Sign in
-again with any of your keys and the same address returns, with its history and settings.
+again with one of your keys and the same address returns, with its history and settings.
 
-If a public key from this device hasn't been confirmed by Vela's public-key index yet, the sheet warns
-you and the button reads "Sign Out Anyway". Until that key is confirmed, you may not be able to sign
-in with it on another device. Vela retries at the next launch.
+If a wallet on this device has more than one key and isn't saved to Ethereum yet, the sheet names it
+and the button reads "Sign Out Anyway". Until its first transaction on Ethereum saves its keys
+there, the list of its keys is kept only in this browser, and another device may not be able to add
+it.
 
 ## Remove from this device
 
@@ -61,6 +61,6 @@ site's data. It signs every wallet out too, and it can't be undone.
 
 ## What none of them touches
 
-Vela holds none of your keys, and your funds are on chain. The wallet's record on the public registry
-is permanent. After any of them, you can sign in again on this device or another with any of
-your keys.
+Vela holds none of your keys, and your funds are on chain. Once a wallet is saved to Ethereum, the
+record of its keys there is permanent, and you can add it again on this device or another with one
+of your keys.

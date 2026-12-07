@@ -6,8 +6,8 @@ facts:
   - 'You type | 4,5'
   - 'Vela reads | 4.5'
   - 'Before spec 073 | 4, or 45'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/l10n/amount_text.rs#L1-L51
   - specs/073-amount-text/spec.md#L12-L28
@@ -24,14 +24,14 @@ Before September 2026, the apps didn't all handle that comma the same way. On th
 fiat mode, "4,5" was read as 4. In the custom limit for a dApp approval, commas were removed, so
 "4,5" became 45.
 
-Every app now runs the same rule from the shared core before an amount is used, and shows the
-cleaned value in the field:
+The wallet now runs one rule from the shared core before an amount is used, and shows the cleaned
+value in the field:
 
 - A single comma typed into a number that has no decimal point yet is the decimal point, whatever
-  number format the app is set to.
+  number format the wallet is set to.
 - A pasted number that uses both separators, such as "1,234.56" or "1.234,56", is read as 1234.56.
 - A pasted value that can't be read in only one way is rejected, and the field keeps its previous
   value. For example, "1.5e-7" is rejected rather than turned into 1.57.
 
-If you paste "1,5" while the app uses a decimal point, the field rejects it, because it could mean
+If you paste "1,5" while the wallet uses a decimal point, the field rejects it, because it could mean
 1.5 or 15. Type it instead.

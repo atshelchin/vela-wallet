@@ -6,8 +6,8 @@ facts:
   - 'Marked failed by | A failed receipt, or the relay refusing it'
   - 'Not by | A timeout or lost connection'
   - 'Stops checking | After 24 hours'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/app/tx_tracker.rs#L18-L46
   - specs/082-dapp-browser-mac-ext-ios/spec.md#L24-L28
@@ -20,7 +20,7 @@ draft: true
 ---
 
 A send can lose contact with Vela partway through: the relay stops responding, or the network drops.
-The transaction may still land. If the app reported it as failed, you might send it again and pay
+The transaction may still land. If the wallet reported it as failed, you might send it again and pay
 twice.
 
 So Vela marks a transaction as failed in only two cases:
@@ -28,7 +28,7 @@ So Vela marks a transaction as failed in only two cases:
 - the chain returns a receipt showing that it reverted or was dropped
 - the relay reports that it refused the transaction
 
-In every other case the transaction stays pending. The app tells you it may have been sent and asks
+In every other case the transaction stays pending. The wallet tells you it may have been sent and asks
 you not to send it again.
 
 ## How Vela keeps checking
@@ -43,5 +43,5 @@ After 24 hours Vela stops checking, and the transaction stays marked as pending.
 ## Why this changed
 
 In a test on 28 September 2026, the relay's responses were deliberately dropped. A small send on
-Gnosis landed on chain, but the app showed "Failed" and suggested trying again. The browser
-extension, the Mac app and the iPhone app all did the same.
+Gnosis landed on chain, but the wallet showed "Failed" and suggested trying again. The browser
+extension did the same.

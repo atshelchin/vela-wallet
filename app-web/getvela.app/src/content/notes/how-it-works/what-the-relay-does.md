@@ -7,8 +7,8 @@ facts:
   - 'Delay or refuse it | Can'
   - 'Paymaster | None'
   - 'Who can run one | Anyone; vela-relay is open source'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L18-L21
   - specs/080-site-content-accuracy/claim-ledger.md#L36
@@ -70,7 +70,7 @@ approved." By default, vela-relay gives up and refuses the operation after about
 ## Using a different relay
 
 The fee goes to the relay the wallet is set to: Vela's by default. You can point the wallet at
-another vela-relay deployment, or one you run, under Settings → Advanced → Service Endpoints →
-Vela Relay. It must be vela-relay, because the wallet asks for its fee quote with
+another vela-relay deployment, or one you run, under Settings → Advanced → Service endpoints →
+Relay. It must be vela-relay, because the wallet asks for its fee quote with
 `vela_getInBandGasQuote`, and generic ERC-4337 bundlers don't implement Vela's fee quote.
 [Self-hosting](/docs/self-hosting#relay) explains how to run one.

@@ -6,17 +6,18 @@ facts:
   - 'Presets | Four, plus Automatic'
   - 'Default | Automatic'
   - 'Indian grouping | 12,34,567.89'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/l10n/mod.rs#L5-L14
   - rust/crates/vela-core/src/l10n/number.rs#L52-L116
   - rust/crates/vela-core/src/prefs.rs#L47
   - rust/crates/vela-core/src/prefs.rs#L165-L173
   - app-web/vela-wallet/src/lib/services/locale-format.ts#L1-L79
-  - app-web/vela-wallet/src/lib/settings/live.ts#L738-L772
+  - app-web/vela-wallet/src/lib/settings/fixtures.ts#L195-L240
   - rust/crates/vela-core/src/l10n/amount_text.rs#L18-L45
-  - rust/crates/vela-core/src/l10n/currency.rs#L1-L34
+  - rust/crates/vela-core/src/l10n/currency.rs#L1-L42
+  - rust/crates/vela-core-wasm/src/lib.rs
   - app-web/vela-wallet/src/lib/wallet/live.ts#L168-L188
   - rust/crates/vela-core/i18n/locales/en.json#L48-L52
 related:
@@ -25,7 +26,7 @@ related:
 draft: true
 ---
 
-Under Settings → Localization → Number format you choose how Vela groups digits and which decimal
+Under Settings → Appearance → Number format you choose how Vela groups digits and which decimal
 mark it uses. There are four presets:
 
 - 1,234,567.89
@@ -50,6 +51,6 @@ this setting.
 
 ## What the preset doesn't decide
 
-In the desktop app, each currency also sets its own number of decimals: none for the yen, won and
-dong, three for the Kuwaiti dinar, two for most others. The web wallet, the extension and the phone
-apps currently show two decimals for every currency.
+Each currency sets its own number of decimals, from one table in the shared core: none for the yen,
+the won and the rupiah, two for the other currencies Vela offers. The preset only decides how those
+digits are grouped and which mark separates them.

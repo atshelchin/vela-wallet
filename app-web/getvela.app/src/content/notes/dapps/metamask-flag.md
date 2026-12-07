@@ -5,8 +5,8 @@ facts:
   - 'Legacy flag | isMetaMask set to true'
   - 'EIP-6963 name | Vela Wallet'
   - 'EIP-6963 id | app.getvela'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/provider/inpage.js#L1-L15
   - rust/crates/vela-core/provider/inpage.js#L384-L413
@@ -17,7 +17,7 @@ sources:
   - specs/096-dapp-interop-pass/findings.md#L25
 docs: install
 related:
-  - browser/web-wallet-has-no-browser
+  - dapps/why-vela-has-no-browser
 draft: true
 ---
 
@@ -28,8 +28,7 @@ wallet announces a name, an icon and an id, and the dApp lists every wallet it h
 Many older dApps never added EIP-6963. If `isMetaMask` isn't set, they show no wallet or refuse to
 connect. So Vela's provider sets `isMetaMask` to `true`.
 
-The same provider runs in the Vela browser extension and in the built-in browser of the desktop
-(macOS, Windows), iPhone and Android apps.
+This provider is the one the Vela browser extension puts into the pages you open.
 
 ## How newer dApps see Vela
 

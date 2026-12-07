@@ -5,12 +5,11 @@ description: 'You can create or sign in to a wallet with this device, another ph
 facts:
   - 'Kinds of key | This device, a phone, a security key'
   - 'Chosen | Once per device'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
-  - rust/crates/vela-core/src/app/mod.rs#L634-L648
-  - rust/crates/vela-core/src/app/mod.rs#L222-L250
-  - rust/crates/vela-core/src/app/method_words.rs#L120-L141
+  - rust/crates/vela-core/src/app/mod.rs
+  - rust/crates/vela-core/src/app/method_words.rs
   - specs/019-onboarding-live-wiring/spec.md#L59-L71
   - specs/080-site-content-accuracy/claim-ledger.md#L13
   - specs/080-site-content-accuracy/claim-ledger.md#L28
@@ -39,7 +38,7 @@ your phone can be used from your laptop by scanning a QR code.
 
 ## Where each option is available
 
-- This device: every app except the Linux desktop. On a Mac, only the official build. On Android,
-  with Google Play services or another passkey provider.
-- Phone or tablet: every app.
-- USB security key: the web wallet, the extension, the desktop app and Android.
+The web wallet and the extension offer all three. Whether "This device" works depends on the
+browser and the operating system: it needs a passkey provider, such as iCloud Keychain, Google
+Password Manager, Windows Hello or a password manager that stores passkeys. A phone by QR code needs
+Bluetooth on both devices. A USB security key works wherever the browser supports one.

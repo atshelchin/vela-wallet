@@ -5,14 +5,15 @@ facts:
   - 'Expires | Never'
   - 'Applies to | Sites connected through the browser extension'
   - 'Disconnect revokes approvals | No'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/app/dapp_permissions.rs#L70-L73
   - rust/crates/vela-core/src/app/dapp_permissions.rs#L165-L179
   - rust/crates/vela-core/src/app/dapp_permissions.rs#L648-L679
   - rust/crates/vela-core/src/app/dapp_permissions.rs#L735-L772
-  - app-web/vela-wallet/src/lib/settings/live.ts#L642-L690
+  - app-web/vela-wallet/src/lib/settings/live.ts#L860-L906
+  - app-web/vela-wallet/src/lib/settings/SettingsHome.svelte#L96-L97
   - rust/crates/vela-core/i18n/locales/en/connect.json#L81-L103
   - rust/crates/vela-core/i18n/locales/en.json#L144
   - rust/crates/vela-core/i18n/locales/en.json#L162
@@ -27,8 +28,7 @@ When you press "Connect" on a site's request, Vela saves a permission for that s
 It records the site, the address it was given and the network it connected on. While the
 permission is there, the site can see your address and ask you to sign.
 
-This note is about sites connected through the Vela browser extension. Vela has no browser built
-into its apps any more (spec 111), so the extension is where a site keeps a standing connection.
+This note is about sites connected through the Vela browser extension.
 
 ## Which address does a site see?
 
@@ -40,6 +40,7 @@ sees no address while you're signed out, and the connection returns when you sig
 
 - In Settings → Device storage, the Connections group lists each connected site. "Disconnect"
   removes one, and "Disconnect all" removes every connection on the device.
+- In the extension, Settings → Connected sites lists the same sites.
 
 ## What disconnecting doesn't undo
 

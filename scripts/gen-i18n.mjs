@@ -1665,10 +1665,18 @@ for (let i = 1; i < PATHS.length; i++) {
 //   notReleaseMark, elumeOwn}`; − `settings.signthis.{confirmInVelaBody,
 //   confirmInSignThisBody, elumeHint}` and `settings.agent.description`
 //   (explanations said once): 1512 paths, 1415 leaves, 97 branches.
-if (PATHS.length !== 1512) fail(`expected 1512 paths (1415 leaf + 97 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1415) fail(`expected 1415 leaf paths, got ${leafSet.size}`);
+// Spec 111 D11 (2026-12-07, the wallet never calls Elume — SignThis links
+//   out to it itself): − the `componentsUi.signing.elume` branch and its 28
+//   leaves (the signing sheet's explained block and the account's Elume
+//   row) and `settings.signthis.{elumeTitle, elumeAddress, elumeInvalid,
+//   elumeSave, elumeOwn}` (Service endpoints' "Request explanations" page);
+//   `settings.advanced.endpointsSubtitle` and `settingsModals.endpoints.
+//   resetBody` no longer name it (values only): 1478 paths, 1382 leaves, 96
+//   branches.
+if (PATHS.length !== 1478) fail(`expected 1478 paths (1382 leaf + 96 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1382) fail(`expected 1382 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 97) fail(`expected 97 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 96) fail(`expected 96 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

@@ -75,16 +75,11 @@
    "confirmInVela": "Vela",
    "confirmInSignThis": "SignThis",
    "useExtension": "这个钱包使用 SignThis 扩展",
-   "elumeTitle": "请求解释",
-   "elumeAddress": "Elume 地址",
-   "elumeInvalid": "请使用 https 地址。",
-   "elumeSave": "保存",
    "keysOn": "通行密钥属于 {{domain}}",
    "confirmedInVela": "在 Vela 中确认",
    "verifiedMark": "已校验",
    "unreachableMark": "无法访问",
-   "notReleaseMark": "非官方版本",
-   "elumeOwn": "使用自己的部署"
+   "notReleaseMark": "非官方版本"
   },
   "services": {
    "change": "更改",
@@ -99,7 +94,7 @@
    "addNetworkTitle": "添加网络",
    "addNetworkSubtitle": "添加自定义 EVM 网络",
    "endpointsTitle": "服务节点",
-   "endpointsSubtitle": "交易中继、签名、请求解释和 AI 智能体"
+   "endpointsSubtitle": "交易中继、签名和 AI 智能体"
   },
   "feedback": {
    "title": "反馈",
@@ -1308,36 +1303,6 @@
     "offerUse": "用扩展",
     "offerKeep": "继续用网页版",
     "accountNotHere": "此账户不在这台设备上，或这里无法读取它的记录。没有签名任何内容。"
-   },
-   "elume": {
-    "explain": "用 Elume 解释",
-    "privacy": "Elume 会看到它解释的每个请求。",
-    "signingIn": "正在登录 Elume…",
-    "signInFailed": "未能登录 Elume。",
-    "armed": "SignThis 打开时，Elume 会解释它。",
-    "waiting": "Elume 正在读取…",
-    "says": "Elume 说",
-    "more": "Elume 的更多说明",
-    "read": "在 Elume 上查看",
-    "nothing": "Elume 没有补充。",
-    "noPlan": "没有 Elume 套餐。",
-    "noPoints": "Elume 点数已用完。",
-    "signedOut": "已退出 Elume。",
-    "watch": "Elume 提示有要核对的地方。",
-    "gradeFact": "事实",
-    "gradeSimulation": "模拟",
-    "gradeInference": "推断",
-    "gradeClaim": "声明",
-    "gradeInconclusive": "不确定",
-    "settingsTitle": "Elume",
-    "settingsOff": "未登录",
-    "settingsOn": "已登录",
-    "settingsPlan": "套餐：{{plan}}",
-    "settingsNoPlan": "没有套餐",
-    "settingsPoints": "剩余点数：{{points}}",
-    "settingsManage": "在 Elume 上管理",
-    "settingsDisconnect": "断开",
-    "settingsDisconnected": "已断开"
    }
   },
   "currency": {
@@ -1541,7 +1506,7 @@
    "resetToDefaults": "全部恢复默认",
    "selfHostGuide": "自行部署指南",
    "resetTitle": "全部恢复默认？",
-   "resetBody": "交易中继、SignThis 和 Elume 都改回 Vela 自己的服务，你填写的地址将被清除。",
+   "resetBody": "交易中继和 SignThis 都改回 Vela 自己的服务，你填写的地址将被清除。",
    "resetConfirm": "恢复默认",
    "resetCancel": "取消"
   },

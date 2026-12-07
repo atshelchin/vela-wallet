@@ -75,16 +75,11 @@
    "confirmInVela": "Vela",
    "confirmInSignThis": "SignThis",
    "useExtension": "Use the SignThis extension for this wallet",
-   "elumeTitle": "Request explanations",
-   "elumeAddress": "Elume address",
-   "elumeInvalid": "Use an https address.",
-   "elumeSave": "Save",
    "keysOn": "Passkeys for {{domain}}",
    "confirmedInVela": "Confirm in Vela",
    "verifiedMark": "Verified",
    "unreachableMark": "Unreachable",
-   "notReleaseMark": "Not official",
-   "elumeOwn": "Use your own deployment"
+   "notReleaseMark": "Not official"
   },
   "services": {
    "change": "Change",
@@ -99,7 +94,7 @@
    "addNetworkTitle": "Add Network",
    "addNetworkSubtitle": "Add custom EVM network",
    "endpointsTitle": "Service Endpoints",
-   "endpointsSubtitle": "Relay, signing, explanations and AI agent"
+   "endpointsSubtitle": "Relay, signing and AI agent"
   },
   "feedback": {
    "title": "Send feedback",
@@ -1346,36 +1341,6 @@
     "offerUse": "Use the extension",
     "offerKeep": "Keep the web page",
     "accountNotHere": "This account isn't on this device, or its record can't be read here. Nothing was signed."
-   },
-   "elume": {
-    "explain": "Explain with Elume",
-    "privacy": "Elume sees each request it explains.",
-    "signingIn": "Signing in to Elume…",
-    "signInFailed": "Couldn't sign in to Elume.",
-    "armed": "Elume explains it when SignThis opens.",
-    "waiting": "Elume is reading this…",
-    "says": "Elume says",
-    "more": "More from Elume",
-    "read": "Read it on Elume",
-    "nothing": "Elume has nothing to add.",
-    "noPlan": "No Elume plan.",
-    "noPoints": "No Elume points left.",
-    "signedOut": "Signed out of Elume.",
-    "watch": "Elume flags something to check.",
-    "gradeFact": "Fact",
-    "gradeSimulation": "Simulation",
-    "gradeInference": "Inference",
-    "gradeClaim": "Claim",
-    "gradeInconclusive": "Not certain",
-    "settingsTitle": "Elume",
-    "settingsOff": "Not signed in",
-    "settingsOn": "Signed in",
-    "settingsPlan": "Plan: {{plan}}",
-    "settingsNoPlan": "No plan",
-    "settingsPoints": "Points left: {{points}}",
-    "settingsManage": "Manage on Elume",
-    "settingsDisconnect": "Disconnect",
-    "settingsDisconnected": "Disconnected"
    }
   },
   "currency": {
@@ -1541,7 +1506,7 @@
    "resetToDefaults": "Reset all",
    "selfHostGuide": "Self-hosting guide",
    "resetTitle": "Reset all services?",
-   "resetBody": "Relay, SignThis and Elume go back to Vela's own. The addresses you entered are forgotten.",
+   "resetBody": "Relay and SignThis go back to Vela's own. The addresses you entered are forgotten.",
    "resetConfirm": "Reset",
    "resetCancel": "Cancel"
   },

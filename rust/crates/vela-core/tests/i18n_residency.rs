@@ -133,7 +133,13 @@ const CORPUS_BYTES: usize = 990_499;
 /// the desktop panel that held it went, 3 leaves in each locale. Measured:
 /// the runtime route 116,774, compiled in 110,160. The line comes down with
 /// it, ~1 KB above the runtime measurement: 117,800.
-const SC005_BUDGET: usize = 117_800;
+///
+/// Same day (spec 111 D11, the wallet never calls Elume): the signing sheet's
+/// explained block, the account's Elume row and Service endpoints' "Request
+/// explanations" page went — 33 leaves and a branch in each locale. Measured:
+/// the runtime route 108,146, compiled in 101,860. The line comes down with
+/// it, ~1 KB above the runtime measurement: 109,200.
+const SC005_BUDGET: usize = 109_200;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///

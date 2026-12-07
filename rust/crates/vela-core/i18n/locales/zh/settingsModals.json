@@ -32,7 +32,7 @@
       "resetToDefaults": "全部恢复默认",
       "selfHostGuide": "自行部署指南",
       "resetTitle": "全部恢复默认？",
-      "resetBody": "交易中继、SignThis 和 Elume 都改回 Vela 自己的服务，你填写的地址将被清除。",
+      "resetBody": "交易中继和 SignThis 都改回 Vela 自己的服务，你填写的地址将被清除。",
       "resetConfirm": "恢复默认",
       "resetCancel": "取消"
     },

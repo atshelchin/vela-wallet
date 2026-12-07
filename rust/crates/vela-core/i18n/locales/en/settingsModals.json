@@ -32,7 +32,7 @@
       "resetToDefaults": "Reset all",
       "selfHostGuide": "Self-hosting guide",
       "resetTitle": "Reset all services?",
-      "resetBody": "Relay, SignThis and Elume go back to Vela's own. The addresses you entered are forgotten.",
+      "resetBody": "Relay and SignThis go back to Vela's own. The addresses you entered are forgotten.",
       "resetConfirm": "Reset",
       "resetCancel": "Cancel"
     },

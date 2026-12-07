@@ -75,16 +75,11 @@
       "confirmInVela": "Vela",
       "confirmInSignThis": "SignThis",
       "useExtension": "这个钱包使用 SignThis 扩展",
-      "elumeTitle": "请求解释",
-      "elumeAddress": "Elume 地址",
-      "elumeInvalid": "请使用 https 地址。",
-      "elumeSave": "保存",
       "keysOn": "通行密钥属于 {{domain}}",
       "confirmedInVela": "在 Vela 中确认",
       "verifiedMark": "已校验",
       "unreachableMark": "无法访问",
-      "notReleaseMark": "非官方版本",
-      "elumeOwn": "使用自己的部署"
+      "notReleaseMark": "非官方版本"
     },
     "services": {
       "change": "更改",
@@ -99,7 +94,7 @@
       "addNetworkTitle": "添加网络",
       "addNetworkSubtitle": "添加自定义 EVM 网络",
       "endpointsTitle": "服务节点",
-      "endpointsSubtitle": "交易中继、签名、请求解释和 AI 智能体"
+      "endpointsSubtitle": "交易中继、签名和 AI 智能体"
     },
     "feedback": {
       "title": "反馈",

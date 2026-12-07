@@ -75,16 +75,11 @@
       "confirmInVela": "Vela",
       "confirmInSignThis": "SignThis",
       "useExtension": "Use the SignThis extension for this wallet",
-      "elumeTitle": "Request explanations",
-      "elumeAddress": "Elume address",
-      "elumeInvalid": "Use an https address.",
-      "elumeSave": "Save",
       "keysOn": "Passkeys for {{domain}}",
       "confirmedInVela": "Confirm in Vela",
       "verifiedMark": "Verified",
       "unreachableMark": "Unreachable",
-      "notReleaseMark": "Not official",
-      "elumeOwn": "Use your own deployment"
+      "notReleaseMark": "Not official"
     },
     "services": {
       "change": "Change",
@@ -99,7 +94,7 @@
       "addNetworkTitle": "Add Network",
       "addNetworkSubtitle": "Add custom EVM network",
       "endpointsTitle": "Service Endpoints",
-      "endpointsSubtitle": "Relay, signing, explanations and AI agent"
+      "endpointsSubtitle": "Relay, signing and AI agent"
     },
     "feedback": {
       "title": "Send feedback",

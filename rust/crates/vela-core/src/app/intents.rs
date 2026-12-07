@@ -31,10 +31,10 @@ use crate::{i18n, prefs, storage_catalog};
 
 /// The settings pages a [`Screen::Settings`] may name (each shell lays out
 /// the ones it has).
-pub const SETTINGS_PAGES: [&str; 12] = [
+pub const SETTINGS_PAGES: [&str; 11] = [
     "account",
+    // Region format (currency, number, date, time) is on Appearance.
     "appearance",
-    "localization",
     "networks",
     "endpoints",
     "storage",
@@ -1286,13 +1286,14 @@ pub fn shows(action: &Action) -> Option<Screen> {
         | Action::SetNetworkSpace { .. }
         | Action::AddToken { .. } => Some(Screen::Home),
         Action::SetPreference { preference } => match preference {
-            Preference::Theme(_) | Preference::Language(_) | Preference::TextScale(_) => {
-                settings("appearance")
-            }
-            Preference::NumberFormat(_)
+            // Region format is part of Appearance (owner, 2026-12-07).
+            Preference::Theme(_)
+            | Preference::Language(_)
+            | Preference::TextScale(_)
+            | Preference::NumberFormat(_)
             | Preference::DateFormat(_)
             | Preference::TimeFormat(_)
-            | Preference::Currency(_) => settings("localization"),
+            | Preference::Currency(_) => settings("appearance"),
             Preference::FeeSpeed(_) => settings("fee-speed"),
         },
         Action::RemoveWallet { .. } => settings("account"),

@@ -368,7 +368,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		sections: {
 			account: k('settings.sections.account'),
 			appearance: k('settings.sections.appearance'),
-			localization: k('settings.sections.localization'),
 			advanced: k('settings.sections.advanced'),
 			community: k('settings.sections.community'),
 			security: k('settings.sections.security')

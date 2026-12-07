@@ -172,8 +172,6 @@
 				return { title: model.account.title, description: undefined };
 			case 'appearance':
 				return { title: model.appearance.title, description: undefined };
-			case 'localization':
-				return { title: model.localization.title, description: model.localization.description };
 			case 'fee-speed':
 				return { title: model.feeSpeed.title, description: model.feeSpeed.description };
 			case 'networks':
@@ -227,7 +225,6 @@
 	const PANELS = new Set<string>([
 		'account',
 		'appearance',
-		'localization',
 		'networks',
 		'endpoints',
 		'storage',
@@ -440,7 +437,7 @@
 						onselect={(id) => onprefevent?.({ kind: 'theme', id })}
 					/>
 				</FormRow>
-			{:else if page === 'localization'}
+				<!-- Region format, under Appearance (owner, 2026-12-07). -->
 				{#each model.localization.rows as row (row.id)}
 					<FormRow label={row.label}>
 						<Dropdown
@@ -458,8 +455,8 @@
 					</FormRow>
 				{/each}
 			{:else if page === 'fee-speed'}
-				<!-- Spec 068. The same FormRow + Dropdown the localization page
-				     uses: one preference, chosen the way every other desktop
+				<!-- Spec 068. The same FormRow + Dropdown the region-format rows
+				     use: one preference, chosen the way every other desktop
 				     preference is chosen. -->
 				{#each model.feeSpeed.rows as row (row.id)}
 					<FormRow label={row.label}>

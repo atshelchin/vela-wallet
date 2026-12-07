@@ -24,7 +24,6 @@
     "sections": {
       "account": "Account",
       "appearance": "Appearance",
-      "localization": "Localization",
       "advanced": "Advanced",
       "community": "Community",
       "security": "Security"

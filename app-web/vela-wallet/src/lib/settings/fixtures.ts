@@ -214,12 +214,10 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					title: m.language.title,
 					value: `简体中文 · ${m.common.system}`,
 					trailing: 'chevron'
-				}
-			]
-		},
-		{
-			label: m.sections.localization,
-			rows: [
+				},
+				// Region format belongs under Appearance (owner, 2026-12-07): the
+				// currency and the three formats follow the language, after the
+				// text-size and theme controls.
 				{
 					id: 'currency',
 					icon: 'coins',
@@ -1515,7 +1513,7 @@ export function buildMobileState(
 const DESKTOP_PAGE: Record<DesktopSettingsStateId, SettingsPageId> = {
 	dst1: 'account',
 	dst2: 'appearance',
-	dst3: 'localization',
+	dst3: 'appearance',
 	dst4: 'networks',
 	dst4b: 'networks',
 
@@ -1534,7 +1532,6 @@ export function buildDesktopState(
 	const nav: SettingsNavItemModel[] = [
 		{ id: 'account', icon: 'users-round', label: m.sections.account },
 		{ id: 'appearance', icon: 'sun', label: m.sections.appearance },
-		{ id: 'localization', icon: 'coins', label: m.sections.localization },
 		{ id: 'networks', icon: 'network', label: m.advanced.networksTitle },
 
 		{ id: 'endpoints', icon: 'zap', label: m.advanced.endpointsTitle },
@@ -1604,8 +1601,6 @@ export function buildDesktopState(
 			}
 		},
 		localization: {
-			title: m.sections.localization,
-			description: m.localization.numberSubtitle,
 			rows: [
 				{
 					id: 'currency',

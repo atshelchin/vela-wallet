@@ -388,8 +388,8 @@ describe('desktop canon', () => {
 		const nav = buildDesktopState('dst1', zh, IDENTICON_STUB).nav;
 		expect(nav.map((n) => n.id)).toEqual([
 			'account',
+			// Region format is on Appearance (owner, 2026-12-07).
 			'appearance',
-			'localization',
 			'networks',
 			'endpoints',
 			// Spec 068 — the stored default transaction speed, in the position
@@ -422,7 +422,7 @@ describe('desktop canon', () => {
 		const pairs = [
 			['dst1', 'account'],
 			['dst2', 'appearance'],
-			['dst3', 'localization'],
+			['dst3', 'appearance'],
 			['dst4', 'networks'],
 			['dst6', 'endpoints'],
 			['dst7', 'storage'],

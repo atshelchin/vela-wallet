@@ -1627,8 +1627,11 @@ for (let i = 1; i < PATHS.length; i++) {
 // Owner, 2026-12-07: − `componentsUi.bugReport.consent` (the bug report's
 //   "only what's shown here is sent…" line goes, not replaced): 1554 paths,
 //   1454 leaves, 100 branches.
-if (PATHS.length !== 1554) fail(`expected 1554 paths (1454 leaf + 100 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1454) fail(`expected 1454 leaf paths, got ${leafSet.size}`);
+// Owner, 2026-12-07 (Region format under Appearance): −
+//   `settings.sections.localization`, the heading of the section that went:
+//   1553 paths, 1453 leaves, 100 branches.
+if (PATHS.length !== 1553) fail(`expected 1553 paths (1453 leaf + 100 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1453) fail(`expected 1453 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
 

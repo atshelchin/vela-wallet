@@ -223,7 +223,7 @@
 	}
 
 	/** The phone draws these as sections of its own list, not pages. */
-	const SECTIONS_OF_HOME = new Set(['account', 'appearance', 'localization']);
+	const SECTIONS_OF_HOME = new Set(['account', 'appearance']);
 
 	/**
 	 * Open a settings page by name (spec 103's `show`): the row the person taps
@@ -480,23 +480,24 @@
 					{#if section.collapsed !== true}
 						{#each section.rows as row, rowIndex (row.id)}
 							{@const last = rowIndex === section.rows.length - 1}
-							<SettingsRow {row} onselect={selectRow} divider={!last} />
+							{@const controlsHere = section.appearanceControls === true && row.id === 'language'}
+							<SettingsRow {row} onselect={selectRow} divider={!last && !controlsHere} />
+							<!-- The two appearance controls are not rows: they are the
+								     control itself, shown inline under 语言 (ST1); the
+								     region-format rows follow them (owner, 2026-12-07). -->
+							{#if controlsHere}
+								<TextScaleSlider
+									model={model.appearance.textScale}
+									onchange={(index) => onprefevent?.({ kind: 'text-scale', index })}
+								/>
+								<div class="control">
+									<SegmentedControl
+										model={model.appearance.theme}
+										onselect={(id) => onprefevent?.({ kind: 'theme', id })}
+									/>
+								</div>
+							{/if}
 						{/each}
-					{/if}
-
-					<!-- The two appearance controls are not rows: they are the
-						     control itself, shown inline under 语言 (ST1). -->
-					{#if section.appearanceControls === true}
-						<TextScaleSlider
-							model={model.appearance.textScale}
-							onchange={(index) => onprefevent?.({ kind: 'text-scale', index })}
-						/>
-						<div class="control">
-							<SegmentedControl
-								model={model.appearance.theme}
-								onselect={(id) => onprefevent?.({ kind: 'theme', id })}
-							/>
-						</div>
 					{/if}
 				{/each}
 

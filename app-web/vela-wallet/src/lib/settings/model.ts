@@ -124,7 +124,6 @@ export type SettingsPageId =
 	| 'home'
 	| 'account'
 	| 'appearance'
-	| 'localization'
 	| 'networks'
 	| 'network-detail'
 	| 'add-network'
@@ -1243,9 +1242,8 @@ export interface SettingsDesktopModel {
 		textScale: FormRowModel & { scale: TextScaleModel };
 		theme: FormRowModel & { segmented: SegmentedModel };
 	};
+	/** Region format: drawn on the Appearance page, under the theme (owner, 2026-12-07). */
 	localization: {
-		title: string;
-		description: string;
 		rows: FormRowModel[];
 	};
 	/**

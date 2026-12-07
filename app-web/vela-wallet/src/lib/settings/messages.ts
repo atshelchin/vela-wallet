@@ -35,7 +35,6 @@ export interface SettingsMessages {
 	sections: {
 		account: string;
 		appearance: string;
-		localization: string;
 		advanced: string;
 		/** The official X / Telegram / Discord links (founder, 2026-09-27). */
 		community: string;
@@ -848,7 +847,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.mainNav.settings',
 	'settings.sections.account',
 	'settings.sections.appearance',
-	'settings.sections.localization',
 	'settings.sections.advanced',
 	'settings.sections.community',
 	'settings.sections.security',

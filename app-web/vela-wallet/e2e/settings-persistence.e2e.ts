@@ -75,6 +75,36 @@ test('a service-endpoint override survives a reload', async ({ page }) => {
 	await expect(page.getByTestId('service-relay-url')).toHaveText('https://relay.example.test');
 });
 
+test('an old Elume link opens Service endpoints, and an old build’s Elume credential is deleted (D11)', async ({
+	page
+}) => {
+	// What an older build kept for Elume, written once before the first start.
+	await page.addInitScript(() => {
+		if (window.sessionStorage.getItem('e2e.elumeSeeded') !== null) return;
+		window.sessionStorage.setItem('e2e.elumeSeeded', '1');
+		window.localStorage.setItem('vela.elume.clients', '{"https://elume.dev":{}}');
+		window.localStorage.setItem('vela.elume.installation', 'installation');
+		window.localStorage.setItem('vela.elume.site', 'https://elume.example.test');
+	});
+	await page.goto('/en/settings?service=elume');
+	// The summary, with the three services the wallet has.
+	const rows = page.locator('[data-testid="service-row"]');
+	await expect(rows).toHaveCount(3);
+	expect(
+		await rows.evaluateAll((all) => all.map((row) => row.getAttribute('data-service')))
+	).toEqual(['relay', 'signing', 'agent']);
+	await expect(page).not.toHaveURL(/service=/);
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				['vela.elume.clients', 'vela.elume.installation', 'vela.elume.site'].map((key) =>
+					window.localStorage.getItem(key)
+				)
+			)
+		)
+		.toEqual([null, null, null]);
+});
+
 test('the networks page renders the CORE registry, not the fixture list', async ({ page }) => {
 	await openSettings(page);
 	await openAdvanced(page);

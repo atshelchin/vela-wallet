@@ -368,19 +368,28 @@
 	 * r12: while a new site's consent is open, its network follows where the
 	 * account lives — holdings landing in the wallet page, the network last
 	 * used — until Connect is pressed (the grant then keeps it).
+	 *
+	 * Subscribed, THEN read once: the start was read before the core built
+	 * the sheet (`startChainFor`), and this watch only begins at the consent.
+	 * A holdings round that ends in between — the 8 s bound passed, the round
+	 * landed while `evaluate` ran — writes where the account lives with
+	 * nobody listening, and the sheet kept the space's first network for good.
 	 */
 	$effect(() => {
 		if (stage.kind !== 'consent' || !request) return;
 		const asked = request;
 		let own: boolean | null = null;
-		return watchStartChain(() => {
+		const follow = () => {
 			void (async () => {
 				own ??= await originHasOwnChain(asked.origin);
 				if (own || request !== asked || stage.kind !== 'consent' || busy) return;
 				const next = await getOriginChain(asked.origin, chainId);
 				if (request === asked && stage.kind === 'consent' && !busy && next > 0) chainId = next;
 			})();
-		});
+		};
+		const stop = watchStartChain(follow);
+		follow();
+		return stop;
 	});
 
 	/** Ask the core about `incoming` and carry out what it says. */

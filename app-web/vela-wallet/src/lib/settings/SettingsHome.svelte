@@ -17,7 +17,6 @@
 	import type { ReportDraft } from './report-draft.svelte';
 	import { toastAnchor } from './report-toast.svelte';
 	import { removeNetworkQuestion, storageClearQuestion } from './questions';
-	import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 
 	import type {
 		AgentPanelModel,
@@ -26,20 +25,22 @@
 		FeedbackResult,
 		SettingsHomeModel,
 		SettingsOverlayId,
-		SettingsPageId
+		SettingsPageId,
+		ServiceId,
+		ServicePageId,
+		ServiceRowModel
 	} from './model';
 	import type { SettingsPrefEvent } from './pref-events';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import TabBar from '#lib/wallet/ui/TabBar.svelte';
 	import AboutPanel from './ui/AboutPanel.svelte';
-	import AgentPanel from './ui/AgentPanel.svelte';
 	import AccountRow from './ui/AccountRow.svelte';
 	import KeysBlock from './ui/KeysBlock.svelte';
 	import AccountsSheetBody from './ui/AccountsSheetBody.svelte';
 	import AddNetworkPanel from './ui/AddNetworkPanel.svelte';
 	import BalanceDetailBody from './ui/BalanceDetailBody.svelte';
 	import ConfirmSheet from './ui/ConfirmSheet.svelte';
-	import EndpointsPanel from './ui/EndpointsPanel.svelte';
+	import ServicePages from './ui/ServicePages.svelte';
 	import FeedbackBody from './ui/FeedbackBody.svelte';
 	import NavHeader from './ui/NavHeader.svelte';
 	import NetworkDetailPanel from './ui/NetworkDetailPanel.svelte';
@@ -66,10 +67,13 @@
 		onsignout?: () => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
 		/**
-		 * Spec 111 B18: Service endpoints → Signing (SignThis endpoints, where
-		 * the account confirms, Elume) — live only, so the route draws it.
+		 * Spec 111 B18: Service endpoints' rows for signing, request
+		 * explanations and the AI agent, and the pages of the first two — live
+		 * only, so the route draws them.
 		 */
-		signing?: import('svelte').Snippet;
+		services?: ServiceRowModel[];
+		signingDetail?: import('svelte').Snippet;
+		elumeDetail?: import('svelte').Snippet;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
 		onnetevent?: OnNetEvent;
 		/** The person chose a display currency in the sheet (spec 024 phase 5). */
@@ -135,7 +139,9 @@
 		destinations,
 		onselecttab,
 		onsignout,
-		signing,
+		services,
+		signingDetail,
+		elumeDetail,
 		onnetevent,
 		oncurrencyselect,
 		onstorageclear,
@@ -179,8 +185,12 @@
 		endpoints: 'endpoints',
 		storage: 'storage',
 		about: 'about',
-		// The AI agent is a group on Service endpoints (spec 111 B16).
-		agent: 'endpoints',
+		// Spec 111 B18: each service has its own page under Service endpoints.
+		agent: 'service-agent',
+		'service-relay': 'service-relay',
+		'service-signing': 'service-signing',
+		'service-elume': 'service-elume',
+		'service-agent': 'service-agent',
 		sites: 'sites'
 	};
 
@@ -256,7 +266,23 @@
 			ask('discard-add-network', 'add-network', model.addNetwork.discard);
 			return;
 		}
-		page = 'home';
+		// A service's page goes back to the summary it was opened from.
+		page = page.startsWith('service-') ? 'endpoints' : 'home';
+	}
+
+	/** Open a service's own page from the summary. */
+	function openService(id: ServiceId) {
+		const next: SettingsPageId = `service-${id}`;
+		page = next;
+		const opened = OPENED_EVENT[next];
+		if (opened !== undefined) onnetevent?.(opened);
+	}
+
+	/** A service page's title: its row's name on the summary. */
+	function serviceTitle(id: ServiceId): string {
+		if (id === 'relay') return model.endpoints.fields[0]?.label ?? model.endpoints.title;
+		if (id === 'agent' && agent !== undefined) return agent.title;
+		return services?.find((row) => row.id === id)?.title ?? model.endpoints.title;
 	}
 
 	function openAccounts() {
@@ -283,7 +309,15 @@
 				return { title: model.addNetwork.title, subtitle: model.addNetwork.subtitle };
 
 			case 'endpoints':
-				return { title: model.endpoints.title, subtitle: undefined };
+				return { title: model.endpoints.title, subtitle: model.endpoints.description };
+			case 'service-relay':
+			case 'service-signing':
+			case 'service-elume':
+			case 'service-agent':
+				return {
+					title: serviceTitle(page.slice('service-'.length) as ServiceId),
+					subtitle: undefined
+				};
 			case 'storage':
 				return { title: model.storage.title, subtitle: model.storage.subtitle };
 			case 'about':
@@ -480,32 +514,19 @@
 					onrecheck={() => onnetevent?.({ kind: 'recheck' })}
 					onspace={(testnet) => onnetevent?.({ kind: 'add-space', testnet })}
 				/>
-			{:else if page === 'endpoints'}
-				<EndpointsPanel
-					panel={model.endpoints}
-					onfield={(id, value) =>
-						onnetevent?.({ kind: 'endpoint', field: id as NetEndpointField, value })}
-					onfieldblur={(id) =>
-						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
+			{:else if page === 'endpoints' || page.startsWith('service-')}
+				<ServicePages
+					page={page as 'endpoints' | ServicePageId}
+					endpoints={model.endpoints}
+					{services}
+					{agent}
+					{signingDetail}
+					{elumeDetail}
+					onopen={openService}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
+					{onnetevent}
+					{onprefevent}
 				/>
-				{#if signing}{@render signing()}{/if}
-				{#if agent !== undefined}
-					<!-- Spec 111 B16: the AI agent's bridge is one of the services
-					     this wallet talks to, so it is managed here, beside the
-					     relay (owner, 2026-12-07). -->
-					<SectionLabel label={agent.title} />
-					<AgentPanel
-						panel={agent}
-						onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-						onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-						ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-						onlink={() => onprefevent?.({ kind: 'agent-link' })}
-						onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-						onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-						onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
-					/>
-				{/if}
 			{:else if page === 'storage'}
 				<StoragePanel
 					panel={model.storage}

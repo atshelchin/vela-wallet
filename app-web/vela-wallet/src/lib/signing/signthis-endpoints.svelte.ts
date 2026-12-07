@@ -99,6 +99,17 @@ class EndpointStore {
 	setDefault(origin: string): void {
 		this.#write(signThisEndpointDefault(this.raw(), origin));
 	}
+
+	/** Back to Vela's own alone ("Reset all" on Service endpoints). */
+	reset(): void {
+		try {
+			localStorage.removeItem(key());
+		} catch {
+			/* storage refused: the list stays as it was */
+		}
+		for (const origin of Object.keys(checks.byOrigin)) delete checks.byOrigin[origin];
+		this.version += 1;
+	}
 }
 
 export const signThisEndpointStore = new EndpointStore();

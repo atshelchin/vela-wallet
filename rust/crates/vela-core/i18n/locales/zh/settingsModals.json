@@ -30,9 +30,9 @@
       "bundlerLabel": "交易中继",
       "bundlerHint": "需要兼容 Vela Relay 的节点",
       "resetToDefaults": "全部恢复默认",
-      "selfHostGuide": "自行部署指南 →",
-      "resetTitle": "恢复默认服务节点？",
-      "resetBody": "所有服务都将改回 Vela 的地址，你在这里填写的地址将被清除。",
+      "selfHostGuide": "自行部署指南",
+      "resetTitle": "全部恢复默认？",
+      "resetBody": "交易中继、SignThis 和 Elume 都改回 Vela 自己的服务，你填写的地址将被清除。",
       "resetConfirm": "恢复默认",
       "resetCancel": "取消"
     },

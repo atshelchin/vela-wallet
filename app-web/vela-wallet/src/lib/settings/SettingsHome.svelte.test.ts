@@ -11,7 +11,12 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildMobileState } from './fixtures';
-import type { AgentPanelModel, MobileSettingsStateId, WalletKeysModel } from './model';
+import type {
+	AgentPanelModel,
+	MobileSettingsStateId,
+	ServiceRowModel,
+	WalletKeysModel
+} from './model';
 import type { SettingsNetEvent } from './net-events';
 import SettingsHome from './SettingsHome.svelte';
 
@@ -414,12 +419,12 @@ describe('no usage statistics, and the Safe line, on the phone', () => {
 	});
 });
 
-// Spec 111 B16 (owner, 2026-12-07): the AI agent's bridge is managed on
-// Service endpoints, beside the relay — no AI agent row of its own.
-describe('the AI agent, on Service endpoints (phone)', () => {
+// Spec 111 B18 (owner, 2026-12-07): Service endpoints is a calm summary, and
+// each service a pushed screen whose back is the summary. The AI agent has no
+// row of its own on the settings list.
+describe('Service endpoints, a summary with a page per service (phone)', () => {
 	const AGENT: AgentPanelModel = {
 		title: 'AI agent',
-		description: 'An AI agent can use this wallet.',
 		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
 		bridge: { id: 'agent-bridge', label: 'Bridge address', value: '' },
 		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },
@@ -435,10 +440,48 @@ describe('the AI agent, on Service endpoints (phone)', () => {
 		wallets: { title: 'Wallets the agent may use', hint: '', rows: [] }
 	};
 
-	it('opens Service endpoints for "agent", with the agent group under the relay', async () => {
-		const screen = render(SettingsHome, {
-			props: { model: buildMobileState('st1b', m, IDENTICON), agent: AGENT }
+	const SERVICES: ServiceRowModel[] = [
+		{
+			id: 'signing',
+			title: 'Signing',
+			value: 'SignThis · signthis.getvela.app',
+			dot: 'warn',
+			dotLabel: 'No SignThis here can sign for example.com.'
+		},
+		{ id: 'elume', title: 'Request explanations', value: 'elume.dev · Not connected' },
+		{ id: 'agent', title: 'AI agent', value: 'Not connected' }
+	];
+	const show = () =>
+		render(SettingsHome, {
+			props: { model: buildMobileState('st1b', m, IDENTICON), agent: AGENT, services: SERVICES }
 		});
+
+	it('a row opens its screen, and back is the summary', async () => {
+		const screen = show();
+		await tick();
+		expect(screen.component.open('endpoints')).toBe(true);
+		await tick();
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(4);
+		expect(screen.container.querySelectorAll('.scroll input')).toHaveLength(0);
+		// The warning dot says what it means.
+		expect(
+			screen.container
+				.querySelector('[data-service="signing"] [data-testid="service-row-dot"]')
+				?.getAttribute('aria-label')
+		).toBe('No SignThis here can sign for example.com.');
+		screen.container
+			.querySelector<HTMLElement>('[data-testid="service-row"][data-service="agent"]')
+			?.click();
+		await tick();
+		expect(screen.container.textContent).toContain('Allow an AI agent');
+		screen.container.querySelector<HTMLElement>('header button.back')?.click();
+		await tick();
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(4);
+		await screen.unmount();
+	});
+
+	it('opens the AI agent’s own screen for "agent"', async () => {
+		const screen = show();
 		await tick();
 		const rows = [...screen.container.querySelectorAll('.scroll .row .title')].map((t) =>
 			t.textContent?.trim()
@@ -446,8 +489,8 @@ describe('the AI agent, on Service endpoints (phone)', () => {
 		expect(rows).not.toContain('AI agent');
 		expect(screen.component.open('agent')).toBe(true);
 		await tick();
-		expect(screen.container.textContent).toContain(String(m.advanced.endpointsTitle));
 		expect(screen.container.textContent).toContain('Allow an AI agent');
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(0);
 		await screen.unmount();
 	});
 });

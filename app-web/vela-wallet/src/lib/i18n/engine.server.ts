@@ -55,6 +55,7 @@ import {
 	UNREACHABLE_LINE_KEYS,
 	VENUE_BLOCK_KEYS,
 	SIGNTHIS_SETTINGS_KEYS,
+	SERVICES_KEYS,
 	type NetHintKey,
 	type NetRpcFieldKey,
 	type NetStopKey,
@@ -345,7 +346,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		agent: {
 			title: k('settings.agent.title'),
 			subtitle: k('settings.agent.subtitle'),
-			description: k('settings.agent.description'),
 			enable: k('settings.agent.enable'),
 			bridge: k('settings.agent.bridge'),
 			bridgeHint: k('settings.agent.bridgeHint'),
@@ -442,6 +442,9 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		signthis: Object.fromEntries(
 			SIGNTHIS_SETTINGS_KEYS.map((leaf) => [leaf, k(`settings.signthis.${leaf}`)])
 		) as SettingsMessages['signthis'],
+		services: Object.fromEntries(
+			SERVICES_KEYS.map((leaf) => [leaf, k(`settings.services.${leaf}`)])
+		) as SettingsMessages['services'],
 		networks: {
 			count: k('settings.networks.count'),
 			custom: k('settings.networks.custom'),

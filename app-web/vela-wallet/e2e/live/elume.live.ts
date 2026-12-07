@@ -450,7 +450,8 @@ for (const locale of ['en', 'zh'] as const) {
 		await shots(page, `form-signed-in-quiet-${locale}`);
 
 		// 7. Settings: the account's Elume row, then Disconnect; the token then refused.
-		await page.goto(`/${locale}/settings`);
+		// Service endpoints → Request explanations (spec 111 B18).
+		await page.goto(`/${locale}/settings?service=elume`);
 		await expect(page.getByTestId('settings-elume').first()).toBeVisible({ timeout: 60_000 });
 		await expect(page.getByTestId('settings-elume-summary').first()).toContainText(
 			t('componentsUi.signing.elume.settingsPlan').replace('{{plan}}', 'pro'),

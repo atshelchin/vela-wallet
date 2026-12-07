@@ -3,12 +3,12 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1506 paths = 1410 leaf + 96 branch. Repeated per locale these key bytes
-//! would cost 85064 bytes; interned once they cost 44269.
+//! 1513 paths = 1416 leaf + 97 branch. Repeated per locale these key bytes
+//! would cost 85406 bytes; interned once they cost 44457.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1506] = [
+pub(crate) static PATHS: [&str; 1513] = [
     "about",
     "about.footer",
     "about.linkGitHub",
@@ -1252,7 +1252,6 @@ pub(crate) static PATHS: [&str; 1506] = [
     "settings.agent.copied",
     "settings.agent.copy",
     "settings.agent.deny",
-    "settings.agent.description",
     "settings.agent.detail",
     "settings.agent.detail.bundlerService",
     "settings.agent.detail.explorer",
@@ -1329,6 +1328,12 @@ pub(crate) static PATHS: [&str; 1506] = [
     "settings.sections.advanced",
     "settings.sections.appearance",
     "settings.sections.community",
+    "settings.services",
+    "settings.services.agentConnected",
+    "settings.services.agentConnectedOne",
+    "settings.services.change",
+    "settings.services.notConnected",
+    "settings.services.reset",
     "settings.signOut",
     "settings.signOut.anyway",
     "settings.signOut.button",
@@ -1348,13 +1353,12 @@ pub(crate) static PATHS: [&str; 1506] = [
     "settings.signthis.compatible",
     "settings.signthis.confirmIn",
     "settings.signthis.confirmInSignThis",
-    "settings.signthis.confirmInSignThisBody",
     "settings.signthis.confirmInVela",
-    "settings.signthis.confirmInVelaBody",
+    "settings.signthis.confirmedInVela",
     "settings.signthis.default",
     "settings.signthis.elumeAddress",
-    "settings.signthis.elumeHint",
     "settings.signthis.elumeInvalid",
+    "settings.signthis.elumeOwn",
     "settings.signthis.elumeSave",
     "settings.signthis.elumeTitle",
     "settings.signthis.endpointsHint",
@@ -1364,13 +1368,16 @@ pub(crate) static PATHS: [&str; 1506] = [
     "settings.signthis.keysOn",
     "settings.signthis.noEndpoint",
     "settings.signthis.notRelease",
+    "settings.signthis.notReleaseMark",
     "settings.signthis.official",
     "settings.signthis.remove",
     "settings.signthis.setDefault",
     "settings.signthis.title",
     "settings.signthis.unreachable",
+    "settings.signthis.unreachableMark",
     "settings.signthis.useExtension",
     "settings.signthis.verified",
+    "settings.signthis.verifiedMark",
     "settings.sites",
     "settings.sites.empty",
     "settings.sites.listLabel",
@@ -1521,7 +1528,7 @@ pub(crate) static PATHS: [&str; 1506] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 189] = [
+pub(crate) static IS_BRANCH: [u8; 190] = [
     0x01, 0x23, 0x44, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x40, 0x81, 0x0c, 0x00, 0x02, 0x00,
     0x87, 0x00, 0x00, 0x00, 0x00, 0x90, 0x44, 0x02, 0x00, 0x80, 0x40, 0x42, 0x01, 0x01, 0x40, 0x01,
     0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -1531,13 +1538,13 @@ pub(crate) static IS_BRANCH: [u8; 189] = [
     0x80, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x40, 0x00,
     0x00, 0x12, 0x40, 0x00, 0x00, 0x40, 0x08, 0x8c, 0x04, 0x08, 0x40, 0x02, 0x02, 0x01, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x98, 0x10, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00,
-    0x20, 0x48, 0x08, 0x10, 0x08, 0x01, 0x02, 0x00, 0x00, 0x00, 0x84, 0x00, 0x00, 0x00, 0x83, 0x00,
-    0x04, 0x00, 0x00, 0x00, 0x02, 0x08, 0x01, 0x10, 0x00, 0x20, 0x08, 0x00, 0x00,
+    0x00, 0x00, 0x98, 0x10, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00,
+    0x10, 0x24, 0x04, 0x08, 0x84, 0x20, 0x40, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x80, 0x41,
+    0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x84, 0x00, 0x08, 0x00, 0x10, 0x04, 0x00, 0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1506;
+pub(crate) const N_PATHS: usize = 1513;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

@@ -53,12 +53,12 @@
     "signthis": {
       "title": "Signing",
       "endpointsTitle": "SignThis",
-      "endpointsHint": "Transactions and messages are confirmed in SignThis, a separate signing page. Its code is checked before every signature.",
+      "endpointsHint": "Transactions and messages are confirmed in SignThis. Its code is checked before every signature.",
       "official": "Official",
       "default": "Default",
       "setDefault": "Make default",
       "remove": "Remove",
-      "addLabel": "Add your own SignThis deployment",
+      "addLabel": "Add SignThis",
       "addSave": "Add",
       "addInvalid": "Use an https address, like https://signthis.example.com.",
       "addDuplicate": "Already in the list.",
@@ -73,16 +73,25 @@
       "noEndpoint": "No SignThis here can sign for {{domain}}. Add a SignThis deployment on {{domain}}, or use the Vela extension.",
       "confirmIn": "Confirm in",
       "confirmInVela": "Vela",
-      "confirmInVelaBody": "This extension's own confirm screen",
       "confirmInSignThis": "SignThis",
-      "confirmInSignThisBody": "A separate signing page, checked before every signature",
       "useExtension": "Use the SignThis extension for this wallet",
-      "elumeTitle": "Elume",
+      "elumeTitle": "Request explanations",
       "elumeAddress": "Elume address",
-      "elumeHint": "Explains requests before you sign. Your own deployment works too.",
       "elumeInvalid": "Use an https address.",
       "elumeSave": "Save",
-      "keysOn": "Passkeys for {{domain}}"
+      "keysOn": "Passkeys for {{domain}}",
+      "confirmedInVela": "Confirm in Vela",
+      "verifiedMark": "Verified",
+      "unreachableMark": "Unreachable",
+      "notReleaseMark": "Not official",
+      "elumeOwn": "Use your own deployment"
+    },
+    "services": {
+      "change": "Change",
+      "reset": "Reset",
+      "notConnected": "Not connected",
+      "agentConnectedOne": "Connected · 1 wallet",
+      "agentConnected": "Connected · {{n}} wallets"
     },
     "advanced": {
       "networksTitle": "Networks",
@@ -90,7 +99,7 @@
       "addNetworkTitle": "Add Network",
       "addNetworkSubtitle": "Add custom EVM network",
       "endpointsTitle": "Service Endpoints",
-      "endpointsSubtitle": "Relay, signing and AI agent"
+      "endpointsSubtitle": "Relay, signing, explanations and AI agent"
     },
     "feedback": {
       "title": "Send feedback",
@@ -99,7 +108,6 @@
     "agent": {
       "title": "AI agent",
       "subtitle": "Let an AI agent use this wallet",
-      "description": "An AI agent can use this wallet through a ClientMCP bridge. Sensitive changes wait for your approval here; sending money needs your passkey.",
       "enable": "Allow an AI agent",
       "bridge": "Bridge address",
       "bridgeHint": "Ends in /connect",

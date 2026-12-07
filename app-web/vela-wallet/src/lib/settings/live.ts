@@ -641,6 +641,8 @@ export function liveEndpoints(view: NetView, m: SettingsMessages): EndpointsMode
 				tone: e.refused ? ('error' as const) : ('default' as const)
 			};
 		}),
+		change: m.services.change,
+		resetOne: m.services.reset,
 		reset: m.endpoints.reset,
 		resetSheet: resetEndpointsQuestion(m),
 		guide: m.endpoints.guide

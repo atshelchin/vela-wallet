@@ -50,9 +50,11 @@ test('a service-endpoint override survives a reload', async ({ page }) => {
 	await openSettings(page);
 	await openAdvanced(page);
 	await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).click();
+	// Spec 111 B18: the summary has no field; the relay's page has, behind Change.
+	const relayRow = page.locator('[data-testid="service-row"][data-service="relay"]');
+	await relayRow.click();
+	await page.getByTestId('service-relay-change').click();
 
-	// The field, not the ⓘ beside its name (which carries the same name: it
-	// opens what the field is for).
 	// The relay — the chain-data field went with its service (spec 111).
 	const field = page.getByRole('textbox', {
 		name: en('settingsModals.endpoints.bundlerLabel')
@@ -60,14 +62,17 @@ test('a service-endpoint override survives a reload', async ({ page }) => {
 	await expect(field).toBeVisible();
 	await field.fill('https://relay.example.test');
 	await field.blur();
+	await expect(page.getByTestId('service-relay-url')).toHaveText('https://relay.example.test');
+	// An address of the person's own: Reset is offered.
+	await expect(page.getByTestId('service-relay-reset')).toBeVisible();
 
 	await page.reload();
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	await openAdvanced(page);
 	await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).click();
-	await expect(
-		page.getByRole('textbox', { name: en('settingsModals.endpoints.bundlerLabel') })
-	).toHaveValue('https://relay.example.test');
+	await expect(relayRow).toContainText('relay.example.test');
+	await relayRow.click();
+	await expect(page.getByTestId('service-relay-url')).toHaveText('https://relay.example.test');
 });
 
 test('the networks page renders the CORE registry, not the fixture list', async ({ page }) => {

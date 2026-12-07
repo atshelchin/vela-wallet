@@ -27,7 +27,7 @@
 	 *   — those wait for the features that measure them.
 	 */
 	import CoreWaiting from '#lib/ui/CoreWaiting.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { storedUnreadable } from '#lib/onboarding/core/storage.ts';
 	import { replaceUrl } from '#lib/ui/history.ts';
 	import { goto } from '$app/navigation';
@@ -55,7 +55,20 @@
 	import { loadCore } from '#lib/core/client.ts';
 	import { surfaceHere } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
-	import SigningServicesPanel from '#lib/settings/ui/SigningServicesPanel.svelte';
+	import SigningDetail from '#lib/settings/ui/SigningDetail.svelte';
+	import ElumeDetail from '#lib/settings/ui/ElumeDetail.svelte';
+	import {
+		checkAllEndpoints,
+		checks,
+		signThisEndpointStore
+	} from '#lib/signing/signthis-endpoints.svelte.ts';
+	import {
+		elumeAccountOf,
+		elumeLink,
+		elumeSignedIn,
+		elumeSite,
+		elumeSiteSetting
+	} from '#lib/elume/link.svelte.ts';
 	import {
 		agentSetUp,
 		agentSettings,
@@ -68,6 +81,7 @@
 	import { fill } from '#lib/wallet/messages.ts';
 	import type {
 		AgentPanelModel,
+		ServiceRowModel,
 		SettingsRowModel,
 		SitesPanelModel,
 		StatusPillModel
@@ -393,7 +407,16 @@
 				});
 				syncAgent();
 			})
-			.then(() => present({ type: 'settings', page: 'endpoints' }));
+			.then(() => present({ type: 'settings', page: 'service-agent' }));
+	});
+
+	// Spec 111 B18: `?service=<relay|signing|elume|agent>` opens that service's
+	// page under Service endpoints (a refusal's way forward links here).
+	onMount(() => {
+		const asked = new URLSearchParams(location.search).get('service') ?? '';
+		if (!['relay', 'signing', 'elume', 'agent'].includes(asked)) return;
+		replaceUrl(location.pathname + location.hash);
+		void present({ type: 'settings', page: `service-${asked}` });
 	});
 
 	/**
@@ -664,7 +687,6 @@
 			latest === undefined ? null : `${names?.[latest.action] ?? latest.action} · ${ended}`;
 		return {
 			title: a.title,
-			description: a.description,
 			enable: {
 				id: 'settings-agent',
 				title: a.enable,
@@ -829,6 +851,104 @@
 	$effect(() => {
 		if (activeAccount) void findSignThisExtension();
 	});
+	// Spec 111 B18: every SignThis endpoint is checked when Settings opens, so
+	// the summary can say whether this wallet has one that is verified (and
+	// the next signature finds the check warm).
+	onMount(() => {
+		void loadCore()
+			.then(() => checkAllEndpoints())
+			.catch(() => {});
+	});
+
+	/** `https://host/x` → `host`; anything else as it is. */
+	function hostOf(url: string): string {
+		try {
+			return new URL(url).host || url;
+		} catch {
+			return url;
+		}
+	}
+
+	/** Elume's plan for this wallet, read only while it is signed in there. */
+	let elumePlan = $state<string | null>(null);
+	const elumeIn = $derived.by(() => {
+		void elumeLink.version;
+		return activeAccount ? elumeSignedIn(activeAccount.address) : false;
+	});
+	$effect(() => {
+		const who = activeAccount?.address;
+		if (!who || !elumeIn) {
+			elumePlan = null;
+			return;
+		}
+		const controller = new AbortController();
+		untrack(() =>
+			elumeAccountOf(who, controller.signal).then((read) => {
+				if (!controller.signal.aborted && 'ok' in read) elumePlan = read.ok.plan ?? null;
+			})
+		);
+		return () => controller.abort();
+	});
+
+	/**
+	 * Spec 111 B18: Service endpoints' rows for signing, request explanations
+	 * and the AI agent (the relay's is drawn from its field). One line each;
+	 * a dot only when the current wallet has no SignThis that is both able to
+	 * sign for it and verified.
+	 */
+	const services = $derived.by((): ServiceRowModel[] => {
+		const s = m.signthis;
+		const signedInWord = data.signingMessages.elume?.settingsOn ?? '';
+		let signing: ServiceRowModel;
+		if (surfaceHere() === 'extension' && activeAccount?.signing_venue.type === 'in_vela') {
+			signing = { id: 'signing', title: s.title, value: s.confirmedInVela };
+		} else {
+			void signThisEndpointStore.version;
+			const domain = activeAccount?.signing_domain ?? 'getvela.app';
+			const rows = signThisEndpointStore.rows(domain);
+			const using = rows.find((row) => row.in_use) ?? rows.find((row) => row.default) ?? rows[0];
+			signing = {
+				id: 'signing',
+				title: s.title,
+				value: using === undefined ? 'SignThis' : `SignThis · ${using.host}`
+			};
+			if (activeAccount) {
+				const able = rows.filter((row) => row.compatible);
+				// Each able endpoint's check, in a word: pending until it lands.
+				const states = able.map((row) => {
+					const state = checks.byOrigin[row.origin];
+					return state === undefined || state === 'checking' ? 'pending' : state.state;
+				});
+				if (able.length === 0) {
+					signing = { ...signing, dot: 'warn', dotLabel: fill(s.noEndpoint, { domain }) };
+				} else if (!states.includes('pending') && !states.includes('verified')) {
+					const line = states[0] === 'not_release' ? s.notRelease : s.unreachable;
+					signing = { ...signing, dot: 'warn', dotLabel: line };
+				}
+			}
+		}
+		const elume: ServiceRowModel = {
+			id: 'elume',
+			title: s.elumeTitle,
+			value: `${hostOf(elumeSite())} · ${
+				elumeIn ? (elumePlan ?? signedInWord) : m.services.notConnected
+			}`
+		};
+		const connected =
+			agentSettings.linked !== null || (agentSettings.enabled && agentSettings.url.trim() !== '');
+		const count = agentSettings.wallets.length;
+		const agent: ServiceRowModel = {
+			id: 'agent',
+			title: m.agent.title,
+			value: !connected
+				? m.services.notConnected
+				: count === 1
+					? m.services.agentConnectedOne
+					: fill(m.services.agentConnected, { n: count })
+		};
+		return [signing, elume, agent];
+	});
+
 	/** P2-10: the signing domain, for an account whose passkeys are not `getvela.app`'s. */
 	const customDomain = $derived.by(() => {
 		if (!activeAccount) return undefined;
@@ -1077,7 +1197,12 @@
 				networkAdmin.dispatch({ type: 'endpoint_blurred', field: event.field });
 				return;
 			case 'endpoints-reset':
+				// "Reset all" (spec 111 B18): the relay, the SignThis list and
+				// Elume back to Vela's own. The AI agent is a connection, not an
+				// address: it is ended on its own page, never by a reset.
 				void intents.invoke('person', { type: 'reset_service_endpoints' });
+				signThisEndpointStore.reset();
+				elumeSiteSetting.set('');
 				return;
 		}
 	}
@@ -1133,7 +1258,9 @@
 				feedbackDraft={reportSend.draft}
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
-				signing={signingGroup}
+				{services}
+				signingDetail={signingPage}
+				elumeDetail={elumePage}
 			/>
 		</div>
 	{:else}
@@ -1162,7 +1289,9 @@
 				feedbackDraft={reportSend.draft}
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
-				signing={signingGroup}
+				{services}
+				signingDetail={signingPage}
+				elumeDetail={elumePage}
 			/>
 		</main>
 	{/if}
@@ -1185,24 +1314,27 @@
 	receipt={data.signingMessages.receipt}
 />
 
-{#snippet signingGroup()}
-	<!-- Spec 111 B18: SignThis endpoints, where the account confirms (the
-	     extension), and Elume — services the wallet talks to, so here. -->
-	<SigningServicesPanel
+{#snippet signingPage()}
+	<!-- Spec 111 B18: Service endpoints → Signing. -->
+	<SigningDetail
 		words={m.signthis}
-		elumeWords={data.signingMessages.elume}
 		account={activeAccount
-			? {
-					address: activeAccount.address,
-					domain: activeAccount.signing_domain,
-					venue: activeAccount.signing_venue
-				}
+			? { domain: activeAccount.signing_domain, venue: activeAccount.signing_venue }
 			: null}
 		surface={surfaceHere()}
 		signThisExtension={signThisExtension.found === 'accepted'}
 		onvenue={(venue) => {
 			if (activeAccount) session.chooseVenue(activeAccount.address, venue);
 		}}
+	/>
+{/snippet}
+
+{#snippet elumePage()}
+	<!-- Spec 111 B18: Service endpoints → Request explanations (Elume). -->
+	<ElumeDetail
+		words={m.signthis}
+		elumeWords={data.signingMessages.elume}
+		address={activeAccount?.address ?? null}
 	/>
 {/snippet}
 

@@ -321,17 +321,13 @@ test('(c) the SignThis extension: found, offered once, a signature through it, a
 		step(`the site's answer: ${JSON.stringify(second).slice(0, 200)}`);
 		expect(second.answer).toBeUndefined();
 		expect(second.error).not.toBeNull();
-		// The choice, changed later in Settings: where this account signs.
-		await page.goto('/en/settings');
-		const row = page.getByText('SignThis extension').first();
-		await expect(row).toBeVisible({ timeout: 60_000 });
-		await row.click();
-		await expect(page.getByText('SignThis web page').first()).toBeVisible({ timeout: 30_000 });
+		// The choice, changed later in Settings → Service endpoints → Signing
+		// (spec 111 B18): the SignThis extension switch, turned off.
+		await page.goto('/en/settings?service=signing');
+		const toggle = page.getByText('Use the SignThis extension for this wallet').first();
+		await expect(toggle).toBeVisible({ timeout: 60_000 });
 		for (const p of await shots(page, 'g-settings-signthis-venue')) step(`screenshot ${p}`);
-		const webRow = page.getByRole('radio', { name: /SignThis web page/ });
-		// The width changed under the screenshots: open the page again if it closed.
-		if (!(await webRow.isVisible())) await page.getByText('SignThis extension').first().click();
-		await webRow.click();
+		await toggle.click();
 		await expect
 			.poll(
 				() =>

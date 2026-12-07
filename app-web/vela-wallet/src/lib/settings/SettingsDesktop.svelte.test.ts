@@ -3,14 +3,19 @@
  * did, it now does too — showing the endpoints is a core event, and every
  * destructive row asks first, naming what goes.
  */
-import { tick } from 'svelte';
+import { createRawSnippet, tick } from 'svelte';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildDesktopState } from './fixtures';
-import type { SettingsDesktopModel, WalletKeysModel, AgentPanelModel } from './model';
+import type {
+	SettingsDesktopModel,
+	WalletKeysModel,
+	AgentPanelModel,
+	ServiceRowModel
+} from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
 import SettingsDesktop from './SettingsDesktop.svelte';
@@ -259,12 +264,12 @@ describe('closing the add-network dialog', () => {
 	});
 });
 
-// Spec 111 B16 (owner, 2026-12-07): the AI agent is a group on Service
-// endpoints — no nav entry of its own.
-describe('the AI agent, on Service endpoints (desktop)', () => {
+// Spec 111 B18 (owner, 2026-12-07): Service endpoints is a calm summary — one
+// row per service, no inputs — and each service has its own page, a
+// sub-panel with a way back. The AI agent has no nav entry of its own.
+describe('Service endpoints, a summary with a page per service (desktop)', () => {
 	const AGENT: AgentPanelModel = {
 		title: 'AI agent',
-		description: 'An AI agent can use this wallet.',
 		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
 		bridge: { id: 'agent-bridge', label: 'Bridge address', value: '' },
 		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },
@@ -280,10 +285,82 @@ describe('the AI agent, on Service endpoints (desktop)', () => {
 		wallets: { title: 'Wallets the agent may use', hint: '', rows: [] }
 	};
 
-	it('opens Service endpoints for "agent", the agent group under the relay', async () => {
-		const screen = render(SettingsDesktop, {
-			props: { model: buildDesktopState('dst1', m, IDENTICON), agent: AGENT }
+	const SERVICES: ServiceRowModel[] = [
+		{ id: 'signing', title: 'Signing', value: 'SignThis · signthis.getvela.app' },
+		{ id: 'elume', title: 'Request explanations', value: 'elume.dev · Not connected' },
+		{ id: 'agent', title: 'AI agent', value: 'Not connected' }
+	];
+	const signingDetail = createRawSnippet(() => ({
+		render: () => '<p data-testid="signing-page">the signing page</p>'
+	}));
+
+	function show() {
+		return render(SettingsDesktop, {
+			props: {
+				model: buildDesktopState('dst1', m, IDENTICON),
+				agent: AGENT,
+				services: SERVICES,
+				signingDetail
+			}
 		});
+	}
+	const heading = (root: HTMLElement) => root.querySelector('.panel h1')?.textContent?.trim();
+
+	it('lists every service in one calm line each, and nothing to type into', async () => {
+		const screen = show();
+		await tick();
+		expect(screen.component.open('endpoints')).toBe(true);
+		await tick();
+		const rows = [...screen.container.querySelectorAll('[data-testid="service-row"]')];
+		expect(rows.map((row) => row.getAttribute('data-service'))).toEqual([
+			'relay',
+			'signing',
+			'elume',
+			'agent'
+		]);
+		expect(rows[1]?.textContent).toContain('SignThis · signthis.getvela.app');
+		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(0);
+		expect(screen.container.textContent).toContain(String(m.endpoints.description));
+		await screen.unmount();
+	});
+
+	it('a row opens its page, and the way back is the summary', async () => {
+		const screen = show();
+		await tick();
+		screen.component.open('endpoints');
+		await tick();
+		screen.container
+			.querySelector<HTMLElement>('[data-testid="service-row"][data-service="signing"]')
+			?.click();
+		await tick();
+		expect(heading(screen.container)).toBe('Signing');
+		expect(screen.container.querySelector('[data-testid="signing-page"]')).not.toBeNull();
+		// Still under Service endpoints in the nav.
+		expect(
+			screen.container.querySelector('nav.settings-nav [aria-current="page"]')?.textContent
+		).toContain(String(m.advanced.endpointsTitle));
+		screen.container.querySelector<HTMLElement>('[data-testid="service-back"]')?.click();
+		await tick();
+		expect(heading(screen.container)).toBe(String(m.advanced.endpointsTitle));
+		await screen.unmount();
+	});
+
+	it('the relay page shows the address; Change opens the field, and Reset only for an address of your own', async () => {
+		const screen = show();
+		await tick();
+		screen.component.open('service-relay');
+		await tick();
+		expect(screen.container.querySelector('[data-testid="service-relay-url"]')).not.toBeNull();
+		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(0);
+		expect(screen.container.querySelector('[data-testid="service-relay-reset"]')).toBeNull();
+		screen.container.querySelector<HTMLElement>('[data-testid="service-relay-change"]')?.click();
+		await tick();
+		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(1);
+		await screen.unmount();
+	});
+
+	it('opens the AI agent’s own page for "agent"', async () => {
+		const screen = show();
 		await tick();
 		const labels = [...screen.container.querySelectorAll('nav.settings-nav button')].map((b) =>
 			b.textContent?.trim()
@@ -291,9 +368,7 @@ describe('the AI agent, on Service endpoints (desktop)', () => {
 		expect(labels).not.toContain('AI agent');
 		expect(screen.component.open('agent')).toBe(true);
 		await tick();
-		expect(screen.container.querySelector('.panel h1')?.textContent?.trim()).toBe(
-			String(m.advanced.endpointsTitle)
-		);
+		expect(heading(screen.container)).toBe('AI agent');
 		expect(screen.container.textContent).toContain('Allow an AI agent');
 		await screen.unmount();
 	});

@@ -1658,10 +1658,17 @@ for (let i = 1; i < PATHS.length; i++) {
 //   confirm (`componentsUi.signing.confirmBlock.blindRefused`) and the
 //   section's title (`settings.sections.security`): 1506 paths, 1410 leaves,
 //   96 branches.
-if (PATHS.length !== 1506) fail(`expected 1506 paths (1410 leaf + 96 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1410) fail(`expected 1410 leaf paths, got ${leafSet.size}`);
+// Owner, 2026-12-07 (spec 111 B18): Service endpoints as a calm summary with
+//   a page per service — + `settings.services.{change, reset, notConnected,
+//   agentConnectedOne, agentConnected}` (+1 branch) and
+//   `settings.signthis.{confirmedInVela, verifiedMark, unreachableMark,
+//   notReleaseMark, elumeOwn}`; − `settings.signthis.{confirmInVelaBody,
+//   confirmInSignThisBody, elumeHint}` and `settings.agent.description`
+//   (explanations said once): 1513 paths, 1416 leaves, 97 branches.
+if (PATHS.length !== 1513) fail(`expected 1513 paths (1416 leaf + 97 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1416) fail(`expected 1416 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 96) fail(`expected 96 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 97) fail(`expected 97 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

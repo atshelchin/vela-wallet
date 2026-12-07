@@ -53,12 +53,12 @@
     "signthis": {
       "title": "签名",
       "endpointsTitle": "SignThis",
-      "endpointsHint": "交易和消息都在 SignThis 中确认。它是一个独立的签名页，每次签名前都会校验它的代码。",
+      "endpointsHint": "交易和消息在 SignThis 中确认，每次签名前都会校验它的代码。",
       "official": "官方",
       "default": "默认",
       "setDefault": "设为默认",
       "remove": "移除",
-      "addLabel": "添加自己部署的 SignThis",
+      "addLabel": "添加 SignThis",
       "addSave": "添加",
       "addInvalid": "请使用 https 地址，例如 https://signthis.example.com。",
       "addDuplicate": "已在列表中。",
@@ -71,18 +71,27 @@
       "incompatible": "不能为 {{domain}} 签名",
       "inUse": "这个钱包在这里签名",
       "noEndpoint": "这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis，或使用 Vela 扩展。",
-      "confirmIn": "确认方式",
+      "confirmIn": "在哪里确认",
       "confirmInVela": "Vela",
-      "confirmInVelaBody": "扩展自带的确认界面",
       "confirmInSignThis": "SignThis",
-      "confirmInSignThisBody": "独立的签名页，每次签名前都会校验",
       "useExtension": "这个钱包使用 SignThis 扩展",
-      "elumeTitle": "Elume",
+      "elumeTitle": "请求解释",
       "elumeAddress": "Elume 地址",
-      "elumeHint": "签名前为你解释请求。也可以用你自己部署的 Elume。",
       "elumeInvalid": "请使用 https 地址。",
       "elumeSave": "保存",
-      "keysOn": "通行密钥属于 {{domain}}"
+      "keysOn": "通行密钥属于 {{domain}}",
+      "confirmedInVela": "在 Vela 中确认",
+      "verifiedMark": "已校验",
+      "unreachableMark": "无法访问",
+      "notReleaseMark": "非官方版本",
+      "elumeOwn": "使用自己的部署"
+    },
+    "services": {
+      "change": "更改",
+      "reset": "恢复默认",
+      "notConnected": "未连接",
+      "agentConnectedOne": "已连接 · 1 个钱包",
+      "agentConnected": "已连接 · {{n}} 个钱包"
     },
     "advanced": {
       "networksTitle": "网络",
@@ -90,7 +99,7 @@
       "addNetworkTitle": "添加网络",
       "addNetworkSubtitle": "添加自定义 EVM 网络",
       "endpointsTitle": "服务节点",
-      "endpointsSubtitle": "交易中继、签名和 AI 智能体"
+      "endpointsSubtitle": "交易中继、签名、请求解释和 AI 智能体"
     },
     "feedback": {
       "title": "反馈",
@@ -99,7 +108,6 @@
     "agent": {
       "title": "AI 智能体",
       "subtitle": "让 AI 智能体使用这个钱包",
-      "description": "AI 智能体可通过 ClientMCP 桥接使用此钱包。敏感更改需在此由你批准，转账需要你的通行密钥。",
       "enable": "允许 AI 智能体",
       "bridge": "桥接地址",
       "bridgeHint": "以 /connect 结尾",

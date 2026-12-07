@@ -11,7 +11,9 @@
 	import type { ElumeMessages } from './messages';
 
 	/**
-	 * Spec 110 I3: the account's Elume row in settings — signed in or not,
+	 * Spec 110 I3: the account's Elume row in settings — signed in or not
+	 * (always drawn since spec 111 B18: it is the status on Service endpoints
+	 * → Request explanations),
 	 * the plan and points Elume reports (read from `/api/v1/account` only for
 	 * an account that is signed in), the way out to Elume's own page (plans
 	 * are bought there, through sub3's checkout), and Disconnect: the
@@ -71,34 +73,32 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- every link here is Elume's own page, on another origin -->
 
-{#if signedIn || disconnected}
-	<section class="elume" data-testid="settings-elume" aria-labelledby="settings-elume-title">
-		<div class="head">
-			<h2 id="settings-elume-title">{m.settingsTitle}</h2>
-			<p class="summary" data-testid="settings-elume-summary">{summary}</p>
+<section class="elume" data-testid="settings-elume" aria-labelledby="settings-elume-title">
+	<div class="head">
+		<h2 id="settings-elume-title">{m.settingsTitle}</h2>
+		<p class="summary" data-testid="settings-elume-summary">{summary}</p>
+	</div>
+	{#if signedIn}
+		<div class="actions">
+			<a
+				class="manage"
+				href={elumeAccountUrl(elumeSite())}
+				target="_blank"
+				rel="noopener noreferrer"
+				data-testid="settings-elume-manage">{m.settingsManage}</a
+			>
+			<button
+				type="button"
+				class="disconnect"
+				data-testid="settings-elume-disconnect"
+				disabled={busy}
+				onclick={() => void disconnect()}
+			>
+				{m.settingsDisconnect}
+			</button>
 		</div>
-		{#if signedIn}
-			<div class="actions">
-				<a
-					class="manage"
-					href={elumeAccountUrl(elumeSite())}
-					target="_blank"
-					rel="noopener noreferrer"
-					data-testid="settings-elume-manage">{m.settingsManage}</a
-				>
-				<button
-					type="button"
-					class="disconnect"
-					data-testid="settings-elume-disconnect"
-					disabled={busy}
-					onclick={() => void disconnect()}
-				>
-					{m.settingsDisconnect}
-				</button>
-			</div>
-		{/if}
-	</section>
-{/if}
+	{/if}
+</section>
 
 <style>
 	.elume {

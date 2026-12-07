@@ -26,16 +26,26 @@
 		oninput?: (value: string) => void;
 		/** Leaving the field is the save signal on every network surface. */
 		onblur?: () => void;
+		/** The label is said to assistive technology only (its page names it). */
+		labelHidden?: boolean;
 	}
 
-	let { field, action, actionHref, onaction, oninput, onblur }: Props = $props();
+	let {
+		field,
+		action,
+		actionHref,
+		onaction,
+		oninput,
+		onblur,
+		labelHidden = false
+	}: Props = $props();
 
 	const uid = $props.id();
 	let infoOpen = $state(false);
 </script>
 
 <div class="field">
-	{#if field.label !== '' || field.badge !== undefined}
+	{#if !labelHidden && (field.label !== '' || field.badge !== undefined)}
 		<div class="head">
 			<span class="title">
 				<span class="label">{field.label}</span>

@@ -471,10 +471,13 @@ function endpoints(m: SettingsMessages, withGuide: boolean): EndpointsModel {
 				id: 'relay',
 				label: m.endpoints.bundlerLabel,
 				value: 'https://vela-relay-cf.getvela.app',
+				placeholder: 'https://vela-relay-cf.getvela.app',
 				info: m.endpoints.bundlerHint,
 				badge: latencyPill(104)
 			}
 		],
+		change: m.services.change,
+		resetOne: m.services.reset,
 		reset: m.endpoints.reset,
 		resetSheet: resetEndpointsQuestion(m),
 		guide: withGuide ? m.endpoints.guide : undefined

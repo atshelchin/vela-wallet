@@ -116,6 +116,12 @@ export type SettingsPageId =
 	| 'network-detail'
 	| 'add-network'
 	| 'endpoints'
+	/**
+	 * Spec 111 B18 — each service's own page under Service endpoints: the
+	 * summary lists them, calm, and a row opens its page (a pushed screen on
+	 * the phone, a sub-panel with a way back on the desktop).
+	 */
+	| ServicePageId
 	| 'storage'
 	/**
 	 * Spec 081 FR-016 — the report, as a desktop panel. The phone opens the
@@ -491,10 +497,32 @@ export interface AddNetworkModel {
 	discard?: ConfirmSheetModel;
 }
 
+/** Spec 111 B18: the services Service endpoints lists, each with its own page. */
+export type ServiceId = 'relay' | 'signing' | 'elume' | 'agent';
+export type ServicePageId = `service-${ServiceId}`;
+
+/**
+ * One row of Service endpoints' summary: the service, one line of what it
+ * is set to and how it is (`relay.getvela.app · 45ms`, `SignThis ·
+ * signthis.getvela.app`, `Not connected`), and a dot only where a state has
+ * something to say — the relay's latency, or a warning.
+ */
+export interface ServiceRowModel {
+	id: ServiceId;
+	title: string;
+	value: string;
+	dot?: StatusTone;
+	/** What the dot means, said to assistive technology. */
+	dotLabel?: string;
+}
+
 export interface EndpointsModel {
 	title: string;
 	description: string;
 	fields: UrlFieldModel[];
+	/** Spec 111 B18: the relay page's "Change" and its own "Reset". */
+	change?: string;
+	resetOne?: string;
 	reset: string;
 	/** Spec 072 (FR-010): what Reset asks before every field goes back. */
 	resetSheet: ConfirmSheetModel;
@@ -574,7 +602,6 @@ export interface SwitchRowModel {
 /** Spec 103: Settings → AI agent, built by the route from what is stored and the live connection. */
 export interface AgentPanelModel {
 	title: string;
-	description: string;
 	enable: SwitchRowModel;
 	bridge: UrlFieldModel;
 	token: UrlFieldModel;

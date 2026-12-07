@@ -72,8 +72,6 @@
 	});
 </script>
 
-<p class="description">{panel.description}</p>
-
 {#if link.connectedAs !== undefined}
 	<section class="linked" data-testid="agent-linked">
 		<div>
@@ -215,13 +213,6 @@
 <style>
 	.here {
 		margin-block-end: var(--space-xl);
-	}
-
-	.description {
-		margin: 0 0 var(--space-xl);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-muted);
 	}
 
 	.switch {

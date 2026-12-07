@@ -26,13 +26,13 @@
       "totalPartial": "Total {{amount}} so far"
     },
     "endpoints": {
-      "description": "Each can be replaced with one you host yourself.",
-      "bundlerLabel": "Transaction relay",
+      "description": "Each can be your own deployment.",
+      "bundlerLabel": "Relay",
       "bundlerHint": "Vela Relay compatible endpoint required",
-      "resetToDefaults": "Restore all defaults",
-      "selfHostGuide": "Self-hosting guide →",
-      "resetTitle": "Reset the service endpoints?",
-      "resetBody": "Every service goes back to Vela's own address. The addresses you entered here are forgotten.",
+      "resetToDefaults": "Reset all",
+      "selfHostGuide": "Self-hosting guide",
+      "resetTitle": "Reset all services?",
+      "resetBody": "Relay, SignThis and Elume go back to Vela's own. The addresses you entered are forgotten.",
       "resetConfirm": "Reset",
       "resetCancel": "Cancel"
     },

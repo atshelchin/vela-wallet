@@ -7,6 +7,7 @@
 	 * is the core's (`rpIdDomain`); the machine takes it only before the
 	 * first key (`can_choose_rp_id`).
 	 */
+	import { loadCore } from '#lib/core/client.ts';
 	import { rpIdDomain } from '#lib/core/kernels.ts';
 
 	interface Props {
@@ -24,7 +25,9 @@
 	let draft = $state('');
 	let invalid = $state(false);
 
-	function save(): void {
+	async function save(): Promise<void> {
+		// The welcome may be up before the core is: the rule is the core's.
+		await loadCore();
 		const rule = rpIdDomain(draft);
 		if (!('ok' in rule)) {
 			invalid = true;
@@ -62,7 +65,7 @@
 					data-testid="own-domain-input"
 					bind:value={draft}
 					onkeydown={(event) => {
-						if (event.key === 'Enter') save();
+						if (event.key === 'Enter') void save();
 					}}
 				/>
 			</label>
@@ -70,8 +73,11 @@
 				<p class="error" role="alert">{strings('onboarding.create.ownDomainInvalid')}</p>
 			{/if}
 			<div class="actions">
-				<button type="button" class="action" data-testid="own-domain-save" onclick={save}
-					>{strings('onboarding.create.ownDomainSave')}</button
+				<button
+					type="button"
+					class="action"
+					data-testid="own-domain-save"
+					onclick={() => void save()}>{strings('onboarding.create.ownDomainSave')}</button
 				>
 			</div>
 		{:else if value !== null}

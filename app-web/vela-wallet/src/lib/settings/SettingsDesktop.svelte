@@ -15,7 +15,6 @@
 	import { toastAnchor } from './report-toast.svelte';
 	import type { SettingsPrefEvent } from './pref-events';
 	import { removeNetworkQuestion, storageClearQuestion } from './questions';
-	import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 
 	import type {
 		AgentPanelModel,
@@ -24,13 +23,15 @@
 		FeedbackResult,
 		SettingsDesktopModel,
 		SettingsOverlayId,
-		SettingsPageId
+		SettingsPageId,
+		ServiceId,
+		ServicePageId,
+		ServiceRowModel
 	} from './model';
 	import type { SidebarModel } from '#lib/wallet/model.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Sidebar from '#lib/wallet/ui/Sidebar.svelte';
 	import AboutPanel from './ui/AboutPanel.svelte';
-	import AgentPanel from './ui/AgentPanel.svelte';
 	import KeysBlock from './ui/KeysBlock.svelte';
 	import AccountsSheetBody from './ui/AccountsSheetBody.svelte';
 	import AddNetworkPanel from './ui/AddNetworkPanel.svelte';
@@ -38,7 +39,7 @@
 	import Dialog from './ui/Dialog.svelte';
 	import FeedbackBody from './ui/FeedbackBody.svelte';
 	import Dropdown from './ui/Dropdown.svelte';
-	import EndpointsPanel from './ui/EndpointsPanel.svelte';
+	import ServicePages from './ui/ServicePages.svelte';
 	import FormRow from './ui/FormRow.svelte';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
 	import Icon from '#lib/wallet/ui/Icon.svelte';
@@ -51,7 +52,6 @@
 	import SettingsNavList from './ui/SettingsNavList.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
-	import SectionLabel from './ui/SectionLabel.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
@@ -85,12 +85,14 @@
 		onaccountremove?: (position: number) => void;
 		/** The account page is showing: the balance core refreshes its rows while it is. */
 		onaccountsopen?: (open: boolean) => void;
-		/** The Ethereum backup (spec 062): the keys block's one button. */
 		/**
-		 * Spec 111 B18: Service endpoints → Signing (SignThis endpoints, where
-		 * the account confirms, Elume) — live only, so the route draws it.
+		 * Spec 111 B18: Service endpoints' rows for signing, request
+		 * explanations and the AI agent, and the pages of the first two — live
+		 * only, so the route draws them.
 		 */
-		signing?: import('svelte').Snippet;
+		services?: ServiceRowModel[];
+		signingDetail?: import('svelte').Snippet;
+		elumeDetail?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
 		onstorageclear?: (id: string) => void;
 		/** "Clear all caches" was confirmed. Absent in the gallery. */
@@ -122,7 +124,9 @@
 		onaccountsignin,
 		onaccountremove,
 		onaccountsopen,
-		signing,
+		services,
+		signingDetail,
+		elumeDetail,
 		onstorageclear,
 		onclearcaches,
 		onfeedbacksend,
@@ -164,7 +168,15 @@
 				return { title: model.networks.title, description: model.networks.subtitle };
 
 			case 'endpoints':
-				return { title: model.endpoints.title, description: undefined };
+				return { title: model.endpoints.title, description: model.endpoints.description };
+			case 'service-relay':
+			case 'service-signing':
+			case 'service-elume':
+			case 'service-agent':
+				return {
+					title: serviceTitle(page.slice('service-'.length) as ServiceId),
+					description: undefined
+				};
 			case 'storage':
 				return { title: model.storage.title, description: model.storage.subtitle };
 			case 'feedback':
@@ -198,6 +210,16 @@
 		if (opened !== undefined) onnetevent?.(opened);
 	}
 
+	/** A service page's title: its row's name on the summary. */
+	function serviceTitle(id: ServiceId): string {
+		if (id === 'relay') return model.endpoints.fields[0]?.label ?? model.endpoints.title;
+		if (id === 'agent' && agent !== undefined) return agent.title;
+		return services?.find((row) => row.id === id)?.title ?? model.endpoints.title;
+	}
+
+	/** A service's page sits under Service endpoints in the nav. */
+	const servicePage = $derived(page.startsWith('service-'));
+
 	/** The panels of the second-level nav. */
 	const PANELS = new Set<string>([
 		'account',
@@ -208,6 +230,13 @@
 		'feedback',
 		'about',
 		'sites'
+	]);
+
+	const SERVICE_PAGES = new Set<string>([
+		'service-relay',
+		'service-signing',
+		'service-elume',
+		'service-agent'
 	]);
 
 	/**
@@ -223,9 +252,9 @@
 			overlay = 'add-network';
 			return true;
 		}
-		// The AI agent is a group on Service endpoints (spec 111 B16).
-		const panel = id === 'agent' ? 'endpoints' : id;
-		if (!PANELS.has(panel)) return false;
+		// Spec 111 B18: each service has its own page under Service endpoints.
+		const panel = id === 'agent' ? 'service-agent' : id;
+		if (!PANELS.has(panel) && !SERVICE_PAGES.has(panel)) return false;
 		if (panel === 'sites' && sites === undefined) return false;
 		closeOverlay();
 		openPage(panel as SettingsPageId);
@@ -273,12 +302,28 @@
 		<Sidebar {sidebar} {onnav} {onchainselect} onaccounts={() => openPage('account')} />
 	{/if}
 
-	<SettingsNavList title={model.title} items={model.nav} selected={page} onselect={openPage} />
+	<SettingsNavList
+		title={model.title}
+		items={model.nav}
+		selected={servicePage ? 'endpoints' : page}
+		onselect={openPage}
+	/>
 
 	<main>
 		<!-- The detail column: a toast centres here, and this pane makes room
 		     for it at its end while it shows. -->
 		<div class="panel" {@attach toastAnchor}>
+			{#if servicePage}
+				<button
+					type="button"
+					class="back"
+					data-testid="service-back"
+					onclick={() => openPage('endpoints')}
+				>
+					<Icon icon={UTILITY_ICONS['chevron-left']} size="sm" />
+					<span>{model.endpoints.title}</span>
+				</button>
+			{/if}
 			<header class="panel-head">
 				<div class="titles">
 					<h1>{heading.title}</h1>
@@ -414,32 +459,19 @@
 						/>
 					{/snippet}
 				</NetworksPanel>
-			{:else if page === 'endpoints'}
-				<EndpointsPanel
-					panel={model.endpoints}
-					onfield={(id, value) =>
-						onnetevent?.({ kind: 'endpoint', field: id as NetEndpointField, value })}
-					onfieldblur={(id) =>
-						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
+			{:else if page === 'endpoints' || servicePage}
+				<ServicePages
+					page={page as 'endpoints' | ServicePageId}
+					endpoints={model.endpoints}
+					{services}
+					{agent}
+					{signingDetail}
+					{elumeDetail}
+					onopen={(id: ServiceId) => openPage(`service-${id}`)}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
+					{onnetevent}
+					{onprefevent}
 				/>
-				{#if signing}{@render signing()}{/if}
-				{#if agent !== undefined}
-					<!-- Spec 111 B16: the AI agent's bridge is one of the services
-					     this wallet talks to, so it is managed here, beside the
-					     relay (owner, 2026-12-07). -->
-					<SectionLabel label={agent.title} />
-					<AgentPanel
-						panel={agent}
-						onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-						onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-						ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-						onlink={() => onprefevent?.({ kind: 'agent-link' })}
-						onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-						onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-						onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
-					/>
-				{/if}
 			{:else if page === 'storage'}
 				<!-- A row's Clear asks first, as on the phone: here it cleared the
 				     whole address book on one click (spec 072). -->
@@ -601,6 +633,21 @@
 		padding: var(--space-4xl) var(--space-5xl) var(--space-5xl);
 		/* Room for a report toast over the pane's end, while one shows. */
 		padding-bottom: calc(var(--space-5xl) + var(--toast-room, 0%));
+	}
+
+	/* Spec 111 B18: a service's page, back to the summary it opened from. */
+	.back {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		margin-block-end: var(--space-lg);
+		padding: 0;
+		border: none;
+		background: none;
+		font-family: var(--font-ui);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+		cursor: pointer;
 	}
 
 	.panel-head {

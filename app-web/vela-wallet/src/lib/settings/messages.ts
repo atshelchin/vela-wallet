@@ -52,7 +52,6 @@ export interface SettingsMessages {
 	agent: Record<
 		| 'title'
 		| 'subtitle'
-		| 'description'
 		| 'enable'
 		| 'bridge'
 		| 'bridgeHint'
@@ -152,6 +151,8 @@ export interface SettingsMessages {
 	 * where an account confirms (the extension), and Elume.
 	 */
 	signthis: SignThisSettingsWords;
+	/** Spec 111 B18: Service endpoints' summary and its pages. */
+	services: Record<(typeof SERVICES_KEYS)[number], string>;
 	networks: {
 		/** Template with `{{count}}`. */
 		count: string;
@@ -638,16 +639,27 @@ export const SIGNTHIS_SETTINGS_KEYS = [
 	'noEndpoint',
 	'confirmIn',
 	'confirmInVela',
-	'confirmInVelaBody',
 	'confirmInSignThis',
-	'confirmInSignThisBody',
+	'confirmedInVela',
+	'verifiedMark',
+	'unreachableMark',
+	'notReleaseMark',
 	'useExtension',
 	'elumeTitle',
+	'elumeOwn',
 	'elumeAddress',
-	'elumeHint',
 	'elumeInvalid',
 	'elumeSave',
 	'keysOn'
+] as const;
+
+/** Spec 111 B18: `settings.services.*` — Service endpoints' own words. */
+export const SERVICES_KEYS = [
+	'change',
+	'reset',
+	'notConnected',
+	'agentConnectedOne',
+	'agentConnected'
 ] as const;
 
 export type SignThisSettingsWords = Record<(typeof SIGNTHIS_SETTINGS_KEYS)[number], string>;
@@ -767,7 +779,6 @@ export const SETTINGS_KEYS = [
 	'settings.feedback.subtitle',
 	'settings.agent.title',
 	'settings.agent.subtitle',
-	'settings.agent.description',
 	'settings.agent.enable',
 	'settings.agent.bridge',
 	'settings.agent.bridgeHint',
@@ -848,6 +859,7 @@ export const SETTINGS_KEYS = [
 	'settings.advanced.endpointsSubtitle',
 	...VENUE_BLOCK_KEYS,
 	...SIGNTHIS_SETTINGS_KEYS.map((leaf) => `settings.signthis.${leaf}`),
+	...SERVICES_KEYS.map((leaf) => `settings.services.${leaf}`),
 	'settings.networks.count',
 	'settings.networks.custom',
 	'settings.networks.builtinNote',

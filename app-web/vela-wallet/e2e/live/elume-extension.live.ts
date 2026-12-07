@@ -251,7 +251,8 @@ test('the Chrome extension: sign in to Elume, Elume’s words in the request win
 		log('the site got its signature');
 
 		// The extension's settings: the account's Elume row, then Disconnect.
-		await wallet.goto(`chrome-extension://${id}/en/settings.html`);
+		// Service endpoints → Request explanations (spec 111 B18).
+		await wallet.goto(`chrome-extension://${id}/en/settings.html?service=elume`);
 		const row = wallet.getByTestId('settings-elume').locator('visible=true').first();
 		await expect(row).toBeVisible({ timeout: 60_000 });
 		await expect(

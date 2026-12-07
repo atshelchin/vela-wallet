@@ -58,5 +58,6 @@ export type OnNetEvent = (event: SettingsNetEvent) => void;
  */
 export const OPENED_EVENT: Partial<Record<SettingsPageId, SettingsNetEvent>> = {
 	endpoints: { kind: 'endpoints-open' },
+	'service-relay': { kind: 'endpoints-open' },
 	'add-network': { kind: 'open-add' }
 };

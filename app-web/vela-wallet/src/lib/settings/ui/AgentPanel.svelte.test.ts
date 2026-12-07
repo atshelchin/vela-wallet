@@ -12,7 +12,6 @@ import type { AgentPanelModel } from '../model';
 function panel(url: string, ownOpen: boolean): AgentPanelModel {
 	return {
 		title: 'AI agent',
-		description: 'An AI agent can use this wallet.',
 		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
 		bridge: { id: 'agent-bridge', label: 'Bridge address', value: url },
 		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },

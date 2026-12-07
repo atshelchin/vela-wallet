@@ -42,8 +42,8 @@ pub const SETTINGS_PAGES: [&str; 7] = [
     // The official accounts are part of About (owner, 2026-12-07): there is
     // no Community page to open.
     "about",
-    // The AI agent and the signing services (SignThis, Elume, where an
-    // account confirms) are groups on "endpoints" (spec 111 B16, B18).
+    // The AI agent and the signing service (SignThis, where an account
+    // confirms) are groups on "endpoints" (spec 111 B16, B18).
 ];
 
 // ---------------------------------------------------------------------------

@@ -13,8 +13,7 @@
 //!   the key route (R5);
 //! - [`digest_of`] — the exact bytes such a request signs: the account's
 //!   `SafeOp` for a transaction, its `SafeMessage` for a message. SignThis's
-//!   `expect` is this ([`crate::signthis::request`]), and so is what Elume is
-//!   held to;
+//!   `expect` is this ([`crate::signthis::request`]);
 //! - [`own_send_params`], [`user_op_from_json`] — the wallet's own send as a
 //!   batch, and an operation read from a shell's JSON;
 //! - [`Verified`] — an accepted assertion in the shapes the Safe envelope

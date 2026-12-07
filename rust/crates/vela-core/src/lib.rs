@@ -25,9 +25,6 @@ pub mod clientmcp_link;
 #[cfg(feature = "dev-fixtures")]
 pub mod dev_fixtures;
 pub mod eip712;
-/// Spec 110 I2, I3: signing in to Elume and asking it what a request does —
-/// the wallet's side of Elume's `docs/api.md`, pure.
-pub mod elume_link;
 /// ENS nodes: a name's namehash and an address's reverse node (EIP-137).
 pub mod ens;
 pub mod error;

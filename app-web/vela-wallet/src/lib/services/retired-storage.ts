@@ -12,7 +12,10 @@
  * (the fiat-rate endpoint and the ENS-resolved fiat feeds, spec 111 B5), and
  * step 6's: the registry publish's pending-upload outbox and the registry
  * backup's last check. The core names those too, prefixes included
- * (`RETIRED_PREFIXES`: `vela.fiatRates.v2` is as retired as `.v1`).
+ * (`RETIRED_PREFIXES`: `vela.fiatRates.v2` is as retired as `.v1`). And
+ * D11's: the wallet never calls Elume, so the Elume credential, the
+ * installation id made for it and the Elume address an older build kept go
+ * too (`vela.elume.*`).
  */
 import { storageIsRetiredKey } from '#lib/core/kernels.ts';
 import { getAllKeys, removeItem } from './storage';

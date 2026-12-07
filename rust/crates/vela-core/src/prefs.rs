@@ -51,9 +51,6 @@ pub mod keys {
     /// Spec 111 B18: the person's SignThis endpoints and their default
     /// (`crate::signthis::endpoints`).
     pub const SIGNTHIS_ENDPOINTS: &str = "vela.signthis.endpoints";
-    /// Spec 111 B18: the Elume the wallet asks for explanations — absent:
-    /// Elume's own (`crate::elume_link::site_of`).
-    pub const ELUME_SITE: &str = "vela.elume.site";
 }
 
 /// `system` follows the device; the others pin it.

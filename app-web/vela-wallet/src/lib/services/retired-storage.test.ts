@@ -50,6 +50,21 @@ describe('retired storage', () => {
 		expect(storageIsRetiredKey('vela.chainlinkPrices')).toBe(false);
 	});
 
+	it('deletes the Elume credential, installation id and address an older build kept (D11)', async () => {
+		local.set('vela.elume.clients', '{"https://elume.dev":{}}');
+		local.set('vela.elume.installation', 'abc');
+		local.set('vela.elume.site', 'https://elume.example');
+		local.set('vela.signthis.endpoints', '[]');
+
+		const deleted = await purgeRetiredStorage();
+		expect([...deleted].sort()).toEqual([
+			'vela.elume.clients',
+			'vela.elume.installation',
+			'vela.elume.site'
+		]);
+		expect([...local.keys()]).toEqual(['vela.signthis.endpoints']);
+	});
+
 	it('deletes them, and the retired rate caches, from both stores — and nothing else', async () => {
 		kv.set('vela.contacts', '[]');
 		kv.set('vela.fxRates.v1', '{}');

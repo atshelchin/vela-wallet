@@ -109,10 +109,14 @@ pub const ITEMS: [StorageItem; 5] = [
 /// last check, and the usage-statistics switch's choice (D10: Vela collects no
 /// usage statistics); and B18's "Refuse blind signing" choice (the switch went
 /// with Settings' Security section, owner 2026-12-07: a "… anyway" is held
-/// and named, and always the person's to make). Nothing reads or writes them now, and no row draws them; a
-/// shell deletes one when it finds it ([`is_retired_key`]), so a device that
-/// had them does not keep counting data nobody can open.
-pub const RETIRED_KEYS: [&str; 13] = [
+/// and named, and always the person's to make); and D11's — the wallet never
+/// calls Elume, so the Elume credentials it kept (one per account, under
+/// `vela.elume.clients`), the installation id it made for Elume alone and
+/// the Elume address a person had typed go, a credential first of all.
+/// Nothing reads or writes them now, and no row draws them; a shell deletes
+/// one when it finds it ([`is_retired_key`]), so a device that had them does
+/// not keep counting data nobody can open.
+pub const RETIRED_KEYS: [&str; 16] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
@@ -126,11 +130,20 @@ pub const RETIRED_KEYS: [&str; 13] = [
     "vela.backupCheck",
     "vela.analytics",
     "vela.refuseBlindSigning",
+    "vela.elume.clients",
+    "vela.elume.installation",
+    "vela.elume.site",
 ];
 
 /// Prefixes of retired stores that wrote one key per subject or version — a
-/// key under one is retired too (`vela.fiatRates.v2`, `vela.fxRates`).
-pub const RETIRED_PREFIXES: [&str; 3] = ["vela.fiatRates", "vela.fxRates", "vela.fiatFeedAddrs"];
+/// key under one is retired too (`vela.fiatRates.v2`, `vela.fxRates`), and
+/// so is anything an older build kept for Elume (D11, `vela.elume.`).
+pub const RETIRED_PREFIXES: [&str; 4] = [
+    "vela.fiatRates",
+    "vela.fxRates",
+    "vela.fiatFeedAddrs",
+    "vela.elume.",
+];
 
 /// Is this a key of a retired feature ([`RETIRED_KEYS`], [`RETIRED_PREFIXES`]),
 /// to delete on sight?
@@ -235,6 +248,11 @@ mod tests {
             "vela.backupCheck",
             // Spec 111 D10: the usage-statistics switch's choice.
             "vela.analytics",
+            // Spec 111 D11: the wallet's Elume credentials and settings.
+            "vela.elume.clients",
+            "vela.elume.installation",
+            "vela.elume.site",
+            "vela.elume.anything",
         ] {
             assert_eq!(row(key), None, "{key}");
             assert!(is_retired_key(key), "{key}");

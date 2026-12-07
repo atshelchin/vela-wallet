@@ -1076,7 +1076,7 @@ expected from the wallet's own origin.
 - Measured in Chromium, Firefox and WebKit: without the hash the page loads and runs nothing.
   With it, the page runs under its own CSP (its `fetch` is refused).
 
-**WebAuthn and the channels from a blob origin** (measured; `e2e/page-from-bytes.e2e.ts`):
+**WebAuthn and the channels from a blob origin** (measured in the web wallet's page-from-bytes suite, removed with the page in spec 111 B18):
 - The blob's origin is the opener's.
 - `navigator.credentials` is present, and `isSecureContext` is true.
 - Chromium creates and gets credentials for the origin's RP ID.
@@ -1178,8 +1178,8 @@ refused, and a blocked version still falls back.
 What stands in for an end-to-end page signature on an app: the page's own suites (all green
 on `674b7333`; `desktop-demo` drove the URL channel the desktop used until D9: app → browser
 page → `velawallet`-style callback → the answer the core accepts; `answer-test` covers every
-signature), and the web wallet's `e2e/page-from-bytes.e2e.ts`, which signs end to end from the
-checked bytes.
+signature), and the web wallet's page-from-bytes suite, which signed end to end from the
+checked bytes (removed with the page in spec 111 B18).
 
 ### What the page guarantees, per account type (review 0-4 / 0-5)
 

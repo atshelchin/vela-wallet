@@ -12,7 +12,7 @@
  * docs/security/verify.md) this fails when:
  *
  *   - a repository path in a code span (`rust/crates/vela-core/src/app/send.rs`,
- *     `tests/vectors/rules/rp-id.json`, `e2e/page-from-bytes.e2e.ts`) names
+ *     `tests/vectors/rules/rp-id.json`, `e2e/signthis-endpoints.e2e.ts`) names
  *     nothing in the tree (tracked, or new and not ignored). A path is read
  *     from the repository root, then from the document's directory, then as
  *     the tail of a tracked path (so a

@@ -27,7 +27,7 @@ the contracts above — the Safe's owners and the WebAuthn signers — when it i
 saved to Ethereum by its first transaction there ([recovery](/docs/recovery)). Wallets created before
 December 2026 also have a record in Vela's **public-key registry** on Gnosis
 (with its companion domain registry, and the earlier index they replaced), which
-the apps now only read. They hold no funds and have no role in your Safe.
+the wallet now only reads. They hold no funds and have no role in your Safe.
 
 The wallet repository contains no Solidity at all — you can check that in one
 command:
@@ -72,8 +72,9 @@ Being standard is not free:
   plain ETH transfer from an ordinary account uses 21,000. On top of the gas, the relay charges its fee — see
   [networks & fees](/docs/networks-and-fees).
 - **The account must be deployed.** Your address is computed with `CREATE2`
-  before anything exists on-chain, so you can receive at it immediately; your
-  first outgoing transaction on each network pays to deploy the contract.
+  before anything exists on-chain, so you can receive at it immediately (on
+  Ethereum only until the wallet is saved there); your first outgoing
+  transaction on each network pays to deploy the contract.
 - **Not every chain qualifies.** Passkey signatures are verified with the
   **EIP-7951 / RIP-7212** precompile, and its address is part of every wallet's setup data, so
   a network without it cannot run Vela at all.

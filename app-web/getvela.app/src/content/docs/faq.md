@@ -58,23 +58,25 @@ network. See [networks & fees](/docs/networks-and-fees).
 
 Yes, through the Vela browser extension (Chrome, Edge, Brave). A site that
 supports Vela Connect can also open the web wallet at wallet.getvela.app in a
-window and ask it to sign there. Vela has no browser of its own inside its apps.
+window and ask it to sign there. Vela has no browser of its own inside the wallet.
 See [install](/docs/install#dapps).
 
 ## What can Vela see or do?
 
 Vela can't read your keys or move your funds by itself. The one service the
 wallet uses for every transaction, the relay, sees your IP address, your
-address, the operations you submit and the RPC endpoint your app uses. Prices
-and your wallet's keys are read from Ethereum through RPC nodes, not from a Vela
-service. What becomes public on-chain
+address, the operations you submit and the RPC endpoint your wallet uses. On the
+web, every signature is confirmed in SignThis, a page loaded from
+signthis.getvela.app unless you add a deployment of your own, so that server sees
+your IP address too. Prices and your wallet's keys are read from Ethereum through
+RPC nodes, not from a Vela service. What becomes public on-chain
 is listed on [create your wallet](/docs/create-wallet#what-is-public). The
 [privacy policy](/privacy) is the full, authoritative version.
 
 ## Is Vela open source?
 
-Yes, all of it, under the MIT licence: the wallet apps and the core, and the
-relay, on [GitHub](https://github.com/orgs/mondaylabsltd/repositories). You can
+Yes, all of it, under the MIT licence: the web wallet, the browser extension and
+the core they share, and the relay, on [GitHub](https://github.com/orgs/mondaylabsltd/repositories). You can
 run your own relay — see the
 [self-hosting guide](/docs/self-hosting).
 
@@ -87,8 +89,8 @@ EntryPoint — are audited. Vela's own code is not, and no audit is scheduled. S
 ## What if Vela shuts down?
 
 Your funds stay in your Safe on-chain. For an existing wallet, the Vela browser
-extension and apps you build yourself keep working without getvela.app, and every
-service is open source for someone else to run. The
+extension, including one you build yourself, keeps working without getvela.app,
+and every service is open source for someone else to run. The
 [self-hosting guide](/docs/self-hosting#if-getvela-app-disappears) lists the
 paths and their limits.
 

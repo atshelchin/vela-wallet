@@ -171,12 +171,6 @@ trade-off:
   are not a release it ships with — your own deployment too. But code on the
   getvela.app domain can ask a getvela.app passkey directly, so a fully
   compromised app does not need the page.
-- **A site's request that names a Safe you own in an unusual spelling is not yet
-  checked by the parent-Safe guard.** The guard that refuses a site's request to act for a Safe your
-  account owns (VELA-2026-002) recognises that Safe's address only when it is written
-  in the usual form, `0x` and 40 hex digits. A request that writes it another way,
-  which other parts of the wallet still read as the same address, is not refused by
-  that guard. A fix is in progress.
 - **The website loads a third-party analytics script** on the same domain as the
   passkeys, from its host, without a pinned hash, and the site has no
   Content-Security-Policy that limits scripts. The site forbids its pages from using
@@ -196,7 +190,8 @@ trade-off:
   registration's signature domain), and the earlier index they
   replaced (`0xdd93420BD49baaBdFF4A363DdD300622Ae87E9c3`, read-only history). They
   are unaudited. They hold no funds, have no owner and cannot be upgraded; they are
-  a discovery layer, not an authorization layer. Spending power comes only from
+  a discovery layer, not an authorization layer, and Vela no longer writes to
+  them: only wallets created before December 2026 are found through them. Spending power comes only from
   the keys configured in your Safe. The worst realistic failure is that a wallet
   becomes harder to find on a new device, not that money moves.
 - **Multicall3.** Its README
@@ -226,11 +221,11 @@ text: [docs/security/advisories](https://github.com/mondaylabsltd/vela-wallet/tr
 Once published, they also appear under the repository's
 [security advisories](https://github.com/mondaylabsltd/vela-wallet/security/advisories).
 
-| ID            | Issue                                                                                                                                                         | Severity | Status                                                                                                                                                                                                                                                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VELA-2026-001 | A typed-data request could preview one EIP-712 message and sign another. Reported externally on 29 September 2026.                                            | High     | Fixed in v0.9.6 (3 October 2026)                                                                                                                                                                                                                                                                                                                    |
-| VELA-2026-002 | A site connected to a Vela account could make it approve or execute for a Safe that account owns (a "parent" Safe). Reported externally on 29 September 2026. | High     | Fixed before release: the multisig feature never shipped with it. Released versions up to v0.9.8 are exposed only if your Vela account is an owner of a Safe created elsewhere; the fix reaches them with the next release. The fix does not yet cover a Safe address written in an unusual spelling (see the gaps above); that fix is in progress. |
-| VELA-2026-003 | getvela.app's app-association files let development and demo Android and iOS apps request getvela.app passkeys. Found by an internal review.                  | Medium   | Fixed and deployed on 7 November 2026; no known exploitation                                                                                                                                                                                                                                                                                        |
+| ID            | Issue                                                                                                                                                         | Severity | Status                                                                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VELA-2026-001 | A typed-data request could preview one EIP-712 message and sign another. Reported externally on 29 September 2026.                                            | High     | Fixed in v0.9.6 (3 October 2026)                                                                                                                                                                                                                                                                                                    |
+| VELA-2026-002 | A site connected to a Vela account could make it approve or execute for a Safe that account owns (a "parent" Safe). Reported externally on 29 September 2026. | High     | Fixed before release: the multisig feature never shipped with it. Released versions up to v0.9.8 are exposed only if your Vela account is an owner of a Safe created elsewhere; the fix reaches them with the next release. Since 12 November 2026 (`f09326124`) the fix also covers a Safe address written in an unusual spelling. |
+| VELA-2026-003 | getvela.app's app-association files let development and demo Android and iOS apps request getvela.app passkeys. Found by an internal review.                  | Medium   | Fixed and deployed on 7 November 2026; no known exploitation                                                                                                                                                                                                                                                                        |
 
 Internal incidents that put no user's keys or funds at risk are recorded in
 [docs/security/incidents.md](https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/security/incidents.md).

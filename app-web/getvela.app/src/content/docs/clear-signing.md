@@ -90,7 +90,7 @@ and one for a hundred times your balance or more is called out in red. <strong>S
 (EIP-2612 and Permit2 signatures) can't be capped — the dApp submits its own
 copy — so they are signed as asked or rejected: an unlimited one in red, a limited
 one with a caution. A request to grant an NFT <code>setApprovalForAll</code> for a
-whole collection can't be approved in the apps yet.
+whole collection can’t be approved in Vela yet.
 </Callout>
 
 ## Simulation, and "… anyway"

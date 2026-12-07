@@ -26,21 +26,22 @@ and on the device that made them.
 
 ## Signing in on a new device
 
-1. Open Vela and choose to sign in.
+1. Open Vela and choose **Add a wallet**.
 2. Enter your **wallet's address**.
 3. Vela reads that Safe from Ethereum through public RPC nodes: its owners, then
    each key's public key. It checks that those keys compute to the address you
    entered.
 4. Use **any one** of your keys: a passkey that synced to this device, a phone
-   nearby (scan the QR code), or your security key. The signature must verify
+   nearby (scan the QR code), or your security key. For a getvela.app wallet
+   this happens in SignThis, which opens in a window. The signature must verify
    against one of the keys Ethereum holds, and then the wallet is added.
 
 Each check that fails stops the sign-in and says why: an address with no Safe
 behind it, a Safe whose keys were changed outside Vela, or a passkey that isn't
 one of the wallet's keys. If no node answers, you can try again.
 
-You can also choose the passkey first. If that passkey made a wallet before
-December 2026, the app finds it with no address ([below](#wallets-created-before-december-2026));
+You can also choose **Sign in** and use the passkey first. If that passkey made
+a wallet before December 2026, Vela finds it with no address ([below](#wallets-created-before-december-2026));
 otherwise it asks for the address and finishes with the same signature. Account lists aren't synced between devices;
 signing in rebuilds them.
 
@@ -49,8 +50,8 @@ A wallet with a <strong>single key</strong> can be added to a new device before
 it is saved to Ethereum: one signature from that key recovers its public key, and
 the address you entered confirms it. A wallet with <strong>several keys</strong>
 needs every one of its passkeys there, used one after another, because one key
-can't tell the app what the others were. Once it is saved to Ethereum, any one key
-is enough. The app warns you before you sign out of a device holding a wallet
+can't tell Vela what the others were. Once it is saved to Ethereum, any one key
+is enough. Vela warns you before you sign out of a device holding a wallet
 that isn't saved yet.
 </Callout>
 
@@ -58,7 +59,7 @@ that isn't saved yet.
 
 Older wallets were recorded in a public **registry contract** on Gnosis Chain
 when they were created, and they still need no address on a new device: when you
-sign in with a passkey this device doesn't know, the app first looks that
+sign in with a passkey this device doesn't know, Vela first looks that
 passkey's key up in the contract directly — no Vela service in between — and
 keeps only a wallet whose recorded keys compute to its address. If the passkey
 belongs to several wallets, you choose one from a list. The same check runs when

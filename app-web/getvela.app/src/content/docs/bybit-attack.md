@@ -111,7 +111,7 @@ sign on your behalf without you present.
 
 **Self-hosting as the backstop.** The apps and the backend services are open
 source. If you do not want to trust our build pipeline at all, build the
-extension or an app yourself and run the services you need — the
+extension or the web wallet yourself and run the services you need — the
 [self-hosting guide](/docs/self-hosting) walks through it. That takes our build
 pipeline out of the chain of trust; you still trust the code you build, so read
 it.

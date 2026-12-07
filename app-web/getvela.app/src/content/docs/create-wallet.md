@@ -11,7 +11,7 @@ description: 'Create a Vela wallet with one to seven keys — what each step doe
 
 Creating a wallet takes a minute or two. Open the web wallet at
 [wallet.getvela.app](https://wallet.getvela.app/) — or the browser extension —
-and choose **Create a wallet**.
+and choose **Create Wallet**.
 
 ## Steps
 
@@ -23,13 +23,18 @@ and choose **Create a wallet**.
    [terms](/terms) and [privacy policy](/privacy).
 3. **Create your first key.** Choose how: **this device** (Face ID, Touch ID,
    fingerprint, Windows Hello), **a phone or tablet** (scan a QR code and create
-   it there, where the app offers it), or a **USB security key**. Your device creates the passkey and then
-   signs once with it, so the app knows the key really works before going on.
+   it there, where your browser offers it), or a **USB security key**. A
+   getvela.app passkey is created in [SignThis](/docs/clear-signing-self-host),
+   which opens in a window when you press the button. Your device creates the
+   passkey and then signs once with it, so Vela knows the key really works before
+   going on. In the extension you can first choose a **domain of your own** for
+   the wallet's passkeys; a passkey belongs to its domain for good, and whoever
+   controls that domain can ask it to sign.
 4. **Add more keys, if you want.** Up to seven in total, of any kind. Any one of
    them will be able to sign on its own. If your only key isn't synced anywhere —
-   a security key, or Windows Hello — the app asks for a second one, because a
+   a security key, or Windows Hello — Vela asks for a second one, because a
    single unsynced key is one lost device away from a lost wallet.
-5. **Create.** The app computes your wallet's address from the full set of keys,
+5. **Create.** Vela computes your wallet's address from the full set of keys,
    saves the wallet on this device and opens it. Nothing is sent anywhere yet.
 6. **Save it to Ethereum.** Until then the wallet's address setup is stored
    only in this browser: if this browser's data is cleared first, the wallet may
@@ -55,8 +60,8 @@ transaction. [The account contract](/docs/account-contract) lists every contract
 involved.
 
 The address is **the same on every network**, and it is **counterfactual**: it is
-computed before anything is deployed. Until the wallet is saved to Ethereum, the
-app offers it for receiving on Ethereum only. The contract deploys itself the first time you send from a network,
+computed before anything is deployed. Until the wallet is saved to Ethereum,
+Vela offers it for receiving on Ethereum only. The contract deploys itself the first time you send from a network,
 and that first transaction's fee includes the deployment. Ethereum comes first:
 every other network builds the deployment from the keys it reads there, so the
 wallet sends elsewhere only once it is saved to Ethereum. Creating the wallet

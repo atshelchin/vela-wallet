@@ -65,7 +65,7 @@ be deployed on that network at all.
 
 ## How a transaction is paid for
 
-Vela is an ERC-4337 wallet: you don't broadcast a transaction yourself. The app
+Vela is an ERC-4337 wallet: you don't broadcast a transaction yourself. The wallet
 builds a **UserOperation**, you sign it with one of your keys, and a **relay**
 submits it on-chain and pays the gas up front. (ERC-4337 calls this role a
 bundler.) The relay gets paid back **inside your operation**: the payment is a
@@ -138,7 +138,8 @@ is a bill for more gas than the operation can use.
 - On **Tempo**, which has no native coin, **pathUSD** only.
 
 You choose the fee coin, and the speed (_slow_, _standard_ or _fast_), on the
-confirm screen and in Settings.
+confirm screen. The speed you pick there is remembered for your next
+transactions; there is no separate setting for it.
 
 ### Your first transaction on a network
 
@@ -155,8 +156,7 @@ fee.
 ## Who runs the relay — and who gets the fee
 
 By default every network uses **Vela's relay**, and the fee goes to Vela. You can
-point the wallet at a different relay under **Settings → Advanced → Service
-Endpoints**; one address serves every built-in network, and a custom network
+point the wallet at a different relay under **Settings → Service endpoints**; one address serves every built-in network, and a custom network
 keeps the relay address it was added with. The relay must be
 [vela-relay](https://github.com/mondaylabsltd/vela-relay) — Vela's or one you
 run — because the wallet asks for its fee quote with a Vela-specific method that
@@ -210,7 +210,7 @@ Vela reads balances and simulates transactions through a **pool of RPC
 endpoints** per network — the built-in ones, public fallbacks, and any provider
 keys or endpoints you add — and moves to the next one when an endpoint is slow
 or down. You can set your own endpoint per network under **Settings →
-Networks**, in every app.
+Networks**, in the web wallet and the extension alike.
 
 A balance is one node's answer. A **signing check** is not: a simulation and an
 ownership check count only when two endpoints

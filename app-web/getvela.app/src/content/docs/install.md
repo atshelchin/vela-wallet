@@ -103,7 +103,7 @@ EIP-6963):
 - on a site that supports **Vela Connect**, through the web wallet: the site opens
   wallet.getvela.app in a window and you approve there, with nothing installed.
 
-Vela has no browser of its own inside its apps, and there is no WalletConnect. Every request a dApp makes is decoded and shown to you before you
+Vela has no browser of its own inside the wallet, and there is no WalletConnect. Every request a dApp makes is decoded and shown to you before you
 sign — see [clear signing](/docs/clear-signing).
 
 ## What your device needs
@@ -121,7 +121,7 @@ supports:
 The table is about the device you sign on, not about apps: on a phone or tablet,
 use the web wallet in its browser. If your device can't hold a passkey itself, use
 another phone or a hardware security key. [Signers & security keys](/docs/signers) lists which kinds of key
-each app supports.
+the web wallet and the extension support.
 
 ## The only official addresses
 

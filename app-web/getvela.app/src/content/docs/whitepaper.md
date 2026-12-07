@@ -9,7 +9,7 @@ description: "How Vela works and what you do — and don't — have to trust to 
 
 # Whitepaper
 
-<Callout type="info" title="Status: alpha · last revised November 2026">
+<Callout type="info" title="Status: alpha · last revised December 2026">
 This page describes how Vela works and what you do and don't have to trust to
 use it. Vela is in <a href="/blog/vela-is-in-alpha">alpha</a> — start with small
 amounts. Vela has no token. Everything here can be checked against the
@@ -71,7 +71,7 @@ before you sign.
 
 ```text
 Vela — the web wallet and the browser extension
-  one shared Rust core (rules, crypto, ABI, clear signing) + a native shell each
+  one web app over one Rust core (rules, crypto, ABI, clear signing) compiled to WebAssembly
   • builds the UserOperation and shows what it does
   • asks your key for a WebAuthn assertion
         │  signed UserOperation (fee included)
@@ -89,8 +89,7 @@ No data service sits behind the wallet. The networks are built into the apps;
 prices are read from **Chainlink** price feeds on Ethereum mainnet, and a feed
 older than its heartbeat is shown as unavailable; the record of a wallet's keys
 is its own Safe on Ethereum, written by the wallet's first transaction there
-(the transaction that **saves the wallet to Ethereum**). The **PeerConnect** relay carries a dApp connection made
-by QR code. Signatures are confirmed in **SignThis**, an independent signing page
+(the transaction that **saves the wallet to Ethereum**). Signatures are confirmed in **SignThis**, an independent signing page
 checked by its hash before every signature (signthis.getvela.app, or your own
 deployment). See the [self-hosting guide](/docs/self-hosting).
 
@@ -104,9 +103,10 @@ by its own signer contract created by Safe's factory. The threshold is **1**.
 
 The address is **deterministic and counterfactual**: it is computed with
 `CREATE2` from the Safe setup data, which includes every founding key, before
-anything is deployed. It is the same on every network. You can receive at it
-immediately; your first transaction on each network deploys the wallet and pays
-for it within that transaction's fee.
+anything is deployed. It is the same on every network. Until the wallet is saved
+to Ethereum, receive at it on Ethereum only (see Recovery); after that, your first
+transaction on each network deploys the wallet there and pays for it within that
+transaction's fee.
 
 ### Keys
 
@@ -127,7 +127,7 @@ account differ from chain to chain.
 Passkeys belong to a relying party — Vela's are created for **`getvela.app`**.
 Browsers offer them only to pages on getvela.app or its subdomains (or to origins
 getvela.app declares as related), and a phone's built-in passkeys work only in apps
-getvela.app vouches for. That is what makes them resistant to phishing by
+getvela.app vouches for, of which there are none today. That is what makes them resistant to phishing by
 websites. It does not make them resistant to software you run: Chrome lets an
 extension with permission for getvela.app use them, and a program on your
 computer can ask a security key or a phone for a getvela.app signature directly.
@@ -264,8 +264,8 @@ self-custody gives you is that Vela is not a second party who can.
   browsers offer it only to pages on getvela.app and its subdomains (or origins it
   declares as related).
 - **Software you run** — not covered by the passkey itself. A browser extension
-  with access to getvela.app, an app getvela.app vouches for (today only Vela's
-  own app, on its release key), or a program that talks to a security key or phone
+  with access to getvela.app, an app getvela.app vouches for (today none: there
+  are no Vela phone apps), or a program that talks to a security key or phone
   directly (a CTAP client, which writes the origin into the signed data itself)
   can ask for a getvela.app signature. The system prompt names the domain, not
   the transaction, so whatever you approve there is signed.
@@ -314,7 +314,7 @@ self-custody gives you is that Vela is not a second party who can.
   its own pages from using passkeys, and keeps its analytics script off the page
   that holds a key. If the domain changed hands, its new owner would also control
   which apps may use the passkeys. The extension carries its
-  own code, though by default they still use the relay and the signing page under
+  own code, though by default it still uses the relay and SignThis under
   getvela.app.
 
 ## Recovery
@@ -327,7 +327,7 @@ Every other network builds the wallet's deployment from the keys read from
 Ethereum and checks they derive the same address. On a new device you enter the
 wallet's **address**; the app reads its keys from Ethereum, checks that they
 recompute to that address, and asks **any one** key to sign — the signature must
-verify against one of them. A single-key wallet that is not active yet is
+verify against one of them. A single-key wallet not yet saved to Ethereum is
 recognised from that one signature and the address; a wallet with several keys
 needs every one of its passkeys until it is saved to Ethereum. Wallets created
 before December 2026 are found by the passkey alone in the public **registry
@@ -370,7 +370,7 @@ is the authoritative list.
 
 ## Open source
 
-Everything is MIT-licensed: the wallet (all apps and the core) and the relay.
+Everything is MIT-licensed: the wallet (the web wallet, the extension and the core) and the relay.
 Code:
 [github.com/mondaylabsltd](https://github.com/orgs/mondaylabsltd/repositories).
 

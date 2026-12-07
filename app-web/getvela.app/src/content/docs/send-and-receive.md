@@ -18,9 +18,9 @@ description: 'How to receive and send with Vela — one address on every network
 
 - Your address is **the same on every network**, so you give out one address —
   but the sender still has to use a network Vela supports, or one you've added.
-- You can **receive before your wallet is deployed** on a network. It deploys
-  itself on your first send there — on any network other than Ethereum, once the
-  wallet is [active on Ethereum](/docs/create-wallet).
+- Until your wallet is [saved to Ethereum](/docs/create-wallet), **Receive**
+  offers Ethereum only. After that you can **receive before your wallet is
+  deployed** on a network; it deploys itself on your first send there.
 
 ## Send
 
@@ -30,7 +30,9 @@ description: 'How to receive and send with Vela — one address on every network
 3. **Review.** Vela shows what will happen, the fee, and the name it found for the
    recipient, if any.
 4. **Confirm** with one of your keys — Face ID, a fingerprint, a PIN, or a touch
-   and PIN on your security key.
+   and PIN on your security key. The web wallet asks you to confirm in
+   [SignThis](/docs/clear-signing-self-host); the extension uses SignThis or its
+   own confirm screen, whichever you chose for the wallet.
 
 ### Sending to many, or sweeping
 
@@ -58,7 +60,8 @@ address and no name, never an unchecked one.
 
 The confirm screen shows the fee in the fee coin and in your currency. You can
 pay in the network's coin or, where the relay accepts it, a USD stablecoin, and
-choose a speed (default: fast). When you send the **maximum** of a native coin,
+choose a speed. The speed you pick is where your next transactions start too
+(until you pick one, standard). When you send the **maximum** of a native coin,
 Vela keeps back enough for the fee. [How the fee is calculated](/docs/networks-and-fees).
 
 ### What happens when you confirm

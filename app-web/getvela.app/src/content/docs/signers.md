@@ -25,9 +25,9 @@ checks on-chain the same way. (The first key is verified by Safe's shared
 signer; each additional key by its own small signer contract, created by Safe's
 factory the first time the wallet is deployed on a chain.)
 
-Which kinds each app can use:
+Which kinds the wallet can use:
 
-| App                           | This device | Nearby phone (QR) | Security key                    |
+| Where                         | This device | Nearby phone (QR) | Security key                    |
 | ----------------------------- | ----------- | ----------------- | ------------------------------- |
 | Web wallet, browser extension | Yes         | Yes               | USB or NFC, through the browser |
 
@@ -37,7 +37,7 @@ desktop apps.
 A security key can be your **first** signer, not only a backup. If you would
 rather your wallet never depended on an Apple or Google account at all, create it
 with **two** security keys and keep one somewhere safe. (A wallet whose only key
-isn't synced anywhere can't be created: the app asks for a second key, because
+isn't synced anywhere can't be created: the wallet asks for a second key, because
 losing that one device would lose the wallet.)
 
 ## Why they are chosen at creation

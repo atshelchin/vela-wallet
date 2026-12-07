@@ -61,9 +61,9 @@ you are in. Vela's own deployment stays in the list and cannot be removed.
 
 ## Explanations
 
-**Elume** explains what a request does, before you sign. It is optional, and
-its address is in **Settings → Service endpoints → Request explanations**: it
-can be your own deployment too (https only).
+Explaining a request is SignThis's job: it can link out to **Elume**, which
+explains what a request does before you sign. Vela itself never calls Elume, and
+has no setting for it.
 
 ## What this does not protect against
 

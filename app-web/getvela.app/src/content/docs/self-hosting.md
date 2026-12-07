@@ -29,15 +29,16 @@ funding an address on a chain. Nothing here is needed to use Vela day to day.
 
 ## The map
 
-| Piece                     | What it does                                                                          | Vela's default                     | Can you replace it?                                       | Without it                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------- |
-| **Relay**                 | Receives your signed operation, pays the gas, submits it, collects the fee you signed | `vela-relay-cf.getvela.app`        | Yes — run [vela-relay](#relay) and point the wallet at it | You can't send                                              |
-| **Your Safe on Ethereum** | The record of your wallet's keys: its owners and each key's public key                | Its first transaction on Ethereum  | Not needed — it is your own contract                      | —                                                           |
-| **Networks**              | Each network's name, coin, RPC endpoint, explorer and logo                            | Built into the apps                | Nothing to replace — add any other network in Settings    | —                                                           |
-| **Prices**                | Values in your display currency                                                       | Chainlink price feeds on Ethereum  | Nothing to replace — read through your Ethereum RPC node  | Values show as unavailable; amounts in coins are unaffected |
-| **RPC nodes**             | Reading balances, simulating transactions, reading prices and wallet keys             | Public endpoints per network       | Yes — per network, in Settings → Networks                 | Vela fails over between endpoints                           |
-| **The apps**              | The wallet itself                                                                     | wallet.getvela.app, release builds | Yes — [build them](#web-app)                              | —                                                           |
-| **getvela.app**           | The domain your passkeys belong to                                                    | —                                  | **No** — see [below](#if-getvela-app-disappears)          | —                                                           |
+| Piece                     | What it does                                                                          | Vela's default                     | Can you replace it?                                                           | Without it                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Relay**                 | Receives your signed operation, pays the gas, submits it, collects the fee you signed | `vela-relay-cf.getvela.app`        | Yes — run [vela-relay](#relay) and point the wallet at it                     | You can't send                                                         |
+| **SignThis**              | Shows what you sign and signs it, on a page checked before every signature            | `signthis.getvela.app`             | Only on your passkeys' domain — see [SignThis](/docs/clear-signing-self-host) | The web wallet can't sign; the extension can confirm in its own screen |
+| **Your Safe on Ethereum** | The record of your wallet's keys: its owners and each key's public key                | Its first transaction on Ethereum  | Not needed — it is your own contract                                          | —                                                                      |
+| **Networks**              | Each network's name, coin, RPC endpoint, explorer and logo                            | Built into the apps                | Nothing to replace — add any other network in Settings                        | —                                                                      |
+| **Prices**                | Values in your display currency                                                       | Chainlink price feeds on Ethereum  | Nothing to replace — read through your Ethereum RPC node                      | Values show as unavailable; amounts in coins are unaffected            |
+| **RPC nodes**             | Reading balances, simulating transactions, reading prices and wallet keys             | Public endpoints per network       | Yes — per network, in Settings → Networks                                     | Vela fails over between endpoints                                      |
+| **The apps**              | The wallet itself                                                                     | wallet.getvela.app, release builds | Yes — [build them](#web-app)                                                  | —                                                                      |
+| **getvela.app**           | The domain your passkeys belong to                                                    | —                                  | **No** — see [below](#if-getvela-app-disappears)                              | —                                                                      |
 
 Wallets created before December 2026 also have a record in the public-key
 **registry contract** on Gnosis (`0x94fD…1EA9`). Nobody owns it and Vela no
@@ -95,9 +96,12 @@ such as the relay.
 
 ## Point the wallet at your relay
 
-The web wallet and the extension have one field under **Settings → Advanced →
-Service Endpoints**: the Vela relay. It shows Vela's
-default until you change it; **Reset to Defaults** restores it. The wallet calls
+The web wallet and the extension keep every service address under **Settings →
+Service endpoints**, one row per service: the relay, signing (SignThis) and
+the AI agent. Open **Relay** and press **Change** to enter your
+relay's address. **Reset** appears while the address is your own and brings back
+Vela's; **Reset all**, under the list, returns the relay and the SignThis list to
+Vela's own. The wallet calls
 `/api/health` and shows a badge, green only when the endpoint names itself
 `vela-relay` and reports `status: "ok"`. It saves what you type either way —
 wait for green. A changed endpoint takes effect on the next call rather than the
@@ -161,7 +165,7 @@ curl https://your-relay/api/health        # {"service":"vela-relay","status":"ok
 curl https://your-relay/v1/treasury/100   # your treasury address on Gnosis, and whether it needs gas
 ```
 
-Then put `https://your-relay` in the **Vela relay** field.
+Then enter `https://your-relay` under **Service endpoints → Relay**.
 
 **Know this**
 
@@ -212,10 +216,10 @@ their place:
 All the apps are in [one repository](https://github.com/mondaylabsltd/vela-wallet)
 (MIT). The README lists each app's build steps; the short version:
 
-| App               | Build                                                                                                                          | Signs for your existing getvela.app wallet?              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Browser extension | `cd app-web/vela-wallet && pnpm install && pnpm build:extension`, then load `extension/dist` unpacked at `chrome://extensions` | Yes, with any key                                        |
-| Web wallet        | `cd app-web/vela-wallet && pnpm install && pnpm build`; deploys as a Cloudflare Worker                                         | No — on your domain it is a different wallet (see above) |
+| App               | Build                                                                                                                            | Signs for your existing getvela.app wallet?              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Browser extension | `cd app-web/vela-wallet && bun install && bun run build:extension`, then load `extension/dist` unpacked at `chrome://extensions` | Yes, with any key                                        |
+| Web wallet        | `cd app-web/vela-wallet && bun install && bun run build`; deploys as a Cloudflare Worker                                         | No — on your domain it is a different wallet (see above) |
 
 ## Add a network Vela doesn't ship
 

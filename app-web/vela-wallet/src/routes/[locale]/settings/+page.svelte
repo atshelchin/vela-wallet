@@ -406,7 +406,7 @@
 				});
 				syncAgent();
 			})
-			.then(() => present({ type: 'settings', page: 'agent' }));
+			.then(() => present({ type: 'settings', page: 'endpoints' }));
 	});
 
 	/**
@@ -832,16 +832,6 @@
 		}
 	}
 
-	/** Its row, in 高级 after the service endpoints — the other "which server" row. */
-	const agentRow = $derived<SettingsRowModel>({
-		id: 'agent',
-		icon: 'link-2',
-		title: m.agent.title,
-		subtitle: m.agent.subtitle,
-		value: agentSettings.enabled ? agentStatus.label : m.agent.statusOff,
-		trailing: 'chevron'
-	});
-
 	/**
 	 * dapp-11: Settings › Connected sites — every site holding a grant, each
 	 * with Disconnect, beside the AI agent row (the other "who may use this
@@ -877,10 +867,11 @@
 			: undefined
 	);
 
-	function withAgentRow(rows: SettingsRowModel[]): SettingsRowModel[] {
+	/** Connected sites, in 高级 after the service endpoints (the AI agent is ON that page, B16). */
+	function withSitesRow(rows: SettingsRowModel[]): SettingsRowModel[] {
 		const at = rows.findIndex((row) => row.id === 'endpoints');
-		const added = sitesShown ? [agentRow, sitesRow] : [agentRow];
-		return at < 0 ? rows : [...rows.slice(0, at + 1), ...added, ...rows.slice(at + 1)];
+		if (at < 0 || !sitesShown) return rows;
+		return [...rows.slice(0, at + 1), sitesRow, ...rows.slice(at + 1)];
 	}
 
 	/**
@@ -994,7 +985,7 @@
 			sections: model.sections
 				.map((section) => ({
 					...section,
-					rows: withAgentRow(section.rows.filter((row) => row.id !== 'signing-pages'))
+					rows: withSitesRow(section.rows.filter((row) => row.id !== 'signing-pages'))
 				}))
 				.filter((section) => section.rows.length > 0 || section.appearanceControls === true)
 		};
@@ -1039,9 +1030,9 @@
 					];
 				}
 				if (item.id !== 'endpoints') return [item];
-				const agentItem = { id: 'agent' as const, icon: 'link-2' as const, label: m.agent.title };
+				// The AI agent is a group on Service endpoints (spec 111 B16).
 				const sitesItem = { id: 'sites' as const, icon: 'globe' as const, label: m.sites.title };
-				return sitesShown ? [item, agentItem, sitesItem] : [item, agentItem];
+				return sitesShown ? [item, sitesItem] : [item];
 			})
 		};
 		model = withEraseUnrecoverable(model, m, view.unrecoverable, data.locale);

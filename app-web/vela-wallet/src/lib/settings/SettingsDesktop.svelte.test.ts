@@ -11,7 +11,7 @@ import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildDesktopState } from './fixtures';
 import { withEraseFailure } from './live';
-import type { SettingsDesktopModel, WalletKeysModel } from './model';
+import type { SettingsDesktopModel, WalletKeysModel, AgentPanelModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
 import SettingsDesktop from './SettingsDesktop.svelte';
@@ -298,5 +298,45 @@ describe('closing the add-network dialog', () => {
 		await view.click(view.root.querySelector<HTMLElement>('[role="dialog"] button.close'));
 		await vi.waitFor(() => expect(view.dialog()).toBeNull());
 		expect(view.net).toEqual([]);
+	});
+});
+
+// Spec 111 B16 (owner, 2026-12-07): the AI agent is a group on Service
+// endpoints — no nav entry of its own.
+describe('the AI agent, on Service endpoints (desktop)', () => {
+	const AGENT: AgentPanelModel = {
+		title: 'AI agent',
+		description: 'An AI agent can use this wallet.',
+		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
+		bridge: { id: 'agent-bridge', label: 'Bridge address', value: '' },
+		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },
+		status: { tone: 'neutral', label: 'Off', dot: true },
+		link: {
+			connect: 'Connect with clientmcp.dev',
+			connectHint: 'Sign in with GitHub.',
+			reconnect: 'Reconnect',
+			disconnect: 'Disconnect',
+			ownBridge: 'Use your own bridge',
+			ownOpen: false
+		},
+		wallets: { title: 'Wallets the agent may use', hint: '', rows: [] }
+	};
+
+	it('opens Service endpoints for "agent", the agent group under the relay', async () => {
+		const screen = render(SettingsDesktop, {
+			props: { model: buildDesktopState('dst1', m, IDENTICON), agent: AGENT }
+		});
+		await tick();
+		const labels = [...screen.container.querySelectorAll('nav.settings-nav button')].map((b) =>
+			b.textContent?.trim()
+		);
+		expect(labels).not.toContain('AI agent');
+		expect(screen.component.open('agent')).toBe(true);
+		await tick();
+		expect(screen.container.querySelector('.panel h1')?.textContent?.trim()).toBe(
+			String(m.advanced.endpointsTitle)
+		);
+		expect(screen.container.textContent).toContain('Allow an AI agent');
+		await screen.unmount();
 	});
 });

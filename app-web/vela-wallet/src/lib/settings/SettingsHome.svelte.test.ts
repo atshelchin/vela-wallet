@@ -11,12 +11,7 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildMobileState } from './fixtures';
-import type {
-	MobileSettingsStateId,
-	SettingsHomeModel,
-	SettingsRowModel,
-	WalletKeysModel
-} from './model';
+import type { AgentPanelModel, MobileSettingsStateId, WalletKeysModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import SettingsHome from './SettingsHome.svelte';
 
@@ -440,33 +435,11 @@ describe('Connected sites', () => {
 // Spec 111 D10: Vela collects no usage statistics — no switch for them, in
 // Advanced or anywhere — and the account says it is a Safe.
 describe('no usage statistics, and the Safe line, on the phone', () => {
-	const AGENT: SettingsRowModel = {
-		id: 'agent',
-		icon: 'link-2',
-		title: 'AI agent',
-		subtitle: 'Let an AI agent use this wallet',
-		trailing: 'chevron'
-	};
-
-	/** The agent's row after the endpoints — as the route adds it. */
-	function withAgent(model: SettingsHomeModel): SettingsHomeModel {
-		return {
-			...model,
-			sections: model.sections.map((section) => {
-				const at = section.rows.findIndex((row) => row.id === 'endpoints');
-				if (at < 0) return section;
-				const rows = [...section.rows.slice(0, at + 1), AGENT, ...section.rows.slice(at + 1)];
-				return { ...section, rows };
-			})
-		};
-	}
-
-	it('draws no switch under the AI agent', async () => {
+	it('draws no switch in Advanced', async () => {
 		const screen = render(SettingsHome, {
-			props: { model: withAgent(buildMobileState('st1b', m, IDENTICON)) }
+			props: { model: buildMobileState('st1b', m, IDENTICON) }
 		});
 		await tick();
-		expect(screen.container.textContent).toContain('AI agent');
 		expect(screen.container.querySelector('[role="switch"]')).toBe(null);
 		await screen.unmount();
 	});
@@ -480,6 +453,44 @@ describe('no usage statistics, and the Safe line, on the phone', () => {
 		expect(line?.textContent).toContain('Safe{Wallet}');
 		expect(line?.querySelector('a')?.getAttribute('href')).toBe('https://app.safe.global');
 		expect(line?.previousElementSibling?.classList.contains('keys')).toBe(true);
+		await screen.unmount();
+	});
+});
+
+// Spec 111 B16 (owner, 2026-12-07): the AI agent's bridge is managed on
+// Service endpoints, beside the relay — no AI agent row of its own.
+describe('the AI agent, on Service endpoints (phone)', () => {
+	const AGENT: AgentPanelModel = {
+		title: 'AI agent',
+		description: 'An AI agent can use this wallet.',
+		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
+		bridge: { id: 'agent-bridge', label: 'Bridge address', value: '' },
+		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },
+		status: { tone: 'neutral', label: 'Off', dot: true },
+		link: {
+			connect: 'Connect with clientmcp.dev',
+			connectHint: 'Sign in with GitHub.',
+			reconnect: 'Reconnect',
+			disconnect: 'Disconnect',
+			ownBridge: 'Use your own bridge',
+			ownOpen: false
+		},
+		wallets: { title: 'Wallets the agent may use', hint: '', rows: [] }
+	};
+
+	it('opens Service endpoints for "agent", with the agent group under the relay', async () => {
+		const screen = render(SettingsHome, {
+			props: { model: buildMobileState('st1b', m, IDENTICON), agent: AGENT }
+		});
+		await tick();
+		const rows = [...screen.container.querySelectorAll('.scroll .row .title')].map((t) =>
+			t.textContent?.trim()
+		);
+		expect(rows).not.toContain('AI agent');
+		expect(screen.component.open('agent')).toBe(true);
+		await tick();
+		expect(screen.container.textContent).toContain(String(m.advanced.endpointsTitle));
+		expect(screen.container.textContent).toContain('Allow an AI agent');
 		await screen.unmount();
 	});
 });

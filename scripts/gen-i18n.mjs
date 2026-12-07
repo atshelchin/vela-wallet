@@ -1635,6 +1635,9 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `settings.advanced.feeSpeed{Title,Subtitle}` (4 leaves) and the
 //   `settings.feeSpeed` branch; `send.feeSpeedOnce` now says the pick is
 //   remembered: 1548 paths, 1449 leaves, 99 branches.
+// Spec 111 B16 (2026-12-07, the AI agent on Service endpoints): no key
+//   added or removed; `settings.advanced.endpointsSubtitle` names both
+//   services now. 1548 paths, 1449 leaves, 99 branches.
 if (PATHS.length !== 1548) fail(`expected 1548 paths (1449 leaf + 99 branch), got ${PATHS.length}`);
 if (leafSet.size !== 1449) fail(`expected 1449 leaf paths, got ${leafSet.size}`);
 

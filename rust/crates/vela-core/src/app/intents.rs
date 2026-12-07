@@ -31,7 +31,7 @@ use crate::{i18n, prefs, storage_catalog};
 
 /// The settings pages a [`Screen::Settings`] may name (each shell lays out
 /// the ones it has).
-pub const SETTINGS_PAGES: [&str; 10] = [
+pub const SETTINGS_PAGES: [&str; 9] = [
     "account",
     // Region format (currency, number, date, time) is on Appearance.
     "appearance",
@@ -42,7 +42,7 @@ pub const SETTINGS_PAGES: [&str; 10] = [
     // The official accounts are part of About (owner, 2026-12-07): there is
     // no Community page to open.
     "about",
-    "agent",
+    // The AI agent is a group on "endpoints" (spec 111 B16).
     "signing-venue",
     "signing-pages",
 ];

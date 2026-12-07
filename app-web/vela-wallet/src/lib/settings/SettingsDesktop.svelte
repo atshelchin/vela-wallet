@@ -56,6 +56,7 @@
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
 	import SwitchRow from './ui/SwitchRow.svelte';
+	import SectionLabel from './ui/SectionLabel.svelte';
 	import VenueList from './ui/VenueList.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
@@ -78,8 +79,8 @@
 		/** Spec 110 D14: the Security panel's second row — Recovery mode (web only). */
 		securityExtra?: import('svelte').Snippet;
 		/**
-		 * Spec 103: Settings → AI agent, with its live state — web only, so the
-		 * route adds its nav entry. Absent in the gallery.
+		 * Spec 103: the AI agent, with its live state — a group on Service
+		 * endpoints (spec 111 B16). Absent in the gallery.
 		 */
 		agent?: AgentPanelModel;
 		/** dapp-11: Settings › Connected sites — the extension only. */
@@ -187,8 +188,6 @@
 				};
 			case 'about':
 				return { title: model.about.title, description: undefined };
-			case 'agent':
-				return { title: agent?.title ?? model.title, description: undefined };
 			case 'sites':
 				return { title: sites?.title ?? model.title, description: sites?.subtitle };
 			case 'security':
@@ -228,7 +227,6 @@
 		'storage',
 		'feedback',
 		'about',
-		'agent',
 		'sites',
 		'security',
 		'signing-pages'
@@ -247,8 +245,9 @@
 			overlay = 'add-network';
 			return true;
 		}
-		const panel = id === 'signing-venue' ? 'account' : id;
-		if (!PANELS.has(panel) || (panel === 'agent' && agent === undefined)) return false;
+		// The AI agent is a group on Service endpoints (spec 111 B16).
+		const panel = id === 'signing-venue' ? 'account' : id === 'agent' ? 'endpoints' : id;
+		if (!PANELS.has(panel)) return false;
 		if (panel === 'sites' && sites === undefined) return false;
 		if (panel === 'security' && security === undefined) return false;
 		closeOverlay();
@@ -482,6 +481,22 @@
 						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 				/>
+				{#if agent !== undefined}
+					<!-- Spec 111 B16: the AI agent's bridge is one of the services
+					     this wallet talks to, so it is managed here, beside the
+					     relay (owner, 2026-12-07). -->
+					<SectionLabel label={agent.title} />
+					<AgentPanel
+						panel={agent}
+						onenable={(on) => onprefevent?.({ kind: 'agent', on })}
+						onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
+						ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
+						onlink={() => onprefevent?.({ kind: 'agent-link' })}
+						onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
+						onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
+						onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
+					/>
+				{/if}
 			{:else if page === 'storage'}
 				<!-- A row's Clear asks first, as on the phone: here it cleared the
 				     whole address book on one click (spec 072). -->
@@ -526,17 +541,6 @@
 							id,
 							storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
 						)}
-				/>
-			{:else if page === 'agent' && agent !== undefined}
-				<AgentPanel
-					panel={agent}
-					onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-					onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-					ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-					onlink={() => onprefevent?.({ kind: 'agent-link' })}
-					onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-					onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-					onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
 				/>
 			{/if}
 		</div>

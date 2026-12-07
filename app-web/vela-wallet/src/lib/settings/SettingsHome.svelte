@@ -96,8 +96,8 @@
 		/** Spec 110 D14: the Security section's second row — Recovery mode (web only). */
 		securityExtra?: import('svelte').Snippet;
 		/**
-		 * Spec 103: Settings → AI agent, with its live state — web only, so the
-		 * route adds the row that opens it. Absent in the gallery.
+		 * Spec 103: the AI agent, with its live state — a group on Service
+		 * endpoints (spec 111 B16). Absent in the gallery.
 		 */
 		agent?: AgentPanelModel;
 		/** dapp-11: Settings › Connected sites — the extension only (no grants elsewhere). */
@@ -195,7 +195,8 @@
 		// Spec 102: the account's venue, and the pages this device trusts.
 		'signing-venue': 'signing-venue',
 		'signing-pages': 'signing-pages',
-		agent: 'agent',
+		// The AI agent is a group on Service endpoints (spec 111 B16).
+		agent: 'endpoints',
 		sites: 'sites'
 	};
 
@@ -303,8 +304,6 @@
 				return { title: model.storage.title, subtitle: model.storage.subtitle };
 			case 'about':
 				return { title: model.about.title, subtitle: undefined };
-			case 'agent':
-				return agent && { title: agent.title, subtitle: undefined };
 			case 'sites':
 				return sites && { title: sites.title, subtitle: sites.subtitle };
 			case 'signing-venue':
@@ -561,6 +560,22 @@
 						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 				/>
+				{#if agent !== undefined}
+					<!-- Spec 111 B16: the AI agent's bridge is one of the services
+					     this wallet talks to, so it is managed here, beside the
+					     relay (owner, 2026-12-07). -->
+					<SectionLabel label={agent.title} />
+					<AgentPanel
+						panel={agent}
+						onenable={(on) => onprefevent?.({ kind: 'agent', on })}
+						onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
+						ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
+						onlink={() => onprefevent?.({ kind: 'agent-link' })}
+						onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
+						onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
+						onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
+					/>
+				{/if}
 			{:else if page === 'storage'}
 				<StoragePanel
 					panel={model.storage}
@@ -592,17 +607,6 @@
 							id,
 							storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
 						)}
-				/>
-			{:else if page === 'agent' && agent !== undefined}
-				<AgentPanel
-					panel={agent}
-					onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-					onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-					ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-					onlink={() => onprefevent?.({ kind: 'agent-link' })}
-					onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-					onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-					onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
 				/>
 			{/if}
 		{/if}

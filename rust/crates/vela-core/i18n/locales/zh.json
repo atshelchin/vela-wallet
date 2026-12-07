@@ -86,7 +86,7 @@
       "addNetworkTitle": "添加网络",
       "addNetworkSubtitle": "添加自定义 EVM 网络",
       "endpointsTitle": "服务节点",
-      "endpointsSubtitle": "交易中继"
+      "endpointsSubtitle": "交易中继和 AI 智能体"
     },
     "feedback": {
       "title": "反馈",

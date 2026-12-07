@@ -144,12 +144,6 @@ export type SettingsPageId =
 	/** Spec 102 — the signing pages this device trusts (Settings → Signing pages). */
 	| 'signing-pages'
 	/**
-	 * Spec 103 — the AI agent: whether this wallet answers a remote agent
-	 * through a ClientMCP bridge, and which bridge. Web only, so the route adds
-	 * its row and nav entry; the fixtures draw neither.
-	 */
-	| 'agent'
-	/**
 	 * dapp-11 — the sites that hold a grant, each with Disconnect. Extension
 	 * only (no grants elsewhere), so the route adds its row and nav entry.
 	 */

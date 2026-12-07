@@ -84,9 +84,9 @@ async function openAgentSettings(page: Page): Promise<void> {
 	await page.getByRole('button', { name: 'Enter (seed fixture wallet)' }).click();
 	await page.waitForURL(/\/en\/wallet$/);
 	await page.goto('/en/settings');
-	// Its row is in Advanced, folded on the phone layout.
+	// On Service endpoints (spec 111 B16), in Advanced, folded on the phone layout.
 	await page.getByRole('button', { name: 'Advanced' }).click();
-	await page.getByText(en('settings.agent.title'), { exact: true }).first().click();
+	await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).first().click();
 	await expect(page.getByTestId('agent-connect')).toBeVisible();
 }
 

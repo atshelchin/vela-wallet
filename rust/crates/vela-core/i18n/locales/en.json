@@ -86,7 +86,7 @@
       "addNetworkTitle": "Add Network",
       "addNetworkSubtitle": "Add custom EVM network",
       "endpointsTitle": "Service Endpoints",
-      "endpointsSubtitle": "Transaction relay"
+      "endpointsSubtitle": "Relay and AI agent"
     },
     "feedback": {
       "title": "Send feedback",

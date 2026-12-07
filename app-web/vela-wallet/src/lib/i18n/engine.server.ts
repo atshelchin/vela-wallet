@@ -725,7 +725,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			detailsIncluded: k('componentsUi.bugReport.detailsIncluded'),
 			detailsView: k('componentsUi.bugReport.detailsView'),
 			detailsHide: k('componentsUi.bugReport.detailsHide'),
-			consent: k('componentsUi.bugReport.consent'),
 			sendHelp: k('componentsUi.bugReport.sendHelp'),
 			sending: k('componentsUi.bugReport.sending'),
 			thanksTitle: k('componentsUi.bugReport.thanksTitle'),

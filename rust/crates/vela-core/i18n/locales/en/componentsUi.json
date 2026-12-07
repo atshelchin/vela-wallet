@@ -15,7 +15,6 @@
       "screenshotsLimit": "Only {{max}} fit in one report — the rest weren't added.",
       "screenshotUnsupported": "That file couldn't be opened as an image.",
       "dropHint": "Drop or paste images here",
-      "consent": "Only what's shown here is sent: your words, your screenshots and the device details. Your passkeys are never part of it.",
       "sending": "Sending…",
       "screenshotsDropped": "Your screenshots couldn't be uploaded. You can add them on the issue page.",
       "viewIssue": "View on GitHub",

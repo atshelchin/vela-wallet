@@ -1624,8 +1624,11 @@ for (let i = 1; i < PATHS.length; i++) {
 //   the switch's `settings.analytics.{title,subtitle}` and the desktop panel
 //   that held it, `settings.sections.privacy` — and −1 branch
 //   (`settings.analytics`): 1555 paths, 1455 leaves, 100 branches.
-if (PATHS.length !== 1555) fail(`expected 1555 paths (1455 leaf + 100 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1455) fail(`expected 1455 leaf paths, got ${leafSet.size}`);
+// Owner, 2026-12-07: − `componentsUi.bugReport.consent` (the bug report's
+//   "only what's shown here is sent…" line goes, not replaced): 1554 paths,
+//   1454 leaves, 100 branches.
+if (PATHS.length !== 1554) fail(`expected 1554 paths (1454 leaf + 100 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1454) fail(`expected 1454 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
 

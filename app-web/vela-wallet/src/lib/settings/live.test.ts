@@ -1130,7 +1130,6 @@ describe('the relayer bootstrap sheet', () => {
 		const panel = liveRelayReport(rm, facts);
 		expect(panel.send).toBe(m.bugReport.sendHelp);
 		expect(panel.title).toBe(m.bugReport.helpTitle);
-		expect(panel.consent).toBe(m.bugReport.consent);
 		expect(panel.fallback.retry).toBe(m.common.tryAgain);
 		expect(panel.previewLines).toEqual([
 			`${m.bugReport.previewVersion}: v0.9.7 (abc1234)`,

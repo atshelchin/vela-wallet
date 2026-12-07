@@ -294,7 +294,7 @@
 			<Callout callout={{ tone: 'danger', text: st.networkDetail.callout?.text ?? '' }} />
 		</div>
 		<div class="cell" id="gallery-settings-callout-info">
-			<Callout callout={{ tone: 'info', text: st.feedback.consent }} />
+			<Callout callout={{ tone: 'info', text: st.feedback.subtitle }} />
 		</div>
 	</section>
 

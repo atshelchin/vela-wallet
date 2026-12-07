@@ -1264,9 +1264,8 @@ export function withEraseFailureDesktop(
 /**
  * The report's preview lines, which are the report (spec 081 FR-016).
  *
- * The fixture drew five invented lines — `iOS 26.0`, `zh`, two dashes — under
- * a consent note promising that the preview IS what leaves the device. This
- * builder makes that true by calling the SAME function the payload is built
+ * The fixture drew five invented lines — `iOS 26.0`, `zh`, two dashes — where
+ * the preview must be what leaves the device. This builder makes that true by calling the SAME function the payload is built
  * from (`services/bug-report.ts`), so the two cannot drift apart again.
  */
 export function withFeedback(
@@ -1944,7 +1943,7 @@ export function liveRelayUnreachable(
 /**
  * Issue 466: the report a relay stop's "Report this" opens — the in-app
  * report sheet, with this device's five preview lines from the same call the
- * payload's `environment` is built from, so the consent line stays true. Its
+ * payload's `environment` is built from, so the preview stays true. Its
  * words are the core's (`SendView.relay_report`), seeded into the draft when
  * the button is pressed.
  */

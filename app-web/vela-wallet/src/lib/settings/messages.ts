@@ -520,7 +520,6 @@ export interface SettingsMessages {
 		detailsIncluded: string;
 		detailsView: string;
 		detailsHide: string;
-		consent: string;
 		sendHelp: string;
 		/** Spec 081: the button while the endpoint is being asked. */
 		sending: string;
@@ -1133,7 +1132,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.bugReport.detailsIncluded',
 	'componentsUi.bugReport.detailsView',
 	'componentsUi.bugReport.detailsHide',
-	'componentsUi.bugReport.consent',
 	'componentsUi.bugReport.sendHelp',
 	'componentsUi.bugReport.sending',
 	'componentsUi.bugReport.thanksTitle',

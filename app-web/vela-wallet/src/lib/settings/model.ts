@@ -710,17 +710,15 @@ export interface FeedbackModel {
 	label: string;
 	/**
 	 * The diagnostics, folded into one quiet line (round 3, owner): "Version
-	 * and device info are included · View". `view` opens the rows below and
-	 * the consent with them; `hide` folds them again.
+	 * and device info are included · View". `view` opens the rows below;
+	 * `hide` folds them again.
 	 */
 	details: { included: string; view: string; hide: string };
 	/**
 	 * What the folded rows show — and, since spec 081, literally the payload's
-	 * `environment` field. The consent note with them says "only what you see
-	 * is sent"; these lines are the only reason that sentence is true.
+	 * `environment` field: what is shown is what is sent.
 	 */
 	previewLines: string[];
-	consent: string;
 	send: string;
 	/** The button's own busy label — busy is never disabled (founder's rule). */
 	sending: string;

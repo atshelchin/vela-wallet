@@ -887,9 +887,9 @@ export function feedbackPanel(m: FeedbackMessages): FeedbackModel {
 		//
 		// These five are the BOARD's — a picture of a phone in Chinese on iOS,
 		// which is what a gallery state is for. The live screen replaces every
-		// one of them through `live.withFeedback`, and it must: the consent
-		// note promises the preview is what gets sent, and until spec 081 the
-		// only thing this list described was itself.
+		// one of them through `live.withFeedback`, and it must: the preview
+		// is what gets sent, and until spec 081 the only thing this list
+		// described was itself.
 		previewLines: [
 			`${m.bugReport.previewVersion}: v${APP_VERSION} (${APP_COMMIT})`,
 			`${m.bugReport.previewPlatform}: iOS 26.0`,
@@ -897,7 +897,6 @@ export function feedbackPanel(m: FeedbackMessages): FeedbackModel {
 			`${m.bugReport.previewRpc}: ${m.bugReport.previewNone}`,
 			`${m.bugReport.previewFailures}: ${m.bugReport.previewNone}`
 		],
-		consent: m.bugReport.consent,
 		send: m.bugReport.sendHelp,
 		sending: m.bugReport.sending,
 		success: {

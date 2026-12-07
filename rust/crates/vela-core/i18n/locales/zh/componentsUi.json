@@ -477,7 +477,6 @@
       "screenshotsLimit": "每份反馈最多 {{max}} 张，其余的没有添加。",
       "screenshotUnsupported": "这个文件无法作为图片打开。",
       "dropHint": "拖入或粘贴图片",
-      "consent": "只会发送这里显示的内容：你的描述、截图和设备信息，绝不涉及你的通行密钥。",
       "sending": "发送中…",
       "screenshotsDropped": "截图没能上传，可在问题页面补上。",
       "viewIssue": "在 GitHub 查看",

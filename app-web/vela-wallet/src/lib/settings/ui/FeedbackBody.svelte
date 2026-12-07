@@ -553,12 +553,6 @@
 						{/if}
 					{/each}
 				</dl>
-				<!-- Quiet, not boxed (v2 A4), and neutral: a promise reads as one
-				     without a tint or a coloured icon. -->
-				<p class="consent">
-					<Icon icon={UTILITY_ICONS.info} />
-					<span>{panel.consent}</span>
-				</p>
 			</div>
 		</div>
 
@@ -937,8 +931,7 @@
 	}
 
 	/* 14 at the standard size, centred on the first line whatever the scale. */
-	.shots-note :global(svg),
-	.consent :global(svg) {
+	.shots-note :global(svg) {
 		width: 1.25em;
 		height: 1.25em;
 		margin-top: calc((var(--leading-normal) * 1em - 1.25em) / 2);
@@ -1016,21 +1009,7 @@
 		grid-column: 1 / -1;
 	}
 
-	/* --- consent, fallback ------------------------------------------------ */
-
-	.consent {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-sm);
-		margin: 0;
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-muted);
-	}
-
-	.consent :global(svg) {
-		color: var(--color-fg-muted);
-	}
+	/* --- fallback ---------------------------------------------------------- */
 
 	/* The block and its button travel together: scrolled into view as one
 	   when the endpoint falls back (v3 B6), with a little air around them. */

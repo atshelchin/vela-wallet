@@ -458,7 +458,7 @@ describe('FeedbackBody — what will be sent', () => {
 	const toggle = (root: HTMLElement) =>
 		root.querySelector('button.details-toggle') as HTMLButtonElement;
 
-	it('folds into one quiet line, "included · View", that opens the rows and the consent', async () => {
+	it('folds into one quiet line, "included · View", that opens the rows', async () => {
 		const { root } = await drawn();
 		const line = root.querySelector('.details-line') as HTMLElement;
 		expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe(
@@ -469,8 +469,8 @@ describe('FeedbackBody — what will be sent', () => {
 		expect(body.getBoundingClientRect().height).toBe(0);
 		expect(toggle(root).getAttribute('aria-expanded')).toBe('false');
 		expect(toggle(root).getAttribute('aria-controls')).toBe(body.id);
-		// The consent (passkeys never sent) is folded WITH the rows it is about.
-		expect(body.querySelector('.consent')?.textContent?.trim()).toBe(String(panel().consent));
+		// No consent sentence under them (owner, 2026-12-07).
+		expect(body.querySelector('.consent')).toBe(null);
 		toggle(root).click();
 		await tick();
 		expect(body.hidden).toBe(false);
@@ -482,7 +482,7 @@ describe('FeedbackBody — what will be sent', () => {
 		expect(body.hidden).toBe(true);
 	});
 
-	it('draws the toggle and the consent’s icon in neutral ink, never the info blue', async () => {
+	it('draws the toggle in neutral ink', async () => {
 		const { root } = await drawn();
 		toggle(root).click();
 		await tick();
@@ -495,9 +495,6 @@ describe('FeedbackBody — what will be sent', () => {
 			return value;
 		};
 		expect(getComputedStyle(toggle(root)).color).toBe(probe('var(--color-fg-base)'));
-		const icon = root.querySelector('.consent svg') as SVGElement;
-		expect(getComputedStyle(icon).color).toBe(probe('var(--color-fg-muted)'));
-		expect(getComputedStyle(icon).color).not.toBe(probe('var(--color-info-base)'));
 	});
 
 	it('lays each environment line out as a label and its value, split at the first ": "', async () => {
@@ -516,12 +513,6 @@ describe('FeedbackBody — what will be sent', () => {
 		expect(getComputedStyle(root.querySelector('.env dd') as HTMLElement).fontFamily).not.toMatch(
 			/mono/i
 		);
-	});
-
-	it('says the consent quietly — no tinted box', async () => {
-		const { root } = await drawn();
-		const consent = root.querySelector('.consent') as HTMLElement;
-		expect(getComputedStyle(consent).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 	});
 });
 

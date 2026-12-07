@@ -522,8 +522,8 @@
 				/>
 			{:else if page === 'feedback'}
 				<!-- Spec 081 FR-016: the phone's sheet body, as a panel. Same
-				     component, so the preview lines and the consent note cannot
-				     say one thing on a laptop and another on a phone. -->
+				     component, so the preview lines cannot say one thing on a
+				     laptop and another on a phone. -->
 				<FeedbackBody
 					panel={model.feedback}
 					onsend={onfeedbacksend}

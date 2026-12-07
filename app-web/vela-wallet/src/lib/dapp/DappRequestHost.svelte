@@ -68,9 +68,6 @@
 	import { networkAdmin, onDappAddSettled } from '#lib/settings/core/network-admin.svelte.ts';
 	import type { DappAddOutcome } from '#lib/core/generated/DappAddOutcome.ts';
 	import { isSigningMethod } from '#lib/services/dapp-submit.ts';
-	import { track } from '#lib/analytics/index.ts';
-	import { dappRequestKind } from '#lib/analytics/dapp.ts';
-	import { TX_REQUEST_KINDS } from '#lib/analytics/catalog.ts';
 
 	interface Props {
 		/**
@@ -498,17 +495,6 @@
 				owing = null;
 				signingTransport = null;
 				void answerRequest(incoming.rid, error ? { error } : { result }, opHash);
-				// Usage statistics: the person's answer — never the site, the
-				// message or the transaction, and never for a request that puts a
-				// transaction on chain (§35, review 1-8: no event may be linked to
-				// one). An approval is counted bare (no kind, no network): an
-				// approved signature can be taken on chain by the site. A
-				// rejection signs nothing, so it says its kind and network.
-				const answered = { kind: dappRequestKind(incoming.method), chain: chainId || undefined };
-				if (!TX_REQUEST_KINDS.includes(answered.kind)) {
-					if (!error) track('dapp_request_approved');
-					else if (error.code === 4001) track('dapp_request_rejected', answered);
-				}
 				// A request the CORE refuses outright is answered the moment it
 				// arrives — so the page never hangs — but the sheet is still
 				// explaining WHY; the person's dismissal is what leaves (081).
@@ -602,7 +588,6 @@
 		addingChain = null;
 		busy = false;
 		if (outcome.type === 'added') {
-			track('dapp_request_approved');
 			await publishExtChains();
 			await answerRequest(id, { result: null });
 		} else {
@@ -610,7 +595,6 @@
 				code: 4001,
 				message: 'User rejected the request'
 			};
-			if (error.code === 4001) track('dapp_request_rejected', { kind: 'add_network', chain });
 			await answerRequest(id, { error });
 		}
 		request = null;
@@ -711,7 +695,6 @@
 		const current = request;
 		try {
 			await approve(current, facts, chainId, () => claimFor(current.rid, 'approve'));
-			track('dapp_connect_approved', { chain: chainId || undefined });
 			owing = null;
 			stage = { kind: 'done' };
 			request = null;
@@ -733,7 +716,6 @@
 	async function onCancel(): Promise<void> {
 		if (busy) return;
 		busy = true;
-		if (stage.kind === 'consent') track('dapp_connect_rejected', { chain: chainId || undefined });
 		const rid = owing;
 		owing = null;
 		// The card goes BEFORE the answer is awaited: the worker hands the next

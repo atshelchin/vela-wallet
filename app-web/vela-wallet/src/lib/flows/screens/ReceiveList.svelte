@@ -14,7 +14,6 @@
 	import type { ReceiveListModel } from '../model';
 	import { fill } from '#lib/wallet/messages.ts';
 	import { copyText } from '#lib/services/clipboard.ts';
-	import { track } from '#lib/analytics/index.ts';
 
 	interface Props {
 		model: ReceiveListModel;
@@ -49,7 +48,6 @@
 		// drawn row (the gallery) has no whole address and copies nothing.
 		const address = model.rows[index]?.addressFull;
 		void copyText(address ?? '');
-		if (address !== undefined) track('receive_address_copied');
 		copiedIndex = index;
 		clearTimeout(copyTimer);
 		copyTimer = setTimeout(() => (copiedIndex = -1), 150);

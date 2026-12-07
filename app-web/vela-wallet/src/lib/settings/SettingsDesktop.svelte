@@ -71,12 +71,6 @@
 		/** A preference control was used (spec 028 T433). Absent = gallery. */
 		onprefevent?: (event: SettingsPrefEvent) => void;
 		/**
-		 * "Share anonymous usage statistics", with its live state: the Privacy
-		 * panel, whose nav entry the route adds beside the AI agent's (owner,
-		 * 2026-10-29 — it stood in About). Absent in the gallery.
-		 */
-		analytics?: SwitchRowModel;
-		/**
 		 * R22: the Security section — "Refuse blind signing", with its live
 		 * state (`refuse-blind.svelte.ts`), placed above Advanced so it is
 		 * found. Absent in the gallery.
@@ -131,7 +125,6 @@
 		onsignout,
 		onnetevent,
 		onprefevent,
-		analytics,
 		security,
 		securityExtra,
 		agent,
@@ -205,8 +198,6 @@
 				return { title: agent?.title ?? model.title, description: undefined };
 			case 'sites':
 				return { title: sites?.title ?? model.title, description: sites?.subtitle };
-			case 'privacy':
-				return { title: model.privacy.title, description: undefined };
 			case 'security':
 				return { title: security?.title ?? model.title, description: undefined };
 			case 'signing-pages':
@@ -249,7 +240,6 @@
 		'about',
 		'agent',
 		'sites',
-		'privacy',
 		'security',
 		'signing-pages'
 	]);
@@ -270,7 +260,6 @@
 		const panel = id === 'signing-venue' ? 'account' : id;
 		if (!PANELS.has(panel) || (panel === 'agent' && agent === undefined)) return false;
 		if (panel === 'sites' && sites === undefined) return false;
-		if (panel === 'privacy' && analytics === undefined) return false;
 		if (panel === 'security' && security === undefined) return false;
 		closeOverlay();
 		openPage(panel as SettingsPageId);
@@ -565,8 +554,6 @@
 					onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
 				/>
 				{#if securityExtra}{@render securityExtra()}{/if}
-			{:else if page === 'privacy' && analytics !== undefined}
-				<SwitchRow row={analytics} onchange={(on) => onprefevent?.({ kind: 'analytics', on })} />
 			{:else if page === 'sites' && sites !== undefined}
 				<SitesPanel
 					panel={sites}

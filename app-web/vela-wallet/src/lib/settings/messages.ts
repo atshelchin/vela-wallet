@@ -39,8 +39,6 @@ export interface SettingsMessages {
 		advanced: string;
 		/** The official X / Telegram / Discord links (founder, 2026-09-27). */
 		community: string;
-		/** The desktop's panel for "Share anonymous usage statistics". */
-		privacy: string;
 		/** R22: "Security" — where "Refuse blind signing" is. */
 		security: string;
 	};
@@ -50,8 +48,6 @@ export interface SettingsMessages {
 		openInSafe: string;
 	};
 	feedback: { title: string; subtitle: string };
-	/** "Share anonymous usage statistics" — the web wallet's and extension's switch. */
-	analytics: { title: string; subtitle: string };
 	/**
 	 * R22 (review 1-3): "Refuse blind signing" — every request Vela can't read
 	 * or check in full is refused instead of offered "… anyway".
@@ -856,14 +852,11 @@ export const SETTINGS_KEYS = [
 	'settings.sections.localization',
 	'settings.sections.advanced',
 	'settings.sections.community',
-	'settings.sections.privacy',
 	'settings.sections.security',
 	'settings.account.switch',
 	'settings.account.openInSafe',
 	'settings.feedback.title',
 	'settings.feedback.subtitle',
-	'settings.analytics.title',
-	'settings.analytics.subtitle',
 	'settings.refuseBlind.title',
 	'settings.refuseBlind.subtitle',
 	'settings.agent.title',

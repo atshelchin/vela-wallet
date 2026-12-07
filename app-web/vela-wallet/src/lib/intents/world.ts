@@ -23,7 +23,6 @@ export type World = {
 		numberFormat: string;
 		dateFormat: string;
 		timeFormat: string;
-		analytics: boolean;
 	};
 	/** `wallets`: the ones the person lets the agent use (spec 107 E8). */
 	agent: { enabled: boolean; wallets: string[] };
@@ -53,8 +52,7 @@ function coreWorld(world: World): Record<string, unknown> {
 			text_scale: world.preferences.textScale,
 			number_format: world.preferences.numberFormat,
 			date_format: world.preferences.dateFormat,
-			time_format: world.preferences.timeFormat,
-			analytics: world.preferences.analytics
+			time_format: world.preferences.timeFormat
 		},
 		agent_enabled: world.agent.enabled,
 		agent_wallets: world.agent.wallets,

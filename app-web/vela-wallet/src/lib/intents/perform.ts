@@ -8,7 +8,6 @@
  */
 import { goto } from '$app/navigation';
 import { match, resolve } from '$app/paths';
-import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 import { agentSettings } from '#lib/agent/settings.svelte.ts';
 import type { IntentAction } from '#lib/core/generated/IntentAction.ts';
@@ -145,9 +144,6 @@ async function setPreference(preference: IntentPreference): Promise<void> {
 			return;
 		case 'fee_speed':
 			if (preference.value !== 'rapid') feeTierPreference.choose(preference.value);
-			return;
-		case 'analytics':
-			analyticsConsent.set(preference.value);
 			return;
 	}
 }

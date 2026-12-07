@@ -18,7 +18,6 @@ import type {
 	WalletKeysModel
 } from './model';
 import type { SettingsNetEvent } from './net-events';
-import type { SettingsPrefEvent } from './pref-events';
 import SettingsHome from './SettingsHome.svelte';
 
 const m = words();
@@ -438,17 +437,9 @@ describe('Connected sites', () => {
 	});
 });
 
-// Owner, 2026-10-29: "Share anonymous usage statistics" left About for 高级,
-// under the AI agent and the connected sites — the rows about who sees this
-// wallet — and the account says it is a Safe.
-describe('usage statistics and the Safe line, on the phone', () => {
-	const ANALYTICS = {
-		id: 'settings-analytics',
-		icon: 'eye-off' as const,
-		title: 'Share anonymous usage statistics',
-		subtitle: 'Which screens open and which steps finish.',
-		on: false
-	};
+// Spec 111 D10: Vela collects no usage statistics — no switch for them, in
+// Advanced or anywhere — and the account says it is a Safe.
+describe('no usage statistics, and the Safe line, on the phone', () => {
 	const AGENT: SettingsRowModel = {
 		id: 'agent',
 		icon: 'link-2',
@@ -470,33 +461,12 @@ describe('usage statistics and the Safe line, on the phone', () => {
 		};
 	}
 
-	it('stands in Advanced right under the AI agent, and reports a flip', async () => {
-		const prefs: SettingsPrefEvent[] = [];
+	it('draws no switch under the AI agent', async () => {
 		const screen = render(SettingsHome, {
-			props: {
-				model: withAgent(buildMobileState('st1b', m, IDENTICON)),
-				analytics: ANALYTICS,
-				onprefevent: (event: SettingsPrefEvent) => prefs.push(event)
-			}
+			props: { model: withAgent(buildMobileState('st1b', m, IDENTICON)) }
 		});
 		await tick();
-		const toggle = screen.container.querySelector<HTMLButtonElement>('[role="switch"]');
-		expect(toggle?.getAttribute('aria-checked')).toBe('false');
-		const before = toggle?.previousElementSibling;
-		expect(before?.querySelector('.title')?.textContent?.trim()).toBe('AI agent');
-		// One of the group: a hairline under it, as between the rows.
-		expect(toggle?.classList.contains('divider')).toBe(true);
-		toggle?.click();
-		expect(prefs).toEqual([{ kind: 'analytics', on: true }]);
-		await screen.unmount();
-	});
-
-	it('is not in About any more', async () => {
-		const screen = render(SettingsHome, {
-			props: { model: withAgent(buildMobileState('st14', m, IDENTICON)), analytics: ANALYTICS }
-		});
-		await tick();
-		expect(screen.container.textContent).toContain(String(m.about.footer));
+		expect(screen.container.textContent).toContain('AI agent');
 		expect(screen.container.querySelector('[role="switch"]')).toBe(null);
 		await screen.unmount();
 	});

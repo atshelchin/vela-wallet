@@ -38,7 +38,6 @@
 	// The CJK face's stylesheet as a URL, not a bundled import: linked below on
 	// the CJK locales only (perf-9).
 	import { setPageLanguage } from '#lib/i18n/page-language.svelte.ts';
-	import { trackPageview } from '#lib/analytics/index.ts';
 	import { installProductionWriteGuard } from '#lib/services/production-guard.ts';
 
 	// §28: a test build (the dev server, the extension's development package)
@@ -70,18 +69,6 @@
 	afterNavigate(({ shallow, type }) => {
 		if (shallow && type === 'goto') return;
 		normalizePackagedUrl();
-	});
-
-	/**
-	 * A page view per navigation — the first-party sender (`#lib/analytics/index.ts`),
-	 * declared in the privacy policy. It names the ROUTE, never the address
-	 * bar: no query string, no fragment, no identifier in the path. It sends
-	 * only from the hosted wallet and the packaged extension, never under
-	 * automation, and never once Settings → About has it switched off.
-	 */
-	afterNavigate(({ to, shallow, type }) => {
-		if (shallow && type === 'goto') return;
-		trackPageview(to?.route.id ?? null);
 	});
 
 	/**

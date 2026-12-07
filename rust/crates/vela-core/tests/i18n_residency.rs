@@ -128,7 +128,12 @@ const CORPUS_BYTES: usize = 990_499;
 /// measurement, as every move before has: 118,500 — still 58,900 under the
 /// 177,400 the D7 note required, and 99,600 under the owner's last approved
 /// 218,100.
-const SC005_BUDGET: usize = 118_500;
+///
+/// Same day (spec 111 D10, no usage statistics): the switch's two lines and
+/// the desktop panel that held it went, 3 leaves in each locale. Measured:
+/// the runtime route 116,774, compiled in 110,160. The line comes down with
+/// it, ~1 KB above the runtime measurement: 117,800.
+const SC005_BUDGET: usize = 117_800;
 
 /// The cold-start reduction SC-005 claims, against the July baseline above.
 ///

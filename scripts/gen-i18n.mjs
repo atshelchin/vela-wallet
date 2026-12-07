@@ -1620,10 +1620,14 @@ for (let i = 1; i < PATHS.length; i++) {
 //   registry unreachable), `onboarding.login.chooseWallet.{title,body}` (a key
 //   that founded several wallets) — and +1 branch
 //   (`onboarding.login.chooseWallet`): 1559 paths, 1458 leaves, 101 branches.
-if (PATHS.length !== 1559) fail(`expected 1559 paths (1458 leaf + 101 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1458) fail(`expected 1458 leaf paths, got ${leafSet.size}`);
+// Spec 111 D10 (2026-12-07, Vela collects no usage statistics): −3 leaves —
+//   the switch's `settings.analytics.{title,subtitle}` and the desktop panel
+//   that held it, `settings.sections.privacy` — and −1 branch
+//   (`settings.analytics`): 1555 paths, 1455 leaves, 100 branches.
+if (PATHS.length !== 1555) fail(`expected 1555 paths (1455 leaf + 100 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1455) fail(`expected 1455 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 101) fail(`expected 101 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 100) fail(`expected 100 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

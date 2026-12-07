@@ -203,7 +203,6 @@
 		subscribeInFlightOps,
 		trackSubmitted
 	} from '#lib/wallet/core/tracker-resident.ts';
-	import { track } from '#lib/analytics/index.ts';
 	import ActivateCard from '#lib/wallet/ui/ActivateCard.svelte';
 	import { ActivationWatch } from '#lib/wallet/activation-watch.svelte.ts';
 	import { preActivation } from '#lib/wallet/pre-activation.svelte.ts';
@@ -993,7 +992,6 @@
 		stopInFlightOps = subscribeInFlightOps((ops) =>
 			sendSession?.dispatch({ type: 'in_flight_ops', ops })
 		);
-		track('send_opened');
 	}
 
 	function closeSend(): void {
@@ -1898,10 +1896,6 @@
 		(flowState !== undefined && flowState.startsWith('r')) ||
 			(desktopFlow !== undefined && desktopFlow.startsWith('dr'))
 	);
-	/** A code is on screen: a network's (R2/DR2) or a held token's (R3/DR3). */
-	const receiveCodeShown = $derived(
-		flowState === 'r2' || flowState === 'r3' || desktopFlow === 'dr2' || desktopFlow === 'dr3'
-	);
 	/**
 	 * §37 (review 1-7): the core's `receive_standing` for the account shown,
 	 * when it holds the address back — Receive then draws its words in place
@@ -1920,13 +1914,6 @@
 	$effect(() => {
 		const active = view.address;
 		if (signedIn && active) untrack(() => void receiveIdentity.check(active));
-	});
-	// Usage statistics: each opening of Receive, and each time a code comes up.
-	$effect(() => {
-		if (receiving) untrack(() => track('receive_opened'));
-	});
-	$effect(() => {
-		if (receiveCodeShown) untrack(() => track('receive_qr_shown'));
 	});
 	$effect(() => {
 		const address = identity?.address;

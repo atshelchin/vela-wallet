@@ -184,9 +184,8 @@ export default defineConfig({
 	define: {
 		__VELA_VERSION__: JSON.stringify(BUILD.version),
 		__VELA_COMMIT__: JSON.stringify(BUILD.commit),
-		// Which build this is: usage analytics report from the hosted wallet's
-		// own origin in one, and only from `chrome-extension:` pages in the
-		// other (`#lib/analytics/gate.ts`).
+		// Which build this is: the hosted wallet or the extension's package
+		// (`#lib/services/production-guard.ts` tells them apart by it).
 		__VELA_EXTENSION__: JSON.stringify(EXTENSION_TARGET),
 		// §28: a TEST build's opt-in to production writes (the dev server's;
 		// a development package's comes from its marker, extension/build.mjs).

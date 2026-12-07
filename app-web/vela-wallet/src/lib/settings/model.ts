@@ -163,12 +163,6 @@ export type SettingsPageId =
 	 * only (no grants elsewhere), so the route adds its row and nav entry.
 	 */
 	| 'sites'
-	/**
-	 * "Share anonymous usage statistics", a desktop panel beside the AI
-	 * agent's (the phone draws the switch in 高级, under those rows). Web and
-	 * extension only, so the route adds its nav entry.
-	 */
-	| 'privacy'
 	/** R22: "Refuse blind signing" — the Security panel (the phone's Security section). */
 	| 'security'
 	| 'about';
@@ -1293,8 +1287,6 @@ export interface SettingsDesktopModel {
 	feedback: FeedbackModel;
 	/** The phone's Community group, as a panel: the same three link rows. */
 	community: { title: string; rows: SettingsRowModel[] };
-	/** The panel "Share anonymous usage statistics" stands in, beside the AI agent's. */
-	privacy: { title: string };
 	/** Under the account's keys, as on the phone. */
 	safeWallet: SafeWalletLineModel;
 	about: AboutModel;

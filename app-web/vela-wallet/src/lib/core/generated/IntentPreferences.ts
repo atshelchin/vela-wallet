@@ -3,4 +3,4 @@
 /**
  * The preferences a shell keeps itself, in the catalog's spellings.
  */
-export type IntentPreferences = { theme: string, language: string, text_scale: string, number_format: string, date_format: string, time_format: string, analytics: boolean, };
+export type IntentPreferences = { theme: string, language: string, text_scale: string, number_format: string, date_format: string, time_format: string, };

@@ -2,8 +2,8 @@
  * "AI agent" — whether this wallet answers a remote AI agent through a
  * ClientMCP bridge, and which bridge. Off unless the person turns it on.
  *
- * localStorage, like the analytics switch (`analytics/consent.svelte.ts`) and
- * for its reasons: read before anything else on the page needs it. Erase This
+ * localStorage, like the display preferences (`services/preferences.svelte.ts`):
+ * read before anything else on the page needs it. Erase This
  * Device sweeps the `vela.` namespace, so the token goes with everything else.
  */
 import { browser } from '$app/env';

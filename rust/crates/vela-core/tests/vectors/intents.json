@@ -553,7 +553,6 @@
           "number_format": "",
           "date_format": "",
           "time_format": "",
-          "analytics": false,
           "currency": null,
           "fee_speed": null
         },

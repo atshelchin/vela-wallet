@@ -301,7 +301,6 @@ const CALLED: Record<string, Place> = {
 	'preferences.boot': { machine: 'boot' },
 	'feeTierPreference.boot': { machine: 'boot' },
 	'agentSettings.boot': { machine: 'boot' },
-	'analyticsConsent.boot': { machine: 'boot' },
 	'identiconViewer.open': { view: 'an avatar enlarged' },
 	'identiconViewer.close': { view: 'an avatar enlarged' },
 	'reportSend.send': { later: 'sending a feedback report' },
@@ -340,7 +339,6 @@ const SETTINGS: Record<string, Place> = {
 	'pref.time-format': { intent: 'set_preference' },
 	'pref.currency': { intent: 'set_preference' },
 	'pref.fee-speed': { intent: 'set_preference' },
-	'pref.analytics': { intent: 'set_preference' },
 	'pref.erase': { intent: 'erase_device' },
 	'pref.agent': { intent: 'configure_agent' },
 	'pref.agent-url': { intent: 'configure_agent' },
@@ -388,7 +386,7 @@ const PERSON = [
 
 const ROOT = join(__dirname, '../..');
 const RESIDENTS =
-	'session|balance|feed|networkAdmin|chainFilter|preferences|currency|feeTierPreference|analyticsConsent|agentSettings|identiconViewer|reportSend|signRequest|' +
+	'session|balance|feed|networkAdmin|chainFilter|preferences|currency|feeTierPreference|agentSettings|identiconViewer|reportSend|signRequest|' +
 	// Spec 107: residents the gate did not see.
 	'relayReportSend|signingSheet|networkSpace|scanner|agentLink';
 

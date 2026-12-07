@@ -68,8 +68,6 @@
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
 	import type { LoginView } from '#lib/onboarding/generated/LoginView.ts';
 	import type { PromptKind } from '#lib/onboarding/generated/PromptKind.ts';
-	import { track, type AnalyticsEventProps } from '#lib/analytics/index.ts';
-	import { analyticsMethod } from '#lib/analytics/methods.ts';
 
 	let { data }: PageProps = $props();
 
@@ -182,10 +180,13 @@
 	const collecting = $derived(loginView?.collecting_keys ?? null);
 
 	function prompt(kind: PromptKind): Promise<boolean | 'alternative'> {
-		if (kind.type === 'sign_in_failed') signInEnded('error');
-		else if (kind.type === 'sign_in_refused') signInEnded('rejected');
-		else if (kind.type === 'not_supported_login' || kind.type === 'incompatible_login')
-			signInEnded('unsupported');
+		if (
+			kind.type === 'sign_in_failed' ||
+			kind.type === 'sign_in_refused' ||
+			kind.type === 'not_supported_login' ||
+			kind.type === 'incompatible_login'
+		)
+			signInEnded();
 		return new Promise((settle) => {
 			// Spec 110 step 3: a sign-in on SignThis fails in SignThis's words.
 			pending = {
@@ -196,17 +197,14 @@
 	}
 
 	/**
-	 * Usage statistics (`#lib/analytics/index.ts`): one attempt per press of a method,
-	 * ended by the wallet opening, a refusal the core words as a prompt, or —
-	 * the one way out with no prompt — the passkey sheet closed (the core goes
-	 * idle and says nothing). The method is the key the person reached for.
+	 * One attempt per press of a method, ended by the wallet opening, a
+	 * refusal the core words as a prompt, or — the one way out with no prompt
+	 * — the passkey sheet closed (the core goes idle and says nothing; ob-13
+	 * tells the person so).
 	 */
-	let signInMethod: KeyMethod | null = null;
 	let signInOpen = false;
-	function signInEnded(reason: AnalyticsEventProps<'sign_in_failed'>['reason']): void {
-		if (!signInOpen) return;
+	function signInEnded(): void {
 		signInOpen = false;
-		track('sign_in_failed', { method: analyticsMethod(signInMethod), reason });
 	}
 	function noteLoginView(prev: LoginView | null, next: LoginView): void {
 		// The prompt a refusal raises is requested in the same step that goes
@@ -228,7 +226,7 @@
 				// it was the address sheet they closed themselves.
 				if (signInOpen && !addressCancelled) signInCancelled = true;
 				addressCancelled = false;
-				signInEnded('cancelled');
+				signInEnded();
 			}, 0);
 	}
 
@@ -236,10 +234,7 @@
 	let signInCancelled = $state(false);
 
 	async function complete(mode: CompletionMode): Promise<void> {
-		if (signInOpen) {
-			signInOpen = false;
-			track('sign_in_completed', { method: analyticsMethod(signInMethod) });
-		}
+		signInOpen = false;
 		await session.boot();
 		session.accountEstablished(mode);
 		// Signing in ends where the wallet is, not back on the page that
@@ -270,7 +265,7 @@
 						console.error('[login] core fault:', error);
 						storageFault = error instanceof Error ? error.message : String(error);
 						starting = false;
-						signInEnded('error');
+						signInEnded();
 					}
 				});
 				login.start({ type: 'start' });
@@ -279,9 +274,7 @@
 			// on, the account is found with this shell's own passkey call for
 			// that rpId, and filed under it.
 			login.dispatch({ type: 'recovery_known', rp_id: recoveryRpIdHere() });
-			signInMethod = method;
 			signInOpen = true;
-			track('sign_in_started', { method: analyticsMethod(method) });
 			// `page: null` — no page chosen: the core names where it runs.
 			// `address`: Add a wallet's, as typed — the core judges it
 			// (`invalid_address` is its refusal, never this screen's guess);
@@ -551,7 +544,7 @@
 		onclose={() => {
 			// Closed by the person, from a resting state: the attempt ends
 			// here, without the "nothing was signed" notice.
-			signInEnded('cancelled');
+			signInEnded();
 			login?.dispatch({ type: 'cancel' });
 		}}
 	>
@@ -560,7 +553,7 @@
 			wallets={choosing}
 			onPick={(address) => login?.dispatch({ type: 'wallet_chosen', address })}
 			onCancel={() => {
-				signInEnded('cancelled');
+				signInEnded();
 				login?.dispatch({ type: 'cancel' });
 			}}
 		/>
@@ -575,7 +568,7 @@
 		onclose={() => {
 			// Closed by the person, from a resting state: no timer runs, so
 			// the attempt ends here, without the "nothing was signed" notice.
-			signInEnded('cancelled');
+			signInEnded();
 			login?.dispatch({ type: 'cancel' });
 		}}
 	>

@@ -2,7 +2,6 @@
  * The app's one `intents` (spec 103), over the live residents: the person's
  * UI and the AI agent both ask through it.
  */
-import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 import { agentSettings } from '#lib/agent/settings.svelte.ts';
 import { intentCheck, loadCore } from '#lib/core/client.ts';
@@ -33,8 +32,7 @@ export function world(): World {
 			textScale: preferences.textScale,
 			numberFormat: preferences.numberFormat,
 			dateFormat: preferences.dateFormat,
-			timeFormat: preferences.timeFormat,
-			analytics: analyticsConsent.enabled
+			timeFormat: preferences.timeFormat
 		},
 		agent: { enabled: agentSettings.enabled, wallets: agentSettings.wallets },
 		operations: transfers.list(),

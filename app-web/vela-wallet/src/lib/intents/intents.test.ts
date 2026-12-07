@@ -51,8 +51,7 @@ function world(): World {
 			textScale: 'standard',
 			numberFormat: 'auto',
 			dateFormat: 'auto',
-			timeFormat: 'auto',
-			analytics: false
+			timeFormat: 'auto'
 		},
 		agent: { enabled: true, wallets: [session().address] },
 		networkSpace: 'mainnet',

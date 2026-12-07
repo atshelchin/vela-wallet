@@ -371,7 +371,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			localization: k('settings.sections.localization'),
 			advanced: k('settings.sections.advanced'),
 			community: k('settings.sections.community'),
-			privacy: k('settings.sections.privacy'),
 			security: k('settings.sections.security')
 		},
 		account: {
@@ -379,10 +378,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			openInSafe: k('settings.account.openInSafe')
 		},
 		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
-		analytics: {
-			title: k('settings.analytics.title'),
-			subtitle: k('settings.analytics.subtitle')
-		},
 		refuseBlind: {
 			title: k('settings.refuseBlind.title'),
 			subtitle: k('settings.refuseBlind.subtitle')
@@ -1013,8 +1008,7 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			date_format: k('settings.localization.dateTitle'),
 			time_format: k('settings.localization.timeTitle'),
 			currency: k('settings.localization.currencyTitle'),
-			fee_speed: k('settings.feeSpeed.title'),
-			analytics: k('settings.analytics.title')
+			fee_speed: k('settings.feeSpeed.title')
 		},
 		values: {
 			'theme.system': k('settings.appearance.themeAuto'),

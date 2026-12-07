@@ -26,7 +26,7 @@ export interface AgentMessages {
 	/** `set_balance_privacy`'s two ends, as the home's eye says them. */
 	showBalance: string;
 	hideBalance: string;
-	/** A switch's two ends (analytics). */
+	/** A switch's two ends ("Only use my node"). */
 	on: string;
 	off: string;
 	/** A network the wallet does not know by name: `Network {{id}}`. */

@@ -215,19 +215,13 @@ fn an_agents_manage_level_request_waits_for_the_person() {
     }
 }
 
-/// Usage statistics leave the device: from an agent, that is manage-level.
+/// Vela collects no usage statistics (spec 111 D10): there is no such
+/// preference for anyone to set, and a display preference stays the agent's.
 #[test]
-fn sharing_usage_statistics_is_manage_level() {
-    let analytics = Action::SetPreference {
-        preference: Preference::Analytics(true),
-    };
-    assert_eq!(analytics.risk(), Risk::Manage);
-    assert_eq!(
-        authorize(Actor::Agent, &analytics, &on()),
-        Decision::Approve {
-            by: Approver::Wallet
-        }
-    );
+fn there_is_no_usage_statistics_preference() {
+    let analytics: Result<Preference, _> =
+        serde_json::from_value(serde_json::json!({ "kind": "analytics", "value": true }));
+    assert!(analytics.is_err());
     let theme = Action::SetPreference {
         preference: Preference::Theme("dark".to_owned()),
     };
@@ -562,7 +556,7 @@ fn every_value_a_schema_offers_is_one_the_check_accepts() {
     let branches = preference["properties"]["preference"]["oneOf"]
         .as_array()
         .expect("branches");
-    assert_eq!(branches.len(), 9, "one branch per preference");
+    assert_eq!(branches.len(), 8, "one branch per preference");
     for branch in branches {
         let kind = branch["properties"]["kind"]["const"]
             .as_str()

@@ -57,8 +57,6 @@
 	import { signThisVenueModel, venueModel } from '#lib/settings/venue.ts';
 	import { signsOnSignThis } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
-	import { track } from '#lib/analytics/index.ts';
-	import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
 	import SettingsRow from '#lib/settings/ui/SettingsRow.svelte';
 	import { openRecoveryMode, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
@@ -123,7 +121,7 @@
 	import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 	import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 	import { loadCurrencyCodes } from '#lib/settings/core/currency-catalog.ts';
-	import { SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
+	import type { Locale } from '#lib/i18n/locales.ts';
 	import {
 		AREA_OTHER,
 		buildBugReport,
@@ -216,7 +214,6 @@
 		void feeTierPreference.boot();
 		void balance.boot();
 		preferences.boot();
-		analyticsConsent.boot();
 		agentSettings.boot();
 		// The root layout dialled already when it was on; this only learns of the connection.
 		if (agentSettings.enabled) syncAgent();
@@ -448,20 +445,13 @@
 		switch (event.kind) {
 			case 'theme': {
 				const choice = themeFromSegment(event.id);
-				if (choice !== undefined) {
-					prefer({ kind: 'theme', value: choice });
-					track('setting_theme_changed', { theme: choice });
-				}
+				if (choice !== undefined) prefer({ kind: 'theme', value: choice });
 				return;
 			}
 			case 'language': {
 				// `system` unpins and follows the browser again; anything else is a
 				// locale, and on the web a locale is a route (the intent goes there).
 				const chosen = event.id === 'system' ? 'auto' : event.id;
-				const target = chosen === 'auto' ? systemLocale : chosen;
-				// Before the navigation: the page is about to become another locale's.
-				const locale = SUPPORTED_LOCALES.find((code) => code === target);
-				if (locale !== undefined) track('setting_language_changed', { locale });
 				prefer({ kind: 'language', value: chosen });
 				return;
 			}
@@ -488,17 +478,12 @@
 				// The other (spec 068). The core validates the name — an id this
 				// build does not offer is refused there rather than reaching
 				// storage and, later, the relay (which answers -32602).
-				if (event.id === 'fast' || event.id === 'standard' || event.id === 'slow') {
+				if (event.id === 'fast' || event.id === 'standard' || event.id === 'slow')
 					prefer({ kind: 'fee_speed', value: event.id });
-					track('setting_fee_speed_changed', { speed: event.id });
-				}
 				return;
 			// Spec 102: where the account reviews and signs. The core rules (R1).
 			case 'signing-venue':
 				if (view.address !== '') session.chooseVenue(view.address, event.venue);
-				return;
-			case 'analytics':
-				prefer({ kind: 'analytics', value: event.on });
 				return;
 			case 'refuse-blind':
 				// R22: the person's own; what it means is the core's.
@@ -560,7 +545,6 @@
 	/** Both layouts' currency pick (the phone's sheet reports it on its own callback). */
 	function chooseCurrency(code: string): void {
 		prefer({ kind: 'currency', value: code });
-		track('setting_currency_changed', { currency: code });
 	}
 
 	/**
@@ -680,11 +664,6 @@
 	const net = $derived(networkAdmin.view);
 	const m = $derived(data.settingsMessages);
 
-	/**
-	 * "Share anonymous usage statistics" — its live state. Beside the AI agent
-	 * and the connected sites (owner, 2026-10-29): in 高级 on the phone, its
-	 * own Privacy panel on the desktop.
-	 */
 	/** R22: Security → "Refuse blind signing", off unless switched on. */
 	const securitySection = $derived({
 		title: m.sections.security,
@@ -694,14 +673,6 @@
 			subtitle: m.refuseBlind.subtitle,
 			on: refuseBlind.current()
 		} satisfies SwitchRowModel
-	});
-
-	const analyticsRow = $derived<SwitchRowModel>({
-		id: 'settings-analytics',
-		icon: 'eye-off',
-		title: m.analytics.title,
-		subtitle: m.analytics.subtitle,
-		on: analyticsConsent.enabled
 	});
 
 	// --- The AI agent (spec 103) ----------------------------------------------
@@ -1086,15 +1057,7 @@
 				if (item.id !== 'endpoints') return [item];
 				const agentItem = { id: 'agent' as const, icon: 'link-2' as const, label: m.agent.title };
 				const sitesItem = { id: 'sites' as const, icon: 'globe' as const, label: m.sites.title };
-				// Usage statistics, beside the other "who sees this wallet" entries.
-				const privacyItem = {
-					id: 'privacy' as const,
-					icon: 'eye-off' as const,
-					label: m.sections.privacy
-				};
-				return sitesShown
-					? [item, agentItem, sitesItem, privacyItem]
-					: [item, agentItem, privacyItem];
+				return sitesShown ? [item, agentItem, sitesItem] : [item, agentItem];
 			})
 		};
 		model = withEraseUnrecoverable(model, m, view.unrecoverable, data.locale);
@@ -1106,28 +1069,13 @@
 		return withLivePreferencesDesktop(model, m, languageValue, data.locale, systemLocale);
 	});
 
-	/**
-	 * Usage statistics for the network editor, counted when the core says the
-	 * change HELD: an add when the ledger names the chain it added, an RPC
-	 * when the chain-id check let it be written (never on a refusal).
-	 */
+	/** The chain the wizard is adding: marked "just added" when the core names it. */
 	let addingChain: number | null = null;
-	let rpcEdited: number | null = null;
-	let rpcSaving = $state<number | null>(null);
 	$effect(() => {
 		const landed = net.last_added_chain_id;
 		if (addingChain === null || landed !== addingChain) return;
 		addingChain = null;
 		justAdded = landed;
-		track('network_added', { chain: landed });
-	});
-	$effect(() => {
-		const chain = rpcSaving;
-		if (chain === null) return;
-		const row = net.networks.find((candidate) => candidate.chain_id === chain);
-		if (row?.rpc_save_deferred === true) return;
-		rpcSaving = null;
-		if (row !== undefined && row.rpc_chain_mismatch === null) track('network_rpc_set', { chain });
 	});
 
 	/**
@@ -1158,10 +1106,9 @@
 			case 'delete-network': {
 				const chain = chainOf(event.id);
 				// Through the intents (spec 103), by the chain the row is.
-				if (chain !== undefined) {
+				if (chain !== undefined)
 					void intents.invoke('person', { type: 'remove_network', chain_id: chain });
-					track('network_removed', { chain });
-				} else networkAdmin.dispatch({ type: 'delete_confirmed', id: event.id });
+				else networkAdmin.dispatch({ type: 'delete_confirmed', id: event.id });
 				return;
 			}
 			case 'move-network': {
@@ -1190,7 +1137,6 @@
 						field: event.field,
 						value: event.value
 					});
-					if (event.field === 'rpc') rpcEdited = chainId;
 				}
 				return;
 			}
@@ -1205,8 +1151,6 @@
 				const chainId = selectedNetworkId === undefined ? undefined : chainOf(selectedNetworkId);
 				if (chainId !== undefined) {
 					networkAdmin.dispatch({ type: 'override_blurred', chain_id: chainId });
-					if (event.field === 'rpc' && rpcEdited === chainId) rpcSaving = chainId;
-					rpcEdited = null;
 				}
 				return;
 			}
@@ -1311,7 +1255,6 @@
 				onsignout={signOut}
 				onnetevent={onNetEvent}
 				onprefevent={onPrefEvent}
-				analytics={analyticsRow}
 				security={securitySection}
 				{securityExtra}
 				agent={agentPanel}
@@ -1344,7 +1287,6 @@
 				oncurrencyselect={chooseCurrency}
 				onstorageclear={clearRow}
 				onprefevent={onPrefEvent}
-				analytics={analyticsRow}
 				security={securitySection}
 				{securityExtra}
 				agent={agentPanel}

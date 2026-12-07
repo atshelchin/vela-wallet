@@ -110,11 +110,12 @@ pub const ITEMS: [StorageItem; 5] = [
 /// rates the retired rate service and the shells' own feed tables cached (B5:
 /// prices are Chainlink's now, `vela.chainlinkPrices`), and step 6's — the
 /// pending-upload outbox of the registry publish, and the registry backup's
-/// last check. Nothing reads or writes them now, and no row draws them; a
+/// last check, and the usage-statistics switch's choice (D10: Vela collects no
+/// usage statistics). Nothing reads or writes them now, and no row draws them; a
 /// shell deletes one when it finds it ([`is_retired_key`]), so a device that
 /// had them does not keep counting data nobody can open. The erase takes them
 /// anyway, as it takes every key of ours.
-pub const RETIRED_KEYS: [&str; 11] = [
+pub const RETIRED_KEYS: [&str; 12] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
@@ -126,6 +127,7 @@ pub const RETIRED_KEYS: [&str; 11] = [
     "vela.fiatFeedAddrs.v1",
     "vela.pendingUploads",
     "vela.backupCheck",
+    "vela.analytics",
 ];
 
 /// Prefixes of retired stores that wrote one key per subject or version — a
@@ -245,6 +247,8 @@ mod tests {
             "vela.fiatRates.v2",
             "vela.pendingUploads",
             "vela.backupCheck",
+            // Spec 111 D10: the usage-statistics switch's choice.
+            "vela.analytics",
         ] {
             assert_eq!(row(key), None, "{key}");
             assert!(is_retired_key(key), "{key}");

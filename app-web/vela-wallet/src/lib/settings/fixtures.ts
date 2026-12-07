@@ -1670,7 +1670,6 @@ export function buildDesktopState(
 		eraseSheet: eraseSheet(m),
 		feedback: feedbackPanel(m),
 		community: { title: m.sections.community, rows: communityRows() },
-		privacy: { title: m.sections.privacy },
 		safeWallet: safeWalletLine(m),
 		about: about(m, true),
 		addNetwork: addNetwork(m, 'compatible'),

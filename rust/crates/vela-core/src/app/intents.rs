@@ -132,8 +132,6 @@ pub enum Preference {
     /// An ISO 4217 code.
     Currency(String),
     FeeSpeed(FeeTier),
-    /// Share anonymous usage statistics.
-    Analytics(bool),
 }
 
 /// Everything a person — or an agent — can ask the wallet to do, as the
@@ -336,7 +334,7 @@ const CATALOG: [Entry; 24] = [
     entry(
         "set_preference",
         Risk::Operate,
-        "Change a display or fee preference. Sharing usage statistics is a manage-level change.",
+        "Change a display or fee preference.",
     ),
     entry(
         "remove_wallet",
@@ -543,7 +541,6 @@ fn input_schema(kind: &str) -> serde_json::Value {
                     choice("time_format", strings(&prefs::TIME_FORMATS)),
                     choice("currency", strings(&OFFERED_CURRENCIES)),
                     choice("fee_speed", strings(&["fast", "standard", "slow"])),
-                    choice("analytics", json!({ "type": "boolean" })),
                 ] } }),
                 &["preference"],
             )
@@ -693,13 +690,6 @@ impl Action {
 
     #[must_use]
     pub fn risk(&self) -> Risk {
-        // Usage statistics leave the device: not an ordinary preference.
-        if let Self::SetPreference {
-            preference: Preference::Analytics(_),
-        } = self
-        {
-            return Risk::Manage;
-        }
         // Showing hidden balances undoes the person's own privacy, there for
         // whoever watches the screen — or reads it for an agent.
         if let Self::SetBalancePrivacy { hidden: false } = self {
@@ -891,7 +881,6 @@ fn preference(preference: &Preference) -> Result<(), Reason> {
                 invalid("fee_speed must be one of: fast, standard, slow")
             }
         }
-        Preference::Analytics(_) => Ok(()),
     }
 }
 
@@ -1304,7 +1293,6 @@ pub fn shows(action: &Action) -> Option<Screen> {
             | Preference::TimeFormat(_)
             | Preference::Currency(_) => settings("localization"),
             Preference::FeeSpeed(_) => settings("fee-speed"),
-            Preference::Analytics(_) => Some(Screen::Settings { page: None }),
         },
         Action::RemoveWallet { .. } => settings("account"),
         Action::ClearStorageItem { .. } | Action::ClearCaches => settings("storage"),

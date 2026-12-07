@@ -38,11 +38,8 @@ function context(locale: 'en' | 'zh' = 'en', over: Partial<DetailContext> = {}):
 const detail = (action: IntentAction, ctx = context()) => approvalDetail(action, ctx);
 
 describe('an approval’s detail, in the person’s words', () => {
-	it('says a setting as Settings does — never "analytics: false"', () => {
+	it('says a setting as Settings does — never "theme: dark"', () => {
 		const en = resolveAgentMessages('en');
-		expect(
-			detail({ type: 'set_preference', preference: { kind: 'analytics', value: false } })
-		).toBe(`${en.preferences.analytics}: ${en.off}`);
 		expect(detail({ type: 'set_preference', preference: { kind: 'theme', value: 'dark' } })).toBe(
 			`${en.preferences.theme}: ${en.values['theme.dark']}`
 		);
@@ -60,11 +57,11 @@ describe('an approval’s detail, in the person’s words', () => {
 	it('uses the locale’s colon, and its words, in Chinese', () => {
 		const zh = resolveAgentMessages('zh');
 		const said = detail(
-			{ type: 'set_preference', preference: { kind: 'analytics', value: false } },
+			{ type: 'set_preference', preference: { kind: 'theme', value: 'dark' } },
 			context('zh')
 		);
-		expect(said).toBe(`${zh.preferences.analytics}：${zh.off}`);
-		expect(said).not.toMatch(/analytics|false/);
+		expect(said).toBe(`${zh.preferences.theme}：${zh.values['theme.dark']}`);
+		expect(said).not.toMatch(/theme|dark/);
 	});
 
 	it('names stored data, services and a network’s fields by their labels', () => {

@@ -88,12 +88,6 @@
 		 */
 		onprefevent?: (event: SettingsPrefEvent) => void;
 		/**
-		 * "Share anonymous usage statistics", with its live state: in 高级,
-		 * under the AI agent and the connected sites (owner, 2026-10-29 — it
-		 * stood in About). Absent in the gallery.
-		 */
-		analytics?: SwitchRowModel;
-		/**
 		 * R22: the Security section — "Refuse blind signing", with its live
 		 * state (`refuse-blind.svelte.ts`), placed above Advanced so it is
 		 * found. Absent in the gallery.
@@ -157,7 +151,6 @@
 		oncurrencyselect,
 		onstorageclear,
 		onprefevent,
-		analytics,
 		security,
 		securityExtra,
 		agent,
@@ -190,16 +183,6 @@
 			section.collapsible === true ? { ...section, collapsed: !advancedOpen } : section
 		)
 	);
-
-	/**
-	 * The row the usage-statistics switch follows: the last of the "who sees
-	 * this wallet" rows the route added to 高级 (the AI agent, then the
-	 * connected sites on the extension).
-	 */
-	const analyticsAfter = $derived.by(() => {
-		const ids = new Set(sections.flatMap((section) => section.rows.map((row) => row.id)));
-		return ids.has('sites') ? 'sites' : ids.has('agent') ? 'agent' : undefined;
-	});
 
 	/** Rows a tap navigates from; everything else opens an overlay. */
 	const PAGE_OF: Partial<Record<string, SettingsPageId>> = {
@@ -497,15 +480,7 @@
 					{#if section.collapsed !== true}
 						{#each section.rows as row, rowIndex (row.id)}
 							{@const last = rowIndex === section.rows.length - 1}
-							{@const switchHere = analytics !== undefined && row.id === analyticsAfter}
-							<SettingsRow {row} onselect={selectRow} divider={!last || switchHere} />
-							{#if switchHere && analytics !== undefined}
-								<SwitchRow
-									row={analytics}
-									divider={!last}
-									onchange={(on) => onprefevent?.({ kind: 'analytics', on })}
-								/>
-							{/if}
+							<SettingsRow {row} onselect={selectRow} divider={!last} />
 						{/each}
 					{/if}
 

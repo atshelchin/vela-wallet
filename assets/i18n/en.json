@@ -27,7 +27,6 @@
    "localization": "Localization",
    "advanced": "Advanced",
    "community": "Community",
-   "privacy": "Privacy",
    "security": "Security"
   },
   "account": {
@@ -99,10 +98,6 @@
   "feedback": {
    "title": "Send feedback",
    "subtitle": "Report a bug or share an idea"
-  },
-  "analytics": {
-   "title": "Share anonymous usage statistics",
-   "subtitle": "Off unless you turn it on. Only which screens open and which steps finish — never addresses, amounts, names or transactions."
   },
   "agent": {
    "title": "AI agent",

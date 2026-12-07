@@ -40,11 +40,6 @@ export type SettingsPrefEvent =
 	| { kind: 'number-format'; id: string }
 	| { kind: 'date-format'; id: string }
 	| { kind: 'time-format'; id: string }
-	/**
-	 * "Share anonymous usage statistics" switched (web wallet and extension
-	 * only — no core: the phone and desktop apps carry no analytics).
-	 */
-	| { kind: 'analytics'; on: boolean }
 	/** R22: "Refuse blind signing" switched (the core reads it: `refuseBlindSigning`). */
 	| { kind: 'refuse-blind'; on: boolean }
 	/** Spec 103: the AI agent — on/off, the bridge's address, the wallet's token. */

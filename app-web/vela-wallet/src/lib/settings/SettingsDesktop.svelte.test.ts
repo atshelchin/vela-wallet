@@ -174,49 +174,15 @@ describe('rows that go somewhere, go there', () => {
 			'https://getvela.app/terms',
 			'https://github.com/mondaylabsltd/vela-wallet'
 		]);
-		// No usage-statistics switch here any more: it has the Privacy panel.
+		// Spec 111 D10: no usage-statistics switch anywhere.
 		expect(view.root.querySelector('[role="switch"]')).toBe(null);
 	});
 });
 
-// Owner, 2026-10-29: "Share anonymous usage statistics" left About for its
-// own panel beside the AI agent's, and the account says it is a Safe.
-describe('Privacy and the Safe line, on the desktop', () => {
-	const ANALYTICS = {
-		id: 'settings-analytics',
-		icon: 'eye-off' as const,
-		title: 'Share anonymous usage statistics',
-		subtitle: 'Which screens open and which steps finish.',
-		on: true
-	};
-
-	it('opens a Privacy panel holding the switch, which reports a flip', async () => {
-		const base = buildDesktopState('dst1', m, IDENTICON);
-		const prefs: SettingsPrefEvent[] = [];
-		const screen = render(SettingsDesktop, {
-			props: {
-				model: {
-					...base,
-					nav: [...base.nav, { id: 'privacy', icon: 'eye-off', label: String(m.sections.privacy) }]
-				},
-				analytics: ANALYTICS,
-				onprefevent: (event: SettingsPrefEvent) => prefs.push(event)
-			}
-		});
-		await tick();
-		expect(screen.component.open('privacy')).toBe(true);
-		await tick();
-		expect(screen.container.querySelector('.panel h1')?.textContent?.trim()).toBe(
-			String(m.sections.privacy)
-		);
-		const toggle = screen.container.querySelector<HTMLButtonElement>('[role="switch"]');
-		expect(toggle?.getAttribute('aria-checked')).toBe('true');
-		toggle?.click();
-		expect(prefs).toEqual([{ kind: 'analytics', on: false }]);
-		await screen.unmount();
-	});
-
-	it('has no Privacy panel where no switch is given (the gallery)', async () => {
+// The account says it is a Safe. Spec 111 D10: there is no Privacy panel —
+// Vela collects no usage statistics, so there is no switch to put in one.
+describe('No Privacy panel, and the Safe line, on the desktop', () => {
+	it('has no Privacy panel to open', async () => {
 		const view = await drawn();
 		expect(view.screen.component.open('privacy')).toBe(false);
 	});

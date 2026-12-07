@@ -1,7 +1,7 @@
 /**
  * What an agent's request names, in the person's words (spec 103): the
  * approval sheet says which network, setting or record it changes —
- * by the names the wallet shows, never a raw id ("analytics: false",
+ * by the names the wallet shows, never a raw id ("theme: dark",
  * "rates", "chain 59144").
  *
  * The core decides what a request must show (`intent_rules::approval_detail_in`:
@@ -85,8 +85,6 @@ function preferenceValue(preference: IntentPreference, ctx: DetailContext): stri
 	const said = m.values[key] ?? EXAMPLES[key];
 	if (said !== undefined) return said;
 	switch (preference.kind) {
-		case 'analytics':
-			return preference.value ? m.on : m.off;
 		case 'language':
 			// A language by its own name, as the language picker lists it.
 			return displayName('language', preference.value, preference.value) ?? preference.value;

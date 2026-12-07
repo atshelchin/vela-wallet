@@ -43,7 +43,6 @@ pub struct Preferences {
     pub number_format: String,
     pub date_format: String,
     pub time_format: String,
-    pub analytics: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -486,7 +485,6 @@ pub fn preference_holds(world: &World, preference: &Preference) -> bool {
         Preference::NumberFormat(value) => &prefs.number_format == value,
         Preference::DateFormat(value) => &prefs.date_format == value,
         Preference::TimeFormat(value) => &prefs.time_format == value,
-        Preference::Analytics(value) => prefs.analytics == *value,
     }
 }
 

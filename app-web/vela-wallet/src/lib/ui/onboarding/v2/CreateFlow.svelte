@@ -33,8 +33,6 @@
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
 	import type { PromptKind } from '#lib/onboarding/generated/PromptKind.ts';
-	import { track, type AnalyticsEventProps } from '#lib/analytics/index.ts';
-	import { analyticsMethod } from '#lib/analytics/methods.ts';
 
 	interface Props {
 		strings: (key: string, params?: Record<string, string | number>) => string;
@@ -52,46 +50,7 @@
 
 	let { strings, privacyUrl, termsUrl, prompt, complete, onExit, doneAside }: Props = $props();
 
-	/**
-	 * Usage statistics (`#lib/analytics/index.ts`): the attempt starts at the first key
-	 * minted, completes when the core says the wallet is real, and fails on a
-	 * dismissed prompt, a publish that did not land, or a refusal — each named
-	 * by kind and by the method of the key that was being made, never by more.
-	 */
-	let keyMethod: KeyMethod | null = null;
-	let createStarted = false;
-	let createDone = false;
-	const failed = (reason: AnalyticsEventProps<'wallet_create_failed'>['reason']) =>
-		track('wallet_create_failed', { method: analyticsMethod(keyMethod), reason });
-
-	function noteView(prev: CreateView | null, next: CreateView): void {
-		if (!createDone && next.stage === 'created') {
-			createDone = true;
-			track('wallet_create_completed', {
-				method: analyticsMethod(next.keys[0]?.method ?? keyMethod)
-			});
-			return;
-		}
-		if (
-			next.status !== prev?.status &&
-			(next.status === 'setup_cancelled' || next.status === 'verify_cancelled')
-		)
-			failed('cancelled');
-	}
-
-	function notePrompt(kind: PromptKind): void {
-		if (kind.type === 'create_failed') failed('error');
-		else if (kind.type === 'not_supported_create' || kind.type === 'incompatible_create')
-			failed('unsupported');
-		else if (kind.type === 'not_discoverable') failed('not_found');
-	}
-
 	function addKey(method: KeyMethod): void {
-		keyMethod = method;
-		if (!createStarted) {
-			createStarted = true;
-			track('wallet_create_started', { method: analyticsMethod(method) });
-		}
 		send({ type: 'add_key', name: '', method });
 	}
 
@@ -123,20 +82,11 @@
 				if (disposed) return;
 				session = createCreateWalletSession({
 					onView: (next) => {
-						const prev = view;
 						view = next;
-						noteView(prev, next);
 					},
-					deps: {
-						prompt: (kind, confirmable) => {
-							notePrompt(kind);
-							return prompt(kind, confirmable);
-						},
-						complete
-					},
+					deps: { prompt, complete },
 					onError: (error) => {
 						fatal = error instanceof Error ? error.message : String(error);
-						failed('error');
 					}
 				});
 				// Spec 102: no `signing_page_chosen` — the web offers no "Use my own

@@ -1597,7 +1597,6 @@
   },
   "keys": {
    "title": "Keys",
-   "subtitle": "Any one of them signs for this account on every network.",
    "keyN": "Key {{n}}",
    "notSynced": "Device-bound",
    "fromDevice": "Couldn't read this wallet's keys from the chain. Showing what this device remembers.",

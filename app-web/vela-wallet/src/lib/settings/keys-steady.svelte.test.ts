@@ -55,7 +55,6 @@ function blockWords(corpus: unknown): SettingsMessages {
 	return {
 		keys: {
 			title: k('settingsModals.keys.title'),
-			subtitle: k('settingsModals.keys.subtitle'),
 			keyN: k('settingsModals.keys.keyN'),
 			synced: k('onboarding.create.keySyncedBadge'),
 			notSynced: k('settingsModals.keys.notSynced'),

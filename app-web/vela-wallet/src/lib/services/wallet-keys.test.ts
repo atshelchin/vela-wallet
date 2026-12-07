@@ -203,15 +203,12 @@ describe('before any chain is asked', () => {
 		one.keys = one.keys.slice(0, 1);
 		const subtitle = (locale: Parameters<typeof resolveSettingsMessages>[0], account: Account) =>
 			walletKeysModel(deviceOnlyKeys(account), resolveSettingsMessages(locale)).subtitle;
+		// No line under the title, for one key or several (owner, 2026-12-07).
 		expect(subtitle('en', one)).toBeUndefined();
-		expect(subtitle('en', wallet())).toBe(
-			'Any one of them signs for this account on every network.'
-		);
+		expect(subtitle('en', wallet())).toBeUndefined();
 		expect(subtitle('zh', one)).toBeUndefined();
-		expect(subtitle('zh', wallet())).toBe('任意一把都能在所有网络为这个账户签名。');
-		// Before the list is known: the general line.
-		const loading = walletKeysModel(null, m);
-		expect(loading.subtitle).toBe(m.keys.subtitle);
+		expect(subtitle('zh', wallet())).toBeUndefined();
+		expect(walletKeysModel(null, m).subtitle).toBeUndefined();
 	});
 });
 

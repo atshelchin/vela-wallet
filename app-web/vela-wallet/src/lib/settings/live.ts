@@ -1952,12 +1952,8 @@ export function walletKeysModel(
 	}));
 	return {
 		title: m.keys.title,
-		// Exactly one key is "This passkey signs…" — a different statement from
-		// "Any one of them…", in every locale, so not a plural form. Until the
-		// list is known, and for one that came back empty, the general line.
-		// One key: no line under the title (the plural's line says nothing a
-		// lone key needs).
-		subtitle: rows.length === 1 ? undefined : m.keys.subtitle,
+		// No line under the title (owner, 2026-12-07).
+		subtitle: undefined,
 		count: keys === null ? '' : String(rows.length),
 		loading: keys === null,
 		asking,

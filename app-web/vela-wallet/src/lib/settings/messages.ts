@@ -509,8 +509,6 @@ export interface SettingsMessages {
 	/** The keys that control this wallet (spec 062). */
 	keys: {
 		title: string;
-		/** The line under the title for several keys: "Any one of them signs…". */
-		subtitle: string;
 		/** `Key {{n}}` — a key nobody named. */
 		keyN: string;
 		synced: string;
@@ -869,7 +867,6 @@ export const SETTINGS_KEYS = [
 	'settingsModals.health.offline',
 	'componentsUi.funding.checking',
 	'settingsModals.keys.title',
-	'settingsModals.keys.subtitle',
 	'settingsModals.keys.keyN',
 	'settingsModals.keys.notSynced',
 	'settingsModals.keys.fromDevice',

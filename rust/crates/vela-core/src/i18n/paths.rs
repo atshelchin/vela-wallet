@@ -3,12 +3,12 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1513 paths = 1416 leaf + 97 branch. Repeated per locale these key bytes
-//! would cost 85406 bytes; interned once they cost 44457.
+//! 1512 paths = 1415 leaf + 97 branch. Repeated per locale these key bytes
+//! would cost 85350 bytes; interned once they cost 44429.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1513] = [
+pub(crate) static PATHS: [&str; 1512] = [
     "about",
     "about.footer",
     "about.linkGitHub",
@@ -1480,7 +1480,6 @@ pub(crate) static PATHS: [&str; 1513] = [
     "settingsModals.keys.notSynced",
     "settingsModals.keys.publicKey",
     "settingsModals.keys.signsHere",
-    "settingsModals.keys.subtitle",
     "settingsModals.keys.title",
     "settingsModals.keys.transport",
     "settingsModals.keys.userVerified",
@@ -1528,7 +1527,7 @@ pub(crate) static PATHS: [&str; 1513] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 190] = [
+pub(crate) static IS_BRANCH: [u8; 189] = [
     0x01, 0x23, 0x44, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x40, 0x81, 0x0c, 0x00, 0x02, 0x00,
     0x87, 0x00, 0x00, 0x00, 0x00, 0x90, 0x44, 0x02, 0x00, 0x80, 0x40, 0x42, 0x01, 0x01, 0x40, 0x01,
     0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -1540,11 +1539,11 @@ pub(crate) static IS_BRANCH: [u8; 190] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x98, 0x10, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00,
     0x10, 0x24, 0x04, 0x08, 0x84, 0x20, 0x40, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x80, 0x41,
-    0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x84, 0x00, 0x08, 0x00, 0x10, 0x04, 0x00, 0x00,
+    0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x84, 0x00, 0x04, 0x00, 0x08, 0x02, 0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1513;
+pub(crate) const N_PATHS: usize = 1512;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

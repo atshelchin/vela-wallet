@@ -1664,9 +1664,9 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `settings.signthis.{confirmedInVela, verifiedMark, unreachableMark,
 //   notReleaseMark, elumeOwn}`; − `settings.signthis.{confirmInVelaBody,
 //   confirmInSignThisBody, elumeHint}` and `settings.agent.description`
-//   (explanations said once): 1513 paths, 1416 leaves, 97 branches.
-if (PATHS.length !== 1513) fail(`expected 1513 paths (1416 leaf + 97 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1416) fail(`expected 1416 leaf paths, got ${leafSet.size}`);
+//   (explanations said once): 1512 paths, 1415 leaves, 97 branches.
+if (PATHS.length !== 1512) fail(`expected 1512 paths (1415 leaf + 97 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1415) fail(`expected 1415 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 97) fail(`expected 97 branch paths, got ${branchSet.size}`);
 

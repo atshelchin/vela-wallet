@@ -193,7 +193,8 @@ disclosed in the published policy. That is the site, not the wallet.
   accounts (public keys, addresses, names), history, settings, RPC provider keys, dApp connections.
 - **Extension:** the same, plus `chrome.storage` (§6). Nothing in `chrome.storage` is sent to Vela.
 - No private key or seed anywhere: the keys are passkeys held by the person's passkey provider or
-  security key. Settings → **Erase This Device** removes the wallet's data from that device.
+  security key. Settings → **Device storage** clears history, custom tokens and networks, caches
+  and dApp connections; the browser's own site-data setting deletes everything Vela stored there.
 
 ---
 

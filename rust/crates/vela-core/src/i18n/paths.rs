@@ -3,12 +3,12 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1525 paths = 1427 leaf + 98 branch. Repeated per locale these key bytes
-//! would cost 86042 bytes; interned once they cost 44798.
+//! 1511 paths = 1414 leaf + 97 branch. Repeated per locale these key bytes
+//! would cost 85318 bytes; interned once they cost 44416.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1525] = [
+pub(crate) static PATHS: [&str; 1511] = [
     "about",
     "about.footer",
     "about.linkGitHub",
@@ -1211,7 +1211,6 @@ pub(crate) static PATHS: [&str; 1525] = [
     "settings.agent.action.closeTab",
     "settings.agent.action.deleteActivity",
     "settings.agent.action.disconnectSite",
-    "settings.agent.action.eraseDevice",
     "settings.agent.action.forgetSite",
     "settings.agent.action.openSite",
     "settings.agent.action.prepareBatchTransfer",
@@ -1302,18 +1301,6 @@ pub(crate) static PATHS: [&str; 1525] = [
     "settings.appearance.themeDark",
     "settings.appearance.themeLight",
     "settings.appearance.themeTitle",
-    "settings.eraseDevice",
-    "settings.eraseDevice.cancel",
-    "settings.eraseDevice.confirm",
-    "settings.eraseDevice.desc",
-    "settings.eraseDevice.failed",
-    "settings.eraseDevice.failedHeld",
-    "settings.eraseDevice.keeps",
-    "settings.eraseDevice.loses",
-    "settings.eraseDevice.notActive",
-    "settings.eraseDevice.notActiveAck",
-    "settings.eraseDevice.subtitle",
-    "settings.eraseDevice.title",
     "settings.feedback",
     "settings.feedback.subtitle",
     "settings.feedback.title",
@@ -1351,7 +1338,6 @@ pub(crate) static PATHS: [&str; 1525] = [
     "settings.signOut.anyway",
     "settings.signOut.button",
     "settings.signOut.cancel",
-    "settings.signOut.desc",
     "settings.signOut.descMany",
     "settings.signOut.keeps",
     "settings.signOut.notActive",
@@ -1540,7 +1526,7 @@ pub(crate) static PATHS: [&str; 1525] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 191] = [
+pub(crate) static IS_BRANCH: [u8; 189] = [
     0x01, 0x23, 0x44, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x40, 0x81, 0x0c, 0x00, 0x02, 0x00,
     0x87, 0x00, 0x00, 0x00, 0x00, 0x90, 0x44, 0x02, 0x00, 0x80, 0x40, 0x42, 0x01, 0x01, 0x40, 0x01,
     0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -1550,13 +1536,13 @@ pub(crate) static IS_BRANCH: [u8; 191] = [
     0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x80, 0x00,
     0x00, 0x24, 0x80, 0x00, 0x00, 0x80, 0x10, 0x18, 0x09, 0x10, 0x80, 0x04, 0x04, 0x02, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x30, 0x21, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,
-    0x80, 0x20, 0x00, 0x12, 0x02, 0x04, 0x12, 0x04, 0x10, 0x00, 0x00, 0x00, 0x20, 0x04, 0x00, 0x00,
-    0x18, 0x04, 0x20, 0x00, 0x00, 0x00, 0x10, 0x40, 0x08, 0x80, 0x00, 0x00, 0x41, 0x00, 0x00,
+    0x00, 0x00, 0x30, 0x21, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00,
+    0x40, 0x90, 0x10, 0x20, 0x90, 0x20, 0x40, 0x00, 0x00, 0x00, 0x80, 0x10, 0x00, 0x00, 0x60, 0x10,
+    0x80, 0x00, 0x00, 0x00, 0x40, 0x00, 0x21, 0x00, 0x02, 0x00, 0x04, 0x01, 0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1525;
+pub(crate) const N_PATHS: usize = 1511;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

@@ -40,7 +40,6 @@
 	import AddNetworkPanel from './ui/AddNetworkPanel.svelte';
 	import BalanceDetailBody from './ui/BalanceDetailBody.svelte';
 	import ConfirmSheet from './ui/ConfirmSheet.svelte';
-	import DangerCard from './ui/DangerCard.svelte';
 	import EndpointsPanel from './ui/EndpointsPanel.svelte';
 	import FeedbackBody from './ui/FeedbackBody.svelte';
 	import NavHeader from './ui/NavHeader.svelte';
@@ -332,8 +331,6 @@
 			case 'reset-endpoints':
 			case 'discard-add-network':
 				return pending?.sheet.title ?? '';
-			case 'erase-device':
-				return model.eraseSheet.title;
 			case 'feedback':
 				return model.feedback.title;
 			case 'rpc-fix':
@@ -464,14 +461,6 @@
 						row={{ id: 'sign-out', title: model.signOut.label, icon: 'log-out' }}
 						divider={false}
 						onselect={() => (onsignout ? onsignout() : (overlay = 'sign-out'))}
-					/>
-				</div>
-
-				<div class="danger">
-					<DangerCard
-						title={model.erase.title}
-						subtitle={model.erase.subtitle}
-						onselect={() => (overlay = 'erase-device')}
 					/>
 				</div>
 			{:else if page === 'networks'}
@@ -679,16 +668,6 @@
 					}}
 					oncancel={close}
 				/>
-			{:else if overlay === 'erase-device'}
-				<!-- The sheet does NOT close on confirm: an erase that fails must
-					     say so where the person is looking, and the route reports it
-					     through this sheet's own callout. A success leaves this page
-					     entirely. -->
-				<ConfirmSheet
-					sheet={model.eraseSheet}
-					onconfirm={() => onprefevent?.({ kind: 'erase' })}
-					oncancel={close}
-				/>
 			{:else if overlay === 'feedback'}
 				<!-- The sheet stays open across the send: the outcome — the issue
 					     number, or the fallback form — is what the person came for,
@@ -771,10 +750,6 @@
 
 	.sign-out {
 		margin-block: var(--space-3xl);
-	}
-
-	.danger {
-		padding-bottom: var(--space-3xl);
 	}
 
 	.sheet-subtitle {

@@ -270,7 +270,7 @@ describe('who may ask', () => {
 
 	it('lets an unanswered approval lapse', async () => {
 		const h = harness();
-		expect(code(await h.intents.invoke('agent', { type: 'erase_device' }))).toBe(
+		expect(code(await h.intents.invoke('agent', { type: 'clear_caches' }))).toBe(
 			'approval_timed_out'
 		);
 		expect(h.intents.approvals).toEqual([]);

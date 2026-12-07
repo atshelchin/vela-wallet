@@ -69,7 +69,6 @@ import type {
 	RpcFixModel,
 	SettingsDesktopModel,
 	CheckItemModel,
-	ConfirmSheetModel,
 	EndpointsModel,
 	FeedbackModel,
 	NetworkDetailModel,
@@ -1119,98 +1118,6 @@ export function withLivePreferencesDesktop(
 }
 
 /**
- * How an erase did not finish: data is still here (`incomplete`), or
- * everything was deleted but the emptied database, which another tab holds
- * open (`held` — `ERASE_HELD`, `services/erase-device.ts`). `false`: it has not
- * failed.
- */
-export type EraseFailure = 'incomplete' | 'held';
-
-/** The callout's words for a failure — the held one names its way out. */
-function eraseFailureText(m: SettingsMessages, failed: EraseFailure): string {
-	return failed === 'held' ? m.erase.failedHeld : m.erase.failed;
-}
-
-/**
- * The failure the erase can have, said where the person is looking.
- *
- * The sheet already draws a danger callout — the one listing what is lost — so
- * a failed erase replaces that text rather than growing a second surface. The
- * distinction it preserves is the whole reason `EraseIncompleteError` exists:
- * data is still here, and the person is still signed in. Held, it says the
- * one thing that lets the next try finish: close Vela in the other tabs.
- */
-export function withEraseFailure<M extends { eraseSheet: ConfirmSheetModel }>(
-	model: M,
-	m: SettingsMessages,
-	failed: EraseFailure | false
-): M {
-	if (!failed) return model;
-	return {
-		...model,
-		eraseSheet: {
-			...model.eraseSheet,
-			callout: { tone: 'danger', text: eraseFailureText(m, failed) }
-		}
-	};
-}
-
-/**
- * Spec 111: erasing means everything — so a multi-key wallet on this device
- * that is not known to be active on Ethereum would go with it, and no other
- * device can add it until it is activated (its keys are on no chain yet). The
- * sheet names every such wallet (the session core's `unrecoverable`, by the
- * name this device shows) and its confirm waits for an explicit
- * acknowledgement. None: the sheet as it was.
- *
- * Both layouts draw the same `ConfirmSheet`, so one builder serves both.
- */
-export function withEraseUnrecoverable<M extends { eraseSheet: ConfirmSheetModel }>(
-	model: M,
-	m: SettingsMessages,
-	unrecoverable: readonly { name: string; address: string }[],
-	locale: string
-): M {
-	if (unrecoverable.length === 0) return model;
-	const names = unrecoverable.map((wallet) =>
-		wallet.name.trim() !== '' ? wallet.name : shortenAddress(wallet.address)
-	);
-	return {
-		...model,
-		eraseSheet: {
-			...model.eraseSheet,
-			warning: m.erase.notActive.replace('{{names}}', listOf(names, locale)),
-			ack: m.erase.notActiveAck
-		}
-	};
-}
-
-/** "A, B and C", in the person's language; a plain comma list where the browser has no formatter. */
-function listOf(items: readonly string[], locale: string): string {
-	try {
-		return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
-	} catch {
-		return items.join(', ');
-	}
-}
-
-/** The same failure, in the wide layout's dialog (spec 081 FR-017). */
-export function withEraseFailureDesktop(
-	model: SettingsDesktopModel,
-	m: SettingsMessages,
-	failed: EraseFailure | false
-): SettingsDesktopModel {
-	if (!failed) return model;
-	return {
-		...model,
-		eraseSheet: {
-			...model.eraseSheet,
-			callout: { tone: 'danger', text: eraseFailureText(m, failed) }
-		}
-	};
-}
-
-/**
  * The report's preview lines, which are the report (spec 081 FR-016).
  *
  * The fixture drew five invented lines — `iOS 26.0`, `zh`, two dashes — where
@@ -1486,7 +1393,7 @@ function storageItemMeta(
  * The headline and the bar count what the page LISTS (set-19): the rows'
  * bytes and the rows' records. Every key a row names is in a row; the rest —
  * the wallet list and the preferences, which no row lists and no Clear here
- * touches (that is sign-out's and erase's) — made "2 KB · 10 records in
+ * touches (that is sign-out's, and the browser's own site-data setting's) — made "2 KB · 10 records in
  * total" stand over rows that added up to 1 KB and 0 records.
  */
 export function withLiveStorage<M extends { storage: SettingsHomeModel['storage'] }>(

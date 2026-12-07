@@ -24,7 +24,6 @@
 	import ChainMark from '#lib/settings/ui/ChainMark.svelte';
 	import CheckList from '#lib/settings/ui/CheckList.svelte';
 	import ConfirmSheet from '#lib/settings/ui/ConfirmSheet.svelte';
-	import DangerCard from '#lib/settings/ui/DangerCard.svelte';
 	import Dropdown from '#lib/settings/ui/Dropdown.svelte';
 	import EndpointsPanel from '#lib/settings/ui/EndpointsPanel.svelte';
 	import FormRow from '#lib/settings/ui/FormRow.svelte';
@@ -352,7 +351,7 @@
 	</section>
 
 	<section id="gallery-section-settings-storage">
-		<h2>StorageBar · StorageGroup · DangerCard</h2>
+		<h2>StorageBar · StorageGroup</h2>
 		<div class="cell" id="gallery-settings-storagebar">
 			<StorageBar segments={st.storage.segments} />
 		</div>
@@ -361,9 +360,6 @@
 				<StorageGroup {group} />
 			</div>
 		{/each}
-		<div class="cell" id="gallery-settings-dangercard">
-			<DangerCard title={st.erase.title} subtitle={st.erase.subtitle} />
-		</div>
 	</section>
 
 	<section id="gallery-section-settings-panels">

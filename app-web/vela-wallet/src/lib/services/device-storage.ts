@@ -22,7 +22,7 @@
  * byte count, because it is then never swept by "clear all caches". The
  * wallet itself (`vela.accounts`, `vela.activeAccountIndex`) and the
  * preferences are such keys — no storage row clears them; that is sign-out's
- * and erase's job.
+ * job (and the browser's own site-data setting clears everything).
  *
  * Every function here that reads the catalog runs after `loadCore()`; the
  * exported async ones await it themselves.
@@ -94,8 +94,7 @@ export function isCacheKey(key: string): boolean {
 
 /**
  * Is this one of ours at all? The namespace and the one unprefixed cache the
- * catalog knows — including the key the erase keeps on purpose, which is
- * still Vela's on this device (`storage_catalog::is_ours`).
+ * catalog knows (`storage_catalog::is_ours`).
  */
 function isOurs(key: string): boolean {
 	return storageIsOurs(key);

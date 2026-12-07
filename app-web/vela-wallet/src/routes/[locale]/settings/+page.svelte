@@ -22,7 +22,7 @@
 	 * - **Live**: the network list, its detail editor and the add-network
 	 *   wizard (024); the display currency (024); the connected sites (027);
 	 *   and, since 028, the theme, the language row, the number / date / time
-	 *   presets and "erase this device".
+	 *   presets.
 	 * - **Still canon data**: the latency figures and the storage accounting
 	 *   — those wait for the features that measure them.
 	 */
@@ -94,15 +94,10 @@
 		STORAGE_ITEM_IDS,
 		type DeviceStorageReport
 	} from '#lib/services/device-storage.ts';
-	import { ERASE_HELD } from '#lib/services/erase-device.ts';
 	import {
 		addNetworkEntered,
-		type EraseFailure,
 		feedbackLabels,
 		themeFromSegment,
-		withEraseFailure,
-		withEraseFailureDesktop,
-		withEraseUnrecoverable,
 		withFeedback,
 		withFeedbackDesktop,
 		walletKeysModel,
@@ -226,9 +221,6 @@
 	//
 	// No core rules on any of these, so there is no session to open — only the
 	// stored value, the control that shows it, and the one place that writes it.
-
-	/** Set when an erase ran and something survived. Said, never swallowed. */
-	let eraseFailed = $state<EraseFailure | false>(false);
 
 	// --- The report (spec 081 FR-016; 078) ------------------------------------
 	//
@@ -503,9 +495,6 @@
 				// Forgotten here; the client stays on clientmcp.dev until deleted there.
 				configureAgent({ enabled: false, bridge_url: '', client_token: '' });
 				return;
-			case 'erase':
-				void erase();
-				return;
 		}
 	}
 
@@ -527,26 +516,6 @@
 	/** Both layouts' currency pick (the phone's sheet reports it on its own callback). */
 	function chooseCurrency(code: string): void {
 		prefer({ kind: 'currency', value: code });
-	}
-
-	/**
-	 * Erase, then leave (spec 028 T434).
-	 *
-	 * The order matters and it is the module's: the sweep VERIFIES before it
-	 * resolves, so a rejected promise means data is still here — and a person
-	 * sent to first run over a partial wipe would have been told their browser
-	 * is clean when it is not. On failure they stay signed in, on this sheet,
-	 * with the reason in the sheet's own callout, and the button still live.
-	 */
-	async function erase(): Promise<void> {
-		eraseFailed = false;
-		// On success the intent leaves for the first run (`perform.ts`); a
-		// refusal means data is still here, said in the sheet's own callout.
-		const outcome = await intents.invoke('person', { type: 'erase_device' });
-		if (outcome.status === 'rejected') {
-			console.error('[erase] incomplete:', outcome.reason.detail);
-			eraseFailed = outcome.reason.detail === ERASE_HELD ? 'held' : 'incomplete';
-		}
 	}
 
 	/**
@@ -922,9 +891,6 @@
 		// After the storage numbers: the connections row is the grants', not a key count.
 		model = withLiveConnections(model, grants, m);
 		model = withLivePreferences(model, m, languageValue, data.locale, systemLocale);
-		// ob-2: the wallets an erase would take before they sync, by name.
-		model = withEraseUnrecoverable(model, m, view.unrecoverable, data.locale);
-		model = withEraseFailure(model, m, eraseFailed);
 		model = withFeedback(model, m, deviceFacts);
 		model = {
 			...model,
@@ -984,11 +950,8 @@
 				return sitesShown ? [item, sitesItem] : [item];
 			})
 		};
-		model = withEraseUnrecoverable(model, m, view.unrecoverable, data.locale);
-		model = withEraseFailure(model, m, eraseFailed);
 		// Spec 081: the wide layout's own two dead controls — the danger card
 		// with no handler, and a report panel that did not exist.
-		model = withEraseFailureDesktop(model, m, eraseFailed);
 		model = withFeedbackDesktop(model, m, deviceFacts);
 		return withLivePreferencesDesktop(model, m, languageValue, data.locale, systemLocale);
 	});

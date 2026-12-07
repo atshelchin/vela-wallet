@@ -609,8 +609,7 @@ pub fn examine(action: &Action, world: &World) -> Examined {
             Some(session) => go_unless(!session.has_wallet),
         },
         Action::SetPreference { preference } => go_unless(preference_holds(world, preference)),
-        Action::EraseDevice
-        | Action::ClearStorageItem { .. }
+        Action::ClearStorageItem { .. }
         | Action::ClearCaches
         | Action::ConfigureAgent { .. } => Examined::Go,
         // "Max" on the review is the balance itself, which the person hid.
@@ -752,7 +751,6 @@ pub fn verdict(action: &Action, world: &World, baseline: &mut Baseline) -> Verdi
         // (`accepted`); a token's add is read from its own core's view before
         // it answered; a refresh is its own.
         Action::Show { .. }
-        | Action::EraseDevice
         | Action::ClearStorageItem { .. }
         | Action::ClearCaches
         | Action::ConfigureAgent { .. }
@@ -841,10 +839,9 @@ pub fn world_needs(action: &Action) -> &'static [&'static str] {
         | Action::RemoveNetwork { .. }
         | Action::SetServiceEndpoint { .. }
         | Action::ResetServiceEndpoints => &["networks"],
-        Action::EraseDevice
-        | Action::ClearStorageItem { .. }
-        | Action::ClearCaches
-        | Action::ConfigureAgent { .. } => &[],
+        Action::ClearStorageItem { .. } | Action::ClearCaches | Action::ConfigureAgent { .. } => {
+            &[]
+        }
     }
 }
 

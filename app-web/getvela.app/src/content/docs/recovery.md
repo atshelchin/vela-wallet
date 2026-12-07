@@ -50,8 +50,8 @@ it is saved to Ethereum: one signature from that key recovers its public key, an
 the address you entered confirms it. A wallet with <strong>several keys</strong>
 needs every one of its passkeys there, used one after another, because one key
 can't tell the app what the others were. Once it is saved to Ethereum, any one key
-is enough. The app warns you before you sign out of or erase a device holding a
-wallet that isn't saved yet.
+is enough. The app warns you before you sign out of a device holding a wallet
+that isn't saved yet.
 </Callout>
 
 ## Wallets created before December 2026

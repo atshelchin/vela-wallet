@@ -3,8 +3,8 @@
  * ClientMCP bridge, and which bridge. Off unless the person turns it on.
  *
  * localStorage, like the display preferences (`services/preferences.svelte.ts`):
- * read before anything else on the page needs it. Erase This
- * Device sweeps the `vela.` namespace, so the token goes with everything else.
+ * read before anything else on the page needs it. Clearing the browser's site
+ * data takes the token with everything else.
  */
 import { browser } from '$app/env';
 

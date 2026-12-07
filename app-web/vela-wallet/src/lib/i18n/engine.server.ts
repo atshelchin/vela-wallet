@@ -600,26 +600,12 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		signOut: {
 			button: k('settings.signOut.button'),
 			title: k('settings.signOut.title'),
-			desc: k('settings.signOut.desc'),
 			descMany: k('settings.signOut.descMany'),
 			keeps: k('settings.signOut.keeps'),
 			notActive: k('settings.signOut.notActive'),
 			notActiveNamed: k('settings.signOut.notActiveNamed'),
 			anyway: k('settings.signOut.anyway'),
 			cancel: k('settings.signOut.cancel')
-		},
-		erase: {
-			title: k('settings.eraseDevice.title'),
-			subtitle: k('settings.eraseDevice.subtitle'),
-			desc: k('settings.eraseDevice.desc'),
-			loses: k('settings.eraseDevice.loses'),
-			keeps: k('settings.eraseDevice.keeps'),
-			confirm: k('settings.eraseDevice.confirm'),
-			cancel: k('settings.eraseDevice.cancel'),
-			failed: k('settings.eraseDevice.failed'),
-			failedHeld: k('settings.eraseDevice.failedHeld'),
-			notActive: k('settings.eraseDevice.notActive'),
-			notActiveAck: k('settings.eraseDevice.notActiveAck')
 		},
 		bugReport: {
 			helpTitle: k('componentsUi.bugReport.helpTitle'),
@@ -954,7 +940,6 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			set_preference: action('setPreference'),
 			remove_wallet: action('removeWallet'),
 			sign_out: action('signOut'),
-			erase_device: action('eraseDevice'),
 			clear_storage_item: action('clearStorageItem'),
 			clear_caches: action('clearCaches'),
 			prepare_transfer: action('prepareTransfer'),

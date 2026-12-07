@@ -2250,8 +2250,6 @@ export function storageBytesDisplay(bytes: number): string;
 
 export function storageIsCacheKey(key: string): boolean;
 
-export function storageIsErasableKey(key: string): boolean;
-
 /**
  * Is this key the wallet's at all (counted in the storage total)?
  */
@@ -2898,7 +2896,6 @@ export interface InitOutput {
     readonly siteStartChainFor: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly storageBytesDisplay: (a: number) => [number, number];
     readonly storageIsCacheKey: (a: number, b: number) => number;
-    readonly storageIsErasableKey: (a: number, b: number) => number;
     readonly storageIsOurs: (a: number, b: number) => number;
     readonly storageIsRetiredKey: (a: number, b: number) => number;
     readonly storageItemOfKey: (a: number, b: number) => [number, number];

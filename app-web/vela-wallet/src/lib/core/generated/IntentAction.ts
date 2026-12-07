@@ -10,7 +10,7 @@ import type { NetworkSpace } from "./NetworkSpace";
  * Everything a person — or an agent — can ask the wallet to do, as the
  * wallet's own capabilities rather than its controls.
  */
-export type IntentAction = { "type": "show", screen: IntentScreen, } | { "type": "switch_account", address: string, } | { "type": "set_preference", preference: IntentPreference, } | { "type": "remove_wallet", address: string, } | { "type": "sign_out" } | { "type": "erase_device" } | { "type": "clear_storage_item", item: string, } | { "type": "clear_caches" } | { "type": "configure_agent", enabled: boolean | null, bridge_url: string | null, client_token: string | null, 
+export type IntentAction = { "type": "show", screen: IntentScreen, } | { "type": "switch_account", address: string, } | { "type": "set_preference", preference: IntentPreference, } | { "type": "remove_wallet", address: string, } | { "type": "sign_out" } | { "type": "clear_storage_item", item: string, } | { "type": "clear_caches" } | { "type": "configure_agent", enabled: boolean | null, bridge_url: string | null, client_token: string | null, 
 /**
  * The wallets the agent may use (spec 107 E8), whole; absent keeps
  * them as they are.

@@ -129,7 +129,8 @@ const DISPATCHED: Record<string, Place> = {
 	'signRequest.transport_dropped': { machine: 'the dApp’s connection' },
 	'login.sign_in': { later: 'signing in or creating a wallet: the passkey’s own ceremony' },
 	'login.own_rp_id_chosen': {
-		later: 'signing in: the domain of the passkeys, beside the passkey’s own ceremony (spec 111 B18)'
+		later:
+			'signing in: the domain of the passkeys, beside the passkey’s own ceremony (spec 111 B18)'
 	},
 	// Spec 111 (D5): the address a new device asks for, and leaving that ask —
 	// both inside the sign-in's own ceremony, never an agent's.
@@ -338,7 +339,6 @@ const SETTINGS: Record<string, Place> = {
 	'pref.date-format': { intent: 'set_preference' },
 	'pref.time-format': { intent: 'set_preference' },
 	'pref.currency': { intent: 'set_preference' },
-	'pref.erase': { intent: 'erase_device' },
 	'pref.agent': { intent: 'configure_agent' },
 	'pref.agent-url': { intent: 'configure_agent' },
 	'pref.agent-token': { intent: 'configure_agent' },
@@ -368,7 +368,6 @@ const PERSON = [
 	'clear_storage_item',
 	'configure_agent',
 	'delete_activity',
-	'erase_device',
 	'refresh_balances',
 	'remove_network',
 	'remove_wallet',

@@ -55,14 +55,7 @@ export const intents = new Intents({
 					agent_enabled: seen.agent.enabled,
 					wallets: seen.agent.wallets,
 					// The account on screen.
-					wallet: seen.session?.address ?? '',
-					// Every wallet here: what an erase takes with it.
-					device_wallets: (seen.session?.accounts ?? []).map((row) => row.account.address),
-					// Spec 111: what an erase may lose for good (multi-key wallets not
-					// known to be active) — never an agent's to take.
-					unsynced_wallets: (seen.session?.unrecoverable ?? []).map(
-						(wallet) => wallet.name.trim() || wallet.address
-					)
+					wallet: seen.session?.address ?? ''
 				})
 			)
 		) as IntentCheck,

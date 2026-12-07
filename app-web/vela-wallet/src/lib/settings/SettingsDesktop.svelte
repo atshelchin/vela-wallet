@@ -36,7 +36,6 @@
 	import AccountsSheetBody from './ui/AccountsSheetBody.svelte';
 	import AddNetworkPanel from './ui/AddNetworkPanel.svelte';
 	import ConfirmSheet from './ui/ConfirmSheet.svelte';
-	import DangerCard from './ui/DangerCard.svelte';
 	import Dialog from './ui/Dialog.svelte';
 	import FeedbackBody from './ui/FeedbackBody.svelte';
 	import Dropdown from './ui/Dropdown.svelte';
@@ -363,18 +362,6 @@
 					<Icon icon={UTILITY_ICONS['log-out']} size="md" />
 					<span>{model.account.signOutLabel}</span>
 				</button>
-				<p class="sign-out-note">{model.account.signOutNote}</p>
-
-				<!-- Spec 081 FR-017 with 072's dialog: the card asks, the dialog
-				     confirms, the route erases — and a failure is said in the
-				     dialog's own callout. It was drawn with no handler from the
-				     first day. -->
-				<DangerCard
-					title={model.account.erase.title}
-					subtitle={model.account.erase.subtitle}
-					action={model.account.erase.action}
-					onselect={() => (overlay = 'erase-device')}
-				/>
 			{:else if page === 'appearance'}
 				<FormRow label={model.appearance.language.label}>
 					<Dropdown
@@ -536,7 +523,6 @@
 		</Dialog>
 	{:else if overlay === 'sign-out'}
 		<Dialog title={model.account.signOutLabel} closeLabel={model.closeLabel} onclose={closeOverlay}>
-			<p class="dialog-body">{model.account.signOutNote}</p>
 			<div class="dialog-actions">
 				<Button variant="danger" shape="rounded" onclick={onsignout}>
 					{model.account.signOutLabel}
@@ -593,24 +579,6 @@
 					else if (what === 'reset-endpoints') onnetevent?.({ kind: 'endpoints-reset' });
 					else onstorageclear?.(id);
 				}}
-				oncancel={closeOverlay}
-			/>
-		</Dialog>
-	{:else if overlay === 'erase-device'}
-		<!-- Spec 081 FR-017. Everything the phone's sheet says, in the desktop's
-		     container: what is lost, and — the note — that the passkey is NOT,
-		     because it lives with the person's passkey provider and not here.
-		     `ConfirmSheet` is the phone's own component and draws all three (body,
-		     note, callout), so the two clients cannot drift into saying different
-		     things about the same destructive action.
-
-		     The dialog does NOT close on confirm: a failed erase has to say so
-		     where the person is looking — its callout is in this sheet — and a
-		     success leaves this page anyway. -->
-		<Dialog title={model.eraseSheet.title} closeLabel={model.closeLabel} onclose={closeOverlay}>
-			<ConfirmSheet
-				sheet={model.eraseSheet}
-				onconfirm={() => onprefevent?.({ kind: 'erase' })}
 				oncancel={closeOverlay}
 			/>
 		</Dialog>
@@ -711,13 +679,6 @@
 		font-size: calc(var(--text-lg) * var(--text-scale, 1));
 		color: var(--color-fg-base);
 		cursor: pointer;
-	}
-
-	.sign-out-note {
-		margin: var(--space-md) 0 var(--space-3xl);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-subtle);
 	}
 
 	.dialog-body {

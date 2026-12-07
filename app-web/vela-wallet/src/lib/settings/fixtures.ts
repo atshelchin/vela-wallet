@@ -670,7 +670,6 @@ function accountsSheet(
 function signOutSheet(m: SettingsMessages, warned: boolean): ConfirmSheetModel {
 	return {
 		title: m.signOut.title,
-		body: m.signOut.desc,
 		note: m.signOut.keeps,
 		callout: warned ? { tone: 'warning', text: m.signOut.notActive } : undefined,
 		confirm: warned ? m.signOut.anyway : m.signOut.button,
@@ -766,18 +765,6 @@ function removeNetworkSheet(m: SettingsMessages): ConfirmSheetModel {
 		body: m.networks.removeBody,
 		confirm: m.networks.removeConfirm,
 		cancel: m.networks.removeCancel,
-		tone: 'danger'
-	};
-}
-
-function eraseSheet(m: SettingsMessages): ConfirmSheetModel {
-	return {
-		title: m.erase.title,
-		body: m.erase.desc,
-		note: m.erase.keeps,
-		callout: { tone: 'danger', text: m.erase.loses },
-		confirm: m.erase.confirm,
-		cancel: m.erase.cancel,
 		tone: 'danger'
 	};
 }
@@ -1058,7 +1045,6 @@ const MOBILE_SHAPE: Record<
 	st13b: { page: 'storage', overlay: 'clear-caches', backdrop: 'storage' },
 	st14: { page: 'about', overlay: 'none' },
 	st15: { page: 'home', overlay: 'feedback' },
-	st16: { page: 'home', overlay: 'erase-device' },
 	sr1: { page: 'home', overlay: 'none', tab: 'wallet' },
 	sr2: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr2b: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
@@ -1119,7 +1105,6 @@ export function buildMobileState(
 			textScale: { label: m.appearance.textScale, steps: 6, index: 2 }
 		},
 		signOut: { label: m.signOut.button },
-		erase: { title: m.erase.title, subtitle: m.erase.subtitle },
 		networks: {
 			title: m.advanced.networksTitle,
 			subtitle: m.advanced.networksSubtitle,
@@ -1158,7 +1143,6 @@ export function buildMobileState(
 			m.formatNote.h12
 		]),
 		clearCachesSheet: clearCachesSheet(m),
-		eraseSheet: eraseSheet(m),
 		feedback: feedbackPanel(m),
 		rpcBanner: state === 'sr1' ? rpcBanner(m) : undefined,
 		rpcFix: rpcFix(m, state === 'sr2b'),
@@ -1218,9 +1202,7 @@ export function buildDesktopState(
 			rows: accounts.rows,
 			primary: accounts.primary,
 			secondary: accounts.secondary,
-			signOutLabel: m.signOut.button,
-			signOutNote: m.signOut.desc,
-			erase: { title: m.erase.title, subtitle: m.erase.subtitle, action: m.erase.confirm }
+			signOutLabel: m.signOut.button
 		},
 		appearance: {
 			title: m.sections.appearance,
@@ -1294,7 +1276,6 @@ export function buildDesktopState(
 		endpoints: endpoints(m, true),
 		storage: storage(m),
 		clearCachesSheet: clearCachesSheet(m),
-		eraseSheet: eraseSheet(m),
 		feedback: feedbackPanel(m),
 		about: about(m, true),
 		addNetwork: addNetwork(m, 'compatible'),

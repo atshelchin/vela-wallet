@@ -14,10 +14,10 @@ const STORAGE_SUITES = [
 	'**/reopen-pending.e2e.ts',
 	'**/parallel-entry.e2e.ts',
 	// 028's preferences: what a person chose has to survive a reload on every
-	// engine, and an erase has to leave nothing behind on any of them.
+	// engine.
 	'**/preferences.e2e.ts',
 	// 072's wide settings: a saved provider key survives its own panel, and a
-	// cleared row or an erase takes what it said and nothing else.
+	// cleared row takes what it said and nothing else.
 	'**/settings-desktop.e2e.ts',
 	// A failed lazy import: the tab's memory of the build it recovered from is
 	// session storage — and the cancelled imports of a page being left, which

@@ -33,7 +33,7 @@ function args(action: IntentAction, world: World): [string, string] {
 /**
  * Where the action's change is seen: the screen to open once an agent's
  * request is done, or `null` where it shows itself (a transfer's review, the
- * sign-out sheet, an erase).
+ * sign-out sheet).
  */
 export function shows(action: IntentAction): IntentScreen | null {
 	return JSON.parse(intentShows(JSON.stringify(action))) as IntentScreen | null;

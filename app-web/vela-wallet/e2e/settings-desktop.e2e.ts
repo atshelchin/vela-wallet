@@ -3,8 +3,7 @@
  *
  * The phone layout was the one the settings suites spoke to, and the wide one
  * shipped with data-loss bugs nobody exercised: a storage row's Clear removed
- * the whole address book on one click, and its erase was drawn and did
- * nothing. (Its RPC providers panel lost saved keys too; the page itself is
+ * the whole address book on one click. (Its RPC providers panel lost saved keys too; the page itself is
  * gone since 2026-10-29 — saved keys become per-network RPCs, below.)
  *
  * Asserted the honest way — through the stores, and across a reload.
@@ -33,8 +32,7 @@ async function openPanel(page: Page, label: string): Promise<void> {
 
 /**
  * One record of the IndexedDB KV, opened the way `services/storage.ts` opens
- * it — and closed once read: the erase deletes this database, and a
- * connection left open holds that delete back.
+ * it — and closed once read, as every reader must be.
  */
 function kvGet(page: Page, key: string): Promise<string | null> {
 	return page.evaluate(
@@ -141,22 +139,4 @@ test('a storage row asks first, names itself, and clears only on confirm', async
 	await expect(question).toBeHidden();
 	await expect.poll(() => kvGet(page, 'vela.transactionHistory')).toBeNull();
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
-});
-
-test('erase asks the phone’s question, and a confirm leaves nothing behind', async ({ page }) => {
-	await openSettings(page);
-	await page.evaluate(() => localStorage.setItem('vela.somethingNobodyHasWrittenYet', 'x'));
-	await kvPut(page, 'vela.transactionHistory', '[]');
-
-	await page.getByRole('button', { name: en('settings.eraseDevice.title') }).click();
-	const question = page.getByRole('dialog', { name: en('settings.eraseDevice.title') });
-	await expect(question).toContainText(en('settings.eraseDevice.desc'));
-	await question.getByRole('button', { name: en('settings.eraseDevice.confirm') }).click();
-
-	// First run: the guard sends a browser with no wallet back to Welcome.
-	await page.waitForURL(/\/en$/, { timeout: 20_000 });
-	expect(await kvGet(page, 'vela.transactionHistory')).toBeNull();
-	expect(
-		await page.evaluate(() => localStorage.getItem('vela.somethingNobodyHasWrittenYet'))
-	).toBeNull();
 });

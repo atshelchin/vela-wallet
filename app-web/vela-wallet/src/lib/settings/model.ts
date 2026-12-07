@@ -44,7 +44,6 @@ export type MobileSettingsStateId =
 	| 'st13b'
 	| 'st14'
 	| 'st15'
-	| 'st16'
 	| 'sr1'
 	| 'sr2'
 	| 'sr2b'
@@ -82,7 +81,6 @@ export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'st13b',
 	'st14',
 	'st15',
-	'st16',
 	'sr1',
 	'sr2',
 	'sr2b',
@@ -157,7 +155,6 @@ export type SettingsOverlayId =
 	| 'reset-endpoints'
 	/** set-5: leaving the add-network wizard with something entered, asked first. */
 	| 'discard-add-network'
-	| 'erase-device'
 	| 'feedback'
 	| 'add-network'
 	| 'rpc-fix'
@@ -184,7 +181,7 @@ export interface CalloutModel {
 	icon?: UtilityIconId;
 }
 
-/** Row emphasis. `danger` is the red 退出登录/清理数据 family. */
+/** Row emphasis. `danger` is the red 退出登录 family. */
 export type RowTone = 'default' | 'accent' | 'danger';
 
 /** What sits at the end of a settings row. */
@@ -324,13 +321,14 @@ export interface AccountsSheetModel {
 /** ST3/ST13b/ST16 all share this shape; only the tone and the callout differ. */
 export interface ConfirmSheetModel {
 	title: string;
-	body: string;
+	/** The first paragraph; absent when the note says it all (the sign-out sheet). */
+	body?: string;
 	/** Second, quieter paragraph — the sign-out sheet's "keeps" line. */
 	note?: string;
 	callout?: CalloutModel;
 	/**
-	 * A loss this action would cause that nothing brings back — the erase's
-	 * wallets not yet synced, by name (ob-2). Drawn as its own danger callout,
+	 * A loss this action would cause that nothing brings back — wallets not
+	 * yet saved to Ethereum, by name (ob-2). Drawn as its own danger callout,
 	 * so a failure that replaces `callout` does not take it away.
 	 */
 	warning?: string;
@@ -894,7 +892,6 @@ export interface SettingsHomeModel {
 	sections: SettingsSectionModel[];
 	appearance: { theme: SegmentedModel; textScale: TextScaleModel };
 	signOut: { label: string };
-	erase: { title: string; subtitle: string };
 	/** Pages, all pre-built so the state switcher is a pure choice. */
 	networks: {
 		title: string;
@@ -922,7 +919,6 @@ export interface SettingsHomeModel {
 	dateSheet: SelectSheetModel;
 	timeSheet: SelectSheetModel;
 	clearCachesSheet: ConfirmSheetModel;
-	eraseSheet: ConfirmSheetModel;
 	feedback: FeedbackModel;
 	/** Rescue states. */
 	rpcBanner?: RpcBannerModel;
@@ -1063,8 +1059,6 @@ export interface SettingsDesktopModel {
 		/** §18 item 2: a stored record this browser cannot read, said under the list. */
 		unreadable?: string;
 		signOutLabel: string;
-		signOutNote: string;
-		erase: { title: string; subtitle: string; action: string };
 		/** Live only (spec 062): the keys that control the wallet, and their Ethereum backup. */
 		keys?: WalletKeysModel;
 	};
@@ -1093,15 +1087,6 @@ export interface SettingsDesktopModel {
 	storage: StorageModel;
 	/** The desktop's clear-all-caches confirm, as a dialog (spec 028 Phase 8). */
 	clearCachesSheet: ConfirmSheetModel;
-	/**
-	 * The phone's erase sheet, as a dialog (specs 072 and 081 FR-017) — the same
-	 * words and the same failure, because it is the same sheet.
-	 *
-	 * The wide layout drew the danger card from the first day and had nowhere to
-	 * go from it: the card had no handler and the model had no sheet, so the one
-	 * irreversible control on the screen was a picture.
-	 */
-	eraseSheet: ConfirmSheetModel;
 	/** The report panel (spec 081 FR-016) — the phone's sheet, as a page. */
 	feedback: FeedbackModel;
 	about: AboutModel;

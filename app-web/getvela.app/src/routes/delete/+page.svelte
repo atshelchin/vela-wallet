@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Delete your data</h1>
-	<p class="updated">Last updated: 6 December 2026</p>
+	<p class="updated">Last updated: 7 December 2026</p>
 
 	<section>
 		<p>
@@ -35,35 +35,36 @@
 
 	<section>
 		<h2>On your device</h2>
-		<p><strong>Erase This Device</strong> deletes everything Vela stored on the device:</p>
-		<ol>
-			<li>Open <strong>Settings</strong> and scroll to the bottom.</li>
-			<li>Choose <strong>Erase This Device</strong>.</li>
-			<li>Confirm with <strong>Erase Everything</strong>.</li>
-		</ol>
 		<p>
-			It deletes your transaction history, dApp permissions, custom tokens and networks, RPC and
-			endpoint settings, and every preference, and signs every wallet on the device out. The app
-			then checks that the data is gone; if anything is left, it says so and keeps you signed in so
-			you can try again.
+			<strong>Settings → Device storage</strong> shows what Vela keeps on the device and how much, and
+			clears it:
+		</p>
+		<ul>
+			<li>your transaction history, and your custom tokens and networks, item by item;</li>
+			<li>the balance, token and price caches, which are rebuilt when needed;</li>
+			<li>dApp permissions and sessions — one site, or all of them.</li>
+		</ul>
+		<p>
+			To delete <strong>everything</strong> Vela stored in your browser at once — every wallet on the
+			list, your settings and preferences too — use the browser's own setting for this site's data (for
+			the web wallet, the site data of wallet.getvela.app). Removing the browser extension deletes what
+			it stored in that browser.
 		</p>
 		<ul>
 			<li>
 				<strong>Save to Ethereum first.</strong> Until a wallet with more than one key is saved to Ethereum,
 				another device can add it only with every one of its passkeys, because Ethereum is where its keys
 				are read from. If this device holds a wallet that is not saved yet, the app warns you before signing
-				out or erasing: save it to Ethereum, or keep a device that holds it.
+				out: save it to Ethereum, or keep a device that holds it. The browser's own setting gives the
+				app no chance to warn you.
 			</li>
-			<li>
-				Removing the browser extension also deletes what it stored in that browser. Erasing does not
-				reach a backup made earlier, such as a backup of your computer.
-			</li>
+			<li>Neither reaches a backup made earlier, such as a backup of your computer.</li>
 		</ul>
 		<p>
 			<strong>One wallet only.</strong> To take one wallet off a device and keep the others, tap
 			your wallet at the top of Settings and choose <strong>Remove from this device</strong> beside
 			it. Like <strong>Sign Out</strong>, this removes the wallet from the app's list and keeps its
-			history and settings, so signing in again brings it back. Erase This Device deletes those too.
+			history and settings, so signing in again brings it back.
 		</p>
 	</section>
 
@@ -71,9 +72,9 @@
 		<h2>Your passkeys</h2>
 		<p>
 			Vela never holds your passkeys. They are kept by your passkey provider — iCloud Keychain,
-			Google Password Manager, another password manager, or a security key — and erasing a device
-			leaves them where they are. To delete a passkey, delete it there: in your password manager's
-			settings, or with your security key's own management tool.
+			Google Password Manager, another password manager, or a security key — and clearing Vela's
+			data leaves them where they are. To delete a passkey, delete it there: in your password
+			manager's settings, or with your security key's own management tool.
 		</p>
 		<p>
 			A wallet's funds move only with one of its keys. Before you delete a passkey, move the funds

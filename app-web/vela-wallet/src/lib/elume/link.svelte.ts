@@ -12,7 +12,7 @@
  *   under the core's key (`vela.elume.clients`), where spec 106 keeps its
  *   token on the web; and an installation id made once for Elume alone
  *   (`vela.elume.installation`, not spec 106's). Both are under `vela.`, so
- *   an erase of this device takes them.
+ *   clearing Vela's data takes them.
  * - **Disconnect** forgets the credential first, then asks Elume to remove
  *   it; whatever Elume answers, the wallet holds it no more.
  *

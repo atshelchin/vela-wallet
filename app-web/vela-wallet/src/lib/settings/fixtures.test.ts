@@ -152,17 +152,18 @@ describe('About → Community', () => {
 });
 
 describe('state-id inventory (one id per mock in design/settings/)', () => {
-	it('mobile states cover ST1–ST16 and SR1–SR4', () => {
+	it('mobile states cover ST1–ST15 and SR1–SR4', () => {
 		expect(MOBILE_STATES).toEqual(MOBILE_SETTINGS_STATES);
 		// 16 ST mocks — ST1b, ST3b, ST9b, ST10b, ST10c and ST13b are their own
 		// states, so the ST count is 22 — plus spec 102's ST17/ST17b (where you
 		// review and sign) and ST18/ST18b (signing pages): 26 — plus ST10d, the
 		// second refusal (no P-256 verifier; ST10c is missing contracts): 27 —
 		// less ST11, RPC Providers, retired 2026-10-29: 26 — less ST17/ST17b
-		// and ST18/ST18b, gone with the trusted signing page (spec 111 B18): 22.
+		// and ST18/ST18b, gone with the trusted signing page (spec 111 B18): 22 —
+		// less ST16, "Erase this device", gone (owner, 2026-12-07): 21.
 		// Then SR1, SR2, SR2b, SR3, SR4 (SR5, the passkey index down, went with
 		// the index — spec 111).
-		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(22);
+		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(21);
 		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(5);
 	});
 
@@ -224,8 +225,7 @@ describe('page / overlay shape (what each mock actually shows)', () => {
 			['st7', 'date-format'],
 			['st8', 'time-format'],
 			['st13b', 'clear-caches'],
-			['st15', 'feedback'],
-			['st16', 'erase-device']
+			['st15', 'feedback']
 		] as const;
 		for (const [state, overlay] of pairs) {
 			expect(buildMobileState(state, zh, IDENTICON_STUB).overlay, state).toBe(overlay);
@@ -358,7 +358,6 @@ describe('canon numbers (pinned against the PNGs)', () => {
 
 	it('every destructive confirm is red and every reversible one is accent', () => {
 		expect(st1.signOutSheet.tone).toBe('danger');
-		expect(st1.eraseSheet.tone).toBe('danger');
 		expect(st1.clearCachesSheet.tone).toBe('accent');
 	});
 });

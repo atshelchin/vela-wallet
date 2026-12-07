@@ -21,28 +21,6 @@ fn grants(world: &World) -> vela_core::app::intents::Grants {
         agent_enabled: world.agent_enabled,
         wallets: world.agent_wallets.clone(),
         wallet: world.front().unwrap_or_default().to_owned(),
-        device_wallets: world
-            .session
-            .iter()
-            .flat_map(|session| {
-                session
-                    .accounts
-                    .iter()
-                    .map(|row| row.account.address.clone())
-            })
-            .collect(),
-        unsynced_wallets: world
-            .session
-            .iter()
-            .flat_map(|session| session.unsynced.iter())
-            .map(|wallet| {
-                if wallet.name.trim().is_empty() {
-                    wallet.address.clone()
-                } else {
-                    wallet.name.clone()
-                }
-            })
-            .collect(),
     }
 }
 
@@ -977,37 +955,21 @@ fn a_draft_with_more_places_than_the_token_is_refused_saying_how_many() {
     );
 }
 
-/// ob-2: the world the shell hands over carries the session's unsynced
-/// wallets, and an agent's erase over them is refused — named, never put to
-/// an approval tap. The person's own erase is theirs (their sheet warns).
+/// Owner, 2026-12-07: "Erase this device" is gone — an agent that asks for
+/// it is told so, by name.
 #[test]
-fn an_agent_may_not_erase_while_a_wallet_is_unsynced() {
-    use vela_core::app::intents::{check, Action, Actor, Decision, ReasonCode};
-    let mut value = json!({
-        "session": { "has_wallet": true, "address": ALICE, "active_index": 0, "accounts": [
-            { "index": 0, "account": { "address": ALICE, "name": "Main" } }
-        ], "unsynced": [ { "name": "Main", "address": ALICE, "retrying": true } ] },
-        "agent_enabled": true,
-        "agent_wallets": [ALICE]
-    });
-    let owed = world(value.clone());
-    assert_eq!(grants(&owed).unsynced_wallets, vec!["Main".to_owned()]);
-    match check(Actor::Agent, &Action::EraseDevice, &grants(&owed)).decision {
+fn an_erase_is_refused_by_name_as_a_retired_action() {
+    use vela_core::app::intents::{check_json, Actor, Decision, ReasonCode};
+    let owed = world(json!({ "agent_enabled": true, "agent_wallets": [ALICE] }));
+    match check_json(Actor::Agent, r#"{"type":"erase_device"}"#, &grants(&owed)).decision {
         Decision::Deny { reason } => {
-            assert_eq!(reason.code, ReasonCode::UnsyncedWallets);
-            assert!(reason.detail.contains("Main"), "{}", reason.detail);
+            assert_eq!(reason.code, ReasonCode::NotFound);
+            assert!(
+                reason.detail.contains("Settings → Storage"),
+                "{}",
+                reason.detail
+            );
         }
-        other => panic!("refused outright: {other:?}"),
+        other => panic!("not refused: {other:?}"),
     }
-    assert!(matches!(
-        check(Actor::Person, &Action::EraseDevice, &grants(&owed)).decision,
-        Decision::Allow
-    ));
-
-    // Synced: the agent's erase waits for the person's approval, as before.
-    value["session"]["unsynced"] = json!([]);
-    assert!(matches!(
-        check(Actor::Agent, &Action::EraseDevice, &grants(&world(value))).decision,
-        Decision::Approve { .. }
-    ));
 }

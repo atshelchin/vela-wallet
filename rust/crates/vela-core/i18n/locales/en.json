@@ -126,7 +126,6 @@
         "setPreference": "Change a setting",
         "removeWallet": "Remove a wallet from this device",
         "signOut": "Sign out",
-        "eraseDevice": "Erase This Device",
         "clearStorageItem": "Clear stored data",
         "clearCaches": "Clear caches",
         "prepareTransfer": "Prepare a transfer",
@@ -212,26 +211,12 @@
     "signOut": {
       "button": "Sign Out",
       "title": "Sign Out",
-      "desc": "This device stops being signed in. The wallet itself is not deleted — your passkey stays in Face ID / fingerprint.",
       "keeps": "Choose “I already have a wallet” to sign back in with that passkey: the same address returns, and your history, tokens and settings are still here.",
       "anyway": "Sign Out Anyway",
       "cancel": "Cancel",
       "descMany": "All {{count}} wallets on this device sign out. Nothing is deleted.",
       "notActive": "A wallet on this device is not saved to Ethereum yet. Until it is, another device may not be able to add it — sign out now and you may lose access to it.",
       "notActiveNamed": "Not saved to Ethereum yet: {{names}}. Until it is, another device may not be able to add it — sign out now and you may lose access to it."
-    },
-    "eraseDevice": {
-      "title": "Erase This Device",
-      "subtitle": "Delete everything Vela stored here",
-      "desc": "Everything Vela stored on this device is deleted. No backup, no undo.",
-      "loses": "You lose: transaction history, dApp permissions, custom tokens and networks, endpoint settings and every preference.",
-      "keeps": "You keep the wallet: its passkeys are with your passkey provider, not this app — sign in again (with its address, if no device here has it) and the same address returns. Not erased: Vela Relay keeps sent transactions up to 14 days, and once the wallet is saved to Ethereum its public keys are recorded there permanently; no one can delete them.",
-      "confirm": "Erase Everything",
-      "cancel": "Cancel",
-      "failed": "The erase did not finish. Some data is still on this device and you are still signed in — try again.",
-      "failedHeld": "Everything Vela stored here was deleted, but another tab still has Vela's storage open, so the erase could not finish. Close Vela in your other tabs and windows, then try again.",
-      "notActive": "Not saved to Ethereum yet: {{names}}. Until it is, another device may not be able to add it — erase now and you may lose access to it.",
-      "notActiveAck": "I understand I may lose a wallet that isn’t saved to Ethereum"
     },
     "formatNote": {
       "system": "System",

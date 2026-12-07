@@ -155,8 +155,6 @@ pub enum Action {
     /// Sign out of this device. The session's own sheet asks first — for an
     /// agent, that sheet is the approval.
     SignOut,
-    /// Erase everything this wallet keeps on this device.
-    EraseDevice,
     /// Clear one storage item ([`storage_catalog::ITEMS`]).
     ClearStorageItem {
         item: String,
@@ -316,7 +314,7 @@ const fn person_only(action: &'static str, description: &'static str) -> Entry {
 /// Every action, in one place: name, risk, and who may ask for it. The risk of
 /// an [`Action`] value is read from here, so a scale and its catalog cannot
 /// disagree.
-const CATALOG: [Entry; 24] = [
+const CATALOG: [Entry; 23] = [
     entry(
         "show",
         Risk::Operate,
@@ -344,11 +342,6 @@ const CATALOG: [Entry; 24] = [
         "sign_out",
         Risk::Manage,
         "Sign out of this device. The person confirms on the wallet's own sheet.",
-    ),
-    entry(
-        "erase_device",
-        Risk::Manage,
-        "Erase everything this wallet keeps on this device.",
     ),
     entry(
         "clear_storage_item",
@@ -664,7 +657,6 @@ impl Action {
             Self::SetPreference { .. } => "set_preference",
             Self::RemoveWallet { .. } => "remove_wallet",
             Self::SignOut => "sign_out",
-            Self::EraseDevice => "erase_device",
             Self::ClearStorageItem { .. } => "clear_storage_item",
             Self::ClearCaches => "clear_caches",
             Self::ConfigureAgent { .. } => "configure_agent",
@@ -790,10 +782,6 @@ pub enum ReasonCode {
     Busy,
     /// The person has not let the agent use this wallet (spec 107 E8).
     WalletNotAllowed,
-    /// A wallet on this device has not finished syncing, and this would lose
-    /// it for good (ob-2): an agent may not, whatever the person would
-    /// approve. The person can, from Settings, after seeing the warning.
-    UnsyncedWallets,
     /// Spec 111 (B8): the wallet is not active on Ethereum yet, so it sends
     /// nothing on any other network. The way forward is the person's: receive
     /// ETH on Ethereum, then Activate (any first send on Ethereum activates it
@@ -1000,10 +988,7 @@ pub fn validate(action: &Action) -> Result<(), Reason> {
             }
         }
         Action::ResetServiceEndpoints => Ok(()),
-        Action::SignOut
-        | Action::EraseDevice
-        | Action::ClearCaches
-        | Action::ConfigureAgent { .. } => Ok(()),
+        Action::SignOut | Action::ClearCaches | Action::ConfigureAgent { .. } => Ok(()),
     }
 }
 
@@ -1074,13 +1059,6 @@ pub struct Grants {
     pub wallets: Vec<String>,
     /// The wallet in front; empty while nobody is in.
     pub wallet: String,
-    /// Every wallet on this device (its accounts): what
-    /// erasing it takes away.
-    pub device_wallets: Vec<String>,
-    /// The wallets on this device whose registration has not landed, by the
-    /// name the person knows them by (`SessionView::unsynced`, ob-2): no other
-    /// device can find them yet, so erasing this one may lose them for good.
-    pub unsynced_wallets: Vec<String>,
 }
 
 impl Grants {
@@ -1151,53 +1129,6 @@ pub fn authorize(actor: Actor, action: &Action, grants: &Grants) -> Decision {
                 "the person has not let the agent use that wallet (Settings → AI agent)",
             ),
         };
-    }
-    if matches!(action, Action::EraseDevice) {
-        // Nobody signed in: no wallet is in front for the agent to act in,
-        // and the sign-in screen's erase is the person's alone.
-        if grants.wallet.trim().is_empty() {
-            return Decision::Deny {
-                reason: reason(
-                    ReasonCode::PersonOnly,
-                    "nobody is signed in: erasing this device is the person's alone",
-                ),
-            };
-        }
-        // ob-2: a wallet not yet synced lives only here — erasing may lose it
-        // for good, and an approval tap on a generic sheet is not the warning
-        // that says so. Never the agent's; the person's, from Settings, where
-        // the sheet names it and asks them to acknowledge it.
-        let unsynced: Vec<&str> = grants
-            .unsynced_wallets
-            .iter()
-            .map(|name| name.trim())
-            .filter(|name| !name.is_empty())
-            .collect();
-        if !unsynced.is_empty() {
-            return Decision::Deny {
-                reason: reason(
-                    ReasonCode::UnsyncedWallets,
-                    format!(
-                        "not finished syncing: {} — no other device can find it yet, and erasing this device now may lose it for good. An agent may not erase it; the person can, from Settings → Erase This Device, after seeing that warning",
-                        unsynced.join(", ")
-                    ),
-                ),
-            };
-        }
-        // Erasing takes every wallet with it: one the agent may not use is
-        // not its to take.
-        if grants
-            .device_wallets
-            .iter()
-            .any(|wallet| !wallet.trim().is_empty() && !grants.allows(wallet))
-        {
-            return Decision::Deny {
-                reason: reason(
-                    ReasonCode::WalletNotAllowed,
-                    "erasing this device would remove wallets the person has not let the agent use (Settings → AI agent)",
-                ),
-            };
-        }
     }
     if !grants.wallet.trim().is_empty()
         && !grants.allows(&grants.wallet)
@@ -1305,7 +1236,6 @@ pub fn shows(action: &Action) -> Option<Screen> {
 
         Action::SetServiceEndpoint { .. } | Action::ResetServiceEndpoints => settings("endpoints"),
         Action::SignOut
-        | Action::EraseDevice
         | Action::ConfigureAgent { .. }
         | Action::PrepareTransfer { .. }
         | Action::PrepareBatchTransfer { .. }
@@ -1317,7 +1247,7 @@ pub fn shows(action: &Action) -> Option<Screen> {
 /// Actions the catalog once offered and no longer does, each with what to do
 /// instead. An agent that learned the old catalog is told this, by name,
 /// rather than handed a parse error about a variant it cannot see.
-pub const RETIRED_ACTIONS: [(&str, &str); 19] = [
+pub const RETIRED_ACTIONS: [(&str, &str); 20] = [
     (
         "set_provider_key",
         "RPC provider keys are no longer a setting: Vela turned every saved key into the RPC of the networks it served. Set a network's own RPC with set_network_endpoint instead.",
@@ -1346,6 +1276,13 @@ pub const RETIRED_ACTIONS: [(&str, &str); 19] = [
     ("set_site_network", BROWSER_GONE),
     ("reject_dapp_request", BROWSER_GONE),
     ("ask_person_dapp_request", BROWSER_GONE),
+    // Owner, 2026-12-07: "Erase this device" is gone. Vela's data here is
+    // cleared item by item in Settings → Storage; everything, with the
+    // browser's own site-data setting — the person's, never an agent's.
+    (
+        "erase_device",
+        "Erase this device is no longer a feature: the person clears Vela's data in Settings → Storage, or all of it with the browser's own site-data setting.",
+    ),
 ];
 
 const ADDRESS_BOOK_GONE: &str =

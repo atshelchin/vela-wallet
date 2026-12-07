@@ -93,7 +93,6 @@ import init, {
 	SessionCore,
 	SignRequestCore,
 	storageIsCacheKey,
-	storageIsErasableKey,
 	storageIsOurs,
 	storageItemOfKey,
 	storageItems,
@@ -207,7 +206,7 @@ export { dappOriginLock };
 export { registryResolveConfirmStep };
 // Settings' shared rules (spec 072): how every shell's preference spellings
 // read, and what each stored key IS — its storage row, whether "clear all
-// caches" takes it, whether an erase does. JSON in and out, like the machines.
+// caches" takes it. JSON in and out, like the machines.
 export { prefsMigrations, prefsRead };
 // The wallet's intents (spec 103): the catalog, and the check every request
 // passes — who may ask, and whether the input is well formed. JSON in and out.
@@ -229,14 +228,7 @@ export {
 	intentVerdict,
 	intentWorldNeeds
 };
-export {
-	storageIsCacheKey,
-	storageIsErasableKey,
-	storageIsOurs,
-	storageItemOfKey,
-	storageItems,
-	storageRecordsIn
-};
+export { storageIsCacheKey, storageIsOurs, storageItemOfKey, storageItems, storageRecordsIn };
 
 /**
  * The in-flight (or settled) initialization. Held as a promise rather than a

@@ -371,7 +371,6 @@ export interface SettingsMessages {
 	signOut: {
 		button: string;
 		title: string;
-		desc: string;
 		/** Template with `{{count}}` — what a sign-out takes when it is more
 		 *  than one wallet. */
 		descMany: string;
@@ -382,26 +381,6 @@ export interface SettingsMessages {
 		notActiveNamed: string;
 		anyway: string;
 		cancel: string;
-	};
-	erase: {
-		title: string;
-		subtitle: string;
-		desc: string;
-		loses: string;
-		keeps: string;
-		confirm: string;
-		cancel: string;
-		/** The erase ran and something survived — said, never swallowed. */
-		failed: string;
-		/** …and what survived is only the emptied database, another tab holding it open: close it there. */
-		failedHeld: string;
-		/**
-		 * Spec 111: the multi-key wallets not active on Ethereum yet,
-		 * `{{names}}` — no other device can add them, so erasing may lose them.
-		 */
-		notActive: string;
-		/** …and the box the person ticks before the erase may go ahead. */
-		notActiveAck: string;
 	};
 	bugReport: {
 		/**
@@ -1000,23 +979,11 @@ export const SETTINGS_KEYS = [
 	'settingsModals.account.signInExisting',
 	'settings.signOut.button',
 	'settings.signOut.title',
-	'settings.signOut.desc',
 	'settings.signOut.keeps',
 	'settings.signOut.notActive',
 	'settings.signOut.notActiveNamed',
 	'settings.signOut.anyway',
 	'settings.signOut.cancel',
-	'settings.eraseDevice.title',
-	'settings.eraseDevice.subtitle',
-	'settings.eraseDevice.desc',
-	'settings.eraseDevice.loses',
-	'settings.eraseDevice.keeps',
-	'settings.eraseDevice.confirm',
-	'settings.eraseDevice.cancel',
-	'settings.eraseDevice.failed',
-	'settings.eraseDevice.failedHeld',
-	'settings.eraseDevice.notActive',
-	'settings.eraseDevice.notActiveAck',
 	'componentsUi.bugReport.helpTitle',
 	'componentsUi.bugReport.helpSubtitle',
 	'componentsUi.bugReport.helpPlaceholder',

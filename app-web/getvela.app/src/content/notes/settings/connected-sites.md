@@ -1,6 +1,6 @@
 ---
 title: "Connected sites don't expire"
-description: 'A site you connect stays connected on that device until you disconnect it or erase the device. Vela never ends a connection after a set time.'
+description: 'A site you connect stays connected on that device until you disconnect it. Vela never ends a connection after a set time.'
 facts:
   - 'Expires | Never'
   - 'Applies to | Sites connected through the browser extension'
@@ -19,7 +19,7 @@ sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L27
 docs: install
 related:
-  - settings/erase-this-device
+  - settings/sign-out-remove-or-clear
 draft: true
 ---
 
@@ -40,8 +40,6 @@ sees no address while you're signed out, and the connection returns when you sig
 
 - In Settings → Device storage, the Connections group lists each connected site. "Disconnect"
   removes one, and "Disconnect all" removes every connection on the device.
-
-"Erase This Device" removes them all as well.
 
 ## What disconnecting doesn't undo
 

@@ -70,8 +70,8 @@ security adds. Same rules as every other note: one point, a source, the cost sta
 | 23 | Clear all caches is safe, and what it leaves alone | First thing to try when a balance looks wrong | storage_catalog.rs 157–160 | ✅ |
 | 24 | Custom tokens, and why you can't remove just one | Auto-adds only from authenticated receipts; no app removes a single token yet | core/app/manage_tokens.rs; core/app/token_trust.rs 24–30 | 🗣 gap |
 | 25 | Connected sites never expire | No expiry; disconnect what you're done with | core/app/dapp_permissions.rs 66–69 | ✅ |
-| 26 | Sign out, remove a wallet, or erase? | Three different things; none touches passkeys or funds | core/app/session.rs 38–90 | ✅ |
-| 27 | Erase this device: what goes, and what can't | Scans every `vela.` key; keeps one unconfirmed public key; servers keep relay records ≤14 days, index ≤30 days, chain forever | storage_catalog.rs 119–166; privacy page | ✅ |
+| 26 | Sign out, remove a wallet, or clear Vela's data? | Sign out and remove keep history; Settings → Device storage clears data item by item; none touches passkeys or funds | core/app/session.rs 38–90; storage_catalog.rs | ✅ |
+| 27 | Why "Erase this device" went | Removed 2026-12-07 (owner, spec 111 B18): Settings → Device storage clears Vela's data, the browser's site-data setting wipes everything | specs/111-slim-vela/spec.md | 📜 |
 | 28 | Several wallets on one device | One wallet is one row; lists aren't synced between devices | session.rs 50–57; ledger C-sync-1 | ✅ |
 | 29 | Your keys, as the wallet sees them | Read-only; which key signs on this device | W/settings/live.ts 1525–1600 | ✅ |
 | 30 | Backing up your public keys to Ethereum | One transaction, one signature; status read from the chain | core/registry_backup.rs | ⏸ Ethereum fee |
@@ -159,8 +159,8 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 23 | Revoking an approval takes a transaction, and Vela has no list | | approval_guard.rs | 🗣 gap |
 | 24 | "Refused" means a site tried to take over your wallet | Leave the site | ledger C-selfcall-1 | ✅ |
 | 25 | A custom service endpoint is a trust decision | Green means it answered with the right name, not that it is honest | site self-hosting; ledger C-relay-1 | ✅ |
-| 26 | Before you sell or give away a device | Erase in Vela, then the OS; a Windows Hello key goes with the PC | storage_catalog.rs | 🗣 OS steps |
-| 27 | On a computer that isn't yours | Sign in by phone QR or security key; erase when you finish; there is no app lock | ledger C-sync-1 | ✅ |
+| 26 | Before you sell or give away a device | Clear the browser's site data, then the OS | storage_catalog.rs | 🗣 OS steps |
+| 27 | On a computer that isn't yours | Sign in by phone QR or security key; sign out and clear the site's data when you finish; there is no app lock | ledger C-sync-1 | ✅ |
 | 28 | Check the attestation, not just the checksum | | README; docs/RELEASING.md | ✅ (fix install.md wording first) |
 | 29 | Web, extension or app: which code are you trusting today? | | ledger C-access-1, C-plat-1 | 🗣 recommendation |
 | 30 | If a key may be in someone else's hands | Ledger wording; move funds network by network | ledger C-compromise-1 | ✅ |
@@ -268,7 +268,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 12 | Why a wallet's name can be found from its address | Reads the first key out of the Safe's own storage | core/registry_lookup.rs | ✅ |
 | 13 | Why the same wallet never appears twice on one device | A wallet is its address, not its passkey | core/app/login.rs 632–650 | ✅ |
 | 14 | Signing out is not erasing | Only the account list goes; "all six or none" became remove one | core/app/session.rs 58–88 | ✅ |
-| 15 | Why "Erase this device" keeps exactly one record | An unconfirmed public key; the old hand-kept list of 11 keys missed contacts | core/storage_catalog.rs; commit 968429fbd | ✅ |
+| 15 | Why "Erase this device" kept exactly one record | History: the feature was removed 2026-12-07 (spec 111 B18) | core/storage_catalog.rs; commit 968429fbd | 📜 |
 | 16 | Why "check your network" and "change the server" are different messages | If no attempt left your machine, another server can't help | core/app/login.rs 42–45, 128–131 | ✅ |
 
 ### security-keys — Security keys and scanning with a phone (12)

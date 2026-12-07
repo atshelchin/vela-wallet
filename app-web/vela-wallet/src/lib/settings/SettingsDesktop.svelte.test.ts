@@ -10,7 +10,6 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildDesktopState } from './fixtures';
-import { withEraseFailure } from './live';
 import type { SettingsDesktopModel, WalletKeysModel, AgentPanelModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
@@ -126,39 +125,6 @@ describe('a destructive row asks first', () => {
 
 		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.networks.removeConfirm)));
 		expect(view.net).toEqual([{ kind: 'delete-network', id: 'xlayer' }]);
-	});
-});
-
-describe('erase', () => {
-	it('asks the phone’s question, erases on confirm, and says a failure where it was asked', async () => {
-		const model = buildDesktopState('dst1', m, IDENTICON);
-		const view = await drawn(model);
-		// It was drawn here and did nothing.
-		const card = [...view.root.querySelectorAll('button')].find((b) =>
-			b.textContent?.includes(String(m.erase.subtitle))
-		);
-		await view.click(card);
-		expect(view.dialog()?.getAttribute('aria-label')).toBe(String(m.erase.title));
-		expect(view.dialog()?.textContent).toContain(String(m.erase.desc));
-		expect(view.prefs).toEqual([]);
-
-		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.erase.confirm)));
-		expect(view.prefs).toEqual([{ kind: 'erase' }]);
-		// Still up: the route reports a failure through this dialog.
-		await view.screen.rerender({ model: withEraseFailure(model, m, 'incomplete') });
-		expect(view.dialog()?.textContent).toContain(String(m.erase.failed));
-	});
-
-	it('cancelling erases nothing', async () => {
-		const view = await drawn();
-		const card = [...view.root.querySelectorAll('button')].find((b) =>
-			b.textContent?.includes(String(m.erase.subtitle))
-		);
-		await view.click(card);
-		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.erase.cancel)));
-		expect(view.prefs).toEqual([]);
-		// Gone once it has played its way out (vis-19).
-		await vi.waitFor(() => expect(view.dialog()).toBeNull());
 	});
 });
 

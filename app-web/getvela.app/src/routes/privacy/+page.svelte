@@ -170,8 +170,9 @@
 		</p>
 		<p>
 			<strong>Signing out</strong> removes your accounts from the app but keeps your history and
-			settings. <strong>Settings → Erase This Device</strong> deletes them in every Vela app — the
-			web wallet and the browser extension.
+			settings. <strong>Settings → Device storage</strong> clears your history, custom tokens and
+			networks, caches and dApp permissions; the browser's own setting for the site's data deletes
+			everything Vela stored there.
 			<a href={resolve('delete')}>Delete your data</a> gives the steps, what our services keep and for
 			how long, and how to ask us to delete it sooner.
 		</p>
@@ -276,9 +277,8 @@
 			change, such as a disconnect, it checks which of your open tabs belong to that site, without
 			storing their addresses; when it is first installed it counts the pages already open, only to
 			say whether they need a reload. It cannot be turned on in Incognito windows. Apart from the
-			requests and the services described on this page, it sends nothing. Removing the extension, or
-			Settings → Erase This Device, deletes what it stored in your browser; your passkeys stay with
-			your passkey provider.
+			requests and the services described on this page, it sends nothing. Removing the extension
+			deletes what it stored in your browser; your passkeys stay with your passkey provider.
 		</p>
 	</section>
 
@@ -292,7 +292,7 @@
 			<li>
 				Relay operation records: between one hour and 14 days; logs as kept by our hosting provider.
 			</li>
-			<li>On your device: until you erase them or uninstall the app.</li>
+			<li>On your device: until you clear them or remove the extension.</li>
 		</ul>
 	</section>
 

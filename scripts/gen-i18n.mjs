@@ -1649,10 +1649,14 @@ for (let i = 1; i < PATHS.length; i++) {
 // Owner, 2026-12-07: − `settings.account.openInSafe` (the Safe{Wallet} line)
 //   and `settingsModals.keys.subtitleSingle` (a lone key's line): 1525 paths,
 //   1427 leaves, 98 branches.
-if (PATHS.length !== 1525) fail(`expected 1525 paths (1427 leaf + 98 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1427) fail(`expected 1427 leaf paths, got ${leafSet.size}`);
+// Owner, 2026-12-07: "Erase this device" goes — the `settings.eraseDevice`
+//   branch (11 leaves) and the agent's `settings.agent.action.eraseDevice` —
+//   and so does the sign-out sheet's `settings.signOut.desc`: 1511 paths,
+//   1414 leaves, 97 branches.
+if (PATHS.length !== 1511) fail(`expected 1511 paths (1414 leaf + 97 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1414) fail(`expected 1414 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 98) fail(`expected 98 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 97) fail(`expected 97 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

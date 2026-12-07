@@ -15,7 +15,6 @@ import type { IntentActor } from '#lib/core/generated/IntentActor.ts';
 import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 import { revokeAll } from '#lib/dapp/connections.ts';
-import { packagedHref } from '#lib/extension/page-url.ts';
 import { localeOfPath, SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
 import { i18nSystemLanguage } from '#lib/core/kernels.ts';
 import {
@@ -23,7 +22,6 @@ import {
 	clearStorageItem,
 	type StorageItemId
 } from '#lib/services/device-storage.ts';
-import { eraseDeviceData } from '#lib/services/erase-device.ts';
 import {
 	preferences,
 	type DateFormatKey,
@@ -176,17 +174,6 @@ export async function perform(
 			return null;
 		case 'set_preference':
 			await setPreference(action.preference);
-			return null;
-		case 'erase_device':
-			// The sweep VERIFIES before it resolves: a rejection means data is
-			// still here, and the person stays where they can see it said.
-			try {
-				await eraseDeviceData();
-			} catch (error) {
-				return error instanceof Error ? error.message : 'the erase did not finish';
-			}
-			// Nothing of this wallet is left: a full reload is the first run.
-			location.assign(packagedHref(resolve('/[locale]', { locale: currentLocale() })));
 			return null;
 		case 'clear_storage_item':
 			if (action.item === 'dapps') {

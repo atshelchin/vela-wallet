@@ -1,13 +1,10 @@
-//! What this device holds for Vela, row by row, and what "erase" removes
-//! (spec 072) — the catalog every shell's storage page and erase read.
+//! What this device holds for Vela, row by row (spec 072) — the catalog
+//! every shell's storage page reads.
 //!
 //! Each shell kept its own copy and they had drifted: which row a key
 //! belongs to (the phones filed `vela.balanceHidden`, a preference, as a
 //! balance cache, so "clear all caches" un-hid balances), which keys the
-//! "custom" row clears, and how an erase finds its keys (iOS walked a
-//! hand-kept delete list, which is wrong by default: a key added next year is
-//! never erased). The rules are the web's (`device-storage.ts`,
-//! `erase-device.ts`), extended with the native shells' own keys.
+//! "custom" row clears. The rules are the web's (`device-storage.ts`).
 //!
 //! The shells keep what only they can do — enumerate their stores, delete,
 //! verify, count bytes — and ask this module what each key IS.
@@ -58,8 +55,7 @@ pub const ITEMS: [StorageItem; 5] = [
     // provider keys became exactly such RPCs, `network_admin`). The service
     // endpoints are NOT here: they have their own page (and "reset"). Nor is
     // `vela.rpcProviders`, the retired keys' record: it is deleted once its
-    // keys are per-network RPCs, and until then the erase's namespace sweep
-    // takes it like every `vela.*` key.
+    // keys are per-network RPCs.
     StorageItem {
         id: "custom",
         group: StorageGroup::User,
@@ -113,8 +109,7 @@ pub const ITEMS: [StorageItem; 5] = [
 /// last check, and the usage-statistics switch's choice (D10: Vela collects no
 /// usage statistics). Nothing reads or writes them now, and no row draws them; a
 /// shell deletes one when it finds it ([`is_retired_key`]), so a device that
-/// had them does not keep counting data nobody can open. The erase takes them
-/// anyway, as it takes every key of ours.
+/// had them does not keep counting data nobody can open.
 pub const RETIRED_KEYS: [&str; 12] = [
     "vela.contacts",
     "vela.contactGroups",
@@ -141,7 +136,7 @@ pub fn is_retired_key(key: &str) -> bool {
     RETIRED_KEYS.contains(&key) || RETIRED_PREFIXES.iter().any(|p| key.starts_with(p))
 }
 
-/// Every key the app writes is under this prefix — the erase is a scan of it.
+/// Every key the app writes is under this prefix.
 pub const KEY_PREFIX: &str = "vela.";
 
 /// The drawn row a key belongs to; `None` is "your data nobody named" (the
@@ -176,18 +171,6 @@ pub fn is_cache_key(key: &str) -> bool {
 #[must_use]
 pub fn is_ours(key: &str) -> bool {
     key.starts_with(KEY_PREFIX) || key.starts_with("recipient_id:")
-}
-
-/// Would "erase this device" delete this key? Everything of ours — found by
-/// scanning, never by a list of what to delete.
-///
-/// Erasing means everything (owner, 2026-10-28). The erase's confirmation
-/// names every wallet this device alone can open
-/// ([`crate::app::session::SessionView::unrecoverable`], spec 111) and asks
-/// for an explicit confirm before it goes.
-#[must_use]
-pub fn is_erasable_key(key: &str) -> bool {
-    is_ours(key)
 }
 
 /// How many records a stored value holds, for the rows that count records:
@@ -281,14 +264,12 @@ mod tests {
     }
 
     #[test]
-    fn erase_is_a_scan_of_the_whole_namespace() {
-        assert!(is_erasable_key("vela.theme"));
-        assert!(is_erasable_key("vela.perm.https://x"));
-        assert!(is_erasable_key("recipient_id:0xabc"));
-        assert!(is_erasable_key("vela.some-key-added-next-year"));
-        // Erasing means everything (owner, 2026-10-28) — retired keys too.
-        assert!(is_erasable_key("vela.pendingUploads"));
-        assert!(!is_erasable_key("theme_preference"));
+    fn ours_is_the_whole_namespace() {
+        assert!(is_ours("vela.theme"));
+        assert!(is_ours("vela.perm.https://x"));
+        assert!(is_ours("recipient_id:0xabc"));
+        assert!(is_ours("vela.some-key-added-next-year"));
+        assert!(!is_ours("theme_preference"));
     }
 
     #[test]

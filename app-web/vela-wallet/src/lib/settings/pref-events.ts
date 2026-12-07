@@ -8,9 +8,7 @@
  *
  * Unlike the network events, none of these reaches a core. Theme, language
  * and the three formats are shell state with no rule behind them
- * (research D48); `erase` is the exception that has a rule, and it is a
- * SHELL rule — a namespace sweep over three key-value stores, which no core has
- * a port to perform.
+ * (research D48).
  */
 
 export type SettingsPrefEvent =
@@ -37,6 +35,4 @@ export type SettingsPrefEvent =
 	/** Another tab has the agent: answer it here instead. */
 	| { kind: 'agent-use-here' }
 	/** Spec 107 E8: one wallet the agent may use, on or off. */
-	| { kind: 'agent-wallet'; address: string; on: boolean }
-	/** The destructive one, confirmed. */
-	| { kind: 'erase' };
+	| { kind: 'agent-wallet'; address: string; on: boolean };

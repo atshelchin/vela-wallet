@@ -18,9 +18,6 @@ import {
 	liveRelayReport,
 	pickRescueMessages,
 	liveUnreachable,
-	withEraseFailure,
-	withEraseFailureDesktop,
-	withEraseUnrecoverable,
 	chosenCurrency,
 	withLiveCurrency,
 	withLiveCurrencyDesktop,
@@ -878,64 +875,6 @@ describe('the network count (spec 072)', () => {
 		const unread = { ...VIEW, loaded: false, networks: [] };
 		const home = withLiveNetworks(buildMobileState('st1b', m, IDENTICON), unread, m);
 		expect(homeCount(home)).toBeUndefined();
-	});
-});
-
-describe('withEraseFailure', () => {
-	it('says a failed erase in the sheet, on either layout', () => {
-		const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-		const desktop = withEraseFailure(buildDesktopState('dst1', m, IDENTICON), m, 'incomplete');
-		expect(desktop.eraseSheet.callout).toEqual({ tone: 'danger', text: m.erase.failed });
-		const home = withEraseFailure(buildMobileState('st16', m, IDENTICON), m, false);
-		expect(home.eraseSheet.callout?.text).toBe(m.erase.loses);
-	});
-
-	it('held by another tab, says so — and that closing Vela there lets the next try finish', () => {
-		const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-		const home = withEraseFailure(buildMobileState('st16', m, IDENTICON), m, 'held');
-		expect(home.eraseSheet.callout).toEqual({ tone: 'danger', text: m.erase.failedHeld });
-		expect(m.erase.failedHeld).not.toBe(m.erase.failed);
-		const desktop = withEraseFailureDesktop(buildDesktopState('dst1', m, IDENTICON), m, 'held');
-		expect(desktop.eraseSheet.callout?.text).toBe(m.erase.failedHeld);
-	});
-});
-
-describe('withEraseUnrecoverable (ob-2)', () => {
-	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-
-	it('names every wallet an erase would take before it syncs, and asks for an explicit confirm', () => {
-		const home = withEraseUnrecoverable(
-			buildMobileState('st16', m, IDENTICON),
-			m,
-			[
-				{ name: 'Everyday', address: '0xAAAA000000000000000000000000000000000001' },
-				{ name: '', address: '0xBBBB000000000000000000000000000000000002' }
-			],
-			'en'
-		);
-		expect(home.eraseSheet.warning).toContain('Everyday');
-		expect(home.eraseSheet.warning?.toLowerCase()).toContain('0xbbbb');
-		expect(home.eraseSheet.warning).not.toContain('{{names}}');
-		expect(home.eraseSheet.ack).toBe(m.erase.notActiveAck);
-		// A failure says itself in the callout; the warning stays where it was.
-		const failed = withEraseFailure(home, m, 'incomplete');
-		expect(failed.eraseSheet.warning).toBe(home.eraseSheet.warning);
-		expect(failed.eraseSheet.callout?.text).toBe(m.erase.failed);
-	});
-
-	it('leaves the sheet as it was when nothing is owed', () => {
-		const desktop = buildDesktopState('dst1', m, IDENTICON);
-		expect(withEraseUnrecoverable(desktop, m, [], 'en')).toBe(desktop);
-		expect(desktop.eraseSheet.warning).toBeUndefined();
-		expect(desktop.eraseSheet.ack).toBeUndefined();
-	});
-
-	it('is worded in every locale', () => {
-		for (const locale of SUPPORTED_LOCALES) {
-			const words = resolveSettingsMessages(locale as Locale);
-			expect(words.erase.notActive, locale).toContain('{{names}}');
-			expect(words.erase.notActiveAck, locale).not.toBe('');
-		}
 	});
 });
 

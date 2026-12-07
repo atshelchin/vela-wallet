@@ -1,5 +1,5 @@
 //! Settings' shared rules for the web (spec 072): the preferences' record
-//! format and the storage page's catalog and erase rule — the phones'
+//! format and the storage page's catalog — the phones'
 //! `prefs_*` / `storage_*`, JSON in and out.
 
 use serde_json::{json, Value};
@@ -67,11 +67,6 @@ pub fn storage_items() -> String {
 #[wasm_bindgen(js_name = storageIsCacheKey)]
 pub fn storage_is_cache_key(key: &str) -> bool {
     storage_catalog::is_cache_key(key)
-}
-
-#[wasm_bindgen(js_name = storageIsErasableKey)]
-pub fn storage_is_erasable_key(key: &str) -> bool {
-    storage_catalog::is_erasable_key(key)
 }
 
 /// Is this key the wallet's at all (counted in the storage total)?

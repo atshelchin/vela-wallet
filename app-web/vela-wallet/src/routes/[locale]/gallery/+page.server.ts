@@ -67,7 +67,6 @@ export const load: PageServerLoad = ({ params }) => {
 			networkDetail: st9b.networkDetail,
 			storage: st1b.storage,
 			about: st1b.about,
-			erase: st1b.erase,
 			languageSheet: st1b.languageSheet,
 			currencySheet: st1b.currencySheet,
 			numberSheet: st1b.numberSheet,

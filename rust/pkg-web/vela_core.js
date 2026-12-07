@@ -8055,17 +8055,6 @@ export function storageIsCacheKey(key) {
 }
 
 /**
- * @param {string} key
- * @returns {boolean}
- */
-export function storageIsErasableKey(key) {
-    const ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.storageIsErasableKey(ptr0, len0);
-    return ret !== 0;
-}
-
-/**
  * Is this key the wallet's at all (counted in the storage total)?
  * @param {string} key
  * @returns {boolean}

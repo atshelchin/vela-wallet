@@ -10,8 +10,8 @@
  * other display-time preferences — read synchronously at the moment a
  * confirm is drawn — and hands it to the two gates that read it: the dApp
  * sheet's (`signConfirmState(… refuseBlind)`) and the multisig door
- * (`review.door {refuseBlind}`). Erase This Device sweeps the `vela.`
- * namespace, so an erased browser starts again from the default — off.
+ * (`review.door {refuseBlind}`). A browser whose site data is cleared starts
+ * again from the default — off.
  */
 import { browser } from '$app/env';
 import { refuseBlindSigning, refuseBlindSigningKey } from '#lib/core/kernels.ts';

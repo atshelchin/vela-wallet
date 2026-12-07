@@ -18,7 +18,7 @@
  *   nothing, ever.
  * - **Seldom**: at most one read per {@link CHECK_EVERY_MS}, the last answer
  *   kept in `localStorage` (`vela.ext.updateChecked`, under `vela.` so
- *   erasing the device takes it). "Later" hides that version until a newer
+ *   clearing Vela's data takes it). "Later" hides that version until a newer
  *   one is published (`vela.ext.updateDismissed`).
  * - **What it sends**: a plain GET with no body and no identifier — the IP
  *   address is all getvela.app learns (privacy page). Only the packaged

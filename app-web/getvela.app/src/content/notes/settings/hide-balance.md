@@ -1,10 +1,10 @@
 ---
 title: 'Hiding your balance'
-description: "Tap the total on the wallet's home screen to hide your balances. Vela remembers this on the device until you tap again or erase the device."
+description: "Tap the total on the wallet's home screen to hide your balances. Vela remembers this on the device until you tap again."
 facts:
   - 'Where | Tap the total on the home screen'
   - 'Remembered | On this device, for every wallet'
-  - 'Reset by | Erase This Device'
+  - 'Reset by | Tapping the total again'
 checked: '2026-10-09'
 commit: '8e70878dd'
 sources:
@@ -20,7 +20,7 @@ sources:
   - app-web/vela-wallet/src/lib/wallet/live.ts#L516-L563
   - rust/crates/vela-core/i18n/locales/en.json#L161-L164
 related:
-  - settings/sign-out-remove-or-erase
+  - settings/sign-out-remove-or-clear
   - settings/display-currency
 draft: true
 ---
@@ -48,7 +48,8 @@ The Android app currently hides only the total. Asset values and activity amount
 ## What resets it
 
 "Clear all caches" leaves it as it is, because it's a preference, not a cache. Signing out doesn't
-change it either. "Erase This Device" resets it, along with every other preference.
+change it either. Clearing the browser's data for this site resets it, along with every other
+preference.
 
 Hiding only changes what the app shows. Anyone who knows your address can still read its balances on
 a block explorer.

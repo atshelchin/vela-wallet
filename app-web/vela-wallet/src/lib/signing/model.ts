@@ -630,12 +630,6 @@ export interface SigningModel {
 		 */
 		notice?: string;
 	};
-	/**
-	 * Spec 110 I2: the explained block — Elume's words for the request this
-	 * sheet hands to SignThis, or on the form the one offer to sign in to
-	 * Elume (`#lib/elume/block.ts`). Absent when there is nothing to draw.
-	 */
-	elume?: import('#lib/elume/block.ts').ElumeBlockView;
 	/** Desktop third-column heading — "签名请求". */
 	panelTitle: string;
 }

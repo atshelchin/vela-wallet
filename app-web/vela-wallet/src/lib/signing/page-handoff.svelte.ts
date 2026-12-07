@@ -55,8 +55,7 @@ export class PageHandoffError extends Error {
 }
 
 /**
- * Whose signature a hand-off is: the signing sheet's (`signature`), a key
- * ceremony (`ceremony`), or the wallet's own sign-in to Elume (`elume`,
- * spec 110 I3).
+ * Whose signature a hand-off is: the signing sheet's (`signature`) or a key
+ * ceremony (`ceremony`).
  */
-export type HandoffKind = 'signature' | 'ceremony' | 'elume';
+export type HandoffKind = 'signature' | 'ceremony';

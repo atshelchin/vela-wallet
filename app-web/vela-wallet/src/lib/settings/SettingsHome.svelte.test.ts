@@ -448,7 +448,6 @@ describe('Service endpoints, a summary with a page per service (phone)', () => {
 			dot: 'warn',
 			dotLabel: 'No SignThis here can sign for example.com.'
 		},
-		{ id: 'elume', title: 'Request explanations', value: 'elume.dev · Not connected' },
 		{ id: 'agent', title: 'AI agent', value: 'Not connected' }
 	];
 	const show = () =>
@@ -461,7 +460,7 @@ describe('Service endpoints, a summary with a page per service (phone)', () => {
 		await tick();
 		expect(screen.component.open('endpoints')).toBe(true);
 		await tick();
-		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(4);
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(3);
 		expect(screen.container.querySelectorAll('.scroll input')).toHaveLength(0);
 		// The warning dot says what it means.
 		expect(
@@ -476,7 +475,7 @@ describe('Service endpoints, a summary with a page per service (phone)', () => {
 		expect(screen.container.textContent).toContain('Allow an AI agent');
 		screen.container.querySelector<HTMLElement>('header button.back')?.click();
 		await tick();
-		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(4);
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(3);
 		await screen.unmount();
 	});
 

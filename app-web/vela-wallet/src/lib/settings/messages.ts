@@ -147,8 +147,8 @@ export interface SettingsMessages {
 		endpointsSubtitle: string;
 	};
 	/**
-	 * Spec 111 B18: Service endpoints → Signing — the SignThis endpoints,
-	 * where an account confirms (the extension), and Elume.
+	 * Spec 111 B18: Service endpoints → Signing — the SignThis endpoints and
+	 * where an account confirms (the extension).
 	 */
 	signthis: SignThisSettingsWords;
 	/** Spec 111 B18: Service endpoints' summary and its pages. */
@@ -643,11 +643,6 @@ export const SIGNTHIS_SETTINGS_KEYS = [
 	'unreachableMark',
 	'notReleaseMark',
 	'useExtension',
-	'elumeTitle',
-	'elumeOwn',
-	'elumeAddress',
-	'elumeInvalid',
-	'elumeSave',
 	'keysOn'
 ] as const;
 

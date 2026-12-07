@@ -498,7 +498,7 @@ export interface AddNetworkModel {
 }
 
 /** Spec 111 B18: the services Service endpoints lists, each with its own page. */
-export type ServiceId = 'relay' | 'signing' | 'elume' | 'agent';
+export type ServiceId = 'relay' | 'signing' | 'agent';
 export type ServicePageId = `service-${ServiceId}`;
 
 /**

@@ -287,7 +287,6 @@ describe('Service endpoints, a summary with a page per service (desktop)', () =>
 
 	const SERVICES: ServiceRowModel[] = [
 		{ id: 'signing', title: 'Signing', value: 'SignThis · signthis.getvela.app' },
-		{ id: 'elume', title: 'Request explanations', value: 'elume.dev · Not connected' },
 		{ id: 'agent', title: 'AI agent', value: 'Not connected' }
 	];
 	const signingDetail = createRawSnippet(() => ({
@@ -315,7 +314,6 @@ describe('Service endpoints, a summary with a page per service (desktop)', () =>
 		expect(rows.map((row) => row.getAttribute('data-service'))).toEqual([
 			'relay',
 			'signing',
-			'elume',
 			'agent'
 		]);
 		expect(rows[1]?.textContent).toContain('SignThis · signthis.getvela.app');

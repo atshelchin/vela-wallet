@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ElumeBlock from '#lib/signing/ui/ElumeBlock.svelte';
 	/**
 	 * SD3 / SD3b / SD3c / DSD3L — the last screen before the money moves.
 	 *
@@ -41,10 +40,6 @@
 		onriskretry?: () => void;
 		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
 		onsignthisretry?: () => void;
-		/** Spec 110 I2: the explained block (`#lib/elume/block.ts`). */
-		elume?: import('#lib/elume/block.ts').ElumeBlockView;
-		/** Spec 110 I3: "Explain with Elume". */
-		onexplain?: () => void;
 	}
 
 	let {
@@ -56,9 +51,7 @@
 		onfeeretry,
 		onfeecoins,
 		onriskretry,
-		onsignthisretry,
-		elume,
-		onexplain
+		onsignthisretry
 	}: Props = $props();
 
 	/** The action a pressable fact's tap names, if this screen was given it. */
@@ -202,20 +195,10 @@
 		{#if model.held !== undefined}
 			<p class="held" role="status">{model.held}</p>
 		{/if}
-		{#if elume}
-			<!-- Spec 110 I2: under the confirm — the one offer before the press;
-			     Elume's words while SignThis has the request. It holds nothing. -->
-			<div class="elume" data-testid="elume-send">
-				<ElumeBlock view={elume} {onexplain} />
-			</div>
-		{/if}
 	</div>
 </div>
 
 <style>
-	.elume {
-		padding-top: var(--space-md);
-	}
 	.confirm {
 		display: flex;
 		flex-direction: column;

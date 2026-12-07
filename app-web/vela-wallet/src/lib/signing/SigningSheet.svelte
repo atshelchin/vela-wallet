@@ -3,7 +3,6 @@
 	import SigningHeader from './ui/SigningHeader.svelte';
 	import SigningAction from './ui/SigningAction.svelte';
 	import SigningBody from './ui/SigningBody.svelte';
-	import ElumeBlock from './ui/ElumeBlock.svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import StatusHero from '#lib/flows/ui/StatusHero.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -69,8 +68,6 @@
 		onconfirmphase?: (phase: HoldPhase) => void;
 		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
 		onretrycheck?: () => void;
-		/** Spec 110 I2: "Explain with Elume" — sign the account in, in this press. */
-		onexplain?: () => void;
 	}
 
 	let {
@@ -90,8 +87,7 @@
 		onmessageunread,
 		onrecheck,
 		onconfirmphase,
-		onretrycheck,
-		onexplain
+		onretrycheck
 	}: Props = $props();
 
 	/** The ✕'s own path: the host reads the close's meaning, then the exit plays. */
@@ -296,13 +292,6 @@
 				captions={model.status.captions}
 			/>
 		</div>
-		{#if model.elume && model.status.stage !== 'failed'}
-			<!-- Spec 110 I2: what Elume says of the request SignThis has now —
-			     here, beside SignThis's window; it holds nothing. -->
-			<div class="elume" data-testid="elume-status">
-				<ElumeBlock view={model.elume} />
-			</div>
-		{/if}
 		{#if model.status.actions}
 			<!-- Spec 096 F8: a failure says how to leave it — Close answers the
 			     page, Try again (only when nothing was sent) goes back to review. -->
@@ -335,12 +324,6 @@
 			{onrecheck}
 			{onretrycheck}
 		/>
-		{#if model.elume}
-			<!-- Spec 110 I2: one quiet line at most on the form. -->
-			<div class="elume form" data-testid="elume-form">
-				<ElumeBlock view={model.elume} {onexplain} />
-			</div>
-		{/if}
 	{/if}
 </BottomSheet>
 
@@ -375,13 +358,6 @@
 		display: flex;
 		justify-content: center;
 		padding-block: var(--space-3xl);
-	}
-	.elume {
-		padding-bottom: var(--space-xl);
-	}
-	.elume.form {
-		padding-top: var(--space-md);
-		padding-bottom: 0;
 	}
 	.actions {
 		display: flex;

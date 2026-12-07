@@ -100,10 +100,6 @@
 		retryRiskCheck?: () => void;
 		/** Spec 110 step 3: the signing page's check, asked again. */
 		signThisRetry?: () => void;
-		/** Spec 110 I2: the explained block on the confirm (`#lib/elume/block.ts`). */
-		elume?: import('#lib/elume/block.ts').ElumeBlockView;
-		/** Spec 110 I3: "Explain with Elume" — the account signs in, in this press. */
-		explain?: () => void;
 	}
 
 	interface BatchActions {
@@ -260,8 +256,6 @@
 			onfeecoins={send ? () => send.openFeeSheet() : undefined}
 			onriskretry={send?.retryRiskCheck ? () => send.retryRiskCheck?.() : undefined}
 			onsignthisretry={send?.signThisRetry ? () => send.signThisRetry?.() : undefined}
-			elume={send?.elume}
-			onexplain={send?.explain ? () => send.explain?.() : undefined}
 		/>
 	{:else if body.kind === 'fee-token'}
 		<FeeTokenPick model={body.model} onselect={send ? (i) => send.pickFeeToken(i) : undefined} />

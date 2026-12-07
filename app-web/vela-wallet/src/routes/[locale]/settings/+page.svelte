@@ -27,7 +27,7 @@
 	 *   — those wait for the features that measure them.
 	 */
 	import CoreWaiting from '#lib/ui/CoreWaiting.svelte';
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { storedUnreadable } from '#lib/onboarding/core/storage.ts';
 	import { replaceUrl } from '#lib/ui/history.ts';
 	import { goto } from '$app/navigation';
@@ -56,19 +56,11 @@
 	import { surfaceHere } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
 	import SigningDetail from '#lib/settings/ui/SigningDetail.svelte';
-	import ElumeDetail from '#lib/settings/ui/ElumeDetail.svelte';
 	import {
 		checkAllEndpoints,
 		checks,
 		signThisEndpointStore
 	} from '#lib/signing/signthis-endpoints.svelte.ts';
-	import {
-		elumeAccountOf,
-		elumeLink,
-		elumeSignedIn,
-		elumeSite,
-		elumeSiteSetting
-	} from '#lib/elume/link.svelte.ts';
 	import {
 		agentSetUp,
 		agentSettings,
@@ -410,13 +402,20 @@
 			.then(() => present({ type: 'settings', page: 'service-agent' }));
 	});
 
-	// Spec 111 B18: `?service=<relay|signing|elume|agent>` opens that service's
+	// Spec 111 B18: `?service=<relay|signing|agent>` opens that service's
 	// page under Service endpoints (a refusal's way forward links here).
+	// `elume` (D11: the wallet no longer asks Elume anything) opens the
+	// summary, so an old link still lands somewhere true.
 	onMount(() => {
 		const asked = new URLSearchParams(location.search).get('service') ?? '';
-		if (!['relay', 'signing', 'elume', 'agent'].includes(asked)) return;
+		const page = ['relay', 'signing', 'agent'].includes(asked)
+			? (`service-${asked}` as const)
+			: asked === 'elume'
+				? ('endpoints' as const)
+				: null;
+		if (page === null) return;
 		replaceUrl(location.pathname + location.hash);
-		void present({ type: 'settings', page: `service-${asked}` });
+		void present({ type: 'settings', page });
 	});
 
 	/**
@@ -860,45 +859,14 @@
 			.catch(() => {});
 	});
 
-	/** `https://host/x` → `host`; anything else as it is. */
-	function hostOf(url: string): string {
-		try {
-			return new URL(url).host || url;
-		} catch {
-			return url;
-		}
-	}
-
-	/** Elume's plan for this wallet, read only while it is signed in there. */
-	let elumePlan = $state<string | null>(null);
-	const elumeIn = $derived.by(() => {
-		void elumeLink.version;
-		return activeAccount ? elumeSignedIn(activeAccount.address) : false;
-	});
-	$effect(() => {
-		const who = activeAccount?.address;
-		if (!who || !elumeIn) {
-			elumePlan = null;
-			return;
-		}
-		const controller = new AbortController();
-		untrack(() =>
-			elumeAccountOf(who, controller.signal).then((read) => {
-				if (!controller.signal.aborted && 'ok' in read) elumePlan = read.ok.plan ?? null;
-			})
-		);
-		return () => controller.abort();
-	});
-
 	/**
-	 * Spec 111 B18: Service endpoints' rows for signing, request explanations
-	 * and the AI agent (the relay's is drawn from its field). One line each;
-	 * a dot only when the current wallet has no SignThis that is both able to
-	 * sign for it and verified.
+	 * Spec 111 B18: Service endpoints' rows for signing and the AI agent (the
+	 * relay's is drawn from its field). One line each; a dot only when the
+	 * current wallet has no SignThis that is both able to sign for it and
+	 * verified.
 	 */
 	const services = $derived.by((): ServiceRowModel[] => {
 		const s = m.signthis;
-		const signedInWord = data.signingMessages.elume?.settingsOn ?? '';
 		let signing: ServiceRowModel;
 		if (surfaceHere() === 'extension' && activeAccount?.signing_venue.type === 'in_vela') {
 			signing = { id: 'signing', title: s.title, value: s.confirmedInVela };
@@ -927,13 +895,6 @@
 				}
 			}
 		}
-		const elume: ServiceRowModel = {
-			id: 'elume',
-			title: s.elumeTitle,
-			value: `${hostOf(elumeSite())} · ${
-				elumeIn ? (elumePlan ?? signedInWord) : m.services.notConnected
-			}`
-		};
 		const connected =
 			agentSettings.linked !== null || (agentSettings.enabled && agentSettings.url.trim() !== '');
 		const count = agentSettings.wallets.length;
@@ -946,7 +907,7 @@
 					? m.services.agentConnectedOne
 					: fill(m.services.agentConnected, { n: count })
 		};
-		return [signing, elume, agent];
+		return [signing, agent];
 	});
 
 	/** P2-10: the signing domain, for an account whose passkeys are not `getvela.app`'s. */
@@ -1197,12 +1158,11 @@
 				networkAdmin.dispatch({ type: 'endpoint_blurred', field: event.field });
 				return;
 			case 'endpoints-reset':
-				// "Reset all" (spec 111 B18): the relay, the SignThis list and
-				// Elume back to Vela's own. The AI agent is a connection, not an
+				// "Reset all" (spec 111 B18): the relay and the SignThis list
+				// back to Vela's own. The AI agent is a connection, not an
 				// address: it is ended on its own page, never by a reset.
 				void intents.invoke('person', { type: 'reset_service_endpoints' });
 				signThisEndpointStore.reset();
-				elumeSiteSetting.set('');
 				return;
 		}
 	}
@@ -1260,7 +1220,6 @@
 				onfeedbackdone={() => reportSend.done()}
 				{services}
 				signingDetail={signingPage}
-				elumeDetail={elumePage}
 			/>
 		</div>
 	{:else}
@@ -1291,7 +1250,6 @@
 				onfeedbackdone={() => reportSend.done()}
 				{services}
 				signingDetail={signingPage}
-				elumeDetail={elumePage}
 			/>
 		</main>
 	{/if}
@@ -1326,15 +1284,6 @@
 		onvenue={(venue) => {
 			if (activeAccount) session.chooseVenue(activeAccount.address, venue);
 		}}
-	/>
-{/snippet}
-
-{#snippet elumePage()}
-	<!-- Spec 111 B18: Service endpoints → Request explanations (Elume). -->
-	<ElumeDetail
-		words={m.signthis}
-		elumeWords={data.signingMessages.elume}
-		address={activeAccount?.address ?? null}
 	/>
 {/snippet}
 

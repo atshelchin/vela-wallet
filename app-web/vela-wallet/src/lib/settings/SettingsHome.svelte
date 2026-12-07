@@ -67,13 +67,11 @@
 		onsignout?: () => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
 		/**
-		 * Spec 111 B18: Service endpoints' rows for signing, request
-		 * explanations and the AI agent, and the pages of the first two — live
-		 * only, so the route draws them.
+		 * Spec 111 B18: Service endpoints' rows for signing and the AI agent,
+		 * and the signing page — live only, so the route draws them.
 		 */
 		services?: ServiceRowModel[];
 		signingDetail?: import('svelte').Snippet;
-		elumeDetail?: import('svelte').Snippet;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
 		onnetevent?: OnNetEvent;
 		/** The person chose a display currency in the sheet (spec 024 phase 5). */
@@ -141,7 +139,6 @@
 		onsignout,
 		services,
 		signingDetail,
-		elumeDetail,
 		onnetevent,
 		oncurrencyselect,
 		onstorageclear,
@@ -189,7 +186,6 @@
 		agent: 'service-agent',
 		'service-relay': 'service-relay',
 		'service-signing': 'service-signing',
-		'service-elume': 'service-elume',
 		'service-agent': 'service-agent',
 		sites: 'sites'
 	};
@@ -312,7 +308,6 @@
 				return { title: model.endpoints.title, subtitle: model.endpoints.description };
 			case 'service-relay':
 			case 'service-signing':
-			case 'service-elume':
 			case 'service-agent':
 				return {
 					title: serviceTitle(page.slice('service-'.length) as ServiceId),
@@ -521,7 +516,6 @@
 					{services}
 					{agent}
 					{signingDetail}
-					{elumeDetail}
 					onopen={openService}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 					{onnetevent}

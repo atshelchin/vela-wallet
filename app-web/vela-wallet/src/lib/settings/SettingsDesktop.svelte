@@ -86,13 +86,11 @@
 		/** The account page is showing: the balance core refreshes its rows while it is. */
 		onaccountsopen?: (open: boolean) => void;
 		/**
-		 * Spec 111 B18: Service endpoints' rows for signing, request
-		 * explanations and the AI agent, and the pages of the first two — live
-		 * only, so the route draws them.
+		 * Spec 111 B18: Service endpoints' rows for signing and the AI agent,
+		 * and the signing page — live only, so the route draws them.
 		 */
 		services?: ServiceRowModel[];
 		signingDetail?: import('svelte').Snippet;
-		elumeDetail?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
 		onstorageclear?: (id: string) => void;
 		/** "Clear all caches" was confirmed. Absent in the gallery. */
@@ -126,7 +124,6 @@
 		onaccountsopen,
 		services,
 		signingDetail,
-		elumeDetail,
 		onstorageclear,
 		onclearcaches,
 		onfeedbacksend,
@@ -171,7 +168,6 @@
 				return { title: model.endpoints.title, description: model.endpoints.description };
 			case 'service-relay':
 			case 'service-signing':
-			case 'service-elume':
 			case 'service-agent':
 				return {
 					title: serviceTitle(page.slice('service-'.length) as ServiceId),
@@ -232,12 +228,7 @@
 		'sites'
 	]);
 
-	const SERVICE_PAGES = new Set<string>([
-		'service-relay',
-		'service-signing',
-		'service-elume',
-		'service-agent'
-	]);
+	const SERVICE_PAGES = new Set<string>(['service-relay', 'service-signing', 'service-agent']);
 
 	/**
 	 * Open a settings page by name (spec 103's `show`): its nav entry.
@@ -466,7 +457,6 @@
 					{services}
 					{agent}
 					{signingDetail}
-					{elumeDetail}
 					onopen={(id: ServiceId) => openPage(`service-${id}`)}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 					{onnetevent}

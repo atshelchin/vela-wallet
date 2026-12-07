@@ -2,8 +2,8 @@
 	/**
 	 * Spec 111 B18 — Service endpoints and each service's own page, one body
 	 * for the phone and the desktop (each lays out its own header and its way
-	 * back): the calm summary (`EndpointsPanel`), then Relay, Signing,
-	 * Request explanations and AI agent, one primary action per page.
+	 * back): the calm summary (`EndpointsPanel`), then Relay, Signing and AI
+	 * agent, one primary action per page.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
@@ -26,7 +26,6 @@
 		services?: ServiceRowModel[];
 		agent?: AgentPanelModel;
 		signingDetail?: Snippet;
-		elumeDetail?: Snippet;
 		onopen?: (id: ServiceId) => void;
 		onreset?: () => void;
 		onnetevent?: OnNetEvent;
@@ -39,7 +38,6 @@
 		services,
 		agent,
 		signingDetail,
-		elumeDetail,
 		onopen,
 		onreset,
 		onnetevent,
@@ -68,8 +66,6 @@
 	/>
 {:else if page === 'service-signing'}
 	{@render signingDetail?.()}
-{:else if page === 'service-elume'}
-	{@render elumeDetail?.()}
 {:else if page === 'service-agent' && agent !== undefined}
 	<AgentPanel
 		panel={agent}

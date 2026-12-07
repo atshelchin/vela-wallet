@@ -101,10 +101,6 @@
 		retryRiskCheck?: () => void;
 		/** Spec 110 step 3: the signing page's check, asked again. */
 		signThisRetry?: () => void;
-		/** Spec 110 I2: the explained block on the confirm (`#lib/elume/block.ts`). */
-		elume?: import('#lib/elume/block.ts').ElumeBlockView;
-		/** Spec 110 I3: "Explain with Elume" — the account signs in, in this press. */
-		explain?: () => void;
 	}
 
 	/** The add-token sheet's handlers, when the `manage_tokens` core is live. */
@@ -335,8 +331,6 @@
 				onfeecoins={send ? () => go('fee-token') : undefined}
 				onriskretry={send?.retryRiskCheck ? () => send.retryRiskCheck?.() : undefined}
 				onsignthisretry={send?.signThisRetry ? () => send.signThisRetry?.() : undefined}
-				elume={send?.elume}
-				onexplain={send?.explain ? () => send.explain?.() : undefined}
 			/>
 		</FlowScreen>
 	{:else}

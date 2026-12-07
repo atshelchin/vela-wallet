@@ -57,7 +57,6 @@ import { PageHandoffError } from './page-handoff.svelte';
 import { handOffToSignThis, signThisSession, type SignThisDeps } from './signthis-handoff.svelte';
 import { backToWebPage, routeHere, signsForVelaHere } from './signthis-route';
 import { clearAccountNotHere, markAccountNotHere } from './account-not-here.svelte';
-import { explainHanded } from '#lib/elume/explain.svelte.ts';
 
 export interface ChallengeSigner {
 	/** The Safe the signature is for. */
@@ -366,14 +365,6 @@ async function signOnSignThis(
 						},
 						idHex
 					);
-					// Spec 110 I2: the request about to go to SignThis is the one
-					// Elume explains, when the sheet's press asked for it — beside
-					// the hand-off, which nothing here waits on.
-					try {
-						explainHanded(signer.account, kept.request);
-					} catch {
-						/* an explanation never stands in the signature's way */
-					}
 					return kept;
 				},
 				accept: (answer, kept) =>

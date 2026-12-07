@@ -349,12 +349,7 @@ const SETTINGS: Record<string, Place> = {
 	'pref.agent-use-here': {
 		none: 'which of the browser’s tabs answers the agent: the connection, not anything in the wallet'
 	},
-	'pref.agent-wallet': { intent: 'configure_agent' },
-
-	// R22: no agent may lower the person's own guard on what they sign.
-	'pref.refuse-blind': {
-		none: '"Refuse blind signing" is the signing boundary itself (R22): the person’s alone'
-	}
+	'pref.agent-wallet': { intent: 'configure_agent' }
 };
 
 /**

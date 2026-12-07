@@ -1819,17 +1819,6 @@ export function receiveStanding(account_json: string): string | undefined;
 export function recoverPublicKeyFromAssertions(a_authenticator_data: Uint8Array, a_client_data_json: Uint8Array, a_signature_der: Uint8Array, b_authenticator_data: Uint8Array, b_client_data_json: Uint8Array, b_signature_der: Uint8Array): P256PublicKey | undefined;
 
 /**
- * R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
- * `on`/`off`) as a switch — off unless it is `on`.
- */
-export function refuseBlindSigning(raw?: string | null): boolean;
-
-/**
- * R22: the store key of "Refuse blind signing".
- */
-export function refuseBlindSigningKey(): string;
-
-/**
  * §37 (review 1-7): re-check an unconfirmed account on the chain alone —
  * `ask` with `eth_call`s to perform, or `done` with its `identity`. See
  * `vela_core::registry_resolve::confirm_step`.
@@ -1967,10 +1956,9 @@ export function signAnswered(payload_json: string): string | undefined;
  *
  * R22: `sim_json` is the sheet's own simulation verdict as held (`simOutcome`'s
  * record; `undefined` before it lands — a transaction without one is
- * unread), `refuse_blind` the person's "Refuse blind signing". The state
- * says the confirm's friction: `anyway`, `danger` and `hold_ms`.
+ * unread). The state says the confirm's friction: `anyway`, `danger` and `hold_ms`.
  */
-export function signConfirmState(sign_json: string, guard_json: string, clear_json: string, fee_json?: string | null, speed_tier?: string | null, message_unread?: boolean | null, sim_json?: string | null, refuse_blind?: boolean | null): string | undefined;
+export function signConfirmState(sign_json: string, guard_json: string, clear_json: string, fee_json?: string | null, speed_tier?: string | null, message_unread?: boolean | null, sim_json?: string | null): string | undefined;
 
 /**
  * The ending of a request whose answer to the page was `payload_json` (the
@@ -2820,8 +2808,6 @@ export interface InitOutput {
     readonly receivewatchcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly receivewatchcore_view: (a: number) => [number, number, number, number];
     readonly recoverPublicKeyFromAssertions: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
-    readonly refuseBlindSigning: (a: number, b: number) => number;
-    readonly refuseBlindSigningKey: () => [number, number];
     readonly registryResolveConfirmStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly relyingPartyJson: (a: number, b: number) => [number, number];
     readonly resolvedNameStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
@@ -2855,7 +2841,7 @@ export interface InitOutput {
     readonly shortAddress: (a: number, b: number) => [number, number];
     readonly shownNetworksSettle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signAnswered: (a: number, b: number) => [number, number];
-    readonly signConfirmState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
+    readonly signConfirmState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
     readonly signEndingOf: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly signEndingState: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly signErrorWords: (a: number, b: number, c: number, d: number) => [number, number];

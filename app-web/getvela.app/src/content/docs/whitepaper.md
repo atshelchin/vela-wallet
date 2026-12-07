@@ -189,8 +189,7 @@ two independent RPC providers agree on it (or your own node, if you chose "Only
 use my node"). When Vela could not read something it checks — no simulation,
 one node answering, two nodes disagreeing, a simulation that fails, a call
 nobody can decode — the confirm button says "… anyway", is styled as a danger,
-and has to be **held for 1.5 seconds**. **Refuse blind signing** (Settings →
-Security, off by default) refuses all of those instead.
+and has to be **held for 1.5 seconds**.
 
 An approval at the "unlimited" level (2^128 or more; 2^200 in v0.9.8 and
 earlier) is shown in red with a cap on offer; unless you cap it, it is sent

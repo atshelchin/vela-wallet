@@ -25,8 +25,7 @@
       "account": "Account",
       "appearance": "Appearance",
       "advanced": "Advanced",
-      "community": "Community",
-      "security": "Security"
+      "community": "Community"
     },
     "account": {
       "switch": "Switch account",
@@ -256,10 +255,6 @@
       "clearTitle": "Clear all caches?",
       "clearBody": "Balance, token and price caches are cleared and re-fetched the next time you open the app. Your transaction history and settings are not affected.",
       "clearConfirm": "Clear caches"
-    },
-    "refuseBlind": {
-      "title": "Refuse blind signing",
-      "subtitle": "Refuse any request Vela can’t read or check in full, instead of offering “… anyway”."
     }
   },
   "time": {

@@ -386,8 +386,7 @@ pub struct SignApproveOpts {
     pub reading: Option<super::dapp_activity::DappReading>,
     /// §41 (P2-5): what the sheet showed when the confirm fired — the
     /// reading, the approval guard's view and the simulation's verdict, as
-    /// the core's own machines made them, and the person's "Refuse blind
-    /// signing" — from which THIS machine works out the confirm's posture
+    /// the core's own machines made them — from which THIS machine works out the confirm's posture
     /// again (`sign_confirm::posture`, `guarded_posture`). `None` (a shell
     /// that sends none) is no review: nothing is signed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -396,7 +395,7 @@ pub struct SignApproveOpts {
     /// assistive path's second one) of a confirm the posture says is
     /// "… anyway". Checked here against the posture worked out from
     /// [`Self::review`]: a plain approve of an "… anyway" posture is not
-    /// taken, and with Refuse blind signing on none is.
+    /// taken.
     #[serde(default)]
     pub anyway_confirmed: bool,
 }
@@ -413,8 +412,6 @@ pub struct ApproveReview {
     pub guard: super::approval_guard::GuardView,
     #[serde(default)]
     pub sim: Option<super::sim_outcome::SimVerdict>,
-    #[serde(default)]
-    pub refuse_blind: bool,
 }
 
 /// Bundler gas-account funding facts (`FundingNeeded`), amounts as decimal
@@ -3458,7 +3455,7 @@ fn posture_admits(model: &Model, opts: &SignApproveOpts) -> bool {
         posture(&view, &review.clear, review.sim.as_ref()),
         &review.guard,
     );
-    !held.anyway || (opts.anyway_confirmed && !review.refuse_blind)
+    !held.anyway || opts.anyway_confirmed
 }
 
 fn approve_with(
@@ -3513,8 +3510,7 @@ fn approve_with(
     // shell's word. Worked out again from what the sheet showed (the
     // reading, the guard, the verdict): a request whose reading is still out
     // or never started is not taken; an "… anyway" posture is taken only on
-    // the person's explicit "… anyway", and never with Refuse blind signing
-    // on. Like every gate above, a tap the core does not take signs nothing.
+    // the person's explicit "… anyway". Like every gate above, a tap the core does not take signs nothing.
     if !posture_admits(model, &opts) {
         return Command::done();
     }

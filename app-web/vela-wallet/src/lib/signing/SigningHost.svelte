@@ -76,7 +76,6 @@
 	import { elumeBlockView } from '#lib/elume/block.ts';
 	import { armExplanation, elumeBlock, resetExplanation } from '#lib/elume/explain.svelte.ts';
 	import { elumeLink, elumeSignedIn, elumeSignInInPress } from '#lib/elume/link.svelte.ts';
-	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
 	import { ownNodeSettingsHref } from '#lib/settings/own-node-href.ts';
 	import { ownNodes } from '#lib/services/own-node.svelte.ts';
 
@@ -837,8 +836,6 @@
 			sim: checked !== null && checked.requestId === signView.request?.id ? checked.sim : null,
 			simRechecking: recheckingFor !== null && recheckingFor === signView.request?.id,
 			messageUnread: unreadFor !== null && unreadFor === signView.request?.id,
-			// R22: "Refuse blind signing" — the core's gate refuses an "… anyway".
-			refuseBlind: refuseBlind.current(),
 			// R22: where "Only use my node" is, for an unconfirmed verdict's hint.
 			ownNodeHref: (chainId: number) =>
 				ownNodeSettingsHref(
@@ -965,7 +962,6 @@
 				checked !== null && checked.requestId === signView.request?.id
 					? (checked.sim.verdict ?? null)
 					: null,
-			refuseBlind: refuseBlind.current(),
 			anyway: model?.confirm.anyway === true
 		});
 	}

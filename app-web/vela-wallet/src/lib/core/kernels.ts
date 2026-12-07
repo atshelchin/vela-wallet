@@ -1386,9 +1386,7 @@ export function signConfirmState(
 	 * R22: the sheet's own simulation verdict as held (`simOutcome`'s record);
 	 * `null` before it lands — a transaction without one is unread ("… anyway").
 	 */
-	sim: SimVerdict | null = null,
-	/** R22: the person's "Refuse blind signing" ({@link refuseBlindSigning}). */
-	refuseBlind = false
+	sim: SimVerdict | null = null
 ): ConfirmState | null {
 	const out = wasm.signConfirmState(
 		JSON.stringify(sign),
@@ -1397,8 +1395,7 @@ export function signConfirmState(
 		fee === null ? undefined : JSON.stringify(fee),
 		speedTier ?? undefined,
 		messageUnread,
-		sim === null ? undefined : JSON.stringify(sim),
-		refuseBlind
+		sim === null ? undefined : JSON.stringify(sim)
 	);
 	return out ? (JSON.parse(out) as ConfirmState) : null;
 }
@@ -1423,16 +1420,6 @@ export function rpcCorroboratedEnvelope(
 		ownNode,
 		soleProvider
 	);
-}
-
-/** R22: the stored "Refuse blind signing" (`on` / `off`) as a switch — off unless `on`. */
-export function refuseBlindSigning(raw: string | null | undefined): boolean {
-	return wasm.refuseBlindSigning(raw ?? undefined);
-}
-
-/** R22: the store key of "Refuse blind signing" (`vela.refuseBlindSigning`). */
-export function refuseBlindSigningKey(): string {
-	return wasm.refuseBlindSigningKey();
 }
 
 /** R22: how long a "… anyway" or danger confirm is held, in ms. */

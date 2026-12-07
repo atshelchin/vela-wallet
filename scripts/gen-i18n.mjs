@@ -1653,10 +1653,15 @@ for (let i = 1; i < PATHS.length; i++) {
 //   branch (11 leaves) and the agent's `settings.agent.action.eraseDevice` —
 //   and so does the sign-out sheet's `settings.signOut.desc`: 1511 paths,
 //   1414 leaves, 97 branches.
-if (PATHS.length !== 1511) fail(`expected 1511 paths (1414 leaf + 97 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1414) fail(`expected 1414 leaf paths, got ${leafSet.size}`);
+// Owner, 2026-12-07: Settings' Security section goes — "Refuse blind
+//   signing" (`settings.refuseBlind`, 2 leaves), its line under a refused
+//   confirm (`componentsUi.signing.confirmBlock.blindRefused`) and the
+//   section's title (`settings.sections.security`): 1506 paths, 1410 leaves,
+//   96 branches.
+if (PATHS.length !== 1506) fail(`expected 1506 paths (1410 leaf + 96 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1410) fail(`expected 1410 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 97) fail(`expected 97 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 96) fail(`expected 96 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

@@ -330,17 +330,12 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			account: k('settings.sections.account'),
 			appearance: k('settings.sections.appearance'),
 			advanced: k('settings.sections.advanced'),
-			community: k('settings.sections.community'),
-			security: k('settings.sections.security')
+			community: k('settings.sections.community')
 		},
 		account: {
 			switch: k('settings.account.switch')
 		},
 		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
-		refuseBlind: {
-			title: k('settings.refuseBlind.title'),
-			subtitle: k('settings.refuseBlind.subtitle')
-		},
 		sites: {
 			title: k('settings.sites.title'),
 			subtitle: k('settings.sites.subtitle'),
@@ -1069,10 +1064,7 @@ export const CONFIRM_BLOCK_KEYS = [
 	// cs-10: a message taller than the sheet whose end has not been in sight
 	// (`ConfirmBlock::MessageUnread`) — "The message continues — scroll to
 	// read all of it".
-	'componentsUi.signing.confirmBlock.messageUnread',
-	// R22: the request signs only "… anyway" and the person turned on
-	// "Refuse blind signing" (`ConfirmBlock::BlindRefused`).
-	'componentsUi.signing.confirmBlock.blindRefused'
+	'componentsUi.signing.confirmBlock.messageUnread'
 	// No `FeeShort` line: issue #438 — the fee section already says a short
 	// coin, and the confirm's note said it again.
 ] as const;

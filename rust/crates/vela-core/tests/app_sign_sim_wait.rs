@@ -137,7 +137,6 @@ fn gate(sign: SignView) -> ConfirmState {
         speed_tier: Some(FeeTier::Fast),
         message_unread: false,
         sim: None,
-        refuse_blind: false,
     })
 }
 
@@ -408,7 +407,6 @@ fn the_checking_line_stands_only_when_the_verdict_is_all_that_is_missing() {
         speed_tier: None,
         message_unread: false,
         sim: None,
-        refuse_blind: false,
     };
     assert_eq!(confirm_state(&input).block, Some(ConfirmBlock::Reading));
     input.clear.resolving = false;
@@ -500,8 +498,7 @@ fn the_line_is_in_the_corpus_and_the_fields_default() {
 /// §41 (P2-5): the signing machine works out the posture itself at approve
 /// time, from the views the sheet showed. No review: nothing is signed. An
 /// "… anyway" posture (a blind reading, a verdict nobody confirmed): only the
-/// person's explicit "… anyway" starts the pipeline — and with Refuse blind
-/// signing on, nothing does. A transaction whose reading never started is
+/// person's explicit "… anyway" starts the pipeline. A transaction whose reading never started is
 /// not taken at all.
 #[test]
 fn the_machine_holds_the_anyway_gate_itself() {
@@ -548,12 +545,6 @@ fn the_machine_holds_the_anyway_gate_itself() {
             ops.is_empty(),
             "a plain approve of an anyway posture: {ops:?}"
         );
-        let mut refusing = review.clone();
-        refusing.refuse_blind = true;
-        let ops = sut.dispatch(Event::ApproveTapped {
-            opts: opts(Some(refusing), true),
-        });
-        assert!(ops.is_empty(), "Refuse blind signing: {ops:?}");
         let ops = sut.dispatch(Event::ApproveTapped {
             opts: opts(Some(review), true),
         });

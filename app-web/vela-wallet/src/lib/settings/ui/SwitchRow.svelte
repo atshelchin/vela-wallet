@@ -5,8 +5,7 @@
 	 * (`#lib/ui/Switch.svelte`'s look) at the end. The whole row is the target,
 	 * as every settings row is.
 	 *
-	 * Used by "Refuse blind signing" — the Security section on the phone, its
-	 * own panel on the desktop.
+	 * Used by the AI agent's switches and a network's "Only use my node".
 	 */
 	import type { SwitchRowModel } from '../model';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';

@@ -1056,8 +1056,7 @@ pub fn typical_inclusion_seconds(chain_id: u32) -> u32 {
 ///
 /// R22: `sim_json` is the sheet's own simulation verdict as held (`simOutcome`'s
 /// record; `undefined` before it lands — a transaction without one is
-/// unread), `refuse_blind` the person's "Refuse blind signing". The state
-/// says the confirm's friction: `anyway`, `danger` and `hold_ms`.
+/// unread). The state says the confirm's friction: `anyway`, `danger` and `hold_ms`.
 #[wasm_bindgen(js_name = signConfirmState)]
 #[must_use]
 #[allow(clippy::too_many_arguments)]
@@ -1069,7 +1068,6 @@ pub fn sign_confirm_state(
     speed_tier: Option<String>,
     message_unread: Option<bool>,
     sim_json: Option<String>,
-    refuse_blind: Option<bool>,
 ) -> Option<String> {
     vela_core::app::sign_confirm::confirm_state_json(
         sign_json,
@@ -1079,7 +1077,6 @@ pub fn sign_confirm_state(
         speed_tier.as_deref(),
         message_unread.unwrap_or(false),
         sim_json.as_deref(),
-        refuse_blind.unwrap_or(false),
     )
 }
 
@@ -1105,14 +1102,6 @@ pub fn rpc_corroborated_envelope(
     )
 }
 
-/// R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
-/// `on`/`off`) as a switch — off unless it is `on`.
-#[wasm_bindgen(js_name = refuseBlindSigning)]
-#[must_use]
-pub fn refuse_blind_signing(raw: Option<String>) -> bool {
-    vela_core::prefs::refuse_blind_signing(raw.as_deref())
-}
-
 /// r21-2 (§36): a fee as the screen shows it — `units` (a decimal string) of
 /// a `decimals` coin at most `shown` places, rounded UP, so the figure is
 /// never below the charge; plain digits with a `.` mark (localise it as any
@@ -1121,13 +1110,6 @@ pub fn refuse_blind_signing(raw: Option<String>) -> bool {
 #[must_use]
 pub fn fee_figure(units: &str, decimals: u32, shown: u32) -> Option<String> {
     vela_core::app::fee_policy::fee_figure_text(units, decimals, shown)
-}
-
-/// R22: the store key of "Refuse blind signing".
-#[wasm_bindgen(js_name = refuseBlindSigningKey)]
-#[must_use]
-pub fn refuse_blind_signing_key() -> String {
-    vela_core::prefs::keys::REFUSE_BLIND_SIGNING.to_owned()
 }
 
 /// R22: how long a "… anyway" or danger confirm is held, in ms.

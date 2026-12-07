@@ -13,10 +13,10 @@ import '../../../app.css';
 import SwitchRow from './SwitchRow.svelte';
 
 const ROW = {
-	id: 'settings-refuse-blind',
+	id: 'settings-hide-balance',
 	icon: 'eye-off' as const,
-	title: 'Refuse blind signing',
-	subtitle: 'Refuse any request Vela can’t read or check in full, instead of offering “… anyway”.',
+	title: 'Hide balance',
+	subtitle: 'Hide balances on the home screen until you tap again.',
 	on: true
 };
 

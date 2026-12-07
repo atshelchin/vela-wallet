@@ -37,9 +37,10 @@
 //!   [`CONFIRM_AGAIN_KEY`]; a second one within [`CONFIRM_AGAIN_WINDOW_MS`]
 //!   confirms (WCAG 2.5.1 / 2.5.7: no path-based or held gesture is the only
 //!   way).
-//! - **"Refuse blind signing"** (the person's preference,
-//!   `prefs::keys::REFUSE_BLIND_SIGNING`): every "… anyway" is refused
-//!   instead ([`ConfirmBlock::BlindRefused`]).
+//!
+//! A "… anyway" is always the person's to make: the "Refuse blind signing"
+//! preference that refused every one instead was removed with Settings'
+//! Security section (owner, 2026-12-07; spec 111 B18).
 
 use serde::{Deserialize, Serialize};
 
@@ -118,10 +119,6 @@ pub enum ConfirmBlock {
     /// ([`ConfirmInput::message_unread`]); the gate is this. Asked only on
     /// [`ClearSurface::MessageSign`], and only once everything else is open.
     MessageUnread,
-    /// R22: the request signs only "… anyway" and the person turned on
-    /// "Refuse blind signing": refused, with the line that says why and where
-    /// the preference is ([`BLIND_REFUSED_KEY`]). Asked last.
-    BlindRefused,
 }
 
 /// The line while the account's previous transaction on this network is
@@ -137,10 +134,6 @@ pub const SIM_CHECKING_KEY: &str = "componentsUi.signing.confirmBlock.simCheckin
 /// The line under a confirm held until a message has been read to its end
 /// ([`ConfirmBlock::MessageUnread`]).
 pub const MESSAGE_UNREAD_KEY: &str = "componentsUi.signing.confirmBlock.messageUnread";
-
-/// R22: the line under a confirm the "Refuse blind signing" preference shut
-/// ([`ConfirmBlock::BlindRefused`]).
-pub const BLIND_REFUSED_KEY: &str = "componentsUi.signing.confirmBlock.blindRefused";
 
 /// R22: how long a "… anyway" or a danger confirm is held before it acts, in
 /// ms. 1.5 s: long enough that a tap, a double tap or a press made while the
@@ -196,9 +189,6 @@ pub struct ConfirmInput {
     /// message. A transaction without one is unread.
     #[serde(default)]
     pub sim: Option<SimVerdict>,
-    /// R22: the person's "Refuse blind signing" preference.
-    #[serde(default)]
-    pub refuse_blind: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -323,7 +313,6 @@ impl ConfirmBlock {
             Self::FeeFailed => "componentsUi.signing.confirmBlock.feeFailed",
             Self::SimChecking => SIM_CHECKING_KEY,
             Self::MessageUnread => MESSAGE_UNREAD_KEY,
-            Self::BlindRefused => BLIND_REFUSED_KEY,
         })
     }
 }
@@ -375,8 +364,7 @@ pub fn fee_of_another_coin(fee: &FeeView) -> bool {
     fee.provisional
 }
 
-/// The one gate (module doc), with its friction ([`posture`]) and the
-/// "Refuse blind signing" refusal, asked last.
+/// The one gate (module doc), with its friction ([`posture`]).
 #[must_use]
 pub fn confirm_state(input: &ConfirmInput) -> ConfirmState {
     let state = confirm_state_of(
@@ -393,7 +381,6 @@ pub fn confirm_state(input: &ConfirmInput) -> ConfirmState {
             posture(&input.sign, &input.clear, input.sim.as_ref()),
             &input.guard,
         ),
-        input.refuse_blind,
     )
 }
 
@@ -409,7 +396,7 @@ pub fn confirm_state(input: &ConfirmInput) -> ConfirmState {
 /// §41 (P2-4): a request whose carried calls the guard could not read
 /// (`GuardView::carrier_unread`: nested past its depth, more than it reads,
 /// an encoding that does not hold together) is not "no approval" — it is
-/// "… anyway", held, and refused by Refuse blind signing.
+/// "… anyway", held.
 #[must_use]
 pub fn guarded_posture(posture: Posture, guard: &GuardView) -> Posture {
     let posture = if guard.carrier_unread {
@@ -431,23 +418,13 @@ pub fn guarded_posture(posture: Posture, guard: &GuardView) -> Posture {
     }
 }
 
-/// R22: the gate's state with its friction, and — the person refusing blind
-/// signing — every "… anyway" refused, once everything else is open.
+/// R22: the gate's state with its friction.
 #[must_use]
-pub fn with_posture(state: ConfirmState, posture: Posture, refuse_blind: bool) -> ConfirmState {
-    let state = ConfirmState {
+pub fn with_posture(state: ConfirmState, posture: Posture) -> ConfirmState {
+    ConfirmState {
         anyway: posture.anyway,
         danger: posture.danger,
         hold_ms: posture.hold_ms,
-        ..state
-    };
-    if !state.enabled || !refuse_blind || !posture.anyway {
-        return state;
-    }
-    ConfirmState {
-        enabled: false,
-        block: Some(ConfirmBlock::BlindRefused),
-        key: Some(BLIND_REFUSED_KEY.to_owned()),
         ..state
     }
 }
@@ -576,7 +553,6 @@ pub fn confirm_state_json(
     speed_tier: Option<&str>,
     message_unread: bool,
     sim_json: Option<&str>,
-    refuse_blind: bool,
 ) -> Option<String> {
     let input = ConfirmInput {
         sign: serde_json::from_str(sign_json).ok()?,
@@ -596,7 +572,6 @@ pub fn confirm_state_json(
         // R22: a verdict that does not read is no verdict — the transaction
         // is then unread, "… anyway".
         sim: sim_json.and_then(|json| serde_json::from_str(json).ok()),
-        refuse_blind,
     };
     serde_json::to_string(&confirm_state(&input)).ok()
 }

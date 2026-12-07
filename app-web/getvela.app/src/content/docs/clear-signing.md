@@ -105,10 +105,9 @@ When Vela could not check something — the simulation didn't come back, the
 network doesn't offer one, only one node answered, two nodes disagreed, the
 simulation says the transaction would fail, or a call can't be decoded — the
 confirm button says **"… anyway"**, is styled as a danger, and has to be **held
-for 1.5 seconds** (with a screen reader, press it twice). **Refuse blind
-signing**, in Settings → Security, refuses every "… anyway" instead; it is off
-by default because on networks with a single provider it would refuse ordinary
-transactions.
+for 1.5 seconds** (with a screen reader, press it twice). The choice stays
+yours: on networks with a single provider, refusing every "… anyway" would
+refuse ordinary transactions.
 
 ## When Vela can't decode a call
 

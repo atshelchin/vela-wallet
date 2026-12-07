@@ -24,8 +24,7 @@
 		FeedbackResult,
 		SettingsDesktopModel,
 		SettingsOverlayId,
-		SettingsPageId,
-		SwitchRowModel
+		SettingsPageId
 	} from './model';
 	import type { SidebarModel } from '#lib/wallet/model.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -52,7 +51,6 @@
 	import SettingsNavList from './ui/SettingsNavList.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
-	import SwitchRow from './ui/SwitchRow.svelte';
 	import SectionLabel from './ui/SectionLabel.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
@@ -66,12 +64,6 @@
 		onnetevent?: OnNetEvent;
 		/** A preference control was used (spec 028 T433). Absent = gallery. */
 		onprefevent?: (event: SettingsPrefEvent) => void;
-		/**
-		 * R22: the Security section — "Refuse blind signing", with its live
-		 * state (`refuse-blind.svelte.ts`), placed above Advanced so it is
-		 * found. Absent in the gallery.
-		 */
-		security?: { title: string; row: SwitchRowModel };
 		/**
 		 * Spec 103: the AI agent, with its live state — a group on Service
 		 * endpoints (spec 111 B16). Absent in the gallery.
@@ -122,7 +114,6 @@
 		onsignout,
 		onnetevent,
 		onprefevent,
-		security,
 		agent,
 		sites,
 		onchainselect,
@@ -186,8 +177,6 @@
 				return { title: model.about.title, description: undefined };
 			case 'sites':
 				return { title: sites?.title ?? model.title, description: sites?.subtitle };
-			case 'security':
-				return { title: security?.title ?? model.title, description: undefined };
 			default:
 				return { title: model.title, description: undefined };
 		}
@@ -218,8 +207,7 @@
 		'storage',
 		'feedback',
 		'about',
-		'sites',
-		'security'
+		'sites'
 	]);
 
 	/**
@@ -239,7 +227,6 @@
 		const panel = id === 'agent' ? 'endpoints' : id;
 		if (!PANELS.has(panel)) return false;
 		if (panel === 'sites' && sites === undefined) return false;
-		if (panel === 'security' && security === undefined) return false;
 		closeOverlay();
 		openPage(panel as SettingsPageId);
 		return true;
@@ -480,11 +467,6 @@
 				/>
 			{:else if page === 'about'}
 				<AboutPanel panel={model.about} layout="inline" />
-			{:else if page === 'security' && security !== undefined}
-				<SwitchRow
-					row={security.row}
-					onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
-				/>
 			{:else if page === 'sites' && sites !== undefined}
 				<SitesPanel
 					panel={sites}

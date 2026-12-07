@@ -141,11 +141,6 @@ export interface SigningLiveInputs {
 	 */
 	messageUnread?: boolean;
 	/**
-	 * R22: the person's "Refuse blind signing" (`refuseBlindSigning`) — every
-	 * request that signs only "… anyway" is refused by the core's gate.
-	 */
-	refuseBlind?: boolean;
-	/**
 	 * R22: where a network's RPC settings open ("Only use my node"), for the
 	 * hint under a simulation nobody independent confirmed. Absent: none.
 	 */
@@ -2044,10 +2039,8 @@ export function buildSigningModel(raw: SigningLiveInputs): SigningModel | null {
 	// PR 3: and, last, the sheet's own simulation — while its verdict is out
 	// (`sign.sim_checking`) the core holds the confirm and names the line
 	// ("Checking what this transaction does…"). Nothing is ANDed on here.
-	// R22 (review 1-3): and the sheet's own simulation verdict and the
-	// person's "Refuse blind signing" — the core says from them how hard the
-	// confirm is (`anyway`, `danger`, `hold_ms`) and refuses every "… anyway"
-	// for a person who asked it to (`blind_refused`).
+	// R22 (review 1-3): and the sheet's own simulation verdict — the core
+	// says from it how hard the confirm is (`anyway`, `danger`, `hold_ms`).
 	const confirmState = signConfirmState(
 		sign,
 		guard,
@@ -2055,8 +2048,7 @@ export function buildSigningModel(raw: SigningLiveInputs): SigningModel | null {
 		fee,
 		inputs.speed?.view.tier ?? null,
 		inputs.messageUnread === true,
-		inputs.sim?.verdict ?? null,
-		inputs.refuseBlind === true
+		inputs.sim?.verdict ?? null
 	);
 	const enabled = confirmState?.enabled === true;
 	// r18-6 (§31): the core is still reading whether this account owns the
@@ -2234,20 +2226,18 @@ export function approveOptsOf(
 	current?: FeeView | null,
 	/**
 	 * §41 (P2-5): what the core checks the posture against at the approve —
-	 * the verdict the sheet drew, the person's "Refuse blind signing", and
-	 * whether this press was the "… anyway" confirm. The core works the
+	 * the verdict the sheet drew, and whether this press was the "… anyway" confirm. The core works the
 	 * posture out again from `clear`, `guard` and `sim`; with none, it signs
 	 * nothing.
 	 */
-	posture?: { sim: SimVerdict | null; refuseBlind: boolean; anyway: boolean }
+	posture?: { sim: SimVerdict | null; anyway: boolean }
 ): SignApproveOpts {
 	const quote = fee?.fee ?? null;
 	return {
 		review: {
 			clear,
 			guard,
-			sim: posture?.sim ?? null,
-			refuse_blind: posture?.refuseBlind === true
+			sim: posture?.sim ?? null
 		},
 		anyway_confirmed: posture?.anyway === true,
 

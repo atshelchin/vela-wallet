@@ -668,7 +668,7 @@ fn a_node_never_erases_the_value_the_wallet_decoded() {
 }
 
 // ---------------------------------------------------------------------------
-// 1-3: the confirm's friction, and "Refuse blind signing"
+// 1-3: the confirm's friction
 // ---------------------------------------------------------------------------
 
 mod posture {
@@ -676,13 +676,13 @@ mod posture {
     use vela_core::app::approval_guard::ApprovalGuard;
     use vela_core::app::clear_signing::{ClearSigning, ClearSurface};
     use vela_core::app::sign_confirm::{
-        confirm_state, ConfirmBlock, ConfirmInput, BLIND_REFUSED_KEY, HOLD_TO_CONFIRM_MS,
+        confirm_state, ConfirmBlock, ConfirmInput, HOLD_TO_CONFIRM_MS,
     };
     use vela_core::app::sign_request::SignRequest;
     use vela_core::app::sim_outcome::{verdict_of, SimOutcome, SimVerdict};
     use vela_core::app::token_trust::{TrustAssetDelta, TrustDeltaKind};
 
-    fn input(surface: ClearSurface, sim: Option<SimVerdict>, refuse_blind: bool) -> ConfirmInput {
+    fn input(surface: ClearSurface, sim: Option<SimVerdict>) -> ConfirmInput {
         let mut sign = DomainDriver::<SignRequest>::new().view();
         sign.confirm_gate_open = true;
         sign.confirm_block = None;
@@ -705,7 +705,6 @@ mod posture {
             speed_tier: None,
             message_unread: false,
             sim,
-            refuse_blind,
         }
     }
 
@@ -716,27 +715,23 @@ mod posture {
     }
 
     /// A message read in full: a plain press. Blind typed data: "… anyway",
-    /// held. Refusing blind signing: refused, said.
+    /// held — and still the person's to make (the "Refuse blind signing"
+    /// switch went with Settings' Security section, spec 111 B18).
     #[test]
-    fn a_blind_signature_is_held_and_refusable() {
-        let plain = confirm_state(&input(ClearSurface::MessageSign, None, false));
+    fn a_blind_signature_is_held_and_never_refused() {
+        let plain = confirm_state(&input(ClearSurface::MessageSign, None));
         assert!(
             plain.enabled && !plain.anyway && plain.hold_ms == 0,
             "{plain:?}"
         );
 
-        let blind = confirm_state(&input(ClearSurface::BlindTypedData, None, false));
+        let blind = confirm_state(&input(ClearSurface::BlindTypedData, None));
         assert!(blind.enabled && blind.anyway, "{blind:?}");
         assert_eq!(blind.hold_ms, HOLD_TO_CONFIRM_MS);
 
-        let refused = confirm_state(&input(ClearSurface::BlindTypedData, None, true));
-        assert!(!refused.enabled);
-        assert_eq!(refused.block, Some(ConfirmBlock::BlindRefused));
-        assert_eq!(refused.key.as_deref(), Some(BLIND_REFUSED_KEY));
-        // A message read in full is never refused by it.
-        assert!(confirm_state(&input(ClearSurface::MessageSign, None, true)).enabled);
+        assert_eq!(blind.block, None);
         // eth_sign: a danger, held.
-        let eth_sign = confirm_state(&input(ClearSurface::EthSign, None, false));
+        let eth_sign = confirm_state(&input(ClearSurface::EthSign, None));
         assert!(eth_sign.danger && eth_sign.hold_ms == HOLD_TO_CONFIRM_MS);
     }
 
@@ -746,7 +741,7 @@ mod posture {
     #[test]
     fn a_transaction_is_plain_only_on_a_corroborated_simulation() {
         use vela_core::app::sign_confirm::posture;
-        let base = input(ClearSurface::ClearSign, None, false);
+        let base = input(ClearSurface::ClearSign, None);
         let p = |sim: Option<SimVerdict>| posture(&base.sign, &base.clear, sim.as_ref());
         let ok = p(Some(corroborated(SimOutcome::Deltas { deltas: vec![] })));
         assert!(!ok.anyway && !ok.danger && ok.hold_ms == 0, "{ok:?}");
@@ -775,8 +770,8 @@ mod posture {
 
     /// §41 (P2-6): a reading only the public selector database (4byte) or a
     /// fetched descriptor gave describes; it vouches for nothing. A plain
-    /// press needs the simulation corroborated; otherwise "… anyway" (held,
-    /// refused by Refuse blind signing). A signature has no simulation: such
+    /// press needs the simulation corroborated; otherwise "… anyway" (held).
+    /// A signature has no simulation: such
     /// a reading of one is "… anyway". A built-in reading is unchanged.
     #[test]
     fn a_selector_db_reading_lifts_nothing_out_of_anyway() {
@@ -784,7 +779,7 @@ mod posture {
         let reading = |provenance: &str,
                        sign_type: &str|
          -> vela_core::app::clear_signing::ClearSigningView {
-            let mut clear = input(ClearSurface::ClearSign, None, false).clear;
+            let mut clear = input(ClearSurface::ClearSign, None).clear;
             clear.result = Some(
                 serde_json::from_value(serde_json::json!({
                     "intent": "Contract call", "contract_name": null, "owner": null,
@@ -797,7 +792,7 @@ mod posture {
             );
             clear
         };
-        let base = input(ClearSurface::ClearSign, None, false);
+        let base = input(ClearSurface::ClearSign, None);
         let ok = corroborated(SimOutcome::Deltas { deltas: vec![] });
         let unconfirmed = verdict_of(SimOutcome::Unconfirmed { disagreed: false });
         let clear = reading("selector_db", "transaction");
@@ -809,12 +804,10 @@ mod posture {
         let signature = reading("selector_db", "signature");
         let p = posture(&base.sign, &signature, None);
         assert!(p.anyway && p.hold_ms == HOLD_TO_CONFIRM_MS, "{p:?}");
-        let mut input_refused = input(ClearSurface::ClearSign, None, true);
-        input_refused.clear = signature;
-        assert_eq!(
-            confirm_state(&input_refused).block,
-            Some(ConfirmBlock::BlindRefused)
-        );
+        let mut held_signature = input(ClearSurface::ClearSign, None);
+        held_signature.clear = signature;
+        let state = confirm_state(&held_signature);
+        assert!(state.enabled && state.anyway, "{state:?}");
         // Vela's own reading of the same signature: a plain press.
         let built_in = posture(&base.sign, &reading("built_in", "signature"), None);
         assert!(!built_in.anyway && built_in.hold_ms == 0, "{built_in:?}");
@@ -840,7 +833,7 @@ mod posture {
             ("eth_sendTransaction", "transaction"),
             ("wallet_sendCalls", "batch"),
         ] {
-            let mut never = input(ClearSurface::None, None, false);
+            let mut never = input(ClearSurface::None, None);
             never.sign.request = Some(request(method, kind));
 
             let state = confirm_state(&never);
@@ -853,7 +846,7 @@ mod posture {
             );
         }
         // A message with nothing drawn is the reading's own matter, as before.
-        let mut message = input(ClearSurface::None, None, false);
+        let mut message = input(ClearSurface::None, None);
         message.sign.request = Some(request("personal_sign", "personal_sign"));
         assert_ne!(confirm_state(&message).block, Some(ConfirmBlock::Reading));
     }
@@ -865,7 +858,7 @@ mod posture {
     #[test]
     fn what_the_simulation_found_sets_the_posture() {
         use vela_core::app::sign_confirm::posture;
-        let base = input(ClearSurface::ClearSign, None, false);
+        let base = input(ClearSurface::ClearSign, None);
         let p = |deltas: Vec<TrustAssetDelta>| {
             posture(
                 &base.sign,
@@ -898,16 +891,6 @@ mod posture {
         let bounded = p(vec![delta(TrustDeltaKind::Approval, "5000000", thief)]);
         assert!(!bounded.danger && bounded.hold_ms == 0, "{bounded:?}");
     }
-}
-
-#[test]
-fn refuse_blind_signing_is_off_until_turned_on() {
-    use vela_core::prefs::{refuse_blind_signing, REFUSE_BLIND_SIGNING_DEFAULT};
-    const { assert!(!REFUSE_BLIND_SIGNING_DEFAULT) };
-    assert!(!refuse_blind_signing(None));
-    assert!(!refuse_blind_signing(Some("off")));
-    assert!(!refuse_blind_signing(Some("yes please")));
-    assert!(refuse_blind_signing(Some("on")));
 }
 
 // ---------------------------------------------------------------------------

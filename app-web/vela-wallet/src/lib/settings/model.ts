@@ -128,8 +128,6 @@ export type SettingsPageId =
 	 * only (no grants elsewhere), so the route adds its row and nav entry.
 	 */
 	| 'sites'
-	/** R22: "Refuse blind signing" — the Security panel (the phone's Security section). */
-	| 'security'
 	| 'about';
 
 /**

@@ -38,18 +38,11 @@ export interface SettingsMessages {
 		advanced: string;
 		/** The official X / Telegram / Discord links (founder, 2026-09-27). */
 		community: string;
-		/** R22: "Security" — where "Refuse blind signing" is. */
-		security: string;
 	};
 	account: {
 		switch: string;
 	};
 	feedback: { title: string; subtitle: string };
-	/**
-	 * R22 (review 1-3): "Refuse blind signing" — every request Vela can't read
-	 * or check in full is refused instead of offered "… anyway".
-	 */
-	refuseBlind: { title: string; subtitle: string };
 	/**
 	 * dapp-11: Settings › Connected sites — the sites holding a grant, beside
 	 * the AI agent row (`listLabel` is the consequence of disconnecting one).
@@ -769,12 +762,9 @@ export const SETTINGS_KEYS = [
 	'settings.sections.appearance',
 	'settings.sections.advanced',
 	'settings.sections.community',
-	'settings.sections.security',
 	'settings.account.switch',
 	'settings.feedback.title',
 	'settings.feedback.subtitle',
-	'settings.refuseBlind.title',
-	'settings.refuseBlind.subtitle',
 	'settings.agent.title',
 	'settings.agent.subtitle',
 	'settings.agent.description',

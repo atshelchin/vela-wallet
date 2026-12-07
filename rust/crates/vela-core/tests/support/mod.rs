@@ -473,7 +473,6 @@ pub fn plain_review() -> vela_core::app::sign_request::ApproveReview {
         clear,
         guard: DomainDriver::<ApprovalGuard>::new().view(),
         sim: Some(sim),
-        refuse_blind: false,
     }
 }
 

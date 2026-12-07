@@ -23,7 +23,7 @@
  *       `launch::CheckedPage::opens_from_bytes`): the module resolves to a
  *       tracked `module.rs` / `module/mod.rs`, and every later segment occurs
  *       as a word in it;
- *       `Type::Member` (`ConfirmBlock::BlindRefused`): some tracked source
+ *       `Type::Member` (`ConfirmBlock::MessageUnread`): some tracked source
  *       declares `Type`, and `Member` occurs in a file that declares or
  *       implements it;
  *       `path#symbol` (any language: `app-web/…/catalog.ts#TX_OUTCOME_EVENTS`):
@@ -424,7 +424,7 @@ function selfTest() {
 		['`sign_confirm::posture`', 0],
 		['`sign_confirm::no_such_symbol_r23`', 1],
 		['`endpoints::OFFICIAL`', 0],
-		['`ConfirmBlock::BlindRefused`', 0],
+		['`ConfirmBlock::MessageUnread`', 0],
 		['`ConfirmBlock::NoSuchVariantR23`', 1],
 		['`NoSuchTypeR23::X`', 1],
 		['`rust/crates/vela-core/src/app/sign_confirm.rs#HOLD_TO_CONFIRM_MS`', 0],

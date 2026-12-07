@@ -231,8 +231,7 @@
         "feeWouldFail": "按现在的方式发送会失败。",
         "previousPending": "正在等待这个网络上的上一笔交易完成…",
         "simChecking": "正在检查这笔交易的结果…",
-        "messageUnread": "消息尚未结束 — 请滚动读完全文",
-        "blindRefused": "已拒绝：你开启了“拒绝盲签”，而 Vela 无法完整检查此请求。可在设置中更改。"
+        "messageUnread": "消息尚未结束 — 请滚动读完全文"
       },
       "labelAddsToAllowance": "增加授权额度",
       "certain": {

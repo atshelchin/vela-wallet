@@ -10,4 +10,4 @@ import type { SimVerdict } from "./SimVerdict";
  * stays the shell's: only whether the confirm was "… anyway", and whether
  * it may be at all, is decided here.
  */
-export type ApproveReview = { clear: ClearSigningView, guard: GuardView, sim: SimVerdict | null, refuse_blind: boolean, };
+export type ApproveReview = { clear: ClearSigningView, guard: GuardView, sim: SimVerdict | null, };

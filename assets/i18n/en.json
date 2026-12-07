@@ -25,8 +25,7 @@
    "account": "Account",
    "appearance": "Appearance",
    "advanced": "Advanced",
-   "community": "Community",
-   "security": "Security"
+   "community": "Community"
   },
   "account": {
    "switch": "Switch account",
@@ -256,10 +255,6 @@
    "clearTitle": "Clear all caches?",
    "clearBody": "Balance, token and price caches are cleared and re-fetched the next time you open the app. Your transaction history and settings are not affected.",
    "clearConfirm": "Clear caches"
-  },
-  "refuseBlind": {
-   "title": "Refuse blind signing",
-   "subtitle": "Refuse any request Vela can’t read or check in full, instead of offering “… anyway”."
   }
  },
  "time": {
@@ -1252,8 +1247,7 @@
     "feeWouldFail": "This would fail if sent as it is.",
     "previousPending": "Waiting for your last transaction on this network…",
     "simChecking": "Checking what this transaction does…",
-    "messageUnread": "The message continues — scroll to read all of it",
-    "blindRefused": "Refused: “Refuse blind signing” is on, and Vela couldn’t check this request in full. You can change it in Settings."
+    "messageUnread": "The message continues — scroll to read all of it"
    },
    "labelAddsToAllowance": "Adds to allowance",
    "certain": {

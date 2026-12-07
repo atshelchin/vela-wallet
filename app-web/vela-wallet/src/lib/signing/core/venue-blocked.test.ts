@@ -129,8 +129,7 @@ async function signAndRefuse() {
 					no_change_key: 'componentsUi.signing.simResultNoChange',
 					recheck: false,
 					source: 'corroborated'
-				},
-				refuse_blind: false
+				}
 			},
 			anyway_confirmed: false
 		}

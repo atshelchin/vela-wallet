@@ -6702,36 +6702,6 @@ export function recoverPublicKeyFromAssertions(a_authenticator_data, a_client_da
 }
 
 /**
- * R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
- * `on`/`off`) as a switch — off unless it is `on`.
- * @param {string | null} [raw]
- * @returns {boolean}
- */
-export function refuseBlindSigning(raw) {
-    var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len0 = WASM_VECTOR_LEN;
-    const ret = wasm.refuseBlindSigning(ptr0, len0);
-    return ret !== 0;
-}
-
-/**
- * R22: the store key of "Refuse blind signing".
- * @returns {string}
- */
-export function refuseBlindSigningKey() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.refuseBlindSigningKey();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
  * §37 (review 1-7): re-check an unconfirmed account on the chain alone —
  * `ask` with `eth_call`s to perform, or `done` with its `identity`. See
  * `vela_core::registry_resolve::confirm_step`.
@@ -7144,8 +7114,7 @@ export function signAnswered(payload_json) {
  *
  * R22: `sim_json` is the sheet's own simulation verdict as held (`simOutcome`'s
  * record; `undefined` before it lands — a transaction without one is
- * unread), `refuse_blind` the person's "Refuse blind signing". The state
- * says the confirm's friction: `anyway`, `danger` and `hold_ms`.
+ * unread). The state says the confirm's friction: `anyway`, `danger` and `hold_ms`.
  * @param {string} sign_json
  * @param {string} guard_json
  * @param {string} clear_json
@@ -7153,10 +7122,9 @@ export function signAnswered(payload_json) {
  * @param {string | null} [speed_tier]
  * @param {boolean | null} [message_unread]
  * @param {string | null} [sim_json]
- * @param {boolean | null} [refuse_blind]
  * @returns {string | undefined}
  */
-export function signConfirmState(sign_json, guard_json, clear_json, fee_json, speed_tier, message_unread, sim_json, refuse_blind) {
+export function signConfirmState(sign_json, guard_json, clear_json, fee_json, speed_tier, message_unread, sim_json) {
     const ptr0 = passStringToWasm0(sign_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(guard_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -7169,7 +7137,7 @@ export function signConfirmState(sign_json, guard_json, clear_json, fee_json, sp
     var len4 = WASM_VECTOR_LEN;
     var ptr5 = isLikeNone(sim_json) ? 0 : passStringToWasm0(sim_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len5 = WASM_VECTOR_LEN;
-    const ret = wasm.signConfirmState(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, isLikeNone(message_unread) ? 0xFFFFFF : message_unread ? 1 : 0, ptr5, len5, isLikeNone(refuse_blind) ? 0xFFFFFF : refuse_blind ? 1 : 0);
+    const ret = wasm.signConfirmState(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, isLikeNone(message_unread) ? 0xFFFFFF : message_unread ? 1 : 0, ptr5, len5);
     let v7;
     if (ret[0] !== 0) {
         v7 = getStringFromWasm0(ret[0], ret[1]).slice();

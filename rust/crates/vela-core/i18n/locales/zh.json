@@ -25,8 +25,7 @@
       "account": "账户",
       "appearance": "外观",
       "advanced": "高级",
-      "community": "社区",
-      "security": "安全"
+      "community": "社区"
     },
     "account": {
       "switch": "切换账户",
@@ -256,10 +255,6 @@
       "clearTitle": "清除全部缓存？",
       "clearBody": "余额、代币与价格缓存将被清除，下次打开时自动重新拉取。你的交易记录和各项设置不受影响。",
       "clearConfirm": "清除缓存"
-    },
-    "refuseBlind": {
-      "title": "拒绝盲签",
-      "subtitle": "拒绝 Vela 无法完整读取或检查的任何请求，而不是提供“仍然…”。"
     }
   },
   "time": {

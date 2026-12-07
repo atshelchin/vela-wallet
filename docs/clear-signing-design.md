@@ -456,8 +456,10 @@ What the sheet says a transaction will do comes from two sources: the decoding a
   unread, or the simulation did not come back, is not offered, was not confirmed by a second
   provider, or reverts. While the simulation is still out, the confirm is shut ("Checking…"),
   so "Sign anyway" never flashes over a check that comes back plain.
-- **Refuse blind signing** (Settings → Security, `prefs::keys::REFUSE_BLIND_SIGNING`, off by
-  default) turns every "… anyway" into a refusal.
+- A "… anyway" stays the person's to make. The "Refuse blind signing" switch that turned every
+  one into a refusal was removed with Settings' Security section (owner, 2026-12-07; spec 111
+  B18): on a network with a single provider it refused ordinary transactions, and the held,
+  danger-styled confirm already says why.
 
 What simulation does not do: it is one block's view, not the execution; two colluding providers
 can agree on a lie; and there is no state diff (the multisig review that had one was removed in spec 111).

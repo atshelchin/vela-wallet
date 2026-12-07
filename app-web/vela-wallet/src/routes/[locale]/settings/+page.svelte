@@ -56,7 +56,6 @@
 	import { surfaceHere } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
 	import SigningServicesPanel from '#lib/settings/ui/SigningServicesPanel.svelte';
-	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
 	import {
 		agentSetUp,
 		agentSettings,
@@ -71,8 +70,7 @@
 		AgentPanelModel,
 		SettingsRowModel,
 		SitesPanelModel,
-		StatusPillModel,
-		SwitchRowModel
+		StatusPillModel
 	} from '#lib/settings/model.ts';
 	import { hostLabel } from '#lib/dapp/host.ts';
 	import {
@@ -459,10 +457,6 @@
 				// pair reaches every money surface through `display_currency`.
 				chooseCurrency(event.id);
 				return;
-			case 'refuse-blind':
-				// R22: the person's own; what it means is the core's.
-				refuseBlind.set(event.on);
-				return;
 			case 'agent':
 				configureAgent({ enabled: event.on, bridge_url: null, client_token: null });
 				return;
@@ -614,17 +608,6 @@
 
 	const net = $derived(networkAdmin.view);
 	const m = $derived(data.settingsMessages);
-
-	/** R22: Security → "Refuse blind signing", off unless switched on. */
-	const securitySection = $derived({
-		title: m.sections.security,
-		row: {
-			id: 'settings-refuse-blind',
-			title: m.refuseBlind.title,
-			subtitle: m.refuseBlind.subtitle,
-			on: refuseBlind.current()
-		} satisfies SwitchRowModel
-	});
 
 	// --- The AI agent (spec 103) ----------------------------------------------
 	//
@@ -937,13 +920,6 @@
 				keys: walletKeysModel(walletKeys, m, customDomain)
 			},
 			nav: model.nav.flatMap((item) => {
-				// R22: Security, high in the list — before the networks.
-				if (item.id === 'networks') {
-					return [
-						{ id: 'security' as const, icon: 'shield-check' as const, label: m.sections.security },
-						item
-					];
-				}
 				if (item.id !== 'endpoints') return [item];
 				// The AI agent is a group on Service endpoints (spec 111 B16).
 				const sitesItem = { id: 'sites' as const, icon: 'globe' as const, label: m.sites.title };
@@ -1142,7 +1118,6 @@
 				onsignout={signOut}
 				onnetevent={onNetEvent}
 				onprefevent={onPrefEvent}
-				security={securitySection}
 				agent={agentPanel}
 				sites={sitesPanel}
 				onaccountselect={selectAccount}
@@ -1173,7 +1148,6 @@
 				oncurrencyselect={chooseCurrency}
 				onstorageclear={clearRow}
 				onprefevent={onPrefEvent}
-				security={securitySection}
 				agent={agentPanel}
 				sites={sitesPanel}
 				onaccountselect={selectAccount}

@@ -2716,8 +2716,7 @@ describe('what the approve carries (spec 093)', () => {
 
 	/**
 	 * §41 (P2-5): the approve hands the core what the sheet showed — the
-	 * reading, the guard, the verdict, the person's "Refuse blind signing" —
-	 * and whether this press was the "… anyway" confirm; the core works the
+	 * reading, the guard, the verdict — and whether this press was the "… anyway" confirm; the core works the
 	 * posture out again from them and signs no "… anyway" without it.
 	 */
 	it('§41: the approve carries the review and the "… anyway" press', () => {
@@ -2729,19 +2728,17 @@ describe('what the approve carries (spec 093)', () => {
 		const sim = { kind: 'unconfirmed' } as unknown as SimVerdict;
 		const held = approveOptsOf(QUOTED_FEE, clear, INITIAL_GUARD_VIEW, undefined, {
 			sim,
-			refuseBlind: true,
 			anyway: true
 		});
 		expect(held.anyway_confirmed).toBe(true);
 		expect(held.review).toEqual({
 			clear,
 			guard: INITIAL_GUARD_VIEW,
-			sim,
-			refuse_blind: true
+			sim
 		});
 		const plain = approveOptsOf(QUOTED_FEE, INITIAL_CLEAR_VIEW, INITIAL_GUARD_VIEW);
 		expect(plain.anyway_confirmed).toBe(false);
-		expect(plain.review?.refuse_blind).toBe(false);
+		expect(plain.review?.sim).toBeNull();
 	});
 
 	/**
@@ -4072,11 +4069,11 @@ describe('typed data nobody describes reads as a structured message (dapp-9)', (
 
 /**
  * R22 (review 1-3): how hard the confirm is — the core's posture
- * (`signConfirmState(… sim, refuseBlind)` → `anyway`, `danger`, `hold_ms`),
+ * (`signConfirmState(… sim)` → `anyway`, `danger`, `hold_ms`),
  * drawn: a request Vela checked is a plain press; anything it could not read
  * (one node's word, no verdict, a node that does not simulate, a revert) is
- * "Sign anyway" in the danger style and HELD; "Refuse blind signing" refuses
- * every such request with the core's line.
+ * "Sign anyway" in the danger style and HELD — and always the person's to
+ * make (the "Refuse blind signing" switch is gone, spec 111 B18).
  */
 describe('R22: the confirm’s friction is the core’s', () => {
 	const USER = identity.address;
@@ -4091,7 +4088,6 @@ describe('R22: the confirm’s friction is the core’s', () => {
 					: null
 		};
 	};
-	const BLIND_KEY = 'componentsUi.signing.confirmBlock.blindRefused';
 
 	it('a check two independent nodes agree on: a plain press, nothing held', () => {
 		const model = buildSigningModel(inputs({ sim: endedOf(witnessed(NOTHING)) }))!;
@@ -4158,18 +4154,13 @@ describe('R22: the confirm’s friction is the core’s', () => {
 		expect(model.confirm.holdMs).toBeUndefined();
 	});
 
-	it('"Refuse blind signing" on: an "… anyway" is refused, with the core’s line; a check is not', () => {
-		const refused = buildSigningModel(inputs({ sim: endedOf(NOTHING), refuseBlind: true }))!;
-		expect(refused.confirm.enabled).toBe(false);
-		expect(refused.confirm.note).toBe(m.confirmBlock[BLIND_KEY]);
-		expect(m.confirmBlock[BLIND_KEY]).toMatch(/Refuse blind signing/);
-		const checked = buildSigningModel(
-			inputs({ sim: endedOf(witnessed(NOTHING)), refuseBlind: true })
-		)!;
-		expect(checked.confirm.enabled).toBe(true);
-		// Off (the default): the same "… anyway" is offered, held.
+	it('an "… anyway" is offered and held — never refused for the person', () => {
 		const offered = buildSigningModel(inputs({ sim: endedOf(NOTHING) }))!;
 		expect(offered.confirm.enabled).toBe(true);
+		expect(offered.confirm.note).toBeUndefined();
+		expect(Object.keys(m.confirmBlock)).not.toContain(
+			'componentsUi.signing.confirmBlock.blindRefused'
+		);
 	});
 
 	it('the unconfirmed verdict says where a trusted node is set, and opens that network’s settings', () => {

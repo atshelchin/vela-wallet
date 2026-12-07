@@ -604,8 +604,11 @@ clean diff for a takeover, or "not an owner" to clear a parent-Safe request.
     again to confirm" (`confirmAgain`). A second within `CONFIRM_AGAIN_WINDOW_MS` (5 s)
     confirms, and past it the confirm disarms. One component per platform serves the sheet
     and the hand-off card's Open.
-- **"Refuse blind signing"** (`prefs::keys::REFUSE_BLIND_SIGNING`, Settings → Security).
-  With it on, every "… anyway" is refused: `ConfirmBlock::BlindRefused`, naming where the switch is.
+- **"Refuse blind signing"** (a per-device preference, Settings → Security).
+  With it on, every "… anyway" was refused, with a line naming where the switch is.
+  *Removed in spec 111 B18 (owner, 2026-12-07)* with the whole Security section: the default
+  (off) is now the only behaviour, and a stored choice is dropped on start
+  (`storage_catalog::RETIRED_KEYS`).
   - **Default: off.** Ledger refuses blind signing by default, but on a device that
     cannot show why. Here every "… anyway" is already held, danger-styled and says its
     reason.
@@ -614,11 +617,12 @@ clean diff for a takeover, or "not an owner" to clear a parent-Safe request.
     provider, and on every network without `eth_simulateV1`. That trains people to turn
     the protection off (warning fatigue: Akhawe & Felt, USENIX Security 2013).
   - For the audience that wants Ledger's posture — core devs, security researchers — it is
-    one switch, named on every refusal and kept per device.
+    one switch, named on every refusal and kept per device. (Since B18: no switch; the
+    held, danger-styled "… anyway" is the posture for everyone.)
 
 **Proof.** In `r22_signing_truth.rs`:
 - red on the old code first (`red-1`): the batch leg, one unread check of two;
-- the posture for every simulation kind, blind and eth_sign held, refuse-blind refusing.
+- the posture for every simulation kind, blind and eth_sign held (refuse-blind refusing, until B18).
 
 (The multisig door's cases went with multisig in spec 111.)
 
@@ -840,7 +844,7 @@ in git history). What changed in the guarantees:
   finds is a held danger whatever carried it (`sim_outcome::grants_unlimited`).
 - **The machines hold the gate** (P2-5): `sign_request` re-works the posture at approve time from
   the views shown (`SignApproveOpts::review`) and takes "… anyway" only with `anyway_confirmed` and
-  never with Refuse blind signing. The hold's duration stays the shell's.
+  (until spec 111 B18 removed it) never with Refuse blind signing. The hold's duration stays the shell's.
 - **4byte and fetched readings** (P2-6) lift nothing out of "… anyway" without a corroborated
   simulation; **a reading that never started** (P2-7) cannot be confirmed
   (`sign_confirm::is_transaction`).

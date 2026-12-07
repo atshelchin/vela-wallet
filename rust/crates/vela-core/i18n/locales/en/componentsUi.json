@@ -269,8 +269,7 @@
         "feeWouldFail": "This would fail if sent as it is.",
         "previousPending": "Waiting for your last transaction on this network…",
         "simChecking": "Checking what this transaction does…",
-        "messageUnread": "The message continues — scroll to read all of it",
-        "blindRefused": "Refused: “Refuse blind signing” is on, and Vela couldn’t check this request in full. You can change it in Settings."
+        "messageUnread": "The message continues — scroll to read all of it"
       },
       "labelAddsToAllowance": "Adds to allowance",
       "certain": {

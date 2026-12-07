@@ -164,7 +164,6 @@ fn message_input(clear_surface: ClearSurface, unread: bool) -> ConfirmInput {
         speed_tier: None,
         message_unread: unread,
         sim: None,
-        refuse_blind: false,
     }
 }
 
@@ -212,7 +211,6 @@ fn a_shell_that_does_not_observe_holds_nothing() {
         None,
         false,
         None,
-        false,
     )
     .expect("reads");
     assert!(json.contains("\"enabled\":true"), "{json}");

@@ -300,23 +300,23 @@ replayed by the core and by every shell through the real core.
 Removed with multisig (spec 111): it kept an unread multisig review from being signed. A Vela
 account's own signing is gated by §6.6.
 
-### 6.6 Hold-to-confirm and "Refuse blind signing"
+### 6.6 Hold-to-confirm
 
 - **Rule.** `sign_confirm::posture` makes the confirm "… anyway" whenever anything Vela checks
   could not be read ([§7](#7-fail-open-and--anyway-inventory)). Every "… anyway" and every danger
   is held for `sign_confirm::HOLD_TO_CONFIRM_MS` (1.5 s); with assistive technology, a first
-  activation arms and a second within `sign_confirm::CONFIRM_AGAIN_WINDOW_MS` (5 s) confirms. The
-  "Refuse blind signing" setting (`prefs::keys::REFUSE_BLIND_SIGNING`, **off by default**) turns
-  every "… anyway" into a refusal (`ConfirmBlock::BlindRefused`). Every unbounded grant, however
+  activation arms and a second within `sign_confirm::CONFIRM_AGAIN_WINDOW_MS` (5 s) confirms. A
+  "… anyway" is always the person's to make: the "Refuse blind signing" setting that refused
+  every one was removed with Settings' Security section (spec 111 B18, 2026-12-07); a device
+  that stored it drops the key on start (`storage_catalog::RETIRED_KEYS`). Every unbounded grant, however
   nested (a carrier, a batch leg, a permit, Permit2's witness transfer), is a held danger
   (`sign_confirm::guarded_posture`, §39). A re-check of a verdict already on the sheet keeps its
   door, so a hold or an arm is not cut by it.
 - **Guarantees.** No unread check is confirmed by a tap, a double tap or a press made while the
-  sheet is arriving. With the setting on, nothing unread is signed at all. The signing machines
+  sheet is arriving. The signing machines
   hold the gate themselves (§41, P2-5): `sign_request` works the posture out again at approve
   time from the views the sheet showed (`SignApproveOpts::review`) and takes an "… anyway" only on
-  the person's explicit "… anyway" press (`anyway_confirmed`), never with the setting on, and
-  nothing with no review. A transaction whose reading never
+  the person's explicit "… anyway" press (`anyway_confirmed`), and nothing with no review. A transaction whose reading never
   started cannot be confirmed (`sign_confirm::is_transaction`, §41, P2-7).
 - **Does not guarantee.** That a person reads a held warning. The hold's duration: the core
   cannot observe a press, only what the shell reports of it (`anyway_confirmed`); a shell that
@@ -577,15 +577,15 @@ blind signing" unless marked otherwise.
 
 | Override | When it appears | What gates it | Why it exists |
 | --- | --- | --- | --- |
-| **Sign anyway: blind call or message** | a call or message no descriptor reads (`ClearSigningView`) | danger tone, 1.5 s hold; refused with Refuse blind signing | some legitimate contracts have no descriptor |
+| **Sign anyway: blind call or message** | a call or message no descriptor reads (`ClearSigningView`) | danger tone, 1.5 s hold | some legitimate contracts have no descriptor |
 | **Sign anyway: unread batch leg** | one leg of `wallet_sendCalls` nobody reads (`ClearSigningView::sign_anyway`) | same | as above, per leg |
 | **… anyway: simulation not read** | `eth_simulateV1` did not come back, timed out, is not offered, only one provider answered, or two disagreed (`sim_outcome::SimOutcome`) | caution or danger, held; "Check again"; the own-node hint | a single-provider pool or a network without `eth_simulateV1` would otherwise block ordinary use |
 | **… anyway: simulation says it reverts** | the simulation reverts | danger, held | a simulation is one block's view on one or two nodes, not the execution; the decision (review 1-3) was "a revert blocks unless the person goes through … anyway" |
-| **… anyway: a reading only 4byte gave** (§41, P2-6) | `ClearProvenance::SelectorDb` and no corroborated simulation (every signature such a reading describes) | held; refused with Refuse blind signing | anyone can register a selector name |
-| **… anyway: something Vela can't read in the simulation** (§41, P2-3) | a log of an asset or approval event naming the account in a shape Vela does not read (`TrustDeltaKind::Unread`, `sim_outcome::changes_unread`) | held; "This changes something Vela can't read"; refused with Refuse blind signing | an unknown event shape must not read as "No asset changes" |
-| **… anyway: a carrier past the guard's limits** (§41, P2-4) | a call nested deeper than four carriers, carrying more than 64 calls, or whose encoding does not hold together (`GuardView::carrier_unread`) | held; refused with Refuse blind signing | the guard bounds its own work; what it did not read is not "no approval" |
+| **… anyway: a reading only 4byte gave** (§41, P2-6) | `ClearProvenance::SelectorDb` and no corroborated simulation (every signature such a reading describes) | held | anyone can register a selector name |
+| **… anyway: something Vela can't read in the simulation** (§41, P2-3) | a log of an asset or approval event naming the account in a shape Vela does not read (`TrustDeltaKind::Unread`, `sim_outcome::changes_unread`) | held; "This changes something Vela can't read" | an unknown event shape must not read as "No asset changes" |
+| **… anyway: a carrier past the guard's limits** (§41, P2-4) | a call nested deeper than four carriers, carrying more than 64 calls, or whose encoding does not hold together (`GuardView::carrier_unread`) | held | the guard bounds its own work; what it did not read is not "no approval" |
 | **eth_sign** | `eth_sign` (signed as EIP-191 wrapped in the account's `SafeMessage`, `rust/crates/vela-core/src/sign_message.rs`) | blind, held; the signing page refuses `eth_sign` | dApp compatibility |
-| **Unlimited approval kept** | an unbounded amount the person does not cap | red line, cap one chip away; consent per approval per leg. **Not** gated by Refuse blind signing (it is read, not blind) | Permit2 and EIP-5792 bundles revert if the approve leg is re-encoded |
+| **Unlimited approval kept** | an unbounded amount the person does not cap | red line, cap one chip away; consent per approval per leg. | Permit2 and EIP-5792 bundles revert if the approve leg is re-encoded |
 | **Test-build production writes** | `VELA_ALLOW_PRODUCTION_WRITES=1` | test builds only; off by default | real-device passes that must write |
 
 Where Vela fails **closed** with no override: the self-call and parent-Safe shapes (§6.2); a

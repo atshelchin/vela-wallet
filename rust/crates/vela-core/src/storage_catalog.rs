@@ -107,10 +107,12 @@ pub const ITEMS: [StorageItem; 5] = [
 /// prices are Chainlink's now, `vela.chainlinkPrices`), and step 6's — the
 /// pending-upload outbox of the registry publish, and the registry backup's
 /// last check, and the usage-statistics switch's choice (D10: Vela collects no
-/// usage statistics). Nothing reads or writes them now, and no row draws them; a
+/// usage statistics); and B18's "Refuse blind signing" choice (the switch went
+/// with Settings' Security section, owner 2026-12-07: a "… anyway" is held
+/// and named, and always the person's to make). Nothing reads or writes them now, and no row draws them; a
 /// shell deletes one when it finds it ([`is_retired_key`]), so a device that
 /// had them does not keep counting data nobody can open.
-pub const RETIRED_KEYS: [&str; 12] = [
+pub const RETIRED_KEYS: [&str; 13] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
@@ -123,6 +125,7 @@ pub const RETIRED_KEYS: [&str; 12] = [
     "vela.pendingUploads",
     "vela.backupCheck",
     "vela.analytics",
+    "vela.refuseBlindSigning",
 ];
 
 /// Prefixes of retired stores that wrote one key per subject or version — a

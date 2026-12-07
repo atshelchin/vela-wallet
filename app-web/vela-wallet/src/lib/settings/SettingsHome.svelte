@@ -26,8 +26,7 @@
 		FeedbackResult,
 		SettingsHomeModel,
 		SettingsOverlayId,
-		SettingsPageId,
-		SwitchRowModel
+		SettingsPageId
 	} from './model';
 	import type { SettingsPrefEvent } from './pref-events';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
@@ -55,7 +54,6 @@
 	import SettingsRow from './ui/SettingsRow.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
-	import SwitchRow from './ui/SwitchRow.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
@@ -86,12 +84,6 @@
 		 * where these controls are pictures of themselves.
 		 */
 		onprefevent?: (event: SettingsPrefEvent) => void;
-		/**
-		 * R22: the Security section — "Refuse blind signing", with its live
-		 * state (`refuse-blind.svelte.ts`), placed above Advanced so it is
-		 * found. Absent in the gallery.
-		 */
-		security?: { title: string; row: SwitchRowModel };
 		/**
 		 * Spec 103: the AI agent, with its live state — a group on Service
 		 * endpoints (spec 111 B16). Absent in the gallery.
@@ -148,7 +140,6 @@
 		oncurrencyselect,
 		onstorageclear,
 		onprefevent,
-		security,
 		agent,
 		sites,
 		onaccountselect,
@@ -402,16 +393,6 @@
 				{/if}
 
 				{#each sections as section, index (index)}
-					{#if security !== undefined && section.collapsible === true}
-						<!-- R22: Security, above Advanced — "Refuse blind signing" is
-							     found without opening anything. -->
-						<SectionLabel label={security.title} />
-						<SwitchRow
-							row={security.row}
-							divider={false}
-							onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
-						/>
-					{/if}
 					{#if section.label === undefined && index > 0}
 						<!-- A group with no heading still starts a group: without the
 							     air a heading would have given it, About ran straight on

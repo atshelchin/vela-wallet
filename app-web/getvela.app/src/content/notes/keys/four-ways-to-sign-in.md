@@ -1,10 +1,9 @@
 ---
-title: 'The four ways to create a wallet or sign in, and how they differ'
-nav: 'Four ways to sign in'
-description: 'You can create or sign in to a wallet with this device, another phone, a security key or the Trusted Signer. The first three are types of key.'
+title: 'The three places a key can live, and how they differ'
+nav: 'Three places for a key'
+description: 'You can create or sign in to a wallet with this device, another phone or a security key.'
 facts:
   - 'Kinds of key | This device, a phone, a security key'
-  - 'A way to reach a key | The Trusted Signer'
   - 'Chosen | Once per device'
 checked: '2026-10-09'
 commit: '8e70878dd'
@@ -17,29 +16,18 @@ sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L28
 docs: signers
 related:
-  - trusted-signer/trusted-signer-vs-in-app
   - security-layers/decide-your-keys-first
 order: 1
 draft: true
 ---
 
-When you create a wallet or sign in, Vela shows up to four options. Three of them are types of key.
-The Trusted Signer is a different way of using one of those keys.
+When you create a wallet or sign in, Vela shows three options: where the key lives.
 
-|                      | What it is                                                    | Where the key lives                                                               | What you do to sign                                             |
-| -------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| **This device**      | A passkey created on this phone or computer                   | Its password manager, synced if you allow it. A Windows Hello key stays on its PC | Face ID, a fingerprint or the device PIN                        |
-| **Phone or tablet**  | A passkey on another device                                   | That device's password manager                                                    | Scan a new QR code each time, with Bluetooth on                 |
-| **USB security key** | A hardware key, such as a YubiKey                             | Inside the key. It can't be copied out                                            | Plug it in, touch it and enter its PIN                          |
-| **Trusted Signer**   | A page at sign.getvela.app that checks the transaction itself | Wherever the browser finds your passkey: any of the three above                   | Open the page, slide, then approve the browser's passkey prompt |
-
-## Is the Trusted Signer a type of key?
-
-No. The Trusted Signer is a separate web page. It decodes the transaction, calculates the data to be
-signed, and then asks your browser for your passkey, which is one of the other three types. In
-Settings, keys created through the Trusted Signer are labelled "Trusted Signer", even though they're
-ordinary passkeys. [The Trusted Signer vs signing in the app](/notes/trusted-signer/trusted-signer-vs-in-app)
-explains what it adds.
+|                      | What it is                                  | Where the key lives                                                               | What you do to sign                             |
+| -------------------- | ------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **This device**      | A passkey created on this phone or computer | Its password manager, synced if you allow it. A Windows Hello key stays on its PC | Face ID, a fingerprint or the device PIN        |
+| **Phone or tablet**  | A passkey on another device                 | That device's password manager                                                    | Scan a new QR code each time, with Bluetooth on |
+| **USB security key** | A hardware key, such as a YubiKey           | Inside the key. It can't be copied out                                            | Plug it in, touch it and enter its PIN          |
 
 ## Each device remembers your choice
 
@@ -55,4 +43,3 @@ your phone can be used from your laptop by scanning a QR code.
   with Google Play services or another passkey provider.
 - Phone or tablet: every app.
 - USB security key: the web wallet, the extension, the desktop app and Android.
-- Trusted Signer: the desktop, iPhone and Android apps. Not the web wallet or the extension.

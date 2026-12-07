@@ -130,12 +130,6 @@ export const NOTE_PARTS: NotePart[] = [
 				intro: 'The confirm screen, what it refuses to show you, and what it refuses to sign.'
 			},
 			{
-				slug: 'trusted-signer',
-				title: 'The Trusted Signer',
-				intro:
-					'The optional signing page at sign.getvela.app, and the trade-off behind each of its rules.'
-			},
-			{
 				slug: 'send-receive',
 				title: 'Sending and receiving',
 				intro:

@@ -73,9 +73,9 @@
 		{ vela: 'warn', metamask: '', base: 'yes' }, // sponsored gas
 		{ vela: 'yes', metamask: 'yes', base: 'yes' }, // batched transactions
 		{ vela: 'yes', metamask: 'yes', base: 'yes' }, // decoded before signing
-		// The Trusted Signer is published and the web wallet and the extension
-		// can use it where it was chosen (C-signpage-1) — but it is opt-in and,
-		// for a getvela.app wallet, not an authority boundary: partial, not green.
+		// SignThis is where the web wallet confirms (spec 111 B18), checked by
+		// its hash — but for a getvela.app wallet it is not an authority
+		// boundary: partial, not green.
 		{ vela: 'warn', metamask: 'yes', base: '' }, // an extra check
 		{ vela: 'warn', metamask: 'yes', base: 'yes' } // maturity
 	] as const;

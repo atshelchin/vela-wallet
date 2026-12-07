@@ -228,7 +228,7 @@ them too.
 | `ethereum-data.getvela.app` | chain metadata, token lists, logos — **no longer used by the wallet (spec 111)**; harden or retire | ethereum-data |
 | `safe-genesis.getvela.app` | the multisig genesis service and mailbox — **no longer used by the wallet (spec 111)**; harden or retire | safe-genesis-registry / sgr-mailbox (`genesis-server`) |
 | `vela-currency.getvela.app` | fiat rates (Frankfurter) — **no longer used by the wallet (spec 111)**; harden or retire | vela-currency |
-| `sign.getvela.app` | the signing page | **this repo**: `app-web/trusted-signer/dist/_headers` already sends `frame-ancestors 'none'` + `X-Frame-Options: DENY`. It is the one host that USES passkeys, so it must keep `publickey-credentials-*` for self. |
+| `sign.getvela.app` | the signing page | **this repo**: app-web/trusted-signer/dist/_headers already sends `frame-ancestors 'none'` + `X-Frame-Options: DENY`. It is the one host that USES passkeys, so it must keep `publickey-credentials-*` for self. |
 
 ## 5. A connected multisig is held to the self-call rule (SEC-PARENT-2)
 
@@ -419,7 +419,7 @@ unlimited-like in its own key, 99× and a zero or unread balance are not; both w
 are approvals. `app_sign_request`: a two-leg batch signs with both legs consented and is
 refused with one or none. `app_clear_signing`: "Unlimited" at 2^128, a figure below.
 `app_batch_id_097`: Uniswap's batch (two unbounded legs) signs with both consented. The
-page: `unlimited-line-test.mjs` 15/15.
+page: unlimited-line-test.mjs 15/15.
 
 **Planned, not in this round.** An allowance list with revoke is a feature, out of this
 frozen round: `docs/KNOWN-BUGS.md` R22-PLAN-1.
@@ -465,9 +465,12 @@ D9); the web's test hosts are their own RP, so it keeps one set of words.
 
 ## Go-live checklist (the owner)
 
-1. **Deploy the signing page** `app-web/trusted-signer/dist/` (page `7ec6e9a3`, first in
+> Items about the trusted signing page are moot since spec 111 B18: keep `sign.getvela.app`
+> deployed for a transition (installed old extensions may still open it), then retire it.
+
+1. **Deploy the signing page** app-web/trusted-signer/dist/ (page `7ec6e9a3`, first in
    `BUILD_ALLOWED`). Check that `curl -I https://sign.getvela.app/b/7ec6e9a3…/sign` returns
-   200 and `immutable`, then **move `integrity::LAUNCH` to `7ec6e9a3…` before the apps ship**.
+   200 and `immutable`, then **move integrity::LAUNCH to `7ec6e9a3…` before the apps ship**.
    Until LAUNCH moves, the apps that open the LAUNCH page (then the phones and the desktop, both removed in spec 111) open
    the old page, which hashes a zero window, and the core refuses its transaction signatures as
    `WrongChallenge`. That fails closed and nothing is sent. (Done: LAUNCH moved on 2026-11-15.)
@@ -881,7 +884,7 @@ How a reader checks all of it is [`verify.md`](verify.md).
 **Before.** CI ran no dependency audit (`npm ci --no-audit`), there was no Dependabot or
 Renovate, the desktop's `gpui` was a git dependency with no revision (the desktop went in
 spec 111, D9), and the vendored
-PeerConnect client was a built `dist/` with a source commit that turned out to be wrong.
+PeerConnect client was a built dist/ with a source commit that turned out to be wrong.
 
 **Decision.**
 
@@ -968,7 +971,7 @@ app in spec 111, D9; they are kept as the record.)
 timestamp or environment, and Bun and Node produce the same bytes. What was missing is that
 nothing enforced it. Its `--check` is now the `signing-page` CI job on every PR, under Bun and
 under Node; it blocks a merge once branch protection requires it (go-live). It also checks
-`dist/sw.js` (R22-3).
+dist/sw.js (R22-3).
 
 **The web core.** The repository used to say the wasm bytes were "not reproducible across
 machines", and `build-web.mjs --check` compared a source fingerprint and the ABI only. Two
@@ -1026,7 +1029,12 @@ SECURITY-MODEL) the first such run may instead fail and keep the container's bui
 
 ## R22-3. The signing page: check-then-open (review 0-5)
 
-**Before.** Every wallet fetched `b/<h>/sign`, hashed it, ruled on it (`integrity.rs`), and
+> **Retired in spec 111 B18.** The trusted signing page (`sign.getvela.app`) is gone from the
+> wallet; signatures are confirmed in SignThis, whose endpoints are verified by hash before every
+> signature ([SECURITY-MODEL §6.7](../SECURITY-MODEL.md#67-where-a-signature-is-confirmed-signthis)).
+> What follows is history.
+
+**Before.** Every wallet fetched `b/<h>/sign`, hashed it, ruled on it (integrity.rs), and
 then had a browser open the same URL (`page-handoff.svelte.ts` `checkPage` → `window.open`;
 the apps' system browser). A host that answers the check with the published page and the
 navigation with another one was caught by nothing. A check vouched for 24 hours, and the
@@ -1042,10 +1050,10 @@ check's request differed from a navigation in everything but `Accept`.
 | The desktop and the phone apps, until spec 111 | the checked address in the system browser + the pin + a 10-minute check | see "the natives" below (history) |
 
 **The core decides** (one rule, every shell):
-- `integrity::FROM_BYTES` lists the versions that can be opened from bytes. It starts with
+- integrity::FROM_BYTES lists the versions that can be opened from bytes. It starts with
   `674b7333`, the first page that reads its place from its origin and fragment. Older pages
   would ask the passkey for an empty relying party.
-- `launch::CheckedPage::opens_from_bytes(opener_origin)` says yes when the version is in that
+- launch::CheckedPage::opens_from_bytes(opener_origin) says yes when the version is in that
   list and the opener's origin is `https` (or loopback `http`) on the page's signing domain or a
   subdomain of it. That is WebAuthn's own RP ID rule.
 - `bytes_launch` writes the fragment.
@@ -1088,19 +1096,19 @@ wallet's own code. What the change gains is that the bytes that run are the byte
 hashed, so the host is out of the trust base for the web.
 
 **Where bytes cannot be opened: the Service Worker pin** (spec 076 FR-008, built now).
-- The page registers `<deployment>/sw.js` with scope `b/`. Its CSP gains `worker-src 'self'`
+- The page registers `<deployment>/sw.js` with scope b/. Its CSP gains `worker-src 'self'`
   and nothing else; the page still fetches nothing.
 - The worker answers every navigation to `b/<h>/sign` from its cache, or fetches, hashes and
   serves the bytes only if they hash to `h`. Anything else gets a 409 page that runs nothing
   and names both hashes.
 - It pins the version that registered it, re-fetched and verified, so the next visit is
   answered locally.
-- Measured (`samples/sw-pin-test.mjs`, 10/10 checks): after the host swaps the bytes, the
+- Measured (samples/sw-pin-test.mjs, 10/10 checks): after the host swaps the bytes, the
   published page still opens, the host is not even asked, and the response still carries
   `frame-ancestors 'none'`. A version served wrong from the start is refused.
 - **Limits, said plainly:**
   - The first visit is trust on first use.
-  - The browser updates the worker from the host, so a host serving a hostile `sw.js` defeats
+  - The browser updates the worker from the host, so a host serving a hostile sw.js defeats
     the pin from the following visit.
   - A browser that keeps no worker (private window, cleared storage) is unpinned.
 
@@ -1114,7 +1122,7 @@ hashed, so the host is out of the trust base for the web.
   two measures above do.
 
 **Check requests look like navigations, as far as headers go.**
-- `launch::CHECK_HEADERS`, which every app's check sends, now carries the whole of a top-level
+- launch::CHECK_HEADERS, which every app's check sends, now carries the whole of a top-level
   navigation's request headers a host can key on: `Accept`, `Upgrade-Insecure-Requests: 1`, and
   `Sec-Fetch-Dest: document`, `-Mode: navigate`, `-Site: none`, `-User: ?1`.
 - **What still differs:** the TLS and HTTP/2 fingerprint of the client (ureq on the desktop,
@@ -1138,7 +1146,7 @@ So the desktop kept the system browser, with the pin and the 10-minute check, un
 
 ### A test build names the page version it opens (R21 finding)
 
-**Before.** `integrity::LAUNCH` is a compile-time constant (`6d7172b4`), and the deployed
+**Before.** integrity::LAUNCH is a compile-time constant (`6d7172b4`), and the deployed
 `index.json` lists only what is deployed, so a test build always opened a page that was
 already published. After R21 the core refuses what an older page signs: `6d7172b4` hashes a
 zero validity window, which the core rejects as `WrongChallenge`. So the apps' page path
@@ -1174,7 +1182,7 @@ checked bytes.
 | Account | The page guarantees | It does not guarantee |
 | --- | --- | --- |
 | **`getvela.app`** (made in the wallet or on the official page) | **display assurance**: it decodes the request with its own code, from bytes that match a published version (from the checked bytes on the web; pinned elsewhere after the first visit), and signs only the digest it computed itself. A tampered or wrong wallet interface cannot make it show one thing and sign another | **authority**: the web wallet's origin and the extension can both call the same passkey directly (`signing_venue.rs`). A fully compromised wallet or extension does not need the page. On the web the wallet's own code runs the check, so a compromised wallet can also open a page of its choosing |
-| **Its own domain** (made on a self-hosted page) | display assurance as above, **and authority**: only pages on that domain can use its keys, so the wallet cannot sign without the page | an honest page host on the first visit (trust on first use), and until the pin is in place; the page's host chooses what `sw.js` it serves |
+| **Its own domain** (made on a self-hosted page) | display assurance as above, **and authority**: only pages on that domain can use its keys, so the wallet cannot sign without the page | an honest page host on the first visit (trust on first use), and until the pin is in place; the page's host chooses what sw.js it serves |
 
 The Settings copy already says the getvela.app limit in each language
 (`settings.venue.pageLimit`: "It can't protect you if this wallet itself is compromised…").
@@ -1208,15 +1216,15 @@ DNSSEC/CAA/registry lock) is done. The owner decides; nothing here depends on it
 ## Round 22 go-live (the owner)
 
 > **R23 note (checked at `fa6083c87`).** The lanes below each name their own page as "first in
-> `BUILD_ALLOWED`". After the merge, the first entry of `integrity::BUILD_ALLOWED` is
+> `BUILD_ALLOWED`". After the merge, the first entry of integrity::BUILD_ALLOWED is
 > `e95fb59d…`, one page carrying both `674b7333`'s opening from bytes and Service Worker pin and
-> `e7ee3925`'s Permit2 witness reading and 2^128 line; `integrity::FROM_BYTES` lists it and
-> `674b7333`. Deploy `app-web/trusted-signer/dist/` as built (it holds every listed version), and
-> check `e95fb59d…` with the `curl … | shasum -a 256` step. `integrity::LAUNCH` was still
+> `e7ee3925`'s Permit2 witness reading and 2^128 line; integrity::FROM_BYTES lists it and
+> `674b7333`. Deploy app-web/trusted-signer/dist/ as built (it holds every listed version), and
+> check `e95fb59d…` with the `curl … | shasum -a 256` step. integrity::LAUNCH was still
 > `6d7172b4…` here; it moved to `e8ce5134…` on 2026-11-15, for 0.9.11, once that page answered
 > 200 + immutable + `access-control-allow-origin: *` with bytes hashing to its name.
 
-1. **Deploy the signing page** `app-web/trusted-signer/dist/`, including the new `dist/sw.js`,
+1. **Deploy the signing page** app-web/trusted-signer/dist/, including the new dist/sw.js,
    with page `674b7333` first in `BUILD_ALLOWED`.
    - Check that `curl -s https://sign.getvela.app/b/674b7333…/sign | shasum -a 256` prints
      `674b7333…`, and that `/sw.js` is served as JavaScript.
@@ -1240,7 +1248,7 @@ DNSSEC/CAA/registry lock) is done. The owner decides; nothing here depends on it
    artifact, and run `build:wasm` in the container from then on (R22-2).
 8. **The phones' page path end to end** — moot since spec 111 (no phone apps).
 9. **Round 22 — signing page `e7ee3925…`** (first in `BUILD_ALLOWED`; `LAUNCH` unchanged):
-   deploy `app-web/trusted-signer/dist/` with it.
+   deploy app-web/trusted-signer/dist/ with it.
 10. **Round 22 — the genesis service** — moot since spec 111 (multisig removed). The remaining
     fork tests (`signing_truth_fork`, `safe_op_window_fork`, `erc6492_fork`) need a nightly job
     that no longer depends on the genesis service.

@@ -11,12 +11,7 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const MANIFEST = join(ROOT, 'docs/scenarios/scenarios.yaml');
 
 /** Platform keys, in the column order the summary prints them. */
-export const PLATFORMS = [
-	'core',
-	'web-unit',
-	'web-e2e',
-	'trusted-signer'
-];
+export const PLATFORMS = ['core', 'web-unit', 'web-e2e'];
 
 /** Where a mapped test runs in CI. */
 export const CI_VALUES = ['required', 'main', 'nightly', 'opt-in', 'local'];
@@ -69,7 +64,7 @@ export function findDeclaration(source, ext, test) {
 			re = new RegExp(`\\b(?:it|test|describe)(?:\\.\\w+)*\\(\\s*(['"\`])${t}\\1`);
 			break;
 		default:
-			// A trusted-signer check label: quoted somewhere in the sample.
+			// A check label: quoted somewhere in the sample.
 			re = new RegExp(`(['"\`])[^'"\`]*${t}`);
 	}
 	const m = re.exec(source);
@@ -79,7 +74,6 @@ export function findDeclaration(source, ext, test) {
 /** The kind of source a manifest file is, for findDeclaration. */
 export function extOf(file) {
 	if (file.endsWith('.rs')) return 'rs';
-	if (file.includes('/trusted-signer/samples/')) return 'label';
 	if (/\.(ts|js)$/.test(file)) return 'ts';
 	return 'label';
 }

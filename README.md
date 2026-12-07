@@ -81,7 +81,6 @@ and shipped: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 | [`rust/`](rust/README.md) | `vela-core`: state machines, crypto, ABI, WebAuthn/CTAP, i18n; wasm bindings | `cargo test --workspace --features vela-core/i18n-all` in `rust/` |
 | [`app-web/vela-wallet`](app-web/vela-wallet/README.md) | Web wallet and the Chrome extension (distributed from Releases and loaded unpacked — not on any store) | `bun install && bun run dev` |
 | [`app-web/getvela.app`](app-web/getvela.app) | The website and the user docs | `bun install && bun run dev` |
-| [`app-web/trusted-signer`](app-web/trusted-signer/README.md) | Trusted Signer — the independent signing page published at sign.getvela.app, one reproducible file per version | `bun samples/build-single.mjs` (or `node`) to build; `python3 -m http.server` to try |
 | [`scripts/`](scripts/package.json) | Generators and CI gates the apps share | [Tooling](docs/ARCHITECTURE.md#tooling) |
 | [`specs/`](specs/) | Every feature's spec, plan and delivery report, numbered in order | the latest one |
 
@@ -184,14 +183,14 @@ It exposes a `/api/health` endpoint. The wallet validates three checks before ac
 
 There is no exchange-rate, chain-data or key-index service any more (spec 111). Prices — token/USD for the native coins and stablecoins that have a feed, and fiat/USD for the display currencies — are read from Chainlink `AggregatorV3` feeds on Ethereum mainnet through your own RPC nodes (`rust/crates/vela-core/src/app/price_feeds.rs`); a feed that is stale, zero or negative shows "price unavailable", never an old number. See [docs/fiat-price.md](docs/fiat-price.md).
 
-One more address is optional: the **signing page** (Trusted Signer), a single
-file published at `sign.getvela.app` that decodes a request and signs it with your
-passkey on its own. Settings keeps the address of the page your apps open, so you
-can serve your own copy from [`app-web/trusted-signer`](app-web/trusted-signer/README.md).
-It runs on the same device as the wallet; the cross-device tunnel and Bluetooth
-channels once planned for it were cut (spec 075, 2026-09-23). What the page does
-and does not guarantee is in
-[SECURITY-MODEL §6.7](docs/SECURITY-MODEL.md#67-the-signing-page).
+**Signing.** Transactions and messages are confirmed in **SignThis**, an independent
+single-page signer (spec 111 B18). The web wallet confirms only there; Vela's
+Chrome extension may confirm in its own screen, per account. Settings → Service
+endpoints → Signing keeps the SignThis endpoints — Vela's own at
+`signthis.getvela.app`, and any deployment of an official release you add — and
+every one is checked by its hash before it opens. What this does and does not
+guarantee is in
+[SECURITY-MODEL §6.7](docs/SECURITY-MODEL.md#67-where-a-signature-is-confirmed-signthis).
 
 ## Gas & Fee Model
 

@@ -12,14 +12,10 @@
  * ships). `verify-web.mjs` replays it. (The uniffi tests and the Kotlin/Swift
  * smoke harnesses that also held to it went with the native apps, spec 111
  * D8/D9.)
- *
- * The trusted-signer cases sign with a P-256 key generated per run and thrown
- * away, so a regeneration rewrites those cases' bytes; that is expected.
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 
 const RUST = dirname(dirname(fileURLToPath(import.meta.url)));
 const { loadShippedCore } = await import('./load-wasm-node.mjs');
@@ -28,109 +24,62 @@ const wasm = await loadShippedCore();
 const D = nativeParityDispatch(wasm);
 
 const fx = (name) => readFileSync(join(RUST, 'crates/vela-core/tests/fixtures/spec102', name), 'utf8');
-const hex = (b) => Buffer.from(b).toString('hex');
-const b64u = (b) => Buffer.from(b).toString('base64url');
-const sha256 = (b) => createHash('sha256').update(b).digest();
 const S = JSON.stringify;
-
-// --- a P-256 key that signs WebAuthn assertions --------------------------------
-function key(seedLabel) {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const jwk = publicKey.export({ format: 'jwk' });
-  const x = Buffer.from(jwk.x, 'base64url');
-  const y = Buffer.from(jwk.y, 'base64url');
-  return { privateKey, x, y, pubHex: '04' + hex(x) + hex(y), credId: hex(sha256(Buffer.from(seedLabel))).slice(0, 32) };
-}
-function assertion(k, digest, { uv = true } = {}) {
-  const authData = Buffer.concat([sha256(Buffer.from('getvela.app')), Buffer.from([uv ? 0x05 : 0x01]), Buffer.from([0, 0, 0, 7])]);
-  const clientData = Buffer.from(
-    `{"type":"webauthn.get","challenge":"${b64u(digest)}","origin":"https://sign.getvela.app","crossOrigin":false}`,
-  );
-  const sig = cryptoSign('sha256', Buffer.concat([authData, sha256(clientData)]), { key: k.privateKey, dsaEncoding: 'ieee-p1363' });
-  return {
-    credentialId: b64u(Buffer.from(k.credId, 'hex')),
-    signature: '0x' + hex(sig),
-    authenticatorData: '0x' + hex(authData),
-    clientDataJSON: '0x' + hex(clientData),
-  };
-}
-const safeOf = (k) => wasm.computeSafeAddressMulti(Uint8Array.from(Buffer.concat([k.x, k.y]))).address;
 
 const cases = [];
 const add = (name, fn, input) => cases.push({ name, fn, input });
 
-// --- signing_route / signing_venue_block ----------------------------------------
+// --- signing_route / venue_allowed (spec 111 B18) --------------------------------
 const accounts = {
   official: fx('official-page-account.json'),
   app_only: fx('app-only-account.json'),
   custom: fx('custom-origin-account.json'),
   before_page: fx('before-sign-in-key-page.json'),
 };
+const ownEndpoint = JSON.parse(wasm.signThisEndpointAdd(undefined, 'https://sign.example.com')).ok;
 for (const [label, account] of Object.entries(accounts)) {
   for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_sendCalls', 'eth_sign']) {
-    add(`signing_route/${label}/${method || 'own_send'}`, 'signing_route', { account_json: account, method });
+    for (const surface of ['web', 'extension']) {
+      add(`signing_route/${label}/${surface}/${method || 'own_send'}`, 'signing_route', {
+        account_json: account, method, surface, shell_rp_id: 'getvela.app', endpoints_raw: ownEndpoint,
+      });
+    }
   }
 }
-add('signing_route/unreadable', 'signing_route', { account_json: '{"id":1}', method: 'personal_sign' });
-for (const [domain, venue] of [
-  ['getvela.app', { type: 'in_vela' }],
-  ['getvela.app', { type: 'page', url: 'https://sign.getvela.app/' }],
-  ['getvela.app', { type: 'page', url: 'http://localhost:8140/' }],
-  ['localhost', { type: 'page', url: 'https://sign.getvela.app/' }],
-  ['localhost', { type: 'in_vela' }],
-  ['localhost', { type: 'page', url: 'http://localhost:8140/' }],
+add('signing_route/development_host', 'signing_route', {
+  account_json: accounts.app_only, method: '', surface: 'web', shell_rp_id: 'localhost', endpoints_raw: null,
+});
+add('signing_route/unreadable', 'signing_route', {
+  account_json: '{"id":1}', method: 'personal_sign', surface: 'web', shell_rp_id: 'getvela.app', endpoints_raw: null,
+});
+for (const [domain, venue, surface] of [
+  ['getvela.app', { type: 'in_vela' }, 'web'],
+  ['getvela.app', { type: 'in_vela' }, 'extension'],
+  ['example.com', { type: 'in_vela' }, 'extension'],
+  ['getvela.app', { type: 'signthis', channel: 'extension' }, 'web'],
+  ['example.com', { type: 'signthis', channel: 'extension' }, 'web'],
+  ['example.com', { type: 'signthis', channel: 'web' }, 'web'],
 ]) {
-  add(`signing_venue_block/${domain}/${venue.type}/${venue.url ?? ''}`, 'signing_venue_block', { domain, venue_json: S(venue) });
+  add(`venue_allowed/${domain}/${venue.type}/${venue.channel ?? ''}/${surface}`, 'venue_allowed', { domain, venue_json: S(venue), surface });
 }
-add('signing_venue_block/unreadable', 'signing_venue_block', { domain: 'getvela.app', venue_json: '{"type":"elsewhere"}' });
+add('venue_allowed/unreadable', 'venue_allowed', { domain: 'getvela.app', venue_json: '{"type":"elsewhere"}', surface: 'extension' });
 
-// --- the trusted signing page: a message, accepted and refused -----------------
-const CHAIN = 100;
-const signer = key('vela-native-parity-signer');
-const other = key('vela-native-parity-other');
-const account = safeOf(signer);
-const keys = [{ credential_id: signer.credId, public_key_hex: signer.pubHex }];
-const params = S(['0x48656c6c6f2c2056656c61', account]);
-const requestInput = {
-  method: 'personal_sign',
-  params_json: params,
-  origin: 'https://app.example',
-  origin_seen_by_browser: true,
-  chain_id: CHAIN,
-  chain_name: 'Gnosis',
-  native_symbol: 'xDAI',
-  account,
-  account_name: 'Savings',
-  credential_ids_hex: [signer.credId],
-  key_route_json: S({ credential_id: signer.credId, method: 'trusted_signer', transports: 'internal,hybrid', hints: ['client-device'] }),
-};
-add('trusted_signer_signature_request/personal_sign', 'trusted_signer_signature_request', requestInput);
-add('trusted_signer_signature_request/no_route', 'trusted_signer_signature_request', { ...requestInput, key_route_json: null, origin_seen_by_browser: false });
-const request = S(D.trusted_signer_signature_request(requestInput));
-const original = Buffer.from(wasm.signMessageHash('personal_sign', params));
-const digest = Buffer.from(wasm.attestSafeMessageHash(Uint8Array.from(original), BigInt(CHAIN), account));
-const good = assertion(signer, digest);
-add('trusted_signer_signature_accept/accepted', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(good), keys, digest_hex: '0x' + hex(digest),
-});
-add('trusted_signer_signature_accept/shell_signs_other_bytes', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(good), keys, digest_hex: '0x' + hex(sha256(Buffer.from('other'))),
-});
-add('trusted_signer_signature_accept/foreign_key', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(assertion(other, digest)), keys, digest_hex: '0x' + hex(digest),
-});
-add('trusted_signer_signature_accept/not_user_verified', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(assertion(signer, digest, { uv: false })), keys, digest_hex: '0x' + hex(digest),
-});
+// --- the person's SignThis endpoints (spec 111 B18) -------------------------------
+for (const rp of ['getvela.app', 'example.com', 'other.org']) {
+  add(`signthis_endpoint_rows/${rp}`, 'signthis_endpoint_rows', { raw: ownEndpoint, rp_id: rp });
+}
+add('signthis_endpoint_check_urls/own', 'signthis_endpoint_check_urls', { origin: 'https://sign.example.com' });
+add('signthis_endpoint_check_urls/insecure', 'signthis_endpoint_check_urls', { origin: 'http://sign.example.com' });
 {
-  const tampered = { ...good, signature: good.signature.slice(0, -2) + (good.signature.endsWith('00') ? '01' : '00') };
-  add('trusted_signer_signature_accept/bad_signature', 'trusted_signer_signature_accept', {
-    request_json: request, result_json: S(tampered), keys, digest_hex: '0x' + hex(digest),
+  const [launchUrl] = JSON.parse(wasm.signThisEndpointCheckUrls('https://sign.example.com'));
+  const launchVersion = launchUrl.split('/b/')[1].split('/')[0];
+  add('signthis_endpoint_admit/verified', 'signthis_endpoint_admit', { url: launchUrl, observed: launchVersion });
+  add('signthis_endpoint_admit/modified', 'signthis_endpoint_admit', { url: launchUrl, observed: 'ab'.repeat(32) });
+  add('signthis_endpoint_admit/unreachable', 'signthis_endpoint_admit', { url: launchUrl, observed: null });
+  add('signthis_endpoint_admit/unpinned', 'signthis_endpoint_admit', {
+    url: `https://sign.example.com/b/${'0'.repeat(64)}/sign.html`, observed: '0'.repeat(64),
   });
 }
-add('trusted_signer_signature_accept/signed_another_challenge', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(assertion(signer, sha256(Buffer.from('x')))), keys, digest_hex: '0x' + hex(digest),
-});
 
 // --- a dApp request's answer ----------------------------------------------------
 for (const kind of ['user_rejected', 'wallet_switched_chains', 'unsupported_chain', 'unauthorized_account', 'invalid_params',
@@ -344,8 +293,6 @@ add('builtin_network_ids', 'builtin_network_ids', {});
 
 // --- run through the shipped wasm ------------------------------------------------------
 const out = cases.map((c) => ({ ...c, expect: { value: D[c.fn](c.input) } }));
-const accepted = out.filter((c) => c.name.endsWith('/accepted'));
-for (const c of accepted) if (!c.expect.value.accepted) throw new Error(`${c.name} did not accept: ${S(c.expect.value)}`);
 const doc = {
   suite: 'native-parity',
   note:
@@ -354,8 +301,7 @@ const doc = {
     'as the uniffi export took them ' +
     '(`*_json` keys are JSON TEXT); every expectation is what the SHIPPED wasm answered (rust/scripts/native-parity-wasm.mjs ' +
     'reduces it: JSON text parsed, "" kept, undefined as null, a refusal as {refused: code}, an accepted assertion as hex). ' +
-    'verify-web.mjs replays it through the wasm. ' +
-    'The P-256 keys behind the trusted-signer cases were generated once for this file and thrown away.',
+    'verify-web.mjs replays it through the wasm.',
   cases: out,
 };
 mkdirSync(join(RUST, 'crates/vela-core/tests/vectors/native-parity'), { recursive: true });

@@ -29,8 +29,7 @@
 # proven-stable record on a runner; see docs/ci/test-loops.md):
 #   - app-web's Playwright e2e (`bun run test:e2e`) on chromium, firefox, webkit
 #     — all but one spec: `e2e/extension-site-start.e2e.ts` runs in `web`
-#     (r12, a regression three rounds running);
-#   - the trusted-signer page suites (app-web/trusted-signer/samples).
+#     (r12, a regression three rounds running).
 # Elsewhere:
 #   - app-web/getvela.app: separate bun/SvelteKit project, own job below.
 name: CI
@@ -289,11 +288,11 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # §38 (Round 22, review 1-10 and 1-9): the supply chain and the two things
-  # this repository ships as built bytes — the signing page and the web core.
+  # this repository ships as built bytes — the web core.
   # Every step here runs the same on a laptop (docs/security/verify.md).
-  # NOTE (founder action): add `supply-chain`, `signing-page` and
-  # `web-core-reproducible` to the branch-protection required checks, or a
-  # red one merges.
+  # NOTE (founder action): add `supply-chain` and `web-core-reproducible` to
+  # the branch-protection required checks, or a red one merges (`signing-page`
+  # went with the trusted signing page, spec 111 B18: drop it from them).
   # ---------------------------------------------------------------------------
 
   # Dependency hygiene. cargo-deny over the Rust graphs (advisories,
@@ -336,31 +335,6 @@ jobs:
         run: bun audit --prod --audit-level=high
       - name: npm audit — the tooling package (high)
         run: npm audit --prefix scripts --audit-level=high
-
-  # The signing page is published as built bytes (`dist/b/<sha256>/sign.html`),
-  # and every wallet trusts a page only by those hashes. `--check` fails when
-  # these sources build a page that is not committed, when a published path
-  # does not hash to its name, when the index or `_headers` or `sw.js` drifted,
-  # and when two builds of the same sources disagree — under Bun (the page's
-  # runtime) and Node alike, because a hash only one runtime reproduces
-  # verifies nothing. Blocking on every PR (review 1-9).
-  signing-page:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: app-web/trusted-signer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22.22.3
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.2
-      - name: build-single --check (Bun)
-        run: bun samples/build-single.mjs --check
-      - name: build-single --check (Node)
-        run: node samples/build-single.mjs --check
 
   # The web core (`assets/wasm/vela_core_bg.*.wasm` + `rust/pkg-web`) is a
   # committed build. This rebuilds it from a clean export of the commit in the

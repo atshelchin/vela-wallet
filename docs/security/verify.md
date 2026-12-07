@@ -1,26 +1,27 @@
-# How to verify Vela's web core and signing page yourself
+# How to verify Vela's web core and the SignThis it opens yourself
 
 *Last verified against commit `dff291256` (2026-11-12), with the final review's docs and CI fixes. A one-page summary of every check, with what each proves and does not, is [How to verify Vela yourself](review-pack.md#how-to-verify-vela-yourself); the threat model is [`SECURITY-MODEL.md`](../SECURITY-MODEL.md).*
 
-Two things Vela ships to browsers are built bytes committed to this repository, not code a
-browser compiles from source:
+Vela ships one thing to browsers as built bytes committed to this repository, not code a
+browser compiles from source, and opens one more that it checks by its hash:
 
 - **the web core**: `assets/wasm/vela_core_bg.<source>.wasm` and its glue `rust/pkg-web/`, the
   Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet and the Chrome
   extension run it, and it makes every decision the native apps'
   core makes;
-- **the signing page**: `app-web/trusted-signer/dist/b/<sha256>/sign.html`, one file with its
-  own `default-src 'none'` CSP, published at `https://sign.getvela.app/b/<sha256>/sign`.
+- **SignThis**, the signing page every signature is confirmed in (spec 111 B18; the trusted
+  page `sign.getvela.app` is retired). Its source and reproducible build live in the SignThis
+  repository; the wallet pins its release versions (`rust/crates/vela-core/src/signthis/pins.rs`).
 
 This page says how to rebuild both from a commit and check them against what is committed and
 what is served, what each check proves, and what it does not. Each step here is also a CI job
-(`.github/workflows/ci.yml`: `web-core-reproducible`, `signing-page`, `supply-chain`), so
+(`.github/workflows/ci.yml`: `web-core-reproducible`, `supply-chain`), so
 "the committed bytes are what this commit builds" is checked on every pull request. A red job
 stops a merge only if branch protection requires it; that is an owner setting this repository
 cannot show ([hardening go-live](hardening.md#round-22-go-live-the-owner), item 2). The
 decisions behind this are in [`hardening.md`](hardening.md), Round 22.
 
-You need `git`, Docker (or Podman) for the web core, and Bun 1.4.2 or Node 22 for the page.
+You need `git` and Docker (or Podman) for the web core, and `curl` for SignThis.
 Nothing here needs an account, a key or a Vela service.
 
 ---
@@ -141,64 +142,31 @@ reproducible build only removes the question "is the binary the source?".
 
 ---
 
-## 2. The signing page
+## 2. SignThis
 
-### Rebuild it and compare
+### Check what an endpoint serves
 
-```sh
-cd app-web/trusted-signer
-bun samples/build-single.mjs --check      # or: node samples/build-single.mjs --check
-```
-
-`--check` rebuilds the page from `src/` (concatenation only: no minifier, no timestamp, no
-environment) and fails if any of these hold:
-
-- the page it builds is not committed at `dist/b/<its sha256>/sign.html`;
-- a published version does not hash to its own path;
-- `dist/index.json`, `dist/_headers` or `dist/sw.js` is not what this build writes;
-- two builds of the same sources disagree.
-
-Bun and Node produce the same bytes. CI runs both on every pull request (the `signing-page`
-job).
-
-### Check what sign.getvela.app serves
+Every SignThis endpoint the wallet opens — Vela's own at `https://signthis.getvela.app`, or one
+the person added — must serve a release the wallet pins, at `<origin>/b/<H>/sign.html`, where
+`H` is the SHA-256 of sign.html:
 
 ```sh
-h=<a version>     # e.g. the first entry of BUILD_ALLOWED in
-                  # rust/crates/vela-core/src/trusted_signer/integrity.rs
-curl -s "https://sign.getvela.app/b/$h/sign" | shasum -a 256     # must print $h
+h=<a version>     # an entry of WEB_VERSIONS in rust/crates/vela-core/src/signthis/pins.rs
+curl -s "https://signthis.getvela.app/b/$h/sign.html" | shasum -a 256     # must print $h
 ```
 
-The page's version is its sha256. A wallet accepts only the versions its own build lists
-(`BUILD_ALLOWED`, newest first), so the list in the app's source is the trust root. No
-signature or index is needed: `dist/index.json` only says which versions the host still serves,
-and a wallet ignores any version it does not already know.
+The wallet does the same before every signature: it fetches the pinned addresses in order,
+hashes the first body that comes back, and the core opens only bytes that are the release their
+address names (`signthis::endpoints::admit`). An answer is accepted only from that endpoint's
+origin, at a pinned version (`signthis::answer`).
 
-### How each wallet makes sure the page it opens is the page it checked
+### What this proves, and what it does not
 
-| Where | How the page is opened | What stops a host swapping it after the check |
-| --- | --- | --- |
-| Web wallet (`wallet.getvela.app`), official page | **from the bytes it hashed**, as a `blob:` URL (`CheckedPage::opens_from_bytes`) | the window never asks the host |
-| Web wallet, a self-hosted page; the Chrome extension | at the checked address | the page's Service Worker pin, after the first visit |
-
-The Service Worker (`dist/sw.js`, registered by the page at `b/<h>/`) serves each version only
-as bytes whose sha256 is the version in its address. It pins the version it was first opened
-as. You can watch it work: `node samples/sw-pin-test.mjs` (`CHROME_BIN` set to a Chrome for
-Testing) serves the page from a host that later swaps it.
-
-### What the page guarantees, and what it does not
-
-This depends on the account (see `hardening.md`, Round 22, §3):
-
-- **A `getvela.app` account** (made in the wallet or on the official page). The page gives
-  *display assurance*: it decodes the request with its own code, from bytes that match a
-  published version, and signs only the digest it computed itself. A wallet whose interface is
-  wrong or tampered with cannot make the page show one thing and sign another. **It is not an
-  authority boundary.** The wallet's own origin and the extension can both ask
-  the same passkey for a signature directly. A fully compromised wallet does not need the page.
-- **An account on its own domain** (made on a self-hosted page). Only pages on that domain can
-  use its keys. The wallet cannot sign without the page. The page is the boundary, as long as
-  the page's host is honest, or the Service Worker has pinned it.
+- **Proves**: the page opened is byte for byte a SignThis release this build lists; sign.html
+  pins its script and stylesheet by Subresource Integrity, so one hash fixes every byte that runs.
+- **Does not prove**: that the host serves the window the same bytes it served the check (two
+  requests); SignThis's own extension is not exposed to this. Rebuilding a release from its
+  commit is SignThis's documented check (its DEPLOY.md §1.4).
 
 ---
 

@@ -166,12 +166,11 @@ trade-off:
   approval (2^128 or more; 2^200, or 2^152 for Permit2, in v0.9.8 and earlier) is
   shown in red and sent as the dApp asked unless you cap it. Signed permits can't
   be capped anywhere.
-- **The Trusted Signer is opt-in, and for a getvela.app wallet it is not an
-  authority boundary.** The independent signing page is used only on a device
-  where you chose it. Every app refuses a page whose bytes don't match the
-  versions it ships with. But the apps can ask a getvela.app passkey directly,
-  so a fully compromised app does not need the page; only a wallet made on a
-  self-hosted page has the page as its one way to sign.
+- **SignThis is not an authority boundary for a getvela.app wallet.** The web
+  wallet confirms only in SignThis, and Vela refuses a SignThis page whose bytes
+  are not a release it ships with — your own deployment too. But code on the
+  getvela.app domain can ask a getvela.app passkey directly, so a fully
+  compromised app does not need the page.
 - **A site's request that names a Safe you own in an unusual spelling is not yet
   checked by the parent-Safe guard.** The guard that refuses a site's request to act for a Safe your
   account owns (VELA-2026-002) recognises that Safe's address only when it is written

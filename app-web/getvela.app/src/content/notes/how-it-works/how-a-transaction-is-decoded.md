@@ -26,7 +26,6 @@ docs: clear-signing
 related:
   - how-it-works/what-your-passkey-signs
   - interface/orange-means-money-moves
-  - trusted-signer/trusted-signer-vs-in-app
 order: 12
 draft: true
 ---
@@ -84,5 +83,5 @@ A dApp can request a call from your Safe to itself, such as `enableModule`,
 account. Vela refuses them, inside a batch or a `MultiSend` too, along with any leg carrying a
 `delegatecall` and any `SafeTx` typed-data signature. They're shown as refused and can't be signed.
 
-The decoding runs in the same app that asks you to sign. A separate place to check and sign exists
-only if you chose the Trusted Signer.
+The decoding runs in the same app that asks you to sign. On the web, you confirm in SignThis, a
+separate page that reads the request and signs on its own.

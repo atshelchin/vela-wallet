@@ -121,11 +121,11 @@
 				security key or password manager.
 			</li>
 			<li>
-				<strong>Trusted Signer</strong> (<code>sign.getvela.app</code>), if you chose it as the way
-				you sign — a single static page. Our server receives only the request for the page itself:
-				the signing request travels in the part of the link after "#", which browsers never send to
-				a server, and the page's own security policy stops it from making any network request. Its
-				answer goes straight back to the Vela app on your device.
+				<strong>SignThis</strong> (<code>signthis.getvela.app</code>, or a deployment you add) —
+				where you confirm a signature, a static page. The wallet fetches the page to check it by its
+				hash; the signing request is handed to the page inside your browser, never sent to the host,
+				and the page's own security policy stops it from making any network request. Its answer goes
+				straight back to the Vela app on your device.
 			</li>
 		</ul>
 		<p>We do not sell or share this data, build profiles from it, or use it for advertising.</p>

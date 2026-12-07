@@ -32,7 +32,6 @@ above. "Core" is where every rule lives; the shells render it and perform I/O.
 | Web wallet tests | TypeScript | `*.test.ts` / `*.spec.ts` under `app-web/vela-wallet/src` | 104,235 |
 | Web generated wire types | TypeScript | `app-web/vela-wallet/src/lib/*/generated` | 13,746 |
 | Extension background and content scripts | JavaScript | `app-web/vela-wallet/extension` | 5,324 |
-| **Signing page** | JavaScript | `app-web/trusted-signer/src` (6,315 of it locale strings) | 15,161 |
 | Website (association files, headers, analytics, docs) | TypeScript, Svelte, Markdown | `app-web/getvela.app` | — |
 
 **Out of this repository, in scope of [SECURITY.md](../../SECURITY.md#scope):** the relay
@@ -56,7 +55,7 @@ Where a bug costs funds or authority. Start here.
 | **Fees** | `rust/crates/vela-core/src/app/fee_policy.rs` (`settlement_gas_cap`, `IN_BAND_PRICE`, `fee_figure`), `send::press_frozen`, `send::max_shown_exact` | a charge above what was shown; a relay bill above the cap; a quote change under the press that signs |
 | **SafeOp validity** | `user_op::validity_window`, `user_op::stamp_validity`, `user_op::is_expired_rejection` | an operation signed with no expiry, or one a relay can land late |
 | **Activation and sign-in (spec 111)** | `rust/crates/vela-core/src/app/activation.rs` (the Ethereum activation gate), `rust/crates/vela-core/src/app/login.rs` (address-first sign-in), `rust/crates/vela-core/src/registry_chain.rs` (Gnosis registry contract reads, legacy wallets), `rust/crates/vela-core/src/registry_resolve.rs` (`confirm_step`), `app::receive_standing`, `webauthn::recover_candidates` | a send off Ethereum before the Safe has code there; a sign-in that saves a wallet whose key set does not derive the address entered, or whose assertion verifies against none of its keys; an unconfirmed pre-111 record shown as a receive address |
-| **The signing page** | `app-web/trusted-signer/src/lib/resolve.js`, `app-web/trusted-signer/src/lib/digest.js`, `app-web/trusted-signer/src/lib/safeop.js`, `app-web/trusted-signer/src/sw.js`; core side `rust/crates/vela-core/src/trusted_signer/integrity.rs`, `rust/crates/vela-core/src/trusted_signer/launch.rs`, `rust/crates/vela-core/src/signing_venue.rs`; web `app-web/vela-wallet/src/lib/signing/page-handoff.svelte.ts` | the page signing a digest it did not compute; the wallet opening bytes other than the hashed ones; the Service Worker serving bytes that do not hash to their path |
+| **Where a signature is confirmed (SignThis, spec 111 B18)** | `rust/crates/vela-core/src/signthis/endpoints.rs` (the endpoints, their check, rpId compatibility), `rust/crates/vela-core/src/signthis/answer.rs` (the answer's rules), `rust/crates/vela-core/src/signing_venue.rs` (the route per surface, `accept_own`); web `app-web/vela-wallet/src/lib/signing/signthis-handoff.svelte.ts`, `app-web/vela-wallet/src/lib/signing/signthis-endpoints.svelte.ts` | the web confirming outside SignThis; an endpoint opened whose bytes are not a pinned release; an answer taken from another origin, version or rpId; the extension's own answer taken for another rpId |
 | **Passkey domain and app associations** | `service_defaults::relying_party_id`, `service_defaults::web_relying_party_id`; getvela.app's association files (`app-web/getvela.app/src/routes/.well-known/`), which still name the two former phone apps until they are removed (spec 111 D8) | an identity beyond those; a test build reaching `getvela.app` platform passkeys |
 | **Web origin** | `app-web/vela-wallet/src/lib/security-headers.ts`, `app-web/vela-wallet/vite.config.ts` (CSP hashes), `app-web/vela-wallet/src/hooks.server.ts` | script execution on `wallet.getvela.app` (it holds the passkey ceremony for every `getvela.app` account) |
 
@@ -120,8 +119,7 @@ run them by hand against the harness above.
 | Security rules | `rust/crates/vela-core/tests/vectors/rules/`: `parent-safe-guard.json`, `signing-truth.json`, `settlement-gas-cap.json`, `send-fee-cover.json`, `rp-id.json`, `production-writes.json`, `passkey-errors.json`, `transport-failures.json` | the core and the shells through the real core |
 | Activation (spec 111) | `rust/crates/vela-core/tests/vectors/activation.json` | `rust/crates/vela-core/tests/activation_vectors.rs` |
 | Fork tests (real contracts on a local Gnosis fork) | none since spec 111: the three fork tests, their lying-RPC proxy and the ERC-6492 viem script went with the multisig-era fork harness | — |
-| Signing-page suites (hostile inputs, takeover shapes, digests, the SW pin) | `app-web/trusted-signer/samples/` (`hostile-test.mjs`, `takeover-test.mjs`, `safeop-test.mjs`, `sw-pin-test.mjs`, …) | `scripts/ci/trusted-signer-suites.sh` |
-| Web end to end | `app-web/vela-wallet/e2e/` (`page-from-bytes.e2e.ts`, `security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `extension-site-start.e2e.ts` also in CI `web`) |
+| Web end to end | `app-web/vela-wallet/e2e/` (`security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `extension-site-start.e2e.ts` also in CI `web`) |
 
 ---
 
@@ -166,11 +164,11 @@ procedure is [`verify.md`](verify.md).
    §1](verify.md#1-the-web-core)). *Proves:* the bytes that make every decision are this commit's.
    *Does not prove:* that every visitor is served them, or anything about the rest of the web
    wallet's JavaScript, which is not compared byte for byte.
-3. **The signing page is this source.** `node samples/build-single.mjs --check` in
-   `app-web/trusted-signer`, then `curl -s https://sign.getvela.app/b/<h>/sign | shasum -a 256`
-   must print `<h>`; the versions a build accepts are `integrity::BUILD_ALLOWED`. *Proves:* the
-   page you are served is a published, rebuildable version. *Does not prove:* authority for a
-   `getvela.app` account ([SECURITY-MODEL §6.7](../SECURITY-MODEL.md#67-the-signing-page)).
+3. **The SignThis you sign on is a pinned release.** `curl -s https://signthis.getvela.app/b/<h>/sign.html
+   | shasum -a 256` must print `<h>`, one of the versions in `rust/crates/vela-core/src/signthis/pins.rs`
+   ([verify.md §2](verify.md#2-signthis)). *Proves:* the page you are served is a release this build
+   lists. *Does not prove:* that the host serves the window the bytes it served the check
+   ([SECURITY-MODEL §6.7](../SECURITY-MODEL.md#67-where-a-signature-is-confirmed-signthis)).
 4. **The release you downloaded came from CI.** `gh attestation verify <file> --repo
    mondaylabsltd/vela-wallet` for every release file (today the extension zip and `SHA256SUMS`).
    *Proves:* provenance. *Does not prove:* reproducibility; the extension zip is attested, and only

@@ -96,7 +96,7 @@
 	<section>
 		<h2>5. Services we run</h2>
 		<p>
-			We run the relay and the optional signing page at sign.getvela.app, and we provide them on a
+			We run the relay and the SignThis deployment at signthis.getvela.app, and we provide them on a
 			best-effort basis. They may be slow, unavailable, rate-limited, changed or discontinued, and
 			the relay may delay or decline to submit a transaction. You can run your own instead; the <a
 				href={resolve('docs/self-hosting')}>self-hosting guide</a

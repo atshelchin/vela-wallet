@@ -169,7 +169,7 @@ The wallet uses one Vela-operated service in the funds path, the relay. It can b
 | --- | --- | --- | --- |
 | **Relay** (ERC-4337 bundler with in-band settlement, gas quotes; sponsors nothing) | `https://vela-relay-cf.getvela.app` (+ `/{chainId}`) | [mondaylabsltd/vela-relay](https://github.com/mondaylabsltd/vela-relay) (MIT) | `vela-relay` |
 
-The same file names the signing page (`sign.getvela.app`), the bug-report endpoint and the passkey model directory. The public-key index, chain data and exchange-rate services are gone (spec 111): networks, their public RPCs and the stablecoin table are built in, prices are read from Chainlink feeds on Ethereum mainnet ([docs/fiat-price.md](fiat-price.md)), and sign-in reads the wallet's keys from Ethereum (or, for wallets created before spec 111, from the Gnosis registry contract, read only).
+The same file names the bug-report endpoint and the passkey model directory. The public-key index, chain data and exchange-rate services are gone (spec 111): networks, their public RPCs and the stablecoin table are built in, prices are read from Chainlink feeds on Ethereum mainnet ([docs/fiat-price.md](fiat-price.md)), and sign-in reads the wallet's keys from Ethereum (or, for wallets created before spec 111, from the Gnosis registry contract, read only).
 
 The health check drives a badge; it does **not** gate the save (`network_admin.rs`: "Health badges never gate saves"). "Empty means the default" is one rule, `NetServiceEndpoints::effective` in `network_admin.rs`, and each shell reads the endpoint at the moment it uses it rather than caching one at start-up (spec 081 FR-002).
 

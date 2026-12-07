@@ -90,8 +90,9 @@ prices are read from **Chainlink** price feeds on Ethereum mainnet, and a feed
 older than its heartbeat is shown as unavailable; the record of a wallet's keys
 is its own Safe on Ethereum, written by the wallet's first transaction there
 (the transaction that **saves the wallet to Ethereum**). The **PeerConnect** relay carries a dApp connection made
-by QR code. An optional **signing page** at sign.getvela.app can show and sign a
-request on its own. See the [self-hosting guide](/docs/self-hosting).
+by QR code. Signatures are confirmed in **SignThis**, an independent signing page
+checked by its hash before every signature (signthis.getvela.app, or your own
+deployment). See the [self-hosting guide](/docs/self-hosting).
 
 ### Account
 
@@ -301,14 +302,13 @@ self-custody gives you is that Vela is not a second party who can.
   rebuild matches, and none has happened yet, so no web core served today carries
   an attestation. Release packages (the extension's zip) carry GitHub build-provenance
   attestations, and you can build the extension yourself. The
-  [Trusted Signer](/docs/clear-signing-self-host), an independent signing page
-  that does not share the app's code, can be chosen as the way you sign on every
-  surface. Every app checks the page's bytes against the versions it ships with
-  and refuses one that doesn't match. For a getvela.app wallet it guarantees that
-  a tampered _interface_ cannot make you approve one thing and sign another, but
-  not that a fully compromised app can't sign without it. Only for a wallet made
-  on a self-hosted page, whose keys belong to that page's domain, is the page the
-  one thing that can sign.
+  web wallet confirms only in [SignThis](/docs/clear-signing-self-host), an
+  independent signing page that does not share the app's code; the extension may
+  also confirm in its own screen. Vela checks SignThis's bytes against the
+  releases it ships with before every signature and refuses one that doesn't
+  match. For a getvela.app wallet it guarantees that a tampered _interface_
+  cannot make you approve one thing and sign another, but not that a fully
+  compromised app can't sign without it.
 - **Anything served from the domain** — any page on getvela.app or its
   subdomains, including a script it loads, could request signatures from Vela
   passkeys, and the prompt shows only "getvela.app". The website therefore forbids

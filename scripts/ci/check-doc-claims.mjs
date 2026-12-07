@@ -423,7 +423,7 @@ function selfTest() {
 		['`rust/crates/vela-core/src/app/no_such_file.rs`', 1],
 		['`sign_confirm::posture`', 0],
 		['`sign_confirm::no_such_symbol_r23`', 1],
-		['`integrity::FROM_BYTES`', 0],
+		['`endpoints::OFFICIAL`', 0],
 		['`ConfirmBlock::BlindRefused`', 0],
 		['`ConfirmBlock::NoSuchVariantR23`', 1],
 		['`NoSuchTypeR23::X`', 1],
@@ -439,7 +439,7 @@ function selfTest() {
 		['VELA-2026-999', 1],
 		['SEC-PARENT-2', 0],
 		['SEC-PARENT-99', 1],
-		['`curl -s https://sign.getvela.app/b/<h>/sign | shasum -a 256`', 0],
+		['`curl -s https://signthis.getvela.app/b/<h>/sign.html | shasum -a 256`', 0],
 		['`/rustc/<commit>/`', 0],
 		['`vela-relay:docs/fees.md`', 0]
 	];

@@ -16,8 +16,6 @@
  */
 
 const json = (text) => (text === undefined || text === null ? null : text === '' ? '' : JSON.parse(text));
-const unhex = (hex) => String(hex).replace(/^0x/i, '').toLowerCase();
-const keysArg = (keys) => keys.map((k) => ({ credentialId: k.credential_id, publicKeyHex: k.public_key_hex }));
 const opt = (value) => (value === undefined ? null : value);
 
 /** `{ refused: code }` for a refusal the export threw as its code, else rethrow. */
@@ -28,54 +26,15 @@ function refusal(thrown) {
 
 export function nativeParityDispatch(wasm) {
   return {
-    // --- where a signature goes ---
-    signing_route: (i) => json(wasm.signingRoute(i.account_json, i.method)),
-    signing_venue_block: (i) => json(wasm.signingVenueBlock(i.domain, i.venue_json)),
+    // --- where a signature goes (spec 111 B18) ---
+    signing_route: (i) =>
+      json(wasm.signingRoute(i.account_json, i.method, i.surface, i.shell_rp_id, opt(i.endpoints_raw) ?? undefined)),
+    venue_allowed: (i) => wasm.venueAllowed(i.domain, i.venue_json, i.surface),
 
-    // --- the trusted signing page ---
-    trusted_signer_signature_request: (i) =>
-      json(
-        wasm.trustedSignerSignatureRequest(
-          JSON.stringify({
-            method: i.method,
-            params: i.method ? JSON.parse(i.params_json) : null,
-            origin: i.origin,
-            originSeenByBrowser: i.origin_seen_by_browser,
-            chainId: i.chain_id,
-            chainName: opt(i.chain_name),
-            nativeSymbol: opt(i.native_symbol),
-            account: i.account,
-            accountName: opt(i.account_name),
-            credentialIdsHex: i.credential_ids_hex,
-            keyRoute: i.key_route_json ? JSON.parse(i.key_route_json) : null,
-            calls: [],
-          }),
-        ),
-      ),
-    trusted_signer_signature_accept: (i) => {
-      try {
-        const out = JSON.parse(
-          wasm.trustedSignerSignatureAccept(
-            JSON.stringify({
-              request: JSON.parse(i.request_json),
-              result: JSON.parse(i.result_json),
-              keys: keysArg(i.keys),
-              digestHex: i.digest_hex,
-            }),
-          ),
-        );
-        return {
-          accepted: {
-            credential_id_hex: unhex(out.credentialId),
-            signature_der_hex: unhex(out.signatureHex),
-            authenticator_data_hex: unhex(out.authenticatorDataHex),
-            client_data_json_hex: unhex(out.clientDataJSONHex),
-          },
-        };
-      } catch (thrown) {
-        return refusal(thrown);
-      }
-    },
+    // --- the person's SignThis endpoints ---
+    signthis_endpoint_rows: (i) => json(wasm.signThisEndpointRows(opt(i.raw) ?? undefined, i.rp_id)),
+    signthis_endpoint_check_urls: (i) => json(wasm.signThisEndpointCheckUrls(i.origin)),
+    signthis_endpoint_admit: (i) => json(wasm.signThisEndpointAdmit(i.url, opt(i.observed) ?? undefined)),
 
     // --- how a dApp request is answered ---
     sign_error_words: (i) => opt(wasm.signErrorWords(i.kind, opt(i.detail))),

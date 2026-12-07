@@ -22,7 +22,7 @@ principle, an incident that forced a design, or what a small piece of UI is for.
   `docs/CONTENT-SOURCE-100-CLUES.md` (stale in many places), and over `docs/requirements/*`.
 
 Paths: `core/` = `rust/crates/vela-core/src/`, `W/` = `app-web/vela-wallet/src/lib/`,
-`S/` = `specs/`, `TS/` = `app-web/trusted-signer/`, `relay:` = the vela-relay repo,
+`S/` = `specs/`, `TS/` = the retired `app-web/trusted-signer/` (git history), `relay:` = the vela-relay repo,
 `p256:` = the p256-index repo.
 
 **Status:** ✅ ready to write · 🗣 needs the founder (a reason only you know, or a call on whether
@@ -371,6 +371,9 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 15 | Why a huge amount on the signing sheet wraps at its commas | 10^30 USDC ran off a 360 px panel; "≈ $1e+24" | W/signing/ui/AmountHero.svelte; commit e5c4cb8bd | ✅ |
 
 ### trusted-signer — The Trusted Signer page (8)
+
+> History since spec 111 B18: the page (`sign.getvela.app`) is retired; signatures are confirmed in
+> SignThis. These notes are kept for the record and are not to be written as current.
 
 | # | Title | The story, and its hook | Sources | Status |
 |---|---|---|---|---|

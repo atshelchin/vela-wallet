@@ -111,7 +111,7 @@ export const en = {
 				passkeys: 'How passkeys work',
 				signers: 'Signers & security keys',
 				'clear-signing': 'Clear signing',
-				'clear-signing-self-host': 'Trusted Signer',
+				'clear-signing-self-host': 'SignThis',
 				'self-hosting': 'Self-hosting guide',
 				'bybit-attack': 'The Bybit attack',
 				recovery: 'Recovery & sign-in',
@@ -410,7 +410,7 @@ export const en = {
 				},
 				{
 					feature: 'An extra check',
-					vela: 'The Trusted Signer: an independent page that decodes and signs on its own, if you choose it',
+					vela: 'SignThis: an independent page that decodes and signs on its own, checked before every signature',
 					metamask: 'Third-party risk alerts',
 					base: '\u2014'
 				},
@@ -572,8 +572,8 @@ export const en = {
 				body: 'A new wallet’s keys are recorded by its own Safe on Ethereum, and you add it on another device by its address. Networks and stablecoins are built in, and prices come from Chainlink feeds on Ethereum. Multisig, the address book and the built-in dApp browser are gone; the wallet speaks English and Simplified Chinese. Vela is the web wallet and a browser extension Vela distributes itself — no phone or desktop apps, no app stores.'
 			},
 			{
-				title: 'Trusted Signer',
-				body: 'An independent signing page at sign.getvela.app that decodes a request and signs it on its own, each version content-addressed and reproducible. The web wallet and the extension can use it as the way you sign.'
+				title: 'SignThis',
+				body: 'Transactions and messages are confirmed in SignThis, an independent signing page checked by its hash before every signature — Vela’s own deployment or yours. The web wallet confirms only there; the extension may also confirm in its own screen.'
 			},
 			{
 				title: 'Your keys on-chain, with a backup on Ethereum',

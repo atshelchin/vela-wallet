@@ -9,7 +9,7 @@
  * For docs/scenarios/scenarios.yaml, fails when:
  *   - a listed file does not exist;
  *   - a listed test is not declared in it under that exact name (Rust `fn`,
- *     a quoted vitest/Playwright title, or a trusted-signer check label
+ *     a quoted vitest/Playwright title, or a sample's check label
  *     quoted in its sample);
  *   - a test marked `ci: required` carries a skip marker where it is
  *     declared (`#[ignore]`, `.skip(`, `skipIf`, `test.fixme`) — a required

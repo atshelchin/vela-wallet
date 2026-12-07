@@ -75,7 +75,7 @@ This translation predates the English page's revision of 9 November 2026. The <a
 被启用的模块随后可以自己发起 `delegatecall`。而如果 Vela 自己的代码被替换，
 就像 `Safe{Wallet}` 那样，解码也就成了攻击者的解码——这正是下一点要解决的。
 
-**一条能反过来核对界面的独立路径。** Vela 的[可信签名器](/zh/docs/clear-signing-self-host)是 sign.getvela.app 上的一个单文件页面，它自己解码请求、自己完成 WebAuthn 签名——一个你可以从头读到尾、逐字节重新构建、或者自己托管的页面。它是一个不与主应用共享供应链的第二意见：App 只把请求交给它，要签的内容由页面自己计算。_状态：已发布；在你选了它的那台设备上，网页钱包和浏览器扩展都可以使用它。_
+**一条能反过来核对界面的独立路径。** Vela 让你在 [SignThis](/zh/docs/clear-signing-self-host) 中确认——一个独立的单页签名器，它自己读取请求、自己完成 WebAuthn 签名，不与主应用共享供应链：App 只把请求交给它，要签的内容由页面自己计算。_状态：网页钱包只在 SignThis 中确认；浏览器扩展也可以在自带界面中确认。每次签名前，Vela 都会校验页面是否为它列出的发布版本，你自己的部署也一样。_
 
 **我们没有可以被夺走的管理员角色。** Vela 的账户是[未经改动的 Safe v1.4.1](/zh/docs/account-contract)，
 Vela 在上面没有任何特权角色——没有管理员密钥，也没有一条我们可能被胁迫或被攻陷后拿来用的升级

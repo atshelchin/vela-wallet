@@ -89,7 +89,6 @@ In scope: code in these repositories, as released, and these services as Vela ru
 | --- | --- |
 | Shared Rust core (`vela-core`): signing, clear signing, guards, fees, the Ethereum activation gate, address-first sign-in | [`rust/`](rust/) |
 | Web wallet (`wallet.getvela.app`) and the Chrome extension | [`app-web/vela-wallet/`](app-web/vela-wallet/) |
-| Trusted Signer page (`sign.getvela.app`) | [`app-web/trusted-signer/`](app-web/trusted-signer/) |
 | Website and its API (`getvela.app`), including the bug-report endpoint | [`app-web/getvela.app/`](app-web/getvela.app/) |
 | Relay: bundler and gas quotes (it sponsors nothing) | [mondaylabsltd/vela-relay](https://github.com/mondaylabsltd/vela-relay) |
 | The Gnosis registry contract that wallets created before December 2026 (spec 111) are recorded in — read only now — and how the wallet reads it at sign-in | [mondaylabsltd/p256-index](https://github.com/mondaylabsltd/p256-index) |

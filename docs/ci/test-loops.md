@@ -65,7 +65,7 @@ Run it by hand like this:
 
 ```sh
 gh workflow run nightly.yml --ref <branch>
-gh workflow run nightly.yml --ref <branch> -f only=trusted-signer,web-e2e
+gh workflow run nightly.yml --ref <branch> -f only=web-e2e
 ```
 
 A schedule fires only on the default branch. Until `nightly.yml` is on `main`,
@@ -74,7 +74,6 @@ it runs only by hand.
 | Job | Runner | What | Artifacts |
 |---|---|---|---|
 | `web-e2e` ×3 | ubuntu-24.04 | `playwright test --project=chromium|firefox|webkit`. Chromium runs every suite, extensions included. Firefox and WebKit run the storage suites. | JUnit, HTML report, traces, screenshots |
-| `trusted-signer` | ubuntu-24.04 | `scripts/ci/trusted-signer-suites.sh`: the suites in `app-web/trusted-signer/HANDOVER.md`, run in Chrome for Testing (`@puppeteer/browsers`) with bun 1.4.2. `$SB` is generated per run by `scripts/ci/trusted-signer-sb.sh` (see below). | a log per suite, `summary.md` |
 
 (Until spec 111 the nightly also ran `multisig-fork` — the multisig fork
 harness with the genesis service and its mailbox — the Android macrobenchmark,
@@ -82,29 +81,8 @@ Android instrumented and iOS perf jobs, and the desktop perf harness.
 Multisig went in B1, the phone apps in D8 and the desktop app in D9, and
 those jobs with them.)
 
-### What `$SB` holds for the trusted-signer suites
-
-`test-kit.mjs` serves the page over TLS on a real `getvela.app` origin, because
-a passkey's rpId check happens in the browser process. It maps `getvela.app:443`
-to a local port with `--host-resolver-rules` and starts Chrome with
-`--ignore-certificate-errors`. `$SB` therefore needs three files:
-
-- `cert.pem` and `key.pem`: a self-signed certificate for `CN=getvela.app`,
-  `subjectAltName=DNS:getvela.app`;
-- `tls-serve.py`: the static TLS server from the handover.
-
-`scripts/ci/trusted-signer-sb.sh <dir>` makes all three at job time. The key is
-throwaway and is never uploaded or committed. `gen-fonts --check` needs the
-same fontTools and brotli that made `src/fonts.css` (pinned:
-`fonttools==4.54.1`, `brotli==1.1.0`).
-
-Locally:
-
-```sh
-CHROME_BIN="$HOME/Library/Caches/ms-playwright/chromium-1234/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
-  scripts/ci/trusted-signer-suites.sh /tmp/ts-out            # all of them
-scripts/ci/trusted-signer-suites.sh /tmp/ts-out takeover-test  # one
-```
+(The `trusted-signer` job — the signing page's own suites — went with the page,
+spec 111 B18.)
 
 ### The fork tests
 
@@ -152,9 +130,8 @@ streak in the PR that promotes it.
 
 The candidates, in order:
 
-1. `trusted-signer` (hermetic, about 2 minutes);
-2. `web-e2e` firefox and webkit (small);
-3. `web-e2e` chromium.
+1. `web-e2e` firefox and webkit (small);
+2. `web-e2e` chromium.
 
 
 ## The scenario manifest

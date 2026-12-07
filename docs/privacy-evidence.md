@@ -48,7 +48,7 @@ Defaults: `rust/crates/vela-core/src/service_defaults.rs` (one source, read by e
 |------|-----------------|------------|
 | `vela-relay-cf.getvela.app` (relay: ERC-4337 bundler, gas quotes) | **wallet address, full UserOperation (calldata + signature), fee-quote requests naming the address**, and an `X-Rpc-Url` header naming the RPC endpoint the wallet uses for that network (including any provider API key in it) | **Yes — 1 h to 14 days; address logged on every submit** (§2) |
 | `getvela.app/api/bug-report` | only when the person sends a report: typed text, the device lines the sheet shows, up to five re-encoded screenshots | Becomes a **public** GitHub issue; screenshots in R2 until deleted (§3) |
-| `sign.getvela.app` (the signing page, if chosen) | the request for the static page only; the signing request travels in the URL fragment, which the browser never sends | No |
+| `signthis.getvela.app`, or the SignThis endpoint the person added | the fetch of the pinned `sign.html` to check it, and the page itself; the signing request travels by `postMessage`, never to the host | No |
 | `aaguid-explorer.awesometools.dev` (founder-operated, **not** on `getvela.app`) | an AAGUID — the **model** of the passkey provider or security key, shared by thousands of users — and only when the compiled catalog cannot name it | Claimed "stores nothing" (`passkey.rs`); **not verified from source** (§6) |
 
 All Vela services run on Cloudflare, which processes the IP address.

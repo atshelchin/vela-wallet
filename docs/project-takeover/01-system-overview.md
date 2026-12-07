@@ -34,7 +34,6 @@ rust/                共享核心:crates/vela-core(状态机、原语、i18n 语
                      pkg-web/(提交的 wasm 产物)
 app-web/vela-wallet/ Web 壳(SvelteKit,生产 Web 钱包;extension/ 为 Chrome 扩展构建)
 app-web/getvela.app/ 官网 + API(bug-report、downloads 等)
-app-web/trusted-signer/ 零构建的清晰签名静态页(见其 HANDOVER.md)
 assets/i18n/         gen-i18n 生成的语言目录(英文 + 简体中文两种,spec 111 D7),Web 与闸门从此路径读
 assets/wasm/vela_core_bg.<hash>.wasm  build:wasm 产物,app-web 的 sync-wasm 从此复制
 scripts/             工具包(package.json 在此,根目录无 npm 文件):gen-i18n、gen-identicon-features、

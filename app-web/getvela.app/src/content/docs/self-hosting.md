@@ -13,7 +13,7 @@ Your money is in a Safe contract on-chain, controlled by your keys. Vela holds n
 key and no role on your Safe, so nothing it runs can move or freeze your money by
 itself; it does write and serve the software that asks your keys to sign. What
 Vela runs is the machinery that makes the wallet
-convenient: a relay that submits your transactions, the signing page, and the
+convenient: a relay that submits your transactions, SignThis, and the
 apps themselves. Everything else the wallet needs comes from the chain: the
 networks are built into the apps, prices are read from Chainlink's feeds on
 Ethereum, and your wallet's keys are recorded by its own Safe on Ethereum.
@@ -79,9 +79,9 @@ permission locally; we have measured it working, though not yet with the domain
 actually offline. An extension you build yourself works the same way, because the
 browser grants the permission, not a store.
 
-The [Trusted Signer](/docs/clear-signing-self-host) is not a way in on its own:
-it signs requests that the web wallet or the extension sends it — and a
-copy on your own domain signs only with passkeys created for that domain.
+[SignThis](/docs/clear-signing-self-host) is not a way in on its own: it signs
+requests that the web wallet or the extension sends it — and a deployment on
+your own domain signs only with passkeys created for that domain.
 
 <Callout type="warning" title="Whoever controls the domain can ask for a signature">
 Any page served from getvela.app or one of its subdomains — or by whoever
@@ -238,4 +238,4 @@ If you replace everything above, these remain:
 And these are not Vela's: public selector databases, Apple's and Google's
 phone-sign-in tunnels, and whichever RPC providers you choose.
 
-Next: [the Trusted Signer, and how to run your own](/docs/clear-signing-self-host).
+Next: [SignThis, and how to run your own](/docs/clear-signing-self-host).

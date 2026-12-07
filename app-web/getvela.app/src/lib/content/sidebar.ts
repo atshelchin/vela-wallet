@@ -37,7 +37,7 @@ export const sidebar: SidebarGroup[] = [
 		title: 'Run it yourself',
 		items: [
 			{ slug: 'self-hosting', title: 'Self-hosting guide' },
-			{ slug: 'clear-signing-self-host', title: 'Self-host the signing page' }
+			{ slug: 'clear-signing-self-host', title: 'SignThis, and running your own' }
 		]
 	},
 	{

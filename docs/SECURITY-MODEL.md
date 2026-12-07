@@ -52,7 +52,7 @@ stamp above unless a row says otherwise.
 **What this covers.** The code in this repository at the commit above: the shared Rust core
 (`rust/crates/vela-core`), the shells that render it (web wallet and Chrome extension in
 `app-web/vela-wallet`), the signing page
-(`app-web/trusted-signer`), and the website's security-relevant parts (`app-web/getvela.app`:
+(retired in spec 111 B18; SignThis has its own repository), and the website's security-relevant parts (`app-web/getvela.app`:
 the app-association files, headers, analytics). It describes the services Vela runs (the relay,
 and the bug-report endpoint) only as the wallet sees them. Their code is in other repositories (see [SECURITY.md](../SECURITY.md#scope)), and this
 document makes no claim about their internals.
@@ -63,7 +63,7 @@ document makes no claim about their internals.
 | --- | --- |
 | Latest release | v0.9.8 (`main`). It predates every Round 21 and Round 22 change below: no SafeOp expiry, no `settlementGas` cap, no two-provider corroboration, no hold-to-confirm, no parent-Safe guard, no ERC-6492. A Vela account that owns another Safe is exposed to [VELA-2026-002](security/advisories/VELA-2026-002-parent-safe-authority.md) in v0.9.8. |
 | This branch | 1,514 commits ahead of `main` at `dff291256`, then including the multisig feature (removed since, spec 111). **Not released.** Several links in the published pages (security.txt's `Policy`, the audits page, the whitepaper) point at files under `main` that exist only on this branch, so they 404 until it is merged ([hardening go-live](security/hardening.md#round-22-go-live-the-owner)). |
-| Signing page | The newest pages are built and committed here; deploying them is an owner go-live step, and `integrity::LAUNCH` (the version the phone apps opened) is still an older page that is to move after that deployment. See [§6.7](#67-the-signing-page) and the go-live lists in [hardening.md](security/hardening.md#go-live-checklist-the-owner). |
+| Signing | Signatures are confirmed in SignThis (spec 111 B18); the trusted signing page (`sign.getvela.app`) is retired from the wallet and stays deployed only for a transition. See [§6.7](#67-where-a-signature-is-confirmed-signthis). |
 | Audits | Vela's own code is not audited, and no audit is scheduled. The contracts it uses are; see [Audits & known issues](https://getvela.app/docs/security-audits). |
 
 **Where the detail is.** Every decision summarised here, with its reasons and the proofs run, is
@@ -235,8 +235,7 @@ replayed by the core and by every shell through the real core.
   Safe on another chain is made on the request's chain only. The signing page cannot read the
   chain, so it refuses these shapes on **any** Safe but the account, which is stricter.
 - **Tests.** Vector `tests/vectors/rules/parent-safe-guard.json` (59 cases, `at_arrival` among
-  them); `tests/app_self_call_guard.rs`, `tests/app_parent_safe_guard.rs`; the page's
-  `samples/takeover-test.mjs`.
+  them); `tests/app_self_call_guard.rs`, `tests/app_parent_safe_guard.rs`.
 
 ### 6.3 The approval guard
 
@@ -261,7 +260,7 @@ replayed by the core and by every shell through the real core.
   reads `PermitBatch`, `PermitBatchTransferFrom` and `PermitBatchWitnessTransferFrom` as generic
   typed data.
 - **Tests.** `tests/app_approval_guard.rs`, `tests/app_sign_request.rs` (per-leg waiver),
-  `tests/app_batch_id_097.rs`; the page's `samples/unlimited-line-test.mjs`.
+  `tests/app_batch_id_097.rs`.
 
 ### 6.4 Two-provider simulation and the state-diff guard
 
@@ -329,46 +328,45 @@ account's own signing is gated by §6.6.
   assistive path have not been walked by a person on real hardware.
 - **Tests.** `tests/r22_signing_truth.rs` (posture for every simulation kind, refuse-blind).
 
-### 6.7 The signing page
+### 6.7 Where a signature is confirmed: SignThis
 
-The signing page (`app-web/trusted-signer`) is one file with its own `default-src 'none'` CSP
-inside its bytes. It decodes a request with its own code, refuses the takeover shapes of §6.2,
-and signs only a digest it computed; the core accepts only the digest **it** computed
-(`rust/crates/vela-core/src/trusted_signer.rs`).
+Spec 111 B18 (owner, 2026-12-07). The trusted signing page (`sign.getvela.app`) is retired;
+signatures are confirmed in **SignThis**, an independent single-page signer whose bytes are
+checked before every signature (`rust/crates/vela-core/src/signthis.rs`).
 
-**Per account type** (`signing_venue.rs`; [hardening R22-3](security/hardening.md#r22-3-the-signing-page-check-then-open-review-0-5)):
-
-| Account | Guarantees | Does not guarantee |
-| --- | --- | --- |
-| **`getvela.app`** (made in the wallet or on the official page) | **display assurance**: a wrong or tampered wallet interface cannot make the page show one thing and sign another | **authority.** The web wallet's origin and the extension can call the same passkey directly. A fully compromised wallet does not need the page. On the web the wallet's own code runs the check, so a compromised wallet can also open a page of its choosing. |
-| **Its own domain** (made on a self-hosted page) | display assurance **and authority**: only pages on that domain can use its keys | an honest page host on the first visit (trust on first use); the host chooses which `sw.js` it serves |
-
-**Integrity of the bytes that run:**
-
-- **The trust root is the build.** `integrity::BUILD_ALLOWED` lists the page hashes a build
-  accepts; an unknown hash on the official host is refused (`integrity::ENFORCE`); the check is
-  in the core for every shell (`rust/crates/vela-core/src/trusted_signer/integrity.rs`).
-- **From bytes (the web wallet).** For the official page, the web wallet opens the bytes it
-  hashed as a `blob:` URL, never the address (`integrity::FROM_BYTES`,
-  `launch::CheckedPage::opens_from_bytes`; `app-web/vela-wallet/src/lib/signing/page-handoff.svelte.ts`).
-  The host is not asked again, so it cannot swap the page after the check.
-- **The Service Worker pin** (`app-web/trusted-signer/src/sw.js`), where bytes cannot be opened
-  (the extension, a self-hosted page): after the first visit, `b/<h>/`
-  is served only as bytes hashing to `h`. First visit is trust on first use; the browser updates
-  the worker from the host; a browser that keeps no worker is unpinned.
-- **Freshness.** Opening needs a check at most `launch::MAX_CHECK_AGE_MS` (10 minutes) old; check
-  requests carry a navigation's headers (`launch::CHECK_HEADERS`), though TLS fingerprint, user
-  agent and timing still differ.
-- **Tests.** `tests/signing_venue_102.rs`; web `e2e/page-from-bytes.e2e.ts`; the page's
-  `samples/sw-pin-test.mjs` (10/10); `samples/build-single.mjs --check` in CI (`signing-page`).
-- **Not done.** The page-scoped
-  RP ID that would make the page an authority boundary for every account is an owner decision,
-  not built ([§13](#13-known-gaps-and-accepted-risks)).
+- **The web wallet confirms only in SignThis.** Its code is served fresh on every load, so a
+  compromised server, CDN or deploy could show one thing and sign another; there is no in-wallet
+  confirm on the web (`signing_venue::signing_route`). A development host (the wallet served where
+  its own passkeys are not `getvela.app`'s) signs its own passkeys in the wallet, as before.
+- **The extension may confirm in its own screen**, per account (`SigningVenue::InVela`): its code
+  is installed locally as a fixed version, not served per load. Its own passkey call names the
+  account's domain, and the answer is taken only as `signing_venue::accept_own` takes it (the
+  rpId's hash, the page's origin, the digest, user verification, one of the account's keys).
+- **Every SignThis endpoint is verified the same way, the person's own too**
+  (`rust/crates/vela-core/src/signthis/endpoints.rs`). SignThis is one build: every deployment
+  of a release serves the same sign.html. Before opening an endpoint the shell fetches
+  `<origin>/b/<H>/sign.html` for the release versions pinned in the core
+  (`rust/crates/vela-core/src/signthis/pins.rs`), hashes the body, and the core opens only bytes
+  that are the release their address names (`endpoints::admit`). An answer is accepted only from
+  that endpoint's origin, at a pinned version, for the request's rpId (`signthis::answer`, rule
+  3). A modified deployment is refused with the reason and never opened.
+- **An endpoint signs only for an rpId its host is under** (SignThis DEPLOY.md §2;
+  `endpoints::compatible`). An account uses the default endpoint when it is compatible, else the
+  first compatible one; with none, a signature is refused with the way forward (add a SignThis
+  deployment on the account's domain, or use the extension) — `VenueBlock::NoSignThis`.
+- **Does not guarantee.** The check and the open are two requests to the same host: a host that
+  serves the checked bytes to the check and others to the window is not caught (SignThis
+  DEPLOY.md §3; the SignThis extension is not exposed to this). A browser extension the person
+  granted access to the SignThis host can change the page. On the web the wallet's own code runs
+  the check, so a fully compromised wallet can open a page of its choosing; it still cannot make
+  the core accept an answer from another origin or version.
+- **Tests.** `tests/signthis_answer.rs` (`an_answer_is_held_to_the_endpoint_the_request_was_handed_to`),
+  the `endpoints` and `signing_venue` unit tests; web `signing-route.test.ts`,
+  `signthis-handoff.test.ts`; e2e `app-web/vela-wallet/e2e/signthis-endpoints.e2e.ts`.
 
 ### 6.8 Integrity pinning (build trust roots)
 
-What a build pins rather than fetches: the signing page's hashes (`integrity::BUILD_ALLOWED`,
-§6.7); built-in descriptors (§6.1); the contract addresses that make an account's address
+What a build pins rather than fetches: the SignThis release versions (`signthis::pins`, §6.7); built-in descriptors (§6.1); the contract addresses that make an account's address
 (`rust/crates/vela-core/src/safe.rs`, frozen by the identity vector in `tests/vectors/safe.json`);
 the production service defaults (`rust/crates/vela-core/src/service_defaults.rs`); the built-in
 networks and their public RPCs (`network_admin::BUILTIN_CHAINS`, `rust/crates/vela-core/src/app/chain_rpcs.rs`),
@@ -588,8 +586,6 @@ blind signing" unless marked otherwise.
 | **… anyway: a carrier past the guard's limits** (§41, P2-4) | a call nested deeper than four carriers, carrying more than 64 calls, or whose encoding does not hold together (`GuardView::carrier_unread`) | held; refused with Refuse blind signing | the guard bounds its own work; what it did not read is not "no approval" |
 | **eth_sign** | `eth_sign` (signed as EIP-191 wrapped in the account's `SafeMessage`, `rust/crates/vela-core/src/sign_message.rs`) | blind, held; the signing page refuses `eth_sign` | dApp compatibility |
 | **Unlimited approval kept** | an unbounded amount the person does not cap | red line, cap one chip away; consent per approval per leg. **Not** gated by Refuse blind signing (it is read, not blind) | Permit2 and EIP-5792 bundles revert if the approve leg is re-encoded |
-| **Unknown signing-page hash on a custom address** | a self-hosted page whose bytes this build does not list | asked once; the person may trust it (`integrity.rs`, rule 4) | self-hosting must be possible |
-| **Kill switch** | `integrity::ENFORCE = false` opens a refused page with its refusal drawn | a source change and a release | recovery from a self-inflicted outage |
 | **Test-build production writes** | `VELA_ALLOW_PRODUCTION_WRITES=1` | test builds only; off by default | real-device passes that must write |
 
 Where Vela fails **closed** with no override: the self-call and parent-Safe shapes (§6.2); a
@@ -709,8 +705,9 @@ below with that condition.
   the job, so today no module served by wallet.getvela.app has an attestation and
   `gh attestation verify` on it fails. It can succeed only after this branch is merged to `main`
   and that run's container build matches (G5).
-- **Signing page**: `app-web/trusted-signer/samples/build-single.mjs --check`, run in CI on every PR
-  (`signing-page`) under Bun and Node.
+- **SignThis**: not built here; the wallet opens only the release versions it pins, checked by
+  hash before every signature (§6.7), and SignThis's own repository documents its reproducible
+  build.
 - **The rest of the web wallet's JavaScript** is built by Vite on Cloudflare and is **not**
   compared byte for byte.
 - **Release files** (the extension zip and `SHA256SUMS`) carry GitHub build-provenance
@@ -745,12 +742,12 @@ Each item is open at the commit above. "Accepted" means decided and recorded; th
 | G8 | Moot since spec 111: the multisig mailbox server is no longer used by the wallet. | moot | — |
 | G9 | An account saved unconfirmed before spec 111 can sign (it cannot receive until confirmed); an older build drops `identity`. (The multisig-member and iOS parts went with spec 111.) | open | [hardening "Round 22: left open"](security/hardening.md#round-22-left-open) |
 | G10 | No allowance list or revoke screen. | planned | KNOWN-BUGS R22-PLAN-1 |
-| G11 | The signing page reads Permit2's batch forms, `PermitBatch`, `PermitBatchTransferFrom` and `PermitBatchWitnessTransferFrom`, as generic typed data (caution, never green). It reads `PermitSingle`, `PermitTransferFrom` and `PermitWitnessTransferFrom` as the permit or transfer they are (`app-web/trusted-signer/src/lib/resolve.js`). The wallet's own sheet and guard read both witness forms. Batch legs are judged by 2^128 alone. | open | [hardening "Round 22: left open"](security/hardening.md#round-22-left-open) |
+| G11 | **Moot since spec 111 B18** (the trusted page is retired; SignThis reads typed data with its own code). The signing page read Permit2's batch forms, `PermitBatch`, `PermitBatchTransferFrom` and `PermitBatchWitnessTransferFrom`, as generic typed data (caution, never green). It reads `PermitSingle`, `PermitTransferFrom` and `PermitWitnessTransferFrom` as the permit or transfer they are (the retired page's resolver; SignThis has its own). The wallet's own sheet and guard read both witness forms. Batch legs are judged by 2^128 alone. | open | [hardening "Round 22: left open"](security/hardening.md#round-22-left-open) |
 | G12 | A relay older than CONTRACT v2 is priced on its own limits, not capped against the wallet's model. | open | [hardening §2](security/hardening.md#2-the-relays-settlementgas-is-capped-review-1-6) |
 | G13 | No self-submit path: censorship by the relay is answered only by switching relays or running one. | open | [§5](#5-adversaries-and-outcomes) |
 | G14 | CTAP security keys keep `getvela.app` in every build. | open (test builds only) | [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up) |
 | G15 | Other `*.getvela.app` hosts (the relay; the index, ethereum-data, safe-genesis and currency hosts are no longer used by the wallet) must send `publickey-credentials-*=()` and the anti-framing pair; they are in other repositories. Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented. | owner item | [hardening §4](security/hardening.md#4-origin-hardening-review-1-1) |
-| G16 | **Closed in 0.9.11.** `integrity::LAUNCH` moved to `e8ce5134` (#551) after that page was deployed and verified, so a phone's page-route transaction is no longer refused `WrongChallenge`. | closed | [hardening go-live](security/hardening.md#go-live-checklist-the-owner) |
+| G16 | **Moot since spec 111 B18.** The trusted signing page and its launch pin are retired; SignThis's release versions are pinned instead. | moot | §6.7 |
 | G17 | `eth_sendRawTransaction` from a dApp is forwarded to the node, not refused (it carries a transaction someone else signed; Vela signs nothing). | open, P2 | `rust/crates/vela-core/src/app/dapp_rpc.rs` |
 | G18 | No CodeQL, secret scanning or SBOM. The extension ships as a hand-loaded zip, so fixes do not auto-update. | open | [§12](#12-build-and-release-verifiability) |
 | G19 | No EIP-7702 stance, no migration to newer EntryPoint or Safe versions for existing accounts; the audits page names EntryPoint v0.7's interception issue. | open | [Audits & known issues](https://getvela.app/docs/security-audits) |

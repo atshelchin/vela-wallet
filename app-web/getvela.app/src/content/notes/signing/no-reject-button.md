@@ -42,5 +42,4 @@ nothing, and the sheets have no drag handle.
 
 Until October 2026 the signing sheet confirmed with a slide, while sending tokens from the wallet
 confirmed with a button, so the same kind of decision took two different gestures (issue #461). On
-8 October 2026 the signing sheet moved to the same button in every app. The Trusted Signer page
-still uses a slide.
+8 October 2026 the signing sheet moved to the same button in every app.

@@ -2,7 +2,7 @@
 # demand:
 #
 #   gh workflow run nightly.yml --ref <branch>                      everything
-#   gh workflow run nightly.yml --ref <branch> -f only=trusted-signer,web-e2e
+#   gh workflow run nightly.yml --ref <branch> -f only=web-e2e
 #
 # NON-BLOCKING by design: nothing here is a pull-request check, so a red night
 # gates no merge. Each job still fails honestly — a red run is the signal, and
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Comma-separated jobs to run (empty = all): web-e2e, trusted-signer'
+        description: 'Comma-separated jobs to run (empty = all): web-e2e'
         required: false
         default: ''
 
@@ -80,47 +80,5 @@ jobs:
             ${{ runner.temp }}/e2e-report-${{ matrix.project }}
             app-web/vela-wallet/test-results
             app-web/vela-wallet/e2e/__screenshots__
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # ---------------------------------------------------------------------------
-  # The trusted-signer page suites (app-web/trusted-signer/HANDOVER.md): the
-  # page on a real getvela.app origin over TLS, driven through the DevTools
-  # protocol in Chrome for Testing. $SB's three files — tls-serve.py and a
-  # throwaway getvela.app certificate — are generated here, per run.
-  trusted-signer:
-    if: ${{ !inputs.only || contains(format(',{0},', inputs.only), ',trusted-signer,') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-      # The browser suites run on bun: node's fetch refuses the page server's
-      # self-signed certificate (HANDOVER.md), and plain-send/provenance run
-      # on both to cover JavaScriptCore.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.2
-      - name: Chrome for Testing
-        id: cft
-        run: |
-          path=$(npx -y @puppeteer/browsers@3.2.4 install chrome@stable --path "$RUNNER_TEMP/cft" --format '{{path}}' | tail -1)
-          "$path" --version
-          echo "chrome=$path" >> "$GITHUB_OUTPUT"
-      - name: Page suites
-        env:
-          CHROME_BIN: ${{ steps.cft.outputs.chrome }}
-        run: scripts/ci/trusted-signer-suites.sh "$RUNNER_TEMP/trusted-signer"
-      - name: Keep the logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trusted-signer-suites
-          # Not the sb/ directory: its key is throwaway, but it is a key.
-          path: |
-            ${{ runner.temp }}/trusted-signer/*.log
-            ${{ runner.temp }}/trusted-signer/summary.md
           if-no-files-found: ignore
           retention-days: 14

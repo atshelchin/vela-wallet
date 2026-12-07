@@ -32,8 +32,7 @@
    "switch": "切换账户",
    "remove": "从这台设备移除",
    "removeNamed": "从这台设备移除 {{name}}",
-   "removeBody": "只有这个钱包离开，其余的不动。",
-   "openInSafe": "这个账户是标准的 Safe，你也可以在 {{app}} 中打开它"
+   "removeBody": "只有这个钱包离开，其余的不动。"
   },
   "appearance": {
    "themeLight": "浅色",
@@ -1612,7 +1611,6 @@
   "keys": {
    "title": "钥匙",
    "subtitle": "任意一把都能在所有网络为这个账户签名。",
-   "subtitleSingle": "这把通行密钥可在所有网络为这个账户签名。",
    "keyN": "钥匙 {{n}}",
    "notSynced": "设备绑定",
    "fromDevice": "暂时读不到链上的钱包密钥，仅显示本机记得的内容。",

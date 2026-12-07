@@ -75,23 +75,6 @@ describe('Settings → About', () => {
 	});
 });
 
-// Owner, 2026-10-29: under an account's keys — a Vela account's or a
-// multisig's — one line says it is a standard Safe and links Safe{Wallet}.
-describe('the Safe{Wallet} line', () => {
-	it.each(SUPPORTED_LOCALES)('reads as one sentence around the link in %s', (locale) => {
-		const m = resolveSettingsMessages(locale);
-		for (const line of [
-			buildMobileState('st1', m, IDENTICON_STUB).safeWallet,
-			buildDesktopState('dst1', m, IDENTICON_STUB).safeWallet
-		]) {
-			expect(line.app).toBe('Safe{Wallet}');
-			expect(line.href).toBe('https://app.safe.global');
-			expect(`${line.before}${line.after}`, locale).not.toContain('{{');
-			expect(line.before.length + line.after.length, locale).toBeGreaterThan(0);
-		}
-	});
-});
-
 // 078 (founder, 2026-09-27): the official accounts, in About since the owner
 // folded Community into it (2026-12-07). The strings are pinned here so this
 // shell cannot drift from getvela.app's footer.

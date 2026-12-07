@@ -32,7 +32,6 @@ import type {
 	RelayerModel,
 	RpcBannerModel,
 	RpcFixModel,
-	SafeWalletLineModel,
 	SelectRowModel,
 	SelectSheetModel,
 	SettingsDesktopModel,
@@ -594,8 +593,7 @@ const APP_NAME = 'Vela';
  * policy, the terms and the code, and the one slogan. No "technical
  * details": Safe v1.4.1, a passkey signer and ERC-4337 describe a Vela
  * account, not a multisig, so they were wrong as a statement about the
- * wallet. That an account is a Safe is said under the account instead
- * ({@link safeWalletLine}).
+ * wallet.
  */
 function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 	const version = fill(m.about.version, { version: APP_VERSION, commit: APP_COMMIT });
@@ -643,22 +641,6 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 		community: { title: m.sections.community, rows: communityRows() },
 		footer: m.about.footer
 	};
-}
-
-/** Safe{Wallet}'s own name — a product, never translated. */
-const SAFE_WALLET = 'Safe{Wallet}';
-
-/**
- * "This account is a standard Safe — you can also open it in Safe{Wallet}",
- * under a Vela account's keys and a multisig's members alike: both are Safes.
- * The link is Safe{Wallet}'s front door rather than one account on one chain:
- * an account here is the same address on every network, and Safe{Wallet}'s
- * deep link (`/home?safe=<shortName>:<address>`) names one network by a short
- * name this page does not hold.
- */
-export function safeWalletLine(m: SettingsMessages): SafeWalletLineModel {
-	const [before, after = ''] = m.account.openInSafe.split('{{app}}');
-	return { before, app: SAFE_WALLET, after, href: 'https://app.safe.global' };
 }
 
 // ---------------------------------------------------------------------------
@@ -1152,7 +1134,6 @@ export function buildMobileState(
 		endpoints: endpoints(m, false),
 		storage: storage(m),
 		about: about(m, false),
-		safeWallet: safeWalletLine(m),
 		accountsSheet: accountsSheet(m, identicon),
 		signOutSheet: signOutSheet(m, state === 'st3b'),
 		languageSheet: languageSheet(m, 'zh'),
@@ -1315,7 +1296,6 @@ export function buildDesktopState(
 		clearCachesSheet: clearCachesSheet(m),
 		eraseSheet: eraseSheet(m),
 		feedback: feedbackPanel(m),
-		safeWallet: safeWalletLine(m),
 		about: about(m, true),
 		addNetwork: addNetwork(m, 'compatible'),
 		rpcFix: rpcFix(m, false),

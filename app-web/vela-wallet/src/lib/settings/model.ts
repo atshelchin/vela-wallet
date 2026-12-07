@@ -661,17 +661,6 @@ export interface AboutModel {
 	footer: string;
 }
 
-/**
- * "This account is a standard Safe — you can also open it in Safe{Wallet}":
- * the sentence around the link, and where the link goes.
- */
-export interface SafeWalletLineModel {
-	before: string;
-	app: string;
-	after: string;
-	href: string;
-}
-
 export interface FeedbackModel {
 	title: string;
 	subtitle: string;
@@ -902,8 +891,6 @@ export interface SettingsHomeModel {
 	account: AccountRowModel;
 	/** Live only (spec 062): the keys that control the wallet, and their Ethereum backup. */
 	keys?: WalletKeysModel;
-	/** Under the account's keys, a Vela account's or a multisig's: it is a Safe. */
-	safeWallet: SafeWalletLineModel;
 	sections: SettingsSectionModel[];
 	appearance: { theme: SegmentedModel; textScale: TextScaleModel };
 	signOut: { label: string };
@@ -985,7 +972,8 @@ export interface DropdownModel {
  */
 export interface WalletKeysModel {
 	title: string;
-	subtitle: string;
+	/** The line under the title; absent for a lone key. */
+	subtitle?: string;
 	/**
 	 * "3" — how many keys, beside the title. The device's own record says it,
 	 * so it is there while the registry is still being asked; empty only before
@@ -1116,8 +1104,6 @@ export interface SettingsDesktopModel {
 	eraseSheet: ConfirmSheetModel;
 	/** The report panel (spec 081 FR-016) — the phone's sheet, as a page. */
 	feedback: FeedbackModel;
-	/** Under the account's keys, as on the phone. */
-	safeWallet: SafeWalletLineModel;
 	about: AboutModel;
 	addNetwork: AddNetworkModel;
 	rpcFix: RpcFixModel;

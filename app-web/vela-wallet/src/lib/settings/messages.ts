@@ -43,8 +43,6 @@ export interface SettingsMessages {
 	};
 	account: {
 		switch: string;
-		/** "This account is a standard Safe — you can also open it in {{app}}". */
-		openInSafe: string;
 	};
 	feedback: { title: string; subtitle: string };
 	/**
@@ -540,12 +538,6 @@ export interface SettingsMessages {
 		title: string;
 		/** The line under the title for several keys: "Any one of them signs…". */
 		subtitle: string;
-		/**
-		 * The line for exactly one key: "This passkey signs…" — a different
-		 * statement, not a plural form, so it is chosen by the count in every
-		 * locale (Chinese has one plural form and would never pick `_one`).
-		 */
-		subtitleSingle: string;
 		/** `Key {{n}}` — a key nobody named. */
 		keyN: string;
 		synced: string;
@@ -800,7 +792,6 @@ export const SETTINGS_KEYS = [
 	'settings.sections.community',
 	'settings.sections.security',
 	'settings.account.switch',
-	'settings.account.openInSafe',
 	'settings.feedback.title',
 	'settings.feedback.subtitle',
 	'settings.refuseBlind.title',
@@ -898,7 +889,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.funding.checking',
 	'settingsModals.keys.title',
 	'settingsModals.keys.subtitle',
-	'settingsModals.keys.subtitleSingle',
 	'settingsModals.keys.keyN',
 	'settingsModals.keys.notSynced',
 	'settingsModals.keys.fromDevice',

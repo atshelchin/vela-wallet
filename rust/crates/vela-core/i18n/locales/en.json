@@ -32,8 +32,7 @@
       "switch": "Switch account",
       "remove": "Remove from this device",
       "removeNamed": "Remove {{name}} from this device",
-      "removeBody": "Only this wallet leaves; the others stay.",
-      "openInSafe": "This account is a standard Safe — you can also open it in {{app}}"
+      "removeBody": "Only this wallet leaves; the others stay."
     },
     "appearance": {
       "themeLight": "Light",

@@ -51,7 +51,6 @@
 
 	import SegmentedControl from './ui/SegmentedControl.svelte';
 	import SettingsNavList from './ui/SettingsNavList.svelte';
-	import SafeWalletLine from './ui/SafeWalletLine.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
 	import SwitchRow from './ui/SwitchRow.svelte';
@@ -346,8 +345,6 @@
 					     them (spec 062). Signed HERE: the page hosts the sheet. -->
 					<hr />
 					<KeysBlock model={model.account.keys} />
-					<!-- A Vela account is a standard Safe. -->
-					<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
 				{/if}
 
 				<hr />
@@ -701,10 +698,6 @@
 		border: none;
 		border-top: var(--border-hairline) solid var(--color-border-base);
 		margin-block: var(--space-4xl);
-	}
-
-	.safe-wallet {
-		margin-top: var(--space-xl);
 	}
 
 	.sign-out {

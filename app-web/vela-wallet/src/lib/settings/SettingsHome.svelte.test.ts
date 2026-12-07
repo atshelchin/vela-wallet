@@ -404,15 +404,12 @@ describe('no usage statistics, and the Safe line, on the phone', () => {
 		await screen.unmount();
 	});
 
-	it('says under the account’s keys that it is a Safe, linking Safe{Wallet}', async () => {
+	it('says nothing about Safe{Wallet} under the account’s keys (owner, 2026-12-07)', async () => {
 		const screen = render(SettingsHome, {
 			props: { model: { ...buildMobileState('st1', m, IDENTICON), keys: LOADING_KEYS } }
 		});
 		await tick();
-		const line = screen.container.querySelector('.keys-block .safe-wallet');
-		expect(line?.textContent).toContain('Safe{Wallet}');
-		expect(line?.querySelector('a')?.getAttribute('href')).toBe('https://app.safe.global');
-		expect(line?.previousElementSibling?.classList.contains('keys')).toBe(true);
+		expect(screen.container.textContent).not.toContain('Safe{Wallet}');
 		await screen.unmount();
 	});
 });

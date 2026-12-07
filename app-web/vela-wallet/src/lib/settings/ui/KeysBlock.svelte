@@ -64,7 +64,7 @@
 			{model.title}
 			{#if model.count !== ''}<span class="count">{model.count}</span>{/if}
 		</h2>
-		<p class="subtitle">{model.subtitle}</p>
+		{#if model.subtitle}<p class="subtitle">{model.subtitle}</p>{/if}
 	</header>
 
 	{#if model.loading}

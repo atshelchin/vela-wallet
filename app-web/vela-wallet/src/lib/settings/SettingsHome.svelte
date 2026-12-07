@@ -53,7 +53,6 @@
 	import SectionLabel from './ui/SectionLabel.svelte';
 	import SegmentedControl from './ui/SegmentedControl.svelte';
 	import SelectSheetBody from './ui/SelectSheetBody.svelte';
-	import SafeWalletLine from './ui/SafeWalletLine.svelte';
 	import SettingsRow from './ui/SettingsRow.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
@@ -402,8 +401,6 @@
 					<!-- Under the account it belongs to (spec 062). -->
 					<div class="keys-block">
 						<KeysBlock model={model.keys} />
-						<!-- A Vela account is a standard Safe. -->
-						<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
 					</div>
 				{/if}
 
@@ -721,10 +718,6 @@
 <style>
 	.keys-block {
 		margin-top: var(--space-2xl);
-	}
-
-	.safe-wallet {
-		margin-top: var(--space-lg);
 	}
 
 	/* The air a section heading would have given an unlabelled group. */

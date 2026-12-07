@@ -1646,8 +1646,11 @@ for (let i = 1; i < PATHS.length; i++) {
 //   Recovery mode's words; + `settings.signthis.*` (Service endpoints →
 //   Signing, Elume) and the extension's own passkey domain
 //   (`onboarding.create.ownDomain*`): 1527 paths, 1429 leaves, 98 branches.
-if (PATHS.length !== 1527) fail(`expected 1527 paths (1429 leaf + 98 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1429) fail(`expected 1429 leaf paths, got ${leafSet.size}`);
+// Owner, 2026-12-07: − `settings.account.openInSafe` (the Safe{Wallet} line)
+//   and `settingsModals.keys.subtitleSingle` (a lone key's line): 1525 paths,
+//   1427 leaves, 98 branches.
+if (PATHS.length !== 1525) fail(`expected 1525 paths (1427 leaf + 98 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1427) fail(`expected 1427 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 98) fail(`expected 98 branch paths, got ${branchSet.size}`);
 

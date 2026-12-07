@@ -187,22 +187,14 @@ describe('No Privacy panel, and the Safe line, on the desktop', () => {
 		expect(view.screen.component.open('privacy')).toBe(false);
 	});
 
-	it('says under the account’s keys that it is a Safe, linking Safe{Wallet}', async () => {
+	it('says nothing about Safe{Wallet} under the account’s keys (owner, 2026-12-07)', async () => {
 		const base = buildDesktopState('dst1', m, IDENTICON);
 		const screen = render(SettingsDesktop, {
 			props: { model: { ...base, account: { ...base.account, keys: LOADING_KEYS } } }
 		});
 		await tick();
-		const line = screen.container.querySelector('.safe-wallet');
-		expect(line?.textContent).toContain('Safe{Wallet}');
-		const link = line?.querySelector('a');
-		expect(link?.getAttribute('href')).toBe('https://app.safe.global');
-		expect(link?.getAttribute('target')).toBe('_blank');
-		// Under the account's own keys.
-		const keys = screen.container.querySelector('.keys');
-		expect(
-			keys && line && keys.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy();
+		expect(screen.container.textContent).not.toContain('Safe{Wallet}');
+		expect(screen.container.querySelector('a[href="https://app.safe.global"]')).toBeNull();
 		await screen.unmount();
 	});
 });

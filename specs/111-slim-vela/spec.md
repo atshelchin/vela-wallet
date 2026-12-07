@@ -52,9 +52,11 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 
 | B14 | **Before activation, honest and Ethereum-only** (2026-12-07). **Terminology (owner): user-facing copy never says "activate / 激活"; the term is "Save to Ethereum / 保存到以太坊"** — what happens is that the Safe's account setup is stored on Ethereum mainnet, where other networks and devices find it. The code keeps `activation`. (1) Every place a not-yet-saved wallet is described says it plainly, in the owner's words: the wallet's **address setup** (the public-key configuration its address is computed from) is stored only in this browser; its **first transaction on Ethereum mainnet** saves the setup to Ethereum, after which it can be found from any device and network; if this browser's data is cleared before then, the wallet may not be recoverable. The home card is a title ("Save this wallet to Ethereum"), that ONE body for every wallet, and "This browser may clear its data on its own." only when `persist()` was refused — **no address and no amounts** (an address beside "send money here" reads like a scam); its **Save to Ethereum** button appears only once some coin on Ethereum the relay takes the fee in (ETH, USDC, USDT, DAI, PYUSD) already covers the activation's live quote (re-priced every block at the person's speed; the balance is the relay's, as the send weighs it) and opens the ordinary send, where the fee is shown at confirm like any send's. The note under "Wallet created" is the same body; the gate's way forward is "Send this wallet's first transaction on Ethereum mainnet to save it."; no "you can receive anywhere", no "send only what's needed / receive the rest later" advice. (2) **Receive** for a wallet not known to be saved offers **Ethereum only** ("Until this wallet is saved to Ethereum, receive on Ethereum only."), no amounts; every other network shows "Opens once saved to Ethereum" with no copy and no code (the address can't be hidden: it is the same everywhere). `Unknown` is treated as not saved there and says so ("Can't confirm this wallet is saved to Ethereum"). The header's copy and the identicon viewer's Copy open Receive instead. Mainnet space only (the testnet space lists no Ethereum, and its coins carry no value). Active wallets: unchanged. The rule and the words' keys are the core's (`activation::pre_activation`, wasm `preActivation`). (3) **Durable storage**: on creating or signing in, the web asks `navigator.storage.persist()`; the wallet page asks again while a wallet is not active. Refused or unavailable: "This browser may clear its data on its own." on the card, under "Wallet created" and on Receive. Never blocks. The extension needs nothing more: its pages share the extension origin's storage, which clearing browsing data does not touch (only uninstalling does); eviction under heavy pressure is rare and `persist()` protects against it. (4) **A not-yet-active multi-passkey wallet from its passkeys, no service**: where the sign-in used to refuse (`multi_key_not_active`), it collects the wallet's passkeys one by one (`LoginView.collecting_keys`, `AddWalletKey`, `StopCollecting`) and, after each, searches exactly — every subset of the passkeys used that contains the new one, × one recovered candidate per passkey (≤ 2), × which key is key 0 — against `compute_safe_address_multi` (`safe_config::recover_founding_keys`); a match saves the wallet with every key (not active). At most 7 passkeys; the person may stop at any time; Stop or 7 with no match refuses: "The passkeys you used don't make this address together…". The user handle's uuid is minted per **key** (`encodeUserHandle` on every registration), so it can't tell wallets apart: the passkeys' names are shown instead, and a passkey of another wallet never joins a match. This is a last resort; the copy does not lean on it. | **Why (owner):** the card said the wallet "can receive on any network before activation" — misleading: if money arrives before activation and this browser's data is then deleted, the wallet is very hard or impossible to get back, especially one made of several passkeys. Before activation the only record of a multi-key wallet's key set is this browser's storage (and its name in the passkeys' `user.id`); address-first sign-in needs Ethereum's record; and web storage is volatile (Safari's ITP wipes script-writable storage after 7 days without interaction; people clear site data). The search is sound because the address fixes the full set: key 0 is the derivation's only freedom (the rest are sorted by it), a wrong candidate or a stranger's key derives another address, and a collision is infeasible; it is bounded (Σₖ C(7,k)·2ᵏ·k = 5,103 derivations at the worst, ~0.1 s). |
 
-| B16 | **Service endpoints manage every outside service** (owner, 2026-12-07). Settings → Service endpoints holds the Vela relay and, under it, the **AI agent** group (ClientMCP bridge: on/off, the clientmcp.dev connect, own bridge address and token, the wallets it may use, the approval rules text) — its separate Settings row and desktop nav entry go; an agent or link that opens "agent" lands on Service endpoints, and `agent` leaves the core's `SETTINGS_PAGES`. The endpoints row's subtitle names both ("Relay and AI agent" / "交易中继和 AI 智能体"). Network RPCs stay on Networks. **Signing (SignThis, Elume, where each account confirms) is ON HOLD**: the owner is redesigning signing per surface (web: SignThis only, several endpoints with a default; extension: built-in confirm allowed, custom-domain RP ID), so the signing-method section is not moved yet. | Every server the wallet talks to, configurable in one place, like RPC nodes and the relay. |
+| B16 | **Service endpoints manage every outside service** (owner, 2026-12-07). Settings → Service endpoints holds the Vela relay and, under it, the **AI agent** group (ClientMCP bridge: on/off, the clientmcp.dev connect, own bridge address and token, the wallets it may use, the approval rules text) — its separate Settings row and desktop nav entry go; an agent or link that opens "agent" lands on Service endpoints, and `agent` leaves the core's `SETTINGS_PAGES`. The endpoints row's subtitle names both ("Relay and AI agent" / "交易中继和 AI 智能体"). Network RPCs stay on Networks. Signing (SignThis endpoints, where each account confirms) and Elume joined it in **B18**. | Every server the wallet talks to, configurable in one place, like RPC nodes and the relay. |
 
 | B17 | **No Transaction speed setting; the confirm remembers the pick** (owner, 2026-12-07). The Settings row (phone sheet, desktop page) goes with its copy (`settings.feeSpeed.*`, `settings.advanced.feeSpeed*`). A speed the person picks at confirm — on a send or a dApp's transaction — is written to the one stored speed, the same key as before (`vela.feeTier`, so a choice made in the old row carries over), and every later quote and confirm (sends, dApp transactions, the save-to-Ethereum card's quote) starts from it; nothing stored is still the factory `standard`. A free upgrade the speed machine takes (Fast costs no more) is not a pick and is never remembered. The picker's line says so: "Your next transactions start at this speed too." / "之后的交易也会从这个速度开始。". The agent's `set_preference fee_speed` **stays**: it writes the same preference the confirm does, so retiring it would refuse a real setting; it no longer opens a Settings page (`intents::shows` → none) and `fee-speed` leaves `SETTINGS_PAGES`. | One place to choose a speed — where its price is shown — instead of a default hidden two screens away from the fee it changes; a choice that sticks is what people expect of a picker they used. |
+
+| B18 | **Where a signature is confirmed** (owner, 2026-12-07). See *Design — B18* below: the web wallet confirms only in SignThis; several SignThis endpoints, Vela's own always there, each verified by its hash before every signature; Vela's Chrome extension chooses per account (its built-in confirm or SignThis) and may create a wallet under a domain of the person's own; the trusted page `sign.getvela.app` is retired from the repository; Elume and Signing move onto Service endpoints, which becomes a calm summary with a page per service. Settings' **Security** section goes ("Refuse blind signing"), and so do **Erase this device**, the sign-out sheet's first line, the Safe{Wallet} line and a lone key's subtitle. | The web wallet's code is served fresh on every load, so it is never where a person confirms; SignThis is independent and checked before every signature. A service is never a trust premise: any endpoint, Vela's own included, is opened only if it is a pinned release. |
 
 ## Removed services
 
@@ -66,7 +68,9 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | `p256-index-v2.getvela.app` | key → wallet lookup, registry writes | gone; address-first sign-in, Ethereum record |
 | Rybbit site `51bb55d72d55` at `tj.appsdata.org` (third-party ingestion, not ours) | the wallet's opt-in usage statistics | gone (D10); the website's own Rybbit site `d9a1055d13df` stays |
 
-Kept: the Vela relay (bundler, gas quotes), the signing page, the bug report, PeerConnect where B2 keeps it.
+| `sign.getvela.app` (the trusted signing page, spec 102) | where an account reviewed and signed | retired from the repository (B18); SignThis (`signthis.getvela.app`, or the person's own deployment) |
+
+Kept: the Vela relay (bundler, gas quotes), SignThis (`signthis.getvela.app`, an independent project the wallet pins by hash), the bug report, PeerConnect where B2 keeps it.
 
 ## Order of work
 
@@ -220,3 +224,90 @@ device may not be able to add it".
 `PASSKEY_INDEX_URL` and its endpoint field / agent intent field; `registry_proof`, `registry_metadata` (writing),
 `registry_backup`, `registry_lookup` (the registered-name step of the identity waterfall), `registry_resolve`'s index
 layer. Kept: `registry_chain`'s contract reads, Gnosis only, for D6.
+
+
+## Design — B18, where a signature is confirmed (owner, 2026-12-07)
+
+### Per surface
+- **Web wallet**: every transaction and message is confirmed in SignThis — never a "Sign in Vela" sheet, never a
+  trusted page. The core decides (`signing_venue::signing_route`, surface `web`): the account's SignThis endpoint, or
+  the SignThis extension a `getvela.app` account chose (spec 110 D13). A development host whose passkeys are not
+  `getvela.app`'s (localhost, a preview) still signs in the wallet for its own passkeys, and the parallel space keeps
+  its fixture keys; a developer pins the rpId to `getvela.app` (`__VELA_WEBAUTHN_PROXY_RPID__`, `VITE_VELA_RPID`) to
+  take the released route.
+- **Vela's Chrome extension**: per account, **Confirm in** Vela (the extension's own confirm screen, its passkey call
+  naming the account's domain) or SignThis. Before the first key of a new wallet (create, or add by address), the
+  person may set **a domain of their own** for its passkeys (`onboarding.create.ownDomain*`), said plainly: a passkey
+  belongs to its domain for good, and whoever controls the domain can ask it to sign. Chromium lets an extension with
+  host permission for a site use that site's domain as rpId (the manifest's `*://*/*`).
+
+### SignThis endpoints (`signthis::endpoints`)
+- A list (at most 8 added) and a default; Vela's own, `https://signthis.getvela.app`, is always first and cannot be
+  removed; https only.
+- **An endpoint serves an account only if the account's rpId is its host or a suffix of it** (WebAuthn's rule). The
+  account uses the default when it can, else the first that can; none → refused before anything opens
+  (`settings.signthis.noEndpoint`: add a SignThis deployed on that domain, or use the extension).
+- **Every endpoint is verified, Vela's own too**, before every signature: the wallet fetches
+  `<origin>/b/<H>/sign.html` for each pinned release `H` (`signthis::pins::WEB_VERSIONS`, the launch version first; no
+  cache, no credentials, no redirects), hashes the first body that answers, and the core opens it only if the SHA-256
+  is the `H` its address names (`endpoints::admit`). A modified deployment is refused with the reason
+  (`componentsUi.signing.signthis.notAccepted`) and never opened.
+- **An answer is accepted only** if `clientDataJSON.origin` is that endpoint's origin, `signer.version` is pinned,
+  `signer.rpId` is the request's rpId, and the authenticator data hashes that rpId (`signthis::answer`). The extension
+  channel keeps its own rules (the SignThis extension's id and versions).
+
+### Settings → Service endpoints (progressive disclosure)
+- Top page: title, "Each can be your own deployment." / "都可以换成你自己部署的服务。", one row per service, nothing
+  expanded and no inputs: Relay (host · latency), Signing ("SignThis · host", or "Confirm in Vela" in the extension;
+  a warning dot only when the current wallet has no SignThis that can sign for it and is verified), Request
+  explanations (Elume host · plan, or Not connected), AI agent (Not connected, or Connected · N wallets). Footer:
+  Reset all · Self-hosting guide. `?service=<relay|signing|elume|agent>` opens a page.
+- Each row opens its page (a pushed screen on the phone, a sub-panel with a way back on the desktop): Relay (address,
+  latency, Change, Reset only for an address of the person's own, ⓘ); Signing (one line, Confirm in for the extension,
+  the endpoint list — domain, Official / Default, a Verified mark; a row opens to its version, whether it can sign for
+  this wallet, Make default / Remove — and Add SignThis); Request explanations (the Elume account, then the address
+  under "Use your own deployment"); AI agent (the clientmcp.dev connect, "Use your own bridge" folded, the wallets).
+- **Reset all** returns the relay, the SignThis list and Elume to Vela's own; the AI agent is a connection, not an
+  address, and is ended on its own page.
+
+### Migration (stored shapes, read by the core)
+| Stored | Becomes |
+|---|---|
+| venue `page`, domain `getvela.app` | SignThis (web channel), Vela's own endpoint |
+| venue `page`, a domain of the person's own | SignThis (web channel), account kept; signs once a SignThis on that domain is added (else the named refusal); in the extension the person may choose Vela |
+| venue `in_vela`, on the web | treated as SignThis (not rewritten) |
+| venue `in_vela`, in the extension | the extension's built-in confirm (the owner's rule: the extension honours the account's choice) |
+| venue `signthis { web }` | unchanged |
+| venue `signthis { extension }` | kept for a `getvela.app` account; a custom-domain account → SignThis (web) |
+| pre-102 records (no venue) | as before: `getvela.app`, SignThis (web) |
+| `vela.recoveryMode`, `vela.signingPages`, `vela.trustedSignerUrl` | removed on start (`prefs::migrations`) |
+| `vela.refuseBlindSigning` | removed on start (`storage_catalog::RETIRED_KEYS`) |
+
+### Recovery mode (spec 110) — replaced, not kept
+Recovery mode existed for one case: Vela's SignThis unreachable or refused, the web wallet falling back to an
+in-wallet sheet. B18 removes that sheet on the web by rule, so the fallback would contradict it. What B18 gives
+instead: several endpoints (the person adds their own deployment, verified like Vela's), and the extension's
+built-in confirm. A SignThis outage is therefore recovered by another endpoint or the extension — never by the
+fresh-served page confirming.
+
+### Security section, Erase this device, copy (owner, 2026-12-07)
+- **Security** goes from Settings (phone, desktop, nav). "Refuse blind signing" goes with it; its default (off) is the
+  only behaviour — every "… anyway" is held, danger-styled and says why, and stays the person's. The core's
+  `ConfirmBlock::BlindRefused` had no other trigger and goes, with `ApproveReview.refuse_blind`. No agent intent set
+  it.
+- **Erase this device** goes (row, sheet, the web's wipe, the core's erase rule); Settings → Device storage stays as
+  it was. The agent's `erase_device` is a retired action, refused by name with the way forward. Docs point to
+  Device storage for clearing Vela's data, and to the browser's site-data setting only for wiping everything.
+- Removed lines: the sign-out sheet's first line (`settings.signOut.desc`; the not-saved-to-Ethereum warning stays),
+  "This account is a standard Safe…" (`settings.account.openInSafe`) and a lone key's subtitle
+  (`settingsModals.keys.subtitleSingle`).
+
+### Settings, top level after B18
+Phone: the account (with its keys and Sign out) · Appearance (language, display currency, number, date and time
+format, text size, theme) · Advanced (Networks, Add network, Service endpoints, Device storage) · About · Feedback
+(+ Connected sites in the extension). Desktop nav: Account, Appearance, Networks, Service endpoints, Device storage,
+About, Feedback (+ Connected sites in the extension).
+
+### Owner, at go-live
+Keep `sign.getvela.app` deployed through the transition (older builds still open it), then retire it; drop the
+`signing-page` job from branch protection's required checks.

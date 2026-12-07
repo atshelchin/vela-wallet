@@ -205,8 +205,7 @@
 		text-decoration-color: var(--link);
 	}
 
-	ul,
-	ol {
+	ul {
 		list-style: none;
 		padding: 0;
 		display: flex;
@@ -231,22 +230,6 @@
 		border-radius: 50%;
 		background: var(--accent);
 	}
-	/* Numbered steps: the count is the instruction, so it is printed. */
-	ol {
-		counter-reset: step;
-	}
-	ol li {
-		counter-increment: step;
-		padding-left: 28px;
-	}
-	ol li::before {
-		content: counter(step) '.';
-		position: absolute;
-		left: 0;
-		color: var(--accent);
-		font-weight: 600;
-	}
-
 	@media (max-width: 768px) {
 		h1 {
 			font-size: 1.5rem;

@@ -67,11 +67,6 @@ export interface SignThisDoorView {
 	failure: SignThisDoorFailure | null;
 	/** The chosen extension could not be used: the web page opens instead. Said under the button. */
 	notice?: SignThisDoorNotice | null;
-	/**
-	 * Spec 110 D14: the core says the reminder of Recovery mode is due for
-	 * this signature. Absent or `false`: what failed, and Try again, only.
-	 */
-	reminder?: boolean;
 }
 
 /** Why the page cannot be opened, in the person's words. */
@@ -143,21 +138,7 @@ export function shortSheet(
 						notice: door.notice === 'extension_gone' ? m.extensionGone : m.extensionNotAccepted
 					}
 				: {}),
-			...(state === 'failed' ? { failure: doorFailureText(door.failure, m), retry: m.retry } : {}),
-			...(state === 'failed' && door.reminder ? { reminder: recoveryReminder(m) } : {})
+			...(state === 'failed' ? { failure: doorFailureText(door.failure, m), retry: m.retry } : {})
 		}
 	};
-}
-
-/** Spec 110 D14: the reminder's words — one line, and the button to the setting. */
-export function recoveryReminder(m: SignThisMessages): { line: string; open: string } {
-	return { line: m.reminder, open: m.modeTitle };
-}
-
-/** Spec 110 D14: the full sheet in Recovery mode — not SignThis; SignThis back when it is. */
-export function recoveryLine(
-	m: SignThisMessages,
-	back: boolean
-): { line: string; back?: string; open: string } {
-	return { line: m.recoveryOn, ...(back ? { back: m.modeBack } : {}), open: m.modeTitle };
 }

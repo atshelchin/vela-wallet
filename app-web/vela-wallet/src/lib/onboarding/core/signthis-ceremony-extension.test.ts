@@ -12,8 +12,6 @@
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { createHash, webcrypto } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	resetSignThisDoor,
@@ -33,19 +31,25 @@ const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
 const hexOf = (bytes: Uint8Array | ArrayBuffer) =>
 	Buffer.from(new Uint8Array(bytes)).toString('hex');
 
-const ACCOUNT = (
-	JSON.parse(
-		readFileSync(
-			fileURLToPath(
-				new URL(
-					'../../../../../../rust/crates/vela-core/tests/vectors/signing-route/routes.json',
-					import.meta.url
-				)
-			),
-			'utf8'
-		)
-	) as { accounts: Record<string, { address: string; signing_venue: unknown }> }
-).accounts.in_vela;
+/** A stored `getvela.app` account whose venue is the default (Vela's own). */
+const ACCOUNT = {
+	id: '5afa0001',
+	name: 'Spending',
+	address: '0x3333333333333333333333333333333333333333',
+	public_key_hex: '04' + 'a1'.repeat(64),
+	created_at_iso: '2026-10-31T00:00:00.000Z',
+	keys: [
+		{
+			credential_id: '5afa0001',
+			public_key_hex: '04' + 'a1'.repeat(64),
+			name: 'Spending',
+			transports: 'hybrid,internal'
+		}
+	],
+	signing_domain: 'getvela.app',
+	signing_venue: { type: 'in_vela' },
+	sign_in_key: { credential_id: '5afa0001', method: 'platform', transports: 'internal' }
+};
 
 let passkeyAsks = 0;
 let storage: Map<string, string>;
@@ -216,14 +220,16 @@ function refusal(requestText: string, code: string) {
 	});
 }
 
-const SIGN_IN: ShellOperation = { type: 'authenticate_passkey', method: 'platform', page: null };
+const SIGN_IN = {
+	type: 'authenticate_passkey',
+	method: 'platform'
+} as const satisfies ShellOperation;
 const PROOF: ShellOperation = {
 	type: 'sign_proof',
 	credential_id: 'ab12',
 	purpose: 'verify',
 	transports: 'internal',
-	method: 'platform',
-	page: null
+	method: 'platform'
 } as ShellOperation;
 
 /** One flow: one executor, as one machine has. */

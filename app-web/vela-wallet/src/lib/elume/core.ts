@@ -105,6 +105,8 @@ export interface ElumeConstants {
 	installationKey: string;
 	clientsKey: string;
 	chains: number[];
+	/** Spec 111 B18: where the person's own Elume is stored (`vela.elume.site`). */
+	siteKey: string;
 }
 
 let constants: ElumeConstants | null = null;
@@ -113,6 +115,15 @@ export function elumeConstants(): ElumeConstants {
 	return constants;
 }
 
+/** Spec 111 B18: the Elume asked — the stored setting when it reads as one, else Elume's own. */
+export const elumeSiteOf = (stored: string | null, dev: boolean): string =>
+	wasm.elumeSiteOf(stored ?? undefined, dev);
+/** Spec 111 B18: an Elume typed on Service endpoints, as it is stored, or why not. */
+export const elumeSiteSetting = (
+	typed: string,
+	dev: boolean
+): { ok: string } | { error: unknown } =>
+	JSON.parse(wasm.elumeSiteSetting(typed, dev)) as { ok: string } | { error: unknown };
 export const elumeInstallationId = (random: Uint8Array): string => wasm.elumeInstallationId(random);
 export const elumeLabelOk = (label: string): boolean => wasm.elumeLabelOk(label);
 export const elumeBegin = (site: string) => read<ElumeHttp>(wasm.elumeBegin(site));

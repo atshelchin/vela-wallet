@@ -52,12 +52,10 @@
 		welcomeBelongsInWallet
 	} from '#lib/intro/gate.ts';
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
-	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
 	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
-	import { ceremoniesOnSignThis, recoveryRpIdHere } from '#lib/onboarding/core/executor.ts';
-	import { openRecoveryMode, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
-	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
-	import RecoveryModeMark from '#lib/signing/ui/RecoveryModeMark.svelte';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
+	import OwnDomain from '#lib/ui/onboarding/v2/OwnDomain.svelte';
+	import { isPackagedApp } from '#lib/extension/page-url.ts';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { SUPPORTED_LOCALES, FALLBACK_LOCALE } from '#lib/i18n/locales.ts';
 	import { SITE_ORIGIN } from '#lib/site.ts';
@@ -190,7 +188,7 @@
 		return new Promise((settle) => {
 			// Spec 110 step 3: a sign-in on SignThis fails in SignThis's words.
 			pending = {
-				copy: promptCopy(kind, strings, ceremoniesOnSignThis(null)),
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis(extension ? ownRpId : null)),
 				resolve: settle
 			};
 		});
@@ -203,6 +201,10 @@
 	 * tells the person so).
 	 */
 	let signInOpen = false;
+	/** Spec 111 B18: Vela's Chrome extension, where a wallet may live under a domain of its own. */
+	const extension = isPackagedApp();
+	/** The domain the person gave the wallet's passkeys (`null`: `getvela.app`). */
+	let ownRpId = $state<string | null>(null);
 	function signInEnded(): void {
 		signInOpen = false;
 	}
@@ -270,16 +272,15 @@
 				});
 				login.start({ type: 'start' });
 			}
-			// Spec 110 D15: Recovery mode, where this shell can name its rpId —
-			// on, the account is found with this shell's own passkey call for
-			// that rpId, and filed under it.
-			login.dispatch({ type: 'recovery_known', rp_id: recoveryRpIdHere() });
+			// Spec 111 B18: in the extension, a wallet whose passkeys are under
+			// a domain the person controls — found with the extension's own
+			// passkey call for it, and filed under it.
+			login.dispatch({ type: 'own_rp_id_chosen', rp_id: extension ? ownRpId : null });
 			signInOpen = true;
-			// `page: null` — no page chosen: the core names where it runs.
 			// `address`: Add a wallet's, as typed — the core judges it
 			// (`invalid_address` is its refusal, never this screen's guess);
 			// `null` at Sign in, where the passkey goes first.
-			login.dispatch({ type: 'sign_in', method, page: null, address });
+			login.dispatch({ type: 'sign_in', method, address });
 		} finally {
 			// Handed over to `loginView.busy` — or released, if the core never
 			// came up, so the button can be pressed again.
@@ -425,7 +426,7 @@
 					<p class="noticeTitle">{strings('onboarding.login.statusCancelledTitle')}</p>
 					<p class="noticeBody">
 						{strings(
-							ceremoniesOnSignThis(null)
+							ceremoniesOnSignThis(extension ? ownRpId : null)
 								? 'onboarding.login.statusCancelledSignThis'
 								: 'onboarding.login.statusCancelledBody'
 						)}
@@ -494,17 +495,16 @@
 					<span class="doorTitle">{strings('onboarding.login.addWallet')}</span>
 					<span class="doorBody">{strings('onboarding.login.addWalletBody')}</span>
 				</button>
-				<!-- Spec 110 D15: finding an account in Recovery mode — its setting,
-				     reachable before there is an account. -->
-				<button
-					type="button"
-					class="recovery-link"
-					data-testid="welcome-recovery-mode"
-					onclick={openRecoveryMode}
-					>{data.signthis.modeTitle}{recoveryMode.rpId() !== null
-						? ` · ${data.signthis.modeOn}`
-						: ''}</button
-				>
+				{#if extension}
+					<!-- Spec 111 B18: a wallet whose passkeys are under a domain
+					     the person controls (the extension only). -->
+					<OwnDomain
+						value={ownRpId}
+						canChoose={true}
+						{strings}
+						onChoose={(rpId) => (ownRpId = rpId)}
+					/>
+				{/if}
 			</div>
 		{/if}
 	</BottomSheet>
@@ -581,12 +581,6 @@
 		/>
 	</BottomSheet>
 {/if}
-<RecoveryModeSheet m={data.signthis} closeLabel={strings('common.cancel')} />
-<RecoveryModeMark m={data.signthis} />
-
-<!-- Spec 102 R3: a sign-in the core sends to the signing page — the hand-off
-     card, under the ceremony's own title. -->
-<PageHandoffSheet m={data.handoff} {locale} closeLabel={strings('common.cancel')} kind="ceremony" />
 
 <!-- Spec 110 step 3: a getvela.app ceremony on SignThis — its line and its button. -->
 <SignThisCeremonySheet m={data.signthis} closeLabel={strings('common.cancel')} />

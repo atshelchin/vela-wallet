@@ -62,9 +62,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { adviceStanding, openReview, sheetBeside } from '#lib/agent/advice.svelte.ts';
 	import { adviceCard } from '#lib/agent/advisor.ts';
-	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
 	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
-	import { pageHandoff } from '#lib/signing/page-handoff.svelte.ts';
 	import {
 		openSignThisInPress,
 		releaseSignThisWindow,
@@ -72,17 +70,8 @@
 		signThisSession,
 		signThisWindowHeld
 	} from '#lib/signing/signthis-handoff.svelte.ts';
-	import {
-		inRecoveryHere,
-		reminderHere,
-		prepareSignThisFor,
-		signsOnSignThis
-	} from '#lib/signing/signthis-route.ts';
+	import { prepareSignThisFor, signsOnSignThis } from '#lib/signing/signthis-route.ts';
 	import { clearAccountNotHere, notHere } from '#lib/signing/account-not-here.svelte.ts';
-	import { openRecoveryMode, signThisBack } from '#lib/signing/signthis-recovery.svelte.ts';
-	import { recoveryLine } from '#lib/signing/short-sheet.ts';
-	import RecoveryModeSheet from '#lib/signing/ui/RecoveryModeSheet.svelte';
-	import RecoveryModeMark from '#lib/signing/ui/RecoveryModeMark.svelte';
 	import { shortSheet } from '#lib/signing/short-sheet.ts';
 	import { elumeBlockView } from '#lib/elume/block.ts';
 	import { armExplanation, elumeBlock, resetExplanation } from '#lib/elume/explain.svelte.ts';
@@ -428,18 +417,8 @@
 		return signsOnSignThis(request.signer_address ?? view.address, request.method);
 	});
 	/**
-	 * Spec 110 D14: Recovery mode is on for this account's rpId — the core's
-	 * route: the full sheet, said as not SignThis, signed by the wallet itself.
-	 */
-	const inRecovery = $derived.by(() => {
-		const request = signView.request;
-		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
-		return inRecoveryHere(request.signer_address ?? view.address, request.method);
-	});
-	/**
-	 * The page's check when the sheet opens — on SignThis, and in Recovery mode
-	 * too: there the wallet still tries the deployment, to say when SignThis
-	 * is back (D14). A new request forgets the last one's "not here".
+	 * The page's check when the sheet opens — on SignThis. A new request
+	 * forgets the last one's "not here".
 	 */
 	let lastRequestId: string | null = null;
 	$effect(() => {
@@ -457,18 +436,11 @@
 				elumeLink.failedFor = null;
 			});
 		}
-		if (id === null || !(onSignThis || inRecovery)) return;
+		if (id === null || !onSignThis) return;
 		const request = untrack(() => signView.request);
 		untrack(
 			() => void prepareSignThisFor(request?.signer_address ?? view.address, request?.method ?? '')
 		);
-	});
-	/** D14: the reminder of Recovery mode is due for this request (its door failed, by the core's rule). */
-	const reminderDue = $derived.by(() => {
-		const request = signView.request;
-		if (!request || !onSignThis || signThisDoor.phase !== 'failed') return false;
-		if (signThisDoor.failure === 'blocked') return false;
-		return reminderHere(request.signer_address ?? view.address, request.method);
 	});
 	/**
 	 * A window the press opened that no request was handed to — the core
@@ -842,14 +814,12 @@
 	 */
 	let signedOnPage = $state<string | null>(null);
 	$effect(() => {
-		if (pageHandoff.current?.kind !== 'signature' && signThisSession.current?.kind !== 'signature')
-			return;
+		if (signThisSession.current?.kind !== 'signature') return;
 		const id = untrack(() => signView.request?.id ?? null);
 		if (id !== null) signedOnPage = id;
 	});
 	const onPage = $derived(
-		pageHandoff.current?.kind === 'signature' ||
-			signThisSession.current?.kind === 'signature' ||
+		signThisSession.current?.kind === 'signature' ||
 			(signedOnPage !== null && signedOnPage === (signView.request?.id ?? null))
 	);
 
@@ -908,7 +878,7 @@
 	});
 	/**
 	 * Spec 110 step 3: on SignThis, the short sheet — the form only; a status
-	 * stays whole. D3: in recovery, the full sheet, saying it is not SignThis.
+	 * stays whole.
 	 */
 	const model = $derived.by(() => {
 		const sheet = advised;
@@ -922,18 +892,13 @@
 			return { ...sheet, status: { ...sheet.status, captions: [words.accountNotHere] } };
 		}
 		if (!sheet || words === undefined || sheet.status) return sheet;
-		if (inRecovery) {
-			const back = signThisBack();
-			return { ...sheet, recovery: recoveryLine(words, back) };
-		}
 		if (!onSignThis) return sheet;
 		return shortSheet(
 			sheet,
 			{
 				phase: signThisDoor.phase,
 				failure: signThisDoor.failure,
-				notice: signThisDoor.notice,
-				reminder: reminderDue
+				notice: signThisDoor.notice
 			},
 			words
 		);
@@ -943,14 +908,14 @@
 	 * Spec 110 I2: the explained block, for an account that signs on SignThis.
 	 * On the form, the one offer to sign in to Elume (only once SignThis can be
 	 * opened: the sign-in is a SignThis signature); while SignThis has the
-	 * request, what Elume says of it. Never on the full sheet (Recovery mode):
-	 * there the wallet's own sheet is all the person reads.
+	 * request, what Elume says of it. Never on the full sheet (the extension's
+	 * own confirm): there the wallet's own sheet is all the person reads.
 	 */
 	const signer = $derived(signView.request?.signer_address ?? view.address);
 	const elume = $derived.by(() => {
 		const sheet = model;
 		const words = messages.elume;
-		if (!sheet || words === undefined || !onSignThis || inRecovery || sheet.dismissOnly) {
+		if (!sheet || words === undefined || !onSignThis || sheet.dismissOnly) {
 			return undefined;
 		}
 		const requestId = signView.request?.id ?? null;
@@ -1100,17 +1065,6 @@
 			// Elume is asked about, for an account signed in to it — beside
 			// the hand-off, never before it.
 			if (onSignThis && signView.request) armExplanation(signer, signView.request.id);
-			// R22 (D4): a hand-off card this confirm raises carries its posture.
-			const confirm = model.confirm;
-			pageHandoff.posture =
-				(confirm.holdMs ?? 0) > 0 || confirm.danger
-					? {
-							danger: confirm.danger === true,
-							holdMs: confirm.holdMs ?? 0,
-							holdLabel: confirm.holdLabel ?? '',
-							againLabel: confirm.againLabel ?? ''
-						}
-					: null;
 			signRequest.dispatch({ type: 'approve_tapped', opts: approveOpts() });
 		}}
 		onmessageunread={(unread) => (unreadFor = unread ? (signView.request?.id ?? null) : null)}
@@ -1121,7 +1075,6 @@
 				signView.request?.method ?? '',
 				true
 			)}
-		onrecovery={openRecoveryMode}
 		onexplain={() => {
 			// Spec 110 I3: the person asks for an explanation on this account for
 			// the first time — it signs in now, in this press (SignThis opens).
@@ -1195,29 +1148,10 @@
 	/>
 {/if}
 
-<!--
-	The page, everywhere (owner, 2026-10-30): an account that reviews and signs
-	on its trusted page is handed there from this sheet — the hand-off card,
-	over it (a bottom sheet, so it stacks above the signing sheet on every
-	width).
--->
-{#if messages.handoff !== undefined}
-	<PageHandoffSheet
-		m={messages.handoff}
-		locale={typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en'}
-		closeLabel={messages.close}
-		kind="signature"
-	/>
-{/if}
-
 <!-- Spec 110 step 3: a key's proof the wallet still owes the registry (a
      pending upload), on SignThis — its line and its button. -->
 {#if messages.signthis !== undefined}
 	<SignThisCeremonySheet m={messages.signthis} closeLabel={messages.close} />
-	<!-- Spec 110 D14: Recovery mode — its one screen, and the standing mark
-	     while it is on, wherever a signature can be asked for. -->
-	<RecoveryModeSheet m={messages.signthis} closeLabel={messages.close} />
-	<RecoveryModeMark m={messages.signthis} />
 {/if}
 
 <style>

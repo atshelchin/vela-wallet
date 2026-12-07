@@ -594,13 +594,15 @@ describe('the wallet’s own Send writes ahead (spec 082 RJ1)', () => {
 			throw new Error('unreachable');
 		});
 		const { signChallenge } = await import('#lib/signing/sign-challenge.ts');
-		vi.mocked(signChallenge).mockRejectedValueOnce(new VenueBlockedError({ type: 'not_on_web' }));
+		vi.mocked(signChallenge).mockRejectedValueOnce(
+			new VenueBlockedError({ type: 'no_sign_this', domain: 'example.com' })
+		);
 		const executor = createSendExecutor(ports({ credentialId: () => 'cred-1' }), {
 			dispatch: () => {}
 		});
 		await expect(executor.execute(submit)).resolves.toEqual({
 			type: 'submit_failed',
-			failure: { type: 'venue_blocked', block: { type: 'not_on_web' } }
+			failure: { type: 'venue_blocked', block: { type: 'no_sign_this', domain: 'example.com' } }
 		});
 		expect(posted).not.toHaveBeenCalled();
 	});

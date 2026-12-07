@@ -1,77 +1,166 @@
 /**
- * Spec 102 R7 through the web's door: the shared vectors
- * (`rust/crates/vela-core/tests/vectors/signing-route/routes.json`, also
- * read by vela-core's own test) answered by the wasm this build ships
- * (`signingRoute`).
+ * Spec 111 B18 through the web's door: where each signature goes, answered
+ * by the wasm this build ships (`signingRoute`, `ceremonyRoute`) — the web
+ * confirms only in SignThis; the extension honours the account's choice; an
+ * endpoint signs only for an rpId its host is under; and a record from before
+ * (venue: the retired trusted page) reads as SignThis.
  */
 import '#lib/i18n/wasm-init.server.ts';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-	ceremonyRouteWebFlow,
+	ceremonyRoute,
+	signingPlan,
 	signingRoute,
 	signThisAccountAfterFlow,
-	type SignThisChannel
+	signThisEndpointAdd,
+	signThisEndpointDefault,
+	venueAllowed
 } from '#lib/core/kernels.ts';
 
-interface Vectors {
-	accounts: Record<string, unknown>;
-	cases: { account: string; method: string; route: unknown }[];
-	ceremony_flow: {
-		page: string | null;
-		rp_id: string;
-		recovery: string | null;
-		any_rp: boolean;
-		channel: SignThisChannel;
-		route: unknown;
-	}[];
-	after_flow: { account: string; channel: SignThisChannel; venue: unknown }[];
+const OFFICIAL = 'https://signthis.getvela.app';
+
+function account(domain: string, venue: unknown) {
+	return {
+		id: '5afa0001',
+		name: 'Spending',
+		address: '0x3333333333333333333333333333333333333333',
+		public_key_hex: '04' + 'a1'.repeat(64),
+		created_at_iso: '2026-10-31T00:00:00.000Z',
+		keys: [
+			{
+				credential_id: '5afa0001',
+				public_key_hex: '04' + 'a1'.repeat(64),
+				name: 'Spending',
+				transports: 'hybrid,internal'
+			}
+		],
+		signing_domain: domain,
+		signing_venue: venue,
+		sign_in_key: { credential_id: '5afa0001', method: 'platform', transports: 'internal' }
+	};
 }
 
-const VECTORS = JSON.parse(
-	readFileSync(
-		fileURLToPath(
-			new URL(
-				'../../../../../rust/crates/vela-core/tests/vectors/signing-route/routes.json',
-				import.meta.url
-			)
-		),
-		'utf8'
-	)
-) as Vectors;
+const IN_VELA = { type: 'in_vela' };
+const PAGE = { type: 'page', url: 'https://sign.getvela.app/' };
+const OWN_PAGE = { type: 'page', url: 'https://sign.example.com/' };
 
-describe('where each signature goes (R7)', () => {
-	it('answers every shared vector as the core does', () => {
-		// 45 since spec 111 took the multisig accounts' cases out.
-		expect(VECTORS.cases.length).toBeGreaterThanOrEqual(45);
-		for (const c of VECTORS.cases) {
-			expect(signingRoute(VECTORS.accounts[c.account], c.method), JSON.stringify(c)).toEqual(
-				c.route
-			);
+function endpoints(...origins: string[]): string {
+	let raw: string | null = null;
+	for (const origin of origins) {
+		const added = signThisEndpointAdd(raw, origin);
+		if (!('ok' in added)) throw new Error(added.error);
+		raw = added.ok;
+	}
+	return raw ?? '';
+}
+
+describe('the web confirms only in SignThis', () => {
+	it('every getvela.app account, whatever it stored, and every kind of signature', () => {
+		for (const venue of [IN_VELA, PAGE, { type: 'signthis', channel: 'web' }]) {
+			for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4']) {
+				expect(
+					signingRoute(account('getvela.app', venue), method, 'web', 'getvela.app', null),
+					`${JSON.stringify(venue)} ${method}`
+				).toEqual({ type: 'signthis', channel: 'web', endpoint: OFFICIAL });
+			}
 		}
+		// Nothing signs a bare digest.
+		expect(
+			signingRoute(account('getvela.app', IN_VELA), 'eth_sign', 'web', 'getvela.app', null)
+		).toBe(null);
+		expect(venueAllowed('getvela.app', { type: 'in_vela' }, 'web')).toBe(false);
+	});
+
+	it('a custom-domain account: an endpoint its domain is under, else refused with why', () => {
+		const raw = endpoints('https://sign.example.com');
+		expect(signingRoute(account('example.com', OWN_PAGE), '', 'web', 'getvela.app', raw)).toEqual({
+			type: 'signthis',
+			channel: 'web',
+			endpoint: 'https://sign.example.com'
+		});
+		expect(signingRoute(account('other.org', OWN_PAGE), '', 'web', 'getvela.app', raw)).toEqual({
+			type: 'blocked',
+			block: { type: 'no_sign_this', domain: 'other.org' }
+		});
+	});
+
+	it('the default endpoint when it can sign for the account, else the first that can', () => {
+		const raw = signThisEndpointDefault(
+			endpoints('https://a.example.com', 'https://b.example.com'),
+			'https://b.example.com'
+		);
+		expect(signingRoute(account('example.com', IN_VELA), '', 'web', 'getvela.app', raw)).toEqual({
+			type: 'signthis',
+			channel: 'web',
+			endpoint: 'https://b.example.com'
+		});
+		expect(signingRoute(account('getvela.app', IN_VELA), '', 'web', 'getvela.app', raw)).toEqual({
+			type: 'signthis',
+			channel: 'web',
+			endpoint: OFFICIAL
+		});
 	});
 });
 
-describe('a flow the person took to the extension (spec 110 D16, B48)', () => {
-	it('routes its ceremonies as the core does', () => {
-		expect(VECTORS.ceremony_flow.length).toBeGreaterThanOrEqual(15);
-		for (const c of VECTORS.ceremony_flow) {
-			expect(
-				ceremonyRouteWebFlow(c.page, c.rp_id, c.recovery, c.any_rp, c.channel),
-				JSON.stringify(c)
-			).toEqual(c.route);
-		}
+describe('the extension honours the account’s choice', () => {
+	it('its own confirm names the account’s domain; SignThis as on the web', () => {
+		expect(
+			signingRoute(account('getvela.app', IN_VELA), '', 'extension', 'getvela.app', null)
+		).toEqual({ type: 'in_vela', rp_id: 'getvela.app' });
+		expect(
+			signingRoute(account('example.com', IN_VELA), '', 'extension', 'getvela.app', null)
+		).toEqual({ type: 'in_vela', rp_id: 'example.com' });
+		expect(
+			signingRoute(
+				account('getvela.app', { type: 'signthis', channel: 'web' }),
+				'',
+				'extension',
+				'getvela.app',
+				null
+			)
+		).toEqual({ type: 'signthis', channel: 'web', endpoint: OFFICIAL });
+		expect(venueAllowed('example.com', { type: 'in_vela' }, 'extension')).toBe(true);
 	});
 
-	it('saves its account with the venue the core gives', () => {
-		expect(VECTORS.after_flow.length).toBeGreaterThanOrEqual(10);
-		for (const c of VECTORS.after_flow) {
-			const saved = signThisAccountAfterFlow(
-				VECTORS.accounts[c.account] as { signing_venue: unknown },
-				c.channel
-			);
-			expect(saved?.signing_venue, JSON.stringify(c)).toEqual(c.venue);
-		}
+	it('its ceremonies under the person’s own domain run in the extension', () => {
+		expect(ceremonyRoute('extension', 'getvela.app', null, 'example.com', 'web')).toEqual({
+			type: 'in_vela',
+			rp_id: 'example.com'
+		});
+		expect(ceremonyRoute('extension', 'getvela.app', null, null, 'web')).toEqual({
+			type: 'signthis',
+			channel: 'web',
+			endpoint: OFFICIAL
+		});
+		// The web never takes an own domain.
+		expect(ceremonyRoute('web', 'getvela.app', null, 'example.com', 'web')).toEqual({
+			type: 'signthis',
+			channel: 'web',
+			endpoint: OFFICIAL
+		});
+		expect(ceremonyRoute('web', 'localhost', null, null, 'web')).toEqual({ type: 'in_vela' });
+	});
+});
+
+describe('a record from before B18 (spec 111 B18 migration)', () => {
+	it('a trusted-page venue reads as SignThis; in Vela stays as stored', () => {
+		expect(signingPlan(account('getvela.app', PAGE))?.venue).toEqual({
+			type: 'signthis',
+			channel: 'web'
+		});
+		expect(signingPlan(account('sign.example.com', OWN_PAGE))?.venue).toEqual({
+			type: 'signthis',
+			channel: 'web'
+		});
+		expect(signingPlan(account('getvela.app', IN_VELA))?.venue).toEqual(IN_VELA);
+	});
+
+	it('a flow taken to the SignThis extension saves its venue (getvela.app only)', () => {
+		expect(
+			signThisAccountAfterFlow(account('getvela.app', IN_VELA), 'extension')?.signing_venue
+		).toEqual({ type: 'signthis', channel: 'extension' });
+		expect(
+			signThisAccountAfterFlow(account('example.com', IN_VELA), 'extension')?.signing_venue
+		).toEqual(IN_VELA);
 	});
 });

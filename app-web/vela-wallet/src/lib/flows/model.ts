@@ -1092,14 +1092,7 @@ export interface SendConfirmModel {
 		note?: string;
 		failure?: string;
 		retry?: string;
-		/** Spec 110 D14: the reminder of Recovery mode — one line and the way to the setting. */
-		reminder?: { line: string; open: string };
 	};
-	/**
-	 * Spec 110 D14: Recovery mode is on — this confirm is signed by the wallet
-	 * itself, and says it is not SignThis; `back` when SignThis answers again.
-	 */
-	recovery?: { line: string; back?: string; open: string };
 	/**
 	 * The coin being sent, drawn above the figure (founder, 2026-09-17).
 	 * The confirm page named the asset in words only while every row beneath

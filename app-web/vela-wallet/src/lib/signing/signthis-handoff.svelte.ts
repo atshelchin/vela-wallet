@@ -1,16 +1,18 @@
 /**
- * A signature handed to SignThis (spec 110 I1) — the web wallet's one venue
- * for a `getvela.app` account (`signingRouteWeb`). There is no card between
+ * A signature handed to SignThis (spec 110 I1) — the web wallet's one place
+ * to confirm (spec 111 B18), and the extension's when the person chose it. There is no card between
  * the wallet's sheet and the page ("What stays in the wallet": no second
  * card). Three moments, each on its own:
  *
  * 1. **The check, when the sheet opens** ({@link prepareSignThis}, SignThis
- *    `DEPLOY.md` §1.5): the core names the address (`signThisPins().
- *    webCheckUrl`, `b/<H>/sign.html`), this fetches it with no cache and no
- *    credentials, hashes the body, and the core rules (`signThisWebAdmit`).
- *    The door ({@link signThisDoor}) is `checking`, then `ready` with the
- *    address to open, or `failed` with why. Bytes that are not the version
- *    the core opens are never opened.
+ *    `DEPLOY.md` §1.5): for the account's endpoint — Vela's own or the
+ *    person's, verified the same way (spec 111 B18) — the core names the
+ *    pinned release addresses (`b/<H>/sign.html`), this fetches them with no
+ *    cache and no credentials, hashes the body, and the core rules
+ *    (`checkEndpoint` → `signThisEndpointAdmit`). The door
+ *    ({@link signThisDoor}) is `checking`, then `ready` with the address to
+ *    open, or `failed` with why. Bytes that are not a pinned release are
+ *    never opened.
  * 2. **The window, in the press** ({@link openSignThisInPress}): a browser
  *    opens a window only inside the person's gesture, and the wallet's
  *    confirm goes on to build the operation (nonce, fee leg, gas) before
@@ -23,8 +25,8 @@
  *    one whose `expect` is not that digest — B1), the window the press
  *    opened is adopted, and the request goes once, as the string the core
  *    built, on the page's first `ready`. Messages count only from that window
- *    (`event.source`) and only with the deployment's origin (`event.origin`,
- *    the core's pin). One answer per request: a `response` for another `id`
+ *    (`event.source`) and only with the deployment's origin (`event.origin`:
+ *    the endpoint's, or the extension's pin). One answer per request: a `response` for another `id`
  *    is ignored; the first for this `id` ends it, then `bye` and the window
  *    is closed. Nothing the page says is used before the core accepted it
  *    (the caller's `accept`: `signThisAccept` and kin).
@@ -51,22 +53,12 @@
  * the core takes the answer only from that deployment (`channel` on the kept
  * request: an answer from the other one is `wrong_origin`).
  *
- * **The reminder of Recovery mode** (spec 110 D14, `signthis-recovery.svelte.ts`):
- * every try of the web page's check is reported to the core as what it saw —
- * the hash or nothing, whether the fetch ended, whether another host the
- * wallet already talks to answered, what the SignThis extension served — and
- * a failed check is tried again by itself a few times, {@link RETRY_MS}
- * apart, so that a deployment that truly cannot serve is seen as one. Whether
- * the sheet may remind the person of the setting is the core's ruling on
- * those tries. Nothing here falls back to the wallet's own passkey call, and
- * nothing here turns Recovery mode on or off.
  */
-import type { IntegrityLine } from '#lib/core/generated/IntegrityLine.ts';
 import type { KeyLabel } from '#lib/core/generated/KeyLabel.ts';
 import {
 	signThisExtensionAdmit,
 	signThisPins,
-	signThisWebAdmit,
+	type EndpointAdmission,
 	type SignThisChannel,
 	type SignThisKept
 } from '#lib/core/kernels.ts';
@@ -77,7 +69,7 @@ import {
 	READY_MS,
 	type HandoffKind
 } from './page-handoff.svelte';
-import { probeOtherHost, reportTry } from './signthis-recovery.svelte';
+import { checkEndpoint } from './signthis-endpoints.svelte';
 
 /**
  * How long the page has to answer once it has the request: long enough to
@@ -96,15 +88,6 @@ export const ADOPT_MS = 2 * 60_000;
 /** A passed check is reused by a sheet that opens within this long of it. */
 export const CHECK_REUSE_MS = 60_000;
 
-/**
- * Spec 110 D3: a failed check is tried again by itself this long after —
- * more than the core's ten seconds between counted tries (O2).
- */
-export const RETRY_MS = 12_000;
-
-/** How many times a failed check is tried again by itself, per sheet or "Try again". */
-export const AUTO_RETRIES = 3;
-
 /** What the browser and the clock give, so a test can stand in for both. */
 export interface SignThisDeps {
 	fetch: typeof fetch;
@@ -115,11 +98,6 @@ export interface SignThisDeps {
 	sha256: (bytes: ArrayBuffer) => Promise<string>;
 	/** `n` random bytes, hex: the request id (16 bytes, SPEC §1). */
 	randomHex: (n: number) => string;
-	/**
-	 * Spec 110 D3: did a host the wallet already talks to answer just now?
-	 * Absent: no — and then no failed try counts toward the reminder.
-	 */
-	probe?: () => Promise<boolean>;
 	setInterval?: (fn: () => void, ms: number) => unknown;
 	clearInterval?: (id: unknown) => void;
 	setTimeout?: (fn: () => void, ms: number) => unknown;
@@ -144,8 +122,7 @@ export const signThisBrowserDeps: SignThisDeps = {
 	randomHex: (n) =>
 		Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) =>
 			b.toString(16).padStart(2, '0')
-		).join(''),
-	probe: () => probeOtherHost()
+		).join('')
 };
 
 /** Stands in for the browser everywhere this module is used (tests). */
@@ -167,40 +144,31 @@ const timersOf = (deps: SignThisDeps) => ({
 	unlater: deps.clearTimeout ?? ((id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>))
 });
 
-/** The web deployment, checked: the line, the address to open (or none), and what was hashed. */
-export interface CheckedSignThis {
-	line: IntegrityLine;
-	launch: string | null;
-	/** The SHA-256 of what was served; `null` when nothing could be fetched. */
-	observed: string | null;
+/** The official endpoint: Vela's own deployment (the core's pin). */
+export function officialEndpoint(): string {
+	return signThisPins().webOrigin;
 }
 
 /**
- * Fetch the page the core names, hash it, and let the core rule. The page is
- * served with `Access-Control-Allow-Origin: *` (`DEPLOY.md` §1.2); a fetch
- * that fails, redirects or answers other than 200 is no hash, and nothing
- * opens.
+ * Check the web endpoint at `origin` (Vela's own when absent): the core's
+ * ruling, and the address to open — `null` unless it serves a pinned release.
  */
-export async function checkSignThis(deps: SignThisDeps = defaultDeps): Promise<CheckedSignThis> {
-	const { webCheckUrl } = signThisPins();
-	let observed: string | null = null;
-	try {
-		const response = await deps.fetch(webCheckUrl, {
-			cache: 'no-store',
-			credentials: 'omit',
-			redirect: 'error'
-		});
-		if (response.ok) observed = await deps.sha256(await response.arrayBuffer());
-	} catch {
-		observed = null;
-	}
-	return { ...signThisWebAdmit(observed, deps.now()), observed };
+export async function checkSignThis(
+	deps: SignThisDeps = defaultDeps,
+	origin: string = officialEndpoint()
+): Promise<{ admission: EndpointAdmission; launch: string | null }> {
+	const admission = await checkEndpoint(origin, { fetch: deps.fetch, sha256: deps.sha256 });
+	return { admission, launch: admission.state === 'verified' ? admission.launch : null };
 }
 
-/** The origin a deployment's messages and answers come from: the core's pin. */
-export function originOf(channel: SignThisChannel): string {
-	const pins = signThisPins();
-	return channel === 'extension' ? pins.extensionOrigin : pins.webOrigin;
+/**
+ * The origin a deployment's messages and answers come from: the web
+ * endpoint's own (Vela's when absent), or the extension's pin.
+ */
+export function originOf(channel: SignThisChannel, endpoint?: string | null): string {
+	return channel === 'extension'
+		? signThisPins().extensionOrigin
+		: (endpoint ?? officialEndpoint());
 }
 
 /** The extension, as the core found it: there or not, and the address to open. */
@@ -258,42 +226,40 @@ export type SignThisDoorNotice = 'extension_gone' | 'extension_not_accepted';
 class SignThisDoor {
 	phase = $state<SignThisDoorPhase>('idle');
 	failure = $state<SignThisDoorFailure | null>(null);
-	/** The core's integrity line, once a check of the web page ran. */
-	line = $state<IntegrityLine | null>(null);
+	/** The core's ruling on the last check of a web endpoint. */
+	admission = $state<EndpointAdmission | null>(null);
 	/** The deployment checked — and, while `ready`, the one the press opens. */
 	channel = $state<SignThisChannel>('web');
+	/** The web endpoint checked (its origin), for the web channel. */
+	endpoint = $state<string | null>(null);
 	/**
-	 * The extension was asked for and could not be used: the web page was
+	 * The extension was asked for and could not be used: a web endpoint was
 	 * checked instead. Said on the sheet, once.
 	 */
 	notice = $state<SignThisDoorNotice | null>(null);
 	/** The deployment the caller asked for (the account's choice). */
 	asked: SignThisChannel = 'web';
+	/** The web endpoint the caller asked for. */
+	askedEndpoint: string | null = null;
 	/** The checked address (`#ch=post`), only while `ready`. */
 	launch: string | null = null;
 	checkedAt = 0;
 	generation = 0;
 	inflight: Promise<void> | null = null;
-	/** Spec 110 D3: tries of a failed check still to make by itself. */
-	retriesLeft = 0;
-	/** The re-check waiting to run, if any. */
-	retry: unknown = null;
-	/** What the re-check runs with. */
-	retryDeps: SignThisDeps | null = null;
 }
 
 /** What a sheet asks the door to check. */
 export interface SignThisDoorAsk {
-	/** The account's SignThis: the web page (the default), or the extension it chose. */
+	/** The account's SignThis: a web endpoint (the default), or the extension it chose. */
 	channel?: SignThisChannel;
+	/** The web endpoint (its origin) the account signs on; absent: Vela's own. */
+	endpoint?: string;
 	/**
-	 * The chosen extension is gone, or not a version the core accepts: the
-	 * web page is checked in its place — and this is told why, to put the
-	 * account back on the web page.
+	 * The chosen extension is gone, or not a version the core accepts: a web
+	 * endpoint is checked in its place — and this is told why, to put the
+	 * account back on the web.
 	 */
 	onUnusable?: (why: SignThisDoorNotice) => void;
-	/** The door's own re-check of a failed check (not a sheet, not the person). */
-	auto?: boolean;
 }
 
 /** The SignThis page's check for the sheet on screen. */
@@ -306,8 +272,9 @@ export const signThisDoor = new SignThisDoor();
  *
  * `ask.channel` `extension`: the extension's page is fetched and the core
  * rules on its hash; accepted, the door opens it. Absent, or a version the
- * core does not accept — never opened: the web page is checked instead, the
- * door says why ({@link SignThisDoor.notice}) and `ask.onUnusable` is told.
+ * core does not accept — never opened: the web endpoint is checked instead,
+ * the door says why ({@link SignThisDoor.notice}) and `ask.onUnusable` is
+ * told.
  */
 export function prepareSignThis(
 	deps: SignThisDeps = defaultDeps,
@@ -316,50 +283,43 @@ export function prepareSignThis(
 ): Promise<void> {
 	const door = signThisDoor;
 	const asked = ask.channel ?? 'web';
-	if (!again && door.asked === asked && door.phase === 'checking' && door.inflight) {
+	const endpoint = ask.endpoint ?? officialEndpoint();
+	const same = door.asked === asked && (asked === 'extension' || door.askedEndpoint === endpoint);
+	if (!again && same && door.phase === 'checking' && door.inflight) {
 		return door.inflight;
 	}
 	// A passed check of this deployment is reused — also one made in place of
-	// the extension the account chose (it was gone): the sheet that asks
-	// again for the web page, the account now on it, keeps the line that says
-	// why, once.
+	// the extension the account chose (it was gone).
 	if (
 		!again &&
 		door.phase === 'ready' &&
-		(door.asked === asked || door.channel === asked) &&
+		(same || (door.channel === asked && door.endpoint === endpoint)) &&
 		deps.now() - door.checkedAt < CHECK_REUSE_MS
 	) {
 		return Promise.resolve();
 	}
 	const generation = ++door.generation;
 	const { later, unlater } = timersOf(deps);
-	if (door.retry !== null && door.retryDeps !== null) timersOf(door.retryDeps).unlater(door.retry);
-	door.retry = null;
-	// A sheet opening, or the person's "Try again", starts a new run of tries;
-	// the door's own re-check carries on the one it is in.
-	if (!ask.auto) door.retriesLeft = AUTO_RETRIES;
 	door.asked = asked;
+	door.askedEndpoint = endpoint;
 	door.phase = 'checking';
 	door.failure = null;
 	door.launch = null;
 	door.notice = null;
 	const run = (async () => {
 		let deadline: unknown = null;
-		// What the extension's page served, when it was looked for in this run.
-		const seen: { extension: FoundExtension | null } = { extension: null };
 		const checked = await Promise.race([
 			(async () => {
 				if (asked === 'extension') {
 					const extension = await checkSignThisExtension(deps);
-					seen.extension = extension;
 					if (extension.launch !== null) return { channel: 'extension' as const, extension };
 					return {
 						channel: 'web' as const,
 						unusable: extension.found,
-						web: await checkSignThis(deps)
+						web: await checkSignThis(deps, endpoint)
 					};
 				}
-				return { channel: 'web' as const, web: await checkSignThis(deps) };
+				return { channel: 'web' as const, web: await checkSignThis(deps, endpoint) };
 			})(),
 			new Promise<null>((resolve) => {
 				deadline = later(() => resolve(null), CHECK_MS);
@@ -371,39 +331,11 @@ export function prepareSignThis(
 		if (checked === null) {
 			door.phase = 'failed';
 			door.failure = 'slow';
-			// D3: no answer by the time limit. The core counts it only if another
-			// host answered during this same try (a deployment that drops packets),
-			// never when nothing else answered either (a slow or dead network).
-			const [otherHost, extension] = await Promise.all([
-				deps.probe ? deps.probe().catch(() => false) : Promise.resolve(false),
-				seen.extension ?? checkSignThisExtension(deps)
-			]);
-			reportTry(
-				{
-					web: null,
-					ended: false,
-					otherHost,
-					extensionChecked: true,
-					extension: extension.observed
-				},
-				deps.now()
-			);
-			if (generation === door.generation) retryLater(deps, generation);
 			return;
 		}
 		if (checked.channel === 'extension') {
-			// D3: an accepted SignThis is here — the core forgets every try before.
-			reportTry(
-				{
-					web: null,
-					ended: false,
-					otherHost: false,
-					extensionChecked: true,
-					extension: checked.extension.observed
-				},
-				deps.now()
-			);
 			door.channel = 'extension';
+			door.endpoint = null;
 			door.launch = checked.extension.launch;
 			door.checkedAt = deps.now();
 			door.phase = 'ready';
@@ -416,46 +348,18 @@ export function prepareSignThis(
 			try {
 				ask.onUnusable?.(why);
 			} catch {
-				/* the account stays as it was; the web page is used now all the same */
+				/* the account stays as it was; the web endpoint is used now all the same */
 			}
 		}
 		door.channel = 'web';
-		door.line = checked.web.line;
+		door.endpoint = endpoint;
+		door.admission = checked.web.admission;
 		if (checked.web.launch === null) {
 			door.phase = 'failed';
-			door.failure = checked.web.observed === null ? 'unreachable' : 'not_accepted';
-			// D3: what this try saw, for the core to count — whether another host
-			// answered at this moment, and whether the extension is there.
-			const observed = checked.web.observed;
-			const [otherHost, extension] = await Promise.all([
-				deps.probe ? deps.probe().catch(() => false) : Promise.resolve(false),
-				seen.extension ?? checkSignThisExtension(deps)
-			]);
-			reportTry(
-				{
-					web: observed,
-					ended: true,
-					otherHost,
-					extensionChecked: true,
-					extension: extension.observed
-				},
-				deps.now()
-			);
-			// A newer check began meanwhile: it carries the tries on.
-			if (generation === door.generation) retryLater(deps, generation);
+			door.failure = checked.web.admission.state === 'not_release' ? 'not_accepted' : 'unreachable';
 			return;
 		}
-		// The web page served the version the core opens: SignThis answers.
-		reportTry(
-			{
-				web: checked.web.observed,
-				ended: true,
-				otherHost: false,
-				extensionChecked: false,
-				extension: null
-			},
-			deps.now()
-		);
+		// The endpoint served a pinned release: SignThis answers.
 		door.launch = checked.web.launch;
 		door.checkedAt = deps.now();
 		door.phase = 'ready';
@@ -464,42 +368,18 @@ export function prepareSignThis(
 	return run;
 }
 
-/**
- * Spec 110 D3: a check that failed is tried again by itself, {@link RETRY_MS}
- * later, while this run of tries has some left and nothing newer started —
- * so that the core sees a deployment that cannot serve, not one failure. Not
- * when it is no longer the door's run (a newer check began).
- * A blocked window is not a failed check, and is not tried again.
- */
-function retryLater(deps: SignThisDeps, generation: number): void {
-	const door = signThisDoor;
-	if (door.retriesLeft <= 0) return;
-	door.retriesLeft -= 1;
-	door.retryDeps = deps;
-	door.retry = timersOf(deps).later(() => {
-		door.retry = null;
-		if (generation !== door.generation || door.phase !== 'failed') return;
-		if (door.failure === 'blocked') return;
-		void prepareSignThis(deps, true, { channel: door.asked, auto: true });
-	}, RETRY_MS);
-}
-
 /** Forget the door (tests; a sheet for an account that does not sign here). */
 export function resetSignThisDoor(): void {
 	releaseSignThisWindow();
-	if (signThisDoor.retry !== null && signThisDoor.retryDeps !== null) {
-		timersOf(signThisDoor.retryDeps).unlater(signThisDoor.retry);
-	}
-	signThisDoor.retry = null;
-	signThisDoor.retryDeps = null;
-	signThisDoor.retriesLeft = 0;
 	signThisDoor.generation += 1;
 	signThisDoor.phase = 'idle';
 	signThisDoor.failure = null;
-	signThisDoor.line = null;
+	signThisDoor.admission = null;
 	signThisDoor.channel = 'web';
+	signThisDoor.endpoint = null;
 	signThisDoor.notice = null;
 	signThisDoor.asked = 'web';
+	signThisDoor.askedEndpoint = null;
 	signThisDoor.launch = null;
 	signThisDoor.checkedAt = 0;
 	signThisDoor.inflight = null;
@@ -513,6 +393,8 @@ interface PendingWindow {
 	win: Window;
 	/** The deployment it shows: its messages count only from that origin. */
 	channel: SignThisChannel;
+	/** The web endpoint it shows, for the web channel. */
+	endpoint: string | null;
 	/** The page said `ready` before its request was built. */
 	ready: boolean;
 	/** How many requests this press will hand it (one, or two for "approve and execute"). */
@@ -544,6 +426,7 @@ export function openSignThisInPress(deps: SignThisDeps = defaultDeps, requests =
 	const held: PendingWindow = {
 		win,
 		channel: door.channel,
+		endpoint: door.endpoint,
 		ready: false,
 		left: Math.max(1, requests),
 		stopListening: () => {},
@@ -579,13 +462,11 @@ export function openCheckedExtensionInPress(
 	if (deps.now() - found.checkedAt >= CHECK_REUSE_MS) return false;
 	const door = signThisDoor;
 	// Whatever the door was checking for this card (the web page) is dropped.
-	if (door.retry !== null && door.retryDeps !== null) timersOf(door.retryDeps).unlater(door.retry);
-	door.retry = null;
-	door.retriesLeft = 0;
 	door.generation += 1;
 	door.inflight = null;
 	door.asked = 'extension';
 	door.channel = 'extension';
+	door.endpoint = null;
 	door.failure = null;
 	door.notice = null;
 	door.launch = found.launch;
@@ -600,7 +481,7 @@ export function openCheckedExtensionInPress(
  */
 function hold(held: PendingWindow, ms: number): void {
 	const { deps, win } = held;
-	const origin = originOf(held.channel);
+	const origin = originOf(held.channel, held.endpoint);
 	const { later } = timersOf(deps);
 	held.stopListening = deps.listen((event) => {
 		if (event.source !== win || event.origin !== origin) return;
@@ -624,7 +505,9 @@ export function releaseSignThisWindow(): void {
 	held.stopListening();
 	timersOf(held.deps).unlater(held.expire);
 	try {
-		if (!held.win.closed) held.win.postMessage({ signthis: 'bye' }, originOf(held.channel));
+		if (!held.win.closed) {
+			held.win.postMessage({ signthis: 'bye' }, originOf(held.channel, held.endpoint));
+		}
 	} catch {
 		/* gone already */
 	}
@@ -692,9 +575,11 @@ export interface SignThisHandoffInput<T> {
 	signal?: AbortSignal;
 	/**
 	 * The account's SignThis, for a path whose press opened no window: the
-	 * deployment checked (and opened) here. The web page when absent.
+	 * deployment checked (and opened) here. A web endpoint when absent.
 	 */
 	channel?: SignThisChannel;
+	/** The web endpoint (its origin) for such a path; absent: Vela's own. */
+	endpoint?: string;
 	/** Told when the chosen extension cannot be used (the web page is used instead). */
 	onUnusable?: SignThisDoorAsk['onUnusable'];
 	/** Tell the asker the request is still being answered (the extension's request claim). */
@@ -704,14 +589,14 @@ export interface SignThisHandoffInput<T> {
 /** The core's refusal of an answer, as the hand-off's outcome. */
 function answerFailure(code: string): PageHandoffError {
 	// The person said no on the page.
-	if (code === 'declined') return new PageHandoffError('declined', null, 'user_rejected');
+	if (code === 'declined') return new PageHandoffError('declined', 'user_rejected');
 	// The page refused the request by its own rules (SPEC §6), `mismatch` too.
 	if (code.startsWith('refused:')) {
 		signThisSession.lastRefusal = code.slice('refused:'.length);
-		return new PageHandoffError('declined', null, 'refused');
+		return new PageHandoffError('declined', 'refused');
 	}
 	// The core would not take the answer: it is not this request's signature.
-	return new PageHandoffError('unverified', null, code);
+	return new PageHandoffError('unverified', code);
 }
 
 /**
@@ -731,6 +616,7 @@ export async function handOffToSignThis<T>(
 	// The one origin a message counts from: the core's pin for the deployment
 	// the window shows, never the page's word. Set once the window is known.
 	let channel: SignThisChannel = 'web';
+	let endpoint: string | null = null;
 	let origin = originOf(channel);
 	let settle: { resolve: (a: T) => void; reject: (e: unknown) => void } | null = null;
 	const done = new Promise<T>((resolve, reject) => {
@@ -803,7 +689,8 @@ export async function handOffToSignThis<T>(
 	if (held !== null) {
 		win = held.win;
 		channel = held.channel;
-		origin = originOf(channel);
+		endpoint = held.endpoint;
+		origin = originOf(channel, endpoint);
 		readySeen = held.ready;
 		after = held.left - 1;
 		let closed: boolean;
@@ -813,29 +700,32 @@ export async function handOffToSignThis<T>(
 			closed = true;
 		}
 		if (closed) {
-			finish(new PageHandoffError('silent', null, 'closed'));
+			finish(new PageHandoffError('silent', 'closed'));
 			return done;
 		}
 	} else {
 		// No window from the press: the check (only a passed one opens), then
 		// the window — which the browser may block outside the press.
 		const asked = input.channel ?? 'web';
-		if (signThisDoor.phase !== 'ready' || signThisDoor.asked !== asked) {
-			await prepareSignThis(deps, false, { channel: asked, onUnusable: input.onUnusable });
-		}
+		await prepareSignThis(deps, false, {
+			channel: asked,
+			endpoint: input.endpoint,
+			onUnusable: input.onUnusable
+		});
 		if (finished) return done;
 		const launch = signThisDoor.phase === 'ready' ? signThisDoor.launch : null;
 		if (launch === null) {
-			finish(new PageHandoffError('not_opened', signThisDoor.line, signThisDoor.failure ?? ''));
+			finish(new PageHandoffError('not_opened', signThisDoor.failure ?? ''));
 			return done;
 		}
 		channel = signThisDoor.channel;
-		origin = originOf(channel);
+		endpoint = signThisDoor.endpoint;
+		origin = originOf(channel, endpoint);
 		win = deps.open(launch);
 		if (win === null) {
 			signThisDoor.phase = 'failed';
 			signThisDoor.failure = 'blocked';
-			finish(new PageHandoffError('not_opened', signThisDoor.line, 'blocked'));
+			finish(new PageHandoffError('not_opened', 'blocked'));
 			return done;
 		}
 	}
@@ -874,7 +764,11 @@ export async function handOffToSignThis<T>(
 		let accepted: T;
 		try {
 			// Held by the core to the deployment this window shows.
-			accepted = input.accept(data.response, { ...kept, channel });
+			accepted = input.accept(data.response, {
+				...kept,
+				channel,
+				endpoint: channel === 'web' ? (endpoint ?? undefined) : undefined
+			});
 		} catch (error) {
 			end(answerFailure(error instanceof Error ? error.message : String(error)));
 			return;
@@ -888,6 +782,7 @@ export async function handOffToSignThis<T>(
 				{
 					win: opened,
 					channel,
+					endpoint,
 					ready: true,
 					left: after,
 					stopListening: () => {},
@@ -914,7 +809,7 @@ export async function handOffToSignThis<T>(
 		const now = deps.now();
 		// Closed before it answered: neither the person's "no" on the page nor
 		// the page's refusal — its own outcome, nothing signed.
-		if (closed) finish(new PageHandoffError('silent', null, 'closed'));
+		if (closed) finish(new PageHandoffError('silent', 'closed'));
 		else if (readyBy !== null && now >= readyBy) end(new PageHandoffError('silent'));
 		else if (answerBy !== null && now >= answerBy) end(new PageHandoffError('silent'));
 	}, 500);

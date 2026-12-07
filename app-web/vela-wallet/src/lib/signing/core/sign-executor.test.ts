@@ -132,11 +132,12 @@ describe('the receipt wait, as the core hears it', () => {
  */
 describe('a venue the web cannot use', () => {
 	it('is venue_blocked with the core’s block, never `failed`', async () => {
-		submit.impl = () => Promise.reject(new VenueBlockedError({ type: 'not_on_web' }));
+		submit.impl = () =>
+			Promise.reject(new VenueBlockedError({ type: 'no_sign_this', domain: 'example.com' }));
 		const result = await createSignExecutor(makePorts()).execute(signAndSubmit);
 		expect(result).toMatchObject({
 			type: 'submit',
-			outcome: { type: 'venue_blocked', block: { type: 'not_on_web' } }
+			outcome: { type: 'venue_blocked', block: { type: 'no_sign_this', domain: 'example.com' } }
 		});
 	});
 });

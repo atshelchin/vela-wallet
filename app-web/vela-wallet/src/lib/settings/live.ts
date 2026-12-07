@@ -2054,7 +2054,7 @@ export function walletKeysModel(
 		// while it is still being asked.
 		note: keys !== null && !asking && keys.source === 'device' ? m.keys.fromDevice : undefined,
 		domain:
-			customDomain === undefined ? undefined : fill(m.signing.keysOn, { domain: customDomain }),
+			customDomain === undefined ? undefined : fill(m.signthis.keysOn, { domain: customDomain }),
 		rows,
 		copy: { action: m.keys.copy, done: m.keys.copied }
 	};

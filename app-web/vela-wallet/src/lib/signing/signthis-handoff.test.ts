@@ -1,9 +1,11 @@
 /**
- * Spec 110 step 3 on the web: every `getvela.app` account signs on SignThis
- * over the postMessage channel (SignThis `CHANNELS.md` §2) — the page checked
- * when the sheet opens (`DEPLOY.md` §1.5), opened in the confirm's press, no
- * card between, and the answer accepted only as the core accepts it
- * (`signthis::answer`, B1 in the core).
+ * Spec 110 step 3, spec 111 B18 on the web: every account confirms on
+ * SignThis over the postMessage channel (SignThis `CHANNELS.md` §2) — the
+ * endpoint (Vela's own or the person's) checked by its hash when the sheet
+ * opens (`DEPLOY.md` §1.5), opened in the confirm's press, no card between,
+ * and the answer accepted only as the core accepts it (`signthis::answer`,
+ * B1 in the core): from that endpoint's origin, at a pinned release. In Vela's
+ * extension an account may confirm in the extension's own sheet instead.
  *
  * The browser (fetch, the window, its messages, the clock and its timers) is
  * stood in for; the core is real, and so is the passkey's signature: a P-256
@@ -16,23 +18,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	keccak256,
 	signThisAccept,
-	signThisPins,
-	signThisReminder,
-	signThisSignatureRequest,
-	signThisTriesForget
+	signThisEndpointAdd,
+	signThisSignatureRequest
 } from '#lib/core/kernels.ts';
-import { PARALLEL_FLAG_KEY } from '#lib/dev/parallel-flag.svelte.ts';
 import { notHere } from './account-not-here.svelte';
 import { computeSafeMessageHash } from '#lib/services/safe-transaction.ts';
 import { saveAccount } from '#lib/onboarding/core/storage.ts';
 import type { Account } from '#lib/onboarding/generated/Account.ts';
-import { pageHandoff, PageHandoffError, READY_MS } from './page-handoff.svelte';
+import { PageHandoffError, READY_MS } from './page-handoff.svelte';
 import {
 	ADOPT_MS,
 	ANSWER_MS,
-	AUTO_RETRIES,
 	CHECK_REUSE_MS,
-	RETRY_MS,
 	handOffToSignThis,
 	openSignThisInPress,
 	prepareSignThis,
@@ -44,20 +41,13 @@ import {
 	signThisWindowHeld,
 	type SignThisDeps
 } from './signthis-handoff.svelte';
-import {
-	inRecoveryHere,
-	prepareSignThisFor,
-	reminderHere,
-	routeHere,
-	signsOnSignThis
-} from './signthis-route';
-import { recoveryMode, signThisBack, signThisTries } from './signthis-recovery.svelte';
+import { prepareSignThisFor, routeHere, signsOnSignThis } from './signthis-route';
+import { ENDPOINTS_KEY } from './signthis-endpoints.svelte';
 import {
 	AccountNotHereError,
-	RecoveryAnswerError,
+	OwnAnswerError,
 	PageDeclinedError,
 	PageSignFailedError,
-	setPageHandoffDeps,
 	setSignThisDeps,
 	signChallenge,
 	VenueBlockedError
@@ -154,19 +144,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	signThisTriesForget();
-	recoveryMode.forgetVisit();
-	signThisTries.reminder = null;
 	vi.unstubAllGlobals();
 	setSignThisDeps(undefined);
 	setSignThisDefaultDeps(undefined);
-	setPageHandoffDeps(undefined);
 	resetSignThisDoor();
 	signThisSession.current = null;
-	pageHandoff.current = null;
 });
 
-const PINS = signThisPins();
 const ORIGIN = 'https://signthis.getvela.app';
 const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
 const CHAIN = 5042002;
@@ -188,7 +172,7 @@ function der(raw: Uint8Array): Uint8Array {
 	return new Uint8Array([0x30, r.length + s.length, ...r, ...s]);
 }
 
-/** A `getvela.app` account with a real P-256 key, whose venue is `venue`. */
+/** An account with a real P-256 key on `domain` (`getvela.app` by default), whose venue is `venue`. */
 async function account(venue: unknown = { type: 'in_vela' }, domain = 'getvela.app') {
 	const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
 		'sign',
@@ -225,6 +209,8 @@ interface Answering {
 	origin?: string;
 	version?: string;
 	uv?: boolean;
+	/** The rpId the authenticator and the page signed for; absent: `getvela.app`. */
+	rpId?: string;
 }
 
 /**
@@ -235,7 +221,9 @@ async function answerTo(requestText: string, a: Answering): Promise<string> {
 	const request = JSON.parse(requestText) as { id: string; params: { expect: string } };
 	const expect = a.challenge ?? Buffer.from(request.params.expect.slice(2), 'hex');
 	const auth = Buffer.concat([
-		createHash('sha256').update('getvela.app').digest(),
+		createHash('sha256')
+			.update(a.rpId ?? 'getvela.app')
+			.digest(),
 		Buffer.from([a.uv === false ? 0x01 : 0x05, 0, 0, 0, 1])
 	]);
 	const client = Buffer.from(
@@ -254,7 +242,7 @@ async function answerTo(requestText: string, a: Answering): Promise<string> {
 		v: 1,
 		id: request.id,
 		requestHash: '0x' + createHash('sha256').update(requestText, 'utf8').digest('hex'),
-		signer: { version: '0x' + (a.version ?? H), rpId: 'getvela.app' },
+		signer: { version: '0x' + (a.version ?? H), rpId: a.rpId ?? 'getvela.app' },
 		result: {
 			challenge: '0x' + hexOf(expect),
 			assertion: {
@@ -289,8 +277,6 @@ function browser(
 		never?: boolean;
 		/** What the SignThis extension's sign.html serves; absent: not installed. */
 		extension?: string;
-		/** D3: whether another host the wallet talks to answers; absent: yes. */
-		otherHost?: boolean;
 	} = {}
 ) {
 	const sent: { message: unknown; origin: string }[] = [];
@@ -345,7 +331,6 @@ function browser(
 				: createHash('sha256').update(Buffer.from(bytes)).digest('hex'),
 		// A new id for every request: 16 bytes, counting.
 		randomHex: (n) => (++ids).toString(16).padStart(2 * n, '0'),
-		probe: async () => opts.otherHost ?? true,
 		setInterval: (fn) => {
 			watches.push(fn);
 			return watches.length - 1;
@@ -448,51 +433,34 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 		expect(localStorage.getItem('vela.accounts')).toBe(before);
 	});
 
-	it('an account that signed on sign.getvela.app goes to SignThis — the old page is not asked', async () => {
+	it('an account that signed on sign.getvela.app goes to SignThis — the retired page is not asked', async () => {
 		const { keys } = await account({ type: 'page', url: 'https://sign.getvela.app/' });
 		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(true);
 		expect(signsOnSignThis(ADDRESS, '')).toBe(true);
 		const b = browser();
-		const old = vi.fn(async () => new Response('', { status: 500 }));
-		setPageHandoffDeps({
-			fetch: old as unknown as typeof fetch,
-			open: () => null,
-			now: () => Date.now(),
-			lang: () => 'en',
-			listen: () => () => {},
-			sha256: async () => ''
-		});
 		await start(b, keys);
-		expect(old).not.toHaveBeenCalled();
-		expect(pageHandoff.current).toBeNull();
+		expect(b.fetched.every((f) => !f.url.includes('sign.getvela.app/'))).toBe(true);
 		expect(b.fetched[0].url).toBe(`${ORIGIN}/b/${H}/sign.html`);
 	});
 
-	it('a custom-domain account keeps its own page, and SignThis is never fetched', async () => {
-		const { keys } = await account(
+	it('a custom-domain account goes to the person’s SignThis on its domain, and its answer is held there', async () => {
+		const own = 'https://sign.example.com';
+		const added = signThisEndpointAdd(null, own);
+		localStorage.setItem(ENDPOINTS_KEY, 'ok' in added ? added.ok : '');
+		const { keys, pair, credentialId } = await account(
 			{ type: 'page', url: 'https://sign.example.com/' },
-			'sign.example.com'
+			'example.com'
 		);
 		expect(
 			routeHere(JSON.parse(localStorage.getItem('vela.accounts')!)[0], 'personal_sign')
-		).toEqual({
-			type: 'page',
-			url: 'https://sign.example.com/'
-		});
-		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(false);
+		).toEqual({ type: 'signthis', channel: 'web', endpoint: own });
 		const b = browser();
 		setSignThisDeps(b.deps);
 		setSignThisDefaultDeps(b.deps);
-		setPageHandoffDeps({
-			fetch: (async () => {
-				throw new TypeError('offline');
-			}) as typeof fetch,
-			open: () => null,
-			now: () => Date.now(),
-			lang: () => 'en',
-			listen: () => () => {},
-			sha256: async () => ''
-		});
+		await prepareSignThisFor(ADDRESS, 'personal_sign');
+		expect(b.fetched[0].url).toBe(`${own}/b/${H}/sign.html`);
+		expect(openSignThisInPress(b.deps)).toBe(true);
+		expect(b.deps.open).toHaveBeenCalledWith(`${own}/b/${H}/sign.html#ch=post`);
 		const asks = personalSign();
 		const pending = signChallenge(asks.challenge, {
 			account: ADDRESS,
@@ -501,25 +469,54 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 			request: asks.request
 		});
 		pending.catch(() => {});
-		await vi.waitFor(() => expect(pageHandoff.current?.host).toBe('sign.example.com'));
-		expect(b.fetched).toHaveLength(0);
-		pageHandoff.current?.cancel();
-		await expect(pending).rejects.toBeInstanceOf(PageDeclinedError);
+		await vi.waitFor(() => expect(signThisSession.current).not.toBeNull());
+		b.from({ signthis: 'ready', v: 1 }, own);
+		// The request names the account's own rpId.
+		expect(JSON.parse(b.requestText()).rpId).toBe('example.com');
+		// An answer from Vela's own deployment is not from the window opened: ignored.
+		b.from(
+			{
+				signthis: 'response',
+				response: await answerTo(b.requestText(), {
+					key: pair.privateKey,
+					credentialId,
+					rpId: 'example.com'
+				})
+			},
+			ORIGIN
+		);
+		b.from(
+			{
+				signthis: 'response',
+				response: await answerTo(b.requestText(), {
+					key: pair.privateKey,
+					credentialId,
+					rpId: 'example.com',
+					origin: own
+				})
+			},
+			own
+		);
+		await expect(pending).resolves.toMatchObject({ credentialId });
+		expect(passkeyAsks).toBe(0);
 	});
 
-	it('a custom-domain account Vela cannot reach stays blocked with its reason', async () => {
+	it('a custom-domain account no SignThis here can sign for is refused with the reason', async () => {
 		const { keys } = await account({ type: 'in_vela' }, 'sign.example.com');
 		const b = browser();
 		setSignThisDeps(b.deps);
 		const asks = personalSign();
-		await expect(
-			signChallenge(asks.challenge, {
-				account: ADDRESS,
-				keys,
-				credentials: [],
-				request: asks.request
-			})
-		).rejects.toBeInstanceOf(VenueBlockedError);
+		const error = await signChallenge(asks.challenge, {
+			account: ADDRESS,
+			keys,
+			credentials: [],
+			request: asks.request
+		}).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(VenueBlockedError);
+		expect((error as VenueBlockedError).block).toEqual({
+			type: 'no_sign_this',
+			domain: 'sign.example.com'
+		});
 		expect(b.fetched).toHaveLength(0);
 		expect(passkeyAsks).toBe(0);
 	});
@@ -549,11 +546,10 @@ describe('the check, when the sheet opens', () => {
 		expect(b.fetched[0].init?.credentials).toBe('omit');
 		expect(b.fetched[0].init?.redirect).toBe('error');
 		expect(signThisDoor.phase).toBe('ready');
-		expect(signThisDoor.line?.version).toBe(H.slice(0, 8));
+		expect(signThisDoor.admission).toMatchObject({ state: 'verified', version: H });
 		expect(b.deps.open).not.toHaveBeenCalled();
 		expect(openSignThisInPress(b.deps)).toBe(true);
 		expect(b.deps.open).toHaveBeenCalledWith(`${ORIGIN}/b/${H}/sign.html#ch=post`);
-		expect(PINS.webLaunch).toBe(`${ORIGIN}/b/${H}/sign.html#ch=post`);
 	});
 
 	it('a page whose hash is not accepted is never opened — not by the press, not by the hand-off', async () => {
@@ -564,7 +560,7 @@ describe('the check, when the sheet opens', () => {
 		await prepareSignThis(b.deps);
 		expect(signThisDoor.phase).toBe('failed');
 		expect(signThisDoor.failure).toBe('not_accepted');
-		expect(signThisDoor.line?.opens).toBe(false);
+		expect(signThisDoor.admission?.state).toBe('not_release');
 		expect(openSignThisInPress(b.deps)).toBe(false);
 		const asks = personalSign();
 		const error = await signChallenge(asks.challenge, {
@@ -668,7 +664,6 @@ describe('the press opens the page; no card', () => {
 		const { keys } = await account();
 		const b = browser();
 		await start(b, keys);
-		expect(pageHandoff.current).toBeNull();
 		expect(signThisSession.current?.kind).toBe('signature');
 	});
 
@@ -1234,65 +1229,39 @@ describe('the extension (D13, S6): found by its hash, opened only when the core 
  * and the person's to take. Each rule, held here by a test that fails when
  * the core's check is taken away.
  */
-describe('Recovery mode (D14, D15): a setting the person turns on; the wallet only reminds', () => {
-	/** The sheet opens, then the door tries again by itself, spaced, until three tries failed. */
-	async function threeFailures(b: ReturnType<typeof browser>, spacing = RETRY_MS) {
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		await prepareSignThisFor(ADDRESS, 'personal_sign');
-		for (let i = 1; i < 3; i++) {
-			b.pass(spacing);
-			await vi.waitFor(() => expect(signThisDoor.phase).toBe('failed'));
-			await flush();
-		}
+/**
+ * Spec 111 B18: Vela's Chrome extension may confirm an account in its own
+ * sheet (its code is installed, not served per load): its passkey call names
+ * the account's domain, and the answer is taken only as the core takes it
+ * (`ownAccept`). The web never does: a record that says Vela is confirmed on
+ * SignThis there.
+ */
+describe('the extension’s own confirm (B18)', () => {
+	function inExtension() {
+		const extension = {
+			protocol: 'chrome-extension:',
+			hostname: 'bjbdmnmpgcfkocfcfdocopkioacojkhl',
+			origin: 'https://wallet.getvela.app'
+		};
+		vi.stubGlobal('location', extension);
+		vi.stubGlobal('window', { location: extension, PublicKeyCredential: function () {} });
 	}
-	const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-	const webTries = (b: ReturnType<typeof browser>) =>
-		b.fetched.filter((f) => f.url === `${ORIGIN}/b/${H}/sign.html`).length;
-	/** Stored as the setting writes it, and read back as another document would. */
-	const stored = (value: string | null) => {
-		if (value === null) localStorage.removeItem('vela.recoveryMode');
-		else localStorage.setItem('vela.recoveryMode', value);
-		recoveryMode.forgetVisit();
-	};
 
-	it('the reminder: a failed check is tried again by itself; the third spaced failure makes it due — never the first two, and it routes nothing', async () => {
-		await account();
-		const b = browser({ served: null });
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		await prepareSignThisFor(ADDRESS, 'personal_sign');
-		expect(signThisDoor.failure).toBe('unreachable');
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
-		b.pass(RETRY_MS);
-		await vi.waitFor(() => expect(webTries(b)).toBe(2));
-		await flush();
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
-		b.pass(RETRY_MS);
-		await vi.waitFor(() => expect(webTries(b)).toBe(3));
-		await flush();
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
-		expect(signThisTries.reminder).toEqual({ state: 'due', failed: 'unreachable', failures: 3 });
-		// A reminder is not recovery: the route is SignThis until the person turns the mode on.
-		expect(recoveryMode.on()).toBe(false);
-		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(true);
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
-		// The door stops trying by itself after its few tries.
-		for (let i = 0; i < AUTO_RETRIES + 2; i++) {
-			b.pass(RETRY_MS);
-			await flush();
-		}
-		expect(webTries(b)).toBe(1 + AUTO_RETRIES);
+	it('on the web, Vela as venue is SignThis: the wallet’s own passkey is never asked', async () => {
+		await account({ type: 'in_vela' });
+		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
 	});
 
-	it('turned on, every signature for value is the wallet’s own for getvela.app — no try needed — and the core takes the answer', async () => {
-		const { keys, pair, credentialId } = await account();
+	it('in the extension, an account on Vela confirms there for getvela.app — and the core takes the answer', async () => {
+		inExtension();
+		const { keys, pair, credentialId } = await account({ type: 'in_vela' });
 		const b = browser();
 		setSignThisDeps(b.deps);
 		setSignThisDefaultDeps(b.deps);
-		recoveryMode.set('getvela.app');
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
-		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(false);
+		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
+			type: 'in_vela',
+			rp_id: 'getvela.app'
+		});
 		ownKey = { pair, credentialId };
 		const asks = personalSign();
 		const assertion = await signChallenge(asks.challenge, {
@@ -1301,168 +1270,15 @@ describe('Recovery mode (D14, D15): a setting the person turns on; the wallet on
 			credentials: [],
 			request: asks.request
 		});
-		expect(passkeyAsks).toBe(1);
 		expect(passkeyRpIds).toEqual(['getvela.app']);
 		expect(assertion.credentialId).toBe(credentialId);
 		expect(b.deps.open).not.toHaveBeenCalled();
+		expect(b.fetched).toHaveLength(0);
 	});
 
-	it('an answer whose rpId hash is not the recovery rpId’s is refused: nothing is used', async () => {
-		const { keys, pair, credentialId } = await account();
-		recoveryMode.set('getvela.app');
-		ownKey = { pair, credentialId, hashRpId: 'sign.example.com' };
-		const asks = personalSign();
-		const error = await signChallenge(asks.challenge, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: asks.request
-		}).catch((e) => e);
-		expect(error).toBeInstanceOf(RecoveryAnswerError);
-		expect((error as RecoveryAnswerError).code).toBe('wrong_rp_id_hash');
-	});
-
-	it('it stays on when SignThis answers again: the wallet says SignThis is back, and signs in Vela still', async () => {
-		await account();
-		const b = browser();
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		recoveryMode.set('getvela.app');
-		await prepareSignThisFor(ADDRESS, 'personal_sign');
-		expect(signThisDoor.phase).toBe('ready');
-		expect(signThisBack()).toBe(true);
-		expect(recoveryMode.on()).toBe(true);
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(true);
-		// The person turns it off: nothing asked, the next request is SignThis's.
-		recoveryMode.set(null);
-		expect(inRecoveryHere(ADDRESS, 'personal_sign')).toBe(false);
-		expect(signsOnSignThis(ADDRESS, 'personal_sign')).toBe(true);
-	});
-
-	it('a stored value that is not a domain reads as off: no malformed value opens it', async () => {
-		await account();
-		for (const value of [
-			'on',
-			'true',
-			'1',
-			'GetVela.app',
-			' getvela.app',
-			'https://getvela.app',
-			'getvela.app/',
-			'{"rpId":"getvela.app"}',
-			'off',
-			''
-		]) {
-			stored(value);
-			expect(recoveryMode.on(), value).toBe(false);
-			expect(routeHere(storedRecord(), 'personal_sign')?.type, value).toBe('signthis');
-		}
-		stored('getvela.app');
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('recovery');
-		stored(null);
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-	});
-
-	it('nothing else turns it on: not the account record, not a venue, not the parallel-space flag, not the tries', async () => {
-		await account();
-		const b = browser({ served: null });
-		await threeFailures(b);
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
-		localStorage.setItem(PARALLEL_FLAG_KEY, '1');
-		localStorage.setItem('vela.recovery', '1');
-		const records = JSON.parse(localStorage.getItem('vela.accounts') ?? '[]') as Record<
-			string,
-			unknown
-		>[];
-		records[0] = {
-			...records[0],
-			signing_venue: { type: 'recovery' },
-			recovery_mode: 'getvela.app'
-		};
-		localStorage.setItem('vela.accounts', JSON.stringify(records));
-		expect(recoveryMode.on()).toBe(false);
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-	});
-
-	it('the key a screen reads before the core is aboard is the core’s', async () => {
-		const { RECOVERY_MODE_KEY } = await import('./signthis-recovery.svelte.ts');
-		const { recoveryModeKey } = await import('#lib/core/kernels.ts');
-		expect(RECOVERY_MODE_KEY).toBe(recoveryModeKey());
-	});
-
-	it('with the mode on every ceremony and proof is in Vela; with it off none is — by the mode the flow started with', async () => {
-		const { ceremoniesOnSignThis, recoveryRpIdHere, recoveryRpIdFor } =
-			await import('#lib/onboarding/core/executor.ts');
-		await account();
-		const op = (type: string, rp_id: string | null) =>
-			({
-				type,
-				name: 'Ann',
-				exclude_credential_ids: [],
-				credential_id: 'aa',
-				transports: '',
-				method: 'platform',
-				purpose: 'verify',
-				page: null,
-				...(rp_id === null ? {} : { rp_id })
-			}) as unknown as Parameters<typeof recoveryRpIdFor>[0];
-		const kinds = ['register_passkey', 'sign_proof', 'sign_member_proof', 'authenticate_passkey'];
-		// Off: a signature through the sheet, and every ceremony — SignThis.
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-		expect(ceremoniesOnSignThis(null)).toBe(true);
-		expect(recoveryRpIdHere()).toBeNull();
-		for (const kind of kinds) expect(recoveryRpIdFor(op(kind, null))).toBeNull();
-		// On: the next flow is told so; a signature through the sheet is in Vela.
-		recoveryMode.set('getvela.app');
-		expect(recoveryRpIdHere()).toBe('getvela.app');
-		expect(ceremoniesOnSignThis(null)).toBe(false);
-		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
-			type: 'recovery',
-			rp_id: 'getvela.app'
-		});
-		// A ceremony follows the mode its flow started with (the machine's
-		// `rp_id`), never the setting as it is now.
-		for (const kind of kinds) {
-			expect(recoveryRpIdFor(op(kind, null))).toBeNull();
-			expect(recoveryRpIdFor(op(kind, 'getvela.app'))).toBe('getvela.app');
-		}
-		recoveryMode.set(null);
-		for (const kind of kinds) expect(recoveryRpIdFor(op(kind, 'getvela.app'))).toBe('getvela.app');
-		// An rpId the web wallet cannot name: nothing in Vela, nothing said.
-		recoveryMode.set('sign.example.com');
-		expect(recoveryRpIdHere()).toBeNull();
-		expect(recoveryRpIdFor(op('register_passkey', 'sign.example.com'))).toBeNull();
-		recoveryMode.set(null);
-	});
-
-	it('the rpId: on for another domain, getvela.app accounts keep SignThis; the web wallet never names that domain', async () => {
-		await account();
-		recoveryMode.set('sign.example.com');
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-		// A custom-domain account under that rpId, on the web wallet: not tried here.
-		localStorage.clear();
-		await account({ type: 'page', url: 'https://sign.example.com/' }, 'sign.example.com');
-		recoveryMode.set('sign.example.com');
-		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('page');
-	});
-
-	it('in the Chrome extension, recovery for another domain signs for that domain — the core holds the answer to it', async () => {
-		const extension = {
-			protocol: 'chrome-extension:',
-			hostname: 'bjbdmnmpgcfkocfcfdocopkioacojkhl',
-			origin: 'https://wallet.getvela.app'
-		};
-		vi.stubGlobal('location', extension);
-		vi.stubGlobal('window', { location: extension, PublicKeyCredential: function () {} });
-		const { keys, pair, credentialId } = await account(
-			{ type: 'page', url: 'https://sign.example.com/' },
-			'sign.example.com'
-		);
-		recoveryMode.set('sign.example.com');
-		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
-			type: 'recovery',
-			rp_id: 'sign.example.com'
-		});
+	it('a wallet under the person’s own domain signs for it; an answer for another rpId is refused', async () => {
+		inExtension();
+		const { keys, pair, credentialId } = await account({ type: 'in_vela' }, 'example.com');
 		ownKey = { pair, credentialId };
 		const asks = personalSign();
 		await signChallenge(asks.challenge, {
@@ -1471,8 +1287,7 @@ describe('Recovery mode (D14, D15): a setting the person turns on; the wallet on
 			credentials: [],
 			request: asks.request
 		});
-		expect(passkeyRpIds).toEqual(['sign.example.com']);
-		// A getvela.app answer for it is not taken.
+		expect(passkeyRpIds).toEqual(['example.com']);
 		ownKey = { pair, credentialId, hashRpId: 'getvela.app' };
 		const again = personalSign('again');
 		const error = await signChallenge(again.challenge, {
@@ -1480,79 +1295,22 @@ describe('Recovery mode (D14, D15): a setting the person turns on; the wallet on
 			keys,
 			credentials: [],
 			request: again.request
-		}).catch((e) => e);
-		expect(error).toBeInstanceOf(RecoveryAnswerError);
+		}).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(OwnAnswerError);
+		expect((error as OwnAnswerError).code).toBe('wrong_rp_id_hash');
 	});
 
-	it('with the mode on, the reminder is not said', async () => {
-		await account();
-		const b = browser({ served: null });
-		await threeFailures(b);
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
-		recoveryMode.set('getvela.app');
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
-	});
-
-	it('fewer than three failures, failures closer than ten seconds, no other host, a slow network, an accepted extension: no reminder', async () => {
-		await account();
-		const cases: { b: ReturnType<typeof browser>; spacing?: number }[] = [
-			{ b: browser({ served: null, otherHost: false }) },
-			{ b: browser({ served: null, extension: 'the page' }) },
-			{ b: browser({ served: null }), spacing: 1_500 }
-		];
-		for (const { b, spacing } of cases) {
-			signThisTriesForget();
-			resetSignThisDoor();
-			await threeFailures(b, spacing);
-			expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
-		}
-		signThisTriesForget();
-		const slow = browser({ never: true, otherHost: false });
-		setSignThisDeps(slow.deps);
-		setSignThisDefaultDeps(slow.deps);
-		for (let i = 0; i < 3; i++) {
-			const run = prepareSignThisFor(ADDRESS, 'personal_sign', true);
-			slow.pass(20_000);
-			await run;
-		}
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(false);
-	});
-
-	it('a blackhole (no answer by the time limit while another host answers) counts like any failure', async () => {
-		await account();
-		const b = browser({ never: true });
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		for (let i = 0; i < 3; i++) {
-			const run = prepareSignThisFor(ADDRESS, 'personal_sign', true);
-			b.pass(20_000);
-			await run;
-		}
-		expect(reminderHere(ADDRESS, 'personal_sign')).toBe(true);
-		expect(signThisReminder(b.deps.now())).toEqual({ state: 'due', failed: 'slow', failures: 3 });
-	});
-
-	it('a blocked pop-up is not a try of the deployment, and is not tried again', async () => {
-		await account();
-		const b = browser({ blocked: 1 });
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		await prepareSignThisFor(ADDRESS, 'personal_sign');
-		expect(openSignThisInPress(b.deps)).toBe(false);
-		expect(signThisDoor.failure).toBe('blocked');
-		const tries = webTries(b);
-		b.pass(RETRY_MS * 3);
-		await flush();
-		expect(webTries(b)).toBe(tries);
-		expect(signThisTries.reminder).toEqual({ state: 'quiet', quiet: { why: 'answers' } });
+	it('in the extension, an account that chose SignThis goes there', async () => {
+		inExtension();
+		await account({ type: 'signthis', channel: 'web' });
+		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
+			type: 'signthis',
+			channel: 'web',
+			endpoint: ORIGIN
+		});
 	});
 });
 
-/**
- * Spec 110 D1, stage 3: a signer this device holds no readable record of
- * once fell back to the wallet's own passkey call (`signWithAny`) — a
- * signature that left SignThis unnoticed. On `getvela.app` it is refused.
- */
 describe('D1: no readable record here is never signed outside SignThis', () => {
 	it('an account removed meanwhile (another tab): refused, the passkey not asked', async () => {
 		const asks = personalSign();

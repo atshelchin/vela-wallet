@@ -16,7 +16,6 @@
  */
 
 import type { SpeedWords } from '#lib/flows/speed-control.ts';
-import type { SettingsMessages } from '#lib/settings/messages.ts';
 import type { AgentAdviceMessages } from '#lib/agent/advisor.ts';
 
 /**
@@ -59,54 +58,6 @@ export const SIM_WILL_FAIL_KEY = 'componentsUi.signing.simWillFail';
 export const SIM_UNCONFIRMED_KEY = 'componentsUi.signing.simUnconfirmed';
 export const SIM_DISAGREED_KEY = 'componentsUi.signing.simDisagreed';
 export const SIM_OWN_NODE_KEY = 'componentsUi.signing.simOwnNode';
-
-/**
- * Spec 102 (D4): the hand-off card's words — the gallery's, and live wherever
- * a signature goes to the account's trusted signing page: every signing sheet
- * (`SigningMessages.handoff`, the page everywhere since 2026-10-30) and a
- * multisig member's approval (`MultisigMessages.handoff`). The apps draw the
- * same card from the same keys.
- */
-export interface HandoffMessages {
-	/** "Review and sign on a trusted signing page". */
-	title: string;
-	/**
-	 * A key ceremony's card title, by the corpus key the core names
-	 * (`trusted_signer::ceremony::Ceremony::title_key`): "Create a key on the
-	 * signing page", "Sign in on the signing page", "Confirm with the key on
-	 * the signing page". Absent where no ceremony is drawn.
-	 */
-	ceremonies?: Record<string, string>;
-	/**
-	 * The key row's label, by the corpus key a `KeyLabel` names (`label_key`):
-	 * 「确认方式」 / "Confirm with" — and 「新钥匙存在」 / "New key on" while a
-	 * ceremony makes the key. The signing page's own row labels.
-	 */
-	keyLabels: Record<string, string>;
-	/** Open — the sheet's "Continue to signing page". */
-	open: string;
-	/** After Open: "Waiting for the signing page…", where to look, and the way back. */
-	waiting: string;
-	waitingHint: string;
-	reopen: string;
-	/** The official page's name. */
-	official: string;
-	integrity: SettingsMessages['integrity'];
-	/**
-	 * The three places a key lives, by the corpus key a `KeyLabel` names
-	 * (`place_key`) — the key row's value for a key that carries the wallet's
-	 * name (D-17).
-	 */
-	places: Record<string, string>;
-	/**
-	 * Round 7: why the page did not sign, when the person did not decline
-	 * there — it is not answering (r7-2), its answer is not this request's
-	 * (r7-7), its own rules refused it.
-	 */
-	unanswered: string;
-	mismatch: string;
-	refused: string;
-}
 
 export const CERTAIN_KEYS = [
 	'readByVela',
@@ -165,28 +116,7 @@ export const SIGNTHIS_KEYS = [
 	'offer',
 	'offerUse',
 	'offerKeep',
-	'venueWeb',
-	'venueWebBody',
-	'venueExtension',
-	'venueExtensionBody',
-	'recoveryOn',
-	'accountNotHere',
-	'modeTitle',
-	'modeOn',
-	'modeOff',
-	'modeRowBody',
-	'modeConfirmTitle',
-	'modeConfirmBody',
-	'modeRpLabel',
-	'modeRpInvalid',
-	'modeWebOnly',
-	'modeTurnOn',
-	'modeTurnOff',
-	'modeCancel',
-	'modeOnTitle',
-	'modeMark',
-	'modeBack',
-	'reminder'
+	'accountNotHere'
 ] as const;
 
 /**
@@ -197,12 +127,6 @@ export const SIGNTHIS_KEYS = [
 export type SignThisMessages = Record<(typeof SIGNTHIS_KEYS)[number], string>;
 
 export interface SigningMessages {
-	/**
-	 * The hand-off card, for an account that reviews and signs on its trusted
-	 * page (owner, 2026-10-30: the page, everywhere). Absent in fixtures that
-	 * draw no hand-off.
-	 */
-	handoff?: HandoffMessages;
 	/** Spec 110 step 3: the short sheet's words. Absent in fixtures that draw none. */
 	signthis?: SignThisMessages;
 	/** Spec 110 I2, I3: the explained block's words. Absent in fixtures that draw none. */
@@ -529,11 +453,11 @@ export interface SigningMessages {
 	 */
 	signerReasons: Record<string, string>;
 	/**
-	 * Spec 102 (P2b-W1): why this account cannot sign here — the core's
-	 * `VenueBlock`, the same words Settings draws under "Where you review and
-	 * sign". The failed status says it in place of the generic hint.
+	 * Spec 111 B18: why this account cannot sign here — the core's
+	 * `VenueBlock` (no SignThis here signs for its domain). The failed status
+	 * says it in place of the generic hint.
 	 */
-	venueBlock: SettingsMessages['venue']['blocked'];
+	venueBlock: Record<import('#lib/settings/messages.ts').VenueBlockKey, string>;
 	/**
 	 * The speed control under the fee row (spec 069) — the send form's words,
 	 * so the two surfaces name a speed identically.

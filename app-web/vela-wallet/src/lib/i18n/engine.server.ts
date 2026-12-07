@@ -39,7 +39,6 @@ import {
 	SIM_WILL_FAIL_KEY,
 	SIM_WILL_FAIL_REASON_KEY,
 	SIGNTHIS_KEYS,
-	type HandoffMessages,
 	type SignThisMessages,
 	type SigningMessages
 } from '#lib/signing/messages.ts';
@@ -55,6 +54,7 @@ import {
 	DESCRIBE_NETWORK_KEYS,
 	UNREACHABLE_LINE_KEYS,
 	VENUE_BLOCK_KEYS,
+	SIGNTHIS_SETTINGS_KEYS,
 	type NetHintKey,
 	type NetRpcFieldKey,
 	type NetStopKey,
@@ -316,45 +316,6 @@ function venueBlockWords(k: (key: string) => string): Record<VenueBlockKey, stri
 	>;
 }
 
-/**
- * Spec 102 (D4): the hand-off card's words — every signing sheet's (the page,
- * everywhere: 2026-10-30), and the gallery's boards.
- */
-export function resolveHandoffMessages(locale: Locale): HandoffMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	const table = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, k(key)]));
-	return {
-		title: k('componentsUi.signing.handoffTitle'),
-		// A key ceremony's own titles (`Ceremony::title_key`, spec 102 R8).
-		ceremonies: table([
-			'componentsUi.signing.ceremonyCreate',
-			'componentsUi.signing.ceremonySignIn',
-			'componentsUi.signing.ceremonyConfirm'
-		]),
-		// The labels a `KeyLabel.label_key` can name (the core's
-		// `CONFIRM_WITH_LABEL` / `NEW_KEY_ON_LABEL`).
-		keyLabels: table([
-			'componentsUi.signing.confirmWithLabel',
-			'componentsUi.signing.newKeyOnLabel'
-		]),
-		open: k('componentsUi.signing.openSigner'),
-		waiting: k('componentsUi.signing.trustedSignerWaiting'),
-		waitingHint: k('componentsUi.signing.trustedSignerWaitingHint'),
-		reopen: k('componentsUi.signing.trustedSignerReopen'),
-		official: k('settings.signing.pageOfficial'),
-		integrity: resolveSettingsMessages(locale).integrity,
-		places: table([
-			'onboarding.create.methodPlatformTitle',
-			'onboarding.create.methodHybridTitle',
-			'onboarding.create.methodSecurityKeyTitle'
-		]),
-		unanswered: k('componentsUi.signing.trustedSignerUnanswered'),
-		mismatch: k('componentsUi.signing.trustedSignerMismatch'),
-		refused: k('componentsUi.signing.trustedSignerRefused')
-	};
-}
-
 /** The serializable strings the settings screens render (spec 023). */
 export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 	activate(locale);
@@ -484,44 +445,9 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			endpointsTitle: k('settings.advanced.endpointsTitle'),
 			endpointsSubtitle: k('settings.advanced.endpointsSubtitle')
 		},
-		signing: {
-			title: k('settings.signing.title'),
-			subtitle: k('settings.signing.subtitle'),
-			pageOfficial: k('settings.signing.pageOfficial'),
-			pageInvalid: k('settings.signing.pageInvalid'),
-			pageInsecure: k('settings.signing.pageInsecure'),
-			pageDuplicate: k('settings.signing.pageDuplicate'),
-			pageAdd: k('settings.signing.pageAdd'),
-			pageSave: k('settings.signing.pageSave'),
-			keysOn: k('settings.signing.keysOn'),
-			pageSelfHosted: k('settings.signing.pageSelfHosted'),
-			pageRename: k('settings.signing.pageRename'),
-			pageRemove: k('settings.signing.pageRemove'),
-			pageTrust: k('settings.signing.pageTrust')
-		},
-		venue: {
-			title: k('settings.venue.title'),
-			subtitle: k('settings.venue.subtitle'),
-			inVela: k('settings.venue.inVela'),
-			inVelaBody: k('settings.venue.inVelaBody'),
-			page: k('settings.venue.page'),
-			pageBody: k('settings.venue.pageBody'),
-			pageProtects: k('settings.venue.pageProtects'),
-			pageLimit: k('settings.venue.pageLimit'),
-			blocked: venueBlockWords(k)
-		},
-		integrity: {
-			checking: k('componentsUi.signing.integrity.checking'),
-			matches: k('componentsUi.signing.integrity.matches'),
-			trusted: k('componentsUi.signing.integrity.trusted'),
-			unchecked: k('componentsUi.signing.integrity.unchecked'),
-			mismatch: k('componentsUi.signing.integrity.mismatch'),
-			blocked: k('componentsUi.signing.integrity.blocked'),
-			askTrust: k('componentsUi.signing.integrity.askTrust'),
-			couldNotCheck: k('componentsUi.signing.integrity.couldNotCheck'),
-			noVersion: k('componentsUi.signing.integrity.noVersion'),
-			allBlocked: k('componentsUi.signing.integrity.allBlocked')
-		},
+		signthis: Object.fromEntries(
+			SIGNTHIS_SETTINGS_KEYS.map((leaf) => [leaf, k(`settings.signthis.${leaf}`)])
+		) as SettingsMessages['signthis'],
 		networks: {
 			count: k('settings.networks.count'),
 			custom: k('settings.networks.custom'),
@@ -1464,9 +1390,6 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		labelTotal: k('send.splitTotalLabel'),
 		expiredValue: k('componentsUi.signing.expiredValue'),
 		sentToTokenContract: k('componentsUi.signing.sendingToTokenContract'),
-		// The page, everywhere (2026-10-30): an account that reviews and signs
-		// on its trusted page is handed there from every signing sheet.
-		handoff: resolveHandoffMessages(locale),
 		// Spec 110 step 3: the short sheet of an account that signs on SignThis.
 		signthis: resolveSignThisMessages(locale),
 		// Spec 110 I2, I3: the explained block, and the account's Elume row.

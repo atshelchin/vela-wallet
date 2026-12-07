@@ -128,7 +128,9 @@ const DISPATCHED: Record<string, Place> = {
 	'signRequest.sim_settled': { machine: 'the simulation' },
 	'signRequest.transport_dropped': { machine: 'the dApp’s connection' },
 	'login.sign_in': { later: 'signing in or creating a wallet: the passkey’s own ceremony' },
-	'login.recovery_known': { machine: "the person's Recovery mode, as stored (spec 110 D15)" },
+	'login.own_rp_id_chosen': {
+		later: 'signing in: the domain of the passkeys, beside the passkey’s own ceremony (spec 111 B18)'
+	},
 	// Spec 111 (D5): the address a new device asks for, and leaving that ask —
 	// both inside the sign-in's own ceremony, never an agent's.
 	'login.address_entered': { later: 'signing in: the address beside the passkey’s own ceremony' },
@@ -201,13 +203,11 @@ const FUNCTIONS: Record<string, Place> = {
 	'signing/signthis-route.signsOnSignThis': { machine: 'a read' },
 	'signing/signthis-route.routeHere': { machine: 'a read' },
 	'signing/signthis-route.prepareSignThisFor': { machine: 'a read: the signing page, checked' },
-	// Spec 110 D14: whether the core says the reminder of Recovery mode is
-	// due, and whether the mode routes a signature to the wallet itself —
-	// reads. Turning the mode on is the person's own, on its one screen.
-	'signing/signthis-route.reminderHere': { machine: 'a read: the core reminds of Recovery mode' },
-	'signing/signthis-route.inRecoveryHere': { machine: 'a read: the core gives recovery' },
-	'signing/signthis-recovery.signThisBack': { machine: 'a read: SignThis answers again' },
-	'signing/short-sheet.recoveryLine': { view: 'what the sheet draws in Recovery mode' },
+	'signing/signthis-route.surfaceHere': { machine: 'a read: the web wallet or the extension' },
+	// Spec 111 B18: every SignThis endpoint checked by its hash, for Settings.
+	'signing/signthis-endpoints.checkAllEndpoints': {
+		machine: 'a read: every SignThis endpoint, checked by its hash'
+	},
 	'signing/account-not-here.notHere': {
 		machine: 'a read: the account has no readable record here'
 	},
@@ -350,9 +350,7 @@ const SETTINGS: Record<string, Place> = {
 		none: 'which of the browser’s tabs answers the agent: the connection, not anything in the wallet'
 	},
 	'pref.agent-wallet': { intent: 'configure_agent' },
-	'pref.signing-venue': {
-		none: 'where this account signs is the signing boundary itself (spec 102)'
-	},
+
 	// R22: no agent may lower the person's own guard on what they sign.
 	'pref.refuse-blind': {
 		none: '"Refuse blind signing" is the signing boundary itself (R22): the person’s alone'

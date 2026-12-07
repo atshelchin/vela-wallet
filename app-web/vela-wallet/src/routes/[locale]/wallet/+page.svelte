@@ -9,15 +9,8 @@
 	import { elumeBlockView } from '#lib/elume/block.ts';
 	import { armExplanation, elumeBlock } from '#lib/elume/explain.svelte.ts';
 	import { elumeLink, elumeSignedIn, elumeSignInInPress } from '#lib/elume/link.svelte.ts';
-	import {
-		prepareSignThisFor,
-		reminderHere,
-		routeHere,
-		signsOnSignThis
-	} from '#lib/signing/signthis-route.ts';
+	import { prepareSignThisFor, signsOnSignThis } from '#lib/signing/signthis-route.ts';
 	import { notHere } from '#lib/signing/account-not-here.svelte.ts';
-	import { openRecoveryMode, signThisBack } from '#lib/signing/signthis-recovery.svelte.ts';
-	import { loadAccounts as storedAccounts } from '#lib/onboarding/core/storage.ts';
 	import SignThisExtensionOffer from '#lib/signing/ui/SignThisExtensionOffer.svelte';
 	/**
 	 * The wallet a signed-in person lands in — the web's answer to the iOS root
@@ -1093,12 +1086,12 @@
 	/**
 	 * Spec 110 I2: the own send's explained block — the review it is for, the
 	 * one offer to sign in before the press, Elume's words while SignThis has
-	 * the request (the confirm is busy then). Not in Recovery mode.
+	 * the request (the confirm is busy then).
 	 */
 	const sendElumeKey = $derived(`send:${sendView?.review_digest ?? ''}`);
 	const sendElume = $derived.by(() => {
 		const words = data.signingMessages.elume;
-		if (!sendView || !identity || words === undefined || !sendOnSignThis || sendInRecovery) {
+		if (!sendView || !identity || words === undefined || !sendOnSignThis) {
 			return undefined;
 		}
 		const busy =
@@ -1280,8 +1273,6 @@
 						(sendSignsOnSignThis() && signThisDoor.phase !== 'ready'),
 					// Spec 110 step 3: the signing page's check, asked again.
 					signThisRetry: () => checkSendPage(true),
-					// Spec 110 D14: the way to the Recovery mode setting.
-					signThisRecovery: openRecoveryMode,
 					// Spec 110 I2, I3: the explained block, and its one offer.
 					elume: sendElume,
 					explain: () => {
@@ -1501,36 +1492,6 @@
 		const signer = sendSigner();
 		if (signer) void prepareSignThisFor(signer.address, signer.method, again);
 	}
-	/**
-	 * Spec 110 D14: who signs this send in Recovery mode — the core's route for
-	 * the account is `recovery` — or none.
-	 */
-	function sendRecoverySigner(): { address: string; method: string } | null {
-		if (!sendView || sendView.stage !== 'confirm' || !identity) return null;
-		try {
-			const own = storedAccounts().find(
-				(account) => account.address.toLowerCase() === identity.address.toLowerCase()
-			);
-			return own && routeHere(own, '')?.type === 'recovery'
-				? { address: identity.address, method: '' }
-				: null;
-		} catch {
-			return null;
-		}
-	}
-	const sendInRecovery = $derived(sendRecoverySigner() !== null);
-	/** D14: the reminder of Recovery mode is due on this confirm (the core's rule). */
-	const sendReminder = $derived.by((): boolean => {
-		const signer = sendOnSignThis ? sendSigner() : null;
-		if (signer === null || signThisDoor.phase !== 'failed') return false;
-		if (signThisDoor.failure === 'blocked') return false;
-		return reminderHere(signer.address, signer.method);
-	});
-	// D14: in Recovery mode the deployment is still tried, to say when it is back.
-	$effect(() => {
-		const signer = sendRecoverySigner();
-		if (signer) untrack(() => void prepareSignThisFor(signer.address, signer.method));
-	});
 	$effect(() => {
 		if (sendOnSignThis) untrack(() => checkSendPage());
 	});
@@ -1563,13 +1524,10 @@
 												: ('checking' as const),
 									failure: signThisDoor.failure,
 									refusal: signThisSession.lastRefusal,
-									notice: signThisDoor.notice,
-									reminder: sendReminder
+									notice: signThisDoor.notice
 								}
 							}
 						: {}),
-					recoveryOn: sendInRecovery,
-					signThisBack: sendInRecovery && signThisBack(),
 					accountNotHere: sendView.tx_error != null && notHere(identity.address),
 					productionWriteRefused: sendView.tx_error === 'generic' && sendRefusedByThisBuild(),
 					fee: feeInForce,

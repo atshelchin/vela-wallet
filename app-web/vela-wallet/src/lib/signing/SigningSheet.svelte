@@ -58,8 +58,6 @@
 		onclosestart?: () => void;
 		/** Spec 096 F8: "Try again" on a failure that sent nothing. */
 		onretry?: () => void;
-		/** Spec 102 (D4): Open on the hand-off card — the apps' only; absent on the web. */
-		onopenpage?: () => void;
 		/**
 		 * cs-10: the message on the sheet runs past the body's window and its
 		 * last line has (not) been in sight — for the core's gate.
@@ -71,8 +69,6 @@
 		onconfirmphase?: (phase: HoldPhase) => void;
 		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
 		onretrycheck?: () => void;
-		/** Spec 110 D3: the person takes the recovery the core offers. */
-		onrecovery?: () => void;
 		/** Spec 110 I2: "Explain with Elume" — sign the account in, in this press. */
 		onexplain?: () => void;
 	}
@@ -91,12 +87,10 @@
 		onfeerefresh,
 		onclosestart,
 		onretry,
-		onopenpage,
 		onmessageunread,
 		onrecheck,
 		onconfirmphase,
 		onretrycheck,
-		onrecovery,
 		onexplain
 	}: Props = $props();
 
@@ -240,7 +234,7 @@
 	 * The form, with its one action in the foot. Not the status, and not a
 	 * hand-off (spec 102): its card carries its own Open.
 	 */
-	const showsForm = $derived(model.handoff === undefined && !showsStatus);
+	const showsForm = $derived(!showsStatus);
 	$effect(() => {
 		void showsStatus;
 		sheet?.recentre();
@@ -259,7 +253,6 @@
 			{onretry}
 			onphase={onconfirmphase}
 			{onretrycheck}
-			{onrecovery}
 		/>
 	</div>
 {/snippet}
@@ -295,7 +288,7 @@
 	</div>
 	<!-- Spec 102 (D4): a hand-off is drawn by the body, under the sheet's own
 	     fee row and signing account (`SigningBody`). -->
-	{#if model.status && model.handoff === undefined}
+	{#if model.status}
 		<div class="status" data-testid="signing-status" aria-live="polite">
 			<StatusHero
 				stage={model.status.stage}
@@ -338,11 +331,9 @@
 			{onspeed}
 			{onspeedpick}
 			{onfeerefresh}
-			{onopenpage}
 			{onmessageunread}
 			{onrecheck}
 			{onretrycheck}
-			{onrecovery}
 		/>
 		{#if model.elume}
 			<!-- Spec 110 I2: one quiet line at most on the form. -->

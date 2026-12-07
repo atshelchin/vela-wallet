@@ -115,7 +115,7 @@ describe('loadAccounts', () => {
 			],
 			sign_in_key: { credential_id: 'cred-4', method: 'security_key' as const },
 			signing_domain: 'getvela.app',
-			signing_venue: { type: 'page' as const, url: 'https://sign.getvela.app/' },
+			signing_venue: { type: 'signthis' as const, channel: 'web' as const },
 			signed_in_with: { credential_id: 'cred-4', method: 'security_key' as const }
 		};
 		saveAccount(signedIn);

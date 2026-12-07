@@ -74,7 +74,7 @@ function blockWords(corpus: unknown): SettingsMessages {
 			copy: k('componentsUi.signing.copyValue'),
 			copied: k('receive.copied')
 		},
-		signing: { keysOn: k('settings.signing.keysOn') }
+		signthis: { keysOn: k('settings.signthis.keysOn') }
 	} as unknown as SettingsMessages;
 }
 

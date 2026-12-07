@@ -12,7 +12,7 @@
 	 * page that hosts it never loads it.
 	 */
 	import { markHistory } from '#lib/ui/history.ts';
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import FlowShell from './FlowShell.svelte';
 	import { RAIL_STEPS, type RailSlot } from './rail';
 	import NameScreen from './NameScreen.svelte';
@@ -26,9 +26,8 @@
 		type CreateWalletSession
 	} from '#lib/onboarding/core/sessions.ts';
 	import { progressFor, statusKeyToI18n, submitLabelToI18n } from '#lib/onboarding/core/copy.ts';
-	import { ceremoniesOnSignThis, recoveryRpIdHere } from '#lib/onboarding/core/executor.ts';
-	import * as Passkey from '#lib/onboarding/core/passkey.ts';
-	import { recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
+	import { isPackagedApp } from '#lib/extension/page-url.ts';
 	import type { CreateView } from '#lib/onboarding/generated/CreateView.ts';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
@@ -89,13 +88,10 @@
 						fatal = error instanceof Error ? error.message : String(error);
 					}
 				});
-				// Spec 102: no `signing_page_chosen` — the web offers no "Use my own
-				// signing page", so every wallet made here is a `getvela.app`
-				// wallet.
+				// Every wallet made on the web is a `getvela.app` wallet; in the
+				// extension the person may give its passkeys a domain of their
+				// own (spec 111 B18, `own_rp_id_chosen`, on the key list).
 				session.start({ type: 'start' });
-				// Spec 110 D14, D15: Recovery mode — every key made in Vela for
-				// its rpId, and the wallet filed under it.
-				sayRecovery();
 				// ob-9: a reload (or a return) mid-create finds the name and the
 				// agreements where they were — one step back from the key list,
 				// whose passkeys lived only in the page that minted them.
@@ -165,10 +161,8 @@
 	 * "Confirm in the SignThis window", never the system prompt of the
 	 * wallet's own, which is not raised.
 	 */
-	// The flow's own mode (fixed at its first key), not the setting as it is now.
-	const keysOnSignThis = $derived(
-		ceremoniesOnSignThis(view?.signing_page ?? null, view?.recovery_rp_id ?? null)
-	);
+	// The flow's own domain (fixed at its first key).
+	const keysOnSignThis = $derived(ceremoniesOnSignThis(view?.own_rp_id ?? null));
 	const statusText = $derived(
 		view?.status && !progressFor(view.status)
 			? strings(statusKeyToI18n(view.status, keysOnSignThis))
@@ -243,24 +237,8 @@
 		event.preventDefault();
 	}
 
-	/**
-	 * Spec 110 D14, D15: tell the machine whether this wallet's keys are made
-	 * in Recovery mode, and for which rpId — again whenever the setting
-	 * changes (the core takes it only before the first key).
-	 */
-	function sayRecovery() {
-		send({
-			type: 'recovery_known',
-			rp_id: recoveryRpIdHere(),
-			served_rp_id: Passkey.relyingPartyId()
-		});
-	}
-	$effect(() => {
-		void recoveryMode.raw();
-		untrack(() => {
-			if (session) sayRecovery();
-		});
-	});
+	/** Spec 111 B18: the extension's own domain for this wallet's passkeys. */
+	const extension = isPackagedApp();
 
 	function send(event: Parameters<CreateWalletSession['dispatch']>[0]) {
 		session?.dispatch(event);
@@ -325,9 +303,13 @@
 			addHeadingKey={view.add_heading_key}
 			keyCountShown={view.key_count_shown}
 			methodsPinned={view.methods_pinned}
-			signingDomain={view.signing_domain}
-			signingPage={view.signing_page ?? null}
-			keysOnlyOutside={view.keys_only_outside}
+			ownDomain={extension
+				? {
+						value: view.own_rp_id ?? null,
+						canChoose: view.can_choose_rp_id,
+						onChoose: (rpId) => send({ type: 'own_rp_id_chosen', rp_id: rpId })
+					}
+				: undefined}
 			soleKeyNote={view.sole_key_note ?? null}
 			{strings}
 			onAddKey={addKey}

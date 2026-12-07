@@ -15,12 +15,6 @@ import { resetEndpointsQuestion } from './questions';
 import { fill } from '#lib/wallet/messages.ts';
 import { pluralForm } from '#lib/i18n/plural.ts';
 import type { SettingsMessages } from './messages';
-import type { SigningPage } from '#lib/core/generated/SigningPage.ts';
-import type { SigningPageRow } from '#lib/core/generated/SigningPageRow.ts';
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
-import type { VenueChoice } from '#lib/core/generated/VenueChoice.ts';
-import { BOARD_CHECK_TIME } from './board-check';
-import { integrityLineModel, signingPagesModel, venueModel } from './venue';
 import type {
 	AboutModel,
 	AccountsSheetModel,
@@ -49,10 +43,7 @@ import type {
 	SettingsRowModel,
 	SettingsSectionModel,
 	StorageModel,
-	IntegrityLineModel,
-	SigningPagesModel,
-	UnreachableModel,
-	VenueModel
+	UnreachableModel
 } from './model';
 
 /** Re-exported so routes can enumerate states without importing `model`. */
@@ -274,16 +265,6 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					icon: 'zap',
 					title: m.advanced.endpointsTitle,
 					subtitle: m.advanced.endpointsSubtitle,
-					trailing: 'chevron'
-				},
-				// Spec 102: the pages this device trusts to show and sign requests.
-				// A device preference beside the others — which page an ACCOUNT
-				// signs on is that account's own row, under it.
-				{
-					id: 'signing-pages',
-					icon: 'shield-check',
-					title: m.signing.title,
-					subtitle: m.signing.subtitle,
 					trailing: 'chevron'
 				},
 				{
@@ -1060,263 +1041,6 @@ function relayer(m: SettingsMessages): RelayerModel {
 }
 
 // ---------------------------------------------------------------------------
-// Spec 102 — where you review and sign, and the pages this device trusts
-// ---------------------------------------------------------------------------
-
-/** The official page, as the core normalises it. */
-export const OFFICIAL_PAGE = 'https://sign.getvela.app/';
-/** A page the person deployed on their own domain, saved in Settings and named. */
-export const OWN_PAGE = 'https://sign.example.com/';
-/**
- * A second self-hosted page, saved without a name — so it is called
- * "Self-hosted · sign.example.org" — whose check asks to trust a version it
- * does not know (ST18).
- */
-export const NEW_PAGE = 'https://sign.example.org/';
-/** The build of {@link OWN_PAGE} the person trusted on this device (D-15: per page). */
-export const OWN_PAGE_TRUSTED = '3f9a1c22' + '5e07b6d1'.repeat(7);
-/** The unknown build {@link NEW_PAGE} serves: the version "Trust this version" would store. */
-export const NEW_PAGE_VERSION = '9be01d44' + 'a3c58f20'.repeat(7);
-
-/** What Settings → Signing pages keeps on the drawn device (the official page is never stored). */
-export const SAVED_PAGES: SigningPage[] = [
-	{ url: OWN_PAGE, name: 'Home server', trusted: [OWN_PAGE_TRUSTED] },
-	{ url: NEW_PAGE, name: '' }
-];
-
-/** A drawn account's venue, as an app and as the web read it. */
-interface VenueAccount {
-	domain: string;
-	venue: SigningVenue;
-	/** `signingVenueChoices(domain, venue, SAVED_PAGES)` — an app's rows. */
-	choices: VenueChoice[];
-	/**
-	 * The web's and the extension's reading (2026-10-30, the page everywhere):
-	 * the apps' rows for the same account, `signingVenueChoices(domain, venue,
-	 * [])` — the web saves no pages of its own, so the official page and the
-	 * account's own — every reachable row a choice.
-	 */
-	web: { choices: VenueChoice[] };
-}
-
-/**
- * The account the boards draw, on `getvela.app`, reviewing on the official
- * page — and one on the person's own domain, locked to its page (R2).
- * `choices` (and `web.choices`) are EXACTLY what the core's
- * `signingVenueChoices` answers (`venue.test.ts` asks it), so the board is a
- * screen the core can produce.
- */
-export const VENUE_ACCOUNTS: Record<'app' | 'own', VenueAccount> = {
-	app: {
-		domain: 'getvela.app',
-		venue: { type: 'page', url: OFFICIAL_PAGE },
-		choices: [
-			{
-				venue: { type: 'in_vela' },
-				name: '',
-				domain: 'getvela.app',
-				official: false,
-				active: false
-			},
-			{
-				venue: { type: 'page', url: OFFICIAL_PAGE },
-				name: '',
-				domain: 'getvela.app',
-				official: true,
-				active: true
-			},
-			{
-				venue: { type: 'page', url: OWN_PAGE },
-				name: 'Home server',
-				domain: 'sign.example.com',
-				official: false,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'sign.example.com',
-					domain: 'getvela.app'
-				}
-			},
-			{
-				venue: { type: 'page', url: NEW_PAGE },
-				name: '',
-				domain: 'sign.example.org',
-				official: false,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'sign.example.org',
-					domain: 'getvela.app'
-				}
-			}
-		],
-		web: {
-			choices: [
-				{
-					venue: { type: 'in_vela' },
-					name: '',
-					domain: 'getvela.app',
-					official: false,
-					active: false
-				},
-				{
-					venue: { type: 'page', url: OFFICIAL_PAGE },
-					name: '',
-					domain: 'getvela.app',
-					official: true,
-					active: true
-				}
-			]
-		}
-	},
-	own: {
-		domain: 'sign.example.com',
-		venue: { type: 'page', url: OWN_PAGE },
-		choices: [
-			{
-				venue: { type: 'in_vela' },
-				name: '',
-				domain: 'getvela.app',
-				official: false,
-				active: false,
-				blocked: { type: 'app_cannot_reach', domain: 'sign.example.com' }
-			},
-			{
-				venue: { type: 'page', url: OFFICIAL_PAGE },
-				name: '',
-				domain: 'getvela.app',
-				official: true,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'getvela.app',
-					domain: 'sign.example.com'
-				}
-			},
-			{
-				venue: { type: 'page', url: OWN_PAGE },
-				name: 'Home server',
-				domain: 'sign.example.com',
-				official: false,
-				active: true
-			},
-			{
-				venue: { type: 'page', url: NEW_PAGE },
-				name: '',
-				domain: 'sign.example.org',
-				official: false,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'sign.example.org',
-					domain: 'sign.example.com'
-				}
-			}
-		],
-		web: {
-			choices: [
-				{
-					venue: { type: 'in_vela' },
-					name: '',
-					domain: 'getvela.app',
-					official: false,
-					active: false,
-					blocked: { type: 'app_cannot_reach', domain: 'sign.example.com' }
-				},
-				{
-					venue: { type: 'page', url: OFFICIAL_PAGE },
-					name: '',
-					domain: 'getvela.app',
-					official: true,
-					active: false,
-					blocked: {
-						type: 'page_on_other_domain',
-						page_domain: 'getvela.app',
-						domain: 'sign.example.com'
-					}
-				},
-				{
-					venue: { type: 'page', url: OWN_PAGE },
-					name: '',
-					domain: 'sign.example.com',
-					official: false,
-					active: true
-				}
-			]
-		}
-	}
-};
-
-/** Settings → Signing pages as the core's `SigningPagesView.pages` lists them. */
-export const SIGNING_PAGE_ROWS: SigningPageRow[] = [
-	{ url: OFFICIAL_PAGE, name: '', domain: 'getvela.app', official: true, trusted: [] },
-	{
-		url: OWN_PAGE,
-		name: 'Home server',
-		domain: 'sign.example.com',
-		official: false,
-		trusted: [OWN_PAGE_TRUSTED]
-	},
-	{ url: NEW_PAGE, name: '', domain: 'sign.example.org', official: false, trusted: [] }
-];
-
-/**
- * The integrity lines the boards draw — the core's `IntegrityLine` states,
- * checked at `BOARD_CHECK`, its time as the core's `checked_time` draws it
- * (`board-check.ts`). The official page matches the published build list;
- * the named self-hosted page is a build the person trusted on this device;
- * the unnamed one serves a build nobody vouched for, and asks. ST18b shows
- * what a page that will NOT open looks like.
- */
-function integrityLines(
-	m: SettingsMessages,
-	refused: boolean
-): Partial<Record<string, IntegrityLineModel>> {
-	const time = BOARD_CHECK_TIME;
-	const line = (state: string, version: string) =>
-		integrityLineModel({ key: `componentsUi.signing.integrity.${state}`, version }, time, m);
-	return {
-		[OFFICIAL_PAGE]: line('matches', '0ba8ee8c'),
-		[OWN_PAGE]: refused
-			? line('mismatch', '7d41e0b9')
-			: line('trusted', OWN_PAGE_TRUSTED.slice(0, 8)),
-		[NEW_PAGE]: line('askTrust', NEW_PAGE_VERSION.slice(0, 8))
-	};
-}
-
-function venue(m: SettingsMessages, which: 'app' | 'own'): VenueModel {
-	const account = VENUE_ACCOUNTS[which];
-	return venueModel(
-		{ domain: account.domain, choices: account.choices, integrity: integrityLines(m, false) },
-		m
-	);
-}
-
-/**
- * The web's and the extension's reading of the same account (2026-10-30, the
- * page everywhere): a real choice, and what a signing page protects against
- * and what it does not.
- */
-export function webVenue(m: SettingsMessages, which: 'app' | 'own'): VenueModel {
-	const account = VENUE_ACCOUNTS[which];
-	return venueModel({ domain: account.domain, choices: account.web.choices, honest: true }, m);
-}
-
-function signingPages(m: SettingsMessages, refused: boolean): SigningPagesModel {
-	return signingPagesModel(
-		{
-			pages: SIGNING_PAGE_ROWS,
-			integrity: integrityLines(m, refused),
-			askTrust: { [NEW_PAGE]: NEW_PAGE_VERSION },
-			// ST18b: the address typed is one already saved, so nothing was added.
-			addError: refused ? 'duplicate' : null,
-			draft: refused ? OWN_PAGE : ''
-		},
-		m
-	);
-}
-
-// ---------------------------------------------------------------------------
 // State table
 // ---------------------------------------------------------------------------
 
@@ -1353,10 +1077,6 @@ const MOBILE_SHAPE: Record<
 	st14: { page: 'about', overlay: 'none' },
 	st15: { page: 'home', overlay: 'feedback' },
 	st16: { page: 'home', overlay: 'erase-device' },
-	st17: { page: 'signing-venue', overlay: 'none' },
-	st17b: { page: 'signing-venue', overlay: 'none' },
-	st18: { page: 'signing-pages', overlay: 'none' },
-	st18b: { page: 'signing-pages', overlay: 'none' },
 	sr1: { page: 'home', overlay: 'none', tab: 'wallet' },
 	sr2: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr2b: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
@@ -1402,8 +1122,6 @@ export function buildMobileState(
 			action: m.account.switch
 		},
 		sections: sections(m, state === 'st1b'),
-		venue: venue(m, state === 'st17b' ? 'own' : 'app'),
-		signingPages: signingPages(m, state === 'st18b'),
 		appearance: {
 			theme: {
 				label: m.appearance.themeTitle,
@@ -1480,7 +1198,6 @@ const DESKTOP_PAGE: Record<DesktopSettingsStateId, SettingsPageId> = {
 	dst6: 'endpoints',
 	dst7: 'storage',
 	dst8: 'about',
-	dst9: 'signing-pages',
 	dsr1: 'account'
 };
 
@@ -1495,8 +1212,6 @@ export function buildDesktopState(
 		{ id: 'networks', icon: 'network', label: m.advanced.networksTitle },
 
 		{ id: 'endpoints', icon: 'zap', label: m.advanced.endpointsTitle },
-		// Spec 102, in the phone's order: Signing pages sits just before Storage.
-		{ id: 'signing-pages', icon: 'shield-check', label: m.signing.title },
 		{ id: 'storage', icon: 'hard-drive', label: m.storage.title },
 		// Spec 081 FR-016. The wide layout had no way in at all — the report was
 		// reachable only from `/gallery`, which no person who owns this wallet
@@ -1524,10 +1239,8 @@ export function buildDesktopState(
 			secondary: accounts.secondary,
 			signOutLabel: m.signOut.button,
 			signOutNote: m.signOut.desc,
-			erase: { title: m.erase.title, subtitle: m.erase.subtitle, action: m.erase.confirm },
-			venue: venue(m, 'app')
+			erase: { title: m.erase.title, subtitle: m.erase.subtitle, action: m.erase.confirm }
 		},
-		signingPages: signingPages(m, false),
 		appearance: {
 			title: m.sections.appearance,
 			language: {

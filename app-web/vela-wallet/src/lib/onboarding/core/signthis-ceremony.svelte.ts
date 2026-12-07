@@ -33,7 +33,7 @@
  * carries one quiet line that opens it in the press
  * ({@link WaitingCeremony.useExtension}). The flow's first press that opens
  * SignThis — the button or the line — fixes which one the rest of the flow
- * uses; the core then routes its ceremonies there (`ceremonyRouteWebFlow`).
+ * uses; the core then routes its ceremonies there (`ceremonyRoute`).
  * Nothing here chooses the extension by itself, and nothing moves a flow off
  * it by itself: gone, the door checks the web page in its place and says why,
  * and the person's press on the button is what opens the web page. An
@@ -64,7 +64,13 @@ import {
 import type { Assertion } from '../generated/Assertion';
 import type { Registration } from '../generated/Registration';
 import { PasskeyError } from './passkey';
-import type { PageCeremony } from './page-ceremony';
+import type { ShellOperation } from '../generated/ShellOperation';
+
+/** The three operations a ceremony runs. */
+export type PageCeremony = Extract<
+	ShellOperation,
+	{ type: 'register_passkey' | 'authenticate_passkey' | 'sign_proof' }
+>;
 
 /** What the line says the ceremony is. */
 export type CeremonyLine = 'create' | 'sign_in' | 'confirm';
@@ -311,7 +317,7 @@ export async function ceremonyOnSignThis(
 		flow?: CeremonyFlow;
 		/**
 		 * The SignThis the core routes this ceremony to now, by the flow's
-		 * choice (`ceremonyRouteWebFlow`). Absent: the web page.
+		 * choice (`ceremonyRoute`). Absent: the web page.
 		 */
 		channel?: () => SignThisChannel;
 	}
@@ -378,7 +384,6 @@ async function handOff(
 				client_data_json_hex: created.clientDataJSONHex,
 				authenticator_attachment: created.attachment ?? '',
 				transports: created.transports.join(','),
-				// A `getvela.app` key, made on SignThis: no page of its own to remember.
 				signer_origin: null
 			}
 		};

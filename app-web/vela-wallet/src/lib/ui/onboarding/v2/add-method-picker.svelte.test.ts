@@ -132,17 +132,9 @@ describe('the key-place chooser', () => {
 		expect(signing.trustedSignerTitle).toBeUndefined();
 	});
 
-	it('offers no "Use a trusted signing page" — not to create, not to sign in (P2b-W3)', () => {
-		// The apps' entry, in the corpus's words (read here, never drawn: the
-		// onboarding surfaces' literal scan must not count it as requested).
-		const entry = ['onboarding.create.signingPageTitle', 'onboarding.create.signingPageBody'].map(
-			(key) => strings(key)
-		);
+	it('offers the three places and no fourth — not to create, not to sign in', () => {
 		for (const chooser of ['create', 'sign_in'] as const) {
-			const view = drawn({ chooser });
-			expect(view.buttons, chooser).toHaveLength(3);
-			const text = `${view.names.join(' ')} ${view.captions.join(' ')}`;
-			for (const words of entry) expect(text, chooser).not.toContain(words);
+			expect(drawn({ chooser }).buttons, chooser).toHaveLength(3);
 		}
 	});
 

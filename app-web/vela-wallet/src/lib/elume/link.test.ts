@@ -163,7 +163,6 @@ function signThis() {
 		},
 		sha256: async () => H,
 		randomHex: (n: number) => '01'.repeat(n),
-		probe: async () => true,
 		setInterval: () => 0,
 		clearInterval: () => {},
 		setTimeout: () => 0,

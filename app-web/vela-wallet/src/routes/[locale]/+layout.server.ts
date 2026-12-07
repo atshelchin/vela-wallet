@@ -6,7 +6,6 @@ import {
 	resolveNetworkSpaceMessages,
 	resolveExtensionMessages,
 	resolveFlowMessages,
-	resolveHandoffMessages,
 	resolveSignThisMessages,
 	resolveIntroMessages,
 	resolveWelcomeMessages
@@ -31,11 +30,6 @@ export const load: LayoutServerLoad = ({ params }) => {
 		messages: resolveWelcomeMessages(locale),
 		/** Onboarding flow copy (spec 014): raw templates, filled client-side. */
 		flow: resolveFlowMessages(locale),
-		/**
-		 * The signing page's hand-off card for a key ceremony (spec 102 R3): a
-		 * custom-domain wallet's create and sign-in run on its page.
-		 */
-		handoff: resolveHandoffMessages(locale),
 		/** Spec 110 step 3: a key ceremony on SignThis — its line and its button. */
 		signthis: resolveSignThisMessages(locale),
 		/** First-run intro copy (spec 020), same raw-template contract. */

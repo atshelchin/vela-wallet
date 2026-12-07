@@ -132,7 +132,15 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.keysSubtitleFull',
 	'onboarding.create.keysLabel',
 	'onboarding.create.keysHint',
-	'onboarding.create.keysOnlyOutside',
+	'onboarding.create.ownDomainTitle',
+	'onboarding.create.ownDomainDefault',
+	'onboarding.create.ownDomainUse',
+	'onboarding.create.ownDomainLabel',
+	'onboarding.create.ownDomainSave',
+	'onboarding.create.ownDomainReset',
+	'onboarding.create.ownDomainInvalid',
+	'onboarding.create.ownDomainBody',
+	'onboarding.create.ownDomainWhere',
 	'onboarding.create.keyCount',
 	'onboarding.create.keyLimitReached',
 	'onboarding.create.keySyncedBadge',
@@ -157,12 +165,7 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.methodHybridSignInBody',
 	'onboarding.create.methodHybridUnavailable',
 	'onboarding.create.methodSecurityKeyTitle',
-	'onboarding.create.methodSecurityKeyBody',
-	// Spec 102: what the keys screen draws when the core says a signing page
-	// was chosen ("Keys on {{domain}}"). The web never sends that choice — it
-	// opens no page, and its choosers offer no "Use a trusted signing page"
-	// (P2b-W3) — but the screen draws whatever the core's view holds.
-	'settings.signing.keysOn'
+	'onboarding.create.methodSecurityKeyBody'
 ] as const;
 
 /** The progress, retry and done screens (spec 019). */

@@ -51,14 +51,12 @@
 	} from '#lib/services/wallet-keys.ts';
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
-	import { i18nSystemLanguage, signingVenueBlock, signingVenueChoices } from '#lib/core/kernels.ts';
+	import { i18nSystemLanguage } from '#lib/core/kernels.ts';
 	import { loadCore } from '#lib/core/client.ts';
-	import { signThisVenueModel, venueModel } from '#lib/settings/venue.ts';
-	import { signsOnSignThis } from '#lib/signing/signthis-route.ts';
+	import { surfaceHere } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
+	import SigningServicesPanel from '#lib/settings/ui/SigningServicesPanel.svelte';
 	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
-	import SettingsRow from '#lib/settings/ui/SettingsRow.svelte';
-	import { openRecoveryMode, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
 	import {
 		agentSetUp,
 		agentSettings,
@@ -138,7 +136,6 @@
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import type { LiveSpace } from '#lib/settings/live.ts';
 	import type { PageProps } from './$types';
-	import ElumeAccount from '#lib/elume/ElumeAccount.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -469,10 +466,6 @@
 				// A preference with a core behind it: the committed
 				// pair reaches every money surface through `display_currency`.
 				chooseCurrency(event.id);
-				return;
-			// Spec 102: where the account reviews and signs. The core rules (R1).
-			case 'signing-venue':
-				if (view.address !== '') session.chooseVenue(view.address, event.venue);
 				return;
 			case 'refuse-blind':
 				// R22: the person's own; what it means is the core's.
@@ -875,55 +868,20 @@
 	}
 
 	/**
-	 * Spec 102: where the active account reviews and signs, from the SESSION's
-	 * record (the core's reader migrated it), never the raw store.
-	 *
-	 * A real choice on the web and in the extension (owner, 2026-10-30: the
-	 * page, everywhere): every transaction, batch and message of the account
-	 * goes where it says (`signingRoute`), so the rows
-	 * are an app's (R1 alone decides which can be picked), and the screen says
-	 * what a page protects against and what it does not
-	 * (`settings.venue.pageProtects` / `pageLimit`). The web saves no signing
-	 * pages of its own: the official page, and the account's own.
+	 * Spec 111 B18: the active account, from the SESSION's record (the core's
+	 * reader migrated it), never the raw store — for Service endpoints →
+	 * Signing (which SignThis can sign for it, where it confirms).
 	 */
 	const activeAccount = $derived(view.accounts[view.active_index]?.account);
-	// Spec 110 D13: whether the SignThis extension is here, for the choice below.
+	// Spec 110 D13: whether the SignThis extension is here, for its switch.
 	$effect(() => {
-		if (activeAccount && signsOnSignThis(activeAccount.address, '')) void findSignThisExtension();
+		if (activeAccount) void findSignThisExtension();
 	});
-	/** Spec 110 I3: the account's Elume row — for an account that signs on SignThis. */
-	const elumeShown = $derived(
-		activeAccount !== undefined &&
-			data.signingMessages.elume !== undefined &&
-			signsOnSignThis(activeAccount.address, '')
-	);
-	const liveVenue = $derived.by(() => {
-		if (!activeAccount) return undefined;
-		const domain = activeAccount.signing_domain;
-		// Spec 110 step 3: an account this shell signs on SignThis for — its web
-		// page, or its extension when found (D13).
-		const signthis = data.signingMessages.signthis;
-		if (signthis !== undefined && signsOnSignThis(activeAccount.address, '')) {
-			return signThisVenueModel(
-				{ domain, venue: activeAccount.signing_venue, found: signThisExtension.found },
-				signthis,
-				m
-			);
-		}
-		return venueModel(
-			{
-				domain,
-				choices: signingVenueChoices(domain, activeAccount.signing_venue, []),
-				honest: true
-			},
-			m
-		);
-	});
-	/** P2-10: the signing domain, for an account whose keys Vela's sheet cannot reach (R1). */
+	/** P2-10: the signing domain, for an account whose passkeys are not `getvela.app`'s. */
 	const customDomain = $derived.by(() => {
 		if (!activeAccount) return undefined;
 		const domain = activeAccount.signing_domain;
-		return signingVenueBlock(domain, { type: 'in_vela' }) === null ? undefined : domain;
+		return domain === 'getvela.app' ? undefined : domain;
 	});
 
 	/**
@@ -970,12 +928,7 @@
 		model = withFeedback(model, m, deviceFacts);
 		model = {
 			...model,
-			keys: walletKeysModel(walletKeys, m, customDomain),
-			// Where an account signs is a passkey account's choice.
-			venue: liveVenue,
-			// Spec 102: no Signing pages on the web — it opens none, so a list of
-			// pages it trusts would be a list of nothing it does.
-			signingPages: undefined
+			keys: walletKeysModel(walletKeys, m, customDomain)
 		};
 		// The report (spec 081 FR-016) is in the LAST block, after 关于 — "what is
 		// this" and "something is wrong" are one errand; the fixture already
@@ -985,7 +938,7 @@
 			sections: model.sections
 				.map((section) => ({
 					...section,
-					rows: withSitesRow(section.rows.filter((row) => row.id !== 'signing-pages'))
+					rows: withSitesRow(section.rows)
 				}))
 				.filter((section) => section.rows.length > 0 || section.appearanceControls === true)
 		};
@@ -1015,13 +968,9 @@
 			...model,
 			account: {
 				...model.account,
-				keys: walletKeysModel(walletKeys, m, customDomain),
-				venue: liveVenue
+				keys: walletKeysModel(walletKeys, m, customDomain)
 			},
-			// Spec 102: the web opens no signing page — see the phone model above.
-			signingPages: undefined,
 			nav: model.nav.flatMap((item) => {
-				if (item.id === 'signing-pages') return [];
 				// R22: Security, high in the list — before the networks.
 				if (item.id === 'networks') {
 					return [
@@ -1231,7 +1180,6 @@
 				onnetevent={onNetEvent}
 				onprefevent={onPrefEvent}
 				security={securitySection}
-				{securityExtra}
 				agent={agentPanel}
 				sites={sitesPanel}
 				onaccountselect={selectAccount}
@@ -1247,7 +1195,7 @@
 				feedbackDraft={reportSend.draft}
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
-				accountElume={elumeShown ? elumeRow : undefined}
+				signing={signingGroup}
 			/>
 		</div>
 	{:else}
@@ -1263,7 +1211,6 @@
 				onstorageclear={clearRow}
 				onprefevent={onPrefEvent}
 				security={securitySection}
-				{securityExtra}
 				agent={agentPanel}
 				sites={sitesPanel}
 				onaccountselect={selectAccount}
@@ -1278,7 +1225,7 @@
 				feedbackDraft={reportSend.draft}
 				onfeedbackopen={(open) => reportSend.surface(open)}
 				onfeedbackdone={() => reportSend.done()}
-				accountElume={elumeShown ? elumeRow : undefined}
+				signing={signingGroup}
 			/>
 		</main>
 	{/if}
@@ -1301,30 +1248,25 @@
 	receipt={data.signingMessages.receipt}
 />
 
-{#snippet securityExtra()}
-	<!-- Spec 110 D14, D15: Recovery mode — off by default; a tap opens its one
-	     screen (turn on, asked once; turn off, nothing asked). -->
-	{#if data.signingMessages.signthis !== undefined}
-		{@const w = data.signingMessages.signthis}
-		{@const rp = recoveryMode.rpId()}
-		<SettingsRow
-			row={{
-				id: 'recovery-mode',
-				icon: 'shield-check',
-				title: w.modeTitle,
-				subtitle: w.modeRowBody,
-				value: rp === null ? w.modeOff : `${w.modeOn} · ${rp}`,
-				trailing: 'chevron'
-			}}
-			onselect={openRecoveryMode}
-		/>
-	{/if}
-{/snippet}
-
-{#snippet elumeRow()}
-	{#if activeAccount && data.signingMessages.elume}
-		<ElumeAccount address={activeAccount.address} m={data.signingMessages.elume} />
-	{/if}
+{#snippet signingGroup()}
+	<!-- Spec 111 B18: SignThis endpoints, where the account confirms (the
+	     extension), and Elume — services the wallet talks to, so here. -->
+	<SigningServicesPanel
+		words={m.signthis}
+		elumeWords={data.signingMessages.elume}
+		account={activeAccount
+			? {
+					address: activeAccount.address,
+					domain: activeAccount.signing_domain,
+					venue: activeAccount.signing_venue
+				}
+			: null}
+		surface={surfaceHere()}
+		signThisExtension={signThisExtension.found === 'accepted'}
+		onvenue={(venue) => {
+			if (activeAccount) session.chooseVenue(activeAccount.address, venue);
+		}}
+	/>
 {/snippet}
 
 <style>

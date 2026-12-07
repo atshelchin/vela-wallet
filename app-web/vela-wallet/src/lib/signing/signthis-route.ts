@@ -1,89 +1,86 @@
 /**
- * Spec 110 step 3: where THIS shell sends a signature — the one rule every
+ * Spec 111 B18: where THIS shell sends a signature — the one rule every
  * signing path here asks, and the sheets too (to draw the short sheet and
- * start the page's check when they open).
+ * start the endpoint's check when they open).
  *
- * The core decides (`signingRouteWeb`, `signing_venue::signing_route_web`):
- * every `getvela.app` account goes to SignThis, whatever venue it stored —
- * Vela's own sheet or `sign.getvela.app` — so an existing account needs
- * nothing from the person and nothing stored changes; a custom-domain
- * account keeps its own page (or its block), exactly as R7 says. The other
- * shells (iOS, Android, desktop) never call it and keep `signingRoute`.
+ * The core decides (`signingRoute`, `signing_venue::signing_route`):
  *
- * Only where this shell's own passkeys are `getvela.app`'s (Vela's hosts,
- * the Chrome extension): on a development host, a preview or a self-hosted
- * copy the keys are that host's own, SignThis (which signs for `getvela.app`)
- * cannot reach them, and R7 is unchanged (`signingRouteWebOn`). A developer
- * pins the rpId to `getvela.app` with the existing seam
+ * - **the web wallet confirms only in SignThis** — its code is served fresh
+ *   on every load, so it is never the place a person confirms; every account
+ *   goes to the SignThis endpoint that can sign for its domain (the person's
+ *   default when it can, else the first that can), or the SignThis extension
+ *   the person chose for a `getvela.app` account (spec 110 D13);
+ * - **Vela's Chrome extension** honours the account's choice: its own
+ *   built-in confirm (`in_vela`, its passkey call naming the account's
+ *   domain), or SignThis as above.
+ *
+ * A development host or preview (the web wallet where its own passkeys are
+ * not `getvela.app`'s) signs in the wallet for its own passkeys, as before; a
+ * developer pins the rpId to `getvela.app` with the existing seam
  * (`__VELA_WEBAUTHN_PROXY_RPID__`, `relyingPartyId`) to work against
- * SignThis from `localhost`, as the live tests do.
+ * SignThis from `localhost`.
  *
- * The parallel space is not moved — the developer environment whose one difference is that a fixed fixture keyset
- * stands in for the authenticator (`#lib/dev/parallel-space.ts`): SignThis
- * cannot reach those keys, so there signatures stay where R7 puts them, on
- * the fixture. A real key never takes that path.
- *
- * Recovery mode (spec 110 D14, D15): the route is `recovery` only where the
- * core says so (`signingRouteWebNow`) — the person's setting is on for the
- * rpId the account's passkeys are under, the signature is one for value, and
- * this shell can name that rpId. The core reads the stored value itself; the
- * account record, a venue and the parallel-space flag (which only ever swaps
- * in the fixture signer, never a real key) cannot turn it on.
+ * The parallel space is not moved — the developer environment whose one
+ * difference is that a fixed fixture keyset stands in for the authenticator
+ * (`#lib/dev/parallel-space.ts`): SignThis cannot reach those keys, so there
+ * signatures stay in the wallet, on the fixture. A real key never takes that
+ * path.
  */
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
-import {
-	signingRoute,
-	signingRouteWebNow,
-	signThisCeremonyRouteWeb,
-	signThisReminderFor
-} from '#lib/core/kernels.ts';
+import { ceremonyRoute, signingRoute, type Surface } from '#lib/core/kernels.ts';
 import { relyingPartyId } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 import { parallelActive } from '#lib/dev/parallel-flag.svelte.ts';
+import { isPackagedApp } from '#lib/extension/page-url.ts';
 import type { SignThisChannel } from '#lib/core/kernels.ts';
-import { prepareSignThis, signThisNow } from './signthis-handoff.svelte';
-import { anyRpHere, recoveryMode, signThisTries } from './signthis-recovery.svelte';
+import { prepareSignThis } from './signthis-handoff.svelte';
+import { signThisEndpointStore } from './signthis-endpoints.svelte';
+
+/** Which shell this is: Vela's Chrome extension, or the web wallet. */
+export function surfaceHere(): Surface {
+	return isPackagedApp() ? 'extension' : 'web';
+}
 
 /** Where a request of `method` by the stored `account` goes from this shell. */
 export function routeHere(account: unknown, method: string): SigningRoute | null {
 	if (parallelActive()) {
-		return signingRoute(account, method);
+		return signingRoute(account, method, 'web', 'localhost', null);
 	}
-	// The person's Recovery mode, as stored: the core reads it (reactive).
-	return signingRouteWebNow(account, method, relyingPartyId(), recoveryMode.raw(), anyRpHere());
+	return signingRoute(
+		account,
+		method,
+		surfaceHere(),
+		relyingPartyId(),
+		signThisEndpointStore.raw()
+	);
 }
 
 /**
- * Whether this shell's own passkeys are `getvela.app`'s, so that every
- * signature from here goes to SignThis (the core's rule for this rpId,
- * `ceremony_route_web`) — Vela's hosts and the Chrome extension, not a
- * development host, a preview, a self-hosted copy or the parallel space.
+ * Where a key ceremony of this shell runs, for a flow whose person chose
+ * `channel` and (in the extension) `ownRpId`, a domain of their own.
+ */
+export function ceremonyRouteHere(
+	channel: SignThisChannel = 'web',
+	ownRpId: string | null = null
+): SigningRoute {
+	if (parallelActive()) return { type: 'in_vela' };
+	return ceremonyRoute(
+		surfaceHere(),
+		relyingPartyId(),
+		signThisEndpointStore.raw(),
+		ownRpId,
+		channel
+	);
+}
+
+/**
+ * Whether this shell's own passkeys are `getvela.app`'s, so that its
+ * ceremonies go to SignThis (the core's rule for this rpId) — Vela's hosts
+ * and the Chrome extension, not a development host, a preview or the
+ * parallel space.
  */
 export function signsForVelaHere(): boolean {
-	if (parallelActive()) return false;
-	return signThisCeremonyRouteWeb(null, relyingPartyId()).type === 'signthis';
-}
-
-/**
- * Spec 110 D14: whether the failure sheet where `address` signs `method` may
- * remind the person of Recovery mode now — the core's ruling on its own tries
- * (`signThisReminderFor`): never for an account not on SignThis, never with
- * the mode already on.
- */
-export function reminderHere(address: string | null | undefined, method: string): boolean {
-	if (parallelActive()) return false;
-	if (recoveryMode.on()) return false;
-	const record = storedAccount(address);
-	if (record === undefined) return false;
-	void signThisTries.version;
-	return signThisReminderFor(record, method, relyingPartyId(), signThisNow());
-}
-
-/** Whether `address` signs `method` in recovery from here, now (the core's route). */
-export function inRecoveryHere(address: string | null | undefined, method: string): boolean {
-	const record = storedAccount(address);
-	if (record === undefined) return false;
-	return routeHere(record, method)?.type === 'recovery';
+	return ceremonyRouteHere().type === 'signthis';
 }
 
 /** The stored record of `address` on this device, if any. */
@@ -97,18 +94,28 @@ export function storedAccount(address: string | null | undefined) {
 }
 
 /**
- * Which SignThis a request of `method` by `address` is signed on from here —
- * the web page, or the extension the person chose for the account (D13) —
- * or `null` when it is not signed on SignThis.
+ * Where a request of `method` by `address` is signed on SignThis from here —
+ * the SignThis channel and, for a web endpoint, its origin — or `null` when
+ * it is not signed on SignThis.
  */
+export function signThisTargetHere(
+	address: string | null | undefined,
+	method: string
+): { channel: SignThisChannel; endpoint: string | null } | null {
+	const record = storedAccount(address);
+	if (record === undefined) return null;
+	const route = routeHere(record, method);
+	return route?.type === 'signthis'
+		? { channel: route.channel, endpoint: route.endpoint ?? null }
+		: null;
+}
+
+/** Which SignThis a request of `method` by `address` is signed on from here, or `null`. */
 export function signThisChannelHere(
 	address: string | null | undefined,
 	method: string
 ): SignThisChannel | null {
-	const record = storedAccount(address);
-	if (record === undefined) return null;
-	const route = routeHere(record, method);
-	return route?.type === 'signthis' ? route.channel : null;
+	return signThisTargetHere(address, method)?.channel ?? null;
 }
 
 /**
@@ -120,10 +127,9 @@ export function signsOnSignThis(address: string | null | undefined, method: stri
 }
 
 /**
- * The chosen extension is gone, or no longer a version the core accepts: the
- * account goes back to the web page (the core rules on the venue, R1), and
- * the door has said why, once. Loaded late: the session is not this
- * module's to hold.
+ * The chosen SignThis extension is gone, or no longer a version the core
+ * accepts: the account goes back to a web endpoint, and the door has said
+ * why, once. Loaded late: the session is not this module's to hold.
  */
 export function backToWebPage(address: string): void {
 	void import('#lib/session/core/session.svelte.ts').then(({ session }) =>
@@ -132,7 +138,7 @@ export function backToWebPage(address: string): void {
 }
 
 /**
- * Start the page's check for a sheet where `address` signs `method` — on the
+ * Start the check for a sheet where `address` signs `method` — on the
  * deployment its route names. `again`: the person's "Try again".
  */
 export function prepareSignThisFor(
@@ -140,9 +146,10 @@ export function prepareSignThisFor(
 	method: string,
 	again = false
 ): Promise<void> {
-	const channel = signThisChannelHere(address, method) ?? 'web';
+	const target = signThisTargetHere(address, method);
 	return prepareSignThis(undefined, again, {
-		channel,
+		channel: target?.channel ?? 'web',
+		endpoint: target?.endpoint ?? undefined,
 		onUnusable: () => {
 			if (address) backToWebPage(address);
 		}

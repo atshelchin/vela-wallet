@@ -6,7 +6,6 @@
 import { error } from '@sveltejs/kit';
 import {
 	resolveWalletFlowMessages,
-	resolveHandoffMessages,
 	resolveSigningMessages,
 	resolveSettingsMessages,
 	resolveWalletMessages
@@ -29,7 +28,6 @@ import { identiconSvgFor } from '#lib/wallet/identicon.server.ts';
 import type { DesktopStateId, MobileStateId } from '#lib/wallet/model.ts';
 import type { DesktopFlowStateId, FlowStateId } from '#lib/flows/model.ts';
 import { ALL_STATES as SIGNING_STATES, buildSigningState } from '#lib/signing/fixtures.ts';
-import { buildHandoffState, HANDOFF_STATES, type HandoffStateId } from '#lib/signing/handoff.ts';
 import {
 	buildVerdictState,
 	VERDICT_STATES,
@@ -54,7 +52,6 @@ export const entries: EntryGenerator = () =>
 			...MOBILE_FLOW_STATES,
 			...DESKTOP_FLOW_STATES,
 			...SIGNING_STATES,
-			...HANDOFF_STATES,
 			...VERDICT_STATES,
 			...SETTINGS_MOBILE_STATES,
 			...SETTINGS_DESKTOP_STATES
@@ -130,22 +127,6 @@ export const load: PageServerLoad = ({ params }) => {
 				? buildSettingsMobileState('st1', resolveSettingsMessages(locale), identiconSvgFor)
 				: undefined,
 			signing
-		};
-	}
-	// Spec 102 (D4): the hand-off card — the apps' sheet when an account
-	// reviews and signs on a trusted page. A board only: the web opens no page.
-	if ((HANDOFF_STATES as readonly string[]).includes(params.state)) {
-		const base = buildSigningState('cs1', resolveSigningMessages(locale), identiconSvgFor);
-		return {
-			kind: 'signing' as const,
-			model: buildMobileState('h1', resolveWalletMessages(locale), identiconSvgFor),
-			settings: undefined,
-			signing: buildHandoffState(
-				params.state as HandoffStateId,
-				base,
-				resolveHandoffMessages(locale),
-				locale
-			)
 		};
 	}
 	// The simulation verdict's boards: the sheet with each thing its verdict's

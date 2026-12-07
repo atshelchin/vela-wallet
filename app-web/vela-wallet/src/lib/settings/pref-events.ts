@@ -12,7 +12,6 @@
  * SHELL rule — a namespace sweep over three key-value stores, which no core has
  * a port to perform.
  */
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
 
 export type SettingsPrefEvent =
 	/** A segment id from the drawn control: `light` / `dark` / `auto`. */
@@ -23,19 +22,6 @@ export type SettingsPrefEvent =
 	| { kind: 'text-scale'; index: number }
 	/** A display-currency code — one of two rows here that reach a core (`display_currency`). */
 	| { kind: 'currency'; id: string }
-	/**
-	 * A default transaction speed — `fast` / `standard` / `slow` (spec 068).
-	 * The second row with a core behind it (`fee_tier_pref`), and the reason
-	 * the comment above no longer says "the one". A per-transaction pick on
-	 * the send screen is NOT this event: that choice is one-shot and never
-	 * rewrites the stored default.
-	 */
-	/**
-	 * Spec 102: where the active account reviews and signs — the session core
-	 * refuses a venue that cannot reach its keys (R1). Never raised on the
-	 * web, whose one venue is a statement (it opens no page).
-	 */
-	| { kind: 'signing-venue'; venue: SigningVenue }
 	| { kind: 'number-format'; id: string }
 	| { kind: 'date-format'; id: string }
 	| { kind: 'time-format'; id: string }

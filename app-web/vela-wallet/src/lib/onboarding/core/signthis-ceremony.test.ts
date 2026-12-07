@@ -158,7 +158,10 @@ async function signInAnswer(
 	});
 }
 
-const SIGN_IN: ShellOperation = { type: 'authenticate_passkey', method: 'platform', page: null };
+const SIGN_IN = {
+	type: 'authenticate_passkey',
+	method: 'platform'
+} as const satisfies ShellOperation;
 
 function run(operation: ShellOperation) {
 	const execute = createOnboardingExecutor({ prompt: async () => false, complete: async () => {} });
@@ -169,13 +172,8 @@ function run(operation: ShellOperation) {
 }
 
 describe('a getvela.app ceremony on the web goes to SignThis', () => {
-	it('the rule is the core’s: SignThis for getvela.app, the named page as before, the host’s own keys elsewhere', () => {
+	it('the rule is the core’s: SignThis for getvela.app, the host’s own keys elsewhere', () => {
 		expect(onSignThis(SIGN_IN)).toBe(true);
-		expect(
-			onSignThis({ ...SIGN_IN, page: 'https://sign.example.com/' } as ShellOperation & {
-				type: 'authenticate_passkey';
-			})
-		).toBe(false);
 		host('localhost');
 		expect(onSignThis(SIGN_IN)).toBe(false);
 	});
@@ -261,8 +259,7 @@ describe('a getvela.app ceremony on the web goes to SignThis', () => {
 			type: 'register_passkey',
 			name: 'Ann',
 			exclude_credential_ids: [],
-			method: 'platform',
-			page: null
+			method: 'platform'
 		});
 		await vi.waitFor(() => expect(signThisCeremony.current?.line).toBe('create'));
 		signThisCeremony.current?.cancel();

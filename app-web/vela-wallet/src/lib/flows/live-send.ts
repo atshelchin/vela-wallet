@@ -106,16 +106,7 @@ export interface SendLiveInputs {
 		refusal?: string | null;
 		/** The chosen extension could not be used, and the web page opens instead. */
 		notice?: 'extension_gone' | 'extension_not_accepted' | null;
-		/** Spec 110 D14: the reminder of Recovery mode is due (the core's rule). */
-		reminder?: boolean;
 	};
-	/**
-	 * Spec 110 D14: Recovery mode is on for this account — the confirm is the
-	 * wallet's own, and says it is not SignThis.
-	 */
-	recoveryOn?: boolean;
-	/** Spec 110 D14: in Recovery mode, SignThis answers again: the mode can be turned off. */
-	signThisBack?: boolean;
 	/** Spec 110 D1: the send was refused — this account has no readable record here. */
 	accountNotHere?: boolean;
 	/**
@@ -1585,7 +1576,7 @@ function confirmHolds(
 					}
 				};
 			case 'generic':
-				// A test build's refusal has its own words (`inRecovery`).
+				// A test build's refusal has its own words (`withOwnFailures`).
 				return { error: { text: m['send.txErrorGeneric'], retry: m['send.txRetryBtn'] } };
 			case 'page_unanswered':
 			case 'page_mismatch':
@@ -1676,7 +1667,10 @@ function confirmHolds(
 /** SD3 — the confirm screen. */
 export function liveSendConfirm(model: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
 	const drafted = inputs.draftedByAgent ? inputs.m['send.draftedByAgent'] : undefined;
-	return inRecovery(onSignThis({ ...liveSendConfirmPage(model, inputs), drafted }, inputs), inputs);
+	return withOwnFailures(
+		onSignThis({ ...liveSendConfirmPage(model, inputs), drafted }, inputs),
+		inputs
+	);
 }
 
 /**
@@ -1730,16 +1724,13 @@ function onSignThis(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirm
 							note: w(door.notice === 'extension_gone' ? 'extensionGone' : 'extensionNotAccepted')
 						}
 					: {}),
-			...(failure !== undefined ? { failure, retry: w('retry') } : {}),
-			...(door.state === 'failed' && door.reminder
-				? { reminder: { line: w('reminder'), open: w('modeTitle') } }
-				: {})
+			...(failure !== undefined ? { failure, retry: w('retry') } : {})
 		}
 	};
 }
 
-/** Spec 110 D14: the wallet's own confirm in Recovery mode — said plainly as not SignThis. */
-function inRecovery(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
+/** The confirm's own failure words: a refused test-build write, an account not here. */
+function withOwnFailures(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
 	// §28 (r18-8): a submit this test build refused says why — never the
 	// network's or the relay's words.
 	if (inputs.productionWriteRefused === true && inputs.send.tx_error === 'generic' && page.error) {
@@ -1757,18 +1748,7 @@ function inRecovery(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirm
 			error: { ...page.error, text: inputs.m['componentsUi.signing.signthis.accountNotHere'] }
 		};
 	}
-	if (inputs.recoveryOn !== true) return page;
-	const m = inputs.m;
-	return {
-		...page,
-		recovery: {
-			line: m['componentsUi.signing.signthis.recoveryOn'],
-			...(inputs.signThisBack === true
-				? { back: m['componentsUi.signing.signthis.modeBack'] }
-				: {}),
-			open: m['componentsUi.signing.signthis.modeTitle']
-		}
-	};
+	return page;
 }
 
 /** SD3 — the confirm screen: what is about to be signed. */

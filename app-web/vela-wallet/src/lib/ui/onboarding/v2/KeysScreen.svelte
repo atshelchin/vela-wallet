@@ -10,6 +10,7 @@
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import AddMethodPicker from './AddMethodPicker.svelte';
+	import OwnDomain from './OwnDomain.svelte';
 	import { keyBadge, providerLineFor } from '#lib/onboarding/core/copy.ts';
 	import PasskeyProviderMark from './PasskeyProviderMark.svelte';
 	import { providerLabel } from '#lib/onboarding/core/passkey-directory.svelte.ts';
@@ -48,20 +49,16 @@
 		 */
 		methodsPinned: boolean;
 		/**
-		 * Spec 102: a signing page the core's view says was chosen, and the
-		 * domain this wallet's keys are minted for — then every key belongs to
-		 * THAT site, said before it is too late to choose otherwise. The web
-		 * offers no "Use a trusted signing page" entry (P2b-W3), so its view
-		 * never holds one; drawn only if the core ever says so.
+		 * Spec 111 B18, Vela's Chrome extension only: the domain this wallet's
+		 * passkeys belong to (`CreateView.own_rp_id`, `null`: `getvela.app`),
+		 * whether it may still be chosen, and the choice. Absent on the web,
+		 * which makes `getvela.app` wallets only.
 		 */
-		signingDomain?: string;
-		signingPage?: string | null;
-		/**
-		 * Spec 110 D15: the keys are made in Recovery mode for an rpId other
-		 * than the wallet's own (`CreateView.keys_only_outside`) — one line says
-		 * they work only in Vela's extension or an app.
-		 */
-		keysOnlyOutside?: boolean;
+		ownDomain?: {
+			value: string | null;
+			canChoose: boolean;
+			onChoose: (rpId: string | null) => void;
+		};
 		/**
 		 * Spec 110 ("The other way to use AirKeys"): the core's
 		 * `CreateView.sole_key_note` — the corpus key of the one sentence the
@@ -101,9 +98,7 @@
 		addHeadingKey,
 		keyCountShown,
 		methodsPinned,
-		signingDomain = '',
-		signingPage = null,
-		keysOnlyOutside = false,
+		ownDomain,
 		soleKeyNote = null,
 		strings,
 		onAddKey,
@@ -170,24 +165,13 @@
 		</p>
 	{/if}
 
-	{#if keysOnlyOutside}
-		<p class="warning" data-testid="create-keys-only-outside">
-			<span class="dot" aria-hidden="true"></span>
-			<span>{strings('onboarding.create.keysOnlyOutside', { domain: signingDomain })}</span>
-		</p>
-	{/if}
-
-	{#if signingPage}
-		<!--
-			Spec 102: a signing page was chosen. Every key below is minted for
-			that page's domain and signs only there — said before the first key,
-			because that is when the choice is still free.
-		-->
-		<div class="page">
-			<span class="pagedomain">{strings('settings.signing.keysOn', { domain: signingDomain })}</span
-			>
-			<span class="pageurl">{signingPage}</span>
-		</div>
+	{#if ownDomain}
+		<OwnDomain
+			value={ownDomain.value}
+			canChoose={ownDomain.canChoose}
+			{strings}
+			onChoose={ownDomain.onChoose}
+		/>
 	{/if}
 
 	<!--
@@ -413,30 +397,6 @@
 	/* No head and no key: nothing to draw, and no gap kept for it. */
 	.list.nothing {
 		display: none;
-	}
-
-	/* The chosen page: which site every key will belong to, said once, calmly. */
-	.page {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-		padding: var(--space-md) var(--space-lg);
-		border: var(--border-hairline) solid var(--color-border-base);
-		border-radius: var(--radius-md);
-		background: var(--color-bg-sunken);
-	}
-
-	.pagedomain {
-		color: var(--color-fg-base);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		font-weight: var(--weight-semibold);
-	}
-
-	.pageurl {
-		color: var(--color-fg-muted);
-		font-family: var(--font-mono);
-		font-size: calc(var(--text-xs) * var(--text-scale, 1));
-		overflow-wrap: anywhere;
 	}
 
 	.listhead {

@@ -169,20 +169,21 @@ describe('About → Community', () => {
 });
 
 describe('state-id inventory (one id per mock in design/settings/)', () => {
-	it('mobile states cover ST1–ST18 and SR1–SR4', () => {
+	it('mobile states cover ST1–ST16 and SR1–SR4', () => {
 		expect(MOBILE_STATES).toEqual(MOBILE_SETTINGS_STATES);
 		// 16 ST mocks — ST1b, ST3b, ST9b, ST10b, ST10c and ST13b are their own
 		// states, so the ST count is 22 — plus spec 102's ST17/ST17b (where you
 		// review and sign) and ST18/ST18b (signing pages): 26 — plus ST10d, the
 		// second refusal (no P-256 verifier; ST10c is missing contracts): 27 —
-		// less ST11, RPC Providers, retired 2026-10-29: 26.
+		// less ST11, RPC Providers, retired 2026-10-29: 26 — less ST17/ST17b
+		// and ST18/ST18b, gone with the trusted signing page (spec 111 B18): 22.
 		// Then SR1, SR2, SR2b, SR3, SR4 (SR5, the passkey index down, went with
 		// the index — spec 111).
-		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(26);
+		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(22);
 		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(5);
 	});
 
-	it('desktop states cover DST1–DST9 (less the retired DST5) plus DST4b and DSR1', () => {
+	it('desktop states cover DST1–DST8 (less the retired DST5) plus DST4b and DSR1', () => {
 		expect(DESKTOP_STATES).toEqual(DESKTOP_SETTINGS_STATES);
 		expect(DESKTOP_STATES).toEqual([
 			'dst1',
@@ -193,8 +194,6 @@ describe('state-id inventory (one id per mock in design/settings/)', () => {
 			'dst6',
 			'dst7',
 			'dst8',
-			// Spec 102: Settings → Signing pages.
-			'dst9',
 			'dsr1'
 		]);
 	});
@@ -392,9 +391,6 @@ describe('desktop canon', () => {
 			'appearance',
 			'networks',
 			'endpoints',
-			// Spec 102 — the signing pages this device trusts, in the phone's
-			// 高级 position (just before 存储).
-			'signing-pages',
 			'storage',
 			// The last group, the same on all four shells (2026-09-27): About,
 			// then the report (spec 081 FR-016 gave the report its desktop

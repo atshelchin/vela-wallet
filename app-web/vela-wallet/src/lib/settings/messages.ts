@@ -157,69 +157,10 @@ export interface SettingsMessages {
 		endpointsSubtitle: string;
 	};
 	/**
-	 * Spec 102: Settings → Signing pages — the pages this device trusts to show
-	 * and sign requests. (Spec 071's single "Trusted Signer page" field, and
-	 * the Trusted Signer as a fourth place a key lives, are gone.)
+	 * Spec 111 B18: Service endpoints → Signing — the SignThis endpoints,
+	 * where an account confirms (the extension), and Elume.
 	 */
-	signing: {
-		title: string;
-		subtitle: string;
-		pageOfficial: string;
-		/** Why an address was not added: not an address / not https / already saved. */
-		pageInvalid: string;
-		pageInsecure: string;
-		pageDuplicate: string;
-		pageAdd: string;
-		pageSave: string;
-		/** `Keys on {{domain}}` — the domain whose keys a page (or an account) uses. */
-		keysOn: string;
-		/** `Self-hosted · {{domain}}` — a saved page the person has not named. */
-		pageSelfHosted: string;
-		/** A saved page's own actions, in the signing pages' own words. */
-		pageRename: string;
-		pageRemove: string;
-		/** The answer to a self-hosted page's "trust this version?" (D-15). */
-		pageTrust: string;
-	};
-	/** Spec 102: the account's "Where you review and sign". */
-	venue: {
-		title: string;
-		subtitle: string;
-		inVela: string;
-		inVelaBody: string;
-		page: string;
-		pageBody: string;
-		/**
-		 * Why a venue cannot be used, by the corpus key the core's
-		 * `VenueBlock::key()` names (`VENUE_BLOCK_KEYS`); the core supplies
-		 * the values that fill it (`venueBlockLine`).
-		 */
-		blocked: Record<VenueBlockKey, string>;
-		/**
-		 * What a signing page protects against (a tampered app interface) and
-		 * what it does not (a fully compromised wallet on the same passkey
-		 * domain, `{{domain}}`) — owner, 2026-10-30.
-		 */
-		pageProtects?: string;
-		pageLimit?: string;
-	};
-	/**
-	 * Spec 102 R6: a signing page's integrity line — `{{version}}`, `{{time}}`.
-	 * Keyed by the core's `IntegrityState`, so no shell maps a state itself.
-	 */
-	integrity: Record<
-		| 'checking'
-		| 'matches'
-		| 'trusted'
-		| 'unchecked'
-		| 'mismatch'
-		| 'blocked'
-		| 'askTrust'
-		| 'couldNotCheck'
-		| 'noVersion'
-		| 'allBlocked',
-		string
-	>;
+	signthis: SignThisSettingsWords;
 	networks: {
 		/** Template with `{{count}}`. */
 		count: string;
@@ -701,18 +642,51 @@ export const BALANCE_STATUS_KEYS = [
 ] as const;
 
 /**
- * The lines a venue refusal can say (`VenueBlock::key()`): R1's two —
- * `blockedApp {{domain}}`, `blockedPage {{pageDomain}} {{domain}}` — and the
- * web's `blockedWeb` (no vars: it opens no signing page, D-16). Only what a
- * build-time manifest must resolve; which line a refusal says, and with
- * which values, is the core's (`venueBlockLine`). `venue.test.ts` holds this
- * list to the core.
+ * The lines a refusal to sign can say (`VenueBlock::key()`, spec 111 B18):
+ * no SignThis here can sign for `{{domain}}`. Only what a build-time
+ * manifest must resolve; which line a refusal says, and with which values,
+ * is the core's (`venueBlockLine`). `venue.test.ts` holds this list to the
+ * core.
  */
-export const VENUE_BLOCK_KEYS = [
-	'settings.venue.blockedApp',
-	'settings.venue.blockedPage',
-	'settings.venue.blockedWeb'
+export const VENUE_BLOCK_KEYS = ['settings.signthis.noEndpoint'] as const;
+
+/** Spec 111 B18: the leaves of `settings.signthis` (Service endpoints → Signing). */
+export const SIGNTHIS_SETTINGS_KEYS = [
+	'title',
+	'endpointsTitle',
+	'endpointsHint',
+	'official',
+	'default',
+	'setDefault',
+	'remove',
+	'addLabel',
+	'addSave',
+	'addInvalid',
+	'addDuplicate',
+	'addFull',
+	'checking',
+	'verified',
+	'unreachable',
+	'notRelease',
+	'compatible',
+	'incompatible',
+	'inUse',
+	'noEndpoint',
+	'confirmIn',
+	'confirmInVela',
+	'confirmInVelaBody',
+	'confirmInSignThis',
+	'confirmInSignThisBody',
+	'useExtension',
+	'elumeTitle',
+	'elumeAddress',
+	'elumeHint',
+	'elumeInvalid',
+	'elumeSave',
+	'keysOn'
 ] as const;
+
+export type SignThisSettingsWords = Record<(typeof SIGNTHIS_SETTINGS_KEYS)[number], string>;
 
 export type VenueBlockKey = (typeof VENUE_BLOCK_KEYS)[number];
 
@@ -912,36 +886,8 @@ export const SETTINGS_KEYS = [
 	'settings.advanced.addNetworkSubtitle',
 	'settings.advanced.endpointsTitle',
 	'settings.advanced.endpointsSubtitle',
-	'settings.signing.title',
-	'settings.signing.subtitle',
-	'settings.signing.pageOfficial',
-	'settings.signing.pageInvalid',
-	'settings.signing.pageInsecure',
-	'settings.signing.pageDuplicate',
-	'settings.signing.pageAdd',
-	'settings.signing.pageSave',
-	'settings.signing.keysOn',
-	'settings.signing.pageSelfHosted',
-	'settings.signing.pageRename',
-	'settings.signing.pageRemove',
-	'settings.signing.pageTrust',
-	'settings.venue.title',
-	'settings.venue.subtitle',
-	'settings.venue.inVela',
-	'settings.venue.inVelaBody',
-	'settings.venue.page',
-	'settings.venue.pageBody',
 	...VENUE_BLOCK_KEYS,
-	'componentsUi.signing.integrity.checking',
-	'componentsUi.signing.integrity.matches',
-	'componentsUi.signing.integrity.trusted',
-	'componentsUi.signing.integrity.unchecked',
-	'componentsUi.signing.integrity.mismatch',
-	'componentsUi.signing.integrity.blocked',
-	'componentsUi.signing.integrity.askTrust',
-	'componentsUi.signing.integrity.couldNotCheck',
-	'componentsUi.signing.integrity.noVersion',
-	'componentsUi.signing.integrity.allBlocked',
+	...SIGNTHIS_SETTINGS_KEYS.map((leaf) => `settings.signthis.${leaf}`),
 	'settings.networks.count',
 	'settings.networks.custom',
 	'settings.networks.builtinNote',

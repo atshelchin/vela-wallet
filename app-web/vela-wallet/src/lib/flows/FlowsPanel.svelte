@@ -100,8 +100,6 @@
 		retryRiskCheck?: () => void;
 		/** Spec 110 step 3: the signing page's check, asked again. */
 		signThisRetry?: () => void;
-		/** Spec 110 D3: the person takes the recovery the core offers. */
-		signThisRecovery?: () => void;
 		/** Spec 110 I2: the explained block on the confirm (`#lib/elume/block.ts`). */
 		elume?: import('#lib/elume/block.ts').ElumeBlockView;
 		/** Spec 110 I3: "Explain with Elume" — the account signs in, in this press. */
@@ -262,7 +260,6 @@
 			onfeecoins={send ? () => send.openFeeSheet() : undefined}
 			onriskretry={send?.retryRiskCheck ? () => send.retryRiskCheck?.() : undefined}
 			onsignthisretry={send?.signThisRetry ? () => send.signThisRetry?.() : undefined}
-			onsignthisrecovery={send?.signThisRecovery ? () => send.signThisRecovery?.() : undefined}
 			elume={send?.elume}
 			onexplain={send?.explain ? () => send.explain?.() : undefined}
 		/>

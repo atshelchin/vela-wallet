@@ -871,23 +871,17 @@ describe('the confirm screen, spec 110 D14', () => {
 		recipient: '0x' + 'ab'.repeat(20),
 		fee: QUOTE
 	};
-	it('a failed check: what failed — and, once the core says so, the reminder and the way to the setting', () => {
+	it('a failed check: what failed, and the way to check again', () => {
 		const plain = liveSendConfirm(confirmModel(), {
 			...inputs(send),
 			signthis: { state: 'failed', failure: 'unreachable' }
 		});
 		expect(plain.signthis?.failure).toBe(m['componentsUi.signing.signthis.unreachable']);
-		expect(plain.signthis?.reminder).toBeUndefined();
-		const reminded = liveSendConfirm(confirmModel(), {
+		const modified = liveSendConfirm(confirmModel(), {
 			...inputs(send),
-			signthis: { state: 'failed', failure: 'unreachable', reminder: true }
+			signthis: { state: 'failed', failure: 'not_accepted' }
 		});
-		// What failed stays said; the reminder is one line and a button under it.
-		expect(reminded.signthis?.failure).toBe(m['componentsUi.signing.signthis.unreachable']);
-		expect(reminded.signthis?.reminder).toEqual({
-			line: m['componentsUi.signing.signthis.reminder'],
-			open: m['componentsUi.signing.signthis.modeTitle']
-		});
+		expect(modified.signthis?.failure).toBe(m['componentsUi.signing.signthis.notAccepted']);
 	});
 
 	it('refused for an account with no readable record here: its own sentence, not the raw error', () => {
@@ -919,23 +913,6 @@ describe('the confirm screen, spec 110 D14', () => {
 		expect(
 			liveSendConfirm(confirmModel(), { ...inputs(held), productionWriteRefused: true }).error?.text
 		).toBe(m['componentsUi.signing.wentFirst']);
-	});
-
-	it('in Recovery mode: the wallet’s own confirm, said plainly as not SignThis; SignThis back said', () => {
-		const model = liveSendConfirm(confirmModel(), { ...inputs(send), recoveryOn: true });
-		expect(model.recovery).toEqual({
-			line: m['componentsUi.signing.signthis.recoveryOn'],
-			open: m['componentsUi.signing.signthis.modeTitle']
-		});
-		expect(model.signthis).toBeUndefined();
-		expect(model.cta).not.toBe(m['componentsUi.signing.signthis.open']);
-		const back = liveSendConfirm(confirmModel(), {
-			...inputs(send),
-			recoveryOn: true,
-			signThisBack: true
-		});
-		expect(back.recovery?.back).toBe(m['componentsUi.signing.signthis.modeBack']);
-		expect(liveSendConfirm(confirmModel(), inputs(send)).recovery).toBeUndefined();
 	});
 });
 
@@ -1903,33 +1880,24 @@ describe('the receipt', () => {
 	 * network, not the relay — so not "couldn't be submitted… try again": the
 	 * core's reason (`tx_venue_block`), in the person's language.
 	 */
-	it('a venue the web cannot use says the core’s reason, and no "try again"', () => {
+	it('an account no SignThis here can sign for says the core’s reason, and no "try again"', () => {
 		for (const locale of ['en', 'zh'] as const) {
 			const words = resolveWalletFlowMessages(locale);
 			const failed = liveSendReceipt(receiptModel(), {
 				...inputs({
 					tx_status: 'error',
 					tx_error: 'venue_blocked',
-					tx_venue_block: { type: 'not_on_web' }
+					tx_venue_block: { type: 'no_sign_this', domain: 'example.com' }
 				}),
 				m: words
 			});
 			expect(failed.stage, locale).toBe('failed');
 			expect(failed.title, locale).toBe(words['componentsTx.receipt.statusFailed']);
-			expect(failed.captions, locale).toEqual([words['settings.venue.blockedWeb']]);
+			expect(failed.captions, locale).toEqual([
+				words['settings.signthis.noEndpoint'].replaceAll('{{domain}}', 'example.com')
+			]);
 			expect(failed.cta, locale).toBe(words['componentsTx.receipt.done']);
 		}
-		const own = liveSendReceipt(
-			receiptModel(),
-			inputs({
-				tx_status: 'error',
-				tx_error: 'venue_blocked',
-				tx_venue_block: { type: 'app_cannot_reach', domain: 'sign.example.com' }
-			})
-		);
-		expect(own.captions).toEqual([
-			"This account's passkeys sign only for sign.example.com, so Vela can't use them here."
-		]);
 	});
 });
 

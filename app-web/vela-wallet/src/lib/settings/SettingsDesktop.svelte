@@ -52,12 +52,10 @@
 	import SegmentedControl from './ui/SegmentedControl.svelte';
 	import SettingsNavList from './ui/SettingsNavList.svelte';
 	import SafeWalletLine from './ui/SafeWalletLine.svelte';
-	import SigningPagesPanel from './ui/SigningPagesPanel.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
 	import SwitchRow from './ui/SwitchRow.svelte';
 	import SectionLabel from './ui/SectionLabel.svelte';
-	import VenueList from './ui/VenueList.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
@@ -76,8 +74,6 @@
 		 * found. Absent in the gallery.
 		 */
 		security?: { title: string; row: SwitchRowModel };
-		/** Spec 110 D14: the Security panel's second row — Recovery mode (web only). */
-		securityExtra?: import('svelte').Snippet;
 		/**
 		 * Spec 103: the AI agent, with its live state — a group on Service
 		 * endpoints (spec 111 B16). Absent in the gallery.
@@ -100,8 +96,11 @@
 		/** The account page is showing: the balance core refreshes its rows while it is. */
 		onaccountsopen?: (open: boolean) => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
-		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
-		accountElume?: import('svelte').Snippet;
+		/**
+		 * Spec 111 B18: Service endpoints → Signing (SignThis endpoints, where
+		 * the account confirms, Elume) — live only, so the route draws it.
+		 */
+		signing?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
 		onstorageclear?: (id: string) => void;
 		/** "Clear all caches" was confirmed. Absent in the gallery. */
@@ -126,7 +125,6 @@
 		onnetevent,
 		onprefevent,
 		security,
-		securityExtra,
 		agent,
 		sites,
 		onchainselect,
@@ -135,7 +133,7 @@
 		onaccountsignin,
 		onaccountremove,
 		onaccountsopen,
-		accountElume,
+		signing,
 		onstorageclear,
 		onclearcaches,
 		onfeedbacksend,
@@ -192,11 +190,6 @@
 				return { title: sites?.title ?? model.title, description: sites?.subtitle };
 			case 'security':
 				return { title: security?.title ?? model.title, description: undefined };
-			case 'signing-pages':
-				return {
-					title: model.signingPages?.title ?? model.title,
-					description: model.signingPages?.subtitle
-				};
 			default:
 				return { title: model.title, description: undefined };
 		}
@@ -218,7 +211,7 @@
 		if (opened !== undefined) onnetevent?.(opened);
 	}
 
-	/** The panels of the second-level nav; the account's venue is part of the account's. */
+	/** The panels of the second-level nav. */
 	const PANELS = new Set<string>([
 		'account',
 		'appearance',
@@ -228,8 +221,7 @@
 		'feedback',
 		'about',
 		'sites',
-		'security',
-		'signing-pages'
+		'security'
 	]);
 
 	/**
@@ -246,7 +238,7 @@
 			return true;
 		}
 		// The AI agent is a group on Service endpoints (spec 111 B16).
-		const panel = id === 'signing-venue' ? 'account' : id === 'agent' ? 'endpoints' : id;
+		const panel = id === 'agent' ? 'endpoints' : id;
 		if (!PANELS.has(panel)) return false;
 		if (panel === 'sites' && sites === undefined) return false;
 		if (panel === 'security' && security === undefined) return false;
@@ -358,27 +350,6 @@
 					<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
 				{/if}
 
-				{#if model.account.venue !== undefined}
-					<!-- Spec 102: where THIS account reviews and signs — under its keys,
-					     which do not change when it does. The wide layout has room to
-					     show the choice itself rather than a row that opens it. -->
-					<hr />
-					<section class="venue" aria-labelledby="settings-venue-title">
-						<h2 id="settings-venue-title">{model.account.venue.title}</h2>
-						<p class="venue-subtitle">{model.account.venue.subtitle}</p>
-						<VenueList
-							venue={model.account.venue}
-							showDomain={model.account.keys?.domain === undefined}
-							onpick={(venue) => onprefevent?.({ kind: 'signing-venue', venue })}
-						/>
-					</section>
-				{/if}
-
-				{#if accountElume}
-					<hr />
-					{@render accountElume()}
-				{/if}
-
 				<hr />
 
 				<!-- Live, this ASKS THE CORE and the core's own sheet is the
@@ -481,6 +452,7 @@
 						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 				/>
+				{#if signing}{@render signing()}{/if}
 				{#if agent !== undefined}
 					<!-- Spec 111 B16: the AI agent's bridge is one of the services
 					     this wallet talks to, so it is managed here, beside the
@@ -522,8 +494,6 @@
 					draft={feedbackDraft}
 					ondone={onfeedbackdone}
 				/>
-			{:else if page === 'signing-pages' && model.signingPages !== undefined}
-				<SigningPagesPanel panel={model.signingPages} />
 			{:else if page === 'about'}
 				<AboutPanel panel={model.about} layout="inline" />
 			{:else if page === 'security' && security !== undefined}
@@ -531,7 +501,6 @@
 					row={security.row}
 					onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
 				/>
-				{#if securityExtra}{@render securityExtra()}{/if}
 			{:else if page === 'sites' && sites !== undefined}
 				<SitesPanel
 					panel={sites}
@@ -736,20 +705,6 @@
 
 	.safe-wallet {
 		margin-top: var(--space-xl);
-	}
-
-	.venue h2 {
-		margin: 0;
-		font-size: calc(var(--text-lg) * var(--text-scale, 1));
-		font-weight: var(--weight-semibold);
-		color: var(--color-fg-base);
-	}
-
-	.venue-subtitle {
-		margin: var(--space-sm) 0 var(--space-md);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-subtle);
 	}
 
 	.sign-out {

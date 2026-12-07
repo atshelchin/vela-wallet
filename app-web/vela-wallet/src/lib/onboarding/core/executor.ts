@@ -17,16 +17,15 @@ import { PasskeyError } from './passkey';
 import * as Storage from './storage';
 import { StorageError } from './storage';
 import { readChain } from './chain-read';
+import { signThisAccountAfterFlow, type SignThisChannel } from '#lib/core/kernels.ts';
 import {
-	ceremonyRouteWebFlow,
-	signThisAccountAfterFlow,
-	type SignThisChannel
-} from '#lib/core/kernels.ts';
-import { ceremonyOnPage, pageOf, type PageCeremony } from './page-ceremony';
-import { ceremonyOnSignThis, newCeremonyFlow, type CeremonyFlow } from './signthis-ceremony.svelte';
-import { ceremonyRouteWebNow } from '#lib/core/kernels.ts';
+	ceremonyOnSignThis,
+	newCeremonyFlow,
+	type CeremonyFlow,
+	type PageCeremony
+} from './signthis-ceremony.svelte';
 import { markOffered } from '#lib/signing/signthis-offer.svelte.ts';
-import { anyRpHere, recoveryMode } from '#lib/signing/signthis-recovery.svelte.ts';
+import { ceremonyRouteHere } from '#lib/signing/signthis-route.ts';
 
 import type { Assertion as AssertionWire } from '../generated/Assertion';
 import type { CompletionMode } from '../generated/CompletionMode';
@@ -78,15 +77,15 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 
 			case 'register_passkey': {
 				walletName = operation.name;
-				// Spec 110 D14, D15: in Recovery mode the key is made in Vela,
-				// for the recovery rpId.
-				const recoveryRp = recoveryRpIdFor(operation);
-				if (recoveryRp !== null) {
+				// Spec 111 B18: in the extension, a wallet under the person's own
+				// domain — the key is made by its own call, for that domain.
+				const ownRp = ownRpIdFor(operation);
+				if (ownRp !== null) {
 					const registration = await Passkey.register(
 						operation.name,
 						operation.exclude_credential_ids,
 						operation.method,
-						recoveryRp
+						ownRp
 					);
 					return {
 						type: 'passkey_registered',
@@ -111,17 +110,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					if (made.type !== 'registered') throw new Error('SignThis did not make a key');
 					return { type: 'passkey_registered', registration: made.registration, now_iso: nowIso() };
 				}
-				// Spec 102 R3: on the page the core names — a custom-domain
-				// wallet's.
-				if (pageOf(operation)) {
-					const answer = await ceremonyOnPage(operation, { walletName, signal });
-					if (answer.type !== 'registered') throw new Error('the page did not make a key');
-					return {
-						type: 'passkey_registered',
-						registration: answer.registration,
-						now_iso: nowIso()
-					};
-				}
 				// `operation.method` selects the ceremony: the person was asked
 				// where the key should live, so it is minted there (founder,
 				// 2026-09-26) — not wherever the browser's own sheet looks first.
@@ -144,16 +132,15 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'sign_proof': {
-				// D14, D15: a proof in Recovery mode — the wallet's own call for
-				// the recovery rpId.
-				const recoveryRp = recoveryRpIdFor(operation);
-				if (recoveryRp !== null) {
+				// B18: a proof under the extension's own domain — its own call.
+				const ownRp = ownRpIdFor(operation);
+				if (ownRp !== null) {
 					const assertion = await Passkey.sign(
 						challengeFor(operation.purpose),
 						operation.credential_id,
 						operation.transports,
 						operation.method,
-						recoveryRp
+						ownRp
 					);
 					return { type: 'proof_signed', assertion: toAssertion(assertion), now_iso: nowIso() };
 				}
@@ -161,13 +148,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					return {
 						type: 'proof_signed',
 						assertion: await assertedOnSignThis(operation, walletName, signal, flow),
-						now_iso: nowIso()
-					};
-				}
-				if (pageOf(operation)) {
-					return {
-						type: 'proof_signed',
-						assertion: await assertedOnPage(operation, walletName, signal),
 						now_iso: nowIso()
 					};
 				}
@@ -184,12 +164,12 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'authenticate_passkey': {
-				// D14, D15: finding an account in Recovery mode — the wallet's own
-				// discovery call for the recovery rpId; the account is then looked
-				// up by its key as always.
-				const recoveryRp = recoveryRpIdFor(operation);
-				if (recoveryRp !== null) {
-					const assertion = await Passkey.authenticate(operation.method, recoveryRp);
+				// B18: finding an account under the extension's own domain — its
+				// own discovery call for it; the account is then looked up by its
+				// key as always.
+				const ownRp = ownRpIdFor(operation);
+				if (ownRp !== null) {
+					const assertion = await Passkey.authenticate(operation.method, ownRp);
 					return {
 						type: 'passkey_authenticated',
 						assertion: toAssertion(assertion),
@@ -200,13 +180,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 					return {
 						type: 'passkey_authenticated',
 						assertion: await assertedOnSignThis(operation, '', signal, flow),
-						now_iso: nowIso()
-					};
-				}
-				if (pageOf(operation)) {
-					return {
-						type: 'passkey_authenticated',
-						assertion: await assertedOnPage(operation, '', signal),
 						now_iso: nowIso()
 					};
 				}
@@ -274,103 +247,56 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 }
 
 /**
- * Spec 102 R3: a ceremony the core sends to a page runs THERE, never on a
- * platform sheet — which would look under the wallet's own domain and find
- * nothing, or mint a key for the wrong one. The page's
- * answer comes back as the core verified it, in the machine's own wire types.
- */
-async function assertedOnPage(
-	operation: Parameters<typeof ceremonyOnPage>[0],
-	walletName: string,
-	signal: AbortSignal
-): Promise<AssertionWire> {
-	const answer = await ceremonyOnPage(operation, { walletName, signal });
-	if (answer.type !== 'asserted') throw new Error('the page did not sign');
-	return answer.assertion;
-}
-
-/**
- * Spec 110 step 3: does this ceremony run on SignThis from this shell? The
- * core's rule (`signThisCeremonyRouteWeb`): a page the machine named stays
- * its page; a `getvela.app` ceremony goes to SignThis; any other host's own
- * passkeys stay in the wallet. The developer parallel space's fixture
- * signer (`hasPasskeyOverride`) is not a passkey and stays as it is.
+ * Spec 110 step 3, spec 111 B18: does this ceremony run on SignThis from this
+ * shell? The core's rule (`ceremonyRoute`): in the extension, a wallet under
+ * the person's own domain runs in the extension; a `getvela.app` ceremony
+ * goes to SignThis; a development host's own passkeys stay in the wallet.
+ * The developer parallel space's fixture signer (`hasPasskeyOverride`) is
+ * not a passkey and stays as it is.
  */
 export function onSignThis(operation: PageCeremony, flow?: CeremonyFlow): boolean {
-	return ceremonyRoute(operation, flow)?.type === 'signthis';
+	return routeOf(operation, flow)?.type === 'signthis';
 }
 
 /**
  * Spec 110 D16: which SignThis the core routes `operation` to for `flow` —
- * the extension once its person chose it, else the web page.
+ * the extension once its person chose it, else the web.
  */
 function signThisChannelFor(operation: PageCeremony, flow: CeremonyFlow): SignThisChannel {
-	const route = ceremonyRoute(operation, flow);
+	const route = routeOf(operation, flow);
 	return route?.type === 'signthis' ? route.channel : 'web';
 }
 
 /**
- * Spec 110 D14, D15: in Recovery mode every ceremony runs in Vela for its
- * rpId — finding an account, creating a passkey, and their proofs. The mode
- * is the one the flow started with, as the machine fixed it and names it on
- * the operation (`rp_id`) — never the setting as it is now: a change applies
- * to the next flow. The rpId to name, or `null`.
+ * Spec 111 B18: the domain the extension's own call names for this ceremony
+ * — the one its flow started with, as the machine fixed it on the operation
+ * (`rp_id`) — or `null` (SignThis, or the shell's own default).
  */
-export function recoveryRpIdFor(operation: PageCeremony): string | null {
-	const route = ceremonyRoute(operation);
-	return route?.type === 'recovery' ? route.rp_id : null;
+export function ownRpIdFor(operation: PageCeremony): string | null {
+	const route = routeOf(operation);
+	return route?.type === 'in_vela' ? (route.rp_id ?? null) : null;
 }
 
 /**
- * The rpId this shell's ceremonies run under in Recovery mode, `null` when
- * the mode is off or names an rpId this shell cannot — what a machine is told
- * before a sign-in or a create (`recovery_known`).
- */
-export function recoveryRpIdHere(): string | null {
-	if (Passkey.hasPasskeyOverride()) return null;
-	const route = ceremonyRouteWebNow(
-		null,
-		Passkey.relyingPartyId(),
-		recoveryMode.raw(),
-		anyRpHere()
-	);
-	return route.type === 'recovery' ? route.rp_id : null;
-}
-
-/**
- * The core's route for `operation` here, by the mode its flow started with
+ * The core's route for `operation` here, by the domain its flow started with
  * (`operation.rp_id`) and the SignThis its person chose (`flow`, spec 110
- * D16; the web page while undecided); `null` in the parallel space (its
- * fixture signer is no passkey).
+ * D16; the web while undecided); `null` in the parallel space (its fixture
+ * signer is no passkey).
  */
-function ceremonyRoute(operation: PageCeremony, flow?: CeremonyFlow) {
+function routeOf(operation: PageCeremony, flow?: CeremonyFlow) {
 	if (Passkey.hasPasskeyOverride()) return null;
-	return ceremonyRouteWebFlow(
-		pageOf(operation),
-		Passkey.relyingPartyId(),
-		operation.rp_id ?? null,
-		anyRpHere(),
-		flow?.channel ?? 'web'
-	);
+	return ceremonyRouteHere(flow?.channel ?? 'web', operation.rp_id ?? null);
 }
 
 /**
- * Whether this shell's ceremonies run on SignThis, for the page `page` the
- * machine names (`null` for none) — the same rule as {@link onSignThis}, for
- * the words a screen says about a ceremony ("Confirm in the SignThis window",
- * not "the system prompt"). `recoveryRaw`: the flow's own Recovery mode — a
- * flow under way passes the one its machine fixed; by default the setting
- * now, for the flow about to start.
+ * Whether this shell's ceremonies run on SignThis for a flow about to start
+ * under `ownRpId` (the extension's own domain; `null`: `getvela.app`) — the
+ * same rule as {@link onSignThis}, for the words a screen says about a
+ * ceremony ("Confirm in the SignThis window", not "the system prompt").
  */
-export function ceremoniesOnSignThis(
-	page: string | null,
-	recoveryRaw: string | null = recoveryMode.raw()
-): boolean {
+export function ceremoniesOnSignThis(ownRpId: string | null = null): boolean {
 	if (Passkey.hasPasskeyOverride()) return false;
-	return (
-		ceremonyRouteWebNow(page, Passkey.relyingPartyId(), recoveryRaw, anyRpHere()).type ===
-		'signthis'
-	);
+	return ceremonyRouteHere('web', ownRpId).type === 'signthis';
 }
 
 /** A sign-in or a proof on SignThis, as the machine's `Assertion`. */

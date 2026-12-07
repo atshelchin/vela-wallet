@@ -14,7 +14,6 @@
  */
 import type { QrCode } from '#lib/wallet/qr.ts';
 import type { UtilityIconId } from '#lib/wallet/icons.ts';
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
 import type { DescribeNetworkWords } from './messages';
 
 /**
@@ -46,10 +45,6 @@ export type MobileSettingsStateId =
 	| 'st14'
 	| 'st15'
 	| 'st16'
-	| 'st17'
-	| 'st17b'
-	| 'st18'
-	| 'st18b'
 	| 'sr1'
 	| 'sr2'
 	| 'sr2b'
@@ -57,13 +52,13 @@ export type MobileSettingsStateId =
 	| 'sr4';
 
 /**
- * Desktop mocks DST1–DST8 (+ DST4b dialog), the DSR1 rescue dialog, and spec
- * 102's DST9 (Settings → Signing pages; DST1's account panel carries "Where
- * you review and sign"). DST5 (and the phone's ST11) drew RPC Providers, a
- * page retired 2026-10-29; their numbers are not reused.
+ * Desktop mocks DST1–DST8 (+ DST4b dialog) and the DSR1 rescue dialog. DST5
+ * (and the phone's ST11) drew RPC Providers, a page retired 2026-10-29; spec
+ * 102's DST9 (Signing pages) and the phone's ST17/ST18 went with the trusted
+ * signing page (spec 111 B18); their numbers are not reused.
  */
 export type DesktopSettingsStateId =
-	'dst1' | 'dst2' | 'dst3' | 'dst4' | 'dst4b' | 'dst6' | 'dst7' | 'dst8' | 'dst9' | 'dsr1';
+	'dst1' | 'dst2' | 'dst3' | 'dst4' | 'dst4b' | 'dst6' | 'dst7' | 'dst8' | 'dsr1';
 
 export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'st1',
@@ -88,10 +83,6 @@ export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'st14',
 	'st15',
 	'st16',
-	'st17',
-	'st17b',
-	'st18',
-	'st18b',
 	'sr1',
 	'sr2',
 	'sr2b',
@@ -108,7 +99,6 @@ export const DESKTOP_SETTINGS_STATES: DesktopSettingsStateId[] = [
 	'dst6',
 	'dst7',
 	'dst8',
-	'dst9',
 	'dsr1'
 ];
 
@@ -135,14 +125,6 @@ export type SettingsPageId =
 	 * so the nav gains a destination rather than the panel gaining a modal.
 	 */
 	| 'feedback'
-	/**
-	 * Spec 102 — where THIS account's transactions and messages are reviewed
-	 * and signed (a pushed page on the phone; part of the account panel on the
-	 * desktop).
-	 */
-	| 'signing-venue'
-	/** Spec 102 — the signing pages this device trusts (Settings → Signing pages). */
-	| 'signing-pages'
 	/**
 	 * dapp-11 — the sites that hold a grant, each with Disconnect. Extension
 	 * only (no grants elsewhere), so the route adds its row and nav entry.
@@ -908,123 +890,6 @@ export interface RelayerModel {
 	};
 }
 
-// ---------------------------------------------------------------------------
-// Spec 102 — where you review and sign, and the pages you trust
-// ---------------------------------------------------------------------------
-
-/**
- * One line about a signing page's integrity, in words: "Version 0ba8ee8c ·
- * matches Vela's published build list · checked 14:32", or why it will not be
- * opened. The words and the state are the core's (`IntegrityLine`); the tone
- * is only how loud the line is drawn.
- *
- * `ok` — it matches the published list, or the person trusts it here;
- * `checking` — the check is running: no verdict yet, so neither a warning
- * nor a pass (a clock, quietly);
- * `warn` — a caution, never a refusal: checking is off, or a self-hosted
- * build asks to be trusted (a question, with its answer beside it);
- * `error` — refused: it will not open.
- */
-export interface IntegrityLineModel {
-	text: string;
-	tone: 'ok' | 'checking' | 'warn' | 'error';
-}
-
-/** One choice of "Where you review and sign" (spec 102 R1, R2). */
-export interface VenueRowModel {
-	/** `in_vela`, or the page's address. */
-	id: string;
-	/** The venue as the core names it — what choosing this row sends back. */
-	venue: SigningVenue;
-	icon: UtilityIconId;
-	/** "In Vela" / "On a trusted page". */
-	title: string;
-	/** What it is: "Vela's own signing sheet" / "A zero-dependency page shows exactly what you sign". */
-	body: string;
-	/**
-	 * A page's name ("Vela's official signing page", the person's label for
-	 * it, else "Self-hosted · {{domain}}") and host — drawn beside the name
-	 * only where the name does not already say it (`hostShown`): a row never
-	 * names the same address twice.
-	 */
-	page?: { name: string; host: string; official: boolean; hostShown: boolean };
-	/** "Keys on getvela.app" — whose keys this choice can use (R1), drawn on every row. */
-	keysOn: string;
-	/** A page's integrity line, where the shell checks pages. */
-	integrity?: IntegrityLineModel;
-	/** Where this account reviews and signs now. */
-	active: boolean;
-	/** The core's reason this choice cannot reach the account's keys, in words — drawn disabled. */
-	blocked?: string;
-}
-
-/** The account's "Where you review and sign" (spec 102, D1: per account, on this device). */
-export interface VenueModel {
-	title: string;
-	subtitle: string;
-	/** The settings row's value: where this account signs now, in two words. */
-	value: string;
-	/** The active page's label and host, or why nothing here can sign. */
-	note?: string;
-	/**
-	 * The settings row's one line under its title: "On a trusted page ·
-	 * sign.getvela.app", "In Vela", or why nothing here can sign.
-	 */
-	summary: string;
-	/** "Keys on {{domain}}" — the account's signing domain. */
-	domainLine: string;
-	rows: VenueRowModel[];
-	/**
-	 * The rows are a statement, not a choice: where the account signs is
-	 * marked and nothing is offered (a board of a shell that opens no page).
-	 * Absent — every shell today, the web and the extension included since
-	 * 2026-10-30 — every reachable row is a choice.
-	 */
-	readOnly?: boolean;
-	/**
-	 * What a signing page protects against, and what it does not (owner,
-	 * 2026-10-30) — said under the choice, in two lines: a tampered app
-	 * interface cannot make the person sign something else there; a fully
-	 * compromised wallet on the same passkey domain can still ask the passkey
-	 * itself.
-	 */
-	pageNotes?: string[];
-}
-
-/** One row of Settings → Signing pages. */
-export interface SigningPageRowModel {
-	url: string;
-	/** "Vela's official signing page", the person's label for it, or "Self-hosted · {{domain}}". */
-	name: string;
-	/** Its host — absent when the name already says it ("Self-hosted · sign.example.com"). */
-	host?: string;
-	/**
-	 * "Keys on {{domain}}" — which accounts it can sign for, seen before
-	 * choosing it (R1). Absent when that domain is the page's own host: the
-	 * address already says it.
-	 */
-	keysOn?: string;
-	official: boolean;
-	integrity?: IntegrityLineModel;
-	/**
-	 * Its check asks to trust a version it does not know (a self-hosted page
-	 * only): "Trust this version", and the version that answer stores.
-	 */
-	trust?: { label: string; version: string };
-}
-
-/** Settings → Signing pages (spec 102): the official page first, then the self-hosted ones. */
-export interface SigningPagesModel {
-	title: string;
-	subtitle: string;
-	rows: SigningPageRowModel[];
-	/** "Add a page": the address field (its hint is the refusal, when there is one) and its button. */
-	add: UrlFieldModel;
-	addAction: string;
-	renameLabel: string;
-	removeLabel: string;
-}
-
 /** Everything one phone settings state needs. */
 export interface SettingsHomeModel {
 	state: MobileSettingsStateId;
@@ -1039,10 +904,6 @@ export interface SettingsHomeModel {
 	keys?: WalletKeysModel;
 	/** Under the account's keys, a Vela account's or a multisig's: it is a Safe. */
 	safeWallet: SafeWalletLineModel;
-	/** Spec 102: where this account reviews and signs — a row under the account, and its page. */
-	venue?: VenueModel;
-	/** Spec 102: Settings → Signing pages. Absent where no page is ever opened (the web). */
-	signingPages?: SigningPagesModel;
 	sections: SettingsSectionModel[];
 	appearance: { theme: SegmentedModel; textScale: TextScaleModel };
 	signOut: { label: string };
@@ -1218,11 +1079,7 @@ export interface SettingsDesktopModel {
 		erase: { title: string; subtitle: string; action: string };
 		/** Live only (spec 062): the keys that control the wallet, and their Ethereum backup. */
 		keys?: WalletKeysModel;
-		/** Spec 102: where this account reviews and signs, under its keys. */
-		venue?: VenueModel;
 	};
-	/** Spec 102: Settings → Signing pages (DST9). Absent where no page is ever opened (the web). */
-	signingPages?: SigningPagesModel;
 	appearance: {
 		title: string;
 		language: FormRowModel;

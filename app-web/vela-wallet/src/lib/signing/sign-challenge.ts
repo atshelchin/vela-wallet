@@ -1,47 +1,34 @@
 /**
  * The one place a challenge gets signed, by the passkey the account signs with
- * — in Vela, or on the account's trusted signing page.
+ * — on SignThis, or (in Vela's Chrome extension, per account) in its own
+ * confirm.
  *
  * Every signing path (the dApp sheet's transactions and messages — on the web
  * and in the Chrome extension, which packages this same client — the wallet's
- * own send, the key backup) calls this with
- * the digest it computed, and continues exactly as before: what comes back is
- * an `Assertion` over THAT digest, by one of the account's keys.
+ * own send) calls this with the digest it computed, and continues exactly as
+ * before: what comes back is an `Assertion` over THAT digest, by one of the
+ * account's keys.
  *
- * WHICH key, and over which route, is not asked here (founder, 2026-09-26): a
- * person says where their passkey is when they create the wallet or sign in,
- * and every later signature reuses that answer. The account record names it
- * and the core reads it (`signingPlan`, spec 102); nothing here chooses.
+ * WHICH key, and over which route, is not asked here (founder, 2026-09-26):
+ * the account record names it and the core reads it (`signingPlan`).
  *
- * WHERE it is reviewed and signed is the account's venue, and the core's one
- * rule says where each signature goes (`signingRoute`, R7 — owner,
- * 2026-10-30: the page is usable everywhere, superseding "the web opens no
- * signing page"):
+ * WHERE it is confirmed is the core's one rule (`signingRoute`, spec 111
+ * B18, through `routeHere`):
  *
- * - `in_vela` — Vela's own sheet already showed it; the passkey signs here;
- * - `page` — the account chose to review and sign on a trusted page (or, for
- *   a custom-domain account, its page is the only place its keys answer). The
- *   request the CORE builds (`trustedSignerSignatureRequest`: the method, the
- *   params, the assembled operation) is handed to the checked page
- *   (`page-handoff.svelte.ts`), and its answer is accepted only as the core
- *   accepts it (`trustedSignerSignatureAccept`): over exactly the bytes the
- *   core computes from that request, which must be `challenge`, by one of the
- *   account's keys, user-verified, under the Safe verifier's client-data
- *   rules. Nothing the page says about what it signed is read;
- * - `signthis` — spec 110 step 3, every `getvela.app` account on this shell
- *   (`routeHere` → `signingRouteWeb`): the core's SignThis request over
- *   exactly the digest (the core refuses one whose `expect` is not it), the
- *   window the confirm's press opened (`signthis-handoff.svelte.ts`), and
- *   the answer the core accepts (`signThisAccept`). No card, and no
- *   fallback to the wallet's own passkey;
- * - `recovery` — spec 110 D14, D15, and only where the core gives it
- *   (`signingRouteWebNow`): the person turned Recovery mode on, for the rpId
- *   the account's passkeys are under. The wallet's own passkey call names
- *   that rpId (the route's `rp_id`), after the wallet's own full sheet, and
- *   its answer is taken only as the core takes it (`recoveryAccept`: that
- *   rpId's hash, this page's origin, the digest, the user verified, one of
- *   the account's keys);
- * - `blocked` — nothing on this device can reach the account's keys; the
+ * - `signthis` — the web wallet always, the extension when the account
+ *   chose it: the core's SignThis request over exactly the digest (the core
+ *   refuses one whose `expect` is not it), for the account's rpId, handed to
+ *   the endpoint the route names (checked by its hash before it opened), and
+ *   the answer the core accepts (`signThisAccept`: from that endpoint's
+ *   origin only, at a pinned release). No fallback to the wallet's own
+ *   passkey;
+ * - `in_vela` with an `rp_id` — the extension's own confirm: its own full
+ *   sheet showed it, its own passkey call names the account's domain, and
+ *   the answer is taken only as the core takes it (`ownAccept`: that rpId's
+ *   hash, this page's origin, the digest, the user verified, one of the
+ *   account's keys);
+ * - `in_vela` without one — a development host's own passkeys, as before;
+ * - `blocked` — no SignThis here can sign for the account's domain; the
  *   refusal carries the core's reason to the sign/send core
  *   (`venue_blocked`), which says it in the person's language.
  *
@@ -52,14 +39,12 @@
  */
 
 import {
-	recoveryAccept,
+	ownAccept,
 	signingPlan,
 	signThisAccept,
 	signThisSignatureRequest,
 	toHex,
-	trustedSignerSignatureAccept,
-	trustedSignerSignatureRequest,
-	type TrustedSignerKey
+	type SignerKey
 } from '#lib/core/kernels.ts';
 import type { KeyMethod } from '#lib/core/generated/KeyMethod.ts';
 import type { PageFailure } from '#lib/core/generated/PageFailure.ts';
@@ -67,14 +52,8 @@ import type { KeyRoute } from '#lib/core/generated/KeyRoute.ts';
 import type { VenueBlock } from '#lib/core/generated/VenueBlock.ts';
 import { cancelSign, sign, signWithAny, type Assertion } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
-import { chainName, nativeSymbol } from '#lib/services/networks.ts';
 import { AskerGoneError } from '#lib/signing/core/sign-types.ts';
-import {
-	handOff,
-	pageHandoff,
-	PageHandoffError,
-	type PageHandoffDeps
-} from './page-handoff.svelte';
+import { PageHandoffError } from './page-handoff.svelte';
 import { handOffToSignThis, signThisSession, type SignThisDeps } from './signthis-handoff.svelte';
 import { backToWebPage, routeHere, signsForVelaHere } from './signthis-route';
 import { clearAccountNotHere, markAccountNotHere } from './account-not-here.svelte';
@@ -84,7 +63,7 @@ export interface ChallengeSigner {
 	/** The Safe the signature is for. */
 	account: string;
 	/** Its founding keys: a signature must be by one of them. */
-	keys: TrustedSignerKey[];
+	keys: SignerKey[];
 	/** The allow-list for a record that names no sign-in key, as each path built it before. */
 	credentials: { id: string; transports?: string }[];
 	/**
@@ -205,12 +184,6 @@ export class AccountNotHereError extends Error {
 /** The kinds the page decodes from an assembled operation (`SignatureKind::{UserOperation, Batch}`). */
 const OPERATION_METHODS = new Set(['', 'eth_sendTransaction', 'wallet_sendCalls']);
 
-/** Stands in for the browser in tests (`page-handoff.svelte.ts`). */
-let handoffDeps: PageHandoffDeps | undefined;
-export function setPageHandoffDeps(deps: PageHandoffDeps | undefined): void {
-	handoffDeps = deps;
-}
-
 /**
  * Sign `challenge` where the account signs: with the key it signed in with,
  * over the route it signed in over (or, for a record written before it named
@@ -238,55 +211,38 @@ export async function signChallenge(
 		}
 		return signAsBefore(challenge, signer);
 	}
-	// Spec 110 step 3: the core's rule for this shell (`signingRouteWeb`) —
-	// SignThis for every `getvela.app` account, whatever it stored; R7 for
-	// any other. A method it routes nowhere (one no venue signs) is never
-	// signed in Vela for an account whose venue is SignThis or a page.
+	// Spec 111 B18: the core's rule for this shell (`signingRoute`) — SignThis
+	// on the web always; in the extension, SignThis or its own confirm, as
+	// the account chose. A method it routes nowhere is never signed.
 	const route = routeHere(record, signer.request.method);
-	if (route?.type === 'recovery') {
-		// D14, D15: the person's Recovery mode, for this account's rpId — the
-		// wallet's own full sheet showed it; its own passkey call signs for
-		// that rpId (an account whose page is unknown here too: that is what
-		// the mode is for), and the core takes the answer.
-		return signInRecovery(challenge, signer, record, plan, route.rp_id);
-	}
-	if (plan.blocked != null) throw new VenueBlockedError(plan.blocked);
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
-	if (route?.type === 'page') {
-		return signOnPage(challenge, signer, route.url, record.name, plan, operation);
-	}
 	if (route?.type === 'signthis') {
-		// The web page, or the extension the person chose (D13): the window
-		// the press opened shows one of them, and the core takes the answer
-		// from that one's origin only.
+		// A web endpoint (the one the route names), or the SignThis extension
+		// the person chose (D13): the window the press opened shows one of
+		// them, and the core takes the answer from that one's origin only.
 		return signOnSignThis(challenge, signer, record.name, plan, operation);
 	}
-	if (route === null) {
-		// A method no venue signs, for an account whose signatures go to
-		// SignThis (in recovery too) or a page: refused here, as the page would.
-		const any = routeHere(record, '');
-		if (
-			signsForVelaHere() ||
-			any?.type === 'signthis' ||
-			any?.type === 'recovery' ||
-			plan.venue.type === 'page'
-		) {
-			throw new PageSignFailedError('unsupported', signer.request.method);
-		}
+	if (route?.type === 'in_vela' && route.rp_id) {
+		// The extension's own confirm: its own full sheet showed it; its own
+		// passkey call signs for the account's domain, and the core takes the
+		// answer.
+		return signOwn(challenge, signer, record, plan, route.rp_id);
 	}
-	// What remains is R7's own sheet: the parallel space, a host whose
-	// passkeys are its own. Never a getvela.app
-	// signature here outside recovery.
-	if (signsForVelaHere()) throw new PageSignFailedError('unsupported', route?.type ?? 'none');
+	if (route === null || signsForVelaHere()) {
+		// A method nothing signs — or a `getvela.app` shell whose route is not
+		// its own confirm: refused here, never signed in the wallet.
+		throw new PageSignFailedError('unsupported', route?.type ?? signer.request.method);
+	}
+	// What remains: a development host's own passkeys, the parallel space.
 	return signInVela(challenge, signer, record, plan);
 }
 
 /**
- * D14, D15: the wallet's own passkey call for `rpId`, in Recovery mode, and
- * its answer held by the core to that rpId, this page's origin, the digest
- * and the account's keys — refused (nothing signed) otherwise.
+ * Spec 111 B18: the extension's own passkey call for `rpId`, and its answer
+ * held by the core to that rpId, this page's origin, the digest and the
+ * account's keys — refused (nothing signed) otherwise.
  */
-async function signInRecovery(
+async function signOwn(
 	challenge: Uint8Array,
 	signer: ChallengeSigner,
 	record: object,
@@ -295,7 +251,7 @@ async function signInRecovery(
 ): Promise<Assertion> {
 	const assertion = await signInVela(challenge, signer, record, plan, rpId);
 	try {
-		recoveryAccept({
+		ownAccept({
 			rpId,
 			origin: typeof location === 'undefined' ? '' : location.origin,
 			digestHex: toHex(challenge),
@@ -306,20 +262,20 @@ async function signInRecovery(
 			signatureHex: assertion.signatureHex
 		});
 	} catch (error) {
-		throw new RecoveryAnswerError(error instanceof Error ? error.message : String(error));
+		throw new OwnAnswerError(error instanceof Error ? error.message : String(error));
 	}
 	return assertion;
 }
 
 /**
- * The wallet's own answer in Recovery mode did not check out (the core's
- * code: another rpId's passkey, another page, another challenge, another
- * key…). Nothing is used.
+ * The extension's own answer did not check out (the core's code: another
+ * rpId's passkey, another page, another challenge, another key…). Nothing is
+ * used.
  */
-export class RecoveryAnswerError extends Error {
+export class OwnAnswerError extends Error {
 	constructor(readonly code: string) {
 		super(`The passkey's answer did not check out (${code}) — nothing was signed`);
-		this.name = 'RecoveryAnswerError';
+		this.name = 'OwnAnswerError';
 	}
 }
 
@@ -345,61 +301,6 @@ function signInVela(
 		foundWhereChosen(record, key) ? (key.method as KeyMethod) : undefined,
 		rpId
 	);
-}
-
-/**
- * The page reviews and signs: the core's request, the hand-off card, the
- * checked page, and back the answer the core accepted — as an `Assertion`
- * over `challenge`, which every path continues with unchanged.
- */
-async function signOnPage(
-	challenge: Uint8Array,
-	signer: ChallengeSigner,
-	page: string,
-	name: string,
-	plan: NonNullable<ReturnType<typeof signingPlan>>,
-	operation: OperationForPage | undefined
-): Promise<Assertion> {
-	const { method, params, origin, chainId } = signer.request;
-	// An operation the page cannot see is not signed behind it.
-	if (OPERATION_METHODS.has(method) && operation === undefined) {
-		throw new PageSignFailedError('unsupported', 'no operation');
-	}
-	const request = trustedSignerSignatureRequest({
-		method,
-		params,
-		origin,
-		chainId,
-		chainName: chainName(chainId) || null,
-		nativeSymbol: nativeSymbol(chainId) || null,
-		account: signer.account,
-		accountName: name,
-		credentialIdsHex: signer.keys.map((k) => k.credentialId),
-		keyRoute: plan.key ?? undefined,
-		userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
-		calls: OPERATION_METHODS.has(method) ? operation?.calls : []
-	});
-	const digestHex = toHex(challenge);
-	try {
-		return await handOff<Assertion>(
-			{
-				kind: 'signature',
-				page,
-				signer: name,
-				keyLabel: plan.key_label,
-				request,
-				accept: (result) =>
-					trustedSignerSignatureAccept({ request, result, keys: signer.keys, digestHex }),
-				keepAlive: signer.keepAlive
-			},
-			handoffDeps
-		);
-	} catch (error) {
-		if (!(error instanceof PageHandoffError)) throw error;
-		if (error.failure === 'gone') throw new AskerGoneError('sign');
-		if (error.byPerson) throw new PageDeclinedError();
-		throw new PageSignFailedError(error.failure, error.code);
-	}
 }
 
 /** Stands in for the browser in tests (`signthis-handoff.svelte.ts`). */
@@ -445,6 +346,7 @@ async function signOnSignThis(
 				signer: name,
 				keyLabel: plan.key_label,
 				channel: here?.type === 'signthis' ? here.channel : 'web',
+				endpoint: here?.type === 'signthis' ? (here.endpoint ?? undefined) : undefined,
 				onUnusable: () => backToWebPage(signer.account),
 				build: (idHex) => {
 					const kept = signThisSignatureRequest(
@@ -459,6 +361,7 @@ async function signOnSignThis(
 							keyRoute: plan.key ?? undefined,
 							userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
 							calls: OPERATION_METHODS.has(method) ? operation?.calls : [],
+							rpId: plan.domain,
 							digestHex
 						},
 						idHex
@@ -516,9 +419,8 @@ function signAsBefore(challenge: Uint8Array, signer: ChallengeSigner): Promise<A
 	return signWithAny(toHex(challenge), signer.credentials);
 }
 
-/** Abort whatever is signing — the passkey prompt, or a signature on the page. */
+/** Abort whatever is signing — the passkey prompt, or a signature on SignThis. */
 export function cancelChallenge(): void {
 	cancelSign();
-	if (pageHandoff.current?.kind === 'signature') pageHandoff.current.cancel();
 	if (signThisSession.current?.kind === 'signature') signThisSession.current.cancel();
 }

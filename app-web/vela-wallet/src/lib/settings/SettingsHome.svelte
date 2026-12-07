@@ -55,11 +55,9 @@
 	import SelectSheetBody from './ui/SelectSheetBody.svelte';
 	import SafeWalletLine from './ui/SafeWalletLine.svelte';
 	import SettingsRow from './ui/SettingsRow.svelte';
-	import SigningPagesPanel from './ui/SigningPagesPanel.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
 	import SwitchRow from './ui/SwitchRow.svelte';
-	import VenueList from './ui/VenueList.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
@@ -71,8 +69,11 @@
 		/** The one real behaviour behind this screen today. */
 		onsignout?: () => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
-		/** Spec 110 I3: the account's Elume row (its sign-in, plan, Disconnect). */
-		accountElume?: import('svelte').Snippet;
+		/**
+		 * Spec 111 B18: Service endpoints → Signing (SignThis endpoints, where
+		 * the account confirms, Elume) — live only, so the route draws it.
+		 */
+		signing?: import('svelte').Snippet;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
 		onnetevent?: OnNetEvent;
 		/** The person chose a display currency in the sheet (spec 024 phase 5). */
@@ -93,8 +94,6 @@
 		 * found. Absent in the gallery.
 		 */
 		security?: { title: string; row: SwitchRowModel };
-		/** Spec 110 D14: the Security section's second row — Recovery mode (web only). */
-		securityExtra?: import('svelte').Snippet;
 		/**
 		 * Spec 103: the AI agent, with its live state — a group on Service
 		 * endpoints (spec 111 B16). Absent in the gallery.
@@ -146,13 +145,12 @@
 		destinations,
 		onselecttab,
 		onsignout,
-		accountElume,
+		signing,
 		onnetevent,
 		oncurrencyselect,
 		onstorageclear,
 		onprefevent,
 		security,
-		securityExtra,
 		agent,
 		sites,
 		onaccountselect,
@@ -192,9 +190,6 @@
 		endpoints: 'endpoints',
 		storage: 'storage',
 		about: 'about',
-		// Spec 102: the account's venue, and the pages this device trusts.
-		'signing-venue': 'signing-venue',
-		'signing-pages': 'signing-pages',
 		// The AI agent is a group on Service endpoints (spec 111 B16).
 		agent: 'endpoints',
 		sites: 'sites'
@@ -306,15 +301,6 @@
 				return { title: model.about.title, subtitle: undefined };
 			case 'sites':
 				return sites && { title: sites.title, subtitle: sites.subtitle };
-			case 'signing-venue':
-				return model.venue && { title: model.venue.title, subtitle: model.venue.subtitle };
-			case 'signing-pages':
-				return (
-					model.signingPages && {
-						title: model.signingPages.title,
-						subtitle: model.signingPages.subtitle
-					}
-				);
 			default:
 				return undefined;
 		}
@@ -421,29 +407,6 @@
 					</div>
 				{/if}
 
-				{#if model.venue !== undefined}
-					<!-- Spec 102: where THIS account reviews and signs — under its keys,
-						     because it is the account's, and because the keys do not
-						     change when it does. -->
-					<div class="venue-row">
-						<SettingsRow
-							row={{
-								id: 'signing-venue',
-								icon: 'eye',
-								title: model.venue.title,
-								subtitle: model.venue.summary,
-								trailing: 'chevron'
-							}}
-							divider={false}
-							onselect={selectRow}
-						/>
-					</div>
-				{/if}
-
-				{#if accountElume}
-					<div class="elume-row">{@render accountElume()}</div>
-				{/if}
-
 				{#each sections as section, index (index)}
 					{#if security !== undefined && section.collapsible === true}
 						<!-- R22: Security, above Advanced — "Refuse blind signing" is
@@ -454,7 +417,6 @@
 							divider={false}
 							onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
 						/>
-						{#if securityExtra}{@render securityExtra()}{/if}
 					{/if}
 					{#if section.label === undefined && index > 0}
 						<!-- A group with no heading still starts a group: without the
@@ -560,6 +522,7 @@
 						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 				/>
+				{#if signing}{@render signing()}{/if}
 				{#if agent !== undefined}
 					<!-- Spec 111 B16: the AI agent's bridge is one of the services
 					     this wallet talks to, so it is managed here, beside the
@@ -588,13 +551,6 @@
 						)}
 					onclearcaches={() => (overlay = 'clear-caches')}
 				/>
-			{:else if page === 'signing-venue' && model.venue !== undefined}
-				<VenueList
-					venue={model.venue}
-					onpick={(venue) => onprefevent?.({ kind: 'signing-venue', venue })}
-				/>
-			{:else if page === 'signing-pages' && model.signingPages !== undefined}
-				<SigningPagesPanel panel={model.signingPages} />
 			{:else if page === 'about'}
 				<AboutPanel panel={model.about} />
 			{:else if page === 'sites' && sites !== undefined}
@@ -769,13 +725,6 @@
 
 	.safe-wallet {
 		margin-top: var(--space-lg);
-	}
-
-	.elume-row {
-		padding-inline: 0;
-	}
-	.venue-row {
-		margin-top: var(--space-md);
 	}
 
 	/* The air a section heading would have given an unlabelled group. */

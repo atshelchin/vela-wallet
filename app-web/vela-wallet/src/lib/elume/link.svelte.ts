@@ -16,9 +16,10 @@
  * - **Disconnect** forgets the credential first, then asks Elume to remove
  *   it; whatever Elume answers, the wallet holds it no more.
  *
- * Elume's host is `https://elume.dev`; a developer build may name another
- * with `VITE_ELUME_SITE` (a local Elume for tests and live runs). The core
- * refuses any host that is not `https://…` or a loopback test host.
+ * Elume's host is the person's (Settings → Service endpoints, spec 111 B18)
+ * or `https://elume.dev`; a developer build may also name a local one with
+ * `VITE_ELUME_SITE`. The core refuses any host that is not `https://…` (a
+ * loopback stand-in only in development).
  */
 import { signingPlan, signThisAccept, signThisSignatureRequest } from '#lib/core/kernels.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
@@ -44,6 +45,8 @@ import {
 	elumeIsLive,
 	elumeKept,
 	elumeSignRequest,
+	elumeSiteOf,
+	elumeSiteSetting as elumeSiteSetting_,
 	elumeStored,
 	elumeTouched,
 	type ElumeAccountView,
@@ -52,11 +55,60 @@ import {
 	type ElumeProblem
 } from './core';
 
-/** Elume's host: its own, unless a development build names another. */
+/**
+ * Elume's host (spec 111 B18): the one the person set on Service endpoints —
+ * their own deployment, https only — else Elume's own. A development build
+ * may still name a local stand-in with `VITE_ELUME_SITE`, and only it may
+ * name a loopback one.
+ */
 export function elumeSite(): string {
-	const configured = (import.meta.env.VITE_ELUME_SITE as string | undefined)?.trim();
-	return configured || elumeConstants().defaultSite;
+	void elumeSiteSetting.version;
+	const dev = import.meta.env.DEV === true;
+	const stored = elumeSiteSetting.raw();
+	if (stored !== null) return elumeSiteOf(stored, dev);
+	const configured = dev ? (import.meta.env.VITE_ELUME_SITE as string | undefined)?.trim() : '';
+	return configured ? elumeSiteOf(configured, dev) : elumeConstants().defaultSite;
 }
+
+/** The person's Elume setting (`vela.elume.site`), reactive. */
+class ElumeSiteSetting {
+	version = $state(0);
+
+	raw(): string | null {
+		void this.version;
+		try {
+			return typeof localStorage === 'undefined'
+				? null
+				: localStorage.getItem(elumeConstants().siteKey);
+		} catch {
+			return null;
+		}
+	}
+
+	/**
+	 * Set the person's Elume (`''`: back to Elume's own). `false` when the
+	 * core would not take it (not https, or a loopback outside development).
+	 */
+	set(typed: string): boolean {
+		const key = elumeConstants().siteKey;
+		const trimmed = typed.trim();
+		try {
+			if (trimmed === '') {
+				localStorage.removeItem(key);
+			} else {
+				const rule = elumeSiteSetting_(trimmed, import.meta.env.DEV === true);
+				if (!('ok' in rule)) return false;
+				localStorage.setItem(key, rule.ok);
+			}
+		} catch {
+			return false;
+		}
+		this.version += 1;
+		return true;
+	}
+}
+
+export const elumeSiteSetting = new ElumeSiteSetting();
 
 /** What Elume's account page lists this client as. */
 export function elumeLabel(): string {

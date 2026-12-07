@@ -1,7 +1,7 @@
 ---
 title: 常见问题
 description: '关于托管、钥匙、恢复、网络、费用、Vela 能看到什么、开源，以及 Vela 不在了会怎样的简短回答。'
-source: 9da645cfc46f
+source: e7bd455ac51e
 ---
 
 # 常见问题
@@ -37,7 +37,7 @@ Soneium 和 Kaia——另外还可以添加任何满足要求的 EVM 网络。St
 
 ## 要花多少钱？
 
-- **App：**网页钱包和浏览器扩展都免费，而且都不经过任何应用商店。你也可以从源码编译其中任何一个。
+- **应用本身：**网页钱包和浏览器扩展都免费，而且都不经过任何应用商店。你也可以从源码编译其中任何一个。
 - **每笔交易：**从你的钱包付给提交它的中继一笔手续费——默认是 Vela 的中继，你也可以换成其他中继
   或自己部署一个。它包含 gas 和中继的利润，最低约 0.01 美元。确切金额在你签名前显示在确认页上，
   并写在你签名的内容里。没有押金，也没有订阅费。[手续费怎么算](/zh/docs/networks-and-fees#fee)。
@@ -46,19 +46,20 @@ Soneium 和 Kaia——另外还可以添加任何满足要求的 EVM 网络。St
 ## 能用 Vela 连接 dApp 吗？
 
 能，通过 Vela 浏览器扩展（Chrome、Edge、Brave）。支持 Vela Connect 的网站还可以在一个窗口里打开
-wallet.getvela.app 上的网页钱包，请它在那里签名。Vela 的 App 里没有自带浏览器。
+wallet.getvela.app 上的网页钱包，请它在那里签名。Vela 钱包里没有自带浏览器。
 见[安装](/zh/docs/install#dapps)。
 
 ## Vela 能看到什么、能做什么？
 
 Vela 读不到你的钥匙，自己也动不了你的资金。钱包每笔交易都要用到的唯一一项服务是中继，它能看到你的
-IP 地址、你的地址、你提交的操作，以及你的 App 使用的 RPC 节点。价格和钱包的钥匙通过 RPC 节点从以太坊
+IP 地址、你的地址、你提交的操作，以及你的钱包使用的 RPC 节点。在网页上，每一次签名都在 SignThis 里确认，这个页面从
+signthis.getvela.app 加载（除非你添加了自己部署的 SignThis），所以那台服务器也能看到你的 IP 地址。价格和钱包的钥匙通过 RPC 节点从以太坊
 读取，而不是来自 Vela 的服务。哪些内容会公开在链上，见[创建钱包](/zh/docs/create-wallet#what-is-public)。完整、权威的说明
 以[隐私政策](/privacy)为准。
 
 ## Vela 开源吗？
 
-是的，全部开源，都采用 MIT 许可：钱包 App 和核心，以及中继，代码都在
+是的，全部开源，都采用 MIT 许可：网页钱包、浏览器扩展和它们共用的核心，以及中继，代码都在
 [GitHub](https://github.com/orgs/mondaylabsltd/repositories) 上。你可以运行自己的中继——
 见[自托管指南](/zh/docs/self-hosting)。
 
@@ -69,7 +70,7 @@ IP 地址、你的地址、你提交的操作，以及你的 App 使用的 RPC �
 
 ## 如果 Vela 关门了呢？
 
-你的资金留在链上你自己的 Safe 里。对于已有的钱包，Vela 浏览器扩展和你自己编译的 App 不依赖
+你的资金留在链上你自己的 Safe 里。对于已有的钱包，Vela 浏览器扩展（包括你自己编译的扩展）不依赖
 getvela.app 也能继续用，每一项服务都是开源的、别人也能运行。[自托管指南](/zh/docs/self-hosting#if-getvela-app-disappears)
 列出了每条路及其限制。
 

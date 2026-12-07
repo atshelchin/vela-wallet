@@ -1,7 +1,7 @@
 ---
 title: SignThis，以及运行你自己的部署
 description: Vela 在哪里让你确认交易和消息、每个 SignThis 页面打开前如何校验，以及怎样让 Vela 使用你自己的部署。
-source: b1663a6a0af9
+source: 4bc5edb1760e
 ---
 
 <script>
@@ -12,7 +12,7 @@ source: b1663a6a0af9
 
 Vela 会在你批准前解码每一笔交易，但解码和构建交易的是同一个应用。如果应用本身、或分发它的服务器被篡改，它可以给你看一样东西、签另一样东西。[Bybit](/zh/docs/bybit-attack) 就是这样出的事。
 
-所以 Vela 让你在 **SignThis** 中确认：一个独立的单页签名器，它自己读取请求、展示每一部分，只签它展示过的内容。每次签名前都会校验它的代码。
+所以 Vela 让你在 **SignThis** 中确认：一个独立的单页签名器，它自己读取请求、展示每一部分，只签它展示过的内容。每次签名前都会逐字节校验这个页面。
 
 <Callout type="info" title="最后核实于 2026 年 12 月">
 Spec 111 B18。旧的可信签名页（sign.getvela.app）已停用；完整的威胁模型见 <a href="https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>。
@@ -41,7 +41,7 @@ SignThis 只有一种构建：同一版本的每个部署提供完全相同的�
 
 ## 请求解释
 
-**Elume** 会在你签名前解释请求的作用。它是可选的，地址在**设置 → 服务节点 → 请求解释**：也可以是你自己的部署（仅限 https）。
+解释请求是 SignThis 的事：它可以链接到 **Elume**，由 Elume 在你签名前解释请求的作用。Vela 自己从不调用 Elume，也没有相关设置。
 
 ## 它不能防范什么
 

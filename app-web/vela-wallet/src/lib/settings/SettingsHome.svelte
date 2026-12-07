@@ -223,7 +223,7 @@
 	}
 
 	/** The phone draws these as sections of its own list, not pages. */
-	const SECTIONS_OF_HOME = new Set(['account', 'appearance', 'localization', 'community']);
+	const SECTIONS_OF_HOME = new Set(['account', 'appearance', 'localization']);
 
 	/**
 	 * Open a settings page by name (spec 103's `show`): the row the person taps
@@ -465,7 +465,7 @@
 					{#if section.label === undefined && index > 0}
 						<!-- A group with no heading still starts a group: without the
 							     air a heading would have given it, About ran straight on
-							     from the last Community row and read as one of them. -->
+							     from the last row above and read as one of them. -->
 						<div class="group-gap" aria-hidden="true"></div>
 					{/if}
 					{#if section.label !== undefined}

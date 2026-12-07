@@ -175,11 +175,13 @@ describe('what the phone already did', () => {
 	});
 });
 
-// 078: Advanced → Community → About, Send feedback — the same on all four shells.
-describe('Community and the report, on the phone', () => {
-	it('lists the three official accounts as links that leave in a new tab', async () => {
-		const view = await drawn('st1');
-		const links = [...view.root.querySelectorAll<HTMLAnchorElement>('.scroll a.row')];
+// Advanced → About, Send feedback; the official accounts are in About (owner,
+// 2026-12-07: Community moved into it).
+describe('About’s official accounts and the report, on the phone', () => {
+	it('About lists the three official accounts as links that leave in a new tab', async () => {
+		const view = await drawn('st14');
+		expect(view.root.textContent).toContain(String(m.sections.community));
+		const links = [...view.root.querySelectorAll<HTMLAnchorElement>('a.row')];
 		expect(links.map((a) => [a.getAttribute('href'), a.target, a.rel])).toEqual([
 			['https://x.com/realvelawallet', '_blank', 'noopener noreferrer'],
 			['https://t.me/velawallet', '_blank', 'noopener noreferrer'],
@@ -193,19 +195,14 @@ describe('Community and the report, on the phone', () => {
 		]);
 	});
 
-	it('ends Community → About → Send feedback, with the report the last row', async () => {
+	it('ends → About → Send feedback, with the report the last row and no Community', async () => {
 		const view = await drawn('st1');
 		// Sign Out is a row too (issue #322), on its own after the list.
 		const rows = [...view.root.querySelectorAll<HTMLElement>('.scroll .row')]
 			.filter((r) => !r.closest('.sign-out'))
 			.map((r) => r.querySelector('.title')?.textContent?.trim());
-		expect(rows.slice(-5)).toEqual([
-			'X (Twitter)',
-			'Telegram',
-			'Discord',
-			String(m.about.title),
-			String(m.feedback.title)
-		]);
+		expect(rows.slice(-2)).toEqual([String(m.about.title), String(m.feedback.title)]);
+		expect(rows).not.toContain('X (Twitter)');
 	});
 });
 
@@ -275,7 +272,9 @@ describe('the settings row', () => {
 		// The page's own box model (app.css: border-box), as the real screen has it.
 		await import('../../app.css');
 		const view = await drawn('st1');
-		const row = [...view.root.querySelectorAll<HTMLElement>('.scroll a.row')][0];
+		const row = [...view.root.querySelectorAll<HTMLElement>('.scroll .row')].find(
+			(r) => r.querySelector('.subtitle') !== null && r.querySelector('.glyph') !== null
+		) as HTMLElement;
 		const glyph = (row.querySelector('.glyph') as HTMLElement).getBoundingClientRect();
 		const title = (row.querySelector('.title') as HTMLElement).getBoundingClientRect();
 		const subtitle = (row.querySelector('.subtitle') as HTMLElement).getBoundingClientRect();
@@ -292,8 +291,9 @@ describe('the settings row', () => {
 	});
 
 	it('draws the three brand marks inset to the icon column, as iOS and Android do', async () => {
-		const view = await drawn('st1');
-		const marks = [...view.root.querySelectorAll<HTMLElement>('.scroll a.row .glyph svg')];
+		// In About since Community moved there (owner, 2026-12-07).
+		const view = await drawn('st14');
+		const marks = [...view.root.querySelectorAll<HTMLElement>('a.row .glyph svg')];
 		expect(marks).toHaveLength(3);
 		for (const mark of marks) {
 			expect(getComputedStyle(mark).transform).not.toBe('none');

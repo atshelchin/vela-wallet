@@ -312,12 +312,6 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 				}
 			]
 		},
-		// The official accounts (founder, 2026-09-27), directly above the
-		// last group — so the page ends Advanced → Community → About.
-		{
-			label: m.sections.community,
-			rows: communityRows()
-		},
 		// The last group, the same on all four shells (2026-09-27): About, then
 		// Send feedback — "what is this" and "something is wrong" are one
 		// errand, and the report opens a sheet here, so its trailing mark is
@@ -681,6 +675,8 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 				href: 'https://github.com/mondaylabsltd/vela-wallet'
 			}
 		],
+		// The official accounts (owner, 2026-12-07: Community moved into About).
+		community: { title: m.sections.community, rows: communityRows() },
 		footer: m.about.footer
 	};
 }
@@ -1553,10 +1549,8 @@ export function buildDesktopState(
 		// reachable only from `/gallery`, which no person who owns this wallet
 		// will ever open. It sits beside 关于 for the same reason the phone puts
 		// it there: "something is wrong" and "what is this" are the same errand.
-		// The phone's Community group, one click from Settings like About —
-		// and the phone's order after it: About, then Send feedback (the same
-		// on all four shells, 2026-09-27).
-		{ id: 'community', icon: 'messages-square', label: m.sections.community },
+		// About, then Send feedback (the same on every shell, 2026-09-27);
+		// the official accounts are in About (owner, 2026-12-07).
 		{ id: 'about', icon: 'info', label: m.about.title },
 		{ id: 'feedback', icon: 'message-square-text', label: m.feedback.title }
 	];
@@ -1669,7 +1663,6 @@ export function buildDesktopState(
 		clearCachesSheet: clearCachesSheet(m),
 		eraseSheet: eraseSheet(m),
 		feedback: feedbackPanel(m),
-		community: { title: m.sections.community, rows: communityRows() },
 		safeWallet: safeWalletLine(m),
 		about: about(m, true),
 		addNetwork: addNetwork(m, 'compatible'),

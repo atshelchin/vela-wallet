@@ -92,10 +92,10 @@ describe('the Safe{Wallet} line', () => {
 	});
 });
 
-// 078 (founder, 2026-09-27): the official accounts in Settings. The strings
-// are pinned here so this shell cannot drift from getvela.app's footer or from
-// the three native shells, which pin the same three.
-describe('Settings → Community', () => {
+// 078 (founder, 2026-09-27): the official accounts, in About since the owner
+// folded Community into it (2026-12-07). The strings are pinned here so this
+// shell cannot drift from getvela.app's footer.
+describe('About → Community', () => {
 	it('links exactly the three official accounts', () => {
 		expect(COMMUNITY_LINKS.map((link) => [link.title, link.handle, link.url])).toEqual([
 			['X (Twitter)', '@realvelawallet', 'https://x.com/realvelawallet'],
@@ -143,19 +143,17 @@ describe('Settings → Community', () => {
 		expect(advanced?.rows.map((row) => row.id)).not.toContain('rpc-providers');
 	});
 
-	it('ends the phone list Advanced → Community → About, Send feedback', () => {
+	it('ends the phone list Advanced → About, Send feedback — no Community section', () => {
 		const m = resolveSettingsMessages('en');
 		const sections = buildMobileState('st1', m, IDENTICON_STUB).sections;
 		const labels = sections.map((section) => section.label);
-		expect(labels.slice(-3)).toEqual([m.sections.advanced, m.sections.community, undefined]);
-		expect(sections.at(-2)?.rows.map((row) => row.id)).toEqual([
-			'community-x',
-			'community-telegram',
-			'community-discord'
-		]);
+		expect(labels.slice(-2)).toEqual([m.sections.advanced, undefined]);
+		expect(labels).not.toContain(m.sections.community);
+		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
+			'community-x'
+		);
 		expect(sections.at(-1)?.rows.map((row) => row.id)).toEqual(['about', 'feedback']);
-		// The report opens a sheet here — a chevron, not the external mark the
-		// Community rows above it wear.
+		// The report opens a sheet here — a chevron.
 		expect(sections.at(-1)?.rows[1].trailing).toBe('chevron');
 		// No address book row (spec 111).
 		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
@@ -401,8 +399,6 @@ describe('desktop canon', () => {
 			// 高级 position (just before 存储).
 			'signing-pages',
 			'storage',
-			// 078 — the official accounts, directly above the last group.
-			'community',
 			// The last group, the same on all four shells (2026-09-27): About,
 			// then the report (spec 081 FR-016 gave the report its desktop
 			// entrance — before it, only `/gallery` reached it).
@@ -411,9 +407,15 @@ describe('desktop canon', () => {
 		]);
 	});
 
-	it('the desktop Community panel carries the phone group’s three rows', () => {
+	it('About carries the three official accounts, on the phone and the desktop', () => {
 		const desktop = buildDesktopState('dst1', zh, IDENTICON_STUB);
-		expect(desktop.community.rows).toEqual(communityRows());
+		expect(desktop.about.community).toEqual({
+			title: zh.sections.community,
+			rows: communityRows()
+		});
+		expect(buildMobileState('st14', zh, IDENTICON_STUB).about.community.rows).toEqual(
+			communityRows()
+		);
 	});
 
 	it('each DST mock selects its own panel', () => {

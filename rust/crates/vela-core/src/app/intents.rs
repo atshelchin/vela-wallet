@@ -31,7 +31,7 @@ use crate::{i18n, prefs, storage_catalog};
 
 /// The settings pages a [`Screen::Settings`] may name (each shell lays out
 /// the ones it has).
-pub const SETTINGS_PAGES: [&str; 13] = [
+pub const SETTINGS_PAGES: [&str; 12] = [
     "account",
     "appearance",
     "localization",
@@ -40,7 +40,8 @@ pub const SETTINGS_PAGES: [&str; 13] = [
     "storage",
     "fee-speed",
     "feedback",
-    "community",
+    // The official accounts are part of About (owner, 2026-12-07): there is
+    // no Community page to open.
     "about",
     "agent",
     "signing-venue",

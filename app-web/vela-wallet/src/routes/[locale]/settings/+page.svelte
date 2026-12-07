@@ -999,9 +999,8 @@
 			signingPages: undefined
 		};
 		// The report (spec 081 FR-016) is in the LAST block, after 关于 — "what is
-		// this" and "something is wrong" are one errand — and Community sits
-		// right above that block; the fixture already orders them so, the same
-		// on all four shells (2026-09-27).
+		// this" and "something is wrong" are one errand; the fixture already
+		// orders them so (2026-09-27).
 		return {
 			...model,
 			sections: model.sections

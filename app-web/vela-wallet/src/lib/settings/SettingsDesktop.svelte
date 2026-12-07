@@ -52,7 +52,6 @@
 	import SegmentedControl from './ui/SegmentedControl.svelte';
 	import SettingsNavList from './ui/SettingsNavList.svelte';
 	import SafeWalletLine from './ui/SafeWalletLine.svelte';
-	import SettingsRow from './ui/SettingsRow.svelte';
 	import SigningPagesPanel from './ui/SigningPagesPanel.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
 	import SitesPanel from './ui/SitesPanel.svelte';
@@ -190,8 +189,6 @@
 					title: model.feedback.title,
 					description: feedbackResult?.filed === true ? undefined : model.feedback.subtitle
 				};
-			case 'community':
-				return { title: model.community.title, description: undefined };
 			case 'about':
 				return { title: model.about.title, description: undefined };
 			case 'agent':
@@ -236,7 +233,6 @@
 		'storage',
 		'fee-speed',
 		'feedback',
-		'community',
 		'about',
 		'agent',
 		'sites',
@@ -536,14 +532,6 @@
 					draft={feedbackDraft}
 					ondone={onfeedbackdone}
 				/>
-			{:else if page === 'community'}
-				<!-- The phone's Community group, as a panel: the same three rows,
-				     each leaving for its link in a new tab. -->
-				<div class="community">
-					{#each model.community.rows as row, index (row.id)}
-						<SettingsRow {row} divider={index < model.community.rows.length - 1} />
-					{/each}
-				</div>
 			{:else if page === 'signing-pages' && model.signingPages !== undefined}
 				<SigningPagesPanel panel={model.signingPages} />
 			{:else if page === 'about'}

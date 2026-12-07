@@ -207,27 +207,24 @@ describe('No Privacy panel, and the Safe line, on the desktop', () => {
 	});
 });
 
-// 078: the official accounts, one click from Settings; the last group is
-// About, then Send feedback — the same on all four shells.
-describe('Community and the report, on the desktop', () => {
-	it('the nav ends Community → About → Send feedback', async () => {
+// The last group is About, then Send feedback; the official accounts are in
+// About (owner, 2026-12-07: no Community entry of their own).
+describe('About’s official accounts and the report, on the desktop', () => {
+	it('the nav ends About → Send feedback, with no Community entry', async () => {
 		const view = await drawn();
 		const labels = [...view.root.querySelectorAll('nav.settings-nav button')].map((b) =>
 			b.textContent?.trim()
 		);
-		expect(labels.slice(-3)).toEqual([
-			String(m.sections.community),
-			String(m.about.title),
-			String(m.feedback.title)
-		]);
+		expect(labels.slice(-2)).toEqual([String(m.about.title), String(m.feedback.title)]);
+		expect(labels).not.toContain(String(m.sections.community));
+		expect(view.screen.component.open('community')).toBe(false);
 	});
 
-	it('Community opens a panel of three links, each leaving in a new tab', async () => {
+	it('About lists the three official accounts, each leaving in a new tab', async () => {
 		const view = await drawn();
-		await view.click(view.nav(String(m.sections.community)));
-		expect(view.root.querySelector('.panel h1')?.textContent?.trim()).toBe(
-			String(m.sections.community)
-		);
+		await view.click(view.nav(String(m.about.title)));
+		expect(view.root.querySelector('.panel h1')?.textContent?.trim()).toBe(String(m.about.title));
+		expect(view.root.textContent).toContain(String(m.sections.community));
 		const links = [...view.root.querySelectorAll<HTMLAnchorElement>('.community a')];
 		expect(links.map((a) => a.getAttribute('href'))).toEqual([
 			'https://x.com/realvelawallet',

@@ -144,8 +144,7 @@ export type UtilityIconId =
 	| 'exclamation'
 	// 078 round 3: the bug report's screenshots
 	| 'image-plus'
-	// 078: Settings → Community — its nav glyph, and the three brands' marks
-	| 'messages-square'
+	// 078: the official accounts (About) — the three brands' marks
 	| 'brand-x'
 	| 'brand-telegram'
 	| 'brand-discord'
@@ -442,14 +441,6 @@ export const UTILITY_ICONS: Record<UtilityIconId, IconDef> = {
 			{ tag: 'path', d: 'M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5' },
 			{ tag: 'path', d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' },
 			{ tag: 'circle', cx: '9', cy: '9', r: '2' }
-		]
-	},
-	// lucide `messages-square`: two speech bubbles — the Community destination.
-	'messages-square': {
-		style: 'stroke',
-		elements: [
-			{ tag: 'path', d: 'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z' },
-			{ tag: 'path', d: 'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1' }
 		]
 	},
 	// The three brands' own marks, MONOCHROME (they take currentColor like

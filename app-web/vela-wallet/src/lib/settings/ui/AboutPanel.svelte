@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * ST14 / DST8 — the mark, the name and the build, the links, and the one
+	 * ST14 / DST8 — the mark, the name and the build, the links, the official
+	 * accounts (owner, 2026-12-07: Community moved in here), and the one
 	 * slogan at the foot (owner, 2026-10-29). The build is a button: a tap puts
 	 * "Vela v0.9.8 (ced8298)" on the clipboard for a support request, and says
 	 * so for a moment in a neutral word.
@@ -11,6 +12,7 @@
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
 	import Icon from '#lib/wallet/ui/Icon.svelte';
 	import KeyValueRow from './KeyValueRow.svelte';
+	import SettingsRow from './SettingsRow.svelte';
 
 	interface Props {
 		panel: AboutModel;
@@ -68,6 +70,14 @@
 {#each panel.links as row (row.label)}
 	<KeyValueRow {row} />
 {/each}
+
+<!-- Each row leaves for its link in a new tab, as it did in Settings. -->
+<p class="section">{panel.community.title}</p>
+<div class="community">
+	{#each panel.community.rows as row, index (row.id)}
+		<SettingsRow {row} divider={index < panel.community.rows.length - 1} />
+	{/each}
+</div>
 
 <p class="footer">{panel.footer}</p>
 

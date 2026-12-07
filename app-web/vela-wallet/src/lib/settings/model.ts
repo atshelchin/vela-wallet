@@ -140,11 +140,6 @@ export type SettingsPageId =
 	 */
 	| 'feedback'
 	/**
-	 * The official X / Telegram / Discord links (founder, 2026-09-27): the
-	 * phone's Community group, as a desktop nav destination beside About.
-	 */
-	| 'community'
-	/**
 	 * Spec 102 — where THIS account's transactions and messages are reviewed
 	 * and signed (a pushed page on the phone; part of the account panel on the
 	 * desktop).
@@ -686,6 +681,12 @@ export interface AboutModel {
 	copiedLabel: string;
 	sectionLinks?: string;
 	links: KeyValueRowModel[];
+	/**
+	 * The official accounts (X, Telegram, Discord), under the links: each row
+	 * leaves for its link in a new tab. Settings has no Community section of
+	 * its own (owner, 2026-12-07): they are part of what Vela is.
+	 */
+	community: { title: string; rows: SettingsRowModel[] };
 	/** The page's one slogan. */
 	footer: string;
 }
@@ -1285,8 +1286,6 @@ export interface SettingsDesktopModel {
 	eraseSheet: ConfirmSheetModel;
 	/** The report panel (spec 081 FR-016) — the phone's sheet, as a page. */
 	feedback: FeedbackModel;
-	/** The phone's Community group, as a panel: the same three link rows. */
-	community: { title: string; rows: SettingsRowModel[] };
 	/** Under the account's keys, as on the phone. */
 	safeWallet: SafeWalletLineModel;
 	about: AboutModel;

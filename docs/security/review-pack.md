@@ -75,7 +75,7 @@ Prerequisites, per component, are in each README. The short version:
 
 ```sh
 # Core: unit, conformance corpus, proptests, machines (what CI runs)
-cd rust && cargo test --workspace --features vela-core/i18n-all,vela-core/dev-fixtures,vela-core/crux
+cd rust && cargo test --workspace
 
 # Core fork tests (ignored by default): a local anvil fork of Gnosis and the relay as local
 # stand-ins. The harness is still the multisig-era one (it also starts the genesis service and

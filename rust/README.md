@@ -45,14 +45,14 @@ workspace `Cargo.toml`; the reasoning behind each is in
 
 | What | Command |
 |---|---|
-| Test the crate | `cd rust && cargo test --workspace --features vela-core/i18n-all` |
+| Test the crate | `cd rust && cargo test --workspace` (vela-core's tests turn on `i18n-all`, `dev-fixtures` and `crux` themselves — see its `[dev-dependencies]`) |
 | Lint | `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings` |
 | Regenerate conformance vectors | `npm --prefix scripts run dump:vectors` (from the repo root; the tooling package is `scripts/`) |
 | Regenerate the identicon artwork table | `npm --prefix scripts run gen:identicon-features` |
 | Regenerate the i18n tables + `assets/i18n` | `npm --prefix scripts run gen:i18n` |
 | Report the i18n corpus defect register | `npm --prefix scripts run lint:i18n` |
-| i18n residency (SC-005) | `cargo test -p vela-core --features i18n-all --test i18n_residency -- --nocapture` |
-| i18n budget (SC-007) | `cargo test -p vela-core --features i18n-all --release --test i18n_bench -- --nocapture` |
+| i18n residency (SC-005) | `cargo test -p vela-core --test i18n_residency -- --nocapture` |
+| i18n budget (SC-007) | `cargo test -p vela-core --release --test i18n_bench -- --nocapture` |
 | Identicon parity vs the pinned `identicons-esm` | `npm --prefix scripts run verify:identicon` |
 | i18n parity vs the pinned `i18next` | `npm --prefix scripts run verify:i18n` |
 | Build the web artifact | `npm --prefix scripts run build:wasm` |

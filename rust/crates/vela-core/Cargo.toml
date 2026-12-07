@@ -87,6 +87,15 @@ path = "src/bin/generate_session_bindings.rs"
 required-features = ["bindings"]
 
 [dev-dependencies]
+# The crate itself, with what its own tests need: every locale resident (the
+# conformance corpus and the "is this word in the corpus" tests), the fixed
+# test keyset (`tests/erc6492.rs`) and the machines. So a plain
+# `cargo test --workspace` runs the whole suite, the same one CI's
+# `--features vela-core/i18n-all,vela-core/dev-fixtures,vela-core/crux` runs.
+# A dev-dependency's features reach only builds that compile tests, examples
+# or benches (resolver 2): `cargo build -p vela-core-wasm` and the wasm-pack
+# release build still see `default = []` — zero locales, no fixtures.
+vela-core = { path = ".", features = ["i18n-all", "dev-fixtures", "crux"] }
 proptest = { workspace = true }
 hex-literal = { workspace = true }
 # deterministic RFC-6979 signing inside recovery proptests only — never a prod dependency

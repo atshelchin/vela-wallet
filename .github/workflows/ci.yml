@@ -400,7 +400,11 @@ jobs:
           workspaces: rust
       - name: Format
         run: cargo fmt --all --check
-      # The three features, on for the LINT and the TEST steps alike:
+      # The three features, on for the LINT and the TEST steps alike. vela-core
+      # also turns all three on for its own tests through a dev-dependency on
+      # itself (crates/vela-core/Cargo.toml), so a plain `cargo test
+      # --workspace` runs this same suite; they stay named here so the gate
+      # never depends on that line:
       #
       #   - `dev-fixtures`: the fixed test keyset (spec 032) is compiled by no
       #     shipping crate, so this is the one place its golden addresses are

@@ -42,7 +42,7 @@ cd app-web/vela-wallet && bun install && bun run dev        # http://localhost:5
 | 部分 | 命令 |
 |---|---|
 | app-web | `bun run check && bun run lint && bun run test:unit -- --run && bun run build`;e2e:`bun run test:e2e`(起真实 worker,截图落在 e2e 的 __screenshots__ 目录,生成物,不入库) |
-| rust(核心) | `cargo test --workspace --features vela-core/i18n-all,vela-core/dev-fixtures`(少了 feature 会红,见 ci.yml 注释) |
+| rust(核心) | `cargo test --workspace`(测试所需的 feature 由 vela-core 的 dev-dependency 自动打开,见其 Cargo.toml) |
 
 ## 测试环境:Parallel Space
 

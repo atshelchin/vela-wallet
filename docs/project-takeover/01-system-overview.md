@@ -24,7 +24,7 @@ Vela Wallet 是一个 **passkey(P-256/WebAuthn)签名的 ERC-4337 智能合约�
 | 工具包(`scripts/`) | npm:语料/头像生成器、npm 预言机(`i18next`、`identicons-esm`)、闸门脚本;根目录不放任何 npm 状态 | Node 22 | `scripts/package.json`(不构建任何 App;`npm --prefix scripts run <name>`) |
 | 测试 | `cargo test`(核心)、vitest + Playwright(web)、`scripts/` 闸门脚本 | — | `.github/workflows/ci.yml` |
 
-**注意:没有 viem/ethers 依赖** —— ABI 编码、EIP-712、RPC、Multicall 在 Rust 核心里(alloy-core 等固定版本 crate)。改动这些底层时务必跑核心的 conformance 语料(`cargo test --workspace --features vela-core/i18n-all,vela-core/dev-fixtures`)。
+**注意:没有 viem/ethers 依赖** —— ABI 编码、EIP-712、RPC、Multicall 在 Rust 核心里(alloy-core 等固定版本 crate)。改动这些底层时务必跑核心的 conformance 语料(`cargo test --workspace`)。
 
 ## 仓库布局(顶层)
 

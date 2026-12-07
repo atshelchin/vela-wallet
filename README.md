@@ -78,7 +78,7 @@ and shipped: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 | Path | What | Start with |
 | --- | --- | --- |
-| [`rust/`](rust/README.md) | `vela-core`: state machines, crypto, ABI, WebAuthn/CTAP, i18n; wasm bindings | `cargo test --workspace --features vela-core/i18n-all` in `rust/` |
+| [`rust/`](rust/README.md) | `vela-core`: state machines, crypto, ABI, WebAuthn/CTAP, i18n; wasm bindings | `cargo test --workspace` in `rust/` |
 | [`app-web/vela-wallet`](app-web/vela-wallet/README.md) | Web wallet and the Chrome extension (distributed from Releases and loaded unpacked — not on any store) | `bun install && bun run dev` |
 | [`app-web/getvela.app`](app-web/getvela.app) | The website and the user docs | `bun install && bun run dev` |
 | [`scripts/`](scripts/package.json) | Generators and CI gates the apps share | [Tooling](docs/ARCHITECTURE.md#tooling) |

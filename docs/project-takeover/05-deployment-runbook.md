@@ -21,7 +21,7 @@
 ```bash
 npm ci --prefix scripts && npm --prefix scripts run check:expo-residue   # 工具包装得上、Expo 没回来、根目录无 npm 文件
 cd app-web/vela-wallet && bun run check && bun run lint && bun run test:unit -- --run && bun run build   # Web 壳
-cd rust && cargo test --workspace --features vela-core/i18n-all,vela-core/dev-fixtures
+cd rust && cargo test --workspace
 cd app-web/getvela.app && bun run check                           # 0 errors
 ```
 

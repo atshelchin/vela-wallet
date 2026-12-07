@@ -13,11 +13,12 @@
  * one answer per request, 4900 with plain words when nobody decided, and no
  * `vela.req.*` left behind.
  *
- * Its own ports (8827/8828, and 8829 for the stand-in chain and relay), so it
- * never shares a server with the other extension suites (8817/8818) or
- * another session's run.
+ * Its servers (two dApps, and the stand-in chain and relay) listen on ports
+ * the OS hands out, so they never share one with another suite, another
+ * worker running this file (`--repeat-each`), or another session's run.
  */
 import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -37,6 +38,7 @@ import {
 	confirmSigning
 } from './extension-helpers';
 import { NATIVE_SENTINEL, TRANSFER_TOPIC } from '../src/lib/signing/sim-replies';
+import { TRACKER_LOCK } from '../src/lib/wallet/core/tracker-share';
 import {
 	abiWord,
 	aggregate3CallCount,
@@ -46,9 +48,9 @@ import {
 } from './stub-chain';
 
 const APP_ROOT = join(import.meta.dirname, '..');
-const DAPP_PORT = 8827;
-const DAPP_B_PORT = 8828;
-const NET_PORT = 8829;
+/** The two dApps' ports, set when they listen (`serveDApp`). */
+let DAPP_PORT = 0;
+let DAPP_B_PORT = 0;
 const FIXTURE_ONE = '0xD400866e00B055B20752a826CD5C89b811de130b';
 
 interface AskResult {
@@ -58,14 +60,24 @@ interface AskResult {
 	result?: unknown;
 }
 
-function serveDApp(port: number): Promise<Server> {
+function serveDApp(): Promise<Server> {
 	const html = readFileSync(join(APP_ROOT, 'e2e/testdapp/index.html'));
 	const server = createServer((_req, res) => {
 		res.setHeader('content-type', 'text/html; charset=utf-8');
 		res.end(html);
 	});
-	return new Promise((resolve) => server.listen(port, () => resolve(server)));
+	return listenAnywhere(server);
 }
+
+/** `server`, listening on a port the OS picked (read it from `server.address()`). */
+function listenAnywhere(server: Server, host?: string): Promise<Server> {
+	return new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(0, host, () => resolve(server));
+	});
+}
+
+const portOf = (server: Server): number => (server.address() as AddressInfo).port;
 
 async function closeServer(server: Server): Promise<void> {
 	server.closeAllConnections();
@@ -226,13 +238,14 @@ const panelPath = (wallet: Page) =>
  * about. The only relay the wallet knows from here on is this one, so nothing
  * can be sent anywhere real.
  */
-const NET = `http://127.0.0.1:${NET_PORT}`;
 const DUST_TO = '0x' + '4d'.repeat(20);
 /** 0.000001 of the chain's coin — a dust send. */
 const DUST_WEI = '0xe8d4a51000';
 
 interface StubNet {
 	server: Server;
+	/** Where it answers: `http://127.0.0.1:<port>`. */
+	url: string;
 	/** Every request, `time METHOD /path rpc_method`, in arrival order. */
 	seen: string[];
 	/** Each `eth_sendUserOperation` the relay was handed (never answered), and when. */
@@ -414,17 +427,30 @@ function serveStubNet(
 			send(404, { error: 'not served here' });
 		});
 	});
-	return new Promise((resolve) =>
-		server.listen(NET_PORT, '127.0.0.1', () => resolve({ server, seen, posted }))
-	);
+	return listenAnywhere(server, '127.0.0.1').then(() => ({
+		server,
+		url: `http://127.0.0.1:${portOf(server)}`,
+		seen,
+		posted
+	}));
 }
 
 /**
  * Point the wallet's relay, data service and every chain's node at the stub
  * — the settings a person edits under Service nodes and Networks, written
  * where the wallet keeps them. Before the panel opens, so it boots on them.
+ *
+ * Then the wallet tab is reloaded, so it runs on them too. It is one of the
+ * extension's tracker voices (`tracker-share.ts`): a request window hands its
+ * submitted op to it, and it is the one that asks the relay what became of
+ * the op. Written underneath it, the settings reached it only if it had not
+ * yet read a chain — its RPC pool keeps each chain's endpoints from the first
+ * read (`rpc-pool.ts` `endpointsFor`), and the wallet's boot reads Ethereum.
+ * Under load the boot won that race, the voice asked the real relay (refused
+ * here) and never the stub, and "the network refused it" never came: 097 N4
+ * timed out on chain 1 in roughly half the runs on a busy machine.
  */
-async function pointAtStubNet(wallet: Page): Promise<void> {
+async function pointAtStubNet(wallet: Page, net: StubNet): Promise<void> {
 	await wallet.evaluate(
 		([net, chainIds]) => {
 			localStorage.setItem(
@@ -453,8 +479,24 @@ async function pointAtStubNet(wallet: Page): Promise<void> {
 				};
 			});
 		},
-		[NET, CHAINS.map((c) => c.chainId)] as const
+		[net.url, CHAINS.map((c) => c.chainId)] as const
 	);
+	await wallet.reload();
+	// Up again as a voice: the shared tracker lock is what a request window
+	// reads to follow it.
+	await expect
+		.poll(
+			() =>
+				wallet.evaluate(
+					(name) =>
+						navigator.locks
+							.query()
+							.then((all) => (all.held ?? []).some((lock) => lock.name === name)),
+					TRACKER_LOCK
+				),
+			{ timeout: 30_000 }
+		)
+		.toBe(true);
 }
 
 /**
@@ -555,8 +597,10 @@ test.describe('a request’s life in the extension (spec 082)', () => {
 	let dapp: Server;
 	let dappB: Server;
 	test.beforeAll(async () => {
-		dapp = await serveDApp(DAPP_PORT);
-		dappB = await serveDApp(DAPP_B_PORT);
+		dapp = await serveDApp();
+		dappB = await serveDApp();
+		DAPP_PORT = portOf(dapp);
+		DAPP_B_PORT = portOf(dappB);
 	});
 	test.afterAll(async () => {
 		await closeServer(dapp);
@@ -864,7 +908,7 @@ test.describe('a request’s life in the extension (spec 082)', () => {
 		const context = await loadExtension({ surface: 'panel' });
 		try {
 			const wallet = await seedWallet(context, extensionId());
-			await pointAtStubNet(wallet);
+			await pointAtStubNet(wallet, net);
 			// The pages the harness CAN route reach nothing off this machine either.
 			await context.route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/, (route) =>
 				route.abort('blockedbyclient')
@@ -997,7 +1041,7 @@ test.describe('a request’s life in the extension (spec 082)', () => {
 		const context = await loadExtension({ surface: 'panel' });
 		try {
 			const wallet = await seedWallet(context, extensionId());
-			await pointAtStubNet(wallet);
+			await pointAtStubNet(wallet, net);
 			await context.route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/, (route) =>
 				route.abort('blockedbyclient')
 			);
@@ -1234,7 +1278,7 @@ test.describe('a request’s life in the extension (spec 082)', () => {
 		const context = await loadExtension({ surface: 'window' });
 		try {
 			const wallet = await seedWallet(context, extensionId());
-			await pointAtStubNet(wallet);
+			await pointAtStubNet(wallet, net);
 			await context.route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/, (route) =>
 				route.abort('blockedbyclient')
 			);

@@ -22,6 +22,7 @@
  * and nothing in the test waiting for the stored list.
  */
 import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
@@ -38,7 +39,12 @@ import { seedNetworkOverrides } from './stub-chain';
 import { answerAggregate3, isAggregate3, MULTICALL_SEL as SEL, word } from './stub-multicall';
 
 const APP_ROOT = join(import.meta.dirname, '..');
-const PORT = 8848;
+/**
+ * The dApp's port: whatever the OS hands out (`serveDApp`). A fixed one was
+ * shared by every worker running this file (`--repeat-each`), and the second
+ * worker's `listen` failed with EADDRINUSE.
+ */
+let PORT = 0;
 const STUB = 'https://stub-rpc.test/rpc';
 const ARC = 5042002;
 const ARC_HEX = '0x4cef52';
@@ -65,7 +71,13 @@ function serveDApp(): Promise<Server> {
 		res.setHeader('content-type', 'text/html; charset=utf-8');
 		res.end(html);
 	});
-	return new Promise((resolve) => server.listen(PORT, () => resolve(server)));
+	return new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(0, () => {
+			PORT = (server.address() as AddressInfo).port;
+			resolve(server);
+		});
+	});
 }
 
 /** A node on every chain: the account holds Arc's coin, and nothing else anywhere. */

@@ -7,5 +7,8 @@
 	"doneTitle": "Berhasil masuk",
 	"returning": "Kembali ke {origin}…",
 	"cancel": "Batal",
-	"foot": "Kunci Anda tetap di dompet. sub3 hanya melihat alamat Anda."
+	"foot": "Kunci Anda tetap di dompet. sub3 hanya melihat alamat Anda.",
+	"keyTitle": "Situs ini juga meminta izin untuk sebuah kunci",
+	"keyDetail": "Dengan menandatangani, kunci yang disimpan {origin} di browser ini dapat bertindak atas nama Anda di situs itu hingga {date}. Tanda tangani hanya jika Anda memercayai situs ini.",
+	"keyInvalid": "Situs ini meminta kunci dalam format yang tidak diterima sub3."
 }

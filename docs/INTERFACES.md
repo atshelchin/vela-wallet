@@ -412,7 +412,7 @@ Merchant registration fees are not included in `revenue` or `fees`; the global a
 | Endpoint | Description |
 |---|---|
 | `POST /v1/auth/nonce` | → `{nonce, issuedAt, expiresAt, domain, uri}`. A nonce is valid for 5 minutes |
-| `POST /v1/auth/verify` | Body `{message, signature}` → `{address, audience, token, expiresAt}` |
+| `POST /v1/auth/verify` | Body `{message, signature}` → `{address, audience, token, expiresAt, key, keyExpiresAt}`. `key` and `keyExpiresAt` are `null` unless the message lets a key act for the user (below) |
 | `GET /.well-known/jwks.json` | The public keys that sign this environment's session tokens (`/sandbox/.well-known/jwks.json` in the sandbox) |
 | `POST /v1/rpc/{chainId}` | Read-only JSON-RPC proxy for this environment's chain only (`5042` or `eip155:5042`); see below |
 | `/relay/v1/<room>` | PeerConnect v1 relay (§6) |
@@ -449,6 +449,34 @@ Resources:
 
 `domain` and `uri` come from `/v1/auth/nonce`: `sub3.dev` and `https://sub3.dev/login` (in the sandbox,
 `sub3.dev` and `https://sub3.dev/sandbox/login`).
+
+**With a key the site keeps 🧊** (`/login?key=…`, §3.2; `message_with_key` in `server/src/api/auth.rs`): the same
+signature also lets a key that the site keeps in the browser act for the user at that site, until the message expires.
+The statement says so, the message expires 30 days after `Issued At` (`Expiration Time`, whole seconds, UTC, as
+`Issued At` is written), and the key is the second resource:
+
+```text
+{domain} wants you to sign in with your Ethereum account:
+{checksummed address}
+
+Sign in to {integrator origin} with sub3, and let the key it keeps in this browser act for you there until {expirationTime}.
+
+URI: {uri}
+Version: 1
+Chain ID: {chainId}
+Nonce: {nonce}
+Issued At: {issuedAt}
+Expiration Time: {expirationTime}
+Resources:
+- {integrator origin}
+- urn:sub3:key:ed25519:{key}
+```
+
+`{key}` is a 32-byte Ed25519 public key, unpadded base64url (43 characters). `/v1/auth/verify` refuses a message with
+a key resource whose statement is not exactly this one, that has no `Expiration Time` or expires more than 30 days
+after `Issued At`, or that names more than one key. What the key may do at the site is the site's to decide; sub3 only
+carries the user's consent. Whoever relies on the key checks the signed message themselves: the signature, that the
+statement is this one, the site, and that it has not expired.
 
 **RPC proxy**: the body is a JSON-RPC request or a batch of at most 32, at most 64 KB. Allowed methods:
 `eth_chainId`, `eth_blockNumber`, `eth_call`, `eth_estimateGas`, `eth_getBalance`, `eth_gasPrice`,
@@ -638,13 +666,17 @@ item). Integrators must accept reasons they do not know.
 
 ### 3.2 `/login`
 
-Parameters: `?[return=…][&merchant=acme][&lang=ja]` (`return` is needed for redirects only)
+Parameters: `?[return=…][&merchant=acme][&key=ed25519:…][&lang=ja]` (`return` is needed for redirects only)
 
 - If `merchant` is given and the opening site's `/.well-known/sub3.json` names that merchant (§4), the page shows the
   site's logo; otherwise only its origin.
 - Result: `{ "address", "token", "expiresAt", "siwe": { "message", "signature" } }`. `token` is the session token
   (§2.8); `siwe` is the signed sign-in message, for integrators that verify the signature themselves:
   use an ERC-6492-aware verifier (viem's `verifyMessage`), since the account may not be deployed yet.
+- `key` (optional): a public key the site keeps in the browser, `ed25519:` and 43 base64url characters (32 bytes). The
+  page tells the user that signing lets that key act for them at the site for 30 days, and signs the message of §2.8
+  "With a key the site keeps". The result also carries `keyExpiresAt` (Unix seconds). A malformed `key` is refused on
+  the page before anything is signed; only Cancel remains.
 
 ### 3.3 `/checkout`
 
@@ -818,6 +850,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-12-10 | Additive (§2.8, §3.2): `/login` takes an optional `key`, a public key the site keeps in the browser. The user's one signature then also lets that key act for them at the site for 30 days: a sign-in message with its own statement, an `Expiration Time` and the key as a second resource. `/v1/auth/verify` checks such messages strictly and answers `key` and `keyExpiresAt` (`null` otherwise); the login result carries `keyExpiresAt`. Messages without a key are unchanged |
 | 2026-11-22 | Additive (§3.1): every hosted page takes an optional `lang` (15 languages, matched loosely; `auto` for the browser's). Without it the pages are English, as before |
 | 2026-11-19 | Preview (§2.9): the limit of 120 payments a minute from everyone together counts only payments that passed every check, so that invalid ones, which cost nothing to make, cannot keep others out |
 | 2026-11-19 | Preview (§2.9): x402 purchases are offered in production too: Sub3Router `0xea3f…719d` on Arc, and payment from Base through Sub3Portal `0xEc97…E694` there (`deployments/5042.json`). The Sub3Portal on Base Sepolia is now `0x24c6…8bf0`: a relay fee that cannot be paid no longer undoes a crossing |

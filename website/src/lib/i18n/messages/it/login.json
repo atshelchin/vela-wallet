@@ -7,5 +7,8 @@
 	"doneTitle": "Accesso effettuato",
 	"returning": "Ti riportiamo su {origin}…",
 	"cancel": "Annulla",
-	"foot": "Le chiavi restano nel wallet. sub3 vede solo il tuo indirizzo."
+	"foot": "Le chiavi restano nel wallet. sub3 vede solo il tuo indirizzo.",
+	"keyTitle": "Questo sito chiede anche di autorizzare una chiave",
+	"keyDetail": "Firmando, la chiave che {origin} conserva in questo browser potrà agire per te su quel sito fino al {date}. Firma solo se ti fidi di questo sito.",
+	"keyInvalid": "Questo sito ha chiesto una chiave in un formato che sub3 non accetta."
 }

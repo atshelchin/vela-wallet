@@ -7,5 +7,8 @@
 	"doneTitle": "登录成功",
 	"returning": "正在返回 {origin}…",
 	"cancel": "取消",
-	"foot": "私钥始终保存在钱包中，sub3 只能看到您的地址。"
+	"foot": "私钥始终保存在钱包中，sub3 只能看到您的地址。",
+	"keyTitle": "该网站还请求授权一把密钥",
+	"keyDetail": "签名后，{origin} 保存在此浏览器中的密钥在 {date} 前可以在该网站代表您。请仅在信任该网站时签名。",
+	"keyInvalid": "该网站请求的密钥格式不正确，sub3 无法使用。"
 }

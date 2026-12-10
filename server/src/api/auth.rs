@@ -46,6 +46,10 @@ impl Site {
 }
 pub const NONCE_LIFETIME: u64 = 5 * 60;
 pub const TOKEN_LIFETIME: u64 = 7 * 24 * 60 * 60;
+/// How long a key the site keeps may act for the user (`/login?key=…`): the message's `Expiration Time`.
+pub const KEY_LIFETIME: u64 = 30 * 24 * 60 * 60;
+/// The resource that names it: `urn:sub3:key:ed25519:` and the 32-byte public key, unpadded base64url.
+pub const KEY_RESOURCE: &str = "urn:sub3:key:";
 /// Tolerated difference between the signer's clock and ours.
 const CLOCK_SKEW: u64 = 5 * 60;
 
@@ -122,6 +126,10 @@ pub struct SignIn {
     pub expiration: Option<u64>,
     /// The site signed in to: the first resource, an origin.
     pub audience: String,
+    /// The key the site keeps, `ed25519:<base64url>`, when the user let it act for them (§3.2 `key`).
+    pub key: Option<String>,
+    /// The line between the address and `URI:`, when there is one.
+    pub statement: Option<String>,
 }
 
 /// The message the login page asks the wallet to sign.
@@ -132,6 +140,45 @@ pub fn message(site: &Site, address: Address, audience: &str, chain_id: u64, non
         address.to_checksum(None),
         site.uri
     )
+}
+
+/// The message with a key the site keeps (`/login?key=…`): the same, but the statement says what the signature lets
+/// the key do and until when, the message expires then, and the key is the second resource.
+#[allow(clippy::too_many_arguments)]
+pub fn message_with_key(
+    site: &Site,
+    address: Address,
+    audience: &str,
+    chain_id: u64,
+    nonce: &str,
+    issued_at: &str,
+    key: &str,
+    expires_at: &str,
+) -> String {
+    format!(
+        "{} wants you to sign in with your Ethereum account:\n{}\n\n{}\n\nURI: {}\nVersion: 1\nChain ID: {chain_id}\nNonce: {nonce}\nIssued At: {issued_at}\nExpiration Time: {expires_at}\nResources:\n- {audience}\n- {KEY_RESOURCE}{key}",
+        site.domain,
+        address.to_checksum(None),
+        key_statement(audience, expires_at),
+        site.uri
+    )
+}
+
+/// What a message with a key says to the person signing it.
+pub fn key_statement(audience: &str, expires_at: &str) -> String {
+    format!(
+        "Sign in to {audience} with sub3, and let the key it keeps in this browser act for you there until {expires_at}."
+    )
+}
+
+/// `ed25519:` and 43 base64url characters that are 32 bytes.
+pub fn is_key(key: &str) -> bool {
+    key.strip_prefix("ed25519:").is_some_and(|k| {
+        k.len() == 43
+            && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            // 43 characters carry 258 bits: the last one's two spare bits must be zero
+            && "AEIMQUYcgkosw048".contains(k.as_bytes()[42] as char)
+    })
 }
 
 pub fn parse(text: &str) -> Result<SignIn, AuthError> {
@@ -154,6 +201,7 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
     let mut nonce = None;
     let mut issued_at = None;
     let mut expiration = None;
+    let mut statement = None;
     let mut resources = Vec::new();
     let mut in_resources = false;
     for line in lines {
@@ -178,10 +226,17 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
             expiration = Some(parse_time(v).ok_or(AuthError::Malformed("expiration time"))?);
         } else if line == "Resources:" {
             in_resources = true;
+        } else if uri.is_none() && statement.is_none() && !line.is_empty() {
+            statement = Some(line.to_string());
         }
     }
     if version.as_deref() != Some("1") {
         return Err(AuthError::Malformed("version"));
+    }
+    let mut keys = resources.iter().skip(1).filter_map(|r| r.strip_prefix(KEY_RESOURCE));
+    let key = keys.next().map(str::to_string);
+    if keys.next().is_some() || key.as_deref().is_some_and(|k| !is_key(k)) {
+        return Err(AuthError::Malformed("key"));
     }
     let audience = resources.into_iter().next().ok_or(AuthError::Malformed("the site to sign in to"))?;
     if !is_origin(&audience) {
@@ -196,6 +251,8 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
         issued_at: issued_at.ok_or(AuthError::Malformed("issued at"))?,
         expiration,
         audience,
+        key,
+        statement,
     })
 }
 
@@ -210,6 +267,16 @@ pub fn check(site: &Site, sign_in: &SignIn, secret: &[u8], now: u64) -> Result<(
     }
     if sign_in.expiration.is_some_and(|e| e <= now) {
         return Err(AuthError::Expired);
+    }
+    // A key acts for the user only with the statement that says so, and for at most KEY_LIFETIME.
+    if sign_in.key.is_some() {
+        let Some(expiration) = sign_in.expiration else { return Err(AuthError::Malformed("key without expiration")) };
+        if expiration > sign_in.issued_at + KEY_LIFETIME {
+            return Err(AuthError::Malformed("key lifetime"));
+        }
+        if sign_in.statement.as_deref() != Some(key_statement(&sign_in.audience, &format_time(expiration)).as_str()) {
+            return Err(AuthError::Malformed("key statement"));
+        }
     }
     Ok(())
 }
@@ -636,6 +703,64 @@ mod tests {
             good.replace("\nResources:\n- https://app.example", "")
         ) + "\nResources:\n- https://app.example";
         assert_eq!(check(&Site::production(), &parse(&expiring).unwrap(), SECRET, NOW + 2), Err(AuthError::Expired));
+    }
+
+    #[test]
+    fn a_key_the_site_keeps() {
+        let (address, key) = wallet();
+        let nonce = new_nonce(SECRET, NOW, [5; 12]);
+        let k = format!("ed25519:{}", base64url(&[3u8; 32]));
+        let until = format_time(NOW + KEY_LIFETIME);
+        let text = message_with_key(
+            &Site::production(),
+            address,
+            "https://app.example",
+            5042,
+            &nonce,
+            "2026-10-27T15:06:40Z",
+            &k,
+            &until,
+        );
+        assert!(text.contains(
+            "\n\nSign in to https://app.example with sub3, and let the key it keeps in this browser act for you there until 2026-11-26T15:06:40Z.\n\n"
+        ));
+        assert!(
+            text.ends_with(&format!("Expiration Time: {until}\nResources:\n- https://app.example\n- urn:sub3:key:{k}"))
+        );
+        let sign_in = parse(&text).unwrap();
+        assert_eq!(sign_in.key.as_deref(), Some(k.as_str()));
+        assert_eq!(sign_in.audience, "https://app.example");
+        assert_eq!(check(&Site::production(), &sign_in, SECRET, NOW + 10), Ok(()));
+        let signature = key.sign(signed_hash(&text));
+        assert_eq!(recover(signed_hash(&text), &signature), Some(address));
+
+        // the plain message has no key and no statement check
+        let plain = message(&Site::production(), address, "https://app.example", 5042, &nonce, "2026-10-27T15:06:40Z");
+        assert_eq!(parse(&plain).unwrap().key, None);
+
+        let refused = |text: &str| check(&Site::production(), &parse(text)?, SECRET, NOW + 10);
+        // a key with other words, for longer, without an end, or not a key
+        assert!(refused(&text.replace("act for you there", "act for you everywhere")).is_err());
+        let longer = format_time(NOW + KEY_LIFETIME + 1);
+        assert!(refused(&text.replace(&until, &longer)).is_err());
+        let no_end = text.replace(&format!("Expiration Time: {until}\n"), "");
+        assert!(refused(&no_end).is_err());
+        assert!(refused(&text.replace(&k, "ed25519:abc")).is_err());
+        assert!(refused(&text.replace(&k, &format!("ed25519:{}B", &k[8..50]))).is_err()); // spare bits set
+        assert!(refused(&format!("{text}\n- urn:sub3:key:{k}")).is_err()); // two keys
+        // the key cannot be slipped into a plain message: its statement does not say so
+        assert!(refused(&format!("{plain}\n- urn:sub3:key:{k}")).is_err());
+        // expired
+        assert_eq!(check(&Site::production(), &sign_in, SECRET, NOW + KEY_LIFETIME), Err(AuthError::BadNonce));
+    }
+
+    #[test]
+    fn keys() {
+        assert!(is_key(&format!("ed25519:{}", base64url(&[0xffu8; 32]))));
+        assert!(is_key(&format!("ed25519:{}", base64url(&[0u8; 32]))));
+        assert!(!is_key(&format!("x25519:{}", base64url(&[0u8; 32]))));
+        assert!(!is_key(&format!("ed25519:{}", base64url(&[0u8; 31]))));
+        assert!(!is_key(&format!("ed25519:{}=", base64url(&[0u8; 32]))));
     }
 
     #[test]

@@ -7,5 +7,8 @@
 	"doneTitle": "Login concluído",
 	"returning": "Voltando para {origin}…",
 	"cancel": "Cancelar",
-	"foot": "Suas chaves ficam na sua carteira. A sub3 só vê seu endereço."
+	"foot": "Suas chaves ficam na sua carteira. A sub3 só vê seu endereço.",
+	"keyTitle": "Este site também pede autorização para uma chave",
+	"keyDetail": "Ao assinar, a chave que {origin} guarda neste navegador poderá agir por você nesse site até {date}. Assine só se você confia neste site.",
+	"keyInvalid": "Este site pediu uma chave em um formato que a sub3 não aceita."
 }

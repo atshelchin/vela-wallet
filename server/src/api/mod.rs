@@ -947,6 +947,9 @@ async fn auth_verify(env: &Scope<'_>, body: &str) -> Result<Response, ApiError> 
             "audience": sign_in.audience,
             "token": keys.token(&site.issuer, sign_in.address, &sign_in.audience, now),
             "expiresAt": now + auth::TOKEN_LIFETIME,
+            // §3.2 `key`: the key the site keeps, and until when the user let it act for them.
+            "key": sign_in.key,
+            "keyExpiresAt": sign_in.key.as_ref().and(sign_in.expiration),
         }),
         200,
     ))

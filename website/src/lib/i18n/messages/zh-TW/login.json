@@ -7,5 +7,8 @@
 	"doneTitle": "已登入",
 	"returning": "正在返回 {origin}…",
 	"cancel": "取消",
-	"foot": "您的私鑰不會離開錢包，sub3 只看得到您的地址。"
+	"foot": "您的私鑰不會離開錢包，sub3 只看得到您的地址。",
+	"keyTitle": "此網站還要求授權一把金鑰",
+	"keyDetail": "簽署後，{origin} 存放在此瀏覽器中的金鑰在 {date} 前可以在該網站代表您。請只在信任此網站時簽署。",
+	"keyInvalid": "此網站要求的金鑰格式不正確，sub3 無法使用。"
 }

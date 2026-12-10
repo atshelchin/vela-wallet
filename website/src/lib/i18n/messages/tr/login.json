@@ -7,5 +7,8 @@
 	"doneTitle": "Giriş yapıldı",
 	"returning": "{origin} sitesine dönülüyor…",
 	"cancel": "İptal",
-	"foot": "Anahtarlarınız cüzdanınızda kalır. sub3 yalnızca adresinizi görür."
+	"foot": "Anahtarlarınız cüzdanınızda kalır. sub3 yalnızca adresinizi görür.",
+	"keyTitle": "Bu site bir anahtar için de izin istiyor",
+	"keyDetail": "İmzaladığınızda, {origin} sitesinin bu tarayıcıda sakladığı anahtar {date} tarihine kadar o sitede sizin adınıza işlem yapabilir. Yalnızca bu siteye güveniyorsanız imzalayın.",
+	"keyInvalid": "Bu site, sub3'ün kabul etmediği biçimde bir anahtar istedi."
 }

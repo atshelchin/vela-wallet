@@ -7,5 +7,8 @@
 	"doneTitle": "Đã đăng nhập",
 	"returning": "Đang quay lại {origin}…",
 	"cancel": "Hủy",
-	"foot": "Khóa của bạn luôn nằm trong ví. sub3 chỉ thấy địa chỉ ví của bạn."
+	"foot": "Khóa của bạn luôn nằm trong ví. sub3 chỉ thấy địa chỉ ví của bạn.",
+	"keyTitle": "Trang này còn xin cấp quyền cho một khóa",
+	"keyDetail": "Khi ký, khóa mà {origin} lưu trong trình duyệt này được thay bạn thao tác trên trang đó đến {date}. Chỉ ký nếu bạn tin trang này.",
+	"keyInvalid": "Trang này yêu cầu một khóa ở định dạng sub3 không chấp nhận."
 }

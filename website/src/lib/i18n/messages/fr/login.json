@@ -7,5 +7,8 @@
 	"doneTitle": "Connexion réussie",
 	"returning": "Retour vers {origin}…",
 	"cancel": "Annuler",
-	"foot": "Vos clés restent dans le portefeuille. sub3 ne voit que votre adresse."
+	"foot": "Vos clés restent dans le portefeuille. sub3 ne voit que votre adresse.",
+	"keyTitle": "Ce site demande aussi d’autoriser une clé",
+	"keyDetail": "En signant, la clé que {origin} conserve dans ce navigateur pourra agir en votre nom sur ce site jusqu’au {date}. Ne signez que si vous faites confiance à ce site.",
+	"keyInvalid": "Ce site a demandé une clé dans un format que sub3 n’accepte pas."
 }

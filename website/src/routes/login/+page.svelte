@@ -1,6 +1,7 @@
 <script lang="ts">
-	// sub3.dev/login?return=…[&merchant=acme]: signs the user in to the site that opened it, with their wallet, and hands
-	// back a session token (INTERFACES.md §3.2). The site's logo is shown when its own /.well-known/sub3.json names
+	// sub3.dev/login?return=…[&merchant=acme][&key=ed25519:…]: signs the user in to the site that opened it, with their
+	// wallet, and hands back a session token (INTERFACES.md §3.2). With `key`, the same signature lets a key the site
+	// keeps in this browser act for the user there for KEY_LIFETIME, and the page says so before the wallet asks. The site's logo is shown when its own /.well-known/sub3.json names
 	// the merchant; otherwise only its origin.
 	import { onMount } from 'svelte';
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
@@ -17,10 +18,10 @@
 		type SiteDeclaration
 	} from '#lib/api.ts';
 	import { ensureChain } from '#lib/dapp/pay.ts';
-	import { signInMessage, messageHex } from '#lib/siwe.ts';
+	import { signInMessage, messageHex, isKey, later, KEY_LIFETIME } from '#lib/siwe.ts';
 	import { shortAddress } from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, date } from '#lib/i18n/index.ts';
 
 	let site: SiteContext | undefined = $state();
 	let error = $state('');
@@ -28,12 +29,19 @@
 	let address = $state('');
 	let current: WalletLink | undefined = $state();
 	let declaration: SiteDeclaration | undefined = $state();
+	let key: string | null = $state(null);
 
 	onMount(async () => {
 		try {
 			site = await siteContext();
 		} catch (e) {
 			error = friendly(e);
+			return;
+		}
+		key = site.params.get('key');
+		if (key !== null && !isKey(key)) {
+			// Nothing to sign: the site may only be sent back (Cancel).
+			error = t('login.keyInvalid');
 			return;
 		}
 		const handle = site.params.get('merchant');
@@ -53,13 +61,15 @@
 			await ensureChain(link, await network());
 			const { nonce, issuedAt, domain, uri } = await authNonce();
 			const chainId = Number(link.chain.split(':')[1]);
+			const grant = key ? { key, expiresAt: later(issuedAt, KEY_LIFETIME) } : undefined;
 			const message = signInMessage(
 				{ domain, uri },
 				address,
 				site.origin,
 				chainId,
 				nonce,
-				issuedAt
+				issuedAt,
+				grant
 			);
 			const signature = (await link.request('personal_sign', [
 				messageHex(message),
@@ -73,7 +83,8 @@
 				address: session.address,
 				token: session.token,
 				expiresAt: session.expiresAt,
-				siwe: { message, signature }
+				siwe: { message, signature },
+				...(grant ? { keyExpiresAt: Date.parse(grant.expiresAt) / 1000 } : {})
 			};
 			setTimeout(() => site?.deliver(result), 900);
 		} catch (e) {
@@ -95,7 +106,20 @@
 				merchant={site.params.get('merchant') ?? ''}
 				site={declaration?.verified ? declaration : undefined}
 			/>
-			{#if step === 'connect'}
+			{#if key && isKey(key) && step !== 'done'}
+				<div class="grant">
+					<strong>{t('login.keyTitle')}</strong>
+					<p class="small">
+						{t('login.keyDetail', {
+							origin: site.origin,
+							date: date(Math.floor(Date.now() / 1000) + KEY_LIFETIME)
+						})}
+					</p>
+				</div>
+			{/if}
+			{#if key !== null && !isKey(key)}
+				<!-- the error below says why -->
+			{:else if step === 'connect'}
 				<h2>{t('login.title')}</h2>
 				<p class="muted small">{t('login.intro')}</p>
 				<ConnectWallet origin={site.origin} purpose="sign in" onlinked={linked} />
@@ -133,6 +157,15 @@
 	}
 	h2 {
 		margin-top: 16px;
+	}
+	.grant {
+		border: 1px solid var(--warn, #c80);
+		border-radius: 8px;
+		padding: 10px 12px;
+		margin-top: 12px;
+	}
+	.grant p {
+		margin: 4px 0 0;
 	}
 	.cancel {
 		margin-top: 8px;

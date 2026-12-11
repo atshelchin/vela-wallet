@@ -1,0 +1,44 @@
+{
+	"pageTitle": "Pembelian Anda · sub3",
+	"title": "Pembelian Anda",
+	"intro": "Lihat apa saja yang sudah Anda beli dengan sub3 dan kapan setiap langganan berakhir. Hubungkan dompet yang dipakai di aplikasi tempat Anda membeli. Tanpa tanda tangan, tanpa biaya.",
+	"wallet": "Dompet",
+	"otherWallet": "Gunakan dompet lain",
+	"loading": "Membaca data dari blockchain…",
+	"nothing": "Belum ada pembelian dengan sub3 untuk dompet ini.",
+	"plans": "Paket",
+	"memberUntil": "{tier} · aktif hingga {date}",
+	"memberEnded": "{tier} · berakhir {date}",
+	"active": "Aktif",
+	"ended": "Berakhir",
+	"lifetimeOwned": "{name} · milik Anda selamanya",
+	"packsBought": {
+		"other": "{name} · {count} paket dibeli, total {credits} kredit"
+	},
+	"packsNote": "Kredit dikelola oleh aplikasi, jadi sisa kredit bisa dilihat di sana.",
+	"perMonth": "{price}/bulan",
+	"once": "{price} sekali bayar",
+	"perPack": "{price} untuk {credits} kredit",
+	"buy": "Beli",
+	"subscribe": "Berlangganan",
+	"renew": "Perpanjang",
+	"upgrade": "Upgrade",
+	"buyMore": "Beli lagi",
+	"owned": "Sudah dimiliki",
+	"after": "Setelah {date}",
+	"afterTitle": "Anda bisa beralih ke {name} setelah langganan saat ini berakhir.",
+	"payments": {
+		"other": "{count} pembayaran"
+	},
+	"paymentsShown": "Menampilkan {count} pembayaran terbaru.",
+	"actionPurchase": "Pembelian",
+	"actionRenewal": "Perpanjangan",
+	"actionUpgrade": "Upgrade",
+	"paymentMonths": {
+		"other": "{name} · {count} bulan"
+	},
+	"paymentPacks": {
+		"other": "{name} × {count}"
+	},
+	"foot": "Dibaca dari blockchain. Langganan tidak diperpanjang otomatis, jadi perpanjang sebelum berakhir."
+}

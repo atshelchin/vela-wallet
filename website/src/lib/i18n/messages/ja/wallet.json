@@ -50,5 +50,6 @@
 	"methodSendTransaction": "トランザクションを送信",
 	"methodSendCalls": "複数の呼び出しを一括送信",
 	"methodSwitchChain": "ネットワークを切り替え",
-	"methodAddChain": "ネットワークを追加"
+	"methodAddChain": "ネットワークを追加",
+	"consentAccount": "このブラウザはスマホのウォレットと接続済みです。{origin}での購入履歴の表示に、このウォレットの使用を許可しますか。"
 }

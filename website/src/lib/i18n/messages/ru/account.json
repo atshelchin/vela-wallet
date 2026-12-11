@@ -1,0 +1,56 @@
+{
+	"pageTitle": "Мои покупки · sub3",
+	"title": "Мои покупки",
+	"intro": "Что вы купили через sub3 и когда заканчивается каждая подписка. Подключите кошелёк, который используете в этих приложениях: подписывать ничего не нужно, и это бесплатно.",
+	"wallet": "Кошелёк",
+	"otherWallet": "Выбрать другой кошелёк",
+	"loading": "Читаем блокчейн…",
+	"nothing": "Для этого кошелька через sub3 ещё ничего не покупали.",
+	"plans": "Варианты покупки",
+	"memberUntil": "{tier} · действует до {date}",
+	"memberEnded": "{tier} · срок истёк {date}",
+	"active": "Активна",
+	"ended": "Истекла",
+	"lifetimeOwned": "{name} · доступ навсегда",
+	"packsBought": {
+		"one": "{name} · куплен {count} пакет, кредитов: {credits}",
+		"few": "{name} · куплено {count} пакета, кредитов: {credits}",
+		"many": "{name} · куплено {count} пакетов, кредитов: {credits}",
+		"other": "{name} · куплено {count} пакета, кредитов: {credits}"
+	},
+	"packsNote": "Кредитами управляет приложение — остаток смотрите в нём.",
+	"perMonth": "{price} в месяц",
+	"once": "{price}, оплата один раз",
+	"perPack": "{price} · кредитов в пакете: {credits}",
+	"buy": "Купить",
+	"subscribe": "Оформить подписку",
+	"renew": "Продлить",
+	"upgrade": "Повысить тариф",
+	"buyMore": "Купить ещё",
+	"owned": "Куплено",
+	"after": "После {date}",
+	"afterTitle": "Перейти на {name} можно будет после окончания текущей подписки.",
+	"payments": {
+		"one": "{count} платёж",
+		"few": "{count} платежа",
+		"many": "{count} платежей",
+		"other": "{count} платежа"
+	},
+	"paymentsShown": "Показаны последние {count}.",
+	"actionPurchase": "Покупка",
+	"actionRenewal": "Продление",
+	"actionUpgrade": "Повышение тарифа",
+	"paymentMonths": {
+		"one": "{name} · {count} месяц",
+		"few": "{name} · {count} месяца",
+		"many": "{name} · {count} месяцев",
+		"other": "{name} · {count} месяца"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"few": "{name} × {count}",
+		"many": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Данные из блокчейна. Подписки не продлеваются автоматически — продлите их до окончания срока."
+}

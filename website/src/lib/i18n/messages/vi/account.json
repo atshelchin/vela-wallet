@@ -1,0 +1,44 @@
+{
+	"pageTitle": "Gói đã mua · sub3",
+	"title": "Gói đã mua",
+	"intro": "Xem những gì bạn đã mua qua sub3 và ngày kết thúc của từng gói thành viên. Kết nối ví bạn dùng khi mua trong các ứng dụng. Không cần ký, không mất phí.",
+	"wallet": "Ví",
+	"otherWallet": "Dùng ví khác",
+	"loading": "Đang đọc dữ liệu trên blockchain…",
+	"nothing": "Ví này chưa có gói nào được mua qua sub3.",
+	"plans": "Các gói",
+	"memberUntil": "{tier} · đến {date}",
+	"memberEnded": "{tier} · đã kết thúc vào {date}",
+	"active": "Còn hiệu lực",
+	"ended": "Đã kết thúc",
+	"lifetimeOwned": "{name} · dùng trọn đời",
+	"packsBought": {
+		"other": "{name} · đã mua {count} gói, tổng {credits} credit"
+	},
+	"packsNote": "Số credit do ứng dụng quản lý. Bạn xem số credit còn lại trong ứng dụng.",
+	"perMonth": "{price}/tháng",
+	"once": "{price}, thanh toán một lần",
+	"perPack": "{price} cho {credits} credit",
+	"buy": "Mua",
+	"subscribe": "Đăng ký",
+	"renew": "Gia hạn",
+	"upgrade": "Nâng cấp",
+	"buyMore": "Mua thêm",
+	"owned": "Đã sở hữu",
+	"after": "Sau {date}",
+	"afterTitle": "Bạn có thể chuyển sang gói {name} khi gói thành viên hiện tại kết thúc.",
+	"payments": {
+		"other": "{count} khoản thanh toán"
+	},
+	"paymentsShown": "Đang hiển thị {count} khoản gần nhất.",
+	"actionPurchase": "Mua mới",
+	"actionRenewal": "Gia hạn",
+	"actionUpgrade": "Nâng cấp",
+	"paymentMonths": {
+		"other": "{name} · {count} tháng"
+	},
+	"paymentPacks": {
+		"other": "{name} × {count}"
+	},
+	"foot": "Dữ liệu đọc từ blockchain. Gói thành viên không tự động gia hạn. Hãy gia hạn trước khi gói kết thúc."
+}

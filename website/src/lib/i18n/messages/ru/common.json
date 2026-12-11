@@ -23,5 +23,6 @@
 	"languageLabel": "Язык",
 	"languageSuggestion": "Эта страница есть и на русском.",
 	"languageSuggestionAction": "Читать на русском",
-	"languageSuggestionDismiss": "Нет, спасибо"
+	"languageSuggestionDismiss": "Нет, спасибо",
+	"navAccount": "Мои покупки"
 }

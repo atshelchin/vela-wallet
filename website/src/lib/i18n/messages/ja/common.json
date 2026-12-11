@@ -23,5 +23,6 @@
 	"languageLabel": "言語",
 	"languageSuggestion": "このページには日本語版があります。",
 	"languageSuggestionAction": "日本語で読む",
-	"languageSuggestionDismiss": "表示しない"
+	"languageSuggestionDismiss": "表示しない",
+	"navAccount": "購入履歴"
 }

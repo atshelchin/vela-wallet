@@ -56,6 +56,7 @@ What it is:
 | --------------------------------------------------------- | ----------------------------------------------------------------- |
 | sign a user in                                            | `https://sub3.dev/login` (redirect or popup), then verify the JWT |
 | sell a tier, a lifetime item or a pack                    | a `https://sub3.dev/checkout?product=acme/app&item=pro` link      |
+| let users manage what they bought                         | a `https://sub3.dev/account?product=acme/app` link                |
 | check what a user may use (tier, level, lifetime, cycle)  | `GET /v1/access` — the only entitlement check                     |
 | give credits for packs, and recover lost checkout results | `GET /v1/orders?product=…&user=…`                                 |
 | look up the order a checkout just returned                | `GET /v1/orders/{payer}/{orderId}`                                |

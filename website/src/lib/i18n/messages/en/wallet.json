@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Send a transaction",
 	"methodSendCalls": "Send a batch of calls",
 	"methodSwitchChain": "Switch network",
-	"methodAddChain": "Add a network"
+	"methodAddChain": "Add a network",
+	"consentAccount": "A phone wallet is paired with this browser. Let {origin} use it to show your purchases?"
 }

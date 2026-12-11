@@ -50,5 +50,6 @@
 	"methodSendTransaction": "送出交易",
 	"methodSendCalls": "批次送出多筆呼叫",
 	"methodSwitchChain": "切換網路",
-	"methodAddChain": "新增網路"
+	"methodAddChain": "新增網路",
+	"consentAccount": "這個瀏覽器已連結一個手機錢包。要讓 {origin} 用它顯示您的購買紀錄嗎？"
 }

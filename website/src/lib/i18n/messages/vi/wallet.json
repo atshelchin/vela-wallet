@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Gửi giao dịch",
 	"methodSendCalls": "Gửi một loạt lệnh gọi",
 	"methodSwitchChain": "Chuyển mạng",
-	"methodAddChain": "Thêm mạng"
+	"methodAddChain": "Thêm mạng",
+	"consentAccount": "Một ví trên điện thoại đã kết nối với trình duyệt này. Cho phép {origin} dùng ví đó để xem các gói bạn đã mua?"
 }

@@ -738,6 +738,24 @@ Result:
 A checkout result is only a hint to refresh. Integrators must check it with `/v1/access` or
 `/v1/orders/{payer}/{orderId}` and never trust the callback itself.
 
+### 3.4 `/account`
+
+Parameters: `?[product=acme/app][&lang=ja]`
+
+What a user bought with sub3, for the wallet they connect there. Connecting reads the address only: no signature, no
+transaction. Everything shown is read from the chain (`productsBoughtBy`, `/v1/products`, `/v1/access`,
+`/v1/orders`), for the purchases where that address is the beneficiary, whoever paid:
+
+- per product, newest first: its membership (tier, active or ended, the end), its lifetime items, its packs (how many
+  and the credits they granted; the merchant keeps the balance), and its payments;
+- each item on sale with its price and what buying it now would be (purchase, renewal, upgrade, or why not now),
+  linked to `/checkout` for that item, opened directly (§3.3).
+
+`product` (`acme/app` or a `0x` productId) puts that product first, even if the user never bought it, and shows its
+items before a wallet is connected. An app can link its users there to subscribe, renew or upgrade instead of
+building those pages. The page sends nothing back to the site that opened it: no popup messages, no `return`.
+Access is still decided with `/v1/access` alone (§2.4).
+
 ---
 
 ## 4. Merchant and product website verification 🧊
@@ -850,6 +868,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | Additive (§3.4): the hosted page `/account[?product=…]`, where a user sees what they bought for the wallet they connect (memberships, lifetime items, packs, payments) and goes to `/checkout` to renew, upgrade or buy. It returns nothing to the opening site |
 | 2026-12-10 | Additive (§2.8, §3.2): `/login` takes an optional `key`, a public key the site keeps in the browser. The user's one signature then also lets that key act for them at the site for 30 days: a sign-in message with its own statement, an `Expiration Time` and the key as a second resource. `/v1/auth/verify` checks such messages strictly and answers `key` and `keyExpiresAt` (`null` otherwise); the login result carries `keyExpiresAt`. Messages without a key are unchanged |
 | 2026-11-22 | Additive (§3.1): every hosted page takes an optional `lang` (15 languages, matched loosely; `auto` for the browser's). Without it the pages are English, as before |
 | 2026-11-19 | Preview (§2.9): the limit of 120 payments a minute from everyone together counts only payments that passed every check, so that invalid ones, which cost nothing to make, cannot keep others out |

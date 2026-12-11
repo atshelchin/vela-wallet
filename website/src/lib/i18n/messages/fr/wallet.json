@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Envoyer une transaction",
 	"methodSendCalls": "Envoyer un lot d’appels",
 	"methodSwitchChain": "Changer de réseau",
-	"methodAddChain": "Ajouter un réseau"
+	"methodAddChain": "Ajouter un réseau",
+	"consentAccount": "Un portefeuille sur téléphone est associé à ce navigateur. Permettre à {origin} de l’utiliser pour afficher vos achats ?"
 }

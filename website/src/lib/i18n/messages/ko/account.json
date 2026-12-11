@@ -1,0 +1,44 @@
+{
+	"pageTitle": "구매 내역 · sub3",
+	"title": "구매 내역",
+	"intro": "sub3로 구매한 상품과 멤버십별 종료일을 보여 줘요. 앱에서 쓰는 지갑을 연결해 주세요. 서명할 필요가 없고 비용도 들지 않아요.",
+	"wallet": "지갑",
+	"otherWallet": "다른 지갑 사용하기",
+	"loading": "블록체인에서 불러오는 중…",
+	"nothing": "이 지갑으로 sub3에서 구매한 내역이 아직 없어요.",
+	"plans": "플랜",
+	"memberUntil": "{tier} · {date}까지 이용 가능",
+	"memberEnded": "{tier} · {date}에 종료",
+	"active": "이용 중",
+	"ended": "종료",
+	"lifetimeOwned": "{name} · 평생 이용 가능",
+	"packsBought": {
+		"other": "{name} · 팩 {count}개 구매, 크레딧 {credits}개"
+	},
+	"packsNote": "크레딧은 앱에서 관리해요. 남은 크레딧은 앱에서 확인할 수 있어요.",
+	"perMonth": "월 {price}",
+	"once": "1회 결제 {price}",
+	"perPack": "크레딧 {credits}개에 {price}",
+	"buy": "구매하기",
+	"subscribe": "구독하기",
+	"renew": "연장하기",
+	"upgrade": "업그레이드하기",
+	"buyMore": "추가 구매하기",
+	"owned": "보유 중",
+	"after": "{date} 이후",
+	"afterTitle": "지금 이용 중인 멤버십이 끝나면 {name} 플랜으로 바꿀 수 있어요.",
+	"payments": {
+		"other": "결제 {count}건"
+	},
+	"paymentsShown": "최근 결제 {count}건만 표시돼요.",
+	"actionPurchase": "구매",
+	"actionRenewal": "연장",
+	"actionUpgrade": "업그레이드",
+	"paymentMonths": {
+		"other": "{name} · {count}개월"
+	},
+	"paymentPacks": {
+		"other": "{name} × {count}"
+	},
+	"foot": "블록체인에서 읽어 온 정보예요. 멤버십은 자동으로 연장되지 않으니 끝나기 전에 연장해 주세요."
+}

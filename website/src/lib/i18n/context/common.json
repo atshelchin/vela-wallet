@@ -23,5 +23,6 @@
 	"languageLabel": "aria-label of the language menu in the footer.",
 	"languageSuggestion": "Shown IN THIS LANGUAGE to a visitor whose browser prefers this language while reading another one: 'this page also exists in <this language>'. Name the language as its speakers do.",
 	"languageSuggestionAction": "Link next to languageSuggestion that opens the page in this language.",
-	"languageSuggestionDismiss": "Button that dismisses the suggestion for good."
+	"languageSuggestionDismiss": "Button that dismisses the suggestion for good.",
+	"navAccount": "Footer link to /account, where a user sees what they bought."
 }

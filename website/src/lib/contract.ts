@@ -35,6 +35,7 @@ export const USED_FUNCTIONS = {
 	itemStats: 'bytes32,bytes32',
 	merchantsOf: 'address,uint256,uint256',
 	productsOf: 'bytes32,uint256,uint256',
+	productsBoughtBy: 'address,uint256,uint256',
 	payments: 'bytes32,uint256,uint256',
 	registerMerchant: 'string,string,address',
 	setMerchant: 'bytes32,address,string',
@@ -209,6 +210,9 @@ export const merchantsOf = (n: Net, owner: Address, offset = 0n, limit = 100n) =
 	read<readonly [readonly Hex[], bigint]>(n, 'merchantsOf', [owner, offset, limit]);
 export const productsOf = (n: Net, merchantId: Hex, offset = 0n, limit = 100n) =>
 	read<readonly [readonly Hex[], bigint]>(n, 'productsOf', [merchantId, offset, limit]);
+/** Products `user` has been the beneficiary of, oldest first (whoever paid). */
+export const productsBoughtBy = (n: Net, user: Address, offset = 0n, limit = 100n) =>
+	read<readonly [readonly Hex[], bigint]>(n, 'productsBoughtBy', [user, offset, limit]);
 export const payments = (n: Net, productId: Hex, offset: bigint, limit: bigint) =>
 	read<readonly [readonly Receipt[], bigint]>(n, 'payments', [productId, offset, limit]);
 

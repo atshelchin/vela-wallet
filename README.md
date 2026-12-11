@@ -24,7 +24,7 @@ holds funds and has no owner.
 | `interfaces/abi/` | The contract ABI; the only copy server, website and examples use |
 | `deployments/` | Address and settings per public chain |
 | `server/` | The one Cloudflare Worker (Rust) behind `sub3.dev`: the API, the PeerConnect v1 relay and the website's files, for production at `/` and the sandbox under `/sandbox` |
-| `website/` | Hosted `/login`, `/checkout`, `/connect`; merchant `/dashboard`; `/llms.txt` (SvelteKit, fully prerendered) |
+| `website/` | Hosted `/login`, `/checkout`, `/connect`; the user's `/account`; merchant `/dashboard`; `/llms.txt` (SvelteKit, fully prerendered) |
 | `examples/` | The management CLI (`/sub3.mjs`) and a runnable Node integration — [examples/README.md](examples/README.md) |
 | `tools/indexer/` | Rebuilds statistics from events and reconciles them with the contract |
 | `scripts/check-interfaces.mjs` | Checks ABI usage, deployment records and server config agree |

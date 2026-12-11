@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Отправка транзакции",
 	"methodSendCalls": "Отправка пакета вызовов",
 	"methodSwitchChain": "Переключение сети",
-	"methodAddChain": "Добавление сети"
+	"methodAddChain": "Добавление сети",
+	"consentAccount": "К этому браузеру подключён кошелёк на телефоне. Разрешить сайту {origin} использовать его для просмотра ваших покупок?"
 }

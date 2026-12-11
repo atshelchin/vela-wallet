@@ -1,0 +1,44 @@
+{
+	"pageTitle": "購入履歴 · sub3",
+	"title": "購入履歴",
+	"intro": "sub3で購入したものと、各メンバーシップの終了日を確認できます。アプリで使っているウォレットを接続してください。署名は不要で、費用もかかりません。",
+	"wallet": "ウォレット",
+	"otherWallet": "別のウォレットを使う",
+	"loading": "ブロックチェーンから読み込んでいます…",
+	"nothing": "このウォレットには、sub3での購入履歴がまだありません。",
+	"plans": "料金プラン",
+	"memberUntil": "{tier} · {date}まで有効",
+	"memberEnded": "{tier} · {date}に終了",
+	"active": "有効",
+	"ended": "終了",
+	"lifetimeOwned": "{name} · 買い切り（期限なし）",
+	"packsBought": {
+		"other": "{name} · {count}パック購入（計{credits}クレジット）"
+	},
+	"packsNote": "クレジットはアプリ側で管理されるため、残高はアプリで確認できます。",
+	"perMonth": "月額{price}",
+	"once": "{price}（1回払い）",
+	"perPack": "{credits}クレジットで{price}",
+	"buy": "購入する",
+	"subscribe": "登録する",
+	"renew": "更新する",
+	"upgrade": "アップグレードする",
+	"buyMore": "追加購入する",
+	"owned": "購入済み",
+	"after": "{date}以降",
+	"afterTitle": "{name}へは、現在のメンバーシップが終了した後に切り替えられます。",
+	"payments": {
+		"other": "お支払い（{count}件）"
+	},
+	"paymentsShown": "最新の{count}件を表示しています。",
+	"actionPurchase": "購入",
+	"actionRenewal": "更新",
+	"actionUpgrade": "アップグレード",
+	"paymentMonths": {
+		"other": "{name} · {count}か月"
+	},
+	"paymentPacks": {
+		"other": "{name} × {count}"
+	},
+	"foot": "ブロックチェーンから読み取った情報です。メンバーシップは自動では更新されないため、終了前に更新してください。"
+}

@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Enviar uma transação",
 	"methodSendCalls": "Enviar um lote de chamadas",
 	"methodSwitchChain": "Trocar de rede",
-	"methodAddChain": "Adicionar uma rede"
+	"methodAddChain": "Adicionar uma rede",
+	"consentAccount": "Uma carteira no celular está conectada a este navegador. Permitir que {origin} use essa carteira para mostrar suas compras?"
 }

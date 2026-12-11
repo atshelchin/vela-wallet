@@ -50,5 +50,6 @@
 	"methodSendTransaction": "发送交易",
 	"methodSendCalls": "批量发送调用",
 	"methodSwitchChain": "切换网络",
-	"methodAddChain": "添加网络"
+	"methodAddChain": "添加网络",
+	"consentAccount": "此浏览器已连接一个手机钱包。允许 {origin} 用它显示您的购买记录吗？"
 }

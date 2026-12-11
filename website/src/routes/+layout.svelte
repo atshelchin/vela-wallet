@@ -18,7 +18,9 @@
 	});
 
 	// The hosted sign-in and checkout pages (often in a popup) and the wallet bridge stay as they are: no footer.
-	const bare = $derived(['/checkout', '/login', '/connect'].includes(page.route.id ?? ''));
+	const bare = $derived(
+		['/checkout', '/login', '/connect', '/account'].includes(page.route.id ?? '')
+	);
 </script>
 
 <svelte:head>

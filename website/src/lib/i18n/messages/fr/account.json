@@ -1,0 +1,52 @@
+{
+	"pageTitle": "Vos achats · sub3",
+	"title": "Vos achats",
+	"intro": "Ce que vous avez acheté avec sub3, et la date de fin de chaque abonnement. Connectez le portefeuille que vous utilisez dans ces applications, sans rien signer ni payer.",
+	"wallet": "Portefeuille",
+	"otherWallet": "Utiliser un autre portefeuille",
+	"loading": "Lecture de la blockchain…",
+	"nothing": "Rien n’a encore été acheté avec sub3 pour ce portefeuille.",
+	"plans": "Offres",
+	"memberUntil": "{tier} · jusqu’au {date}",
+	"memberEnded": "{tier} · expiré le {date}",
+	"active": "Actif",
+	"ended": "Expiré",
+	"lifetimeOwned": "{name} · à vous pour toujours",
+	"packsBought": {
+		"one": "{name} · {count} pack acheté, {credits} crédits",
+		"many": "{name} · {count} de packs achetés, {credits} crédits",
+		"other": "{name} · {count} packs achetés, {credits} crédits"
+	},
+	"packsNote": "C’est l’application qui gère vos crédits : le solde restant s’y affiche.",
+	"perMonth": "{price} par mois",
+	"once": "{price}, paiement unique",
+	"perPack": "{price} pour {credits} crédits",
+	"buy": "Acheter",
+	"subscribe": "S’abonner",
+	"renew": "Renouveler",
+	"upgrade": "Changer de formule",
+	"buyMore": "Racheter",
+	"owned": "Acquis",
+	"after": "Après le {date}",
+	"afterTitle": "Vous pourrez passer à {name} une fois votre abonnement actuel terminé.",
+	"payments": {
+		"one": "{count} paiement",
+		"many": "{count} de paiements",
+		"other": "{count} paiements"
+	},
+	"paymentsShown": "Les {count} plus récents sont affichés.",
+	"actionPurchase": "Achat",
+	"actionRenewal": "Renouvellement",
+	"actionUpgrade": "Formule supérieure",
+	"paymentMonths": {
+		"one": "{name} · {count} mois",
+		"many": "{name} · {count} de mois",
+		"other": "{name} · {count} mois"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"many": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Données lues sur la blockchain. Les abonnements ne se renouvellent pas automatiquement. Renouvelez-les avant leur échéance."
+}

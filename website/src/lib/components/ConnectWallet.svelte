@@ -25,9 +25,10 @@
 	const VELA_HOST = new URL(VELA_WALLET).host;
 
 	/** What the site wants the wallet for: each has its own question (wallet.consent*), a whole sentence. */
-	type Purpose = 'pay' | 'sign in' | 'manage your merchant';
+	type Purpose = 'pay' | 'sign in' | 'manage your merchant' | 'show your purchases';
 	const CONSENT: Record<Purpose, Key> = {
 		pay: 'wallet.consentPay',
+		'show your purchases': 'wallet.consentAccount',
 		'sign in': 'wallet.consentSignIn',
 		'manage your merchant': 'wallet.consentManage'
 	};

@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Invio di una transazione",
 	"methodSendCalls": "Invio di chiamate in batch",
 	"methodSwitchChain": "Cambio di rete",
-	"methodAddChain": "Aggiunta di una rete"
+	"methodAddChain": "Aggiunta di una rete",
+	"consentAccount": "Un wallet sul telefono è collegato a questo browser. Vuoi che {origin} lo usi per mostrare i tuoi acquisti?"
 }

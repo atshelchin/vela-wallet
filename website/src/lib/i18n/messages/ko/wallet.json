@@ -50,5 +50,6 @@
 	"methodSendTransaction": "트랜잭션 전송",
 	"methodSendCalls": "여러 호출 일괄 전송",
 	"methodSwitchChain": "네트워크 전환",
-	"methodAddChain": "네트워크 추가"
+	"methodAddChain": "네트워크 추가",
+	"consentAccount": "이 브라우저에 휴대폰 지갑이 연결돼 있어요. {origin}에서 이 지갑으로 구매 내역을 조회하도록 허용할까요?"
 }

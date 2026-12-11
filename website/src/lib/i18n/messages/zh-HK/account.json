@@ -1,0 +1,44 @@
+{
+	"pageTitle": "已購項目 · sub3",
+	"title": "已購項目",
+	"intro": "這裡列出你以 sub3 購買的項目，以及各會籍的屆滿日期。連接你在這些 App 使用的錢包即可查看，無須簽署，亦不收費。",
+	"wallet": "錢包",
+	"otherWallet": "改用其他錢包",
+	"loading": "正在讀取鏈上數據…",
+	"nothing": "此錢包暫未有任何 sub3 購買紀錄。",
+	"plans": "計劃",
+	"memberUntil": "{tier} · 有效至 {date}",
+	"memberEnded": "{tier} · 已於 {date} 屆滿",
+	"active": "生效中",
+	"ended": "已屆滿",
+	"lifetimeOwned": "{name} · 永久擁有",
+	"packsBought": {
+		"other": "{name} · 已購買 {count} 個點數包，共 {credits} 點"
+	},
+	"packsNote": "點數由 App 記錄，剩餘點數請在 App 內查看。",
+	"perMonth": "每月 {price}",
+	"once": "一次性 {price}",
+	"perPack": "{price}，含 {credits} 點",
+	"buy": "購買",
+	"subscribe": "訂閱",
+	"renew": "續期",
+	"upgrade": "升級",
+	"buyMore": "再次購買",
+	"owned": "已擁有",
+	"after": "{date} 後可購買",
+	"afterTitle": "目前的會籍屆滿後，即可轉用 {name}。",
+	"payments": {
+		"other": "{count} 筆付款"
+	},
+	"paymentsShown": "只列出最近 {count} 筆。",
+	"actionPurchase": "購買",
+	"actionRenewal": "續期",
+	"actionUpgrade": "升級",
+	"paymentMonths": {
+		"other": "{name} · {count} 個月"
+	},
+	"paymentPacks": {
+		"other": "{name} × {count}"
+	},
+	"foot": "數據讀取自區塊鏈。會籍不會自動續期，請在屆滿前續期。"
+}

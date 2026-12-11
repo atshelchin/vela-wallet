@@ -50,5 +50,6 @@
 	"methodSendTransaction": "發送交易",
 	"methodSendCalls": "一次發送多項交易",
 	"methodSwitchChain": "切換網絡",
-	"methodAddChain": "新增網絡"
+	"methodAddChain": "新增網絡",
+	"consentAccount": "此瀏覽器已與一部手機錢包配對。允許 {origin} 用它顯示你的購買紀錄嗎？"
 }

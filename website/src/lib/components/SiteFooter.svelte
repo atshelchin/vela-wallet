@@ -22,6 +22,7 @@
 			<a href={resolve('/llms.txt')}>llms.txt</a>
 			<a href={resolve('/examples.txt')}>{t('common.navExamples')}</a>
 			<a href={appHref('/dashboard')}>{t('common.navDashboard')}</a>
+			<a href={appHref('/account')}>{t('common.navAccount')}</a>
 			<a href={localHref('/stats')}>{t('common.navStats')}</a>
 			<a href={demoHref()} rel="external">{t('common.navDemo')}</a>
 			{#if ENVIRONMENT === 'production'}

@@ -7,7 +7,7 @@ import { locale } from './index';
 import { segmentOf, type Locale } from './locales';
 
 export type ContentPath = '/' | '/docs' | '/stats';
-export type AppPath = '/dashboard' | '/checkout' | '/login' | '/connect';
+export type AppPath = '/dashboard' | '/checkout' | '/login' | '/connect' | '/account';
 
 /** The route ids of the translated content pages, by their English path. */
 export const CONTENT_ROUTES: Record<ContentPath, string> = {
@@ -17,7 +17,13 @@ export const CONTENT_ROUTES: Record<ContentPath, string> = {
 };
 
 /** The app pages: language from ?lang=, English without it (docs/INTERFACES.md §3). */
-export const APP_ROUTES: readonly string[] = ['/dashboard', '/checkout', '/login', '/connect'];
+export const APP_ROUTES: readonly string[] = [
+	'/dashboard',
+	'/checkout',
+	'/login',
+	'/connect',
+	'/account'
+];
 
 export function localHref(path: ContentPath, lang: Locale = locale()): ResolvedPathname {
 	const params = { lang: segmentOf(lang) || undefined };

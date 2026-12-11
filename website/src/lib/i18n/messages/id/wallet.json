@@ -50,5 +50,6 @@
 	"methodSendTransaction": "Kirim transaksi",
 	"methodSendCalls": "Kirim panggilan sekaligus",
 	"methodSwitchChain": "Ganti jaringan",
-	"methodAddChain": "Tambah jaringan"
+	"methodAddChain": "Tambah jaringan",
+	"consentAccount": "Dompet di ponsel sudah terhubung dengan browser ini. Izinkan {origin} memakainya untuk menampilkan pembelian Anda?"
 }

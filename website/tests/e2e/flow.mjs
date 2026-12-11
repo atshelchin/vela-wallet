@@ -5,6 +5,7 @@
 //   3. Checkout: buy a tier, renew it for a year, upgrade (forfeiture acknowledged), see a downgrade refused, buy
 //      packs, buy the lifetime item and see it refused the second time. Every result is checked against the API.
 //   4. The dashboard shows the payments.
+//   5. /account: the user sees what they bought, and renews from there; a product's plans show before connecting.
 //
 // Wallets are mock EIP-1193 providers whose requests go to Anvil's unlocked accounts, from Node.
 //
@@ -475,6 +476,95 @@ try {
 	await dashboard.reload();
 	await dashboard.getByRole('button', { name: /Dev Wallet/ }).click();
 	await dashboard.getByText('5 payments').first().waitFor({ timeout: 30_000 });
+
+	// --- 5. account ---
+	log('5. /account shows what the user bought');
+	const mine = await userContext.newPage();
+	watch(mine, 'account');
+	await mine.goto(`${site}/account`);
+	await mine.getByRole('button', { name: /User Wallet/ }).click();
+	const card = mine.locator('section.product', { hasText: 'E2E App' });
+	await card.waitFor({ timeout: 30_000 });
+	const text = (await card.textContent()).replace(/\s+/g, ' ');
+	for (const want of [
+		/Max · until \w+/,
+		'Active',
+		'Forever · yours for good',
+		'Credits · 3 packs bought, 3,000 credits',
+		'5 payments'
+	])
+		if (!(typeof want === 'string' ? text.includes(want) : want.test(text)))
+			failures.push(`account: ${want} not in ${text}`);
+	const buttons = Object.fromEntries(
+		await card
+			.locator('.plans li')
+			.evaluateAll((rows) =>
+				rows.map((r) => [
+					r.querySelector('strong').textContent.trim(),
+					[
+						r.querySelector('a, button').textContent.trim(),
+						r.querySelector('a')?.getAttribute('href') ?? null
+					]
+				])
+			)
+	);
+	assert.deepEqual(buttons.Max, ['Renew', '/checkout?product=e2e%2Fapp&item=max']);
+	assert.equal(buttons.Forever[0], 'Owned');
+	assert.equal(buttons.Forever[1], null);
+	assert.equal(buttons.Credits[0], 'Buy more');
+	assert.match(buttons.Pro[0], /^After /); // a lower tier, after Max ends
+	await card.locator('summary').click();
+	assert.equal(await card.locator('.payments tr').count(), 5);
+	if (process.env.SUB3_E2E_SHOTS)
+		await mine.screenshot({ path: `${process.env.SUB3_E2E_SHOTS}/account.png`, fullPage: true });
+	if (process.env.SUB3_E2E_SHOTS)
+		for (const lang of ['ru', 'ja']) {
+			const other = await userContext.newPage();
+			await other.goto(`${site}/account?lang=${lang}`);
+			await other.getByRole('button', { name: /User Wallet/ }).click();
+			await other.locator('section.product .plans').waitFor({ timeout: 30_000 });
+			await other.locator('section.product summary').click();
+			await other.screenshot({
+				path: `${process.env.SUB3_E2E_SHOTS}/account-${lang}.png`,
+				fullPage: true
+			});
+			await other.close();
+		}
+	// Renewing from there is the checkout, opened directly: it pays, and the page shows the new end.
+	const before = (await access()).membership.end;
+	await card.getByRole('link', { name: 'Renew' }).click();
+	await mine.getByRole('button', { name: /User Wallet/ }).click();
+	await mine.getByRole('button', { name: /^Pay \$/ }).click({ timeout: 30_000 });
+	await mine.getByText('Renewed').first().waitFor({ timeout: 60_000 });
+	assert((await access()).membership.end > before, 'renewed from /account');
+	// A product's own page, before any wallet: its plans and prices.
+	const stranger = await (await browser.newContext()).newPage();
+	watch(stranger, 'account?product');
+	await stranger.goto(`${site}/account?product=e2e/app`);
+	const plans = stranger.locator('section.product', { hasText: 'E2E App' });
+	await plans.waitFor({ timeout: 30_000 });
+	const offered = (await plans.locator('.plans').textContent()).replace(/\s+/g, ' ');
+	for (const want of [
+		'$5.00 per month',
+		'$20.00 per month',
+		'$99.00 once',
+		'$1.00 for 1,000 credits',
+		'Subscribe',
+		'Buy'
+	])
+		if (!offered.includes(want)) failures.push(`plans: ${want} not in ${offered}`);
+	if (process.env.SUB3_E2E_SHOTS)
+		await stranger.screenshot({
+			path: `${process.env.SUB3_E2E_SHOTS}/account-plans.png`,
+			fullPage: true
+		});
+	// A wallet that bought nothing.
+	await injectWallet(stranger.context(), client, dev, 'Dev Wallet');
+	await stranger.goto(`${site}/account`);
+	await stranger.getByRole('button', { name: /Dev Wallet/ }).click();
+	await stranger
+		.getByText('Nothing has been bought for this wallet with sub3 yet.')
+		.waitFor({ timeout: 30_000 });
 
 	if (failures.length) throw new Error('FAILED:\n- ' + failures.join('\n- '));
 	log('all end-to-end checks passed');

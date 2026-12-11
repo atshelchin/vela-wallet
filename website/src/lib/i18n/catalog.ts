@@ -1,5 +1,6 @@
 // The English messages, the source every other language is translated from. One file per area of the site, so that
 // several people (or agents) can work on different areas at once: messages/<locale>/<area>.json.
+import account from './messages/en/account.json';
 import checkout from './messages/en/checkout.json';
 import common from './messages/en/common.json';
 import connect from './messages/en/connect.json';
@@ -12,6 +13,7 @@ import stats from './messages/en/stats.json';
 import wallet from './messages/en/wallet.json';
 
 export const EN = {
+	account,
 	checkout,
 	common,
 	connect,

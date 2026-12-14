@@ -775,7 +775,657 @@ fn generate() -> Value {
                 .collect(),
         ),
     );
+    out.insert("walkthrough".into(), walkthrough(&keys));
     Value::Object(out)
+}
+
+// ---------------------------------------------------------------------------
+// A.13 — the agent walkthrough's worked example (whitepaper Appendix A, A.13)
+// ---------------------------------------------------------------------------
+//
+// One account (test key 1 alone), created through SignThis, saved to Ethereum
+// by its first operation, then a USDC transfer on Base: every request an agent
+// sends, every answer it reads, every value it computes. The relay's figures
+// are real readings of 14 December 2026: the gas estimates are a local Vela
+// relay's over forks of Ethereum and Base (scripts/spec/agent-acceptance), the
+// gas prices and the quote Vela's relay (vela-relay-cf.getvela.app) answered
+// for Ethereum block 26,628,599 and Base block 70,309,555, the own gas prices
+// public RPCs' `eth_gasPrice` at the same time. What the passkey returns is
+// made with the public test key (see `about`).
+
+const WALK_ORIGIN: &str = "https://signthis.getvela.app";
+const WALK_RP_ID: &str = "getvela.app";
+/// DER SubjectPublicKeyInfo of a P-256 key, before the 65-byte point.
+const SPKI_P256_PREFIX: &str = "3059301306072a8648ce3d020106082a8648ce3d030107034200";
+/// The settlement recipient Vela's relay quoted on 14 December 2026.
+const WALK_RECIPIENT: &str = "0x3e59292e18417f814112f731e7163534c6d2fe3c";
+const WALK_PAYEE: &str = "0x2222222222222222222222222222222222222222";
+const BASE_USDC: &str = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+/// Far in the future, as the other vectors, so that the operations stay
+/// executable on a fork; an agent signs `now + 1800`.
+const WALK_VALID_UNTIL: u64 = 4_102_444_800;
+const WALK_NAME: &str = "Alice";
+const WALK_UUID: &str = "3f1c6b9e-2d4a-4c8b-9a7e-5b6c7d8e9f01";
+const WALK_CLAIMS_REQUESTER: &str = "Example agent";
+
+fn walk_id(n: u8) -> String {
+    hex(&sha256(format!("VELA-ACCOUNT-001 A.13 request {n}").as_bytes())[..16])
+}
+
+fn walk_url(request: &str) -> String {
+    format!(
+        "{WALK_ORIGIN}/b/{}/sign.html#r={}",
+        signthis::pins::WEB_LAUNCH,
+        primitives::to_base64url(request.as_bytes())
+    )
+}
+
+/// A CBOR byte-string head.
+fn cbor_bytes(len: usize) -> Vec<u8> {
+    match len {
+        0..=23 => vec![0x40 | u8::try_from(len).unwrap()],
+        24..=255 => vec![0x58, u8::try_from(len).unwrap()],
+        _ => {
+            let l = u16::try_from(len).unwrap().to_be_bytes();
+            vec![0x59, l[0], l[1]]
+        }
+    }
+}
+
+/// `{"fmt": "none", "attStmt": {}, "authData": …}`, canonical CBOR.
+fn attestation_none(auth_data: &[u8]) -> Vec<u8> {
+    let mut out = vec![0xa3, 0x63];
+    out.extend(b"fmt");
+    out.push(0x64);
+    out.extend(b"none");
+    out.push(0x67);
+    out.extend(b"attStmt");
+    out.push(0xa0);
+    out.push(0x68);
+    out.extend(b"authData");
+    out.extend(cbor_bytes(auth_data.len()));
+    out.extend(auth_data);
+    out
+}
+
+/// The EC2 COSE_Key of a P-256 ES256 key: {1: 2, 3: -7, -1: 1, -2: x, -3: y}.
+fn cose_key(k: &P256PublicKey) -> Vec<u8> {
+    let mut out = vec![0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20];
+    out.extend(&k.x);
+    out.extend([0x22, 0x58, 0x20]);
+    out.extend(&k.y);
+    out
+}
+
+fn walk_request(
+    kind: signthis::Kind,
+    id: &str,
+    bytes: String,
+    expect: &[u8],
+    credential: Option<&str>,
+) -> signthis::SignThisRequest {
+    signthis::SignThisRequest {
+        kind,
+        id: id.to_owned(),
+        expect: expect.to_vec(),
+        credentials: credential.map(|c| vec![bare(c)]).unwrap_or_default(),
+        bytes,
+        channel: vela_core::signing_venue::SignThisChannel::Web,
+        endpoint: WALK_ORIGIN.to_owned(),
+        rp_id: WALK_RP_ID.to_owned(),
+        by_hand: false,
+    }
+}
+
+fn hexq(n: u128) -> String {
+    format!("0x{n:x}")
+}
+
+/// v0.7's unpacked JSON on the relay's wire (VELA-RELAY-API-001 §3).
+fn walk_wire(op: &UserOperation, signature: &[u8]) -> Value {
+    let mut wire = Map::new();
+    wire.insert("sender".into(), json!(op.sender.to_ascii_lowercase()));
+    wire.insert("nonce".into(), json!(op.nonce));
+    if !op.init_code.is_empty() {
+        wire.insert("factory".into(), json!(hex(&op.init_code[..20])));
+        wire.insert("factoryData".into(), json!(hex(&op.init_code[20..])));
+    }
+    wire.insert("callData".into(), json!(hex(&op.call_data)));
+    wire.insert("callGasLimit".into(), json!(hexq(op.call_gas_limit)));
+    wire.insert(
+        "verificationGasLimit".into(),
+        json!(hexq(op.verification_gas_limit)),
+    );
+    wire.insert(
+        "preVerificationGas".into(),
+        json!(hexq(op.pre_verification_gas)),
+    );
+    wire.insert("maxFeePerGas".into(), json!("0x0"));
+    wire.insert("maxPriorityFeePerGas".into(), json!("0x0"));
+    wire.insert("signature".into(), json!(hex(signature)));
+    Value::Object(wire)
+}
+
+/// The SafeOp recipe of a `get` request: SafeOp's EIP-712 data, every value a literal.
+fn safe_op_recipe(op: &UserOperation, chain_id: u64) -> Value {
+    let fields: Vec<Value> = [
+        ("safe", "address"),
+        ("nonce", "uint256"),
+        ("initCode", "bytes"),
+        ("callData", "bytes"),
+        ("verificationGasLimit", "uint128"),
+        ("callGasLimit", "uint128"),
+        ("preVerificationGas", "uint256"),
+        ("maxPriorityFeePerGas", "uint128"),
+        ("maxFeePerGas", "uint128"),
+        ("paymasterAndData", "bytes"),
+        ("validAfter", "uint48"),
+        ("validUntil", "uint48"),
+        ("entryPoint", "address"),
+    ]
+    .iter()
+    .map(|(name, ty)| json!({"name": name, "type": ty}))
+    .collect();
+    let nonce = u128::from_str_radix(op.nonce.trim_start_matches("0x"), 16).unwrap();
+    json!({
+        "op": "eip712",
+        "domain": {"chainId": chain_id, "verifyingContract": safe::SAFE_4337_MODULE.to_ascii_lowercase()},
+        "types": {"SafeOp": fields},
+        "primaryType": "SafeOp",
+        "message": {
+            "safe": op.sender.to_ascii_lowercase(),
+            "nonce": nonce.to_string(),
+            "initCode": hex(&op.init_code),
+            "callData": hex(&op.call_data),
+            "verificationGasLimit": op.verification_gas_limit.to_string(),
+            "callGasLimit": op.call_gas_limit.to_string(),
+            "preVerificationGas": op.pre_verification_gas.to_string(),
+            "maxPriorityFeePerGas": "0",
+            "maxFeePerGas": "0",
+            "paymasterAndData": "0x",
+            "validAfter": op.valid_after.to_string(),
+            "validUntil": op.valid_until.to_string(),
+            "entryPoint": safe::ENTRY_POINT.to_ascii_lowercase(),
+        }
+    })
+}
+
+/// The answer a SignThis page writes for a `get` (SPEC §6), members in the page's order.
+fn get_answer(
+    id: &str,
+    request: &str,
+    challenge: &[u8],
+    credential: &str,
+    a: &Value,
+    user_handle: &[u8],
+) -> String {
+    format!(
+        concat!(
+            r#"{{"v":1,"id":"{}","requestHash":"{}","signer":{{"version":"0x{}","rpId":"{}"}},"#,
+            r#""result":{{"challenge":"{}","assertion":{{"credentialId":"{}","authenticatorData":"{}","#,
+            r#""clientDataJSON":"{}","signature":"{}","userHandle":"{}","attachment":"platform"}}}}}}"#
+        ),
+        id,
+        hex(&sha256(request.as_bytes())),
+        signthis::pins::WEB_LAUNCH,
+        WALK_RP_ID,
+        hex(challenge),
+        credential,
+        a["authenticatorData"].as_str().unwrap(),
+        hex(a["clientDataJSON"].as_str().unwrap().as_bytes()),
+        a["signatureDer"].as_str().unwrap(),
+        hex(user_handle),
+    )
+}
+
+struct WalkStep<'a> {
+    label: &'a str,
+    chain_id: u64,
+    /// The Ethereum reads that come before (Base: the record read from Ethereum).
+    reads: Value,
+    inner: Vec<MultiSendCall>,
+    fee_token: Option<&'a str>,
+    /// `eth_estimateUserOperationGas`'s answer, as returned.
+    estimate: Value,
+    /// `pimlico_getUserOperationGasPrice`'s `standard` tier, as returned.
+    standard: Value,
+    own_gas_price: u128,
+    /// The quote rows the step reads (native, and the fee asset's).
+    quote: Value,
+    /// `[x]` once the fee is known, from the figures above (checked below).
+    fee: u128,
+    fee_rule: &'a str,
+    request_n: u8,
+    counter: u32,
+}
+
+#[allow(clippy::too_many_lines)]
+fn walk_operation(
+    step: &WalkStep<'_>,
+    key: &(SigningKey, P256PublicKey),
+    credential: &str,
+    user_handle: &[u8],
+) -> Value {
+    let (sk, pk) = key;
+    let account = safe::compute_safe_address_multi(std::slice::from_ref(pk)).unwrap();
+    let init_code = user_op::build_init_code_for_keys(&[key_hex(pk)]).unwrap();
+    let q = |v: &Value, k: &str| {
+        u128::from_str_radix(v[k].as_str().unwrap().trim_start_matches("0x"), 16).unwrap()
+    };
+
+    // The estimate's draft: the calls, then a placeholder fee leg (1 unit to the account itself, in
+    // the fee asset), draft limits, and a signature of the real one's length that verifies nothing.
+    let mut placeholder = step.inner.clone();
+    placeholder.push(user_op::build_in_band_fee_leg(step.fee_token, &account.address, 1).unwrap());
+    let draft = UserOperation {
+        sender: account.address.clone(),
+        nonce: "0x0".into(),
+        init_code: init_code.clone(),
+        call_data: user_op::build_native_call_data(&placeholder, true).unwrap(),
+        verification_gas_limit: user_op::VERIFICATION_GAS_UNDEPLOYED,
+        call_gas_limit: user_op::CALL_GAS_LIMIT,
+        pre_verification_gas: 100_000,
+        max_fee_per_gas: 0,
+        max_priority_fee_per_gas: 0,
+        paymaster_and_data: Vec::new(),
+        valid_after: 0,
+        valid_until: 0,
+        signature: Vec::new(),
+    };
+    let mut dummy_auth = sha256(WALK_RP_ID.as_bytes());
+    dummy_auth.extend([0x05, 0, 0, 0, 0]);
+    let one = {
+        let mut w = vec![0u8; 31];
+        w.push(1);
+        w
+    };
+    let dummy_fields = format!("\"origin\":\"{WALK_ORIGIN}\",\"crossOrigin\":false");
+    let mut dummy = window_prefix(0, 0);
+    dummy.extend(
+        user_op::build_eip1271_signature(
+            &dummy_auth,
+            &dummy_fields,
+            &one,
+            &one,
+            safe::WEBAUTHN_SIGNER,
+        )
+        .unwrap(),
+    );
+
+    // The limits signed (Vela's rule, user_op::in_band_gas_limits): an account not yet deployed on
+    // this chain holds its call limit to 100,000, and its verification limit to 2,000,000 when the
+    // relay publishes no settlementGas.
+    let settlement = step
+        .estimate
+        .get("settlementGas")
+        .map(|_| q(&step.estimate, "settlementGas"));
+    let limits = user_op::in_band_gas_limits(
+        user_op::GasEstimate {
+            verification_gas_limit: q(&step.estimate, "verificationGasLimit"),
+            call_gas_limit: q(&step.estimate, "callGasLimit"),
+            pre_verification_gas: q(&step.estimate, "preVerificationGas"),
+            settlement_gas: settlement,
+        },
+        false,
+        None,
+    );
+
+    let mut calls = step.inner.clone();
+    calls.push(user_op::build_in_band_fee_leg(step.fee_token, WALK_RECIPIENT, step.fee).unwrap());
+    let op = UserOperation {
+        sender: account.address.clone(),
+        nonce: "0x0".into(),
+        init_code,
+        call_data: user_op::build_native_call_data(&calls, true).unwrap(),
+        verification_gas_limit: limits.verification_gas_limit,
+        call_gas_limit: limits.call_gas_limit,
+        pre_verification_gas: limits.pre_verification_gas,
+        max_fee_per_gas: 0,
+        max_priority_fee_per_gas: 0,
+        paymaster_and_data: Vec::new(),
+        valid_after: 0,
+        valid_until: WALK_VALID_UNTIL,
+        signature: Vec::new(),
+    };
+    let safe_op_hash = user_op::signable_safe_op_hash(&op, step.chain_id).unwrap();
+
+    let id = walk_id(step.request_n);
+    let request = serde_json::to_string(&json!({
+        "v": 1,
+        "id": id,
+        "method": "get",
+        "rpId": WALK_RP_ID,
+        "params": {
+            "challenge": safe_op_recipe(&op, step.chain_id),
+            "expect": hex(&safe_op_hash),
+            "credentials": [{"id": credential}],
+        },
+        "claims": {"requester": WALK_CLAIMS_REQUESTER},
+    }))
+    .unwrap();
+    let a = assertion(sk, &safe_op_hash, WALK_RP_ID, WALK_ORIGIN, step.counter);
+    let answer = get_answer(&id, &request, &safe_op_hash, credential, &a, user_handle);
+    // The core's own acceptance (SIGNTHIS-PROTOCOL-001 §4.3) takes the answer.
+    let accepted = signthis::answer::accept_over(
+        &walk_request(
+            signthis::Kind::Transaction,
+            &id,
+            request.clone(),
+            &safe_op_hash,
+            Some(credential),
+        ),
+        &answer,
+        &[user_op::WalletKey {
+            credential_id: credential.to_owned(),
+            public_key_hex: key_hex(pk),
+        }],
+        &safe_op_hash,
+    );
+    assert!(
+        accepted.is_ok(),
+        "{}: the core refuses the answer: {accepted:?}",
+        step.label
+    );
+
+    let r = primitives::from_hex(&bare(a["r"].as_str().unwrap())).unwrap();
+    let s = primitives::from_hex(&bare(a["s"].as_str().unwrap())).unwrap();
+    let auth = primitives::from_hex(&bare(a["authenticatorData"].as_str().unwrap())).unwrap();
+    let fields = a["clientDataFields"].as_str().unwrap();
+    let contract_sig =
+        user_op::build_eip1271_signature(&auth, fields, &r, &s, safe::WEBAUTHN_SIGNER).unwrap();
+    let mut op_sig = window_prefix(op.valid_after, op.valid_until);
+    op_sig.extend(&contract_sig);
+    let mut signed = op.clone();
+    signed.signature = op_sig.clone();
+    let user_op_hash = user_op::user_op_hash(&signed, step.chain_id).unwrap();
+    let url = walk_url(&request);
+    assert!(
+        url.len() < 8192,
+        "{}: the link is {} bytes (CHANNELS.md §1: under 8 KB)",
+        step.label,
+        url.len()
+    );
+
+    let call_json: Vec<Value> = calls
+        .iter()
+        .map(|c| json!({"operation": 0, "to": c.to.to_ascii_lowercase(), "value": c.value_hex, "data": hex(&c.data)}))
+        .collect();
+    json!({
+        "label": step.label,
+        "chainId": step.chain_id,
+        "reads": step.reads,
+        "estimateRequest": {"jsonrpc": "2.0", "id": 1, "method": "eth_estimateUserOperationGas",
+            "params": [walk_wire(&draft, &dummy), safe::ENTRY_POINT]},
+        "estimate": step.estimate,
+        "gasPriceStandard": step.standard,
+        "ownGasPrice": hexq(step.own_gas_price),
+        "quote": step.quote,
+        "limits": {
+            "verificationGasLimit": limits.verification_gas_limit.to_string(),
+            "callGasLimit": limits.call_gas_limit.to_string(),
+            "preVerificationGas": limits.pre_verification_gas.to_string(),
+        },
+        "fee": {"rule": step.fee_rule, "asset": step.fee_token.unwrap_or("native"), "amount": step.fee.to_string(), "recipient": WALK_RECIPIENT},
+        "calls": call_json,
+        "callData": hex(&op.call_data),
+        "validAfter": op.valid_after,
+        "validUntil": op.valid_until,
+        "safeOpHash": hex(&safe_op_hash),
+        "signThisRequest": request,
+        "requestHash": hex(&sha256(request.as_bytes())),
+        "signThisUrl": url,
+        "answer": answer,
+        "signature": {
+            "clientDataFields": fields,
+            "r": a["r"],
+            "s": a["s"],
+            "verifier": safe::WEBAUTHN_SIGNER,
+            "contractSignature": hex(&contract_sig),
+            "userOpSignature": hex(&op_sig),
+        },
+        "sendRequest": {"jsonrpc": "2.0", "id": 2, "method": "eth_sendUserOperation",
+            "params": [walk_wire(&op, &op_sig), safe::ENTRY_POINT, "standard"]},
+        "userOpHash": user_op_hash,
+        "receiptRequest": {"jsonrpc": "2.0", "id": 3, "method": "eth_getUserOperationReceipt", "params": [user_op_hash]},
+        "eventTopics": [user_op::USER_OPERATION_EVENT_TOPIC, user_op_hash,
+            hex(&primitives::abi_encode_address(&account.address).unwrap())],
+    })
+}
+
+/// A hex quantity member of a relay answer.
+fn hex_u128(v: &Value, key: &str) -> u128 {
+    u128::from_str_radix(v[key].as_str().unwrap().trim_start_matches("0x"), 16).unwrap()
+}
+
+/// u128 from a decimal price string such as "1450.59000000", scaled by 10^8.
+fn price_e8(text: &str) -> u128 {
+    let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
+    let frac = format!("{frac:0<8}");
+    whole.parse::<u128>().unwrap() * 100_000_000 + frac[..8].parse::<u128>().unwrap()
+}
+
+#[allow(clippy::too_many_lines)]
+fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
+    let key = &keys[0];
+    let pk = &key.1;
+
+    // 1. create: a passkey in SignThis, its public key back, the address.
+    let challenge_text = "vela-create-1797206400000-5a17c0ffee5a17c0";
+    let create_id = walk_id(1);
+    let create_request = serde_json::to_string(&json!({
+        "v": 1,
+        "id": create_id,
+        "method": "create",
+        "rpId": WALK_RP_ID,
+        "params": {
+            "name": WALK_NAME,
+            "algs": [-7],
+            "challenge": {"op": "text", "text": challenge_text},
+            "expect": hex(challenge_text.as_bytes()),
+        },
+        "claims": {"requester": WALK_CLAIMS_REQUESTER},
+    }))
+    .unwrap();
+    let credential_bytes = sha256(b"VELA-ACCOUNT-001 A.13 credential")[..16].to_vec();
+    let credential = hex(&credential_bytes);
+    let mut auth_data = sha256(WALK_RP_ID.as_bytes());
+    auth_data.push(0x45); // UP | UV | AT
+    auth_data.extend([0, 0, 0, 0]);
+    auth_data.extend([0u8; 16]); // AAGUID
+    auth_data.extend(u16::try_from(credential_bytes.len()).unwrap().to_be_bytes());
+    auth_data.extend(&credential_bytes);
+    auth_data.extend(cose_key(pk));
+    let attestation = attestation_none(&auth_data);
+    let create_client = format!(
+        "{{\"type\":\"webauthn.create\",\"challenge\":\"{}\",\"origin\":\"{WALK_ORIGIN}\",\"crossOrigin\":false}}",
+        primitives::to_base64url(challenge_text.as_bytes())
+    );
+    let spki = format!("0x{SPKI_P256_PREFIX}{}", bare(&key_hex(pk)));
+    let create_answer = format!(
+        concat!(
+            r#"{{"v":1,"id":"{}","requestHash":"{}","signer":{{"version":"0x{}","rpId":"{}"}},"#,
+            r#""result":{{"credential":{{"id":"{}","alg":-7,"publicKey":"{}","attestationObject":"{}","#,
+            r#""clientDataJSON":"{}","transports":["internal","hybrid"],"attachment":"platform","discoverable":true}}}}}}"#
+        ),
+        create_id,
+        hex(&sha256(create_request.as_bytes())),
+        signthis::pins::WEB_LAUNCH,
+        WALK_RP_ID,
+        credential,
+        spki,
+        hex(&attestation),
+        hex(create_client.as_bytes()),
+    );
+    let created = signthis::answer::accept_create(
+        &walk_request(
+            signthis::Kind::CreatePasskey,
+            &create_id,
+            create_request.clone(),
+            challenge_text.as_bytes(),
+            None,
+        ),
+        &create_answer,
+    )
+    .unwrap_or_else(|e| panic!("the core refuses the create answer: {e:?}"));
+    assert_eq!(
+        format!("0x{}", created.public_key_hex.trim_start_matches("0x")),
+        key_hex(pk)
+    );
+    let account = safe::compute_safe_address_multi(std::slice::from_ref(pk)).unwrap();
+    let mut user_handle = WALK_NAME.as_bytes().to_vec();
+    user_handle.push(0);
+    user_handle.extend(WALK_UUID.as_bytes());
+
+    // 2. Save to Ethereum: the first operation on chain 1 carries initCode and pays only the fee.
+    let eth_estimate = json!({"callGasLimit": "0x14e02", "paymasterPostOpGasLimit": "0x0", "paymasterVerificationGasLimit": "0x0",
+        "preVerificationGas": "0x1ab01", "settlementGas": "0x91c2e", "verificationGasLimit": "0x96e8e"});
+    let eth_standard = json!({"inBandFeePerGas": "0x7dcff2e", "maxFeePerGas": "0x725ff41", "maxPriorityFeePerGas": "0x179898c",
+        "networkFeePerGas": "0x489fdc2", "relayerFeePerGas": "0x29c017f"});
+    let eth_quote = json!([{"asset": "native", "feeToken": null, "recipient": WALK_RECIPIENT, "symbol": "ETH", "decimals": 18,
+        "minimumAmount": "0x64513527a11", "usdPrice": "1450.59000000"}]);
+    let eth_fee = {
+        let by_settlement =
+            hex_u128(&eth_estimate, "settlementGas") * hex_u128(&eth_standard, "inBandFeePerGas");
+        by_settlement.max(hex_u128(&eth_quote[0], "minimumAmount"))
+    };
+    let nonce_call = {
+        let mut d = function_selector_of("getNonce(address,uint192)");
+        d.extend(primitives::abi_encode_address(&account.address).unwrap());
+        d.extend([0u8; 32]);
+        hex(&d)
+    };
+    let save = walk_operation(
+        &WalkStep {
+            label: "save to Ethereum: the account's first operation on chain 1 (deploys it; pays only the fee, in ETH)",
+            chain_id: 1,
+            reads: json!({
+                "getCode": {"method": "eth_getCode", "params": [account.address, "latest"], "result": "0x"},
+                "getNonce": {"method": "eth_call", "params": [{"to": safe::ENTRY_POINT, "data": nonce_call}, "latest"],
+                    "result": hex(&[0u8; 32])},
+            }),
+            inner: Vec::new(),
+            fee_token: None,
+            estimate: eth_estimate,
+            standard: eth_standard,
+            own_gas_price: 0x3d5_c085,
+            quote: eth_quote,
+            fee: eth_fee,
+            fee_rule: "max(settlementGas × inBandFeePerGas[standard], minimumAmount) = max(597038 × 131923758, 6893746682385) = 78763496628804 wei",
+            request_n: 2,
+            counter: 1,
+        },
+        key,
+        &credential,
+        &user_handle,
+    );
+
+    // 3. A later transfer on Base: 25 USDC, the fee in USDC. The account has code on Ethereum now;
+    // on Base it has none, so this operation carries initCode too, built from the keys read on
+    // Ethereum (they derive the account's address).
+    let base_estimate = json!({"callGasLimit": "0xc350", "paymasterPostOpGasLimit": "0x0", "paymasterVerificationGasLimit": "0x0",
+        "preVerificationGas": "0x1b2d3", "verificationGasLimit": "0x97014"});
+    let base_standard = json!({"maxFeePerGas": "0x8484bf", "maxPriorityFeePerGas": "0x11edd8", "networkFeePerGas": "0x6ebebc",
+        "relayerFeePerGas": "0x15c603"});
+    let base_quote = json!([
+        {"asset": "native", "feeToken": null, "recipient": WALK_RECIPIENT, "symbol": "ETH", "decimals": 18,
+            "minimumAmount": "0x64513527a11", "usdPrice": "1450.59000000"},
+        {"asset": "erc20", "feeToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "recipient": WALK_RECIPIENT, "symbol": "USDC",
+            "decimals": 6, "minimumAmount": "0x2710", "usdPrice": "1"},
+    ]);
+    // No settlementGas: 3 × (the signed limits) × max(own gas price, networkFeePerGas), then in USDC
+    // at the native coin's usdPrice, rounded up, at least the USDC row's minimumAmount.
+    let base_own_gas_price: u128 = 0x5b_8d80;
+    let base_native = 3
+        * (user_op::VERIFICATION_GAS_UNDEPLOYED
+            + user_op::UNDEPLOYED_CALL_GAS_FLOOR
+            + hex_u128(&base_estimate, "preVerificationGas"))
+        * hex_u128(&base_standard, "networkFeePerGas").max(base_own_gas_price);
+    let scale = 100_000_000 * 1_000_000_000_000; // usdPrice ×10^8, 10^(18−6)
+    let base_fee = (base_native * price_e8("1450.59000000"))
+        .div_ceil(scale)
+        .max(hex_u128(&base_quote[1], "minimumAmount"));
+    let (x, y) = (hex(&pk.x), hex(&pk.y));
+    let owners_call = hex(&function_selector_of("getOwners()"));
+    let config_call = {
+        let mut d = function_selector_of("getConfiguration(address)");
+        d.extend(primitives::abi_encode_address(&account.address).unwrap());
+        hex(&d)
+    };
+    let mut owners_result = vec![0u8; 31];
+    owners_result.push(0x20);
+    owners_result.extend({
+        let mut w = vec![0u8; 31];
+        w.push(1);
+        w
+    });
+    owners_result.extend(primitives::abi_encode_address(safe::WEBAUTHN_SIGNER).unwrap());
+    let mut config_result = pk.x.clone();
+    config_result.extend(&pk.y);
+    config_result.extend(primitives::abi_encode_uint256("0x100").unwrap());
+    let transfer = MultiSendCall {
+        to: BASE_USDC.into(),
+        value_hex: "0".into(),
+        data: user_op::encode_erc20_transfer(WALK_PAYEE, 25_000_000).unwrap(),
+    };
+    let base = walk_operation(
+        &WalkStep {
+            label: "a later transfer on Base: 25 USDC to 0x2222…2222, the fee in USDC (first operation on chain 8453: initCode from the keys read on Ethereum)",
+            chain_id: 8453,
+            reads: json!({
+                "ethereumGetCode": {"chainId": 1, "method": "eth_getCode", "params": [account.address, "latest"],
+                    "result": "the SafeProxy's runtime code, keccak256 0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c"},
+                "ethereumGetOwners": {"chainId": 1, "method": "eth_call", "params": [{"to": account.address, "data": owners_call}, "latest"],
+                    "result": hex(&owners_result)},
+                "ethereumGetConfiguration": {"chainId": 1, "method": "eth_call",
+                    "params": [{"to": safe::WEBAUTHN_SIGNER, "data": config_call}, "latest"], "result": hex(&config_result),
+                    "key": {"x": x, "y": y}},
+                "getCode": {"chainId": 8453, "method": "eth_getCode", "params": [account.address, "latest"], "result": "0x"},
+                "getNonce": {"chainId": 8453, "method": "eth_call", "params": [{"to": safe::ENTRY_POINT, "data": nonce_call}, "latest"],
+                    "result": hex(&[0u8; 32])},
+            }),
+            inner: vec![transfer],
+            fee_token: Some(BASE_USDC),
+            estimate: base_estimate,
+            standard: base_standard,
+            own_gas_price: base_own_gas_price,
+            quote: base_quote,
+            fee: base_fee,
+            fee_rule: "no settlementGas: 3 × (2000000 + 100000 + 111315) × max(6000000, 7257788) = 48147766413660 wei; in USDC at 1450.59 USD/ETH, rounded up, at least 10000: 69843",
+            request_n: 3,
+            counter: 2,
+        },
+        key,
+        &credential,
+        &user_handle,
+    );
+
+    json!({
+        "label": "VELA-ACCOUNT-001 A.13, the agent walkthrough's worked example: test key 1 alone, rpId getvela.app, signed on https://signthis.getvela.app",
+        "about": "Gas estimates: a local Vela relay over forks of Ethereum and Base (scripts/spec/agent-acceptance), 14 December 2026. Gas prices and quotes: Vela's relay, the same day (Ethereum block 26,628,599; Base block 70,309,555); own gas prices: public RPCs' eth_gasPrice. The passkey's outputs are made with test key 1 (RFC 6979, counter 1 and 2); the attestation is fmt \"none\". validUntil is fixed far in the future so the operations stay executable on a fork; an agent signs now + 1800.",
+        "rpId": WALK_RP_ID,
+        "endpoint": WALK_ORIGIN,
+        "version": format!("0x{}", signthis::pins::WEB_LAUNCH),
+        "create": {
+            "signThisRequest": create_request,
+            "requestHash": hex(&sha256(create_request.as_bytes())),
+            "signThisUrl": walk_url(&create_request),
+            "answer": create_answer,
+            "credentialId": credential,
+            "publicKey": key_hex(pk),
+            "userHandle": hex(&user_handle),
+        },
+        "account": {
+            "address": account.address,
+            "saltNonce": hex(&account.salt_nonce),
+            "factory": safe::SAFE_PROXY_FACTORY,
+            "factoryData": hex(&user_op::build_init_code_for_keys(&[key_hex(pk)]).unwrap()[20..]),
+        },
+        "operations": [save, base],
+    })
+}
+
+fn function_selector_of(signature: &str) -> Vec<u8> {
+    keccak256(signature.as_bytes())[..4].to_vec()
 }
 
 /// a − b over 32-byte big-endian integers (a ≥ b).

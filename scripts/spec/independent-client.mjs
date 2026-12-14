@@ -75,6 +75,7 @@ import {
 	createWalletClient,
 	decodeEventLog,
 	decodeFunctionData,
+	decodeFunctionResult,
 	encodeAbiParameters,
 	encodeFunctionData,
 	encodePacked,
@@ -384,6 +385,177 @@ const newKey = () => {
 	return { privateKey: bytesToHex(sk), publicKey: bytesToHex(p256.getPublicKey(sk, false)) };
 };
 
+/** A minimal CBOR reader (maps, arrays, byte and text strings, integers): enough for an attestation. */
+function cborRead(bytes, at = 0) {
+	const head = bytes[at], major = head >> 5, info = head & 31;
+	let pos = at + 1, n = info;
+	if (info === 24) n = bytes[pos++];
+	else if (info === 25) { n = (bytes[pos] << 8) | bytes[pos + 1]; pos += 2; }
+	else if (info > 25) throw new Error(`CBOR: length form ${info} not needed here`);
+	if (major === 0) return { value: n, end: pos };
+	if (major === 1) return { value: -1 - n, end: pos };
+	if (major === 2) return { value: bytes.slice(pos, pos + n), end: pos + n };
+	if (major === 3) return { value: new TextDecoder().decode(bytes.slice(pos, pos + n)), end: pos + n };
+	if (major === 4) { const a = []; for (let i = 0; i < n; i++) { const r = cborRead(bytes, pos); a.push(r.value); pos = r.end; } return { value: a, end: pos }; }
+	if (major === 5) { const m = new Map(); for (let i = 0; i < n; i++) { const k = cborRead(bytes, pos); const x = cborRead(bytes, k.end); m.set(k.value, x.value); pos = x.end; } return { value: m, end: pos }; }
+	throw new Error(`CBOR: major type ${major} not needed here`);
+}
+
+const utf8 = (text) => new TextEncoder().encode(text);
+const sha256Hex = (bytes) => bytesToHex(sha256(bytes));
+const decHex = (h) => new TextDecoder().decode(hexToBytes(h));
+
+/** A.13's checks of an answer (SIGNTHIS-PROTOCOL-001 §4.3), with the account's key for a `get`. */
+function answerProblems(answerText, { requestText, method, rpId, endpoint, challenge, key }) {
+	const a = JSON.parse(answerText);
+	const out = [];
+	const req = JSON.parse(requestText);
+	if (a.v !== 1 || a.id !== req.id) out.push('id');
+	if (a.requestHash !== sha256Hex(utf8(requestText))) out.push('requestHash');
+	if (!a.result) out.push('result');
+	if (!params.services.signThisWebVersions.includes(a.signer.version)) out.push('signer.version');
+	if (a.signer.rpId !== rpId) out.push('signer.rpId');
+	const part = method === 'create' ? a.result.credential : a.result.assertion;
+	const client = JSON.parse(decHex(part.clientDataJSON));
+	if (client.type !== (method === 'create' ? 'webauthn.create' : 'webauthn.get')) out.push('type');
+	if (client.challenge !== b64url(hexToBytes(challenge))) out.push('challenge');
+	if (client.origin !== endpoint) out.push('origin');
+	const authData = method === 'create'
+		? cborRead(hexToBytes(part.attestationObject)).value.get('authData')
+		: hexToBytes(part.authenticatorData);
+	if (bytesToHex(authData.slice(0, 32)) !== sha256Hex(utf8(rpId))) out.push('rpIdHash');
+	if (!(authData[32] & 0x04)) out.push('UV');
+	if (method === 'get') {
+		const message = sha256(hexToBytes(concat([bytesToHex(authData), bytesToHex(sha256(hexToBytes(part.clientDataJSON)))])));
+		if (!p256.verify(hexToBytes(part.signature), message, hexToBytes(key), { prehash: false, lowS: false, format: 'der' })) out.push('signature');
+	}
+	return out;
+}
+
+function runWalkthrough(v, check) {
+	const w = v.walkthrough;
+	const { rpId, endpoint, version } = w;
+	const launch = `${endpoint}/b/${version.slice(2)}/sign.html`;
+	check('walkthrough: the version opened is pinned', params.services.signThisWebVersions.includes(version), true);
+	check('walkthrough: the endpoint can serve the rpId (its host is under it)', new URL(endpoint).hostname.endsWith(`.${rpId}`), true);
+
+	// Step: create.
+	const c = w.create;
+	const creq = JSON.parse(c.signThisRequest);
+	check('walkthrough create: expect = UTF-8 of the text challenge', creq.params.expect, bytesToHex(utf8(creq.params.challenge.text)));
+	check('walkthrough create: requestHash', sha256Hex(utf8(c.signThisRequest)), c.requestHash);
+	check('walkthrough create: the link', `${launch}#r=${b64url(utf8(c.signThisRequest))}`, c.signThisUrl);
+	check('walkthrough create: the answer passes §4.3', answerProblems(c.answer, { requestText: c.signThisRequest, method: 'create', rpId, endpoint,
+		challenge: creq.params.expect }), []);
+	const cred = JSON.parse(c.answer).result.credential;
+	const authData = cborRead(hexToBytes(cred.attestationObject)).value.get('authData');
+	const idLen = (authData[53] << 8) | authData[54];
+	check('walkthrough create: AT flag', (authData[32] & 0x40) !== 0, true);
+	check('walkthrough create: credential id (attested = returned)', bytesToHex(authData.slice(55, 55 + idLen)), cred.id);
+	const cose = cborRead(authData, 55 + idLen).value;
+	check('walkthrough create: COSE key is EC2 P-256 ES256', [cose.get(1), cose.get(3), cose.get(-1)], [2, -7, 1]);
+	const publicKey = bytesToHex(new Uint8Array([4, ...cose.get(-2), ...cose.get(-3)]));
+	check('walkthrough create: public key (from the COSE key)', publicKey, c.publicKey);
+	check('walkthrough create: publicKey (SPKI) = fixed prefix ‖ the same point', cred.publicKey,
+		`0x3059301306072a8648ce3d020106082a8648ce3d030107034200${publicKey.slice(2)}`);
+	const acct = deriveAccount([publicKey]);
+	check('walkthrough create: the address (A.5, one key)', acct.address, w.account.address);
+	check('walkthrough create: factoryData', acct.factoryData, w.account.factoryData);
+
+	// Steps: the operations. In-band callData is always the MultiSend batch (VELA-RELAY-API-001 §4.1).
+	const inBand = (calls) => encodeFunctionData({ abi: ABI, functionName: 'executeUserOp',
+		args: [C.MultiSend, 0n, multiSendCall(calls.map((x) => ({ ...x, operation: 0 }))), 1] });
+	const dummyFields = `"origin":"${endpoint}","crossOrigin":false`;
+	for (const o of w.operations) {
+		const L = `walkthrough chain ${o.chainId}`;
+		const reqText = o.signThisRequest, req = JSON.parse(reqText);
+		const inner = o.calls.slice(0, -1).map((x) => ({ to: getAddress(x.to), value: BigInt(x.value), data: x.data }));
+		const feeLeg = o.calls.at(-1);
+		const native = o.fee.asset === 'native';
+		const transfer = (to, amount) => encodeFunctionData({ abi: parseAbi(['function transfer(address,uint256)']), functionName: 'transfer', args: [to, amount] });
+		const leg = (to, amount) => native ? { to: getAddress(to), value: amount, data: '0x' } : { to: getAddress(o.fee.asset), value: 0n, data: transfer(to, amount) };
+		// The draft for the estimate: a 1-unit placeholder leg to the account itself; a dummy signature.
+		const draft = o.estimateRequest.params[0];
+		check(`${L}: estimate draft callData (calls + placeholder leg)`, inBand([...inner, leg(acct.address, 1n)]), draft.callData);
+		const dummy = userOpSignature(0, 0, contractSignature(C.SafeWebAuthnSharedSigner, {
+			authenticatorData: concat([sha256Hex(utf8(rpId)), '0x05', '0x00000000']), clientDataFields: dummyFields, r: pad('0x1'), s: pad('0x1') }));
+		check(`${L}: estimate draft signature (dummy of the real length)`, dummy, draft.signature);
+		const relayProblems = relayParamsProblems('eth_estimateUserOperationGas', o.estimateRequest.params);
+		check(`${L}: estimate request conforms to VELA-RELAY-API-001`, relayProblems, []);
+		// The limits signed and the fee.
+		const e = o.estimate, deployed = false;
+		const vgl = !deployed && !e.settlementGas ? (hexToBigInt(e.verificationGasLimit) > 2_000_000n ? hexToBigInt(e.verificationGasLimit) : 2_000_000n) : hexToBigInt(e.verificationGasLimit);
+		const cgl = hexToBigInt(e.callGasLimit) > 100_000n ? hexToBigInt(e.callGasLimit) : 100_000n;
+		const pvg = hexToBigInt(e.preVerificationGas);
+		check(`${L}: limits (A.13 rule)`, [vgl, cgl, pvg].map(String), [o.limits.verificationGasLimit, o.limits.callGasLimit, o.limits.preVerificationGas]);
+		const nativeRow = o.quote.find((r) => r.asset === 'native');
+		const max = (a, b) => (a > b ? a : b);
+		let feeNative = e.settlementGas
+			? hexToBigInt(e.settlementGas) * hexToBigInt(o.gasPriceStandard.inBandFeePerGas)
+			: 3n * (vgl + cgl + pvg) * max(hexToBigInt(o.ownGasPrice), hexToBigInt(o.gasPriceStandard.networkFeePerGas));
+		let fee;
+		if (native) fee = max(feeNative, hexToBigInt(nativeRow.minimumAmount));
+		else {
+			const row = o.quote.find((r) => lower(r.feeToken ?? '') === lower(o.fee.asset));
+			const [whole, frac = ''] = nativeRow.usdPrice.split('.');
+			const priceE8 = BigInt(whole) * 10n ** 8n + BigInt((frac + '00000000').slice(0, 8));
+			const den = 10n ** 8n * 10n ** BigInt(18 - row.decimals);
+			fee = max((feeNative * priceE8 + den - 1n) / den, hexToBigInt(row.minimumAmount));
+		}
+		check(`${L}: fee (A.13 rule)`, String(fee), o.fee.amount);
+		check(`${L}: no relay figure above 3 × own gas price`, hexToBigInt(o.gasPriceStandard.networkFeePerGas) <= 3n * hexToBigInt(o.ownGasPrice), true);
+		const calls = [...inner, leg(o.fee.recipient, fee)];
+		const cd = inBand(calls);
+		check(`${L}: callData (MultiSend batch, the fee leg last)`, cd, o.callData);
+		const op = { sender: acct.address, nonce: 0n, factory: acct.factory, factoryData: acct.factoryData, callData: cd,
+			verificationGasLimit: vgl, callGasLimit: cgl, preVerificationGas: pvg, maxPriorityFeePerGas: 0n, maxFeePerGas: 0n,
+			paymasterAndData: '0x', validAfter: o.validAfter, validUntil: o.validUntil };
+		const h = safeOpHash(op, o.chainId);
+		check(`${L}: SafeOp hash`, h, o.safeOpHash);
+		// The SignThis request: the SafeOp as EIP-712 data, every value a literal; expect = the hash.
+		const m = req.params.challenge.message;
+		check(`${L}: request recipe = the SafeOp`, [req.params.challenge.op, req.params.challenge.primaryType, req.params.challenge.domain.chainId,
+			lower(req.params.challenge.domain.verifyingContract), lower(m.safe), m.nonce, m.initCode, m.callData, m.verificationGasLimit, m.callGasLimit,
+			m.preVerificationGas, m.maxPriorityFeePerGas, m.maxFeePerGas, m.paymasterAndData, m.validAfter, m.validUntil, lower(m.entryPoint)],
+			['eip712', 'SafeOp', o.chainId, lower(C.Safe4337Module), lower(acct.address), '0', lower(acct.initCode), lower(cd), String(vgl), String(cgl),
+				String(pvg), '0', '0', '0x', String(o.validAfter), String(o.validUntil), lower(C.EntryPoint)]);
+		check(`${L}: request types = SafeOp's type string`, req.params.challenge.types.SafeOp, typeFields(params.userOperation.safeOpType));
+		check(`${L}: request expect`, req.params.expect, h);
+		check(`${L}: requestHash`, sha256Hex(utf8(reqText)), o.requestHash);
+		check(`${L}: the link`, `${launch}#r=${b64url(utf8(reqText))}`, o.signThisUrl);
+		check(`${L}: the link is under 8 KB (CHANNELS §1)`, o.signThisUrl.length < 8192, true);
+		check(`${L}: the answer passes §4.3`, answerProblems(o.answer, { requestText: reqText, method: 'get', rpId, endpoint, challenge: h, key: publicKey }), []);
+		// The signature.
+		const as = JSON.parse(o.answer).result.assertion;
+		const client = decHex(as.clientDataJSON);
+		const fields = clientDataFieldsOf(client, b64url(hexToBytes(h)));
+		const sig = p256.Signature.fromBytes(hexToBytes(as.signature), 'der');
+		const sLow = sig.s > N / 2n ? N - sig.s : sig.s;
+		check(`${L}: clientDataFields`, fields, o.signature.clientDataFields);
+		check(`${L}: r, s (low-s)`, [pad(toHex(sig.r)), pad(toHex(sLow))], [o.signature.r, o.signature.s]);
+		const cs = contractSignature(C.SafeWebAuthnSharedSigner, { authenticatorData: as.authenticatorData, clientDataFields: fields, r: pad(toHex(sig.r)), s: pad(toHex(sLow)) });
+		check(`${L}: contractSignature`, cs, o.signature.contractSignature);
+		const us = userOpSignature(o.validAfter, o.validUntil, cs);
+		check(`${L}: userOp.signature`, us, o.signature.userOpSignature);
+		const signed = { ...op, signature: us };
+		check(`${L}: eth_sendUserOperation body`, JSON.stringify(o.sendRequest.params[0], Object.keys(o.sendRequest.params[0]).sort()).toLowerCase(),
+			JSON.stringify(relayWire(signed), Object.keys(o.sendRequest.params[0]).sort()).toLowerCase());
+		check(`${L}: eth_sendUserOperation conforms`, relayParamsProblems('eth_sendUserOperation', o.sendRequest.params), []);
+		check(`${L}: userOpHash`, userOpHash(op, o.chainId), o.userOpHash);
+		check(`${L}: receipt request conforms`, relayParamsProblems('eth_getUserOperationReceipt', o.receiptRequest.params), []);
+		check(`${L}: UserOperationEvent topics`, o.eventTopics, [params.userOperation.userOperationEventTopic, userOpHash(op, o.chainId), pad(lower(acct.address))]);
+		if (o.reads.ethereumGetConfiguration) {
+			// The record read on Ethereum: owners = [the shared signer]; its configuration = the key; they derive the address.
+			const owners = decodeFunctionResult({ abi: ABI, functionName: 'getOwners', data: o.reads.ethereumGetOwners.result });
+			check(`${L}: Ethereum getOwners() = [SafeWebAuthnSharedSigner]`, owners.map(lower), [lower(C.SafeWebAuthnSharedSigner)]);
+			const cfg = decodeFunctionResult({ abi: ABI, functionName: 'getConfiguration', data: o.reads.ethereumGetConfiguration.result });
+			const readKey = concat(['0x04', pad(toHex(cfg.x)), pad(toHex(cfg.y))]);
+			check(`${L}: Ethereum getConfiguration(account) = (x, y, 0x100)`, [readKey, String(cfg.verifiers)], [publicKey, String(VERIFIERS)]);
+			check(`${L}: the key read on Ethereum derives the address`, deriveAccount([readKey]).address, w.account.address);
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Mode: vectors (offline)
 // ---------------------------------------------------------------------------
@@ -511,6 +683,9 @@ function runVectors() {
 		Object.entries(example.params[0].value).map(([k, x]) => [k, lower(x)]))),
 		JSON.stringify(Object.fromEntries(Object.entries(relayWire(signed)).map(([k, x]) => [k, lower(x)]))));
 	check('VELA-RELAY-API-001 example userOpHash', userOpHash(op, 1), example.result.value);
+
+	// walkthrough — the whitepaper's A.13 worked example, recomputed from A.13's steps.
+	runWalkthrough(v, check);
 
 	// safeMessage
 	const sm = v.safeMessage;

@@ -1,0 +1,101 @@
+# Elume (services/elume): the SvelteKit site and Worker over a Rust Crux core.
+# Elume had no CI of its own before it moved into this repository (spec 111
+# D12); this runs the gates its README and package.json name.
+#
+#   - Rust core (services/elume/rust): cargo fmt, Clippy -D warnings, tests.
+#   - Site: `bun run check` (wrangler types --check, the core built to wasm by
+#     scripts/build-core.mjs, svelte-check), `bun run lint` (Prettier, ESLint),
+#     vitest (server in Node, client in Chromium), `bun run build`.
+#
+# Elume reads the SignThis core, its first-screen reading and its vectors from
+# services/signthis (src/lib/signthis/SIGNTHIS.md), so a change there runs
+# this workflow too.
+#
+# No deploy job: deploying needs the Worker's Cloudflare account and secrets
+# (wrangler.jsonc, .dev.vars.example), which this repository does not hold.
+name: Elume
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - services/elume/**
+      - services/signthis/src/**
+      - services/signthis/vectors/**
+      - .github/workflows/elume.yml
+  pull_request:
+    paths:
+      - services/elume/**
+      - services/signthis/src/**
+      - services/signthis/vectors/**
+      - .github/workflows/elume.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: elume-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/elume
+
+jobs:
+  core:
+    name: Rust core (fmt, Clippy, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: services/elume/rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch head, 2026-11-12
+        with:
+          toolchain: 1.100.0
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: services/elume/rust
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  site:
+    name: Site (check, lint, vitest, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch head, 2026-11-12
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: services/elume/rust
+      # scripts/build-core.mjs runs wasm-pack, which fetches the wasm-bindgen
+      # CLI matching rust/Cargo.lock.
+      - uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - name: Check (worker types, the core built to wasm, svelte-check)
+        run: bun run check
+      - name: Lint (Prettier, ESLint)
+        run: bun run lint
+      # vitest's `client` project runs in a real Chromium (vitest-browser-playwright).
+      - name: Install Chromium for the browser tests
+        run: bunx playwright install --with-deps chromium
+      - name: Unit tests (vitest server + client)
+        run: bunx vitest --run
+      - name: Build
+        run: bun run build

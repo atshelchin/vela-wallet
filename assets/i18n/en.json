@@ -325,7 +325,9 @@
   "card": {
    "title": "Save this wallet to Ethereum",
    "body": "This wallet's setup lives only in this browser. Its first transaction on Ethereum mainnet saves it on-chain; clear this browser's data before then and the wallet may be unrecoverable.",
-   "action": "Save to Ethereum"
+   "action": "Save to Ethereum",
+   "confirming": "Confirming on Ethereum…",
+   "lapsed": "The last save wasn't confirmed on Ethereum."
   },
   "send": {
    "title": "Save to Ethereum",

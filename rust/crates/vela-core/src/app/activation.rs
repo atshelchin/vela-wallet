@@ -17,7 +17,12 @@
 //!     success = 1 and AccountDeployed for its userOpHash and the account,
 //!     and the SafeProxy's code. The relay's receipt only names the
 //!     transaction to read; it is never proof.)
-//!   empty (any one)           ─► NotActive (read again next time; only refuses)
+//!   own Save on its way       ─► Unknown   (deployment_pending: the wallet
+//!     submitted its deploying operation < 10 min ago and the pool shows no
+//!     transaction for it yet — never NotActive, so Save is not offered twice)
+//!   empty (any one)           ─► NotActive (read again next time; only refuses;
+//!     deployment_lapsed when an own Save the pool refuted or never showed
+//!     within 10 min is behind it)
 //!   code + empty              ─► Unknown   (disagreed: logged, never picked)
 //!   code + no second answer   ─► Unknown   (read again; never cached)
 //!   no RPC                    ─► Unknown   (read again; never counts as Active)
@@ -193,6 +198,34 @@ fn no_answer() -> ChainAnswer {
     ChainAnswer::Unreachable
 }
 
+/// How long the wallet's own deploying operation may go unseen by its RPC
+/// pool and still count as on its way (`deployment_pending`): ten minutes from
+/// the moment the wallet submitted it, by the wallet's own clock — fifty
+/// Ethereum blocks, far past a paid operation's inclusion, and the moment the
+/// tracker's receipt polling slows down too (`tx_tracker::receipt_interval_ms`).
+/// The relay cannot move it: it starts at the wallet's own submit, and naming
+/// a transaction later does not restart it. A relay that accepts the operation
+/// and never sends it, or names a transaction that does not exist, holds the
+/// Save button back this long at most, and never makes the wallet active.
+pub const DEPLOYMENT_PENDING_MS: f64 = 600_000.0;
+
+/// What the wallet's RPC pool said of the transaction the relay named for the
+/// wallet's own operation (`eth_getTransactionReceipt`, through the pool).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum PoolTransaction {
+    /// A pool endpoint returned the transaction's receipt: it is in a block,
+    /// and its logs are [`DeployingOperation::logs`].
+    Mined,
+    /// The pool answered that it knows no such transaction (`null`) — or the
+    /// relay has named no transaction yet, so there is none to ask about.
+    Unseen,
+    /// No pool endpoint answered.
+    #[default]
+    Unanswered,
+}
+
 /// The account's own deploying operation on chain 1, read back through the
 /// wallet's OWN RPC pool — never the relay. The relay's receipt may tell the
 /// shell which transaction to read (its hash); what that transaction holds,
@@ -211,6 +244,16 @@ pub struct DeployingOperation {
     /// `eth_getCode(address, "latest")` on chain 1, through the pool.
     #[serde(default = "no_answer")]
     pub code: ChainAnswer,
+    /// What the pool said of the transaction the relay named for it.
+    #[serde(default)]
+    pub transaction: PoolTransaction,
+    /// When the wallet submitted the operation, epoch ms by the shell's own
+    /// clock (the first time it was noted, never moved by a later receipt);
+    /// `None`: not known — the operation is never pending
+    /// ([`deployment_pending`]).
+    #[serde(default)]
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub submitted_at_ms: Option<f64>,
 }
 
 /// Everything a shell knows, at one moment, about whether `address` is active
@@ -239,6 +282,12 @@ pub struct ActivationAnswers {
         ts(optional, as = "Option<Vec<DeployingOperation>>")
     )]
     pub deployments: Vec<DeployingOperation>,
+    /// The shell's clock, epoch ms, when it read — what a deploying
+    /// operation's [`DeployingOperation::submitted_at_ms`] is measured
+    /// against. `None`: no operation is pending.
+    #[serde(default)]
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub now_ms: Option<f64>,
 }
 
 /// What an activation stands on.
@@ -259,6 +308,12 @@ pub enum ActivationBasis {
     Disagreed,
     /// Nobody answered.
     Unanswered,
+    /// The wallet's own deploying operation is on its way: submitted less than
+    /// [`DEPLOYMENT_PENDING_MS`] ago, and its RPC pool can neither confirm nor
+    /// refute it yet ([`deployment_pending`]). `Unknown`, never `NotActive`:
+    /// Save to Ethereum is not offered a second time while the first may
+    /// still land.
+    DeploymentPending,
 }
 
 /// [`activation_from_answers`]'s ruling: the activation and what it stands on.
@@ -267,6 +322,12 @@ pub enum ActivationBasis {
 pub struct ActivationReading {
     pub activation: Activation,
     pub basis: ActivationBasis,
+    /// `NotActive`, and the wallet's own earlier Save is behind it: the pool
+    /// showed its transaction without the deploy (failed, or holding another
+    /// operation), or showed none within [`DEPLOYMENT_PENDING_MS`]. The card
+    /// offers Save again and says the last one was not confirmed.
+    #[serde(default)]
+    pub deployment_lapsed: bool,
 }
 
 fn hex_eq(a: &str, b: &str) -> bool {
@@ -355,6 +416,25 @@ pub fn deployment_proves_active(address: &str, read: &DeployingOperation) -> boo
     deployment_events_prove(address, read) && read.code.result().is_some_and(is_safe_proxy_code)
 }
 
+/// Is the wallet's own deploying operation still on its way — one the pool
+/// can neither confirm nor refute yet? The pool shows no transaction for it
+/// (none named yet, none found, or no answer), and the wallet submitted it
+/// less than [`DEPLOYMENT_PENDING_MS`] ago by `now_ms`. A mined transaction is
+/// never pending: its logs prove the deploy or they refute it. No submit time,
+/// no clock, or a clock behind the submit: not pending.
+#[must_use]
+pub fn deployment_pending(read: &DeployingOperation, now_ms: Option<f64>) -> bool {
+    if read.transaction == PoolTransaction::Mined {
+        return false;
+    }
+    match (read.submitted_at_ms, now_ms) {
+        (Some(at), Some(now)) if at.is_finite() && now.is_finite() => {
+            now >= at && now - at < DEPLOYMENT_PENDING_MS
+        }
+        _ => false,
+    }
+}
+
 /// THE activation rule: may the wallet be called active on Ethereum, from
 /// what the shell holds now?
 ///
@@ -372,13 +452,22 @@ pub fn deployment_proves_active(address: &str, read: &DeployingOperation) -> boo
 /// the events, but not the SafeProxy's code, and the providers short of Active:
 ///                                        ─► Unknown   (disagreed when some read
 ///                                                      says no or other code; else single)
+/// the own operation on its way (deployment_pending), the providers short of Active:
+///                                        ─► Unknown   (deployment_pending — never
+///                                                      NotActive while it may land)
+/// NotActive with an own operation behind it (refuted, or unseen past the window):
+///                                        ─► NotActive, deployment_lapsed
 /// ```
 #[must_use]
 pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading {
     use crate::app::corroborate::provider_of;
     use std::collections::BTreeSet;
 
-    let reading = |activation, basis| ActivationReading { activation, basis };
+    let reading = |activation, basis| ActivationReading {
+        activation,
+        basis,
+        deployment_lapsed: false,
+    };
     if answers
         .deployments
         .iter()
@@ -415,7 +504,22 @@ pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading
         .filter(|read| deployment_events_prove(&answers.address, read))
         .collect();
     if evented.is_empty() {
-        return providers;
+        // The own operation on its way: the pool cannot confirm or refute it
+        // yet, so "not active" would only be the pool lagging — Unknown, and
+        // Save is not offered twice. Past the window, or refuted by the
+        // transaction the pool shows, it is behind the providers' NotActive.
+        if answers
+            .deployments
+            .iter()
+            .any(|read| deployment_pending(read, answers.now_ms))
+        {
+            return reading(Activation::Unknown, ActivationBasis::DeploymentPending);
+        }
+        return ActivationReading {
+            deployment_lapsed: providers.activation == Activation::NotActive
+                && !answers.deployments.is_empty(),
+            ..providers
+        };
     }
     let contradicted = providers.activation == Activation::NotActive
         || providers.basis == ActivationBasis::Disagreed
@@ -441,6 +545,7 @@ pub fn activation_from_answers_json(answers_json: &str) -> String {
         ActivationReading {
             activation: Activation::Unknown,
             basis: ActivationBasis::Unanswered,
+            deployment_lapsed: false,
         },
         |answers| activation_from_answers(&answers),
     );
@@ -652,6 +757,15 @@ pub struct ActivateCard {
     /// then the larger balance) — and a coin that covers here covers there,
     /// where its own leg is measured.
     pub enabled: bool,
+    /// The wallet's own Save is on its way and its RPC pool cannot confirm or
+    /// refute it yet (basis `deployment_pending`): the card says it is
+    /// confirming on Ethereum in place of Save to Ethereum — `enabled` is
+    /// false and `coins` empty (nothing is quoted).
+    pub confirming: bool,
+    /// The wallet's last Save was not confirmed on Ethereum
+    /// ([`ActivationReading::deployment_lapsed`]): the card says so, above
+    /// Save to Ethereum.
+    pub lapsed: bool,
 }
 
 fn units(text: &str) -> Option<u128> {
@@ -695,7 +809,9 @@ fn activate_coin(option: &FeeOptionView, estimate: &FeeEstimateView) -> Option<A
 
 /// The home card's facts, or `None` when there is no card: the wallet is
 /// active (or its activation could not be read — the card never claims "not
-/// active" on a guess; the gate already says "can't confirm").
+/// active" on a guess; the gate already says "can't confirm"). One `Unknown`
+/// has a card: the wallet's own Save on its way (`deployment_pending`), drawn
+/// as confirming, with no Save button — pressing it again would only pay twice.
 ///
 /// `fee` is the activation's live quote — the `fee_policy` session's view of
 /// [`activation_call`] on chain 1, the coin left to the machine — exactly what
@@ -704,11 +820,23 @@ fn activate_coin(option: &FeeOptionView, estimate: &FeeEstimateView) -> Option<A
 /// without a figure for chain 1 is no figure: the card waits.
 #[must_use]
 pub fn activate_card(
-    activation: Activation,
+    reading: ActivationReading,
     address: &str,
     fee: Option<&FeeView>,
 ) -> Option<ActivateCard> {
-    if activation != Activation::NotActive {
+    if reading.activation == Activation::Unknown
+        && reading.basis == ActivationBasis::DeploymentPending
+    {
+        return Some(ActivateCard {
+            address: address.trim().to_owned(),
+            chain_id: ACTIVATION_CHAIN_ID,
+            coins: Vec::new(),
+            enabled: false,
+            confirming: true,
+            lapsed: false,
+        });
+    }
+    if reading.activation != Activation::NotActive {
         return None;
     }
     let coins: Vec<ActivateCoin> = fee
@@ -731,6 +859,8 @@ pub fn activate_card(
         chain_id: ACTIVATION_CHAIN_ID,
         coins,
         enabled,
+        confirming: false,
+        lapsed: reading.deployment_lapsed,
     })
 }
 
@@ -925,17 +1055,21 @@ pub fn gate_view_json(chain_id: u32, activation: &str) -> Option<String> {
         .and_then(|view| serde_json::to_string(&view).ok())
 }
 
-/// [`activate_card`] as JSON (`{address, chain_id, coins, enabled}`), `None` when there is no card. `fee_view_json` is the quote's
-/// `FeeView` as the session published it; one that does not parse is no
-/// quote.
+/// [`activate_card`] as JSON (`{address, chain_id, coins, enabled,
+/// confirming, lapsed}`), `None` when there is no card. `reading_json` is
+/// [`activation_from_answers`]' ruling (`{activation, basis,
+/// deployment_lapsed}`); one that does not parse is no reading — `unknown`,
+/// no card. `fee_view_json` is the quote's `FeeView` as the session published
+/// it; one that does not parse is no quote.
 #[must_use]
 pub fn activate_card_json(
-    activation: &str,
+    reading_json: &str,
     address: &str,
     fee_view_json: Option<&str>,
 ) -> Option<String> {
+    let reading = serde_json::from_str::<ActivationReading>(reading_json).ok()?;
     let view = fee_view_json.and_then(|json| serde_json::from_str::<FeeView>(json).ok());
-    activate_card(activation_of_wire(activation), address, view.as_ref())
+    activate_card(reading, address, view.as_ref())
         .and_then(|card| serde_json::to_string(&card).ok())
 }
 
@@ -1108,8 +1242,14 @@ mod tests {
     fn deployment(logs: Vec<serde_json::Value>, code: ChainAnswer) -> DeployingOperation {
         DeployingOperation {
             user_op_hash: OP.to_owned(),
+            transaction: if logs.is_empty() {
+                PoolTransaction::Unseen
+            } else {
+                PoolTransaction::Mined
+            },
             logs,
             code,
+            submitted_at_ms: None,
         }
     }
 
@@ -1133,7 +1273,8 @@ mod tests {
             activation_from_answers(&with),
             ActivationReading {
                 activation: Activation::Active,
-                basis: ActivationBasis::OwnDeployment
+                basis: ActivationBasis::OwnDeployment,
+                deployment_lapsed: false,
             }
         );
 
@@ -1191,7 +1332,8 @@ mod tests {
                 activation_from_answers(&no_code),
                 ActivationReading {
                     activation: Activation::Unknown,
-                    basis
+                    basis,
+                    deployment_lapsed: false,
                 }
             );
         }
@@ -1215,7 +1357,8 @@ mod tests {
             activation_from_answers(&lagging),
             ActivationReading {
                 activation: Activation::Unknown,
-                basis: ActivationBasis::Disagreed
+                basis: ActivationBasis::Disagreed,
+                deployment_lapsed: false,
             }
         );
         // A deployment that proves nothing leaves the providers' word.
@@ -1226,9 +1369,176 @@ mod tests {
             },
         )]);
         nothing.deployments = vec![failed, other_op];
+        let reading = activation_from_answers(&nothing);
+        assert_eq!(reading.activation, Activation::NotActive);
+        // …and says the wallet's own Save behind it was not confirmed.
+        assert!(reading.deployment_lapsed);
+    }
+
+    const T0: f64 = 1_765_700_000_000.0;
+
+    fn not_on_the_pool_yet() -> ActivationAnswers {
+        let mut lagging = answers(&[
+            (
+                "rpc.alpha.example",
+                ChainAnswer::Ok {
+                    result: "0x".into(),
+                },
+            ),
+            (
+                "node.beta.example",
+                ChainAnswer::Ok {
+                    result: "0x".into(),
+                },
+            ),
+        ]);
+        let mut sent = deployment(
+            vec![],
+            ChainAnswer::Ok {
+                result: "0x".into(),
+            },
+        );
+        sent.submitted_at_ms = Some(T0);
+        lagging.deployments = vec![sent];
+        lagging.now_ms = Some(T0 + 15_000.0);
+        lagging
+    }
+
+    #[test]
+    fn the_own_save_on_its_way_is_never_not_active() {
+        let pending = ActivationReading {
+            activation: Activation::Unknown,
+            basis: ActivationBasis::DeploymentPending,
+            deployment_lapsed: false,
+        };
+        // Two providers read no code, the pool knows no such transaction yet:
+        // the pool lags, the Save is on its way — Unknown, never NotActive.
+        let lagging = not_on_the_pool_yet();
+        assert!(deployment_pending(&lagging.deployments[0], lagging.now_ms));
+        assert_eq!(activation_from_answers(&lagging), pending);
+        // No transaction named yet, or the pool did not answer: the same.
+        for transaction in [PoolTransaction::Unseen, PoolTransaction::Unanswered] {
+            let mut read = not_on_the_pool_yet();
+            read.deployments[0].transaction = transaction;
+            assert_eq!(activation_from_answers(&read), pending);
+        }
+        // Nobody answered at all: still on its way.
+        let mut silent = not_on_the_pool_yet();
+        silent.answers.clear();
+        assert_eq!(activation_from_answers(&silent), pending);
+
+        // The window: just inside, then past it (and the gate keeps refusing).
+        let mut edge = not_on_the_pool_yet();
+        edge.now_ms = Some(T0 + DEPLOYMENT_PENDING_MS - 1.0);
+        assert_eq!(activation_from_answers(&edge), pending);
+        edge.now_ms = Some(T0 + DEPLOYMENT_PENDING_MS);
         assert_eq!(
-            activation_from_answers(&nothing).activation,
+            activation_from_answers(&edge),
+            ActivationReading {
+                activation: Activation::NotActive,
+                basis: ActivationBasis::Corroborated,
+                deployment_lapsed: true,
+            }
+        );
+        // A clock behind the submit, no submit time, no clock: not pending.
+        let mut early = not_on_the_pool_yet();
+        early.now_ms = Some(T0 - 1.0);
+        assert!(activation_from_answers(&early).deployment_lapsed);
+        let mut untimed = not_on_the_pool_yet();
+        untimed.deployments[0].submitted_at_ms = None;
+        assert_eq!(
+            activation_from_answers(&untimed).activation,
             Activation::NotActive
+        );
+        let mut clockless = not_on_the_pool_yet();
+        clockless.now_ms = None;
+        assert_eq!(
+            activation_from_answers(&clockless).activation,
+            Activation::NotActive
+        );
+        let mut nan = not_on_the_pool_yet();
+        nan.now_ms = Some(f64::NAN);
+        assert_eq!(
+            activation_from_answers(&nan).activation,
+            Activation::NotActive
+        );
+
+        // The pool shows the transaction: it proves the deploy (Active) or
+        // refutes it — failed, or another operation (a relay that lied) —
+        // inside the window as well.
+        let mut landed = not_on_the_pool_yet();
+        landed.deployments[0].transaction = PoolTransaction::Mined;
+        landed.deployments[0].logs = deploy_logs(true);
+        landed.deployments[0].code = proxy_code();
+        assert_eq!(
+            activation_from_answers(&landed).basis,
+            ActivationBasis::OwnDeployment
+        );
+        let mut failed = not_on_the_pool_yet();
+        failed.deployments[0].transaction = PoolTransaction::Mined;
+        failed.deployments[0].logs = deploy_logs(false);
+        let reading = activation_from_answers(&failed);
+        assert_eq!(reading.activation, Activation::NotActive);
+        assert!(reading.deployment_lapsed);
+        let mut lied = not_on_the_pool_yet();
+        lied.deployments[0].transaction = PoolTransaction::Mined;
+        lied.deployments[0].logs = deploy_logs(true);
+        lied.deployments[0].user_op_hash = format!("0x{}", "ef".repeat(32));
+        assert!(activation_from_answers(&lied).deployment_lapsed);
+        // Mined with no logs at all (the bundle reverted): refuted.
+        let mut reverted = not_on_the_pool_yet();
+        reverted.deployments[0].transaction = PoolTransaction::Mined;
+        assert!(!deployment_pending(
+            &reverted.deployments[0],
+            reverted.now_ms
+        ));
+        assert!(activation_from_answers(&reverted).deployment_lapsed);
+
+        // Pending never outranks Active from two providers, and never makes
+        // the wallet Active.
+        let mut saved = not_on_the_pool_yet();
+        for answer in &mut saved.answers {
+            answer.answer = ChainAnswer::Ok {
+                result: "0x6080".into(),
+            };
+        }
+        assert_eq!(
+            activation_from_answers(&saved).activation,
+            Activation::Active
+        );
+        // The events already read, without the code: the existing Unknown.
+        let mut evented = not_on_the_pool_yet();
+        evented.deployments[0].transaction = PoolTransaction::Mined;
+        evented.deployments[0].logs = deploy_logs(true);
+        assert_eq!(
+            activation_from_answers(&evented).basis,
+            ActivationBasis::Disagreed
+        );
+        // One pending operation among lapsed ones is enough.
+        let mut both = not_on_the_pool_yet();
+        let mut old = both.deployments[0].clone();
+        old.submitted_at_ms = Some(T0 - DEPLOYMENT_PENDING_MS * 3.0);
+        both.deployments.insert(0, old);
+        assert_eq!(activation_from_answers(&both), pending);
+
+        // The gate refuses other networks while it is on its way.
+        assert_eq!(
+            submit_gate(8453, activation_from_answers(&lagging).activation),
+            SubmitGate::Refused {
+                refusal: GateRefusal::Unknown
+            }
+        );
+        // No providers answered and nothing is pending: no "lapsed" claim.
+        let mut quiet = not_on_the_pool_yet();
+        quiet.answers.clear();
+        quiet.now_ms = Some(T0 + DEPLOYMENT_PENDING_MS);
+        assert_eq!(
+            activation_from_answers(&quiet),
+            ActivationReading {
+                activation: Activation::Unknown,
+                basis: ActivationBasis::Unanswered,
+                deployment_lapsed: false,
+            }
         );
     }
 
@@ -1242,11 +1552,11 @@ mod tests {
         );
         assert_eq!(
             activation_from_answers_json(&relay_says),
-            r#"{"activation":"unknown","basis":"unanswered"}"#
+            r#"{"activation":"unknown","basis":"unanswered","deployment_lapsed":false}"#
         );
         assert_eq!(
             activation_from_answers_json("nope"),
-            r#"{"activation":"unknown","basis":"unanswered"}"#
+            r#"{"activation":"unknown","basis":"unanswered","deployment_lapsed":false}"#
         );
     }
 
@@ -1330,28 +1640,70 @@ mod tests {
             }))
             .unwrap_or_else(|e| unreachable!("{e}"))
         };
+        let read = |activation, basis| ActivationReading {
+            activation,
+            basis,
+            deployment_lapsed: false,
+        };
+        let not_active = read(Activation::NotActive, ActivationBasis::Corroborated);
         let held = view("2000", "0");
-        assert!(activate_card(Activation::Active, ADDR, Some(&held)).is_none());
-        assert!(activate_card(Activation::Unknown, ADDR, Some(&held)).is_none());
-        let card = activate_card(Activation::NotActive, ADDR, None)
-            .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(activate_card(
+            read(Activation::Active, ActivationBasis::Corroborated),
+            ADDR,
+            Some(&held)
+        )
+        .is_none());
+        for basis in [
+            ActivationBasis::Single,
+            ActivationBasis::Disagreed,
+            ActivationBasis::Unanswered,
+        ] {
+            assert!(activate_card(read(Activation::Unknown, basis), ADDR, Some(&held)).is_none());
+        }
+        // The own Save on its way: confirming, no button, nothing quoted —
+        // whatever the balance.
+        let card = activate_card(
+            read(Activation::Unknown, ActivationBasis::DeploymentPending),
+            ADDR,
+            Some(&held),
+        )
+        .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(card.confirming);
+        assert!(!card.enabled);
+        assert!(!card.lapsed);
+        assert!(card.coins.is_empty());
+        // The last Save was not confirmed: Save again, said so.
+        let card = activate_card(
+            ActivationReading {
+                deployment_lapsed: true,
+                ..not_active
+            },
+            ADDR,
+            Some(&held),
+        )
+        .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(card.lapsed);
+        assert!(card.enabled);
+        assert!(!card.confirming);
+        let card =
+            activate_card(not_active, ADDR, None).unwrap_or_else(|| unreachable!("expected Some"));
         assert!(!card.enabled);
         assert!(card.coins.is_empty());
-        let card = activate_card(Activation::NotActive, ADDR, Some(&view("999", "0")))
+        let card = activate_card(not_active, ADDR, Some(&view("999", "0")))
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(!card.enabled);
         assert_eq!(card.coins[0].shortfall.as_deref(), Some("1"));
         // USDC's leg was not measured: 500,000 × 550,000 / 500,000 = 550,000.
         assert_eq!(card.coins[1].fee, "550000");
-        let card = activate_card(Activation::NotActive, ADDR, Some(&view("1000", "0")))
+        let card = activate_card(not_active, ADDR, Some(&view("1000", "0")))
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(card.enabled);
         assert_eq!(card.chain_id, 1);
         // The quoted USDC figure alone is not enough; with the allowance it is.
-        let card = activate_card(Activation::NotActive, ADDR, Some(&view("0", "500000")))
+        let card = activate_card(not_active, ADDR, Some(&view("0", "500000")))
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(!card.enabled);
-        let card = activate_card(Activation::NotActive, ADDR, Some(&view("0", "550000")))
+        let card = activate_card(not_active, ADDR, Some(&view("0", "550000")))
             .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(card.enabled);
     }

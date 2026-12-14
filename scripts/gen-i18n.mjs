@@ -1685,8 +1685,12 @@ for (let i = 1; i < PATHS.length; i++) {
 //   Unverified, UnverifiedWarning, UnverifiedConfirm}`, `componentsUi.
 //   browserStatus.reason.badRpc`); `settings.signthis.noEndpoint` no longer
 //   names the extension (value only): 1437 paths, 1343 leaves, 94 branches.
-if (PATHS.length !== 1437) fail(`expected 1437 paths (1343 leaf + 94 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1343) fail(`expected 1343 leaf paths, got ${leafSet.size}`);
+// Spec 111 (2026-12-14, the own Save on its way): + `activation.card.
+//   {confirming, lapsed}` — the home card while the wallet's own Save is
+//   confirming, and the line when the last one was not confirmed: 1439
+//   paths, 1345 leaves, 94 branches.
+if (PATHS.length !== 1439) fail(`expected 1439 paths (1345 leaf + 94 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1345) fail(`expected 1345 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
 

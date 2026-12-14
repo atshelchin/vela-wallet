@@ -3,4 +3,4 @@
 /**
  * What an activation stands on.
  */
-export type ActivationBasis = "own_deployment" | "corroborated" | "own_node" | "single" | "disagreed" | "unanswered";
+export type ActivationBasis = "own_deployment" | "corroborated" | "own_node" | "single" | "disagreed" | "unanswered" | "deployment_pending";

@@ -63,7 +63,7 @@ fn every_activation_vector_is_the_cores_answer() {
             "submit_gate" => parsed(Some(submit_gate_json(chain(), activation()))),
             "gate_view" => parsed(gate_view_json(chain(), activation())),
             "activate_card" => parsed(activate_card_json(
-                activation(),
+                &input["reading"].to_string(),
                 text(input, "address").unwrap_or_default(),
                 (!input["fee_view"].is_null())
                     .then(|| input["fee_view"].to_string())

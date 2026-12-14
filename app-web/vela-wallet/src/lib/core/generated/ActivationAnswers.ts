@@ -27,4 +27,10 @@ own_node_only: boolean,
  * deploy ([`deployment_proves_active`]) is enough. A bundler's receipt is
  * not an input: it is the relay's word (A.6, A.13.9).
  */
-deployments?: Array<DeployingOperation>, };
+deployments?: Array<DeployingOperation>, 
+/**
+ * The shell's clock, epoch ms, when it read — what a deploying
+ * operation's [`DeployingOperation::submitted_at_ms`] is measured
+ * against. `None`: no operation is pending.
+ */
+now_ms?: number | null, };

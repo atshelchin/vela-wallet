@@ -31,4 +31,17 @@ coins: Array<ActivateCoin>,
  * then the larger balance) — and a coin that covers here covers there,
  * where its own leg is measured.
  */
-enabled: boolean, };
+enabled: boolean, 
+/**
+ * The wallet's own Save is on its way and its RPC pool cannot confirm or
+ * refute it yet (basis `deployment_pending`): the card says it is
+ * confirming on Ethereum in place of Save to Ethereum — `enabled` is
+ * false and `coins` empty (nothing is quoted).
+ */
+confirming: boolean, 
+/**
+ * The wallet's last Save was not confirmed on Ethereum
+ * ([`ActivationReading::deployment_lapsed`]): the card says so, above
+ * Save to Ethereum.
+ */
+lapsed: boolean, };

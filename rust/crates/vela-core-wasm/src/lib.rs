@@ -760,14 +760,18 @@ pub fn activation_from_answer(answer_json: &str) -> String {
 /// endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
 /// host, and the wallet's own deploying operation read back through its own
 /// RPC pool — `{address, answers: [{host, answer: ChainAnswer}],
-/// own_node_only, deployments?: [{user_op_hash, logs, code: ChainAnswer}]}`
-/// as JSON — answered `{activation, basis}`. Active needs two independent
+/// own_node_only, deployments?: [{user_op_hash, logs, code: ChainAnswer,
+/// transaction, submitted_at_ms?}], now_ms?}` as JSON — answered
+/// `{activation, basis, deployment_lapsed}`. Active needs two independent
 /// providers (the same provider twice counts once), the deploying
 /// operation's `UserOperationEvent` (success = 1) and `AccountDeployed` with
 /// the SafeProxy's code (`own_deployment`), or the person's own node alone
 /// by their choice; code against no code is `unknown` (`basis:
-/// "disagreed"`), never a pick. A bundler's receipt is not an input: it is
-/// the relay's word, and a `receipts` member is ignored.
+/// "disagreed"`), never a pick. The wallet's own deploying operation the pool
+/// shows no transaction for yet, submitted less than ten minutes ago, is
+/// `unknown` (`basis: "deployment_pending"`), never `not_active`. A bundler's
+/// receipt is not an input: it is the relay's word, and a `receipts` member
+/// is ignored.
 #[wasm_bindgen(js_name = activationFromAnswers)]
 #[must_use]
 pub fn activation_from_answers(answers_json: &str) -> String {
@@ -791,17 +795,19 @@ pub fn activation_gate_view(chain_id: u32, activation: &str) -> Option<String> {
     vela_core::app::activation::gate_view_json(chain_id, activation)
 }
 
-/// The home card while the wallet is not active on Ethereum (`{address,
-/// chain_id, coins, enabled}`), `undefined` when there is none.
-/// `fee_view_json` is the activation quote's `FeeView`, absent before one.
+/// The home card while the wallet is not active on Ethereum, or while its
+/// own Save is on its way (`{address, chain_id, coins, enabled, confirming,
+/// lapsed}`), `undefined` when there is none. `reading_json` is
+/// `activationFromAnswers`' answer; `fee_view_json` is the activation
+/// quote's `FeeView`, absent before one.
 #[wasm_bindgen(js_name = activateCard)]
 #[must_use]
 pub fn activate_card(
-    activation: &str,
+    reading_json: &str,
     address: &str,
     fee_view_json: Option<String>,
 ) -> Option<String> {
-    vela_core::app::activation::activate_card_json(activation, address, fee_view_json.as_deref())
+    vela_core::app::activation::activate_card_json(reading_json, address, fee_view_json.as_deref())
 }
 
 /// Spec 111 B14: what a wallet not known to be active may receive where, and

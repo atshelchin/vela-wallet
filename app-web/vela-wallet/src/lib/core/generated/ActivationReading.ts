@@ -5,4 +5,11 @@ import type { ActivationBasis } from "./ActivationBasis";
 /**
  * [`activation_from_answers`]'s ruling: the activation and what it stands on.
  */
-export type ActivationReading = { activation: Activation, basis: ActivationBasis, };
+export type ActivationReading = { activation: Activation, basis: ActivationBasis, 
+/**
+ * `NotActive`, and the wallet's own earlier Save is behind it: the pool
+ * showed its transaction without the deploy (failed, or holding another
+ * operation), or showed none within [`DEPLOYMENT_PENDING_MS`]. The card
+ * offers Save again and says the last one was not confirmed.
+ */
+deployment_lapsed: boolean, };

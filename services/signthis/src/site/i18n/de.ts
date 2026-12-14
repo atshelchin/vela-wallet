@@ -244,7 +244,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1 ist ein Entwurf.",
+  footerStatus: "SignThis v1 ist als SIGNTHIS-PROTOCOL-001 veröffentlicht.",
   docContents: "Inhalt",
 };
 

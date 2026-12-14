@@ -241,7 +241,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1 est un brouillon.",
+  footerStatus: "SignThis v1 est publié sous le nom SIGNTHIS-PROTOCOL-001.",
   docContents: "Sommaire",
 };
 

@@ -223,7 +223,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1 仍是草案。",
+  footerStatus: "SignThis v1 已作为 SIGNTHIS-PROTOCOL-001 发布。",
   docContents: "目录",
 };
 

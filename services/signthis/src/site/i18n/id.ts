@@ -243,7 +243,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1 masih berupa draf.",
+  footerStatus: "SignThis v1 telah diterbitkan sebagai SIGNTHIS-PROTOCOL-001.",
   docContents: "Daftar isi",
 };
 

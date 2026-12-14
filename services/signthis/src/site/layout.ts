@@ -191,7 +191,7 @@ export function footer(ctx: PageContext): VNode {
     el(
       "div",
       { class: "wrap" },
-      el("p", { class: "links" }, el("span", {}, ctx.t.footerDraft), el("a", { href: `${ctx.root}releases.json` }, "releases.json")),
+      el("p", { class: "links" }, el("span", {}, ctx.t.footerStatus), el("a", { href: `${ctx.root}releases.json` }, "releases.json")),
     ),
   );
 }

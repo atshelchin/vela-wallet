@@ -237,7 +237,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1 là bản nháp.",
+  footerStatus: "SignThis v1 đã được công bố với mã SIGNTHIS-PROTOCOL-001.",
   docContents: "Mục lục",
 };
 

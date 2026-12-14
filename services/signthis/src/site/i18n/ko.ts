@@ -225,7 +225,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1은 초안이에요.",
+  footerStatus: "SignThis v1은 SIGNTHIS-PROTOCOL-001로 공개되었어요.",
   docContents: "목차",
 };
 

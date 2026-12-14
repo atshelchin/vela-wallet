@@ -223,7 +223,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerDraft: "SignThis v1はドラフトです。",
+  footerStatus: "SignThis v1はSIGNTHIS-PROTOCOL-001として公開されています。",
   docContents: "目次",
 };
 

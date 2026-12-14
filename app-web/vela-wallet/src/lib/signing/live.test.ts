@@ -4358,4 +4358,31 @@ describe('the activation gate, on the signing sheet (spec 111)', () => {
 		});
 		expect(model.gateRetry).toBe(m.gate!.tryAgain);
 	});
+
+	it('its own Save still confirming: said so, not "Ethereum didn’t answer"', () => {
+		const model = buildSigningModel(
+			inputs({
+				sign: {
+					...OPEN_SIGN,
+					gate: {
+						refusal: 'deployment_pending',
+						reason_key: 'activation.gate.deploymentPendingReason',
+						way_forward_key: 'activation.gate.deploymentPendingWay',
+						retry: true
+					}
+				}
+			})
+		)!;
+		expect(model.blocks[0]).toEqual({
+			kind: 'intent',
+			text: "This wallet's save to Ethereum is still confirming",
+			tone: 'danger'
+		});
+		expect(model.blocks[1]).toEqual({
+			kind: 'warning',
+			tone: 'caution',
+			text: "Try again once it's confirmed on Ethereum."
+		});
+		expect(model.gateRetry).toBe(m.gate!.tryAgain);
+	});
 });

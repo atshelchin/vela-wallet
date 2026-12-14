@@ -132,6 +132,9 @@ vi.mock('#lib/services/wallet-api.ts', () => ({
 	clearTokenCache: seams.clearTokenCache,
 	fetchTokens: seams.fetchTokens
 }));
+/** Spec 111: the activation reading `ReadActivation` is answered from. */
+const activationReading = vi.hoisted(() => vi.fn());
+vi.mock('#lib/services/activation.ts', () => ({ readActivationReading: activationReading }));
 
 import { createSendExecutor, setSendTrackerSink } from './send-executor';
 import { createSendSession } from './send-session';
@@ -1251,5 +1254,24 @@ describe('a known recipient is named as the person knows them (vis-24)', () => {
 			type: 'identity_resolved',
 			identity: { name: 'bob.eth', source: 'ENS' }
 		});
+	});
+});
+
+describe('ReadActivation — the reading and what it stands on (spec 111 B8)', () => {
+	const read = { id: 1, operation: { type: 'read_activation' as const, address: ACCOUNT } };
+
+	it('hands the core the basis, so a Save still confirming is said as such', async () => {
+		activationReading.mockResolvedValueOnce({
+			activation: 'unknown',
+			basis: 'deployment_pending',
+			deployment_lapsed: false
+		});
+		const executor = createSendExecutor(ports());
+		await expect(executor.execute(read)).resolves.toEqual({
+			type: 'activation_read',
+			activation: 'unknown',
+			basis: 'deployment_pending'
+		});
+		expect(activationReading).toHaveBeenCalledWith(ACCOUNT);
 	});
 });

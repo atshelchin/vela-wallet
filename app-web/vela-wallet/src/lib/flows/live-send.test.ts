@@ -3974,6 +3974,27 @@ describe('the activation gate and the activation, on the send form (spec 111)', 
 		expect(form.cta).toBe(m['common.tryAgain']);
 	});
 
+	it('its own Save still confirming: said so, not "Ethereum didn’t answer"; Try again', () => {
+		const form = liveSendForm(
+			formModel(),
+			inputs({
+				selected_token: USDT,
+				gate: {
+					refusal: 'deployment_pending',
+					reason_key: 'activation.gate.deploymentPendingReason',
+					way_forward_key: 'activation.gate.deploymentPendingWay',
+					retry: true
+				}
+			})
+		);
+		expect(form.gate).toEqual({
+			reason: "This wallet's save to Ethereum is still confirming",
+			way: "Try again once it's confirmed on Ethereum.",
+			retry: true
+		});
+		expect(form.cta).toBe(m['common.tryAgain']);
+	});
+
 	it('nothing refused: no gate drawn', () => {
 		const form = liveSendForm(formModel(), inputs({ selected_token: USDT }));
 		expect(form.gate).toBeUndefined();

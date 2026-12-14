@@ -14,12 +14,18 @@
 import '#lib/i18n/wasm-init.server.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { ActivationBasis } from '#lib/core/generated/ActivationBasis.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 
-const chain = vi.hoisted(() => ({ activation: 'not_active' as Activation, reads: 0 }));
+const chain = vi.hoisted(() => ({
+	activation: 'not_active' as Activation,
+	basis: 'corroborated' as ActivationBasis,
+	reads: 0
+}));
 vi.mock('#lib/services/activation.ts', () => ({
-	readActivation: async () => {
+	readActivationReading: async (): Promise<ActivationReading> => {
 		chain.reads += 1;
-		return chain.activation;
+		return { activation: chain.activation, basis: chain.basis, deployment_lapsed: false };
 	}
 }));
 const submit = vi.hoisted(() => ({ calls: 0 }));
@@ -45,6 +51,8 @@ const NOT_ACTIVE =
 	'This wallet is not saved to Ethereum yet. Its first transaction on Ethereum mainnet saves it; until then it can send only on Ethereum.';
 const UNKNOWN =
 	"The wallet can't confirm it is saved to Ethereum right now, so it can't send on this network. Try again in a moment.";
+const PENDING =
+	"This wallet's save to Ethereum is still confirming, so it can't send on this network yet. Try again once it's confirmed on Ethereum.";
 
 type Answer = {
 	id: string;
@@ -176,6 +184,32 @@ describe('the activation gate on a dApp transaction (spec 111 B8)', () => {
 			kind: 'activation_unknown',
 			message: UNKNOWN
 		});
+		run.dispose();
+	});
+
+	it('its own Save to Ethereum still confirming: said so, Try again, and 4100 with that reason', async () => {
+		chain.activation = 'unknown';
+		chain.basis = 'deployment_pending';
+		const run = await arrive('eth_sendTransaction', tx, 100);
+		// Not "Ethereum didn't answer" — it did, and the Save is on its way.
+		expect(run.state.view?.gate).toEqual({
+			refusal: 'deployment_pending',
+			reason_key: 'activation.gate.deploymentPendingReason',
+			way_forward_key: 'activation.gate.deploymentPendingWay',
+			retry: true
+		});
+		const before = chain.reads;
+		await run.dispatch({ type: 'retry_tapped' });
+		expect(chain.reads).toBeGreaterThan(before);
+		expect(run.state.view?.gate?.refusal).toBe('deployment_pending');
+		if (run.answers.length === 0) await run.dispatch({ type: 'reject_tapped' });
+		expect(run.answers[0]?.error).toEqual({
+			code: 4100,
+			kind: 'activation_pending',
+			message: PENDING
+		});
+		expect(submit.calls).toBe(0);
+		chain.basis = 'corroborated';
 		run.dispose();
 	});
 

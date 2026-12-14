@@ -1099,7 +1099,9 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 					'activation.gate.notActiveReason',
 					'activation.gate.notActiveWay',
 					'activation.gate.unknownReason',
-					'activation.gate.unknownWay'
+					'activation.gate.unknownWay',
+					'activation.gate.deploymentPendingReason',
+					'activation.gate.deploymentPendingWay'
 				].map((key) => [key, k(key)])
 			),
 			tryAgain: k('common.tryAgain')

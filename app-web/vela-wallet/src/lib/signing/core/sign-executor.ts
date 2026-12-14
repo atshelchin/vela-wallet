@@ -78,7 +78,7 @@ import {
 } from '#lib/services/dapp-submit.ts';
 import { UserOpNotSentError } from '#lib/services/safe-transaction.ts';
 import { refusedByThisBuild } from '#lib/services/production-guard.ts';
-import { readActivation } from '#lib/services/activation.ts';
+import { readActivationReading } from '#lib/services/activation.ts';
 import { PRODUCTION_WRITE_REFUSED_ENGLISH } from '#lib/core/generated/serviceDefaults.ts';
 import { userOpExpiredDetail } from '#lib/core/kernels.ts';
 import {
@@ -119,7 +119,8 @@ const CORE_WORDED_KINDS: ReadonlySet<string> = new Set([
 	'parent_safe_blocked',
 	'sign_in_refused',
 	'not_activated',
-	'activation_unknown'
+	'activation_unknown',
+	'activation_pending'
 ]);
 
 /** `FundingNeeded` (bigints) → the core's decimal-string wire shape. */
@@ -405,8 +406,8 @@ export function createSignExecutor(
 					// detail IS `err.message`, verbatim) — and the core's own for a
 					// refusal it introduced: spec 102's `venue_blocked`, §31's
 					// `parent_safe_blocked`, §37's `sign_in_refused` and spec
-					// 111's activation gate (`not_activated`, `activation_unknown`
-					// — EIP-1193 4100 with the reason) are
+					// 111's activation gate (`not_activated`, `activation_unknown`,
+					// `activation_pending` — EIP-1193 4100 with the reason) are
 					// `dapp_rpc::sign_error_words`, not a copy kept here.
 					const notice = { kind: operation.payload.kind, detail: operation.payload.message };
 					transport?.sendResponse(operation.id, undefined, {
@@ -443,14 +444,19 @@ export function createSignExecutor(
 				}
 			}
 
-			case 'read_activation':
+			case 'read_activation': {
 				// Spec 111 (B8): the gate's fact — is the account active on
-				// Ethereum? The core rules on it; `unknown` never passes.
+				// Ethereum? The core rules on it; `unknown` never passes. The
+				// basis lets it say the wallet's own Save is still confirming
+				// (`deployment_pending`) rather than "Ethereum didn't answer".
+				const reading = await readActivationReading(operation.address);
 				return {
 					type: 'activation_read',
 					id: operation.id,
-					activation: await readActivation(operation.address)
+					activation: reading.activation,
+					basis: reading.basis
 				};
+			}
 
 			case 'sign_and_submit': {
 				const account: SigningAccount = { id: operation.credential_id };
@@ -848,7 +854,7 @@ export function createSignExecutor(
 				// above is the safety net.
 				return { type: 'pre_check', funding: null };
 			case 'read_activation':
-				// `readActivation` never throws; a throw here read nothing.
+				// `readActivationReading` never throws; a throw here read nothing.
 				return { type: 'activation_read', id: operation.id, activation: 'unknown' };
 			case 'sign_and_submit':
 				// `execute` classifies its own failures; this is the defensive tail.

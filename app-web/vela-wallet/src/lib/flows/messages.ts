@@ -583,6 +583,8 @@ export const WALLET_FLOW_KEYS = [
 	'activation.gate.notActiveWay',
 	'activation.gate.unknownReason',
 	'activation.gate.unknownWay',
+	'activation.gate.deploymentPendingReason',
+	'activation.gate.deploymentPendingWay',
 	'activation.send.title',
 	'activation.send.note',
 	'common.tryAgain'

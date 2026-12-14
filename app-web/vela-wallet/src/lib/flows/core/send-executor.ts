@@ -56,7 +56,7 @@ import {
 } from '#lib/signing/sign-challenge.ts';
 import { addCustomNetworkByChainId } from '#lib/services/add-network.svelte.ts';
 import { parseBundlerUnderfunded, probeTreasury } from '#lib/services/bundler-service.ts';
-import { readActivation } from '#lib/services/activation.ts';
+import { readActivationReading } from '#lib/services/activation.ts';
 import { hapticError, hapticSuccess } from '#lib/services/platform.ts';
 import { resolveRecipientIdentity } from '#lib/services/recipient-identity.ts';
 import { resolveRecipientRisk } from '#lib/services/recipient-risk.ts';
@@ -475,10 +475,14 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				return { type: 'fees_prewarmed' };
 			}
 
-			case 'read_activation':
+			case 'read_activation': {
 				// Spec 111 (B8): asked at Continue and again at confirm — is the
-				// account active on Ethereum? The gate's ruling is the core's.
-				return { type: 'activation_read', activation: await readActivation(operation.address) };
+				// account active on Ethereum? The gate's ruling is the core's; the
+				// basis lets it say the wallet's own Save is still confirming
+				// (`deployment_pending`) rather than "Ethereum didn't answer".
+				const reading = await readActivationReading(operation.address);
+				return { type: 'activation_read', activation: reading.activation, basis: reading.basis };
+			}
 
 			case 'probe_treasury': {
 				const probe = await probeTreasury(operation.chain_id);
@@ -975,7 +979,7 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				// Nothing to report either way: the reads are best effort.
 				return { type: 'fees_prewarmed' };
 			case 'read_activation':
-				// `readActivation` never throws; a throw here read nothing — which
+				// `readActivationReading` never throws; a throw here read nothing — which
 				// never counts as active.
 				return { type: 'activation_read', activation: 'unknown' };
 			case 'probe_treasury':

@@ -57,6 +57,7 @@ import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
 import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
+import type { ActivationBasis } from '#lib/core/generated/ActivationBasis.ts';
 import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
 import { onActivationLearned, readActivation, readActivationReading } from './activation';
 import {
@@ -109,10 +110,10 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 					);
 					break;
 				case 'submit_gate':
-					got = activationSubmitGate(chainId, activation);
+					got = activationSubmitGate(chainId, activation, input.basis as ActivationBasis | undefined);
 					break;
 				case 'gate_view':
-					got = activationGateView(chainId, activation);
+					got = activationGateView(chainId, activation, input.basis as ActivationBasis | undefined);
 					break;
 				case 'activate_card':
 					got = activateCard(

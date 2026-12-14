@@ -21,7 +21,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Spec 111: the wallet is active on Ethereum — this suite is about the
 // signing venue, not the activation gate (`activation-gate.test.ts`).
-vi.mock('#lib/services/activation.ts', () => ({ readActivation: async () => 'active' }));
+vi.mock('#lib/services/activation.ts', () => ({
+	readActivationReading: async () => ({
+		activation: 'active',
+		basis: 'corroborated',
+		deployment_lapsed: false
+	})
+}));
 vi.mock('#lib/services/dapp-submit.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/services/dapp-submit.ts')>();
 	const { VenueBlockedError } = await import('#lib/signing/sign-challenge.ts');

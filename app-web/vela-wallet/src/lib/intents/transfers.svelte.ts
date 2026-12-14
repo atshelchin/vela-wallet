@@ -359,6 +359,10 @@ class Transfers {
 				);
 			if (reviewed === 'gate:unknown')
 				return reason('not_ready', 'could not confirm the wallet is active on Ethereum');
+			// Its own Save to Ethereum is still confirming: asking again once it
+			// is confirmed there goes through.
+			if (reviewed === 'gate:deployment_pending')
+				return reason('not_ready', "this wallet's save to Ethereum is still confirming");
 			return reason('refused', reviewed ?? 'the review did not open in time');
 		}
 		// The review measures the fee. One the account cannot pay leaves a

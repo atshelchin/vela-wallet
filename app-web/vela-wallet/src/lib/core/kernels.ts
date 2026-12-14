@@ -26,6 +26,7 @@ import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
 import type { ActivationCall } from '#lib/core/generated/ActivationCall.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
 import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
+import type { ActivationBasis } from '#lib/core/generated/ActivationBasis.ts';
 import type { GateView } from '#lib/core/generated/GateView.ts';
 import type { SubmitGate } from '#lib/core/generated/SubmitGate.ts';
 import type { NetworkDescribeForm, NetworkDescribeIssue } from '#lib/core/network-describe.ts';
@@ -1162,14 +1163,28 @@ export function activationFromAnswers(answers: ActivationAnswers): ActivationRea
 	return JSON.parse(wasm.activationFromAnswers(JSON.stringify(answers))) as ActivationReading;
 }
 
-/** THE gate (B8): may a user operation on `chainId` go, for this activation? */
-export function activationSubmitGate(chainId: number, activation: Activation): SubmitGate {
-	return JSON.parse(wasm.activationSubmitGate(chainId, activation)) as SubmitGate;
+/**
+ * THE gate (B8): may a user operation on `chainId` go, for this activation?
+ * `basis` (the reading's, when held) only words a refusal: `deployment_pending`
+ * is the wallet's own Save still confirming, not a read that failed.
+ */
+export function activationSubmitGate(
+	chainId: number,
+	activation: Activation,
+	basis?: ActivationBasis | null
+): SubmitGate {
+	return JSON.parse(
+		wasm.activationSubmitGate(chainId, activation, basis ?? undefined)
+	) as SubmitGate;
 }
 
 /** A refused submit as a screen draws it; `null` when the gate allows it. */
-export function activationGateView(chainId: number, activation: Activation): GateView | null {
-	const view = wasm.activationGateView(chainId, activation);
+export function activationGateView(
+	chainId: number,
+	activation: Activation,
+	basis?: ActivationBasis | null
+): GateView | null {
+	const view = wasm.activationGateView(chainId, activation, basis ?? undefined);
 	return view === undefined ? null : (JSON.parse(view) as GateView);
 }
 

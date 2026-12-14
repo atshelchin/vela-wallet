@@ -731,7 +731,10 @@
       "savedOnEthereum": {
         "userOpHash": "0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908"
       },
-      "signThisEndpoint": "https://signthis.getvela.app"
+      "signThisEndpoint": "https://signthis.getvela.app",
+      "signThisEndpoints": [
+        "https://signthis.getvela.app"
+      ]
     },
     "rpId": "getvela.app",
     "version": "0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"

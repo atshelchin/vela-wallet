@@ -69,7 +69,10 @@ these definitions.
 - **Chains**: any chain id may be named. The relay serves a chain for which it has an RPC (the
   operator's own, Alchemy, or its chain directory) — the six networks VELA-ACCOUNT-001 A.6 lists
   and their testnets among them. `GET /v1/treasury/{chainId}` answers `404` with a `reason` for a
-  chain it cannot serve (§6); a client SHOULD ask before it has the person sign.
+  chain it cannot serve (§6); a client SHOULD ask before it has the person sign, and the Vela
+  wallet does: `404` stops (this relay does not serve the chain), `200` with `bootstrapNeeded`
+  stops (the relay cannot send there until its own balance is refilled), `200` without goes on,
+  and any other answer goes on as if not asked.
 - Each upstream RPC call the relay makes in a request has a deadline: 5 s by default,
   `VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS` (1 to 60,000 ms; both deployments). The gas price has a
   2.8 s budget in all. A node that has to fetch cold state — the first read of a chain or an
@@ -191,9 +194,12 @@ In a stablecoin row S:     F = max(⌈N × usdPrice(native) × 10^decimals(S) ÷
   the relay keeps the whole amount signed, whatever the operation uses.
 - **The bound.** A client MUST refuse to sign when the relay's `networkFeePerGas[t]` is above
   `3 × G`: a relay figure that far above the chain's own is not paid.
-- **Freshness.** A client reads the gas price, the estimate and the quote again for each
-  operation, and builds the operation it has signed from readings less than one block old (12 s on
-  Ethereum). Once signed the fee is fixed. Each tier's cap leaves headroom over the base fee — it
+- **Freshness.** A client reads the gas price, the estimate, the quote and `G` again for each
+  operation, immediately before it builds the request the person signs, and builds it only from
+  readings younger than the chain's re-quote interval: 12 s on Ethereum and its testnets (chain
+  ids 1, 11155111, 17000, 560048), 6 s on every other chain, whatever its block time (the Vela
+  core's `fee_policy::requote_interval_ms`). Older readings are read and priced again first.
+  Once signed the fee is fixed. Each tier's cap leaves headroom over the base fee — it
   still funds the whole tier after the base fee rises 20 % (`slow`, `standard`) or 40 % (`fast`) —
   so a signed fee survives a market that moves while the person confirms; when the market outruns it, the operation is repriced down to what it funds,
   held, and finally rejected `fee_below_market` (§7) — never sent at a loss, never above what was
@@ -236,13 +242,16 @@ that the client can say how much to send:
 
 1. **The draft.** As for any estimate (§3), with one difference: every token amount the account
    does not hold yet is 0 — `transfer(to, 0)` for a token the operation sends, and the
-   placeholder fee leg `transfer(sender, 0)` when the fee is paid in a token. EIP-20 transfers of
+   placeholder fee leg `transfer(sender, 0)` when the fee is paid in a token (once funded, the
+   placeholder is 1 unit: `transfer(sender, 1)`, or `value` 1 of the coin, which is always 1). EIP-20 transfers of
    0 succeed, and the relay already holds the sender's coin balance high (§3), so the estimate
    does not revert for want of funds. (A token whose `transfer` of 0 reverts is priced with
    `stateOverrides` on its balance slot, or after funding.)
 2. **The price**: §4.2's formula over that estimate.
-3. **What to ask for**: `2 × F`, plus what the operation sends, in the asset of the row the fee
-   will be paid in. The factor covers the two ways the real fee exceeds this one: the gas price
+3. **What to ask for**, asset by asset: `2 × F` in the asset of the row the fee will be paid in,
+   rounded up (VELA-ACCOUNT-001 A.13.5: to two significant digits); what the operation sends, in
+   its own asset, exactly — the two add up when they are the same asset; and from each, less what
+   the account already holds of it. The factor covers the two ways the real fee exceeds this one: the gas price
    can rise before the person signs, and the real operation uses more gas than the zero-amount
    draft (a transfer to a new holder writes a balance from zero, about 25,000 gas, which the draft
    does not; on a chain billed on limits, the fee follows the signed limits). What the fee does
@@ -495,3 +504,11 @@ amendments; errors in this text are corrected by errata, below. Neither rewrites
     5 s; it was a fixed 1 s, 2 s on Workers), and a `-32000` after a cold start is retried.
   - §4.3, §9: the fee recipient is each deployment's configuration; the example's is Vela's
     relay's of 14 December 2026 (it showed a test configuration's before).
+- **2026-12-14, amendment 2** (spec 111 D16, from the second agent acceptance run).
+  Clarifications; no request or answer changes meaning:
+  - §4.2 freshness is one rule for every chain: readings younger than 12 s on Ethereum and its
+    testnets, 6 s elsewhere, taken immediately before the request is built (it said "one block
+    old", which has no single meaning across chains).
+  - §4.5: what to ask for is per asset (the fee's `2 × F`, rounded up, and what is sent in its own
+    asset, less what the account holds); the placeholder fee leg once funded.
+  - §2: what a client does with each answer of `GET /v1/treasury/{chainId}`.

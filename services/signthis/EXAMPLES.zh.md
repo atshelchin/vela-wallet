@@ -1,4 +1,4 @@
-# SignThis 示例 v1（草案）
+# SignThis 示例 v1
 
 > 本文是 [EXAMPLES.md](EXAMPLES.md) 的中文译本。两者不一致时以英文版为准。
 
@@ -41,7 +41,7 @@ Vela 网页钱包的每一种 passkey 操作都能映射到本协议。从「交
       { "type": "bytes32", "value": { "op": "eip191", "message": "0x48656c6c6f" } } ] } } }
 ```
 
-### 2. Safe 4337 账户发送 1,000 USDC
+### 2. Safe 4337 账户经 Vela Relay 发送 1,000 USDC
 
 ```json
 { "op": "eip712",
@@ -55,12 +55,25 @@ Vela 网页钱包的每一种 passkey 操作都能映射到本协议。从「交
     "safe": "0xAccount…", "nonce": "7", "initCode": "0x",
     "callData": { "op": "call",
       "function": "executeUserOp(address,uint256,bytes,uint8)",
-      "args": [ "0xUSDC…", "0",
-        { "op": "call", "function": "transfer(address,uint256)",
-          "args": [ "0xRecipient…", "1000000000" ] },
-        "0" ] },
+      "args": [ "0xMultiSend…", "0",
+        { "op": "call", "function": "multiSend(bytes)", "args": [
+          { "op": "packed", "items": [
+            { "type": "uint8", "value": "0" }, { "type": "address", "value": "0xUSDC…" },
+            { "type": "uint256", "value": "0" },
+            { "type": "bytes", "lengthPrefix": "uint256", "value":
+              { "op": "call", "function": "transfer(address,uint256)",
+                "args": [ "0xRecipient…", "1000000000" ] } },
+            { "type": "uint8", "value": "0" }, { "type": "address", "value": "0xUSDC…" },
+            { "type": "uint256", "value": "0" },
+            { "type": "bytes", "lengthPrefix": "uint256", "value":
+              { "op": "call", "function": "transfer(address,uint256)",
+                "args": [ "0xRelayRecipient…", "1200000" ] } } ] } ] },
+        "1" ] },
+    "maxPriorityFeePerGas": "0", "maxFeePerGas": "0",
     "validAfter": "0", "validUntil": "1800001800", "entryPoint": "0xEntryPoint…" } }
 ```
+
+这是 Vela 账户经 Vela Relay 发送时的形式（VELA-RELAY-API-001 §4.1）：`callData` 一律是 `executeUserOp(MultiSend, 0, multiSend(…), 1)`，即对 MultiSend 1.4.1 的 DELEGATECALL，其中每一条都是普通 CALL，哪怕只有一笔转账；最后一条向 relay 支付手续费（这里是付给 relay 收款地址的 1.2 USDC），两项 EntryPoint 费用都为 0。每一条为 `operation(1) ‖ to(20) ‖ value(32) ‖ length(32) ‖ data`，由带 `lengthPrefix` 的 `packed` 写出。若请求方的 bundler 通过 EntryPoint 收费，也可以签单笔调用 `executeUserOp(0xUSDC…, 0, transfer(…), 0)`；Vela Relay 拒绝这种形式。无论哪种，页面都会读出批处理的每一条（SPEC §5）。
 
 模块地址、EntryPoint 地址、`SafeOp` 的字段列表全部来自请求。换一个模块版本，变的是这几行，页面一个字都不用动。
 

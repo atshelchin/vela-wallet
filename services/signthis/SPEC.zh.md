@@ -327,13 +327,13 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 **请求方必须验证每一个答复。** 答复是传输，不是授权依据：
 
-1. `id` 在等待中，`requestHash` 与自己的请求一致。
-2. `clientDataJSON.challenge` 是自己算出的挑战码，`type` 是 `webauthn.create` 或 `webauthn.get`。
-3. `signer.rpId` 是它期望的 rpId；`authenticatorData` 以这个 rpId 的 `SHA-256(rpId)` 开头，且 UV 位已置。
-4. `clientDataJSON.origin` 是自己接受的签名页。
-5. 对 `get`，`assertion.credentialId` 是该账户的某个凭据，且签名在该凭据的钥匙下验证通过。
+- `id` 在等待中，`requestHash` 与自己的请求一致。
+- `clientDataJSON.challenge` 是自己算出的挑战码，`type` 是 `webauthn.create` 或 `webauthn.get`。
+- `signer.rpId` 是它期望的 rpId；`authenticatorData` 以这个 rpId 的 `SHA-256(rpId)` 开头，且 UV 位已置。
+- `clientDataJSON.origin` 是自己接受的签名页。
+- 对 `get`，`assertion.credentialId` 是该账户的某个凭据，且签名在该凭据的钥匙下验证通过。
 
-Vela 账户的请求方按 [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md) 那一份编号清单逐条检查，它把以上每条落实到确切的值（哪些版本、哪个 origin、哪个凭据）。
+这些检查只有一套编号，只在一处列出：[SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md) 第 1 至 8 条，它把每条落实到确切的值（哪些版本、哪个 origin、哪个凭据）。Vela 账户的请求方按那份清单检查。某条不通过时，丢弃答复，并用那里的编号告诉用户哪条未通过（“§4.3 第 5 条”）。
 
 ## 7. 一致性
 

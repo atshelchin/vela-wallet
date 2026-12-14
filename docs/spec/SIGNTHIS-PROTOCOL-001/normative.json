@@ -26,6 +26,16 @@
 				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
 				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
 			}
+		},
+		{
+			"date": "2026-12-14",
+			"kind": "clarification",
+			"note": "SPEC \u00a76: the requester's checks are listed without numbers of their own and point to SIGNTHIS-PROTOCOL-001 \u00a74.3, rules 1 to 8, the one numbering; a failed check is named to the person by that number (amendment 2). No request or answer changes meaning. Not recorded here, as they are not normative: EXAMPLES.md is no longer marked draft, and its example 2 is the MultiSend form the Vela relay requires (VELA-RELAY-API-001 \u00a74.1).",
+			"sha256": {
+				"services/signthis/SPEC.md": "0b2d8a5b73aaff191ed2c2d441125e02ba8277c6e0e952e9a63567ff332c59b9",
+				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
+				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
+			}
 		}
 	]
 }

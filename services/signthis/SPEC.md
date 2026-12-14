@@ -325,13 +325,13 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 
 **The requester MUST verify every answer.** An answer is transport, not authority:
 
-1. `id` is pending and `requestHash` matches its request.
-2. `clientDataJSON.challenge` is the challenge it computed itself, and `type` is `webauthn.create` or `webauthn.get`.
-3. `signer.rpId` is the rpId it expects; `authenticatorData` starts with `SHA-256(rpId)` of that rpId and has the UV flag.
-4. `clientDataJSON.origin` is a signing page it accepts.
-5. For `get`, `assertion.credentialId` is one of the account's credentials, and the signature verifies under that credential's key.
+- `id` is pending and `requestHash` matches its request.
+- `clientDataJSON.challenge` is the challenge it computed itself, and `type` is `webauthn.create` or `webauthn.get`.
+- `signer.rpId` is the rpId it expects; `authenticatorData` starts with `SHA-256(rpId)` of that rpId and has the UV flag.
+- `clientDataJSON.origin` is a signing page it accepts.
+- For `get`, `assertion.credentialId` is one of the account's credentials, and the signature verifies under that credential's key.
 
-A requester of Vela accounts applies these as the one numbered list of [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md), which makes each exact (which versions, which origin, which credential).
+These checks have one numbering, kept in one place: [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md), rules 1 to 8, which makes each exact (which versions, which origin, which credential). A requester of Vela accounts applies that list. When a check fails, it discards the answer and tells the person which rule failed by that number ("§4.3 rule 5").
 
 ## 7. Conformance
 

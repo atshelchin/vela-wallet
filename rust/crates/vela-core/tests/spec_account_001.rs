@@ -265,6 +265,104 @@ fn the_code_uses_the_specified_parameters() {
         .map(|v| bare(v))
         .collect();
     assert_eq!(extension, pinned);
+    // `H` in JSON is `0x` + 64 lowercase hex digits (`services.signThisVersionFormat`).
+    for h in p["services"]["signThisWebVersions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(
+            p["services"]["signThisExtensionVersions"]
+                .as_array()
+                .unwrap(),
+        )
+    {
+        let h = h.as_str().unwrap();
+        assert!(
+            h.len() == 66
+                && h.starts_with("0x")
+                && h[2..]
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+            "parameters.json: a SignThis version is not 0x + 64 lowercase hex digits: {h}"
+        );
+    }
+
+    // A.8, A.13 — the relay methods a client of Vela accounts uses: each is a
+    // method of VELA-RELAY-API-001's OpenRPC document, the following one is
+    // the core's own constant, and nothing else is listed.
+    let methods: Vec<&str> = p["services"]["relayMethods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap())
+        .collect();
+    assert!(methods.contains(&vela_core::app::tx_tracker::USER_OP_STATUS_METHOD));
+    let openrpc: Value = serde_json::from_str(
+        &std::fs::read_to_string(spec_dir().join("../VELA-RELAY-API-001/openrpc.json")).unwrap(),
+    )
+    .unwrap();
+    let documented: Vec<&str> = openrpc["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["name"].as_str().unwrap())
+        .collect();
+    for method in &methods {
+        assert!(
+            documented.contains(method),
+            "parameters.json lists {method}, which VELA-RELAY-API-001 does not define"
+        );
+    }
+    let mut sorted = methods.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        sorted,
+        [
+            "eth_estimateUserOperationGas",
+            "eth_getUserOperationReceipt",
+            "eth_sendUserOperation",
+            "pimlico_getUserOperationGasPrice",
+            "pimlico_getUserOperationStatus",
+            "vela_getInBandGasQuote",
+        ],
+        "services.relayMethods: the methods A.8's table and A.13 use"
+    );
+
+    // A.13.6 — the built-in stablecoins: `tokens.list` is the core's token
+    // registry, on every network of A.6, row for row.
+    let listed: Vec<(u64, String, String, u64)> = p["tokens"]["list"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["chainId"].as_u64().unwrap(),
+                t["address"].as_str().unwrap().to_owned(),
+                t["symbol"].as_str().unwrap().to_owned(),
+                t["decimals"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    let mut registry: Vec<(u64, String, String, u64)> = Vec::new();
+    let mut chains: Vec<u32> = vela_core::app::network_admin::BUILTIN_CHAINS
+        .iter()
+        .map(|c| c.chain_id)
+        .collect();
+    chains.sort_unstable();
+    for chain in chains {
+        for (address, token) in vela_core::app::token_registry::registry_contracts_on(chain) {
+            registry.push((
+                u64::from(chain),
+                address.to_owned(),
+                token.symbol.to_owned(),
+                u64::from(token.decimals),
+            ));
+        }
+    }
+    assert_eq!(
+        listed, registry,
+        "parameters.json tokens.list is not the core's token registry (chain, then address order)"
+    );
 }
 
 /// The type strings in parameters.json, hashed here independently, give the
@@ -1422,6 +1520,8 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         "address": account.address,
         "rpId": WALK_RP_ID,
         "signThisEndpoint": WALK_ORIGIN,
+        // The endpoints the person chose to sign on, the one in use first (A.13).
+        "signThisEndpoints": [WALK_ORIGIN],
         "keys": [{"credentialId": credential, "publicKey": key_hex(pk), "key0": true, "name": WALK_NAME}],
         "saltNonce": hex(&account.salt_nonce),
         "savedOnEthereum": {"userOpHash": save["userOpHash"].clone()},

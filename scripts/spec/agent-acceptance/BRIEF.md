@@ -11,7 +11,7 @@ Each is published at the address given; the local file is the same bytes.
 
 | Published at | Local file |
 | --- | --- |
-| https://getvela.app/llms.txt | `app-web/getvela.app/.svelte-kit/output/prerendered/pages/llms.txt` (the list of what follows; written by `bun install && bun run build` in `app-web/getvela.app`) |
+| https://getvela.app/llms.txt | `app-web/getvela.app/src/content/llms.txt` (the list of what follows; committed, and checked to be the bytes the site's build serves) |
 | https://getvela.app/whitepaper.md | `app-web/getvela.app/src/content/docs/whitepaper.md` |
 | https://getvela.app/spec/VELA-ACCOUNT-001/parameters.json | `docs/spec/VELA-ACCOUNT-001/parameters.json` |
 | https://getvela.app/spec/VELA-ACCOUNT-001/vectors.json | `docs/spec/VELA-ACCOUNT-001/vectors.json` |

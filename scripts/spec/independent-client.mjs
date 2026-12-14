@@ -598,6 +598,14 @@ function runWalkthrough(v, check) {
 	check('walkthrough record: "saved" = eth_getCode on chain 1 hashes to the SafeProxy runtime', [r.checkSaved.chainId, r.checkSaved.method, r.checkSaved.codeKeccak256],
 		[1, 'eth_getCode', params.account.proxyRuntimeCodeKeccak]);
 	check('walkthrough record: saved by the Ethereum operation', r.savedOnEthereum.userOpHash, w.operations.find((o) => o.chainId === 1).userOpHash);
+	check('walkthrough record: the endpoints in use, the creation one first, each able to serve the rpId',
+		[r.signThisEndpoints[0], r.signThisEndpoints.every((o) => { const h = new URL(o).hostname; return h === r.rpId || h.endsWith(`.${r.rpId}`); })],
+		[r.signThisEndpoint, true]);
+	// A.13.6: the token the person sends is the built-in table's (parameters.json tokens.list).
+	const usdcBase = params.tokens.list.find((t) => t.chainId === 8453 && t.symbol === 'USDC');
+	const baseOp = w.operations.find((o) => o.chainId === 8453);
+	check('walkthrough: the USDC sent on Base is parameters.json tokens.list\'s, 6 decimals',
+		[lower(baseOp.calls[0].to), usdcBase.decimals], [usdcBase.address, 6]);
 }
 
 // ---------------------------------------------------------------------------

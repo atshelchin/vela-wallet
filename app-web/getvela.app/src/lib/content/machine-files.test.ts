@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { llmsFullTxt, llmsTxt, MACHINE_FILES, machineFileText } from './machine-files.ts';
@@ -32,6 +32,17 @@ describe('the files served to programs (spec 111 D16; whitepaper A.13)', () => {
 			expect(list).toContain(`](https://getvela.app${f.path}): `);
 			if (f.full) expect(full).toContain(machineFileText(f).trimEnd());
 		}
+	});
+});
+
+// `llms.txt` is generated from MACHINE_FILES at build time; this copy is committed so that it
+// exists, and can be read and cited, without a build (scripts/spec/agent-acceptance/BRIEF.md).
+// After an intended change: VELA_WRITE_LLMS_TXT=1 bun run test:unit -- --run machine-files
+describe('the committed llms.txt (src/content/llms.txt)', () => {
+	const committed = 'app-web/getvela.app/src/content/llms.txt';
+	test('is what the build serves at /llms.txt, byte for byte', () => {
+		if (process.env.VELA_WRITE_LLMS_TXT === '1') writeFileSync(join(REPO, committed), llmsTxt());
+		expect(read(committed)).toBe(llmsTxt());
 	});
 });
 

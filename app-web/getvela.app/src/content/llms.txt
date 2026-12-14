@@ -1,0 +1,40 @@
+# Vela
+
+> Vela is an open-source, self-custodial wallet: a Safe smart account whose owners are WebAuthn passkeys, the same address on every network, usable without its developers. Its whitepaper’s Appendix A (VELA-ACCOUNT-001) specifies the account completely; A.13 walks an AI agent through creating an account, saving it to Ethereum, and sending transactions, with the person signing on SignThis.
+
+Everything below is served as the repository’s own file, byte for byte (github.com/atshelchin/vela-wallet). Start with the whitepaper; an agent follows A.13. An agent never holds a private key: the person signs every operation with their passkey.
+
+## Whitepaper
+
+- [Vela whitepaper (English, authoritative)](https://getvela.app/whitepaper.md): Why Vela exists, its nine principles, what you have to trust, and Appendix A: the account specification VELA-ACCOUNT-001, with A.13, the step-by-step walkthrough for an AI agent and its worked example.
+- [Vela 白皮书（简体中文）](https://getvela.app/zh/whitepaper.md): The same whitepaper in Simplified Chinese (a translation; the English text governs).
+
+## Specifications
+
+- [VELA-ACCOUNT-001 parameters](https://getvela.app/spec/VELA-ACCOUNT-001/parameters.json): Every normative value of Appendix A: contract addresses and code hashes, selectors, type strings, WebAuthn settings, the relay and SignThis defaults, the pinned SignThis versions.
+- [VELA-ACCOUNT-001 test vectors](https://getvela.app/spec/VELA-ACCOUNT-001/vectors.json): Test keys, addresses, a signed first operation, signature encodings, and `walkthrough`: every request, answer and encoding of the A.13 worked example.
+- [VELA-RELAY-API-001: Vela Relay JSON-RPC](https://getvela.app/spec/VELA-RELAY-API-001/README.md): The relay a Vela account submits through: methods, the in-band fee, the Ethereum record guard (-32040, -32041), errors, worked examples.
+- [VELA-RELAY-API-001 OpenRPC document](https://getvela.app/spec/VELA-RELAY-API-001/openrpc.json): Every relay method, its parameters, results and errors, as OpenRPC 1.3.2.
+- [SIGNTHIS-PROTOCOL-001: SignThis protocol v1](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/README.md): The signing page every Vela signature is made on: requests, channels, the answer, pinned versions, and the checks a requester applies before opening a page and before accepting an answer.
+- [SignThis request schema](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/request.schema.json): JSON Schema 2020-12 of a SignThis request.
+- [SignThis answer schema](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/answer.schema.json): JSON Schema 2020-12 of a SignThis answer.
+- [SignThis normative text record](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/normative.json): The SHA-256 of each normative SignThis file as published (append-only).
+- [ELUME-API-001: Elume HTTP API](https://getvela.app/spec/ELUME-API-001/README.md): The optional explainer SignThis can hand a request to. A Vela account never depends on it.
+- [ELUME-API-001 OpenAPI document](https://getvela.app/spec/ELUME-API-001/openapi.json): Elume’s HTTP API as OpenAPI.
+
+## SignThis protocol text
+
+- [SignThis SPEC.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/SPEC.md): Normative: the request, the recipe, what the page shows and refuses, the answer.
+- [SignThis SPEC.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/SPEC.zh.md): SPEC.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis CHANNELS.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/CHANNELS.md): Normative: how a request reaches the page and the answer comes back (link, postMessage, camera, paste, native messaging).
+- [SignThis CHANNELS.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/CHANNELS.zh.md): CHANNELS.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis DEPLOY.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/DEPLOY.md): Normative: versions and their hashes, integrity, identities, the rpId, threats.
+- [SignThis DEPLOY.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/DEPLOY.zh.md): DEPLOY.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis TOKENS.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/TOKENS.md): Cited by SPEC.md: the networks and tokens the signing page knows, and how it names them.
+- [SignThis TOKENS.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/TOKENS.zh.md): TOKENS.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis EXAMPLES.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/EXAMPLES.md): Cited by SPEC.md: recipes for real operations (informative).
+- [SignThis EXAMPLES.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/EXAMPLES.zh.md): EXAMPLES.md in Simplified Chinese (a translation; the English text governs).
+
+## Optional
+
+- [llms-full.txt](https://getvela.app/llms-full.txt): the English whitepaper and every specification text above (Markdown) in one file.

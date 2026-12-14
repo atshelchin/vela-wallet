@@ -1,4 +1,4 @@
-# SignThis examples v1 (draft)
+# SignThis examples v1
 
 Recipes for real operations. The protocol is in [SPEC.md](SPEC.md).
 
@@ -39,7 +39,7 @@ Only `params.challenge` is shown; `params.expect` is left out. Values are shorte
       { "type": "bytes32", "value": { "op": "eip191", "message": "0x48656c6c6f" } } ] } } }
 ```
 
-### 2. A Safe 4337 account sends 1,000 USDC
+### 2. A Safe 4337 account sends 1,000 USDC through the Vela relay
 
 ```json
 { "op": "eip712",
@@ -53,12 +53,25 @@ Only `params.challenge` is shown; `params.expect` is left out. Values are shorte
     "safe": "0xAccount…", "nonce": "7", "initCode": "0x",
     "callData": { "op": "call",
       "function": "executeUserOp(address,uint256,bytes,uint8)",
-      "args": [ "0xUSDC…", "0",
-        { "op": "call", "function": "transfer(address,uint256)",
-          "args": [ "0xRecipient…", "1000000000" ] },
-        "0" ] },
+      "args": [ "0xMultiSend…", "0",
+        { "op": "call", "function": "multiSend(bytes)", "args": [
+          { "op": "packed", "items": [
+            { "type": "uint8", "value": "0" }, { "type": "address", "value": "0xUSDC…" },
+            { "type": "uint256", "value": "0" },
+            { "type": "bytes", "lengthPrefix": "uint256", "value":
+              { "op": "call", "function": "transfer(address,uint256)",
+                "args": [ "0xRecipient…", "1000000000" ] } },
+            { "type": "uint8", "value": "0" }, { "type": "address", "value": "0xUSDC…" },
+            { "type": "uint256", "value": "0" },
+            { "type": "bytes", "lengthPrefix": "uint256", "value":
+              { "op": "call", "function": "transfer(address,uint256)",
+                "args": [ "0xRelayRecipient…", "1200000" ] } } ] } ] },
+        "1" ] },
+    "maxPriorityFeePerGas": "0", "maxFeePerGas": "0",
     "validAfter": "0", "validUntil": "1800001800", "entryPoint": "0xEntryPoint…" } }
 ```
+
+This is the form a Vela account sends through the Vela relay (VELA-RELAY-API-001 §4.1): `callData` is always `executeUserOp(MultiSend, 0, multiSend(…), 1)`, a DELEGATECALL to MultiSend 1.4.1 whose entries are plain CALLs, even for one transfer; the last entry pays the relay its fee (here 1.2 USDC to the relay's recipient), and both EntryPoint fees are 0. Each entry is `operation(1) ‖ to(20) ‖ value(32) ‖ length(32) ‖ data`, which `packed` with `lengthPrefix` writes. A requester whose bundler takes its fee through the EntryPoint may instead sign the single call `executeUserOp(0xUSDC…, 0, transfer(…), 0)`; the Vela relay refuses that form. The page reads every entry of the batch either way (SPEC §5).
 
 The module address, the EntryPoint address and the field list of `SafeOp` all come from the request. Another module version changes these lines and nothing in the page.
 

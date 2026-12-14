@@ -175,6 +175,10 @@ package came from (DEPLOY §1.3, §1.5).
    one of the account's keys (the ones the request listed in `params.credentials`, when it listed
    any); the signature is verified under that key, never searched for among the others.
 
+When any rule fails, the requester discards the answer, never uses it, and tells the person which
+rule failed by its number here ("§4.3 rule 5"): this list is the one numbering, and SPEC §6's
+unnumbered checks point to it.
+
 The origin is the proof: the browser writes it and the authenticator signs over it, so a page that
 was swapped after rule 4.2's check (DEPLOY §3, "Files replaced on the server") still signs as that
 origin, and an answer from anywhere else fails rule 5. `signer.version` alone proves nothing.
@@ -289,3 +293,8 @@ files that has no such entry. Nothing published is rewritten.
   account's; the Vela core already applied it, `signthis::answer::accept`); §4 defines the pinned
   lists per deployment and the launch version; §4.2 states the order in which versions are fetched
   and that the first page found decides. SPEC §6 refers to §4.3 (`normative.json`, revision 2).
+- **2026-12-14, amendment 2** (spec 111 D16, from the second agent acceptance run). §4.3 says
+  what a requester does when a rule fails: it names the rule by its number here. SPEC §6 lists its
+  checks without numbers of their own and points to §4.3 (`normative.json`, revision 3). EXAMPLES.md
+  (informative) is no longer a draft, and its example 2 is the MultiSend form the Vela relay
+  requires. No request or answer changes meaning.

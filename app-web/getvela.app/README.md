@@ -37,10 +37,13 @@ files:
 - `blog/`, `notes/`, `sitemap.xml` and the blog's `rss.xml`.
 - the files for programs (spec 111 D16; the whitepaper's A.13): `/whitepaper.md` and
   `/zh/whitepaper.md` (the whitepaper as Markdown), `/spec/…` (every file of `docs/spec/` and
-  SignThis's normative `SPEC.md`, `CHANNELS.md`, `DEPLOY.md`), `/llms.txt` (each of them, one line)
-  and `/llms-full.txt` (their Markdown, whole). Each is the repository's file byte for byte, written
-  at build time from one list, `src/lib/content/machine-files.ts`; `machine-files.test.ts` and
-  `e2e/machine-files.e2e.ts` fail when a served file is not its source.
+  SignThis's `SPEC.md`, `CHANNELS.md`, `DEPLOY.md`, `TOKENS.md`, `EXAMPLES.md` and their Chinese
+  translations), `/llms.txt` (each of them, one line) and `/llms-full.txt` (their Markdown, whole).
+  Each is the repository's file byte for byte, written at build time from one list,
+  `src/lib/content/machine-files.ts`; `machine-files.test.ts` and `e2e/machine-files.e2e.ts` fail
+  when a served file is not its source. `llms.txt` is also committed, `src/content/llms.txt`, so it
+  can be read without a build; `machine-files.test.ts` fails when it is not what the build serves
+  (`VELA_WRITE_LLMS_TXT=1 bun run test:unit -- --run machine-files` rewrites it).
 
 The rest is rendered by the Worker on each request:
 

@@ -12,7 +12,8 @@ const indent = (text: string) => `    ${text}`;
 
 type Config = ReturnType<typeof configOf>;
 
-export function llmsTxt(origin: string, config: Config): string {
+/** `links`: the site's pages as Markdown links (#lib/seo/llms-links.ts, given by the route). */
+export function llmsTxt(origin: string, config: Config, links = ''): string {
 	const sub3 = config.sub3;
 	const api = sub3?.api ?? 'https://sub3.dev/sandbox';
 	const audience = sub3?.origin ?? origin;
@@ -39,6 +40,7 @@ Configuration (public): ${origin}/api/v1/config
 ${billing}
 ${audienceLine}
 
+${links}
 ## Read the overview and the layers first
 
 \`report.value.overview\` answers what you are signing (\`what\`), what this
@@ -46,14 +48,19 @@ simulation shows (\`now\`) and what it makes possible later (\`later\`, or null)
 \`report.value.layers\` holds every statement in exactly one of five layers by how
 it is known: \`facts\`, \`simulation\`, \`declarations\` (what someone else claims),
 \`interpretation\`, \`unknown\` (undetermined, never "none"). \`gist\` and \`brief\`
-remain for structured use.
+remain for structured use. The interface shows the \`interpretation\` grade and layer as
+"Inference", and a third party's claim within it as "Claim"; the field values do not change.
 
 An overview line is { id: {kind} (OVERVIEW_TABLE), slots[] (role-tagged, as the
 brief's), conditions[], basis, grade: {kind: Fact | Simulation | Interpretation},
 sources[] }; \`now.restates_what\` is true when \`now\` only restates \`what\`.
 Also: \`flow\` (who pays, permits or controls whom), \`layers\` (statement counts),
-\`complete\` (false: a section is pending or did not run; say so). RENDER EVERY
-CONDITION OF A LINE, OR DO NOT RENDER THE LINE. Each layer is { headline
+\`complete\` (true only when the overview and its points cite every notable statement
+and nothing specific to the request is undetermined, pending or not run; false: say what
+is missing; never the same as \`meta.complete\`). A null or empty field is never "none" by
+itself: read \`signer_delegation_state\` (Delegated | NotDelegated | NotRead), \`later_state\`
+(Stated | NothingOnThisState | EndsWithIt | Undetermined) and \`changes_state\` (Ran |
+Reverted | NotRun). RENDER EVERY CONDITION OF A LINE, OR DO NOT RENDER THE LINE. Each layer is { headline
 (a HEAD_TABLE id with slots and conditions), groups[] ({subject, essential[],
 more[]}), generic[] (caveats true of nearly every request) }. The closed ids,
 their slot roles and conditions: GET ${origin}/api/v1/tables.json.
@@ -140,18 +147,29 @@ The short answer: add \`"fields": "gist"\` to inspect for \`{ overview, layers (
   so the two can differ in that label (never in a decoded value). A server run
   takes 15–45 s.
 - \`meta.explanationError\` (explain:true gave no explanation): the report still
-  stands, only the inspection is charged; \`rate_limited\` carries \`retryAfter\` (s).
+  stands and the call costs its one point as usual; \`rate_limited\` carries \`retryAfter\` (s).
 - There is no safety verdict in any field. Do not invent one from the report.
 
 ## Prices
 
-inspect ${config.prices.inspect} credit · explain ${config.prices.explain} · inspect with explain ${config.prices.inspectExplain}.
-In dollars: \`prices.usd\` in /api/v1/config (the cheapest pack's price per credit ×
-those credits, e.g. "0.04" for an explanation when 100 credits cost $2), with the
-pack and the subscription it comes from; null when the product could not be read.
-A subscription's per-cycle allowance is used first, then purchased credits.
-You are charged only when a report (or explanation) is returned; a failed run
-is refunded.
+One unit, the point; one rule: one request = ${config.prices.perRequest} point. An inspect
+call that returns a report costs ${config.prices.perRequest} point, with or without
+\`explain\` (explain adds time, not points); an explanation of a posted report
+(/api/v1/explain) costs ${config.prices.perRequest} point when one is made.
+Not charged: a run that fails, a request the core cannot read (400), an
+explanation with nothing to add or that nothing passed the checks of (on
+/api/v1/explain), and the same call repeated by the same account within
+${config.prices.sameRequestHours} hours: it is answered with the result stored when it was
+made, with no new run (inspect: \`meta.stored: { madeAt, block }\`, the report as of
+that block; explain: \`cached: true, madeAt\`; \`charged.reason: "already_counted"\`).
+To work it out again send \`fresh: true\`: a new run, ${config.prices.perRequest} point, replacing
+the stored result. A plan gives ${config.prices.planPoints}
+points a cycle; they expire with the cycle and are spent first. Point packs top
+up a plan: their points never expire but are spendable only while a plan is
+active (frozen otherwise, never lost), and packs are offered only to an account
+with an active plan. In dollars: \`prices.usd\` in /api/v1/config (what a point
+costs in the cheapest pack and in the plan), with that pack and plan; null when
+the product could not be read.
 
 ## As an agent with only a wallet key
 
@@ -196,22 +214,44 @@ refused here (401 sign_in).
 
     { "request": { "method": "eth_sendTransaction", "params": [ { "from": "0x…", "to": "0x…", "data": "0x…", "chainId": "0x1" } ] } }
 
+\`request\` takes every shape the paste box takes: a JSON-RPC request, a bare
+transaction, typed data, user operation or EIP-7702 authorization object (the
+tuple \`{ chainId, address, nonce, … }\` or \`{ authorizationList: [one] }\`), an
+EIP-5792 \`wallet_sendCalls\` params object (\`{ version, chainId, from,
+atomicRequired, calls }\`), one of these in a one-item array, or the text of any
+of them. A batch of more than one call has \`overview.what\` \`Batch\` and each
+call's own line in \`overview.calls\`, in order.
+
+\`request\` may also be a mined transaction, as a string: its hash (then
+\`chain\` is required) or an explorer link to it (Etherscan, Blockscout, OKLink,
+Tenderly… for the 20 networks; a test network Elume does not run, a user
+operation or a Safe transaction link is refused by name). It is read, rebuilt
+into the request it was (\`report.value.mined.rebuilt\`) and re-run at
+\`moment\`: "before" (default: just before it was mined, in its block) or
+"now" (as if sent now). \`report.value.mined\` holds the receipt's facts
+(status, block, gas, fee) apart from the re-run, and how the re-run compares
+(\`agreement\`: a status that differs makes the run inconclusive, never a
+verdict). The report speaks of the sender (\`perspective: Observer\`), not to it.
+A hash not found there is a 404, no one's request (a deposit) a 422: not charged.
+
 Send quantities as strings ("0x…"): an object \`request\` with an integer beyond
 2^53 is refused (400) because JSON cannot keep it exactly; a string \`request\`
 is passed on byte for byte and the core refuses such a number in it too.
 
-Optional fields: \`chain\` (if the request names none), \`at\` ("latest", a block
+Optional fields: \`moment\` ("before" | "now", for a transaction entered by its
+hash), \`chain\` (if the request names none), \`at\` ("latest", a block
 number, or a transaction hash: the state just before it), \`rpc\` (your https
 RPC), \`appData\` (a CoW order's app data document, exact bytes), \`auditors\`
 (ERC-8176 auditor addresses), \`fields\` ("gist": the short answer, {overview, layers headlines, brief, gist, accounts, meta}),
 \`explain\` (true: also a plain-language
-explanation, more credits), \`locale\` ("en" or "zh", the explanation's
+explanation; the same one point, more time), \`locale\` ("en" or "zh", the explanation's
 language). Unknown fields are a 400.
 The body is at most 256 KiB.
 
 200: \`{ report, evidence, explanation, meta }\`; \`meta.charged\` says what was
-taken (\`kind\` "allowance" | "credits" | "mixed" | "free", \`amount\`,
-\`credits\`, \`allowance\`, \`remaining\`). A transaction's request facts include
+taken: \`{ kind: "plan" | "pack", points: 1, left, frozen }\` (where the point came
+from, what you can still spend, pack points frozen without a plan), or
+\`{ kind: "free", points: 0, reason: "already_counted", countedAt, left }\`. A transaction's request facts include
 \`Value\` (the native coin amount it sends). An \`explanation\` is
 \`{ locale, lines: [{text, cites, basis, template?}] (0–3), more: {risks, unknowns},
 verified, degraded, turns, model }\`: what the gist means, never a verdict;
@@ -222,17 +262,25 @@ line). For a report the server produced itself they are cached for at most 7 day
 (never for a posted report); cached or not, an explanation costs the same. \`more\` counts what the lines leave to the report. Usually about 7 s; up to about
 20 s the first time a called function's source is read.
 \`lines: []\` (outcome nothing_to_add) means the brief already says it all: a
-valid answer, not charged (\`charged: {kind: "free", reason: "nothing_to_add"}\`;
-with inspect only the inspection is charged), at most 30 an hour.
+valid answer (on /api/v1/explain no point is used, \`charged: {kind: "free",
+reason: "nothing_to_add"}\`; with inspect the call costs its one point), at most 30 an hour.
 
-### 3. Pay when credits run out (x402)
+### 3. Pay when points run out (x402)
 
-A 402 answer is elume's own (it is not an x402 challenge itself):
+A 402 answer is elume's own (it is not an x402 challenge itself). \`reason\` says which:
 
-    { "error": "…", "code": "payment_required", "needed": 1, "credits": 0, "pending": 0,
-      "purchase": [ { "item": "credits", "name": "100 credits", "price": "2.00", "credits": "100",
+- \`no_plan\`: the account has no active plan. Points are spent with a plan;
+  packs only top one up, so \`purchase\` and \`checkout\` are empty and
+  \`subscribe\` holds the plan's sub3 checkout page (for a person with a wallet).
+  \`frozen\` counts pack points you hold: usable again once a plan is active.
+- \`no_points\`: a plan is active and no points are left: buy a pack (below), or
+  wait for the plan's next cycle.
+
+    { "error": "…", "code": "payment_required", "reason": "no_points", "needed": 1, "left": 0,
+      "frozen": 0, "pending": 0,
+      "purchase": [ { "item": "credits", "name": "100 credits", "price": "2.00", "points": "100",
                       "url": "${api}/v1/x402/<product>/credits?user=<your address>", "checkout": "…" } ],
-      "checkout": [ … ], "subscribe": [ … ] }
+      "checkout": [ … ], "subscribe": [] }
 
 1. If \`pending\` > 0, a payment is still confirming: wait a few seconds and retry
    the same request. Do not pay again.
@@ -244,7 +292,7 @@ A 402 answer is elume's own (it is not an x402 challenge itself):
    409 means the item cannot be bought for you now. Add \`&network=<chainId>\` to
    pay from another network sub3 lists in \`/v1/network\` \`sources\`.
 3. Repeat your inspect request (the same Idempotency-Key is fine). elume reads
-   your new order from sub3 (\`GET /v1/orders\`), credits it exactly once, and
+   your new order from sub3 (\`GET /v1/orders\`), adds its points exactly once, and
    answers. Until sub3 shows the order confirmed you get 402 with \`pending\` > 0:
    wait and retry.
 
@@ -254,16 +302,17 @@ A 402 answer is elume's own (it is not an x402 challenge itself):
 ## Other endpoints
 
 - \`POST ${origin}/api/v1/explain\` \`{ "report": <report from inspect or the browser>, "locale": "en" }\`
-  → \`{ explanation, evidence, charged }\`. Evidence is recomputed on the server.
+  → \`{ explanation, evidence, charged }\` (optional \`at\`, the state moment the report
+  was asked at, says which request it is for the 24-hour rule). Evidence is recomputed on the server.
   An explanation attests only to the report it was given: a posted report can be
   anything. For elume's own report of a request, use inspect with \`explain: true\`.
-- \`GET ${origin}/api/v1/account\` (Bearer) → plan, allowance, credits, buy links.
+- \`GET ${origin}/api/v1/account\` (Bearer) → plan, \`points\` {left, plan, pack, frozen}, buy links.
   \`?fresh=1\` re-reads sub3; \`?payer=0x…&orderId=0x…\` after a checkout.
 - \`GET ${origin}/api/v1/config\` → billing mode, sub3 site/api/product/origin, prices, and
   \`ai\` {enabled, provider, writer, verifier, reader}: where an explained report is sent (OpenRouter), which models write and check
   it, and which reads a called function's source.
-  \`hosts\` [{host, purpose, side, when}]: every host an inspection, an explanation or
-  sign-in can contact, one entry per use with exactly what is sent. Network and token
+  \`hosts\` [{id, host, purpose, sends, side, when}]: every host an inspection, an explanation,
+  sign-in or the site's page-view statistics can contact, one entry per use with exactly what is sent. Network and token
   logos come from ${ETHEREUM_DATA} (${chainLogoUrl('<id>').slice(ETHEREUM_DATA.length)},
   ${tokenLogoUrl('<id>', '<address>').slice(ETHEREUM_DATA.length)}): the only remote image origin pages allow.
 
@@ -275,8 +324,8 @@ A 402 answer is elume's own (it is not an x402 challenge itself):
 413 too_large · 429 rate_limited (wait \`Retry-After\` seconds: per user at most
 60 explanations an hour, 10 that failed verification, one at a time; a provider
 failure never counts as yours) ·
-502 unfaithful (no explanation survived the evidence check; not
-charged) · 503 not_configured | upstream (sub3 or the model could not answer:
+502 unfaithful (no explanation survived the evidence check; no point
+used) · 503 not_configured | upstream (sub3 or the model could not answer:
 unknown, never "unpaid"; retry later) | busy (this instance is running all the
 inspections it can; not charged; retry after \`Retry-After\`).
 `;

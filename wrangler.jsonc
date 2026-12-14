@@ -10,6 +10,8 @@
 	},
 	"workers_dev": true,
 	"preview_urls": true,
+	// The site's own domain. Cloudflare creates the DNS record and the certificate.
+	"routes": [{ "pattern": "elume.dev", "custom_domain": true }],
 	// Settings of the paid API (/api/v1). Empty means unset. Without
 	// SUB3_PRODUCT and APP_ORIGIN the paid endpoints answer 503 not_configured
 	// (fail closed); the free browser path (/inspect, /api/rpc) needs none of them.
@@ -17,9 +19,9 @@
 		// sub3 network: https://sub3.dev/sandbox (Arc Testnet, test USDC) or https://sub3.dev.
 		"SUB3_SITE": "https://sub3.dev/sandbox",
 		// The sub3 product, handle/key (e.g. elume/app), created in the sub3 dashboard.
-		"SUB3_PRODUCT": "",
+		"SUB3_PRODUCT": "elume/app",
 		// This Worker's one exact origin: sub3 session tokens are issued to it.
-		"APP_ORIGIN": "",
+		"APP_ORIGIN": "https://elume.dev",
 		// "off" only for local development: API open, a fixed dev identity, nothing charged.
 		// Honoured only in `vite dev` or on a localhost host; anywhere else it is a 503.
 		"ELUME_BILLING": "",
@@ -32,7 +34,15 @@
 		// "off": explanations never fetch contract sources.
 		"ELUME_AI_SOURCE": "",
 		// Addresses (comma-separated) allowed to read /api/v1/admin/ai-usage; empty: that endpoint is 404.
-		"ELUME_ADMINS": ""
+		"ELUME_ADMINS": "",
+		// Page-view statistics (Rybbit). Read at BUILD time (vite.config.ts: the CSP and the
+		// prerendered pages need them), and loaded only on a page whose origin is exactly
+		// PUBLIC_ANALYTICS_ORIGIN: never on localhost, in `vite dev`, the e2e suite or a preview
+		// URL. Any of the three empty: no analytics. What is sent, and the dashboard settings the
+		// privacy page depends on: docs/product-plan.md "Analytics", src/lib/analytics/analytics.ts.
+		"PUBLIC_ANALYTICS_SCRIPT": "https://tj.appsdata.org/api/script.js",
+		"PUBLIC_ANALYTICS_SITE_ID": "24ae5b823698",
+		"PUBLIC_ANALYTICS_ORIGIN": "https://elume.dev"
 	},
 	// The billing ledger and AI cost log (migrations/). Created on first deploy if
 	// it has no id; apply migrations with `wrangler d1 migrations apply DB --remote`.

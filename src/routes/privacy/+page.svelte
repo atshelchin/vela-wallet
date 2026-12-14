@@ -3,19 +3,43 @@
 	the address lists, your token list and GoPlus, kept by #lib/ui/lists.svelte.ts
 	and applied to every inspection), every host an inspection (an
 	explanation, sign-in) can contact with exactly what is sent (#lib/hosts.ts,
-	the list `/api/v1/config` serves), and the models "Explain" uses, as the
-	server's config names them. Nothing here is hard-coded beside those two.
+	the list `/api/v1/config` serves, in English; shown in the reader's language
+	from its translation keyed by id, #lib/ui/i18n/hosts.zh.ts), and the models
+	"Explain" uses, as the server's config names them. Nothing here is
+	hard-coded beside those two.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Rich from '#lib/ui/Rich.svelte';
-	import { friendlyModel } from '#lib/ui/ai/models.ts';
+	import { friendlyModel, friendlyProvider } from '#lib/ui/ai/models.ts';
 	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import Seo from '#lib/seo/Seo.svelte';
+	import { breadcrumbs } from '#lib/seo/jsonld.ts';
 	import { account } from '#lib/account/session.svelte.ts';
-	import { HOSTS } from '#lib/hosts.ts';
+	import { ETHEREUM_DATA, HOSTS } from '#lib/hosts.ts';
+	import { HOST_WORDS } from '#lib/ui/i18n/hosts.ts';
 	import { LIST_IDS, lists } from '#lib/ui/lists.svelte.ts';
+	import { OPT_OUT_KEY } from '#lib/analytics/analytics.ts';
+
+	/**
+	 * This browser's page views counted or not (D5, round u23): the tracker's own opt-out key, set
+	 * or removed here, in place of a console command. Read once the page runs in the browser.
+	 */
+	let counted = $state(true);
+	let countChanged = $state(false);
+	function setCounted(on: boolean) {
+		try {
+			if (on) localStorage.removeItem(OPT_OUT_KEY);
+			else localStorage.setItem(OPT_OUT_KEY, '1');
+			counted = on;
+			countChanged = true;
+		} catch {
+			// Storage refused: the tracker cannot read it either, and loads nothing (analytics.ts).
+			counted = false;
+		}
+	}
 
 	/** Your token list as typed, and whether the last save of it was refused. */
 	let draft = $state('');
@@ -28,6 +52,11 @@
 	onMount(() => {
 		account.start();
 		lists.start();
+		try {
+			counted = localStorage.getItem(OPT_OUT_KEY) === null;
+		} catch {
+			counted = false;
+		}
 		draft = lists.value.token_lists[0] ?? '';
 		ready = true;
 	});
@@ -43,21 +72,43 @@
 
 	const t = $derived(i18n.t);
 	const config = $derived(account.config);
-	/** The list's own words are English: marked so in another language. */
+	/** The host list in the reader's language, by entry id (the list itself is English). */
+	const local = $derived(HOST_WORDS[i18n.code]);
+	/** The list's own English words, where no translation is shown: marked so. */
 	const en = $derived(i18n.foreign ? 'en' : undefined);
 	/** "What for", without the "Sent: …" the list appends (it has its own column). */
 	const useOf = (purpose: string) => purpose.replace(/\. Sent: [\s\S]*$/, '');
 </script>
 
-<svelte:head>
-	<title>{t.privacy.metaTitle}</title>
-	<meta name="description" content={t.privacy.description} />
-</svelte:head>
+<Seo
+	title={t.privacy.metaTitle}
+	description={t.privacy.description}
+	jsonld={[breadcrumbs(i18n.tag, [{ name: 'Elume', path: '/' }, { name: t.privacy.title }])]}
+/>
 
 <main id="main" class="container privacy">
 	<header class="head">
 		<h1>{t.privacy.title}</h1>
 		<p class="lede"><Icon name="lock" size={16} /><span>{t.privacy.lede}</span></p>
+		<!-- Who receives what, in five lines (D5): the full host list is at the end. -->
+		<ul class="summary" data-testid="privacy-summary">
+			{#each t.privacy.summary(new URL(ETHEREUM_DATA).host) as line (line)}<li>{line}</li>{/each}
+		</ul>
+		<p class="muted" data-testid="analytics"><Rich text={t.privacy.analytics} /></p>
+		<label class="switch count" data-testid="count-views">
+			<input
+				type="checkbox"
+				role="switch"
+				checked={counted}
+				disabled={!ready}
+				onchange={(e) => setCounted(e.currentTarget.checked)}
+			/>
+			<span class="text"><span class="name">{t.privacy.countViews}</span>{#if countChanged && !counted}<span
+						class="what"
+						role="status">{t.privacy.countViewsOff}</span
+					>{/if}</span
+			>
+		</label>
 	</header>
 
 	<section aria-labelledby="stays">
@@ -72,7 +123,7 @@
 		<p>{t.privacy.rpc}</p>
 		<p>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus a query -->
-			<a href={`${resolve('/inspect')}?settings=rpc`}>{t.privacy.ownRpc} →</a>
+			<a href={`${i18n.href(resolve('/inspect'))}?settings=rpc`}>{t.privacy.ownRpc} →</a>
 		</p>
 	</section>
 
@@ -174,15 +225,30 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each HOSTS as h, i (i)}
-					<tr>
-						<td data-label={t.privacy.cols.host}><code>{h.host}</code></td>
-						<td data-label={t.privacy.cols.use} lang={en}>{useOf(h.purpose)}</td>
-						<td data-label={t.privacy.cols.sends} lang={en}>{h.sends}</td>
-						<td data-label={t.privacy.cols.when}
-							><span lang={en}>{h.when}</span>
-							<span class="side">· {t.privacy.side[h.side] ?? h.side}</span></td
+				{#each HOSTS as h (h.id)}
+					{@const w = local?.[h.id]}
+					<tr data-host={h.id}>
+						<td data-label={t.privacy.cols.host}
+							>{#if w?.host}<span class="where"><Rich text={w.host} /></span>{:else}<code
+									>{h.host}</code
+								>{/if}</td
 						>
+						{#if w}
+							<td data-label={t.privacy.cols.use}><Rich text={w.use} /></td>
+							<td data-label={t.privacy.cols.sends}><Rich text={w.sends} /></td>
+							<td data-label={t.privacy.cols.when}
+								><Rich text={w.when} />
+								<span class="side">· {t.privacy.side[h.side] ?? h.side}</span></td
+							>
+						{:else}
+							<!-- The label (::before) keeps the page's language; only the value is English. -->
+							<td data-label={t.privacy.cols.use}><span lang={en}>{useOf(h.purpose)}</span></td>
+							<td data-label={t.privacy.cols.sends}><span lang={en}>{h.sends}</span></td>
+							<td data-label={t.privacy.cols.when}
+								><span lang={en}>{h.when}</span>
+								<span class="side">· {t.privacy.side[h.side] ?? h.side}</span></td
+							>
+						{/if}
 					</tr>
 				{/each}
 			</tbody>
@@ -194,7 +260,7 @@
 		{#if config?.ai?.enabled}
 			<p title="{config.ai.writer} · {config.ai.verifier}">
 				{t.privacy.ai(
-					config.ai.provider,
+					friendlyProvider(config.ai.provider),
 					friendlyModel(config.ai.writer),
 					friendlyModel(config.ai.verifier)
 				)}
@@ -264,6 +330,9 @@
 		font-size: var(--text-xs);
 		overflow-wrap: anywhere;
 	}
+	.hosts .where {
+		font-size: var(--text-sm);
+	}
 	.hosts th:first-child {
 		width: 22%;
 	}
@@ -275,6 +344,14 @@
 	}
 	.lists {
 		scroll-margin-top: 5rem;
+	}
+	/* Who receives what (D5): the page's first answer, in body ink. */
+	.summary {
+		color: var(--ink);
+	}
+	.switch.count {
+		max-width: var(--measure);
+		padding-top: 0;
 	}
 	.switches {
 		gap: 0;
@@ -389,6 +466,17 @@
 		}
 		.lede {
 			font-size: var(--text-base);
+		}
+		/* A phone: each row is a card, each label above its text (long sentences get the full width). */
+		.hosts td,
+		.hosts td:first-child {
+			padding: 0.2rem 0 !important;
+		}
+		.hosts td::before {
+			position: static;
+			display: block;
+			width: auto;
+			margin-bottom: 0.1rem;
 		}
 	}
 </style>

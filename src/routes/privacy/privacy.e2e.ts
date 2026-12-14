@@ -40,6 +40,25 @@ test('by default every list is on and GoPlus is asked', async ({ page }) => {
 	await expect.poll(() => urls.some((u) => u.includes('scamsniffer'))).toBe(true);
 });
 
+test('the host table reads in the page language: Chinese on zh, no Chinese on en', async ({
+	page
+}) => {
+	await network(page);
+	await page.goto('/privacy?lang=zh');
+	const relay = page.locator('table.hosts tr[data-host="site-rpc-relay"]');
+	await expect(relay).toContainText('Elume 的 RPC 中转：读取链上状态');
+	await expect(relay).toContainText('整笔交易（发送方、接收方、金额、调用数据）');
+	await expect(relay.locator('code', { hasText: 'eth_createAccessList' })).toBeVisible();
+	await expect(relay).not.toContainText('the whole transaction');
+	await expect(page.locator('table.hosts [lang="en"]')).toHaveCount(0);
+
+	await page.goto('/privacy?lang=en');
+	await expect(relay).toContainText("Elume's RPC relay, for chain reads");
+	expect(await page.locator('table.hosts').innerText()).not.toMatch(
+		/[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/
+	);
+});
+
 test('a switch turned off is kept after a reload, and the next inspection follows it', async ({
 	page
 }) => {
@@ -49,7 +68,7 @@ test('a switch turned off is kept after a reload, and the next inspection follow
 	await expect(goplus).toBeChecked();
 	// Beside the switch: what GoPlus is sent.
 	await expect(page.locator('#lists')).toContainText(
-		'each profiled address (at most four per inspection) is sent to GoPlus'
+		'each profiled address is sent to GoPlus at api.gopluslabs.io, with the chain ID'
 	);
 	await goplus.click();
 	await page.locator('#lists [data-list="scamsniffer"]').click();

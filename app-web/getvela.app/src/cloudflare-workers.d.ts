@@ -14,7 +14,7 @@ declare module 'cloudflare:workers' {
 
 	/** The bindings in wrangler.jsonc. */
 	export const env: {
-		/** R2 mirror of the latest Releases (spec 065, A5), also bug-report screenshots. Absent until the bucket exists. */
+		/** R2: bug-report screenshots (the bucket of the retired download mirror, spec 065 A5). Absent until the bucket exists. */
 		DOWNLOADS?: import('@cloudflare/workers-types').R2Bucket;
 	};
 	export const waitUntil: Workers['waitUntil'];

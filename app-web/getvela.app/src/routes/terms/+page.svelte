@@ -22,8 +22,8 @@
 		<h2>1. Who we are, and acceptance</h2>
 		<p>
 			Vela Wallet ("Vela") is made and run by Shelchin ("we"), an individual developer. These terms
-			cover the website, the Vela apps and browser extension, and the backend services we run. By
-			using any of them you agree to these terms; if you do not agree, do not use them.
+			cover the website, the Vela web wallet, and the backend services we run. By using any of them
+			you agree to these terms; if you do not agree, do not use them.
 		</p>
 	</section>
 
@@ -77,9 +77,9 @@
 				operator, does not pay for your transaction, and is not refundable.
 			</li>
 			<li>
-				<strong>Apps.</strong> The web wallet and the browser extension are free, and are distributed
-				by us directly, not through an app store. Anything you are entitled to under consumer law is unaffected
-				by these terms. You can also build any Vela app from its source code at no charge.
+				<strong>The wallet.</strong> The web wallet is free, and is offered by us directly, not through
+				an app store. Anything you are entitled to under consumer law is unaffected by these terms. You
+				can also build it from its source code at no charge.
 			</li>
 		</ul>
 	</section>

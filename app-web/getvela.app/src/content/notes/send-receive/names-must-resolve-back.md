@@ -34,7 +34,7 @@ and compares the address that comes back with the one it started from. The name 
 address only when the two match.
 
 The rule covers every name service Vela reads: ENS, Basenames, .bnb, .arb and .g. It lives in the
-shared core, so the web wallet and the extension apply the same check. The check was added on 22
+shared core, so every part of the wallet applies the same check. The check was added on 22
 September 2026. Before that, Vela showed the reverse name as it was.
 
 ## When the check can't finish

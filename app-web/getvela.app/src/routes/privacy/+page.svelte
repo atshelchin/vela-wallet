@@ -22,8 +22,8 @@
 		<h2>Who we are</h2>
 		<p>
 			Vela Wallet is made and run by Shelchin ("we"), an individual developer. We are the data
-			controller for this website, the Vela apps and browser extension, and the backend services we
-			run for them. For privacy questions or requests, open an issue at
+			controller for this website, the Vela web wallet, and the backend services we run for it. For
+			privacy questions or requests, open an issue at
 			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
 				>github.com/atshelchin/vela-wallet/issues</a
 			>. Issues are public, so put in one only what the request needs.
@@ -50,8 +50,8 @@
 				the website has no sign-up or newsletter.
 			</li>
 			<li>
-				<strong>How you use Vela.</strong> The web wallet and the browser extension collect no usage statistics:
-				which screens you open and what you do in them is never sent anywhere.
+				<strong>How you use Vela.</strong> The web wallet collects no usage statistics: which screens
+				you open and what you do in them is never sent anywhere.
 			</li>
 		</ul>
 	</section>
@@ -126,7 +126,9 @@
 				where you confirm a signature, a static page. The wallet fetches the page to check it by its
 				hash; the signing request is handed to the page inside your browser, never sent to the host,
 				and the page's own security policy stops it from making any network request. Its answer goes
-				straight back to the Vela app on your device.
+				straight back to the web wallet on your device. SignThis's own Chrome extension, if you
+				install it, is the same page from your browser's extensions: it is not fetched from any
+				host, and it makes no network request either.
 			</li>
 		</ul>
 		<p>We do not sell or share this data, build profiles from it, or use it for advertising.</p>
@@ -166,8 +168,7 @@
 		<h2>What stays on your device</h2>
 		<p>
 			Your account list, transaction history, settings, RPC provider keys, and the permissions
-			you've given dApps are stored in the app's storage on your device (in the browser for the web
-			wallet and extension).
+			you've given dApps are stored in the web wallet's storage in your browser.
 		</p>
 		<p>
 			<strong>Signing out</strong> removes your accounts from the app but keeps your history and
@@ -211,8 +212,7 @@
 				<strong>Analytics:</strong> we use Rybbit, a cookieless analytics tool, served from
 				<code>tj.appsdata.org</code>, to count page views and clicks on some buttons and which
 				sections of the home page are viewed. It sets no cookies and we don't use it for advertising
-				or share it. This is the website only: the web wallet and the extension load no analytics
-				and send none.
+				or share it. This is the website only: the web wallet loads no analytics and sends none.
 			</li>
 			<li>
 				<strong>Fonts:</strong> pages load fonts from Google Fonts, so Google receives your IP address
@@ -230,56 +230,14 @@
 	</section>
 
 	<section>
-		<h2>The browser extension</h2>
+		<h2>The retired browser extension</h2>
 		<p>
-			The extension is the Vela wallet packaged for Chrome, so what this page says about the apps
-			applies to it too, including bug reports. To let dApps find the wallet, it adds a wallet
-			provider (EIP-1193 and EIP-6963) to every web page you open, in the page's main frame only.
-			The provider does not read the page's text, forms or anything else on it; it only receives the
-			requests a site sends to the wallet.
-		</p>
-		<ul>
-			<li>
-				<strong>Requests that need no signature</strong> — such as reading a balance, a contract or the
-				latest block, or passing on a transaction that is already signed — are sent on to the RPC nodes
-				and relay set in your wallet, for the network that site is on. This happens for any site that
-				asks, whether or not you have connected it. The extension sends them, not the site, and the node
-				or relay receives the request and your IP address.
-			</li>
-			<li>
-				<strong>Connecting and signing</strong> — a site learns your address only after you approve a
-				connection, and your wallet signs or sends nothing until you approve it in Vela's side panel or
-				window with one of your keys.
-			</li>
-			<li>
-				<strong>What it keeps in your browser</strong> — the sites you connected and the address each
-				may see; the network each site switched to (a site can ask to switch before you connect it, so
-				this can include sites you never connected); and, in your activity, each request you approved,
-				with the site's address, the message or transaction, and its status. While the browser is open
-				it also keeps the requests waiting for your answer and a short log of the sites that asked to
-				connect or sign; these are cleared when the browser closes.
-			</li>
-			<li>
-				<strong>Update check</strong> — Vela distributes the extension itself, not through the
-				Chrome Web Store, so the extension asks this website for the latest release's version number
-				(a GET of
-				<code>getvela.app/extension/latest.json</code>) from time to time, to tell you when a new
-				one is out. The request carries nothing about you or your wallet; like any request it
-				reaches our server with your IP address. The extension never downloads or installs anything
-				by itself.
-			</li>
-			<li>
-				<strong>Feedback</strong> sent from the extension works as described under Bug reports. Its device
-				details also include counts of the extension's own errors, never site names.
-			</li>
-		</ul>
-		<p>
-			The extension does not keep a list of the pages you visit. To tell a site's open tabs about a
-			change, such as a disconnect, it checks which of your open tabs belong to that site, without
-			storing their addresses; when it is first installed it counts the pages already open, only to
-			say whether they need a reload. It cannot be turned on in Incognito windows. Apart from the
-			requests and the services described on this page, it sends nothing. Removing the extension
-			deletes what it stored in your browser; your passkeys stay with your passkey provider.
+			Vela used to come as a Chrome extension too. It was retired in December 2026: Vela is the web
+			wallet. If it is still installed, it keeps what it stored in your browser until you remove it,
+			and its update check (a GET of <code>getvela.app/extension/latest.json</code>, which carried
+			nothing about you or your wallet) is now answered that there is no newer version. Removing the
+			extension deletes what it stored in your browser; your passkeys stay with your passkey
+			provider.
 		</p>
 	</section>
 
@@ -293,7 +251,7 @@
 			<li>
 				Relay operation records: between one hour and 14 days; logs as kept by our hosting provider.
 			</li>
-			<li>On your device: until you clear them or remove the extension.</li>
+			<li>On your device: until you clear them.</li>
 		</ul>
 	</section>
 

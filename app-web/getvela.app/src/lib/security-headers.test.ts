@@ -53,7 +53,7 @@ describe('the privacy page', () => {
 	).replace(/\s+/g, ' ');
 
 	it('says the wallet collects no usage statistics (spec 111 D10)', () => {
-		expect(page).toContain('The web wallet and the browser extension collect no usage statistics');
+		expect(page).toContain('The web wallet collects no usage statistics');
 		// The opt-in era's words are gone.
 		expect(page).not.toContain('Share anonymous usage statistics');
 		expect(page).not.toContain('only if you turn them on');

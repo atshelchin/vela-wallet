@@ -26,8 +26,8 @@ in its corner. There is no Reject button next to the main one, so there's no sec
 by mistake.
 
 Pressing the button doesn't sign anything on its own. In the web wallet it opens SignThis, the
-separate page where every web wallet signature is confirmed with your passkey. In the extension, it
-opens SignThis or, if you chose the extension's own confirm for that account, your passkey prompt.
+separate page where every signature is confirmed with your passkey — its web page, or its own
+extension if you chose that for the wallet.
 Approving the passkey with Face ID, a fingerprint, the device PIN or your security key is the second
 step.
 

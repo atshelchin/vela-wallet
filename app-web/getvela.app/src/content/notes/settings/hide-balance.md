@@ -33,7 +33,7 @@ to every wallet on that device.
 
 ## What it hides
 
-In the web wallet and the extension, hiding covers:
+In the web wallet, hiding covers:
 
 - the total on the home screen
 - each asset's balance and value

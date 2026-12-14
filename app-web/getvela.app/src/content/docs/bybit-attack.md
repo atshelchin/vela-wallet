@@ -87,8 +87,8 @@ in [SignThis](/docs/clear-signing-self-host), an independent single-page signer
 that reads the request and performs the WebAuthn signature on its own — a page
 that does not share the main app's supply chain: the app only hands it the
 request, and the page computes what gets signed itself. _Status (December 2026):
-the web wallet confirms only in SignThis; the extension may also confirm in its
-own screen. Before every signature Vela checks the page's bytes against the
+the web wallet confirms only in SignThis — its web page, or SignThis's own
+extension. Before every signature Vela checks the page's bytes against the
 releases it ships with and refuses one that doesn't match — your own deployment
 too. A tampered interface can't make you sign something other than what
 SignThis shows, but a fully compromised app on the same passkey domain can still
@@ -111,7 +111,7 @@ sign on your behalf without you present.
 
 **Self-hosting as the backstop.** The apps and the backend services are open
 source. If you do not want to trust our build pipeline at all, build the
-extension or the web wallet yourself and run the services you need — the
+web wallet yourself and run the services you need — the
 [self-hosting guide](/docs/self-hosting) walks through it. That takes our build
 pipeline out of the chain of trust; you still trust the code you build, so read
 it.

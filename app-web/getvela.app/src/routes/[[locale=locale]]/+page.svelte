@@ -242,9 +242,8 @@
 			<h1>{m.home.hero.headline}</h1>
 			<p class="subtitle">{m.home.hero.subtitle}</p>
 			<div class="hero-buttons">
-				<!-- Not straight to the web wallet: the same wallet also comes as a
-				     browser extension (spec 111 D9: those two, nothing else), so the
-				     first click is a choice, not a destination. -->
+				<!-- To the page that says what Vela is and how to start (the web
+				     wallet, and the optional SignThis extension, spec 111 D15). -->
 				<a
 					href={L('/get-started')}
 					class="btn btn-primary btn-hero"

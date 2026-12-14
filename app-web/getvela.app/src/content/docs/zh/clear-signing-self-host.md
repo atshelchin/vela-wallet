@@ -1,7 +1,7 @@
 ---
 title: SignThis，以及运行你自己的部署
 description: Vela 在哪里让你确认交易和消息、每个 SignThis 页面打开前如何校验，以及怎样让 Vela 使用你自己的部署。
-source: 1d641c7ff43d
+source: b2ec441b5506
 ---
 
 <script>
@@ -21,7 +21,7 @@ Spec 111 B18。旧的可信签名页（sign.getvela.app）已停用；完整的�
 ## 在哪里确认
 
 - **网页钱包只在 SignThis 中确认。** 它的代码每次访问都从服务器重新加载，所以它从不作为你确认的地方。
-- **Chrome 扩展**可以按钱包选择：扩展自带的确认界面（它的代码安装在你的电脑上，不是每次加载），或 SignThis。
+- **SignThis 有两种形态：**它的网页，或它自己的 Chrome 扩展——安装在你的电脑上，不是每次加载，并且不依赖 getvela.app 也能为它签名（[SignThis 扩展](/zh/docs/signthis-extension)）。扩展是按钱包选择的，适用于 getvela.app 钱包。
 
 ## SignThis 页面如何校验
 
@@ -29,7 +29,7 @@ SignThis 只有一种构建：同一版本的每个部署提供完全相同的�
 
 ## 哪个 SignThis 能为你的钱包签名
 
-通行密钥属于一个域名。SignThis 页面只能使用它的主机所在域名的通行密钥——`signthis.getvela.app` 为 getvela.app 钱包签名。通行密钥属于你自己域名的钱包，需要部署在那个域名上的 SignThis，或使用 Chrome 扩展。
+通行密钥属于一个域名。SignThis 页面只能使用它的主机所在域名的通行密钥——`signthis.getvela.app` 为 getvela.app 钱包签名。通行密钥属于你自己域名的钱包，需要部署在那个域名上的 SignThis。
 
 ## 运行你自己的部署
 

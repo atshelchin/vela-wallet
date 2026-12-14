@@ -1,13 +1,11 @@
 /**
  * Where this site sends people to get Vela: the web wallet, untagged — the
  * wallet collects no usage statistics (spec 111 D10), so a campaign tag on
- * the link would be read by nobody. The browser extension is downloaded from
- * this site (`/download/<platform>`).
+ * the link would be read by nobody. Vela is the web wallet (spec 111 D15):
+ * nothing is downloaded from this site.
  *
  * There are no store links, and there will be none: an app store must never
- * be a precondition for a person to reach their assets (spec 111 D8). Vela has
- * no phone apps, and the extension is distributed by Vela itself, not through
- * the Chrome Web Store.
+ * be a precondition for a person to reach their assets (spec 111 D8).
  */
 
 export const WEB_WALLET = 'https://wallet.getvela.app/';

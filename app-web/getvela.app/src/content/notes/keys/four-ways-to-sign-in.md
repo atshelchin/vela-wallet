@@ -38,7 +38,7 @@ your phone can be used from your laptop by scanning a QR code.
 
 ## Where each option is available
 
-The web wallet and the extension offer all three. Whether "This device" works depends on the
+The web wallet offers all three. Whether "This device" works depends on the
 browser and the operating system: it needs a passkey provider, such as iCloud Keychain, Google
 Password Manager, Windows Hello or a password manager that stores passkeys. A phone by QR code needs
 Bluetooth on both devices. A USB security key works wherever the browser supports one.

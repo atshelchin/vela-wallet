@@ -31,8 +31,8 @@ description: 'How to receive and send with Vela — one address on every network
    recipient, if any.
 4. **Confirm** with one of your keys — Face ID, a fingerprint, a PIN, or a touch
    and PIN on your security key. The web wallet asks you to confirm in
-   [SignThis](/docs/clear-signing-self-host); the extension uses SignThis or its
-   own confirm screen, whichever you chose for the wallet.
+   [SignThis](/docs/clear-signing-self-host): its web page, or its own extension
+   if you chose that for the wallet.
 
 ### Sending to many, or sweeping
 

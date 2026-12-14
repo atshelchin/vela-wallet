@@ -1,9 +1,9 @@
 ---
 title: "Why the wallet's rules live in one Rust core"
 nav: 'One Rust core'
-description: 'The rules for money, keys and signing live in one Rust library, vela-core, which the web wallet and the extension run as WebAssembly.'
+description: 'The rules for money, keys and signing live in one Rust library, vela-core, which the web wallet runs as WebAssembly.'
 facts:
-  - 'Runs under | Web wallet, browser extension'
+  - 'Runs under | Web wallet'
   - 'Shared core | vela-core, in Rust'
   - 'Delivered as | WebAssembly'
   - 'Old app deleted | 11 September 2026'
@@ -21,7 +21,7 @@ featured: true
 draft: true
 ---
 
-Vela is the web wallet and the browser extension, both built from one SvelteKit app. Anything
+Vela is the web wallet, a SvelteKit app. Anything
 involving money, keys or signing is decided by one Rust crate, vela-core, compiled to WebAssembly.
 The app draws what the core decides and carries out what it asks for, such as a passkey prompt, a
 storage write or an RPC call.
@@ -44,8 +44,8 @@ The calculations moved to Rust on 28 July 2026, and the business rules followed 
 The React Native app was deleted on 11 September 2026.
 
 The rules are tested in Rust, without a browser or a network, against a corpus of test vectors that
-is also replayed through the WebAssembly file the web wallet ships. The web wallet and the
-extension load that same file, so the two can't disagree about an address or a fee.
+is also replayed through the WebAssembly file the web wallet ships, so the tests and the wallet
+can't disagree about an address or a fee.
 
 The cost is size: the web wallet downloads a WebAssembly file of several megabytes before it
 starts.

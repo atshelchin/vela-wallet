@@ -10,8 +10,7 @@ description: 'Create a Vela wallet with one to seven keys — what each step doe
 # Create your wallet
 
 Creating a wallet takes a minute or two. Open the web wallet at
-[wallet.getvela.app](https://wallet.getvela.app/) — or the browser extension —
-and choose **Create Wallet**.
+[wallet.getvela.app](https://wallet.getvela.app/) and choose **Create Wallet**.
 
 ## Steps
 
@@ -27,9 +26,7 @@ and choose **Create Wallet**.
    getvela.app passkey is created in [SignThis](/docs/clear-signing-self-host),
    which opens in a window when you press the button. Your device creates the
    passkey and then signs once with it, so Vela knows the key really works before
-   going on. In the extension you can first choose a **domain of your own** for
-   the wallet's passkeys; a passkey belongs to its domain for good, and whoever
-   controls that domain can ask it to sign.
+   going on.
 4. **Add more keys, if you want.** Up to seven in total, of any kind. Any one of
    them will be able to sign on its own. If your only key isn't synced anywhere —
    a security key, or Windows Hello — Vela asks for a second one, because a

@@ -129,19 +129,19 @@ test.describe('one canonical URL per page, no dead links for removed locales (§
 });
 
 /**
- * Spec 111 D8: the extension is distributed by Vela itself. Its install and
- * update steps live at `/get-started#extension` (and `/zh/…`), which the
- * extension's own "new version available" notice links to; no page offers a
- * store, and the phones' and the desktop's association files are gone.
+ * Spec 111 D8/D9/D15: Vela is the web wallet. No page offers a store; the
+ * phones' and the desktop's association files are gone; `/get-started` keeps
+ * its `#extension` anchor (old pages and the retired extension's own notice
+ * link to it), now for SignThis's extension, the optional signing path.
  */
-test.describe('self-distributed, no stores, no phone or desktop apps (spec 111 D8/D9)', () => {
+test.describe('the web wallet, no stores, no apps or extension of its own (spec 111 D8/D9/D15)', () => {
 	for (const path of ['/get-started', '/zh/get-started']) {
-		test(`${path} holds the extension's install instructions at #extension`, async ({
+		test(`${path} points to SignThis's extension at #extension, and to no store`, async ({
 			request
 		}) => {
 			const html = await (await request.get(path)).text();
 			expect(html).toMatch(/id="extension"/);
-			expect(html).toContain('chrome://extensions');
+			expect(html).toContain('docs/signthis-extension');
 			expect(html).not.toMatch(/apps\.apple\.com|play\.google\.com|chromewebstore\.google\.com/);
 		});
 	}
@@ -153,13 +153,38 @@ test.describe('self-distributed, no stores, no phone or desktop apps (spec 111 D
 
 	// Spec 111 D9: the desktop app is gone. Its download links land on the page
 	// that says what Vela is now; its updater's feed address says 410 Gone.
-	// (`/extension/latest.json` reads GitHub, so it is unit-tested with a stubbed
-	// fetch, not here.)
 	for (const id of ['macos-arm64', 'windows-x64', 'linux-deb-x64', 'linux-flatpak-arm64']) {
 		test(`/download/${id} → /get-started`, async ({ request }) => {
 			const res = await request.get(`/download/${id}`, { maxRedirects: 0 });
 			expect(res.status()).toBe(308);
 			expect(res.headers()['location']).toBe('/get-started');
+		});
+	}
+
+	// D15: the extension's download link lands on the page that says what to
+	// do now; its update feed says 410 Gone and names that page.
+	test('/download/extension → /docs/vela-extension', async ({ request }) => {
+		const res = await request.get('/download/extension', { maxRedirects: 0 });
+		expect(res.status()).toBe(308);
+		expect(res.headers()['location']).toBe('/docs/vela-extension');
+	});
+
+	test('the extension update feed is 410 Gone, as JSON, naming the page', async ({ request }) => {
+		const res = await request.get('/extension/latest.json', { maxRedirects: 0 });
+		expect(res.status()).toBe(410);
+		const body = await res.json();
+		expect(body.error).toBe('gone');
+		expect(body.page).toBe('https://getvela.app/docs/vela-extension');
+	});
+
+	for (const path of [
+		'/docs/vela-extension',
+		'/docs/signthis-extension',
+		'/zh/docs/vela-extension',
+		'/zh/docs/signthis-extension'
+	]) {
+		test(`${path} is a page`, async ({ request }) => {
+			expect((await request.get(path)).status()).toBe(200);
 		});
 	}
 

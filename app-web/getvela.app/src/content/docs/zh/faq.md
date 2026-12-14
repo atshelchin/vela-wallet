@@ -1,7 +1,7 @@
 ---
 title: 常见问题
 description: '关于托管、钥匙、恢复、网络、费用、Vela 能看到什么、开源，以及 Vela 不在了会怎样的简短回答。'
-source: 6fee48c49c2e
+source: 80dcef908d81
 ---
 
 # 常见问题
@@ -35,7 +35,7 @@ source: 6fee48c49c2e
 
 ## 要花多少钱？
 
-- **应用本身：**网页钱包和浏览器扩展都免费，而且都不经过任何应用商店。你也可以从源码编译其中任何一个。
+- **钱包本身：**网页钱包免费，不经过任何应用商店。你也可以从源码编译它。
 - **每笔交易：**从你的钱包付给提交它的中继一笔手续费——默认是 Vela 的中继，你也可以换成其他中继
   或自己部署一个。它包含 gas 和中继的利润，最低约 0.01 美元。确切金额在你签名前显示在确认页上，
   并写在你签名的内容里。没有押金，也没有订阅费。[手续费怎么算](/zh/docs/networks-and-fees#fee)。
@@ -43,9 +43,13 @@ source: 6fee48c49c2e
 
 ## 能用 Vela 连接 dApp 吗？
 
-能，通过 Vela 浏览器扩展（Chrome、Edge、Brave）。支持 Vela Connect 的网站还可以在一个窗口里打开
-wallet.getvela.app 上的网页钱包，请它在那里签名。Vela 钱包里没有自带浏览器。
-见[安装](/zh/docs/install#dapps)。
+能，在支持 Vela Connect 的网站上：它在一个窗口里打开 wallet.getvela.app 上的网页钱包，请它在那里签名。
+Vela 钱包里没有自带浏览器，也没有浏览器扩展。见[安装](/zh/docs/install#dapps)。
+
+## 我装过 Vela 浏览器扩展，现在怎么办？
+
+它已停用。请使用 [wallet.getvela.app](https://wallet.getvela.app/)，用同一个通行密钥登录：同样的钥匙打开同一个钱包、
+同一个地址。然后你就可以移除扩展了。[更多说明，包括用你自己的域名创建的钱包](/zh/docs/vela-extension)。
 
 ## Vela 能看到什么、能做什么？
 
@@ -57,7 +61,7 @@ signthis.getvela.app 加载（除非你添加了自己部署的 SignThis），�
 
 ## Vela 开源吗？
 
-是的，全部开源，都采用 MIT 许可：网页钱包、浏览器扩展和它们共用的核心，以及中继，代码都在
+是的，全部开源，都采用 MIT 许可：网页钱包和它的核心、SignThis 和它的扩展，以及中继，代码都在
 [GitHub](https://github.com/atshelchin/vela-wallet) 上。你可以运行自己的中继——
 见[自托管指南](/zh/docs/self-hosting)。
 
@@ -68,8 +72,8 @@ signthis.getvela.app 加载（除非你添加了自己部署的 SignThis），�
 
 ## 如果 Vela 关门了呢？
 
-你的资金留在链上你自己的 Safe 里。对于已有的钱包，Vela 浏览器扩展（包括你自己编译的扩展）不依赖
-getvela.app 也能继续用，每一项服务都是开源的、别人也能运行。[自托管指南](/zh/docs/self-hosting#if-getvela-app-disappears)
+你的资金留在链上你自己的 Safe 里。对于已有的钱包，SignThis 自己的扩展（包括你自己编译的扩展）在你自己运行的
+网页钱包副本请求时，不依赖 getvela.app 也能用你 getvela.app 的通行密钥签名；每一项服务都是开源的、别人也能运行。[自托管指南](/zh/docs/self-hosting#if-getvela-app-disappears)
 列出了每条路及其限制。
 
 ## 我的问题这里没有。

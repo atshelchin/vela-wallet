@@ -25,6 +25,7 @@ export const sidebar: SidebarGroup[] = [
 		items: [
 			{ slug: 'introduction', title: 'Introduction' },
 			{ slug: 'install', title: 'Install Vela' },
+			{ slug: 'signthis-extension', title: 'The SignThis extension' },
 			{ slug: 'create-wallet', title: 'Create your wallet' },
 			{ slug: 'why-vela', title: 'Why we built Vela' }
 		]
@@ -74,7 +75,8 @@ export const sidebar: SidebarGroup[] = [
 		title: 'Reference',
 		items: [
 			{ slug: 'whitepaper', title: 'Whitepaper' },
-			{ slug: 'faq', title: 'FAQ' }
+			{ slug: 'faq', title: 'FAQ' },
+			{ slug: 'vela-extension', title: 'The retired Vela extension' }
 		]
 	}
 ];

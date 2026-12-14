@@ -18,7 +18,7 @@ if a password manager syncs it, the manager holds it, encrypted, on your behalf.
 ## What a passkey is
 
 A passkey is a public/private key pair made for one website — for Vela,
-`getvela.app`, unless you gave a wallet in the extension a domain of your own. An app never receives the private key; it can only ask the
+`getvela.app`. An app never receives the private key; it can only ask the
 authenticator to sign something, and the authenticator asks you first.
 
 Where the private key lives depends on the kind of key:
@@ -61,8 +61,8 @@ hardware security key that syncs nowhere.
 
 ## What signing feels like
 
-1. You confirm a transaction after reading what it does — in SignThis, or, in the
-   extension, in its own confirm screen if you chose that for the account.
+1. You confirm a transaction after reading what it does — in SignThis: its web
+   page, or its own extension if you chose that for the wallet.
 2. Your device or security key asks for Face ID, a fingerprint, your PIN, or a
    touch plus PIN.
 3. It signs, and only the signature comes back to the wallet.

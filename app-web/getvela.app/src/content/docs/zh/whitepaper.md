@@ -1,7 +1,7 @@
 ---
 title: 白皮书
 description: 'Vela 白皮书：为什么需要 Vela、它是什么、为谁而存在、九条不可妥协的产品原则及其兑现机制、用户需要信任什么，以及附录 A：账户技术规范 VELA-ACCOUNT-001。'
-source: 8eb7bb84a6d7
+source: 99f830bea351
 ---
 
 # Vela 白皮书
@@ -267,8 +267,8 @@ _Account Specification V1_
 
 **RP ID 定义。**
 
-- 通过 getvela.app 创建的钱包：rpId = `getvela.app`。网页钱包在 `getvela.app` 上运行，签名在 SignThis（`https://signthis.getvela.app`，其主机在 `getvela.app` 之下）中进行；Vela 的 Chrome 扩展凭清单中 `https://getvela.app/*` 的主机权限以 `getvela.app` 为 rpId（规则：`service_defaults::web_relying_party_id`）。
-- 自定义域名：在 Vela 的 Chrome 扩展中，用户可以在创建第一把钥匙之前为钱包指定自己的域名（扩展持有 `*://*/*` 主机权限）。此后该钱包的全部 passkey 属于该域名。
+- 通过 getvela.app 创建的钱包：rpId = `getvela.app`。网页钱包在 `getvela.app` 上运行（规则：`service_defaults::web_relying_party_id`），签名在 SignThis 中进行：其页面 `https://signthis.getvela.app`（主机在 `getvela.app` 之下），或 SignThis 的 Chrome 扩展——它凭 `https://getvela.app/*` 的主机权限以 `getvela.app` 为 rpId。
+- 自定义域名：2026 年 12 月 14 日之前，Vela 的 Chrome 扩展（现已停用）允许用户在创建第一把钥匙之前为钱包指定自己的域名。此类钱包的全部 passkey 属于该域名；网页钱包通过部署在该域名上的 SignThis 为它签名。
 - 部署在其他主机上的网页钱包副本使用自己的主机名作为 rpId（其 passkey 与 getvela.app 的不同）；本地开发使用 `localhost`。
 - 一个 SignThis 端点只能为 rpId 等于其主机或为其主机后缀的账户签名（WebAuthn 规则）。
 
@@ -284,7 +284,7 @@ _Account Specification V1_
 
 **Challenge 构造规则。** 交易：SafeOp 哈希；消息（EIP-1271、ERC-6492）：SafeMessage 哈希；均为 32 字节，在 clientDataJSON 中以 base64url（无填充）出现。登录和钥匙恢复中的 challenge 是一次性随机数或由 Vela 核心构造的配方（SignThis SPEC §3.1），不授权任何交易。
 
-**独立凭证访问方式。** 任何能以该账户的 rpId 发起 `navigator.credentials.get` 的 WebAuthn 客户端都可以使用这把 passkey：该域名下的网页、持有该域名主机权限的 Chromium 扩展（Vela 扩展；或把 rpId 设置为该域名的 SignThis 扩展）。合约不检查 origin，所以任何满足 A.1 的断言都有效。
+**独立凭证访问方式。** 任何能以该账户的 rpId 发起 `navigator.credentials.get` 的 WebAuthn 客户端都可以使用这把 passkey：该域名下的网页、持有该域名主机权限的 Chromium 扩展（把 rpId 设置为该域名的 SignThis 扩展）。合约不检查 origin，所以任何满足 A.1 的断言都有效。
 
 **受支持的认证器及其限制。** 支持可发现凭证、用户验证和 ES256 的认证器：平台认证器（iCloud 钥匙串、Google 密码管理器、Windows Hello）、密码管理器和 FIDO2 安全密钥。限制：只支持 RSA 的认证器无法创建钥匙；生成不可发现凭证的认证器被拒绝；以扩展身份断言 rpId 只在 Chromium 内核的浏览器中可行（Safari 和 Firefox 的扩展不能这样做）；同步型 passkey 依赖其提供方的同步与恢复机制（5.4）。
 
@@ -498,7 +498,8 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 - Relay：`services/vela-relay`（Docker：`compose.yaml`，需要 Redis 和 Iggy；Cloudflare Worker 版本在 `services/vela-relay/vela-relay-cf`）。它从链目录读取各网络的 RPC（默认 `https://ethereum-data.getvela.app`，可用 `VELA_RELAY_CHAIN_DIRECTORY_URL` 替换），并从 Binance 读取原生币价格。
 - SignThis：`services/signthis/DEPLOY.md`。部署在某个域名之下的页面只能为该域名的 passkey 签名。
-- 网页钱包：`app-web/vela-wallet`；扩展由同一代码构建（`extension/build.mjs`）。部署在其他域名上的网页钱包使用该域名的 passkey。
+- 网页钱包：`app-web/vela-wallet`。部署在其他域名上的网页钱包使用该域名的 passkey。
+- SignThis 的 Chrome 扩展：`services/signthis`（`build-extension.ts`，可复现构建；Vela 每个版本都附带由其提交构建的安装包）。
 
 **服务替换规则。** 设置 → 服务端点：relay 地址可以换成任何部署；SignThis 端点可以添加多个，每一个在每次签名前都按上述规则核验（Vela 自己的也不例外）。普通的 ERC-4337 bundler 不接受 `maxFeePerGas = 0` 的操作，因此不能直接替代 Vela Relay；替代方式是另一个 Vela Relay 部署，或用外部账户直接调用 `handleOps`。
 
@@ -516,9 +517,9 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 **独立交易构建。** 按 A.5、A.7 构建 initCode、callData、SafeOp 哈希和签名。`scripts/spec/independent-client.mjs` 是一个只依据本规范编写的实现。
 
-**可信签名环境。** SignThis（Vela 的部署、用户自己的部署或 SignThis Chrome 扩展），或 Vela Chrome 扩展内置的确认界面。
+**可信签名环境。** SignThis：Vela 的部署、用户自己的部署，或 SignThis 的 Chrome 扩展。Vela 没有自己的确认界面（曾带有确认界面的 Vela Chrome 扩展已于 2026 年 12 月 14 日停用）。
 
-**域名失效后的签名路径。** rpId 为 `getvela.app` 的 passkey，可以在 Chromium 内核浏览器中通过持有 `getvela.app` 主机权限的扩展使用：Vela 扩展（自行分发，可从源代码构建），或把 rpId 设置为 `getvela.app` 的 SignThis 扩展。浏览器判断扩展能否使用该 rpId 依据的是主机权限，不访问该域名。自定义域名的钱包同理。
+**域名失效后的签名路径。** rpId 为 `getvela.app` 的 passkey，可以在 Chromium 内核浏览器中通过持有 `getvela.app` 主机权限的扩展使用：把 rpId 设置为 `getvela.app` 的 SignThis 扩展（自行分发，可从源代码构建）。浏览器判断扩展能否使用该 rpId 依据的是主机权限，不访问该域名。扩展为通过 postMessage 交给它的请求签名；部署在任何主机上的网页钱包副本，只要把 rpId 设置为 `getvela.app`，就是这样的请求方（目前是 `app-web/vela-wallet/src/lib/onboarding/core/passkey.ts#relyingPartyId` 中的 `__VELA_WEBAUTHN_PROXY_RPID__` 设置）。
 
 **独立交易提交。** 自己部署的 Vela Relay；或任何持有原生币的外部账户直接调用 `EntryPoint.handleOps([op], beneficiary)`。
 
@@ -550,18 +551,18 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 **已知限制及验证结果。** 以下为 2026-12-14 的结果。“已兑现”只用于经过实际验证的部分。
 
-| 原则                 | 结论               | 依据                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 4.1 跨网络地址一致性 | 已兑现（链上验证） | 已验证：地址公式不含 chainId；在全部 12 个受支持网络（六个内置网络及其测试网）上，全部账户合约（含 signer 工厂）的字节码与以太坊相同，P256VERIFY 预编译可用，所以同一组创始钥匙得到同一个账户，且每把钥匙都能签名；两个真实账户由链上钥匙推导出原地址。限制：用户自己添加的网络可能缺少 signer 工厂，在有人部署它之前，多钥匙账户在那里只有钥匙 0 能签名（A.6）。    |
-| 4.2 服务独立性       | 部分兑现           | 已验证：relay、SignThis、网页钱包和扩展的源代码都在本仓库（MIT），可以自行部署；2026-12-14 在以太坊主网分叉上运行了本地 relay，经它提交的操作成功上链。限制：relay 默认依赖外部链目录（ethereum-data，不在本仓库，可替换）和 Binance 价格，并需要 Redis 与 Iggy；带内付费协议是 Vela 专有的，普通 bundler 不能替代；relay 对每个上游 RPC 调用只等 1 秒（不可配置）。 |
-| 4.3 合约标准化       | 已兑现             | 账户中没有 Vela 编写的合约；地址与 Safe 官方部署记录一致；SafeProxyFactory、SafeL2、MultiSend 的字节码哈希与官方公布值一致。                                                                                                                                                                                                                                         |
-| 4.4 密钥隔离         | 已兑现             | 三个真实账户的全部 Owner 都是 WebAuthn Signer，阈值 1，没有其他 Owner；客户端只通过 `navigator.credentials` 获取公钥和签名。                                                                                                                                                                                                                                         |
-| 4.5 域名独立性       | 部分兑现           | 已验证：在 Chrome 中（虚拟认证器），Vela 扩展以 rpId `getvela.app` 完成签名，而 `getvela.app` 及其子域名的每个请求都以“域名无法解析”失败（`app-web/vela-wallet/e2e/extension-own-confirm.e2e.ts`）。未验证：真实的平台认证器（iCloud 钥匙串、Google 密码管理器、安全密钥）在该路径上的行为；非 Chromium 浏览器没有此路径。                                           |
-| 4.6 密码学敏捷性     | 尚未兑现           | 合约层面可更换 Signer（A.10），但 Vela 客户端不实现更换，并拒绝钥匙被更换过的账户；未部署网络上创始钥匙始终有效。                                                                                                                                                                                                                                                    |
-| 4.7 排他性控制权     | 已兑现（链上）     | 三个真实账户：Owner 只有 WebAuthn Signer，阈值 1，唯一 Module 为 Safe4337Module，无 Guard，fallback handler 为 Safe4337Module，singleton 为 SafeL2；开发者在任何合约中都没有角色。注意：控制 rpId 域名的人可以提供请求 passkey 签名的页面，但签名仍需用户在认证器上确认（5.5、4.9）。                                                                                |
-| 4.8 客户端独立性     | 已兑现（已验证）   | 一个只依据本规范编写的客户端重现了全部向量；在以太坊主网分叉上，它部署并使用了新的 1 钥匙与 2 钥匙账户（含额外钥匙经 signer proxy 签名），既通过直接调用 `handleOps`，也通过本地部署的 relay；向量中的 UserOperation 被 EntryPoint 原样接受。                                                                                                                        |
-| 4.9 签名知情权       | 部分兑现           | 网页钱包的每个签名都在经哈希核验的 SignThis 中确认，页面自己构建 challenge 并区分事实与声明。Vela 扩展的内置确认界面与构建交易的是同一软件。                                                                                                                                                                                                                         |
-| 开发者消失测试       | 尚未通过完整验证   | 各环节已分别验证：独立客户端、本地 relay、域名失效下的扩展签名（虚拟认证器）。尚未在一次测试中同时满足四个条件，也未用真实认证器验证。尚未保存到以太坊的多钥匙账户依赖本地数据或逐一使用全部 passkey。                                                                                                                                                               |
+| 原则                 | 结论               | 依据                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 4.1 跨网络地址一致性 | 已兑现（链上验证） | 已验证：地址公式不含 chainId；在全部 12 个受支持网络（六个内置网络及其测试网）上，全部账户合约（含 signer 工厂）的字节码与以太坊相同，P256VERIFY 预编译可用，所以同一组创始钥匙得到同一个账户，且每把钥匙都能签名；两个真实账户由链上钥匙推导出原地址。限制：用户自己添加的网络可能缺少 signer 工厂，在有人部署它之前，多钥匙账户在那里只有钥匙 0 能签名（A.6）。                                                                                                                                                                                                                                      |
+| 4.2 服务独立性       | 部分兑现           | 已验证：relay、SignThis（其页面和 Chrome 扩展）以及网页钱包的源代码都在本仓库（MIT），可以自行部署；2026-12-14 在以太坊主网分叉上运行了本地 relay，经它提交的操作成功上链。限制：relay 默认依赖外部链目录（ethereum-data，不在本仓库，可替换）和 Binance 价格，并需要 Redis 与 Iggy；带内付费协议是 Vela 专有的，普通 bundler 不能替代；relay 对每个上游 RPC 调用只等 1 秒（不可配置）。                                                                                                                                                                                                               |
+| 4.3 合约标准化       | 已兑现             | 账户中没有 Vela 编写的合约；地址与 Safe 官方部署记录一致；SafeProxyFactory、SafeL2、MultiSend 的字节码哈希与官方公布值一致。                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 4.4 密钥隔离         | 已兑现             | 三个真实账户的全部 Owner 都是 WebAuthn Signer，阈值 1，没有其他 Owner；客户端只通过 `navigator.credentials` 获取公钥和签名。                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 4.5 域名独立性       | 部分兑现           | 已验证：在 Chrome 中（虚拟认证器），由 `services/signthis` 按核心固定的版本构建的 SignThis 扩展，在 `getvela.app` 及其子域名的每个请求都以“域名无法解析”失败的情况下，以 rpId `getvela.app` 为已有账户完成签名；请求方是部署在其他主机、rpId 设置为 `getvela.app` 的网页钱包副本；钱包核心接受该回答，断言在账户的公钥下验证通过（`app-web/vela-wallet/e2e/signthis-extension-domain.e2e.ts`，每个 pull request 都运行）。未验证：真实的平台认证器（iCloud 钥匙串、Google 密码管理器、安全密钥）在该路径上的行为；非 Chromium 浏览器没有此路径；设置钱包副本的 rpId 目前是开发者设置，尚不是产品路径。 |
+| 4.6 密码学敏捷性     | 尚未兑现           | 合约层面可更换 Signer（A.10），但 Vela 客户端不实现更换，并拒绝钥匙被更换过的账户；未部署网络上创始钥匙始终有效。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 4.7 排他性控制权     | 已兑现（链上）     | 三个真实账户：Owner 只有 WebAuthn Signer，阈值 1，唯一 Module 为 Safe4337Module，无 Guard，fallback handler 为 Safe4337Module，singleton 为 SafeL2；开发者在任何合约中都没有角色。注意：控制 rpId 域名的人可以提供请求 passkey 签名的页面，但签名仍需用户在认证器上确认（5.5、4.9）。                                                                                                                                                                                                                                                                                                                  |
+| 4.8 客户端独立性     | 已兑现（已验证）   | 一个只依据本规范编写的客户端重现了全部向量；在以太坊主网分叉上，它部署并使用了新的 1 钥匙与 2 钥匙账户（含额外钥匙经 signer proxy 签名），既通过直接调用 `handleOps`，也通过本地部署的 relay；向量中的 UserOperation 被 EntryPoint 原样接受。                                                                                                                                                                                                                                                                                                                                                          |
+| 4.9 签名知情权       | 部分兑现           | Vela 的每个签名都在经哈希核验的 SignThis（其页面或其 Chrome 扩展）中确认，页面自己构建 challenge 并区分事实与声明；构建交易的钱包没有自己的确认界面（最后一个带确认界面的 Vela 扩展已停用）。限制：网页钱包部署在 passkey 的域名之下（`wallet.getvela.app`），被攻破的钱包构建可以绕过 SignThis 直接请求 passkey 签名，此时认证器的提示只显示域名，不显示交易内容。                                                                                                                                                                                                                                    |
+| 开发者消失测试       | 尚未通过完整验证   | 各环节已分别验证：独立客户端、本地 relay、域名失效下通过 SignThis 扩展的签名（虚拟认证器）。尚未在一次测试中同时满足四个条件，也未用真实认证器验证。尚未保存到以太坊的多钥匙账户依赖本地数据或逐一使用全部 passkey。                                                                                                                                                                                                                                                                                                                                                                                   |
 
 **独立服务部署测试、独立客户端兼容性测试、开发者消失测试。** 见上表。
 

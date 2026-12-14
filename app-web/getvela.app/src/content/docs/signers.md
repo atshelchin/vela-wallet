@@ -27,9 +27,9 @@ factory the first time the wallet is deployed on a chain.)
 
 Which kinds the wallet can use:
 
-| Where                         | This device | Nearby phone (QR) | Security key                    |
-| ----------------------------- | ----------- | ----------------- | ------------------------------- |
-| Web wallet, browser extension | Yes         | Yes               | USB or NFC, through the browser |
+| Where      | This device | Nearby phone (QR) | Security key                    |
+| ---------- | ----------- | ----------------- | ------------------------------- |
+| Web wallet | Yes         | Yes               | USB or NFC, through the browser |
 
 On a phone or tablet, use the web wallet in its browser — Vela has no phone or
 desktop apps.

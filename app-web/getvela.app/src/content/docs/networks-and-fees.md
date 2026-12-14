@@ -215,7 +215,7 @@ Vela reads balances and simulates transactions through a **pool of RPC
 endpoints** per network — the built-in ones, public fallbacks, and any provider
 keys or endpoints you add — and moves to the next one when an endpoint is slow
 or down. You can set your own endpoint per network under **Settings →
-Networks**, in the web wallet and the extension alike.
+Networks**.
 
 A balance is one node's answer. A **signing check** is not: a simulation and an
 ownership check count only when two endpoints

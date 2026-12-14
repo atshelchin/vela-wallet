@@ -27,8 +27,10 @@ full threat model is <a href="https://github.com/atshelchin/vela-wallet/blob/mai
 
 - **The web wallet confirms only in SignThis.** Its code is served fresh on every
   visit, so it is never the place you confirm.
-- **The Chrome extension** lets you choose, per wallet: its own confirm screen
-  (its code is installed on your computer, not served each time) or SignThis.
+- **SignThis comes two ways:** its web page, or its own Chrome extension, which
+  is installed on your computer rather than served each time, and signs for
+  getvela.app without that domain ([the SignThis extension](/docs/signthis-extension)).
+  The extension is a choice per wallet, for getvela.app wallets.
 
 ## How a SignThis page is checked
 
@@ -45,7 +47,7 @@ is checked exactly the same way.
 A passkey belongs to one domain. A SignThis page can use the passkeys of the
 domain its host is under — `signthis.getvela.app` signs for getvela.app wallets.
 A wallet whose passkeys belong to your own domain needs a SignThis deployment
-on that domain, or the Chrome extension.
+on that domain.
 
 ## Run your own
 

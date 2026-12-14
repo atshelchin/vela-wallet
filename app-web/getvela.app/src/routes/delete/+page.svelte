@@ -16,14 +16,14 @@
 
 <main class="container">
 	<h1>Delete your data</h1>
-	<p class="updated">Last updated: 7 December 2026</p>
+	<p class="updated">Last updated: 14 December 2026</p>
 
 	<section>
 		<p>
 			This page is for <strong>Vela Wallet</strong>, made and run by <strong>Shelchin</strong>, an
-			individual developer. It covers both ways Vela comes — the web wallet and the browser
-			extension — and says how to delete what Vela keeps, what is kept and for how long, and what is
-			public on-chain for good.
+			individual developer. It covers the web wallet — and Vela's retired browser extension, if you
+			still have it — and says how to delete what Vela keeps, what is kept and for how long, and
+			what is public on-chain for good.
 		</p>
 		<p>
 			There is no Vela account to close: Vela has no sign-up and never asks for your name, email

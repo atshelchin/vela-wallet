@@ -59,5 +59,5 @@ the rate then change together, so a balance worth ¥1,860 never flashes up as ¥
 
 ## The default
 
-The web wallet and the browser extension start in US dollars, because a browser doesn't report a
+The web wallet starts in US dollars, because a browser doesn't report a
 region currency. A currency you choose yourself always takes priority.

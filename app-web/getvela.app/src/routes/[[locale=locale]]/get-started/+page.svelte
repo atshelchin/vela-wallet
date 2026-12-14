@@ -3,88 +3,32 @@
 	import SiteFooter from '#lib/components/SiteFooter.svelte';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import TranslationNotice from '#lib/components/TranslationNotice.svelte';
-	import { onMount } from 'svelte';
-	import { resolve } from '$app/paths';
-	import { megabytes, type DownloadsManifest, type PlatformId } from '#lib/downloads/platforms.ts';
 	import { pathFor } from '#lib/i18n/locales.ts';
+	import { localHref } from '#lib/i18n/links.ts';
 	import { WEB_WALLET, rybbitEvent } from '#lib/app-links.ts';
 	import { catalog, namespaceState, translatedLocales } from '#lib/i18n/resolve.ts';
 	import type { PageData } from './$types';
 
 	/**
-	 * "Get Vela" — the page the hero's first button now opens.
+	 * "Get Vela" — the page the hero's first button opens.
 	 *
-	 * It exists because the same wallet comes two ways, and the honest answer to
-	 * "how do I start" is a question back: where. Web first, because it needs
-	 * nothing installed; then the browser extension, for dApps.
-	 *
-	 * No store, ever (spec 111 D8): an app store must never be a precondition
-	 * for a person to reach their assets. There are no phone apps and, since
-	 * spec 111 D9, no desktop app. The extension is a download from this page
-	 * (spec 065), and its install and update steps live here, under
-	 * `#extension` — the extension's own "new version available" notice links
-	 * to that anchor, through `/extension/latest.json`.
+	 * Vela is the web wallet (spec 111 D15): nothing to install, no store, no
+	 * app and no extension of its own. What a person may add is optional and
+	 * not Vela's: SignThis's own Chrome extension, the signing path that does
+	 * not need `getvela.app` to answer (principle 4.5). Its install steps are a
+	 * docs page; `#extension` stays the anchor of that row, because old pages
+	 * and the retired extension's notice link to it.
 	 */
 	let { data }: { data: PageData } = $props();
 
 	const m = $derived(catalog(data.locale));
-	// Not `state`: that name would shadow the `$state` rune used below.
+	// Not `state`: that name would shadow the `$state` rune.
 	const translation = $derived(namespaceState('getStarted', data.locale));
 	const alternates = $derived(translatedLocales('getStarted'));
-	const d = $derived(m.getStarted.downloads);
 
-	const RELEASES = 'https://github.com/atshelchin/vela-wallet/releases';
 	// The website's own click count names the button (the wallet counts nothing).
 	const WEB_WALLET_LOCATION = 'get-started-web';
-	const fill = (s: string, vars: Record<string, string | number>) =>
-		s.replace(/\{\{(\w+)\}\}/g, (_, k) => String(vars[k] ?? ''));
-
-	/**
-	 * The extension's download (spec 065). This page is prerendered, so what it
-	 * ships as HTML is a plain link to `/download/extension`, which decides per
-	 * click whether the file is there. In a browser the latest Release's list is
-	 * then read: if it does not carry the extension, the button says "coming
-	 * shortly" instead of linking. If the list cannot be had, it stays a link.
-	 */
-	let manifest = $state<DownloadsManifest | null>(null);
-	let unavailable = $state<string | null>(null);
-
-	const ready = (id: PlatformId) => !manifest || id in manifest.files;
-	const size = (id: PlatformId) => {
-		const file = manifest?.files[id];
-		return file ? megabytes(file.size) : '';
-	};
-
-	onMount(async () => {
-		unavailable = new URLSearchParams(location.search).get('unavailable');
-
-		try {
-			const res = await fetch('/api/downloads');
-			if (res.ok) manifest = (await res.json()) as DownloadsManifest;
-		} catch {
-			// No list: every row stays a link, and the Worker answers per click.
-		}
-	});
 </script>
-
-{#snippet external()}
-	<svg
-		width="13"
-		height="13"
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="2"
-		aria-hidden="true"
-	>
-		<path d="M15 3h6v6M10 14 21 3" stroke-linecap="round" stroke-linejoin="round" />
-		<path
-			d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-		/>
-	</svg>
-{/snippet}
 
 <Seo
 	title={m.getStarted.meta.title}
@@ -134,69 +78,27 @@
 			</div>
 		</li>
 
-		<!-- Which platforms download from here is a ruling, not a layout choice
-		     (spec 063 §0, 065 §0.3, 111 D8/D9): only the extension does. There are
-		     no phone or desktop apps, and no row may ever offer one. -->
-		<!-- `#extension` is linked from the extension's own "new version
-		     available" notice (and from /docs/install): keep the id. -->
-		<li class="platform stacked" id="extension">
-			<div class="row">
-				<div class="meta">
-					<div class="line">
-						<h2>{m.getStarted.platforms.extension.title}</h2>
-						<span class="systems">{m.getStarted.platforms.extension.systems}</span>
-					</div>
-					<p>{m.getStarted.platforms.extension.blurb}</p>
+		<!-- Optional, and not Vela's: SignThis's own extension (spec 111 D15).
+		     `#extension` is linked from old pages and the retired extension's
+		     notice: keep the id. -->
+		<li class="platform" id="extension">
+			<div class="meta">
+				<div class="line">
+					<h2>{m.getStarted.platforms.extension.title}</h2>
+					<span class="systems">{m.getStarted.platforms.extension.systems}</span>
 				</div>
-				<div class="actions">
-					{#if ready('extension')}
-						<a
-							class="btn btn-secondary"
-							href={resolve('/download/[platform]', { platform: 'extension' })}
-							rel="nofollow"
-							data-sveltekit-reload
-							data-rybbit-event="download_click"
-							data-rybbit-prop-platform="extension"
-							data-rybbit-prop-location="get-started-extension"
-						>
-							{d.extension.action}
-						</a>
-						{#if manifest}
-							<span class="version">
-								{fill(d.versionLine, { version: manifest.version })} · {size('extension')}
-							</span>
-						{/if}
-					{:else}
-						<span class="store">
-							<span class="store-name">{d.labels.extension}</span>
-							<span class="tag tag-soon">{d.comingShortly}</span>
-						</span>
-					{/if}
-				</div>
+				<p>{m.getStarted.platforms.extension.blurb}</p>
 			</div>
-			{#if unavailable}
-				<p class="unavailable" role="status">{d.unavailable}</p>
-			{/if}
-			<div class="steps">
-				<p>{d.extension.stepsTitle}</p>
-				<ol>
-					{#each d.extension.steps as step (step)}
-						<li>{step}</li>
-					{/each}
-				</ol>
-				<p>{d.extension.updateTitle}</p>
-				<ol>
-					{#each d.extension.update as step (step)}
-						<li>{step}</li>
-					{/each}
-				</ol>
-				<p class="caveat">{d.extension.warning}</p>
-				<p class="caveat">{d.extension.why}</p>
+			<div class="actions">
+				<a
+					class="btn btn-secondary"
+					href={localHref(data.locale, '/docs/signthis-extension')}
+					data-rybbit-event="cta_click"
+					data-rybbit-prop-location="get-started-signthis-extension"
+				>
+					{m.getStarted.platforms.extension.action}
+				</a>
 			</div>
-			<a class="github" href={RELEASES} target="_blank" rel="noopener">
-				{d.verify}
-				{@render external()}
-			</a>
 		</li>
 	</ol>
 
@@ -295,18 +197,6 @@
 		box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 30%, transparent);
 	}
 
-	.store {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		font-size: max(0.85rem, var(--floor-note));
-		color: var(--text-tertiary);
-		white-space: nowrap;
-	}
-	.store-name {
-		font-weight: 500;
-	}
-
 	.tag {
 		display: inline-block;
 		padding: 2px 8px;
@@ -321,40 +211,11 @@
 		color: var(--accent);
 		background: var(--accent-soft);
 	}
-	.tag-soon {
-		color: var(--text-tertiary);
-		border: 1px solid var(--border);
-	}
 	:global(html[lang^='zh']) .tag {
 		text-transform: none;
 		letter-spacing: 0.02em;
 	}
 
-	.github {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		font-size: max(0.82rem, var(--floor-note));
-		color: var(--text-secondary);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		white-space: nowrap;
-	}
-	.github:hover {
-		color: var(--accent);
-	}
-
-	/* A card with a second, full-width row under its two columns: the list of
-	   systems, or the extension's three steps. */
-	.platform.stacked {
-		display: block;
-	}
-	.row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 32px;
-	}
 	.btn-secondary {
 		border: 1px solid var(--border);
 		color: var(--text);
@@ -362,48 +223,6 @@
 	.btn-secondary:hover {
 		border-color: var(--accent);
 		color: var(--accent);
-	}
-
-	.version {
-		font-size: max(0.78rem, var(--floor-meta));
-		color: var(--text-tertiary);
-		font-variant-numeric: tabular-nums;
-	}
-	.caveat,
-	.unavailable {
-		font-size: max(0.8rem, var(--floor-note));
-		line-height: 1.6;
-		color: var(--text-tertiary);
-		max-width: 62ch;
-	}
-	.caveat {
-		margin: 18px 0 10px;
-	}
-	.unavailable {
-		margin-top: 14px;
-	}
-	.unavailable {
-		color: var(--text-secondary);
-		border-left: 2px solid var(--accent);
-		padding-left: 12px;
-	}
-
-	.steps {
-		margin-top: 16px;
-		font-size: max(0.85rem, var(--floor-note));
-		line-height: 1.65;
-		color: var(--text-secondary);
-		max-width: 62ch;
-	}
-	.steps ol {
-		margin: 6px 0 0;
-		padding-left: 1.3em;
-	}
-	.steps li {
-		padding: 2px 0;
-	}
-	.steps ol + p:not(.caveat) {
-		margin-top: 14px;
 	}
 
 	.note {
@@ -415,8 +234,7 @@
 	}
 
 	@media (max-width: 720px) {
-		.platform,
-		.row {
+		.platform {
 			flex-direction: column;
 			gap: 16px;
 		}

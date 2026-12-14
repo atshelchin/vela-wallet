@@ -42,8 +42,8 @@ network. See [networks & fees](/docs/networks-and-fees).
 
 ## What does it cost?
 
-- **The apps:** the web wallet and the browser extension are free, and neither
-  comes from an app store. You can also build either from source.
+- **The wallet:** the web wallet is free, and comes from no app store. You can
+  also build it from source.
 - **Each transaction:** a fee paid from your wallet to the relay that submits it
   — Vela's, unless you point the wallet at another relay or run your own. It
   covers the gas plus the relay's margin, with a minimum of about $0.01. The exact
@@ -54,10 +54,17 @@ network. See [networks & fees](/docs/networks-and-fees).
 
 ## Can I use Vela with dApps?
 
-Yes, through the Vela browser extension (Chrome, Edge, Brave). A site that
-supports Vela Connect can also open the web wallet at wallet.getvela.app in a
-window and ask it to sign there. Vela has no browser of its own inside the wallet.
-See [install](/docs/install#dapps).
+Yes, on a site that supports Vela Connect: it opens the web wallet at
+wallet.getvela.app in a window and asks it to sign there. Vela has no browser of
+its own inside the wallet and no browser extension. See
+[install](/docs/install#dapps).
+
+## I installed the Vela browser extension. What now?
+
+It is retired. Use [wallet.getvela.app](https://wallet.getvela.app/) and sign in
+with the same passkey: the same keys open the same wallet, at the same address.
+Then you can remove the extension. [More, including a wallet made under a domain
+of your own](/docs/vela-extension).
 
 ## What can Vela see or do?
 
@@ -73,8 +80,8 @@ is listed on [create your wallet](/docs/create-wallet#what-is-public). The
 
 ## Is Vela open source?
 
-Yes, all of it, under the MIT licence: the web wallet, the browser extension and
-the core they share, and the relay, on [GitHub](https://github.com/atshelchin/vela-wallet). You can
+Yes, all of it, under the MIT licence: the web wallet and its core, SignThis
+and its extension, and the relay, on [GitHub](https://github.com/atshelchin/vela-wallet). You can
 run your own relay — see the
 [self-hosting guide](/docs/self-hosting).
 
@@ -86,9 +93,10 @@ EntryPoint — are audited. Vela's own code is not, and no audit is scheduled. S
 
 ## What if Vela shuts down?
 
-Your funds stay in your Safe on-chain. For an existing wallet, the Vela browser
-extension, including one you build yourself, keeps working without getvela.app,
-and every service is open source for someone else to run. The
+Your funds stay in your Safe on-chain. For an existing wallet, SignThis's own
+extension, including one you build yourself, signs with your getvela.app passkey
+without getvela.app, when a copy of the web wallet you run asks it; every service
+is open source for someone else to run. The
 [self-hosting guide](/docs/self-hosting#if-getvela-app-disappears) lists the
 paths and their limits.
 

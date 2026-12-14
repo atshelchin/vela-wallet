@@ -37,3 +37,6 @@ website/.svelte-kit-check-*/
 # The merged website builds the Worker serves (website/scripts/build-sites.mjs)
 server/assets/
 website/.svelte-kit-*/
+
+# Claude Code agent worktrees
+.claude/worktrees/

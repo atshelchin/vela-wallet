@@ -1689,8 +1689,13 @@ for (let i = 1; i < PATHS.length; i++) {
 //   {confirming, lapsed}` — the home card while the wallet's own Save is
 //   confirming, and the line when the last one was not confirmed: 1439
 //   paths, 1345 leaves, 94 branches.
-if (PATHS.length !== 1439) fail(`expected 1439 paths (1345 leaf + 94 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1345) fail(`expected 1345 leaf paths, got ${leafSet.size}`);
+// Spec 111 (2026-12-15, the gate while the own Save is on its way): +
+//   `activation.gate.{deploymentPendingReason, deploymentPendingWay}` — the
+//   refusal off Ethereum while the wallet's own Save is still confirming (in
+//   place of "Ethereum didn't answer", which it did): 1441 paths, 1347
+//   leaves, 94 branches.
+if (PATHS.length !== 1441) fail(`expected 1441 paths (1347 leaf + 94 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1347) fail(`expected 1347 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
 

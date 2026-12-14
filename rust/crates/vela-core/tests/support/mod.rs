@@ -498,6 +498,7 @@ impl DomainDriver<vela_core::app::sign_request::SignRequest> {
                 SignShellResult::ActivationRead {
                     id,
                     activation: vela_core::app::activation::Activation::Active,
+                    basis: None,
                 },
             ));
         }

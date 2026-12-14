@@ -185,6 +185,7 @@ fn settle(sut: &mut Sut, quote: Option<&FeeEstimateView>) {
             // Spec 111 (B8): the account is active on Ethereum.
             Op::ReadActivation { .. } => Res::ActivationRead {
                 activation: vela_core::app::activation::Activation::Active,
+                basis: None,
             },
             Op::LoadAccountCredential { .. } => Res::AccountCredential {
                 public_key_hex: Some("04deadbeef".to_owned()),

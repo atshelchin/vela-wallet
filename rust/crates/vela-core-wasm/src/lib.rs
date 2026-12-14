@@ -779,20 +779,27 @@ pub fn activation_from_answers(answers_json: &str) -> String {
 }
 
 /// THE gate (spec 111 B8): `{"type":"allowed"}` |
-/// `{"type":"refused","refusal":"not_active"|"unknown"}` for a user operation
-/// on `chainId` from a wallet whose activation is `activation`.
+/// `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`
+/// for a user operation on `chainId` from a wallet whose activation is
+/// `activation`. `basis`: the reading's (`activationFromAnswers`), when held —
+/// `deployment_pending` says the wallet's own Save is on its way.
 #[wasm_bindgen(js_name = activationSubmitGate)]
 #[must_use]
-pub fn activation_submit_gate(chain_id: u32, activation: &str) -> String {
-    vela_core::app::activation::submit_gate_json(chain_id, activation)
+pub fn activation_submit_gate(chain_id: u32, activation: &str, basis: Option<String>) -> String {
+    vela_core::app::activation::submit_gate_json(chain_id, activation, basis.as_deref())
 }
 
 /// A refused submit as a screen draws it (`{refusal, reason_key,
-/// way_forward_key, retry}`), `undefined` when allowed.
+/// way_forward_key, retry}`), `undefined` when allowed. `basis` as
+/// [`activation_submit_gate`]'s.
 #[wasm_bindgen(js_name = activationGateView)]
 #[must_use]
-pub fn activation_gate_view(chain_id: u32, activation: &str) -> Option<String> {
-    vela_core::app::activation::gate_view_json(chain_id, activation)
+pub fn activation_gate_view(
+    chain_id: u32,
+    activation: &str,
+    basis: Option<String>,
+) -> Option<String> {
+    vela_core::app::activation::gate_view_json(chain_id, activation, basis.as_deref())
 }
 
 /// The home card while the wallet is not active on Ethereum, or while its

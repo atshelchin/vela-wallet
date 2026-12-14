@@ -27,11 +27,13 @@
 //!   code + no second answer   ─► Unknown   (read again; never cached)
 //!   no RPC                    ─► Unknown   (read again; never counts as Active)
 //!
-//! submit_gate(chain, activation):
+//! submit_gate(chain, activation, basis):
 //!   chain 1                 ─► Allowed   (the first operation there is the activation)
 //!   other chain, Active     ─► Allowed
 //!   other chain, NotActive  ─► Refused   "Activate this wallet on Ethereum first" + the way there
 //!   other chain, Unknown    ─► Refused   "Can't confirm the wallet is active on Ethereum" + retry
+//!     (basis deployment_pending ─► "This wallet's save to Ethereum is still
+//!     confirming" + retry: Ethereum answered, the Save is on its way)
 //! ```
 //!
 //! Message signatures (EIP-1271 / ERC-6492) are not transactions and are never
@@ -61,12 +63,15 @@ pub const NOT_ACTIVE_REASON_KEY: &str = "activation.gate.notActiveReason";
 pub const NOT_ACTIVE_WAY_KEY: &str = "activation.gate.notActiveWay";
 pub const UNKNOWN_REASON_KEY: &str = "activation.gate.unknownReason";
 pub const UNKNOWN_WAY_KEY: &str = "activation.gate.unknownWay";
+pub const DEPLOYMENT_PENDING_REASON_KEY: &str = "activation.gate.deploymentPendingReason";
+pub const DEPLOYMENT_PENDING_WAY_KEY: &str = "activation.gate.deploymentPendingWay";
 
 /// What a dApp is told, in English: an EIP-1193 error message is read by the
 /// site's developer and its logs, not localised by the wallet (the same rule
 /// as every other dApp error the core words).
 pub const NOT_ACTIVE_DAPP_MESSAGE: &str = "This wallet is not saved to Ethereum yet. Its first transaction on Ethereum mainnet saves it; until then it can send only on Ethereum.";
 pub const UNKNOWN_DAPP_MESSAGE: &str = "The wallet can't confirm it is saved to Ethereum right now, so it can't send on this network. Try again in a moment.";
+pub const DEPLOYMENT_PENDING_DAPP_MESSAGE: &str = "This wallet's save to Ethereum is still confirming, so it can't send on this network yet. Try again once it's confirmed on Ethereum.";
 
 /// Whether the wallet's Safe exists on Ethereum.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -572,6 +577,10 @@ pub enum GateRefusal {
     NotActive,
     /// Ethereum could not be read: try again.
     Unknown,
+    /// The wallet's own Save to Ethereum is on its way
+    /// ([`ActivationBasis::DeploymentPending`]): try again once it is
+    /// confirmed there. Not "Ethereum didn't answer" — it did.
+    DeploymentPending,
 }
 
 impl GateRefusal {
@@ -581,6 +590,7 @@ impl GateRefusal {
         match self {
             Self::NotActive => NOT_ACTIVE_REASON_KEY,
             Self::Unknown => UNKNOWN_REASON_KEY,
+            Self::DeploymentPending => DEPLOYMENT_PENDING_REASON_KEY,
         }
     }
 
@@ -590,14 +600,16 @@ impl GateRefusal {
         match self {
             Self::NotActive => NOT_ACTIVE_WAY_KEY,
             Self::Unknown => UNKNOWN_WAY_KEY,
+            Self::DeploymentPending => DEPLOYMENT_PENDING_WAY_KEY,
         }
     }
 
-    /// Does trying again (a fresh read) make sense? Only for a read that failed:
-    /// a wallet Ethereum says is not active stays so until it is activated.
+    /// Does trying again (a fresh read) make sense? For a read that failed,
+    /// and for a Save on its way (the next read may find it confirmed): a
+    /// wallet Ethereum says is not active stays so until it is activated.
     #[must_use]
     pub const fn retry(self) -> bool {
-        matches!(self, Self::Unknown)
+        matches!(self, Self::Unknown | Self::DeploymentPending)
     }
 
     /// The EIP-1193 message a dApp is refused with ([`GATE_DAPP_CODE`]).
@@ -606,6 +618,7 @@ impl GateRefusal {
         match self {
             Self::NotActive => NOT_ACTIVE_DAPP_MESSAGE,
             Self::Unknown => UNKNOWN_DAPP_MESSAGE,
+            Self::DeploymentPending => DEPLOYMENT_PENDING_DAPP_MESSAGE,
         }
     }
 }
@@ -645,8 +658,16 @@ pub fn needs_activation(chain_id: u32) -> bool {
 /// whose activation is `activation`? Every submit path — Send, a dApp's
 /// `eth_sendTransaction` / `wallet_sendCalls` over any transport, the agent —
 /// asks this before anything is quoted or signed. Message signatures never do.
+/// `basis` is what the read stood on ([`ActivationReading::basis`]), when the
+/// shell said: it never changes whether the submit is allowed, only why it is
+/// refused — `Unknown` on [`ActivationBasis::DeploymentPending`] is the
+/// wallet's own Save on its way, not a read that failed.
 #[must_use]
-pub fn submit_gate(chain_id: u32, activation: Activation) -> SubmitGate {
+pub fn submit_gate(
+    chain_id: u32,
+    activation: Activation,
+    basis: Option<ActivationBasis>,
+) -> SubmitGate {
     if !needs_activation(chain_id) {
         return SubmitGate::Allowed;
     }
@@ -656,7 +677,11 @@ pub fn submit_gate(chain_id: u32, activation: Activation) -> SubmitGate {
             refusal: GateRefusal::NotActive,
         },
         Activation::Unknown => SubmitGate::Refused {
-            refusal: GateRefusal::Unknown,
+            refusal: if basis == Some(ActivationBasis::DeploymentPending) {
+                GateRefusal::DeploymentPending
+            } else {
+                GateRefusal::Unknown
+            },
         },
     }
 }
@@ -685,8 +710,12 @@ impl From<GateRefusal> for GateView {
 
 /// [`submit_gate`] as what a screen draws: `None` when allowed.
 #[must_use]
-pub fn gate_view(chain_id: u32, activation: Activation) -> Option<GateView> {
-    submit_gate(chain_id, activation)
+pub fn gate_view(
+    chain_id: u32,
+    activation: Activation,
+    basis: Option<ActivationBasis>,
+) -> Option<GateView> {
+    submit_gate(chain_id, activation, basis)
         .refusal()
         .map(GateView::from)
 }
@@ -1039,20 +1068,38 @@ pub fn activation_wire(activation: Activation) -> String {
     .to_owned()
 }
 
-/// [`submit_gate`] as JSON: `{"type":"allowed"}` |
-/// `{"type":"refused","refusal":"not_active"|"unknown"}`.
+/// An [`ActivationBasis`] from its wire name; `None` (and anything that is
+/// not one) is no basis — the refusal is then said from the activation alone.
 #[must_use]
-pub fn submit_gate_json(chain_id: u32, activation: &str) -> String {
-    serde_json::to_string(&submit_gate(chain_id, activation_of_wire(activation)))
-        .unwrap_or_default()
+pub fn basis_of_wire(name: Option<&str>) -> Option<ActivationBasis> {
+    name.and_then(|name| {
+        serde_json::from_value(serde_json::Value::String(name.trim().to_owned())).ok()
+    })
+}
+
+/// [`submit_gate`] as JSON: `{"type":"allowed"}` |
+/// `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`.
+/// `basis` is the reading's wire name, when there is one.
+#[must_use]
+pub fn submit_gate_json(chain_id: u32, activation: &str, basis: Option<&str>) -> String {
+    serde_json::to_string(&submit_gate(
+        chain_id,
+        activation_of_wire(activation),
+        basis_of_wire(basis),
+    ))
+    .unwrap_or_default()
 }
 
 /// [`gate_view`] as JSON (`{refusal, reason_key, way_forward_key, retry}`),
-/// `None` when allowed.
+/// `None` when allowed. `basis` is the reading's wire name, when there is one.
 #[must_use]
-pub fn gate_view_json(chain_id: u32, activation: &str) -> Option<String> {
-    gate_view(chain_id, activation_of_wire(activation))
-        .and_then(|view| serde_json::to_string(&view).ok())
+pub fn gate_view_json(chain_id: u32, activation: &str, basis: Option<&str>) -> Option<String> {
+    gate_view(
+        chain_id,
+        activation_of_wire(activation),
+        basis_of_wire(basis),
+    )
+    .and_then(|view| serde_json::to_string(&view).ok())
 }
 
 /// [`activate_card`] as JSON (`{address, chain_id, coins, enabled,
@@ -1521,11 +1568,13 @@ mod tests {
         both.deployments.insert(0, old);
         assert_eq!(activation_from_answers(&both), pending);
 
-        // The gate refuses other networks while it is on its way.
+        // The gate refuses other networks while it is on its way — and says
+        // so, not "Ethereum didn't answer".
+        let reading = activation_from_answers(&lagging);
         assert_eq!(
-            submit_gate(8453, activation_from_answers(&lagging).activation),
+            submit_gate(8453, reading.activation, Some(reading.basis)),
             SubmitGate::Refused {
-                refusal: GateRefusal::Unknown
+                refusal: GateRefusal::DeploymentPending
             }
         );
         // No providers answered and nothing is pending: no "lapsed" claim.
@@ -1580,30 +1629,66 @@ mod tests {
             Activation::NotActive,
             Activation::Unknown,
         ] {
-            assert_eq!(submit_gate(1, activation), SubmitGate::Allowed);
+            assert_eq!(submit_gate(1, activation, None), SubmitGate::Allowed);
+            assert_eq!(
+                submit_gate(1, activation, Some(ActivationBasis::DeploymentPending)),
+                SubmitGate::Allowed
+            );
         }
-        assert_eq!(submit_gate(8453, Activation::Active), SubmitGate::Allowed);
         assert_eq!(
-            submit_gate(8453, Activation::NotActive),
+            submit_gate(8453, Activation::Active, None),
+            SubmitGate::Allowed
+        );
+        assert_eq!(
+            submit_gate(8453, Activation::NotActive, None),
             SubmitGate::Refused {
                 refusal: GateRefusal::NotActive
             }
         );
         assert_eq!(
-            submit_gate(100, Activation::Unknown),
+            submit_gate(100, Activation::Unknown, None),
             SubmitGate::Refused {
                 refusal: GateRefusal::Unknown
             }
         );
-        let view =
-            gate_view(100, Activation::Unknown).unwrap_or_else(|| unreachable!("expected Some"));
+        assert_eq!(
+            submit_gate(100, Activation::Unknown, Some(ActivationBasis::Unanswered)),
+            SubmitGate::Refused {
+                refusal: GateRefusal::Unknown
+            }
+        );
+        assert_eq!(
+            submit_gate(
+                100,
+                Activation::Unknown,
+                Some(ActivationBasis::DeploymentPending)
+            ),
+            SubmitGate::Refused {
+                refusal: GateRefusal::DeploymentPending
+            }
+        );
+        let view = gate_view(100, Activation::Unknown, None)
+            .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(view.retry);
         assert_eq!(view.reason_key, UNKNOWN_REASON_KEY);
-        let view =
-            gate_view(10, Activation::NotActive).unwrap_or_else(|| unreachable!("expected Some"));
+        let view = gate_view(10, Activation::NotActive, None)
+            .unwrap_or_else(|| unreachable!("expected Some"));
         assert!(!view.retry);
         assert_eq!(view.way_forward_key, NOT_ACTIVE_WAY_KEY);
-        assert!(gate_view(1, Activation::NotActive).is_none());
+        let view = gate_view(
+            10,
+            Activation::Unknown,
+            Some(ActivationBasis::DeploymentPending),
+        )
+        .unwrap_or_else(|| unreachable!("expected Some"));
+        assert!(view.retry);
+        assert_eq!(view.reason_key, DEPLOYMENT_PENDING_REASON_KEY);
+        assert_eq!(view.way_forward_key, DEPLOYMENT_PENDING_WAY_KEY);
+        assert_eq!(
+            GateRefusal::DeploymentPending.dapp_message(),
+            DEPLOYMENT_PENDING_DAPP_MESSAGE
+        );
+        assert!(gate_view(1, Activation::NotActive, None).is_none());
     }
 
     #[test]
@@ -1729,12 +1814,28 @@ mod tests {
         assert_eq!(activation_of_wire("Active"), Activation::Unknown);
         assert_eq!(activation_of_wire(""), Activation::Unknown);
         assert_eq!(activation_wire(Activation::NotActive), "not_active");
-        assert_eq!(submit_gate_json(1, "nonsense"), r#"{"type":"allowed"}"#);
         assert_eq!(
-            submit_gate_json(10, "nonsense"),
+            submit_gate_json(1, "nonsense", None),
+            r#"{"type":"allowed"}"#
+        );
+        assert_eq!(
+            submit_gate_json(10, "nonsense", None),
             r#"{"type":"refused","refusal":"unknown"}"#
         );
-        assert!(gate_view_json(10, "active").is_none());
+        assert_eq!(
+            submit_gate_json(10, "unknown", Some("deployment_pending")),
+            r#"{"type":"refused","refusal":"deployment_pending"}"#
+        );
+        // A basis nobody wrote is no basis.
+        assert_eq!(
+            submit_gate_json(10, "unknown", Some("Deployment_Pending")),
+            r#"{"type":"refused","refusal":"unknown"}"#
+        );
+        assert_eq!(
+            submit_gate_json(10, "active", Some("deployment_pending")),
+            r#"{"type":"allowed"}"#
+        );
+        assert!(gate_view_json(10, "active", None).is_none());
         assert_eq!(
             activation_call_json(ADDR),
             format!(r#"{{"chain_id":1,"to":"{ADDR}","value_wei":"0","data":"0x"}}"#)

@@ -320,7 +320,9 @@
    "notActiveReason": "请先把钱包保存到以太坊",
    "notActiveWay": "用这个钱包在以太坊主网发出第一笔交易即可保存。",
    "unknownReason": "无法确认钱包已保存到以太坊",
-   "unknownWay": "以太坊没有响应，因此没有发送任何内容。请检查网络连接后重试。"
+   "unknownWay": "以太坊没有响应，因此没有发送任何内容。请检查网络连接后重试。",
+   "deploymentPendingReason": "钱包保存到以太坊的交易仍在确认中",
+   "deploymentPendingWay": "在以太坊上确认后再试。"
   },
   "card": {
    "title": "把钱包保存到以太坊",

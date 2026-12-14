@@ -320,7 +320,9 @@
    "notActiveReason": "Save this wallet to Ethereum first",
    "notActiveWay": "Send this wallet's first transaction on Ethereum mainnet to save it.",
    "unknownReason": "Can't confirm this wallet is saved to Ethereum",
-   "unknownWay": "Ethereum didn't answer, so nothing was sent. Check your connection and try again."
+   "unknownWay": "Ethereum didn't answer, so nothing was sent. Check your connection and try again.",
+   "deploymentPendingReason": "This wallet's save to Ethereum is still confirming",
+   "deploymentPendingWay": "Try again once it's confirmed on Ethereum."
   },
   "card": {
    "title": "Save this wallet to Ethereum",

@@ -185,8 +185,11 @@ Every path that submits a UserOp — Send, dApp `eth_sendTransaction` / `wallet_
 Vela Connect), the agent — asks the core first. On chain 1 everything is allowed (the first UserOp is the
 activation). On any other chain: `Active` → allowed; `NotActive` → refused, "Activate this wallet on Ethereum first",
 with the way there (receive ETH on Ethereum, then Activate); `Unknown` → refused, "Can't confirm the wallet is active
-on Ethereum", retry. Message signatures (EIP-1271 / ERC-6492) are not transactions and are not gated. A dApp gets
-EIP-1193 error 4100-style refusal with that reason, never a silent drop.
+on Ethereum", retry — or, when the reading's basis is `deployment_pending` (the wallet's own Save on its way,
+2026-12-15), "This wallet's save to Ethereum is still confirming" / "Try again once it's confirmed on Ethereum.",
+retry (`GateRefusal::DeploymentPending`; the machines take the basis with the read). Message signatures (EIP-1271 / ERC-6492) are not transactions and are not gated. A dApp gets
+EIP-1193 error 4100-style refusal with that reason (`activation_pending` for a Save still confirming), never a
+silent drop.
 
 ### Activate
 Home shows, while `NotActive`, one card (B14, "Save this wallet to Ethereum"): the title, one body, the storage line

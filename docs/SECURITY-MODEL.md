@@ -548,7 +548,8 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   ago by its own clock, and the pool shows no transaction for it — the reading is unknown
   (`basis: "deployment_pending"`), never not active: the pool lagging behind a Save that landed
   does not bring Save to Ethereum back, so the person is not asked to pay for it twice. The gate
-  keeps refusing other networks (unknown refuses). The window runs from the wallet's own submit
+  keeps refusing other networks (unknown refuses), and says why: the Save is still confirming
+  (`GateRefusal::DeploymentPending`, 4100 to a dApp), not "Ethereum didn't answer". The window runs from the wallet's own submit
   and no receipt moves it (`activation::deployment_pending`, `DEPLOYMENT_PENDING_MS`); a mined
   transaction proves the deploy or ends it at once (failed, reverted, another operation). So a
   relay that lies — accepts and never sends, or names a transaction that does not exist — holds

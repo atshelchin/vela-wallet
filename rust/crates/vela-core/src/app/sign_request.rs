@@ -114,7 +114,7 @@ use crux_core::{App, Command};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use super::activation::{self, Activation, GateRefusal, GateView};
+use super::activation::{self, Activation, ActivationBasis, GateRefusal, GateView};
 use super::approval_guard::enforce_within_consent;
 use super::fee_policy::{is_tempo_chain, tempo_quote_is_stale, FeeTier, TEMPO_FEE_TOKEN_DECIMALS};
 use super::parent_safe_guard::{
@@ -517,6 +517,9 @@ pub enum SignErrorKind {
     /// 4100 — spec 111 (B8): whether the wallet is active on Ethereum could
     /// not be read, so it sends nothing here for now. Try again re-reads it.
     ActivationUnknown,
+    /// 4100 — spec 111 (B8): the wallet's own Save to Ethereum is still
+    /// confirming, so it sends nothing here yet. Try again re-reads it.
+    ActivationPending,
 }
 
 /// Why the account's trusted signing page did not sign, when the person did
@@ -850,7 +853,9 @@ pub enum SignOperation {
     /// message. Answered [`SignShellResult::ActivationRead`] with the same
     /// `id`: `active` from the account record's cache, otherwise
     /// `eth_getCode(address)` on chain 1 through the RPC pool mapped with
-    /// `activation::activation_from_code` (`unknown` when no node answered).
+    /// `activation::activation_from_code` (`unknown` when no node answered),
+    /// with the reading's basis — `deployment_pending` while the wallet's own
+    /// Save to Ethereum is on its way, so the refusal says so.
     ReadActivation { id: String, address: String },
     /// Wait `ms`, then answer [`SignShellResult::SimVerdictTimerFired`] with
     /// the same `id` and `round` (PR 3) — the deadline of the wait the
@@ -1017,6 +1022,13 @@ pub enum SignShellResult {
     ActivationRead {
         id: String,
         activation: Activation,
+        /// What the reading stood on (`activation_from_answers`), when the
+        /// shell has it. Only `deployment_pending` changes anything: the
+        /// refusal says the Save is still confirming, not that Ethereum
+        /// didn't answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        basis: Option<ActivationBasis>,
     },
     /// The answer to [`SignOperation::ReadSafeOwner`] (§31).
     SafeOwnerRead {
@@ -1954,11 +1966,12 @@ impl Model {
     /// verdict the tracker reached after the submit (spec 097 N4) is shown
     /// and answered, never signed again from the sheet.
     fn failure_retryable(&self) -> bool {
-        // Spec 111: a read of Ethereum that failed may answer next time.
+        // Spec 111: a read of Ethereum that failed may answer next time, and
+        // a Save still confirming may be confirmed by then.
         if self
             .pending
             .as_ref()
-            .is_some_and(|p| p.gate == Some(GateRefusal::Unknown) && !p.responded)
+            .is_some_and(|p| p.gate.is_some_and(GateRefusal::retry) && !p.responded)
         {
             return true;
         }
@@ -3202,11 +3215,17 @@ fn gate_kind(refusal: GateRefusal) -> SignErrorKind {
     match refusal {
         GateRefusal::NotActive => SignErrorKind::NotActivated,
         GateRefusal::Unknown => SignErrorKind::ActivationUnknown,
+        GateRefusal::DeploymentPending => SignErrorKind::ActivationPending,
     }
 }
 
 /// Spec 111 (B8): the activation read for request `id` came back.
-fn on_activation_read(model: &mut Model, id: &str, read: Activation) -> Command<SignEffect, Event> {
+fn on_activation_read(
+    model: &mut Model,
+    id: &str,
+    read: Activation,
+    basis: Option<ActivationBasis>,
+) -> Command<SignEffect, Event> {
     let Some(pending) = model.pending.as_mut().filter(|p| p.id == id) else {
         return Command::done();
     };
@@ -3217,7 +3236,7 @@ fn on_activation_read(model: &mut Model, id: &str, read: Activation) -> Command<
     let chain_id = pending
         .per_request_chain
         .unwrap_or_else(|| model.global_chain_id());
-    if let Some(refusal) = activation::submit_gate(chain_id, read).refusal() {
+    if let Some(refusal) = activation::submit_gate(chain_id, read, basis).refusal() {
         if let Some(pending) = model.pending.as_mut() {
             pending.gate = Some(refusal);
         }
@@ -3980,12 +3999,12 @@ fn dismiss(model: &mut Model) -> Command<SignEffect, Event> {
 /// the confirm is live once more. A refusal, or a failure with no held answer,
 /// has nothing to retry.
 fn retry(model: &mut Model) -> Command<SignEffect, Event> {
-    // Spec 111: "can't confirm the wallet is active on Ethereum" — Try again
-    // reads it again.
+    // Spec 111: "can't confirm the wallet is active on Ethereum", or its Save
+    // still confirming — Try again reads it again.
     if let Some(pending) = model
         .pending
         .as_mut()
-        .filter(|p| p.gate == Some(GateRefusal::Unknown) && !p.responded)
+        .filter(|p| p.gate.is_some_and(GateRefusal::retry) && !p.responded)
     {
         pending.gate = None;
         pending.activation_reading = true;
@@ -4476,9 +4495,11 @@ fn accept(model: &mut Model, result: SignShellResult) -> Command<SignEffect, Eve
         }
         SignShellResult::Responded | SignShellResult::RecordUpdated => Command::done(),
         SignShellResult::SimVerdictTimerFired { id, round } => on_sim_deadline(model, &id, round),
-        SignShellResult::ActivationRead { id, activation } => {
-            on_activation_read(model, &id, activation)
-        }
+        SignShellResult::ActivationRead {
+            id,
+            activation,
+            basis,
+        } => on_activation_read(model, &id, activation, basis),
         SignShellResult::SafeOwnerRead {
             id,
             chain_id,

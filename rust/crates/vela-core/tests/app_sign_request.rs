@@ -10,7 +10,7 @@
 mod support;
 
 use support::DomainDriver;
-use vela_core::app::activation::{Activation, GateRefusal};
+use vela_core::app::activation::{Activation, ActivationBasis, GateRefusal};
 use vela_core::app::fee_policy::{tempo_reimbursement, FeeTier, TEMPO_FEE_TOKEN_DECIMALS};
 use vela_core::app::sign_request::{
     dapp_receipt_wait_ms, ending_of, ending_state, extract_request_chain_id, is_signing_method,
@@ -56,6 +56,7 @@ impl Sut {
                         Res::ActivationRead {
                             id: id.clone(),
                             activation: Activation::Active,
+                            basis: None,
                         },
                     ));
                 }
@@ -5857,6 +5858,7 @@ fn a_transaction_off_ethereum_asks_the_activation_before_it_can_be_confirmed_111
     let ops = sut.raw.resolve(Res::ActivationRead {
         id: "rid-g1".to_owned(),
         activation: Activation::NotActive,
+        basis: None,
     });
     assert!(ops.is_empty(), "the answer waits for the close: {ops:?}");
     let view = sut.view();
@@ -5906,6 +5908,7 @@ fn an_unreadable_activation_offers_try_again_which_reads_again_111() {
     sut.raw.resolve(Res::ActivationRead {
         id: "rid-g2".to_owned(),
         activation: Activation::Unknown,
+        basis: None,
     });
     let view = sut.view();
     assert_eq!(
@@ -5927,10 +5930,75 @@ fn an_unreadable_activation_offers_try_again_which_reads_again_111() {
     sut.raw.resolve(Res::ActivationRead {
         id: "rid-g2".to_owned(),
         activation: Activation::Active,
+        basis: None,
     });
     let view = sut.view();
     assert!(view.gate.is_none());
     assert!(view.confirm_gate_open, "active: confirmable");
+}
+
+/// The wallet's own Save to Ethereum still confirming: the sheet says so (not
+/// "Ethereum didn't answer"), Try again reads again, and the page is told the
+/// same reason under 4100.
+#[test]
+fn a_save_still_confirming_is_said_as_such_on_the_sheet_and_to_the_page_111() {
+    let mut sut = boot();
+    arrives_on_polygon(
+        &mut sut,
+        "rid-g6",
+        "eth_sendTransaction",
+        &plain_send_params(),
+    );
+    sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g6".to_owned(),
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::DeploymentPending),
+    });
+    let view = sut.view();
+    assert_eq!(
+        view.error.as_ref().map(|e| e.kind),
+        Some(SignErrorKind::ActivationPending)
+    );
+    let gate = view.gate.expect("refused");
+    assert_eq!(gate.refusal, GateRefusal::DeploymentPending);
+    assert_eq!(gate.reason_key, "activation.gate.deploymentPendingReason");
+    assert_eq!(gate.way_forward_key, "activation.gate.deploymentPendingWay");
+    assert!(gate.retry);
+    assert!(view.failure_retryable);
+    assert!(!view.confirm_gate_open);
+
+    // Try again reads again; still confirming, still said so.
+    let ops = sut.raw.dispatch(Event::RetryTapped);
+    assert_eq!(
+        ops,
+        vec![Op::ReadActivation {
+            id: "rid-g6".to_owned(),
+            address: ACCT0.to_owned()
+        }]
+    );
+    sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g6".to_owned(),
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::DeploymentPending),
+    });
+    assert_eq!(
+        sut.view().gate.map(|g| g.refusal),
+        Some(GateRefusal::DeploymentPending)
+    );
+
+    // Closing it answers the page 4100, with the same reason.
+    let ops = sut.raw.dispatch(Event::SwipeDismissed);
+    let (code, kind, _) = response_error(&ops[0]).expect("answered");
+    assert_eq!((code, kind), (4100, SignErrorKind::ActivationPending));
+    let words = vela_core::app::dapp_rpc::sign_error_words(kind, None);
+    assert_eq!(
+        words,
+        vela_core::app::activation::DEPLOYMENT_PENDING_DAPP_MESSAGE
+    );
+    assert!(
+        words.starts_with("This wallet's save to Ethereum is still confirming"),
+        "{words}"
+    );
 }
 
 #[test]
@@ -5967,6 +6035,7 @@ fn a_late_activation_answer_for_another_request_changes_nothing_111() {
     let ops = sut.raw.resolve(Res::ActivationRead {
         id: "rid-other".to_owned(),
         activation: Activation::NotActive,
+        basis: None,
     });
     assert!(ops.is_empty());
     assert!(sut.view().gate.is_none());

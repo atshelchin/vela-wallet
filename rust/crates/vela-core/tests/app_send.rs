@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 
 use crux_core::{Core, Request};
 use support::DomainDriver;
-use vela_core::app::activation::{Activation, GateRefusal};
+use vela_core::app::activation::{Activation, ActivationBasis, GateRefusal};
 use vela_core::app::fee_policy::{
     to_base_units, AmountIssue, FeeAssetView, FeeEstimateView, FeeTier,
 };
@@ -470,6 +470,7 @@ fn press_continue(sut: &mut Sut) -> Vec<Op> {
     if matches!(ops.as_slice(), [Op::ReadActivation { .. }]) {
         return sut.resolve(Res::ActivationRead {
             activation: Activation::Active,
+            basis: None,
         });
     }
     ops
@@ -10304,6 +10305,7 @@ fn off_ethereum_continue_asks_the_activation_before_any_quote_111() {
     // Not active: refused on the form, with the reason and the way there.
     let ops = sut.resolve(Res::ActivationRead {
         activation: Activation::NotActive,
+        basis: None,
     });
     assert!(ops.is_empty(), "a refusal quotes nothing: {ops:?}");
     let view = sut.view();
@@ -10324,6 +10326,7 @@ fn off_ethereum_continue_asks_the_activation_before_any_quote_111() {
     );
     sut.resolve(Res::ActivationRead {
         activation: Activation::Unknown,
+        basis: None,
     });
     let gate = sut.view().gate.expect("unknown is refused too");
     assert_eq!(gate.refusal, GateRefusal::Unknown);
@@ -10333,6 +10336,7 @@ fn off_ethereum_continue_asks_the_activation_before_any_quote_111() {
     sut.dispatch(Event::Continue);
     let ops = sut.resolve(Res::ActivationRead {
         activation: Activation::Active,
+        basis: None,
     });
     assert!(
         matches!(
@@ -10343,6 +10347,47 @@ fn off_ethereum_continue_asks_the_activation_before_any_quote_111() {
                 Op::StartTimer { .. }
             ]
         ),
+        "{ops:?}"
+    );
+    assert!(sut.view().gate.is_none());
+}
+
+/// The wallet's own Save to Ethereum still confirming: refused off Ethereum,
+/// saying so — not "Ethereum didn't answer", which it did — with Continue
+/// offered again; a later read that finds it confirmed lets the send go.
+#[test]
+fn a_save_still_confirming_is_said_as_such_at_the_gate_111() {
+    let mut sut = polygon_form();
+    sut.dispatch(Event::Continue);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::DeploymentPending),
+    });
+    assert!(ops.is_empty(), "a refusal quotes nothing: {ops:?}");
+    let gate = sut.view().gate.expect("the gate says why");
+    assert_eq!(gate.refusal, GateRefusal::DeploymentPending);
+    assert_eq!(gate.reason_key, "activation.gate.deploymentPendingReason");
+    assert_eq!(gate.way_forward_key, "activation.gate.deploymentPendingWay");
+    assert!(gate.retry, "the next read may find it confirmed");
+
+    // Any other basis behind `unknown` is the read that failed.
+    sut.dispatch(Event::Continue);
+    sut.resolve(Res::ActivationRead {
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::Unanswered),
+    });
+    let gate = sut.view().gate.expect("unknown is refused");
+    assert_eq!(gate.refusal, GateRefusal::Unknown);
+    assert_eq!(gate.reason_key, "activation.gate.unknownReason");
+
+    // Confirmed since: the ordinary pre-check.
+    sut.dispatch(Event::Continue);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Active,
+        basis: Some(ActivationBasis::OwnDeployment),
+    });
+    assert!(
+        matches!(ops.first(), Some(Op::EstimateFee { chain_id: 137, .. })),
         "{ops:?}"
     );
     assert!(sut.view().gate.is_none());
@@ -10376,6 +10421,7 @@ fn a_late_activation_answer_for_an_abandoned_continue_changes_nothing_111() {
     sut.dispatch(Event::Back);
     let ops = sut.resolve(Res::ActivationRead {
         activation: Activation::Active,
+        basis: None,
     });
     assert!(
         !ops.iter().any(|op| matches!(op, Op::EstimateFee { .. })),

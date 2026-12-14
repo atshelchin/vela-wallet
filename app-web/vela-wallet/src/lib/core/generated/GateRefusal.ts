@@ -3,4 +3,4 @@
 /**
  * Why a submit was refused.
  */
-export type GateRefusal = "not_active" | "unknown";
+export type GateRefusal = "not_active" | "unknown" | "deployment_pending";

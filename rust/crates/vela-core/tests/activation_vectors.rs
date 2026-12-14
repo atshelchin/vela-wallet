@@ -60,8 +60,12 @@ fn every_activation_vector_is_the_cores_answer() {
             "activation_from_answers" => parsed(Some(activation_from_answers_json(
                 &input["answers"].to_string(),
             ))),
-            "submit_gate" => parsed(Some(submit_gate_json(chain(), activation()))),
-            "gate_view" => parsed(gate_view_json(chain(), activation())),
+            "submit_gate" => parsed(Some(submit_gate_json(
+                chain(),
+                activation(),
+                text(input, "basis"),
+            ))),
+            "gate_view" => parsed(gate_view_json(chain(), activation(), text(input, "basis"))),
             "activate_card" => parsed(activate_card_json(
                 &input["reading"].to_string(),
                 text(input, "address").unwrap_or_default(),

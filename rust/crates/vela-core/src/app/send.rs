@@ -64,7 +64,7 @@ use crux_core::macros::effect;
 use crux_core::{render::render, render::RenderOperation, App, Command};
 use serde::{Deserialize, Serialize};
 
-use super::activation::{self, Activation, GateView};
+use super::activation::{self, Activation, ActivationBasis, GateView};
 use super::fee_policy::{
     encode_erc20_transfer, fee_in_units_of, from_base_units, is_tempo_chain, max_native_sendable,
     parse_amount_units, reserve_fee_token, reserve_native_gas, same_balance_fee_limit,
@@ -1259,7 +1259,9 @@ pub enum SendOperation {
     /// Answer [`SendShellResult::ActivationRead`]: `active` straight from the
     /// account record when it is cached there, otherwise `eth_getCode(address)`
     /// on chain 1 through the RPC pool, mapped with
-    /// `activation::activation_from_code` (`unknown` when no node answered).
+    /// `activation::activation_from_code` (`unknown` when no node answered),
+    /// with the reading's basis — `deployment_pending` while the wallet's own
+    /// Save to Ethereum is on its way, so the refusal says so.
     /// An `active` answer is the shell's to cache on the account record.
     ReadActivation {
         address: String,
@@ -1420,6 +1422,13 @@ pub enum SendShellResult {
     /// The answer to [`SendOperation::ReadActivation`].
     ActivationRead {
         activation: Activation,
+        /// What the reading stood on (`activation_from_answers`), when the
+        /// shell has it. Only `deployment_pending` changes anything: the
+        /// refusal says the Save is still confirming, not that Ethereum
+        /// didn't answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        basis: Option<ActivationBasis>,
     },
     /// `None` = the account record is missing its public key, or the read
     /// threw — both alert `send.alertAccountUnavailableBody` today.
@@ -2103,6 +2112,9 @@ pub struct Model {
     /// Spec 111: what Ethereum last said about this account. `Active` is
     /// permanent; anything else is read again at the next Continue.
     activation: Activation,
+    /// What that reading stood on, when the shell said
+    /// ([`SendShellResult::ActivationRead`]).
+    activation_basis: Option<ActivationBasis>,
     /// Spec 111 (B8): the last Continue was refused by the activation gate on
     /// this chain — the form says why and what to do ([`SendView::gate`]).
     gate: Option<(u32, GateView)>,
@@ -3795,10 +3807,9 @@ fn gate_shown(model: &Model) -> Option<GateView> {
 /// May a user operation on this form's chain be signed? The gate's own
 /// question, asked again at the confirm: a stale frame never signs past it.
 fn gate_allows(model: &Model) -> bool {
-    model
-        .selected_token
-        .as_ref()
-        .is_none_or(|token| activation::submit_gate(token.chain_id, model.activation).allowed())
+    model.selected_token.as_ref().is_none_or(|token| {
+        activation::submit_gate(token.chain_id, model.activation, model.activation_basis).allowed()
+    })
 }
 
 fn boot_fetch(model: &mut Model) -> Cmd {
@@ -7412,7 +7423,7 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
             }
             network_added(model, outcome)
         }
-        R::ActivationRead { activation } => accept_activation(model, id, activation),
+        R::ActivationRead { activation, basis } => accept_activation(model, id, activation, basis),
         R::AccountCredential { public_key_hex } => accept_credential(model, id, public_key_hex),
         R::FeeEstimated { outcome } => accept_fee(model, id, outcome),
         R::TreasuryProbed { probe } => accept_treasury(model, id, probe),
@@ -7576,17 +7587,26 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
 }
 
 /// Spec 111 (B8): Continue's activation read answered.
-fn accept_activation(model: &mut Model, id: u64, read: Activation) -> Cmd {
+fn accept_activation(
+    model: &mut Model,
+    id: u64,
+    read: Activation,
+    basis: Option<ActivationBasis>,
+) -> Cmd {
     if model.pipeline != (Pipeline::ActivationRead { id }) {
         return Command::done();
     }
     model.pipeline = Pipeline::Idle;
     // `Active` is for good; a later `Unknown` never takes it back.
-    model.activation = activation::effective_activation(model.activation.is_active(), read);
+    let was_active = model.activation.is_active();
+    model.activation = activation::effective_activation(was_active, read);
+    if !was_active {
+        model.activation_basis = basis;
+    }
     let Some(chain_id) = model.selected_token.as_ref().map(|token| token.chain_id) else {
         return render();
     };
-    match activation::gate_view(chain_id, model.activation) {
+    match activation::gate_view(chain_id, model.activation, model.activation_basis) {
         Some(view) => {
             model.gate = Some((chain_id, view));
             render()

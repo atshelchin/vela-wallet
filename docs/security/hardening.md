@@ -163,8 +163,6 @@ usage statistics.
   (`rust/crates/vela-core/src/storage_catalog.rs` `RETIRED_KEYS`): deleted on start.
 - An agent asking for `{"kind":"analytics"}` is refused as an invalid preference
   (`rust/crates/vela-core/tests/app_intents.rs`, `there_is_no_usage_statistics_preference`).
-- The packaged extension names no analytics host
-  (`app-web/vela-wallet/src/lib/extension/package.test.ts`).
 - Words: getvela.app's privacy page and whitepaper say the wallet collects no usage statistics;
   the website's own analytics (§4) are disclosed as the website's.
 
@@ -184,8 +182,8 @@ usage statistics.
 
 The headers are served from `_headers` (static assets and prerendered pages) and from
 `hooks.server.ts` (the Worker's responses: kit's own CSP is kept, and an immutable redirect
-is rebuilt). The extension's pages carry the manifest's CSP and no page CSP; their inline
-scripts are moved to files by `extension/build.mjs`. The hosted parallel space is a
+is rebuilt). (Vela's Chrome extension, whose pages carried the manifest's CSP instead, was
+retired in spec 111 D15.) The hosted parallel space is a
 prerendered route on the same origin and gets the same headers.
 
 **getvela.app** (`app-web/getvela.app/src/lib/security-headers.ts`): passkeys are denied on

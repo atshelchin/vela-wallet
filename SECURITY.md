@@ -25,8 +25,8 @@ we will arrange it.
 
 - The component and the version or commit. The version is on each app's About or Settings page,
   for example `0.9.8 (ced8298)`.
-- The platform: web wallet (and which browser and OS), Chrome extension, the signing page, or a
-  service.
+- The platform: web wallet (and which browser and OS), SignThis (its page or its Chrome
+  extension), or a service.
 - What an attacker needs before the attack works: a connected site, a malicious RPC, a
   compromised service, an installed app, physical access, and so on.
 - Steps to reproduce, ideally with a proof of concept on a testnet or a local fork. Synthetic
@@ -54,7 +54,8 @@ If we miss a target, say so in the thread.
 ## Coordinated disclosure
 
 - By default we ask for **90 days** from your report before public disclosure. We may ask for an
-  extension if a fix needs a slow-to-update package, such as the hand-installed browser extension.
+  extension if a fix needs a slow-to-update package, such as SignThis's hand-installed browser
+  extension.
 - If a fix ships sooner, we would like to publish together once enough users have updated.
 - Once a fix is released, we publish an advisory. That includes issues found internally if they
   affected released versions.
@@ -88,7 +89,7 @@ In scope: code in these repositories, as released, and these services as Vela ru
 | Component | Where |
 | --- | --- |
 | Shared Rust core (`vela-core`): signing, clear signing, guards, fees, the Ethereum activation gate, address-first sign-in | [`rust/`](rust/) |
-| Web wallet (`wallet.getvela.app`) and the Chrome extension | [`app-web/vela-wallet/`](app-web/vela-wallet/) |
+| Web wallet (`wallet.getvela.app`) | [`app-web/vela-wallet/`](app-web/vela-wallet/) |
 | Website and its API (`getvela.app`), including the bug-report endpoint | [`app-web/getvela.app/`](app-web/getvela.app/) |
 | Relay: bundler and gas quotes (it sponsors nothing) | [`services/vela-relay/`](services/vela-relay/) |
 | SignThis: the page where a signature is confirmed, and its Chrome extension | [`services/signthis/`](services/signthis/) |
@@ -96,7 +97,7 @@ In scope: code in these repositories, as released, and these services as Vela ru
 | Release integrity: build provenance, signed packages | [`.github/workflows/`](.github/workflows/), [`docs/RELEASING.md`](docs/RELEASING.md) |
 
 **Supported versions.** We fix the latest release only. The web wallet always runs the latest
-release. With the extension, update to the newest
+release. With SignThis's extension, update to the newest
 [release](https://github.com/atshelchin/vela-wallet/releases). A report against `main` or a
 feature branch is welcome; tell us the commit.
 

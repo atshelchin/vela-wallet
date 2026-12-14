@@ -50,8 +50,8 @@ Safe's on-chain P-256 verifier — a real UserOp from a fixture Safe settles on-
 
 **Route (manual + e2e):** open `/[locale]/parallel` (e.g. `/en/parallel`). The page installs the
 fixed-key signer, loads the fixture wallet, and drops you into the real home. It is the only route
-under the prefix — there is no `/parallel/connect`; a dApp request is exercised through the
-extension instead (below).
+under the prefix — there is no `/parallel/connect`; a dApp request is exercised through Vela
+Connect instead (below).
 
 **Console (`vela.*`, dev builds):**
 
@@ -66,27 +66,16 @@ vela.parallel.help()
 **e2e (Playwright):** seed `localStorage` before the app boots so the mode is armed on the
 first render — see `app-web/vela-wallet/e2e/parallel-entry.e2e.ts`.
 
-## Test dApp + relay
+## Test dApp
 
-The "dApp side" is a tiny, self-contained page — no external services, no crypto to fake:
-`app-web/vela-wallet/e2e/testdapp/index.html` (plus `legacy.html`, which asks through
-`window.ethereum` instead of EIP-6963). There is no relay and no pairing step any more: the page is
-served by the Playwright fixture and the **Chrome extension** injects the provider into it, which is
-the real transport the product ships.
+The "dApp side" is Vela Connect (spec 109): a site opens `wallet.getvela.app/dapp` in a window, or
+by a redirect, and asks there. There is no relay, no pairing step and no injected provider any more
+(the Chrome extension that injected one was retired in spec 111 D15). The e2e drives it with a page
+the Playwright fixture serves, in `app-web/vela-wallet/e2e/vela-connect.e2e.ts`; the dev console's
+test requester (`vela.requester`) asks the signing sheet directly.
 
-The specs that drive it, all in `app-web/vela-wallet/e2e/`:
-
-| Spec | What it drives |
-|---|---|
-| `extension-discovery.e2e.ts` | EIP-6963 announcement, `window.ethereum` |
-| `extension-connect.e2e.ts` | connect consent, modern and legacy pages |
-| `extension-live-provider.e2e.ts` | reads, chain switch, event broadcast |
-| `extension-signing.e2e.ts` | `personal_sign`, typed data, a transaction |
-| `extension-security.e2e.ts` | the origin and permission boundaries |
-| `extension-connections.e2e.ts` | the sessions list |
-
-Run them with `pnpm test:e2e` from `app-web/vela-wallet` (it starts a real worker; screenshots land
-in `e2e/__screenshots__/`).
+Run them with `bun run test:e2e` from `app-web/vela-wallet` (it starts a real worker; screenshots
+land in `e2e/__screenshots__/`).
 
 ## On-chain (opt-in, real xDAI)
 

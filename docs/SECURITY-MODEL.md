@@ -15,9 +15,8 @@ Where this document and the code disagree, the code is right and this document h
 **Updated for spec 111 (2026-12-06, branch `feat/slim-vela`).** Vela was slimmed after the
 verification above: the iOS and Android apps, multisig (vaults, proposals, the genesis service and
 mailbox, outside owners and the PeerConnect channel they used), the address book, the built-in dApp
-browser, and the chain-data, exchange-rate and key-index services are gone. Vela ships the web wallet
-and the Chrome extension built from it (distributed by Vela, not through any store); the desktop app
-went too (D9).
+browser, and the chain-data, exchange-rate and key-index services are gone. Vela ships the web wallet; the desktop app
+went too (D9), and the Chrome extension built from it (D15).
 A wallet's own record is now its Safe on Ethereum (activated by its first transaction there, paid by
 the account); sign-in on a new device is address first ([§6.12](#612-sign-in-verification)).
 Sections that existed only for removed features (§6.5, §6.14, §9) are kept as one-line stubs so the
@@ -50,7 +49,7 @@ stamp above unless a row says otherwise.
 ## 1. Scope and status
 
 **What this covers.** The code in this repository at the commit above: the shared Rust core
-(`rust/crates/vela-core`), the shells that render it (web wallet and Chrome extension in
+(`rust/crates/vela-core`), the shell that renders it (the web wallet in
 `app-web/vela-wallet`), the signing page
 (retired in spec 111 B18; SignThis has its own repository), and the website's security-relevant parts (`app-web/getvela.app`:
 the app-association files, headers, analytics). It describes the services Vela runs (the relay,
@@ -82,7 +81,7 @@ performs the I/O the core asks for (`docs/ARCHITECTURE.md`). The trust boundarie
 ```text
                          ┌──────────────────────── the person's device ────────────────────────┐
                          │                                                                      │
-  dApp (web page)  ─────▶│   Shell: web wallet / Chrome extension                               │
+  dApp (web page)  ─────▶│   Shell: web wallet                                                  │
   EIP-1193 / 6963,       │     │ renders views, runs effects (passkey, storage, HTTP)           │
   Vela Connect           │     ▼                                                                │
                          │   vela-core (Rust, compiled to wasm): clear                          │
@@ -148,13 +147,13 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **Authenticators and sync providers** (iCloud Keychain, Google Password Manager, password managers, security keys) | keeping the private key secret; performing user verification on every signature | the content of the signature: the OS prompt names the RP ID only, never the transaction |
 | **The domain `getvela.app`** (registrar, DNS, TLS) | deciding which pages and apps can use `getvela.app` passkeys | — (it is a single point of control; [§5](#5-adversaries-and-outcomes), [§8](#8-keys-and-accounts)) |
 | **App associations** | which native apps may use `getvela.app` passkeys: **none.** Vela ships no native app since spec 111 (D8), and neither host serves `/.well-known/assetlinks.json` or `/.well-known/apple-app-site-association` any more (their routes and pins were removed; G28). No `/.well-known/webauthn` related-origins file is served. | a request for either file is answered 404, pinned by `app-web/getvela.app/e2e/routing.e2e.ts` and `app-web/vela-wallet/e2e/pay-link.e2e.ts`; until the site is redeployed, production still serves the old files (owner item, G28); test builds use their own RP ID (`service_defaults::relying_party_id`, [hardening §6](security/hardening.md#6-test-builds-have-their-own-passkey-domain-review-0-1-follow-up)). |
-| **The app code you run** (the web wallet as served, or an extension build) | everything it renders and every request it asks the authenticator to sign | — (this is the Bybit class: [§5](#5-adversaries-and-outcomes), [§6.7](#67-the-signing-page), [§12](#12-build-and-release-verifiability)) |
-| **The Chrome extension's permissions** (`app-web/vela-wallet/extension/manifest.json`) | it holds `https://getvela.app/*` (so it can use `getvela.app` passkeys) and `*://*/*` (to inject the provider) | — |
+| **The app code you run** (the web wallet as served) | everything it renders and every request it asks the authenticator to sign | — (this is the Bybit class: [§5](#5-adversaries-and-outcomes), [§6.7](#67-the-signing-page), [§12](#12-build-and-release-verifiability)) |
+| **SignThis's Chrome extension**, if the person installs it (`services/signthis/build-extension.ts`) | it holds `https://getvela.app/*` once the person allows it (so it can use `getvela.app` passkeys); no host permission at install, no background or content script | the bytes of its page: the wallet accepts it only at a pinned `H` (`signthis::pins::EXTENSION_VERSIONS`) |
 | **RPC nodes** | liveness; balances and history shown (one node's word) | a signing verdict: simulation, state diff, code and authority reads need two independent providers, or the person's own node ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
 | **Relay** (vela-relay, `service_defaults::BUNDLER_SERVICE_URL`) | inclusion and timing within the operation's validity window; quoting the gas price | the operation's content, the fee amount and recipient (signed); `settlementGas` above the cap ([§6.11](#611-the-settlementgas-cap)); a per-gas price above 3× the wallet's own reading |
 | **Chainlink price feeds on Ethereum mainnet** (`price_feeds::FEEDS`), read through the RPC pool | the fiat figure shown, and the token amount a fiat-denominated entry becomes | a stale, zero or negative answer: it is "price unavailable", never a number (spec 111 B5). A wrong but fresh answer changes how much a fiat amount sends; the token amount is shown before signing |
 | **Passkey model directory** (`service_defaults::AAGUID_DIRECTORY_URL`) | naming an authenticator model | — (display only) |
-| **Analytics host** `tj.appsdata.org` (Rybbit) | — | the web wallet and extension contact it never: they collect no usage statistics (spec 111 D10; `app-web/vela-wallet/src/lib/extension/package.test.ts` holds the package to naming no analytics host); the website getvela.app loads Rybbit's script, unpinned and with no `script-src` CSP, on every page except `/chain-setup` (`app-web/getvela.app/src/routes/+layout.svelte`; G27). [§11](#11-privacy) |
+| **Analytics host** `tj.appsdata.org` (Rybbit) | — | the web wallet contacts it never: it collects no usage statistics (spec 111 D10); the website getvela.app loads Rybbit's script, unpinned and with no `script-src` CSP, on every page except `/chain-setup` (`app-web/getvela.app/src/routes/+layout.svelte`; G27). [§11](#11-privacy) |
 
 ---
 
@@ -164,7 +163,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | --- | --- | --- | --- | --- |
 | **Malicious dApp** (connected) | ask for any transaction, batch or signature; show a misleading page | sign without the person; take the account over through a self-call, a delegatecall leg, a `SafeTx`, or the account's authority over a Safe it owns | clear signing; the self-call and parent-Safe guards ([§6.2](#62-the-self-call-and-parent-safe-guards)); the approval guard; two-provider simulation; WYSIWYS binding; SIWE binding | a transaction the person reads and approves that is harmful in substance (a legitimate-looking swap to a bad pool, an approval to a drainer the person accepts) |
 | **Phishing website** (not on `getvela.app`) | imitate Vela | use `getvela.app` passkeys: browsers offer them only to `getvela.app` and its subdomains | WebAuthn's RP ID rule; the website's own pages deny themselves passkeys (`app-web/getvela.app/src/lib/security-headers.ts`); only `wallet.getvela.app` and `sign.getvela.app` keep them | a person who types a seed-like secret or approves something on a site that uses its own keys |
-| **Compromised wallet frontend or CDN** (the served web wallet, an extension update) | show anything; ask the `getvela.app` passkey for any signature, directly | — | for a page-only or custom-domain account, the page is the authority ([§6.7](#67-the-signing-page)); otherwise only build verification after the fact ([§12](#12-build-and-release-verifiability)) | **this is not stopped for `getvela.app` accounts.** The signing page gives display assurance, not authority (`signing_venue.rs`, "What this does NOT claim") |
+| **Compromised wallet frontend or CDN** (the served web wallet) | show anything; ask the `getvela.app` passkey for any signature, directly | — | for a page-only or custom-domain account, the page is the authority ([§6.7](#67-the-signing-page)); otherwise only build verification after the fact ([§12](#12-build-and-release-verifiability)) | **this is not stopped for `getvela.app` accounts.** The signing page gives display assurance, not authority (`signing_venue.rs`, "What this does NOT claim") |
 | **Compromised Vela service** — relay | delay, refuse, reorder or time an operation inside its 30-minute window; set the per-gas price, up to 3× the wallet's own reading | change what was signed; bill gas above the cap; land an operation after `validUntil` | the signature; `user_op::SAFE_OP_LIFETIME_SECS`; `fee_policy::settlement_gas_cap` | censorship (switch relays or run your own; there is no self-submit button); a swap landed at the worst moment within its slippage and window |
 | **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; make any network deploy the wallet from keys that do not make its address; let a send through the activation gate on an error, an unanswered read, or its own claim of code alone | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `user_op::init_code_for_account`; `activation::activation_from_answers`, two providers for "active" ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
 | **Malware or a rogue native app** on the device | ask an authenticator for a `getvela.app` signature over CTAP (a native client writes its own `clientDataJSON` origin); a browser extension with `getvela.app` permission can use the passkeys | — | nothing in Vela (it ships no native client since spec 111, and none of its code speaks CTAP). App associations limit which apps the OS lets use platform passkeys, and Vela lists none; they do not gate CTAP | **not in scope to stop**: software you run is trusted (SECURITY.md "Out of scope") |
@@ -338,10 +337,11 @@ checked before every signature (`rust/crates/vela-core/src/signthis.rs`).
   compromised server, CDN or deploy could show one thing and sign another; there is no in-wallet
   confirm on the web (`signing_venue::signing_route`). A development host (the wallet served where
   its own passkeys are not `getvela.app`'s) signs its own passkeys in the wallet, as before.
-- **The extension may confirm in its own screen**, per account (`SigningVenue::InVela`): its code
-  is installed locally as a fixed version, not served per load. Its own passkey call names the
-  account's domain, and the answer is taken only as `signing_venue::accept_own` takes it (the
-  rpId's hash, the page's origin, the digest, user verification, one of the account's keys).
+- **No shell confirms on its own** (spec 111 D15): Vela's Chrome extension, which could confirm in
+  its own screen, is retired. A stored `SigningVenue::InVela` (the record's default, or that
+  extension's choice) reads as SignThis; it can no longer be chosen (`signing_venue::venue_allowed`).
+  SignThis's own Chrome extension is a SignThis channel like its web page: chosen per
+  `getvela.app` account, checked by its page's hash, its answers accepted only from its origin.
 - **Every SignThis endpoint is verified the same way, the person's own too**
   (`rust/crates/vela-core/src/signthis/endpoints.rs`). SignThis is one build: every deployment
   of a release serves the same sign.html. Before opening an endpoint the shell fetches
@@ -353,7 +353,7 @@ checked before every signature (`rust/crates/vela-core/src/signthis.rs`).
 - **An endpoint signs only for an rpId its host is under** (SignThis DEPLOY.md §2;
   `endpoints::compatible`). An account uses the default endpoint when it is compatible, else the
   first compatible one; with none, a signature is refused with the way forward (add a SignThis
-  deployment on the account's domain, or use the extension) — `VenueBlock::NoSignThis`.
+  deployment on the account's domain) — `VenueBlock::NoSignThis`.
 - **Does not guarantee.** The check and the open are two requests to the same host: a host that
   serves the checked bytes to the check and others to the window is not caught (SignThis
   DEPLOY.md §3; the SignThis extension is not exposed to this). A browser extension the person
@@ -499,8 +499,7 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
 
 ### 6.15 The production-write guard (development builds only)
 
-- **Rule.** In a test build (dev-fixtures, a debug build, the web's dev server or the extension's
-  development package), a write to a production host is refused
+- **Rule.** In a test build (dev-fixtures, a debug build, the web's dev server), a write to a production host is refused
   before it leaves the device (`service_defaults::write_verdict`; reads in
   `service_defaults::READ_RPC_METHODS` are allowed). Only `VELA_ALLOW_PRODUCTION_WRITES=1` lets a
   test build write. Release builds never install the guard.
@@ -623,8 +622,10 @@ send on another network before the wallet is known to be active on Ethereum (§6
 - **No Vela service in sign-in.** There is no key index (spec 111): the only reads are Ethereum and,
   for older wallets, the Gnosis registry contract, through the RPC pool. With no node answering,
   sign-in on a new device waits and says why.
-- **Domain loss.** The RP ID cannot move. Existing accounts keep working through the Chrome
-  extension (which can use `getvela.app` passkeys by permission), and through native software that
+- **Domain loss.** The RP ID cannot move. Existing accounts can still sign through SignThis's Chrome
+  extension (which can use `getvela.app` passkeys by permission, and makes no request to the
+  domain), asked by a copy of the web wallet whose rpId is set to `getvela.app`
+  (`app-web/vela-wallet/e2e/signthis-extension-domain.e2e.ts`), and through native software that
   reaches a phone or a security key over CTAP, which Vela no longer ships (the desktop app did until
   D9; the core's `ctap` module remains) (`app-web/getvela.app/src/content/docs/self-hosting.md`).
   A new owner of the domain could serve pages and association files that use every
@@ -675,7 +676,7 @@ are not multisig and stay (§8). The model as it was is in git history.
 | Passkey directory | a model id, your IP | theirs | — |
 | Selector databases (sourcify, openchain, 4byte) | a function selector, as a last resort | theirs | — |
 | Bug report service | what you type and attach; filed as a **public** GitHub issue | until deleted | do not send one |
-| Rybbit analytics (`tj.appsdata.org`) | the website only: page views and some clicks, on every page but `/chain-setup`. The web wallet and extension send it nothing: Vela collects no usage statistics (spec 111 D10) | Rybbit's | — (the wallet has nothing to turn off) |
+| Rybbit analytics (`tj.appsdata.org`) | the website only: page views and some clicks, on every page but `/chain-setup`. The web wallet sends it nothing: Vela collects no usage statistics (spec 111 D10) | Rybbit's | — (the wallet has nothing to turn off) |
 | Apple / Google / your password manager | your synced passkeys; Apple's and Google's tunnel servers carry a hybrid (QR) ceremony | theirs | use a security key |
 | Elume | nothing from the wallet: the wallet never calls it (spec 111 D11). SignThis may link out to it; following that link is the person's own visit | — | — |
 
@@ -698,7 +699,7 @@ branch-protection setting, which is an owner action that this repository cannot 
 ([hardening go-live](security/hardening.md#round-22-go-live-the-owner), item 2). Read every "blocks"
 below with that condition.
 
-- **Web core** (the wasm the web wallet and the extension run): rebuilt in a pinned container by
+- **Web core** (the wasm the web wallet runs): rebuilt in a pinned container by
   `rust/scripts/reproduce-web.sh` (`rust/scripts/web-build.Dockerfile`) and compared byte for byte
   with the committed module; CI job `web-core-reproducible` runs that on every PR. Measured
   byte-identical on two clean macOS builds; **Linux not yet measured** (G5): a CI run of this job is
@@ -717,9 +718,10 @@ below with that condition.
   from its source commit and checks its hash.
 - **The rest of the web wallet's JavaScript** is built by Vite on Cloudflare and is **not**
   compared byte for byte.
-- **Release files** (the extension zip and `SHA256SUMS`) carry GitHub build-provenance
-  attestations from the `publish` job. The zip's web core is the reproducible part; the rest of
-  its JavaScript is attested, **not reproducible**. (Desktop packages went with D9.)
+- **Release files** (SignThis's extension zip, built from the release's commit, and `SHA256SUMS`)
+  carry GitHub build-provenance attestations from the `publish` job. The package is reproducible
+  byte for byte (`services/signthis/DEPLOY.md` §1.4), and the release refuses one whose `H` the
+  core does not pin. (Desktop packages went with D9, Vela's extension with D15.)
 - **Supply chain**: `deny.toml` (cargo-deny over the Rust lockfile), JS audits, Dependabot
   (`.github/dependabot.yml`). (The vendored PeerConnect client and its rebuild check went with
   multisig.) Every third-party GitHub Action is pinned to a full commit SHA, its release named in a comment;
@@ -728,8 +730,8 @@ below with that condition.
   (G18).
 - **Tests that run where.** No fork test remains (the three went in spec 111). The web e2e suite
   runs nightly,
-  except `e2e/extension-site-start.e2e.ts` and `e2e/security-headers.e2e.ts`, which run in the `web`
-  job on every PR.
+  except `e2e/signthis-extension-domain.e2e.ts` and `e2e/security-headers.e2e.ts`, which run in the
+  `web` job on every PR.
 
 ---
 
@@ -756,7 +758,7 @@ Each item is open at the commit above. "Accepted" means decided and recorded; th
 | G15 | Other `*.getvela.app` hosts (the relay; the index, ethereum-data, safe-genesis and currency hosts are no longer used by the wallet) must send `publickey-credentials-*=()` and the anti-framing pair; they are in other repositories. Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented. | owner item | [hardening §4](security/hardening.md#4-origin-hardening-review-1-1) |
 | G16 | **Moot since spec 111 B18.** The trusted signing page and its launch pin are retired; SignThis's release versions are pinned instead. | moot | §6.7 |
 | G17 | `eth_sendRawTransaction` from a dApp is forwarded to the node, not refused (it carries a transaction someone else signed; Vela signs nothing). | open, P2 | `rust/crates/vela-core/src/app/dapp_rpc.rs` |
-| G18 | No CodeQL, secret scanning or SBOM. The extension ships as a hand-loaded zip, so fixes do not auto-update. | open | [§12](#12-build-and-release-verifiability) |
+| G18 | No CodeQL, secret scanning or SBOM. SignThis's extension ships as a hand-loaded zip, so fixes do not auto-update. | open | [§12](#12-build-and-release-verifiability) |
 | G19 | No EIP-7702 stance, no migration to newer EntryPoint or Safe versions for existing accounts; the audits page names EntryPoint v0.7's interception issue. | open | [Audits & known issues](https://getvela.app/docs/security-audits) |
 | G20 | An AI agent may ask to switch statistics on (a `Manage` intent the person approves). | open | [hardening §3](security/hardening.md#3-usage-statistics-are-opt-in-review-1-8) |
 | G21 | Hold-to-confirm and the assistive path have not been walked on real hardware. (The phones' page path went with spec 111.) | open | [hardening R22-3](security/hardening.md#r22-3-the-signing-page-check-then-open-review-0-5) |
@@ -799,3 +801,4 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-11-12 | `dff291256` | Final review, docs and CI: re-stamped (§1); the association tests run in CI (§4); §6.2's guarantee limited to canonical addresses (G24); descriptors not signed or pinned (§6.1, G25); the chain index as second source (G26); getvela.app's analytics script and missing `script-src` (G27); "blocking" and the web core's attestation said as they are (§12, G5); G11 aligned with the page's code; a member's genesis read from its creation (§6.14, §40); a site's approved request counted without kind or network (§11). |
 | 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). Then the cleanup: §6.16 says what defends what (one node's `eth_getCode`, judged by the core's `activation_from_answer` through the wasm; the keys guarded by `keys_make_address` and `init_code_for_account`, which every web initCode now goes through), the removed fork tests are no longer cited (§6.4, §6.10, §6.13, §12), the association files are gone (§4, G28 closed in code). Then §6.16 (and §2, §3): "active" is no longer one node's word — two independent providers (`activation_from_answers`), or the wallet's own deploying receipt, or the person's own node by their choice; a lone answer or a disagreement is unknown and never cached. |
 | 2026-12-07 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.12: a passkey no account here knows is first looked up by key in the Gnosis registry (`legacy_by_key_step`), its address derived from the unit's members and still read on Ethereum; several wallets are picked from a list; the registry unanswered offers Try again or the address; a not-yet-saved multi-key wallet can be added with every one of its passkeys (B14). §6.16: the activation is paid in ETH or a supported stablecoin (USDC, USDT, DAI, PYUSD), the card's button follows the live quote. Then D10: the web wallet's and extension's opt-in usage statistics removed entirely (§4, §11); their stored choice (`vela.analytics`) is a retired key, deleted on start. Then D11: the wallet never calls Elume (§6.7, §11) — its Elume client, the signing sheet's explanation block and the "Request explanations" endpoint are removed, and a stored Elume credential is a retired key, deleted on start. |
+| 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | D15: Vela's Chrome extension removed. §1, §2, §4, §5: one shell, the web wallet; SignThis's own extension is a trust row of its own. §6.7: no shell confirms on its own; `in_vela` reads as SignThis and can no longer be chosen; the extension's own-confirm and own-domain paths are gone from the core. §6.15: no development package. §8: domain loss is answered by SignThis's extension, verified on every PR with the domain blocked. §12: the release attaches SignThis's extension, its `H` pinned. |

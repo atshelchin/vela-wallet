@@ -37,7 +37,7 @@ documented in the multisig machines doc §28, deleted in spec 111 and kept in gi
 - one core source of every production service default (`vela_core::service_defaults`);
 - every **test build** on every platform refuses a write to a production host before the request
   leaves the device. Test builds are dev-fixtures, debug builds, the device-test builds, the
-  web's dev server and the extension's development package;
+  web's dev server;
 - only `VELA_ALLOW_PRODUCTION_WRITES=1`, which is off by default, lets a test build write to
   production. Release builds are never refused;
 - the local test harness starts its own key index;

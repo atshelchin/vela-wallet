@@ -14,30 +14,32 @@ gate nothing until each has a proven-stable record on a runner.
 |---|---|
 | `app` | The tooling gates: corpus oracles, generated artefacts, the i18n lint (`lint-i18n-corpus`) and verify (`verify-i18n-parity`), the identicon parity, the launch scene, event payloads (web), Expo residue. Also the **scenario manifest check** (`scripts/ci/check-scenarios.mjs`, with its matrix in the job summary). |
 | `rust` | `cargo fmt --check`. Clippy `-D warnings` and `cargo test --workspace`, both with `vela-core/i18n-all,dev-fixtures,crux`. The wasm canary. **`build-web.mjs --check`** (wasm freshness) and `verify-web.mjs`. Onboarding types. The QR decoder and site modules (each its own workspace). |
-| `web` | `sync:wasm`, then `bun run check` and `bun run lint`. `bun run build` and `build:extension`. **vitest server + client** (Chromium). Then an assertion that the vector-replay files ran with nothing skipped. Then **one Playwright spec, `e2e/extension-site-start.e2e.ts`** (below). |
+| `web` | `sync:wasm`, then `bun run check` and `bun run lint`. `bun run build`. **vitest server + client** (Chromium). Then an assertion that the vector-replay files ran with nothing skipped. Then **two Playwright specs** (below). |
 | `site` | getvela.app's `bun run check`. |
 
-### The one e2e that gates every pull request
+### The two e2e specs that gate every pull request
 
-`e2e/extension-site-start.e2e.ts` is the only Playwright spec in `ci.yml`
-(job `web`, after vitest). It guards where the Chrome extension starts a new
-site — on a network the account lives on, never the space's first — which
-regressed three rounds running (r9, r10, r12). Its second test is round 12's
-pass: an account funded on Arc Testnet after the wallet last read it, a slow
-node, the real side panel; without the fix it fails exactly as the round did
-("Network Sepolia"). It runs headless (`--headless=new`, no display) on the
-extension built earlier in the job; the preview it needs is started from the
-bundle `bun run build` made, never built a second time. It was added straight to
-`ci.yml` (coordinator, round 12) without the nightly streak below: a
-regression this often is a merge blocker, and the spec is hermetic (stub
-nodes, a local dApp, no outside network).
+`e2e/signthis-extension-domain.e2e.ts` and `e2e/security-headers.e2e.ts` are the
+Playwright specs in `ci.yml` (job `web`, after vitest), against the preview
+started from the bundle `bun run build` made, never built a second time.
+
+- **Domain independence (VELA-ACCOUNT-001 principle 4.5, spec 111 D15).** SignThis's
+  own Chrome extension is built from `services/signthis` (its `H` must be one the
+  core pins), loaded headless (`--headless=new`) with `getvela.app`'s host
+  permission granted at install, and asked by the wallet — pinned to
+  `getvela.app`'s passkeys — to sign a message while every request to
+  `getvela.app` and its subdomains fails as an unresolvable name. The wallet's
+  core must accept the answer, and the assertion must verify under the account's
+  key (Chrome's virtual authenticator). Hermetic: nothing but localhost answers.
+- **The served headers (§35).** A prerendered page and a Worker response carry the
+  wallet's headers and a hash-based CSP, and the wallet boots its core under it.
 
 ```sh
 cd app-web/vela-wallet
-bun run playwright test --project=chromium e2e/extension-site-start.e2e.ts
+bun run playwright test --project=chromium e2e/signthis-extension-domain.e2e.ts e2e/security-headers.e2e.ts
 ```
 
-**Test builds never write to production (§28):** every test build — dev-fixtures, any debug build, the web's dev server and the extension's development package — refuses a write to a production host before it leaves (`vela_core::service_defaults`); local harnesses point every service at a stand-in, and only `VELA_ALLOW_PRODUCTION_WRITES=1` lets a test build write to production.
+**Test builds never write to production (§28):** every test build — dev-fixtures, any debug build, the web's dev server — refuses a write to a production host before it leaves (`vela_core::service_defaults`); local harnesses point every service at a stand-in, and only `VELA_ALLOW_PRODUCTION_WRITES=1` lets a test build write to production.
 
 ### The shared core vectors are never silently skipped
 
@@ -73,7 +75,7 @@ it runs only by hand.
 
 | Job | Runner | What | Artifacts |
 |---|---|---|---|
-| `web-e2e` ×3 | ubuntu-24.04 | `playwright test --project=chromium|firefox|webkit`. Chromium runs every suite, extensions included. Firefox and WebKit run the storage suites. | JUnit, HTML report, traces, screenshots |
+| `web-e2e` ×3 | ubuntu-24.04 | `playwright test --project=chromium|firefox|webkit`. Chromium runs every suite, SignThis's extension included. Firefox and WebKit run the storage suites. | JUnit, HTML report, traces, screenshots |
 
 (Until spec 111 the nightly also ran `multisig-fork` — the multisig fork
 harness with the genesis service and its mailbox — the Android macrobenchmark,

@@ -16,8 +16,8 @@ Vela Wallet 是一个 **passkey(P-256/WebAuthn)签名的 ERC-4337 智能合约�
 
 | 层 | 技术 | 版本 | 证据 |
 |---|---|---|---|
-| 共享核心 | Rust:`vela-core`(crux 状态机 + 纯计算)、`vela-core-wasm`(wasm-bindgen,给 Web/扩展) | Rust 1.100.0 | `rust/Cargo.toml`, `.github/workflows/ci.yml` `rust` job |
-| Web 壳 | SvelteKit 2 / Svelte 5(runes)/ TypeScript strict / Cloudflare Workers;同一份代码另构建 Chrome MV3 扩展 | Bun 1.4.2 + Node 22 | `app-web/vela-wallet/package.json`, `wrangler.jsonc`, `extension/build.mjs` |
+| 共享核心 | Rust:`vela-core`(crux 状态机 + 纯计算)、`vela-core-wasm`(wasm-bindgen,给 Web 钱包) | Rust 1.100.0 | `rust/Cargo.toml`, `.github/workflows/ci.yml` `rust` job |
+| Web 壳 | SvelteKit 2 / Svelte 5(runes)/ TypeScript strict / Cloudflare Workers(spec 111 D15:不再另构建 Chrome 扩展) | Bun 1.4.2 + Node 22 | `app-web/vela-wallet/package.json`, `wrangler.jsonc` |
 | 站点/API 后端 | SvelteKit on Cloudflare Workers(仓库内子项目) | bun 管理 | `app-web/getvela.app/wrangler.jsonc` |
 | 密码学 | 平台 passkey(浏览器 navigator.credentials:平台 passkey、安全钥匙、扫码用手机均由浏览器提供),私钥永不进壳 | — | `rust/crates/vela-core/src/webauthn.rs`, Web 壳的 passkey 执行器 |
 | 链上账户 | Safe v1.4.1 + Safe4337Module + WebAuthn Signer + EntryPoint v0.7 | 合约地址硬编码(全链统一 CREATE2) | `rust/crates/vela-core/src/safe.rs`, `rust/crates/vela-core/src/safe_config.rs` |
@@ -32,7 +32,7 @@ Vela Wallet 是一个 **passkey(P-256/WebAuthn)签名的 ERC-4337 智能合约�
 rust/                共享核心:crates/vela-core(状态机、原语、i18n 语料与目录)、
                      vela-core-wasm;scripts/(wasm 构建、类型生成);
                      pkg-web/(提交的 wasm 产物)
-app-web/vela-wallet/ Web 壳(SvelteKit,生产 Web 钱包;extension/ 为 Chrome 扩展构建)
+app-web/vela-wallet/ Web 壳(SvelteKit,生产 Web 钱包)
 app-web/getvela.app/ 官网 + API(bug-report、downloads 等)
 assets/i18n/         gen-i18n 生成的语言目录(英文 + 简体中文两种,spec 111 D7),Web 与闸门从此路径读
 assets/wasm/vela_core_bg.<hash>.wasm  build:wasm 产物,app-web 的 sync-wasm 从此复制
@@ -57,7 +57,7 @@ specs/               按落地顺序编号的功能规格(spec/plan/tasks/result
 | 公共 RPC 池 | 每链多端点评分/封禁/故障转移(规则在核心 `rpc_pool.rs`) | `src/lib/services/rpc-pool-endpoints.ts` |
 | Chainlink(以太坊主网 `AggregatorV3`) | 价格:唯一来源,一张表在核心 `price_feeds.rs`;过期/为零/为负 = 「价格不可用」 | 经核心 | 经核心 |
 
-WalletPair 中继与 remote-inject 桥已随 Expo 应用退役(创始人在 spec 027 裁定不做);dApp 通路是扩展注入的 EIP-1193/6963 provider,以及 Vela Connect(dApp 通过弹窗/重定向连接 Web 钱包,spec 109,`docs/vela-connect/PROTOCOL.md`)。
+WalletPair 中继与 remote-inject 桥已随 Expo 应用退役(创始人在 spec 027 裁定不做);dApp 通路是 Vela Connect(dApp 通过弹窗/重定向连接 Web 钱包,spec 109,`docs/vela-connect/PROTOCOL.md`);注入 provider 的 Vela 扩展已在 spec 111 D15 移除。
 
 > **勘误(2026-09-22,spec 081 FR-015)**:官网曾有五条 `api/{wallet,transactions,nft,bundler,proxy}` 代理路由(Alchemy/Pimlico 转发 + 一个开放 fetch-and-pipe),经全仓 + vela-relay + p256-index 复核**零调用方**,已删除。**钱包从来不走 `getvela.app/api/bundler`**:bundler 的真实默认是 `https://vela-relay-cf.getvela.app`(核心 `service_defaults::BUNDLER_SERVICE_URL`,用户可在设置里覆盖)。(2026-12-06 注:官网 `app-web/getvela.app/src/routes/api/` 现只有 `bug-report` 与 `downloads`;`exchange-rate`、`peerconnect-token` 已随 spec 111 删除。)
 
@@ -67,7 +67,7 @@ WalletPair 中继与 remote-inject 桥已随 Expo 应用退役(创始人在 spec
 2. **激活(以太坊优先,spec 111 D3/D4/B8)**:账户在以太坊主网上的第一笔 UserOp 即激活,其 `initCode` 部署 Safe 并把所有钥匙的公钥写上链;费用由账户自己的 ETH 付,经 Vela 中继作为普通 bundler 提交,**Vela 不赞助**。激活前可在任何网络收款,但只能发以太坊上的激活交易;其他网络的发送由核心拒绝并说明原因(激活闸门)。
 3. **新设备登录(先填地址,spec 111 D5/B11/B13)**:「添加钱包」先输入地址 → 读以太坊上该 Safe 的 owners 与签名器配置得到钥匙集 K,校验 derive(K) == 地址 → 用本机任意一把 passkey 断言一次,能被 K 中某把钥匙验证即匹配。以太坊上没有 Safe 时:单钥匙钱包由断言恢复的公钥推导地址;spec 111 之前创建的老钱包只读 Gnosis 注册表合约(D6);未激活的多钥匙钱包须先在已有它的设备上激活。
 4. **发送交易**:核心 `send` / `fee_policy` 机:构建 callData(单笔/split/sweep = MultiSend)→ 壳取 deployed/nonce/gas → bundler 报价优先 → EIP-712 SafeOp hash → passkey 签名 → 提交 bundler → `track` 机轮询回执;历史记录 pending-at-submit 持久化。
-5. **dApp 签名**(扩展 provider / Vela Connect):`dapp_permissions` 决定谁能问 → 请求在侧栏/独立窗口(`/[locale]/request`)呈现 → 交易模拟 + ERC-7730 清晰签名 + 授权额度守卫(永不 unlimited)→ 同一 send 路径提交。
+5. **dApp 签名**(Vela Connect):`dapp_permissions` 决定谁能问 → 请求在 Vela Connect 的窗口(`/[locale]/dapp`)呈现 → 交易模拟 + ERC-7730 清晰签名 + 授权额度守卫(永不 unlimited)→ 同一 send 路径提交。
 6. **状态持久化**:键均为 `vela.*`,格式与旧 Expo 应用逐字节兼容;Web 存 IndexedDB(`src/lib/services/storage.ts`)。账户仅存 credentialId/地址/公钥。
 
 ## 配置体系

@@ -3,33 +3,34 @@
 > For whoever cuts the next release — a person or an agent. Claude Code reaches this through the
 > owner's `vela-release` skill when the owner says 发布版本 / 发版 / release.
 
-Vela is the **web wallet** (wallet.getvela.app) and the **browser extension** built from the same
-app (spec 111 D8/D9). There is no phone, desktop or store package: an app store must never be a
-precondition for a person to reach their assets, so the extension is distributed by Vela itself —
-the zip on the GitHub Release, loaded unpacked — and is never listed on the Chrome Web Store.
+Vela is the **web wallet** (wallet.getvela.app) (spec 111 D8/D9/D15). There is no phone, desktop,
+browser-extension or store package of Vela's own: an app store must never be a precondition for a
+person to reach their assets. What a release attaches is **SignThis's Chrome extension**, built from
+`services/signthis` at the release commit — the signing page the wallet may use, self-distributed
+(the zip on the GitHub Release, loaded unpacked), never listed on the Chrome Web Store.
 
 A release is **one push**: `git push origin release/vX.Y.Z`. `.github/workflows/release.yml` builds
-the extension from that commit, creates the tag and the GitHub Release at it, and fast-forwards the
-`released` branch, which is what Cloudflare deploys the web wallet from. The specs behind this: 063
-(channels), 064 (release from the branch), 066 (calendar versions), 081 (provenance), 111 D8/D9
-(web + extension only). Read `.github/workflows/release.yml` once before starting; it is the source
+SignThis's extension from that commit (refused unless its `H` is one the core pins), creates the tag
+and the GitHub Release at it, and fast-forwards the `released` branch, which is what Cloudflare
+deploys the web wallet from. The specs behind this: 063 (channels), 064 (release from the branch),
+066 (calendar versions), 081 (provenance), 111 D8/D9/D15 (the web wallet only). Read `.github/workflows/release.yml` once before starting; it is the source
 of truth if this file and it disagree.
 
 ## Never
 
 - Never push a `release/v*` branch without the owner's explicit "go" **for this version**. The push
-  publishes the extension and deploys the production web wallet. Approval for one release is not
+  publishes the SignThis package and deploys the production web wallet. Approval for one release is not
   approval for the next.
 - Never create or push a tag by hand, and never tag main. The tag is made by `release.yml` at the
   release branch's head.
-- Never upload the extension to the Chrome Web Store or any other store (spec 111 D8). The Release
-  is its one channel.
+- Never upload SignThis's extension to the Chrome Web Store or any other store (spec 111 D8). The
+  Release is its one channel.
 - Never put signing material on GitHub.
 - Never re-release a version from a different commit, and never replace a published package. Once
   the tag exists, a fix is a new version.
 - Never force-push `released`. It only moves forward.
-- Never change the extension manifest's `key`: it fixes the extension's id, so an installed wallet
-  recognises its own update.
+- Never change `services/signthis/extension.pub`: it fixes SignThis's extension id, which the wallet
+  pins (`signthis::pins::EXTENSION_ID`).
 
 ## 0. Agree three things with the owner first
 
@@ -38,7 +39,7 @@ of truth if this file and it disagree.
      version exists**. 0.x publishes as a pre-release.
    - **Calendar versions (spec 066)**: `YY.M.REVISION`, e.g. `26.10.0` for the first release of
      October 2026, then `26.10.1`. The month is when the release is cut, not when the code was
-     written. Never zero-pad (`26.09.0` breaks Chrome's manifest). The first calendar release closes
+     written. Never zero-pad. The first calendar release closes
      the 0.9 line for good and publishes as "Latest", not a pre-release. That switch is the owner's
      decision; ask, don't assume.
 2. **What goes in.** Normally `origin/main` HEAD. List the open PRs (`gh pr list`) and ask whether
@@ -71,18 +72,19 @@ Bump the **one declared version**. The gate checks exactly this:
 
 | File | Field |
 |---|---|
-| `app-web/vela-wallet/extension/manifest.json` | `"version": "X.Y.Z"` (the extension and the web wallet) |
+| `app-web/vela-wallet/package.json` | `"version": "X.Y.Z"` (the web wallet; its About page reads it) |
 
-If main already carries the version, only the notes change. That is fine.
+If main already carries the version, nothing else changes. That is fine.
 
-`app-web/vela-wallet/extension/release-notes.md` holds the install instructions shared by every
-release (download the zip, load it unpacked). Change it only when installing changed. GitHub adds
-the PR list (`--generate-notes`).
+The release notes — the SignThis package and how to install it — are written by `release.yml`
+itself; GitHub adds the PR list (`--generate-notes`). If SignThis's source changed since the last
+release, its new `H` must be pinned in the core (`rust/crates/vela-core/src/signthis/pins.rs`) and
+listed in `services/signthis/releases.json` first, or the release stops at the `signthis` job.
 
 Check locally what the gate will check, before pushing:
 
 ```bash
-node -p "require('./app-web/vela-wallet/extension/manifest.json').version"
+node -p "require('./app-web/vela-wallet/package.json').version"
 scripts/check-release-version.sh X.Y.Z && scripts/check-release-version.test.sh >/dev/null && echo gate-ok
 ```
 
@@ -96,27 +98,27 @@ gh run list --workflow release.yml --limit 1
 gh run watch <run-id>
 ```
 
-Jobs, in order: `gate` → `extension` (`web-extension-package.yml`, called) → `publish` (one tag and
-one Release, files attested) → `released` (fast-forward, which deploys the web wallet).
+Jobs, in order: `gate` → `signthis` (SignThis's extension, built and checked against the pins) →
+`publish` (one tag and one Release, files attested) → `released` (fast-forward, which deploys the
+web wallet).
 
 If a job fails **before `publish`**, no tag exists yet. Fix it on the release branch with a new
-commit and push again; the gate allows it. Pull requests that do not touch the extension skip its
-packaging, so a packaging change should first be tried with
-`gh workflow run web-extension-package.yml --ref <branch>`.
+commit and push again; the gate allows it. The SignThis build is the same one `signthis.yml` and
+the web job's e2e run on every pull request.
 
 If it fails **after** the tag exists, the version is spent. Fix it in a new version.
 
 ## 4. Verify, then report
 
 ```bash
-gh release view vX.Y.Z    # the extension zip and SHA256SUMS
+gh release view vX.Y.Z    # signthis-extension-<H>.zip and SHA256SUMS
 gh attestation verify <a downloaded file> --repo atshelchin/vela-wallet
 git ls-remote origin refs/heads/released    # = the release commit
 ```
 
 Also check that the web wallet's About page reads **X.Y.Z (<short sha>)** at wallet.getvela.app,
-once Workers Builds has deployed `released`, and that the downloaded extension loads unpacked with
-the same id as before.
+once Workers Builds has deployed `released`, and that the downloaded SignThis extension loads
+unpacked with the id `akjipodoldpmankbgdefhiljmfjeemhl`.
 
 Report to the owner:
 - the Release link;

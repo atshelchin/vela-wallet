@@ -28,10 +28,10 @@ above. "Core" is where every rule lives; the shells render it and perform I/O.
 | Core integration tests | Rust | `rust/crates/vela-core/tests` | 130,704 |
 | Bindings: wasm (web) (then also UniFFI for the phones, removed in spec 111) | Rust | `rust/crates/vela-core-wasm` | 15,833 (with UniFFI) |
 | AI agent runner (spec 103) | Rust | removed in spec 111 (no surface ran it; the in-wallet agent layer is part of the web wallet) | — |
-| Web wallet and Chrome extension | TypeScript, Svelte | `app-web/vela-wallet/src`, excluding tests and generated code | 167,718 |
+| Web wallet | TypeScript, Svelte | `app-web/vela-wallet/src`, excluding tests and generated code | 167,718 (before D15 removed the extension's part) |
 | Web wallet tests | TypeScript | `*.test.ts` / `*.spec.ts` under `app-web/vela-wallet/src` | 104,235 |
 | Web generated wire types | TypeScript | `app-web/vela-wallet/src/lib/*/generated` | 13,746 |
-| Extension background and content scripts | JavaScript | `app-web/vela-wallet/extension` | 5,324 |
+| SignThis (its page and its Chrome extension) | TypeScript | `services/signthis` | — |
 | Website (association files, headers, analytics, docs) | TypeScript, Svelte, Markdown | `app-web/getvela.app` | — |
 
 **Out of this repository, in scope of [SECURITY.md](../../SECURITY.md#scope):** the relay
@@ -100,7 +100,7 @@ harbour): what the relay submits lands on chain and is permanent.
 
 CI (`.github/workflows/ci.yml`) runs on every pull request: the core (Linux), the
 web unit suite and two e2e specs
-(`extension-site-start.e2e.ts`, `security-headers.e2e.ts`), the website's unit suite (security.txt
+(`signthis-extension-domain.e2e.ts`, `security-headers.e2e.ts`), the website's unit suite (security.txt
 and headers among them), the signing page's rebuild under
 Bun and Node, the supply-chain gates, the web-core rebuild, and the claims check. Which of
 these stop a merge is the repository's branch-protection setting, an owner action this
@@ -119,7 +119,7 @@ run them by hand against the harness above.
 | Security rules | `rust/crates/vela-core/tests/vectors/rules/`: `parent-safe-guard.json`, `signing-truth.json`, `settlement-gas-cap.json`, `send-fee-cover.json`, `rp-id.json`, `production-writes.json`, `passkey-errors.json`, `transport-failures.json` | the core and the shells through the real core |
 | Activation (spec 111) | `rust/crates/vela-core/tests/vectors/activation.json` | `rust/crates/vela-core/tests/activation_vectors.rs` |
 | Fork tests (real contracts on a local Gnosis fork) | none since spec 111: the three fork tests, their lying-RPC proxy and the ERC-6492 viem script went with the multisig-era fork harness | — |
-| Web end to end | `app-web/vela-wallet/e2e/` (`security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `extension-site-start.e2e.ts` also in CI `web`) |
+| Web end to end | `app-web/vela-wallet/e2e/` (`security-headers.e2e.ts`, `e2e/onchain/` against the fork) | nightly (`security-headers.e2e.ts` and `signthis-extension-domain.e2e.ts` also in CI `web`) |
 
 ---
 

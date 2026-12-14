@@ -240,18 +240,19 @@ layer. Kept: `registry_chain`'s contract reads, Gnosis only, for D6.
   `getvela.app`'s (localhost, a preview) still signs in the wallet for its own passkeys, and the parallel space keeps
   its fixture keys; a developer pins the rpId to `getvela.app` (`__VELA_WEBAUTHN_PROXY_RPID__`, `VITE_VELA_RPID`) to
   take the released route.
-- **Vela's Chrome extension**: per account, **Confirm in** Vela (the extension's own confirm screen, its passkey call
-  naming the account's domain) or SignThis. Before the first key of a new wallet (create, or add by address), the
-  person may set **a domain of their own** for its passkeys (`onboarding.create.ownDomain*`), said plainly: a passkey
-  belongs to its domain for good, and whoever controls the domain can ask it to sign. Chromium lets an extension with
-  host permission for a site use that site's domain as rpId (the manifest's `*://*/*`).
+- **Vela's Chrome extension** — removed by **D15** (2026-12-14). It had, per account, **Confirm in** Vela (its own
+  confirm screen) or SignThis, and could make a wallet under **a domain of the person's own**. Both went with it:
+  the core has no surface but the web (`signing_venue::Here` names only the shell's rpId and the endpoints), no
+  own-confirm answer check, no `own_rp_id` in the create and sign-in machines; a stored `in_vela` reads as SignThis
+  and can no longer be chosen. A wallet already made under its own domain signs through a SignThis deployment on that
+  domain.
 
 ### SignThis endpoints (`signthis::endpoints`)
 - A list (at most 8 added) and a default; Vela's own, `https://signthis.getvela.app`, is always first and cannot be
   removed; https only.
 - **An endpoint serves an account only if the account's rpId is its host or a suffix of it** (WebAuthn's rule). The
   account uses the default when it can, else the first that can; none → refused before anything opens
-  (`settings.signthis.noEndpoint`: add a SignThis deployed on that domain, or use the extension).
+  (`settings.signthis.noEndpoint`: add a SignThis deployed on that domain).
 - **Every endpoint is verified, Vela's own too**, before every signature: the wallet fetches
   `<origin>/b/<H>/sign.html` for each pinned release `H` (`signthis::pins::WEB_VERSIONS`, the launch version first; no
   cache, no credentials, no redirects), hashes the first body that answers, and the core opens it only if the SHA-256
@@ -264,12 +265,13 @@ layer. Kept: `registry_chain`'s contract reads, Gnosis only, for D6.
 ### Settings → Service endpoints (progressive disclosure)
 - Top page: title, "Each can be your own deployment." / "都可以换成你自己部署的服务。", one row per service, nothing
   expanded and no inputs: Relay (host · latency), Signing ("SignThis · host", or "Confirm in Vela" in the extension;
-  a warning dot only when the current wallet has no SignThis that can sign for it and is verified), Request
+  a warning dot only when the current wallet has no SignThis that can sign for it and is verified; the extension's
+  "Confirm in Vela" went with D15), Request
   explanations (Elume host · plan, or Not connected), AI agent (Not connected, or Connected · N wallets). Footer:
   Reset all · Self-hosting guide. `?service=<relay|signing|elume|agent>` opens a page.
 - Each row opens its page (a pushed screen on the phone, a sub-panel with a way back on the desktop): Relay (address,
-  latency, Change, Reset only for an address of the person's own, ⓘ); Signing (one line, Confirm in for the extension,
-  the endpoint list — domain, Official / Default, a Verified mark; a row opens to its version, whether it can sign for
+  latency, Change, Reset only for an address of the person's own, ⓘ); Signing (one line, the SignThis extension
+  switch for a `getvela.app` wallet when SignThis's extension is here, the endpoint list — domain, Official / Default, a Verified mark; a row opens to its version, whether it can sign for
   this wallet, Make default / Remove — and Add SignThis); Request explanations (the Elume account, then the address
   under "Use your own deployment"); AI agent (the clientmcp.dev connect, "Use your own bridge" folded, the wallets).
 - **Reset all** returns the relay, the SignThis list and Elume to Vela's own; the AI agent is a connection, not an
@@ -279,9 +281,8 @@ layer. Kept: `registry_chain`'s contract reads, Gnosis only, for D6.
 | Stored | Becomes |
 |---|---|
 | venue `page`, domain `getvela.app` | SignThis (web channel), Vela's own endpoint |
-| venue `page`, a domain of the person's own | SignThis (web channel), account kept; signs once a SignThis on that domain is added (else the named refusal); in the extension the person may choose Vela |
-| venue `in_vela`, on the web | treated as SignThis (not rewritten) |
-| venue `in_vela`, in the extension | the extension's built-in confirm (the owner's rule: the extension honours the account's choice) |
+| venue `page`, a domain of the person's own | SignThis (web channel), account kept; signs once a SignThis on that domain is added (else the named refusal) |
+| venue `in_vela` | treated as SignThis (not rewritten); since D15 it can no longer be chosen |
 | venue `signthis { web }` | unchanged |
 | venue `signthis { extension }` | kept for a `getvela.app` account; a custom-domain account → SignThis (web) |
 | pre-102 records (no venue) | as before: `getvela.app`, SignThis (web) |
@@ -291,9 +292,9 @@ layer. Kept: `registry_chain`'s contract reads, Gnosis only, for D6.
 ### Recovery mode (spec 110) — replaced, not kept
 Recovery mode existed for one case: Vela's SignThis unreachable or refused, the web wallet falling back to an
 in-wallet sheet. B18 removes that sheet on the web by rule, so the fallback would contradict it. What B18 gives
-instead: several endpoints (the person adds their own deployment, verified like Vela's), and the extension's
-built-in confirm. A SignThis outage is therefore recovered by another endpoint or the extension — never by the
-fresh-served page confirming.
+instead: several endpoints (the person adds their own deployment, verified like Vela's), and SignThis's own
+extension (D15: Vela's built-in confirm is gone). A SignThis outage is therefore recovered by another endpoint or
+SignThis's extension — never by the fresh-served page confirming.
 
 ### Security section, Erase this device, copy (owner, 2026-12-07)
 - **Security** goes from Settings (phone, desktop, nav). "Refuse blind signing" goes with it; its default (off) is the
@@ -309,10 +310,14 @@ fresh-served page confirming.
 
 ### Settings, top level after B18
 Phone: the account (with its keys and Sign out) · Appearance (language, display currency, number, date and time
-format, text size, theme) · Advanced (Networks, Add network, Service endpoints, Device storage) · About · Feedback
-(+ Connected sites in the extension). Desktop nav: Account, Appearance, Networks, Service endpoints, Device storage,
-About, Feedback (+ Connected sites in the extension).
+format, text size, theme) · Advanced (Networks, Add network, Service endpoints, Device storage) · About · Feedback.
+Desktop nav: Account, Appearance, Networks, Service endpoints, Device storage, About, Feedback. (Connected sites, the
+extension's, went with D15; Vela Connect's grants are listed and revoked under Device storage.)
 
 ### Owner, at go-live
 Keep `sign.getvela.app` deployed through the transition (older builds still open it), then retire it; drop the
 `signing-page` job from branch protection's required checks.
+
+D15 (2026-12-14): deploy getvela.app so `/download/extension` and `/extension/latest.json` answer with the retired
+extension's page (308 and 410); drop the `Web extension package` checks from branch protection if listed; the R2
+bucket `vela-downloads` now holds only bug-report screenshots (the download mirror is gone).

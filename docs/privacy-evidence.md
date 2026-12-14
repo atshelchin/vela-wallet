@@ -1,12 +1,12 @@
-# Privacy evidence — Vela Wallet (web wallet and browser extension)
+# Privacy evidence — Vela Wallet (the web wallet)
 
 **Purpose.** The factual base behind the published privacy policy
 (`app-web/getvela.app/src/routes/privacy/+page.svelte`): what each surface sends, to whom, and what
 the servers keep. Every claim traces to a file that was read. It is not a store form: Vela is not
 listed in any app store or extension store (spec 111, D8).
 
-**Scope.** What Vela ships — the web wallet (`app-web/vela-wallet`) and the browser extension built
-from it (distributed by Vela as a release download, loaded unpacked; spec 111 D8, D9) — plus the Rust core
+**Scope.** What Vela ships — the web wallet (`app-web/vela-wallet`; spec 111 D8, D9, D15: no app and
+no browser extension of its own) — plus the Rust core
 (`rust/crates/vela-core`) and every server they contact by default. The `getvela.app` website is
 noted where it shares infrastructure.
 
@@ -34,7 +34,7 @@ built-in stablecoins ship in the build.
 
 What is *not* collected: no private key, no seed phrase, no name, email, phone or government ID, no
 advertising identifier, no crash reporter, no location, no cross-app tracking, and no usage
-statistics: the web wallet and the extension send nothing about how they are used (spec 111 D10, §4).
+statistics: the web wallet sends nothing about how it is used (spec 111 D10, §4).
 
 ---
 
@@ -157,7 +157,7 @@ is set, tried before the public fallbacks; the chain's public RPCs; any URL the 
 
 ## 3. The bug reporter
 
-**What a report carries** (one payload shape on the web wallet and the extension):
+**What a report carries** (one payload shape):
 
 - `what` / `steps` — what the person typed. Not scrubbed: they wrote it and see it.
 - `environment` — the preview lines the sheet shows before Send, built by the same function that
@@ -180,7 +180,7 @@ wallet opens a prefilled GitHub form and nothing is sent until the person submit
 
 | Surface | Read | Finding |
 |-------|------|---------|
-| Web wallet / extension | `app-web/vela-wallet/package.json`, `src/` | No analytics SDK, no third-party script and no usage statistics of its own: the opt-in Rybbit sender was removed with its Settings switch (spec 111 D10), and the packaged extension is held to naming no analytics host (`app-web/vela-wallet/src/lib/extension/package.test.ts`). A choice stored by an older build (`vela.analytics`) is deleted on start (`rust/crates/vela-core/src/storage_catalog.rs` `RETIRED_KEYS`). |
+| Web wallet | `app-web/vela-wallet/package.json`, `src/` | No analytics SDK, no third-party script and no usage statistics of its own: the opt-in Rybbit sender was removed with its Settings switch (spec 111 D10). A choice stored by an older build (`vela.analytics`) is deleted on start (`rust/crates/vela-core/src/storage_catalog.rs` `RETIRED_KEYS`). |
 | Rust core | `rust/Cargo.lock` | No telemetry crate. The core has no clock and no network; shells own all transport. |
 
 In-app "metrics" are counters in memory that feed only the bug report's preview lines.
@@ -194,40 +194,20 @@ disclosed in the published policy. That is the site, not the wallet.
 
 - **Web wallet:** IndexedDB `vela`/`kv` and `localStorage` (`app-web/vela-wallet/src/lib/services/storage.ts`):
   accounts (public keys, addresses, names), history, settings, RPC provider keys, dApp connections.
-- **Extension:** the same, plus `chrome.storage` (§6). Nothing in `chrome.storage` is sent to Vela.
 - No private key or seed anywhere: the keys are passkeys held by the person's passkey provider or
   security key. Settings → **Device storage** clears history, custom tokens and networks, caches
   and dApp connections; the browser's own site-data setting deletes everything Vela stored there.
 
 ---
 
-## 6. The extension's permissions, and why
+## 6. SignThis's extension, if the person installs it
 
-`"incognito": "not_allowed"`; `"minimum_chrome_version": "122"`; no `default_popup`, `scripting`,
-`webRequest`, `cookies`, `history` or `externally_connectable` (`app-web/vela-wallet/extension/manifest.json`).
-The release package keeps the manifest's fixed `key`, so the extension id is the same on every
-install (`app-web/vela-wallet/extension/README.md`).
-
-- **`storage`** — connected sites and the address each may see, each site's network, the network list
-  the wallet publishes for the service worker, a snapshot of the signed-in address, pending requests
-  (`storage.session`), a short diagnostic log cleared when the browser closes, and for 24 hours the
-  operation hashes given to sites. `storage.local` is closed to content scripts.
-- **`tabs`** — finding the wallet's own tab (`chrome-extension://<id>/*`) so the toolbar button reuses
-  it; on install, counting open pages to say whether they need a reload. URLs are compared in memory
-  and never stored or sent.
-- **`sidePanel`** — connection and signing requests open next to the page; a popup would close when
-  the passkey prompt takes focus.
-- **Host `https://getvela.app/*`** — Vela's passkeys belong to the relying party `getvela.app`; since
-  Chrome 122 an extension page may use a WebAuthn RP ID only for a domain it holds host permission
-  for. Also the bug report's POST.
-- **Host `*://*/*` and content scripts on every page** — `inpage.js` adds the EIP-1193 / EIP-6963
-  provider in every main frame so a dApp on any domain finds the wallet; `content.js` passes its
-  requests to the worker and reads only the page's origin. The worker forwards an allowlist of
-  signature-free reads to the person's RPC node or relay (any host; many send no CORS headers), and
-  tells a site's tabs when its connection or network changes. No page DOM, text, forms or cookies
-  are read.
-- **No remote code.** Every script and the core's WebAssembly module are in the package; the CSP is
-  `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`.
+Vela has no browser extension of its own since spec 111 D15. SignThis's optional Chrome extension
+(`services/signthis/build-extension.ts`) is a static copy of the signing page: no background script,
+no content script, no remote code. It asks for `storage` (its rpId setting) at install and nothing
+else; the host permission for the rpId (`https://getvela.app/*`) and `nativeMessaging` are optional,
+asked on a click. Its page's policy forbids any network request, so it sends nothing anywhere: the
+request reaches it, and its answer leaves it, by `postMessage` with the wallet in the same browser.
 
 ---
 

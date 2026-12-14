@@ -11,11 +11,11 @@ and runs on your own machines.
   v0.7), signed by **passkeys or FIDO2 security keys** and verified on-chain as
   P-256 by the precompile at `0x100` (EIP-7951; RIP-7212 on rollups). No seed phrase, no Vela contract in the funds path, no admin
   role for us.
-- **One Rust core, one wallet**: the web wallet (SvelteKit), also built as a
-  Chrome extension, with `vela-core` compiled to wasm making every decision. No
-  app store stands between you and your wallet: the web wallet needs none, on a
-  computer or in a phone's browser, and the extension is downloaded from
-  [Releases](https://github.com/atshelchin/vela-wallet/releases).
+- **One Rust core, one wallet**: the web wallet (SvelteKit), with `vela-core`
+  compiled to wasm making every decision. No app store stands between you and
+  your wallet: the web wallet needs none, on a computer or in a phone's browser.
+  Signatures are confirmed in SignThis — its page, or its own Chrome extension
+  (attached to each [Release](https://github.com/atshelchin/vela-wallet/releases)).
 - **Self-hostable end to end**: the one service in the funds path is the relay
   (a separate repository), and the apps can be pointed at yours. Networks and
   the built-in stablecoins ship in the build; prices are read from Chainlink
@@ -56,7 +56,7 @@ and runs on your own machines.
 
 ```
                 ┌───────────────────────────────┐
-                │  Web wallet + Chrome extension │
+                │  Web wallet                    │
                 │  SvelteKit · app-web/          │
                 └───────────────┬───────────────┘
                                 │ wasm-bindgen
@@ -79,7 +79,7 @@ and shipped: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 | Path | What | Start with |
 | --- | --- | --- |
 | [`rust/`](rust/README.md) | `vela-core`: state machines, crypto, ABI, WebAuthn/CTAP, i18n; wasm bindings | `cargo test --workspace` in `rust/` |
-| [`app-web/vela-wallet`](app-web/vela-wallet/README.md) | Web wallet and the Chrome extension (distributed from Releases and loaded unpacked — not on any store) | `bun install && bun run dev` |
+| [`app-web/vela-wallet`](app-web/vela-wallet/README.md) | The web wallet | `bun install && bun run dev` |
 | [`app-web/getvela.app`](app-web/getvela.app) | The website and the user docs | `bun install && bun run dev` |
 | [`scripts/`](scripts/package.json) | Generators and CI gates the apps share | [Tooling](docs/ARCHITECTURE.md#tooling) |
 | [`services/signthis`](services/signthis/DEPLOY.md) | SignThis: the page where a signature is confirmed, and its Chrome extension | `bun test` in `services/signthis` |
@@ -156,9 +156,9 @@ one-page "how to verify Vela yourself", is
 
 Alpha, holding real funds on six mainnets (Ethereum, BNB Chain, Base, Polygon, Arbitrum, Arc) — start with small amounts.
 The web wallet runs at [wallet.getvela.app](https://wallet.getvela.app),
-including in a phone's browser; the Chrome extension ships from
-[Releases](https://github.com/atshelchin/vela-wallet/releases). There are no
-iOS, Android or desktop apps and no store listings (spec 111, D8/D9): an app
+including in a phone's browser. There are no
+iOS, Android or desktop apps, no browser extension of Vela's own and no store
+listings (spec 111, D8/D9/D15): an app
 store must never be a condition for reaching your assets. A new wallet is activated
 by its first transaction on Ethereum, paid from its own ETH there; until then it
 can receive on every network and send only that activation.
@@ -174,10 +174,10 @@ the commit it was built from — which GitHub keeps and anyone can check with th
 a public repository):
 
 ```bash
-gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet
+gh attestation verify signthis-extension-<H>.zip --repo atshelchin/vela-wallet
 
 # Stricter: also insist it came from the release workflow and nowhere else.
-gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet \
+gh attestation verify signthis-extension-<H>.zip --repo atshelchin/vela-wallet \
   --signer-workflow atshelchin/vela-wallet/.github/workflows/release.yml
 ```
 
@@ -213,8 +213,8 @@ It exposes a `/api/health` endpoint. The wallet validates three checks before ac
 There is no exchange-rate, chain-data or key-index service any more (spec 111). Prices — token/USD for the native coins and stablecoins that have a feed, and fiat/USD for the display currencies — are read from Chainlink `AggregatorV3` feeds on Ethereum mainnet through your own RPC nodes (`rust/crates/vela-core/src/app/price_feeds.rs`); a feed that is stale, zero or negative shows "price unavailable", never an old number. See [docs/fiat-price.md](docs/fiat-price.md).
 
 **Signing.** Transactions and messages are confirmed in **SignThis**, an independent
-single-page signer (spec 111 B18). The web wallet confirms only there; Vela's
-Chrome extension may confirm in its own screen, per account. Settings → Service
+single-page signer (spec 111 B18): its page, or SignThis's own Chrome extension,
+which signs for `getvela.app` without that domain answering (D15). Settings → Service
 endpoints → Signing keeps the SignThis endpoints — Vela's own at
 `signthis.getvela.app`, and any deployment of an official release you add — and
 every one is checked by its hash before it opens. What this does and does not

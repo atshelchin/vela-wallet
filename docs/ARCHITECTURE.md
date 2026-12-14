@@ -1,8 +1,7 @@
 # Architecture and developer notes
 
 The [README](../README.md) is the short version. This is the rest: why the
-wallet is one Rust core with one shell (the web wallet, which also builds the Chrome
-extension), what lives where, the shared
+wallet is one Rust core with one shell (the web wallet), what lives where, the shared
 tooling, how each app is built and distributed, and the developer-level detail
 behind the service endpoints, the fee and name resolution. User-facing
 explanations live at [getvela.app/docs](https://getvela.app/docs).
@@ -27,7 +26,7 @@ So the computation and the rules moved down into one Rust crate, and each platfo
 
 ```
                 ┌────────────────────────────────┐
-                │  Web wallet + Chrome extension │
+                │  Web wallet                    │
                 │  SvelteKit · app-web/          │
                 └───────────────┬────────────────┘
                                 │ wasm-bindgen
@@ -52,13 +51,13 @@ So the computation and the rules moved down into one Rust crate, and each platfo
 - **Business state as [Crux](https://github.com/redbadger/crux) machines**: the core owns every decision. A shell translates input into Events, executes the effects the core asks for (passkey ceremony, storage, RPC), hands the results back, and renders the ViewModel it gets. Rules become testable without a browser, a device, or a network.
 - **No hand-rolled primitives, ever**: hashing, curve math, ABI coding and CBOR come from alloy-core, sha2, p256/ecdsa and ciborium/coset, at pinned versions.
 
-One implementation reaches every surface: `vela-core-wasm` produces the committed web artifact in `rust/pkg-web`, which the web wallet and the extension both run.
+One implementation reaches every surface: `vela-core-wasm` produces the committed web artifact in `rust/pkg-web`, which the web wallet runs.
 
 ### The shells
 
 | Platform | Directory | Stack | Run it |
 | --- | --- | --- | --- |
-| Web | [app-web/vela-wallet](../app-web/vela-wallet/README.md) | SvelteKit 2 / Svelte 5 on Cloudflare Workers; also builds the Chrome extension (`pnpm build:extension`; the release zip is cut with every release, by pushing `release/v<version>` → [release.yml](../.github/workflows/release.yml)) | `pnpm install && pnpm dev` |
+| Web | [app-web/vela-wallet](../app-web/vela-wallet/README.md) | SvelteKit on Cloudflare Workers; a release is cut by pushing `release/v<version>` → [release.yml](../.github/workflows/release.yml) | `bun install && bun run dev` |
 
 ### One source of truth for everything shared
 
@@ -104,18 +103,18 @@ npm --prefix scripts run check:expo-residue   # the Expo tree stays retired (fai
 | | Packages | Stores | Build it yourself |
 | --- | --- | --- | --- |
 | **Web** | nothing to install — [wallet.getvela.app](https://wallet.getvela.app/) | — | [Build for Web](#build-for-web-cloudflare-workers) |
-| **Browser extension** (Chrome) | [GitHub Releases](https://github.com/atshelchin/vela-wallet/releases), free, loaded unpacked; the release package keeps the manifest's fixed `key`, so the extension id is the same on every install | none — not on the Chrome Web Store (owner, 2026-12-06) | [extension/](../app-web/vela-wallet/extension/README.md) |
+| **SignThis's Chrome extension** (optional; SignThis's, not Vela's) | [GitHub Releases](https://github.com/atshelchin/vela-wallet/releases), free, loaded unpacked; `extension.pub` fixes its id on every install | none — not on the Chrome Web Store (owner, 2026-12-06) | [services/signthis/DEPLOY.md](../services/signthis/DEPLOY.md) §1.3 |
 
-There are no iOS, Android or desktop apps (spec 111, D8, D9). A phone or a computer reaches the wallet in its browser at wallet.getvela.app.
+There are no iOS, Android or desktop apps (spec 111, D8, D9), and no browser extension of Vela's own (D15). A phone or a computer reaches the wallet in its browser at wallet.getvela.app.
 
-Why no stores: an app store must never be a precondition for a person to reach their assets (spec 111, D8). The rule behind the table ([spec 063](../specs/063-release-channels/spec.md)): nothing is attached to a release unless a person with no developer tools can install it and reach a wallet. Today that is the extension zip (with `SHA256SUMS`).
+Why no stores: an app store must never be a precondition for a person to reach their assets (spec 111, D8). The rule behind the table ([spec 063](../specs/063-release-channels/spec.md)): nothing is attached to a release unless a person with no developer tools can install it and reach a wallet. Today that is SignThis's extension zip, built from the release commit and refused unless the core pins its `H` (with `SHA256SUMS`).
 
 ### Provenance — where a package came from
 
-A `SHA256SUMS` file says two files are identical; it cannot say who made either of them, and it sits on the same page as the download. So every file `release.yml` attaches is also **attested** ([spec 081](../specs/081-audit-product-gaps/spec.md), FR-012) in the `publish` job — the one place in the whole release where every artifact exists together. The job asks for `id-token: write` and `attestations: write`, and `actions/attest-build-provenance@v2` signs a statement naming the commit, the workflow and the run. It is deliberately not in the packaging workflow: a reusable workflow cannot exceed its caller's permissions, and that workflow also runs on pull requests, where there is nothing to attest.
+A `SHA256SUMS` file says two files are identical; it cannot say who made either of them, and it sits on the same page as the download. So every file `release.yml` attaches is also **attested** ([spec 081](../specs/081-audit-product-gaps/spec.md), FR-012) in the `publish` job — the one place in the whole release where every artifact exists together. The job asks for `id-token: write` and `attestations: write`, and `actions/attest-build-provenance@v2` signs a statement naming the commit, the workflow and the run. It is deliberately not in the packaging job: only `publish` holds the permissions to attest.
 
 ```bash
-gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet \
+gh attestation verify signthis-extension-<H>.zip --repo atshelchin/vela-wallet \
   --signer-workflow atshelchin/vela-wallet/.github/workflows/release.yml
 ```
 
@@ -127,13 +126,13 @@ Capabilities differ per browser and are documented where they were built: the we
 
 ### Web Notes
 
-- **Passkey rpId**: `getvela.app` on `getvela.app` and its subdomains, in the extension, and during SSR, consistent everywhere the wallet runs. **Any other host uses its own hostname** — local dev and preview hosts, and a self-hosted deployment on another domain, get their own passkeys and therefore a different wallet (`relyingPartyId()` in `src/lib/onboarding/core/passkey.ts`). The parallel space (`/[locale]/parallel`) is how a preview is exercised with a fixed key set instead.
+- **Passkey rpId**: `getvela.app` on `getvela.app` and its subdomains, and during SSR, consistent everywhere the wallet runs. **Any other host uses its own hostname** — local dev and preview hosts, and a self-hosted deployment on another domain, get their own passkeys and therefore a different wallet (`relyingPartyId()` in `src/lib/onboarding/core/passkey.ts`). The parallel space (`/[locale]/parallel`) is how a preview is exercised with a fixed key set instead.
 - **Local storage**: IndexedDB for wallet records, `localStorage` for the onboarding keys and the endpoint override. No cross-device sync — accounts are stored in the browser only; elsewhere, the wallet's address and one of its passkeys rebuild them (the keys are read from the Safe on Ethereum, spec 111 D5).
-- **dApps**: the same code builds a Chrome extension that injects the provider into pages (`app-web/vela-wallet/extension/`); the plain web app reaches dApps through Vela Connect ([docs/vela-connect/PROTOCOL.md](vela-connect/PROTOCOL.md)), not an in-page provider. The extension's `host_permissions` for `https://getvela.app/*` are what let it use `getvela.app` passkeys — the same wallet — and they are also the path to an existing wallet if the domain is ever gone.
+- **dApps**: the web wallet reaches dApps through Vela Connect ([docs/vela-connect/PROTOCOL.md](vela-connect/PROTOCOL.md)), not an in-page provider; Vela's Chrome extension, which injected one, was retired in spec 111 D15. The path to an existing wallet if the domain is ever gone is SignThis's own Chrome extension, whose host permission for `https://getvela.app/*` lets it use `getvela.app` passkeys without the domain.
 
 ### App icons
 
-Every icon in the repository — the extension's and the site's favicons — is
+Every icon in the repository — the wallet's and the site's favicons — is
 rendered from one vector source,
 [docs/design/icon/](design/icon/). Nothing is hand-exported, so the platforms cannot
 drift apart:
@@ -179,7 +178,7 @@ The health check drives a badge; it does **not** gate the save (`network_admin.r
 
 Transactions are ERC-4337 UserOperations submitted by a relay. The relay is paid **in band**: the operation declares zero EntryPoint fees and carries a transfer from the Safe to the relay's settlement address inside the MultiSend the passkey signs, so the user pays exactly the quoted amount and the relay rejects anything else.
 
-- **Amount** — one rule in `rust/crates/vela-core/src/app/fee_policy.rs`, used by the web wallet and the extension alike (the Ethereum fee fix, 2026-10-09; `vela-relay:docs/fees.md` §1a–§3). Where the relay bills the gas an operation uses (Ethereum, Gnosis, Polygon, BNB Chain and their testnets) it returns `settlementGas` with the estimate and publishes `inBandFeePerGas` per speed: `⌈1.1 × (1.5 / 1.5 / 1.75 × the next base fee + the tier's tip)⌉`, the tips being the 25th / 50th / 70th percentile reward of recent blocks (`IN_BAND_PRICE`, the relay's backtested defaults). The fee is then `max(settlementGas × inBandFeePerGas[tier] × 1.125, floor)` — the 12.5% being `FEE_HEADROOM_BPS` (one block's largest base-fee rise, charged, not refunded; §39) — the wallet's own gas reading only raises it when the relay's base fee is below the lowest the next block can have, and a price over 3× the same formula on the wallet's reading is refused. With either figure missing (another chain, or an older relay) the fee is `max(3 × gas limits × max(C, R), floor)` (`INBAND_MARKUP`), the limits being the relay's as returned — no ×1.5 on top, no 300k verification floor; an undeployed account keeps a 2M verification floor there. C is the wallet's own gas-price reading, R the relay's `networkFeePerGas` for the chosen speed (default *standard*); the speed priced is the speed named on `eth_sendUserOperation`. On Tempo (pathUSD gas) the multiple is 2. The minimum is about $0.01. The limits an operation is signed with come from the same core rule (`user_op::in_band_gas_limits`), and a quote on screen is priced again every block (`requote_interval_ms`, 12 s on Ethereum), so what is signed is never more than about a block old. The exact amount is on the confirm screen before the user signs.
+- **Amount** — one rule in `rust/crates/vela-core/src/app/fee_policy.rs`, used by the web wallet (the Ethereum fee fix, 2026-10-09; `vela-relay:docs/fees.md` §1a–§3). Where the relay bills the gas an operation uses (Ethereum, Gnosis, Polygon, BNB Chain and their testnets) it returns `settlementGas` with the estimate and publishes `inBandFeePerGas` per speed: `⌈1.1 × (1.5 / 1.5 / 1.75 × the next base fee + the tier's tip)⌉`, the tips being the 25th / 50th / 70th percentile reward of recent blocks (`IN_BAND_PRICE`, the relay's backtested defaults). The fee is then `max(settlementGas × inBandFeePerGas[tier] × 1.125, floor)` — the 12.5% being `FEE_HEADROOM_BPS` (one block's largest base-fee rise, charged, not refunded; §39) — the wallet's own gas reading only raises it when the relay's base fee is below the lowest the next block can have, and a price over 3× the same formula on the wallet's reading is refused. With either figure missing (another chain, or an older relay) the fee is `max(3 × gas limits × max(C, R), floor)` (`INBAND_MARKUP`), the limits being the relay's as returned — no ×1.5 on top, no 300k verification floor; an undeployed account keeps a 2M verification floor there. C is the wallet's own gas-price reading, R the relay's `networkFeePerGas` for the chosen speed (default *standard*); the speed priced is the speed named on `eth_sendUserOperation`. On Tempo (pathUSD gas) the multiple is 2. The minimum is about $0.01. The limits an operation is signed with come from the same core rule (`user_op::in_band_gas_limits`), and a quote on screen is priced again every block (`requote_interval_ms`, 12 s on Ethereum), so what is signed is never more than about a block old. The exact amount is on the confirm screen before the user signs.
 - **Recipient** — whichever relay the wallet is set to (Vela's by default). Any vela-relay deployment works; a self-hosted relay reads chain metadata from its own directory with `VELA_RELAY_CHAIN_DIRECTORY_URL` (vela-relay v0.9.6 and later).
 - **Fee asset** — the native coin, or a USD stablecoin from the chain's `stables` list when the relay can price the native coin; pathUSD on Tempo. No paymaster.
 - **No per-wallet deposit, no sponsorship.** The old "gas relayer account" activation deposit no longer exists, and nothing is sponsored (spec 111, D4): a wallet's first transaction on Ethereum, which saves it there (the code's `activation`), is paid from its own balance like any other — in ETH or a supported stablecoin (USDC, USDT, DAI or PYUSD), the coin the fee machine picks. When a relay's own treasury on a chain is empty, the send flow says so; on Vela-run networks the user can report it or voluntarily contribute (non-refundable, and it does not pay for the transaction).

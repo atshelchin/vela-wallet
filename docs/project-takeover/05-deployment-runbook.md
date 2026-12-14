@@ -2,7 +2,7 @@
 
 > 现状(**2026-09-23 更新**):**Web 钱包 = Cloudflare Worker `vela-wallet-web`**,由 Cloudflare 从 `app-web/vela-wallet` 自建;**生产分支是 `released`,不是 `main`**(创始人已在 Cloudflare 面板改好,spec 064 §6 N1 完成)——合并进 main **不会**让网页钱包上线,它跟着发版走。**`wallet.getvela.app` 已于 2026-09-11 由创始人迁到该 Worker**(实测:`/` 按 Accept-Language 307 到 `/en`、`/zh`;`/en/wallet` 是 SvelteKit 页面;旧的 `/onboarding`、`/pay`、`/web-request` 均 404)。旧的 Pages 项目只剩回滚用途。官网/API 仍手动发布。`.github/workflows/ci.yml` 是合并门禁。
 
-> **2026-12-06(spec 111 D8、D9)**:iOS / Android 应用与桌面应用都已移除。Vela 只发两个面:Web 钱包,以及由它构建的浏览器扩展(Vela 自行分发,**不上 Chrome Web Store 或任何商店**)。任何应用商店都不是拿到资产的前提。下文凡涉及桌面包(.exe/.dmg/.rpm/.deb/Flatpak、mac 本机签名)的内容均已删去;准确的发版流程以 `docs/RELEASING.md` 为准。
+> **2026-12-06(spec 111 D8、D9)**:iOS / Android 应用与桌面应用都已移除。**2026-12-14(D15)**:Vela 自己的浏览器扩展也已移除——Vela 就是 Web 钱包;发版只附带 SignThis 自己的 Chrome 扩展包(可选,自行分发,**不上 Chrome Web Store 或任何商店**)。任何应用商店都不是拿到资产的前提。下文凡涉及桌面包(.exe/.dmg/.rpm/.deb/Flatpak、mac 本机签名)的内容均已删去;准确的发版流程以 `docs/RELEASING.md` 为准。
 
 > Bun 迁移上线前：在 Cloudflare Workers Builds 面板把安装命令改为 `bun install --frozen-lockfile`、构建命令改为 `bun run build`，并固定 `BUN_VERSION=1.4.2`。这些面板设置不随仓库提交自动修改；不要在仍配置 `pnpm build` 的情况下发布迁移。
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | Web 钱包 | `.svelte-kit/cloudflare`(Worker + 预渲染的 `en` / `zh` 两个 locale 页,spec 111 D7) | Cloudflare Worker `vela-wallet-web` = `wallet.getvela.app`(自建;自定义域名在面板配置,`wrangler.jsonc` 不记录) | **快进 `released` 分支** → Cloudflare 自动执行 `bun run build`(生产分支已设为 `released`);merge 进 main 不再触发;本地 `bun run build && bun run preview` 仅作验证 |
 | 官网+API | `.svelte-kit/cloudflare` | Cloudflare Workers(getvela.app) | `cd app-web/getvela.app && bun run deploy` |
-| 浏览器扩展 | `vela-wallet-extension-<version>.zip`(由 `app-web/vela-wallet/extension/build.mjs` 以 `--zip` 构建到 dist-release 目录,生成物不入库;保留 manifest 的固定 `key`,扩展 id 每次安装都一样) | GitHub Releases;用户解压后「加载已解压的扩展程序」(**不上 Chrome Web Store**,spec 111 D8) | 随 `release/vX.Y.Z` 一起发(spec 064);手动 `workflow_dispatch` 只出包不发布 |
+| SignThis 扩展(可选,SignThis 的,不是 Vela 的;spec 111 D15) | `signthis-extension-<H>.zip`(由 `services/signthis` 的 `build-extension.ts` 在发布 commit 上构建,可复现;`H` 必须是核心固定的版本;`extension.pub` 固定扩展 id) | GitHub Releases;用户解压后「加载已解压的扩展程序」(**不上 Chrome Web Store**,spec 111 D8) | 随 `release/vX.Y.Z` 一起发(spec 064) |
 
 另有一个**独立仓库**的服务(不在本仓库,部署互不耦合但语义耦合):vela-relay(bundler、gas 报价与错误文案)。p256-index(公钥索引)已在 spec 111 移除,钱包不再依赖它。
 
@@ -95,9 +95,9 @@ git push origin release/v26.9.0       # ← 这一步就是发版
 
 `.github/workflows/release.yml` 依次做四件事:
 
-1. **门禁**(几秒,编译之前):分支名必须是 `release/vX.Y.Z`(纯数字——`-alpha` 这类后缀会打断扩展 manifest;「不是正式版」用 pre-release 标记表达,0.x 自动带上);各处声明的版本必须都等于它——`extension/manifest.json` 等(手机端与桌面端的版本文件已随 spec 111 移除;准确清单以 `docs/RELEASING.md` 为准);**该版本不能已经从另一个 commit 发布过**——已发布的包不在下载过的人手底下被替换,要修就升版本号(同一个 commit 重跑没问题,会重新挂载)。
-2. **构建**:扩展打包 workflow 被**调用**(`workflow_call`),全部从同一个 commit 构建。每个构建 job 自带一步断言:包里写的 commit 就是检出的那个 commit。
-3. **发布**:一个 tag `vX.Y.Z`、一个 GitHub Release,建在**发布分支的那个 commit 上**(`gh release create --target`)。挂扩展。
+1. **门禁**(几秒,编译之前):分支名必须是 `release/vX.Y.Z`(纯数字;「不是正式版」用 pre-release 标记表达,0.x 自动带上);声明的版本必须等于它——`app-web/vela-wallet/package.json`(手机端与桌面端的版本文件已随 spec 111 移除;准确清单以 `docs/RELEASING.md` 为准);**该版本不能已经从另一个 commit 发布过**——已发布的包不在下载过的人手底下被替换,要修就升版本号(同一个 commit 重跑没问题,会重新挂载)。
+2. **构建**:从同一个 commit 构建 SignThis 扩展包,并断言它的 `H` 是核心固定、`releases.json` 列出的版本。
+3. **发布**:一个 tag `vX.Y.Z`、一个 GitHub Release,建在**发布分支的那个 commit 上**(`gh release create --target`)。挂 SignThis 扩展包。
 4. **推进 `released` 分支**到该 commit(只快进)。Cloudflare 的 `vela-wallet-web` 以 `released` 为生产分支,所以 Web 钱包和其它所有包是同一个 commit。(指针分支不能叫 `release`:git 把分支名当路径存,它无法与 `release/v*` 共存。)
 
 **每个壳的「关于」都显示 `X.Y.Z (commit 前 7 位)`**,来源是同一条规则:构建设置的 `VELA_GIT_COMMIT`(CI 取自检出的 commit;Cloudflare 构建取自 `WORKERS_CI_COMMIT_SHA`),否则 `git rev-parse`,否则写 `unknown`——绝不是一个看起来像 commit 的常量。(spec 064 之前,Web 和扩展显示 `v1.0.0 (6ab8f)`。)

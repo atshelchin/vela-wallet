@@ -6,8 +6,8 @@ Vela ships one thing to browsers as built bytes committed to this repository, no
 browser compiles from source, and opens one more that it checks by its hash:
 
 - **the web core**: `assets/wasm/vela_core_bg.<source>.wasm` and its glue `rust/pkg-web/`, the
-  Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet and the Chrome
-  extension run it, and it makes every decision the native apps'
+  Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet runs it, and it
+  makes every decision the native apps'
   core makes;
 - **SignThis**, the signing page every signature is confirmed in (spec 111 B18; the trusted
   page `sign.getvela.app` is retired). Its source and reproducible build live in the SignThis
@@ -191,10 +191,11 @@ the way out.
 
 ## 5. Releases
 
-Release files (the extension zip and `SHA256SUMS`) carry GitHub build provenance:
+Release files (SignThis's extension zip and `SHA256SUMS`) carry GitHub build provenance:
 `gh attestation verify <file> --repo atshelchin/vela-wallet` (see
-[`docs/RELEASING.md`](../RELEASING.md)). The zip is attested, not reproducible byte for byte as a
-whole; its web core is (§1). Releases up to v0.9.12 were attested as
+[`docs/RELEASING.md`](../RELEASING.md)). The zip is also reproducible byte for byte: build it
+from the release commit with `bun run build:extension` in `services/signthis` and compare. (Up to
+v0.9.12 the zip was Vela's own extension, attested but not reproducible as a whole.) Releases up to v0.9.12 were attested as
 `mondaylabsltd/vela-wallet`, the repository's name before it moved (spec 111, D13): check those
 with that `--repo`. (Vela has no iOS, Android or desktop apps since spec 111, D8 and D9;
 earlier releases also carried desktop packages.)

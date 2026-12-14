@@ -62,11 +62,8 @@ scenarios:
         - { file: rust/crates/vela-core/tests/app_activity_feed.rs, test: switching_accounts_drops_in_flight_answers, ci: required }
       web-unit:
         - { file: app-web/vela-wallet/src/lib/dev/parallel-space.test.ts, test: 'swaps the wallet in, and gives the real one back untouched', ci: required }
-        - { file: app-web/vela-wallet/src/lib/dev/parallel-space.test.ts, test: 'inside, a site connected to a space account that leaves the space is cut off, as anywhere', ci: required }
+        - { file: app-web/vela-wallet/src/lib/dev/parallel-space.test.ts, test: 'come back byte for byte, whatever was connected inside', ci: required }
       web-e2e:
-        - { file: app-web/vela-wallet/e2e/extension-space-switch.e2e.ts, test: 'a site on a testnet moves to the mainnet space’s network, hears it, and its next request says so', ci: nightly }
-        - { file: app-web/vela-wallet/e2e/extension-site-start.e2e.ts, test: 'starts on Arc Testnet — before, during and after the connect', ci: required, note: 'ci.yml web job (r12): the one e2e on every PR' }
-        - { file: app-web/vela-wallet/e2e/extension-site-start.e2e.ts, test: 'money that arrived after the wallet last read it: the side panel asks on Arc Testnet, and the grant keeps it', ci: required, note: 'r12: the side panel reads the holdings before it says a network; fails as the round did without it' }
         - { file: app-web/vela-wallet/e2e/tx-detail-account-switch.e2e.ts, test: 'switching accounts under an open detail shows no drawn transaction', ci: nightly }
         - { file: app-web/vela-wallet/e2e/parallel-entry.e2e.ts, test: 'the space survives a reload, and the multi-key golden Safe is one of its wallets', ci: nightly }
 
@@ -81,7 +78,6 @@ scenarios:
       web-unit:
         - { file: app-web/vela-wallet/src/lib/services/approval-guard.test.ts, test: 'ERC-20 approve (unlimited)', ci: required }
       web-e2e:
-        - { file: app-web/vela-wallet/e2e/extension-signing.e2e.ts, test: 'a request that would hand over the wallet is refused, and says so', ci: nightly, note: 'an enableModule self-call' }
         - { file: app-web/vela-wallet/e2e/signing-scenarios.e2e.ts, test: 'an unlimited approval is kept as asked and said in danger; a cap is one chip away', ci: nightly }
 
   - id: send-then-activity
@@ -115,7 +111,7 @@ vector_replays:
   web:
     - { file: app-web/vela-wallet/src/lib/launch/constants.test.ts }
     - { file: app-web/vela-wallet/src/lib/launch/LaunchAnimation.svelte.test.ts, note: 'launch-timeline.vectors.json' }
-    - { file: app-web/vela-wallet/src/lib/dapp/protocol.test.ts }
+    - { file: app-web/vela-wallet/src/lib/connect/chains.test.ts, note: 'site-start-chain.json switches' }
     - { file: app-web/vela-wallet/src/lib/wallet/live.test.ts }
     - { file: app-web/vela-wallet/src/lib/flows/marks.test.ts }
     - { file: app-web/vela-wallet/src/lib/flows/core/fee-plain-send-parity.test.ts }

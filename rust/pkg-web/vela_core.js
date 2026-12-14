@@ -5899,23 +5899,28 @@ export function passkeySignTimeoutMs() {
  * Spec 111 B14: what a wallet not known to be active may receive where, and
  * the words for it (`{receive_chain_id, unconfirmed, card_body_key,
  * receive_title_key, receive_line_key, others_key, storage_key}`),
- * `undefined` once it is active. `storageDurable`: the browser's answer to
+ * `undefined` once it is active. `basis` as [`activation_submit_gate`]'s —
+ * `deployment_pending` titles Receive "still confirming", not "can't
+ * confirm". `storageDurable`: the browser's answer to
  * `navigator.storage.persist()` (`false`: refused or unavailable;
  * `undefined`: not asked).
  * @param {string} activation
+ * @param {string | null} [basis]
  * @param {boolean | null} [storage_durable]
  * @returns {string | undefined}
  */
-export function preActivation(activation, storage_durable) {
+export function preActivation(activation, basis, storage_durable) {
     const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.preActivation(ptr0, len0, isLikeNone(storage_durable) ? 0xFFFFFF : storage_durable ? 1 : 0);
-    let v2;
+    var ptr1 = isLikeNone(basis) ? 0 : passStringToWasm0(basis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len1 = WASM_VECTOR_LEN;
+    const ret = wasm.preActivation(ptr0, len0, ptr1, len1, isLikeNone(storage_durable) ? 0xFFFFFF : storage_durable ? 1 : 0);
+    let v3;
     if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v2;
+    return v3;
 }
 
 /**

@@ -1607,11 +1607,13 @@ export function passkeySignTimeoutMs(): number;
  * Spec 111 B14: what a wallet not known to be active may receive where, and
  * the words for it (`{receive_chain_id, unconfirmed, card_body_key,
  * receive_title_key, receive_line_key, others_key, storage_key}`),
- * `undefined` once it is active. `storageDurable`: the browser's answer to
+ * `undefined` once it is active. `basis` as [`activation_submit_gate`]'s —
+ * `deployment_pending` titles Receive "still confirming", not "can't
+ * confirm". `storageDurable`: the browser's answer to
  * `navigator.storage.persist()` (`false`: refused or unavailable;
  * `undefined`: not asked).
  */
-export function preActivation(activation: string, storage_durable?: boolean | null): string | undefined;
+export function preActivation(activation: string, basis?: string | null, storage_durable?: boolean | null): string | undefined;
 
 /**
  * `{key: rawValue}` → `[{key, value | null}]`, the writes that bring an
@@ -2611,7 +2613,7 @@ export interface InitOutput {
     readonly paymentrequestcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly paymentrequestcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly paymentrequestcore_view: (a: number) => [number, number, number, number];
-    readonly preActivation: (a: number, b: number, c: number) => [number, number];
+    readonly preActivation: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly prefsMigrations: (a: number, b: number) => [number, number];
     readonly prefsRead: (a: number, b: number) => [number, number];
     readonly priceFeedAsset: (a: number, b: number, c: number) => [number, number];

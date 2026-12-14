@@ -216,6 +216,27 @@ export function holdFeedRounds(): () => void {
 export function resetFeedStubs(): void {
 	feedAnswers.clear();
 	roundsGate = null;
+	chainClockOffsetMs = 0;
+}
+
+/**
+ * How far the page's clock is from the runner's, when a suite pinned it
+ * ({@link pinPageClock}): the stubbed chain stamps its rounds by the page's
+ * clock, so a pinned page does not read them as stale or from the future.
+ */
+let chainClockOffsetMs = 0;
+
+/** The stubbed chain's "now", epoch seconds: the page's clock. */
+const chainNowS = () => Math.floor((Date.now() + chainClockOffsetMs) / 1000);
+
+/**
+ * Pin the page's clock to `atMs` (`page.clock.setSystemTime`: time flows on
+ * from there) and stamp the stubbed chain's rounds by that clock. Undone by
+ * {@link resetFeedStubs}.
+ */
+export async function pinPageClock(page: Page, atMs: number): Promise<void> {
+	await page.clock.setSystemTime(atMs);
+	chainClockOffsetMs = atMs - Date.now();
 }
 const BALANCE_OF = '70a08231';
 const BUILTIN_TOKENS = new Set(
@@ -286,7 +307,7 @@ function slimCoreReads(method: string, params: unknown[], result: unknown): unkn
 	const uniform = results.every(
 		(r) => r.success === results[0].success && r.data === results[0].data
 	);
-	const now = abiWord(Math.floor(Date.now() / 1000));
+	const now = abiWord(chainNowS());
 	const zero = '0x' + abiWord(0);
 	const fixed = results.map((r, i) => {
 		const call = calls[i];

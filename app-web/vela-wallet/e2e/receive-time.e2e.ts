@@ -17,7 +17,8 @@
  * beside them, whose time IS the clock's, has not moved.
  *
  * The page's clock is pinned to midday ({@link middayToday}), and the records
- * are built from that same instant: "a few minutes ago" is then always today,
+ * (and the stubbed chain's price rounds, `pinPageClock`) are built from that
+ * same instant: "a few minutes ago" is then always today,
  * whenever the suite runs. Built from the machine's clock, a run between
  * 00:00 and 00:15 put them under "Yesterday".
  */
@@ -30,13 +31,16 @@ import {
 	aggregate3CallCount,
 	denyOffOrigin,
 	encodeAggregate3Result,
+	pinPageClock,
 	readKv,
+	resetFeedStubs,
 	seedNetworkOverrides,
 	stubJsonRpc
 } from './stub-chain';
 
 test.use({ viewport: { width: 390, height: 844 } });
 test.setTimeout(90_000);
+test.afterEach(() => resetFeedStubs());
 
 const STUB = 'https://stub-rpc.test/rpc';
 const ONE_AND_A_HALF_ETH = 1_500_000_000_000_000_000n;
@@ -111,7 +115,7 @@ test('receipts stamped with the clock are put under the day their block was mine
 		timezoneId ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
 		Date.now()
 	);
-	await page.clock.setSystemTime(pinned);
+	await pinPageClock(page, pinned);
 	const nowSec = Math.floor(pinned / 1000);
 	const blockTime = nowSec - ELEVEN_DAYS;
 	const seeded = records(nowSec);

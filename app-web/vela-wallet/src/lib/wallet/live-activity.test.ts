@@ -2,7 +2,7 @@
  * The live activity builders (spec 025 Phase 4): the core's grouped rows →
  * the drawn ActivityGroupModel; the shell only words and formats.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedDapp } from '#lib/core/generated/FeedDapp.ts';
 import type { FeedItem } from '#lib/core/generated/FeedItem.ts';
 import type { FeedRow } from '#lib/core/generated/FeedRow.ts';
@@ -618,6 +618,14 @@ const ACCOUNT = '0xD400866e00B055B20752a826CD5C89b811de130b';
 const NOW_S = 1_790_000_000;
 
 describe('liveActivityGroups', () => {
+	// The labels read the clock (`dayLabel`'s `Date.now()`): pinned to noon, so
+	// "today" here and there is one day, whenever the suite runs.
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date(2026, 8, 3, 12));
+	});
+	afterEach(() => vi.useRealTimers());
+
 	it('headers open groups, items fill them, in the order the core emitted', () => {
 		const today = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 		const rows: FeedRow[] = [

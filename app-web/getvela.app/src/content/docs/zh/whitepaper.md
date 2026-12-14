@@ -1,7 +1,7 @@
 ---
 title: 白皮书
 description: 'Vela 白皮书：为什么需要 Vela、它是什么、为谁而存在、九条不可妥协的产品原则及其兑现机制、用户需要信任什么，以及附录 A：账户技术规范 VELA-ACCOUNT-001。'
-source: ade843ceb712
+source: 8eb7bb84a6d7
 ---
 
 # Vela 白皮书
@@ -363,7 +363,7 @@ MultiSend 中的每笔子交易编码为 `operation(1) ‖ to(20) ‖ value(32) 
 
 **P-256 验证机制。** 见 A.1：只使用地址 `0x100` 的 P256VERIFY 预编译，要求 UV 位。
 
-**合约部署地址及字节码哈希。** 见上表。SafeWebAuthnSignerFactory 和 SafeWebAuthnSignerSingleton 在 A.6 标注的 10 个网络上不存在。
+**合约部署地址及字节码哈希。** 见上表。SafeWebAuthnSignerFactory 和 SafeWebAuthnSignerSingleton 在 A.6 列出的每个网络上都存在。
 
 ### A.5 账户地址计算规范
 
@@ -403,37 +403,18 @@ address           = keccak256(0xff ‖ SafeProxyFactory ‖ salt ‖ proxyInitCo
 
 ### A.6 账户部署规范
 
-**支持的区块链网络及 Chain ID。** 2026-12-14 逐一核验（`scripts/spec/verify-account-001-onchain.mjs`）：下列 33 个网络都有 A.3 的全部账户合约和共享 Signer，字节码与以太坊相同，并且 `0x100` 的 P256VERIFY 预编译对有效签名返回 1、对无效签名不返回 1。
+**支持的区块链网络及 Chain ID。** 客户端内置六个网络，每个都带它的公共测试网。2026-12-14 逐一核验（`scripts/spec/verify-account-001-onchain.mjs`）：下列 12 个网络都有 A.3 和 A.4 的全部账户合约（含 signer 工厂），字节码与以太坊相同，并且 `0x100` 的 P256VERIFY 预编译对有效签名返回 1、对无效签名不返回 1。
 
-| 网络                                                                                                                                                                                                  | Chain ID | 额外钥匙所需合约 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
-| Ethereum                                                                                                                                                                                              | 1        | 有               |
-| BNB Chain                                                                                                                                                                                             | 56       | 有               |
-| Base                                                                                                                                                                                                  | 8453     | 有               |
-| Polygon                                                                                                                                                                                               | 137      | 有               |
-| Arbitrum                                                                                                                                                                                              | 42161    | 有               |
-| Avalanche                                                                                                                                                                                             | 43114    | 有               |
-| Optimism                                                                                                                                                                                              | 10       | 有               |
-| Monad                                                                                                                                                                                                 | 143      | **无**           |
-| Robinhood Chain                                                                                                                                                                                       | 4663     | 有               |
-| Arc                                                                                                                                                                                                   | 5042     | 有               |
-| X Layer                                                                                                                                                                                               | 196      | **无**           |
-| Mantle                                                                                                                                                                                                | 5000     | **无**           |
-| Gnosis                                                                                                                                                                                                | 100      | 有               |
-| Tempo                                                                                                                                                                                                 | 4217     | 有               |
-| World Chain                                                                                                                                                                                           | 480      | **无**           |
-| Celo                                                                                                                                                                                                  | 42220    | 有               |
-| Unichain                                                                                                                                                                                              | 130      | **无**           |
-| Ink                                                                                                                                                                                                   | 57073    | **无**           |
-| Soneium                                                                                                                                                                                               | 1868     | **无**           |
-| Kaia                                                                                                                                                                                                  | 8217     | 有               |
-| Stable                                                                                                                                                                                                | 988      | 有               |
-| MegaETH                                                                                                                                                                                               | 4326     | **无**           |
-| Plume                                                                                                                                                                                                 | 98866    | **无**           |
-| XRPL EVM                                                                                                                                                                                              | 1440000  | **无**           |
-| 测试网：Sepolia 11155111、Base Sepolia 84532、Arbitrum Sepolia 421614、OP Sepolia 11155420、Polygon Amoy 80002、BNB Chain Testnet 97、Avalanche Fuji 43113、Arc Testnet 5042002、Tempo Moderato 42431 |          | 有               |
+| 网络      | Chain ID | 测试网            | Chain ID |
+| --------- | -------- | ----------------- | -------- |
+| Ethereum  | 1        | Sepolia           | 11155111 |
+| BNB Chain | 56       | BNB Chain Testnet | 97       |
+| Base      | 8453     | Base Sepolia      | 84532    |
+| Polygon   | 137      | Polygon Amoy      | 80002    |
+| Arbitrum  | 42161    | Arbitrum Sepolia  | 421614   |
+| Arc       | 5042     | Arc Testnet       | 5042002  |
 
-“无”表示 SafeWebAuthnSignerFactory 和 SafeWebAuthnSignerSingleton 不存在。在这些网络上，单钥匙账户完全可用；多钥匙账户可以部署且地址相同，但 setup 中的 `createSigner` 调用落在没有代码的地址上，额外钥匙的 signer proxy 没有被部署，所以**只有钥匙 0 能签名**。任何人都可以通过 Safe 的确定性部署工厂把工厂部署到这些网络上（地址相同），之后再调用 `createSigner` 补上代理，额外钥匙即可使用。
+其他 EVM 网络都由用户自己添加；添加之前，客户端会检查 A.3、A.4 的每个合约和预编译是否存在。Gnosis（100）不是受支持的网络：只读取其上的旧注册表（A.9）。在用户添加的网络上，如果 SafeWebAuthnSignerFactory 和 SafeWebAuthnSignerSingleton 不存在，单钥匙账户完全可用；多钥匙账户可以部署且地址相同，但 setup 中的 `createSigner` 调用落在没有代码的地址上，额外钥匙的 signer proxy 没有被部署，所以**只有钥匙 0 能签名**。任何人都可以通过 Safe 的确定性部署工厂把工厂部署到这样的网络上（地址相同），之后再调用 `createSigner` 补上代理，额外钥匙即可使用。
 
 **合约部署地址。** 见 A.3、A.4。
 
@@ -493,7 +474,7 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 
 **交易提交与执行规则。** EntryPoint 调用账户（经 fallback 到 Safe4337Module）的 `validateUserOp`：模块从签名前 12 字节取出有效期，计算 SafeOp 哈希，调用 `Safe.checkSignatures`；通过后 EntryPoint 调用 `executeUserOp` 执行。超出有效期的操作被 EntryPoint 拒绝（AA22）。
 
-**Gas 支付机制。** 账户用自己的余额付费，Vela 不代付。经 Vela Relay 提交时采用“带内付费”：`maxFeePerGas = maxPriorityFeePerGas = 0`，批处理的最后一笔是付给 relay 报价中 `recipient` 的普通 CALL（原生币转账，或 USDC、USDT、DAI、PYUSD 等的 `transfer(recipient, amount)`；Tempo 用 pathUSD）。Relay 的定价规则（`services/vela-relay/docs/fees.md`）：要求的金额 = `max(加价 × settlementGas × 上限价格, 最低费用 $0.01)`；客户端支付 `settlementGas × inBandFeePerGas[速度档]`，并且不低于报价的 `minimumAmount`。Vela 客户端拒绝高于自身链上读数 3 倍的报价。不经 relay 时，任何外部账户都可以直接调用 `EntryPoint.handleOps`，此时可以不带付费子交易。
+**Gas 支付机制。** 账户用自己的余额付费，Vela 不代付。经 Vela Relay 提交时采用“带内付费”：`maxFeePerGas = maxPriorityFeePerGas = 0`，批处理的最后一笔是付给 relay 报价中 `recipient` 的普通 CALL（原生币转账，或 USDC、USDT、DAI、PYUSD 等的 `transfer(recipient, amount)`；Tempo（用户可以自己添加的网络）用 pathUSD）。Relay 的定价规则（`services/vela-relay/docs/fees.md`）：要求的金额 = `max(加价 × settlementGas × 上限价格, 最低费用 $0.01)`；客户端支付 `settlementGas × inBandFeePerGas[速度档]`，并且不低于报价的 `minimumAmount`。Vela 客户端拒绝高于自身链上读数 3 倍的报价。不经 relay 时，任何外部账户都可以直接调用 `EntryPoint.handleOps`，此时可以不带付费子交易。
 
 ### A.8 服务与通信规范
 
@@ -569,18 +550,18 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 **已知限制及验证结果。** 以下为 2026-12-14 的结果。“已兑现”只用于经过实际验证的部分。
 
-| 原则                 | 结论             | 依据                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 4.1 跨网络地址一致性 | 部分兑现         | 已验证：地址公式不含 chainId；33 个网络上全部账户合约的字节码与以太坊相同，P256VERIFY 预编译可用；两个真实账户由链上钥匙推导出原地址。限制：10 个网络缺少 signer 工厂，多钥匙账户在那里只有钥匙 0 能签名（A.6）。                                                                                                                                                    |
-| 4.2 服务独立性       | 部分兑现         | 已验证：relay、SignThis、网页钱包和扩展的源代码都在本仓库（MIT），可以自行部署；2026-12-14 在以太坊主网分叉上运行了本地 relay，经它提交的操作成功上链。限制：relay 默认依赖外部链目录（ethereum-data，不在本仓库，可替换）和 Binance 价格，并需要 Redis 与 Iggy；带内付费协议是 Vela 专有的，普通 bundler 不能替代；relay 对每个上游 RPC 调用只等 1 秒（不可配置）。 |
-| 4.3 合约标准化       | 已兑现           | 账户中没有 Vela 编写的合约；地址与 Safe 官方部署记录一致；SafeProxyFactory、SafeL2、MultiSend 的字节码哈希与官方公布值一致。                                                                                                                                                                                                                                         |
-| 4.4 密钥隔离         | 已兑现           | 三个真实账户的全部 Owner 都是 WebAuthn Signer，阈值 1，没有其他 Owner；客户端只通过 `navigator.credentials` 获取公钥和签名。                                                                                                                                                                                                                                         |
-| 4.5 域名独立性       | 部分兑现         | 已验证：在 Chrome 中（虚拟认证器），Vela 扩展以 rpId `getvela.app` 完成签名，而 `getvela.app` 及其子域名的每个请求都以“域名无法解析”失败（`app-web/vela-wallet/e2e/extension-own-confirm.e2e.ts`）。未验证：真实的平台认证器（iCloud 钥匙串、Google 密码管理器、安全密钥）在该路径上的行为；非 Chromium 浏览器没有此路径。                                           |
-| 4.6 密码学敏捷性     | 尚未兑现         | 合约层面可更换 Signer（A.10），但 Vela 客户端不实现更换，并拒绝钥匙被更换过的账户；未部署网络上创始钥匙始终有效。                                                                                                                                                                                                                                                    |
-| 4.7 排他性控制权     | 已兑现（链上）   | 三个真实账户：Owner 只有 WebAuthn Signer，阈值 1，唯一 Module 为 Safe4337Module，无 Guard，fallback handler 为 Safe4337Module，singleton 为 SafeL2；开发者在任何合约中都没有角色。注意：控制 rpId 域名的人可以提供请求 passkey 签名的页面，但签名仍需用户在认证器上确认（5.5、4.9）。                                                                                |
-| 4.8 客户端独立性     | 已兑现（已验证） | 一个只依据本规范编写的客户端重现了全部向量；在以太坊主网分叉上，它部署并使用了新的 1 钥匙与 2 钥匙账户（含额外钥匙经 signer proxy 签名），既通过直接调用 `handleOps`，也通过本地部署的 relay；向量中的 UserOperation 被 EntryPoint 原样接受。                                                                                                                        |
-| 4.9 签名知情权       | 部分兑现         | 网页钱包的每个签名都在经哈希核验的 SignThis 中确认，页面自己构建 challenge 并区分事实与声明。Vela 扩展的内置确认界面与构建交易的是同一软件。                                                                                                                                                                                                                         |
-| 开发者消失测试       | 尚未通过完整验证 | 各环节已分别验证：独立客户端、本地 relay、域名失效下的扩展签名（虚拟认证器）。尚未在一次测试中同时满足四个条件，也未用真实认证器验证。尚未保存到以太坊的多钥匙账户依赖本地数据或逐一使用全部 passkey。                                                                                                                                                               |
+| 原则                 | 结论               | 依据                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4.1 跨网络地址一致性 | 已兑现（链上验证） | 已验证：地址公式不含 chainId；在全部 12 个受支持网络（六个内置网络及其测试网）上，全部账户合约（含 signer 工厂）的字节码与以太坊相同，P256VERIFY 预编译可用，所以同一组创始钥匙得到同一个账户，且每把钥匙都能签名；两个真实账户由链上钥匙推导出原地址。限制：用户自己添加的网络可能缺少 signer 工厂，在有人部署它之前，多钥匙账户在那里只有钥匙 0 能签名（A.6）。    |
+| 4.2 服务独立性       | 部分兑现           | 已验证：relay、SignThis、网页钱包和扩展的源代码都在本仓库（MIT），可以自行部署；2026-12-14 在以太坊主网分叉上运行了本地 relay，经它提交的操作成功上链。限制：relay 默认依赖外部链目录（ethereum-data，不在本仓库，可替换）和 Binance 价格，并需要 Redis 与 Iggy；带内付费协议是 Vela 专有的，普通 bundler 不能替代；relay 对每个上游 RPC 调用只等 1 秒（不可配置）。 |
+| 4.3 合约标准化       | 已兑现             | 账户中没有 Vela 编写的合约；地址与 Safe 官方部署记录一致；SafeProxyFactory、SafeL2、MultiSend 的字节码哈希与官方公布值一致。                                                                                                                                                                                                                                         |
+| 4.4 密钥隔离         | 已兑现             | 三个真实账户的全部 Owner 都是 WebAuthn Signer，阈值 1，没有其他 Owner；客户端只通过 `navigator.credentials` 获取公钥和签名。                                                                                                                                                                                                                                         |
+| 4.5 域名独立性       | 部分兑现           | 已验证：在 Chrome 中（虚拟认证器），Vela 扩展以 rpId `getvela.app` 完成签名，而 `getvela.app` 及其子域名的每个请求都以“域名无法解析”失败（`app-web/vela-wallet/e2e/extension-own-confirm.e2e.ts`）。未验证：真实的平台认证器（iCloud 钥匙串、Google 密码管理器、安全密钥）在该路径上的行为；非 Chromium 浏览器没有此路径。                                           |
+| 4.6 密码学敏捷性     | 尚未兑现           | 合约层面可更换 Signer（A.10），但 Vela 客户端不实现更换，并拒绝钥匙被更换过的账户；未部署网络上创始钥匙始终有效。                                                                                                                                                                                                                                                    |
+| 4.7 排他性控制权     | 已兑现（链上）     | 三个真实账户：Owner 只有 WebAuthn Signer，阈值 1，唯一 Module 为 Safe4337Module，无 Guard，fallback handler 为 Safe4337Module，singleton 为 SafeL2；开发者在任何合约中都没有角色。注意：控制 rpId 域名的人可以提供请求 passkey 签名的页面，但签名仍需用户在认证器上确认（5.5、4.9）。                                                                                |
+| 4.8 客户端独立性     | 已兑现（已验证）   | 一个只依据本规范编写的客户端重现了全部向量；在以太坊主网分叉上，它部署并使用了新的 1 钥匙与 2 钥匙账户（含额外钥匙经 signer proxy 签名），既通过直接调用 `handleOps`，也通过本地部署的 relay；向量中的 UserOperation 被 EntryPoint 原样接受。                                                                                                                        |
+| 4.9 签名知情权       | 部分兑现           | 网页钱包的每个签名都在经哈希核验的 SignThis 中确认，页面自己构建 challenge 并区分事实与声明。Vela 扩展的内置确认界面与构建交易的是同一软件。                                                                                                                                                                                                                         |
+| 开发者消失测试       | 尚未通过完整验证   | 各环节已分别验证：独立客户端、本地 relay、域名失效下的扩展签名（虚拟认证器）。尚未在一次测试中同时满足四个条件，也未用真实认证器验证。尚未保存到以太坊的多钥匙账户依赖本地数据或逐一使用全部 passkey。                                                                                                                                                               |
 
 **独立服务部署测试、独立客户端兼容性测试、开发者消失测试。** 见上表。
 

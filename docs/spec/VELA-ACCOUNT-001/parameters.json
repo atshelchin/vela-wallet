@@ -205,204 +205,10 @@
 			"codehashesMatchEthereum": true
 		},
 		{
-			"chainId": 43114,
-			"name": "Avalanche",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 10,
-			"name": "Optimism",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 143,
-			"name": "Monad",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 4663,
-			"name": "Robinhood Chain",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
 			"chainId": 5042,
 			"name": "Arc",
 			"testnet": false,
 			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 196,
-			"name": "X Layer",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 5000,
-			"name": "Mantle",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 100,
-			"name": "Gnosis",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 4217,
-			"name": "Tempo",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 480,
-			"name": "World Chain",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 42220,
-			"name": "Celo",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 130,
-			"name": "Unichain",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 57073,
-			"name": "Ink",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 1868,
-			"name": "Soneium",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 8217,
-			"name": "Kaia",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 988,
-			"name": "Stable",
-			"testnet": false,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 4326,
-			"name": "MegaETH",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 98866,
-			"name": "Plume",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 1440000,
-			"name": "XRPL EVM",
-			"testnet": false,
-			"contracts": {
-				"absent": [
-					"SafeWebAuthnSignerFactory",
-					"SafeWebAuthnSignerSingleton"
-				]
-			},
 			"p256Verifier": true,
 			"codehashesMatchEthereum": true
 		},
@@ -431,14 +237,6 @@
 			"codehashesMatchEthereum": true
 		},
 		{
-			"chainId": 11155420,
-			"name": "OP Sepolia",
-			"testnet": true,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
 			"chainId": 80002,
 			"name": "Polygon Amoy",
 			"testnet": true,
@@ -455,24 +253,8 @@
 			"codehashesMatchEthereum": true
 		},
 		{
-			"chainId": 43113,
-			"name": "Avalanche Fuji",
-			"testnet": true,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
 			"chainId": 5042002,
 			"name": "Arc Testnet",
-			"testnet": true,
-			"contracts": "all",
-			"p256Verifier": true,
-			"codehashesMatchEthereum": true
-		},
-		{
-			"chainId": 42431,
-			"name": "Tempo Moderato",
 			"testnet": true,
 			"contracts": "all",
 			"p256Verifier": true,

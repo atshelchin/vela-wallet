@@ -11,7 +11,7 @@ Each is published at the address given; the local file is the same bytes.
 
 | Published at | Local file |
 | --- | --- |
-| https://getvela.app/llms.txt | (the list of what follows) |
+| https://getvela.app/llms.txt | `app-web/getvela.app/.svelte-kit/output/prerendered/pages/llms.txt` (the list of what follows; written by `bun install && bun run build` in `app-web/getvela.app`) |
 | https://getvela.app/whitepaper.md | `app-web/getvela.app/src/content/docs/whitepaper.md` |
 | https://getvela.app/spec/VELA-ACCOUNT-001/parameters.json | `docs/spec/VELA-ACCOUNT-001/parameters.json` |
 | https://getvela.app/spec/VELA-ACCOUNT-001/vectors.json | `docs/spec/VELA-ACCOUNT-001/vectors.json` |
@@ -20,10 +20,18 @@ Each is published at the address given; the local file is the same bytes.
 | https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/README.md | `docs/spec/SIGNTHIS-PROTOCOL-001/README.md` |
 | https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/request.schema.json | `docs/spec/SIGNTHIS-PROTOCOL-001/request.schema.json` |
 | https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/answer.schema.json | `docs/spec/SIGNTHIS-PROTOCOL-001/answer.schema.json` |
+| https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/normative.json | `docs/spec/SIGNTHIS-PROTOCOL-001/normative.json` |
 | https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/SPEC.md | `services/signthis/SPEC.md` |
 | https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/CHANNELS.md | `services/signthis/CHANNELS.md` |
 | https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/DEPLOY.md | `services/signthis/DEPLOY.md` |
+| https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/TOKENS.md | `services/signthis/TOKENS.md` |
+| https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/EXAMPLES.md | `services/signthis/EXAMPLES.md` |
 | https://getvela.app/spec/ELUME-API-001/README.md | `docs/spec/ELUME-API-001/README.md` |
+| https://getvela.app/spec/ELUME-API-001/openapi.json | `docs/spec/ELUME-API-001/openapi.json` |
+
+The Chinese translations llms.txt lists (`/zh/whitepaper.md`, `/spec/SIGNTHIS-PROTOCOL-001/*.zh.md`;
+locally `app-web/getvela.app/src/content/docs/zh/whitepaper.md` and `services/signthis/*.zh.md`)
+may be read too; the English text governs.
 
 Start with the whitepaper's Appendix A, section A.13 (Agent walkthrough). Write your client in a
 directory of your own outside this repository, in any language; public libraries for hashing,
@@ -47,7 +55,10 @@ node scripts/spec/agent-acceptance/harness.mjs up       # prints the endpoints; 
 | Vela's SignThis, `https://signthis.getvela.app` | `http://localhost:18801` |
 
 Its passkeys belong to the rpId `localhost`. There is one Ethereum RPC here, not two independent
-ones.
+ones. The forks' gas price is anvil's, far above Base's own, so a fee on the Base fork is far
+larger than the same operation's on Base (A.13.6 says what to tell Alice). A fork reads state from
+its upstream the first time it is touched, so the relay's first reads of a new account can answer
+`-32000 … temporarily unavailable` (A.13.12).
 
 Alice is a command. To give her a link and get her answer back, as if she opened it, confirmed and
 pasted the answer to you:

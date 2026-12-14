@@ -91,7 +91,7 @@ function attestedKey(attestationObject) {
 
 /**
  * §4.3: accept `answerText` for the pending request, or say which rule failed.
- * `pending` = { bytes, id, method, rpId, challenge (bytes), endpoint (origin), keys? (points) }.
+ * `pending` = { bytes, id, method, rpId, challenge (bytes), endpoint (origin), keys? ([{ credentialId, key }]) }.
  */
 export function acceptAnswer(answerText, pending) {
 	const fail = (rule, why) => ({ ok: false, rule, why });
@@ -125,8 +125,11 @@ export function acceptAnswer(answerText, pending) {
 	if (!create) {
 		const message = sha256(new Uint8Array([...authData, ...sha256(clientDataJSON)]));
 		const signature = unhex(part.signature);
-		const verifies = (pending.keys ?? []).some((point) => p256.verify(signature, message, typeof point === "string" ? unhex(point) : point, { prehash: false, format: 'der', lowS: false }));
-		if (!verifies) return fail(7, 'the signature verifies under none of the account keys');
+		// Rule 8: the assertion's credential is one of the account's; rule 7 verifies under its key.
+		const own = (pending.keys ?? []).find((k) => k.credentialId.toLowerCase() === part.credentialId.toLowerCase());
+		if (!own) return fail(8, `credentialId ${part.credentialId} is none of the account's`);
+		const point = typeof own.key === 'string' ? unhex(own.key) : own.key;
+		if (!p256.verify(signature, message, point, { prehash: false, format: 'der', lowS: false })) return fail(7, "the signature does not verify under the credential's key");
 	}
 	return { ok: true, answer, key: create ? `0x${hex(key)}` : undefined, credentialId: create ? part.id : part.credentialId };
 }

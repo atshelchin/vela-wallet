@@ -83,10 +83,12 @@ balance slot).
 
 **Forks.** `VELA_FORK_RPC_1` and `VELA_FORK_RPC_8453` (comma-separated URLs) are tried before the
 public RPCs, which rate-limit a fork's bursts. A fork fetches state from its upstream the first time
-it is touched, which can outlast the relay's 1 s reads: the relay then answers `-32000 … temporarily
-unavailable` and rests that RPC for 30 s. `up` warms the forks; an account new to the fork may still
-meet it once, and a client retries it as A.13.11 says. The forks' gas price is anvil's (about 1 gwei
-of priority fee), so fees here are higher than on Base itself.
+it is touched, which can outlast the relay's per-read deadline (5 s by default,
+`VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`; it was a fixed 1 s): the relay then answers `-32000 …
+temporarily unavailable` and rests that RPC for 30 s. `up` warms the forks; an account new to the
+fork may still meet it once, and a client retries it as A.13.12 says. The forks' gas price is
+anvil's (about 1 gwei of priority fee), so fees here are higher than on Base itself — on Base,
+where the relay bills the gas limit (VELA-RELAY-API-001 §4.2), some hundred times higher.
 
 ## Self-test
 
@@ -100,11 +102,13 @@ everything down:
    an endpoint whose host is not under the rpId is refused;
 3. `user-sign` on the official-like origin creates a passkey, and the answer passes every check;
 4. `user-sign` on the own origin signs with that passkey, and the answer passes; the same answer,
-   for a request given on the official-like origin, is refused by rule 5;
+   for an account whose credential it is not, is refused by rule 8, and for a request given on the
+   official-like origin, by rule 5;
 5. `user-sign` on the modified origin: the page still signs and still calls itself the release, and
    its answer is refused by rule 5;
 6. `user-sign --decline` gives a `user_rejected` answer;
-7. the whitepaper's worked example (A.13.13; `vectors.json` → `walkthrough`) executes as it is: its
-   Ethereum operation deploys the account, its Base operation sends 25 USDC (both through
+7. the whitepaper's worked example (A.13.14; `vectors.json` → `walkthrough`) executes as it is: its
+   Ethereum operation deploys the account, after which its message signature verifies on chain
+   (`isValidSignature`), and its Base operation sends 25 USDC (both through
    `EntryPoint.handleOps` from an anvil account, since they pay Vela's relay, not this one; the
    forks are reverted afterwards).

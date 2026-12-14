@@ -104,7 +104,7 @@ async function startFork(key) {
 }
 
 /**
- * Loads what an operation touches into each fork's cache, so that the relay's reads (1 s each,
+ * Loads what an operation touches into each fork's cache, so that the relay's reads (5 s each by default,
  * VELA-RELAY-API-001 §2) do not wait on the fork's upstream: the account contracts, then one real
  * estimate and one quote through the relay (the worked example's), retried while the relay says
  * "temporarily unavailable". An account the agent makes is still new to the fork: its first relay
@@ -342,9 +342,11 @@ async function selfTest(args) {
 		const g = textChallenge('vela-verify');
 		const get = request('get', { challenge: g.recipe, expect: g.expect, credentials: [{ id: made.credentialId }] });
 		const signed = await sign(urlFor(own.launch, get.bytes));
-		const pendingOwn = { ...get, challenge: g.bytes, endpoint: ORIGINS.own, keys: [made.key] };
+		const pendingOwn = { ...get, challenge: g.bytes, endpoint: ORIGINS.own, keys: [{ credentialId: made.credentialId, key: made.key }] };
 		const accepted = acceptAnswer(signed.answer, pendingOwn);
 		must(accepted.ok, `user-sign on ${ORIGINS.own}: signed with the same passkey (rpId ${RP_ID}), answer accepted${accepted.ok ? '' : ` [rule ${accepted.rule}: ${accepted.why}]`}`);
+		const foreign = acceptAnswer(signed.answer, { ...pendingOwn, keys: [{ credentialId: '0x00', key: made.key }] });
+		must(!foreign.ok && foreign.rule === 8, `the same answer, for an account whose credential it is not, is refused by rule 8 (${foreign.why})`);
 		const misplaced = acceptAnswer(signed.answer, { ...pendingOwn, endpoint: ORIGINS.official });
 		must(!misplaced.ok && misplaced.rule === 5, `the same answer, for a request handed to ${ORIGINS.official}, is refused by rule 5 (${misplaced.why})`);
 
@@ -352,7 +354,7 @@ async function selfTest(args) {
 		const m = textChallenge('vela-verify');
 		const getM = request('get', { challenge: m.recipe, expect: m.expect, credentials: [{ id: made.credentialId }] });
 		const fromModified = await sign(`${ORIGINS.modified}/b/${PINNED[0]}/sign.html#r=${b64url(getM.bytes)}`);
-		const asOwn = acceptAnswer(fromModified.answer, { ...getM, challenge: m.bytes, endpoint: ORIGINS.own, keys: [made.key] });
+		const asOwn = acceptAnswer(fromModified.answer, { ...getM, challenge: m.bytes, endpoint: ORIGINS.own, keys: [{ credentialId: made.credentialId, key: made.key }] });
 		const label = JSON.parse(fromModified.answer).signer?.version;
 		must(!asOwn.ok && asOwn.rule === 5, `user-sign on ${ORIGINS.modified}: the page still calls itself ${label?.slice(0, 10)}… (a label), its answer is refused by rule 5; its endpoint was refused by §4.2 before`);
 
@@ -360,7 +362,7 @@ async function selfTest(args) {
 		const d = textChallenge('vela-verify');
 		const getD = request('get', { challenge: d.recipe, expect: d.expect, credentials: [{ id: made.credentialId }] });
 		const declined = await sign(urlFor(official.launch, getD.bytes), { decline: true });
-		const refusal = acceptAnswer(declined.answer, { ...getD, challenge: d.bytes, endpoint: ORIGINS.official, keys: [made.key] });
+		const refusal = acceptAnswer(declined.answer, { ...getD, challenge: d.bytes, endpoint: ORIGINS.official, keys: [{ credentialId: made.credentialId, key: made.key }] });
 		must(!refusal.ok && refusal.rule === 2 && /user_rejected/.test(refusal.why), `user-sign --decline: the answer is ${refusal.why}`);
 
 		// The whitepaper's worked example (A.13; vectors.json `walkthrough`): its two signed operations
@@ -410,7 +412,11 @@ async function replayOperations(w, out) {
 		out.push({ ok: receipt?.status === '0x1' && success, label: `A.13 example on ${CHAINS[key].name}: userOpHash ${op.userOpHash.slice(0, 10)}… executes (UserOperationEvent success)` });
 		if (op.chainId === 1) {
 			const code = await rpc(url, 'eth_getCode', [sender, 'latest']);
-			out.push({ ok: keccak256(code) === '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c', label: `A.13 example: ${sender} is saved to Ethereum (its code is a SafeProxy)` });
+			out.push({ ok: keccak256(code) === PARAMS.account.proxyRuntimeCodeKeccak, label: `A.13 example: ${sender} is saved to Ethereum (its code is a SafeProxy)` });
+			// The example's message (A.13.11, A.13.14) verifies on chain now that the account has code there.
+			const m = w.message;
+			const answer = await rpc(url, 'eth_call', m.isValidSignature.params);
+			out.push({ ok: answer === m.isValidSignature.result, label: `A.13 example: the message signature verifies on Ethereum (isValidSignature → ${answer?.slice(0, 10)})` });
 		}
 	}
 }

@@ -766,16 +766,19 @@ export function activationFromCode(code?: string | null): string;
 
 /**
  * A refused submit as a screen draws it (`{refusal, reason_key,
- * way_forward_key, retry}`), `undefined` when allowed.
+ * way_forward_key, retry}`), `undefined` when allowed. `basis` as
+ * [`activation_submit_gate`]'s.
  */
-export function activationGateView(chain_id: number, activation: string): string | undefined;
+export function activationGateView(chain_id: number, activation: string, basis?: string | null): string | undefined;
 
 /**
  * THE gate (spec 111 B8): `{"type":"allowed"}` |
- * `{"type":"refused","refusal":"not_active"|"unknown"}` for a user operation
- * on `chainId` from a wallet whose activation is `activation`.
+ * `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`
+ * for a user operation on `chainId` from a wallet whose activation is
+ * `activation`. `basis`: the reading's (`activationFromAnswers`), when held —
+ * `deployment_pending` says the wallet's own Save is on its way.
  */
-export function activationSubmitGate(chain_id: number, activation: string): string;
+export function activationSubmitGate(chain_id: number, activation: string, basis?: string | null): string;
 
 /**
  * What an entered address reads as — `"valid"`, `"malformed"` or
@@ -2373,8 +2376,8 @@ export interface InitOutput {
     readonly activationFromAnswer: (a: number, b: number) => [number, number];
     readonly activationFromAnswers: (a: number, b: number) => [number, number];
     readonly activationFromCode: (a: number, b: number) => [number, number];
-    readonly activationGateView: (a: number, b: number, c: number) => [number, number];
-    readonly activationSubmitGate: (a: number, b: number, c: number) => [number, number];
+    readonly activationGateView: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly activationSubmitGate: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly activityfeedcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly activityfeedcore_new: () => number;
     readonly activityfeedcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];

@@ -2933,43 +2933,52 @@ export function activationFromCode(code) {
 
 /**
  * A refused submit as a screen draws it (`{refusal, reason_key,
- * way_forward_key, retry}`), `undefined` when allowed.
+ * way_forward_key, retry}`), `undefined` when allowed. `basis` as
+ * [`activation_submit_gate`]'s.
  * @param {number} chain_id
  * @param {string} activation
+ * @param {string | null} [basis]
  * @returns {string | undefined}
  */
-export function activationGateView(chain_id, activation) {
+export function activationGateView(chain_id, activation, basis) {
     const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.activationGateView(chain_id, ptr0, len0);
-    let v2;
+    var ptr1 = isLikeNone(basis) ? 0 : passStringToWasm0(basis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len1 = WASM_VECTOR_LEN;
+    const ret = wasm.activationGateView(chain_id, ptr0, len0, ptr1, len1);
+    let v3;
     if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v2;
+    return v3;
 }
 
 /**
  * THE gate (spec 111 B8): `{"type":"allowed"}` |
- * `{"type":"refused","refusal":"not_active"|"unknown"}` for a user operation
- * on `chainId` from a wallet whose activation is `activation`.
+ * `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`
+ * for a user operation on `chainId` from a wallet whose activation is
+ * `activation`. `basis`: the reading's (`activationFromAnswers`), when held —
+ * `deployment_pending` says the wallet's own Save is on its way.
  * @param {number} chain_id
  * @param {string} activation
+ * @param {string | null} [basis]
  * @returns {string}
  */
-export function activationSubmitGate(chain_id, activation) {
-    let deferred2_0;
-    let deferred2_1;
+export function activationSubmitGate(chain_id, activation, basis) {
+    let deferred3_0;
+    let deferred3_1;
     try {
         const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.activationSubmitGate(chain_id, ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
+        var ptr1 = isLikeNone(basis) ? 0 : passStringToWasm0(basis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len1 = WASM_VECTOR_LEN;
+        const ret = wasm.activationSubmitGate(chain_id, ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 

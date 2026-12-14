@@ -29,8 +29,8 @@
 //! deviation threshold, and at least once per heartbeat when it does not. So
 //! an answer younger than the heartbeat is the price to within that
 //! threshold, and one much older means the feed has stopped. Each feed's
-//! heartbeat is its own ([`PriceFeed::heartbeat_s`]): ETH / USD, BTC / USD and
-//! DAI / USD write hourly; the others — the other coins, USDC and USDT, and
+//! heartbeat is its own ([`PriceFeed::heartbeat_s`]): ETH / USD and DAI / USD
+//! write hourly; the others — the other coins, USDC and USDT, and
 //! every fiat feed — daily. (Measured on chain 2026-12-06: the gaps between
 //! rounds when the price is quiet are 3,6xx s and 86,4xx s; reading USDC / USD
 //! against an hour would have called it "unavailable" most of the day.)
@@ -55,7 +55,7 @@ pub const PRICE_FEED_CHAIN_ID: u32 = 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FeedKind {
-    /// A chain's own coin (or BTC).
+    /// A chain's own coin.
     Coin,
     /// A USD stablecoin.
     Stablecoin,
@@ -100,17 +100,16 @@ const fn feed(
     }
 }
 
-/// Spec 111 Appendix A, in its order. Native coins without a live feed on
-/// Ethereum (MON, OKB, MNT, CELO, KAIA, PLUME, XRP, Tempo's USD) have none:
-/// OKB's, CELO's and XRP's are deprecated there (calls revert), the others
-/// never existed.
+/// Spec 111 Appendix A, in its order, narrowed by D14 to what the six
+/// networks hold: their native coins (ETH; BNB; POL, still `MATIC / USD` on
+/// Chainlink; Arc's native USDC is priced by the USDC feed), the built-in
+/// stablecoins, and the display currencies. BTC and AVAX went with the last
+/// thing they priced.
 #[rustfmt::skip]
-pub const FEEDS: [PriceFeed; 24] = [
+pub const FEEDS: [PriceFeed; 22] = [
     feed("ETH", "ETH / USD", "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419", 8, HOUR, FeedKind::Coin),
-    feed("BTC", "BTC / USD", "0xF4030086522a5bEEa4988F8cA5B36dbC97BeE88c", 8, HOUR, FeedKind::Coin),
     feed("BNB", "BNB / USD", "0x14e613AC84a31f709eadbdF89C6CC390fDc9540A", 8, DAY, FeedKind::Coin),
     feed("POL", "MATIC / USD", "0x7bAC85A8a13A4BcD8abb3eB7d6b4d632c5a57676", 8, DAY, FeedKind::Coin),
-    feed("AVAX", "AVAX / USD", "0xFF3EEb22B5E3dE6e705b44749C2559d704923FD7", 8, DAY, FeedKind::Coin),
     feed("USDC", "USDC / USD", "0x8fFfFfd4AfB6115b954Bd326cbe7B4BA576818f6", 8, DAY, FeedKind::Stablecoin),
     feed("USDT", "USDT / USD", "0x3E7d1eAB13ad0104d2750B8863b489D65364e32D", 8, DAY, FeedKind::Stablecoin),
     feed("DAI", "DAI / USD", "0xAed0c38402a5d19df6E4c03F4E2DceD6e29c1ee9", 8, HOUR, FeedKind::Stablecoin),
@@ -134,7 +133,7 @@ pub const FEEDS: [PriceFeed; 24] = [
 
 /// Which feed a coin's ticker is priced by (case-insensitive): the ticker
 /// itself, or the coin a feed names under another word.
-pub const COIN_ALIASES: [(&str, &str); 3] = [("MATIC", "POL"), ("XDAI", "DAI"), ("USDT0", "USDT")];
+pub const COIN_ALIASES: [(&str, &str); 1] = [("MATIC", "POL")];
 
 /// How far in the future a round may be stamped before it is not believed —
 /// a device clock a few minutes behind is not the feed's fault.
@@ -347,10 +346,9 @@ mod tests {
         assert_eq!(coin_feed("eth").map(|f| f.pair), Some("ETH / USD"));
         assert_eq!(coin_feed("POL").map(|f| f.pair), Some("MATIC / USD"));
         assert_eq!(coin_feed("MATIC").map(|f| f.pair), Some("MATIC / USD"));
-        assert_eq!(coin_feed("xDAI").map(|f| f.pair), Some("DAI / USD"));
-        assert_eq!(coin_feed("USDT0").map(|f| f.pair), Some("USDT / USD"));
+        assert_eq!(coin_feed("usdc").map(|f| f.pair), Some("USDC / USD"));
         for none in [
-            "MON", "OKB", "MNT", "CELO", "KAIA", "PLUME", "XRP", "USD", "EUR", "",
+            "AVAX", "BTC", "xDAI", "USDT0", "MON", "OKB", "USD", "EUR", "",
         ] {
             assert_eq!(coin_feed(none), None, "{none}");
         }
@@ -363,13 +361,17 @@ mod tests {
         assert_eq!(token_feed(1, None).map(|f| f.asset), Some("ETH"));
         assert_eq!(token_feed(8453, None).map(|f| f.asset), Some("ETH"));
         assert_eq!(token_feed(137, None).map(|f| f.asset), Some("POL"));
-        assert_eq!(token_feed(100, None).map(|f| f.asset), Some("DAI"));
-        assert_eq!(token_feed(143, None), None, "MON has no feed");
+        assert_eq!(token_feed(56, None).map(|f| f.asset), Some("BNB"));
+        // Arc's own coin is USDC.
+        assert_eq!(token_feed(5042, None).map(|f| f.asset), Some("USDC"));
         assert_eq!(token_feed(7777, None), None, "a network someone added");
+        // D14: a network Vela no longer ships is one someone added.
+        assert_eq!(token_feed(43_114, None), None, "Avalanche, retired");
+        assert_eq!(token_feed(100, None), None, "Gnosis, retired");
         assert_eq!(
-            token_feed(10, Some("0x01bff41798a0bcf287b996046ca68b395dbc1071")).map(|f| f.asset),
+            token_feed(42_161, Some("0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9")).map(|f| f.asset),
             Some("USDT"),
-            "USDT0"
+            "Arbitrum's USDT (USD₮0 on chain)"
         );
         assert_eq!(
             token_feed(1, Some("0x9999999999999999999999999999999999999999")),
@@ -396,7 +398,6 @@ mod tests {
         }
         assert_eq!(token_feed(11_155_111, None), None, "Sepolia ETH");
         assert_eq!(token_feed(80_002, None), None, "Amoy POL");
-        assert_eq!(token_feed(43_113, None), None, "Fuji AVAX");
         assert_eq!(token_feed(5_042_002, None), None, "Arc Testnet USDC");
         assert_eq!(
             token_feed(
@@ -408,16 +409,24 @@ mod tests {
         );
         // …while the same coins on mainnets still are.
         assert_eq!(token_feed(1, None).map(|f| f.asset), Some("ETH"));
-        assert_eq!(token_feed(43_114, None).map(|f| f.asset), Some("AVAX"));
+        assert_eq!(token_feed(137, None).map(|f| f.asset), Some("POL"));
     }
 
-    /// X Layer's USDT0 (spec 111 B3) prices as USDT, like every USDT0.
+    /// D14: every built-in mainnet's own coin, and every built-in token on
+    /// one, has a feed — nothing Vela ships goes unpriced for want of one.
     #[test]
-    fn x_layer_usdt0_prices_as_usdt() {
-        assert_eq!(
-            token_feed(196, Some("0x779ded0c9e1022225f8e0630b35a9b54be713736")).map(|f| f.asset),
-            Some("USDT")
-        );
+    fn everything_vela_ships_on_a_mainnet_is_priced() {
+        for chain in BUILTIN_CHAINS.iter().filter(|c| !c.testnet) {
+            assert!(token_feed(chain.chain_id, None).is_some(), "{}", chain.id);
+            for (contract, _) in super::super::token_registry::registry_contracts_on(chain.chain_id)
+            {
+                assert!(
+                    token_feed(chain.chain_id, Some(contract)).is_some(),
+                    "{} {contract}",
+                    chain.id
+                );
+            }
+        }
     }
 
     #[test]
@@ -488,10 +497,10 @@ mod tests {
     fn the_table_travels_as_one_json() {
         let json: serde_json::Value = serde_json::from_str(&price_feeds_json()).unwrap_or_default();
         assert_eq!(json["chain_id"], 1);
-        assert_eq!(json["feeds"].as_array().map(Vec::len), Some(24));
+        assert_eq!(json["feeds"].as_array().map(Vec::len), Some(22));
         assert_eq!(json["feeds"][0]["max_age_s"], 5_400);
         assert_eq!(json["feeds"][0]["kind"], "coin");
-        assert_eq!(json["coin_aliases"]["XDAI"], "DAI");
+        assert_eq!(json["coin_aliases"]["MATIC"], "POL");
         assert_eq!(
             json["display_currencies"].as_array().map(Vec::len),
             Some(17)

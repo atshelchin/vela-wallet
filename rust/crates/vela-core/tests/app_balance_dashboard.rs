@@ -2136,20 +2136,20 @@ fn cached_balances_without_a_pending_open_are_ignored() {
 }
 
 /// One coin, one spelling: a built-in chain's own coin takes the registry's
-/// symbol whatever the chain document said ("XDAI" → "xDAI"); a contract
+/// symbol whatever the chain document said ("TBNB" → "tBNB"); a contract
 /// token, and a native row whose symbol is another word, are left as read.
 #[test]
 fn a_chains_own_coin_is_written_the_wallets_way() {
     const ADDR: &str = "0xabc";
-    let mut usdc = token(100, "USDC", "5", Some(1.0));
-    usdc.token_address = Some("0xddafbb505ad214d7b80b1f830fccc89b60fb7a83".to_owned());
+    let mut usdc = token(1, "USDC", "5", Some(1.0));
+    usdc.token_address = Some("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48".to_owned());
     let sut = booted(
         ADDR,
         None,
         settled(
             ADDR,
             vec![
-                token(100, "XDAI", "0.5", Some(1.0)),
+                token(97, "TBNB", "0.5", None),
                 usdc,
                 token(999_999, "ABC", "1", Some(1.0)),
             ],
@@ -2158,10 +2158,10 @@ fn a_chains_own_coin_is_written_the_wallets_way() {
         ),
     );
     let symbols: Vec<String> = sut.view().tokens.iter().map(|t| t.symbol.clone()).collect();
-    assert!(symbols.contains(&"xDAI".to_owned()), "{symbols:?}");
+    assert!(symbols.contains(&"tBNB".to_owned()), "{symbols:?}");
     assert!(symbols.contains(&"USDC".to_owned()), "{symbols:?}");
     assert!(symbols.contains(&"ABC".to_owned()), "{symbols:?}");
-    assert!(!symbols.contains(&"XDAI".to_owned()), "{symbols:?}");
+    assert!(!symbols.contains(&"TBNB".to_owned()), "{symbols:?}");
 }
 
 // ---------------------------------------------------------------------------
@@ -2222,20 +2222,29 @@ mod read_plan {
     }
 
     /// Tempo has no native coin: its gas is a stablecoin, and its
-    /// `eth_getBalance` answers a constant for every address. A coin with no
-    /// feed is "price unavailable".
+    /// `eth_getBalance` answers a constant for every address. Since spec 111
+    /// D14 it is a network a person keeps as their own (`retired_networks`):
+    /// still no native slot, no built-in stablecoin — its USDT0 is a token
+    /// they added — and no feed for anything on it.
     #[test]
     fn tempo_has_no_native_slot() {
         assert!(!chain_has_native_coin(TEMPO));
         assert!(!chain_has_native_coin(42431));
         assert!(chain_has_native_coin(BASE));
-        let plan = read_plan(TEMPO, &[]);
-        assert!(plan.iter().all(|slot| slot.kind == ReadKind::Stable));
-        assert_eq!(plan.len(), 1, "USDT0, Tempo's one built-in stablecoin");
-        assert_eq!(plan[0].price_feed.as_deref(), Some("USDT"));
+        assert!(read_plan(TEMPO, &[]).is_empty());
+        let usdt0 = custom(
+            "USDT0",
+            "USDT0",
+            "0x20c00000000000000000000014f22ca97301eb73",
+            6,
+        );
+        let plan = read_plan(TEMPO, &[usdt0]);
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].kind, ReadKind::Custom);
+        assert_eq!(plan[0].price_feed, None);
         let monad = read_plan(143, &[]);
         assert_eq!(monad[0].kind, ReadKind::Native);
-        assert_eq!(monad[0].price_feed, None, "MON has no feed");
+        assert_eq!(monad[0].price_feed, None, "a network the person keeps");
     }
 
     /// A contract is read once. The person's own entry for a registry
@@ -2313,18 +2322,18 @@ mod read_plan {
     #[test]
     fn a_contract_is_read_once_whatever_its_case() {
         let plan = read_plan(
-            100,
+            BASE,
             &[
                 custom(
-                    "GNO",
-                    "Gnosis",
-                    "0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb",
+                    "DEGEN",
+                    "Degen",
+                    "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed",
                     18,
                 ),
                 custom(
-                    "gno",
-                    "gno again",
-                    "0x9c58bacc331c9aa871afd802db6379a98e80cedb",
+                    "degen",
+                    "degen again",
+                    "0x4ed4e862860bed51a9570b96d89af5e1b0efefed",
                     18,
                 ),
                 custom("NONE", "blank", "", 18),
@@ -2334,24 +2343,17 @@ mod read_plan {
             shape(&plan),
             vec![
                 (ReadKind::Native, None, ""),
-                (
-                    ReadKind::Stable,
-                    Some("0x4ecaba5870353805a9f068101a40e0f32ed605c6"),
-                    "USDT"
-                ),
-                (
-                    ReadKind::Stable,
-                    Some("0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"),
-                    "USDC"
-                ),
+                (ReadKind::Stable, Some(BASE_DAI), "DAI"),
+                (ReadKind::Stable, Some(BASE_USDC), "USDC"),
+                (ReadKind::Stable, Some(BASE_USDT), "USDT"),
                 (
                     ReadKind::Custom,
-                    Some("0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb"),
-                    "GNO"
+                    Some("0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed"),
+                    "DEGEN"
                 ),
             ]
         );
-        assert_eq!(plan[0].price_feed.as_deref(), Some("DAI"), "xDAI");
+        assert_eq!(plan[0].price_feed.as_deref(), Some("ETH"));
     }
 
     /// A slot travels as the shells decode it.
@@ -2361,9 +2363,9 @@ mod read_plan {
             serde_json::from_str(r#"[{"contract":"0xabc","symbol":"X","decimals":6}]"#)
                 .unwrap_or_default();
         assert_eq!(custom, vec![self::custom("X", "", "0xabc", 6)]);
-        let slot = serde_json::to_value(&read_plan(TEMPO, &[])[0]).unwrap_or_default();
+        let slot = serde_json::to_value(&read_plan(BASE, &[])[2]).unwrap_or_default();
         assert_eq!(slot["kind"], "stable");
-        assert_eq!(slot["price_feed"], "USDT");
+        assert_eq!(slot["price_feed"], "USDC");
         assert_eq!(slot["known_decimals"], 6);
     }
 }

@@ -79,6 +79,7 @@ pub mod price_feeds;
 pub mod privacy;
 pub mod receive_watch;
 pub mod remote_mark;
+pub mod retired_networks;
 pub mod rpc_pool;
 pub mod self_call_guard;
 pub mod send;

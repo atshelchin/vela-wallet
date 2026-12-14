@@ -282,8 +282,14 @@ mod tests {
             .collect();
         assert_eq!(
             testnets,
-            [11_155_111, 84_532, 421_614, 11_155_420, 80_002, 97, 43_113, 5_042_002, 42_431]
+            [11_155_111, 84_532, 421_614, 80_002, 97, 5_042_002]
         );
-        assert_eq!(BUILTIN_CHAINS.iter().filter(|c| !c.testnet).count(), 24);
+        // Spec 111 D14: six mainnets, one public testnet each.
+        let mainnets: Vec<u32> = BUILTIN_CHAINS
+            .iter()
+            .filter(|c| !c.testnet)
+            .map(|c| c.chain_id)
+            .collect();
+        assert_eq!(mainnets, [1, 56, 8453, 137, 42_161, 5042]);
     }
 }

@@ -175,10 +175,20 @@ fn a_network_logo_is_a_bundled_file_or_nothing() {
     for id in [0, 100, 11_155_111, 7777, 204] {
         assert_eq!(chain_logo_asset(id), None, "{id}");
     }
+    // Spec 111 D14: a logo is found by chain id, not by being built in — a
+    // network Vela retired, added by the person or kept by them, wears its
+    // own (Avalanche, Optimism, Tempo Moderato).
+    for id in [43_114, 10, 42_431] {
+        assert!(BUILTIN_CHAINS.iter().all(|c| c.chain_id != id), "{id}");
+        assert_eq!(
+            chain_logo_asset(id),
+            Some(format!("logos/chains/eip155-{id}.png"))
+        );
+    }
 }
 
 /// Rule 4: a token wears a logo only as the built-in token it is — its
-/// contract on its chain — whatever it calls itself; USDT0 wears USDT's.
+/// contract on its chain — whatever it calls itself.
 #[test]
 fn a_token_wears_a_logo_only_as_the_built_in_token_it_is() {
     assert_eq!(
@@ -191,9 +201,14 @@ fn a_token_wears_a_logo_only_as_the_built_in_token_it_is() {
         "any case"
     );
     assert_eq!(
-        token_logo_asset(10, "0x01bff41798a0bcf287b996046ca68b395dbc1071").as_deref(),
+        token_logo_asset(42_161, "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9").as_deref(),
         Some("logos/tokens/USDT.png"),
-        "USDT0 wears USDT's"
+        "Arbitrum's USDT (USD₮0 on chain) wears USDT's"
+    );
+    assert_eq!(
+        token_logo_asset(10, "0x01bff41798a0bcf287b996046ca68b395dbc1071"),
+        None,
+        "a retired network's token is no built-in one"
     );
     assert_eq!(
         token_logo_asset(1, "0x6b175474e89094c44da98b954eedeac495271d0f").as_deref(),

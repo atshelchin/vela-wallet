@@ -108,7 +108,10 @@ pub fn mark_miss_ttl_ms(miss: MarkMiss) -> Option<u32> {
 pub const GLYPH_CHARS: usize = 3;
 
 /// The networks whose logo ships in the app (`assets/logos/chains/`), by
-/// chain id, sorted. Exactly the files there: a test reads the folder.
+/// chain id, sorted. Exactly the files there: a test reads the folder. Not
+/// only the networks Vela ships: a network a person adds — by describing it,
+/// or kept when spec 111 D14 retired it — wears its logo too, found by its
+/// chain id.
 pub const BUNDLED_CHAIN_LOGOS: [u32; 17] = [
     1, 10, 56, 137, 196, 480, 4663, 5042, 8217, 8453, 42161, 42431, 43113, 43114, 80002, 84532,
     5_042_002,
@@ -150,10 +153,10 @@ fn glyph_of(ticker: &str) -> String {
         .to_uppercase()
 }
 
-/// A network's bundled logo: `logos/chains/eip155-{chain_id}.png`, for a
-/// network in [`BUNDLED_CHAIN_LOGOS`]; `None` for any other (a testnet with
-/// no file of its own, a network someone added, chain id 0) — it is drawn
-/// with its glyph.
+/// A network's bundled logo: `logos/chains/eip155-{chain_id}.png`, for any
+/// chain in [`BUNDLED_CHAIN_LOGOS`] — built in or added by the person; `None`
+/// for any other (a testnet with no file of its own, a chain no file names,
+/// chain id 0) — it is drawn with its glyph.
 #[must_use]
 pub fn chain_logo_asset(chain_id: u32) -> Option<String> {
     BUNDLED_CHAIN_LOGOS
@@ -239,7 +242,8 @@ pub fn chain_mark(chain_id: u32, native_symbol: &str) -> MarkView {
 mod tests {
     use super::*;
 
-    /// [`BUNDLED_CHAIN_LOGOS`] is exactly the chain logos the app ships.
+    /// [`BUNDLED_CHAIN_LOGOS`] is exactly the chain logos the app ships,
+    /// and each is found by its chain id alone.
     #[test]
     fn the_bundled_chain_logos_are_exactly_the_files_shipped() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/logos/chains");
@@ -255,6 +259,14 @@ mod tests {
             .collect();
         shipped.sort_unstable();
         assert_eq!(shipped, BUNDLED_CHAIN_LOGOS);
+        // Every file is reached by its chain id, built in or not (spec 111
+        // D14: a network the person adds wears its logo too).
+        for id in shipped {
+            assert_eq!(
+                chain_logo_asset(id),
+                Some(format!("logos/chains/eip155-{id}.png"))
+            );
+        }
     }
 
     /// Every token logo a mark can name ships in the app too.

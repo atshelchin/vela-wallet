@@ -1,5 +1,8 @@
 //! A handful of public RPCs for every network Vela ships (spec 111 B3) — the
-//! RPC pool's [`super::rpc_pool::RpcSource::Builtin`] tier.
+//! RPC pool's [`super::rpc_pool::RpcSource::Builtin`] tier — and for the
+//! legacy registry's chain ([`crate::registry_chain::REGISTRY_CHAIN`],
+//! Gnosis), which is no network the person sees (D14) but is still read,
+//! read-only, at sign-in (D6).
 //!
 //! The shells used to read this tier at runtime from the chain documents
 //! of Vela's chain-data service, so a wallet that could not reach that
@@ -19,7 +22,7 @@
 mod table;
 
 /// The built-in public RPCs of `chain_id`, in order; empty for a network
-/// Vela does not ship.
+/// Vela does not ship (the registry's chain aside).
 #[must_use]
 pub fn builtin_rpc_urls(chain_id: u32) -> &'static [&'static str] {
     table::TABLE
@@ -32,14 +35,19 @@ mod tests {
     use super::*;
     use crate::app::network_admin::{public_rpc_urls, BUILTIN_CHAINS};
 
-    /// One row per built-in network, sorted, and nothing else: a network
-    /// Vela ships is never left without the row the generator writes for it.
+    /// One row per built-in network and one for the registry's chain,
+    /// sorted, and nothing else: a network Vela ships is never left without
+    /// the row the generator writes for it, and the legacy registry stays
+    /// readable though Gnosis is no network the person sees (D14).
     #[test]
     fn every_built_in_network_has_its_row_and_only_those() {
+        use crate::registry_chain::REGISTRY_CHAIN;
         for pair in table::TABLE.windows(2) {
             assert!(pair[0].0 < pair[1].0, "{} then {}", pair[0].0, pair[1].0);
         }
-        assert_eq!(table::TABLE.len(), BUILTIN_CHAINS.len());
+        assert!(BUILTIN_CHAINS.iter().all(|c| c.chain_id != REGISTRY_CHAIN));
+        assert_eq!(table::TABLE.len(), BUILTIN_CHAINS.len() + 1);
+        assert!(!builtin_rpc_urls(REGISTRY_CHAIN).is_empty());
         for chain in &BUILTIN_CHAINS {
             assert!(
                 table::TABLE.iter().any(|(id, _)| *id == chain.chain_id),

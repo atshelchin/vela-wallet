@@ -213,13 +213,13 @@
    "expect": "POL"
   },
   {
-   "name": "xdai",
+   "name": "a-retired-networks-coin-has-none",
    "fn": "price_feed_asset",
    "input": {
     "chain_id": 100,
     "token_address": null
    },
-   "expect": "DAI"
+   "expect": null
   },
   {
    "name": "arc-testnet-usdc-is-worthless",
@@ -249,31 +249,31 @@
    "expect": null
   },
   {
-   "name": "usdt0-on-x-layer",
+   "name": "arbitrums-usdt0-prices-as-usdt",
    "fn": "price_feed_asset",
    "input": {
-    "chain_id": 196,
-    "token_address": "0x779ded0c9e1022225f8e0630b35a9b54be713736"
+    "chain_id": 42161,
+    "token_address": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9"
    },
    "expect": "USDT"
   },
   {
-   "name": "mon-has-none",
+   "name": "arc-native-usdc",
    "fn": "price_feed_asset",
    "input": {
-    "chain_id": 143,
+    "chain_id": 5042,
     "token_address": null
    },
-   "expect": null
+   "expect": "USDC"
   },
   {
-   "name": "usdt0-on-op",
+   "name": "a-retired-networks-token-has-none",
    "fn": "price_feed_asset",
    "input": {
     "chain_id": 10,
     "token_address": "0x01bff41798a0bcf287b996046ca68b395dbc1071"
    },
-   "expect": "USDT"
+   "expect": null
   },
   {
    "name": "usdc-on-ethereum-any-case",

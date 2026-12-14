@@ -614,26 +614,26 @@
       "pull": false,
       "tokens": [],
       "failed_chain_ids": [
-       1868,
-       130,
-       42220
+       137,
+       42161,
+       8453
       ],
       "rate_limited_chain_ids": [],
       "read_chain_ids": [
        1,
-       10,
-       1868,
-       130,
-       42220
+       56,
+       137,
+       42161,
+       8453
       ],
       "now_ms": 1700000018000
      },
      "expect": {
       "live": false,
       "unreachable": [
-       42220,
-       130,
-       1868
+       8453,
+       137,
+       42161
       ]
      }
     }

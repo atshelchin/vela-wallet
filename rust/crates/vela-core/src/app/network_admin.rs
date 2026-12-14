@@ -205,10 +205,13 @@ pub const DEFAULT_BUNDLER_SERVICE_URL: &str = crate::service_defaults::BUNDLER_S
 ///   gateway (20/20 from both, CORS `*`);
 /// - `bsc.drpc.org` answers 3–7 calls in 20 ("public endpoint rate limit");
 ///   replaced by `bsc-dataseed1.bnbchain.org` (20/20);
-/// - Celo's and Ink's built-in defaults (`forno.celo.org`,
-///   `rpc-gel.inkonchain.com`) time out from China, as do Optimism's and
-///   BNB Chain's (which already have a public endpoint here) — so Celo and
-///   Ink get one too.
+/// - BNB Chain's built-in default times out from China, hence its public
+///   endpoints here.
+///
+/// Gnosis (100) is not a network the person sees (spec 111 D14): its row is
+/// here only for the read-only legacy registry (D6,
+/// [`crate::registry_chain::REGISTRY_CHAIN`]), whose reads go through the RPC
+/// pool like any other.
 ///
 /// Every endpoint here must answer a browser (CORS), because the web wallet
 /// reads through it.
@@ -242,24 +245,10 @@ pub const PUBLIC_RPCS: &[(u32, &[&str])] = &[
         ],
     ),
     (
-        10,
-        &[
-            "https://optimism-rpc.publicnode.com",
-            "https://optimism.gateway.tenderly.co",
-        ],
-    ),
-    (
         8453,
         &[
             "https://base-rpc.publicnode.com",
             "https://base.gateway.tenderly.co",
-        ],
-    ),
-    (
-        43114,
-        &[
-            "https://avalanche-c-chain-rpc.publicnode.com",
-            "https://avalanche.gateway.tenderly.co",
         ],
     ),
     (
@@ -269,9 +258,6 @@ pub const PUBLIC_RPCS: &[(u32, &[&str])] = &[
             "https://gnosis.gateway.tenderly.co",
         ],
     ),
-    (196, &["https://rpc.xlayer.tech", "https://xlayer.drpc.org"]),
-    (42220, &["https://celo-rpc.publicnode.com"]),
-    (57073, &["https://rpc-qnd.inkonchain.com"]),
 ];
 
 /// [`PUBLIC_RPCS`] for one network, in order; empty for a network with
@@ -409,7 +395,7 @@ pub fn builtin_native_symbol(chain_id: u32) -> Option<&'static str> {
         .map(|chain| chain.native_symbol)
 }
 
-/// A built-in chain's name as the wallet writes it ("Ethereum", "Unichain")
+/// A built-in chain's name as the wallet writes it ("Ethereum", "Arbitrum")
 /// — or `None` for a chain it does not ship. For words the core writes
 /// itself (the registry backup's Network row, the relay report's title); a
 /// network someone added is named by its own document, which the core does
@@ -434,10 +420,11 @@ pub fn display_native_symbol(chain_id: u32, token_address: Option<&str>, symbol:
 /// Every network Vela ships, IN THE ORDER every list of networks shows them
 /// (owner decision 2026-10-29) — Settings, the pickers, receive, the dApps'
 /// chains, the agent's facts. A list sorted by something else (assets by
-/// value) breaks its ties by this order ([`builtin_rank`]). The networks
-/// shown by default come first, then the ones shown on the person's word,
-/// then the testnet space.
-pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
+/// value) breaks its ties by this order ([`builtin_rank`]). The six
+/// mainnets first, then their public testnets — the testnet space (spec
+/// 111 D14). Every other network is one a person adds by describing it; the
+/// ones Vela shipped before D14 are [`super::retired_networks`]'s.
+pub const BUILTIN_CHAINS: [NetBuiltinChain; 12] = [
     NetBuiltinChain {
         id: "ethereum",
         display_name: "Ethereum",
@@ -493,51 +480,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         testnet: false,
         shown_by_default: true,
     },
-    NetBuiltinChain {
-        id: "avalanche",
-        display_name: "Avalanche",
-        chain_id: 43114,
-        native_symbol: "AVAX",
-        rpc_url: "https://api.avax.network/ext/bc/C/rpc",
-        explorer_url: "https://snowtrace.io",
-        typical_inclusion_s: 4,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "optimism",
-        display_name: "Optimism",
-        chain_id: 10,
-        native_symbol: "ETH",
-        rpc_url: "https://mainnet.optimism.io",
-        explorer_url: "https://optimistic.etherscan.io",
-        typical_inclusion_s: 4,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "monad",
-        display_name: "Monad",
-        chain_id: 143,
-        native_symbol: "MON",
-        rpc_url: "https://rpc.monad.xyz",
-        explorer_url: "https://monadscan.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // Arbitrum Orbit L2; ~0.1 s blocks.
-    NetBuiltinChain {
-        id: "robinhood",
-        display_name: "Robinhood Chain",
-        chain_id: 4663,
-        native_symbol: "ETH",
-        rpc_url: "https://rpc.mainnet.chain.robinhood.com",
-        explorer_url: "https://robinhoodchain.blockscout.com",
-        typical_inclusion_s: 2,
-        testnet: false,
-        shown_by_default: true,
-    },
     // Circle's USDC-native L1 (spec 060). The native coin IS USDC — 18 decimals
     // on-chain, with a 6-decimal ERC-20 view of the SAME balance at
     // 0x3600…0000 that must never be listed as a token. ~0.48 s blocks with
@@ -552,174 +494,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         typical_inclusion_s: 2,
         testnet: false,
         shown_by_default: true,
-    },
-    // Polygon CDK zk-rollup; OKB is the gas coin.
-    NetBuiltinChain {
-        id: "xlayer",
-        display_name: "X Layer",
-        chain_id: 196,
-        native_symbol: "OKB",
-        rpc_url: "https://rpc.xlayer.tech",
-        explorer_url: "https://www.oklink.com/xlayer",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-derived L2 with its own token-ratio gas metering; MNT is the gas coin.
-    NetBuiltinChain {
-        id: "mantle",
-        display_name: "Mantle",
-        chain_id: 5000,
-        native_symbol: "MNT",
-        rpc_url: "https://rpc.mantle.xyz",
-        explorer_url: "https://mantlescan.xyz",
-        typical_inclusion_s: 6,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "gnosis",
-        display_name: "Gnosis",
-        chain_id: 100,
-        native_symbol: "xDAI",
-        rpc_url: "https://rpc.gnosischain.com",
-        explorer_url: "https://gnosisscan.io",
-        typical_inclusion_s: 15,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "tempo",
-        display_name: "Tempo",
-        chain_id: 4217,
-        native_symbol: "USD",
-        rpc_url: "https://rpc.mainnet.tempo.xyz",
-        explorer_url: "https://explore.tempo.xyz",
-        typical_inclusion_s: 5,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "worldchain",
-        display_name: "World Chain",
-        chain_id: 480,
-        native_symbol: "ETH",
-        rpc_url: "https://worldchain.drpc.org",
-        explorer_url: "https://worldscan.org",
-        typical_inclusion_s: 4,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-stack L2 since 2025; CELO is the gas coin.
-    NetBuiltinChain {
-        id: "celo",
-        display_name: "Celo",
-        chain_id: 42220,
-        native_symbol: "CELO",
-        rpc_url: "https://forno.celo.org",
-        explorer_url: "https://celoscan.io",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "unichain",
-        display_name: "Unichain",
-        chain_id: 130,
-        native_symbol: "ETH",
-        rpc_url: "https://mainnet.unichain.org",
-        explorer_url: "https://uniscan.xyz",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-stack L2 (Kraken).
-    NetBuiltinChain {
-        id: "ink",
-        display_name: "Ink",
-        chain_id: 57073,
-        native_symbol: "ETH",
-        rpc_url: "https://rpc-gel.inkonchain.com",
-        explorer_url: "https://explorer.inkonchain.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-stack L2 (Sony).
-    NetBuiltinChain {
-        id: "soneium",
-        display_name: "Soneium",
-        chain_id: 1868,
-        native_symbol: "ETH",
-        rpc_url: "https://rpc.soneium.org",
-        explorer_url: "https://soneium.blockscout.com",
-        typical_inclusion_s: 6,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // Kaia (ex-Klaytn) L1, 1 s blocks.
-    NetBuiltinChain {
-        id: "kaia",
-        display_name: "Kaia",
-        chain_id: 8217,
-        native_symbol: "KAIA",
-        rpc_url: "https://public-en.node.kaia.io",
-        explorer_url: "https://kaiascope.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // Shown on the person's word only (owner decision 2026-10-29): Vela
-    // networks like every other — logos, relay, fees, clear signing — kept
-    // out of the default list for their low activity
-    // ([`NetBuiltinChain::shown_by_default`]).
-    // Tether's L1. The native coin IS USDT0 (18 dp) and 0x779Ded…3736 is a 6-dp ERC-20 view of the SAME balance — never a token; see `manage_tokens::native_alias_token`.
-    NetBuiltinChain {
-        id: "stable",
-        display_name: "Stable",
-        chain_id: 988,
-        native_symbol: "USDT0",
-        rpc_url: "https://rpc.stable.xyz",
-        explorer_url: "https://stablescan.xyz",
-        typical_inclusion_s: 2,
-        testnet: false,
-        shown_by_default: false,
-    },
-    // Real-time L2; ~1 s blocks at the RPC boundary.
-    NetBuiltinChain {
-        id: "megaeth",
-        display_name: "MegaETH",
-        chain_id: 4326,
-        native_symbol: "ETH",
-        rpc_url: "https://megaeth.drpc.org",
-        explorer_url: "https://megaeth.blockscout.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: false,
-    },
-    // Arbitrum Orbit L2; PLUME is the gas coin.
-    NetBuiltinChain {
-        id: "plume",
-        display_name: "Plume",
-        chain_id: 98866,
-        native_symbol: "PLUME",
-        rpc_url: "https://rpc.plume.org",
-        explorer_url: "https://explorer.plume.org",
-        typical_inclusion_s: 2,
-        testnet: false,
-        shown_by_default: false,
-    },
-    // Cosmos-EVM sidechain, ~6 s blocks; XRP is the gas coin. No provider serves it.
-    NetBuiltinChain {
-        id: "xrplevm",
-        display_name: "XRPL EVM",
-        chain_id: 1440000,
-        native_symbol: "XRP",
-        rpc_url: "https://rpc.xrplevm.org",
-        explorer_url: "https://explorer.xrplevm.org",
-        typical_inclusion_s: 18,
-        testnet: false,
-        shown_by_default: false,
     },
     // The testnet space (spec 105): common public testnets where this wallet
     // works — the Safe, 4337 and passkey-signer contracts deployed and the
@@ -758,17 +532,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         shown_by_default: true,
     },
     NetBuiltinChain {
-        id: "optimism-sepolia",
-        display_name: "OP Sepolia",
-        chain_id: 11155420,
-        native_symbol: "ETH",
-        rpc_url: "https://sepolia.optimism.io",
-        explorer_url: "https://sepolia-optimism.etherscan.io",
-        typical_inclusion_s: 4,
-        testnet: true,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
         id: "polygon-amoy",
         display_name: "Polygon Amoy",
         chain_id: 80002,
@@ -791,34 +554,12 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         shown_by_default: true,
     },
     NetBuiltinChain {
-        id: "avalanche-fuji",
-        display_name: "Avalanche Fuji",
-        chain_id: 43113,
-        native_symbol: "AVAX",
-        rpc_url: "https://api.avax-test.network/ext/bc/C/rpc",
-        explorer_url: "https://testnet.snowscan.xyz",
-        typical_inclusion_s: 4,
-        testnet: true,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
         id: "arc-testnet",
         display_name: "Arc Testnet",
         chain_id: 5042002,
         native_symbol: "USDC",
         rpc_url: "https://rpc.testnet.arc.network",
         explorer_url: "https://explorer.testnet.arc.io",
-        typical_inclusion_s: 4,
-        testnet: true,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "tempo-moderato",
-        display_name: "Tempo Moderato",
-        chain_id: 42431,
-        native_symbol: "USD",
-        rpc_url: "https://rpc.moderato.tempo.xyz",
-        explorer_url: "https://explore.testnet.tempo.xyz",
         typical_inclusion_s: 4,
         testnet: true,
         shown_by_default: true,

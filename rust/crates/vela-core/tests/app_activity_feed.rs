@@ -4165,7 +4165,7 @@ fn no_activity_is_claimed_per_space_and_account_only_over_networks_really_read()
     sut.dispatch(Event::FocusTick);
     sut.resolve(loaded(&sut, vec![], T0 + 1_000.0));
     sut.dispatch(Event::SpaceChainsChanged {
-        chain_ids: Some(vec![1, 130]),
+        chain_ids: Some(vec![1, 8453]),
     });
     sut.resolve(loaded(&sut, vec![], T0 + 1_500.0));
     let view = sut.view();
@@ -4179,16 +4179,16 @@ fn no_activity_is_claimed_per_space_and_account_only_over_networks_really_read()
     assert!(view.unread_chains.is_empty(), "Arc is not of this space");
     assert_eq!(view.unread_key, None);
     assert!(!view.settled, "a scan of the other space settles nothing");
-    // This space's scan: Unichain unread, by name.
+    // This space's scan: Base unread, by name.
     sut.dispatch(Event::FocusTick);
     sut.resolve(loaded(&sut, vec![], T0 + 2_000.0));
     sut.resolve(Res::SyncCompleted {
         new_count: 0,
-        unread_chains: vec![130, ARC],
+        unread_chains: vec![8453, ARC],
     });
     let view = sut.view();
-    assert_eq!(view.unread_chains, vec![130], "only this space's network");
-    assert_eq!(view.unread_network.as_deref(), Some("Unichain"));
+    assert_eq!(view.unread_chains, vec![8453], "only this space's network");
+    assert_eq!(view.unread_network.as_deref(), Some("Base"));
     assert!(!view.settled);
     // Two unread: counted — and named by nobody's chain id.
     sut.dispatch(Event::BalanceRead {

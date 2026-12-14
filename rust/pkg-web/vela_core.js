@@ -6265,6 +6265,33 @@ export function resolvedNameStep(chain_id, registry, name, answers_json) {
 }
 
 /**
+ * The networks Vela stopped shipping (spec 111 D14,
+ * `retired_networks::retire`): the stored `vela.retiredNetworks` bytes
+ * (`""`: none) and what the shell gathered (`NetRetireInput` as JSON). A
+ * `NetRetirement` as JSON — when `write` is true, store its lists, then its
+ * `record`.
+ * @param {string} stored
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function retiredNetworksSettle(stored, input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(stored, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.retiredNetworksSettle(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * Spec 111 B18 — a domain a person typed for a wallet's passkeys in the
  * extension (`prefs::rp_id_domain`): `{ok: rpId}` (trimmed, lower-case) or
  * `{error: 'empty' | 'not_a_domain' | 'not_public'}`.

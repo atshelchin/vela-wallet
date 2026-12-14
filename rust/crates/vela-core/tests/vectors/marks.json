@@ -228,18 +228,18 @@
    }
   },
   {
-   "name": "token_mark/usdt0-wears-usdts-logo",
+   "name": "token_mark/arbitrum-usdt-wears-usdts-logo",
    "fn": "token_mark",
    "input": {
-    "chain_id": 10,
-    "symbol": "USDT0",
-    "token_address": "0x01bff41798a0bcf287b996046ca68b395dbc1071"
+    "chain_id": 42161,
+    "symbol": "USD₮0",
+    "token_address": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9"
    },
    "expect": {
     "glyph": "USD",
     "logo_asset": "logos/tokens/USDT.png",
-    "badge_chain_id": 10,
-    "badge_logo_asset": "logos/chains/eip155-10.png"
+    "badge_chain_id": 42161,
+    "badge_logo_asset": "logos/chains/eip155-42161.png"
    }
   },
   {
@@ -258,17 +258,17 @@
    }
   },
   {
-   "name": "token_mark/usdc-on-gnosis-badge-has-no-logo-shipped",
+   "name": "token_mark/eth-on-sepolia-badge-has-no-logo-shipped",
    "fn": "token_mark",
    "input": {
-    "chain_id": 100,
-    "symbol": "USDC",
-    "token_address": "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"
+    "chain_id": 11155111,
+    "symbol": "ETH",
+    "token_address": null
    },
    "expect": {
-    "glyph": "USD",
-    "logo_asset": "logos/tokens/USDC.png",
-    "badge_chain_id": 100,
+    "glyph": "ETH",
+    "logo_asset": "logos/chains/eip155-1.png",
+    "badge_chain_id": 11155111,
     "badge_logo_asset": null
    }
   },

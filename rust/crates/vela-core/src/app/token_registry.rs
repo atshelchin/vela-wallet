@@ -140,9 +140,15 @@ mod tests {
     fn the_same_address_resolves_per_chain() {
         assert_eq!(registry_token(1, USDC_BSC), None);
         assert_eq!(registry_token(56, USDC_ETH), None);
-        let usdt0 = "0x779ded0c9e1022225f8e0630b35a9b54be713736";
-        assert_eq!(registry_token(5000, usdt0), token("USDT0", 6));
-        assert_eq!(registry_token(1, usdt0), None);
+        // DAI on Arbitrum; the same 20 bytes on Ethereum are nothing of ours.
+        let dai = "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1";
+        assert_eq!(registry_token(42_161, dai), token("DAI", 18));
+        assert_eq!(registry_token(1, dai), None);
+        // D14: a network Vela no longer ships has no built-in token.
+        assert_eq!(
+            registry_token(43_114, "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e"),
+            None
+        );
     }
 
     /// Only the four stablecoins: no wrapped native coin, no bridged USDC.e,

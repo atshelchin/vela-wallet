@@ -16,7 +16,7 @@
 export type SendRelayReport = { 
 /**
  * What happened. The first line is the issue's title, at most 80
- * characters ("Relayer out of gas on Unichain (130)"); the facts follow
+ * characters ("Relayer out of gas on Base (8453)"); the facts follow
  * after a blank line.
  */
 what: string, 

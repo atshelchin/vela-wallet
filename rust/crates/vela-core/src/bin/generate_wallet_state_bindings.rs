@@ -64,6 +64,7 @@ use vela_core::app::receive_watch::{
     Event as ReceiveWatchEvent, ReceiveWatchOperation, ReceiveWatchShellResult, ReceiveWatchView,
 };
 use vela_core::app::remote_mark::MarkView;
+use vela_core::app::retired_networks::{NetRetireInput, NetRetirement};
 use vela_core::app::rpc_pool::{Event as RpcEvent, RpcOperation, RpcPoolView, RpcShellResult};
 use vela_core::app::send::{Event as SendEvent, SendOperation, SendShellResult, SendView};
 use vela_core::app::session::{
@@ -179,6 +180,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     // The shown-networks kernel's JSON (owner decision 2026-10-29).
     NetUseEvidence::export_all(&config)?;
     NetShownSettled::export_all(&config)?;
+    NetRetireInput::export_all(&config)?;
+    NetRetirement::export_all(&config)?;
     SignEvent::export_all(&config)?;
     SignOperation::export_all(&config)?;
     SignShellResult::export_all(&config)?;

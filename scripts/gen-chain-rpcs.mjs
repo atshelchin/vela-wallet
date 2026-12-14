@@ -9,6 +9,9 @@
  *   node scripts/gen-chain-rpcs.mjs --bake    rebuild the list (see below)
  *
  * The list is `scripts/chain-rpcs.json`, checked in: `{ "<chain id>": [url…] }`.
+ * Besides the built-in networks it carries the legacy registry's chain
+ * (`registry_chain.rs` `REGISTRY_CHAIN`, Gnosis): no longer a network the
+ * person sees (spec 111 D14), still read, read-only, at sign-in (D6).
  * The wallet never fetches a chain's RPCs at runtime; a refresh of this list
  * is a reviewable commit.
  *
@@ -39,13 +42,17 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const NETWORKS = join(root, 'rust/crates/vela-core/src/app/network_admin.rs');
+const REGISTRY = join(root, 'rust/crates/vela-core/src/registry_chain.rs');
 const LIST = join(root, 'scripts/chain-rpcs.json');
 const TARGET = join(root, 'rust/crates/vela-core/src/app/chain_rpcs/table.rs');
 const CHAIN_DOCS = 'https://ethereum-data.getvela.app/chains';
 const KEEP = 5;
 const ORIGIN = 'https://wallet.getvela.app';
 
-/** `{ chainId, rpcUrl }` for every built-in network, in the core's order. */
+/**
+ * `{ chainId, rpcUrl }` for every built-in network, in the core's order, then
+ * the legacy registry's chain (no built-in default: `rpcUrl` is empty).
+ */
 function builtinChains() {
 	const source = readFileSync(NETWORKS, 'utf8');
 	const block = source.slice(source.indexOf('pub const BUILTIN_CHAINS'));
@@ -54,6 +61,10 @@ function builtinChains() {
 		(m) => ({ chainId: Number(m[1]), rpcUrl: m[2] })
 	);
 	if (chains.length === 0) throw new Error('no BUILTIN_CHAINS found in network_admin.rs');
+	const registry = readFileSync(REGISTRY, 'utf8').match(/pub const REGISTRY_CHAIN: u32 = (\d+);/);
+	if (!registry) throw new Error('no REGISTRY_CHAIN found in registry_chain.rs');
+	const registryChain = Number(registry[1]);
+	if (!chains.some((c) => c.chainId === registryChain)) chains.push({ chainId: registryChain, rpcUrl: '' });
 	return chains;
 }
 
@@ -152,7 +163,7 @@ function readList() {
 		if (!Array.isArray(list[chainId])) problems.push(`eip155-${chainId}: not in ${LIST}`);
 	}
 	for (const [chainId, urls] of Object.entries(list)) {
-		if (!chains.some((c) => c.chainId === Number(chainId))) problems.push(`eip155-${chainId}: not a built-in network`);
+		if (!chains.some((c) => c.chainId === Number(chainId))) problems.push(`eip155-${chainId}: not a built-in network or the registry's chain`);
 		for (const url of urls) {
 			if (!usable(url, dead)) problems.push(`eip155-${chainId}: ${url} is not a URL this table may carry`);
 		}

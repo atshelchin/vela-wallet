@@ -7559,31 +7559,31 @@ fn a_max_waiting_on_a_keyless_warm_up_asks_for_its_own_quote() {
 }
 
 /// The list Send reads spells a chain's coin the wallet's way too, and a
-/// hand-off that still says the chain document's "XDAI" finds it.
+/// hand-off that still says the chain document's "TBNB" finds it.
 #[test]
 fn a_chains_own_coin_is_one_token_whichever_way_it_was_spelled() {
-    let xdai = SendToken {
-        network: "gnosis".to_owned(),
-        chain_id: 100,
-        symbol: "XDAI".to_owned(),
+    let tbnb = SendToken {
+        network: "bnb-testnet".to_owned(),
+        chain_id: 97,
+        symbol: "TBNB".to_owned(),
         balance: "0.5".to_owned(),
         decimals: 18,
         token_address: None,
-        price_usd: Some(1.0),
+        price_usd: None,
         spam: false,
     };
     let mut sut = Sut::new();
     sut.dispatch(open_event(SendOpenParams {
-        preselected_symbol: Some("XDAI".to_owned()),
-        preselected_network: Some("gnosis".to_owned()),
+        preselected_symbol: Some("TBNB".to_owned()),
+        preselected_network: Some("bnb-testnet".to_owned()),
         ..SendOpenParams::default()
     }));
-    sut.resolve(loaded(vec![xdai]));
+    sut.resolve(loaded(vec![tbnb]));
     let view = sut.view();
-    assert_eq!(view.tokens[0].symbol, "xDAI");
+    assert_eq!(view.tokens[0].symbol, "tBNB");
     assert_eq!(
         view.selected_token.as_ref().map(|t| t.symbol.as_str()),
-        Some("xDAI"),
+        Some("tBNB"),
         "the hand-off landed on the form"
     );
 }
@@ -8734,12 +8734,12 @@ fn a_dismissed_sheet_stops_watching() {
 // next coin; and the phone that drew it named its coin by a lookup that says
 // "ETH" for anything it does not know.
 
-/// Unichain: a network Vela ships, ETH its coin, and one whose relayer the
+/// Base: a network Vela ships, ETH its coin, and one whose relayer the
 /// relay reported empty on 2026-10-04.
-fn unichain_eth(balance: &str) -> SendToken {
+fn base_eth(balance: &str) -> SendToken {
     SendToken {
-        network: "unichain".to_owned(),
-        chain_id: 130,
+        network: "base".to_owned(),
+        chain_id: 8453,
         symbol: "ETH".to_owned(),
         balance: balance.to_owned(),
         decimals: 18,
@@ -8893,16 +8893,16 @@ fn settle_confirm_probes(sut: &mut Sut, probes: Vec<Op>) {
 /// card to POL on Polygon — funded — and Polygon's confirm under no stop.
 #[test]
 fn a_stop_on_one_chain_does_not_follow_the_send_to_another_422() {
-    let mut sut = boot(vec![unichain_eth("1"), polygon_pol("5")]);
-    continue_with(&mut sut, &unichain_eth("1"), "0.1");
-    assert_only_the_watch(&sut.resolve(empty_relayer(130)), "Unichain's stop");
-    assert_stop_on(&sut, 130);
+    let mut sut = boot(vec![base_eth("1"), polygon_pol("5")]);
+    continue_with(&mut sut, &base_eth("1"), "0.1");
+    assert_only_the_watch(&sut.resolve(empty_relayer(8453)), "Base's stop");
+    assert_stop_on(&sut, 8453);
 
-    // Another coin, on another chain: the stop was about Unichain.
+    // Another coin, on another chain: the stop was about Base.
     sut.dispatch(Event::ChangeToken);
     let view = sut.view();
-    assert!(view.treasury_bootstrap.is_none(), "Unichain's stop is gone");
-    // …and so is its watch: no more asking about Unichain, and no "funded"
+    assert!(view.treasury_bootstrap.is_none(), "Base's stop is gone");
+    // …and so is its watch: no more asking about Base, and no "funded"
     // answer from it to press Continue on a Polygon form.
     assert!(
         elapse_the_watch(&mut sut).is_empty(),
@@ -8928,11 +8928,11 @@ fn a_stop_on_one_chain_does_not_follow_the_send_to_another_422() {
 /// a relay that cannot reach one network says nothing about the next.
 #[test]
 fn back_leaves_either_relay_stop_behind_with_its_chain_422() {
-    let mut sut = boot(vec![unichain_eth("1"), polygon_pol("5"), devnet_coin("3")]);
+    let mut sut = boot(vec![base_eth("1"), polygon_pol("5"), devnet_coin("3")]);
 
-    continue_with(&mut sut, &unichain_eth("1"), "0.1");
-    sut.resolve(empty_relayer(130));
-    assert_stop_on(&sut, 130);
+    continue_with(&mut sut, &base_eth("1"), "0.1");
+    sut.resolve(empty_relayer(8453));
+    assert_stop_on(&sut, 8453);
     sut.dispatch(Event::Back);
     assert!(sut.view().treasury_bootstrap.is_none());
     sut.drop_matching(|op| matches!(op, Op::StartTimer { .. }));
@@ -9077,12 +9077,12 @@ fn an_empty_polygon_relayer_asks_in_pol_for_polygons_own_shortfall_422() {
 /// name at all, rather than "ETH".
 #[test]
 fn every_stop_names_its_own_chains_coin_and_never_guesses_422() {
-    // Unichain: ETH, from the built-in registry (the shell's network list
+    // Base: ETH, from the built-in registry (the shell's network list
     // in this run names only Ethereum and Polygon).
-    let mut sut = boot(vec![unichain_eth("1")]);
-    continue_with(&mut sut, &unichain_eth("1"), "0.1");
-    sut.resolve(empty_relayer(130));
-    let coin = assert_stop_on(&sut, 130).coin.expect("figures");
+    let mut sut = boot(vec![base_eth("1")]);
+    continue_with(&mut sut, &base_eth("1"), "0.1");
+    sut.resolve(empty_relayer(8453));
+    let coin = assert_stop_on(&sut, 8453).coin.expect("figures");
     assert_eq!(coin.symbol.as_deref(), Some("ETH"));
     assert_eq!(coin.suggested, "0.0001");
     assert_eq!(coin.balance, "0");
@@ -9187,25 +9187,25 @@ fn a_probe_without_the_coin_is_still_a_probe_422() {
 }
 
 // ===========================================================================
-// Issue #424 — Continue on Unichain, into a relay with no gas there
+// Issue #424 — Continue on Base, into a relay with no gas there
 // ===========================================================================
 //
 // The shape the device met (Android 0.9.6, 2026-10-04): 0.0001 ETH on
-// Unichain from a 0.002336 balance, a 0.000013 ETH fee, and a relay whose
-// treasury on chain 130 had never been funded —
-// `GET /v1/treasury/130` → `{"balance":"0x0","floor":"0x5af3107a4000",
+// Base from a 0.002336 balance, a 0.000013 ETH fee, and a relay whose
+// treasury on chain 8453 had never been funded —
+// `GET /v1/treasury/8453` → `{"balance":"0x0","floor":"0x5af3107a4000",
 // "bootstrapNeeded":true}`. The core stopped the send on the form and said
 // why; the phones of that release drew the stop on the confirm page only, so
 // the tap did nothing anyone could see.
 
-const UNICHAIN: u32 = 130;
-/// The relay's treasury, as `/v1/treasury/130` names it.
+const BASE_CHAIN: u32 = 8453;
+/// The relay's treasury, as `/v1/treasury/8453` names it.
 const RELAY_TREASURY: &str = "0x3e59292e18417f814112f731e7163534c6d2fe3c";
 
-fn unichain_eth_at_2700(balance: &str) -> SendToken {
+fn base_eth_at_2700(balance: &str) -> SendToken {
     SendToken {
-        network: "unichain".to_owned(),
-        chain_id: UNICHAIN,
+        network: "base".to_owned(),
+        chain_id: BASE_CHAIN,
         symbol: "ETH".to_owned(),
         balance: balance.to_owned(),
         decimals: 18,
@@ -9215,12 +9215,12 @@ fn unichain_eth_at_2700(balance: &str) -> SendToken {
     }
 }
 
-/// `/v1/treasury/130` on 2026-10-04: nothing there, a 0.0001 ETH floor.
-fn unichain_empty_treasury() -> Res {
+/// `/v1/treasury/8453` on 2026-10-04: nothing there, a 0.0001 ETH floor.
+fn base_empty_treasury() -> Res {
     Res::TreasuryProbed {
         probe: SendTreasuryProbe::LowFloat {
             status: SendTreasuryStatus {
-                chain_id: UNICHAIN,
+                chain_id: BASE_CHAIN,
                 address: RELAY_TREASURY.to_owned(),
                 asset: SendTreasuryAsset::Native,
                 balance: "0".to_owned(),
@@ -9237,15 +9237,15 @@ fn unichain_empty_treasury() -> Res {
 
 /// The form as the screenshot shows it, Continue pressed, the estimate in:
 /// waiting on the treasury.
-fn unichain_to_the_treasury_answer() -> Sut {
-    let token = unichain_eth_at_2700("0.002336");
+fn base_to_the_treasury_answer() -> Sut {
+    let token = base_eth_at_2700("0.002336");
     let mut sut = Sut::new();
     sut.dispatch(open_event(SendOpenParams::default()));
     let ops = sut.resolve(Res::TokensLoaded {
         tokens: Some(vec![token.clone()]),
         chains: vec![SendChainInfo {
-            chain_id: UNICHAIN,
-            network: "unichain".to_owned(),
+            chain_id: BASE_CHAIN,
+            network: "base".to_owned(),
             native_symbol: "ETH".to_owned(),
         }],
     });
@@ -9271,20 +9271,22 @@ fn unichain_to_the_treasury_answer() -> Sut {
             ops.as_slice(),
             [
                 Op::EstimateFee {
-                    chain_id: UNICHAIN,
+                    chain_id: BASE_CHAIN,
                     ..
                 },
-                Op::ProbeTreasury { chain_id: UNICHAIN },
+                Op::ProbeTreasury {
+                    chain_id: BASE_CHAIN
+                },
                 Op::StartTimer {
                     tag: SendTimerTag::EstimateTimeout,
                     ..
                 }
             ]
         ),
-        "the pre-check asks Unichain's fee and Unichain's treasury: {ops:?}"
+        "the pre-check asks Base's fee and Base's treasury: {ops:?}"
     );
     assert!(sut
-        .resolve(fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)))
+        .resolve(fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)))
         .is_empty());
     sut
 }
@@ -9293,10 +9295,10 @@ fn unichain_to_the_treasury_answer() -> Sut {
 /// stays on the form, names the relay's treasury and what it lacks, and the
 /// form's one button stays live — it is the stop's retry.
 #[test]
-fn unichain_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
-    let mut sut = unichain_to_the_treasury_answer();
+fn base_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
+    let mut sut = base_to_the_treasury_answer();
     assert_only_the_watch(
-        &sut.resolve(unichain_empty_treasury()),
+        &sut.resolve(base_empty_treasury()),
         "the funding stop opens and watches",
     );
     let view = sut.view();
@@ -9309,13 +9311,13 @@ fn unichain_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
     let stop = view
         .treasury_bootstrap
         .expect("the reason is in the view, on the form");
-    assert_eq!(stop.chain_id, UNICHAIN);
+    assert_eq!(stop.chain_id, BASE_CHAIN);
     assert_eq!(stop.address, RELAY_TREASURY);
     assert_eq!(
         (stop.balance.as_str(), stop.floor.as_str()),
         ("0", "100000000000000")
     );
-    // Unichain ships with Vela: the relay is the operator's to fund.
+    // Base ships with Vela: the relay is the operator's to fund.
     assert!(stop.operator_served);
     assert!(view.relay_unreachable.is_none());
     // The button's gate is the core's one predicate, whatever the button says.
@@ -9329,8 +9331,8 @@ fn unichain_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
 /// the old stop rode along and blocked the confirm page.
 #[test]
 fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
-    let mut sut = unichain_to_the_treasury_answer();
-    sut.resolve(unichain_empty_treasury());
+    let mut sut = base_to_the_treasury_answer();
+    sut.resolve(base_empty_treasury());
     assert!(sut.view().treasury_bootstrap.is_some());
 
     let ops = sut.dispatch(Event::Continue);
@@ -9339,7 +9341,9 @@ fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
             ops.as_slice(),
             [
                 Op::EstimateFee { .. },
-                Op::ProbeTreasury { chain_id: UNICHAIN },
+                Op::ProbeTreasury {
+                    chain_id: BASE_CHAIN
+                },
                 Op::StartTimer {
                     tag: SendTimerTag::EstimateTimeout,
                     ..
@@ -9362,7 +9366,7 @@ fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
 
     sut.resolve_matching(
         |op| matches!(op, Op::EstimateFee { .. }),
-        fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)),
+        fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)),
     );
     sut.resolve_matching(|op| matches!(op, Op::ProbeTreasury { .. }), covered());
     answer_the_risk_check(&mut sut);
@@ -9378,7 +9382,7 @@ fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
 /// The same for the can't-reach stop: Continue is its retry too.
 #[test]
 fn continue_with_the_cant_reach_stop_up_is_its_retry_and_leaves_nothing_stale() {
-    let mut sut = unichain_to_the_treasury_answer();
+    let mut sut = base_to_the_treasury_answer();
     assert!(sut.resolve(uncovered()).is_empty());
     assert!(sut.view().relay_unreachable.is_some());
     assert!(sut.view().can_continue, "the stop's retry is pressable");
@@ -9387,7 +9391,7 @@ fn continue_with_the_cant_reach_stop_up_is_its_retry_and_leaves_nothing_stale() 
     assert!(sut.view().relay_unreachable.is_none());
     sut.resolve_matching(
         |op| matches!(op, Op::EstimateFee { .. }),
-        fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)),
+        fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)),
     );
     sut.resolve_matching(|op| matches!(op, Op::ProbeTreasury { .. }), covered());
     answer_the_risk_check(&mut sut);
@@ -9401,23 +9405,23 @@ fn continue_with_the_cant_reach_stop_up_is_its_retry_and_leaves_nothing_stale() 
 /// a silent no-op.
 #[test]
 fn continue_into_a_relay_still_empty_brings_the_stop_back() {
-    let mut sut = unichain_to_the_treasury_answer();
-    sut.resolve(unichain_empty_treasury());
+    let mut sut = base_to_the_treasury_answer();
+    sut.resolve(base_empty_treasury());
     sut.dispatch(Event::Continue);
     sut.resolve_matching(
         |op| matches!(op, Op::EstimateFee { .. }),
-        fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)),
+        fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)),
     );
     let ops = sut.resolve_matching(
         |op| matches!(op, Op::ProbeTreasury { .. }),
-        unichain_empty_treasury(),
+        base_empty_treasury(),
     );
     assert_only_the_watch(&ops, "the stop opens again, and watches again");
     let view = sut.view();
     assert_eq!(view.stage, SendStage::EnterDetails);
     assert_eq!(
         view.treasury_bootstrap.map(|stop| stop.chain_id),
-        Some(UNICHAIN)
+        Some(BASE_CHAIN)
     );
 }
 
@@ -9425,22 +9429,22 @@ fn continue_into_a_relay_still_empty_brings_the_stop_back() {
 // Issue #466 — "Report this" files a complete report, built by the core
 // ===========================================================================
 
-/// The Unichain stop of the issue, whose "Report this" opened an empty GitHub
+/// The Base stop of the issue, whose "Report this" opened an empty GitHub
 /// form. The core builds what it files: a title line, the relay treasury's
 /// full address, what it holds against its floor in ETH, the bug form's area
 /// — and a fingerprint that stays put while the watch re-reads the balance,
 /// so every report of one outage lands on one issue.
 #[test]
 fn the_operator_stop_carries_a_complete_report_466() {
-    let mut sut = unichain_to_the_treasury_answer();
+    let mut sut = base_to_the_treasury_answer();
     assert!(sut.view().relay_report.is_none(), "no stop, no report");
-    sut.resolve(unichain_empty_treasury());
+    sut.resolve(base_empty_treasury());
     let report = sut
         .view()
         .relay_report
         .expect("a stop on a network Vela ships has a report");
     let title = report.what.lines().next().unwrap_or_default();
-    assert_eq!(title, "Relayer out of gas on Unichain (130)");
+    assert_eq!(title, "Relayer out of gas on Base (8453)");
     assert!(title.chars().count() <= 80, "{title:?}");
     assert!(
         report.what.contains(&format!("Treasury: {RELAY_TREASURY}")),
@@ -9455,11 +9459,11 @@ fn the_operator_stop_carries_a_complete_report_466() {
         report.what
     );
     assert_eq!(report.area, "Send");
-    assert_eq!(report.fingerprint, "relay-gas-130");
+    assert_eq!(report.fingerprint, "relay-gas-8453");
     assert!(
         report
             .steps
-            .starts_with("1. Send on Unichain (130)\n2. Continue:"),
+            .starts_with("1. Send on Base (8453)\n2. Continue:"),
         "{}",
         report.steps
     );
@@ -9471,7 +9475,7 @@ fn the_operator_stop_carries_a_complete_report_466() {
         &answer_the_watch(
             &mut sut,
             short_treasury(
-                UNICHAIN,
+                BASE_CHAIN,
                 SendTreasuryAsset::Native,
                 "40000000000000",
                 RELAY_NATIVE_FLOOR,
@@ -9488,7 +9492,7 @@ fn the_operator_stop_carries_a_complete_report_466() {
         refreshed.what
     );
     assert_eq!(
-        refreshed.fingerprint, "relay-gas-130",
+        refreshed.fingerprint, "relay-gas-8453",
         "one outage, one issue"
     );
 
@@ -9501,9 +9505,9 @@ fn the_operator_stop_carries_a_complete_report_466() {
 /// own base units, with their unit — never left out.
 #[test]
 fn a_report_whose_figures_do_not_read_files_them_raw_466() {
-    let mut sut = unichain_to_the_treasury_answer();
+    let mut sut = base_to_the_treasury_answer();
     sut.resolve(short_treasury(
-        UNICHAIN,
+        BASE_CHAIN,
         SendTreasuryAsset::Native,
         "12.5",
         RELAY_NATIVE_FLOOR,
@@ -9522,15 +9526,15 @@ fn a_report_whose_figures_do_not_read_files_them_raw_466() {
 /// raised by the pre-sign recheck says it was the confirm.
 #[test]
 fn the_cant_reach_stop_carries_its_own_report_466() {
-    let mut sut = unichain_to_the_treasury_answer();
+    let mut sut = base_to_the_treasury_answer();
     sut.resolve(uncovered());
     let report = sut.view().relay_report.expect("the can't-reach stop");
     assert_eq!(
         report.what.lines().next(),
-        Some("Relay can't reach Unichain (130)")
+        Some("Relay can't reach Base (8453)")
     );
     assert_eq!(report.area, "Send");
-    assert_eq!(report.fingerprint, "relay-unreachable-130");
+    assert_eq!(report.fingerprint, "relay-unreachable-8453");
 
     let mut sut = boot(vec![eth("2")]);
     to_confirm_native(&mut sut, "1", native_fee(1, 1_000));

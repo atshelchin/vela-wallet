@@ -1309,6 +1309,17 @@ pub fn shown_networks_settle(stored: &str, evidence_json: &str) -> String {
     vela_core::app::shown_networks::settle_json(stored, evidence_json)
 }
 
+/// The networks Vela stopped shipping (spec 111 D14,
+/// `retired_networks::retire`): the stored `vela.retiredNetworks` bytes
+/// (`""`: none) and what the shell gathered (`NetRetireInput` as JSON). A
+/// `NetRetirement` as JSON — when `write` is true, store its lists, then its
+/// `record`.
+#[wasm_bindgen(js_name = retiredNetworksSettle)]
+#[must_use]
+pub fn retired_networks_settle(stored: &str, input_json: &str) -> String {
+    vela_core::app::retired_networks::retire_json(stored, input_json)
+}
+
 // ---------------------------------------------------------------------------
 // i18n (spec 004-rust-i18n, contracts/i18n-api.md §1.3 / §2.3)
 // ---------------------------------------------------------------------------
@@ -3427,11 +3438,9 @@ mod core_082_exports {
         assert_eq!(plan[0]["kind"], "native");
         assert_eq!(plan[0]["price_feed"], "ETH");
         assert_eq!(plan[2]["kind"], "stable");
-        assert_eq!(
-            parse(&ok(balance_read_plan_inner(4217, " "))),
-            json!([{"kind": "stable", "contract": "0x20c00000000000000000000014f22ca97301eb73",
-                    "symbol": "USDT0", "name": "USDT0", "known_decimals": 6, "price_feed": "USDT"}])
-        );
+        // Tempo, a network a person keeps since spec 111 D14: no native
+        // coin, and no built-in stablecoin.
+        assert_eq!(parse(&ok(balance_read_plan_inner(4217, " "))), json!([]));
         assert!(balance_read_plan_inner(8453, "{").is_err());
     }
 }

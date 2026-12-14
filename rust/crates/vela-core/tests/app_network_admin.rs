@@ -32,7 +32,6 @@ use vela_core::app::network_admin::{
     BUILTIN_CHAINS, DEFAULT_BUNDLER_SERVICE_URL, ENDPOINT_FIELDS, MISSING_CONTRACTS_HINT,
     NO_P256_HINT, P256_PRECOMPILE, PUBLIC_RPCS, REQUIRED_CONTRACTS,
 };
-use vela_core::app::shown_networks::{NetShownNetworks, RECORD_VERSION};
 
 type Sut = DomainDriver<NetworkAdmin>;
 
@@ -67,24 +66,6 @@ fn started_with(customs: Vec<NetCustomNetwork>, overrides: Vec<NetNetworkConfig>
 
 fn started() -> Sut {
     started_with(vec![], vec![])
-}
-
-/// A settled profile that shows only the twenty default mainnets: Stable,
-/// MegaETH, Plume and XRPL EVM are Vela networks out of the lists.
-fn started_with_four_hidden() -> Sut {
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Started);
-    sut.resolve(Res::StoreLoaded {
-        custom_networks: vec![],
-        network_configs: vec![],
-        endpoints: NetStoredEndpoints::default(),
-        provider_keys: NetProviderKeys::default(),
-        shown_networks: Some(NetShownNetworks {
-            version: RECORD_VERSION,
-            shown: vec![],
-        }),
-    });
-    sut
 }
 
 fn custom_network(chain_id: u32) -> NetCustomNetwork {
@@ -387,50 +368,19 @@ fn the_scan_path_passes_the_same_dedup_gate() {
 }
 
 // ===========================================================================
-// Search — Vela's own networks out of the lists, nothing fetched
+// Search — nothing fetched, and since D14 nothing out of the lists
 // ===========================================================================
 
-/// Spec 111 B3: the search box has no index behind it. It suggests the Vela
-/// networks out of the person's lists that it names — never a shown one,
-/// never a chain Vela does not ship — and asks the shell for nothing.
+/// Spec 111 B3: the search box has no index behind it; it could suggest only
+/// the Vela networks out of the person's lists, and since D14 there are
+/// none (`shown_networks`). Whatever is typed, the shell is asked for
+/// nothing and nothing is suggested.
 #[test]
-fn search_suggests_only_vela_networks_out_of_the_lists_and_asks_nothing() {
-    let mut sut = started_with_four_hidden();
-    // "Plume" is out of the lists.
-    let ops = sut.dispatch(Event::SearchInput {
-        query: "plu".to_owned(),
-    });
-    assert!(ops.is_empty(), "nothing is fetched: {ops:?}");
-    let wizard = sut.view().wizard;
-    assert_eq!(wizard.phase, NetWizardPhase::Suggested);
-    assert_eq!(
-        wizard
-            .suggestions
-            .iter()
-            .map(|s| s.chain_id)
-            .collect::<Vec<_>>(),
-        vec![98_866]
-    );
-    assert_eq!(wizard.suggestions[0].name, "Plume");
-
-    // By chain id too.
-    assert!(sut
-        .dispatch(Event::SearchInput {
-            query: "1440000".to_owned(),
-        })
-        .is_empty());
-    assert_eq!(
-        sut.view()
-            .wizard
-            .suggestions
-            .iter()
-            .map(|s| s.chain_id)
-            .collect::<Vec<_>>(),
-        vec![1_440_000]
-    );
-
-    // A shown network, and a chain Vela does not ship: no suggestion at all.
-    for query in ["Ethereum", "Polygon", "7777", "Testland"] {
+fn search_asks_nothing_and_suggests_nothing() {
+    let mut sut = started();
+    for query in [
+        "plu", "1440000", "Ethereum", "Polygon", "7777", "Testland", "   ",
+    ] {
         assert!(sut
             .dispatch(Event::SearchInput {
                 query: query.to_owned(),
@@ -440,31 +390,6 @@ fn search_suggests_only_vela_networks_out_of_the_lists_and_asks_nothing() {
         assert_eq!(wizard.phase, NetWizardPhase::Idle, "{query}");
         assert!(wizard.suggestions.is_empty(), "{query}");
     }
-
-    // With nothing out of the lists, nothing is ever suggested.
-    let mut sut = started();
-    assert!(sut
-        .dispatch(Event::SearchInput {
-            query: "plu".to_owned(),
-        })
-        .is_empty());
-    assert_eq!(sut.view().wizard.phase, NetWizardPhase::Idle);
-}
-
-#[test]
-fn an_empty_query_clears_suggestions_without_searching() {
-    let mut sut = started_with_four_hidden();
-    sut.dispatch(Event::SearchInput {
-        query: "plu".to_owned(),
-    });
-    assert!(!sut.view().wizard.suggestions.is_empty());
-    let ops = sut.dispatch(Event::SearchInput {
-        query: "   ".to_owned(),
-    });
-    assert!(ops.is_empty());
-    let view = sut.view();
-    assert_eq!(view.wizard.phase, NetWizardPhase::Idle);
-    assert!(view.wizard.suggestions.is_empty());
 }
 
 // ===========================================================================
@@ -2134,36 +2059,39 @@ fn a_saved_key_becomes_the_rpc_of_every_network_it_served() {
     let (sut, ops) = load_with_keys(vec![], vec![], provider_keys(None, None, Some(FAKE_ANKR)));
     let configs = retired_configs(&ops).expect("configs to write");
     let chains: Vec<u32> = configs.iter().map(|c| c.chain_id).collect();
-    // Ankr's eight, in the built-in order (the owner's, 2026-10-29).
-    assert_eq!(chains, vec![1, 56, 8453, 137, 42161, 43114, 10, 100]);
-    let gnosis = configs.iter().find(|c| c.chain_id == 100).expect("gnosis");
+    // Ankr's five of the six, in the built-in order (the owner's, 2026-10-29).
+    assert_eq!(chains, vec![1, 56, 8453, 137, 42161]);
+    let arbitrum = configs
+        .iter()
+        .find(|c| c.chain_id == 42161)
+        .expect("arbitrum");
     assert_eq!(
-        gnosis.rpc_url,
-        format!("https://rpc.ankr.com/gnosis/{FAKE_ANKR}")
+        arbitrum.rpc_url,
+        format!("https://rpc.ankr.com/arbitrum/{FAKE_ANKR}")
     );
     // The rest of the record is the network's defaults — a built-in's
     // explorer, and no bundler of its own.
     let builtin = BUILTIN_CHAINS
         .iter()
-        .find(|c| c.chain_id == 100)
+        .find(|c| c.chain_id == 42161)
         .expect("built in");
-    assert_eq!(gnosis.explorer_url, builtin.explorer_url);
-    assert_eq!(gnosis.bundler_url, "");
-    assert!(!gnosis.only_mine);
+    assert_eq!(arbitrum.explorer_url, builtin.explorer_url);
+    assert_eq!(arbitrum.bundler_url, "");
+    assert!(!arbitrum.only_mine);
     // Shown at once: the network's RPC is the one it was asking — and, §41
     // (P2-8), a third party's keyed endpoint is not the person's own node.
-    assert_eq!(shown_rpc(&sut, 100), gnosis.rpc_url);
+    assert_eq!(shown_rpc(&sut, 42161), arbitrum.rpc_url);
     assert!(
         !sut.view()
             .networks
             .iter()
-            .find(|r| r.chain_id == 100)
+            .find(|r| r.chain_id == 42161)
             .unwrap()
             .own_rpc
     );
-    // Tempo had no Ankr slug: it keeps Vela's endpoint.
+    // Arc had no Ankr slug: it keeps Vela's endpoint.
     assert_eq!(
-        retired_rpc(provider_keys(None, None, Some(FAKE_ANKR)), 4217),
+        retired_rpc(provider_keys(None, None, Some(FAKE_ANKR)), 5_042),
         None
     );
 }
@@ -2180,20 +2108,27 @@ fn the_retired_urls_are_the_ones_the_provider_tier_asked() {
         Some("https://lb.drpc.org/ogrpc?network=base&dkey=k")
     );
     assert_eq!(
-        retired_rpc(provider_keys(None, None, Some("k")), 100).as_deref(),
-        Some("https://rpc.ankr.com/gnosis/k")
+        retired_rpc(provider_keys(None, None, Some("k")), 137).as_deref(),
+        Some("https://rpc.ankr.com/polygon/k")
     );
-    // Ankr has no Tempo; an empty key built no URL.
-    assert_eq!(
-        retired_rpc(provider_keys(None, None, Some("k")), 4217),
-        None
-    );
+    // An empty key built no URL.
     assert_eq!(retired_rpc(provider_keys(Some(""), None, None), 1), None);
-    // X Layer and Arc were served; XRPL EVM by nobody.
-    assert_eq!(
-        retired_rpc(provider_keys(Some("k"), None, None), 196).as_deref(),
-        Some("https://xlayer-mainnet.g.alchemy.com/v2/k")
+    // Spec 111 D14: a network Vela retired that the person kept is one they
+    // added — the tier served it too, so it keeps that endpoint as well.
+    let (_, ops) = load_with_keys(
+        vec![custom_network(100)],
+        vec![],
+        provider_keys(None, None, Some("k")),
     );
+    let gnosis = retired_configs(&ops)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|c| c.chain_id == 100)
+        .map(|c| c.rpc_url);
+    assert_eq!(gnosis.as_deref(), Some("https://rpc.ankr.com/gnosis/k"));
+    // …and one nobody keeps is nobody's.
+    assert_eq!(retired_rpc(provider_keys(Some("k"), None, None), 196), None);
+    // Arc was served by dRPC; XRPL EVM by nobody.
     assert_eq!(
         retired_rpc(provider_keys(None, Some("key"), None), 5_042).as_deref(),
         Some("https://lb.drpc.org/ogrpc?network=arc&dkey=key")
@@ -2605,8 +2540,8 @@ fn endpoint_cleaning_strips_exactly_whitespace_and_crlf() {
 /// floor), and the RPC and explorer are what a person actually reaches.
 #[test]
 fn arc_is_a_builtin_network_with_the_fields_the_rest_of_the_wallet_reads() {
-    // 24 mainnets and the testnet space's 9 (spec 105).
-    assert_eq!(BUILTIN_CHAINS.len(), 33);
+    // Spec 111 D14: six mainnets and their six public testnets (spec 105).
+    assert_eq!(BUILTIN_CHAINS.len(), 12);
     let arc = BUILTIN_CHAINS
         .iter()
         .find(|c| c.chain_id == 5_042)
@@ -2654,14 +2589,15 @@ fn builtin_service_endpoints_point_at_the_cloudflare_deployments() {
 /// not ask them to report it to someone who cannot help.
 #[test]
 fn a_builtin_network_is_one_whose_relayer_the_operator_owns() {
-    for chain_id in [
-        1, 10, 56, 100, 130, 137, 143, 480, 4_217, 5_042, 8_453, 42_161, 43_114, 196, 988, 1_868,
-        4_326, 4_663, 5_000, 8_217, 42_220, 57_073, 98_866, 1_440_000,
-    ] {
+    for chain_id in [1, 56, 8_453, 137, 42_161, 5_042] {
         assert!(
             is_builtin_chain(chain_id),
             "chain {chain_id} ships with Vela"
         );
+    }
+    // Spec 111 D14: a network Vela retired is, if kept, one the person added.
+    for chain_id in [10, 100, 4_217, 43_114, 1_440_000, 11_155_420] {
+        assert!(!is_builtin_chain(chain_id), "chain {chain_id} is retired");
     }
     // The testnet space's built-ins too (spec 105): Arc Testnet, Sepolia, …
     assert!(is_builtin_chain(5_042_002));
@@ -2673,30 +2609,17 @@ fn a_builtin_network_is_one_whose_relayer_the_operator_owns() {
     assert!(!is_builtin_chain(1_337));
 }
 
-/// The eleven admitted with spec 061. Each field is what a person reaches or
-/// what a money rule reads.
-#[test]
-fn the_eleven_are_built_in() {
-    let by_id = |id: u32| {
-        BUILTIN_CHAINS
-            .iter()
-            .find(|c| c.chain_id == id)
-            .expect("built in")
-    };
-    assert_eq!(by_id(988).native_symbol, "USDT0");
-    assert_eq!(by_id(196).native_symbol, "OKB");
-    assert_eq!(by_id(1_440_000).native_symbol, "XRP");
-}
-
-/// The curated public endpoints: built-in networks only, https only, no
-/// endpoint twice — and none of the ones measured dead (2026-10-10: every
-/// `1rpc.io`, the rate-limited `bsc.drpc.org`).
+/// The curated public endpoints: built-in networks (and the legacy
+/// registry's chain, D14) only, https only, no endpoint twice — and none of
+/// the ones measured dead (2026-10-10: every `1rpc.io`, the rate-limited
+/// `bsc.drpc.org`).
 #[test]
 fn the_public_rpcs_are_built_in_https_and_alive_when_measured() {
     let mut seen = std::collections::BTreeSet::new();
     for (chain_id, urls) in PUBLIC_RPCS {
         assert!(
-            BUILTIN_CHAINS.iter().any(|c| c.chain_id == *chain_id),
+            BUILTIN_CHAINS.iter().any(|c| c.chain_id == *chain_id)
+                || *chain_id == vela_core::registry_chain::REGISTRY_CHAIN,
             "{chain_id} is not a built-in network"
         );
         assert!(!urls.is_empty());
@@ -2857,7 +2780,12 @@ fn public_rpc_table() -> String {
         let name = BUILTIN_CHAINS
             .iter()
             .find(|chain| chain.chain_id == *chain_id)
-            .map_or("", |chain| chain.display_name);
+            .map_or(
+                // Not a network the person sees: the legacy registry's
+                // chain, read at sign-in (spec 111 D6, D14).
+                "Gnosis, the legacy registry's chain",
+                |chain| chain.display_name,
+            );
         let hosts: Vec<String> = urls
             .iter()
             .map(|url| {
@@ -3003,25 +2931,25 @@ fn row_of(sut: &Sut, chain_id: u32) -> vela_core::app::network_admin::NetNetwork
 /// default saved back, or no override at all, is not.
 #[test]
 fn a_network_has_its_own_rpc_only_when_the_saved_rpc_is_not_the_shipped_one() {
-    let gnosis = BUILTIN_CHAINS.iter().find(|c| c.chain_id == 100).unwrap();
+    let polygon = BUILTIN_CHAINS.iter().find(|c| c.chain_id == 137).unwrap();
     let sut = started_with(
         vec![custom_network(999)],
         vec![
-            own_override(100, "https://my-node.example", false),
+            own_override(137, "https://my-node.example", false),
             own_override(1, BUILTIN_CHAINS[0].rpc_url, false),
             own_override(999, "https://mine.example", true),
         ],
     );
-    assert!(row_of(&sut, 100).own_rpc);
-    assert!(!row_of(&sut, 100).only_mine);
+    assert!(row_of(&sut, 137).own_rpc);
+    assert!(!row_of(&sut, 137).only_mine);
     assert_eq!(BUILTIN_CHAINS[0].chain_id, 1);
     assert!(
         !row_of(&sut, 1).own_rpc,
         "the shipped endpoint is not theirs"
     );
-    assert!(!row_of(&sut, 10).own_rpc, "nothing saved");
+    assert!(!row_of(&sut, 56).own_rpc, "nothing saved");
     assert!(row_of(&sut, 999).own_rpc && row_of(&sut, 999).only_mine);
-    assert_ne!(gnosis.rpc_url, "https://my-node.example");
+    assert_ne!(polygon.rpc_url, "https://my-node.example");
 }
 
 /// The switch is saved with the network's config, and the chain's pool is
@@ -3030,28 +2958,28 @@ fn a_network_has_its_own_rpc_only_when_the_saved_rpc_is_not_the_shipped_one() {
 fn only_mine_is_saved_with_the_network_config_and_reloads_its_pool() {
     let mut sut = started_with(
         vec![],
-        vec![own_override(100, "https://my-node.example", false)],
+        vec![own_override(137, "https://my-node.example", false)],
     );
     let ops = sut.dispatch(Event::OnlyMineChanged {
-        chain_id: 100,
+        chain_id: 137,
         on: true,
     });
     assert_eq!(
         ops,
         vec![
             Op::WriteNetworkConfigs {
-                configs: vec![own_override(100, "https://my-node.example", true)],
+                configs: vec![own_override(137, "https://my-node.example", true)],
             },
             Op::InvalidatePools {
-                chain_id: Some(100)
+                chain_id: Some(137)
             },
         ]
     );
-    assert!(row_of(&sut, 100).only_mine);
+    assert!(row_of(&sut, 137).only_mine);
     // The same answer twice is no change.
     assert!(sut
         .dispatch(Event::OnlyMineChanged {
-            chain_id: 100,
+            chain_id: 137,
             on: true
         })
         .is_empty());
@@ -3064,34 +2992,34 @@ fn only_mine_without_an_own_rpc_changes_nothing() {
     let mut sut = started();
     assert!(sut
         .dispatch(Event::OnlyMineChanged {
-            chain_id: 100,
+            chain_id: 137,
             on: true
         })
         .is_empty());
-    assert!(!row_of(&sut, 100).only_mine);
+    assert!(!row_of(&sut, 137).only_mine);
 }
 
 /// Editing the RPC keeps the switch: a new address for their node is still
 /// their node.
 #[test]
 fn an_rpc_edit_keeps_only_mine() {
-    let mut saved = own_override(100, "https://my-node.example", true);
+    let mut saved = own_override(137, "https://my-node.example", true);
     saved.explorer_url = ETH_SCAN.to_owned();
     let mut sut = started_with(vec![], vec![saved]);
-    sut.dispatch(Event::OverrideExpanded { chain_id: 100 });
-    answer_card_probes(&mut sut, "https://my-node.example", Some(100), ETH_SCAN);
+    sut.dispatch(Event::OverrideExpanded { chain_id: 137 });
+    answer_card_probes(&mut sut, "https://my-node.example", Some(137), ETH_SCAN);
     sut.dispatch(Event::OverrideFieldEdited {
-        chain_id: 100,
+        chain_id: 137,
         field: NetOverrideField::Rpc,
         value: "https://my-other-node.example".to_owned(),
     });
     answer_card_probes(
         &mut sut,
         "https://my-other-node.example",
-        Some(100),
+        Some(137),
         ETH_SCAN,
     );
-    let ops = sut.dispatch(Event::OverrideBlurred { chain_id: 100 });
+    let ops = sut.dispatch(Event::OverrideBlurred { chain_id: 137 });
     let Some(Op::WriteNetworkConfigs { configs }) = ops.first() else {
         panic!("expected the config write, got {ops:?}");
     };

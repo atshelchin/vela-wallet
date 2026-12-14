@@ -92,13 +92,8 @@ list: `VELA_WRITE_FIXTURES=1 cargo test -p vela-core --features crux --test app_
 | BNB Chain (56) | `bsc-rpc.publicnode.com`, `bsc-dataseed1.bnbchain.org` |
 | Polygon (137) | `polygon-bor-rpc.publicnode.com`, `polygon.gateway.tenderly.co` |
 | Arbitrum (42161) | `arbitrum-one-rpc.publicnode.com`, `arbitrum.gateway.tenderly.co` |
-| Optimism (10) | `optimism-rpc.publicnode.com`, `optimism.gateway.tenderly.co` |
 | Base (8453) | `base-rpc.publicnode.com`, `base.gateway.tenderly.co` |
-| Avalanche (43114) | `avalanche-c-chain-rpc.publicnode.com`, `avalanche.gateway.tenderly.co` |
-| Gnosis (100) | `gnosis-rpc.publicnode.com`, `gnosis.gateway.tenderly.co` |
-| X Layer (196) | `rpc.xlayer.tech`, `xlayer.drpc.org` |
-| Celo (42220) | `celo-rpc.publicnode.com` |
-| Ink (57073) | `rpc-qnd.inkonchain.com` |
+| Gnosis, the legacy registry's chain (100) | `gnosis-rpc.publicnode.com`, `gnosis.gateway.tenderly.co` |
 <!-- public-rpcs:end -->
 
 - **Hosts the wallet refuses to ask.** The core drops every endpoint on a host in

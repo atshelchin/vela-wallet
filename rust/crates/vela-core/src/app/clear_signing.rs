@@ -220,24 +220,6 @@ const UNLIMITED_160: &str = "0x100000000000000000000000000000000";
 /// every threshold a descriptor declares.
 const UNLIMITED_256: &str = "0x8000000000000000000000000000000000000000000000000000000000000000";
 
-/// Chain id → native coin ticker (`models/chains.ts CHAINS`). Custom networks
-/// live in shell storage; unknown ids fall back to "ETH" exactly as
-/// `nativeSymbol` does when its custom-network cache misses.
-const NATIVE_SYMBOLS: [(u32, &str); 12] = [
-    (1, "ETH"),
-    (56, "BNB"),
-    (137, "POL"),
-    (42161, "ETH"),
-    (10, "ETH"),
-    (8453, "ETH"),
-    (43114, "AVAX"),
-    (100, "xDAI"),
-    (130, "ETH"),
-    (4217, "USD"),
-    (143, "MON"),
-    (480, "ETH"),
-];
-
 /// Aave's gateway that wraps BNB for the BNB Chain pool (`depositETH`…).
 const AAVE_BNB_GATEWAY: &str = "0x0c2c95b24529664fe55d4437d7a31175cfe6c4f7";
 /// CoW Protocol's settlement contract (`setPreSignature`), every chain.
@@ -6548,11 +6530,15 @@ fn short_address(addr: &str) -> String {
     format!("{}...{}", take_chars(addr, 0, 8), last_chars(addr, 6))
 }
 
+/// Chain id → native coin ticker: a built-in network's
+/// (`network_admin::BUILTIN_CHAINS`), else the one Vela last shipped for a
+/// network it retired and the person kept (spec 111 D14,
+/// `retired_networks`). Custom networks live in shell storage; any other id
+/// falls back to "ETH", as the shells' `nativeSymbol` does when its
+/// custom-network cache misses.
 fn native_symbol(chain_id: u32) -> &'static str {
-    NATIVE_SYMBOLS
-        .iter()
-        .find(|(id, _)| *id == chain_id)
-        .map(|(_, s)| *s)
+    super::network_admin::builtin_native_symbol(chain_id)
+        .or_else(|| super::retired_networks::retired_native_symbol(chain_id))
         .unwrap_or("ETH")
 }
 

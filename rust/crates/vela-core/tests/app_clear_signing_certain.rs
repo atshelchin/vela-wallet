@@ -30,8 +30,7 @@ const SWEEPER: &str = "0x48aba9cb175899e9aa05b8819b8fac9ef9d8a0da";
 const FAKE_USDC: &str = "0x09803ad8ec9d9e9972dbc5e87c8ee00b9435b3f3";
 const REWARDS: &str = "0x618a3cd671d8e4d1efa8ac9fee42dbcdada5713a";
 const NFT: &str = "0x7eca6b925e9849cbd1b7c07bd29b14de26c67d86";
-const GNOSIS_USDC: &str = "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83";
-const WXDAI: &str = "0xe91d153e0b41518a2ce8dd3d7944fa863463a97d";
+const BASE_USDC: &str = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
 const WETH_MAINNET: &str = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
 const V3_ROUTER_2: &str = "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45";
 const MAX: &str = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
@@ -191,7 +190,7 @@ fn an_unlimited_approval_is_read_by_vela() {
     };
     let view = read(
         &shell,
-        tx(100, FAKE_USDC, &approve_data(SWEEPER, MAX), "0x0", true),
+        tx(8453, FAKE_USDC, &approve_data(SWEEPER, MAX), "0x0", true),
     );
     let r = result(&view);
     assert_eq!(
@@ -235,8 +234,8 @@ fn a_bounded_approval_raises_nothing() {
     let r = result(&read(
         &shell,
         tx(
-            100,
-            GNOSIS_USDC,
+            8453,
+            BASE_USDC,
             &approve_data(REWARDS, &num(100_000_000)),
             "0x0",
             false,
@@ -269,7 +268,7 @@ fn a_token_that_calls_itself_usdc_is_not_usdc() {
         ..Shell::default()
     };
     let data = format!("0xa9059cbb{}{}", word(THIEF), num(250_000_000));
-    let r = result(&read(&shell, tx(100, FAKE_USDC, &data, "0x0", true)));
+    let r = result(&read(&shell, tx(8453, FAKE_USDC, &data, "0x0", true)));
     let amount = &r.fields[0];
     assert_eq!(amount.value, "250 USDC?");
     assert!(amount.token_named_by_contract);
@@ -279,7 +278,7 @@ fn a_token_that_calls_itself_usdc_is_not_usdc() {
     let data = format!("0xa9059cbb{}{}", word(THIEF), num(250_000_000));
     let r = result(&read(
         &Shell::default(),
-        tx(100, GNOSIS_USDC, &data, "0x0", true),
+        tx(8453, BASE_USDC, &data, "0x0", true),
     ));
     assert_eq!(r.fields[0].value, "250 USDC");
     assert!(!r.fields[0].token_named_by_contract);
@@ -355,7 +354,7 @@ fn a_send_to_someone_else_is_not_elsewhere() {
     let data = format!("0xa9059cbb{}{}", word(THIEF), num(1_000_000));
     let r = result(&read(
         &Shell::default(),
-        tx(100, GNOSIS_USDC, &data, "0x0", true),
+        tx(8453, BASE_USDC, &data, "0x0", true),
     ));
     assert!(!r.reading.goes_elsewhere);
 }
@@ -375,7 +374,7 @@ fn a_known_name_needs_code_on_this_chain() {
     let deposit = sel("deposit()");
     let view = read(
         &shell,
-        tx(100, WETH_MAINNET, &deposit, "0xde0b6b3a7640000", true),
+        tx(8453, WETH_MAINNET, &deposit, "0xde0b6b3a7640000", true),
     );
     assert!(
         view.result.is_none(),
@@ -396,7 +395,7 @@ fn a_known_contract_is_named_on_its_own_chains_only() {
     let deposit = sel("deposit()");
     let view = read(
         &Shell::default(),
-        tx(100, WETH_MAINNET, &deposit, "0xde0b6b3a7640000", false),
+        tx(8453, WETH_MAINNET, &deposit, "0xde0b6b3a7640000", false),
     );
     assert!(
         view.result
@@ -427,12 +426,12 @@ fn a_known_contract_is_named_on_its_own_chains_only() {
 fn a_database_name_is_no_headline() {
     let sig = "claimAirdrop_e9x(address,uint256)";
     let selector = sel(sig);
-    let data = format!("{selector}{}{}", word(GNOSIS_USDC), num(5));
+    let data = format!("{selector}{}{}", word(BASE_USDC), num(5));
     let shell = Shell {
         selectors: vec![(selector.clone(), sig.to_owned())],
         ..Shell::default()
     };
-    let view = read(&shell, tx(100, SWEEPER, &data, "0x0", true));
+    let view = read(&shell, tx(8453, SWEEPER, &data, "0x0", true));
     let r = result(&view);
     assert_eq!(r.intent, "Contract call");
     assert_eq!(r.intent_term, Some(ClearTerm::IntentContractCall));
@@ -449,7 +448,7 @@ fn a_multicall_says_what_each_call_is() {
     let claim = format!(
         "{}{}{}",
         &sel("claimRewards(address,uint256)")[2..],
-        word(GNOSIS_USDC),
+        word(BASE_USDC),
         num(1)
     );
     let sig = "multicall(bytes[])";
@@ -476,7 +475,7 @@ fn a_multicall_says_what_each_call_is() {
         selectors: vec![(selector.clone(), sig.to_owned())],
         ..Shell::default()
     };
-    let r = result(&read(&shell, tx(100, REWARDS, &data, "0x0", true)));
+    let r = result(&read(&shell, tx(8453, REWARDS, &data, "0x0", true)));
     let calls: Vec<&str> = r
         .fields
         .iter()
@@ -502,7 +501,7 @@ fn an_increase_reads_as_an_increase() {
     let data = format!("0x39509351{}{}", word(REWARDS), num(50_000_000));
     let r = result(&read(
         &Shell::default(),
-        tx(100, GNOSIS_USDC, &data, "0x0", true),
+        tx(8453, BASE_USDC, &data, "0x0", true),
     ));
     assert_eq!(
         r.fields[0].label_term,
@@ -520,7 +519,7 @@ fn approve_all_has_no_raw_flag_and_false_revokes() {
     let shell = Shell::default();
     let grant = format!("0xa22cb465{}{}", word(REWARDS), num(1));
     let mut sut = Sut::new();
-    sut.dispatch(tx(100, NFT, &grant, "0x0", false));
+    sut.dispatch(tx(8453, NFT, &grant, "0x0", false));
     // The ERC-165 probes: answer as an ERC-721.
     for _ in 0..50 {
         let outstanding = sut.outstanding();
@@ -552,7 +551,7 @@ fn approve_all_has_no_raw_flag_and_false_revokes() {
         r.fields
     );
     let revoke = format!("0xa22cb465{}{}", word(REWARDS), num(0));
-    let r = result(&read(&shell, tx(100, NFT, &revoke, "0x0", false)));
+    let r = result(&read(&shell, tx(8453, NFT, &revoke, "0x0", false)));
     assert_eq!(r.intent, "Revoke");
 }
 
@@ -566,7 +565,7 @@ fn approve_all_names_its_collection_by_its_own_answer() {
         names: vec![(NFT, "Gnosis \u{202E}Punks\u{202C}  Club")],
         ..Shell::default()
     };
-    let r = result(&read(&shell, tx(100, NFT, &grant, "0x0", false)));
+    let r = result(&read(&shell, tx(8453, NFT, &grant, "0x0", false)));
     assert_eq!(r.intent, "Approve all NFTs");
     assert_eq!(
         r.reading.collection_name.as_deref(),
@@ -577,7 +576,10 @@ fn approve_all_names_its_collection_by_its_own_answer() {
         "the collection's word is no contract name"
     );
 
-    let nameless = result(&read(&Shell::default(), tx(100, NFT, &grant, "0x0", false)));
+    let nameless = result(&read(
+        &Shell::default(),
+        tx(8453, NFT, &grant, "0x0", false),
+    ));
     assert_eq!(nameless.intent, "Approve all NFTs");
     assert!(nameless.reading.collection_name.is_none());
 }
@@ -589,14 +591,14 @@ fn a_registry_token_names_its_contract_on_a_single_call() {
     let send = format!("0xa9059cbb{}{}", word(THIEF), num(1_000_000));
     let r = result(&read(
         &Shell::default(),
-        tx(100, GNOSIS_USDC, &send, "0x0", false),
+        tx(8453, BASE_USDC, &send, "0x0", false),
     ));
     assert_eq!(r.contract_name.as_deref(), Some("USDC"));
     assert_eq!(r.reading.contract_named_by, Some(ClearLineSource::BuiltIn));
     // A token nobody lists is nobody's to name.
     let unknown = result(&read(
         &Shell::default(),
-        tx(100, FAKE_USDC, &send, "0x0", false),
+        tx(8453, FAKE_USDC, &send, "0x0", false),
     ));
     assert!(unknown.contract_name.is_none());
 }
@@ -622,7 +624,7 @@ fn a_permit_is_certain_and_shows_its_deadline() {
             ]
         },
         "primaryType": "Permit",
-        "domain": { "name": "USD Coin", "version": "2", "chainId": 100, "verifyingContract": FAKE_USDC },
+        "domain": { "name": "USD Coin", "version": "2", "chainId": 8453, "verifyingContract": FAKE_USDC },
         "message": { "owner": ME, "spender": REWARDS, "value": "1000000", "nonce": 0, "deadline": 1893456000 }
     });
     let shell = Shell {
@@ -633,7 +635,7 @@ fn a_permit_is_certain_and_shows_its_deadline() {
         &shell,
         Event::ResolveTypedData {
             typed_data_json: typed.to_string(),
-            chain_id: 100,
+            chain_id: 8453,
             locale: ClearLocale::default(),
             from: Some(ME.to_owned()),
         },
@@ -664,7 +666,7 @@ fn every_leg_of_a_batch_carries_its_source() {
     let unknown = format!("{}{}", sel("zzUnknown_9f3(uint256)"), num(7));
     let params = json!([{
         "calls": [
-            { "to": GNOSIS_USDC, "data": format!("0xa9059cbb{}{}", word(THIEF), num(1_000_000)), "value": "0x0" },
+            { "to": BASE_USDC, "data": format!("0xa9059cbb{}{}", word(THIEF), num(1_000_000)), "value": "0x0" },
             { "to": REWARDS, "data": unknown, "value": "0xde0b6b3a7640000" },
             { "to": WETH_MAINNET, "data": sel("deposit()"), "value": "0x1" }
         ]
@@ -677,7 +679,7 @@ fn every_leg_of_a_batch_carries_its_source() {
         &shell,
         Event::ResolveBatch {
             params_json: params.to_string(),
-            chain_id: 100,
+            chain_id: 8453,
             locale: ClearLocale::default(),
             from: Some(ME.to_owned()),
             probe_code: true,
@@ -692,5 +694,4 @@ fn every_leg_of_a_batch_carries_its_source() {
     assert!(!batch.calls[1].no_code);
     assert!(batch.calls[2].no_code, "call 3's target holds no code");
     assert!(batch.calls[2].to_name.is_none());
-    let _ = WXDAI;
 }

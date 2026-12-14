@@ -1715,6 +1715,15 @@ export function relyingPartyJson(ask_json: string): string;
 export function resolvedNameStep(chain_id: number, registry: string, name: string, answers_json: string): string;
 
 /**
+ * The networks Vela stopped shipping (spec 111 D14,
+ * `retired_networks::retire`): the stored `vela.retiredNetworks` bytes
+ * (`""`: none) and what the shell gathered (`NetRetireInput` as JSON). A
+ * `NetRetirement` as JSON — when `write` is true, store its lists, then its
+ * `record`.
+ */
+export function retiredNetworksSettle(stored: string, input_json: string): string;
+
+/**
  * Spec 111 B18 — a domain a person typed for a wallet's passkeys in the
  * extension (`prefs::rp_id_domain`): `{ok: rpId}` (trimmed, lower-case) or
  * `{error: 'empty' | 'not_a_domain' | 'not_public'}`.
@@ -2663,6 +2672,7 @@ export interface InitOutput {
     readonly registryResolveConfirmStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly relyingPartyJson: (a: number, b: number) => [number, number];
     readonly resolvedNameStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
+    readonly retiredNetworksSettle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly rpIdDomain: (a: number, b: number) => [number, number];
     readonly rpcCooldownMs: (a: number) => number;
     readonly rpcCorroboratedEnvelope: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];

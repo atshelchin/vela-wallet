@@ -680,7 +680,7 @@ pub struct SendRelayUnreachable {
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct SendRelayReport {
     /// What happened. The first line is the issue's title, at most 80
-    /// characters ("Relayer out of gas on Unichain (130)"); the facts follow
+    /// characters ("Relayer out of gas on Base (8453)"); the facts follow
     /// after a blank line.
     pub what: String,
     /// How the person got there, numbered as the bug form asks.
@@ -8079,7 +8079,7 @@ fn treasury_figures(status: &SendTreasuryStatus, coin: Option<&SendTreasuryCoin>
     )
 }
 
-/// "Unichain (130)": a network Vela ships, by its name and id — `None` for
+/// "Base (8453)": a network Vela ships, by its name and id — `None` for
 /// any other, which has no operator to report to.
 fn relay_report_chain(chain_id: u32) -> Option<String> {
     if !super::network_admin::is_builtin_chain(chain_id) {

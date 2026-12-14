@@ -35,6 +35,12 @@ files:
   `/`, Simplified Chinese adds a prefix (`/zh/`, `/zh/docs/faq`). The thirteen
   locales removed in spec 111 redirect (308) to the one they resolve to.
 - `blog/`, `notes/`, `sitemap.xml` and the blog's `rss.xml`.
+- the files for programs (spec 111 D16; the whitepaper's A.13): `/whitepaper.md` and
+  `/zh/whitepaper.md` (the whitepaper as Markdown), `/spec/…` (every file of `docs/spec/` and
+  SignThis's normative `SPEC.md`, `CHANNELS.md`, `DEPLOY.md`), `/llms.txt` (each of them, one line)
+  and `/llms-full.txt` (their Markdown, whole). Each is the repository's file byte for byte, written
+  at build time from one list, `src/lib/content/machine-files.ts`; `machine-files.test.ts` and
+  `e2e/machine-files.e2e.ts` fail when a served file is not its source.
 
 The rest is rendered by the Worker on each request:
 

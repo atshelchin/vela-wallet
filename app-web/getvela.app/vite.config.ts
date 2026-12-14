@@ -141,7 +141,10 @@ export default defineConfig(({ command }) => ({
 			allow: [
 				searchForWorkspaceRoot(process.cwd()),
 				join(import.meta.dirname, '../../rust/pkg-web-site-crypto'),
-				join(import.meta.dirname, '../../assets/logos')
+				join(import.meta.dirname, '../../assets/logos'),
+				// The files served to programs (#lib/content/machine-files.ts).
+				join(import.meta.dirname, '../../docs/spec'),
+				join(import.meta.dirname, '../../services/signthis')
 			]
 		}
 	},

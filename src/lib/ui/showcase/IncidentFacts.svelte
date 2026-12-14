@@ -77,15 +77,18 @@
 
 <section class="facts" aria-labelledby="{uid}-h" data-testid="incident-facts">
 	<h2 id="{uid}-h">{s.happenedTitle}</h2>
+	<!-- The "·" between the date and the loss is the second item's own: when they wrap onto two
+	     lines it falls outside the box (clipped), never left dangling at the end of the first. -->
 	<p class="when">
-		<span>{incidentDate(metaText(snapshot, 'date'), i18n.locale.intl) ?? '—'}</span>
-		{#if loss}<span aria-hidden="true">·</span>
-			<span
-				>{s.fields.loss}
-				{#if lossOriginal}<OriginalMark compact />{/if}<span lang={lossOriginal ? 'en' : undefined}
-					>{loss}</span
-				></span
-			>{/if}
+		<span class="items">
+			<span class="item">{incidentDate(metaText(snapshot, 'date'), i18n.locale.intl) ?? '—'}</span>
+			{#if loss}<span class="item"
+					>{s.fields.loss}
+					{#if lossOriginal}<OriginalMark compact />{/if}<span
+						lang={lossOriginal ? 'en' : undefined}>{loss}</span
+					></span
+				>{/if}
+		</span>
 	</p>
 	<details class="more" data-testid="incident-more">
 		<summary>{s.sourcesTitle}</summary>
@@ -140,9 +143,8 @@
 		<div class="shows" data-testid="reading-shows">
 			{#if lines.found.length}
 				<p>
-					<strong>{s.readingShows}</strong>
-					{#each lines.found as t, i (t)}{@const tt = title(t)}<q lang={tt.lang}>{tt.text}</q>{i <
-						lines.found.length - 1
+					<strong>{s.readingShows}</strong>{s.labelGap}{#each lines.found as t, i (t)}{@const tt =
+							title(t)}<q lang={tt.lang}>{tt.text}</q>{i < lines.found.length - 1
 							? ' · '
 							: ''}{/each}
 				</p>
@@ -192,11 +194,31 @@
 		font-weight: 560;
 	}
 	.when {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.2rem 0.45rem;
+		margin: 0;
+		overflow: hidden;
 		font-weight: 600;
 		color: var(--ink);
+	}
+	/* Each item carries its "·" in its left margin; the row is pulled left by that margin, so the
+	   first item of every line has its "·" outside the box, where it is clipped. */
+	.when .items {
+		--sep: 1.1em;
+		display: flex;
+		flex-wrap: wrap;
+		row-gap: 0.2rem;
+		margin-left: calc(-1 * var(--sep));
+	}
+	.when .item {
+		position: relative;
+		margin-left: var(--sep);
+	}
+	.when .item::before {
+		content: '·';
+		content: '·' / '';
+		position: absolute;
+		left: calc(-1 * var(--sep));
+		width: var(--sep);
+		text-align: center;
 	}
 	.more summary {
 		cursor: pointer;

@@ -2,7 +2,7 @@
 	"version": 1,
 	"id": "siwe",
 	"shelf": "everyday",
-	"recordedAt": "2026-11-21T20:26:59.457Z",
+	"recordedAt": "2026-11-23T03:52:39.294Z",
 	"engine": "elume-core 0.1.0 · server shell (sources not compiled: the channel's verification) · deadline 150 s · 2000 requests",
 	"at": {
 		"position": "latest",
@@ -23,6 +23,12 @@
 			"method": "personal_sign",
 			"kind": "Message (personal_sign)",
 			"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+			"scope_msg": {
+				"id": {
+					"kind": "ReportScope"
+				},
+				"slots": []
+			},
 			"gist": {
 				"items": [
 					{
@@ -71,70 +77,262 @@
 						"fields": [
 							{
 								"label": "Sign-in domain",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInDomain"
+									},
+									"slots": []
+								},
 								"value": "app.example.com",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": {
+									"id": {
+										"kind": "RequestText"
+									},
+									"slots": [
+										{
+											"name": "text",
+											"value": {
+												"kind": "Quote",
+												"text": "app.example.com",
+												"by": {
+													"kind": "Request"
+												}
+											}
+										}
+									]
+								}
 							},
 							{
 								"label": "Sign-in account",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInAccount"
+									},
+									"slots": []
+								},
 								"value": "0x1111111111111111111111111111111111111111",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": null
 							},
 							{
 								"label": "Sign-in URI",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInField"
+									},
+									"slots": [
+										{
+											"name": "field",
+											"value": {
+												"kind": "Word",
+												"word": {
+													"kind": "SignInUri"
+												}
+											}
+										}
+									]
+								},
 								"value": "https://app.example.com",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": {
+									"id": {
+										"kind": "RequestText"
+									},
+									"slots": [
+										{
+											"name": "text",
+											"value": {
+												"kind": "Quote",
+												"text": "https://app.example.com",
+												"by": {
+													"kind": "Request"
+												}
+											}
+										}
+									]
+								}
 							},
 							{
 								"label": "Sign-in version",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInField"
+									},
+									"slots": [
+										{
+											"name": "field",
+											"value": {
+												"kind": "Word",
+												"word": {
+													"kind": "SignInVersion"
+												}
+											}
+										}
+									]
+								},
 								"value": "1",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": null
 							},
 							{
 								"label": "Sign-in chain ID",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInField"
+									},
+									"slots": [
+										{
+											"name": "field",
+											"value": {
+												"kind": "Word",
+												"word": {
+													"kind": "SignInChainId"
+												}
+											}
+										}
+									]
+								},
 								"value": "1",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": null
 							},
 							{
 								"label": "Sign-in nonce",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInField"
+									},
+									"slots": [
+										{
+											"name": "field",
+											"value": {
+												"kind": "Word",
+												"word": {
+													"kind": "SignInNonce"
+												}
+											}
+										}
+									]
+								},
 								"value": "32891756",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": null
 							},
 							{
 								"label": "Sign-in issued at",
+								"label_msg": {
+									"id": {
+										"kind": "TitleSignInField"
+									},
+									"slots": [
+										{
+											"name": "field",
+											"value": {
+												"kind": "Word",
+												"word": {
+													"kind": "SignInIssuedAt"
+												}
+											}
+										}
+									]
+								},
 								"value": "2026-11-16T10:00:00Z",
 								"basis": {
 									"kind": "Verified",
-									"how": "read from the message's own lines, as EIP-4361 lays them out"
+									"how": "read from the message's own lines, as EIP-4361 lays them out",
+									"how_msg": {
+										"id": {
+											"kind": "BasisReadFromTheMessageSOwnLines"
+										},
+										"slots": []
+									}
 								},
-								"typed": null
+								"typed": null,
+								"msg": {
+									"id": {
+										"kind": "RequestText"
+									},
+									"slots": [
+										{
+											"name": "text",
+											"value": {
+												"kind": "Quote",
+												"text": "2026-11-16T10:00:00Z",
+												"by": {
+													"kind": "Request"
+												}
+											}
+										}
+									]
+								}
 							}
 						],
 						"account": null,
 						"via": null,
+						"usable_from": null,
+						"caller": null,
+						"call": null,
 						"basis": {
 							"kind": "Inference"
 						},
@@ -144,7 +342,13 @@
 							},
 							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
 							"within": null,
-							"nth": null
+							"nth": null,
+							"title_msg": {
+								"id": {
+									"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+								},
+								"slots": []
+							}
 						}
 					}
 				],
@@ -159,7 +363,8 @@
 					"why": {
 						"kind": "MessageOnly"
 					}
-				}
+				},
+				"calls": []
 			},
 			"brief": {
 				"lead": {
@@ -187,7 +392,14 @@
 							}
 						}
 					],
-					"conditions": [],
+					"conditions": [
+						{
+							"kind": "SignInNoExpiration"
+						},
+						{
+							"kind": "SignInDomainNotChecked"
+						}
+					],
 					"basis": {
 						"kind": "Inference"
 					},
@@ -198,14 +410,21 @@
 							},
 							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
 							"within": null,
-							"nth": null
+							"nth": null,
+							"title_msg": {
+								"id": {
+									"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+								},
+								"slots": []
+							}
 						}
 					],
 					"generic": false,
 					"restates_lead": false,
 					"grade": {
 						"kind": "Interpretation"
-					}
+					},
+					"call": null
 				},
 				"also": [],
 				"watch": [
@@ -225,7 +444,13 @@
 						"conditions": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the message's own lines, as EIP-4361 lays them out"
+							"how": "read from the message's own lines, as EIP-4361 lays them out",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromTheMessageSOwnLines"
+								},
+								"slots": []
+							}
 						},
 						"sources": [
 							{
@@ -234,14 +459,21 @@
 								},
 								"title": "The sign-in has no expiration time",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleTheSignInHasNoExpirationTime"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": false,
 						"restates_lead": false,
 						"grade": {
 							"kind": "Fact"
-						}
+						},
+						"call": null
 					},
 					{
 						"id": {
@@ -259,7 +491,13 @@
 						"conditions": [],
 						"basis": {
 							"kind": "Claim",
-							"source": "the message's own first line"
+							"source": "the message's own first line",
+							"source_msg": {
+								"id": {
+									"kind": "BasisTheMessageSOwnFirstLine"
+								},
+								"slots": []
+							}
 						},
 						"sources": [
 							{
@@ -268,14 +506,21 @@
 								},
 								"title": "The sign-in domain is the message's claim",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleTheSignInDomainIsTheMessageS"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": false,
 						"restates_lead": false,
 						"grade": {
 							"kind": "Interpretation"
-						}
+						},
+						"call": null
 					},
 					{
 						"id": {
@@ -301,14 +546,21 @@
 								},
 								"title": "Looks like Sign-In with Ethereum (EIP-4361)",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": false,
 						"restates_lead": true,
 						"grade": {
 							"kind": "Interpretation"
-						}
+						},
+						"call": null
 					}
 				],
 				"unknown": [
@@ -328,7 +580,13 @@
 						"conditions": [],
 						"basis": {
 							"kind": "Inconclusive",
-							"reason": "not determined from the request"
+							"reason": "not determined from the request",
+							"reason_msg": {
+								"id": {
+									"kind": "BasisNotDeterminedFromTheRequest"
+								},
+								"slots": []
+							}
 						},
 						"sources": [
 							{
@@ -337,12 +595,19 @@
 								},
 								"title": "What accepts this signature",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleWhatAcceptsThisSignature"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": true,
 						"restates_lead": false,
-						"grade": null
+						"grade": null,
+						"call": null
 					},
 					{
 						"id": {
@@ -360,7 +625,13 @@
 						"conditions": [],
 						"basis": {
 							"kind": "Inconclusive",
-							"reason": "not determined from the request"
+							"reason": "not determined from the request",
+							"reason_msg": {
+								"id": {
+									"kind": "BasisNotDeterminedFromTheRequest"
+								},
+								"slots": []
+							}
 						},
 						"sources": [
 							{
@@ -369,12 +640,19 @@
 								},
 								"title": "Where this signature is used",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleWhereThisSignatureIsUsed"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": true,
 						"restates_lead": false,
-						"grade": null
+						"grade": null,
+						"call": null
 					}
 				],
 				"when": {
@@ -398,7 +676,8 @@
 				"chain_id": null,
 				"data_len": null,
 				"nonce": null,
-				"calls": null
+				"calls": null,
+				"signer": "0x1111111111111111111111111111111111111111"
 			},
 			"chain": {
 				"id": "1",
@@ -437,7 +716,14 @@
 							}
 						}
 					],
-					"conditions": [],
+					"conditions": [
+						{
+							"kind": "SignInNoExpiration"
+						},
+						{
+							"kind": "SignInDomainNotChecked"
+						}
+					],
 					"basis": {
 						"kind": "Inference"
 					},
@@ -452,7 +738,13 @@
 							},
 							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
 							"within": null,
-							"nth": null
+							"nth": null,
+							"title_msg": {
+								"id": {
+									"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+								},
+								"slots": []
+							}
 						}
 					],
 					"happens": true,
@@ -499,7 +791,13 @@
 							},
 							"title": "Looks like Sign-In with Ethereum (EIP-4361)",
 							"within": null,
-							"nth": null
+							"nth": null,
+							"title_msg": {
+								"id": {
+									"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+								},
+								"slots": []
+							}
 						}
 					],
 					"happens": true,
@@ -516,7 +814,18 @@
 					"unknown": 2
 				},
 				"complete": false,
-				"changes": []
+				"changes": [],
+				"signer_delegation": null,
+				"calls": [],
+				"signer_delegation_state": {
+					"kind": "NotRead"
+				},
+				"later_state": {
+					"kind": "Undetermined"
+				},
+				"changes_state": {
+					"kind": "NotRun"
+				}
 			},
 			"layers": {
 				"facts": {
@@ -548,14 +857,32 @@
 										},
 										"title": "The sign-in has no expiration time",
 										"within": null,
-										"nth": 0
+										"nth": 0,
+										"title_msg": {
+											"id": {
+												"kind": "TitleTheSignInHasNoExpirationTime"
+											},
+											"slots": []
+										}
 									},
 									"label": "The sign-in has no expiration time",
+									"label_msg": {
+										"id": {
+											"kind": "TitleTheSignInHasNoExpirationTime"
+										},
+										"slots": []
+									},
 									"value": "The message states no Expiration Time: the session it signs into has no end it states.",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -573,7 +900,8 @@
 									"descriptor": null,
 									"typed": {
 										"kind": "SignInNoExpiry"
-									}
+									},
+									"msg": null
 								}
 							],
 							"more": [
@@ -587,11 +915,23 @@
 										"nth": 0
 									},
 									"label": "Method",
+									"label_msg": {
+										"id": {
+											"kind": "TitleMethod"
+										},
+										"slots": []
+									},
 									"value": "personal_sign",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -607,7 +947,21 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "AsIdent"
+										},
+										"slots": [
+											{
+												"name": "ident",
+												"value": {
+													"kind": "Ident",
+													"ident": "personal_sign"
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -619,11 +973,23 @@
 										"nth": 0
 									},
 									"label": "Signer",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSigner"
+										},
+										"slots": []
+									},
 									"value": "0x1111111111111111111111111111111111111111",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -639,7 +1005,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -651,11 +1018,23 @@
 										"nth": 0
 									},
 									"label": "Signing digest (EIP-191)",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSigningDigestEIP191"
+										},
+										"slots": []
+									},
 									"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it"
+										"how": "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it",
+										"how_msg": {
+											"id": {
+												"kind": "BasisComputedHereKeccak256X19EthereumSignedMessageN"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -671,7 +1050,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -683,11 +1063,23 @@
 										"nth": 0
 									},
 									"label": "Content",
+									"label_msg": {
+										"id": {
+											"kind": "TitleContent"
+										},
+										"slots": []
+									},
 									"value": "UTF-8 text",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -703,7 +1095,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "ContentUtf8Text"
+										},
+										"slots": []
+									}
 								},
 								{
 									"key": {
@@ -715,11 +1113,23 @@
 										"nth": 0
 									},
 									"label": "Text",
+									"label_msg": {
+										"id": {
+											"kind": "TitleText"
+										},
+										"slots": []
+									},
 									"value": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nSign in to app.example.com.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 1\nNonce: 32891756\nIssued At: 2026-11-16T10:00:00Z",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -735,7 +1145,24 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RequestValue"
+										},
+										"slots": [
+											{
+												"name": "text",
+												"value": {
+													"kind": "Quote",
+													"text": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nSign in to app.example.com.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 1\nNonce: 32891756\nIssued At: 2026-11-16T10:00:00Z",
+													"by": {
+														"kind": "Request"
+													}
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -747,11 +1174,23 @@
 										"nth": 0
 									},
 									"label": "Sign-in domain",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInDomain"
+										},
+										"slots": []
+									},
 									"value": "app.example.com",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -767,7 +1206,24 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RequestText"
+										},
+										"slots": [
+											{
+												"name": "text",
+												"value": {
+													"kind": "Quote",
+													"text": "app.example.com",
+													"by": {
+														"kind": "Request"
+													}
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -779,11 +1235,23 @@
 										"nth": 0
 									},
 									"label": "Sign-in account",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInAccount"
+										},
+										"slots": []
+									},
 									"value": "0x1111111111111111111111111111111111111111",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -799,7 +1267,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -811,11 +1280,33 @@
 										"nth": 0
 									},
 									"label": "Sign-in URI",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInField"
+										},
+										"slots": [
+											{
+												"name": "field",
+												"value": {
+													"kind": "Word",
+													"word": {
+														"kind": "SignInUri"
+													}
+												}
+											}
+										]
+									},
 									"value": "https://app.example.com",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -831,7 +1322,24 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RequestText"
+										},
+										"slots": [
+											{
+												"name": "text",
+												"value": {
+													"kind": "Quote",
+													"text": "https://app.example.com",
+													"by": {
+														"kind": "Request"
+													}
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -843,11 +1351,33 @@
 										"nth": 0
 									},
 									"label": "Sign-in version",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInField"
+										},
+										"slots": [
+											{
+												"name": "field",
+												"value": {
+													"kind": "Word",
+													"word": {
+														"kind": "SignInVersion"
+													}
+												}
+											}
+										]
+									},
 									"value": "1",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -863,7 +1393,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -875,11 +1406,33 @@
 										"nth": 0
 									},
 									"label": "Sign-in chain ID",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInField"
+										},
+										"slots": [
+											{
+												"name": "field",
+												"value": {
+													"kind": "Word",
+													"word": {
+														"kind": "SignInChainId"
+													}
+												}
+											}
+										]
+									},
 									"value": "1",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -895,7 +1448,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -907,11 +1461,33 @@
 										"nth": 0
 									},
 									"label": "Sign-in nonce",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInField"
+										},
+										"slots": [
+											{
+												"name": "field",
+												"value": {
+													"kind": "Word",
+													"word": {
+														"kind": "SignInNonce"
+													}
+												}
+											}
+										]
+									},
 									"value": "32891756",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -927,7 +1503,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -939,11 +1516,33 @@
 										"nth": 0
 									},
 									"label": "Sign-in issued at",
+									"label_msg": {
+										"id": {
+											"kind": "TitleSignInField"
+										},
+										"slots": [
+											{
+												"name": "field",
+												"value": {
+													"kind": "Word",
+													"word": {
+														"kind": "SignInIssuedAt"
+													}
+												}
+											}
+										]
+									},
 									"value": "2026-11-16T10:00:00Z",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the message's own lines, as EIP-4361 lays them out"
+										"how": "read from the message's own lines, as EIP-4361 lays them out",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromTheMessageSOwnLines"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -959,7 +1558,24 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RequestText"
+										},
+										"slots": [
+											{
+												"name": "text",
+												"value": {
+													"kind": "Quote",
+													"text": "2026-11-16T10:00:00Z",
+													"by": {
+														"kind": "Request"
+													}
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -971,11 +1587,23 @@
 										"nth": 0
 									},
 									"label": "ERC-191 Digest",
+									"label_msg": {
+										"id": {
+											"kind": "TitleERC191Digest"
+										},
+										"slots": []
+									},
 									"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc (the message, 237 bytes)",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+										"how": "computed here from the request's own bytes, as ERC-8213 defines it",
+										"how_msg": {
+											"id": {
+												"kind": "BasisComputedHereFromTheRequestSOwn"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -991,7 +1619,41 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "DigestOf"
+										},
+										"slots": [
+											{
+												"name": "digest",
+												"value": {
+													"kind": "Hash",
+													"hash": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc"
+												}
+											},
+											{
+												"name": "covers",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "CoversMessage"
+														},
+														"slots": [
+															{
+																"name": "bytes",
+																"value": {
+																	"kind": "Bytes",
+																	"n": "237"
+																}
+															}
+														]
+													}
+												}
+											}
+										]
+									}
 								}
 							]
 						}
@@ -1046,14 +1708,32 @@
 										},
 										"title": "The sign-in domain is the message's claim",
 										"within": null,
-										"nth": 0
+										"nth": 0,
+										"title_msg": {
+											"id": {
+												"kind": "TitleTheSignInDomainIsTheMessageS"
+											},
+											"slots": []
+										}
 									},
 									"label": "The sign-in domain is the message's claim",
-									"value": "The message says app.example.com asks for the signature. A wallet checks that against the site actually asking (EIP-4361); elume cannot see that site, so the domain is only what the message states.",
+									"label_msg": {
+										"id": {
+											"kind": "TitleTheSignInDomainIsTheMessageS"
+										},
+										"slots": []
+									},
+									"value": "The message says app.example.com asks for the signature. A wallet checks that against the site actually asking (EIP-4361); Elume cannot see that site, so the domain is only what the message states.",
 									"parts": [],
 									"basis": {
 										"kind": "Claim",
-										"source": "the message's own first line"
+										"source": "the message's own first line",
+										"source_msg": {
+											"id": {
+												"kind": "BasisTheMessageSOwnFirstLine"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Interpretation"
@@ -1071,7 +1751,24 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "SiweDomainIsClaim"
+										},
+										"slots": [
+											{
+												"name": "domain",
+												"value": {
+													"kind": "Quote",
+													"text": "app.example.com",
+													"by": {
+														"kind": "Request"
+													}
+												}
+											}
+										]
+									}
 								}
 							]
 						}
@@ -1120,10 +1817,22 @@
 										},
 										"title": "Looks like Sign-In with Ethereum (EIP-4361)",
 										"within": null,
-										"nth": 0
+										"nth": 0,
+										"title_msg": {
+											"id": {
+												"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+											},
+											"slots": []
+										}
 									},
 									"label": "Looks like Sign-In with Ethereum (EIP-4361)",
-									"value": "The first line has the sign-in format. The domain it names has not been checked against the site asking for the signature, and the rest of the message has not been parsed.",
+									"label_msg": {
+										"id": {
+											"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+										},
+										"slots": []
+									},
+									"value": "The message has the sign-in format; its fields are read below, in the order EIP-4361 lays them out. The domain it names has not been checked against the site asking for the signature (only the wallet sees that site).",
 									"parts": [],
 									"basis": {
 										"kind": "Inference"
@@ -1146,7 +1855,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "SiweFieldsRead"
+										},
+										"slots": []
+									}
 								}
 							],
 							"more": []
@@ -1186,14 +1901,32 @@
 								},
 								"title": "What accepts this signature",
 								"within": null,
-								"nth": 0
+								"nth": 0,
+								"title_msg": {
+									"id": {
+										"kind": "TitleWhatAcceptsThisSignature"
+									},
+									"slots": []
+								}
 							},
 							"label": "What accepts this signature",
+							"label_msg": {
+								"id": {
+									"kind": "TitleWhatAcceptsThisSignature"
+								},
+								"slots": []
+							},
 							"value": "A message signature is checked by whatever code or service it is handed to; the request does not say which, so what it is accepted as is not determined.",
 							"parts": [],
 							"basis": {
 								"kind": "Inconclusive",
-								"reason": "not determined from the request"
+								"reason": "not determined from the request",
+								"reason_msg": {
+									"id": {
+										"kind": "BasisNotDeterminedFromTheRequest"
+									},
+									"slots": []
+								}
 							},
 							"grade": null,
 							"as_rpc_returned": false,
@@ -1207,7 +1940,13 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": null,
+							"msg": {
+								"id": {
+									"kind": "WhatAcceptsSignature"
+								},
+								"slots": []
+							}
 						},
 						{
 							"key": {
@@ -1216,14 +1955,32 @@
 								},
 								"title": "Where this signature is used",
 								"within": null,
-								"nth": 0
+								"nth": 0,
+								"title_msg": {
+									"id": {
+										"kind": "TitleWhereThisSignatureIsUsed"
+									},
+									"slots": []
+								}
 							},
 							"label": "Where this signature is used",
+							"label_msg": {
+								"id": {
+									"kind": "TitleWhereThisSignatureIsUsed"
+								},
+								"slots": []
+							},
 							"value": "Nothing in a message signature binds it to a site, contract or chain unless its text does; where it will be used is not determined from the request.",
 							"parts": [],
 							"basis": {
 								"kind": "Inconclusive",
-								"reason": "not determined from the request"
+								"reason": "not determined from the request",
+								"reason_msg": {
+									"id": {
+										"kind": "BasisNotDeterminedFromTheRequest"
+									},
+									"slots": []
+								}
 							},
 							"grade": null,
 							"as_rpc_returned": false,
@@ -1237,7 +1994,13 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": null,
+							"msg": {
+								"id": {
+									"kind": "WhereSignatureUsed"
+								},
+								"slots": []
+							}
 						}
 					]
 				}
@@ -1245,171 +2008,595 @@
 			"facts": [
 				{
 					"label": "Method",
+					"label_msg": {
+						"id": {
+							"kind": "TitleMethod"
+						},
+						"slots": []
+					},
 					"value": "personal_sign",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "AsIdent"
+						},
+						"slots": [
+							{
+								"name": "ident",
+								"value": {
+									"kind": "Ident",
+									"ident": "personal_sign"
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "Signer",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSigner"
+						},
+						"slots": []
+					},
 					"value": "0x1111111111111111111111111111111111111111",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Signing digest (EIP-191)",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSigningDigestEIP191"
+						},
+						"slots": []
+					},
 					"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc",
 					"basis": {
 						"kind": "Verified",
-						"how": "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it"
+						"how": "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it",
+						"how_msg": {
+							"id": {
+								"kind": "BasisComputedHereKeccak256X19EthereumSignedMessageN"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Content",
+					"label_msg": {
+						"id": {
+							"kind": "TitleContent"
+						},
+						"slots": []
+					},
 					"value": "UTF-8 text",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "ContentUtf8Text"
+						},
+						"slots": []
+					}
 				},
 				{
 					"label": "Text",
+					"label_msg": {
+						"id": {
+							"kind": "TitleText"
+						},
+						"slots": []
+					},
 					"value": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nSign in to app.example.com.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 1\nNonce: 32891756\nIssued At: 2026-11-16T10:00:00Z",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "RequestValue"
+						},
+						"slots": [
+							{
+								"name": "text",
+								"value": {
+									"kind": "Quote",
+									"text": "app.example.com wants you to sign in with your Ethereum account:\n0x1111111111111111111111111111111111111111\n\nSign in to app.example.com.\n\nURI: https://app.example.com\nVersion: 1\nChain ID: 1\nNonce: 32891756\nIssued At: 2026-11-16T10:00:00Z",
+									"by": {
+										"kind": "Request"
+									}
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "Sign-in domain",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInDomain"
+						},
+						"slots": []
+					},
 					"value": "app.example.com",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "RequestText"
+						},
+						"slots": [
+							{
+								"name": "text",
+								"value": {
+									"kind": "Quote",
+									"text": "app.example.com",
+									"by": {
+										"kind": "Request"
+									}
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "Sign-in account",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInAccount"
+						},
+						"slots": []
+					},
 					"value": "0x1111111111111111111111111111111111111111",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Sign-in URI",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInField"
+						},
+						"slots": [
+							{
+								"name": "field",
+								"value": {
+									"kind": "Word",
+									"word": {
+										"kind": "SignInUri"
+									}
+								}
+							}
+						]
+					},
 					"value": "https://app.example.com",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "RequestText"
+						},
+						"slots": [
+							{
+								"name": "text",
+								"value": {
+									"kind": "Quote",
+									"text": "https://app.example.com",
+									"by": {
+										"kind": "Request"
+									}
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "Sign-in version",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInField"
+						},
+						"slots": [
+							{
+								"name": "field",
+								"value": {
+									"kind": "Word",
+									"word": {
+										"kind": "SignInVersion"
+									}
+								}
+							}
+						]
+					},
 					"value": "1",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Sign-in chain ID",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInField"
+						},
+						"slots": [
+							{
+								"name": "field",
+								"value": {
+									"kind": "Word",
+									"word": {
+										"kind": "SignInChainId"
+									}
+								}
+							}
+						]
+					},
 					"value": "1",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Sign-in nonce",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInField"
+						},
+						"slots": [
+							{
+								"name": "field",
+								"value": {
+									"kind": "Word",
+									"word": {
+										"kind": "SignInNonce"
+									}
+								}
+							}
+						]
+					},
 					"value": "32891756",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Sign-in issued at",
+					"label_msg": {
+						"id": {
+							"kind": "TitleSignInField"
+						},
+						"slots": [
+							{
+								"name": "field",
+								"value": {
+									"kind": "Word",
+									"word": {
+										"kind": "SignInIssuedAt"
+									}
+								}
+							}
+						]
+					},
 					"value": "2026-11-16T10:00:00Z",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "RequestText"
+						},
+						"slots": [
+							{
+								"name": "text",
+								"value": {
+									"kind": "Quote",
+									"text": "2026-11-16T10:00:00Z",
+									"by": {
+										"kind": "Request"
+									}
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "ERC-191 Digest",
+					"label_msg": {
+						"id": {
+							"kind": "TitleERC191Digest"
+						},
+						"slots": []
+					},
 					"value": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc (the message, 237 bytes)",
 					"basis": {
 						"kind": "Verified",
-						"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+						"how": "computed here from the request's own bytes, as ERC-8213 defines it",
+						"how_msg": {
+							"id": {
+								"kind": "BasisComputedHereFromTheRequestSOwn"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "DigestOf"
+						},
+						"slots": [
+							{
+								"name": "digest",
+								"value": {
+									"kind": "Hash",
+									"hash": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc"
+								}
+							},
+							{
+								"name": "covers",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "CoversMessage"
+										},
+										"slots": [
+											{
+												"name": "bytes",
+												"value": {
+													"kind": "Bytes",
+													"n": "237"
+												}
+											}
+										]
+									}
+								}
+							}
+						]
+					}
 				}
 			],
 			"risks": [
 				{
 					"title": "The sign-in has no expiration time",
+					"title_msg": {
+						"id": {
+							"kind": "TitleTheSignInHasNoExpirationTime"
+						},
+						"slots": []
+					},
 					"detail": "The message states no Expiration Time: the session it signs into has no end it states.",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the message's own lines, as EIP-4361 lays them out"
+						"how": "read from the message's own lines, as EIP-4361 lays them out",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromTheMessageSOwnLines"
+							},
+							"slots": []
+						}
 					},
 					"typed": {
 						"kind": "SignInNoExpiry"
-					}
+					},
+					"msg": null
 				},
 				{
 					"title": "What accepts this signature",
+					"title_msg": {
+						"id": {
+							"kind": "TitleWhatAcceptsThisSignature"
+						},
+						"slots": []
+					},
 					"detail": "A message signature is checked by whatever code or service it is handed to; the request does not say which, so what it is accepted as is not determined.",
 					"basis": {
 						"kind": "Inconclusive",
-						"reason": "not determined from the request"
+						"reason": "not determined from the request",
+						"reason_msg": {
+							"id": {
+								"kind": "BasisNotDeterminedFromTheRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "WhatAcceptsSignature"
+						},
+						"slots": []
+					}
 				},
 				{
 					"title": "Where this signature is used",
+					"title_msg": {
+						"id": {
+							"kind": "TitleWhereThisSignatureIsUsed"
+						},
+						"slots": []
+					},
 					"detail": "Nothing in a message signature binds it to a site, contract or chain unless its text does; where it will be used is not determined from the request.",
 					"basis": {
 						"kind": "Inconclusive",
-						"reason": "not determined from the request"
+						"reason": "not determined from the request",
+						"reason_msg": {
+							"id": {
+								"kind": "BasisNotDeterminedFromTheRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "WhereSignatureUsed"
+						},
+						"slots": []
+					}
 				}
 			],
 			"effects": [],
 			"inferences": [
 				{
 					"title": "The sign-in domain is the message's claim",
-					"detail": "The message says app.example.com asks for the signature. A wallet checks that against the site actually asking (EIP-4361); elume cannot see that site, so the domain is only what the message states.",
+					"title_msg": {
+						"id": {
+							"kind": "TitleTheSignInDomainIsTheMessageS"
+						},
+						"slots": []
+					},
+					"detail": "The message says app.example.com asks for the signature. A wallet checks that against the site actually asking (EIP-4361); Elume cannot see that site, so the domain is only what the message states.",
 					"basis": {
 						"kind": "Claim",
-						"source": "the message's own first line"
+						"source": "the message's own first line",
+						"source_msg": {
+							"id": {
+								"kind": "BasisTheMessageSOwnFirstLine"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "SiweDomainIsClaim"
+						},
+						"slots": [
+							{
+								"name": "domain",
+								"value": {
+									"kind": "Quote",
+									"text": "app.example.com",
+									"by": {
+										"kind": "Request"
+									}
+								}
+							}
+						]
+					}
 				},
 				{
 					"title": "Looks like Sign-In with Ethereum (EIP-4361)",
-					"detail": "The first line has the sign-in format. The domain it names has not been checked against the site asking for the signature, and the rest of the message has not been parsed.",
+					"title_msg": {
+						"id": {
+							"kind": "TitleLooksLikeSignInWithEthereumEIP4361"
+						},
+						"slots": []
+					},
+					"detail": "The message has the sign-in format; its fields are read below, in the order EIP-4361 lays them out. The domain it names has not been checked against the site asking for the signature (only the wallet sees that site).",
 					"basis": {
 						"kind": "Inference"
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "SiweFieldsRead"
+						},
+						"slots": []
+					}
 				}
 			],
 			"contracts": [],
@@ -1428,12 +2615,24 @@
 						"publisher": "Uniswap Labs",
 						"home": "https://tokens.uniswap.org",
 						"licence": "none stated",
+						"licence_msg": {
+							"id": {
+								"kind": "ListLicenceNoneStated"
+							},
+							"slots": []
+						},
 						"note": "the list file states no licence",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteFileNoLicence"
+							},
+							"slots": []
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 1973,
 							"skipped": 203,
@@ -1450,12 +2649,14 @@
 						"publisher": "Safe (safe-global)",
 						"home": "https://github.com/safe-global/safe-deployments",
 						"licence": "MIT",
+						"licence_msg": null,
 						"note": null,
+						"note_msg": null,
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 7152,
 							"skipped": 0,
@@ -1472,12 +2673,24 @@
 						"publisher": "Uniswap Labs",
 						"home": "https://github.com/Uniswap/contracts",
 						"licence": "none stated",
+						"licence_msg": {
+							"id": {
+								"kind": "ListLicenceNoneStated"
+							},
+							"slots": []
+						},
 						"note": "the repository names no licence",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteRepoNoLicence"
+							},
+							"slots": []
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [
 								"1"
 							],
@@ -1496,12 +2709,19 @@
 						"publisher": "0xB10C",
 						"home": "https://github.com/0xB10C/ofac-sanctioned-digital-currency-addresses",
 						"licence": "MIT",
+						"licence_msg": null,
 						"note": "generated each night from the list of the US Treasury",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteOfacNightly"
+							},
+							"slots": []
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 135,
 							"skipped": 86,
@@ -1518,12 +2738,27 @@
 						"publisher": "ScamSniffer",
 						"home": "https://github.com/scamsniffer/scam-database",
 						"licence": "GPL-3.0",
+						"licence_msg": null,
 						"note": "the address file is frozen since 2024-02",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteFrozenSince"
+							},
+							"slots": [
+								{
+									"name": "month",
+									"value": {
+										"kind": "Ident",
+										"ident": "2024-02"
+									}
+								}
+							]
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 2530,
 							"skipped": 0,
@@ -1546,25 +2781,49 @@
 						"term": "ERC-191 Digest",
 						"digest": "0x0ddcd9b0e68bc4497e556df142023441b948c289f805533cc2dd9c347e528adc",
 						"covers": "the message, 237 bytes",
+						"covers_msg": {
+							"id": {
+								"kind": "CoversMessage"
+							},
+							"slots": [
+								{
+									"name": "bytes",
+									"value": {
+										"kind": "Bytes",
+										"n": "237"
+									}
+								}
+							]
+						},
 						"call": null,
 						"basis": {
 							"kind": "Verified",
-							"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+							"how": "computed here from the request's own bytes, as ERC-8213 defines it",
+							"how_msg": {
+								"id": {
+									"kind": "BasisComputedHereFromTheRequestSOwn"
+								},
+								"slots": []
+							}
 						}
 					}
 				],
 				"gaps": []
 			},
-			"views": []
+			"views": [],
+			"perspective": {
+				"kind": "Signer"
+			},
+			"mined": null
 		}
 	},
 	"run": {
 		"complete": true,
 		"pending": [],
-		"elapsedMs": 861,
+		"elapsedMs": 1406,
 		"subrequests": {
 			"http": 0,
-			"rpc": 0,
+			"rpc": 2,
 			"refused": 0
 		}
 	},
@@ -1576,7 +2835,7 @@
 	},
 	"explanations": {
 		"en": {
-			"recordedAt": "2026-11-21T20:26:59.457Z",
+			"recordedAt": "2026-11-23T03:52:39.294Z",
 			"explanation": {
 				"locale": "en",
 				"lines": [],
@@ -1587,13 +2846,33 @@
 				"verified": true,
 				"degraded": false,
 				"turns": 0,
-				"model": "none",
-				"skipped": "a sign-in the overview says in full"
+				"model": "anthropic/claude-haiku-5.5",
+				"skipped": "no topic: a sign-in has no contract code to read",
+				"skipKind": "no_code",
+				"plain": {
+					"text": "You sign in to app.example.com; it is only a signed message.",
+					"facts": [
+						"P1",
+						"P2"
+					],
+					"relations": [],
+					"gloss": null,
+					"basis": "Inference",
+					"support": [
+						{
+							"kind": "card",
+							"cites": [
+								"E19"
+							],
+							"answer": "what"
+						}
+					]
+				}
 			},
-			"costUsd": 0
+			"costUsd": 0.0006641150000000001
 		},
 		"zh": {
-			"recordedAt": "2026-11-21T20:26:59.457Z",
+			"recordedAt": "2026-11-23T03:52:39.294Z",
 			"explanation": {
 				"locale": "zh",
 				"lines": [],
@@ -1604,10 +2883,30 @@
 				"verified": true,
 				"degraded": false,
 				"turns": 0,
-				"model": "none",
-				"skipped": "a sign-in the overview says in full"
+				"model": "anthropic/claude-haiku-5.5",
+				"skipped": "no topic: a sign-in has no contract code to read",
+				"skipKind": "no_code",
+				"plain": {
+					"text": "你登录 app.example.com；签名本身不上链。",
+					"facts": [
+						"P1",
+						"P2"
+					],
+					"relations": [],
+					"gloss": null,
+					"basis": "Inference",
+					"support": [
+						{
+							"kind": "card",
+							"cites": [
+								"E19"
+							],
+							"answer": "what"
+						}
+					]
+				}
 			},
-			"costUsd": 0
+			"costUsd": 0.00048209999999999995
 		}
 	}
 }

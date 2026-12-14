@@ -2,7 +2,7 @@
 	"version": 1,
 	"id": "send-eth",
 	"shelf": "everyday",
-	"recordedAt": "2026-11-21T20:25:59.683Z",
+	"recordedAt": "2026-11-23T03:48:37.243Z",
 	"engine": "elume-core 0.1.0 · server shell (sources not compiled: the channel's verification) · deadline 150 s · 2000 requests",
 	"at": {
 		"position": "tx",
@@ -23,6 +23,12 @@
 			"method": "eth_sendTransaction",
 			"kind": "Transaction",
 			"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+			"scope_msg": {
+				"id": {
+					"kind": "ReportScope"
+				},
+				"slots": []
+			},
 			"gist": {
 				"items": [
 					{
@@ -81,7 +87,21 @@
 								"transactions": null,
 								"basis": {
 									"kind": "Claim",
-									"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+									"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+									"source_msg": {
+										"id": {
+											"kind": "BlockscoutAnswerFor"
+										},
+										"slots": [
+											{
+												"name": "url",
+												"value": {
+													"kind": "Ident",
+													"ident": "https://eth.blockscout.com"
+												}
+											}
+										]
+									}
 								}
 							}
 						},
@@ -109,9 +129,106 @@
 						"fields": [],
 						"account": null,
 						"via": null,
+						"usable_from": null,
+						"caller": null,
+						"call": null,
 						"basis": {
 							"kind": "Simulated",
-							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowTheAccountSBalance"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
 						"source": {
 							"section": {
@@ -131,7 +248,8 @@
 				"plain_transfer": true,
 				"when": {
 					"kind": "OnInclusion"
-				}
+				},
+				"calls": []
 			},
 			"brief": {
 				"lead": {
@@ -208,7 +326,101 @@
 					],
 					"basis": {
 						"kind": "Simulated",
-						"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+						"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+						"on_msg": {
+							"id": {
+								"kind": "BasisSimulatedOn"
+							},
+							"slots": [
+								{
+									"name": "how",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "SimHowTheAccountSBalance"
+											},
+											"slots": []
+										}
+									}
+								},
+								{
+									"name": "on",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "StateJustBeforeApplied"
+											},
+											"slots": [
+												{
+													"name": "tx",
+													"value": {
+														"kind": "Hash",
+														"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+													}
+												},
+												{
+													"name": "block",
+													"value": {
+														"kind": "Block",
+														"number": "26456564",
+														"hash": null
+													}
+												},
+												{
+													"name": "base",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateOfBlockAsReturned"
+															},
+															"slots": [
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456563",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "hash",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																	}
+																},
+																{
+																	"name": "rpc",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "RpcNamePrivate"
+																			},
+																			"slots": []
+																		}
+																	}
+																}
+															]
+														}
+													}
+												},
+												{
+													"name": "n",
+													"value": {
+														"kind": "Count",
+														"n": "45"
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
 					},
 					"sources": [
 						{
@@ -224,7 +436,8 @@
 					"restates_lead": false,
 					"grade": {
 						"kind": "Simulation"
-					}
+					},
+					"call": null
 				},
 				"also": [],
 				"watch": [
@@ -269,7 +482,101 @@
 						],
 						"basis": {
 							"kind": "Simulated",
-							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowTheAccountSBalance"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
 						"sources": [
 							{
@@ -285,7 +592,8 @@
 						"restates_lead": false,
 						"grade": {
 							"kind": "Simulation"
-						}
+						},
+						"call": null
 					},
 					{
 						"id": {
@@ -311,14 +619,21 @@
 								},
 								"title": "plain transfer, by shape",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleKindPlainTransfer"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": false,
 						"restates_lead": false,
 						"grade": {
 							"kind": "Interpretation"
-						}
+						},
+						"call": null
 					},
 					{
 						"id": {
@@ -340,7 +655,101 @@
 						],
 						"basis": {
 							"kind": "Simulated",
-							"on": "your observed balance changes, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "your observed balance changes, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowYourObservedChanges"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
 						"sources": [
 							{
@@ -349,14 +758,21 @@
 								},
 								"title": "Assets leave your account and nothing comes back",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleAssetsLeaveYours"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": false,
 						"restates_lead": true,
 						"grade": {
 							"kind": "Simulation"
-						}
+						},
+						"call": null
 					},
 					{
 						"id": {
@@ -382,14 +798,21 @@
 								},
 								"title": "Transaction type: not stated",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleTxTypeNotStated"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": true,
 						"restates_lead": false,
 						"grade": {
 							"kind": "Interpretation"
-						}
+						},
+						"call": null
 					},
 					{
 						"id": {
@@ -415,14 +838,21 @@
 								},
 								"title": "What a simulation cannot promise",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleWhatASimulationCannotPromise"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": true,
 						"restates_lead": false,
 						"grade": {
 							"kind": "Interpretation"
-						}
+						},
+						"call": null
 					}
 				],
 				"unknown": [
@@ -442,7 +872,13 @@
 						"conditions": [],
 						"basis": {
 							"kind": "Inconclusive",
-							"reason": "not modelled by this simulation"
+							"reason": "not modelled by this simulation",
+							"reason_msg": {
+								"id": {
+									"kind": "BasisNotModelledByThisSimulation"
+								},
+								"slots": []
+							}
 						},
 						"sources": [
 							{
@@ -451,12 +887,19 @@
 								},
 								"title": "Fees, nonce and block",
 								"within": null,
-								"nth": null
+								"nth": null,
+								"title_msg": {
+									"id": {
+										"kind": "TitleFeesNonceAndBlock"
+									},
+									"slots": []
+								}
 							}
 						],
 						"generic": false,
 						"restates_lead": false,
-						"grade": null
+						"grade": null,
+						"call": null
 					}
 				],
 				"when": {
@@ -477,7 +920,8 @@
 				"chain_id": "1",
 				"data_len": null,
 				"nonce": "0x1d0130",
-				"calls": null
+				"calls": null,
+				"signer": "0xf30ba13e4b04Ce5dC4D254Ae5FA95477800F0EB0"
 			},
 			"chain": {
 				"id": "1",
@@ -561,7 +1005,13 @@
 					"conditions": [],
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
 					"grade": {
 						"kind": "Fact"
@@ -635,7 +1085,101 @@
 								"token_id": null,
 								"basis": {
 									"kind": "Simulated",
-									"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+									"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+									"on_msg": {
+										"id": {
+											"kind": "BasisSimulatedOn"
+										},
+										"slots": [
+											{
+												"name": "how",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "SimHowTheAccountSBalance"
+														},
+														"slots": []
+													}
+												}
+											},
+											{
+												"name": "on",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "StateJustBeforeApplied"
+														},
+														"slots": [
+															{
+																"name": "tx",
+																"value": {
+																	"kind": "Hash",
+																	"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																}
+															},
+															{
+																"name": "block",
+																"value": {
+																	"kind": "Block",
+																	"number": "26456564",
+																	"hash": null
+																}
+															},
+															{
+																"name": "base",
+																"value": {
+																	"kind": "Nested",
+																	"msg": {
+																		"id": {
+																			"kind": "StateOfBlockAsReturned"
+																		},
+																		"slots": [
+																			{
+																				"name": "block",
+																				"value": {
+																					"kind": "Block",
+																					"number": "26456563",
+																					"hash": null
+																				}
+																			},
+																			{
+																				"name": "hash",
+																				"value": {
+																					"kind": "Hash",
+																					"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																				}
+																			},
+																			{
+																				"name": "rpc",
+																				"value": {
+																					"kind": "Nested",
+																					"msg": {
+																						"id": {
+																							"kind": "RpcNamePrivate"
+																						},
+																						"slots": []
+																					}
+																				}
+																			}
+																		]
+																	}
+																}
+															},
+															{
+																"name": "n",
+																"value": {
+																	"kind": "Count",
+																	"n": "45"
+																}
+															}
+														]
+													}
+												}
+											}
+										]
+									}
 								},
 								"source": {
 									"section": {
@@ -644,7 +1188,9 @@
 									"title": "ETH",
 									"within": null,
 									"nth": null
-								}
+								},
+								"calls": [],
+								"debt": null
 							}
 						},
 						{
@@ -662,7 +1208,101 @@
 					],
 					"basis": {
 						"kind": "Simulated",
-						"on": "this call's result, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+						"on": "this call's result, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+						"on_msg": {
+							"id": {
+								"kind": "BasisSimulatedOn"
+							},
+							"slots": [
+								{
+									"name": "how",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "SimHowThisCallSResult"
+											},
+											"slots": []
+										}
+									}
+								},
+								{
+									"name": "on",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "StateJustBeforeApplied"
+											},
+											"slots": [
+												{
+													"name": "tx",
+													"value": {
+														"kind": "Hash",
+														"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+													}
+												},
+												{
+													"name": "block",
+													"value": {
+														"kind": "Block",
+														"number": "26456564",
+														"hash": null
+													}
+												},
+												{
+													"name": "base",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateOfBlockAsReturned"
+															},
+															"slots": [
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456563",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "hash",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																	}
+																},
+																{
+																	"name": "rpc",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "RpcNamePrivate"
+																			},
+																			"slots": []
+																		}
+																	}
+																}
+															]
+														}
+													}
+												},
+												{
+													"name": "n",
+													"value": {
+														"kind": "Count",
+														"n": "45"
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
 					},
 					"grade": {
 						"kind": "Simulation"
@@ -776,7 +1416,101 @@
 						"token_id": null,
 						"basis": {
 							"kind": "Simulated",
-							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowTheAccountSBalance"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
 						"source": {
 							"section": {
@@ -785,7 +1519,9 @@
 							"title": "ETH",
 							"within": null,
 							"nth": null
-						}
+						},
+						"calls": [],
+						"debt": null
 					},
 					{
 						"account": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
@@ -819,7 +1555,101 @@
 						"token_id": null,
 						"basis": {
 							"kind": "Simulated",
-							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowTheAccountSBalance"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
 						"source": {
 							"section": {
@@ -828,9 +1658,22 @@
 							"title": "ETH",
 							"within": null,
 							"nth": null
-						}
+						},
+						"calls": [],
+						"debt": null
 					}
-				]
+				],
+				"signer_delegation": null,
+				"calls": [],
+				"signer_delegation_state": {
+					"kind": "NotDelegated"
+				},
+				"later_state": {
+					"kind": "EndsWithIt"
+				},
+				"changes_state": {
+					"kind": "Ran"
+				}
 			},
 			"layers": {
 				"facts": {
@@ -886,11 +1729,23 @@
 										"nth": 0
 									},
 									"label": "To",
+									"label_msg": {
+										"id": {
+											"kind": "TitleTo"
+										},
+										"slots": []
+									},
 									"value": "0xedb32e9686dd287cf2c7615e36c5665fa41da7b5",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -906,7 +1761,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -918,11 +1774,23 @@
 										"nth": 0
 									},
 									"label": "Value",
+									"label_msg": {
+										"id": {
+											"kind": "TitleValue"
+										},
+										"slots": []
+									},
 									"value": "0.0670312065 ETH",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -938,7 +1806,23 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "NativeAmountEth"
+										},
+										"slots": [
+											{
+												"name": "amount",
+												"value": {
+													"kind": "Amount",
+													"raw": "67031206500000000",
+													"decimals": 18,
+													"symbol": null
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -950,11 +1834,23 @@
 										"nth": 0
 									},
 									"label": "From",
+									"label_msg": {
+										"id": {
+											"kind": "TitleFrom"
+										},
+										"slots": []
+									},
 									"value": "0xf30ba13e4b04ce5dc4d254ae5fa95477800f0eb0",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -970,7 +1866,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								}
 							],
 							"more": [
@@ -984,11 +1881,23 @@
 										"nth": 0
 									},
 									"label": "Chain ID",
+									"label_msg": {
+										"id": {
+											"kind": "TitleChainID"
+										},
+										"slots": []
+									},
 									"value": "1",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1004,7 +1913,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -1016,11 +1926,23 @@
 										"nth": 0
 									},
 									"label": "Nonce",
+									"label_msg": {
+										"id": {
+											"kind": "TitleNonce"
+										},
+										"slots": []
+									},
 									"value": "0x1d0130",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1036,7 +1958,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -1048,11 +1971,23 @@
 										"nth": 0
 									},
 									"label": "Method",
+									"label_msg": {
+										"id": {
+											"kind": "TitleMethod"
+										},
+										"slots": []
+									},
 									"value": "eth_sendTransaction",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1068,7 +2003,21 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "AsIdent"
+										},
+										"slots": [
+											{
+												"name": "ident",
+												"value": {
+													"kind": "Ident",
+													"ident": "eth_sendTransaction"
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -1080,11 +2029,23 @@
 										"nth": 0
 									},
 									"label": "Broadcast",
+									"label_msg": {
+										"id": {
+											"kind": "TitleBroadcast"
+										},
+										"slots": []
+									},
 									"value": "yes: signed and sent to the network",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1100,7 +2061,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "BroadcastYes"
+										},
+										"slots": []
+									}
 								},
 								{
 									"key": {
@@ -1112,11 +2079,23 @@
 										"nth": 0
 									},
 									"label": "Value (wei, hex)",
+									"label_msg": {
+										"id": {
+											"kind": "TitleValueWeiHex"
+										},
+										"slots": []
+									},
 									"value": "0xee2486f44c6100",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1132,7 +2111,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								},
 								{
 									"key": {
@@ -1144,11 +2124,23 @@
 										"nth": 0
 									},
 									"label": "Calldata",
+									"label_msg": {
+										"id": {
+											"kind": "TitleCalldata"
+										},
+										"slots": []
+									},
 									"value": "none",
 									"parts": [],
 									"basis": {
 										"kind": "Verified",
-										"how": "read from the request"
+										"how": "read from the request",
+										"how_msg": {
+											"id": {
+												"kind": "BasisReadFromRequest"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1164,7 +2156,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "ValueNone"
+										},
+										"slots": []
+									}
 								}
 							]
 						},
@@ -1185,11 +2183,39 @@
 										"nth": 0
 									},
 									"label": "code",
+									"label_msg": {
+										"id": {
+											"kind": "TitleCode"
+										},
+										"slots": []
+									},
 									"value": "no code",
 									"parts": [],
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "its code, read on chain 1 at block 26456563"
+										"rpc": "its code, read on chain 1 at block 26456563",
+										"rpc_msg": {
+											"id": {
+												"kind": "CodeReadAt"
+											},
+											"slots": [
+												{
+													"name": "chain",
+													"value": {
+														"kind": "Ident",
+														"ident": "1"
+													}
+												},
+												{
+													"name": "block",
+													"value": {
+														"kind": "Block",
+														"number": "26456563",
+														"hash": null
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1205,7 +2231,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "NoCode"
+										},
+										"slots": []
+									}
 								}
 							]
 						},
@@ -1224,11 +2256,23 @@
 										"nth": 0
 									},
 									"label": "State read at",
-									"value": "just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33, the 46th transaction (index 45) of block 26456564: the state after block 26456563, with the block's earlier transactions applied; block 26456563's state (hash 0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3), as returned by elume's RPC service (not proven); every read is pinned to that hash",
+									"label_msg": {
+										"id": {
+											"kind": "TitleStateReadAt"
+										},
+										"slots": []
+									},
+									"value": "just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33, the 46th transaction (index 45) of block 26456564: the state after block 26456563, with the block's earlier transactions applied; block 26456563's state (hash 0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3), as returned by Elume's RPC service (not proven); every read is pinned to that hash",
 									"parts": [],
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "elume's RPC service"
+										"rpc": "Elume's RPC service",
+										"rpc_msg": {
+											"id": {
+												"kind": "RpcNamePrivate"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1244,7 +2288,91 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "StateReadAtPosition"
+										},
+										"slots": [
+											{
+												"name": "heading",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "PositionJustBefore"
+														},
+														"slots": [
+															{
+																"name": "tx",
+																"value": {
+																	"kind": "Hash",
+																	"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																}
+															},
+															{
+																"name": "nth",
+																"value": {
+																	"kind": "Ordinal",
+																	"n": "46"
+																}
+															},
+															{
+																"name": "index",
+																"value": {
+																	"kind": "Count",
+																	"n": "45"
+																}
+															},
+															{
+																"name": "block",
+																"value": {
+																	"kind": "Block",
+																	"number": "26456564",
+																	"hash": null
+																}
+															},
+															{
+																"name": "parent",
+																"value": {
+																	"kind": "Block",
+																	"number": "26456563",
+																	"hash": null
+																}
+															}
+														]
+													}
+												}
+											},
+											{
+												"name": "block",
+												"value": {
+													"kind": "Block",
+													"number": "26456563",
+													"hash": null
+												}
+											},
+											{
+												"name": "hash",
+												"value": {
+													"kind": "Hash",
+													"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+												}
+											},
+											{
+												"name": "rpc",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "RpcNamePrivate"
+														},
+														"slots": []
+													}
+												}
+											}
+										]
+									}
 								}
 							],
 							"more": [
@@ -1258,11 +2386,44 @@
 										"nth": 0
 									},
 									"label": "Earlier in the block",
+									"label_msg": {
+										"id": {
+											"kind": "TitleEarlierInTheBlock"
+										},
+										"slots": []
+									},
 									"value": "what the 45 transactions before it changed (113 accounts, 240 storage slots), laid over that state: from the node's own trace of block 26456564 (debug_traceBlockByHash, prestateTracer), each transaction's starting state checked against what the ones before it left; not run here",
 									"parts": [],
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "elume's RPC service, its trace of block 26456564"
+										"rpc": "Elume's RPC service, its trace of block 26456564",
+										"rpc_msg": {
+											"id": {
+												"kind": "RpcTraceOfBlock"
+											},
+											"slots": [
+												{
+													"name": "rpc",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "RpcNamePrivate"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "block",
+													"value": {
+														"kind": "Block",
+														"number": "26456564",
+														"hash": null
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1287,6 +2448,42 @@
 										"block": "26456564",
 										"why_not": null,
 										"refusals": []
+									},
+									"msg": {
+										"id": {
+											"kind": "EarlierApplied"
+										},
+										"slots": [
+											{
+												"name": "n",
+												"value": {
+													"kind": "Count",
+													"n": "45"
+												}
+											},
+											{
+												"name": "accounts",
+												"value": {
+													"kind": "Count",
+													"n": "113"
+												}
+											},
+											{
+												"name": "slots",
+												"value": {
+													"kind": "Count",
+													"n": "240"
+												}
+											},
+											{
+												"name": "block",
+												"value": {
+													"kind": "Block",
+													"number": "26456564",
+													"hash": null
+												}
+											}
+										]
 									}
 								},
 								{
@@ -1299,11 +2496,23 @@
 										"nth": 0
 									},
 									"label": "Run in",
+									"label_msg": {
+										"id": {
+											"kind": "TitleRunIn"
+										},
+										"slots": []
+									},
 									"value": "block 26456564, with its own header (time, gas limit, fee recipient), on the state with the block's earlier transactions applied, after 1 round of reads (3 state items, 2 read ahead because the request names them)",
 									"parts": [],
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "elume's RPC service"
+										"rpc": "Elume's RPC service",
+										"rpc_msg": {
+											"id": {
+												"kind": "RpcNamePrivate"
+											},
+											"slots": []
+										}
 									},
 									"grade": {
 										"kind": "Fact"
@@ -1319,7 +2528,68 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RunInBlockHeader"
+										},
+										"slots": [
+											{
+												"name": "run",
+												"value": {
+													"kind": "Block",
+													"number": "26456564",
+													"hash": null
+												}
+											},
+											{
+												"name": "state",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "StateEarlierApplied"
+														},
+														"slots": []
+													}
+												}
+											},
+											{
+												"name": "rounds",
+												"value": {
+													"kind": "Nested",
+													"msg": {
+														"id": {
+															"kind": "RoundsHinted"
+														},
+														"slots": [
+															{
+																"name": "n",
+																"value": {
+																	"kind": "Count",
+																	"n": "1"
+																}
+															},
+															{
+																"name": "reads",
+																"value": {
+																	"kind": "Count",
+																	"n": "3"
+																}
+															},
+															{
+																"name": "hinted",
+																"value": {
+																	"kind": "Count",
+																	"n": "2"
+																}
+															}
+														]
+													}
+												}
+											}
+										]
+									}
 								}
 							]
 						}
@@ -1335,11 +2605,76 @@
 								"nth": 1
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "Code: no code at this block: an account",
 							"parts": [],
 							"basis": {
 								"kind": "Rpc",
-								"rpc": "its code, read on chain 1 at block 26456563 (elume's RPC service)"
+								"rpc": "its code, read on chain 1 at block 26456563 (Elume's RPC service)",
+								"rpc_msg": {
+									"id": {
+										"kind": "ReadOnChainAt"
+									},
+									"slots": [
+										{
+											"name": "what",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "ProfileReadCode"
+													},
+													"slots": []
+												}
+											}
+										},
+										{
+											"name": "chain",
+											"value": {
+												"kind": "Ident",
+												"ident": "1"
+											}
+										},
+										{
+											"name": "at",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "AtBlockN"
+													},
+													"slots": [
+														{
+															"name": "block",
+															"value": {
+																"kind": "Block",
+																"number": "26456563",
+																"hash": null
+															}
+														}
+													]
+												}
+											}
+										},
+										{
+											"name": "rpc",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "RpcNamePrivate"
+													},
+													"slots": []
+												}
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Fact"
@@ -1362,7 +2697,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "Code"
+								},
+								"deployer": false
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -1374,11 +2717,76 @@
 								"nth": 2
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "Nonce: 79 transactions sent",
 							"parts": [],
 							"basis": {
 								"kind": "Rpc",
-								"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26456563 (elume's RPC service)"
+								"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26456563 (Elume's RPC service)",
+								"rpc_msg": {
+									"id": {
+										"kind": "ReadOnChainAt"
+									},
+									"slots": [
+										{
+											"name": "what",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "ProfileReadNonce"
+													},
+													"slots": []
+												}
+											}
+										},
+										{
+											"name": "chain",
+											"value": {
+												"kind": "Ident",
+												"ident": "1"
+											}
+										},
+										{
+											"name": "at",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "AtBlockN"
+													},
+													"slots": [
+														{
+															"name": "block",
+															"value": {
+																"kind": "Block",
+																"number": "26456563",
+																"hash": null
+															}
+														}
+													]
+												}
+											}
+										},
+										{
+											"name": "rpc",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "RpcNamePrivate"
+													},
+													"slots": []
+												}
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Fact"
@@ -1401,7 +2809,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "Nonce"
+								},
+								"deployer": false
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -1413,11 +2829,76 @@
 								"nth": 3
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "Native balance: 391538962492342 wei",
 							"parts": [],
 							"basis": {
 								"kind": "Rpc",
-								"rpc": "its balance (eth_getBalance), read on chain 1 at block 26456563 (elume's RPC service)"
+								"rpc": "its balance (eth_getBalance), read on chain 1 at block 26456563 (Elume's RPC service)",
+								"rpc_msg": {
+									"id": {
+										"kind": "ReadOnChainAt"
+									},
+									"slots": [
+										{
+											"name": "what",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "ProfileReadBalance"
+													},
+													"slots": []
+												}
+											}
+										},
+										{
+											"name": "chain",
+											"value": {
+												"kind": "Ident",
+												"ident": "1"
+											}
+										},
+										{
+											"name": "at",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "AtBlockN"
+													},
+													"slots": [
+														{
+															"name": "block",
+															"value": {
+																"kind": "Block",
+																"number": "26456563",
+																"hash": null
+															}
+														}
+													]
+												}
+											}
+										},
+										{
+											"name": "rpc",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "RpcNamePrivate"
+													},
+													"slots": []
+												}
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Fact"
@@ -1440,7 +2921,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "Balance"
+								},
+								"deployer": false
+							},
+							"msg": null
 						}
 					]
 				},
@@ -1491,7 +2980,101 @@
 									"token_id": null,
 									"basis": {
 										"kind": "Simulated",
-										"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+										"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+										"on_msg": {
+											"id": {
+												"kind": "BasisSimulatedOn"
+											},
+											"slots": [
+												{
+													"name": "how",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "SimHowTheAccountSBalance"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "on",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateJustBeforeApplied"
+															},
+															"slots": [
+																{
+																	"name": "tx",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																	}
+																},
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456564",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "base",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "StateOfBlockAsReturned"
+																			},
+																			"slots": [
+																				{
+																					"name": "block",
+																					"value": {
+																						"kind": "Block",
+																						"number": "26456563",
+																						"hash": null
+																					}
+																				},
+																				{
+																					"name": "hash",
+																					"value": {
+																						"kind": "Hash",
+																						"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																					}
+																				},
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"name": "n",
+																	"value": {
+																		"kind": "Count",
+																		"n": "45"
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
 									},
 									"source": {
 										"section": {
@@ -1500,7 +3083,9 @@
 										"title": "ETH",
 										"within": null,
 										"nth": null
-									}
+									},
+									"calls": [],
+									"debt": null
 								}
 							},
 							{
@@ -1552,11 +3137,111 @@
 										"nth": 0
 									},
 									"label": "Outcome",
+									"label_msg": {
+										"id": {
+											"kind": "TitleOutcome"
+										},
+										"slots": []
+									},
 									"value": "succeeds",
 									"parts": [],
 									"basis": {
 										"kind": "Simulated",
-										"on": "this call's result, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+										"on": "this call's result, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+										"on_msg": {
+											"id": {
+												"kind": "BasisSimulatedOn"
+											},
+											"slots": [
+												{
+													"name": "how",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "SimHowThisCallSResult"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "on",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateJustBeforeApplied"
+															},
+															"slots": [
+																{
+																	"name": "tx",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																	}
+																},
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456564",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "base",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "StateOfBlockAsReturned"
+																			},
+																			"slots": [
+																				{
+																					"name": "block",
+																					"value": {
+																						"kind": "Block",
+																						"number": "26456563",
+																						"hash": null
+																					}
+																				},
+																				{
+																					"name": "hash",
+																					"value": {
+																						"kind": "Hash",
+																						"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																					}
+																				},
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"name": "n",
+																	"value": {
+																		"kind": "Count",
+																		"n": "45"
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Simulation"
@@ -1572,7 +3257,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RunOutcomeSucceeds"
+										},
+										"slots": []
+									}
 								},
 								{
 									"key": {
@@ -1581,14 +3272,120 @@
 										},
 										"title": "Assets leave your account and nothing comes back",
 										"within": null,
-										"nth": 0
+										"nth": 0,
+										"title_msg": {
+											"id": {
+												"kind": "TitleAssetsLeaveYours"
+											},
+											"slots": []
+										}
 									},
 									"label": "Assets leave your account and nothing comes back",
-									"value": "In the observed state your account only loses assets (gas aside). That is what a payment or a gift looks like, and also what a drainer looks like: check where they go.",
+									"label_msg": {
+										"id": {
+											"kind": "TitleAssetsLeaveYours"
+										},
+										"slots": []
+									},
+									"value": "In the observed state your account only loses assets (gas aside). A payment or a gift looks like this, and so does a request that sends them somewhere the signer did not mean them to go: check where they go.",
 									"parts": [],
 									"basis": {
 										"kind": "Simulated",
-										"on": "your observed balance changes, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+										"on": "your observed balance changes, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+										"on_msg": {
+											"id": {
+												"kind": "BasisSimulatedOn"
+											},
+											"slots": [
+												{
+													"name": "how",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "SimHowYourObservedChanges"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "on",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateJustBeforeApplied"
+															},
+															"slots": [
+																{
+																	"name": "tx",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																	}
+																},
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456564",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "base",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "StateOfBlockAsReturned"
+																			},
+																			"slots": [
+																				{
+																					"name": "block",
+																					"value": {
+																						"kind": "Block",
+																						"number": "26456563",
+																						"hash": null
+																					}
+																				},
+																				{
+																					"name": "hash",
+																					"value": {
+																						"kind": "Hash",
+																						"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																					}
+																				},
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"name": "n",
+																	"value": {
+																		"kind": "Count",
+																		"n": "45"
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Simulation"
@@ -1604,7 +3401,23 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "OnlyLosesAssets"
+										},
+										"slots": [
+											{
+												"name": "account",
+												"value": {
+													"kind": "Word",
+													"word": {
+														"kind": "AccountYours"
+													}
+												}
+											}
+										]
+									}
 								}
 							],
 							"more": [
@@ -1618,11 +3431,111 @@
 										"nth": 0
 									},
 									"label": "Gas used (simulated)",
+									"label_msg": {
+										"id": {
+											"kind": "TitleGasUsedSimulated"
+										},
+										"slots": []
+									},
 									"value": "21000",
 									"parts": [],
 									"basis": {
 										"kind": "Simulated",
-										"on": "receipt-style gas used, refunds applied, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+										"on": "receipt-style gas used, refunds applied, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+										"on_msg": {
+											"id": {
+												"kind": "BasisSimulatedOn"
+											},
+											"slots": [
+												{
+													"name": "how",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "SimHowReceiptStyleGasUsedRefundsApplied"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "on",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateJustBeforeApplied"
+															},
+															"slots": [
+																{
+																	"name": "tx",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																	}
+																},
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456564",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "base",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "StateOfBlockAsReturned"
+																			},
+																			"slots": [
+																				{
+																					"name": "block",
+																					"value": {
+																						"kind": "Block",
+																						"number": "26456563",
+																						"hash": null
+																					}
+																				},
+																				{
+																					"name": "hash",
+																					"value": {
+																						"kind": "Hash",
+																						"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																					}
+																				},
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"name": "n",
+																	"value": {
+																		"kind": "Count",
+																		"n": "45"
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Simulation"
@@ -1638,7 +3551,8 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": null
 								}
 							]
 						},
@@ -1658,6 +3572,20 @@
 										"nth": 0
 									},
 									"label": "ETH",
+									"label_msg": {
+										"id": {
+											"kind": "LabelAsset"
+										},
+										"slots": [
+											{
+												"name": "asset",
+												"value": {
+													"kind": "Name",
+													"name": "ETH"
+												}
+											}
+										]
+									},
 									"value": "0xf30ba13e4b04Ce5dC4D254Ae5FA95477800F0EB0 -0.0670312065 ",
 									"parts": [
 										{
@@ -1675,7 +3603,101 @@
 									],
 									"basis": {
 										"kind": "Simulated",
-										"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+										"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+										"on_msg": {
+											"id": {
+												"kind": "BasisSimulatedOn"
+											},
+											"slots": [
+												{
+													"name": "how",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "SimHowTheAccountSBalance"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "on",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateJustBeforeApplied"
+															},
+															"slots": [
+																{
+																	"name": "tx",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																	}
+																},
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456564",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "base",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "StateOfBlockAsReturned"
+																			},
+																			"slots": [
+																				{
+																					"name": "block",
+																					"value": {
+																						"kind": "Block",
+																						"number": "26456563",
+																						"hash": null
+																					}
+																				},
+																				{
+																					"name": "hash",
+																					"value": {
+																						"kind": "Hash",
+																						"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																					}
+																				},
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"name": "n",
+																	"value": {
+																		"kind": "Count",
+																		"n": "45"
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Simulation"
@@ -1691,7 +3713,28 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RowObservedNative"
+										},
+										"slots": [
+											{
+												"name": "account",
+												"value": {
+													"kind": "Address",
+													"address": "0xf30ba13e4b04Ce5dC4D254Ae5FA95477800F0EB0"
+												}
+											},
+											{
+												"name": "change",
+												"value": {
+													"kind": "Ident",
+													"ident": "-0.0670312065"
+												}
+											}
+										]
+									}
 								},
 								{
 									"key": {
@@ -1703,6 +3746,20 @@
 										"nth": 1
 									},
 									"label": "ETH",
+									"label_msg": {
+										"id": {
+											"kind": "LabelAsset"
+										},
+										"slots": [
+											{
+												"name": "asset",
+												"value": {
+													"kind": "Name",
+													"name": "ETH"
+												}
+											}
+										]
+									},
 									"value": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5 +0.0670312065 ",
 									"parts": [
 										{
@@ -1720,7 +3777,101 @@
 									],
 									"basis": {
 										"kind": "Simulated",
-										"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+										"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+										"on_msg": {
+											"id": {
+												"kind": "BasisSimulatedOn"
+											},
+											"slots": [
+												{
+													"name": "how",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "SimHowTheAccountSBalance"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "on",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "StateJustBeforeApplied"
+															},
+															"slots": [
+																{
+																	"name": "tx",
+																	"value": {
+																		"kind": "Hash",
+																		"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+																	}
+																},
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456564",
+																		"hash": null
+																	}
+																},
+																{
+																	"name": "base",
+																	"value": {
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "StateOfBlockAsReturned"
+																			},
+																			"slots": [
+																				{
+																					"name": "block",
+																					"value": {
+																						"kind": "Block",
+																						"number": "26456563",
+																						"hash": null
+																					}
+																				},
+																				{
+																					"name": "hash",
+																					"value": {
+																						"kind": "Hash",
+																						"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																					}
+																				},
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																},
+																{
+																	"name": "n",
+																	"value": {
+																		"kind": "Count",
+																		"n": "45"
+																	}
+																}
+															]
+														}
+													}
+												}
+											]
+										}
 									},
 									"grade": {
 										"kind": "Simulation"
@@ -1736,7 +3887,28 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "RowObservedNative"
+										},
+										"slots": [
+											{
+												"name": "account",
+												"value": {
+													"kind": "Address",
+													"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5"
+												}
+											},
+											{
+												"name": "change",
+												"value": {
+													"kind": "Ident",
+													"ident": "+0.0670312065"
+												}
+											}
+										]
+									}
 								}
 							],
 							"more": []
@@ -1779,11 +3951,31 @@
 								"nth": 0
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "answered (https://eth.blockscout.com/api/v2/addresses/0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5)",
 							"parts": [],
 							"basis": {
 								"kind": "Claim",
-								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+								"source_msg": {
+									"id": {
+										"kind": "BlockscoutAnswerFor"
+									},
+									"slots": [
+										{
+											"name": "url",
+											"value": {
+												"kind": "Ident",
+												"ident": "https://eth.blockscout.com"
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Interpretation"
@@ -1801,7 +3993,21 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": null,
+							"msg": {
+								"id": {
+									"kind": "ProfileAnswered"
+								},
+								"slots": [
+									{
+										"name": "url",
+										"value": {
+											"kind": "Ident",
+											"ident": "https://eth.blockscout.com/api/v2/addresses/0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5"
+										}
+									}
+								]
+							}
 						},
 						{
 							"key": {
@@ -1813,11 +4019,31 @@
 								"nth": 4
 							},
 							"label": "profile",
-							"value": "Token holdings: 0.007809 USDT, 1 HEX, 79549666029279048697024765888162550409694535993136649926817.444912543953117423 ETH, 7179610255956426557292900257732608001400795577111297402156.454907598247092468 ERC20, 616.6 ETH, 6 ChinaHorse",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
+							"value": "Token holdings: 0.007809 USDT, 1 HEX, 104887581257029789669279362036843902641164393332188358558104.422921188980463091 ETH, 3569503174378118673654750154241983269553156749752865023579.036914264992028154 ERC20, 1609.1 ETH, 6 ChinaHorse",
 							"parts": [],
 							"basis": {
 								"kind": "Claim",
-								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+								"source_msg": {
+									"id": {
+										"kind": "BlockscoutAnswerFor"
+									},
+									"slots": [
+										{
+											"name": "url",
+											"value": {
+												"kind": "Ident",
+												"ident": "https://eth.blockscout.com"
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Interpretation"
@@ -1842,7 +4068,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "Tokens"
+								},
+								"deployer": false
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -1854,11 +4088,31 @@
 								"nth": 5
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "Transactions: 50 or more (Blockscout's first page)",
 							"parts": [],
 							"basis": {
 								"kind": "Claim",
-								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+								"source_msg": {
+									"id": {
+										"kind": "BlockscoutAnswerFor"
+									},
+									"slots": [
+										{
+											"name": "url",
+											"value": {
+												"kind": "Ident",
+												"ident": "https://eth.blockscout.com"
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Interpretation"
@@ -1883,7 +4137,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "Transactions"
+								},
+								"deployer": false
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -1895,11 +4157,31 @@
 								"nth": 6
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "First transaction: 0x8cc0addb763ca152bcdc9de3ac8de8e360dd3db595c3e83b576d11f934a5c0b2 in block 21498280 (2024-12-28T03:29:23.000000Z)",
 							"parts": [],
 							"basis": {
 								"kind": "Claim",
-								"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+								"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+								"source_msg": {
+									"id": {
+										"kind": "BlockscoutAnswerFor"
+									},
+									"slots": [
+										{
+											"name": "url",
+											"value": {
+												"kind": "Ident",
+												"ident": "https://eth.blockscout.com"
+											}
+										}
+									]
+								}
 							},
 							"grade": {
 								"kind": "Interpretation"
@@ -1924,7 +4206,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "FirstTransaction"
+								},
+								"deployer": false
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -1936,11 +4226,23 @@
 								"nth": 7
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "GoPlus: GoPlus sets none of its flag fields for this address",
 							"parts": [],
 							"basis": {
 								"kind": "Claim",
-								"source": "GoPlus's address security API (a closed service)"
+								"source": "GoPlus's address security API (a closed service)",
+								"source_msg": {
+									"id": {
+										"kind": "BasisGoPlusSAddressSecurityAPIAClosed"
+									},
+									"slots": []
+								}
 							},
 							"grade": {
 								"kind": "Interpretation"
@@ -1965,7 +4267,15 @@
 								"list": null
 							},
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileRow",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "GoPlus"
+								},
+								"deployer": false
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -1977,11 +4287,18 @@
 								"nth": 0
 							},
 							"label": "lists",
+							"label_msg": {
+								"id": {
+									"kind": "TitleLists"
+								},
+								"slots": []
+							},
 							"value": "not on any list",
 							"parts": [],
 							"basis": {
 								"kind": "Claim",
-								"source": "the lists asked: uniswap-default, safe-deployments, uniswap-deployments, ofac, scamsniffer"
+								"source": "the lists asked: uniswap-default, safe-deployments, uniswap-deployments, ofac, scamsniffer",
+								"source_msg": null
 							},
 							"grade": {
 								"kind": "Interpretation"
@@ -1999,7 +4316,13 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": null,
+							"msg": {
+								"id": {
+									"kind": "OnNoList"
+								},
+								"slots": []
+							}
 						}
 					]
 				},
@@ -2052,9 +4375,21 @@
 										},
 										"title": "plain transfer, by shape",
 										"within": null,
-										"nth": 0
+										"nth": 0,
+										"title_msg": {
+											"id": {
+												"kind": "TitleKindPlainTransfer"
+											},
+											"slots": []
+										}
 									},
 									"label": "plain transfer, by shape",
+									"label_msg": {
+										"id": {
+											"kind": "TitleKindPlainTransfer"
+										},
+										"slots": []
+									},
 									"value": "There is no calldata, so no function is named. If the recipient is a contract, its receive or fallback code still runs; this has not been checked.",
 									"parts": [],
 									"basis": {
@@ -2078,7 +4413,13 @@
 									"answered_after_block": null,
 									"provenance": null,
 									"descriptor": null,
-									"typed": null
+									"typed": null,
+									"msg": {
+										"id": {
+											"kind": "PlainTransferByShape"
+										},
+										"slots": []
+									}
 								}
 							]
 						}
@@ -2091,9 +4432,21 @@
 								},
 								"title": "Transaction type: not stated",
 								"within": null,
-								"nth": 0
+								"nth": 0,
+								"title_msg": {
+									"id": {
+										"kind": "TitleTxTypeNotStated"
+									},
+									"slots": []
+								}
 							},
 							"label": "Transaction type: not stated",
+							"label_msg": {
+								"id": {
+									"kind": "TitleTxTypeNotStated"
+								},
+								"slots": []
+							},
 							"value": "No type and no type-specific fields: the wallet decides.",
 							"parts": [],
 							"basis": {
@@ -2117,7 +4470,13 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": null,
+							"msg": {
+								"id": {
+									"kind": "TxTypeNotStated"
+								},
+								"slots": []
+							}
 						},
 						{
 							"key": {
@@ -2126,9 +4485,21 @@
 								},
 								"title": "What a simulation cannot promise",
 								"within": null,
-								"nth": 0
+								"nth": 0,
+								"title_msg": {
+									"id": {
+										"kind": "TitleWhatASimulationCannotPromise"
+									},
+									"slots": []
+								}
 							},
 							"label": "What a simulation cannot promise",
+							"label_msg": {
+								"id": {
+									"kind": "TitleWhatASimulationCannotPromise"
+								},
+								"slots": []
+							},
 							"value": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
 							"parts": [],
 							"basis": {
@@ -2152,7 +4523,13 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": null,
+							"msg": {
+								"id": {
+									"kind": "SimulationCannotPromise"
+								},
+								"slots": []
+							}
 						}
 					]
 				},
@@ -2188,14 +4565,32 @@
 								},
 								"title": "Fees, nonce and block",
 								"within": null,
-								"nth": 0
+								"nth": 0,
+								"title_msg": {
+									"id": {
+										"kind": "TitleFeesNonceAndBlock"
+									},
+									"slots": []
+								}
 							},
 							"label": "Fees, nonce and block",
+							"label_msg": {
+								"id": {
+									"kind": "TitleFeesNonceAndBlock"
+								},
+								"slots": []
+							},
 							"value": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time, coinbase and randomness are its own header's. Rules: Osaka.",
 							"parts": [],
 							"basis": {
 								"kind": "Inconclusive",
-								"reason": "not modelled by this simulation"
+								"reason": "not modelled by this simulation",
+								"reason_msg": {
+									"id": {
+										"kind": "BasisNotModelledByThisSimulation"
+									},
+									"slots": []
+								}
 							},
 							"grade": null,
 							"as_rpc_returned": false,
@@ -2216,7 +4611,8 @@
 								"rules": "OSAKA",
 								"chain": "1",
 								"rules_are_ethereums": false
-							}
+							},
+							"msg": null
 						},
 						{
 							"key": {
@@ -2228,11 +4624,23 @@
 								"nth": 8
 							},
 							"label": "profile",
+							"label_msg": {
+								"id": {
+									"kind": "TitleProfile"
+								},
+								"slots": []
+							},
 							"value": "Name not known: Blockscout gives it no name",
 							"parts": [],
 							"basis": {
 								"kind": "Inconclusive",
-								"reason": "Blockscout gives it no name"
+								"reason": "Blockscout gives it no name",
+								"reason_msg": {
+									"id": {
+										"kind": "GapBlockscoutNoName"
+									},
+									"slots": []
+								}
 							},
 							"grade": null,
 							"as_rpc_returned": false,
@@ -2246,7 +4654,15 @@
 							"answered_after_block": null,
 							"provenance": null,
 							"descriptor": null,
-							"typed": null
+							"typed": {
+								"kind": "ProfileGap",
+								"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
+								"field": {
+									"kind": "Name"
+								},
+								"deployer": false
+							},
+							"msg": null
 						}
 					]
 				}
@@ -2254,84 +4670,239 @@
 			"facts": [
 				{
 					"label": "Method",
+					"label_msg": {
+						"id": {
+							"kind": "TitleMethod"
+						},
+						"slots": []
+					},
 					"value": "eth_sendTransaction",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "AsIdent"
+						},
+						"slots": [
+							{
+								"name": "ident",
+								"value": {
+									"kind": "Ident",
+									"ident": "eth_sendTransaction"
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "Broadcast",
+					"label_msg": {
+						"id": {
+							"kind": "TitleBroadcast"
+						},
+						"slots": []
+					},
 					"value": "yes: signed and sent to the network",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "BroadcastYes"
+						},
+						"slots": []
+					}
 				},
 				{
 					"label": "From",
+					"label_msg": {
+						"id": {
+							"kind": "TitleFrom"
+						},
+						"slots": []
+					},
 					"value": "0xf30ba13e4b04ce5dc4d254ae5fa95477800f0eb0",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "To",
+					"label_msg": {
+						"id": {
+							"kind": "TitleTo"
+						},
+						"slots": []
+					},
 					"value": "0xedb32e9686dd287cf2c7615e36c5665fa41da7b5",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Value (wei, hex)",
+					"label_msg": {
+						"id": {
+							"kind": "TitleValueWeiHex"
+						},
+						"slots": []
+					},
 					"value": "0xee2486f44c6100",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Value",
+					"label_msg": {
+						"id": {
+							"kind": "TitleValue"
+						},
+						"slots": []
+					},
 					"value": "0.0670312065 ETH",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "NativeAmountEth"
+						},
+						"slots": [
+							{
+								"name": "amount",
+								"value": {
+									"kind": "Amount",
+									"raw": "67031206500000000",
+									"decimals": 18,
+									"symbol": null
+								}
+							}
+						]
+					}
 				},
 				{
 					"label": "Chain ID",
+					"label_msg": {
+						"id": {
+							"kind": "TitleChainID"
+						},
+						"slots": []
+					},
 					"value": "1",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Nonce",
+					"label_msg": {
+						"id": {
+							"kind": "TitleNonce"
+						},
+						"slots": []
+					},
 					"value": "0x1d0130",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": null
 				},
 				{
 					"label": "Calldata",
+					"label_msg": {
+						"id": {
+							"kind": "TitleCalldata"
+						},
+						"slots": []
+					},
 					"value": "none",
 					"basis": {
 						"kind": "Verified",
-						"how": "read from the request"
+						"how": "read from the request",
+						"how_msg": {
+							"id": {
+								"kind": "BasisReadFromRequest"
+							},
+							"slots": []
+						}
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "ValueNone"
+						},
+						"slots": []
+					}
 				}
 			],
 			"risks": [],
@@ -2339,19 +4910,43 @@
 			"inferences": [
 				{
 					"title": "plain transfer, by shape",
+					"title_msg": {
+						"id": {
+							"kind": "TitleKindPlainTransfer"
+						},
+						"slots": []
+					},
 					"detail": "There is no calldata, so no function is named. If the recipient is a contract, its receive or fallback code still runs; this has not been checked.",
 					"basis": {
 						"kind": "Inference"
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "PlainTransferByShape"
+						},
+						"slots": []
+					}
 				},
 				{
 					"title": "Transaction type: not stated",
+					"title_msg": {
+						"id": {
+							"kind": "TitleTxTypeNotStated"
+						},
+						"slots": []
+					},
 					"detail": "No type and no type-specific fields: the wallet decides.",
 					"basis": {
 						"kind": "Inference"
 					},
-					"typed": null
+					"typed": null,
+					"msg": {
+						"id": {
+							"kind": "TxTypeNotStated"
+						},
+						"slots": []
+					}
 				}
 			],
 			"contracts": [],
@@ -2364,19 +4959,148 @@
 				"facts": [
 					{
 						"label": "State read at",
-						"value": "just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33, the 46th transaction (index 45) of block 26456564: the state after block 26456563, with the block's earlier transactions applied; block 26456563's state (hash 0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3), as returned by elume's RPC service (not proven); every read is pinned to that hash",
+						"label_msg": {
+							"id": {
+								"kind": "TitleStateReadAt"
+							},
+							"slots": []
+						},
+						"value": "just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33, the 46th transaction (index 45) of block 26456564: the state after block 26456563, with the block's earlier transactions applied; block 26456563's state (hash 0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3), as returned by Elume's RPC service (not proven); every read is pinned to that hash",
 						"basis": {
 							"kind": "Rpc",
-							"rpc": "elume's RPC service"
+							"rpc": "Elume's RPC service",
+							"rpc_msg": {
+								"id": {
+									"kind": "RpcNamePrivate"
+								},
+								"slots": []
+							}
 						},
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "StateReadAtPosition"
+							},
+							"slots": [
+								{
+									"name": "heading",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "PositionJustBefore"
+											},
+											"slots": [
+												{
+													"name": "tx",
+													"value": {
+														"kind": "Hash",
+														"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+													}
+												},
+												{
+													"name": "nth",
+													"value": {
+														"kind": "Ordinal",
+														"n": "46"
+													}
+												},
+												{
+													"name": "index",
+													"value": {
+														"kind": "Count",
+														"n": "45"
+													}
+												},
+												{
+													"name": "block",
+													"value": {
+														"kind": "Block",
+														"number": "26456564",
+														"hash": null
+													}
+												},
+												{
+													"name": "parent",
+													"value": {
+														"kind": "Block",
+														"number": "26456563",
+														"hash": null
+													}
+												}
+											]
+										}
+									}
+								},
+								{
+									"name": "block",
+									"value": {
+										"kind": "Block",
+										"number": "26456563",
+										"hash": null
+									}
+								},
+								{
+									"name": "hash",
+									"value": {
+										"kind": "Hash",
+										"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+									}
+								},
+								{
+									"name": "rpc",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "RpcNamePrivate"
+											},
+											"slots": []
+										}
+									}
+								}
+							]
+						}
 					},
 					{
 						"label": "Earlier in the block",
+						"label_msg": {
+							"id": {
+								"kind": "TitleEarlierInTheBlock"
+							},
+							"slots": []
+						},
 						"value": "what the 45 transactions before it changed (113 accounts, 240 storage slots), laid over that state: from the node's own trace of block 26456564 (debug_traceBlockByHash, prestateTracer), each transaction's starting state checked against what the ones before it left; not run here",
 						"basis": {
 							"kind": "Rpc",
-							"rpc": "elume's RPC service, its trace of block 26456564"
+							"rpc": "Elume's RPC service, its trace of block 26456564",
+							"rpc_msg": {
+								"id": {
+									"kind": "RpcTraceOfBlock"
+								},
+								"slots": [
+									{
+										"name": "rpc",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "RpcNamePrivate"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "block",
+										"value": {
+											"kind": "Block",
+											"number": "26456564",
+											"hash": null
+										}
+									}
+								]
+							}
 						},
 						"typed": {
 							"kind": "EarlierInBlock",
@@ -2387,34 +5111,350 @@
 							"block": "26456564",
 							"why_not": null,
 							"refusals": []
+						},
+						"msg": {
+							"id": {
+								"kind": "EarlierApplied"
+							},
+							"slots": [
+								{
+									"name": "n",
+									"value": {
+										"kind": "Count",
+										"n": "45"
+									}
+								},
+								{
+									"name": "accounts",
+									"value": {
+										"kind": "Count",
+										"n": "113"
+									}
+								},
+								{
+									"name": "slots",
+									"value": {
+										"kind": "Count",
+										"n": "240"
+									}
+								},
+								{
+									"name": "block",
+									"value": {
+										"kind": "Block",
+										"number": "26456564",
+										"hash": null
+									}
+								}
+							]
 						}
 					},
 					{
 						"label": "Run in",
+						"label_msg": {
+							"id": {
+								"kind": "TitleRunIn"
+							},
+							"slots": []
+						},
 						"value": "block 26456564, with its own header (time, gas limit, fee recipient), on the state with the block's earlier transactions applied, after 1 round of reads (3 state items, 2 read ahead because the request names them)",
 						"basis": {
 							"kind": "Rpc",
-							"rpc": "elume's RPC service"
+							"rpc": "Elume's RPC service",
+							"rpc_msg": {
+								"id": {
+									"kind": "RpcNamePrivate"
+								},
+								"slots": []
+							}
 						},
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "RunInBlockHeader"
+							},
+							"slots": [
+								{
+									"name": "run",
+									"value": {
+										"kind": "Block",
+										"number": "26456564",
+										"hash": null
+									}
+								},
+								{
+									"name": "state",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "StateEarlierApplied"
+											},
+											"slots": []
+										}
+									}
+								},
+								{
+									"name": "rounds",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "RoundsHinted"
+											},
+											"slots": [
+												{
+													"name": "n",
+													"value": {
+														"kind": "Count",
+														"n": "1"
+													}
+												},
+												{
+													"name": "reads",
+													"value": {
+														"kind": "Count",
+														"n": "3"
+													}
+												},
+												{
+													"name": "hinted",
+													"value": {
+														"kind": "Count",
+														"n": "2"
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
 					},
 					{
 						"label": "Gas used (simulated)",
+						"label_msg": {
+							"id": {
+								"kind": "TitleGasUsedSimulated"
+							},
+							"slots": []
+						},
 						"value": "21000",
 						"basis": {
 							"kind": "Simulated",
-							"on": "receipt-style gas used, refunds applied, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "receipt-style gas used, refunds applied, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowReceiptStyleGasUsedRefundsApplied"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
-						"typed": null
+						"typed": null,
+						"msg": null
 					},
 					{
 						"label": "Outcome",
+						"label_msg": {
+							"id": {
+								"kind": "TitleOutcome"
+							},
+							"slots": []
+						},
 						"value": "succeeds",
 						"basis": {
 							"kind": "Simulated",
-							"on": "this call's result, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "this call's result, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowThisCallSResult"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "RunOutcomeSucceeds"
+							},
+							"slots": []
+						}
 					}
 				],
 				"observed": [
@@ -2426,8 +5466,104 @@
 						"token": null,
 						"basis": {
 							"kind": "Simulated",
-							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
-						}
+							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowTheAccountSBalance"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						},
+						"change_raw": "-67031206500000000",
+						"calls": []
 					},
 					{
 						"account": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5",
@@ -2437,8 +5573,104 @@
 						"token": null,
 						"basis": {
 							"kind": "Simulated",
-							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
-						}
+							"on": "the account's balance, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowTheAccountSBalance"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						},
+						"change_raw": "67031206500000000",
+						"calls": []
 					}
 				],
 				"movements": [],
@@ -2448,21 +5680,149 @@
 				"heuristics": [
 					{
 						"title": "Assets leave your account and nothing comes back",
-						"detail": "In the observed state your account only loses assets (gas aside). That is what a payment or a gift looks like, and also what a drainer looks like: check where they go.",
+						"title_msg": {
+							"id": {
+								"kind": "TitleAssetsLeaveYours"
+							},
+							"slots": []
+						},
+						"detail": "In the observed state your account only loses assets (gas aside). A payment or a gift looks like this, and so does a request that sends them somewhere the signer did not mean them to go: check where they go.",
 						"basis": {
 							"kind": "Simulated",
-							"on": "your observed balance changes, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block"
+							"on": "your observed balance changes, on the state just before transaction 0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33 in block 26456564: block 26456563's state (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) as Elume's RPC service returned it, with what the 45 transactions before it changed, from the node's trace of the block",
+							"on_msg": {
+								"id": {
+									"kind": "BasisSimulatedOn"
+								},
+								"slots": [
+									{
+										"name": "how",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "SimHowYourObservedChanges"
+												},
+												"slots": []
+											}
+										}
+									},
+									{
+										"name": "on",
+										"value": {
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "StateJustBeforeApplied"
+												},
+												"slots": [
+													{
+														"name": "tx",
+														"value": {
+															"kind": "Hash",
+															"hash": "0x7274d7038c82c9dc401ce79d2ea18cddb74db31d26c6fa7cefd5436dcf6a7d33"
+														}
+													},
+													{
+														"name": "block",
+														"value": {
+															"kind": "Block",
+															"number": "26456564",
+															"hash": null
+														}
+													},
+													{
+														"name": "base",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "StateOfBlockAsReturned"
+																},
+																"slots": [
+																	{
+																		"name": "block",
+																		"value": {
+																			"kind": "Block",
+																			"number": "26456563",
+																			"hash": null
+																		}
+																	},
+																	{
+																		"name": "hash",
+																		"value": {
+																			"kind": "Hash",
+																			"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+																		}
+																	},
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													},
+													{
+														"name": "n",
+														"value": {
+															"kind": "Count",
+															"n": "45"
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
 						},
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "OnlyLosesAssets"
+							},
+							"slots": [
+								{
+									"name": "account",
+									"value": {
+										"kind": "Word",
+										"word": {
+											"kind": "AccountYours"
+										}
+									}
+								}
+							]
+						}
 					}
 				],
 				"unsupported": [
 					{
 						"title": "Fees, nonce and block",
+						"title_msg": {
+							"id": {
+								"kind": "TitleFeesNonceAndBlock"
+							},
+							"slots": []
+						},
 						"detail": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time, coinbase and randomness are its own header's. Rules: Osaka.",
 						"basis": {
 							"kind": "Inconclusive",
-							"reason": "not modelled by this simulation"
+							"reason": "not modelled by this simulation",
+							"reason_msg": {
+								"id": {
+									"kind": "BasisNotModelledByThisSimulation"
+								},
+								"slots": []
+							}
 						},
 						"typed": {
 							"kind": "RunEnvironment",
@@ -2471,17 +5831,30 @@
 							"rules": "OSAKA",
 							"chain": "1",
 							"rules_are_ethereums": false
-						}
+						},
+						"msg": null
 					}
 				],
 				"inferences": [
 					{
 						"title": "What a simulation cannot promise",
+						"title_msg": {
+							"id": {
+								"kind": "TitleWhatASimulationCannotPromise"
+							},
+							"slots": []
+						},
 						"detail": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
 						"basis": {
 							"kind": "Inference"
 						},
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "SimulationCannotPromise"
+							},
+							"slots": []
+						}
 					}
 				],
 				"position": {
@@ -2492,7 +5865,51 @@
 					"block": "26456564",
 					"index": 45,
 					"applied_earlier": true,
-					"sentence": "just before the 46th transaction (index 45) of block 26456564: the state after block 26456563 (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) with the block's 45 earlier transactions applied"
+					"sentence": "just before the 46th transaction (index 45) of block 26456564: the state after block 26456563 (0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3) with the block's 45 earlier transactions applied",
+					"sentence_msg": {
+						"id": {
+							"kind": "StatePosApplied"
+						},
+						"slots": [
+							{
+								"name": "nth",
+								"value": {
+									"kind": "Ordinal",
+									"n": "46"
+								}
+							},
+							{
+								"name": "index",
+								"value": {
+									"kind": "Count",
+									"n": "45"
+								}
+							},
+							{
+								"name": "block",
+								"value": {
+									"kind": "Block",
+									"number": "26456564",
+									"hash": null
+								}
+							},
+							{
+								"name": "parent",
+								"value": {
+									"kind": "Block",
+									"number": "26456563",
+									"hash": null
+								}
+							},
+							{
+								"name": "hash",
+								"value": {
+									"kind": "Hash",
+									"hash": "0x7aa88d283cfc3a71af43016a228c4822167ead3b01b74f193a019efca5fcf8f3"
+								}
+							}
+						]
+					}
 				},
 				"errors": [],
 				"outcome": {
@@ -2500,10 +5917,14 @@
 				},
 				"gas_used": "21000",
 				"control_events": [],
+				"approval_events": [],
 				"attempted": [],
 				"tokens": [],
 				"event_differences": [],
-				"current_nonce": null
+				"current_nonce": null,
+				"allowance_uses": [],
+				"allowances_left": [],
+				"debt_tokens": []
 			},
 			"signature": null,
 			"accounts": [
@@ -2512,7 +5933,29 @@
 					"is_contract": false,
 					"code_basis": {
 						"kind": "Rpc",
-						"rpc": "its code, read on chain 1 at block 26456563"
+						"rpc": "its code, read on chain 1 at block 26456563",
+						"rpc_msg": {
+							"id": {
+								"kind": "CodeReadAt"
+							},
+							"slots": [
+								{
+									"name": "chain",
+									"value": {
+										"kind": "Ident",
+										"ident": "1"
+									}
+								},
+								{
+									"name": "block",
+									"value": {
+										"kind": "Block",
+										"number": "26456563",
+										"hash": null
+									}
+								}
+							]
+						}
 					},
 					"identity": null,
 					"profile": {
@@ -2528,7 +5971,21 @@
 						"transactions": null,
 						"basis": {
 							"kind": "Claim",
-							"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+							"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+							"source_msg": {
+								"id": {
+									"kind": "BlockscoutAnswerFor"
+								},
+								"slots": [
+									{
+										"name": "url",
+										"value": {
+											"kind": "Ident",
+											"ident": "https://eth.blockscout.com"
+										}
+									}
+								]
+							}
 						}
 					},
 					"delegated_to": null,
@@ -2583,7 +6040,7 @@
 									"token": "0x367F1Ec592Cdb20E2eCbdebE5b6e3884DcF9d4ba",
 									"symbol": "ETH",
 									"decimals": 18,
-									"raw": "79549666029279048697024765888162550409694535993136649926817444912543953117423",
+									"raw": "104887581257029789669279362036843902641164393332188358558104422921188980463091",
 									"markers": [
 										{
 											"kind": "OnNoList",
@@ -2597,7 +6054,7 @@
 									"token": "0xcC3D6d99A61ec26A056f0bC0CDfa5D4bb3890244",
 									"symbol": "ERC20",
 									"decimals": 18,
-									"raw": "7179610255956426557292900257732608001400795577111297402156454907598247092468",
+									"raw": "3569503174378118673654750154241983269553156749752865023579036914264992028154",
 									"markers": [
 										{
 											"kind": "OnNoList",
@@ -2611,7 +6068,7 @@
 									"token": "0x534e574BF438Af1D3C56630359152D774e299e1D",
 									"symbol": "ETH",
 									"decimals": 18,
-									"raw": "616600000000000000000",
+									"raw": "1609100000000000000000",
 									"markers": [
 										{
 											"kind": "OnNoList",
@@ -2650,10 +6107,75 @@
 										"kind": "Code"
 									},
 									"label": "Code",
+									"label_msg": {
+										"id": {
+											"kind": "TitleProfileCode"
+										},
+										"slots": []
+									},
 									"text": "no code at this block: an account",
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "its code, read on chain 1 at block 26456563 (elume's RPC service)"
+										"rpc": "its code, read on chain 1 at block 26456563 (Elume's RPC service)",
+										"rpc_msg": {
+											"id": {
+												"kind": "ReadOnChainAt"
+											},
+											"slots": [
+												{
+													"name": "what",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "ProfileReadCode"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "chain",
+													"value": {
+														"kind": "Ident",
+														"ident": "1"
+													}
+												},
+												{
+													"name": "at",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "AtBlockN"
+															},
+															"slots": [
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456563",
+																		"hash": null
+																	}
+																}
+															]
+														}
+													}
+												},
+												{
+													"name": "rpc",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "RpcNamePrivate"
+															},
+															"slots": []
+														}
+													}
+												}
+											]
+										}
 									}
 								},
 								{
@@ -2661,10 +6183,75 @@
 										"kind": "Nonce"
 									},
 									"label": "Nonce",
+									"label_msg": {
+										"id": {
+											"kind": "TitleNonce"
+										},
+										"slots": []
+									},
 									"text": "79 transactions sent",
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26456563 (elume's RPC service)"
+										"rpc": "its nonce (eth_getTransactionCount), read on chain 1 at block 26456563 (Elume's RPC service)",
+										"rpc_msg": {
+											"id": {
+												"kind": "ReadOnChainAt"
+											},
+											"slots": [
+												{
+													"name": "what",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "ProfileReadNonce"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "chain",
+													"value": {
+														"kind": "Ident",
+														"ident": "1"
+													}
+												},
+												{
+													"name": "at",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "AtBlockN"
+															},
+															"slots": [
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456563",
+																		"hash": null
+																	}
+																}
+															]
+														}
+													}
+												},
+												{
+													"name": "rpc",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "RpcNamePrivate"
+															},
+															"slots": []
+														}
+													}
+												}
+											]
+										}
 									}
 								},
 								{
@@ -2672,10 +6259,75 @@
 										"kind": "Balance"
 									},
 									"label": "Native balance",
+									"label_msg": {
+										"id": {
+											"kind": "TitleProfileNativeBalance"
+										},
+										"slots": []
+									},
 									"text": "391538962492342 wei",
 									"basis": {
 										"kind": "Rpc",
-										"rpc": "its balance (eth_getBalance), read on chain 1 at block 26456563 (elume's RPC service)"
+										"rpc": "its balance (eth_getBalance), read on chain 1 at block 26456563 (Elume's RPC service)",
+										"rpc_msg": {
+											"id": {
+												"kind": "ReadOnChainAt"
+											},
+											"slots": [
+												{
+													"name": "what",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "ProfileReadBalance"
+															},
+															"slots": []
+														}
+													}
+												},
+												{
+													"name": "chain",
+													"value": {
+														"kind": "Ident",
+														"ident": "1"
+													}
+												},
+												{
+													"name": "at",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "AtBlockN"
+															},
+															"slots": [
+																{
+																	"name": "block",
+																	"value": {
+																		"kind": "Block",
+																		"number": "26456563",
+																		"hash": null
+																	}
+																}
+															]
+														}
+													}
+												},
+												{
+													"name": "rpc",
+													"value": {
+														"kind": "Nested",
+														"msg": {
+															"id": {
+																"kind": "RpcNamePrivate"
+															},
+															"slots": []
+														}
+													}
+												}
+											]
+										}
 									}
 								},
 								{
@@ -2683,10 +6335,30 @@
 										"kind": "Tokens"
 									},
 									"label": "Token holdings",
-									"text": "0.007809 USDT, 1 HEX, 79549666029279048697024765888162550409694535993136649926817.444912543953117423 ETH, 7179610255956426557292900257732608001400795577111297402156.454907598247092468 ERC20, 616.6 ETH, 6 ChinaHorse",
+									"label_msg": {
+										"id": {
+											"kind": "TitleProfileTokenHoldings"
+										},
+										"slots": []
+									},
+									"text": "0.007809 USDT, 1 HEX, 104887581257029789669279362036843902641164393332188358558104.422921188980463091 ETH, 3569503174378118673654750154241983269553156749752865023579.036914264992028154 ERC20, 1609.1 ETH, 6 ChinaHorse",
 									"basis": {
 										"kind": "Claim",
-										"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+										"source_msg": {
+											"id": {
+												"kind": "BlockscoutAnswerFor"
+											},
+											"slots": [
+												{
+													"name": "url",
+													"value": {
+														"kind": "Ident",
+														"ident": "https://eth.blockscout.com"
+													}
+												}
+											]
+										}
 									}
 								},
 								{
@@ -2694,10 +6366,30 @@
 										"kind": "Transactions"
 									},
 									"label": "Transactions",
+									"label_msg": {
+										"id": {
+											"kind": "TitleProfileTransactions"
+										},
+										"slots": []
+									},
 									"text": "50 or more (Blockscout's first page)",
 									"basis": {
 										"kind": "Claim",
-										"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+										"source_msg": {
+											"id": {
+												"kind": "BlockscoutAnswerFor"
+											},
+											"slots": [
+												{
+													"name": "url",
+													"value": {
+														"kind": "Ident",
+														"ident": "https://eth.blockscout.com"
+													}
+												}
+											]
+										}
 									}
 								},
 								{
@@ -2705,10 +6397,30 @@
 										"kind": "FirstTransaction"
 									},
 									"label": "First transaction",
+									"label_msg": {
+										"id": {
+											"kind": "TitleProfileFirstTransaction"
+										},
+										"slots": []
+									},
 									"text": "0x8cc0addb763ca152bcdc9de3ac8de8e360dd3db595c3e83b576d11f934a5c0b2 in block 21498280 (2024-12-28T03:29:23.000000Z)",
 									"basis": {
 										"kind": "Claim",
-										"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+										"source": "Blockscout's answer for the address (https://eth.blockscout.com)",
+										"source_msg": {
+											"id": {
+												"kind": "BlockscoutAnswerFor"
+											},
+											"slots": [
+												{
+													"name": "url",
+													"value": {
+														"kind": "Ident",
+														"ident": "https://eth.blockscout.com"
+													}
+												}
+											]
+										}
 									}
 								},
 								{
@@ -2716,10 +6428,22 @@
 										"kind": "GoPlus"
 									},
 									"label": "GoPlus",
+									"label_msg": {
+										"id": {
+											"kind": "TitleProfileGoPlus"
+										},
+										"slots": []
+									},
 									"text": "GoPlus sets none of its flag fields for this address",
 									"basis": {
 										"kind": "Claim",
-										"source": "GoPlus's address security API (a closed service)"
+										"source": "GoPlus's address security API (a closed service)",
+										"source_msg": {
+											"id": {
+												"kind": "BasisGoPlusSAddressSecurityAPIAClosed"
+											},
+											"slots": []
+										}
 									}
 								}
 							],
@@ -2729,6 +6453,12 @@
 										"kind": "Name"
 									},
 									"why": "Blockscout gives it no name",
+									"why_msg": {
+										"id": {
+											"kind": "GapBlockscoutNoName"
+										},
+										"slots": []
+									},
 									"reason": {
 										"kind": "NoRecord"
 									}
@@ -2741,8 +6471,68 @@
 							},
 							"address_kind_basis": {
 								"kind": "Rpc",
-								"rpc": "its code and nonce, read on chain 1 at block 26456563 (elume's RPC service)"
-							}
+								"rpc": "its code and nonce, read on chain 1 at block 26456563 (Elume's RPC service)",
+								"rpc_msg": {
+									"id": {
+										"kind": "ReadOnChainAt"
+									},
+									"slots": [
+										{
+											"name": "what",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "ProfileReadCodeNonce"
+													},
+													"slots": []
+												}
+											}
+										},
+										{
+											"name": "chain",
+											"value": {
+												"kind": "Ident",
+												"ident": "1"
+											}
+										},
+										{
+											"name": "at",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "AtBlockN"
+													},
+													"slots": [
+														{
+															"name": "block",
+															"value": {
+																"kind": "Block",
+																"number": "26456563",
+																"hash": null
+															}
+														}
+													]
+												}
+											}
+										},
+										{
+											"name": "rpc",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "RpcNamePrivate"
+													},
+													"slots": []
+												}
+											}
+										}
+									]
+								}
+							},
+							"at_time": "1795180799"
 						},
 						"deployer": null,
 						"lists": {
@@ -2760,7 +6550,13 @@
 							"coverage": {
 								"kind": "OnNoList"
 							},
-							"summary": "not on any list"
+							"summary": "not on any list",
+							"summary_msg": {
+								"id": {
+									"kind": "OnNoList"
+								},
+								"slots": []
+							}
 						},
 						"list_differences": [],
 						"tags": [
@@ -2785,12 +6581,24 @@
 						"publisher": "Uniswap Labs",
 						"home": "https://tokens.uniswap.org",
 						"licence": "none stated",
+						"licence_msg": {
+							"id": {
+								"kind": "ListLicenceNoneStated"
+							},
+							"slots": []
+						},
 						"note": "the list file states no licence",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteFileNoLicence"
+							},
+							"slots": []
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 1973,
 							"skipped": 203,
@@ -2807,12 +6615,14 @@
 						"publisher": "Safe (safe-global)",
 						"home": "https://github.com/safe-global/safe-deployments",
 						"licence": "MIT",
+						"licence_msg": null,
 						"note": null,
+						"note_msg": null,
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 7152,
 							"skipped": 0,
@@ -2829,12 +6639,24 @@
 						"publisher": "Uniswap Labs",
 						"home": "https://github.com/Uniswap/contracts",
 						"licence": "none stated",
+						"licence_msg": {
+							"id": {
+								"kind": "ListLicenceNoneStated"
+							},
+							"slots": []
+						},
 						"note": "the repository names no licence",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteRepoNoLicence"
+							},
+							"slots": []
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [
 								"1"
 							],
@@ -2853,12 +6675,19 @@
 						"publisher": "0xB10C",
 						"home": "https://github.com/0xB10C/ofac-sanctioned-digital-currency-addresses",
 						"licence": "MIT",
+						"licence_msg": null,
 						"note": "generated each night from the list of the US Treasury",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteOfacNightly"
+							},
+							"slots": []
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 135,
 							"skipped": 86,
@@ -2875,12 +6704,27 @@
 						"publisher": "ScamSniffer",
 						"home": "https://github.com/scamsniffer/scam-database",
 						"licence": "GPL-3.0",
+						"licence_msg": null,
 						"note": "the address file is frozen since 2024-02",
+						"note_msg": {
+							"id": {
+								"kind": "ListNoteFrozenSince"
+							},
+							"slots": [
+								{
+									"name": "month",
+									"value": {
+										"kind": "Ident",
+										"ident": "2024-02"
+									}
+								}
+							]
+						},
 						"enabled": true,
 						"user_added": false,
 						"load": {
 							"kind": "Loaded",
-							"fetched_at": "1795292647",
+							"fetched_at": "1795405441",
 							"chains": [],
 							"entries": 2530,
 							"skipped": 0,
@@ -2903,17 +6747,48 @@
 					{
 						"term": "Calldata Digest",
 						"covers": "the calldata (to 0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5), 0 bytes",
-						"why": "the call carries no calldata (a plain value transfer): ERC-8213 defines a Calldata Digest for non-empty calldata only"
+						"covers_msg": {
+							"id": {
+								"kind": "CoversCalldataTo"
+							},
+							"slots": [
+								{
+									"name": "to",
+									"value": {
+										"kind": "Address",
+										"address": "0xEdb32E9686dd287cF2C7615e36C5665fa41Da7B5"
+									}
+								},
+								{
+									"name": "bytes",
+									"value": {
+										"kind": "Bytes",
+										"n": "0"
+									}
+								}
+							]
+						},
+						"why": "the call carries no calldata (a plain value transfer): ERC-8213 defines a Calldata Digest for non-empty calldata only",
+						"why_msg": {
+							"id": {
+								"kind": "DigestGapNoCalldata"
+							},
+							"slots": []
+						}
 					}
 				]
 			},
-			"views": []
+			"views": [],
+			"perspective": {
+				"kind": "Signer"
+			},
+			"mined": null
 		}
 	},
 	"run": {
 		"complete": true,
 		"pending": [],
-		"elapsedMs": 5374,
+		"elapsedMs": 8236,
 		"subrequests": {
 			"http": 4,
 			"rpc": 4,
@@ -2927,7 +6802,7 @@
 	},
 	"explanations": {
 		"en": {
-			"recordedAt": "2026-11-21T20:25:59.683Z",
+			"recordedAt": "2026-11-26T08:17:31.895Z",
 			"explanation": {
 				"locale": "en",
 				"lines": [],
@@ -2938,13 +6813,45 @@
 				"verified": true,
 				"degraded": false,
 				"turns": 0,
-				"model": "none",
-				"skipped": "the core marks the overview complete"
+				"model": "anthropic/claude-haiku-5.5",
+				"skipped": "no code: a plain send to an account without code, said in full",
+				"skipKind": "no_code",
+				"plain": {
+					"text": "You send ≈0.0670312 ETH to 0xEdb3…a7B5.",
+					"facts": [
+						"P1",
+						"P2",
+						"P4"
+					],
+					"relations": [
+						"destination"
+					],
+					"gloss": null,
+					"basis": "Inference",
+					"support": [
+						{
+							"kind": "card",
+							"cites": [
+								"E5",
+								"E7"
+							],
+							"answer": "what"
+						},
+						{
+							"kind": "simulation",
+							"cites": [
+								"E23",
+								"E24"
+							],
+							"answer": "now"
+						}
+					]
+				}
 			},
-			"costUsd": 0
+			"costUsd": 0.00021441
 		},
 		"zh": {
-			"recordedAt": "2026-11-21T20:25:59.683Z",
+			"recordedAt": "2026-11-26T08:17:34.793Z",
 			"explanation": {
 				"locale": "zh",
 				"lines": [],
@@ -2955,10 +6862,42 @@
 				"verified": true,
 				"degraded": false,
 				"turns": 0,
-				"model": "none",
-				"skipped": "the core marks the overview complete"
+				"model": "anthropic/claude-haiku-5.5",
+				"skipped": "no code: a plain send to an account without code, said in full",
+				"skipKind": "no_code",
+				"plain": {
+					"text": "你把 ≈0.0670312 ETH 转给 0xEdb3…a7B5。",
+					"facts": [
+						"P1",
+						"P2",
+						"P4"
+					],
+					"relations": [
+						"destination"
+					],
+					"gloss": null,
+					"basis": "Inference",
+					"support": [
+						{
+							"kind": "card",
+							"cites": [
+								"E5",
+								"E7"
+							],
+							"answer": "what"
+						},
+						{
+							"kind": "simulation",
+							"cites": [
+								"E23",
+								"E24"
+							],
+							"answer": "now"
+						}
+					]
+				}
 			},
-			"costUsd": 0
+			"costUsd": 0.00023096
 		}
 	}
 }

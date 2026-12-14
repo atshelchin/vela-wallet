@@ -119,7 +119,8 @@ describe('numbers on cards and titles', () => {
 				}
 			}
 		}
-	});
+		// Loads every case's snapshot: allowed longer under a full parallel run.
+	}, 30_000);
 
 	it('count what the gist counts', async () => {
 		expect(countOf(await loadSnapshot('eip7702-batch-approve-2025'))).toBe(10);

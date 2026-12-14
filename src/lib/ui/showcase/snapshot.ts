@@ -9,6 +9,7 @@
  */
 import type { InspectView, Report } from '#lib/core/inspect.ts';
 import type { Explanation } from '#lib/explain/types.ts';
+import type { LangKey } from '#lib/locale/registry.ts';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -73,8 +74,8 @@ export interface Snapshot {
 	 * metadata (name, date, loss, sources, what happened, decisive findings).
 	 */
 	meta: Record<string, unknown>;
-	/** Optional: recorded AI explanations by locale (`en`, `zh`). */
-	explanations?: Partial<Record<'en' | 'zh', RecordedExplanation>>;
+	/** Optional: recorded AI explanations by locale key (`en`, `zh`). */
+	explanations?: Partial<Record<LangKey, RecordedExplanation>>;
 }
 
 /** Why a file is not a snapshot; null when it is one. */

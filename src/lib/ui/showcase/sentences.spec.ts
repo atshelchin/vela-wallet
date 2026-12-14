@@ -63,7 +63,8 @@ describe('recorded cases, as shown', () => {
 			);
 			if (!evidence) {
 				expect(used.kind).toBe('none');
-				expect(header).toContain(sc.t.case.stateNone);
+				// Without a date the line starts its sentence: the first letter is capitalised.
+				expect(header.toLowerCase()).toContain(sc.t.case.stateNone.toLowerCase());
 				return;
 			}
 			expect(used.kind, evidence).not.toBe('none');

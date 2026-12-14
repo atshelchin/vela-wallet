@@ -12,6 +12,7 @@
 
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { i18n } from '../i18n/index.svelte.ts';
 	import { sc } from '../i18n/showcase/index.ts';
 
 	let { size = 'large', hint = false }: { size?: 'small' | 'large'; hint?: boolean } = $props();
@@ -28,7 +29,7 @@
 <span class="wrap" class:with-hint={hint}>
 	<a
 		class="btn {size} scan"
-		href={resolve('/scan')}
+		href={i18n.href(resolve('/scan'))}
 		title={sc.t.landing.scanHint}
 		data-testid="scan-button"
 		onclick={remember}

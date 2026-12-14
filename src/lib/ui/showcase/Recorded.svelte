@@ -12,9 +12,10 @@
 	import { CHAIN_NAMES } from '../chains.ts';
 	import { encodeInspection } from '../deeplink.ts';
 	import { i18n } from '../i18n/index.svelte.ts';
+	import { asideOf } from '../sep.ts';
 	import { sc } from '../i18n/showcase/index.ts';
-	import { incidentDate, positionWhy, stateUsed, unpinnedCards } from './reading.ts';
-	import { metaText, type Snapshot } from './snapshot.ts';
+	import { positionWhy, stateUsed, unpinnedCards } from './reading.ts';
+	import type { Snapshot } from './snapshot.ts';
 
 	let {
 		snapshot,
@@ -28,11 +29,9 @@
 	} = $props();
 	const s = $derived(sc.t.case);
 	const at = $derived(snapshot.at);
-	const date = $derived(
-		snapshot.shelf === 'incident'
-			? incidentDate(metaText(snapshot, 'date'), i18n.locale.intl)
-			: null
-	);
+	// The incident's own date is "What happened"'s, right above: beside the block's state it read
+	// as that block's date (an approval signed the day before the loss), so it is not repeated (u23 D9).
+	const date: string | null = null;
 	/** Exactly what the report says it used: its own "State read at" (or "Read at"). */
 	const used = $derived(stateUsed(snapshot));
 	const state = $derived(
@@ -44,6 +43,9 @@
 					? s.stateAfter(used.block)
 					: s.stateNone
 	);
+	/** Without a date before it, the state line starts the sentence: its first letter capitalised. */
+	const sentenceStart = (t: string) =>
+		t ? t.charAt(0).toLocaleUpperCase(i18n.locale.intl) + t.slice(1) : t;
 	/** The case asked for the incident's own position and the report is not there. */
 	const moved = $derived(!!at.wanted && used.kind !== 'before-tx');
 	const why = $derived(positionWhy(snapshot));
@@ -61,7 +63,7 @@
 					: s.whyOther
 	);
 	const live = $derived(
-		`${resolve('/inspect')}#${encodeInspection({
+		`${i18n.href(resolve('/inspect'))}#${encodeInspection({
 			request: snapshot.request,
 			chain: snapshot.input.chain ?? undefined,
 			at: at.value ?? undefined,
@@ -75,17 +77,19 @@
 		<p class="state" data-testid="recorded-state">
 			{#if date}<span class="date">{date}</span><span aria-hidden="true" class="sep"
 					>&nbsp;·&nbsp;</span
-				>{/if}<span>{state}</span>{#if moved}<span class="moved"
-					>{` (${s.notIncidentPosition})`}</span
+				>{/if}<span>{date ? state : sentenceStart(state)}</span>{#if moved}<span class="moved"
+					>{asideOf(i18n.code, s.notIncidentPosition)}</span
 				>{/if}
 		</p>
 		<p class="when">{s.recorded(snapshot.recordedAt)}</p>
 	</div>
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-	<a class="btn small" href={live} title={i18n.t.landing.examplesLede}>
+	<a class="btn small" href={live} title={s.runLiveHint} data-testid="run-live">
 		{s.runLive}
 		<Icon name="arrow" size={14} />
 	</a>
+	<!-- What it will do, in sight (u23 D9): the same block, read live; never "now" as "today". -->
+	<p class="live-hint" data-testid="run-live-hint">{s.runLiveHint}</p>
 	{#if !compact && (contractsNow || whyText || more)}
 		<details class="why" data-testid="recorded-why">
 			<summary>{s.aboutRecording}</summary>
@@ -106,6 +110,12 @@
 </div>
 
 <style>
+	.live-hint {
+		margin: 0;
+		color: var(--ink-3);
+		font-size: var(--text-xs);
+		line-height: 1.45;
+	}
 	.recorded {
 		display: flex;
 		flex-wrap: wrap;

@@ -10,6 +10,7 @@
 	import { resolve } from '$app/paths';
 	import LumenShow from '#lib/lumen/LumenShow.svelte';
 	import Icon from '../Icon.svelte';
+	import Unbroken from '../text/Unbroken.svelte';
 	import { i18n } from '../i18n/index.svelte.ts';
 	import { sc, wordsOf } from '../i18n/showcase/index.ts';
 	import OriginalMark from '../OriginalMark.svelte';
@@ -18,6 +19,8 @@
 	import { countOf, withCount } from './reading.ts';
 	import Recorded from './Recorded.svelte';
 	import { metaText, type Snapshot } from './snapshot.ts';
+	import { sourceText } from './source.ts';
+	import { isEnglish } from '../result/rows.ts';
 
 	let { snapshot }: { snapshot: Snapshot } = $props();
 	const s = $derived(sc.t.case);
@@ -26,14 +29,16 @@
 	/** Any number in the title or its line comes from the recorded gist. */
 	const fill = (text: string) => withCount(text, countOf(snapshot), i18n.locale.intl);
 
-	/** Where the request comes from, without the repository's paths. */
-	const sourceLabel = (source: string | null) =>
-		source
-			?.replace(
-				/rust\/crates\/elume-core\/src\/inspect\/fixtures\/([\w/.-]+?)(?:\.json)?(?=\s|$|\))/g,
-				(_, name: string) => s.corpus(name)
-			)
-			.replace(/src\/lib\/ui\/examples/g, s.corpus('examples')) ?? null;
+	/** Where the request comes from, in this locale's words (the recorder writes English). */
+	const sourceLabel = (source: string | null) => (source ? sourceText(source, s.source) : null);
+	/** The recorder's engine line in this locale's words (its own fixed format), else as it is. */
+	const engineText = (e: string) => {
+		const m =
+			/^elume-core (\S+) · server shell \(sources not compiled: the channel's verification\) · deadline (\d+) s · (\d+) requests$/.exec(
+				e
+			);
+		return m ? s.engineWords(m[1], m[2], m[3]) : e;
+	};
 	const dev = $derived(
 		[
 			[s.sourceOf, sourceLabel(metaText(snapshot, 'source'))],
@@ -41,16 +46,20 @@
 			[s.signerNote, metaText(snapshot, 'signer_note')],
 			[s.notKnowable, metaText(snapshot, 'not_knowable')],
 			[s.fields.tx, metaText(snapshot, 'tx')],
-			[s.engine, snapshot.engine]
+			[s.engine, engineText(snapshot.engine)]
 		].filter((row): row is [string, string] => !!row[1])
 	);
+	/** The block the recording ran on, from its typed position. */
+	const block = $derived(snapshot.at.block);
 </script>
 
 <article class="case" data-testid="case" data-case={snapshot.id}>
 	<header class="head">
-		<a class="back" href={resolve('/cases')}><Icon name="back" size={14} />{sc.t.cases.back}</a>
+		<a class="back" href={i18n.href(resolve('/cases'))}
+			><Icon name="back" size={14} />{sc.t.cases.back}</a
+		>
 		<!-- The same title and line as its card on the shelf. -->
-		<h1>{fill(w.cardTitle ?? w.title)}</h1>
+		<h1><Unbroken text={fill(w.cardTitle ?? w.title)} /></h1>
 		<p class="line">{fill(w.cardLine ?? w.line)}</p>
 		{#if snapshot.meta.constructed === true}<p class="constructed">{s.constructed}</p>{/if}
 	</header>
@@ -58,7 +67,9 @@
 	{#if incident}
 		<IncidentFacts {snapshot} />
 	{:else if w.usedFor}
-		<p class="used" data-testid="used-for"><strong>{s.usedForTitle}</strong> {w.usedFor}</p>
+		<p class="used" data-testid="used-for">
+			<strong>{s.usedForTitle}</strong>{s.labelGap}{w.usedFor}
+		</p>
 	{/if}
 
 	<section class="reading-pane" aria-label={s.elumeTitle}>
@@ -73,19 +84,27 @@
 </article>
 
 {#snippet devRows()}
-	<p class="label">{s.devTitle}</p>
-	<dl class="dev" data-testid="dev-notes">
-		{#each dev as [label, value] (label)}
-			<div>
-				<dt>{label}</dt>
-				<dd>
-					{#if i18n.foreign && label !== s.fields.tx}<OriginalMark compact />{/if}<span lang="en"
-						>{value}</span
-					>
-				</dd>
-			</div>
-		{/each}
-	</dl>
+	<!-- In plain words first: when, at which block, and that it can run live. -->
+	<p data-testid="recording-plain">
+		{s.recordingPlain(snapshot.recordedAt, block, snapshot.at.position === 'tx')}
+	</p>
+	<details class="tech" data-testid="tech-details">
+		<summary>{s.techTitle}</summary>
+		<p class="label">{s.devTitle}</p>
+		<dl class="dev" data-testid="dev-notes">
+			{#each dev as [label, value] (label)}
+				{@const english = i18n.foreign && isEnglish(value)}
+				<div>
+					<dt>{label}</dt>
+					<dd>
+						{#if english}<OriginalMark compact />{/if}<span lang={english ? 'en' : undefined}
+							>{value}</span
+						>
+					</dd>
+				</div>
+			{/each}
+		</dl>
+	</details>
 {/snippet}
 
 <style>

@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { i18n } from '../i18n/index.svelte.ts';
+	import Unbroken from '../text/Unbroken.svelte';
 	import { sc, wordsOf } from '../i18n/showcase/index.ts';
 	import { incidentDate, withCount } from './reading.ts';
 	import { caseOf } from './cases.ts';
@@ -22,9 +23,20 @@
 	const when = $derived(incidentDate(date ?? null, i18n.locale.intl));
 </script>
 
-<a class="card" href={resolve('/cases/[id]', { id })} data-shelf={shelf} data-testid="case-card">
+<a
+	class="card"
+	href={i18n.href(resolve('/cases/[id]', { id }))}
+	data-shelf={shelf}
+	data-testid="case-card"
+	aria-label={sc.t.cases.cardLabel(
+		fill(w.cardTitle ?? w.title),
+		constructed ? sc.t.cases.example : null,
+		fill(w.cardLine ?? w.line),
+		when
+	)}
+>
 	<span class="title"
-		>{fill(w.cardTitle ?? w.title)}{#if constructed}<span class="example" data-testid="card-example"
+		><Unbroken text={fill(w.cardTitle ?? w.title)} />{#if constructed}<span class="example" data-testid="card-example"
 				>{sc.t.cases.example}</span
 			>{/if}</span
 	>

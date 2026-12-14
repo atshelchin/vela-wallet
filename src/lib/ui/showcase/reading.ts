@@ -3,6 +3,8 @@
  * statements the recorded reading contains (by exact title, as the core
  * wrote it), and the raw request, unfolded for reading.
  */
+import { sayIn } from '#lib/locale/text/say.ts';
+import { localeOfIntl } from '#lib/locale/dates.ts';
 import { metaList, type Snapshot } from './snapshot.ts';
 
 /** Every `title` string in a value: the report's statements, gist notes and sources. */
@@ -180,6 +182,16 @@ export function countOf(s: Snapshot): number | null {
 		.reduce((n, i) => n + (i.count && i.count > 0 ? i.count : 1), 0);
 }
 
-/** A card's words with its `{n}` filled from the gist's count. */
+/**
+ * A card's words with its `{n}` filled from the gist's count: the text is a template
+ * (#lib/locale/text/template.ts), so a locale's noun can agree with the count
+ * (`{n} {n|one:вызов|few:вызова|many:вызовов|other:вызова}`).
+ */
 export const withCount = (text: string, n: number | null, intl: string): string =>
-	n === null ? text : text.replace(/\{n\}/g, new Intl.NumberFormat(intl).format(n));
+	keepSeparator(n === null ? text : sayIn(localeOfIntl(intl), text, { n }));
+
+/**
+ * A title's " · " (what it is · whose, when): the dot stays on the line of the words before it, so
+ * a wrapped title never starts a line with it ("… a uno sconosciuto\n· Curve 2022").
+ */
+const keepSeparator = (text: string) => text.replace(/ · /g, '\u00a0· ');

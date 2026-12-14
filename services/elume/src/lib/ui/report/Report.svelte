@@ -370,14 +370,11 @@
 								{#if row.bytes != null}<dd>{partyWordsOf(i18n.code).compare.bytes(row.bytes)}</dd>
 								{:else if row.value !== 'not set' && THIRD_KEYS.has(row.key)}{@const q = rowOfKey(
 										i18n.code
-									).quotes}<dd>
+									).quotes}
+									<dd>
 										<!-- The request's own words (a domain's name, a type, a message): framed as
 										     a third party's, escapes for hidden characters (u23 F4). -->
-										{q[0]}<Third
-											text={row.value}
-											max={240}
-											collapse
-										/>{q[1]}
+										{q[0]}<Third text={row.value} max={240} collapse />{q[1]}
 									</dd>{:else}<dd lang="en" class:mono={/^0x/.test(row.value)}>
 										{row.value === 'not set'
 											? t.details.notSet

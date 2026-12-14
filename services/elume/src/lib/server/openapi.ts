@@ -123,11 +123,7 @@ export function openapi(origin: string) {
 					type: 'object',
 					description:
 						'Exactly one of request, signthis and airkeys. The body is at most 256 KiB, or 1.5 MiB with signthis or airkeys',
-					oneOf: [
-						{ required: ['request'] },
-						{ required: ['signthis'] },
-						{ required: ['airkeys'] }
-					],
+					oneOf: [{ required: ['request'] }, { required: ['signthis'] }, { required: ['airkeys'] }],
 					additionalProperties: false,
 					properties: {
 						signthis: {
@@ -663,13 +659,20 @@ export function openapi(origin: string) {
 							description:
 								'Only for a signthis request: what Elume computed from it, so a caller can check that the report is of the bytes about to be signed',
 							properties: {
-								requestHash: { type: 'string', description: 'SHA-256 of the request bytes, 0x hex' },
+								requestHash: {
+									type: 'string',
+									description: 'SHA-256 of the request bytes, 0x hex'
+								},
 								id: { type: 'string' },
 								method: { enum: ['get', 'create'] },
-								rpId: { type: ['string', 'null'], description: 'As the request names it; not checked' },
+								rpId: {
+									type: ['string', 'null'],
+									description: 'As the request names it; not checked'
+								},
 								challenge: {
 									type: 'string',
-									description: 'The challenge built from the recipe, 0x hex (the digest the passkey signs)'
+									description:
+										'The challenge built from the recipe, 0x hex (the digest the passkey signs)'
 								},
 								fingerprint: {
 									type: 'string',
@@ -685,7 +688,10 @@ export function openapi(origin: string) {
 								chain: { type: ['string', 'null'], description: 'The signed chain, decimal' },
 								account: { type: 'string' },
 								multisig: { type: ['string', 'null'] },
-								request: { type: 'string', description: 'The engine request explained, as JSON text' }
+								request: {
+									type: 'string',
+									description: 'The engine request explained, as JSON text'
+								}
 							}
 						},
 						airkeys: {
@@ -893,7 +899,9 @@ export function openapi(origin: string) {
 						"Begin a client's sign-in: a nonce for its EIP-4361 message (single use, 10 minutes), and what the message must name",
 					requestBody: {
 						required: false,
-						content: { 'application/json': { schema: { type: 'object', additionalProperties: false } } }
+						content: {
+							'application/json': { schema: { type: 'object', additionalProperties: false } }
+						}
 					},
 					responses: {
 						'200': {
@@ -910,8 +918,16 @@ export function openapi(origin: string) {
 												description: "The message's Issued At, exactly"
 											},
 											expiresAt: { type: 'string', format: 'date-time' },
-											domain: { type: 'string', example: 'elume.dev', description: "The message's domain: APP_ORIGIN's host" },
-											uri: { type: 'string', example: 'https://elume.dev', description: "The message's URI: APP_ORIGIN" },
+											domain: {
+												type: 'string',
+												example: 'elume.dev',
+												description: "The message's domain: APP_ORIGIN's host"
+											},
+											uri: {
+												type: 'string',
+												example: 'https://elume.dev',
+												description: "The message's URI: APP_ORIGIN"
+											},
 											chainId: {
 												type: 'integer',
 												example: 5042002,
@@ -949,7 +965,8 @@ export function openapi(origin: string) {
 										},
 										signature: {
 											type: 'string',
-											description: '0x hex, at most 24 KiB; an ERC-6492 envelope for an account not deployed yet'
+											description:
+												'0x hex, at most 24 KiB; an ERC-6492 envelope for an account not deployed yet'
 										},
 										installation: { type: 'string', pattern: '^[A-Za-z0-9_-]{22,64}$' },
 										label: { type: 'string', minLength: 1, maxLength: 64 }
@@ -1005,21 +1022,35 @@ export function openapi(origin: string) {
 											clients: {
 												type: 'array',
 												items: {
-										type: 'object',
-										properties: {
-											client_id: { type: 'string', example: 'cl_0123456789abcdef0123456789abcdef' },
-											label: { type: 'string' },
-											app: { type: 'string', description: "The app's name, from its sign-in message (a claim)" },
-											created_at: { type: 'string', format: 'date-time', description: 'First sign-in' },
-											signed_in_at: { type: 'string', format: 'date-time', description: 'Last sign-in' },
-											last_used_at: { type: 'string', format: 'date-time' },
-											expires_at: {
-												type: 'string',
-												format: 'date-time',
-												description: 'Ninety days after last_used_at'
-											}
-										}
-									}
+													type: 'object',
+													properties: {
+														client_id: {
+															type: 'string',
+															example: 'cl_0123456789abcdef0123456789abcdef'
+														},
+														label: { type: 'string' },
+														app: {
+															type: 'string',
+															description: "The app's name, from its sign-in message (a claim)"
+														},
+														created_at: {
+															type: 'string',
+															format: 'date-time',
+															description: 'First sign-in'
+														},
+														signed_in_at: {
+															type: 'string',
+															format: 'date-time',
+															description: 'Last sign-in'
+														},
+														last_used_at: { type: 'string', format: 'date-time' },
+														expires_at: {
+															type: 'string',
+															format: 'date-time',
+															description: 'Ninety days after last_used_at'
+														}
+													}
+												}
 											}
 										}
 									}
@@ -1037,7 +1068,9 @@ export function openapi(origin: string) {
 					summary:
 						"Remove a client: any of the address's own with its sub3 session, or only itself with the client's own token. Its token answers sign_in from then on",
 					security: [{ sub3: [] }, { client: [] }],
-					parameters: [{ name: 'client_id', in: 'path', required: true, schema: { type: 'string' } }],
+					parameters: [
+						{ name: 'client_id', in: 'path', required: true, schema: { type: 'string' } }
+					],
 					responses: {
 						'200': { description: '{ client_id, removed: true }' },
 						'401': error('sign_in'),

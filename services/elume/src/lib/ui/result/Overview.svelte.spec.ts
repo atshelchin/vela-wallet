@@ -41,7 +41,9 @@ describe('Overview grade marks', () => {
 			mark.click();
 			await tick();
 			const note = point!.querySelector('[data-testid=mark-note]');
-			expect(note?.textContent).toContain(lang === 'zh' ? '直接从请求或链上读到的' : 'read directly from');
+			expect(note?.textContent).toContain(
+				lang === 'zh' ? '直接从请求或链上读到的' : 'read directly from'
+			);
 			expect(mark.getAttribute('aria-expanded')).toBe('true');
 			expect(onlayer).not.toHaveBeenCalled();
 			point!.querySelector<HTMLButtonElement>('[data-testid=mark-step]')!.click();

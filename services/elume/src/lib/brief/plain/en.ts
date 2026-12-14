@@ -344,22 +344,18 @@ export const plainEn: Catalogue = {
 		means: 'Besides what you are paid, the order names a payment to someone else.',
 		observerMeans: 'Besides what the sender is paid, the order names a payment to someone else.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'This order gives things away for almost nothing in return.',
-		means: 'What the order pays you in all is very small; whoever fills it takes what you give.',
-		observerMeans:
-			'What the order pays the sender in all is very small; whoever fills it takes what the sender gives.'
-	},
 	'What comes back to the offerer': {
 		say: 'This order states what you get back for what you give; prices are not known here.',
-		observer: 'This order states what the sender gets back for what it gives; prices are not known here.',
+		observer:
+			'This order states what the sender gets back for what it gives; prices are not known here.',
 		means: 'Elume reads the amounts, not what the items are worth: compare the two yourself.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'You give, and everything this order pays goes to other addresses.',
 		observer: 'The sender gives, and everything this order pays goes to other addresses.',
 		means: 'Whoever fills it takes what you give; none of what it pays comes to you.',
-		observerMeans: 'Whoever fills it takes what the sender gives; none of what it pays comes to the sender.'
+		observerMeans:
+			'Whoever fills it takes what the sender gives; none of what it pays comes to the sender.'
 	},
 	'Cancelling it before it is used': {
 		say: 'How this signature is cancelled before it is used: by its nonce, not by revoking an allowance.',
@@ -380,7 +376,8 @@ export const plainEn: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'The data reads like an approval, but the address called has no code, so nothing runs there.',
-		means: 'At the block read, the call grants or moves nothing; code could still be deployed there later.'
+		means:
+			'At the block read, the call grants or moves nothing; code could still be deployed there later.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'This order gives things away and pays you nothing.',

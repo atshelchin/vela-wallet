@@ -32,9 +32,14 @@ describe('inputKind (D3): what was pasted, when it is not a request', () => {
 		expect(req.params[0]).toBe(textHex(msg));
 	});
 	it('other text is offered as a message, with the addresses it names', () => {
-		const k = inputKind(`Welcome to OpenSea!\n\nWallet address:\n${ADDR.toLowerCase()}\n\nNonce:\n8c1e`);
+		const k = inputKind(
+			`Welcome to OpenSea!\n\nWallet address:\n${ADDR.toLowerCase()}\n\nNonce:\n8c1e`
+		);
 		expect(k).toEqual({ kind: 'text', text: expect.any(String), names: [ADDR.toLowerCase()] });
-		expect(inputKind('钱包让我签名领空投，这个安全吗？')).toMatchObject({ kind: 'text', names: [] });
+		expect(inputKind('钱包让我签名领空投，这个安全吗？')).toMatchObject({
+			kind: 'text',
+			names: []
+		});
 	});
 	it('text as UTF-8 hex, as wallets pass it', () => {
 		expect(textHex('hi')).toBe('0x6869');

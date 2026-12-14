@@ -250,8 +250,7 @@ export const simpleEn: SimpleMessages = {
 				signer: 'The account asked to sign (your address)',
 				signerNamed: 'The text names this address; change it if another account is asked to sign.',
 				inspect: 'Inspect it as a message to sign',
-				developers:
-					'For developers: it is not JSON, hex, a transaction hash or an explorer link.'
+				developers: 'For developers: it is not JSON, hex, a transaction hash or an explorer link.'
 			},
 			reads:
 				'Elume reads a request copied from a wallet, a transaction hash (0x and 64 hex digits) or a link to a transaction on an explorer.'

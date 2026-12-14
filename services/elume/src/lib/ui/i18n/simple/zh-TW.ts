@@ -129,8 +129,7 @@ export const simpleZhTw: SimpleMessages = {
 	},
 	network: {
 		ask: '這筆請求沒有指定網路：選一個網路來模擬',
-		anyChain:
-			'這份授權的鏈 ID 是 0：在帳戶 nonce 相符的每個網路上都有效。請選擇要在哪個網路上模擬',
+		anyChain: '這份授權的鏈 ID 是 0：在帳戶 nonce 相符的每個網路上都有效。請選擇要在哪個網路上模擬',
 		more: '更多',
 		fewer: '收合',
 		other: '其他',

@@ -36,7 +36,8 @@ export const LAYER_ES_MX = {
 		rows: 'El grado de cada valor',
 		steps: 'Cada paso',
 		fact: 'Hecho: se lee directamente de la solicitud o de la cadena',
-		simulation: 'Simulación: lo que mostró aquí una ejecución de prueba; en la cadena puede ser distinto',
+		simulation:
+			'Simulación: lo que mostró aquí una ejecución de prueba; en la cadena puede ser distinto',
 		claim: 'Afirmación: lo que dice un tercero, tal como lo dice y con el nombre de quien lo dice',
 		interpretation:
 			'Inferencia: lo que Elume o la IA concluyen a partir de la evidencia; puede ser incorrecto',
@@ -54,7 +55,8 @@ export const LAYER_ES_MX = {
 		declarations: 'Afirmaciones',
 		interpretation: 'Inferencias',
 		unknown: 'Sin determinar',
-		compare: '{@who|signer:Compara con tu billetera|observer:Compara con lo que muestra una billetera}'
+		compare:
+			'{@who|signer:Compara con tu billetera|observer:Compara con lo que muestra una billetera}'
 	},
 	established: 'listo',
 	toRead: 'aquí hay algo sin determinar',
@@ -144,7 +146,8 @@ export const LAYER_ES_MX = {
 			skipped: 'se omitió',
 			noRunSignature: 'una firma no se ejecuta',
 			noChange: 'la ejecución no muestra cambios',
-			noChangePower: 'ninguno en esta transacción en sí; lo que permite más adelante aparece en “Después”, en la tarjeta',
+			noChangePower:
+				'ninguno en esta transacción en sí; lo que permite más adelante aparece en “Después”, en la tarjeta',
 			wei: 'wei',
 			descriptor: 'tiene descriptor',
 			attested: 'con atestación',

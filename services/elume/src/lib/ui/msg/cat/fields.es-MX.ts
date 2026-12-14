@@ -47,7 +47,8 @@ export const ES_MX_FIELDS = {
 	ListLicenceNotStated: 'sin indicar',
 	ListNoteFileNoLicence: 'el archivo de la lista no indica ninguna licencia',
 	ListNoteRepoNoLicence: 'el repositorio no indica ninguna licencia',
-	ListNoteOfacNightly: 'se genera cada noche a partir de la lista del Departamento del Tesoro de EE. UU.',
+	ListNoteOfacNightly:
+		'se genera cada noche a partir de la lista del Departamento del Tesoro de EE. UU.',
 	ListNoteFrozenSince: 'el archivo de direcciones no se actualiza desde {month}',
 	ListNoteUserAdded: 'agregada en tu configuración',
 	ListNoneEnabled: 'no hay ninguna lista activada',
@@ -86,8 +87,7 @@ export const ES_MX_FIELDS = {
 	ItemTheContractItself: 'este mismo contrato',
 	ItemValueWei: 'valor: {wei} wei',
 	ItemNoCalldata: 'sin datos de llamada: una transferencia simple',
-	ItemCalldataTooShort:
-		'{n} bytes de datos de llamada, demasiado cortos para indicar una función',
+	ItemCalldataTooShort: '{n} bytes de datos de llamada, demasiado cortos para indicar una función',
 	ItemCallsSeeSection: 'llama a {selector}; consulta la sección {section} › llamada {n}',
 	ItemMayFail: 'puede fallar sin revertir el resto',
 	ItemInputDecoded: 'entrada decodificada con la estructura del comando',

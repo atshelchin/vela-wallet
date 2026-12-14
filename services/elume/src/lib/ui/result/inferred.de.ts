@@ -10,6 +10,7 @@ export const INFERRED_DE = {
 	because: {
 		out: 'die Simulation hat genau diesen Betrag dieses Tokens {@who|signer:von Ihrem Konto|observer:vom Konto des Absenders} übertragen',
 		in: 'die Simulation hat genau diesen Betrag dieses Tokens {@who|signer:auf Ihr Konto|observer:auf das Konto des Absenders} übertragen',
-		least: 'im Abgleich mit dem gelesen, was die Simulation erhalten hat (das Argument für den Mindestbetrag)'
+		least:
+			'im Abgleich mit dem gelesen, was die Simulation erhalten hat (das Argument für den Mindestbetrag)'
 	}
 } satisfies InferredText;

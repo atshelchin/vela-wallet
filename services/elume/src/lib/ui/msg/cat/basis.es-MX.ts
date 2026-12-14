@@ -68,7 +68,8 @@ export const ES_MX_BASIS = {
 	BasisTheTokenSOwnUNDERLYINGASSETADDRESS:
 		'las respuestas del propio token a UNDERLYING_ASSET_ADDRESS(), POOL() y borrowAllowance() después de las llamadas',
 	BasisNotModelledByThisSimulation: 'fuera del modelo de esta simulación',
-	BasisTheAccountSAnswersToASafe: 'las respuestas de la cuenta a las funciones de lectura de un Safe',
+	BasisTheAccountSAnswersToASafe:
+		'las respuestas de la cuenta a las funciones de lectura de un Safe',
 	BasisThisSimulationSOwnSetting: 'un ajuste propio de esta simulación',
 	SimHowReceiptStyleGasUsedRefundsApplied:
 		'gas usado contado como en el recibo, con los reembolsos aplicados',
@@ -89,16 +90,14 @@ export const ES_MX_BASIS = {
 	SimHowTheAccountSBalanceAndBalanceOfFor:
 		'el saldo de la cuenta, y balanceOf de cada token que nombra un evento de la ejecución',
 	SimHowTheTokenSBalanceOfAgainstItsEvents: 'balanceOf del token, comparado con sus eventos',
-	BasisBalanceOfDoesNotAnswerASingleWord:
-		'balanceOf no responde con una sola palabra de 32 bytes',
+	BasisBalanceOfDoesNotAnswerASingleWord: 'balanceOf no responde con una sola palabra de 32 bytes',
 	BasisTheTokenSAllowanceDoesNotAnswer:
 		'allowance() del token no responde después de las llamadas, y la ejecución usó parte del límite de gasto',
 	SimHowAllowanceReadAfterTheCalls: 'allowance() leído después de las llamadas',
 	BasisTheTokenSOwnApprovalEvent: 'el propio evento Approval del token',
 	SimHowIsApprovedForAllReadAfterTheCalls: 'isApprovedForAll() leído después de las llamadas',
 	BasisTheTokenSOwnApprovalForAllEvent: 'el propio evento ApprovalForAll del token',
-	SimHowPermit2SAllowanceReadAfterTheCalls:
-		'allowance() de Permit2 leído después de las llamadas',
+	SimHowPermit2SAllowanceReadAfterTheCalls: 'allowance() de Permit2 leído después de las llamadas',
 	BasisPermit2SOwnApprovalOrPermitEvent: 'el propio evento Approval o Permit de Permit2',
 	SimHowCREATEAtTheSenderSCurrentNonce:
 		'CREATE con el nonce actual del remitente, tal como lo informa el RPC; el nonce lo fija la billetera, y si antes se incluye cualquier otra transacción del remitente, el contrato se crea en otra dirección',
@@ -122,8 +121,7 @@ export const ES_MX_BASIS = {
 	SimHowExecTransactionSReturnValue: 'el valor que devuelve execTransaction',
 	SimHowExecTransactionSResult: 'el resultado de execTransaction',
 	SimHowTheAccountSCodeAndNonceAfter: 'el código y el nonce de la cuenta después de la ejecución',
-	BasisTheRequestDoesNotSayWhetherIt:
-		'la solicitud no dice si se envía o solo se firma',
+	BasisTheRequestDoesNotSayWhetherIt: 'la solicitud no dice si se envía o solo se firma',
 	BasisCREATESAddressFollowsFromTheSender:
 		'la dirección de CREATE depende del remitente y de su nonce',
 	BasisCREATESAddressFollowsFromTheSender2:
@@ -179,20 +177,17 @@ export const ES_MX_BASIS = {
 	BasisTheRequestSDomainComparedHereWith:
 		'el dominio de la solicitud, comparado aquí con la dirección oficial',
 	BasisTheDomainNamesNone: 'el dominio no indica ninguno',
-	BasisNamedByTheDomainButNotPart:
-		'lo indica el dominio, pero no forma parte de lo que se firma',
+	BasisNamedByTheDomainButNotPart: 'lo indica el dominio, pero no forma parte de lo que se firma',
 	BasisTheRequestSSpenderAndChainCompared:
 		'la dirección autorizada y la red de la solicitud, comparadas aquí con la lista de Elume',
 	BasisNotReducedToTheSummarySItems: 'sin reducirlo a los elementos del resumen',
-	BasisTheTokenSOwnSymbolAndDecimals:
-		'symbol() y decimals() del propio token, leídos en la cadena',
+	BasisTheTokenSOwnSymbolAndDecimals: 'symbol() y decimals() del propio token, leídos en la cadena',
 	BasisTheSafeSOwnVERSIONReadOn: 'VERSION() del propio Safe, leído en la cadena',
 	BasisTheCodeSKeccak256ComputedHereEquals:
 		'el keccak256 del código, calculado aquí, es igual al hash que publica safe-deployments para ese despliegue (cada uno cotejado con su código en Ethereum Mainnet, noviembre de 2026)',
 	BasisComputedHereFromTheSignedAmountsAnd:
 		'calculado aquí a partir de los montos y las horas firmados, como lo hace _locateCurrentAmount de Seaport, con la hora del bloque leída en la cadena',
-	BasisTheSimulationDoesNotShowTheRequest:
-		'la simulación no muestra los efectos de la solicitud',
+	BasisTheSimulationDoesNotShowTheRequest: 'la simulación no muestra los efectos de la solicitud',
 	BasisTheAppDataHasNotBeenRead: 'todavía no se leyeron los datos de la app (appData)',
 	BasisElumeSTokenList: 'la lista de tokens de Elume',
 	BasisTheTokenSOwnSymbolComparedHere:
@@ -202,11 +197,9 @@ export const ES_MX_BASIS = {
 	BasisElumeSTablesOrTheReportS: 'las tablas de Elume o las tarjetas del informe',
 	BasisComparedHereWithTheRequest: 'comparado aquí con la solicitud',
 	BasisTheSignedAppDataIsZero: 'el appData firmado es cero',
-	BasisKeccak256OfTheSuppliedTextComputedHere:
-		'keccak256 del texto proporcionado, calculado aquí',
+	BasisKeccak256OfTheSuppliedTextComputedHere: 'keccak256 del texto proporcionado, calculado aquí',
 	BasisNoRequestWasMade: 'no se hizo ninguna consulta',
-	BasisKeccak256OfTheReturnedBytesComputedHere:
-		'keccak256 de los bytes devueltos, calculado aquí',
+	BasisKeccak256OfTheReturnedBytesComputedHere: 'keccak256 de los bytes devueltos, calculado aquí',
 	BasisTheRequestMadeFromThisBrowserIt:
 		'la consulta hecha desde este navegador: envió el hash del appData firmado y nada más (ni dirección ni orden)',
 	BasisNoVerifiedAppDataDocument: 'no hay un documento de datos de la app verificado',
@@ -253,8 +246,7 @@ export const ES_MX_BASIS = {
 	AnswerNotJson: 'la respuesta no es JSON',
 	SourcesNotCompiledBasis: 'no se pudo compilar aquí el código fuente: {reason}',
 	Capitalized: '{text^}',
-	UnitsTokenAnswers:
-		'symbol() y decimals() del propio token, leídos en la cadena por RPC',
+	UnitsTokenAnswers: 'symbol() y decimals() del propio token, leídos en la cadena por RPC',
 	NoAbiHasSelector: 'ninguna ABI tiene una función con este selector',
 	NotDecoded: 'sin decodificar',
 	CalldataNoSelector: 'los datos de la llamada no tienen selector',
@@ -273,7 +265,8 @@ export const ES_MX_BASIS = {
 	TokenAllowanceNoAnswer:
 		'allowance() del token no respondió con una sola palabra después de las llamadas',
 	BasisChannel: '{channel}',
-	CodeReadHashed: 'el código, leído en la red {chain} en el bloque {block}, con hash calculado aquí',
+	CodeReadHashed:
+		'el código, leído en la red {chain} en el bloque {block}, con hash calculado aquí',
 	CodeReadAt: 'el código, leído en la red {chain} en el bloque {block}',
 	RegistryUnreadable:
 		'{why}. Sin el registro, nada de lo que se muestra aquí se basa en un descriptor.',

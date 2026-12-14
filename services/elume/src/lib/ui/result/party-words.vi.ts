@@ -155,7 +155,8 @@ export const PARTY_VI = {
 		delegatedTo: 'đã ủy quyền cho',
 		goplusOff: 'đã tắt trong phần cài đặt',
 		goplusPending: 'đang hỏi…',
-		goplusNoFlag: 'câu trả lời không bật cảnh báo nào (GoPlus chỉ gắn cảnh báo cho những gì nó có hồ sơ)',
+		goplusNoFlag:
+			'câu trả lời không bật cảnh báo nào (GoPlus chỉ gắn cảnh báo cho những gì nó có hồ sơ)',
 		goplusNoData: 'không có dữ liệu trên mạng này',
 		onNoList: 'không có trong danh sách nào đang bật',
 		notOnLoaded: 'không có trong danh sách nào đã đọc',

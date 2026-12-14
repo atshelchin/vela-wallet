@@ -372,23 +372,18 @@ export const plainEsMx: Catalogue = {
 		means: 'Además de lo que te pagan a ti, la orden incluye un pago a alguien más.',
 		observerMeans: 'Además de lo que le pagan al remitente, la orden incluye un pago a alguien más.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Esta orden entrega activos a cambio de casi nada.',
-		means:
-			'Lo que la orden te paga en total es muy poco; quien la ejecute se queda con lo que das.',
-		observerMeans:
-			'Lo que la orden le paga al remitente en total es muy poco; quien la ejecute se queda con lo que da el remitente.'
-	},
 	'What comes back to the offerer': {
 		say: 'Esta orden indica lo que recibes a cambio de lo que das; aquí no se conocen los precios.',
-		observer: 'Esta orden indica lo que recibe el remitente a cambio de lo que da; aquí no se conocen los precios.',
+		observer:
+			'Esta orden indica lo que recibe el remitente a cambio de lo que da; aquí no se conocen los precios.',
 		means: 'Elume lee los montos, no lo que valen los activos: compara los dos lados por tu cuenta.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Tú das, y todo lo que paga esta orden va a otras direcciones.',
 		observer: 'El remitente da, y todo lo que paga esta orden va a otras direcciones.',
 		means: 'Quien la ejecute se queda con lo que das; nada de lo que paga llega a ti.',
-		observerMeans: 'Quien la ejecute se queda con lo que da el remitente; nada de lo que paga llega al remitente.'
+		observerMeans:
+			'Quien la ejecute se queda con lo que da el remitente; nada de lo que paga llega al remitente.'
 	},
 	'Cancelling it before it is used': {
 		say: 'Cómo se cancela esta firma antes de usarse: con su nonce, no revocando una aprobación.',
@@ -401,7 +396,8 @@ export const plainEsMx: Catalogue = {
 	},
 	'A module can act for the Safe alone': {
 		say: 'Esto habilita un módulo: desde entonces puede sacar cualquier cosa del Safe sin que firme ningún propietario.',
-		means: 'Hasta que se deshabilite el módulo, el umbral de firmas de los propietarios no se le aplica.'
+		means:
+			'Hasta que se deshabilite el módulo, el umbral de firmas de los propietarios no se le aplica.'
 	},
 	"Another account's assets move": {
 		say: 'En esta ejecución, salen activos de otra cuenta.',
@@ -409,7 +405,8 @@ export const plainEsMx: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'Los datos parecen una aprobación, pero la dirección llamada no tiene código, así que ahí no se ejecuta nada.',
-		means: 'En el bloque leído, la llamada no aprueba ni mueve nada; todavía podría desplegarse código ahí más adelante.'
+		means:
+			'En el bloque leído, la llamada no aprueba ni mueve nada; todavía podría desplegarse código ahí más adelante.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Esta orden entrega activos y no te paga nada.',

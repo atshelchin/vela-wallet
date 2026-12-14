@@ -39,7 +39,8 @@ export const DETAILS_JA = {
 		noTokens: 'ERC-20トークンなし',
 		moreTokens: '、ほかにもあり',
 		goplusSource: '（data_source：{sources}）',
-		goplusNoFlag: 'GoPlusの応答では、このアドレスにどのフラグ項目も設定されていません。GoPlusがフラグを付けるのは、記録のあるアドレスだけです',
+		goplusNoFlag:
+			'GoPlusの応答では、このアドレスにどのフラグ項目も設定されていません。GoPlusがフラグを付けるのは、記録のあるアドレスだけです',
 		goplusFlag: '{field}：{answer}',
 		goplus: 'GoPlusの応答：{flags}{source}',
 		row: '{whose}{name}：{value}',

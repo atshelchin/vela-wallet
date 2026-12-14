@@ -714,7 +714,7 @@ export const ZH_TW: Messages = {
 			'只有在你要求時：白話說明（openrouter.ai，經由 Elume 的伺服器）和登入（sub3.dev）。完整的主機清單在本頁最後。'
 		],
 		analytics:
-			"流量統計（Rybbit，位於 `tj.appsdata.org`）只在 elume.dev 上載入，絕不在 `/embed` 中載入，而且設定成只計算頁面瀏覽：Elume 載入前會先核對這項設定，不符合就不載入。工作階段錄製已在 script 標籤中關閉，也會被頁面的安全政策擋下。這段指令碼會在這個瀏覽器裡存放一個隨機訪客 ID（localStorage 的 `rybbit-visitor-id`）。瀏覽器送出全球隱私控制（GPC）或「不要追蹤」（DNT）訊號時，什麼都不會載入；否則若要在這個瀏覽器中停用，關閉下方的開關即可。",
+			'流量統計（Rybbit，位於 `tj.appsdata.org`）只在 elume.dev 上載入，絕不在 `/embed` 中載入，而且設定成只計算頁面瀏覽：Elume 載入前會先核對這項設定，不符合就不載入。工作階段錄製已在 script 標籤中關閉，也會被頁面的安全政策擋下。這段指令碼會在這個瀏覽器裡存放一個隨機訪客 ID（localStorage 的 `rybbit-visitor-id`）。瀏覽器送出全球隱私控制（GPC）或「不要追蹤」（DNT）訊號時，什麼都不會載入；否則若要在這個瀏覽器中停用，關閉下方的開關即可。',
 		countViews: '在 Elume 的統計中計入我的頁面瀏覽（這個瀏覽器）',
 		countViewsOff: '已關閉：從現在起，這個瀏覽器不會再送出頁面瀏覽紀錄。',
 		staysTitle: '留在頁面裡的',

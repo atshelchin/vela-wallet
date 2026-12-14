@@ -578,7 +578,8 @@ export const vi: Messages = {
 		request: 'Một giao dịch, một yêu cầu chữ ký hoặc một bản ủy quyền EIP-7702 sao chép từ ví',
 		placeholder:
 			'Dán nội dung ví yêu cầu bạn ký (một giao dịch, một yêu cầu chữ ký, một bản ủy quyền EIP-7702), hoặc mã băm giao dịch hay liên kết trình khám phá khối',
-		local: 'Không kết nối ví, không cần khóa. Khi Kiểm tra, các địa chỉ và lệnh gọi trong yêu cầu được gửi đến các dịch vụ được liệt kê',
+		local:
+			'Không kết nối ví, không cần khóa. Khi Kiểm tra, các địa chỉ và lệnh gọi trong yêu cầu được gửi đến các dịch vụ được liệt kê',
 		examplesLink: 'Xem ví dụ →',
 		guide: {
 			ask: 'Làm sao để sao chép yêu cầu từ ví?',
@@ -735,7 +736,7 @@ export const vi: Messages = {
 			'Chỉ khi bạn yêu cầu: Giải thích dễ hiểu (openrouter.ai, qua máy chủ của Elume) và đăng nhập (sub3.dev). Danh sách đầy đủ các máy chủ nằm ở cuối trang này.'
 		],
 		analytics:
-			"Công cụ thống kê (Rybbit, tại `tj.appsdata.org`) chỉ tải trên elume.dev, không bao giờ tải trong `/embed`, và được cấu hình chỉ để đếm lượt xem trang: Elume kiểm tra thiết lập đó trước khi tải, và không tải nếu thiết lập khác đi. Tính năng ghi lại phiên đã được tắt trong thẻ script, và chính sách bảo mật nội dung (CSP) của trang cũng chặn tính năng này. Script lưu một mã khách truy cập ngẫu nhiên trong trình duyệt này (localStorage `rybbit-visitor-id`). Không có gì được tải khi trình duyệt của bạn gửi Global Privacy Control hoặc Do Not Track; ngoài ra, để từ chối trên trình duyệt này, hãy tắt công tắc bên dưới.",
+			'Công cụ thống kê (Rybbit, tại `tj.appsdata.org`) chỉ tải trên elume.dev, không bao giờ tải trong `/embed`, và được cấu hình chỉ để đếm lượt xem trang: Elume kiểm tra thiết lập đó trước khi tải, và không tải nếu thiết lập khác đi. Tính năng ghi lại phiên đã được tắt trong thẻ script, và chính sách bảo mật nội dung (CSP) của trang cũng chặn tính năng này. Script lưu một mã khách truy cập ngẫu nhiên trong trình duyệt này (localStorage `rybbit-visitor-id`). Không có gì được tải khi trình duyệt của bạn gửi Global Privacy Control hoặc Do Not Track; ngoài ra, để từ chối trên trình duyệt này, hãy tắt công tắc bên dưới.',
 		countViews: 'Tính các lượt xem trang của tôi vào thống kê của Elume (trình duyệt này)',
 		countViewsOff: 'Đã tắt: từ giờ trình duyệt này không gửi lượt xem trang nào.',
 		staysTitle: 'Những gì ở lại trong trang',

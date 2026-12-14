@@ -372,12 +372,26 @@
 	]}
 />
 
-<main id="main" class="container inspect" class:focused class:blank={view.result.kind === 'Empty' && !shownNotRequest && !signthis.alone && !airkeys.alone}>
+<main
+	id="main"
+	class="container inspect"
+	class:focused
+	class:blank={view.result.kind === 'Empty' &&
+		!shownNotRequest &&
+		!signthis.alone &&
+		!airkeys.alone}
+>
 	<header class="page-head" class:sr-only={view.result.kind !== 'Empty'}>
 		<h1>{t.inspect.title}</h1>
 	</header>
 
-	<div class="cols" class:has-result={view.result.kind !== 'Empty' || !!shownNotRequest || signthis.alone || airkeys.alone}>
+	<div
+		class="cols"
+		class:has-result={view.result.kind !== 'Empty' ||
+			!!shownNotRequest ||
+			signthis.alone ||
+			airkeys.alone}
+	>
 		{#if !focused}
 			<div class="input-col">
 				{#if badLink && view.result.kind === 'Empty'}<p
@@ -393,11 +407,7 @@
 
 		{#if shownNotRequest}
 			<div class="report-col">
-				<NotRequest
-					what={shownNotRequest}
-					{onrequest}
-					onexample={() => example(EXAMPLES[0])}
-				/>
+				<NotRequest what={shownNotRequest} {onrequest} onexample={() => example(EXAMPLES[0])} />
 			</div>
 		{:else if signthis.alone && signthis.read && signthis.derivation}
 			<div class="report-col">

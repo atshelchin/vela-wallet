@@ -6,10 +6,12 @@
 export const CASE_OF_TX: Readonly<Record<string, string>> = {
 	'0x7bcec7b96e7dc77e321eb04d00f6e39944e9065adca98b3e80a24da9cdca4e12': 'aave-borrow',
 	'0xbfaeb3d36aa73f0af14374537291af4e504e2ae373f965f99145530e8febb39a': 'approve-permit2',
-	'0xd1b29f19c27887383c63deb37453b8c03d5033010447a16b42dd0fa3fa5d6de7': 'bayc-instagram-transfer-2022',
+	'0xd1b29f19c27887383c63deb37453b8c03d5033010447a16b42dd0fa3fa5d6de7':
+		'bayc-instagram-transfer-2022',
 	'0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882': 'bybit-2025',
 	'0x13f39959a34403267d3ad54ec1a4eca929b08b9b67376635fc9974c38651d2c9': 'curve-dns-approve-2022',
-	'0x1ddc8cecbcaad5396fdf59ff8cddd8edd15f82f1e26779e581b7a4785a5f5e06': 'eip7702-batch-approve-2025',
+	'0x1ddc8cecbcaad5396fdf59ff8cddd8edd15f82f1e26779e581b7a4785a5f5e06':
+		'eip7702-batch-approve-2025',
 	'0x4ae899024f8bfcb3448364dc603db2e6ed4eab7b3a8649176230d7e33e644d44': 'kevin-rose-seaport-2023',
 	'0x66741e50d6bf84e06368470d3929b6c421b7590027257024dfd59c133f129741': 'lido-stake',
 	'0xb5d28e8a9d5829c12a095b7e870593959f4afd52aa3d866969d85baeeb37c64e': 'okx-swap-fails',

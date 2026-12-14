@@ -253,9 +253,11 @@ export const simpleVi: SimpleMessages = {
 				title: 'Đây là văn bản, không phải yêu cầu sao chép từ ví',
 				body: 'Nếu một trang web yêu cầu bạn ký văn bản này như một thông điệp, Elume có thể đọc nó như thông điệp đó.',
 				signer: 'Tài khoản được yêu cầu ký (địa chỉ của bạn)',
-				signerNamed: 'Văn bản có nêu địa chỉ này; hãy đổi nếu tài khoản được yêu cầu ký là một tài khoản khác.',
+				signerNamed:
+					'Văn bản có nêu địa chỉ này; hãy đổi nếu tài khoản được yêu cầu ký là một tài khoản khác.',
 				inspect: 'Kiểm tra như một thông điệp cần ký',
-				developers: 'Dành cho nhà phát triển: đây không phải JSON, hex, mã băm giao dịch hay liên kết trình khám phá khối.'
+				developers:
+					'Dành cho nhà phát triển: đây không phải JSON, hex, mã băm giao dịch hay liên kết trình khám phá khối.'
 			},
 			reads:
 				'Elume đọc một yêu cầu sao chép từ ví, một mã băm giao dịch (0x và 64 chữ số hex) hoặc một liên kết đến giao dịch trên trình khám phá khối.'

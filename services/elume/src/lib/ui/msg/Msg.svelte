@@ -31,14 +31,14 @@
 			class="amount"
 			class:long={p.text.length > 24}
 			title={p.full}>{p.text}</span
-		>{:else if p.kind === 'name'}<span translate="no">{p.text}</span>{:else if p.kind === 'folded'}{p.text}
+		>{:else if p.kind === 'name'}<span translate="no">{p.text}</span
+		>{:else if p.kind === 'folded'}{p.text}
 		<button
 			type="button"
 			class="fold"
 			aria-expanded={!!opened[i]}
 			data-testid="msg-folded"
-			onclick={() => (opened = { ...opened, [i]: !opened[i] })}
-			>{foldedWords(code).detail}</button
+			onclick={() => (opened = { ...opened, [i]: !opened[i] })}>{foldedWords(code).detail}</button
 		>{#if opened[i]}<span class="raw" lang="en">{p.full}</span>{/if}{:else}{p.text}{/if}{/each}
 
 <style>

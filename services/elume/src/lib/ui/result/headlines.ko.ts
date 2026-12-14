@@ -180,7 +180,8 @@ export const LAYER_KO = {
 		txs: '트랜잭션 {n}건',
 		creator: '생성한 주소',
 		copy: '복사',
-		lowBitsSender: '{@who|signer:마지막 20바이트가 내 주소|observer:마지막 20바이트가 보낸 사람 주소}',
+		lowBitsSender:
+			'{@who|signer:마지막 20바이트가 내 주소|observer:마지막 20바이트가 보낸 사람 주소}',
 		rawValue: '원시 값',
 		argYou: '{@who|signer:내 계정(보내는 쪽)|observer:보낸 사람 본인}'
 	},

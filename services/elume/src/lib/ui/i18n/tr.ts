@@ -219,7 +219,8 @@ export const tr = {
 		less: 'daha az göster',
 		escapes: 'görünmez karakterler kaçış dizisi olarak gösteriliyor',
 		/** Üçüncü tarafın metnindeki art arda boş satırlar ya da boşluklar, bu işarete daraltılır (u23 F4). */
-		blankLines: (n: number) => `[${p.count(n, { one: 'boş satır', other: 'boş satır' })} daraltıldı]`,
+		blankLines: (n: number) =>
+			`[${p.count(n, { one: 'boş satır', other: 'boş satır' })} daraltıldı]`,
 		blankSpaces: (n: number) => `[${p.count(n, { one: 'boşluk', other: 'boşluk' })} daraltıldı]`,
 		/** Düğümlerin ham yanıtları bir cümlenin içinde katlanır (u23 D8): ifade ve onları açan düğme. */
 		foldedAttempts: 'sorulan düğümlerin hiçbiri bunu yapamadı',
@@ -745,8 +746,7 @@ export const tr = {
 		title: 'Verileriniz nereye gidiyor',
 		description:
 			'Bir isteği incelerken tarayıcınızda ne kalır; sayfanın ya da sunucunun bağlandığı her hizmet ve her birine tam olarak ne gönderilir.',
-		lede:
-			'Elume cüzdanınıza hiçbir zaman bağlanmaz ve anahtarlarınıza hiçbir zaman ihtiyaç duymaz. Yapıştırdığınız içerik “İncele” düğmesine basana kadar bu sayfada kalır; bastığınızda, içinde adı geçenler zinciri, sözleşmeleri ve listeleri okumak için gönderilir. Kim neyi alıyor:',
+		lede: 'Elume cüzdanınıza hiçbir zaman bağlanmaz ve anahtarlarınıza hiçbir zaman ihtiyaç duymaz. Yapıştırdığınız içerik “İncele” düğmesine basana kadar bu sayfada kalır; bastığınızda, içinde adı geçenler zinciri, sözleşmeleri ve listeleri okumak için gönderilir. Kim neyi alıyor:',
 		summary: (data: string) => [
 			'“İncele” düğmesine basmadan önce, Elume sayfa istatistikleri (tj.appsdata.org): açtığınız her sayfa için bir görüntüleme kaydı (# işaretinden sonraki kısım olmadan sayfa adresi, başlık, yönlendiren sayfa, dil, ekran boyutu); yapıştırdığınız içerik hiçbir zaman buna dahil değildir. Kapatma düğmesi aşağıdadır.',
 			'“İncele” düğmesine bastığınızda, Elume aktarma sunucusu (bu site; istekleri Alchemy’ye iletir): işlemdeki adresler için zincir okumaları ve simülasyon için işlemin tamamı (from, to, value, çağrı verisi); işlem hash’i verdiyseniz yalnızca hash.',
@@ -755,7 +755,7 @@ export const tr = {
 			'Yalnızca siz istediğinizde: yapay zekâ açıklaması (openrouter.ai, Elume sunucusu üzerinden) ve giriş (sub3.dev). Sunucuların tam listesi bu sayfanın sonundadır.'
 		],
 		analytics:
-			"İstatistikler (Rybbit; sunucu: `tj.appsdata.org`) yalnızca elume.dev sitesinde yüklenir, `/embed` içinde hiçbir zaman yüklenmez ve yalnızca sayfa görüntülemelerini sayacak şekilde ayarlıdır: Elume yüklemeden önce bu ayarı kontrol eder, ayar farklıysa yüklemez. Oturum kaydı betik etiketinde kapalıdır ve sayfanın güvenlik politikasıyla da engellenir. Betik bu tarayıcıda rastgele bir ziyaretçi kimliği saklar (localStorage `rybbit-visitor-id`). Tarayıcınız Global Privacy Control ya da Do Not Track gönderiyorsa hiçbir şey yüklenmez; göndermiyorsa, istatistikleri bu tarayıcıda kapatmak için aşağıdaki düğmeyi kapatın.",
+			'İstatistikler (Rybbit; sunucu: `tj.appsdata.org`) yalnızca elume.dev sitesinde yüklenir, `/embed` içinde hiçbir zaman yüklenmez ve yalnızca sayfa görüntülemelerini sayacak şekilde ayarlıdır: Elume yüklemeden önce bu ayarı kontrol eder, ayar farklıysa yüklemez. Oturum kaydı betik etiketinde kapalıdır ve sayfanın güvenlik politikasıyla da engellenir. Betik bu tarayıcıda rastgele bir ziyaretçi kimliği saklar (localStorage `rybbit-visitor-id`). Tarayıcınız Global Privacy Control ya da Do Not Track gönderiyorsa hiçbir şey yüklenmez; göndermiyorsa, istatistikleri bu tarayıcıda kapatmak için aşağıdaki düğmeyi kapatın.',
 		countViews: 'Sayfa görüntülemelerim Elume istatistiklerinde sayılsın (bu tarayıcı)',
 		countViewsOff: 'Kapalı: bu tarayıcı bundan sonra sayfa görüntüleme kaydı göndermez.',
 		staysTitle: 'Sayfada kalanlar',

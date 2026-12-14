@@ -134,7 +134,8 @@ export const hostsFr = {
 	},
 	'solc-binaries': {
 		use: 'le compilateur solc, pour recompiler dans votre navigateur le code source vérifié d’un contrat',
-		sends: 'la version du compilateur (`GET list.json`, puis cette version)\u202f; jamais les sources',
+		sends:
+			'la version du compilateur (`GET list.json`, puis cette version)\u202f; jamais les sources',
 		when: 'quand les sources sont compilées dans le navigateur (jamais sur le serveur)'
 	},
 	'explain-sources': {
@@ -165,7 +166,8 @@ export const hostsFr = {
 	'client-sign-in-rpc': {
 		host: '(le nœud d’Elume sur le réseau où sub3 facture, s’il en a un\u202f; sinon le RPC que sub3 indique pour ce réseau\u00a0: sur le bac à sable, `rpc.testnet.arc.io`)',
 		use: 'vérifier la signature avec laquelle une appli se connecte, sur le réseau où sub3 facture (ERC-1271, ou ERC-6492 pour un compte pas encore déployé)',
-		sends: 'un seul `eth_call` qui ne déploie rien\u00a0: l’adresse qui signe, le hachage du message de connexion, la signature et le code du validateur d’ERC-6492\u202f; jamais la requête que vous inspectez',
+		sends:
+			'un seul `eth_call` qui ne déploie rien\u00a0: l’adresse qui signe, le hachage du message de connexion, la signature et le code du validateur d’ERC-6492\u202f; jamais la requête que vous inspectez',
 		when: 'seulement quand une appli se connecte pour obtenir un identifiant client (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

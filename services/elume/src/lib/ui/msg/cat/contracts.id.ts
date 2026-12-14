@@ -14,7 +14,8 @@ export const ID_CONTRACTS = {
 	RpcNamePublic: 'RPC publik ({host})',
 	RpcAttemptError: '{rpc}: kesalahan {code}: {message}',
 	RpcAttemptFailed: '{rpc}: {reason}',
-	RpcNoneKnownForChain: 'tidak ada RPC yang dikenal untuk jaringan {chain}: tambahkan RPC untuk jaringan ini',
+	RpcNoneKnownForChain:
+		'tidak ada RPC yang dikenal untuk jaringan {chain}: tambahkan RPC untuk jaringan ini',
 	LatestBlockReadDropped: 'pembacaan blok terbaru dihentikan',
 	NoRpcAnswered: 'tidak ada RPC yang menjawab',
 	RpcAnswerUnreadable: '{error}',
@@ -59,8 +60,7 @@ export const ID_CONTRACTS = {
 	AbiAsTheChannelServes:
 		'seperti yang disediakan penyedia kode sumber, tidak dihasilkan ulang ({n} fungsi)',
 	CompileUnavailable: 'solc tidak dapat dijalankan di browser: {reason}',
-	CompileSecondFailed:
-		'kompilasi kedua, untuk menemukan metadata yang tersemat, gagal: {reason}',
+	CompileSecondFailed: 'kompilasi kedua, untuk menemukan metadata yang tersemat, gagal: {reason}',
 	CompileNoSources: 'input JSON standar tidak berisi kode sumber',
 	CompileInputNotObject: 'input JSON standar bukan objek',
 	CompileSettingsNotObject: 'pengaturan JSON standar bukan objek',

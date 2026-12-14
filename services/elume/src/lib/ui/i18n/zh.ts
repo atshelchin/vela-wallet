@@ -701,7 +701,7 @@ export const zh: Messages = {
 			'只在你主动使用时：AI 解释（openrouter.ai，经 Elume 的服务器）和登录（sub3.dev）。完整的服务列表在本页末尾。'
 		],
 		analytics:
-			"访问统计（Rybbit，位于 `tj.appsdata.org`）只在 elume.dev 上加载，从不在 `/embed` 里加载，并且设置为只统计页面浏览：Elume 加载之前会先核对这项设置，不符合就不加载。会话录制在脚本标签里关闭，也被页面的安全策略挡住。脚本会在这个浏览器里保存一个随机访客 ID（localStorage 的 `rybbit-visitor-id`）。浏览器发出全局隐私控制（GPC）或“请勿追踪”（DNT）信号时什么都不加载；否则要在这个浏览器里退出，关掉下面的开关即可。",
+			'访问统计（Rybbit，位于 `tj.appsdata.org`）只在 elume.dev 上加载，从不在 `/embed` 里加载，并且设置为只统计页面浏览：Elume 加载之前会先核对这项设置，不符合就不加载。会话录制在脚本标签里关闭，也被页面的安全策略挡住。脚本会在这个浏览器里保存一个随机访客 ID（localStorage 的 `rybbit-visitor-id`）。浏览器发出全局隐私控制（GPC）或“请勿追踪”（DNT）信号时什么都不加载；否则要在这个浏览器里退出，关掉下面的开关即可。',
 		countViews: '在 Elume 的统计里计入我的页面浏览（这个浏览器）',
 		countViewsOff: '已关闭：从现在起，这个浏览器不再发送页面浏览记录。',
 		staysTitle: '留在页面里的',

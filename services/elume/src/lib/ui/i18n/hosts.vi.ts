@@ -166,7 +166,8 @@ export const hostsVi = {
 	'client-sign-in-rpc': {
 		host: '(nút riêng của Elume trên mạng mà sub3 tính phí, nếu có; nếu không, RPC mà sub3 nêu cho mạng đó: trên sandbox là `rpc.testnet.arc.io`)',
 		use: 'kiểm tra chữ ký mà một ứng dụng dùng để đăng nhập, trên mạng mà sub3 tính phí (ERC-1271, hoặc ERC-6492 cho tài khoản chưa triển khai)',
-		sends: 'một lệnh `eth_call` không triển khai gì: địa chỉ ký, mã băm của thông điệp đăng nhập, chữ ký, và mã của hợp đồng xác minh ERC-6492; không bao giờ gửi yêu cầu bạn kiểm tra',
+		sends:
+			'một lệnh `eth_call` không triển khai gì: địa chỉ ký, mã băm của thông điệp đăng nhập, chữ ký, và mã của hợp đồng xác minh ERC-6492; không bao giờ gửi yêu cầu bạn kiểm tra',
 		when: 'chỉ khi một ứng dụng đăng nhập để nhận thông tin xác thực máy khách (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

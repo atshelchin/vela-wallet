@@ -9,14 +9,16 @@ import type { CardTemplates } from './card.ts';
 
 export const CARD_DE = {
 	titleAs: {
-		RunCodeAs: '{safe|true:Code im Namen des Safe ausführen|false:Code im Namen dieses Kontos ausführen}',
+		RunCodeAs:
+			'{safe|true:Code im Namen des Safe ausführen|false:Code im Namen dieses Kontos ausführen}',
 		CallAs: '{safe|true:Im Namen des Safe aufrufen|false:Im Namen dieses Kontos aufrufen}'
 	},
 	payments: '{n} {n|one:Zahlung|other:Zahlungen}',
 	total: 'gesamt',
 	gives: '{some|true:Gibt {n} {n|one:Position|other:Positionen}:|false:Gibt:}',
 	gets: 'Erhält',
-	moreGroups: '{tokens|true:+{n} {n|one:weiterer Token|other:weitere Token}|false:+{n} weitere {n|one:Sammlung|other:Sammlungen}}',
+	moreGroups:
+		'{tokens|true:+{n} {n|one:weiterer Token|other:weitere Token}|false:+{n} weitere {n|one:Sammlung|other:Sammlungen}}',
 	details: 'einzeln',
 	less: 'weniger',
 	// Das Nomen der Zeile zuerst, wessen es ist, im Genitiv dahinter: „Inhaber des Safe“.
@@ -33,7 +35,8 @@ export const CARD_DE = {
 		'So, wie sie ist, lehnt ein Knoten diese Transaktion ab, bevor er sie ausführt: Sie kann nicht gesendet werden und kostet keine Gebühr.',
 	walletAmount: 'Betrag',
 	walletToken: 'Token-Smart-Contract',
-	messageFrame: 'Die zu signierende Nachricht, so wie die Anfrage sie schreibt (nicht in Elumes Worten):',
+	messageFrame:
+		'Die zu signierende Nachricht, so wie die Anfrage sie schreibt (nicht in Elumes Worten):',
 	hiddenChars:
 		'Diese Nachricht enthält versteckte oder die Schreibrichtung ändernde Zeichen, unten als \\u…-Escapes dargestellt.',
 	signInDomain:
@@ -65,8 +68,7 @@ export const CARD_DE = {
 	balanceUnread: 'Guthaben des Tokens {token} konnte nicht gelesen werden',
 	notObserved: 'in der Simulation nicht zu sehen',
 	observed: 'die Simulation zeigt {amount}',
-	firstSeen:
-		'erstmals vor {n} {n|one:Block|other:Blöcken} gesehen · Erstellung nicht gefunden',
+	firstSeen: 'erstmals vor {n} {n|one:Block|other:Blöcken} gesehen · Erstellung nicht gefunden',
 	title: {
 		AuthorizeTransfer: 'Übertragung autorisieren',
 		CancelAuthorization: 'Übertragungsautorisierung annullieren',

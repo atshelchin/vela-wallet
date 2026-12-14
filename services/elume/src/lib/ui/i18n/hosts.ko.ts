@@ -163,7 +163,8 @@ export const hostsKo = {
 	'client-sign-in-rpc': {
 		host: '(sub3가 요금을 받는 네트워크에 Elume 자체 노드가 있으면 그것, 없으면 sub3가 그 네트워크에 알려 주는 RPC: 샌드박스에서는 `rpc.testnet.arc.io`)',
 		use: 'sub3가 요금을 받는 네트워크에서 앱이 로그인할 때 쓰는 서명을 확인 (ERC-1271, 아직 배포되지 않은 계정은 ERC-6492)',
-		sends: '아무것도 배포하지 않는 `eth_call` 한 번: 서명한 주소, 로그인 메시지의 해시, 서명, ERC-6492 검증 컨트랙트의 코드. 검사하는 요청은 절대 보내지 않음',
+		sends:
+			'아무것도 배포하지 않는 `eth_call` 한 번: 서명한 주소, 로그인 메시지의 해시, 서명, ERC-6492 검증 컨트랙트의 코드. 검사하는 요청은 절대 보내지 않음',
 		when: '앱이 클라이언트 자격 증명을 받으려고 로그인할 때만 (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

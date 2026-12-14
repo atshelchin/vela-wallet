@@ -375,7 +375,9 @@ export function comparedText(
 		least: say(c.argument_raw),
 		short: c.short_by_raw ? say(c.short_by_raw, false) : null,
 		raw: c.asset.decimals == null,
-		rawLeast: /^\d+$/.test(c.argument_raw) ? groupInteger(BigInt(c.argument_raw), f.intl) : c.argument_raw,
+		rawLeast: /^\d+$/.test(c.argument_raw)
+			? groupInteger(BigInt(c.argument_raw), f.intl)
+			: c.argument_raw,
 		ifSameToken: (c as { unit?: { kind?: string } }).unit?.kind === 'IfSameToken'
 	});
 }
@@ -1294,9 +1296,9 @@ export function renderLine(line: BriefLine, f: BriefFormat, kind: LineKind = 'li
 
 /** Every amount the line states is unlimited (the largest value): no unit applies to it. */
 function unlimitedOnly(line: BriefLine): boolean {
-	const amounts = ((line.slots ?? []) as { kind?: string; amount?: { unlimited?: boolean } }[]).filter(
-		(s) => s.kind === 'Amount'
-	);
+	const amounts = (
+		(line.slots ?? []) as { kind?: string; amount?: { unlimited?: boolean } }[]
+	).filter((s) => s.kind === 'Amount');
 	return amounts.length > 0 && amounts.every((s) => s.amount?.unlimited === true);
 }
 

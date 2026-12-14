@@ -134,7 +134,8 @@ export const hostsEsMx = {
 	},
 	'solc-binaries': {
 		use: 'el compilador solc, para recompilar en tu navegador el código fuente verificado de un contrato',
-		sends: 'la versión del compilador (`GET list.json` y luego esa versión); nunca el código fuente',
+		sends:
+			'la versión del compilador (`GET list.json` y luego esa versión); nunca el código fuente',
 		when: 'cuando el código fuente se compila en el navegador (nunca en el servidor)'
 	},
 	'explain-sources': {
@@ -165,7 +166,8 @@ export const hostsEsMx = {
 	'client-sign-in-rpc': {
 		host: '(el nodo propio de Elume en la red en la que cobra sub3, si lo tiene; si no, el RPC que sub3 indica para ella: en el sandbox, `rpc.testnet.arc.io`)',
 		use: 'comprobar la firma con la que una app inicia sesión, en la red en la que cobra sub3 (ERC-1271, o ERC-6492 para una cuenta aún no desplegada)',
-		sends: 'una sola `eth_call` que no despliega nada: la dirección que firma, el hash del mensaje de inicio de sesión, la firma y el código del validador de ERC-6492; nunca la solicitud que inspeccionas',
+		sends:
+			'una sola `eth_call` que no despliega nada: la dirección que firma, el hash del mensaje de inicio de sesión, la firma y el código del validador de ERC-6492; nunca la solicitud que inspeccionas',
 		when: 'solo cuando una app inicia sesión para obtener una credencial de cliente (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

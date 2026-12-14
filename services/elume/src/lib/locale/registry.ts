@@ -57,8 +57,15 @@ export interface LocaleRow {
 	ogLocale: string;
 	/** The CJK glyph set its system font stack asks for (see `FONT_STACKS`). */
 	glyphs: GlyphVariant;
-	/** Line breaking: `keep-all` keeps a Korean word whole; `strict` applies CJK kinsoku rules. */
-	breaking: { wordBreak: 'normal' | 'keep-all'; lineBreak: 'auto' | 'strict'; hyphens: boolean };
+	/**
+	 * Line breaking: `keep-all` keeps a Korean word whole; `auto-phrase` breaks Japanese between
+	 * phrases (bunsetsu), never inside a word; `strict` applies CJK kinsoku rules.
+	 */
+	breaking: {
+		wordBreak: 'normal' | 'keep-all' | 'auto-phrase';
+		lineBreak: 'auto' | 'strict';
+		hyphens: boolean;
+	};
 	/**
 	 * Number conventions, as `Intl` gives them for `intl` (formatting.spec.ts holds `Intl` to these,
 	 * so an ICU change shows up as a test failure): the decimal mark and the group separator.
@@ -136,6 +143,8 @@ const NONE = {} as const;
 const PROSE = { wordBreak: 'normal', lineBreak: 'auto', hyphens: false } as const;
 const HYPHENATED = { wordBreak: 'normal', lineBreak: 'auto', hyphens: true } as const;
 const CJK_LINES = { wordBreak: 'normal', lineBreak: 'strict', hyphens: false } as const;
+/** app.css `:root:lang(ja)`: a line breaks between phrases, never inside a word ("呼び|出し"). */
+const JA_LINES = { wordBreak: 'auto-phrase', lineBreak: 'strict', hyphens: false } as const;
 
 export const REGISTRY = {
 	en: {
@@ -250,7 +259,7 @@ export const REGISTRY = {
 		hreflang: ['ja'],
 		ogLocale: 'ja_JP',
 		glyphs: 'jp',
-		breaking: CJK_LINES,
+		breaking: JA_LINES,
 		numbers: { decimal: '.', group: ',' },
 		dates: { month: 'long' },
 		quotes: CJK_QUOTES,

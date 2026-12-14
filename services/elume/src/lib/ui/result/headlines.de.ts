@@ -140,7 +140,8 @@ export const LAYER_DE = {
 			skipped: 'übersprungen',
 			noRunSignature: 'eine Signatur wird nicht ausgeführt',
 			noChange: 'keine Änderung gelesen',
-			noChangePower: 'keine in dieser Transaktion selbst; was sie später erlaubt, steht auf der Karte unter „Danach“',
+			noChangePower:
+				'keine in dieser Transaktion selbst; was sie später erlaubt, steht auf der Karte unter „Danach“',
 			wei: 'wei',
 			descriptor: 'hat eine Beschreibung',
 			attested: 'attestiert',

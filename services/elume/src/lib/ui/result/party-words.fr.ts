@@ -11,12 +11,11 @@ import { readable } from '#lib/format/amount.ts';
 import { answeredDay } from './party-day.ts';
 import type { PartyText } from './party-words.ts';
 
-const DAYS =
-	'{d|=0:moins d’un jour|one:{d} jour|many:{d} de jours|other:{d} jours}';
+const DAYS = '{d|=0:moins d’un jour|one:{d} jour|many:{d} de jours|other:{d} jours}';
 const AGO =
 	'{d|=0:il y a moins d’un jour|one:il y a {d} jour|many:il y a {d} de jours|other:il y a {d} jours}';
-const DEPLOYED_DAYS = '{days|one:{days} jour|many:{days} de jours|other:{days} jours}';
-const DEPLOYED_ZERO = '{days|=0:moins d’un jour|one:{days} jour|many:{days} de jours|other:{days} jours}';
+const DEPLOYED_ZERO =
+	'{days|=0:moins d’un jour|one:{days} jour|many:{days} de jours|other:{days} jours}';
 const MUST_MATCH = 'il doit correspondre exactement';
 
 export const PARTY_FR = {
@@ -25,8 +24,7 @@ export const PARTY_FR = {
 		OnBlockList: 'sur la liste {list}',
 		OnAllowList: 'cité dans la liste {list} sous le nom {label}',
 		OnTokenList: 'sur la liste de jetons {list}{sym|true:, sous le symbole {symbol}|false:}',
-		OnNoList:
-			'{any|false:sur aucune liste|true:sur aucune des listes vérifiées ({n}): {lists}}',
+		OnNoList: '{any|false:sur aucune liste|true:sur aucune des listes vérifiées ({n}): {lists}}',
 		ProviderFlag: '{provider}{day}: {flag}',
 		Contract: 'contrat',
 		NoCodeAtBlock: 'pas de code à ce bloc',
@@ -41,7 +39,8 @@ export const PARTY_FR = {
 		OnAllowList: 'cité dans la liste {list}'
 	},
 	tagTitle: {
-		OnBlockList: 'liste de blocage publiée par {publisher}; seul le fait d’y figurer est un constat',
+		OnBlockList:
+			'liste de blocage publiée par {publisher}; seul le fait d’y figurer est un constat',
 		DeployedDaysBefore: 'avant le bloc {block}, auquel le profil a été lu',
 		OnNoList: 'sur aucune des listes activées',
 		ListedProtocol:
@@ -166,7 +165,8 @@ export const PARTY_FR = {
 		delegatedTo: 'délégué à',
 		goplusOff: 'désactivé dans les paramètres',
 		goplusPending: 'consultation…',
-		goplusNoFlag: 'aucun de ses signalements dans sa réponse (il ne signale que ce dont il a une trace)',
+		goplusNoFlag:
+			'aucun de ses signalements dans sa réponse (il ne signale que ce dont il a une trace)',
 		goplusNoData: 'aucune donnée sur cette chaîne',
 		onNoList: 'sur aucune des listes activées',
 		notOnLoaded: 'sur aucune des listes lues',
@@ -211,7 +211,8 @@ export const PARTY_FR = {
 		},
 		noDescriptor: {
 			NoneRegistered: 'aucun descripteur n’est enregistré pour ce contrat',
-			NoCodeAtAddress: 'pas de code à cette adresse sur cette chaîne: aucun descripteur ne s’applique'
+			NoCodeAtAddress:
+				'pas de code à cette adresse sur cette chaîne: aucun descripteur ne s’applique'
 		},
 		provenance: 'Noms issus de: ',
 		registry: 'Registre ERC-7730',

@@ -61,7 +61,8 @@ export const showcaseZhTw: ShowcaseMessages = {
 		rawUnfolded: '結構化資料（展開）',
 		rawUnfoldedNote: '同一則訊息，只是重新縮排方便閱讀：把 params[1] 解析後重新輸出。',
 		elumeTitle: 'Elume 呈現的內容',
-		elumeSub: '已預先產生，開啟就能看；按「在同一區塊重新執行」會現在再執行一次，即時讀取鏈上資料。',
+		elumeSub:
+			'已預先產生，開啟就能看；按「在同一區塊重新執行」會現在再執行一次，即時讀取鏈上資料。',
 		mode: '檢視',
 		simple: '簡易',
 		pro: '進階',

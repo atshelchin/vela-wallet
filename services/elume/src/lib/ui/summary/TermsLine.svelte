@@ -22,9 +22,8 @@
 
 {#if terms.length}
 	<p class="terms" data-testid="step-terms">
-		<span class="k">{simpleOf(i18n.code).glossary.terms}</span>{#each terms as s, i (s.term)}{#if i}<span
-					aria-hidden="true"> · </span
-				>{/if}<button
+		<span class="k">{simpleOf(i18n.code).glossary.terms}</span
+		>{#each terms as s, i (s.term)}{#if i}<span aria-hidden="true"> · </span>{/if}<button
 				type="button"
 				class="term"
 				aria-expanded={open === s.term}

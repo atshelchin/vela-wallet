@@ -166,7 +166,8 @@ export const hostsId = {
 	'client-sign-in-rpc': {
 		host: '(node milik Elume di jaringan tempat sub3 menagih, bila ada; bila tidak, RPC yang disebut sub3 untuk jaringan itu: di sandbox `rpc.testnet.arc.io`)',
 		use: 'memeriksa tanda tangan yang dipakai aplikasi untuk masuk, di jaringan tempat sub3 menagih (ERC-1271, atau ERC-6492 untuk akun yang belum di-deploy)',
-		sends: 'satu `eth_call` yang tidak men-deploy apa pun: alamat penanda tangan, hash pesan masuk, tanda tangannya, dan kode validator ERC-6492; tidak pernah permintaan yang Anda periksa',
+		sends:
+			'satu `eth_call` yang tidak men-deploy apa pun: alamat penanda tangan, hash pesan masuk, tanda tangannya, dan kode validator ERC-6492; tidak pernah permintaan yang Anda periksa',
 		when: 'hanya ketika aplikasi masuk untuk kredensial klien (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

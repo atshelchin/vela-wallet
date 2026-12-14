@@ -41,7 +41,8 @@ export const DETAILS_KO = {
 		noTokens: 'ERC-20 토큰 없음',
 		moreTokens: ' 외 더 있음',
 		goplusSource: ' (data_source: {sources})',
-		goplusNoFlag: 'GoPlus 응답에 이 주소의 플래그 필드가 하나도 없어요. GoPlus는 기록이 있는 주소에만 플래그를 달아요',
+		goplusNoFlag:
+			'GoPlus 응답에 이 주소의 플래그 필드가 하나도 없어요. GoPlus는 기록이 있는 주소에만 플래그를 달아요',
 		goplusFlag: '{field}: {answer}',
 		goplus: 'GoPlus 응답: {flags}{source}',
 		row: '{whose}{name}: {value}',

@@ -306,7 +306,7 @@ export const HOSTS = [
 	entry({
 		id: 'client-sign-in-rpc',
 		host: "(Elume's own node for the network sub3 bills on, where it has one; else the RPC sub3 names for it: rpc.testnet.arc.io on the sandbox)",
-		use: "checking the signature an app signs in with, on the network sub3 bills on (ERC-1271, or ERC-6492 for an account not deployed yet)",
+		use: 'checking the signature an app signs in with, on the network sub3 bills on (ERC-1271, or ERC-6492 for an account not deployed yet)',
 		sends:
 			"one eth_call that deploys nothing: the signing address, the hash of the sign-in message, the signature, and the code of ERC-6492's validator; never a request you inspect",
 		side: 'server',

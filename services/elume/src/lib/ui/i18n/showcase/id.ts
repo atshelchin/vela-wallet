@@ -23,7 +23,8 @@ export const showcaseId: ShowcaseMessages = {
 		what: 'Lihat dengan bahasa sederhana apa yang diminta dompet untuk Anda tanda tangani.',
 		scan: 'Pindai',
 		scanHint: 'Terima permintaan yang ditampilkan di layar perangkat lain',
-		privacy: 'Tanpa koneksi dompet, tanpa kunci; Periksa mengirim alamat dalam permintaan untuk membaca blockchain',
+		privacy:
+			'Tanpa koneksi dompet, tanpa kunci; Periksa mengirim alamat dalam permintaan untuk membaca blockchain',
 		dataLink: 'Ke mana data Anda pergi',
 		howTitle: 'Cara kerjanya',
 		steps: ['Salin di dompet Anda', 'Tempel atau pindai', 'Lihat apa yang dilakukannya'],
@@ -67,7 +68,8 @@ export const showcaseId: ShowcaseMessages = {
 		rawUnfoldedNote:
 			'Pesan yang sama, hanya diberi indentasi ulang agar mudah dibaca: params[1] diurai lalu dicetak ulang.',
 		elumeTitle: 'Yang ditampilkan Elume',
-		elumeSub: 'Direkam agar langsung terbuka; “Jalankan ulang di blok yang sama” menjalankannya lagi sekarang, dengan membaca blockchain secara langsung.',
+		elumeSub:
+			'Direkam agar langsung terbuka; “Jalankan ulang di blok yang sama” menjalankannya lagi sekarang, dengan membaca blockchain secara langsung.',
 		mode: 'Tampilan',
 		simple: 'Sederhana',
 		pro: 'Pro',

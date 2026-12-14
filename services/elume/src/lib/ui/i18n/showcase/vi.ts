@@ -23,7 +23,8 @@ export const showcaseVi: ShowcaseMessages = {
 		what: 'Xem ví đang yêu cầu bạn ký gì, bằng lời dễ hiểu.',
 		scan: 'Quét',
 		scanHint: 'Nhận yêu cầu đang hiển thị trên màn hình của thiết bị khác',
-		privacy: 'Không kết nối ví, không cần khóa; khi Kiểm tra, các địa chỉ trong yêu cầu được gửi đi để đọc dữ liệu chuỗi',
+		privacy:
+			'Không kết nối ví, không cần khóa; khi Kiểm tra, các địa chỉ trong yêu cầu được gửi đi để đọc dữ liệu chuỗi',
 		dataLink: 'Dữ liệu đi đâu',
 		howTitle: 'Cách hoạt động',
 		steps: ['Sao chép yêu cầu trong ví', 'Dán hoặc quét yêu cầu', 'Xem yêu cầu làm gì'],
@@ -69,7 +70,8 @@ export const showcaseVi: ShowcaseMessages = {
 		rawUnfoldedNote:
 			'Vẫn là thông điệp đó, chỉ thụt lề lại cho dễ đọc: params[1] được phân tích rồi in ra.',
 		elumeTitle: 'Elume hiển thị gì',
-		elumeSub: 'Báo cáo ghi sẵn để mở ngay; nút “Chạy lại trên cùng khối” chạy lại yêu cầu ngay bây giờ, đọc trực tiếp dữ liệu từ chuỗi.',
+		elumeSub:
+			'Báo cáo ghi sẵn để mở ngay; nút “Chạy lại trên cùng khối” chạy lại yêu cầu ngay bây giờ, đọc trực tiếp dữ liệu từ chuỗi.',
 		mode: 'Chế độ xem',
 		simple: 'Đơn giản',
 		pro: 'Pro',

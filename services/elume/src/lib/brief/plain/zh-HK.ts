@@ -320,11 +320,6 @@ export const plainZhHk: Catalogue = {
 		means: '除了付給你的部分，訂單亦寫明有一筆款項付給其他人。',
 		observerMeans: '除了付給發送方的部分，訂單亦寫明有一筆款項付給其他人。'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: '這筆訂單付出資產，換回的卻幾乎沒有。',
-		means: '訂單付給你的總數非常少；誰成交這筆訂單，誰就可以取得你付出的資產。',
-		observerMeans: '訂單付給發送方的總數非常少；誰成交這筆訂單，誰就可以取得發送方付出的資產。'
-	},
 	'What comes back to the offerer': {
 		say: '這筆訂單寫明你付出資產後可換回什麼；這裡不知道價格。',
 		observer: '這筆訂單寫明發送方付出資產後可換回什麼；這裡不知道價格。',
@@ -334,7 +329,8 @@ export const plainZhHk: Catalogue = {
 		say: '你付出資產，而這筆訂單付出的一切都會給其他地址。',
 		observer: '發送方付出資產，而這筆訂單付出的一切都會給其他地址。',
 		means: '誰成交這筆訂單，誰就可以取得你付出的資產；訂單付出的，沒有一樣會到你手上。',
-		observerMeans: '誰成交這筆訂單，誰就可以取得發送方付出的資產；訂單付出的，沒有一樣會到發送方手上。'
+		observerMeans:
+			'誰成交這筆訂單，誰就可以取得發送方付出的資產；訂單付出的，沒有一樣會到發送方手上。'
 	},
 	'Cancelling it before it is used': {
 		say: '這個簽名在使用之前要怎樣取消：靠它的序號，而不是撤銷授權。',
@@ -355,7 +351,8 @@ export const plainZhHk: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: '數據看來像一項授權，但被調用的地址沒有程式碼，所以那裡什麼都不會執行。',
-		means: '在所讀取的區塊，這次調用不會授權，亦不會轉走任何東西；之後仍有可能有人在那裡部署程式碼。'
+		means:
+			'在所讀取的區塊，這次調用不會授權，亦不會轉走任何東西；之後仍有可能有人在那裡部署程式碼。'
 	},
 	'Nothing comes back to the offerer': {
 		say: '這筆訂單付出資產，卻不會付給你任何東西。',

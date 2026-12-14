@@ -21,17 +21,23 @@ export const CARD_ID = {
 		'{whose|safe:{slot^} Safe|you:{@who|signer:{slot^} akun Anda|observer:{slot^} akun pengirim}|other:{slot^} {short}}',
 	byEvent: 'Menurut event yang dipancarkan kontrak: ',
 	agrees: 'Sama dengan “Isi” di atas',
-	agreesLead: 'Hasil {@who|signer:simulasi|observer:eksekusi ulang} sesuai dengan yang dikatakan baris pertama',
+	agreesLead:
+		'Hasil {@who|signer:simulasi|observer:eksekusi ulang} sesuai dengan yang dikatakan baris pertama',
 	deadlinePassed: 'waktu itu sudah lewat',
-	signInNoExpiry: 'pesan ini tidak mencantumkan waktu kedaluwarsa: tidak ada isi pesan yang mengakhiri proses masuk ini',
+	signInNoExpiry:
+		'pesan ini tidak mencantumkan waktu kedaluwarsa: tidak ada isi pesan yang mengakhiri proses masuk ini',
 	otherLoses: 'Dalam eksekusi ulang, {account} kehilangan:',
 	notExecuted: 'Tidak dapat ditentukan: panggilan ini tidak dijalankan (lihat langkah ②)',
-	cannotSend: 'Dalam bentuknya sekarang, node menolak transaksi ini sebelum menjalankannya: transaksi ini tidak bisa dikirim, dan tidak memakan biaya.',
+	cannotSend:
+		'Dalam bentuknya sekarang, node menolak transaksi ini sebelum menjalankannya: transaksi ini tidak bisa dikirim, dan tidak memakan biaya.',
 	walletAmount: 'Jumlah',
 	walletToken: 'Kontrak token',
-	messageFrame: 'Pesan yang akan ditandatangani, persis seperti yang ditulis permintaan (bukan kata-kata Elume):',
-	hiddenChars: 'Pesan ini berisi karakter tersembunyi atau karakter pengubah arah teks, yang ditampilkan di bawah sebagai kode escape \\u….',
-	signInDomain: 'nama situs hanyalah yang disebutkan pesan itu sendiri: Elume tidak dapat melihat situs mana yang meminta (dompet Anda dapat melihatnya)',
+	messageFrame:
+		'Pesan yang akan ditandatangani, persis seperti yang ditulis permintaan (bukan kata-kata Elume):',
+	hiddenChars:
+		'Pesan ini berisi karakter tersembunyi atau karakter pengubah arah teks, yang ditampilkan di bawah sebagai kode escape \\u….',
+	signInDomain:
+		'nama situs hanyalah yang disebutkan pesan itu sendiri: Elume tidak dapat melihat situs mana yang meminta (dompet Anda dapat melihatnya)',
 	failsReason: 'Gagal: alasan dari kontrak',
 	argCount: '{n} argumen ›',
 	// Berspasi: perubahan dibaca sebagai satu teks yang berisi nilainya.

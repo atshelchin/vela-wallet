@@ -9,6 +9,7 @@ export const INFERRED_ID = {
 	because: {
 		out: 'dalam eksekusi ini, tepat sejumlah ini dari token tersebut keluar dari {@who|signer:Anda|observer:pengirim}',
 		in: 'dalam eksekusi ini, tepat sejumlah ini dari token tersebut masuk ke {@who|signer:Anda|observer:pengirim}',
-		least: 'dibaca bersama jumlah yang diterima dalam eksekusi ini (argumen jumlah minimum yang diterima)'
+		least:
+			'dibaca bersama jumlah yang diterima dalam eksekusi ini (argumen jumlah minimum yang diterima)'
 	}
 } satisfies InferredText;

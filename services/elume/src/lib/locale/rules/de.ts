@@ -36,7 +36,10 @@ export const RULES_DE: LocaleRules = {
 			'u'
 		),
 		// A scam, a fraud, a fraudster (never Elume's own word).
-		new RegExp(`${W}(?:[Bb]etrug\\p{L}*|[Bb]etrüger\\p{L}*|[Ss]cam(?![Ss]niffer|-database)\\p{L}*|[Aa]bzocke\\p{L}*)${E}`, 'u'),
+		new RegExp(
+			`${W}(?:[Bb]etrug\\p{L}*|[Bb]etrüger\\p{L}*|[Ss]cam(?![Ss]niffer|-database)\\p{L}*|[Aa]bzocke\\p{L}*)${E}`,
+			'u'
+		),
 		// Saying that something is phishing, malicious or harmful.
 		new RegExp(
 			`${W}(?:ist|sind|war|waren|wäre|wären|scheint|scheinen|wirkt|wirken)(?: (?:eindeutig|offenbar|wahrscheinlich|vermutlich|klar|ein|eine))? (?:Phishing|schädlich\\p{L}*|eine Falle)${E}`,

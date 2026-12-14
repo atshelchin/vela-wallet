@@ -25,8 +25,9 @@ describe('app.css and the registry agree', () => {
 			expect(css, c).toMatch(rule);
 		}
 	});
-	it('line breaking: keep-all for Korean, strict for Chinese and Japanese, hyphens where the registry says', () => {
+	it('line breaking: keep-all for Korean, auto-phrase for Japanese, strict for Chinese and Japanese, hyphens where the registry says', () => {
 		expect(css).toContain(':root:lang(ko) { word-break: keep-all; }');
+		expect(css).toContain(':root:lang(ja) { word-break: auto-phrase; }');
 		expect(css).toContain(':root:is(:lang(zh), :lang(ja)) { line-break: strict; }');
 		for (const c of LOCALE_CODES) {
 			const { breaking, intl } = REGISTRY[c];
@@ -37,6 +38,7 @@ describe('app.css and the registry agree', () => {
 			if (breaking.hyphens) expect(css, c).toMatch(hyphenated);
 			else expect(css, c).not.toMatch(hyphenated);
 			expect(breaking.wordBreak === 'keep-all', c).toBe(c === 'ko');
+			expect(breaking.wordBreak === 'auto-phrase', c).toBe(c === 'ja');
 		}
 	});
 });

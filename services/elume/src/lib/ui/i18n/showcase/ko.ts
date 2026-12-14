@@ -66,7 +66,8 @@ export const showcaseKo: ShowcaseMessages = {
 		rawUnfoldedNote:
 			'같은 메시지를 읽기 쉽게 들여쓰기만 다시 했어요. params[1] 값을 파싱해서 다시 출력한 거예요.',
 		elumeTitle: 'Elume에서 보여 주는 내용',
-		elumeSub: '바로 열리도록 기록해 둔 결과예요. ‘같은 블록에서 다시 실행’을 누르면 체인을 실시간으로 읽어 지금 다시 실행해요.',
+		elumeSub:
+			'바로 열리도록 기록해 둔 결과예요. ‘같은 블록에서 다시 실행’을 누르면 체인을 실시간으로 읽어 지금 다시 실행해요.',
 		mode: '보기',
 		simple: '간단히',
 		pro: '자세히',

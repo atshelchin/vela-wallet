@@ -14,7 +14,8 @@ export const FR_FIELDS = {
 		'juste avant la transaction d’index {index} ({nth} du bloc {block}): l’état après le bloc {parent} ({hash}), avec {index|one:la transaction antérieure du bloc appliquée|many:les {index} de transactions antérieures du bloc appliquées|other:les {index} transactions antérieures du bloc appliquées}',
 	StatePosNotApplied:
 		'l’état après le bloc {parent} ({hash}), sans {index|one:la transaction antérieure|many:les {index} de transactions antérieures|other:les {index} transactions antérieures} du bloc {block} (transaction d’index {index}, {nth} du bloc)',
-	StatePosRunIn: 'l’état après le bloc {parent} ({hash}), exécution dans le contexte du bloc {block}',
+	StatePosRunIn:
+		'l’état après le bloc {parent} ({hash}), exécution dans le contexte du bloc {block}',
 	StatePosAfter: 'l’état après le bloc {parent} ({hash})',
 	AbiNamesReproduced: `Les noms de la fonction et des paramètres proviennent de l’ABI de sources obtenues via {channel}, compilées ici et rapprochées du code présent sur la blockchain, ${NOT_DESCRIPTOR}.`,
 	AbiNamesReproducedVia: `Les noms de la fonction et des paramètres proviennent de l’ABI (celle de son implémentation, à l’adresse {implementation}) de sources obtenues via {channel}, compilées ici et rapprochées du code présent sur la blockchain, ${NOT_DESCRIPTOR}.`,
@@ -83,8 +84,7 @@ export const FR_FIELDS = {
 	ItemNoCalldata: 'pas de données d’appel: un simple transfert',
 	ItemCalldataTooShort:
 		'{n|one:{n} octet|many:{n} d’octets|other:{n} octets} de données d’appel: trop peu pour désigner une fonction',
-	ItemCallsSeeSection:
-		'appelle {selector}; voir la section « {section} › appel {n} »',
+	ItemCallsSeeSection: 'appelle {selector}; voir la section « {section} › appel {n} »',
 	ItemMayFail: 'peut échouer sans faire échouer le reste',
 	ItemInputDecoded: 'entrée décodée selon la structure de la commande',
 	ItemSubPlan:
@@ -92,8 +92,7 @@ export const FR_FIELDS = {
 	ItemV4Actions: 'actions V4: {actions}',
 	ItemPositionManagerCall:
 		'données d’appel que le routeur envoie à son gestionnaire de positions, fonction {selector}',
-	ItemPositionManagerData:
-		'données d’appel que le routeur envoie à son gestionnaire de positions',
+	ItemPositionManagerData: 'données d’appel que le routeur envoie à son gestionnaire de positions',
 	ItemNotInterpreted: 'non interprété',
 	ItemDoesNotDecode: 'l’entrée ne se décode pas',
 	RowWarnAddressName: 'Le nom de l’adresse n’a pas pu être résolu',

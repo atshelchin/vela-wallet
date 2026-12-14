@@ -135,8 +135,7 @@ export const simpleZhHk: SimpleMessages = {
 	},
 	network: {
 		ask: '這項請求沒有註明網絡，請選擇一個以便模擬',
-		anyChain:
-			'這項授權的鏈 ID 是 0：在帳戶 nonce 相符的每個網絡上都有效。請選擇要在哪個網絡上模擬',
+		anyChain: '這項授權的鏈 ID 是 0：在帳戶 nonce 相符的每個網絡上都有效。請選擇要在哪個網絡上模擬',
 		more: '更多',
 		fewer: '收起',
 		other: '其他',

@@ -1509,8 +1509,7 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 	// The lead line (D2): the request's one sentence, above the rows, for every kind that has one
 	// (a call read only by its function, a descriptor's words or a batch are titled, not said).
 	const batchHere = what.id === 'Batch' && ov.calls.length > 0;
-	const lead =
-		!f.inBatch && !batchHere && !identifying && !LEADLESS.has(what.id) && !!what.text;
+	const lead = !f.inBatch && !batchHere && !identifying && !LEADLESS.has(what.id) && !!what.text;
 	// Its own-claim marks first: a row whose symbol is a token's own claim is kept for its mark.
 	content?.forEach((x) => claimsOf(report, x));
 	const dropContent =
@@ -1546,8 +1545,7 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 	// How the run ended (u23 F9, F10): executed and reverted, refused before running (a node would
 	// not accept it: no fee), or never executed at all (no outcome: "Fails" would assert a run).
 	const revertSlot = (now?.slots as Slot[] | undefined)?.find((x) => x.kind === 'Revert') as
-		| { revert?: unknown }
-		| undefined;
+		{ revert?: unknown } | undefined;
 	const simOutcome = (report.simulation as { outcome?: { kind?: string } | null } | null)?.outcome;
 	const refusedBeforeRun =
 		now?.id === 'Reverts' &&
@@ -1557,21 +1555,21 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 		? [{ kind: 'text', text: w.refusedUndetermined }]
 		: notExecuted
 			? [{ kind: 'text', text: w.notExecuted }]
-		: ov.nowRestatesWhat
-			? [{ kind: 'text', text: dropContent ? w.agreesLead : w.agrees }]
-			: reason
-				? [
-						{ kind: 'text', text: w.failsReason },
-						// The contract's words, in the page's quotation marks.
-						{ kind: 'text', text: quotedIn(rowOfKey(f.code), reason), lang: 'en', mono: true }
-					]
-				: writes.length
-					? writes
-					: changes.length
-						? changes
-						: moved.length
-							? moved
-							: null;
+			: ov.nowRestatesWhat
+				? [{ kind: 'text', text: dropContent ? w.agreesLead : w.agrees }]
+				: reason
+					? [
+							{ kind: 'text', text: w.failsReason },
+							// The contract's words, in the page's quotation marks.
+							{ kind: 'text', text: quotedIn(rowOfKey(f.code), reason), lang: 'en', mono: true }
+						]
+					: writes.length
+						? writes
+						: changes.length
+							? changes
+							: moved.length
+								? moved
+								: null;
 	const stays = delegationStaysOf(now, w);
 	const noCode = laterNoCodeOf(ov.later, w);
 	/** A row's captions, less what another row (or its own things) already shows. */
@@ -1651,7 +1649,8 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 				}
 			];
 	// The 内容 row's captions go under the lead when there is one (said once, with the sentence).
-	const leadNotes = !batch && lead ? [...notesOf(what, content, []), ...leadFactsOf(report, what, f, w)] : [];
+	const leadNotes =
+		!batch && lead ? [...notesOf(what, content, []), ...leadFactsOf(report, what, f, w)] : [];
 	if (!batch && !lead) rows[0].notes = notesOf(what, content, []);
 	if (dropContent) rows.splice(0, 1);
 	if (party && !batch)
@@ -1676,7 +1675,8 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 	if (now) {
 		// A failing run's least-return comparison, graded as the run (simulation).
 		const compared = comparedOf(now, f);
-		const lost = (f.perspective ?? perspectiveOf(report)) === 'observer' ? otherLossOf(report, f, w) : null;
+		const lost =
+			(f.perspective ?? perspectiveOf(report)) === 'observer' ? otherLossOf(report, f, w) : null;
 		const extra = [
 			...(stays ? [stays] : []),
 			...(compared ? [compared] : []),
@@ -1774,15 +1774,26 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 			? []
 			: [
 					...(party?.address
-						? [{ label: roleWordOf(party, w) ?? w.labels.party, value: party.address, address: party.address }]
+						? [
+								{
+									label: roleWordOf(party, w) ?? w.labels.party,
+									value: party.address,
+									address: party.address
+								}
+							]
 						: []),
 					...assets.flatMap((x) => [
 						{
 							label: w.walletAmount,
-							value: [x.sign, x.amount, x.symbol].filter(Boolean).join(' ').replace(/^([−+]) /, '$1'),
+							value: [x.sign, x.amount, x.symbol]
+								.filter(Boolean)
+								.join(' ')
+								.replace(/^([−+]) /, '$1'),
 							address: null
 						},
-						...(x.address && !x.native ? [{ label: w.walletToken, value: x.address, address: x.address }] : [])
+						...(x.address && !x.native
+							? [{ label: w.walletToken, value: x.address, address: x.address }]
+							: [])
 					])
 				],
 		points: [ov.what, ov.now, ov.later].flatMap((a) =>
@@ -1834,7 +1845,8 @@ export function cardOf(report: Report, ov: Overview, f: CardFormat): Card {
 export function otherLossOf(report: Report, f: CardFormat, w: CardWords): LabelledThing | null {
 	const all = ((report as { overview?: { changes?: BalanceChange[] } | null }).overview?.changes ??
 		[]) as BalanceChange[];
-	const key = (c: BalanceChange) => (c.asset.address ?? (c.asset.native ? 'native' : '')).toLowerCase();
+	const key = (c: BalanceChange) =>
+		(c.asset.address ?? (c.asset.native ? 'native' : '')).toLowerCase();
 	const senderGets = new Set(all.filter((c) => c.is_signer && tag(c.sign) === 'In').map(key));
 	const out = new Map<string, BalanceChange[]>();
 	for (const c of all)
@@ -1865,15 +1877,17 @@ export function otherLossOf(report: Report, f: CardFormat, w: CardWords): Labell
 function leadFactsOf(report: Report, what: Answer, f: CardFormat, w: CardWords): string[] {
 	const out: string[] = [];
 	if (f.now !== undefined) {
-		const passed = (what.conditions as { kind?: string; never?: boolean; text_utc_msg?: unknown }[]).some(
-			(c) => {
-				if (c.kind !== 'UsableUntil' || c.never) return false;
-				const t = (
-					c.text_utc_msg as { slots?: { name?: string; value?: { kind?: string; unix?: string } }[] } | null
-				)?.slots?.find((x) => x.value?.kind === 'Time')?.value?.unix;
-				return !!t && Number(t) * 1000 < f.now!;
-			}
-		);
+		const passed = (
+			what.conditions as { kind?: string; never?: boolean; text_utc_msg?: unknown }[]
+		).some((c) => {
+			if (c.kind !== 'UsableUntil' || c.never) return false;
+			const t = (
+				c.text_utc_msg as {
+					slots?: { name?: string; value?: { kind?: string; unix?: string } }[];
+				} | null
+			)?.slots?.find((x) => x.value?.kind === 'Time')?.value?.unix;
+			return !!t && Number(t) * 1000 < f.now!;
+		});
 		if (passed) out.push(w.deadlinePassed);
 	}
 	if (what.id === 'SignIn') {
@@ -1900,7 +1914,10 @@ export function delegateScopeOf(report: Report, later: Answer, f: CardFormat): s
 			?.party as { address?: string | null } | undefined
 	)?.address?.toLowerCase();
 	if (!who) return null;
-	type M = { id?: unknown; slots?: { name?: string; value?: { kind?: string; address?: string; msg?: M } }[] };
+	type M = {
+		id?: unknown;
+		slots?: { name?: string; value?: { kind?: string; address?: string; msg?: M } }[];
+	};
 	let found: M | null = null;
 	const visit = (m: M | null | undefined) => {
 		if (!m || found) return;

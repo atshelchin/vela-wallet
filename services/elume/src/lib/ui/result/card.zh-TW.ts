@@ -141,7 +141,8 @@ export const CARD_ZH_TW = {
 	],
 	failFee:
 		'{@who|signer:如果還是發送，這筆交易會失敗，手續費照樣要付|observer:用這個呼叫再發送一筆新交易會失敗，手續費照樣要付}',
-	lowBitsYou: '{@who|signer:你（這個數值的最後 20 個位元組就是你的地址）|observer:發送方（這個數值的最後 20 個位元組就是它的地址）}',
+	lowBitsYou:
+		'{@who|signer:你（這個數值的最後 20 個位元組就是你的地址）|observer:發送方（這個數值的最後 20 個位元組就是它的地址）}',
 	amountPending: '數量待定：要選定網路才知道是哪一種代幣',
 	refusedUndetermined: '無法確定：模擬時這筆請求被拒絕，拒絕之後的執行結果不算數',
 	precompile:

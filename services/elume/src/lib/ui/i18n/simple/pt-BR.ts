@@ -188,8 +188,7 @@ export const simplePtBr: SimpleMessages = {
 		known: {
 			'Not valid JSON': {
 				title: 'Esta solicitação está cortada ou danificada',
-				body:
-					'Ela começa como uma solicitação copiada de uma carteira, mas não dá para ler até o fim. Copie de novo, por inteiro.',
+				body: 'Ela começa como uma solicitação copiada de uma carteira, mas não dá para ler até o fim. Copie de novo, por inteiro.',
 				whole: false
 			},
 			'Not a request': {
@@ -264,7 +263,8 @@ export const simplePtBr: SimpleMessages = {
 				title: 'Isto é texto, não uma solicitação copiada de uma carteira',
 				body: 'Se um site pedir para você assinar este texto como mensagem, o Elume pode lê-lo como essa mensagem.',
 				signer: 'A conta a quem se pede a assinatura (o seu endereço)',
-				signerNamed: 'O texto cita este endereço; troque-o se a assinatura for pedida a outra conta.',
+				signerNamed:
+					'O texto cita este endereço; troque-o se a assinatura for pedida a outra conta.',
 				inspect: 'Analisar como mensagem a assinar',
 				developers:
 					'Para desenvolvedores: não é JSON, nem hexadecimal, nem um hash de transação, nem um link de explorador.'

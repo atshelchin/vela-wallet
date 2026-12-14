@@ -754,8 +754,7 @@ export const PT_BR: Messages = {
 		title: 'Para onde vão os seus dados',
 		description:
 			'O que fica no seu navegador quando você analisa uma solicitação, e cada serviço que a página ou o servidor contata, com exatamente o que é enviado.',
-		lede:
-			'O Elume nunca se conecta à sua carteira e nunca precisa das suas chaves. O que você cola fica nesta página até você clicar em Analisar; aí, o que a solicitação menciona é enviado para ler a blockchain, os contratos e as listas. Quem recebe o quê:',
+		lede: 'O Elume nunca se conecta à sua carteira e nunca precisa das suas chaves. O que você cola fica nesta página até você clicar em Analisar; aí, o que a solicitação menciona é enviado para ler a blockchain, os contratos e as listas. Quem recebe o quê:',
 		summary: (data: string) => [
 			'Antes de Analisar, as estatísticas de páginas do Elume (tj.appsdata.org): uma visualização para cada página que você abre (o endereço sem a parte depois do #, título, página de origem, idioma, tamanho da tela), nunca o que você cola. A opção para desligar fica abaixo.',
 			'Ao Analisar, o relay do Elume (este site, que repassa para a Alchemy): as leituras da blockchain dos endereços envolvidos e a transação inteira (from, to, value, dados da chamada) para a simulação; no caso de um hash de transação, o hash.',
@@ -764,9 +763,11 @@ export const PT_BR: Messages = {
 			'Só quando você pede: a explicação por IA (openrouter.ai, pelo servidor do Elume) e o login (sub3.dev). A lista completa de hosts está no fim desta página.'
 		],
 		analytics:
-			"As estatísticas (Rybbit, em `tj.appsdata.org`) só carregam no elume.dev, nunca em `/embed`, e estão configuradas para contar apenas visualizações de página: o Elume confere essa configuração antes de carregá-las e, se ela não estiver assim, não as carrega. A gravação de sessão está desativada na tag do script e bloqueada pela política de segurança de conteúdo da página. O script guarda um identificador aleatório de visitante neste navegador (localStorage `rybbit-visitor-id`). Nada é carregado quando o seu navegador envia Global Privacy Control ou Do Not Track; para recusar as estatísticas neste navegador em qualquer outro caso, desligue a opção abaixo.",
-		countViews: 'Contar as minhas visualizações de página nas estatísticas do Elume (este navegador)',
-		countViewsOff: 'Desligado: a partir de agora, este navegador não envia visualizações de página.',
+			'As estatísticas (Rybbit, em `tj.appsdata.org`) só carregam no elume.dev, nunca em `/embed`, e estão configuradas para contar apenas visualizações de página: o Elume confere essa configuração antes de carregá-las e, se ela não estiver assim, não as carrega. A gravação de sessão está desativada na tag do script e bloqueada pela política de segurança de conteúdo da página. O script guarda um identificador aleatório de visitante neste navegador (localStorage `rybbit-visitor-id`). Nada é carregado quando o seu navegador envia Global Privacy Control ou Do Not Track; para recusar as estatísticas neste navegador em qualquer outro caso, desligue a opção abaixo.',
+		countViews:
+			'Contar as minhas visualizações de página nas estatísticas do Elume (este navegador)',
+		countViewsOff:
+			'Desligado: a partir de agora, este navegador não envia visualizações de página.',
 		staysTitle: 'O que fica na página',
 		stays: [
 			'O relatório é montado neste navegador. O que você cola fica guardado só nesta aba (continua lá se você recarregar, não se fechar a aba).',

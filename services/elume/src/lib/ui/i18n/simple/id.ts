@@ -253,9 +253,11 @@ export const simpleId: SimpleMessages = {
 				title: 'Ini teks, bukan permintaan yang disalin dari dompet',
 				body: 'Jika sebuah situs meminta Anda menandatangani teks ini sebagai pesan, Elume dapat membacanya sebagai pesan itu.',
 				signer: 'Akun yang diminta menandatangani (alamat Anda)',
-				signerNamed: 'Teks ini menyebut alamat ini; ubah jika akun lain yang diminta menandatangani.',
+				signerNamed:
+					'Teks ini menyebut alamat ini; ubah jika akun lain yang diminta menandatangani.',
 				inspect: 'Periksa sebagai pesan untuk ditandatangani',
-				developers: 'Untuk developer: ini bukan JSON, hex, hash transaksi, atau tautan block explorer.'
+				developers:
+					'Untuk developer: ini bukan JSON, hex, hash transaksi, atau tautan block explorer.'
 			},
 			reads:
 				'Elume membaca permintaan yang disalin dari dompet, hash transaksi (0x dan 64 digit hex), atau tautan ke transaksi di block explorer.'

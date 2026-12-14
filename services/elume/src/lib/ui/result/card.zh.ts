@@ -143,7 +143,8 @@ export const CARD_ZH = {
 	],
 	failFee:
 		'{@who|signer:如果仍然发送，这笔交易会失败并照样消耗手续费|observer:用这个调用再发一笔新交易会失败，并且仍要付手续费}',
-	lowBitsYou: '{@who|signer:你自己（这个数值的后 20 字节就是你的地址）|observer:发送方自己（这个数值的后 20 字节就是它的地址）}',
+	lowBitsYou:
+		'{@who|signer:你自己（这个数值的后 20 字节就是你的地址）|observer:发送方自己（这个数值的后 20 字节就是它的地址）}',
 	amountPending: '数额待定：选了网络才知道是哪种代币',
 	refusedUndetermined: '没能确定：模拟中这笔请求被拒绝，绕过拒绝之后的运行结果不作准',
 	precompile: '{address} 是预编译合约 {name}：那里有代码在运行，不可能再部署别的代码',

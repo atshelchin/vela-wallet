@@ -217,8 +217,10 @@ export const de: Messages = {
 		less: 'weniger',
 		escapes: 'unsichtbare Zeichen als Escape-Sequenzen dargestellt',
 		/** Eine Folge leerer Zeilen oder Leerzeichen im Text eines Dritten, auf diese Marke zusammengefasst (u23 F4). */
-		blankLines: (n: number) => `[${p.count(n, { one: 'Leerzeile', other: 'Leerzeilen' })} zusammengefasst]`,
-		blankSpaces: (n: number) => `[${p.count(n, { one: 'Leerzeichen', other: 'Leerzeichen' })} zusammengefasst]`,
+		blankLines: (n: number) =>
+			`[${p.count(n, { one: 'Leerzeile', other: 'Leerzeilen' })} zusammengefasst]`,
+		blankSpaces: (n: number) =>
+			`[${p.count(n, { one: 'Leerzeichen', other: 'Leerzeichen' })} zusammengefasst]`,
 		/** Rohe Antworten der Knoten, in einem Satz eingeklappt (u23 D8): die Wendung und der Schalter, der sie öffnet. */
 		foldedAttempts: 'keinem der angefragten Knoten ist das gelungen',
 		foldedDetail: 'technische Details',
@@ -745,8 +747,7 @@ export const de: Messages = {
 		title: 'Wohin Ihre Daten gehen',
 		description:
 			'Was in Ihrem Browser bleibt, wenn Sie eine Anfrage prüfen, und jeder Dienst, den die Seite oder der Server kontaktiert – mit genau dem, was gesendet wird.',
-		lede:
-			'Elume verbindet sich nie mit Ihrer Wallet und braucht nie Ihre Schlüssel. Was Sie einfügen, bleibt auf dieser Seite, bis Sie auf „Prüfen“ klicken; dann wird gesendet, was darin genannt ist, um die Chain, die Smart Contracts und die Listen zu lesen. Wer was erhält:',
+		lede: 'Elume verbindet sich nie mit Ihrer Wallet und braucht nie Ihre Schlüssel. Was Sie einfügen, bleibt auf dieser Seite, bis Sie auf „Prüfen“ klicken; dann wird gesendet, was darin genannt ist, um die Chain, die Smart Contracts und die Listen zu lesen. Wer was erhält:',
 		summary: (data: string) => [
 			'Vor „Prüfen“: die Seitenstatistik von Elume (tj.appsdata.org) – ein Seitenaufruf für jede Seite, die Sie öffnen (Adresse ohne den Teil nach #, Titel, Referrer, Sprache, Bildschirmgröße), nie das, was Sie einfügen. Schalter unten.',
 			'Bei „Prüfen“: das Relay von Elume (diese Website, die an Alchemy weiterleitet) – die Abfragen auf der Chain für die beteiligten Adressen und die ganze Transaktion (from, to, value, Calldata) für die Simulation; bei einem Transaktions-Hash der Hash.',
@@ -755,7 +756,7 @@ export const de: Messages = {
 			'Nur auf Ihren Wunsch: die KI-Erklärung (openrouter.ai, über den Server von Elume) und die Anmeldung (sub3.dev). Die vollständige Liste der Hosts steht am Ende dieser Seite.'
 		],
 		analytics:
-			"Die Statistik (Rybbit, unter `tj.appsdata.org`) wird nur auf elume.dev geladen, nie in `/embed`, und ist so eingestellt, dass sie nur Seitenaufrufe zählt: Elume prüft diese Einstellung vor dem Laden und lädt sie andernfalls nicht. Die Sitzungsaufzeichnung ist im Skript-Tag ausgeschaltet und durch die Content Security Policy der Seite blockiert. Das Skript speichert in diesem Browser eine zufällige Besucher-ID (localStorage `rybbit-visitor-id`). Sendet Ihr Browser Global Privacy Control oder Do Not Track, wird nichts geladen; um der Statistik in diesem Browser sonst zu widersprechen, schalten Sie den Schalter unten aus.",
+			'Die Statistik (Rybbit, unter `tj.appsdata.org`) wird nur auf elume.dev geladen, nie in `/embed`, und ist so eingestellt, dass sie nur Seitenaufrufe zählt: Elume prüft diese Einstellung vor dem Laden und lädt sie andernfalls nicht. Die Sitzungsaufzeichnung ist im Skript-Tag ausgeschaltet und durch die Content Security Policy der Seite blockiert. Das Skript speichert in diesem Browser eine zufällige Besucher-ID (localStorage `rybbit-visitor-id`). Sendet Ihr Browser Global Privacy Control oder Do Not Track, wird nichts geladen; um der Statistik in diesem Browser sonst zu widersprechen, schalten Sie den Schalter unten aus.',
 		countViews: 'Meine Seitenaufrufe in der Statistik von Elume zählen (dieser Browser)',
 		countViewsOff: 'Aus: Dieser Browser sendet ab jetzt keine Seitenaufrufe mehr.',
 		staysTitle: 'Was im Browser bleibt',

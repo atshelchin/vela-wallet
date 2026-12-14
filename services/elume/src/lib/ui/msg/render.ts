@@ -329,7 +329,8 @@ export function msgParts(m: Msg, code: LangKey, intl: string, ctx: MsgContext = 
 
 /** The interface's words for folded detail (u23 D8), in `code`'s messages (English if not served). */
 export const foldedWords = (code: LangKey): { attempts: string; detail: string } => {
-	const m = (LOCALES.find((l) => l.code === code) ?? LOCALES.find((l) => l.code === 'en'))!.messages;
+	const m = (LOCALES.find((l) => l.code === code) ?? LOCALES.find((l) => l.code === 'en'))!
+		.messages;
 	return { attempts: m.common.foldedAttempts, detail: m.common.foldedDetail };
 };
 

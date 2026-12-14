@@ -372,26 +372,23 @@ export const plainIt: Catalogue = {
 		observerMeans:
 			'Oltre a ciò che riceve il mittente, l’ordine indica un pagamento a qualcun altro.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Questo ordine cede degli elementi in cambio di quasi nulla.',
-		means: 'Ciò che l’ordine ti paga, in tutto, è molto poco; chi lo esegue prende ciò che cedi.',
-		observerMeans:
-			'Ciò che l’ordine paga al mittente, in tutto, è molto poco; chi lo esegue prende ciò che il mittente cede.'
-	},
 	'What comes back to the offerer': {
 		say: 'Questo ordine indica che cosa ricevi in cambio di ciò che cedi; qui i prezzi non sono noti.',
-		observer: 'Questo ordine indica che cosa riceve il mittente in cambio di ciò che cede; qui i prezzi non sono noti.',
+		observer:
+			'Questo ordine indica che cosa riceve il mittente in cambio di ciò che cede; qui i prezzi non sono noti.',
 		means: 'Elume legge gli importi, non quanto valgono gli elementi: confronta da te i due lati.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Tu cedi, e tutto ciò che questo ordine paga va ad altri indirizzi.',
 		observer: 'Il mittente cede, e tutto ciò che questo ordine paga va ad altri indirizzi.',
 		means: 'Chi lo esegue prende ciò che cedi; nulla di ciò che l’ordine paga arriva a te.',
-		observerMeans: 'Chi lo esegue prende ciò che cede il mittente; nulla di ciò che l’ordine paga arriva al mittente.'
+		observerMeans:
+			'Chi lo esegue prende ciò che cede il mittente; nulla di ciò che l’ordine paga arriva al mittente.'
 	},
 	'Cancelling it before it is used': {
 		say: 'Come si annulla questa firma prima che venga usata: con il suo nonce, non revocando un’autorizzazione.',
-		means: 'Revocare un’autorizzazione lascia la firma utilizzabile; solo consumare il suo nonce la annulla.'
+		means:
+			'Revocare un’autorizzazione lascia la firma utilizzabile; solo consumare il suo nonce la annulla.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'Il messaggio fa accedere un account diverso da quello a cui si chiede di firmarlo.',
@@ -400,7 +397,8 @@ export const plainIt: Catalogue = {
 	},
 	'A module can act for the Safe alone': {
 		say: 'Questa transazione abilita un modulo: da quel momento può spostare qualsiasi cosa dal Safe senza la firma di alcun proprietario.',
-		means: 'Finché il modulo non viene disabilitato, la soglia dei proprietari non vale per quel modulo.'
+		means:
+			'Finché il modulo non viene disabilitato, la soglia dei proprietari non vale per quel modulo.'
 	},
 	"Another account's assets move": {
 		say: 'In questa simulazione escono asset da un altro account.',
@@ -408,7 +406,8 @@ export const plainIt: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'I dati si leggono come un’autorizzazione, ma l’indirizzo chiamato non ha codice, quindi lì non viene eseguito nulla.',
-		means: 'Al blocco letto, la chiamata non autorizza né sposta nulla; in seguito lì potrebbe ancora essere creato del codice.'
+		means:
+			'Al blocco letto, la chiamata non autorizza né sposta nulla; in seguito lì potrebbe ancora essere creato del codice.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Questo ordine cede degli elementi e non ti paga nulla.',

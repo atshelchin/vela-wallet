@@ -35,7 +35,9 @@ describe('the status line counts what the steps count', () => {
 			if (complete !== false)
 				expect(LAYER_WORDS.zh.status(s)).toBe('各项检查都已结束；没能确定的内容列在各步里。');
 			else {
-				expect(LAYER_WORDS.en.status(s), id).toMatch(/^Every check has run, but the report is not complete/);
+				expect(LAYER_WORDS.en.status(s), id).toMatch(
+					/^Every check has run, but the report is not complete/
+				);
 				expect(LAYER_WORDS.en.status(s), id).not.toMatch(/complete\.$/);
 			}
 		}

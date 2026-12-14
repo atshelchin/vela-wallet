@@ -386,45 +386,46 @@ export const plainDe: Catalogue = {
 		observerMeans:
 			'Neben dem, was der Absender erhält, nennt die Order eine Zahlung an jemand anderen.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Diese Order gibt Werte fast ohne Gegenleistung ab.',
-		means:
-			'Was die Order Ihnen insgesamt auszahlt, ist sehr wenig; wer sie ausführt, nimmt, was Sie geben.',
-		observerMeans:
-			'Was die Order dem Absender insgesamt auszahlt, ist sehr wenig; wer sie ausführt, nimmt, was der Absender gibt.'
-	},
 	'What comes back to the offerer': {
 		say: 'Diese Order nennt, was Sie für das Abgegebene zurückbekommen; Preise sind hier nicht bekannt.',
-		observer: 'Diese Order nennt, was der Absender für das Abgegebene zurückbekommt; Preise sind hier nicht bekannt.',
-		means: 'Elume liest die Beträge, nicht deren Wert: Beide Seiten zu vergleichen bleibt Ihnen überlassen.'
+		observer:
+			'Diese Order nennt, was der Absender für das Abgegebene zurückbekommt; Preise sind hier nicht bekannt.',
+		means:
+			'Elume liest die Beträge, nicht deren Wert: Beide Seiten zu vergleichen bleibt Ihnen überlassen.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Sie geben ab, und alles, was diese Order auszahlt, geht an andere Adressen.',
 		observer: 'Der Absender gibt ab, und alles, was diese Order auszahlt, geht an andere Adressen.',
-		means: 'Wer sie ausführt, nimmt, was Sie geben; nichts von dem, was sie auszahlt, kommt bei Ihnen an.',
+		means:
+			'Wer sie ausführt, nimmt, was Sie geben; nichts von dem, was sie auszahlt, kommt bei Ihnen an.',
 		observerMeans:
 			'Wer sie ausführt, nimmt, was der Absender gibt; nichts von dem, was sie auszahlt, kommt beim Absender an.'
 	},
 	'Cancelling it before it is used': {
 		say: 'So wird diese Signatur vor ihrer Verwendung annulliert: über ihre Nonce, nicht durch den Widerruf einer Genehmigung.',
-		means: 'Ein Widerruf der Genehmigung lässt die Signatur verwendbar; nur das Verbrauchen ihrer Nonce annulliert sie.'
+		means:
+			'Ein Widerruf der Genehmigung lässt die Signatur verwendbar; nur das Verbrauchen ihrer Nonce annulliert sie.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'Die Nachricht meldet ein anderes Konto an als das, das sie signieren soll.',
 		means: 'Die Signatur wäre Ihre, über eine Nachricht, die ein anderes Konto nennt.',
-		observerMeans: 'Die Signatur wäre die des Absenders, über eine Nachricht, die ein anderes Konto nennt.'
+		observerMeans:
+			'Die Signatur wäre die des Absenders, über eine Nachricht, die ein anderes Konto nennt.'
 	},
 	'A module can act for the Safe alone': {
 		say: 'Dies aktiviert ein Modul: Danach kann es alles aus dem Safe übertragen, ohne dass ein Inhaber signiert.',
-		means: 'Bis das Modul deaktiviert ist, gilt für dieses Modul der Schwellenwert der Inhaber nicht.'
+		means:
+			'Bis das Modul deaktiviert ist, gilt für dieses Modul der Schwellenwert der Inhaber nicht.'
 	},
 	"Another account's assets move": {
 		say: 'In dieser Simulation fließen Vermögenswerte von einem anderen Konto ab.',
-		means: 'Die Wiederholung zeigt Vermögenswerte, die ein anderes Konto als das des Absenders verlassen.'
+		means:
+			'Die Wiederholung zeigt Vermögenswerte, die ein anderes Konto als das des Absenders verlassen.'
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'Die Daten lesen sich wie eine Genehmigung, aber an der aufgerufenen Adresse liegt kein Code, also wird dort nichts ausgeführt.',
-		means: 'Am gelesenen Block genehmigt oder überträgt der Aufruf nichts; später könnte dort noch Code bereitgestellt werden.'
+		means:
+			'Am gelesenen Block genehmigt oder überträgt der Aufruf nichts; später könnte dort noch Code bereitgestellt werden.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Diese Order gibt Werte ab und zahlt Ihnen nichts.',

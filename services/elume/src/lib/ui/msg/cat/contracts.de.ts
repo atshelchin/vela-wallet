@@ -43,8 +43,7 @@ export const DE_CONTRACTS = {
 	LocalCompilePartial:
 		'solc {version} im Browser hat den Code on-chain reproduziert: Übereinstimmung bis auf die Metadaten',
 	FilledLibraryAddresses: 'Bibliotheksadressen {addresses}',
-	FilledImmutables:
-		'{n} {n|one:unveränderlicher Wert|other:unveränderliche Werte} (immutable)',
+	FilledImmutables: '{n} {n|one:unveränderlicher Wert|other:unveränderliche Werte} (immutable)',
 	FilledMetadataSections:
 		'{n} {n|one:Metadatenabschnitt|other:Metadatenabschnitte}, lokalisiert durch eine zweite Kompilierung (der Code bettet andere Smart Contracts ein)',
 	PartialMatchSourcesMayDiffer:
@@ -75,7 +74,8 @@ export const DE_CONTRACTS = {
 	CompileReportedErrors: 'der Compiler hat Fehler gemeldet: {errors}',
 	CompileOutputNoContracts: 'die Compiler-Ausgabe enthält keine Smart Contracts',
 	CompileOutputNoContract: 'die Compiler-Ausgabe enthält keinen Smart Contract {name}',
-	CompileNoDeployedBytecode: 'für {name} enthält die Ausgabe keinen bereitgestellten Bytecode (deployedBytecode)',
+	CompileNoDeployedBytecode:
+		'für {name} enthält die Ausgabe keinen bereitgestellten Bytecode (deployedBytecode)',
 	CompileNoBytecodeObject: 'für {name} gibt es kein Bytecode-Objekt',
 	CompileReferenceListUnreadable: 'eine Referenzliste ist nicht lesbar',
 	CompileSourcesNotInput: 'der Quellcode der Quelle ergibt keine Compiler-Eingabe',

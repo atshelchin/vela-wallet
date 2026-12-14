@@ -16,8 +16,7 @@ export const OVERVIEW_DE = {
 	aiRunning: 'Wird erklärt…',
 	aiRunningFor: 'Wird erklärt… {s} s',
 	aiEnglish: 'Original (Englisch)',
-	aiUnverified:
-		'Diesmal ließ sich keine Erklärung verifizieren; es wurde kein Punkt verbraucht.',
+	aiUnverified: 'Diesmal ließ sich keine Erklärung verifizieren; es wurde kein Punkt verbraucht.',
 	aiNothingToAdd:
 		'Die Karte und die Schritte sagen bereits alles; die KI hat hier nichts hinzuzufügen. Es wurde kein Punkt verbraucht.',
 	aiNoCode:
@@ -57,7 +56,8 @@ export const OVERVIEW_DE = {
 		'Der KI-Dienst hat diesmal nicht geantwortet, daher gibt es keine Erklärung. Es wurde kein Punkt verbraucht.',
 	aiRefused:
 		'Der KI-Dienst hat die Anfrage vorerst abgelehnt, daher gibt es keine Erklärung. Es wurde kein Punkt verbraucht.',
-	aiBroken: 'Die KI-Erklärung konnte nicht angezeigt werden; der Bericht ist davon nicht betroffen.',
+	aiBroken:
+		'Die KI-Erklärung konnte nicht angezeigt werden; der Bericht ist davon nicht betroffen.',
 	explainLink: 'In einfachen Worten erklären',
 	notHappening: 'was die Anfrage versucht; in dieser Simulation geschieht es nicht',
 	same: 'erfolgreich, wie oben',

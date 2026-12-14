@@ -1,14 +1,14 @@
 {
- "request": {
-  "method": "eth_sendTransaction",
-  "params": [
-   {
-    "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
-    "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-    "value": "0xde0b6b3a7640000",
-    "data": "0x",
-    "chainId": "0x1"
-   }
-  ]
- }
+	"request": {
+		"method": "eth_sendTransaction",
+		"params": [
+			{
+				"from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+				"to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+				"value": "0xde0b6b3a7640000",
+				"data": "0x",
+				"chainId": "0x1"
+			}
+		]
+	}
 }

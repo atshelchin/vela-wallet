@@ -25,7 +25,11 @@ describe('phrases (u24: Chinese lines break between words)', () => {
 			const p = phrases(t, 'zh');
 			expect(p.join('')).toBe(t);
 			for (const w of ['兑换', '无上限', '陌生', '地址'])
-				if (t.includes(w)) expect(p.some((x) => x.includes(w)), `${w} in ${p.join('|')}`).toBe(true);
+				if (t.includes(w))
+					expect(
+						p.some((x) => x.includes(w)),
+						`${w} in ${p.join('|')}`
+					).toBe(true);
 		}
 	});
 	it('never starts a piece with closing punctuation nor ends one with an opening bracket', () => {

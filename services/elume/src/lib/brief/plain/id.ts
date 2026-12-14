@@ -373,13 +373,6 @@ export const plainId: Catalogue = {
 		observerMeans:
 			'Selain yang dibayarkan kepada pengirim, order ini menyebut pembayaran kepada pihak lain.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Order ini memberikan aset dengan imbalan yang hampir tidak ada.',
-		means:
-			'Total yang dibayarkan order ini kepada Anda sangat kecil; siapa pun yang mengeksekusinya mengambil apa yang Anda berikan.',
-		observerMeans:
-			'Total yang dibayarkan order ini kepada pengirim sangat kecil; siapa pun yang mengeksekusinya mengambil apa yang diberikan pengirim.'
-	},
 	'What comes back to the offerer': {
 		say: 'Order ini menyebut apa yang Anda terima kembali untuk apa yang Anda berikan; harganya tidak diketahui di sini.',
 		observer:
@@ -396,7 +389,8 @@ export const plainId: Catalogue = {
 	},
 	'Cancelling it before it is used': {
 		say: 'Cara membatalkan tanda tangan ini sebelum dipakai: lewat nonce-nya, bukan dengan mencabut izin.',
-		means: 'Mencabut izin tidak membuat tanda tangan ini tak bisa dipakai; hanya memakai nonce-nya lebih dulu yang membatalkannya.'
+		means:
+			'Mencabut izin tidak membuat tanda tangan ini tak bisa dipakai; hanya memakai nonce-nya lebih dulu yang membatalkannya.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'Pesan ini masuk atas nama akun lain, bukan akun yang diminta menandatanganinya.',
@@ -405,7 +399,8 @@ export const plainId: Catalogue = {
 	},
 	'A module can act for the Safe alone': {
 		say: 'Ini mengaktifkan sebuah modul: sesudahnya modul itu dapat memindahkan apa pun dari Safe tanpa tanda tangan pemilik mana pun.',
-		means: 'Selama modul itu belum dinonaktifkan, ambang batas tanda tangan para pemilik tidak berlaku baginya.'
+		means:
+			'Selama modul itu belum dinonaktifkan, ambang batas tanda tangan para pemilik tidak berlaku baginya.'
 	},
 	"Another account's assets move": {
 		say: 'Dalam eksekusi ini, aset milik akun lain keluar.',

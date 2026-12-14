@@ -147,8 +147,7 @@ export const FR_CONTRACTS = {
 		'Le proxy pointe vers l’adresse {implementation}, où il n’y a pas de code: les appels au proxy n’auraient aucun effet, ou échoueraient.',
 	StepReadingCode: 'Lecture du code présent sur la blockchain…',
 	StepAskingChannel: 'Demande de sources vérifiées à {channel}…',
-	StepAskingChannelImplementation:
-		'Demande à {channel} des sources vérifiées de l’implémentation…',
+	StepAskingChannelImplementation: 'Demande à {channel} des sources vérifiées de l’implémentation…',
 	StepCompiling:
 		'Compilation du contrat {contract}, d’après les sources fournies par {channel}, avec solc {version} dans le navigateur…',
 	StepCompilingImplementation:

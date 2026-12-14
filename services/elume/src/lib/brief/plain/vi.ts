@@ -367,26 +367,23 @@ export const plainVi: Catalogue = {
 		means: 'Ngoài phần trả cho bạn, lệnh còn ghi một khoản trả cho người khác.',
 		observerMeans: 'Ngoài phần trả cho người gửi, lệnh còn ghi một khoản trả cho người khác.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Lệnh này trao tài sản đi mà gần như không nhận lại gì.',
-		means: 'Tổng số mà lệnh trả lại cho bạn rất nhỏ; ai khớp lệnh thì lấy những gì bạn đưa ra.',
-		observerMeans:
-			'Tổng số mà lệnh trả lại cho người gửi rất nhỏ; ai khớp lệnh thì lấy những gì người gửi đưa ra.'
-	},
 	'What comes back to the offerer': {
 		say: 'Lệnh này ghi rõ bạn nhận lại gì cho những gì bạn đưa ra; ở đây không biết giá.',
-		observer: 'Lệnh này ghi rõ người gửi nhận lại gì cho những gì người gửi đưa ra; ở đây không biết giá.',
+		observer:
+			'Lệnh này ghi rõ người gửi nhận lại gì cho những gì người gửi đưa ra; ở đây không biết giá.',
 		means: 'Elume đọc số lượng, không đọc giá trị của các tài sản: bạn hãy tự so sánh hai bên.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Bạn đưa tài sản ra, còn mọi thứ lệnh này trả đều đi tới các địa chỉ khác.',
 		observer: 'Người gửi đưa tài sản ra, còn mọi thứ lệnh này trả đều đi tới các địa chỉ khác.',
 		means: 'Ai khớp lệnh thì lấy những gì bạn đưa ra; không phần nào lệnh này trả về tay bạn.',
-		observerMeans: 'Ai khớp lệnh thì lấy những gì người gửi đưa ra; không phần nào lệnh này trả về tay người gửi.'
+		observerMeans:
+			'Ai khớp lệnh thì lấy những gì người gửi đưa ra; không phần nào lệnh này trả về tay người gửi.'
 	},
 	'Cancelling it before it is used': {
 		say: 'Cách hủy chữ ký này trước khi nó được dùng: bằng nonce của nó, không phải bằng cách thu hồi quyền chi tiêu.',
-		means: 'Thu hồi quyền chi tiêu không làm chữ ký này hết dùng được; chỉ khi nonce của nó đã được dùng thì chữ ký mới bị hủy.'
+		means:
+			'Thu hồi quyền chi tiêu không làm chữ ký này hết dùng được; chỉ khi nonce của nó đã được dùng thì chữ ký mới bị hủy.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'Thông điệp đăng nhập cho một tài khoản khác với tài khoản được yêu cầu ký nó.',
@@ -403,7 +400,8 @@ export const plainVi: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'Dữ liệu đọc như một lần cấp quyền, nhưng địa chỉ được gọi không có mã, nên ở đó không có gì chạy.',
-		means: 'Tại khối đã đọc, lệnh gọi này không cấp quyền và không chuyển gì cả; sau này vẫn có thể có mã được triển khai ở đó.'
+		means:
+			'Tại khối đã đọc, lệnh gọi này không cấp quyền và không chuyển gì cả; sau này vẫn có thể có mã được triển khai ở đó.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Lệnh này trao tài sản đi và không trả lại gì cho bạn.',

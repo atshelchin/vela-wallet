@@ -584,7 +584,8 @@ export const id: Messages = {
 		request: 'Transaksi, permintaan tanda tangan, atau otorisasi EIP-7702 yang disalin dari dompet',
 		placeholder:
 			'Tempel apa yang diminta dompet untuk Anda tanda tangani (transaksi, permintaan tanda tangan, otorisasi EIP-7702), hash transaksi, atau tautan block explorer',
-		local: 'Tanpa koneksi dompet, tanpa kunci. Periksa mengirim alamat dan panggilan dalam permintaan ke layanan yang tercantum',
+		local:
+			'Tanpa koneksi dompet, tanpa kunci. Periksa mengirim alamat dan panggilan dalam permintaan ke layanan yang tercantum',
 		examplesLink: 'Lihat contoh →',
 		/**
 		 * Cara menyalin permintaan dari dompet. Label tombol dan menu dompet dikutip dalam bahasa
@@ -747,7 +748,7 @@ export const id: Messages = {
 			'Hanya saat Anda memintanya: penjelasan dengan bahasa sederhana (openrouter.ai, lewat server Elume) dan masuk (sub3.dev). Daftar lengkap host ada di akhir halaman ini.'
 		],
 		analytics:
-			"Statistik (Rybbit, di `tj.appsdata.org`) hanya dimuat di elume.dev, tidak pernah di `/embed`, dan diatur agar hanya menghitung kunjungan halaman: Elume memeriksa pengaturan itu sebelum memuatnya, dan tidak memuatnya jika tidak sesuai. Perekaman sesi dimatikan di tag skrip dan diblokir oleh kebijakan keamanan halaman. Skrip ini menyimpan ID pengunjung acak di browser ini (localStorage `rybbit-visitor-id`). Tidak ada yang dimuat jika browser Anda mengirim Global Privacy Control atau Do Not Track; untuk menolaknya di browser ini dengan cara lain, matikan sakelar di bawah.",
+			'Statistik (Rybbit, di `tj.appsdata.org`) hanya dimuat di elume.dev, tidak pernah di `/embed`, dan diatur agar hanya menghitung kunjungan halaman: Elume memeriksa pengaturan itu sebelum memuatnya, dan tidak memuatnya jika tidak sesuai. Perekaman sesi dimatikan di tag skrip dan diblokir oleh kebijakan keamanan halaman. Skrip ini menyimpan ID pengunjung acak di browser ini (localStorage `rybbit-visitor-id`). Tidak ada yang dimuat jika browser Anda mengirim Global Privacy Control atau Do Not Track; untuk menolaknya di browser ini dengan cara lain, matikan sakelar di bawah.',
 		countViews: 'Hitung kunjungan halaman saya di statistik Elume (browser ini)',
 		countViewsOff: 'Mati: mulai sekarang browser ini tidak mengirim kunjungan halaman.',
 		staysTitle: 'Apa yang tetap di halaman',

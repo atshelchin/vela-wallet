@@ -36,8 +36,12 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		// French typography puts a narrow no-break space (U+202F) before ; : ! ? and inside « »,
+		// so the French copy carries it on purpose, in strings and in template literals alike.
+		// Strings are skipped by default; template literals too, in the French catalogues only.
+		files: ['src/**/*.fr.ts'],
+		rules: {
+			'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true }]
+		}
 	}
 );

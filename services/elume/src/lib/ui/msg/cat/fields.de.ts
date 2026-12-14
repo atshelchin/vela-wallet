@@ -91,8 +91,7 @@ export const DE_FIELDS = {
 	ItemCallsSeeSection: 'ruft {selector} auf; siehe Abschnitt „{section} › Aufruf {n}“',
 	ItemMayFail: 'darf fehlschlagen, ohne den Rest rückgängig zu machen',
 	ItemInputDecoded: 'Eingabe nach dem Layout des Befehls dekodiert',
-	ItemSubPlan:
-		'ein Unterplan aus {n} {n|one:Befehl|other:Befehlen}, aufgeführt als {number}.n',
+	ItemSubPlan: 'ein Unterplan aus {n} {n|one:Befehl|other:Befehlen}, aufgeführt als {number}.n',
 	ItemV4Actions: 'V4-Aktionen: {actions}',
 	ItemPositionManagerCall:
 		'Aufrufdaten, die der Router an seinen Positionsmanager sendet, Funktion {selector}',

@@ -165,7 +165,8 @@ export const hostsJa = {
 	'client-sign-in-rpc': {
 		host: '（sub3 が課金するネットワークに Elume 自身のノードがあればそれ、なければ sub3 がそのネットワークに示す RPC。サンドボックスでは `rpc.testnet.arc.io`）',
 		use: 'sub3 が課金するネットワークで、アプリがサインインに使う署名を確認する（ERC-1271、未デプロイのアカウントは ERC-6492）',
-		sends: '何もデプロイしない `eth_call` を 1 回：署名したアドレス、サインインメッセージのハッシュ、署名、ERC-6492 の検証コントラクトのコード。検査するリクエストは送りません',
+		sends:
+			'何もデプロイしない `eth_call` を 1 回：署名したアドレス、サインインメッセージのハッシュ、署名、ERC-6492 の検証コントラクトのコード。検査するリクエストは送りません',
 		when: 'アプリがクライアント認証情報のためにサインインするときだけ（`POST /api/v1/clients`）'
 	}
 } satisfies Record<HostId, HostWords>;

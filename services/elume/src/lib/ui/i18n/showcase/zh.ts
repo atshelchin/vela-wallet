@@ -134,7 +134,8 @@ export const showcaseZh: ShowcaseMessages = {
 		original: '原文',
 		engine: '引擎',
 		runLive: '在同一区块上重新运行',
-		runLiveHint: '现在重新模拟同一个请求：实时读取同一区块（同一笔交易之前）的链上状态，而不是用这份存档。',
+		runLiveHint:
+			'现在重新模拟同一个请求：实时读取同一区块（同一笔交易之前）的链上状态，而不是用这份存档。',
 		showCode: '发到另一台设备',
 		copyRequest: '复制请求',
 		copied: '已复制',

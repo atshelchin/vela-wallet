@@ -28,14 +28,16 @@ export const CARD_ES_MX = {
 	agrees: 'Lo mismo que en “Contenido”, arriba',
 	agreesLead: 'La ejecución muestra lo que dice la primera línea',
 	deadlinePassed: 'esa fecha ya pasó',
-	signInNoExpiry: 'el mensaje no indica fecha de vencimiento: nada en él termina este inicio de sesión',
+	signInNoExpiry:
+		'el mensaje no indica fecha de vencimiento: nada en él termina este inicio de sesión',
 	otherLoses: 'En la reejecución, {account} pierde:',
 	notExecuted: 'Sin determinar: esta llamada no se ejecutó (ver el paso ②)',
 	cannotSend:
 		'Tal como está, un nodo rechaza esta transacción antes de ejecutarla: no se puede enviar, y no cuesta ninguna comisión.',
 	walletAmount: 'Monto',
 	walletToken: 'Contrato del token',
-	messageFrame: 'El mensaje que se firma, tal como lo escribió la solicitud (no son palabras de Elume):',
+	messageFrame:
+		'El mensaje que se firma, tal como lo escribió la solicitud (no son palabras de Elume):',
 	hiddenChars:
 		'Este mensaje tiene caracteres ocultos o que cambian la dirección del texto, mostrados abajo como secuencias de escape \\u….',
 	signInDomain:

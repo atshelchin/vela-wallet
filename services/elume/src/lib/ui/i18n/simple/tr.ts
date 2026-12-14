@@ -176,8 +176,7 @@ export const simpleTr: SimpleMessages = {
 		known: {
 			'Not valid JSON': {
 				title: 'Bu istek eksik ya da bozuk',
-				body:
-					'Cüzdandan kopyalanmış bir istek gibi başlıyor, ancak sonuna kadar okunamıyor. İsteği yeniden ve eksiksiz kopyalayın.',
+				body: 'Cüzdandan kopyalanmış bir istek gibi başlıyor, ancak sonuna kadar okunamıyor. İsteği yeniden ve eksiksiz kopyalayın.',
 				whole: true
 			},
 			'Not a request': {
@@ -252,7 +251,8 @@ export const simpleTr: SimpleMessages = {
 				title: 'Bu bir metin; cüzdandan kopyalanmış bir istek değil',
 				body: 'Bir site sizden bu metni mesaj olarak imzalamanızı istiyorsa Elume onu o mesaj olarak okuyabilir.',
 				signer: 'İmzalaması istenen hesap (adresiniz)',
-				signerNamed: 'Metinde bu adres geçiyor; imzalaması istenen başka bir hesapsa adresi değiştirin.',
+				signerNamed:
+					'Metinde bu adres geçiyor; imzalaması istenen başka bir hesapsa adresi değiştirin.',
 				inspect: 'İmzalanacak mesaj olarak incele',
 				developers:
 					'Geliştiriciler için: bu ne JSON ne onaltılık veri ne işlem hash’i ne de bir blok gezgini bağlantısı.'

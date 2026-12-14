@@ -371,16 +371,12 @@ export const plainPtBr: Catalogue = {
 		means: 'Além do que você recebe, a ordem prevê um pagamento a outra pessoa.',
 		observerMeans: 'Além do que o remetente recebe, a ordem prevê um pagamento a outra pessoa.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Esta ordem entrega itens quase sem nada em troca.',
-		means:
-			'O total que a ordem paga ao ofertante é muito pequeno; quem executar a ordem fica com o que o ofertante entrega.'
-	},
 	'What comes back to the offerer': {
 		say: 'Esta ordem diz o que você recebe de volta pelo que entrega; os preços não são conhecidos aqui.',
 		observer:
 			'Esta ordem diz o que o remetente recebe de volta pelo que entrega; os preços não são conhecidos aqui.',
-		means: 'O Elume lê as quantidades, não quanto os itens valem: compare um lado com o outro você mesmo.'
+		means:
+			'O Elume lê as quantidades, não quanto os itens valem: compare um lado com o outro você mesmo.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Você entrega, e tudo o que esta ordem paga vai para outros endereços.',
@@ -391,7 +387,8 @@ export const plainPtBr: Catalogue = {
 	},
 	'Cancelling it before it is used': {
 		say: 'Como cancelar esta assinatura antes que ela seja usada: pelo nonce dela, e não revogando uma permissão.',
-		means: 'Revogar uma permissão deixa a assinatura utilizável; só consumir o nonce dela a cancela.'
+		means:
+			'Revogar uma permissão deixa a assinatura utilizável; só consumir o nonce dela a cancela.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'A mensagem faz login com uma conta diferente da que deve assiná-la.',
@@ -408,7 +405,8 @@ export const plainPtBr: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'Os dados parecem uma aprovação, mas o endereço chamado não tem código, então nada é executado ali.',
-		means: 'No bloco lido, a chamada não concede nem movimenta nada; ainda pode ser implantado código ali depois.'
+		means:
+			'No bloco lido, a chamada não concede nem movimenta nada; ainda pode ser implantado código ali depois.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Esta ordem entrega itens e não paga nada a você.',

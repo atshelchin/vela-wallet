@@ -167,7 +167,8 @@ export const hostsDe = {
 	'client-sign-in-rpc': {
 		host: '(Elumes eigener Knoten für das Netz, in dem sub3 abrechnet, falls vorhanden; sonst der RPC, den sub3 dafür nennt: in der Sandbox `rpc.testnet.arc.io`)',
 		use: 'die Signatur prüfen, mit der sich eine App anmeldet, in dem Netz, in dem sub3 abrechnet (ERC-1271, oder ERC-6492 für ein noch nicht bereitgestelltes Konto)',
-		sends: 'ein einziger `eth_call`, der nichts bereitstellt: die signierende Adresse, der Hash der Anmeldenachricht, die Signatur und der Code des ERC-6492-Validators; nie die Anfrage, die Sie prüfen',
+		sends:
+			'ein einziger `eth_call`, der nichts bereitstellt: die signierende Adresse, der Hash der Anmeldenachricht, die Signatur und der Code des ERC-6492-Validators; nie die Anfrage, die Sie prüfen',
 		when: 'nur wenn sich eine App für einen Client-Zugang anmeldet (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

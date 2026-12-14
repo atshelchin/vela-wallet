@@ -7,13 +7,20 @@ describe('an EIP-7702 authorization for chain ID 0 (u23 F5)', () => {
 		expect(anyChainAuthorization(JSON.stringify(input32.request))).toBe(true);
 		expect(
 			anyChainAuthorization(
-				JSON.stringify({ method: 'wallet_signAuthorization', params: [{ ...input32.request, chainId: 0 }] })
+				JSON.stringify({
+					method: 'wallet_signAuthorization',
+					params: [{ ...input32.request, chainId: 0 }]
+				})
 			)
 		).toBe(true);
 	});
 	it('a chain-specific authorization, a transaction without a chain, text: not', () => {
-		expect(anyChainAuthorization(JSON.stringify({ ...input32.request, chainId: '0x1' }))).toBe(false);
-		expect(anyChainAuthorization('{"to":"0x1111111111111111111111111111111111111111","data":"0x"}')).toBe(false);
+		expect(anyChainAuthorization(JSON.stringify({ ...input32.request, chainId: '0x1' }))).toBe(
+			false
+		);
+		expect(
+			anyChainAuthorization('{"to":"0x1111111111111111111111111111111111111111","data":"0x"}')
+		).toBe(false);
 		expect(anyChainAuthorization('hello')).toBe(false);
 	});
 });

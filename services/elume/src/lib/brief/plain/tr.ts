@@ -367,26 +367,23 @@ export const plainTr: Catalogue = {
 		observerMeans:
 			'Emir, gönderene ödenenin yanı sıra başka birine yapılacak bir ödeme de belirtiyor.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Bu emirle verilenlerin karşılığında neredeyse hiçbir şey gelmiyor.',
-		means: 'Emrin size ödediği toplam çok küçük; emri gerçekleştiren, verdiklerinizi alır.',
-		observerMeans:
-			'Emrin gönderene ödediği toplam çok küçük; emri gerçekleştiren, gönderenin verdiklerini alır.'
-	},
 	'What comes back to the offerer': {
 		say: 'Bu emir, verdiğinizin karşılığında ne alacağınızı belirtiyor; fiyatlar burada bilinmiyor.',
-		observer: 'Bu emir, gönderenin verdiğinin karşılığında ne alacağını belirtiyor; fiyatlar burada bilinmiyor.',
+		observer:
+			'Bu emir, gönderenin verdiğinin karşılığında ne alacağını belirtiyor; fiyatlar burada bilinmiyor.',
 		means: 'Elume tutarları okur, kalemlerin değerini değil: iki tarafı kendiniz karşılaştırın.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Siz veriyorsunuz ve bu emrin ödediği her şey başka adreslere gidiyor.',
 		observer: 'Gönderen veriyor ve bu emrin ödediği her şey başka adreslere gidiyor.',
 		means: 'Emri gerçekleştiren, verdiklerinizi alır; emrin ödediklerinden hiçbiri size gelmez.',
-		observerMeans: 'Emri gerçekleştiren, gönderenin verdiklerini alır; emrin ödediklerinden hiçbiri gönderene gelmez.'
+		observerMeans:
+			'Emri gerçekleştiren, gönderenin verdiklerini alır; emrin ödediklerinden hiçbiri gönderene gelmez.'
 	},
 	'Cancelling it before it is used': {
 		say: 'Bu imzayı kullanılmadan önce iptal etmenin yolu: harcama iznini geri almak değil, imzanın nonce’unu kullanmak.',
-		means: 'Harcama iznini geri almak imzayı kullanılabilir bırakır; imzayı yalnızca nonce’unun kullanılması iptal eder.'
+		means:
+			'Harcama iznini geri almak imzayı kullanılabilir bırakır; imzayı yalnızca nonce’unun kullanılması iptal eder.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'Mesaj, imzalaması istenen hesaptan farklı bir hesapla giriş yapıyor.',
@@ -399,11 +396,13 @@ export const plainTr: Catalogue = {
 	},
 	"Another account's assets move": {
 		say: 'Bu çalıştırmada başka bir hesabın varlıkları dışarı çıkıyor.',
-		means: 'Yeniden çalıştırma, varlıkların gönderenin hesabı dışında bir hesaptan çıktığını gösteriyor.'
+		means:
+			'Yeniden çalıştırma, varlıkların gönderenin hesabı dışında bir hesaptan çıktığını gösteriyor.'
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'Veri bir harcama izni gibi okunuyor, ama çağrılan adreste kod yok; bu yüzden orada hiçbir şey çalışmıyor.',
-		means: 'Okunan blokta bu çağrı hiçbir izin vermiyor ve hiçbir şey aktarmıyor; o adreste ileride yine de kod oluşturulabilir.'
+		means:
+			'Okunan blokta bu çağrı hiçbir izin vermiyor ve hiçbir şey aktarmıyor; o adreste ileride yine de kod oluşturulabilir.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Bu emirle varlık veriyorsunuz ve emir size hiçbir şey ödemiyor.',

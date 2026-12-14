@@ -51,7 +51,8 @@ export const showcaseEn = {
 		what: 'See in plain words what your wallet asks you to sign.',
 		scan: 'Scan',
 		scanHint: 'Receive a request shown on another device’s screen',
-		privacy: 'No wallet connection, no keys; Inspect sends the request’s addresses to read the chain',
+		privacy:
+			'No wallet connection, no keys; Inspect sends the request’s addresses to read the chain',
 		dataLink: 'Where data goes',
 		howTitle: 'How it works',
 		steps: ['Copy it in your wallet', 'Paste or scan it', 'See what it does'],
@@ -96,7 +97,8 @@ export const showcaseEn = {
 		rawUnfoldedNote:
 			'The same message, only re-indented for reading: params[1] parsed and printed.',
 		elumeTitle: 'What Elume shows',
-		elumeSub: 'Recorded so it opens instantly; “Re-run on the same block” runs it again now, reading the chain live.',
+		elumeSub:
+			'Recorded so it opens instantly; “Re-run on the same block” runs it again now, reading the chain live.',
 		mode: 'View',
 		simple: 'Simple',
 		pro: 'Pro',

@@ -176,7 +176,8 @@ export const LAYER_ZH_TW = {
 		txs: '{n}筆交易',
 		creator: '建立者',
 		copy: '複製',
-		lowBitsSender: '{@who|signer:它的最後 20 個位元組是你的地址|observer:它的最後 20 個位元組是發送方的地址}',
+		lowBitsSender:
+			'{@who|signer:它的最後 20 個位元組是你的地址|observer:它的最後 20 個位元組是發送方的地址}',
 		rawValue: '原始值',
 		argYou: '{@who|signer:就是你自己（發送方）|observer:就是發送方本身}'
 	},

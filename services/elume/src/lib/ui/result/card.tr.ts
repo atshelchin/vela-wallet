@@ -30,7 +30,8 @@ export const CARD_TR = {
 	agrees: 'Yukarıdaki “İçerik” satırıyla aynı',
 	agreesLead: 'Çalıştırma, ilk satırın söylediğini gösteriyor',
 	deadlinePassed: 'bu zaman çoktan geçti',
-	signInNoExpiry: 'mesaj bir geçerlilik sonu belirtmiyor: mesajdaki hiçbir şey bu cüzdanla girişi sona erdirmiyor',
+	signInNoExpiry:
+		'mesaj bir geçerlilik sonu belirtmiyor: mesajdaki hiçbir şey bu cüzdanla girişi sona erdirmiyor',
 	otherLoses: 'Yeniden çalıştırmada kaybedilenler ({account}):',
 	notExecuted: 'Belirlenemedi: bu çağrı çalıştırılmadı (bkz. Adım ②)',
 	cannotSend:

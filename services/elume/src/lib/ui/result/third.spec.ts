@@ -9,9 +9,19 @@ import { hasHidden, thirdParty } from './claims.ts';
 import input48 from '../fixtures/expert/48-injection-typed-data.json';
 import input49 from '../fixtures/expert/49-personal-sign-bidi-hidden.json';
 
-const blank = { lines: (n: number) => `[${n} empty lines]`, spaces: (n: number) => `[${n} spaces]` };
+const blank = {
+	lines: (n: number) => `[${n} empty lines]`,
+	spaces: (n: number) => `[${n} spaces]`
+};
 const hexText = (hex: string) =>
-	new TextDecoder().decode(Uint8Array.from(hex.slice(2).match(/../g)!.map((b) => parseInt(b, 16))));
+	new TextDecoder().decode(
+		Uint8Array.from(
+			hex
+				.slice(2)
+				.match(/../g)!
+				.map((b) => parseInt(b, 16))
+		)
+	);
 
 describe('a request’s own words on the page (u23 F4)', () => {
 	it('49: the U+202E override is an escape, the padding one mark, the hidden line in sight', () => {

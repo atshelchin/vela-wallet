@@ -154,7 +154,8 @@ export const PARTY_ID = {
 		delegatedTo: 'didelegasikan kepada',
 		goplusOff: 'dinonaktifkan di pengaturan',
 		goplusPending: 'sedang ditanyakan…',
-		goplusNoFlag: 'jawabannya tidak berisi satu pun penanda (GoPlus hanya menandai yang ada dalam catatannya)',
+		goplusNoFlag:
+			'jawabannya tidak berisi satu pun penanda (GoPlus hanya menandai yang ada dalam catatannya)',
 		goplusNoData: 'tidak ada data di jaringan ini',
 		onNoList: 'tidak ada di daftar mana pun yang diaktifkan',
 		notOnLoaded: 'tidak ada di daftar mana pun yang dibaca',

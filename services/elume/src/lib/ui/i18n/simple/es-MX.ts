@@ -185,8 +185,7 @@ export const simpleEsMx: SimpleMessages = {
 		known: {
 			'Not valid JSON': {
 				title: 'Esta solicitud está cortada o dañada',
-				body:
-					'Empieza como una solicitud copiada de una billetera, pero no se puede leer hasta el final. Vuelve a copiarla completa.',
+				body: 'Empieza como una solicitud copiada de una billetera, pero no se puede leer hasta el final. Vuelve a copiarla completa.',
 				// El inglés muestra las palabras del núcleo en el idioma de la interfaz; la vista Pro las sigue mostrando.
 				whole: false
 			},

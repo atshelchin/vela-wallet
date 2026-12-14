@@ -22,7 +22,8 @@ export type InputKind =
 const HEX = /^(0x)?[0-9a-fA-F]+$/;
 const ADDRESS_IN_TEXT = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g;
 /** EIP-4361: the first line ends so, the second is the account. */
-const SIGN_IN = /^[^\n]+ wants you to sign in with your Ethereum account:\r?\n(0x[0-9a-fA-F]{40})\s*(\r?\n|$)/;
+const SIGN_IN =
+	/^[^\n]+ wants you to sign in with your Ethereum account:\r?\n(0x[0-9a-fA-F]{40})\s*(\r?\n|$)/;
 
 /** UTF-8 bytes as 0x-hex: how a wallet passes a text message to `personal_sign`. */
 export function textHex(text: string): string {
@@ -52,7 +53,8 @@ export function inputKind(input: string): InputKind | null {
 	if (signIn) return { kind: 'signIn', request: personalSign(s, signIn[1]) };
 	// Anything else that is not JSON: text. The addresses it names (a signer may be one of them).
 	const seen = new Map<string, string>();
-	for (const a of s.match(ADDRESS_IN_TEXT) ?? []) if (!seen.has(a.toLowerCase())) seen.set(a.toLowerCase(), a);
+	for (const a of s.match(ADDRESS_IN_TEXT) ?? [])
+		if (!seen.has(a.toLowerCase())) seen.set(a.toLowerCase(), a);
 	const names = [...seen.values()];
 	return { kind: 'text', text: s, names };
 }

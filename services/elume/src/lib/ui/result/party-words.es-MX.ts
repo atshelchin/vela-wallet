@@ -32,7 +32,8 @@ export const PARTY_ES_MX = {
 		OnAllowList: 'aparece en la lista {list}'
 	},
 	tagTitle: {
-		OnBlockList: 'una lista de bloqueo publicada por {publisher}: que la dirección aparezca en ella es un hecho sobre la lista',
+		OnBlockList:
+			'una lista de bloqueo publicada por {publisher}: que la dirección aparezca en ella es un hecho sobre la lista',
 		DeployedDaysBefore: 'antes del bloque {block}, en el que se leyó el perfil',
 		OnNoList: 'en ninguna de las listas activadas',
 		ListedProtocol:

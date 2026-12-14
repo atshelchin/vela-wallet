@@ -36,7 +36,8 @@ export const OVERVIEW_FR = {
 			'Le code source du contrat {contract} n’est pas disponible: rien n’en est donc ajouté.',
 		nothing_new: 'L’IA a lu le code source et n’y a rien trouvé que la carte ne dise déjà.'
 	},
-	aiDisclaimer: 'Rédigé par une IA, ce texte peut contenir des erreurs. En cas de divergence, la carte fait foi.',
+	aiDisclaimer:
+		'Rédigé par une IA, ce texte peut contenir des erreurs. En cas de divergence, la carte fait foi.',
 	aiBasis: 'Fondement',
 	aiBasisKind: { card: 'Carte', simulation: 'Simulation', source: 'Code source' },
 	aiBasisCall: 'Appel {k}',

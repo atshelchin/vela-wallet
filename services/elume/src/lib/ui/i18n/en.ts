@@ -594,7 +594,8 @@ export const en = {
 		request: 'A transaction, a signing request or an EIP-7702 authorization copied out of a wallet',
 		placeholder:
 			'Paste what your wallet asks you to sign (a transaction, a signature request, an EIP-7702 authorization), or a transaction hash or explorer link',
-		local: 'No wallet connection, no keys. Inspect sends the request’s addresses and call to the services listed',
+		local:
+			'No wallet connection, no keys. Inspect sends the request’s addresses and call to the services listed',
 		examplesLink: 'See examples →',
 		/**
 		 * How to copy the request out of a wallet (verified in each wallet's source, 21 Nov 2026):
@@ -758,7 +759,7 @@ export const en = {
 			'Only when you ask: the AI explanation (openrouter.ai, through Elume’s server) and sign-in (sub3.dev). The full list of hosts is at the end of this page.'
 		],
 		analytics:
-			"The statistics (Rybbit, at `tj.appsdata.org`) load only on elume.dev, never in `/embed`, and are set to count page views only: Elume checks that setting before loading them, and does not load them otherwise. Session recording is turned off in the script tag and blocked by the page’s security policy. The script keeps a random visitor id in this browser (localStorage `rybbit-visitor-id`). Nothing is loaded when your browser sends Global Privacy Control or Do Not Track; to opt out in this browser otherwise, turn off the switch below.",
+			'The statistics (Rybbit, at `tj.appsdata.org`) load only on elume.dev, never in `/embed`, and are set to count page views only: Elume checks that setting before loading them, and does not load them otherwise. Session recording is turned off in the script tag and blocked by the page’s security policy. The script keeps a random visitor id in this browser (localStorage `rybbit-visitor-id`). Nothing is loaded when your browser sends Global Privacy Control or Do Not Track; to opt out in this browser otherwise, turn off the switch below.',
 		countViews: 'Count my page views in Elume’s statistics (this browser)',
 		countViewsOff: 'Off: this browser sends no page views from now on.',
 		staysTitle: 'What stays in the page',

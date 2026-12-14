@@ -381,46 +381,46 @@ export const plainFr: Catalogue = {
 		observerMeans:
 			'En plus de ce qui est versé à l’expéditeur, l’ordre prévoit un paiement à quelqu’un d’autre.'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: 'Cet ordre cède des éléments en échange de presque rien.',
-		means:
-			'Ce que l’ordre vous verse au total est très faible\u202f; celui qui l’exécute prend ce que vous donnez.',
-		observerMeans:
-			'Ce que l’ordre verse à l’expéditeur au total est très faible\u202f; celui qui l’exécute prend ce que l’expéditeur donne.'
-	},
 	'What comes back to the offerer': {
 		say: 'Cet ordre indique ce que vous recevez en retour de ce que vous donnez\u202f; les prix ne sont pas connus ici.',
 		observer:
 			'Cet ordre indique ce que l’expéditeur reçoit en retour de ce qu’il donne\u202f; les prix ne sont pas connus ici.',
-		means: 'Elume lit les montants, pas ce que valent les éléments\u00a0: comparez vous-même les deux côtés.'
+		means:
+			'Elume lit les montants, pas ce que valent les éléments\u00a0: comparez vous-même les deux côtés.'
 	},
 	'Nothing comes back to the signer': {
 		say: 'Vous donnez, et tout ce que verse cet ordre va à d’autres adresses.',
 		observer: 'L’expéditeur donne, et tout ce que verse cet ordre va à d’autres adresses.',
-		means: 'Celui qui l’exécute prend ce que vous donnez\u202f; rien de ce que l’ordre verse ne vous revient.',
+		means:
+			'Celui qui l’exécute prend ce que vous donnez\u202f; rien de ce que l’ordre verse ne vous revient.',
 		observerMeans:
 			'Celui qui l’exécute prend ce que donne l’expéditeur\u202f; rien de ce que l’ordre verse ne revient à l’expéditeur.'
 	},
 	'Cancelling it before it is used': {
 		say: 'Comment annuler cette signature avant qu’elle soit utilisée\u00a0: par son nonce, et non en révoquant une autorisation.',
-		means: 'Révoquer une autorisation laisse la signature utilisable\u202f; seule la consommation de son nonce l’annule.'
+		means:
+			'Révoquer une autorisation laisse la signature utilisable\u202f; seule la consommation de son nonce l’annule.'
 	},
 	'The sign-in account is not the signer': {
 		say: 'Le message connecte un autre compte que celui à qui l’on demande de le signer.',
 		means: 'La signature serait la vôtre, sur un message qui désigne un autre compte.',
-		observerMeans: 'La signature serait celle de l’expéditeur, sur un message qui désigne un autre compte.'
+		observerMeans:
+			'La signature serait celle de l’expéditeur, sur un message qui désigne un autre compte.'
 	},
 	'A module can act for the Safe alone': {
 		say: 'Cette transaction active un module\u00a0: il pourra ensuite retirer n’importe quoi du Safe sans la signature d’aucun propriétaire.',
-		means: 'Tant que le module n’est pas désactivé, le seuil de signatures des propriétaires ne s’applique pas à lui.'
+		means:
+			'Tant que le module n’est pas désactivé, le seuil de signatures des propriétaires ne s’applique pas à lui.'
 	},
 	"Another account's assets move": {
 		say: 'Dans cette simulation, des actifs sortent d’un autre compte.',
-		means: 'La réexécution montre des actifs qui quittent un compte autre que celui de l’expéditeur.'
+		means:
+			'La réexécution montre des actifs qui quittent un compte autre que celui de l’expéditeur.'
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: 'Les données se lisent comme une autorisation, mais l’adresse appelée n’a pas de code\u00a0: rien ne s’y exécute.',
-		means: 'Au bloc lu, l’appel n’accorde ni ne transfère rien\u202f; du code pourrait encore y être déployé plus tard.'
+		means:
+			'Au bloc lu, l’appel n’accorde ni ne transfère rien\u202f; du code pourrait encore y être déployé plus tard.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'Cet ordre cède des éléments et ne vous verse rien.',

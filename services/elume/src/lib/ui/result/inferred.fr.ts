@@ -9,6 +9,7 @@ export const INFERRED_FR = {
 	because: {
 		out: 'la simulation a transféré exactement ce montant de ce jeton depuis {@who|signer:votre compte|observer:le compte de l’expéditeur}',
 		in: 'la simulation a transféré exactement ce montant de ce jeton vers {@who|signer:votre compte|observer:le compte de l’expéditeur}',
-		least: 'lu dans l’argument de montant minimal reçu en retour, rapproché de ce que la simulation a reçu'
+		least:
+			'lu dans l’argument de montant minimal reçu en retour, rapproché de ce que la simulation a reçu'
 	}
 } satisfies InferredText;

@@ -34,9 +34,15 @@ export const preflight = (): Response => new Response(null, { status: 204, heade
  */
 export const onlyPost = (): Response =>
 	problemResponse(
-		new Problem(405, 'invalid_request', 'This endpoint takes POST (and OPTIONS) only', {}, {
-			allow: 'POST, OPTIONS'
-		})
+		new Problem(
+			405,
+			'invalid_request',
+			'This endpoint takes POST (and OPTIONS) only',
+			{},
+			{
+				allow: 'POST, OPTIONS'
+			}
+		)
 	);
 
 export function problemResponse(problem: Problem): Response {

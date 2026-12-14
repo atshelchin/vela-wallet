@@ -24,15 +24,19 @@ export const CARD_VI = {
 	agrees: 'Giống mục “Nội dung” ở trên',
 	agreesLead: 'Kết quả {@who|signer:mô phỏng|observer:chạy lại} đúng như dòng đầu tiên nói',
 	deadlinePassed: 'thời điểm đó đã qua',
-	signInNoExpiry: 'thông điệp không ghi thời điểm hết hạn: không có gì trong thông điệp chấm dứt lần đăng nhập này',
+	signInNoExpiry:
+		'thông điệp không ghi thời điểm hết hạn: không có gì trong thông điệp chấm dứt lần đăng nhập này',
 	otherLoses: 'Trong lần chạy lại, {account} mất:',
 	notExecuted: 'Chưa xác định được: lệnh gọi này đã không được chạy (xem bước ②)',
-	cannotSend: 'Như hiện tại, node từ chối giao dịch này trước khi chạy: giao dịch không gửi được, và không tốn phí.',
+	cannotSend:
+		'Như hiện tại, node từ chối giao dịch này trước khi chạy: giao dịch không gửi được, và không tốn phí.',
 	walletAmount: 'Số lượng',
 	walletToken: 'Hợp đồng token',
 	messageFrame: 'Thông điệp cần ký, đúng như yêu cầu ghi (không phải lời của Elume):',
-	hiddenChars: 'Thông điệp này có ký tự ẩn hoặc ký tự đổi chiều văn bản, hiển thị bên dưới dưới dạng mã thoát \\u….',
-	signInDomain: 'tên trang web chỉ là điều thông điệp tự ghi: Elume không thấy được trang nào đang yêu cầu (ví của bạn thấy được)',
+	hiddenChars:
+		'Thông điệp này có ký tự ẩn hoặc ký tự đổi chiều văn bản, hiển thị bên dưới dưới dạng mã thoát \\u….',
+	signInDomain:
+		'tên trang web chỉ là điều thông điệp tự ghi: Elume không thấy được trang nào đang yêu cầu (ví của bạn thấy được)',
 	failsReason: 'Thất bại: lý do hợp đồng đưa ra',
 	argCount: '{n} đối số ›',
 	// Có khoảng trắng đầu: phần thay đổi đọc liền một câu với các giá trị trong đó.

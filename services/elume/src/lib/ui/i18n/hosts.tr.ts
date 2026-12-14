@@ -168,7 +168,8 @@ export const hostsTr = {
 	'client-sign-in-rpc': {
 		host: '(sub3’ün ücretlendirdiği ağda Elume’un kendi düğümü varsa o; yoksa sub3’ün o ağ için verdiği RPC: sandbox’ta `rpc.testnet.arc.io`)',
 		use: 'bir uygulamanın oturum açtığı imzayı sub3’ün ücretlendirdiği ağda doğrulamak (ERC-1271; henüz dağıtılmamış bir hesap için ERC-6492)',
-		sends: 'hiçbir şey dağıtmayan tek bir `eth_call`: imzalayan adres, oturum açma mesajının özeti, imza ve ERC-6492 doğrulayıcısının kodu; incelediğiniz istek asla gönderilmez',
+		sends:
+			'hiçbir şey dağıtmayan tek bir `eth_call`: imzalayan adres, oturum açma mesajının özeti, imza ve ERC-6492 doğrulayıcısının kodu; incelediğiniz istek asla gönderilmez',
 		when: 'yalnızca bir uygulama istemci kimlik bilgisi için oturum açtığında (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

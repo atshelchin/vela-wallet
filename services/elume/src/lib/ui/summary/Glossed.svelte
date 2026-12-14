@@ -56,7 +56,9 @@
 			aria-expanded={open === s.term}
 			aria-controls="{id}-term"
 			onclick={() => (open = open === s.term ? null : s.term!)}>{s.text}</button
-		>{:else}<Unbroken text={s.text} />{/if}{/each}{#if box && open && termOf(open, i18n.code)}<TermNote
+		>{:else}<Unbroken
+			text={s.text}
+		/>{/if}{/each}{#if box && open && termOf(open, i18n.code)}<TermNote
 		id="{id}-term"
 		key={open}
 		onclose={() => (open = null)}

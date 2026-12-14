@@ -36,8 +36,9 @@
 	)}
 >
 	<span class="title"
-		><Unbroken text={fill(w.cardTitle ?? w.title)} />{#if constructed}<span class="example" data-testid="card-example"
-				>{sc.t.cases.example}</span
+		><Unbroken text={fill(w.cardTitle ?? w.title)} />{#if constructed}<span
+				class="example"
+				data-testid="card-example">{sc.t.cases.example}</span
 			>{/if}</span
 	>
 	<span class="line">{fill(w.cardLine ?? w.line)}</span>

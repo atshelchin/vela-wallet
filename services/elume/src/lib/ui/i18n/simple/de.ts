@@ -188,8 +188,7 @@ export const simpleDe: SimpleMessages = {
 		known: {
 			'Not valid JSON': {
 				title: 'Diese Anfrage ist abgeschnitten oder beschädigt',
-				body:
-					'Sie beginnt wie eine aus einer Wallet kopierte Anfrage, lässt sich aber nicht bis zum Ende lesen. Kopieren Sie sie noch einmal vollständig.',
+				body: 'Sie beginnt wie eine aus einer Wallet kopierte Anfrage, lässt sich aber nicht bis zum Ende lesen. Kopieren Sie sie noch einmal vollständig.',
 				whole: false
 			},
 			'Not a request': {
@@ -264,9 +263,11 @@ export const simpleDe: SimpleMessages = {
 				title: 'Das ist Text, keine aus einer Wallet kopierte Anfrage',
 				body: 'Wenn eine Website Sie bittet, diesen Text als Nachricht zu signieren, kann Elume ihn als diese Nachricht lesen.',
 				signer: 'Das Konto, das zum Signieren aufgefordert wird (Ihre Adresse)',
-				signerNamed: 'Der Text nennt diese Adresse; ändern Sie sie, wenn ein anderes Konto zum Signieren aufgefordert wird.',
+				signerNamed:
+					'Der Text nennt diese Adresse; ändern Sie sie, wenn ein anderes Konto zum Signieren aufgefordert wird.',
 				inspect: 'Als zu signierende Nachricht prüfen',
-				developers: 'Für Entwickler: Es ist weder JSON noch Hex, noch ein Transaktions-Hash oder ein Explorer-Link.'
+				developers:
+					'Für Entwickler: Es ist weder JSON noch Hex, noch ein Transaktions-Hash oder ein Explorer-Link.'
 			},
 			reads:
 				'Elume liest eine aus einer Wallet kopierte Anfrage, einen Transaktions-Hash (0x und 64 Hex-Ziffern) oder einen Link zu einer Transaktion in einem Block-Explorer.'

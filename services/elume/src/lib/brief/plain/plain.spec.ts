@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CORE_TITLES } from '#lib/core/generated/titles/core-titles.ts';
+import { MSG_TABLE } from '#lib/core/generated/titles/msg-table.ts';
 import { CATALOGUES, glossKey, plainOf } from './index.ts';
 import { SEEN } from './seen.ts';
 
@@ -82,7 +83,14 @@ describe('plain glosses', () => {
 	});
 
 	it('keys only titles and patterns the core has', () => {
-		const titles = new Set(CORE_TITLES.map((t) => t.text));
+		// The report's titles (titles.rs), and the titles of the core's message table: an
+		// overview point's title (`Text.Title`, overview.rs) is one, and the brief glosses it too.
+		const titles = new Set([
+			...CORE_TITLES.map((t) => t.text),
+			...Object.entries(MSG_TABLE)
+				.filter(([id]) => id.startsWith('Title'))
+				.map(([, entry]) => entry.template)
+		]);
 		const unknown = Object.keys(CATALOGUES.en).filter((k) => !titles.has(k));
 		expect(unknown).toEqual([]);
 	});

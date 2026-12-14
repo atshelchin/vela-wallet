@@ -209,8 +209,7 @@ export const simpleFr: SimpleMessages = {
 		known: {
 			'Not valid JSON': {
 				title: 'Cette demande est tronquée ou abîmée',
-				body:
-					'Elle commence comme une demande copiée depuis un portefeuille, mais elle ne peut pas être lue jusqu’au bout. Copiez-la de nouveau en entier.',
+				body: 'Elle commence comme une demande copiée depuis un portefeuille, mais elle ne peut pas être lue jusqu’au bout. Copiez-la de nouveau en entier.',
 				whole: false
 			},
 			'Not a request': {
@@ -284,7 +283,8 @@ export const simpleFr: SimpleMessages = {
 				title: 'C’est du texte, pas une demande copiée depuis un portefeuille',
 				body: 'Si un site vous demande de signer ce texte comme message, Elume peut le lire comme ce message.',
 				signer: 'Le compte appelé à signer (votre adresse)',
-				signerNamed: 'Le texte nomme cette adresse\u202f; changez-la si la signature est demandée à un autre compte.',
+				signerNamed:
+					'Le texte nomme cette adresse\u202f; changez-la si la signature est demandée à un autre compte.',
 				inspect: 'L’analyser comme message à signer',
 				developers:
 					'Pour les développeurs\u00a0: ce n’est ni du JSON, ni de l’hexadécimal, ni un hash de transaction, ni un lien d’explorateur.'

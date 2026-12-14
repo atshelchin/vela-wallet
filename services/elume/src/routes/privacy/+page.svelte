@@ -103,7 +103,8 @@
 				disabled={!ready}
 				onchange={(e) => setCounted(e.currentTarget.checked)}
 			/>
-			<span class="text"><span class="name">{t.privacy.countViews}</span>{#if countChanged && !counted}<span
+			<span class="text"
+				><span class="name">{t.privacy.countViews}</span>{#if countChanged && !counted}<span
 						class="what"
 						role="status">{t.privacy.countViewsOff}</span
 					>{/if}</span

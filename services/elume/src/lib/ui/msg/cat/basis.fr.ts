@@ -46,7 +46,8 @@ export const FR_BASIS = {
 	BasisReadFromTheCalldataHere: 'lu ici dans les données d’appel',
 	BasisReadHereFromTheDecodedArgumentsBy:
 		'lu ici dans les arguments décodés, selon le schéma de transmission',
-	BasisDecodedStrictlyHereFromTheRequestS: 'décodé strictement ici, à partir des octets de la demande',
+	BasisDecodedStrictlyHereFromTheRequestS:
+		'décodé strictement ici, à partir des octets de la demande',
 	BasisTheCodeSHashReadAtThe:
 		'le hash du code, lu au bloc, est celui qui est répertorié; la signature est celle d’Uniswap',
 	BasisTheOfficialERC7730Registry: 'le registre officiel ERC-7730',
@@ -57,8 +58,7 @@ export const FR_BASIS = {
 	BasisNoAuditorIsTrusted: 'aucun auditeur dans votre liste',
 	BasisEachTrustedAuditorSAttestationCheckedHere:
 		'l’attestation de chaque auditeur de votre liste, vérifiée ici',
-	BasisCrossCheckedHereAgainstAStrictDecoding:
-		'recoupé ici avec un décodage strict de la demande',
+	BasisCrossCheckedHereAgainstAStrictDecoding: 'recoupé ici avec un décodage strict de la demande',
 	BasisTheTokenSOwnUNDERLYINGASSETADDRESS:
 		'les réponses du jeton lui-même à UNDERLYING_ASSET_ADDRESS(), POOL() et borrowAllowance() après les appels',
 	BasisNotModelledByThisSimulation: 'non modélisé par cette simulation',
@@ -181,8 +181,7 @@ export const FR_BASIS = {
 		'le keccak256 du code, calculé ici, est égal au hash que safe-deployments publie pour ce déploiement (chacun vérifié par rapport à son code sur le réseau principal Ethereum, novembre 2026)',
 	BasisComputedHereFromTheSignedAmountsAnd:
 		'calculé ici à partir des montants et des heures signés, comme le fait _locateCurrentAmount de Seaport, à l’heure du bloc lue sur la blockchain',
-	BasisTheSimulationDoesNotShowTheRequest:
-		'la simulation ne montre pas les effets de la demande',
+	BasisTheSimulationDoesNotShowTheRequest: 'la simulation ne montre pas les effets de la demande',
 	BasisTheAppDataHasNotBeenRead: 'les données d’application (app data) n’ont pas encore été lues',
 	BasisElumeSTokenList: 'la liste de jetons d’Elume',
 	BasisTheTokenSOwnSymbolComparedHere:
@@ -200,16 +199,13 @@ export const FR_BASIS = {
 	BasisNoVerifiedAppDataDocument: 'aucun document app data vérifié',
 	BasisReadFromTheVerifiedDocument: 'lu dans le document vérifié',
 	BasisTheDocumentIsNotJSON: 'le document n’est pas du JSON',
-	BasisTheAppSOwnNameForItself:
-		'le nom que l’application se donne elle-même, dans le document',
-	BasisReadFromTheVerifiedDocumentNotInterpreted:
-		'lu dans le document vérifié; non interprété ici',
+	BasisTheAppSOwnNameForItself: 'le nom que l’application se donne elle-même, dans le document',
+	BasisReadFromTheVerifiedDocumentNotInterpreted: 'lu dans le document vérifié; non interprété ici',
 	BasisAnAnomalousEncoding: 'un encodage anormal',
 	BasisNotInCoWSHookFormat: 'pas au format de hook de CoW',
 	BasisReadFromTheVerifiedDocumentHowIt:
 		'lu dans le document vérifié; la façon dont il est facturé relève d’une règle de CoW hors blockchain',
-	BasisCompiledHereAndComparedWithTheCode:
-		'compilé ici et comparé au code renvoyé par le RPC',
+	BasisCompiledHereAndComparedWithTheCode: 'compilé ici et comparé au code renvoyé par le RPC',
 	BasisNoRPCReturnedTheCode: 'aucun RPC n’a renvoyé le code',
 	BasisEachChannelSOwnAnswer: 'la réponse propre à chaque plateforme',
 	BasisNotCheckedYet: 'pas encore vérifié',
@@ -242,8 +238,7 @@ export const FR_BASIS = {
 	AnswerNotJson: 'la réponse n’est pas du JSON',
 	SourcesNotCompiledBasis: 'les sources n’ont pas pu être compilées ici: {reason}',
 	Capitalized: '{text^}',
-	UnitsTokenAnswers:
-		'symbol() et decimals() du jeton lui-même, lus sur la blockchain par RPC',
+	UnitsTokenAnswers: 'symbol() et decimals() du jeton lui-même, lus sur la blockchain par RPC',
 	NoAbiHasSelector: 'aucune ABI n’a de fonction avec ce sélecteur',
 	NotDecoded: 'non décodé',
 	CalldataNoSelector: 'les données d’appel n’ont pas de sélecteur',
@@ -259,7 +254,8 @@ export const FR_BASIS = {
 	TokenAllowanceReadAfter: 'allowance() du jeton lue après les appels',
 	Permit2AllowanceNoAnswer:
 		'après les appels, allowance() de Permit2 n’a pas renvoyé trois mots aux valeurs admissibles',
-	TokenAllowanceNoAnswer: 'allowance() du jeton n’a pas renvoyé exactement un mot de 32 octets après les appels',
+	TokenAllowanceNoAnswer:
+		'allowance() du jeton n’a pas renvoyé exactement un mot de 32 octets après les appels',
 	BasisChannel: '{channel}',
 	CodeReadHashed: 'son code, lu sur la chaîne {chain} au bloc {block}, hash calculé ici',
 	CodeReadAt: 'son code, lu sur la chaîne {chain} au bloc {block}',
@@ -317,8 +313,7 @@ export const FR_BASIS = {
 	CheckedInCow: 'le code déployé du contrat de règlement de CoW Protocol',
 	CheckedInOneInch: 'le code déployé d’AggregationRouterV6 de 1inch',
 	CheckedInFiatToken: 'le code déployé de FiatTokenV2_2 d’USDC',
-	CheckedInSafeMessage:
-		'le code déployé de CompatibilityFallbackHandler 1.3.0 et 1.4.1 de Safe',
+	CheckedInSafeMessage: 'le code déployé de CompatibilityFallbackHandler 1.3.0 et 1.4.1 de Safe',
 	CheckedInComet: 'CometExt de Compound III',
 	CheckedInMorpho: 'Morpho Blue',
 	CheckedInAave: 'les jetons de dette d’Aave V3',

@@ -142,7 +142,8 @@ export const CARD_ZH_HK = {
 	],
 	failFee:
 		'{@who|signer:如仍然發送，這筆交易會失敗，但仍須支付 Gas 費|observer:以這個調用發送新交易會失敗，但仍須支付 Gas 費}',
-	lowBitsYou: '{@who|signer:你（這個數值的最後 20 個字節就是你的地址）|observer:發送方（這個數值的最後 20 個字節就是它的地址）}',
+	lowBitsYou:
+		'{@who|signer:你（這個數值的最後 20 個字節就是你的地址）|observer:發送方（這個數值的最後 20 個字節就是它的地址）}',
 	amountPending: '數額待定：屬於哪種代幣，要視乎選擇的網絡',
 	refusedUndetermined: '未能確定：模擬時這項請求遭拒絕，拒絕之後的執行結果沒有計算在內',
 	precompile:

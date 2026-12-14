@@ -297,11 +297,6 @@ export const plainZhTw: Catalogue = {
 		means: '除了付給你的部分，訂單還寫了一筆付給其他人的款項。',
 		observerMeans: '除了付給發送方的部分，訂單還寫了一筆付給其他人的款項。'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: '這張訂單會付出資產，但幾乎換不回什麼。',
-		means: '訂單付給你的總額非常少；誰來成交，誰就能拿走你付出的資產。',
-		observerMeans: '訂單付給發送方的總額非常少；誰來成交，誰就能拿走發送方付出的資產。'
-	},
 	'What comes back to the offerer': {
 		say: '這張訂單寫明了你付出資產後能換回什麼；這裡不知道價格。',
 		observer: '這張訂單寫明了發送方付出資產後能換回什麼；這裡不知道價格。',
@@ -332,7 +327,8 @@ export const plainZhTw: Catalogue = {
 	},
 	'The data reads as a grant, but the address has no code': {
 		say: '資料看起來像一項授權，但被呼叫的地址沒有程式碼，所以那裡什麼都不會執行。',
-		means: '在讀取的那個區塊，這個呼叫不會授權、也不會轉走任何東西；之後仍可能有人在那裡部署程式碼。'
+		means:
+			'在讀取的那個區塊，這個呼叫不會授權、也不會轉走任何東西；之後仍可能有人在那裡部署程式碼。'
 	},
 	'Nothing comes back to the offerer': {
 		say: '這張訂單會付出資產，但完全沒有付給你任何資產。',

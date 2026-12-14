@@ -303,11 +303,6 @@ export const plainZh: Catalogue = {
 		means: '除了付给你的部分，订单还写明了一笔付给其他地址的款项。',
 		observerMeans: '除了付给发送方的部分，订单还写明了一笔付给其他地址的款项。'
 	},
-	'Almost nothing comes back to the offerer': {
-		say: '这张单给出东西，换回的却几乎没有。',
-		means: '订单写明付给你的总量非常少；谁来成交，谁就能拿走你给出的东西。',
-		observerMeans: '订单写明付给发送方的总量非常少；谁来成交，谁就能拿走发送方给出的东西。'
-	},
 	'What comes back to the offerer': {
 		say: '这张单写明了你给出东西后能拿回什么；这里不知道价格。',
 		observer: '这张单写明了发送方给出东西后能拿回什么；这里不知道价格。',

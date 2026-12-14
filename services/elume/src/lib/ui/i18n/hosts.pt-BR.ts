@@ -164,7 +164,8 @@ export const hostsPtBr = {
 	'client-sign-in-rpc': {
 		host: '(o nó próprio do Elume na rede em que o sub3 cobra, se houver; senão, o RPC que o sub3 indica para ela: no sandbox, `rpc.testnet.arc.io`)',
 		use: 'verificar a assinatura com que um app entra, na rede em que o sub3 cobra (ERC-1271, ou ERC-6492 para uma conta ainda não implantada)',
-		sends: 'uma única `eth_call` que não implanta nada: o endereço que assina, o hash da mensagem de entrada, a assinatura e o código do validador do ERC-6492; nunca a solicitação que você inspeciona',
+		sends:
+			'uma única `eth_call` que não implanta nada: o endereço que assina, o hash da mensagem de entrada, a assinatura e o código do validador do ERC-6492; nunca a solicitação que você inspeciona',
 		when: 'só quando um app entra para obter uma credencial de cliente (`POST /api/v1/clients`)'
 	}
 } satisfies Record<HostId, HostWords>;

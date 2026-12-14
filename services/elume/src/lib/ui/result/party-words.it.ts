@@ -156,7 +156,8 @@ export const PARTY_IT = {
 		delegatedTo: 'delegato a',
 		goplusOff: 'disattivato nelle impostazioni',
 		goplusPending: 'richiesta in corso…',
-		goplusNoFlag: 'nessuna delle sue segnalazioni nella risposta (segnala solo ciò di cui ha un registro)',
+		goplusNoFlag:
+			'nessuna delle sue segnalazioni nella risposta (segnala solo ciò di cui ha un registro)',
 		goplusNoData: 'nessun dato su questa rete',
 		onNoList: 'in nessuna delle liste attive',
 		notOnLoaded: 'in nessuna delle liste lette',

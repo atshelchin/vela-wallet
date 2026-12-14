@@ -144,7 +144,8 @@ export const LAYER_PT_BR = {
 			skipped: 'ignorada',
 			noRunSignature: 'uma assinatura não é executada',
 			noChange: 'nenhuma alteração lida',
-			noChangePower: 'nenhuma nesta transação em si; o que ela permite mais tarde aparece em “Depois”, no cartão',
+			noChangePower:
+				'nenhuma nesta transação em si; o que ela permite mais tarde aparece em “Depois”, no cartão',
 			wei: 'wei',
 			descriptor: 'tem descritor',
 			attested: 'atestado',

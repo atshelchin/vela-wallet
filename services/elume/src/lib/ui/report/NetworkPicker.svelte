@@ -98,7 +98,12 @@
 </script>
 
 {#if needs && !chosen}
-	<div class="net" data-testid="network-picker" role="group" aria-label={anyChain ? m.anyChain : m.ask}>
+	<div
+		class="net"
+		data-testid="network-picker"
+		role="group"
+		aria-label={anyChain ? m.anyChain : m.ask}
+	>
 		<p class="ask" data-any-chain={anyChain || undefined}>{anyChain ? m.anyChain : m.ask}</p>
 		{#if onchain}
 			{#if last && !choosing}

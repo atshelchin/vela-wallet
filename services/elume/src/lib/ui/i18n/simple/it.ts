@@ -199,8 +199,7 @@ export const simpleIt: SimpleMessages = {
 		known: {
 			'Not valid JSON': {
 				title: 'Questa richiesta è troncata o danneggiata',
-				body:
-					'Inizia come una richiesta copiata da un wallet, ma non si riesce a leggerla fino alla fine. Copiala di nuovo per intero.',
+				body: 'Inizia come una richiesta copiata da un wallet, ma non si riesce a leggerla fino alla fine. Copiala di nuovo per intero.',
 				whole: true
 			},
 			'Not a request': {
@@ -275,7 +274,8 @@ export const simpleIt: SimpleMessages = {
 				title: 'Questo è testo, non una richiesta copiata da un wallet',
 				body: 'Se un sito ti chiede di firmare questo testo come messaggio, Elume può leggerlo come quel messaggio.',
 				signer: 'L’account a cui si chiede di firmare (il tuo indirizzo)',
-				signerNamed: 'Il testo nomina questo indirizzo; cambialo se la firma viene chiesta a un altro account.',
+				signerNamed:
+					'Il testo nomina questo indirizzo; cambialo se la firma viene chiesta a un altro account.',
 				inspect: 'Analizzalo come messaggio da firmare',
 				developers:
 					'Per sviluppatori: non è JSON, né esadecimale, né un hash di transazione, né un link a un explorer.'

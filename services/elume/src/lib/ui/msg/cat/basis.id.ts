@@ -48,8 +48,7 @@ export const ID_BASIS = {
 	BasisReadFromTheCalldataHere: 'dibaca dari calldata di sini',
 	BasisReadHereFromTheDecodedArgumentsBy:
 		'dibaca di sini dari argumen yang sudah didekode, menurut skema penerusannya',
-	BasisDecodedStrictlyHereFromTheRequestS:
-		'didekode secara ketat di sini, dari byte permintaan',
+	BasisDecodedStrictlyHereFromTheRequestS: 'didekode secara ketat di sini, dari byte permintaan',
 	BasisTheCodeSHashReadAtThe:
 		'hash kode, yang dibaca pada blok tersebut, sama dengan yang tercatat; signature-nya milik Uniswap sendiri',
 	BasisTheOfficialERC7730Registry: 'registri ERC-7730 resmi',
@@ -169,7 +168,8 @@ export const ID_BASIS = {
 	BasisComputedHereFromTheRequestKeccak2560x1901:
 		'dihitung di sini dari permintaan: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message)), sesuai definisi EIP-712',
 	BasisComputedHereHashStructMessage: 'dihitung di sini: hashStruct(message)',
-	BasisComparedHereWithTheRequestSOwn: 'dicocokkan di sini dengan tipe milik permintaan itu sendiri',
+	BasisComparedHereWithTheRequestSOwn:
+		'dicocokkan di sini dengan tipe milik permintaan itu sendiri',
 	BasisReadFromTheSignedMessage: 'dibaca dari pesan yang ditandatangani',
 	BasisTheRequestSDomainTypeReadHere: 'tipe domain permintaan, dibaca di sini',
 	BasisTheRequestSDomainComparedHereWith:
@@ -207,7 +207,8 @@ export const ID_BASIS = {
 	BasisNoVerifiedAppDataDocument: 'tidak ada dokumen app data yang terverifikasi',
 	BasisReadFromTheVerifiedDocument: 'dibaca dari dokumen yang terverifikasi',
 	BasisTheDocumentIsNotJSON: 'dokumen ini bukan JSON',
-	BasisTheAppSOwnNameForItself: 'nama yang dipakai aplikasi itu untuk dirinya sendiri, di dalam dokumen',
+	BasisTheAppSOwnNameForItself:
+		'nama yang dipakai aplikasi itu untuk dirinya sendiri, di dalam dokumen',
 	BasisReadFromTheVerifiedDocumentNotInterpreted:
 		'dibaca dari dokumen yang terverifikasi; tidak ditafsirkan di sini',
 	BasisAnAnomalousEncoding: 'encoding yang tidak lazim',
@@ -244,7 +245,8 @@ export const ID_BASIS = {
 	BasisSourcifyAndBlockscout: 'Sourcify dan Blockscout',
 	BasisComputedHereFromTheRequestSOwn:
 		'dihitung di sini dari byte permintaan itu sendiri, sesuai definisi ERC-8213',
-	BasisGoPlusSAddressSecurityAPIAClosed: 'API keamanan alamat dari GoPlus (layanan sumber tertutup)',
+	BasisGoPlusSAddressSecurityAPIAClosed:
+		'API keamanan alamat dari GoPlus (layanan sumber tertutup)',
 	AnswerNotJson: 'jawabannya bukan JSON',
 	SourcesNotCompiledBasis: 'kode sumber tidak dapat dikompilasi di sini: {reason}',
 	Capitalized: '{text^}',
@@ -268,7 +270,8 @@ export const ID_BASIS = {
 	TokenAllowanceNoAnswer:
 		'allowance() token tidak menjawab dengan satu word setelah panggilan dijalankan',
 	BasisChannel: '{channel}',
-	CodeReadHashed: 'kodenya, dibaca di jaringan {chain} pada blok {block}, lalu dihitung hash-nya di sini',
+	CodeReadHashed:
+		'kodenya, dibaca di jaringan {chain} pada blok {block}, lalu dihitung hash-nya di sini',
 	CodeReadAt: 'kodenya, dibaca di jaringan {chain} pada blok {block}',
 	RegistryUnreadable:
 		'{why}. Tanpa registri ini, tidak ada yang ditampilkan di sini berdasarkan file deskriptor.',
@@ -308,7 +311,8 @@ export const ID_BASIS = {
 		'tipenya persis tipe format ini, sesuai typehash yang didefinisikan {source} (dibaca November 2026; tidak dicocokkan dengan kode yang ada di blockchain)',
 	FormatCheckedUniswapX:
 		'tipenya persis tipe format ini: bagian awal tetap milik Permit2 (ditemukan di kode Permit2 di blockchain), lalu tipe witness yang diteruskan {reactor} milik UniswapX ke Permit2; tanda tangan para swapper atas tipe yang persis ini dipulihkan dari order yang dieksekusi reactor itu di {on} (diperiksa November 2026)',
-	FilledOnArbitrumOnly: 'Arbitrum (di mainnet Ethereum, reactor ini belum mengeksekusi order apa pun)',
+	FilledOnArbitrumOnly:
+		'Arbitrum (di mainnet Ethereum, reactor ini belum mengeksekusi order apa pun)',
 	FormatCheckedIn:
 		'tipenya persis tipe format ini; typehash tersebut ditemukan di {place} di mainnet Ethereum (diperiksa November 2026)',
 	CheckedInEip2612: 'kode USDC, UNI, dan AAVE di blockchain',
@@ -321,7 +325,8 @@ export const ID_BASIS = {
 	CheckedInCow: 'kode kontrak settlement CoW Protocol di blockchain',
 	CheckedInOneInch: 'kode AggregationRouterV6 milik 1inch di blockchain',
 	CheckedInFiatToken: 'kode FiatTokenV2_2 milik USDC di blockchain',
-	CheckedInSafeMessage: 'kode CompatibilityFallbackHandler 1.3.0 dan 1.4.1 milik Safe di blockchain',
+	CheckedInSafeMessage:
+		'kode CompatibilityFallbackHandler 1.3.0 dan 1.4.1 milik Safe di blockchain',
 	CheckedInComet: 'CometExt milik Compound III',
 	CheckedInMorpho: 'Morpho Blue',
 	CheckedInAave: 'token utang Aave V3',

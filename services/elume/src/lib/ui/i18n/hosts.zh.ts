@@ -161,7 +161,8 @@ export const hostsZh = {
 	'client-sign-in-rpc': {
 		host: '（Elume 自己在 sub3 计费的网络上的节点，有的话；否则用 sub3 为该网络给出的 RPC：沙盒上是 `rpc.testnet.arc.io`）',
 		use: '在 sub3 计费的网络上核对应用登录时的签名（ERC-1271；账户尚未部署时用 ERC-6492）',
-		sends: '一次不部署任何东西的 `eth_call`：签名的地址、登录消息的哈希、签名本身，以及 ERC-6492 验证合约的代码；从不发送你检查的请求',
+		sends:
+			'一次不部署任何东西的 `eth_call`：签名的地址、登录消息的哈希、签名本身，以及 ERC-6492 验证合约的代码；从不发送你检查的请求',
 		when: '只在应用登录以取得客户端凭证时（`POST /api/v1/clients`）'
 	}
 } satisfies Record<HostId, HostWords>;

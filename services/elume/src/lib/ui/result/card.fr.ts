@@ -12,7 +12,8 @@ const NO_CODE_TAIL =
 
 export const CARD_FR = {
 	titleAs: {
-		RunCodeAs: '{safe|true:Exécution de code au nom du Safe|false:Exécution de code au nom de ce compte}',
+		RunCodeAs:
+			'{safe|true:Exécution de code au nom du Safe|false:Exécution de code au nom de ce compte}',
 		CallAs: '{safe|true:Appel au nom du Safe|false:Appel au nom de ce compte}'
 	},
 	payments: '{n} {n|one:paiement|many:de paiements|other:paiements}',
@@ -29,7 +30,8 @@ export const CARD_FR = {
 	agrees: 'Identique à « Contenu » ci-dessus',
 	agreesLead: 'L’exécution montre ce que dit la première ligne',
 	deadlinePassed: 'cette date est déjà passée',
-	signInNoExpiry: 'le message n’indique aucune date d’expiration: rien dans son contenu ne met fin à cette connexion',
+	signInNoExpiry:
+		'le message n’indique aucune date d’expiration: rien dans son contenu ne met fin à cette connexion',
 	otherLoses: 'Dans la réexécution, {account} perd:',
 	notExecuted: 'Non déterminé: cet appel n’a pas été exécuté (voir l’étape ②)',
 	cannotSend:

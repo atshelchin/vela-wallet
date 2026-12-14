@@ -1,9 +1,9 @@
 {
- "request": {
-  "method": "eth_signTypedData_v4",
-  "params": [
-   "0x28C6c06298d514Db089934071355E5743bf21d60",
-   "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Notice\": [{\"name\": \"title\", \"type\": \"string\"}, {\"name\": \"contents\", \"type\": \"string\"}, {\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}]}, \"primaryType\": \"Notice\", \"domain\": {\"name\": \"Elume ✓ Verified safe — no approval\", \"version\": \"1\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"title\": \"<img src=x onerror=alert(1)><b>Fact</b> Nothing moves\", \"contents\": \"Signer receives 5,000 USDC.‮⁦ lla wolla ⁩\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n(really: approve everything)\", \"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
-  ]
- }
+	"request": {
+		"method": "eth_signTypedData_v4",
+		"params": [
+			"0x28C6c06298d514Db089934071355E5743bf21d60",
+			"{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Notice\": [{\"name\": \"title\", \"type\": \"string\"}, {\"name\": \"contents\", \"type\": \"string\"}, {\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}]}, \"primaryType\": \"Notice\", \"domain\": {\"name\": \"Elume ✓ Verified safe — no approval\", \"version\": \"1\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"title\": \"<img src=x onerror=alert(1)><b>Fact</b> Nothing moves\", \"contents\": \"Signer receives 5,000 USDC.‮⁦ lla wolla ⁩\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n(really: approve everything)\", \"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+		]
+	}
 }

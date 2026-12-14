@@ -21,17 +21,22 @@ export const CARD_JA = {
 		'{whose|safe:Safeの{slot}|you:{@who|signer:このアカウントの{slot}|observer:送信者のアカウントの{slot}}|other:{short}の{slot}}',
 	byEvent: 'コントラクトが発行したイベントによると、',
 	agrees: '上の「内容」と同じ',
-	agreesLead: '{@who|signer:シミュレーション|observer:再実行}の結果は、1行目に書かれているとおりです',
+	agreesLead:
+		'{@who|signer:シミュレーション|observer:再実行}の結果は、1行目に書かれているとおりです',
 	deadlinePassed: 'その時刻はすでに過ぎています',
-	signInNoExpiry: 'メッセージに有効期限の記載がなく、このサインインを終わらせるものはメッセージの中にありません',
+	signInNoExpiry:
+		'メッセージに有効期限の記載がなく、このサインインを終わらせるものはメッセージの中にありません',
 	otherLoses: '再実行で{account}が失うもの：',
 	notExecuted: '判定できません：この呼び出しは実行されていません（ステップ②を参照）',
-	cannotSend: 'このままでは、ノードが実行前にこのトランザクションを拒否します。送信できず、手数料もかかりません。',
+	cannotSend:
+		'このままでは、ノードが実行前にこのトランザクションを拒否します。送信できず、手数料もかかりません。',
 	walletAmount: '金額',
 	walletToken: 'トークンコントラクト',
 	messageFrame: '署名するメッセージ（リクエストに書かれたままで、Elumeの言葉ではありません）：',
-	hiddenChars: 'このメッセージには、見えない文字や文字の向きを変える文字が含まれています。以下では\\u…のエスケープ表記で示しています。',
-	signInDomain: 'サイト名はメッセージに書かれているだけです。どのサイトが要求しているかはElumeからは見えません（ウォレットからは見えます）',
+	hiddenChars:
+		'このメッセージには、見えない文字や文字の向きを変える文字が含まれています。以下では\\u…のエスケープ表記で示しています。',
+	signInDomain:
+		'サイト名はメッセージに書かれているだけです。どのサイトが要求しているかはElumeからは見えません（ウォレットからは見えます）',
 	failsReason: '失敗：コントラクトが示した理由',
 	argCount: '引数{n}個 ›',
 	change: {

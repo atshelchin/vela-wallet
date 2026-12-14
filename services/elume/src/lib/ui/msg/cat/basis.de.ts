@@ -78,7 +78,8 @@ export const DE_BASIS = {
 	SimHowThisCallSResultApproximatedTheAccount:
 		'das Ergebnis dieses Aufrufs, näherungsweise: Die Validierung des Kontos wurde nicht ausgeführt',
 	SimHowThisCallSResult: 'das Ergebnis dieses Aufrufs',
-	BasisNotConfirmedAgainstTheNetworkSOwn: 'nicht anhand der eigenen Quellen des Netzwerks bestätigt',
+	BasisNotConfirmedAgainstTheNetworkSOwn:
+		'nicht anhand der eigenen Quellen des Netzwerks bestätigt',
 	SimHowTheFailingCallAndAtomicRequiredAsThe:
 		'der fehlschlagende Aufruf und atomicRequired, wie die Anfrage es angibt',
 	SimHowTheAccountSBalance: 'das Guthaben des Kontos',
@@ -179,13 +180,15 @@ export const DE_BASIS = {
 	BasisTheRequestSSpenderAndChainCompared:
 		'berechtigte Adresse und Chain der Anfrage, hier mit Elumes Liste verglichen',
 	BasisNotReducedToTheSummarySItems: 'nicht auf die Einträge der Zusammenfassung reduziert',
-	BasisTheTokenSOwnSymbolAndDecimals: 'die eigenen symbol() und decimals() des Tokens, on-chain gelesen',
+	BasisTheTokenSOwnSymbolAndDecimals:
+		'die eigenen symbol() und decimals() des Tokens, on-chain gelesen',
 	BasisTheSafeSOwnVERSIONReadOn: 'das eigene VERSION() des Safe, on-chain gelesen',
 	BasisTheCodeSKeccak256ComputedHereEquals:
 		'der hier berechnete keccak256 des Codes entspricht dem Hash, den safe-deployments für diese Bereitstellung veröffentlicht (jede am Code im Ethereum-Mainnet geprüft, November 2026)',
 	BasisComputedHereFromTheSignedAmountsAnd:
 		'hier aus den signierten Beträgen und Zeiten berechnet, wie es _locateCurrentAmount von Seaport tut, zur on-chain gelesenen Zeit des Blocks',
-	BasisTheSimulationDoesNotShowTheRequest: 'die Simulation zeigt die Auswirkungen der Anfrage nicht',
+	BasisTheSimulationDoesNotShowTheRequest:
+		'die Simulation zeigt die Auswirkungen der Anfrage nicht',
 	BasisTheAppDataHasNotBeenRead: 'die App-Daten wurden noch nicht gelesen',
 	BasisElumeSTokenList: 'Elumes Token-Liste',
 	BasisTheTokenSOwnSymbolComparedHere:
@@ -240,7 +243,8 @@ export const DE_BASIS = {
 	BasisSourcifyAndBlockscout: 'Sourcify und Blockscout',
 	BasisComputedHereFromTheRequestSOwn:
 		'hier aus den eigenen Bytes der Anfrage berechnet, wie ERC-8213 es definiert',
-	BasisGoPlusSAddressSecurityAPIAClosed: 'die Address-Security-API von GoPlus (ein nicht quelloffener Dienst)',
+	BasisGoPlusSAddressSecurityAPIAClosed:
+		'die Address-Security-API von GoPlus (ein nicht quelloffener Dienst)',
 	AnswerNotJson: 'die Antwort ist kein JSON',
 	SourcesNotCompiledBasis: 'der Quellcode ließ sich hier nicht kompilieren: {reason}',
 	Capitalized: '{text^}',

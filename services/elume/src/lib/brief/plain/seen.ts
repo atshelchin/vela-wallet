@@ -3,7 +3,9 @@
  * and in the incident corpus (rust/…/fixtures/incidents, each run at its own transaction),
  * recorded from the live engine on 2026-11-20 (the benchmark twice: before and after the
  * core's round 6). plain.spec.ts fails for any of these without a gloss. Regenerate by
- * running the requests again and collecting every statement's title.
+ * running the requests again and collecting every statement's title. Removed since: "Almost
+ * nothing comes back to the offerer", which the core's round 31 replaced with "What comes back to
+ * the offerer" (signature.rs `seaport`).
  */
 export const SEEN: Record<'benchmark' | 'incidents', readonly string[]> = {
 	benchmark: [
@@ -11,7 +13,6 @@ export const SEEN: Record<'benchmark' | 'incidents', readonly string[]> = {
 		"A hook grants or sends the signer's tokens to another address than CoW's vault relayer",
 		'Accepts less than this run returned',
 		'Address profile',
-		'Almost nothing comes back to the offerer',
 		'Already expired',
 		'Arguments the descriptor hides on purpose',
 		'Arguments this rendering does not show',
@@ -77,7 +78,6 @@ export const SEEN: Record<'benchmark' | 'incidents', readonly string[]> = {
 	],
 	incidents: [
 		'A DELEGATECALL that reads as a token call',
-		'Almost nothing comes back to the offerer',
 		'Approvals assumed',
 		'Approvals given as approved hashes',
 		'Arguments the descriptor hides on purpose',

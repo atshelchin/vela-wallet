@@ -116,7 +116,8 @@ export const LAYER_FR = {
 		word: {
 			delegateCode: ' (code délégué via EIP-7702)',
 			reachedThenReverted: 'atteint (puis tout l’appel a échoué)',
-			safeBySingletonAtSlot0: 'd’après le singleton Safe publié qu’indique l’emplacement 0 du proxy',
+			safeBySingletonAtSlot0:
+				'd’après le singleton Safe publié qu’indique l’emplacement 0 du proxy',
 			safeByVersionCall: 'd’après VERSION() du contrat',
 			safeByGetOwners: 'd’après sa réponse à getOwners()',
 			safeByRequestTypeOnly: 'uniquement d’après le type de la demande',

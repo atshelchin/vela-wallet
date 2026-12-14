@@ -31,5 +31,8 @@
     "identicons-esm": "1.0.1",
     "viem": "2.54.6",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
   }
 }

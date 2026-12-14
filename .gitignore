@@ -31,3 +31,7 @@ test-results
 # Wrangler local secrets
 .dev.vars*
 !.dev.vars.example
+
+# Root-level scratch files (ad-hoc transaction / request JSON pasted for manual testing)
+/aaa.json
+/bbb.json

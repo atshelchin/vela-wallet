@@ -17,8 +17,8 @@
 		FieldView,
 		NameView,
 		ValueView
-	} from '#lib/vendor/signthis/core/view-types.ts';
-	import type { Line } from '#lib/vendor/signthis/page/reading.ts';
+	} from 'signthis.dev/src/core/view-types.ts';
+	import type { Line } from 'signthis.dev/src/page/reading.ts';
 	import Grade from './Grade.svelte';
 	import { claimDifferences, differenceWords } from './claims.ts';
 	import { amountText, coinFact, networkText, tokenFact } from './facts.ts';

@@ -4,7 +4,7 @@
  * request (`airkeys`). Each is read exactly as Elume's /inspect page reads it in the browser,
  * by the same code:
  *
- * - SignThis: `#lib/signthis/read.ts` (the vendored SignThis core's `prepare`: the request as the
+ * - SignThis: `#lib/signthis/read.ts` (the SignThis core's own `prepare`: the request as the
  *   signing page reads it, the challenge built from its recipe, SPEC §5's refusals, the
  *   comparison with `expect`, the fingerprint of SPEC §4) and `#lib/signthis/derive.ts` (the
  *   request Elume's engine reads for the shapes the page recognises, checked by building the
@@ -26,7 +26,7 @@ import { fromBase64Url, readSignThis, type SignThisRead } from '#lib/signthis/re
 import { derive } from '#lib/signthis/derive.ts';
 import { readAirKeys, type AirKeysRead } from '#lib/airkeys/read.ts';
 import { personalDigest, typedDataDigest } from '#lib/airkeys/typed-data.ts';
-import { hexToBytes } from '#lib/vendor/signthis/core/bytes.ts';
+import { hexToBytes } from 'signthis.dev/src/core/bytes.ts';
 import { KIB } from './api.ts';
 import { Problem } from './problem.ts';
 

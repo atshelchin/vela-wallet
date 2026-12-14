@@ -1,25 +1,25 @@
 /**
- * The vendored SignThis core against SignThis's own conformance vectors (signthis.dev SPEC §7),
+ * The SignThis core (services/signthis) against SignThis's own conformance vectors (SPEC §7),
  * all of them, in Elume's test runner, each checked as SignThis's own tests check it:
  * `recipes.json` through the evaluator; `policy.json` through `analyse()` (refusal reason,
  * dangerous findings, opaque count); `policy2.json` (policy2-vectors.test.ts: dangerous findings
  * exactly, the creation finding, opaque count) and `accounts.json` (account-vectors.test.ts: the
- * shapes in display order, dangerous names, creation, opaque count). Also: the vendored files are
- * the recorded upstream bytes (VENDORED.md), they import nothing but each other, and the built-in
- * table of networks and tokens (SPEC §4.2) is the one upstream checked on chain (verified.json).
+ * shapes in display order, dangerous names, creation, opaque count). Also: the core Elume imports
+ * imports nothing but itself, and the built-in table of networks and tokens (SPEC §4.2) is the one
+ * SignThis checked on chain (verified.json).
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { evaluate } from '#lib/vendor/signthis/core/evaluate.ts';
-import { analyse } from '#lib/vendor/signthis/core/analyse.ts';
-import { RecipeError } from '#lib/vendor/signthis/core/errors.ts';
-import { KNOWN_NETWORKS, KNOWN_TOKENS } from '#lib/vendor/signthis/core/known-data.ts';
-import { bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
+import { evaluate } from 'signthis.dev/src/core/evaluate.ts';
+import { analyse } from 'signthis.dev/src/core/analyse.ts';
+import { RecipeError } from 'signthis.dev/src/core/errors.ts';
+import { KNOWN_NETWORKS, KNOWN_TOKENS } from 'signthis.dev/src/core/known-data.ts';
+import { bytesToHex } from 'signthis.dev/src/core/bytes.ts';
 import { ACCOUNTS, POLICY, POLICY2, RECIPES } from './fixtures.ts';
 
-const VENDOR = path.resolve('src/lib/vendor/signthis');
+/** services/signthis, where SignThis lives in this repository (package.json `signthis.dev`). */
+const SIGNTHIS = path.resolve('../signthis');
 
 function thrown(f: () => unknown): RecipeError {
 	try {
@@ -140,50 +140,26 @@ describe('vectors/accounts.json (accounts other than Safe 1.4.1, wallet methods)
 		});
 });
 
-describe('the vendored files (VENDORED.md)', () => {
-	const table = fs.readFileSync(path.join(VENDOR, 'VENDORED.md'), 'utf8');
-	const rows = [
-		...table.matchAll(/^\| `([a-z0-9/.-]+\.(?:ts|json))` +\|(?: [^|]+\|)+ `([0-9a-f]{64})` \|$/gm)
+describe('the SignThis core Elume runs (SIGNTHIS.md)', () => {
+	const files = [
+		...fs
+			.readdirSync(path.join(SIGNTHIS, 'src/core'))
+			.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+			.map((f) => `src/core/${f}`),
+		'src/page/reading.ts'
 	];
-	it('lists every file it holds', () => {
-		const held = ['core', 'page', 'vectors']
-			.flatMap((dir) =>
-				fs
-					.readdirSync(path.join(VENDOR, dir), { recursive: true, withFileTypes: true })
-					.filter((f) => f.isFile())
-					.map((f) => path.relative(VENDOR, path.join(f.parentPath, f.name)))
-			)
-			.sort();
-		expect(rows.map((r) => r[1]).sort()).toEqual(held);
+	it('reads every file Elume imports from services/signthis', () => {
+		expect(files).toContain('src/core/analyse.ts');
+		expect(files.length).toBeGreaterThan(20);
 	});
-	for (const [, file, hash] of rows)
-		it(`${file} is upstream's bytes below its one header line`, () => {
-			const bytes = fs.readFileSync(path.join(VENDOR, file));
-			const body = file.endsWith('.ts') ? bytes.subarray(bytes.indexOf(0x0a) + 1) : bytes;
-			if (file.endsWith('.ts'))
-				expect(bytes.subarray(0, bytes.indexOf(0x0a)).toString()).toMatch(
-					file === 'core/claims.ts'
-						? // Upstream's figureReadings does not type-check under TypeScript 6 (VENDORED.md).
-							/^\/\* eslint-disable @typescript-eslint\/ban-ts-comment \*\/ \/\/ @ts-nocheck: [^\n]*Vendored from signthis\.dev src\/core\/claims\.ts at [0-9a-f]{40}; unmodified below this line/
-						: /^\/\/ Vendored from signthis\.dev src\/(core|page)\/[a-z0-9-]+\.ts(?: at [0-9a-f]{40}|, working tree on [0-9a-f]{40} \(uncommitted\)); unmodified below this line/
-				);
-			expect(crypto.createHash('sha256').update(body).digest('hex')).toBe(hash);
-		});
-	it('imports only sibling files, with no runtime or asynchronous API', () => {
-		for (const dir of ['core', 'page'])
-			for (const f of fs.readdirSync(path.join(VENDOR, dir))) {
-				const src = fs.readFileSync(path.join(VENDOR, dir, f), 'utf8');
-				for (const m of src.matchAll(/\b(?:import|export)\b[^;]*?\bfrom\s+"([^"]+)"/g))
-					expect(`${f}: ${m[1]}`).toMatch(/: \.\.?\/(?:core\/)?[a-z0-9-]+\.ts$/);
-				for (const bad of [
-					/\bimport\s*\(/,
-					/\bfetch\s*\(/,
-					/\bawait\b/,
-					/\bprocess\./,
-					/\bcrypto\./
-				])
-					expect(`${f}: ${bad.test(src)}`).toBe(`${f}: false`);
-			}
+	it('imports only its own core, with no runtime or asynchronous API', () => {
+		for (const f of files) {
+			const src = fs.readFileSync(path.join(SIGNTHIS, f), 'utf8');
+			for (const m of src.matchAll(/\b(?:import|export)\b[^;]*?\bfrom\s+"([^"]+)"/g))
+				expect(`${f}: ${m[1]}`).toMatch(/: \.\.?\/(?:core\/)?[a-z0-9-]+\.ts$/);
+			for (const bad of [/\bimport\s*\(/, /\bfetch\s*\(/, /\bawait\b/, /\bprocess\./, /\bcrypto\./])
+				expect(`${f}: ${bad.test(src)}`).toBe(`${f}: false`);
+		}
 	});
 });
 
@@ -202,7 +178,7 @@ interface Verified {
 
 describe('the built-in networks and tokens (SPEC §4.2, TOKENS.md)', () => {
 	const verified = JSON.parse(
-		fs.readFileSync(path.join(VENDOR, 'vectors/tokens/verified.json'), 'utf8')
+		fs.readFileSync(path.join(SIGNTHIS, 'vectors/tokens/verified.json'), 'utf8')
 	) as Verified;
 	it('holds 20 networks and 93 tokens', () => {
 		expect(KNOWN_NETWORKS.length).toBe(20);

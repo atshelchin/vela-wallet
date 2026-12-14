@@ -7,9 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { i18n } from '#lib/ui/i18n/index.svelte.ts';
-import { bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
-import { evaluate } from '#lib/vendor/signthis/core/evaluate.ts';
-import recipes from '#lib/vendor/signthis/vectors/recipes.json';
+import { bytesToHex } from 'signthis.dev/src/core/bytes.ts';
+import { evaluate } from 'signthis.dev/src/core/evaluate.ts';
+import recipes from 'signthis.dev/vectors/recipes.json';
 import SignThis from './SignThis.svelte';
 import { derive } from './derive.ts';
 import { readSignThis } from './read.ts';

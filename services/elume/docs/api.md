@@ -1381,7 +1381,7 @@ deposit, a system transaction, a type Elume does not rebuild) answers
 
 `signthis` or `airkeys` (instead of `request`) is a request made for a signer, read exactly as
 Elume's `/inspect` page reads it in the browser, by the same code (`src/lib/signthis/`,
-`src/lib/airkeys/`, with the SignThis core vendored unchanged: `src/lib/vendor/signthis/`):
+`src/lib/airkeys/`, with the SignThis core read from `services/signthis`: `src/lib/signthis/SIGNTHIS.md`):
 
 - **`signthis`**: a SignThis request (SignThis `SPEC.md` §1–§3). The request is prepared as the
   signing page prepares it (its rules, SPEC §5's refusals, the challenge built from its recipe and
@@ -1798,8 +1798,8 @@ run is printed as one `{"event":"ai_run",…}` log line.
   `NotRun` mean it is not known. `overview.complete` is documented with the one
   meaning the core computes (it never meant "every section finished"; that is
   `meta.complete` for server runs). New on gist items: `cancel` (`{ scheme:
-  PerOwner | PerOwnerTokenSpender | Unordered, function_name, revoking_leaves_it_usable,
-  basis }`: how a signed, unsubmitted permit is cancelled: by its nonce, never by
+PerOwner | PerOwnerTokenSpender | Unordered, function_name, revoking_leaves_it_usable,
+basis }`: how a signed, unsubmitted permit is cancelled: by its nonce, never by
   revoking an allowance); `gist.every_chain` (an EIP-7702 authorization for chain
   ID 0). An order whose proceeds all go to another address has the finding
   "Nothing comes back to the signer" (was "Proceeds go to another address") as the

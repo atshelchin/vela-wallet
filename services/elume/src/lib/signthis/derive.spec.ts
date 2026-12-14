@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { derive, type Derived } from './derive.ts';
 import { readSignThis } from './read.ts';
 import { ACCOUNT, ALL, requestBytes, vector, VELA } from './fixtures.ts';
-import { functionSelector } from '#lib/vendor/signthis/core/abi-encode.ts';
-import { bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
+import { functionSelector } from 'signthis.dev/src/core/abi-encode.ts';
+import { bytesToHex } from 'signthis.dev/src/core/bytes.ts';
 
 const derived = (name: string): Derived => {
 	const d = derive(readSignThis(requestBytes(name)));

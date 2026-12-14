@@ -1,7 +1,7 @@
 /**
  * Where the requester's words plainly contradict what is signed (signthis.dev SPEC §4.3), found
  * exactly as the signing page finds them. The page's own assembly (src/page/render.ts
- * `requestScreen`) is two lines over vendored code:
+ * `requestScreen`) is two lines over the core:
  *
  *   const signed = signedTokens(reading);           // page/reading.ts: the facts, and when to compare
  *   const mismatches = signed === null ? [] : claimMismatches(p.claims, signed);   // core/claims.ts
@@ -9,15 +9,15 @@
  * with `reading = readingOf(p.view)` and `p` the prepared request. They are replicated here, over
  * the same `Prepared` and `Reading` read.ts holds (`readingOf(prepared.view)`), so the condition
  * ("every execution the first screen shows is a known token move or a coin send, and nothing else
- * moves value") is the vendored `signedTokens` itself, not a copy of it. An empty list never means
+ * moves value") is the page's `signedTokens` itself, not a copy of it. An empty list never means
  * that a claim is true. Pure; no network, no storage.
  */
 import {
 	claimMismatches,
 	type ClaimMismatch,
 	type TokenAmount
-} from '#lib/vendor/signthis/core/claims.ts';
-import { signedTokens } from '#lib/vendor/signthis/page/reading.ts';
+} from 'signthis.dev/src/core/claims.ts';
+import { signedTokens } from 'signthis.dev/src/page/reading.ts';
 import type { SignThisRead } from './read.ts';
 
 /** The claims that contradict what is signed, in the order of the request's claims. */

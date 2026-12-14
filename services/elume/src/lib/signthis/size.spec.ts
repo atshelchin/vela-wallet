@@ -22,7 +22,7 @@ function padded(size: number): Uint8Array {
 }
 
 describe('a SignThis request of up to 1 MiB', () => {
-	it('the limit is the vendored core’s: 1 MiB', () => {
+	it('the limit is the SignThis core’s: 1 MiB', () => {
 		expect(MAX_SIGNTHIS_BYTES).toBe(1024 * 1024);
 		expect(MAX_REQUEST_BYTES).toBe(1024 * 1024);
 	});

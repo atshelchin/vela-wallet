@@ -22,10 +22,10 @@
  * (that `from` is this phone's account at that number) only the phone can check.
  * Decided by content, never by the file name. Pure and synchronous; no network, no storage.
  */
-import { hexToBytes } from '#lib/vendor/signthis/core/bytes.ts';
-import { RecipeError } from '#lib/vendor/signthis/core/errors.ts';
-import { hasOwn, isPlainObject, type JsonObject } from '#lib/vendor/signthis/core/shape.ts';
-import { knownNetwork } from '#lib/vendor/signthis/core/known.ts';
+import { hexToBytes } from 'signthis.dev/src/core/bytes.ts';
+import { RecipeError } from 'signthis.dev/src/core/errors.ts';
+import { hasOwn, isPlainObject, type JsonObject } from 'signthis.dev/src/core/shape.ts';
+import { knownNetwork } from 'signthis.dev/src/core/known.ts';
 import { fromBase64Url, toBase64Url } from '#lib/signthis/read.ts';
 import {
 	checksummed,
@@ -138,7 +138,7 @@ export interface AirKeysRead {
 	primaryType: string | null;
 	/** The signed domain, for what the panel says (lowercase verifyingContract, decimal chainId). */
 	domain: { name: string | null; chainId: string | null; verifyingContract: string | null } | null;
-	/** The signed chain's name in SignThis's own network table (#lib/vendor/signthis/core/known.ts). */
+	/** The signed chain's name in SignThis's own network table (signthis.dev/src/core/known.ts). */
 	network: string | null;
 	/** Typed data that is exactly Safe's SafeTx with a Safe as verifyingContract: its digest is the safeTxHash. */
 	safeTx: SafeTxFacts | null;

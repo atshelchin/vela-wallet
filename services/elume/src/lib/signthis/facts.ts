@@ -1,16 +1,16 @@
 /**
  * The networks, tokens and coins SignThis's own table names (signthis.dev SPEC §4.2, TOKENS.md),
  * as the panel shows them: computed exactly as the signing page's card computes them
- * (signthis.dev src/page/card.ts `tokenAmount`, `wei`, `chainCell`), from what the vendored core
+ * (signthis.dev src/page/card.ts `tokenAmount`, `wei`, `chainCell`), from what the SignThis core
  * put in the view model (`CallView.token`, the `network` of an eip712 step, `Reading.coin`).
  *
  * This is SignThis's table, not Elume's token list (the engine report's): nothing here looks up
  * an address or a chain itself. Pure; no network, no storage.
  */
-import { formatUnits } from '#lib/vendor/signthis/core/units.ts';
-import type { TokenAmount } from '#lib/vendor/signthis/core/claims.ts';
-import type { CallView } from '#lib/vendor/signthis/core/view-types.ts';
-import type { Coin } from '#lib/vendor/signthis/page/reading.ts';
+import { formatUnits } from 'signthis.dev/src/core/units.ts';
+import type { TokenAmount } from 'signthis.dev/src/core/claims.ts';
+import type { CallView } from 'signthis.dev/src/core/view-types.ts';
+import type { Coin } from 'signthis.dev/src/page/reading.ts';
 
 const ERC20 = new Set(['transfer', 'approve', 'transferFrom']);
 const MAX_UINT256 = ((1n << 256n) - 1n).toString();

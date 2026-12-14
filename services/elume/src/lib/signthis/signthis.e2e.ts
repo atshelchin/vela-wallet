@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { expect, test, type Page } from '@playwright/test';
-import { analyse } from '#lib/vendor/signthis/core/analyse.ts';
+import { analyse } from 'signthis.dev/src/core/analyse.ts';
 import { ACCOUNT, inspectPath, requestBytes, vector, VELA } from './fixtures.ts';
 
 /** The fingerprint SignThis's own analyse() gives for a vector's recipe (what the signing page shows). */

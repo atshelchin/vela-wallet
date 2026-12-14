@@ -3,14 +3,14 @@
  * (hex, or decimal in a uint256 slot); and back, as a step of literals. Used by derive.ts and
  * user-op.ts. Pure.
  */
-import { bytesToBigint, bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
+import { bytesToBigint, bytesToHex } from 'signthis.dev/src/core/bytes.ts';
 import {
 	DOMAIN_FIELDS,
 	parseEip712Types,
 	type Eip712Schema,
 	type Eip712Type
-} from '#lib/vendor/signthis/core/eip712.ts';
-import { hasOwn, isPlainObject, type JsonObject } from '#lib/vendor/signthis/core/shape.ts';
+} from 'signthis.dev/src/core/eip712.ts';
+import { hasOwn, isPlainObject, type JsonObject } from 'signthis.dev/src/core/shape.ts';
 
 export type Results = Map<object, Uint8Array>;
 

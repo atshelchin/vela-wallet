@@ -1,6 +1,6 @@
 /**
  * From a SignThis request to a request Elume's engine already reads, for the shapes the signing
- * page recognises (SPEC §4 "The first screen"; the walk is the vendored `readingOf`):
+ * page recognises (SPEC §4 "The first screen"; the walk is the page's own `readingOf`):
  *
  * | Recipe (what the passkey signs)                    | Engine request                                   |
  * | -------------------------------------------------- | ------------------------------------------------ |
@@ -15,7 +15,7 @@
  * Every value is the recipe's own: a step is replaced by its result (hex, or decimal in a uint256
  * slot), nothing else changes. Then the derivation is checked, not trusted: the challenge is built
  * again from the engine request alone (plus the wrapper as the recipe writes it) with the same
- * vendored evaluator, and must equal the challenge built from the recipe (`rebuilt`). For a SafeOp
+ * SignThis evaluator, and must equal the challenge built from the recipe (`rebuilt`). For a SafeOp
  * the calls are encoded back into `executeUserOp` (and `multiSend`) in the recipe language itself.
  *
  * Why calls for a SafeOp: Safe4337Module's `executeUserOp(to, value, data, operation)` has the Safe
@@ -27,16 +27,13 @@
  *
  * A `text` challenge, a `create`, or a recipe of any other shape is not derived (`none`).
  */
-import { evaluate } from '#lib/vendor/signthis/core/evaluate.ts';
-import { bytesToHex, hexToBytes } from '#lib/vendor/signthis/core/bytes.ts';
-import { abiDecodeStrict } from '#lib/vendor/signthis/core/abi-decode.ts';
-import { functionSelector } from '#lib/vendor/signthis/core/abi-encode.ts';
-import {
-	parseFunctionSignature,
-	type ElementaryType
-} from '#lib/vendor/signthis/core/abi-types.ts';
-import { decodeBatch, DELEGATECALL_TARGETS } from '#lib/vendor/signthis/core/calldata.ts';
-import { isPlainObject, type JsonObject } from '#lib/vendor/signthis/core/shape.ts';
+import { evaluate } from 'signthis.dev/src/core/evaluate.ts';
+import { bytesToHex, hexToBytes } from 'signthis.dev/src/core/bytes.ts';
+import { abiDecodeStrict } from 'signthis.dev/src/core/abi-decode.ts';
+import { functionSelector } from 'signthis.dev/src/core/abi-encode.ts';
+import { parseFunctionSignature, type ElementaryType } from 'signthis.dev/src/core/abi-types.ts';
+import { decodeBatch, DELEGATECALL_TARGETS } from 'signthis.dev/src/core/calldata.ts';
+import { isPlainObject, type JsonObject } from 'signthis.dev/src/core/shape.ts';
 import {
 	addressOf,
 	chainOf,

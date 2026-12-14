@@ -1,6 +1,6 @@
 /**
- * A SignThis request (signthis.dev SPEC §1), read the way the signing page reads it: the vendored
- * SignThis core (`#lib/vendor/signthis`, VENDORED.md) parses it, builds the challenge from its
+ * A SignThis request (signthis.dev SPEC §1), read the way the signing page reads it: the
+ * SignThis core itself (services/signthis, imported as `signthis.dev`; SIGNTHIS.md) parses it, builds the challenge from its
  * recipe, applies the refusal rules (§5) and compares the result with `expect`. Nothing here
  * re-implements a rule: "the challenge" means exactly what it means on the signing page.
  *
@@ -15,18 +15,18 @@ import {
 	prepare,
 	RequestError,
 	type Prepared
-} from '#lib/vendor/signthis/core/request.ts';
-import { analyse } from '#lib/vendor/signthis/core/analyse.ts';
-import { RecipeError } from '#lib/vendor/signthis/core/errors.ts';
-import { bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
-import { sha256 } from '#lib/vendor/signthis/core/sha256.ts';
-import type { RecipeView } from '#lib/vendor/signthis/core/view-types.ts';
-import { readingOf, type Reading } from '#lib/vendor/signthis/page/reading.ts';
+} from 'signthis.dev/src/core/request.ts';
+import { analyse } from 'signthis.dev/src/core/analyse.ts';
+import { RecipeError } from 'signthis.dev/src/core/errors.ts';
+import { bytesToHex } from 'signthis.dev/src/core/bytes.ts';
+import { sha256 } from 'signthis.dev/src/core/sha256.ts';
+import type { RecipeView } from 'signthis.dev/src/core/view-types.ts';
+import { readingOf, type Reading } from 'signthis.dev/src/page/reading.ts';
 
 /** The file name the signing page gives the request as a Lumen Code (SPEC §4.1). */
 export const SIGNTHIS_FILE = 'signthis-request.json';
 
-/** SPEC §1: a request is at most 1 MiB (the vendored core's own limit). */
+/** SPEC §1: a request is at most 1 MiB (the SignThis core's own limit). */
 export const MAX_SIGNTHIS_BYTES = MAX_REQUEST_BYTES;
 
 /**

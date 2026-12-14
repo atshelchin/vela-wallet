@@ -13,7 +13,7 @@
  * back and its digest computed again by the same code; it
  * must equal the digest the phone shows (`checks`), and its signer must be `from.address`.
  */
-import { hexToBytes } from '#lib/vendor/signthis/core/bytes.ts';
+import { hexToBytes } from 'signthis.dev/src/core/bytes.ts';
 import { withWalletChain } from '#lib/ui/deeplink.ts';
 import type { AirKeysRead } from './read.ts';
 import { personalDigest, typedDataDigest } from './typed-data.ts';

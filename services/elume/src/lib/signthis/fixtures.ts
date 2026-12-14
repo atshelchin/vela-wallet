@@ -1,13 +1,14 @@
 /**
- * Test helper (node only; not a spec): SignThis requests built from the vendored conformance
- * vectors, the way the signing page's own harness builds them (signthis.dev `dev/samples.ts`):
+ * Test helper (node only; not a spec): SignThis requests built from SignThis's conformance
+ * vectors (services/signthis/vectors), the way the signing page's own harness builds them
+ * (services/signthis `dev/samples.ts`):
  * `{ v: 1, id, method, params: { challenge: <recipe>, expect }, claims }`, serialised with
  * JSON.stringify. The bytes are what the signing page would hand over.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DIR = path.resolve('src/lib/vendor/signthis/vectors');
+const DIR = path.resolve('../signthis/vectors');
 
 export interface Vector {
 	name: string;

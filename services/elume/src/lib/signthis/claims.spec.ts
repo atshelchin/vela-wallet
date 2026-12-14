@@ -6,11 +6,11 @@
  * the way samples.ts builds them), with the outcomes upstream's test expects.
  */
 import { describe, expect, it } from 'vitest';
-import { analyse } from '#lib/vendor/signthis/core/analyse.ts';
-import { bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
-import { evaluate } from '#lib/vendor/signthis/core/evaluate.ts';
-import type { CallView, RecipeView } from '#lib/vendor/signthis/core/view-types.ts';
-import { readingOf, signedTokens } from '#lib/vendor/signthis/page/reading.ts';
+import { analyse } from 'signthis.dev/src/core/analyse.ts';
+import { bytesToHex } from 'signthis.dev/src/core/bytes.ts';
+import { evaluate } from 'signthis.dev/src/core/evaluate.ts';
+import type { CallView, RecipeView } from 'signthis.dev/src/core/view-types.ts';
+import { readingOf, signedTokens } from 'signthis.dev/src/page/reading.ts';
 import { claimDifferences, differenceWords } from './claims.ts';
 import { amountText, coinFact, networkText, tokenFact } from './facts.ts';
 import { ALL, vector, VELA } from './fixtures.ts';

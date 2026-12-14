@@ -2,8 +2,8 @@
  * `/api/v1/inspect` with a SignThis request or an AirKeys `evm-sign` request (handed-requests.ts),
  * against the signers' own vectors:
  *
- * - every vector of SignThis's four conformance files (recipes, policy, policy2, accounts: the
- *   copy vendored in src/lib/vendor/signthis/vectors), as a request: the challenge Elume computes
+ * - every vector of SignThis's four conformance files (recipes, policy, policy2, accounts: in
+ *   services/signthis/vectors), as a request: the challenge Elume computes
  *   is the vector's `expect`, and the fingerprint is SPEC §4's (the first 4 bytes of the
  *   challenge, or of its SHA-256 when the top step is `text` or `packed`), worked out here from
  *   the vector alone; a recipe the page refuses is refused with the page's reason;
@@ -50,7 +50,7 @@ const blockOf = (r: { ok: Handed } | { refused: Problem }, field: 'signthis' | '
 describe('a SignThis request: every vector of SignThis’s four files', () => {
 	const accepted = ALL.filter((v) => v.expect !== undefined);
 	const refused = ALL.filter((v) => v.expect === undefined);
-	it('holds the 421 vectors of the vendored copy', () => {
+	it('holds the 421 vectors of SignThis’s four files', () => {
 		expect(ALL.length).toBe(421);
 		expect(accepted.length + refused.length).toBe(421);
 	});

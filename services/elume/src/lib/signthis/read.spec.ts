@@ -1,7 +1,7 @@
 /** Receiving and reading a SignThis request: by content, byte for byte, as the signing page reads it. */
 import crypto from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { analyse } from '#lib/vendor/signthis/core/analyse.ts';
+import { analyse } from 'signthis.dev/src/core/analyse.ts';
 import { decodeFragment, encodeInspection } from '#lib/ui/deeplink.ts';
 import {
 	fromBase64Url,

@@ -1,7 +1,7 @@
 /**
  * The digest the AirKeys phone signs for EIP-712 typed data (`eth_signTypedData_v4`), read as
  * strictly as the phone reads it (AirKeys PROTOCOL §10.3, `core/wallet/src/eip712.rs`), and hashed
- * with the vendored SignThis core (`#lib/vendor/signthis/core/eip712.ts`, `values.ts`,
+ * with the SignThis core (`signthis.dev/src/core/eip712.ts`, `values.ts`,
  * `evaluate.ts`, `keccak256.ts`; not modified).
  *
  * The core reads SignThis's own literals (lowercase hex, decimal strings). Typed data is written
@@ -21,7 +21,7 @@
  * The JSON itself (a member twice, a number that is not an exact integer) is checked by read.ts.
  * Pure; no network.
  */
-import { bytesToHex } from '#lib/vendor/signthis/core/bytes.ts';
+import { bytesToHex } from 'signthis.dev/src/core/bytes.ts';
 import {
 	DOMAIN_FIELDS,
 	DOMAIN_TYPE_NAME,
@@ -32,17 +32,17 @@ import {
 	parseEip712Types,
 	type Eip712Schema,
 	type Eip712Type
-} from '#lib/vendor/signthis/core/eip712.ts';
-import { malformed } from '#lib/vendor/signthis/core/errors.ts';
-import { evaluate } from '#lib/vendor/signthis/core/evaluate.ts';
-import { keccak256 } from '#lib/vendor/signthis/core/keccak256.ts';
+} from 'signthis.dev/src/core/eip712.ts';
+import { malformed } from 'signthis.dev/src/core/errors.ts';
+import { evaluate } from 'signthis.dev/src/core/evaluate.ts';
+import { keccak256 } from 'signthis.dev/src/core/keccak256.ts';
 import {
 	checkFields,
 	hasOwn,
 	isPlainObject,
 	type JsonObject
-} from '#lib/vendor/signthis/core/shape.ts';
-import { resolveStructValue } from '#lib/vendor/signthis/core/values.ts';
+} from 'signthis.dev/src/core/shape.ts';
+import { resolveStructValue } from 'signthis.dev/src/core/values.ts';
 
 /** The phone's limits (eip712.rs). */
 export const MAX_TYPES = 64;

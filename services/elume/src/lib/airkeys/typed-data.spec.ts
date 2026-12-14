@@ -1,12 +1,12 @@
 /**
- * The digest the AirKeys phone signs, computed with the vendored SignThis core (typed-data.ts):
+ * The digest the AirKeys phone signs, computed with the SignThis core (typed-data.ts):
  * EIP-712's own "Mail" example, Safe transactions cross-checked with Safe's own hash formula
  * written out here (Safe.sol `getTransactionHash`, by hand), and digests pinned from an
  * independent implementation (fixtures.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { keccak256 } from '#lib/vendor/signthis/core/keccak256.ts';
-import { RecipeError } from '#lib/vendor/signthis/core/errors.ts';
+import { keccak256 } from 'signthis.dev/src/core/keccak256.ts';
+import { RecipeError } from 'signthis.dev/src/core/errors.ts';
 import { HELLO, MAIL, SAFE_ETH, SAFE_THRESHOLD, SAFE_USDC } from './fixtures.ts';
 import { personalDigest, SAFE_TX_TYPE, typedDataDigest } from './typed-data.ts';
 

@@ -3,7 +3,7 @@
  * (pure, tested) and only worded by the panel. Elume's rule holds: a statement is never shown
  * with more certainty than it has, and the panel never gives a verdict.
  *
- * - Verified: computed here from the request bytes by the vendored SignThis code (the challenge,
+ * - Verified: computed here from the request bytes by the SignThis core (the challenge,
  *   its comparison with `expect`, the calls the signed callData encodes, the highest fee, an
  *   account creation's owners, threshold and setup as the signed initCode encodes them).
  * - Claim: the requester's word (`claims`, the rpId it expects, names SignThis cannot check).

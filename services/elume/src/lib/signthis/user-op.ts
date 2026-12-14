@@ -17,17 +17,12 @@
  * one SignThis reads as plain calls; and the user operation itself (`eth_sendUserOperation`, or the
  * typed data), which the engine reads as one. Pure.
  */
-import { evaluate } from '#lib/vendor/signthis/core/evaluate.ts';
-import { bytesToBigint, bytesToHex, hexToBytes } from '#lib/vendor/signthis/core/bytes.ts';
-import { readCalldata } from '#lib/vendor/signthis/core/calldata.ts';
-import { parseEip712Types } from '#lib/vendor/signthis/core/eip712.ts';
-import { isPlainObject, type JsonObject } from '#lib/vendor/signthis/core/shape.ts';
-import type {
-	CallView,
-	FieldView,
-	ListView,
-	ValueView
-} from '#lib/vendor/signthis/core/view-types.ts';
+import { evaluate } from 'signthis.dev/src/core/evaluate.ts';
+import { bytesToBigint, bytesToHex, hexToBytes } from 'signthis.dev/src/core/bytes.ts';
+import { readCalldata } from 'signthis.dev/src/core/calldata.ts';
+import { parseEip712Types } from 'signthis.dev/src/core/eip712.ts';
+import { isPlainObject, type JsonObject } from 'signthis.dev/src/core/shape.ts';
+import type { CallView, FieldView, ListView, ValueView } from 'signthis.dev/src/core/view-types.ts';
 import {
 	addressOf,
 	chainOf,

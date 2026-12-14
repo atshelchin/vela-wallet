@@ -9,9 +9,11 @@
  * A security document is only worth reading if what it cites is there. For
  * every document checked (default: docs/SECURITY-MODEL.md,
  * docs/security/hardening.md, docs/security/review-pack.md,
- * docs/security/verify.md, and the whitepaper in both languages — its
+ * docs/security/verify.md, the whitepaper in both languages — its
  * Appendix A, the account specification VELA-ACCOUNT-001, cites the code,
- * tests and scripts that hold it) this fails when:
+ * tests and scripts that hold it — and the interface specifications
+ * docs/spec/{VELA-RELAY-API-001,SIGNTHIS-PROTOCOL-001,ELUME-API-001}/README.md)
+ * this fails when:
  *
  *   - a repository path in a code span (`rust/crates/vela-core/src/app/send.rs`,
  *     `tests/vectors/rules/rp-id.json`, `e2e/signthis-endpoints.e2e.ts`) names
@@ -58,7 +60,11 @@ export const DEFAULT_DOCS = [
 	'docs/security/review-pack.md',
 	'docs/security/verify.md',
 	'app-web/getvela.app/src/content/docs/whitepaper.md',
-	'app-web/getvela.app/src/content/docs/zh/whitepaper.md'
+	'app-web/getvela.app/src/content/docs/zh/whitepaper.md',
+	// The interface specifications the whitepaper's A.8 names (spec 111 D16).
+	'docs/spec/VELA-RELAY-API-001/README.md',
+	'docs/spec/SIGNTHIS-PROTOCOL-001/README.md',
+	'docs/spec/ELUME-API-001/README.md'
 ];
 
 /** Top-level names a slash path without an extension must start with to be read as ours. */

@@ -1,7 +1,7 @@
 ---
 title: 白皮书
 description: 'Vela 白皮书：为什么需要 Vela、它是什么、为谁而存在、九条不可妥协的产品原则及其兑现机制、用户需要信任什么，以及附录 A：账户技术规范 VELA-ACCOUNT-001。'
-source: 99f830bea351
+source: 4fd2c1ed5d04
 ---
 
 # Vela 白皮书
@@ -183,6 +183,8 @@ Vela 对账户控制权的保障，不代表对第三方协议或资产安全性
 用户对自己的授权行为及凭证管理承担责任。
 
 如果用户永久丢失了满足账户授权条件的全部凭证，且不存在其他有效恢复路径，Vela 无法帮助用户恢复账户控制权。
+
+**账户何时可恢复。** 一个账户只有在以太坊主网上发送过交易之后，才算_可恢复_。那第一笔交易在以太坊上部署它的 Safe；此后它的所有者和每把钥匙的签名器配置任何人都能在以太坊上读到，因此任何设备、任何依据附录 A 编写的客户端，凭账户地址和它的一把 passkey 就能重新找到它。在此之前，它的配置只存在于创建它的设备上，Vela 从不称其为可恢复。出于同样的原因，任何客户端都不得在账户部署到以太坊之前，先在其他网络上部署它（A.6）。
 
 ---
 
@@ -422,7 +424,11 @@ address           = keccak256(0xff ‖ SafeProxyFactory ‖ salt ‖ proxyInitCo
 
 **Counterfactual 账户规则。** 地址在部署前即可计算，任何网络上都可以向它转账。账户在某个网络上的第一笔 UserOperation 携带 initCode，在验证签名之前部署并初始化账户；由于额外钥匙的 signer proxy 在 setup 中部署，任何一把创始钥匙都可以签署这第一笔操作。
 
-**以太坊记录（保存到以太坊）。** 账户在以太坊（chain 1）上的第一笔 UserOperation（无论其内容）部署账户，从此以太坊的状态就是账户配置的记录：`getOwners()`，共享 Signer 的 `getConfiguration(account)`，各代理的 `getConfiguration()`。Vela 客户端的规则：
+**以太坊记录（保存到以太坊）。** 账户在以太坊（chain 1）上的第一笔 UserOperation（无论其内容）部署账户，从此以太坊的状态就是账户配置的记录：`getOwners()`，共享 Signer 的 `getConfiguration(account)`，各代理的 `getConfiguration()`。账户自此才算可恢复（5.7）。
+
+**适用于所有客户端的规则。** 当发送方在以太坊上没有代码时，客户端不得（MUST NOT）在以太坊（chain id 1）以外的任何链上提交带 initCode 的 UserOperation。“有代码”按下面第二条规则判定；未知按没有代码处理。Vela Relay 作为纵深防御也会拒绝这样的操作：它通过自己的以太坊 RPC 读取 chain 1 上的 `eth_getCode(sender)`，没有代码时回答 `-32040`，读不到以太坊时回答 `-32041`，从不凭猜测放行（VELA-RELAY-API-001 §5.4，`ethereum_record::needs_ethereum_record`）。客户端不得依赖这道关卡：别的 relay，或直接调用 `EntryPoint.handleOps` 的任何人，都不会拒绝。
+
+Vela 客户端的规则：
 
 - 以太坊上尚无代码时，只允许在以太坊上发送；其他网络的发送一律拒绝，并说明原因（`activation::submit_gate`）。消息签名不受此限（未部署账户以 ERC-6492 签名）。
 - 以太坊上的部署状态由两个独立提供方的 `eth_getCode` 共同确认，或由账户本身部署操作的回执（含 EntryPoint 的 `AccountDeployed` 事件）确认；单一提供方的回答只算“未知”，未知不算已部署。
@@ -478,7 +484,15 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 
 ### A.8 服务与通信规范
 
-**Bundler 接口与 Relay 接口。** Vela Relay（默认 `https://vela-relay-cf.getvela.app`），JSON-RPC 2.0，`POST {relay}/{chainId}`，请求头 `x-vela-rpc-url` 告诉 relay 用哪个 RPC 读链。客户端使用的方法：
+**接口规范。** 账户依赖或可能用到的每个服务，都有一份固定的接口规范，带有自己的标识，像本附录一样分版本、只增不改，与账户规范一起放在 `docs/spec/`：通俗的概述、规范性规则、机器可读的 schema、使用真实数值的示例，以及安全说明。每个实现以及本仓库中的客户端，每次改动都要对照它测试。
+
+| 标识                  | 接口                                                                                                     | 机器可读                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| VELA-RELAY-API-001    | Vela Relay 的 JSON-RPC：bundler 方法、带内付费、以太坊记录关卡、错误、REST、传输                         | `docs/spec/VELA-RELAY-API-001/openrpc.json`（OpenRPC）                      |
+| SIGNTHIS-PROTOCOL-001 | SignThis 协议 v1：请求、配方、通道、答复、版本与身份、请求方必须做的检查                                 | `docs/spec/SIGNTHIS-PROTOCOL-001/request.schema.json`、`answer.schema.json` |
+| ELUME-API-001         | Elume 的 HTTP API：inspect、explain、账户与点数、经 EIP-4361 获取的客户端凭证（可选；Vela 钱包不调用它） | `docs/spec/ELUME-API-001/openapi.json`（OpenAPI）                           |
+
+**Bundler 接口与 Relay 接口**（规范：VELA-RELAY-API-001）。Vela Relay（默认 `https://vela-relay-cf.getvela.app`），JSON-RPC 2.0，`POST {relay}/{chainId}`，请求头 `x-vela-rpc-url` 告诉 relay 用哪个 RPC 读链。客户端使用的方法：
 
 | 方法                               | 参数                      | 回答                                                                                                                                           |
 | ---------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -488,11 +502,13 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 | `eth_sendUserOperation`            | `[op, entryPoint, tier?]` | userOpHash                                                                                                                                     |
 | `eth_getUserOperationReceipt`      | `[userOpHash]`            | 回执                                                                                                                                           |
 
-REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op 采用 v0.7 非打包 JSON（数值为十六进制），relay 拒绝未知字段。估算时的签名必须与真实签名等长（客户端使用 flags 为 `0x05` 的 37 字节 authenticatorData 和假的 r、s）。
+REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op 采用 v0.7 非打包 JSON（数值为十六进制），relay 拒绝未知字段。发送方在以太坊上没有代码时，chain 1 以外带 initCode 的操作会被拒绝（A.6；`-32040`，读不到以太坊时 `-32041`）。估算时的签名必须与真实签名等长（客户端使用 flags 为 `0x05` 的 37 字节 authenticatorData 和假的 r、s）。
 
 **RPC 接口。** 读链使用公共 RPC（网络列表内置于客户端，见 `scripts/chain-rpcs.json`）或用户自己的节点：`eth_getCode`、`eth_call`（`getNonce`、`getOwners`、`getConfiguration`、余额）、`eth_getLogs`（UserOperationEvent，topic `0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`）。
 
-**必要的通信协议：SignThis。** 网页钱包的每个签名都在 SignThis 中确认（协议 `services/signthis/SPEC.md` v1）。请求说明 challenge 由什么构成（配方），页面自己构建 challenge、与 `expect` 比较、逐项展示后签名。Vela 只打开经过核验的页面：获取 `<origin>/b/<H>/sign.html`（无缓存、无凭证、不跟随重定向），其 SHA-256 必须等于一个固定版本 H：`624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`（SignThis `25768ce`，当前打开的版本）或 `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895`（`d405c34`）。答复只有在以下五条全部成立时才被接受：`requestHash` 与 `id` 对应本次请求；`signer.version` 是固定版本且 `signer.rpId` 等于请求的 rpId；clientDataJSON 的 challenge 等于核心自己计算的值、`type` 正确、`origin` 正是请求交给的那个部署；authenticatorData 以 `sha256(rpId)` 开头并含 UV 位；签名能用账户的某把钥匙验证。SignThis 的 Chrome 扩展 ID 为 `akjipodoldpmankbgdefhiljmfjeemhl`。
+**必要的通信协议：SignThis**（规范：SIGNTHIS-PROTOCOL-001，其文本为 `services/signthis/SPEC.md`、`CHANNELS.md` 和 `DEPLOY.md`，协议 v1）。网页钱包的每个签名都在 SignThis 中确认。请求说明 challenge 由什么构成（配方），页面自己构建 challenge、与 `expect` 比较、逐项展示后签名。Vela 只打开经过核验的页面：获取 `<origin>/b/<H>/sign.html`（无缓存、无凭证、不跟随重定向），其 SHA-256 必须等于一个固定版本 H：`624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`（SignThis `25768ce`，当前打开的版本）或 `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895`（`d405c34`）。答复只有在以下五条全部成立时才被接受：`requestHash` 与 `id` 对应本次请求；`signer.version` 是固定版本且 `signer.rpId` 等于请求的 rpId；clientDataJSON 的 challenge 等于核心自己计算的值、`type` 正确、`origin` 正是请求交给的那个部署；authenticatorData 以 `sha256(rpId)` 开头并含 UV 位；签名能用账户的某把钥匙验证。SignThis 的 Chrome 扩展 ID 为 `akjipodoldpmankbgdefhiljmfjeemhl`。
+
+**解释（可选）。** SignThis 可以把请求交给解释器（默认 Elume），由用户在解释器自己的页面上打开；Elume 的 HTTP API 是 ELUME-API-001。Vela 钱包从不调用 Elume，账户的任何部分都不依赖它。
 
 **独立部署规范。**
 
@@ -545,7 +561,8 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 - `rust/crates/vela-core/tests/spec_account_001.rs`：parameters.json 中的每个地址、版本、选择器、类型字符串、有效期、rpId、服务默认值必须等于核心使用的值；vectors.json 必须由核心逐字节重新生成；向量中的签名必须能验证。
 - `app-web/vela-wallet/src/lib/services/spec-account-001.test.ts`：网页钱包使用的合约地址、它在 TypeScript 中组装的签名（含 12 字节有效期前缀）、SafeOp 与 SafeMessage 哈希、以及它向浏览器请求的 WebAuthn 参数必须等于规范。
-- `scripts/spec/independent-client.mjs`：一个只依据本规范编写的独立实现，离线重新计算全部向量（102 项）。
+- `scripts/spec/independent-client.mjs`：一个只依据本规范编写的独立实现，离线重新计算全部向量，并对照 VELA-RELAY-API-001 检查它发给 relay 的请求（110 项）。
+- 接口规范：`scripts/spec/check-interface-specs.mjs`（它们的示例与 schema），以及每个接口两侧的测试：relay、SignThis、Elume 各自的测试和网页钱包的测试（`app-web/vela-wallet/src/lib/services/spec-relay-api-001.test.ts`、`app-web/vela-wallet/src/lib/signing/spec-signthis-protocol-001.test.ts`）。
 
 **合约部署及权限验证。** `scripts/spec/verify-account-001-onchain.mjs`（只读）。
 
@@ -554,7 +571,7 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 | 原则                 | 结论               | 依据                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 4.1 跨网络地址一致性 | 已兑现（链上验证） | 已验证：地址公式不含 chainId；在全部 12 个受支持网络（六个内置网络及其测试网）上，全部账户合约（含 signer 工厂）的字节码与以太坊相同，P256VERIFY 预编译可用，所以同一组创始钥匙得到同一个账户，且每把钥匙都能签名；两个真实账户由链上钥匙推导出原地址。限制：用户自己添加的网络可能缺少 signer 工厂，在有人部署它之前，多钥匙账户在那里只有钥匙 0 能签名（A.6）。                                                                                                                                                                                                                                      |
-| 4.2 服务独立性       | 部分兑现           | 已验证：relay、SignThis（其页面和 Chrome 扩展）以及网页钱包的源代码都在本仓库（MIT），可以自行部署；2026-12-14 在以太坊主网分叉上运行了本地 relay，经它提交的操作成功上链。限制：relay 默认依赖外部链目录（ethereum-data，不在本仓库，可替换）和 Binance 价格，并需要 Redis 与 Iggy；带内付费协议是 Vela 专有的，普通 bundler 不能替代；relay 对每个上游 RPC 调用只等 1 秒（不可配置）。                                                                                                                                                                                                               |
+| 4.2 服务独立性       | 部分兑现           | 已验证：relay、SignThis（其页面和 Chrome 扩展）以及网页钱包的源代码都在本仓库（MIT），可以自行部署；2026-12-14 在以太坊主网分叉上运行了本地 relay，经它提交的操作成功上链。限制：relay 默认依赖外部链目录（ethereum-data，不在本仓库，可替换）和 Binance 价格，并需要 Redis 与 Iggy；带内付费协议是 Vela 专有的（规范为 VELA-RELAY-API-001），普通 bundler 不能替代；relay 对每个上游 RPC 调用只等 1 秒（不可配置）。                                                                                                                                                                                  |
 | 4.3 合约标准化       | 已兑现             | 账户中没有 Vela 编写的合约；地址与 Safe 官方部署记录一致；SafeProxyFactory、SafeL2、MultiSend 的字节码哈希与官方公布值一致。                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 4.4 密钥隔离         | 已兑现             | 三个真实账户的全部 Owner 都是 WebAuthn Signer，阈值 1，没有其他 Owner；客户端只通过 `navigator.credentials` 获取公钥和签名。                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 4.5 域名独立性       | 部分兑现           | 已验证：在 Chrome 中（虚拟认证器），由 `services/signthis` 按核心固定的版本构建的 SignThis 扩展，在 `getvela.app` 及其子域名的每个请求都以“域名无法解析”失败的情况下，以 rpId `getvela.app` 为已有账户完成签名；请求方是部署在其他主机、rpId 设置为 `getvela.app` 的网页钱包副本；钱包核心接受该回答，断言在账户的公钥下验证通过（`app-web/vela-wallet/e2e/signthis-extension-domain.e2e.ts`，每个 pull request 都运行）。未验证：真实的平台认证器（iCloud 钥匙串、Google 密码管理器、安全密钥）在该路径上的行为；非 Chromium 浏览器没有此路径；设置钱包副本的 rpId 目前是开发者设置，尚不是产品路径。 |
@@ -570,12 +587,13 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 - **合约源代码：** safe-global/safe-smart-account `v1.4.1`；safe-global/safe-modules `4337/v0.3.0`（Safe4337Module、SafeModuleSetup）与 `passkey/v0.2.1`（SafeWebAuthnSharedSigner、SafeWebAuthnSignerFactory、SafeWebAuthnSignerSingleton、SafeWebAuthnSignerProxy）；eth-infinitism/account-abstraction `v0.7.0`（EntryPoint）；地址记录：safe-global/safe-deployments、safe-global/safe-modules-deployments。
 - **客户端源代码：** `rust/crates/vela-core`（`safe.rs`、`user_op.rs`、`webauthn.rs`、`safe_config.rs`、`registry_chain.rs`、`signthis/`），`app-web/vela-wallet`。
-- **服务端源代码：** `services/vela-relay`、`services/signthis`。
+- **服务端源代码：** `services/vela-relay`、`services/signthis`、`services/elume`。
+- **接口规范：** VELA-RELAY-API-001（`docs/spec/VELA-RELAY-API-001/`）、SIGNTHIS-PROTOCOL-001（`docs/spec/SIGNTHIS-PROTOCOL-001/`）、ELUME-API-001（`docs/spec/ELUME-API-001/`）。
 - **构建及部署说明：** `services/vela-relay/README.md`、`services/signthis/DEPLOY.md`、`docs/RELEASING.md`。
 - **安全审计报告：** Safe 合约及其模块的审计报告见各自仓库；Vela 自己的代码没有第三方审计。
 - **公开测试结果：** 本附录 A.11；持续集成中的 `spec_account_001` 测试和独立客户端。
 - **外部标准的固定版本：** ERC-4337（EntryPoint v0.7）、EIP-712、EIP-1271、ERC-6492、EIP-1014（CREATE2）、W3C WebAuthn Level 2（2021-04-08 推荐标准）、RIP-7212 与 EIP-7951（P256VERIFY）、SEC 1 v2（点编码）、RFC 6979（仅用于让测试向量可重现）。
-- **独立保存：** 保存本页、`docs/spec/VELA-ACCOUNT-001/parameters.json`、`vectors.json` 以及上述合约源代码的对应版本，即可在没有 Vela 网站和仓库的情况下实现和验证本规范。
+- **独立保存：** 保存本页、`docs/spec/VELA-ACCOUNT-001/parameters.json`、`vectors.json`、上述接口规范（连同 SignThis 的 `SPEC.md`、`CHANNELS.md`、`DEPLOY.md`）以及上述合约源代码的对应版本，即可在没有 Vela 网站和仓库的情况下实现和验证本规范。
 
 ---
 

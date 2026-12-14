@@ -150,7 +150,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **The app code you run** (the web wallet as served) | everything it renders and every request it asks the authenticator to sign | — (this is the Bybit class: [§5](#5-adversaries-and-outcomes), [§6.7](#67-the-signing-page), [§12](#12-build-and-release-verifiability)) |
 | **SignThis's Chrome extension**, if the person installs it (`services/signthis/build-extension.ts`) | it holds `https://getvela.app/*` once the person allows it (so it can use `getvela.app` passkeys); no host permission at install, no background or content script | the bytes of its page: the wallet accepts it only at a pinned `H` (`signthis::pins::EXTENSION_VERSIONS`) |
 | **RPC nodes** | liveness; balances and history shown (one node's word) | a signing verdict: simulation, state diff, code and authority reads need two independent providers, or the person's own node ([§6.4](#64-two-provider-simulation-and-the-state-diff-guard)) |
-| **Relay** (vela-relay, `service_defaults::BUNDLER_SERVICE_URL`) | inclusion and timing within the operation's validity window; quoting the gas price | the operation's content, the fee amount and recipient (signed); `settlementGas` above the cap ([§6.11](#611-the-settlementgas-cap)); a per-gas price above 3× the wallet's own reading |
+| **Relay** (vela-relay, `service_defaults::BUNDLER_SERVICE_URL`) | inclusion and timing within the operation's validity window; quoting the gas price | the operation's content, the fee amount and recipient (signed); `settlementGas` above the cap ([§6.11](#611-the-settlementgas-cap)); a per-gas price above 3× the wallet's own reading; keeping the recoverability rule (its Ethereum record guard is defence in depth, [§6.16](#616-the-activation-gate)) |
 | **Chainlink price feeds on Ethereum mainnet** (`price_feeds::FEEDS`), read through the RPC pool | the fiat figure shown, and the token amount a fiat-denominated entry becomes | a stale, zero or negative answer: it is "price unavailable", never a number (spec 111 B5). A wrong but fresh answer changes how much a fiat amount sends; the token amount is shown before signing |
 | **Passkey model directory** (`service_defaults::AAGUID_DIRECTORY_URL`) | naming an authenticator model | — (display only) |
 | **Analytics host** `tj.appsdata.org` (Rybbit) | — | the web wallet contacts it never: it collects no usage statistics (spec 111 D10); the website getvela.app loads Rybbit's script, unpinned and with no `script-src` CSP, on every page except `/chain-setup` (`app-web/getvela.app/src/routes/+layout.svelte`; G27). [§11](#11-privacy) |
@@ -543,6 +543,22 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   asks the gate first (`activation::submit_gate`): on Ethereum everything is allowed; on another
   network a wallet not known to be active is refused with the reason and the way forward, and a
   dApp gets EIP-1193 error 4100 (`activation::GATE_DAPP_CODE`). Message signatures are not gated.
+- **The rule, and the relay's guard (spec 111 D16).** The whitepaper defines a wallet as
+  _recoverable_ only once it has sent a transaction on Ethereum mainnet (5.7), and Appendix A makes
+  the gate's consequence a rule for every client: no UserOperation carrying `initCode` on a chain
+  other than 1 while the sender has no code on Ethereum (A.6). Vela's relay checks the same rule
+  again before it admits such an operation: it reads `eth_getCode(sender)` on chain 1 through its
+  own Ethereum RPC (never the wallet's `x-vela-rpc-url`) and refuses with `-32040` when there is no
+  code, `-32041` when Ethereum cannot be read — never admitting on a guess
+  (`ethereum_record::needs_ethereum_record`, `admission::require_ethereum_record`;
+  VELA-RELAY-API-001 §5.4). **The relay is a guard, not a trust premise.** Nothing here depends on
+  it: the wallet's gate above is the rule's keeper, and another relay — or anyone calling
+  `EntryPoint.handleOps` directly — will not refuse. What the guard adds is that Vela's relays
+  cannot be the means of deploying a wallet off Ethereum first, for this client or any other; what
+  it cannot add is protection from a client that bypasses Vela's relays. Its own read is one
+  provider's word: a lagging node that says "no code" refuses an operation the wallet was right to
+  send (it is retried after the record is visible; nothing is lost), and a node that lies "code"
+  lets through only what the client's own gate already refused to build.
 - **What guards the keys (not this gate).** The activation answer is a gate, not a key source:
   nothing is built from it. An undeployed Safe's `initCode`, on every network, is built from the
   account's own key set — minted on this device, or read from Ethereum and checked at sign-in
@@ -563,7 +579,12 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   that returned the wallet's own receipt. With "Only use my node", the person's node is trusted
   alone. That a receive on another network before activation is spendable soon: it is, after
   activation on Ethereum.
-- **Tests.** `tests/activation_vectors.rs` with `tests/vectors/activation.json` (also replayed
+- **Tests.** The relay's guard: `services/vela-relay/vela-relay-core/src/admission.rs` (the rule:
+  no code, unreadable, code, and no read on chain 1 or without `initCode`) and
+  `services/vela-relay/src/app/rpc/ethereum_record_tests.rs` (`eth_sendUserOperation` on the
+  router against a local Ethereum JSON-RPC node: the named refusal, the retryable one for a node
+  that is down, garbage or absent, and the read never going through the caller's header).
+  `tests/activation_vectors.rs` with `tests/vectors/activation.json` (also replayed
   through the wasm by `app-web/vela-wallet/src/lib/services/activation.test.ts`, which drives
   `readActivation` over a stubbed corroborated pool: two providers' code is active; one answer,
   the same provider twice, a disagreement, errors, garbage and silence are unknown; no code is not
@@ -801,4 +822,5 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-11-12 | `dff291256` | Final review, docs and CI: re-stamped (§1); the association tests run in CI (§4); §6.2's guarantee limited to canonical addresses (G24); descriptors not signed or pinned (§6.1, G25); the chain index as second source (G26); getvela.app's analytics script and missing `script-src` (G27); "blocking" and the web core's attestation said as they are (§12, G5); G11 aligned with the page's code; a member's genesis read from its creation (§6.14, §40); a site's approved request counted without kind or network (§11). |
 | 2026-12-06 | — (spec 111, `feat/slim-vela`, not re-stamped) | Slim Vela: phones, multisig, address book, dApp browser and the chain-data, rates and key-index services removed. §1–§5 rewritten for three surfaces and no data services; §6.1 built-in descriptors only; §6.4 without the multisig state-diff and authority reads; §6.5, §6.14 and §9 reduced to stubs; §6.12 is now sign-in verification (address first, keys read from Ethereum, Gnosis registry read only); §6.16 the activation gate; §8, §10, §11, §12 updated; G4, G7, G8, G22 moot, G25 and G26 closed, G28 added. Then D9: the desktop app removed too (§1, §2, §4, §6.7, §8, §11, §12, G6). Then the cleanup: §6.16 says what defends what (one node's `eth_getCode`, judged by the core's `activation_from_answer` through the wasm; the keys guarded by `keys_make_address` and `init_code_for_account`, which every web initCode now goes through), the removed fork tests are no longer cited (§6.4, §6.10, §6.13, §12), the association files are gone (§4, G28 closed in code). Then §6.16 (and §2, §3): "active" is no longer one node's word — two independent providers (`activation_from_answers`), or the wallet's own deploying receipt, or the person's own node by their choice; a lone answer or a disagreement is unknown and never cached. |
 | 2026-12-07 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.12: a passkey no account here knows is first looked up by key in the Gnosis registry (`legacy_by_key_step`), its address derived from the unit's members and still read on Ethereum; several wallets are picked from a list; the registry unanswered offers Try again or the address; a not-yet-saved multi-key wallet can be added with every one of its passkeys (B14). §6.16: the activation is paid in ETH or a supported stablecoin (USDC, USDT, DAI, PYUSD), the card's button follows the live quote. Then D10: the web wallet's and extension's opt-in usage statistics removed entirely (§4, §11); their stored choice (`vela.analytics`) is a retired key, deleted on start. Then D11: the wallet never calls Elume (§6.7, §11) — its Elume client, the signing sheet's explanation block and the "Request explanations" endpoint are removed, and a stored Elume credential is a retired key, deleted on start. |
+| 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | D16: §6.16 — *recoverable* defined (whitepaper 5.7) and the rule for every client (A.6); Vela's relay refuses a deployment off Ethereum while the sender has no code there (`-32040`, `-32041` when Ethereum cannot be read), as a guard, not a trust premise. The interface specifications VELA-RELAY-API-001, SIGNTHIS-PROTOCOL-001 and ELUME-API-001 (`docs/spec/`). |
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | D15: Vela's Chrome extension removed. §1, §2, §4, §5: one shell, the web wallet; SignThis's own extension is a trust row of its own. §6.7: no shell confirms on its own; `in_vela` reads as SignThis and can no longer be chosen; the extension's own-confirm and own-domain paths are gone from the core. §6.15: no development package. §8: domain loss is answered by SignThis's extension, verified on every PR with the domain blocked. §12: the release attaches SignThis's extension, its `H` pinned. |

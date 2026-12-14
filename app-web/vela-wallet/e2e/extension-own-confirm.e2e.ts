@@ -18,7 +18,13 @@
  * page that asks; the chain is a stand-in with no code anywhere. Nothing
  * leaves the machine.
  */
-import { generateKeyPairSync, randomBytes, randomUUID, type KeyObject } from 'node:crypto';
+import {
+	createHash,
+	generateKeyPairSync,
+	randomBytes,
+	randomUUID,
+	type KeyObject
+} from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -277,6 +283,15 @@ test.describe('the extension: built-in confirm, and a domain of one’s own (spe
 		test(`a wallet under ${rpId} signs a site's message in the extension, its passkey asked for ${rpId}`, async () => {
 			const context = await loadExtension();
 			await emptyChain(context);
+			// VELA-ACCOUNT-001 A.9 / principle 4.5: the passkey's domain is gone.
+			// Every request to it and to any host under it fails as an unresolved
+			// name, so nothing below can depend on the domain being served.
+			const domain = new RegExp(`^https?://([a-z0-9-]+\\.)*${rpId.replace('.', '\\.')}(?=[:/]|$)`);
+			let toDomain = 0;
+			await context.route(domain, (route) => {
+				toDomain++;
+				return route.abort('namenotresolved');
+			});
 			const key = passkey();
 			let address: string;
 			if (own === null) {
@@ -308,6 +323,11 @@ test.describe('the extension: built-in confirm, and a domain of one’s own (spe
 			const answer = await asked;
 			expect(answer.code, answer.message).toBeUndefined();
 			expect(String(answer.result)).toMatch(/^0x[0-9a-f]{130,}$/i);
+			// The signature is the passkey's for `rpId` (authenticatorData starts
+			// with SHA-256(rpId)), made while the domain answered nothing.
+			const rpIdHash = createHash('sha256').update(rpId).digest('hex');
+			expect(String(answer.result).toLowerCase()).toContain(rpIdHash);
+			console.log(`${rpId}: ${toDomain} request(s) to the domain, every one unanswered`);
 			expect(context.pages().some((page) => page.url().includes('signthis'))).toBe(false);
 			await context.close();
 		});

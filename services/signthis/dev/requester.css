@@ -1,0 +1,19 @@
+/* DEV ONLY — the requester harness. */
+body { font: 15px/1.45 system-ui, sans-serif; margin: 0; background: #f4f4f0; color: #1c1c1a; }
+main { max-width: 980px; margin: 0 auto; padding: 12px; }
+h1 { font-size: 1.3rem; }
+h2 { font-size: 1.05rem; margin: 16px 0 6px; }
+.box { background: #fff; border: 1px solid #d6d6cf; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.dev-banner { background: #fff3cd; border: 1px solid #c9a227; padding: 6px 10px; border-radius: 6px; }
+label { display: block; margin: 4px 0; }
+input[type="text"], select, textarea { font: inherit; width: 100%; box-sizing: border-box; }
+textarea, code, pre { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+pre { white-space: pre-wrap; word-break: break-all; background: #f0f0ea; padding: 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
+button { font: inherit; padding: 6px 12px; margin: 4px 6px 4px 0; cursor: pointer; }
+table { border-collapse: collapse; width: 100%; }
+td { border-top: 1px solid #e2e2da; padding: 3px 6px; vertical-align: top; word-break: break-all; }
+td.mark { width: 3.5em; font-weight: 700; white-space: nowrap; }
+.pass { color: #1d6b3a; }
+.fail { color: #b3261e; }
+.info { color: #5d5d57; }
+.muted { color: #5d5d57; font-size: 0.9em; }

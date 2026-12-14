@@ -1,0 +1,17 @@
+// signthis.dev on Cloudflare Workers: static files only, no Worker code (DEPLOY.md §1.2).
+//   bun run build.ts --outdir out && bunx wrangler deploy
+// Every file is served at its exact path (html_handling "none"): …/b/<H>/sign.html must answer
+// itself, with no redirect, so that a requester on another origin can fetch it and check its hash.
+// The response headers come from out/_headers and "/" from out/_redirects, both written by the build.
+{
+	"name": "signthis",
+	"compatibility_date": "2026-11-13",
+	"assets": {
+		"directory": "./out",
+		"html_handling": "none",
+		"not_found_handling": "none"
+	},
+	"routes": [{ "pattern": "signthis.dev", "custom_domain": true }],
+	"workers_dev": false,
+	"preview_urls": false
+}

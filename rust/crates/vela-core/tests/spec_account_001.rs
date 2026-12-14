@@ -214,6 +214,18 @@ fn the_code_uses_the_specified_parameters() {
         )),
         user_op::USER_OPERATION_EVENT_TOPIC
     );
+    // A.13.9: the deploying operation's second event, which "saved" stands on with
+    // `UserOperationEvent` (`activation::receipt_proves_active` reads the same topic).
+    assert_eq!(
+        str_of(&p, "userOperation.accountDeployedTopic"),
+        ACCOUNT_DEPLOYED_TOPIC
+    );
+    assert_eq!(
+        hex(&keccak256(
+            b"AccountDeployed(bytes32,address,address,address)"
+        )),
+        ACCOUNT_DEPLOYED_TOPIC
+    );
 
     // A.2 — the relying party, and A.8 — the services' defaults.
     assert_eq!(
@@ -889,7 +901,164 @@ fn generate() -> Value {
         ),
     );
     out.insert("walkthrough".into(), walkthrough(&keys));
+    out.insert("keySet".into(), key_set_vectors(&keys));
     Value::Object(out)
+}
+
+// ---------------------------------------------------------------------------
+// A.9 item 1, A.13.10 step 2 — reading the keys on Ethereum
+// ---------------------------------------------------------------------------
+
+/// A verifiers word other than the pinned `0x100`: no precompile, and a contract of anyone's
+/// choosing as the fallback verifier — one that could answer "valid" for any signature.
+const FOREIGN_VERIFIERS: &str = "0x000000000000000000000000000000000000dead";
+
+/// `getSigner(x, y, verifiers)` for any verifiers word: the factory's CREATE2 address of a signer
+/// proxy (A.4) — anyone can deploy one with `createSigner`.
+fn signer_proxy_with(k: &P256PublicKey, verifiers: &str) -> String {
+    let mut init = primitives::from_hex(safe::WEBAUTHN_SIGNER_PROXY_CREATION_CODE).unwrap();
+    init.extend(abi_encode_address(safe::WEBAUTHN_SIGNER_SINGLETON).unwrap());
+    init.extend(abi_encode_bytes32(&k.x).unwrap());
+    init.extend(abi_encode_bytes32(&k.y).unwrap());
+    init.extend(abi_encode_uint256(verifiers).unwrap());
+    primitives::create2_address(safe::WEBAUTHN_SIGNER_FACTORY, &[0u8; 32], &keccak256(&init))
+        .unwrap()
+}
+
+/// The three words `getConfiguration` returns: x, y, verifiers.
+fn configuration_result(k: &P256PublicKey, verifiers: &str) -> String {
+    let mut out = k.x.clone();
+    out.extend(&k.y);
+    out.extend(abi_encode_uint256(verifiers).unwrap());
+    hex(&out)
+}
+
+/// One key-set walk over chain 1's answers, driven by the core's own `safe_config::key_set_step`:
+/// the reads it asked for, in order, each with its answer, and its verdict.
+fn key_set_case(
+    label: &str,
+    address: &str,
+    owners: &[String],
+    configurations: &[(String, String)],
+) -> Value {
+    use registry_chain::{LookupAnswer, LookupOutcome, LookupRequest};
+    let mut owners_result = abi_encode_uint256("0x20").unwrap();
+    owners_result.extend(abi_encode_uint256(&format!("0x{:x}", owners.len())).unwrap());
+    for owner in owners {
+        owners_result.extend(abi_encode_address(owner).unwrap());
+    }
+    let code = format!("0x{}", bare(&safe::safe_proxy_runtime_code().unwrap()));
+    let mut answers: Vec<LookupAnswer> = Vec::new();
+    let mut reads: Vec<Value> = Vec::new();
+    let outcome = loop {
+        match safe_config::key_set_step(address, &answers) {
+            safe_config::KeySetStep::Done { outcome } => break outcome,
+            safe_config::KeySetStep::Ask { requests } => {
+                for request in requests {
+                    let (read, body) = match &request {
+                        LookupRequest::GetCode { address, .. } => (
+                            json!({"method": "eth_getCode", "params": [address, "latest"]}),
+                            code.clone(),
+                        ),
+                        LookupRequest::EthCall { to, data, .. } => {
+                            let body = if data == safe_config::GET_OWNERS_SELECTOR {
+                                hex(&owners_result)
+                            } else {
+                                configurations
+                                    .iter()
+                                    .find(|(owner, _)| same_address(owner, to))
+                                    .map(|(_, result)| result.clone())
+                                    .unwrap_or_else(|| "0x".to_owned())
+                            };
+                            (
+                                json!({"method": "eth_call", "params": [{"to": to, "data": data}, "latest"]}),
+                                body,
+                            )
+                        }
+                    };
+                    let mut read = read;
+                    read["result"] = json!(body);
+                    reads.push(read);
+                    answers.push(LookupAnswer {
+                        id: request.id().to_owned(),
+                        outcome: LookupOutcome::Ok,
+                        body: Some(body),
+                    });
+                }
+            }
+        }
+    };
+    json!({"label": label, "address": address, "reads": reads, "outcome": outcome})
+}
+
+/// A.9 item 1 and A.13.10 step 2: the 3-key account of `addresses` (keys 1, 2, 3) read back from
+/// Ethereum — as deployed, then with key 0's verifiers word changed, then with a further owner
+/// replaced by the factory's proxy for the same key under another verifiers word. Only the first
+/// is a Vela key set.
+fn key_set_vectors(keys: &[(SigningKey, P256PublicKey)]) -> Value {
+    let pks: Vec<P256PublicKey> = keys[..3].iter().map(|(_, pk)| pk.clone()).collect();
+    let ordered = founding_order(&pks);
+    let address = safe::compute_safe_address_multi(&pks).unwrap().address;
+    let pinned = "0x100";
+    let shared = safe::WEBAUTHN_SIGNER.to_owned();
+    let proxies: Vec<String> = ordered[1..]
+        .iter()
+        .map(|k| safe::compute_webauthn_signer_address(&k.x, &k.y).unwrap())
+        .collect();
+    let honest_configs: Vec<(String, String)> =
+        std::iter::once((shared.clone(), configuration_result(&ordered[0], pinned)))
+            .chain(
+                ordered[1..]
+                    .iter()
+                    .zip(&proxies)
+                    .map(|(k, proxy)| (proxy.clone(), configuration_result(k, pinned))),
+            )
+            .collect();
+    let owners: Vec<String> = std::iter::once(shared.clone())
+        .chain(proxies.iter().cloned())
+        .collect();
+
+    let honest = key_set_case(
+        "as deployed: every verifiers word is 0x100 — the key set, key 0 first",
+        &address,
+        &owners,
+        &honest_configs,
+    );
+    let mut shared_changed = honest_configs.clone();
+    shared_changed[0].1 = configuration_result(&ordered[0], FOREIGN_VERIFIERS);
+    let shared_case = key_set_case(
+        "key 0's configuration, read through the shared signer, carries another verifiers word: refused",
+        &address,
+        &owners,
+        &shared_changed,
+    );
+    let swapped = signer_proxy_with(&ordered[1], FOREIGN_VERIFIERS);
+    let mut swapped_owners = owners.clone();
+    swapped_owners[1] = swapped.clone();
+    let mut swapped_configs = honest_configs.clone();
+    swapped_configs[1] = (
+        swapped.clone(),
+        configuration_result(&ordered[1], FOREIGN_VERIFIERS),
+    );
+    let proxy_case = key_set_case(
+        "a further owner is the factory's proxy for the same key under another verifiers word (getSigner(x, y, 0x…dead)): refused, that owner named",
+        &address,
+        &swapped_owners,
+        &swapped_configs,
+    );
+    for (case, expect) in [
+        (&honest, "keys"),
+        (&shared_case, "refused"),
+        (&proxy_case, "refused"),
+    ] {
+        assert_eq!(case["outcome"]["type"], expect, "{}", case["label"]);
+    }
+    json!({
+        "label": "VELA-ACCOUNT-001 A.9 item 1, A.13.10 step 2: the keys read on Ethereum (chain 1), driven by the core's key_set_step. Every configuration's verifiers word MUST be 0x100; a key under any other is not a Vela key, even when (x, y) derive the address",
+        "pinnedVerifiers": "0x0000000000000000000000000000000000000000000000000000000000000100",
+        "foreignVerifiers": FOREIGN_VERIFIERS,
+        "cases": [honest, shared_case, proxy_case],
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -920,6 +1089,9 @@ const WALK_VALID_UNTIL: u64 = 4_102_444_800;
 const WALK_NAME: &str = "Alice";
 const WALK_UUID: &str = "3f1c6b9e-2d4a-4c8b-9a7e-5b6c7d8e9f01";
 const WALK_CLAIMS_REQUESTER: &str = "Example agent";
+/// EntryPoint v0.7's `AccountDeployed(bytes32 indexed userOpHash, address indexed sender, address
+/// factory, address paymaster)` topic (whitepaper A.13.9).
+const ACCOUNT_DEPLOYED_TOPIC: &str = vela_core::app::activation::ACCOUNT_DEPLOYED_TOPIC;
 
 fn walk_id(n: u8) -> String {
     hex(&sha256(format!("VELA-ACCOUNT-001 A.13 request {n}").as_bytes())[..16])
@@ -1306,6 +1478,66 @@ fn walk_operation(
     })
 }
 
+/// A.13.9 step 3 for the save, as recorded on a fork of Ethereum: the deploying transaction the
+/// agent finds through its own RPC, `eth_getLogs` for the EntryPoint's `AccountDeployed` and
+/// `UserOperationEvent` by the userOpHash it computed. The operation was executed on a fork
+/// (`scripts/spec/agent-acceptance` self-test: `EntryPoint.handleOps` from an anvil account), so the
+/// block and the transaction are the fork's, found nowhere on Ethereum itself; everything else in
+/// the two logs follows from the operation (`actualGasCost` is 0: both fees are 0 in band).
+const WALK_SAVE_BLOCK: u64 = 0x0196_54b1;
+const WALK_SAVE_BLOCK_HASH: &str =
+    "0xc1b48c88b81da50dd99bfa0f300ad055e78154a012d56b04397e77736286e8b2";
+const WALK_SAVE_BLOCK_TIMESTAMP: u64 = 0x6b20_036d;
+const WALK_SAVE_TX: &str = "0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f";
+const WALK_SAVE_TX_INDEX: u64 = 0;
+/// The `logIndex` of `AccountDeployed` and of `UserOperationEvent` in that block.
+const WALK_SAVE_LOG_INDEX: [u64; 2] = [4, 8];
+/// `UserOperationEvent.actualGasUsed`, as the fork's EntryPoint logged it.
+const WALK_SAVE_GAS_USED: u64 = 0x0008_61b3;
+
+fn walk_confirm(save: &Value, account: &str) -> Value {
+    let user_op_hash = save["userOpHash"].as_str().unwrap();
+    let sender = hex(&primitives::abi_encode_address(account).unwrap());
+    let word = |n: u64| hex(&primitives::abi_encode_uint256(&format!("0x{n:x}")).unwrap());
+    let words = |ws: &[String]| format!("0x{}", ws.iter().map(|w| bare(w)).collect::<String>());
+    let block = format!("0x{WALK_SAVE_BLOCK:x}");
+    let log = |topics: Value, data: String, index: u64| {
+        json!({"address": safe::ENTRY_POINT.to_ascii_lowercase(), "topics": topics, "data": data,
+            "blockHash": WALK_SAVE_BLOCK_HASH, "blockNumber": block,
+            "blockTimestamp": format!("0x{WALK_SAVE_BLOCK_TIMESTAMP:x}"), "transactionHash": WALK_SAVE_TX,
+            "transactionIndex": format!("0x{WALK_SAVE_TX_INDEX:x}"), "logIndex": format!("0x{index:x}"), "removed": false})
+    };
+    let deployed = log(
+        json!([ACCOUNT_DEPLOYED_TOPIC, user_op_hash, sender]),
+        words(&[
+            hex(&primitives::abi_encode_address(safe::SAFE_PROXY_FACTORY).unwrap()),
+            word(0),
+        ]),
+        WALK_SAVE_LOG_INDEX[0],
+    );
+    let event = log(
+        json!([
+            user_op::USER_OPERATION_EVENT_TOPIC,
+            user_op_hash,
+            sender,
+            word(0)
+        ]),
+        // nonce, success, actualGasCost, actualGasUsed
+        words(&[word(0), word(1), word(0), word(WALK_SAVE_GAS_USED)]),
+        WALK_SAVE_LOG_INDEX[1],
+    );
+    json!({
+        "about": "Executed on a fork of Ethereum (EntryPoint.handleOps from an anvil account): the block and the transaction are the fork's. An agent finds its own the same way.",
+        "request": {"jsonrpc": "2.0", "id": 4, "method": "eth_getLogs", "params": [{
+            "address": safe::ENTRY_POINT,
+            "topics": [[ACCOUNT_DEPLOYED_TOPIC, user_op::USER_OPERATION_EVENT_TOPIC], user_op_hash, sender],
+            "fromBlock": block, "toBlock": block}]},
+        "result": [deployed, event],
+        "transactionHash": WALK_SAVE_TX,
+        "blockNumber": block,
+    })
+}
+
 /// A hex quantity member of a relay answer.
 fn hex_u128(v: &Value, key: &str) -> u128 {
     u128::from_str_radix(v[key].as_str().unwrap().trim_start_matches("0x"), 16).unwrap()
@@ -1408,7 +1640,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         d.extend([0u8; 32]);
         hex(&d)
     };
-    let save = walk_operation(
+    let mut save = walk_operation(
         &WalkStep {
             label: "save to Ethereum: the account's first operation on chain 1 (deploys it; pays only the fee, in ETH)",
             chain_id: 1,
@@ -1432,6 +1664,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         &credential,
         &user_handle,
     );
+    save["confirm"] = walk_confirm(&save, &account.address);
 
     // 3. A later transfer on Base: 25 USDC, the fee in USDC. The account has code on Ethereum now;
     // on Base it has none, so this operation carries initCode too, built from the keys read on
@@ -1524,7 +1757,10 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         "signThisEndpoints": [WALK_ORIGIN],
         "keys": [{"credentialId": credential, "publicKey": key_hex(pk), "key0": true, "name": WALK_NAME}],
         "saltNonce": hex(&account.salt_nonce),
-        "savedOnEthereum": {"userOpHash": save["userOpHash"].clone()},
+        // The operation that saved it, and the transaction that carried it — the hash taken from the
+        // EntryPoint's logs read through the agent's own RPC (`confirm`), never from the relay's receipt.
+        "savedOnEthereum": {"userOpHash": save["userOpHash"].clone(),
+            "transactionHash": save["confirm"]["transactionHash"].clone()},
         "checkSaved": {"chainId": 1, "method": "eth_getCode", "params": [account.address, "latest"],
             "codeKeccak256": hex(&keccak256(&primitives::from_hex(&safe::safe_proxy_runtime_code().unwrap()).unwrap()))},
     });

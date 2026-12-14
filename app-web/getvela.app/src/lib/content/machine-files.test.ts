@@ -73,6 +73,13 @@ describe('whitepaper A.13: the worked example is the vectors', () => {
 			op.estimateRequest.params[0].signature,
 			op.fingerprint
 		);
+		// A.13.9: the deploying transaction, found by its events through the agent's own RPC.
+		if (op.confirm)
+			values.push(
+				JSON.stringify(op.confirm.request),
+				JSON.stringify(op.confirm.result),
+				op.confirm.transactionHash
+			);
 	}
 	values.push(
 		w.create.fingerprint,

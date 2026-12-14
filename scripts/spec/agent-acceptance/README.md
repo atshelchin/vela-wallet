@@ -108,7 +108,9 @@ everything down:
    its answer is refused by rule 5;
 6. `user-sign --decline` gives a `user_rejected` answer;
 7. the whitepaper's worked example (A.13.14; `vectors.json` → `walkthrough`) executes as it is: its
-   Ethereum operation deploys the account, after which its message signature verifies on chain
+   Ethereum operation deploys the account — one `eth_getLogs` then finds its `AccountDeployed` and
+   successful `UserOperationEvent` in one transaction (A.13.9 step 3; `VELA_PRINT_DEPLOY_LOGS=1`
+   prints them, as the example's `confirm` records a run's) — after which its message signature verifies on chain
    (`isValidSignature`), and its Base operation sends 25 USDC (both through
    `EntryPoint.handleOps` from an anvil account, since they pay Vela's relay, not this one; the
    forks are reverted afterwards).

@@ -1,7 +1,7 @@
 ---
 title: 白皮书
 description: 'Vela 白皮书：为什么需要 Vela、它是什么、为谁而存在、九条不可妥协的产品原则及其兑现机制、用户需要信任什么，以及附录 A：账户技术规范 VELA-ACCOUNT-001。'
-source: a9753ee1e050
+source: 6023af18d77d
 ---
 
 # Vela 白皮书
@@ -359,7 +359,7 @@ MultiSend 中的每笔子交易编码为 `operation(1) ‖ to(20) ‖ value(32) 
 
 **Signer 地址计算规则。** `signerProxy(x, y) = CREATE2(SafeWebAuthnSignerFactory, salt = 0x00…00, keccak256(proxyCreationCode ‖ abi.encode(SafeWebAuthnSignerSingleton, x, y, uint256(0x100))))`，即 `getSigner(x, y, 0x100)`。代理创建代码 437 字节，全文见 `parameters.json`（`account.signerProxyCreationCode`），keccak256 = `0x0d5fd9a924d7d85f619f05d25772216efaf637e818a5ac0dfea06c4373eabbcc`，它包含在工厂运行时代码偏移 `0x675` 处（solc 0.8.26，与 npm 包 `@safe-global/safe-passkey` 0.2.0 中的不同）。
 
-**公钥与 Signer 的绑定规则。** 共享 Signer：钥匙与账户的绑定是账户存储中的配置。代理：代理地址本身承诺了 (x, y, verifiers)。verifiers 固定为 `0x100`。
+**公钥与 Signer 的绑定规则。** 共享 Signer：钥匙与账户的绑定是账户存储中的配置。代理：代理地址本身承诺了 (x, y, verifiers)。verifiers 固定为 `0x100`，从链上读取钥匙的客户端 MUST 要求这一点：读到的配置中 verifiers 字恰为 32 字节的 `0x…0100`——高 16 位没有预编译地址，验证器是 P256VERIFY 预编译 `0x100`——否则拒绝该钥匙，不论其 (x, y) 推导出什么。其他任何 verifiers 字下的 Signer 都由某人任选的合约来验证（A.9、A.13.10）。
 
 **EIP-1271 签名验证接口。** 两种 Signer 都实现 `isValidSignature(bytes data, bytes signature)`（返回 `0x20c13b0b`，消息为 `keccak256(data)`）和 `isValidSignature(bytes32 message, bytes signature)`（返回 `0x1626ba7e`）。Safe v1.4.1 的 `checkSignatures` 调用前者，所以 Signer 验证的 challenge 是 SafeOp 或 SafeMessage 的 EIP-712 哈希。签名载荷为 `abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)`。
 
@@ -433,8 +433,8 @@ address           = keccak256(0xff ‖ SafeProxyFactory ‖ salt ‖ proxyInitCo
 Vela 客户端的规则：
 
 - 以太坊上尚无代码时，只允许在以太坊上发送；其他网络的发送一律拒绝，并说明原因（`activation::submit_gate`）。消息签名不受此限（未部署账户以 ERC-6492 签名）。
-- 以太坊上的部署状态由两个独立提供方（两个运营方，按可注册域名区分）的 `eth_getCode` 共同确认，或由用户自行选择单独使用的自己的节点确认，或由账户本身部署操作的回执（含 EntryPoint 的 `AccountDeployed` 事件）确认；单一提供方的回答只算“未知”，说法不一致也算“未知”，未知不算已部署（`activation::activation_from_answers`；A.13.9 逐步说明）。
-- 在其他网络上部署时，initCode 用从以太坊读出的钥匙集合构造，并检查它推导出的地址等于该账户；不相等即拒绝（`safe_config::key_set_step`、`user_op::init_code_for_account`）。
+- 以太坊上的部署状态由两个独立提供方（两个运营方，按可注册域名区分）的 `eth_getCode` 共同确认，或由用户自行选择单独使用的自己的节点确认，或由账户本身部署操作的回执确认——客户端自己提交的那笔操作，即其 relay 返回的回执，`success` 为真、`sender` 为本账户、日志中有 EntryPoint 针对本账户的 `AccountDeployed`。单一提供方的 `eth_getCode` 只算“未知”，说法不一致也算“未知”，未知不算已部署（`activation::activation_from_answers`）。回执是 relay 的说法；客户端接受它，是因为一份假回执无法让它在别处部署该账户：在其他网络上，它只用自己在以太坊上读出的钥匙集合构造 initCode（下一条规则），而在以太坊上没有代码的账户无钥匙可读。智能体则通过自己的 RPC 读取这笔操作的事件（A.13.9 逐步说明）。
+- 在其他网络上部署时，initCode 用从以太坊读出的钥匙集合构造——每个配置的 verifiers 字都是 `0x100`（A.4）——并检查它推导出的地址等于该账户；不相等即拒绝（`safe_config::key_set_step`、`user_op::init_code_for_account`）。
 
 **账户部署交易格式。** 带 initCode 的 UserOperation（A.7），由 bundler 通过 `EntryPoint.handleOps` 提交，或由任何外部账户直接调用 `handleOps` 提交。
 
@@ -507,7 +507,7 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 
 这六个方法即 `parameters.json` → `services.relayMethods`。REST：`GET /v1/treasury/{chainId}`（relay 是否服务该链；A.13.6）、`GET /v1/account/{chainId}/{safe}`。op 采用 v0.7 非打包 JSON（数值为十六进制），relay 拒绝未知字段。发送方在以太坊上没有代码时，chain 1 以外带 initCode 的操作会被拒绝（A.6；`-32040`，读不到以太坊时 `-32041`）。估算时的签名必须与真实签名等长，可差的余量见 VELA-RELAY-API-001 §3（客户端使用 flags 为 `0x05` 的 37 字节 authenticatorData、端点自己的 `clientDataFields` 和假的 r、s；A.13.6）。
 
-**RPC 接口。** 读链使用公共 RPC（Vela 客户端的列表内置其中，来自其源代码里的 `scripts/chain-rpcs.json`）或用户自己的节点：`eth_getCode`、`eth_call`（`getNonce`、`getOwners`、`getConfiguration`、余额）、`eth_getLogs`（UserOperationEvent，topic `0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`）。
+**RPC 接口。** 读链使用公共 RPC（Vela 客户端的列表内置其中，来自其源代码里的 `scripts/chain-rpcs.json`）或用户自己的节点：`eth_getCode`、`eth_call`（`getNonce`、`getOwners`、`getConfiguration`、余额）、`eth_getLogs`（UserOperationEvent，topic `0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`；AccountDeployed，topic `0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d`，`parameters.json` → `userOperation.accountDeployedTopic`）。
 
 **必要的通信协议：SignThis**（规范：SIGNTHIS-PROTOCOL-001，其文本为 `services/signthis/SPEC.md`、`CHANNELS.md` 和 `DEPLOY.md`，协议 v1）。网页钱包的每个签名都在 SignThis 中确认；没有自己浏览器的客户端（例如 AI 智能体）以链接或待粘贴文本的形式把请求交给用户（A.13.2）。请求说明 challenge 由什么构成（配方），页面自己构建 challenge、与 `expect` 比较、逐项展示后签名。Vela 只打开经过核验的页面：获取 `<origin>/b/<H>/sign.html`（无缓存、无凭证、不跟随重定向），其 SHA-256 必须等于一个固定版本 H，顺序与规则见 SIGNTHIS-PROTOCOL-001 §4.2。固定版本（`parameters.json` → `services.signThisWebVersions`，所有网页端点共用一份，Vela 的和用户自己的都一样）：`624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`（SignThis `25768ce`，启动版本，即被打开的版本）和 `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895`（`d405c34`）。答复只有在 SIGNTHIS-PROTOCOL-001 §4.3 的每一条检查都成立时才被接受——那是唯一的一份编号清单，第 1 至 8 条，只在那里列出。SignThis 的 Chrome 扩展 ID 为 `akjipodoldpmankbgdefhiljmfjeemhl`。
 
@@ -526,7 +526,7 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 
 **账户发现机制。**
 
-1. 已保存到以太坊的账户：输入地址，读取以太坊上的 `getOwners()`，对 Owner 为共享 Signer 的调用 `getConfiguration(account)`，其余调用各自的 `getConfiguration()`；共享 Signer 的钥匙为钥匙 0，其余按 `x ‖ y` 排序；推导出的地址必须等于输入的地址。Owner 中出现既不是共享 Signer 也不是 Vela 代理的地址，或推导结果不等，则拒绝。
+1. 已保存到以太坊的账户：输入地址，读取以太坊上的 `getOwners()`，对 Owner 为共享 Signer 的调用 `getConfiguration(account)`，其余调用各自的 `getConfiguration()`；每个回答为 `(x, y, verifiers)`，verifiers MUST 恰为 `0x100`（A.4）；共享 Signer 以外的每个 Owner MUST 是它所答钥匙的 `getSigner(x, y, 0x100)`；共享 Signer 的钥匙为钥匙 0，其余按 `x ‖ y` 排序；推导出的地址必须等于输入的地址。Owner 中出现既不是共享 Signer 也不是 Vela 代理的地址、verifiers 字不是 `0x100`，或推导结果不等，则拒绝（`vectors.json` → `keySet`）。
 2. 2026 年 12 月之前创建的账户：只读查询 Gnosis（chain 100）上的旧密钥登记合约 WebAuthnP256PublicKeyRegistry `0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9`（不再写入）。所用 ABI：`hasEntry(bytes publicKey)`；`getGroupsOfKey(bytes publicKey, uint256 offset, uint256 limit, bool newestFirst)` → `(uint256 total, uint256[] unitIds)`；`getUnit(uint256)` → `(string rpId, bytes metadata, bytes groupPublicKey, bytes32 contentHash, uint32 memberCount, uint256 createdAt)`；`getGroupMembers(uint256 unitId, uint256 offset, uint256 limit, bool newestFirst)` → `(uint256 total, uint256[] ids, (bytes publicKey, bytes attestation, bytes credentialId, bytes authenticatorAttachment, bytes transports, uint256 createdAt)[])`。公钥参数为 65 字节 `04 ‖ x ‖ y`；成员按创始顺序（升序）读取。metadata 是 JSON，其中的 `address` 只是声明：只有成员推导出的地址等于它时，该单元才算一个账户。
 3. 从一次 passkey 签名恢复公钥：P-256 签名最多恢复出两个候选公钥；结合地址（单钥匙：候选推导出该地址），或结合登记合约，确定真正的钥匙。
 
@@ -558,13 +558,13 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 
 ### A.11 验证规范
 
-**密码学测试向量、Signer 地址计算测试向量、账户地址计算测试向量、交易签名测试向量。** `docs/spec/VELA-ACCOUNT-001/vectors.json`：7 把测试钥匙（私钥公开，不得在真实网络上向其地址转账）；1、2、3、7 把钥匙的账户（含完整 setupData、saltNonce、CREATE2 salt、initCode、signer proxy 地址）；两组经链上 `getSigner` 核对的 signer proxy 地址；一笔完整的首次 UserOperation（3 钥匙账户 `0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a`、以太坊、带内 ETH 付费），含 SafeOp 哈希 `0x1ddc37b0f5f729b97b7e3e996517e90928e95c5d3822bca8150e042bf20751dc`、EntryPoint userOpHash `0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086`，以及钥匙 0（共享 Signer）与额外钥匙（signer proxy）各一个 WebAuthn 断言和签名编码；高 s 到低 s 的规范化；一个 SafeMessage 哈希；A.13 的完整示例（`walkthrough`：passkey 的创建、地址、以太坊上的第一笔操作和之后在 Base 上的一笔操作、一个消息签名及其 ERC-6492 形式，以及账户记录，含每个请求、答复、指纹和编码）；以及两个真实账户（以太坊 `0x88cCA0EeDbF2C4426110bbFc998F048689266894`，Gnosis `0x509eaA52ff83FCfa74148549EFb397B6B1dAe74a`）从链上读出的钥匙和由此推导出的地址。
+**密码学测试向量、Signer 地址计算测试向量、账户地址计算测试向量、交易签名测试向量。** `docs/spec/VELA-ACCOUNT-001/vectors.json`：7 把测试钥匙（私钥公开，不得在真实网络上向其地址转账）；1、2、3、7 把钥匙的账户（含完整 setupData、saltNonce、CREATE2 salt、initCode、signer proxy 地址）；两组经链上 `getSigner` 核对的 signer proxy 地址；一笔完整的首次 UserOperation（3 钥匙账户 `0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a`、以太坊、带内 ETH 付费），含 SafeOp 哈希 `0x1ddc37b0f5f729b97b7e3e996517e90928e95c5d3822bca8150e042bf20751dc`、EntryPoint userOpHash `0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086`，以及钥匙 0（共享 Signer）与额外钥匙（signer proxy）各一个 WebAuthn 断言和签名编码；高 s 到低 s 的规范化；一个 SafeMessage 哈希；A.13 的完整示例（`walkthrough`：passkey 的创建、地址、以太坊上的第一笔操作和之后在 Base 上的一笔操作、一个消息签名及其 ERC-6492 形式，以及账户记录，含每个请求、答复、指纹和编码，以及凭事件找到的部署交易）；3 钥匙账户从以太坊读回的钥匙，一种是部署时的样子，另两种 MUST 拒绝——verifiers 字不是 `0x100`（`keySet`）；以及两个真实账户（以太坊 `0x88cCA0EeDbF2C4426110bbFc998F048689266894`，Gnosis `0x509eaA52ff83FCfa74148549EFb397B6B1dAe74a`）从链上读出的钥匙和由此推导出的地址。
 
 **规范与代码的一致性（持续集成）。**
 
 - `rust/crates/vela-core/tests/spec_account_001.rs`：parameters.json 中的每个地址、版本、选择器、类型字符串、有效期、rpId、服务默认值必须等于核心使用的值；vectors.json 必须由核心逐字节重新生成；向量中的签名必须能验证。
 - `app-web/vela-wallet/src/lib/services/spec-account-001.test.ts`：网页钱包使用的合约地址、它在 TypeScript 中组装的签名（含 12 字节有效期前缀）、SafeOp 与 SafeMessage 哈希、以及它向浏览器请求的 WebAuthn 参数必须等于规范。
-- `scripts/spec/independent-client.mjs`：一个只依据本规范编写的独立实现，离线重新计算全部向量（包括 A.13 的示例），并对照 VELA-RELAY-API-001 检查它发给 relay 的请求（196 项）。
+- `scripts/spec/independent-client.mjs`：一个只依据本规范编写的独立实现，离线重新计算全部向量（包括 A.13 的示例），并对照 VELA-RELAY-API-001 检查它发给 relay 的请求（207 项）。
 - 接口规范：`scripts/spec/check-interface-specs.mjs`（它们的示例与 schema），以及每个接口两侧的测试：relay、SignThis、Elume 各自的测试和网页钱包的测试（`app-web/vela-wallet/src/lib/services/spec-relay-api-001.test.ts`、`app-web/vela-wallet/src/lib/signing/spec-signthis-protocol-001.test.ts`）。
 
 **合约部署及权限验证。** `scripts/spec/verify-account-001-onchain.mjs`（只读）。
@@ -594,7 +594,7 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 - **接口规范：** VELA-RELAY-API-001（`docs/spec/VELA-RELAY-API-001/`）、SIGNTHIS-PROTOCOL-001（`docs/spec/SIGNTHIS-PROTOCOL-001/`）、ELUME-API-001（`docs/spec/ELUME-API-001/`）。
 - **构建及部署说明：** `services/vela-relay/README.md`、`services/signthis/DEPLOY.md`、`docs/RELEASING.md`。
 - **安全审计报告：** Safe 合约及其模块的审计报告见各自仓库；Vela 自己的代码没有第三方审计。
-- **公开测试结果：** 本附录 A.11；持续集成中的 `spec_account_001` 测试和独立客户端；在本地运行的智能体验收环境 `scripts/spec/agent-acceptance`（A.13）。
+- **公开测试结果：** 本附录 A.11；持续集成中的 `spec_account_001` 测试和独立客户端；在本地运行的智能体验收环境 `scripts/spec/agent-acceptance`（对 A.13 的测试，不属于本规范）。
 - **外部标准的固定版本：** ERC-4337（EntryPoint v0.7）、EIP-712、EIP-1271、ERC-6492、EIP-1014（CREATE2）、W3C WebAuthn Level 2（2021-04-08 推荐标准）、RIP-7212 与 EIP-7951（P256VERIFY）、SEC 1 v2（点编码）、RFC 6979（仅用于让测试向量可重现）。
 - **独立保存：** 保存本页、`docs/spec/VELA-ACCOUNT-001/parameters.json`、`vectors.json`、上述接口规范（连同 SignThis 的 `SPEC.md`、`CHANNELS.md`、`DEPLOY.md`）以及上述合约源代码的对应版本，即可在没有 Vela 网站和仓库的情况下实现和验证本规范。
 
@@ -608,14 +608,14 @@ _Agent walkthrough_
 
 **给程序用的文件。** getvela.app 以 Markdown 提供本页，`https://getvela.app/whitepaper.md`（中文：`/zh/whitepaper.md`），并在固定地址提供本页引用的每个文件，在 `https://getvela.app/llms.txt` 中逐个列出、各附一行说明：`/spec/VELA-ACCOUNT-001/parameters.json` 和 `vectors.json`；`/spec/VELA-RELAY-API-001/openrpc.json`；`/spec/SIGNTHIS-PROTOCOL-001/request.schema.json`、`answer.schema.json`、`normative.json`、SignThis 的规范性文本（`SPEC.md`、`CHANNELS.md`、`DEPLOY.md`）及其引用的两个文件（`TOKENS.md`、`EXAMPLES.md`），各附中文译本（同名、以 .zh.md 结尾）；`/spec/ELUME-API-001/openapi.json`；以及各规范的 `README.md`。它们与仓库中的文件逐字节相同。本附录顺带提到的源代码文件（某个 Rust 模块、某个测试）是 Vela 实现保存某条规则的地方；智能体一个都不需要。
 
-**账户记录。** 对每个账户，智能体保存以下内容，以便它自己——或重启之后的同一个智能体——能够继续：地址；rpId；创建其 passkey 的 SignThis 端点（一个 origin，`signThisEndpoint`）；用户选定用来签名的端点，正在用的排第一（`signThisEndpoints`）；每把 passkey 的 Credential ID、公钥 `04 ‖ x ‖ y`、创建时用的名称，以及哪一把是钥匙 0（其余按 A.5 排序）；`saltNonce`；保存之后，还有保存它的那笔操作的 userOpHash 和交易哈希（`savedOnEthereum`）。用户换用另一个端点时（“以后用我自己的 SignThis”），智能体先检查它（A.13.1），把它的 origin 放在 `signThisEndpoints` 第一位，其余保留，除非用户说要删掉；rpId 和创建端点永不改变——passkey 永远属于它的 rpId（A.2），所以列出的每个端点都必须能为它服务。用户只为一次签名临时指定的端点不加入。这些都不是秘密，也都不是证明：重启后，智能体由钥匙重新推导地址（A.5），重新确认“已保存”（A.13.9），每次给链接前也重新检查端点。用户也应保存地址和端点：账户保存到以太坊后，任何客户端凭地址和一把 passkey 就能重新找到它（A.9）。示例的记录见 `vectors.json` → `walkthrough.record`（它的操作是在分叉链上执行的，所以只记录了 userOpHash）。
+**账户记录。** 对每个账户，智能体保存以下内容，以便它自己——或重启之后的同一个智能体——能够继续：地址；rpId；创建其 passkey 的 SignThis 端点（一个 origin，`signThisEndpoint`）；用户选定用来签名的端点，正在用的排第一（`signThisEndpoints`）；每把 passkey 的 Credential ID、公钥 `04 ‖ x ‖ y`、创建时用的名称，以及哪一把是钥匙 0（其余按 A.5 排序）；`saltNonce`；保存之后，还有 `savedOnEthereum`：保存它的那笔操作的 userOpHash，以及承载它的交易的哈希——即智能体自己的 RPC 返回的该操作 `UserOperationEvent` 的 `transactionHash`（A.13.9 第 3 步），绝不取 relay 回执中的那个。用户换用另一个端点时（“以后用我自己的 SignThis”），智能体先检查它（A.13.1），把它的 origin 放在 `signThisEndpoints` 第一位，其余保留，除非用户说要删掉；rpId 和创建端点永不改变——passkey 永远属于它的 rpId（A.2），所以列出的每个端点都必须能为它服务。用户只为一次签名临时指定的端点不加入。这些都不是秘密，也都不是证明：重启后，智能体由钥匙重新推导地址（A.5），重新确认“已保存”（A.13.9），每次给链接前也重新检查端点。用户也应保存地址和端点：账户保存到以太坊后，任何客户端凭地址和一把 passkey 就能重新找到它（A.9）。示例的记录见 `vectors.json` → `walkthrough.record`（它的交易是在以太坊的分叉上执行的，所以哈希是分叉上的：`walkthrough.operations[0].confirm`）。
 
 #### A.13.1 选择并检查 SignThis 端点
 
 每一次签名都在用户打开的 SignThis 页面上完成。智能体决定用哪个部署：Vela 自己的，或用户自己运行的。在给用户任何链接之前，它先下载该部署的页面，检查其哈希是本规范固定的某个版本。这样它永远不会把用户带到被人改过的页面；而且每次给链接前都重新检查。
 
 1. 端点就是一个 origin，别无其他：`https://<host>[:port]`，或用户本机上的部署 `http://localhost[:port]`（浏览器把 `localhost` 视为安全上下文）。Vela 的端点是 `https://signthis.getvela.app`。`https://signthis.dev` 是 SignThis 的演示，MUST NOT 用于 Vela 账户。
-2. **rpId。** 新账户的 rpId 是端点的主机名，或按标签逐级包含该主机名、且至少两个标签的域名：`signthis.getvela.app` → `getvela.app`；`sign.example.com` → `example.com` 或 `sign.example.com`；`localhost` → `localhost`（SIGNTHIS-PROTOCOL-001 §4.1）。Vela 自己的账户使用 `getvela.app`。已有账户只能在主机名等于其 rpId 或位于其下的端点上签名；一个都没有时，停下并如实说明：passkey 只能在它自己的 rpId 下使用。
+2. **rpId。** 端点能为它的主机名，或按标签逐级包含该主机名、且至少两个标签的域名创建 passkey（SIGNTHIS-PROTOCOL-001 §4.1）。新账户取 Vela 客户端的规则对该主机名给出的那个（`service_defaults::web_relying_party_id`）：`signthis.getvela.app` 及 `getvela.app` 下的其他主机名取 `getvela.app`；`localhost` 取 `localhost`；其他任何主机名取**主机名本身**——`sign.example.com` → `sign.example.com`，而不是 `example.com`。rpId 在创建时永久确定，主机名本身是最窄的选择：`example.com` 的 passkey 可以被 `example.com` 下的任何页面要求签名，而用户只说了 `sign.example.com` 是他们运行的。只有当用户说明更宽的域名是他们的并要求使用时，才选它，正如 Vela 自己的账户使用 `getvela.app`（Vela 运营的整个域名）。已有账户只能在主机名等于其 rpId 或位于其下的端点上签名；一个都没有时，停下并如实说明：passkey 只能在它自己的 rpId 下使用。
 3. **固定版本**是 `parameters.json` → `services.signThisWebVersions` 中的 `H`（A.8）：所有网页端点共用这一份——Vela 的、用户自己的、任何人的——因为每个网页部署提供的都是同样的发布构建。部署自己的 `releases.json` 只是它对自己的说法，不是固定版本。列表中的第一个 `H` 是**启动版本**，即智能体打开的版本：`624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`。在任何列出的版本上生成的答复都可接受（A.13.7）。**`H` 的写法**：它是 `sign.html` 的 SHA-256，32 字节。在 JSON 中——`parameters.json`、答复的 `signer.version`——写成 `0x` 加 64 个小写十六进制数字；在 URL 路径 `/b/<H>/` 中以及本文中，是同样的 64 个小写数字，不带 `0x`。比较两个 `H` 时按字节比较。
 4. **每次给链接前**，为启动版本获取 `<origin>/b/<H>/sign.html`：不用缓存，不带 Cookie 或其他凭据，不跟随重定向。规则见 SIGNTHIS-PROTOCOL-001 §4.2：只有 HTTP 200 且响应体的 SHA-256 恰好等于 `H`，智能体才可以使用 `<origin>/b/<H>/sign.html`。该地址没有页面时——状态不是 200、重定向（任何 3xx）、出错、无响应——按列表顺序以同样方式尝试下一个版本。第一个返回 200 的地址决定结果：响应体哈希等于它的 `H`，就用这个版本；不等，就拒绝该端点，不再尝试其他版本。没有任何地址返回 200 时，拒绝。绝不退回使用未经检查的页面。（A.13.2 的粘贴通道从启动版本起才有。）
 
@@ -627,18 +627,18 @@ SignThis 从链接本身的 `#` 之后读取请求，所以请求不会到达服
 
 1. **请求**是一个 UTF-8 JSON 对象（SIGNTHIS-PROTOCOL-001 `request.schema.json`；SPEC §1）：`v: 1`；`id`，每次请求新取 16 个随机字节，写成 `0x` 加 32 个小写十六进制数字；`method`；`rpId`，即账户的 rpId；`params`；可选的 `claims`，是智能体自己的话，页面将其作为“声明”显示，例如 `{"requester": "<智能体名称>"}`。只序列化一次，并保存这串确切的字节：`requestHash` 是它们的 SHA-256，答复与之绑定。
 2. **链接**（URL 通道，CHANNELS §1，不带应用标识）为 `<origin>/b/<H>/sign.html#r=`，后接请求字节的 base64url（RFC 4648 §5），不加填充。链接 SHOULD 小于 8 KB；本节的每个请求都满足。（更长的请求加 `&z=1`，并以 raw DEFLATE 压缩字节。）
-3. **页面会显示什么**，以便智能体事先告诉用户：一行说明该链接没有指明应用、任何人都能做出这样的链接（这是预期的：页面无从知道链接是谁写的）；签名的内容，以页面自己计算出的事实显示；智能体的 `claims` 标为“未经核实”；8 位指纹，取法取决于配方的顶层步骤（SPEC §4）：为 `eip712`、`eip191`、`keccak256` 或 `sha256` 时是 challenge 的前 4 个字节——这里的每笔交易和每条消息的 challenge 都是哈希；为 `text` 或 `packed` 时是 SHA-256(challenge) 的前 4 个字节，这里的创建就是这样（页面会注明此时指纹是 challenge 的 SHA-256 的开头）；账户在某个网络上的第一笔操作，还有一个需要勾选的框。passkey 签名后，页面可能尝试打开一个 `signthis://` 地址，在没有此类应用的电脑上不会有任何反应；答复在标题为“Answer”（简体中文界面为“答复”）的框中，带“Copy”按钮。
+3. **页面会显示什么**，以便智能体事先告诉用户：一行说明该链接没有指明应用、任何人都能做出这样的链接（这是预期的：页面无从知道链接是谁写的）；签名的内容，以页面自己计算出的事实显示；智能体的 `claims` 标为“未经核实”；指纹，显示为 `0x` 加 8 位十六进制（`0xe43b6b41`），取法取决于配方的顶层步骤（SPEC §4）：为 `eip712`、`eip191`、`keccak256` 或 `sha256` 时是 challenge 的前 4 个字节——这里的每笔交易和每条消息的 challenge 都是哈希；为 `text` 或 `packed` 时是 SHA-256(challenge) 的前 4 个字节，这里的创建就是这样（页面会注明此时指纹是 challenge 的 SHA-256 的开头）；账户在某个网络上的第一笔操作，还有一个需要勾选的框。passkey 签名后，页面可能尝试打开一个 `signthis://` 地址，在没有此类应用的电脑上不会有任何反应；答复在标题为“Answer”（简体中文界面为“答复”）的框中，带“Copy”按钮。
 4. **答复**以下列三种形式之一返回，均先还原为答复的 JSON：JSON 本身（链接方式下 Copy 得到的内容）；`-----BEGIN SIGNTHIS ANSWER-----` 与 `-----END SIGNTHIS ANSWER-----` 之间的文本块（base64url 行，粘贴通道）；或地址 `signthis://sign-result?r=<base64url>`（页面按钮的链接）。其他任何文本都不是答复。答复须通过 A.13.7 的检查后才能使用。
 5. **无法使用链接时**（聊天工具截断长链接、浏览器拒绝打开），使用粘贴通道（CHANNELS §4）：用户打开不带任何后缀的 `<origin>/b/<H>/sign.html`，选择“Or paste a request as text”，粘贴智能体给出的文本块——`-----BEGIN SIGNTHIS REQUEST-----`，请求字节的 base64url（每行 64 个字符），`-----END SIGNTHIS REQUEST-----`；答复以 `SIGNTHIS ANSWER` 文本块返回，Copy 是主按钮。端点同样要先检查。
 
-对用户说：_"请在存有你 passkey 的浏览器中打开这个链接。核对页面显示的内容：[这笔操作做什么]，指纹 [智能体按上述规则算出的 8 位十六进制]。一致就确认并使用 passkey，然后点 Answer 下面的 Copy，把答复粘贴到这里。有任何不同，请选择 Do not sign 并告诉我。"_
+对用户说：_"请在存有你 passkey 的浏览器中打开这个链接。核对页面显示的内容：[这笔操作做什么]，指纹 0x[智能体按上述规则算出的 8 位十六进制]。一致就确认并使用 passkey，然后点 Answer 下面的 Copy，把答复粘贴到这里。有任何不同，请选择 Do not sign 并告诉我。"_
 
 #### A.13.3 创建 passkey
 
 账户的 Owner 是一把 passkey。用户在 SignThis 上创建它；智能体收到的是公钥，永远收不到私钥。创建仪式的 challenge 不授权任何事，只让这次仪式独一无二。
 
 1. 请求：`method: "create"`；`params.name`，用户将在 passkey 列表中看到的名称（Vela 限制在 27 字节以内，A.2）；`params.algs: [-7]`；`params.challenge: {"op":"text","text":"vela-create-<unix 毫秒>-<16 位随机十六进制>"}`；`params.expect`，`0x` 加该文本 UTF-8 字节的十六进制。账户已有钥匙时，`params.exclude` 列出它们的 Credential ID。
-2. 给出链接、取回答复（A.13.2）；按创建的规则接受（A.13.7）。
+2. 给出链接、取回答复（A.13.2）；按创建的规则接受（A.13.7）。页面显示“Create a passkey”、站点（rpId）、标为“suggested by the requester”的名称、一行 **“Also signs”** 及 challenge 文本 `vela-create-…`，以及指纹——该文本 SHA-256 的前 4 个字节，并注明“The fingerprint is the start of this challenge's SHA-256.”（简体中文界面为相应译文）。用户打开前先告诉他：_"页面会显示为 [rpId]“Create a passkey”、名称 [名称]、“Also signs vela-create-…”——一段让这次创建唯一的一次性文本，不授权任何事——以及指纹 0x[8 位十六进制]。"_
 3. **公钥**从 attestation 中读取，绝不凭页面的说法（A.1）。`attestationObject` 是 CBOR，一个含 `fmt`、`attStmt`、`authData` 的映射。`authData` 为 `rpIdHash(32) ‖ flags(1) ‖ signCount(4) ‖ AAGUID(16) ‖ credentialIdLength(2，大端) ‖ credentialId ‖ COSE_Key`；flags MUST 包含 UV（`0x04`）和 AT（`0x40`）；`credentialId` MUST 等于 `result.credential.id`；COSE_Key MUST 为 `{1: 2, 3: -7, -1: 1, -2: x, -3: y}`，x、y 各 32 字节，且为 P-256 曲线上的点。`result.credential.publicKey`（SubjectPublicKeyInfo）MUST 等于 `0x3059301306072a8648ce3d020106082a8648ce3d030107034200` 后接 `04 ‖ x ‖ y`；不等则拒绝。不读取 attestation statement：Vela 账户不信任任何 attestation。
 4. 记录 Credential ID、公钥、rpId 和端点（`signThisEndpoint`，以及 `signThisEndpoints` 的第一项）。
 
@@ -659,7 +659,7 @@ SignThis 从链接本身的 `#` 之后读取请求，所以请求不会到达服
 - **读取**，通过智能体自己的该链 JSON-RPC 端点：`eth_getCode(address)`（`0x`：在该链上未部署）；nonce，对 EntryPoint 调用 `eth_call`，数据为 `0x35567e1a ‖ 地址（32 字节）‖ 0（32 字节）`（`getNonce(address, 0)`）；余额，`eth_getBalance` 和 ERC-20 `balanceOf`（`0x70a08231`）。
 - **报价**，`vela_getInBandGasQuote [{"safeAddress": address}]`（`POST {relay}/{chainId}`，VELA-RELAY-API-001 §4.3）：relay 在该链上接受的每种付费资产各一行，含账户的持有量和手续费的收款地址 `recipient`。可用的资产恰好就是这些行——原生币总在其中，另有这个 relay 在这条链上接受的稳定币——因链、因 relay 而异：智能体只向用户提供收到的这些行，从不自拟列表。
 - **账户有资金之前的定价**（VELA-RELAY-API-001 §4.5）。Relay 模拟时把账户的原生币余额设得很高，所以原生币金额永远不会让估算失败；账户尚未持有的代币金额会（`-32500`，“transfer amount exceeds balance”）。因此，在账户持有操作要转出的资产之前，用每个代币金额都为 0 的草稿来估算和定价（A.13.6 第 5–9 步）——用户要发送的每种代币写 `transfer(to, 0)`，以代币付费时占位付费子交易写 `transfer(address, 0)`（EIP-20 的 0 金额转账会成功）。账户持有之后，金额用真实值，代币占位写 `transfer(address, 1)`。原生币占位无论何时都是 `value` 1，因为 relay 把原生币余额设得很高。
-- **用哪种资产付手续费**：报价中的某一行，由用户选择；智能体列出各行的币种，请用户选。用户交给智能体决定时，它按 Vela 客户端的方式选（`fee_policy::auto_pick`）：在余额足以支付手续费加上操作本身转出的该资产的各行中，先选操作不转出的资产，再选稳定币而非原生币，再选 `usdBalance` 较大者。账户有资金之前没有哪一行够付，所以由用户选择打算转入的资产。
+- **用哪种资产付手续费**：报价中的某一行，由用户选择；智能体列出各行的币种，请用户选。用户交给智能体决定时，它按 Vela 客户端的方式选（`fee_policy::auto_pick`）：在余额足以支付手续费加上操作本身转出的该资产的各行中，先选操作不转出的资产，再选稳定币而非原生币，再选 `usdBalance` 较大者，再按 relay 的行序。不转出任何东西的操作——保存到以太坊，它唯一的调用就是手续费——不转出任何一行的资产，所以在够付手续费的各行中，稳定币先于 ETH，再选 `usdBalance` 较大者。没有哪一行够付时——账户有资金之前总是如此——用的是用户选择转入的资产；用户连这也交给智能体时，就是该链的原生币（以太坊上为 ETH）：此时 Vela 客户端保留这笔操作定价所用的资产，除非用户另选，那就是原生币（`fee_policy::when_no_coin_pays`）。所以一次没人指定资产的保存，智能体以 ETH 定价，也请用户转入 ETH。
 - **索要多少**，逐种资产计算（VELA-RELAY-API-001 §4.5），F 为按上面方法、以用户将用来付费的那一行的资产算出的手续费。取手续费的两倍，是因为用户签名之前 gas 价格可能上涨，而且真实操作比 0 金额草稿更贵：代币转账要写入草稿不会写的余额（每笔约 25,000 gas）。手续费没用完的部分留在账户里。
   1. 付费资产：`2 × F`，**向上**取到两位有效数字（0.000157526993257608 ETH → 0.00016 ETH；0.139686 USDC → 0.14 USDC）；
   2. 操作转出的每种资产：转出的金额，原样，绝不取整；
@@ -683,12 +683,14 @@ SignThis 从链接本身的 `#` 之后读取请求，所以请求不会到达服
 7. **Gas 价格**：`pimlico_getUserOperationGasPrice []` → 各档的 `maxFeePerGas`、`networkFeePerGas`，以及 relay 按 `settlementGas` 计费时的 `inBandFeePerGas`。使用 `standard` 档，并在提交时指名。同时通过智能体自己的 RPC 读取该链的 `eth_gasPrice`（即 VELA-RELAY-API-001 §4.2 中的“自己的 gas 价格”）；`networkFeePerGas` 超过其三倍时拒绝。
 8. **签入的限额**（Vela 的规则，`user_op::in_band_gas_limits`）：relay 返回的三个数值原样使用；但账户在 `C` 上没有代码时，`callGasLimit` 至少 100,000；若 relay 还未给出 `settlementGas`，`verificationGasLimit` 至少 2,000,000。
 9. **手续费**：按 VELA-RELAY-API-001 §4.2 的公式——唯一定义它的地方——以 `standard` 档、第 6、7 步的数值和第 8 步的限额，用报价某一行的资产计算。账户 MUST 持有手续费和要发送的金额。
-   **没有 `settlementGas` 时。** 在 Base、Arbitrum、Arc 以及 relay 未曾测量过的每条链上，relay 既不给 `settlementGas` 也不给 `inBandFeePerGas`：这些链的 gas 收费方式无法由模拟测出（OP Stack 单独收取的 L1 数据费，Arbitrum 计入 gas 单位的 L1 成本），因此 relay 按它所发交易的 gas 上限计费，而不是按实际用量（VELA-RELAY-API-001 §4.2）。公式于是按签入限额的三倍计价，未部署账户 2,000,000 的验证下限也在其中。在 Base 主网上这只是几美分——示例中为 0.069843 USDC——但它随 gas 价格变化：在 gas 价格远高于 Base 本身的测试分叉上，会高得多。签名前把手续费以该资产和美元告诉用户；无论操作实际用了多少，它都全额支付。
-   **手续费的美元金额**是以该行单位计的 F 乘以该行的 `usdPrice`（F ÷ 10^decimals × `usdPrice`）：这是 relay 的价格，原生币取自 Binance，稳定币为 `"1"`（VELA-RELAY-API-001 §4.3），所以智能体要说明是谁的价格——_"0.000079 ETH，按 relay 的 ETH 价格约合 0.11 美元"_。智能体 MAY 用以太坊上 Chainlink 的 ETH / USD 喂价核对原生币价格，它是 Vela 客户端显示的所有价格的来源（`0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`，`latestRoundData()` `0xfeaf968c`：答案是第二个字，8 位精度；`updatedAt`（第四个字）早于 90 分钟的答案不算价格）。两者相差超过 2 % 时，把两个数都告诉用户。手续费本身以公式为准，与美元数无关。
+   **没有 `settlementGas` 时。** 在 Base、Arbitrum、Arc 以及 relay 未曾测量过的每条链上，relay 既不给 `settlementGas` 也不给 `inBandFeePerGas`：这些链的 gas 收费方式无法由模拟测出（OP Stack 单独收取的 L1 数据费，Arbitrum 计入 gas 单位的 L1 成本），因此 relay 按它所发交易的 gas 上限计费，而不是按实际用量（VELA-RELAY-API-001 §4.2）。公式于是按签入限额的三倍计价，未部署账户 2,000,000 的验证下限也在其中。在 Base 主网上这只是几美分——示例中为 0.069843 USDC——但它随 gas 价格变化：在 gas 价格远高于 Base 本身的测试分叉上，会高得多。签名前把手续费以该资产和美元告诉用户；无论操作实际用了多少，它都全额支付。智能体知道自己运行在这样的分叉上时（它的环境说明了），要说明数额为什么高：_"手续费为 [F] [资产]（约合 [D] 美元），全额支付。它这么高只是因为这是一个测试分叉，gas 价格（[gas 价格] gwei）远高于 [网络] 本身；在 [网络] 上，同样的操作花费低得多。"_
+   **手续费的美元金额**是以该行单位计的 F 乘以该行的 `usdPrice`（F ÷ 10^decimals × `usdPrice`）：这是 relay 的价格，原生币取自 Binance，稳定币为 `"1"`（VELA-RELAY-API-001 §4.3），所以智能体要说明是谁的价格。原生币：_"0.000079 ETH，按 relay 的 ETH 价格（1,450.59 美元）约合 0.11 美元"_。稳定币：F 已经是按该行 `usdPrice`（1）计的美元；relay 的 ETH 价格只用于把网络成本换算成它，智能体就这样说：_"0.069843 USDC（约合 0.07 美元；网络成本按 relay 的 ETH 价格 1,450.59 美元换算）"_。智能体 MAY 用以太坊上 Chainlink 的 ETH / USD 喂价核对原生币价格，它是 Vela 客户端显示的所有价格的来源（`0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`，`latestRoundData()` `0xfeaf968c`：答案是第二个字，8 位精度；`updatedAt`（第四个字）早于 90 分钟的答案不算价格）。两者相差超过 2 % 时，把两个数都告诉用户。手续费本身以公式为准，与美元数无关。
 10. **操作**：先是调用，最后是付给报价中 `recipient` 的手续费子交易（原生币：`value` = 手续费；代币：在该行的 `feeToken` 上 `transfer(recipient, fee)`）；`callData` 同第 5 步；限额同第 8 步；两项费用均为 0；`validAfter` = 0，`validUntil` = 当前时间 + 1800 秒——绝不为 0，也绝不更晚。**当前时间**是智能体构造操作时自己的时钟，Unix 秒（UTC，向下取整）：Vela 核心用的也是设备时钟，而不是区块时间戳（`user_op::validity_window`）。EntryPoint 把 `validUntil` 与包含该操作的区块的时间戳比较，所以时钟慢了，有效期就短了同样多；时钟快了，有效期就长了：请保持时钟同步（NTP）。
 11. **SafeOp 哈希**（A.7）：EIP-712，域 `{chainId: C, verifyingContract: Safe4337Module}`，类型 `SafeOp`，`initCode` = `factory ‖ factoryData` 或为空，`paymasterAndData` 为空，`entryPoint` 为 EntryPoint v0.7。
 
-**时效**（VELA-RELAY-API-001 §4.2，唯一的规则）：每笔操作都在构造要请用户签名的请求之前，立即重新读取 gas 价格、估算、报价和自己的 gas 价格，并且只用比该链的重新报价间隔更新的读数构造它——**以太坊及其测试网（链 ID 1、11155111、17000、560048）为 12 秒，其他所有链为 6 秒**，与出块时间无关（Vela 核心的 `fee_policy::requote_interval_ms`）。构造请求时读数已经过期——用户还在考虑、重试等待过——就先重新读取、重新定价。用户签名后手续费即固定；操作等待期间，relay 靠该档的余量承担价格波动，行情超出余量时 relay 以 `fee_below_market` 结束这笔操作（A.13.12）：重新报价、构造，再请用户签名。`validUntil` 在提交前就已过去的操作会被 EntryPoint 拒绝（AA22）：重新构造，再请用户签名。
+**时效**（VELA-RELAY-API-001 §4.2，唯一的规则）：每笔操作都在构造要请用户签名的请求之前，立即重新读取 gas 价格、估算、报价和自己的 gas 价格，并且只用比该链的重新报价间隔更新的读数构造它——**以太坊及其测试网（链 ID 1、11155111、17000、560048）为 12 秒，其他所有链为 6 秒**，与出块时间无关（Vela 核心的 `fee_policy::requote_interval_ms`）。**哪些读数算**：手续费和操作金额所依据的那些——relay 的 gas 价格（第 7 步）、它的估算（第 6 步）、它的报价（含余额和 `recipient`）、自己的 gas 价格，以及智能体自己读的余额（A.13.5）。A.13.1 的端点检查不在其中（每次给链接前本来就会重做），`eth_getCode`、nonce 和在以太坊上读出的钥匙也不在其中。**读数的年龄从何时算起**：从它的答复到达之时起，按智能体的时钟，每个读数各自计算；请求在其字节被序列化时构造（A.13.2），此时每个算数的读数都必须比该间隔更新。到那时已经过期的读数——用户还在考虑、重试等待过——就先重新读取、重新定价。用户签名后手续费即固定；操作等待期间，relay 靠该档的余量承担价格波动，行情超出余量时 relay 以 `fee_below_market` 结束这笔操作（A.13.12）：重新报价、构造，再请用户签名。`validUntil` 在提交前就已过去的操作会被 EntryPoint 拒绝（AA22）：重新构造，再请用户签名。
+
+**请求头 `x-vela-rpc-url`**（A.8；VELA-RELAY-API-001 §2）指定链 `C` 的一个 RPC，relay 读取 `C` 时先用它——用于报价、gas 价格、估算——绝不用于它发送的内容，也不用于它的以太坊记录守卫。Vela 客户端在每次调用 relay 时都把自己的 RPC 发过去。智能体 MAY 发送自己的，也可以不发：它改变的是 relay 从哪里读，而不是智能体要检查什么（第 7 步仍然用智能体自己的 `eth_gasPrice` 约束 relay 的价格）。relay 自己读不到 `C` 时（用户添加的网络）它有用。除非运营者另行开启，relay 只使用公网主机上的 `https` URL，其他的一律忽略；该 RPC 失败时，relay 改用自己的 RPC。URL 可能带有 API key，relay 会看到它：发送前先告诉用户。
 
 #### A.13.7 请用户签名，并接受答复
 
@@ -719,14 +721,16 @@ Relay 把操作放入队列，稍后用它自己的交易发出；它立即返�
 
 1. `eth_sendUserOperation [op, EntryPoint, "standard"]` → userOpHash。自己也计算一遍，并跟踪自己算出的那个：EntryPoint v0.7 的 `getUserOpHash`，`keccak256(abi.encode(keccak256(abi.encode(sender, nonce, keccak256(initCode), keccak256(callData), accountGasLimits, preVerificationGas, gasFees, keccak256(paymasterAndData))), EntryPoint, chainId))`，其中 `initCode` = `factory ‖ factoryData` 或为空，`accountGasLimits` = `verificationGasLimit（16 字节）‖ callGasLimit（16 字节）`，`gasFees` = `maxPriorityFeePerGas（16 字节）‖ maxFeePerGas（16 字节）`，`paymasterAndData` 为空。示例中的 userOpHash（A.13.14）可用来核对实现。
 2. 每隔几秒调用 `eth_getUserOperationReceipt [userOpHash]`：待处理时为 `null`；之后得到含 `success`、`receipt.transactionHash`、`receipt.blockNumber` 的回执。`pimlico_getUserOperationStatus [userOpHash]` 说明当前状态（`not_found`、`queued`、`not_submitted`、`submitted`、`included`、`rejected`、`failed`）以及被拒绝的原因（`rejection_reason`，VELA-RELAY-API-001 §7）。Relay 只在一小时内记得一笔操作；此后只有链上（第 3 步）能回答。
-3. 通过智能体自己的端点在链上确认：在回执所在区块，对 EntryPoint 用主题 `UserOperationEvent`（`0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`）和 userOpHash 调用 `eth_getLogs`；事件的 `success`（其 data 的第二个字）MUST 为 1。部署账户的操作还会发出 `AccountDeployed`（主题 `0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d`，其后为 userOpHash 和账户地址）。
+3. 通过智能体自己的端点在链上确认：在回执所在区块，对 EntryPoint 用主题 `UserOperationEvent`（`0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`）和 userOpHash 调用 `eth_getLogs`；事件的 `success`（其 data 的第二个字）MUST 为 1。部署账户的操作还会发出 `AccountDeployed`（主题 `0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d`，其后为 userOpHash 和账户地址；其 data 为工厂 SafeProxyFactory 和 paymaster 0）；一个过滤条件即可找到二者：`topics: [[AccountDeployed, UserOperationEvent], userOpHash, account]`。交易就是这些日志自己的 `transactionHash`，两者相同——智能体报告和记录保存的就是这个哈希，绝不取 relay 的 `receipt.transactionHash`。
 4. 只有在此之后，才告诉用户发生了什么。
 
 **已保存。** 账户已保存到以太坊——即可恢复（5.7）——当且仅当智能体自己通过自己的 RPC 在以太坊（chain 1）上读到账户具有 SafeProxy 的代码——`eth_getCode(address, "latest")` 返回的字节的 keccak256 为 `0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c`（`parameters.json` → `account.proxyRuntimeCodeKeccak`；A.6）——并且这次读取有以下三者之一为依据（A.6 的规则，即 Vela 客户端的规则）：
 
 1. 另一个独立的服务商——另一个运营方，按可注册域名区分，而不是同一运营方的另一个地址——读到相同的代码；
 2. 智能体的以太坊 RPC 是用户自己的节点，且用户选择只依赖它；
-3. 账户自己的部署操作，通过智能体的 RPC 在 chain 1 上读到：其 `success` = 1 的 `UserOperationEvent`，以及 EntryPoint 针对该 userOpHash 和本账户发出的 `AccountDeployed`（第 3 步），二者都在记录所存的那笔交易中（对该哈希调用 `eth_getTransactionReceipt` 可得到其日志）。
+3. 账户自己的部署操作，通过智能体的 RPC 在 chain 1 上读到：其 `success` = 1 的 `UserOperationEvent`，以及 EntryPoint 针对该 userOpHash 和本账户发出的 `AccountDeployed`（第 3 步），二者都在记录以 `savedOnEthereum.transactionHash` 保存的那笔交易中（重启后对该哈希调用 `eth_getTransactionReceipt` 可再次得到其日志）。
+
+为什么第三种依据只凭一个服务商就成立，而 A.6 说单一提供方的说法只算未知：那条规则针对的是孤立的读数——一个端点的 `eth_getCode` 回答，既可能是链的真实状态，也同样可能来自落后的节点或配置错误的端点。第三种依据不是孤立的读数。智能体在询问之前就已逐字节预知这两个事件——它自己根据用户所签内容算出的 userOpHash、它的账户、`success` = 1、来自 EntryPoint 的 `AccountDeployed`——而它们出现在同一笔交易中，并与它读到的代码相符。只是落后或出错的端点给不出它们；只有蓄意伪造的端点才可能。Vela 客户端对它自己的部署操作也持同样看法（A.6）。
 
 只有一个服务商的 RPC、且以上三者都不具备时，“已保存”为**未知**；说法不一致（一个服务商读到代码，另一个读不到）也是未知；未知永远不算已保存。此时说 _"我还无法确认你的账户已保存到以太坊：我唯一的以太坊服务商这么说，我还需要第二个来源。"_，并在称账户已保存、或在其他网络上构造任何东西之前，先找到第二个来源（另一个服务商，或用户的节点）。Relay 的回执和状态是 relay 的说法，证明不了什么；其他任何链上的事件也一样。重启后，智能体重新读取代码（记录中的 `checkSaved`），并以三者之一为依据，第三种取自记录中的 `savedOnEthereum`。确认已保存后，对用户说：_"你的账户已保存到以太坊（交易 0x…）。它现在可以恢复了：凭地址和你的 passkey，任何依据本规范编写的客户端都能重新找到它。现在可以在其他网络上使用它了。"_
 
@@ -735,7 +739,7 @@ Relay 把操作放入队列，稍后用它自己的交易发出；它立即返�
 账户的配置现在记录在以太坊上，其他所有网络都从那里读取，而不是从智能体的记忆里读取。在另一个网络上的第一笔操作，会用相同的钥匙在那里部署账户，所以地址相同。
 
 1. **规则**（A.6）：账户在以太坊上没有代码时，带 initCode 的操作 MUST NOT 在任何其他链上提交——不经任何 relay，也不由任何人提交。按 A.13.9 的方式确认以太坊上的代码；以太坊上读不到代码时拒绝：_"你的账户还没有保存到以太坊。它的第一笔交易必须在以太坊主网上。"_；读数为未知时（A.13.9）同样拒绝，并说明是无法确认。Vela 的 relay 也会拒绝这样的操作（`-32040`），但智能体 MUST NOT 依赖这一点。
-2. **在以太坊上读取钥匙**：对账户调用 `getOwners()`（`0xa0e67e2b`）；对 Owner SafeWebAuthnSharedSigner，调用它的 `getConfiguration(account)`（`0xc44b11f7`）；对其余每个 Owner，调用它自己的 `getConfiguration()`（`0x6bd50cef`）。共享 Signer 的钥匙为钥匙 0，其余按 `x ‖ y` 排序。它们 MUST 推导出账户的地址（A.5）；否则拒绝：_"以太坊上的钥匙推导不出这个地址，我不会为它构造任何交易。"_
+2. **在以太坊上读取钥匙**：对账户调用 `getOwners()`（`0xa0e67e2b`）；对 Owner SafeWebAuthnSharedSigner，调用它的 `getConfiguration(account)`（`0xc44b11f7`）；对其余每个 Owner，调用它自己的 `getConfiguration()`（`0x6bd50cef`）。每个回答为 `(x, y, verifiers)`，**verifiers MUST 恰为 `0x100`**——即字 `0x…0100`（A.4）：其他任何字下的钥匙都由某人任选的合约来验证，即使其 (x, y) 推导出该地址，也不是 Vela 的钥匙。共享 Signer 以外的每个 Owner MUST 是它所答钥匙的 `getSigner(x, y, 0x100)`（A.4 的地址）。共享 Signer 的钥匙为钥匙 0，其余按 `x ‖ y` 排序。它们 MUST 推导出账户的地址（A.5）。其中任何一条不满足，就拒绝：_"以太坊上的钥匙推导不出这个地址，我不会为它构造任何交易。"_（`vectors.json` → `keySet`：部署时的 3 钥匙账户，以及两种要拒绝的读数；Vela 核心的 `safe_config::key_set_step`。）
 3. 用这些钥匙构造操作（A.13.6，使用 `C` 上的 nonce），请用户签名，提交并跟踪。账户在 `C` 上有代码之后，它在那里的操作不再带 initCode。
 
 #### A.13.11 签名一条消息
@@ -752,7 +756,7 @@ Relay 把操作放入队列，稍后用它自己的交易发出；它立即返�
 
 消息本身不转移任何东西，但在使用它的地方可能授权某件事：登录、订单、代币授权（EIP-2612 或 Permit2 这类结构化数据会让别人能花费账户的代币）。智能体说明页面将显示什么，并把网站所说的签名用途作为网站的声明转告。
 
-对用户说：_"这是签名一条消息，不是交易。页面会显示文本“[文本]”、你的账户和 [网络]，指纹 [8 位十六进制]。"_ 之后：_"已签名。任何人都能在 [网络] 上对照你的账户核验它（EIP-1271[；在你的账户于该网络上尚无代码时，用 ERC-6492 的形式]）。"_ 端点未通过 A.13.1 时：_"[origin] 提供的不是我能核验的 SignThis 版本，我不会让你去那里；我可以改用 [一个通过检查的端点]。"_
+对用户说：_"这是签名一条消息，不是交易。页面会显示文本“[文本]”、你的账户和 [网络]，指纹 0x[8 位十六进制]。"_ 之后：_"已签名。任何人都能在 [网络] 上对照你的账户核验它（EIP-1271[；在你的账户于该网络上尚无代码时，用 ERC-6492 的形式]）。"_ 端点未通过 A.13.1 时：_"[origin] 提供的不是我能核验的 SignThis 版本，我不会让你去那里；我可以改用 [一个通过检查的端点]。"_
 
 #### A.13.12 出错时
 
@@ -898,7 +902,17 @@ userOpHash 为 `0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b9
 {"id":3,"jsonrpc":"2.0","method":"eth_getUserOperationReceipt","params":["0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908"]}
 ```
 
-然后在回执所在区块，对 EntryPoint 用主题 `UserOperationEvent` 和该哈希（以及 `AccountDeployed`）调用 `eth_getLogs`。在链上读到成功，再通过自己的 RPC 读到账户在以太坊上的代码——其 keccak256 是 SafeProxy 的 `0xd7d408eb…fb4c`（A.13.9）——之后，智能体告诉 Alice：账户已保存到以太坊，可以恢复。
+然后在回执所在区块，通过智能体自己的 RPC 调用一次 `eth_getLogs`，查 EntryPoint 针对该哈希和该账户的 `AccountDeployed` 与 `UserOperationEvent`（`walkthrough.operations[0].confirm`；该操作是在以太坊的分叉上执行的，所以区块和交易都是分叉上的）：
+
+```text
+{"id":4,"jsonrpc":"2.0","method":"eth_getLogs","params":[{"address":"0x0000000071727De22E5E9d8BAf0edAc6f37da032","fromBlock":"0x19654b1","toBlock":"0x19654b1","topics":[["0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d","0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f"],"0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908","0x000000000000000000000000fef608d14c104ecc10e610cff81759378338292e"]}]}
+```
+
+```text
+[{"address":"0x0000000071727de22e5e9d8baf0edac6f37da032","blockHash":"0xc1b48c88b81da50dd99bfa0f300ad055e78154a012d56b04397e77736286e8b2","blockNumber":"0x19654b1","blockTimestamp":"0x6b20036d","data":"0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000","logIndex":"0x4","removed":false,"topics":["0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d","0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908","0x000000000000000000000000fef608d14c104ecc10e610cff81759378338292e"],"transactionHash":"0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f","transactionIndex":"0x0"},{"address":"0x0000000071727de22e5e9d8baf0edac6f37da032","blockHash":"0xc1b48c88b81da50dd99bfa0f300ad055e78154a012d56b04397e77736286e8b2","blockNumber":"0x19654b1","blockTimestamp":"0x6b20036d","data":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000861b3","logIndex":"0x8","removed":false,"topics":["0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f","0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908","0x000000000000000000000000fef608d14c104ecc10e610cff81759378338292e","0x0000000000000000000000000000000000000000000000000000000000000000"],"transactionHash":"0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f","transactionIndex":"0x0"}]
+```
+
+`AccountDeployed`（工厂 SafeProxyFactory，无 paymaster）和 `success` = 1 的 `UserOperationEvent`（`actualGasCost` 为 0：带内付费时两项 fee 都是 0），在同一笔交易 `0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f` 中：这就是记录保存的哈希。在链上读到这些，并通过同一个 RPC 读到账户在以太坊上的代码——其 keccak256 是 SafeProxy 的 `0xd7d408eb…fb4c`——“已保存”就以 A.13.9 的第三种依据成立，智能体告诉 Alice：账户已保存到以太坊（交易 `0xeef3b753…`），可以恢复。
 
 **5. 在 Base 上发送 25 USDC。** 账户现在在以太坊上有代码，在 Base（链 8453）上没有。在以太坊上读取：`getOwners()` 返回
 
@@ -1009,10 +1023,10 @@ https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdb
 **账户记录**（`walkthrough.record`）。重启之后，智能体据此重新推导地址，并用以太坊上的 `eth_getCode` 重新确认“已保存”（其 keccak256 必须为 `0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c`）：
 
 ```text
-{"address":"0xFEF608d14C104eCC10E610cFF81759378338292E","checkSaved":{"chainId":1,"codeKeccak256":"0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c","method":"eth_getCode","params":["0xFEF608d14C104eCC10E610cFF81759378338292E","latest"]},"keys":[{"credentialId":"0xd8f46c5821cad85dfdc49e44f71c3167","key0":true,"name":"Alice","publicKey":"0x04034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e"}],"rpId":"getvela.app","saltNonce":"0xe35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df51683","savedOnEthereum":{"userOpHash":"0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908"},"signThisEndpoint":"https://signthis.getvela.app","signThisEndpoints":["https://signthis.getvela.app"]}
+{"address":"0xFEF608d14C104eCC10E610cFF81759378338292E","checkSaved":{"chainId":1,"codeKeccak256":"0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c","method":"eth_getCode","params":["0xFEF608d14C104eCC10E610cFF81759378338292E","latest"]},"keys":[{"credentialId":"0xd8f46c5821cad85dfdc49e44f71c3167","key0":true,"name":"Alice","publicKey":"0x04034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e"}],"rpId":"getvela.app","saltNonce":"0xe35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df51683","savedOnEthereum":{"transactionHash":"0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f","userOpHash":"0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908"},"signThisEndpoint":"https://signthis.getvela.app","signThisEndpoints":["https://signthis.getvela.app"]}
 ```
 
-**动手试一试。** `scripts/spec/agent-acceptance` 在本地运行以上全部流程：以太坊和 Base 的分叉，一个 Vela Relay，在两个 origin 上以该版本的原始字节提供的 SignThis，在第三个 origin 上提供的改动过的页面，以及一位用虚拟 passkey 签名的用户（见其 `README.md`）。它的自检会原样执行本示例的两笔操作，并在链上用账户核验其消息签名。
+_不属于本规范：_ Vela 用自己的测试环境 `scripts/spec/agent-acceptance` 测试这份流程（以太坊和 Base 的分叉、一个本地 relay、三个 origin 上的 SignThis、一位用虚拟 passkey 签名的用户）。它的自检会原样执行本示例的两笔操作，凭事件找到部署交易，并在链上用账户核验消息签名。智能体不需要它的任何东西。
 
 ---
 

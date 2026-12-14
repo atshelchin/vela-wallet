@@ -56,7 +56,7 @@ node scripts/spec/agent-acceptance/harness.mjs up       # prints the endpoints; 
 
 Its passkeys belong to the rpId `localhost`. There is one Ethereum RPC here, not two independent
 ones. The forks' gas price is anvil's, far above Base's own, so a fee on the Base fork is far
-larger than the same operation's on Base (A.13.6 says what to tell Alice). A fork reads state from
+larger than the same operation's on Base (A.13.6, step 9, has the message to send Alice about it). A fork reads state from
 its upstream the first time it is touched, so the relay's first reads of a new account can answer
 `-32000 … temporarily unavailable` (A.13.12).
 

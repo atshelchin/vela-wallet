@@ -157,6 +157,204 @@
       "setupDataKeccak": "0xd5f8b52daeb73c54f5efa244cd4020b936ee262657b44d1f0ad64b49afa95b58"
     }
   ],
+  "keySet": {
+    "cases": [
+      {
+        "address": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a",
+        "label": "as deployed: every verifiers word is 0x100 — the key set, key 0 first",
+        "outcome": {
+          "keys": [
+            "04034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e",
+            "044a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf8",
+            "048e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab355"
+          ],
+          "type": "keys"
+        },
+        "reads": [
+          {
+            "method": "eth_getCode",
+            "params": [
+              "0x0eafdd9b06f60bee238c3aeaec02e9838237d92a",
+              "latest"
+            ],
+            "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0xa0e67e2b",
+                "to": "0x0eafdd9b06f60bee238c3aeaec02e9838237d92a"
+              },
+              "latest"
+            ],
+            "result": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000300000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000f3cdcc3f22b48473f771d74a627c26bdfcc26b600000000000000000000000064ce021d42e34e79d9e86885c8fc7709363bf293"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0xc44b11f70000000000000000000000000eafdd9b06f60bee238c3aeaec02e9838237d92a",
+                "to": "0x94a4F6affBd8975951142c3999aEAB7ecee555c2"
+              },
+              "latest"
+            ],
+            "result": "0x034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e0000000000000000000000000000000000000000000000000000000000000100"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0x6bd50cef",
+                "to": "0x0f3cdcc3f22b48473f771d74a627c26bdfcc26b6"
+              },
+              "latest"
+            ],
+            "result": "0x4a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf80000000000000000000000000000000000000000000000000000000000000100"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0x6bd50cef",
+                "to": "0x64ce021d42e34e79d9e86885c8fc7709363bf293"
+              },
+              "latest"
+            ],
+            "result": "0x8e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab3550000000000000000000000000000000000000000000000000000000000000100"
+          }
+        ]
+      },
+      {
+        "address": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a",
+        "label": "key 0's configuration, read through the shared signer, carries another verifiers word: refused",
+        "outcome": {
+          "reason": "keys_changed",
+          "type": "refused"
+        },
+        "reads": [
+          {
+            "method": "eth_getCode",
+            "params": [
+              "0x0eafdd9b06f60bee238c3aeaec02e9838237d92a",
+              "latest"
+            ],
+            "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0xa0e67e2b",
+                "to": "0x0eafdd9b06f60bee238c3aeaec02e9838237d92a"
+              },
+              "latest"
+            ],
+            "result": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000300000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000f3cdcc3f22b48473f771d74a627c26bdfcc26b600000000000000000000000064ce021d42e34e79d9e86885c8fc7709363bf293"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0xc44b11f70000000000000000000000000eafdd9b06f60bee238c3aeaec02e9838237d92a",
+                "to": "0x94a4F6affBd8975951142c3999aEAB7ecee555c2"
+              },
+              "latest"
+            ],
+            "result": "0x034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e000000000000000000000000000000000000000000000000000000000000dead"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0x6bd50cef",
+                "to": "0x0f3cdcc3f22b48473f771d74a627c26bdfcc26b6"
+              },
+              "latest"
+            ],
+            "result": "0x4a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf80000000000000000000000000000000000000000000000000000000000000100"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0x6bd50cef",
+                "to": "0x64ce021d42e34e79d9e86885c8fc7709363bf293"
+              },
+              "latest"
+            ],
+            "result": "0x8e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab3550000000000000000000000000000000000000000000000000000000000000100"
+          }
+        ]
+      },
+      {
+        "address": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a",
+        "label": "a further owner is the factory's proxy for the same key under another verifiers word (getSigner(x, y, 0x…dead)): refused, that owner named",
+        "outcome": {
+          "owner": "0x9bf6056be3b98eac3689041de8e1fba2eecee221",
+          "reason": "foreign_owner",
+          "type": "refused"
+        },
+        "reads": [
+          {
+            "method": "eth_getCode",
+            "params": [
+              "0x0eafdd9b06f60bee238c3aeaec02e9838237d92a",
+              "latest"
+            ],
+            "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0xa0e67e2b",
+                "to": "0x0eafdd9b06f60bee238c3aeaec02e9838237d92a"
+              },
+              "latest"
+            ],
+            "result": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000300000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000009bf6056be3b98eac3689041de8e1fba2eecee22100000000000000000000000064ce021d42e34e79d9e86885c8fc7709363bf293"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0xc44b11f70000000000000000000000000eafdd9b06f60bee238c3aeaec02e9838237d92a",
+                "to": "0x94a4F6affBd8975951142c3999aEAB7ecee555c2"
+              },
+              "latest"
+            ],
+            "result": "0x034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e0000000000000000000000000000000000000000000000000000000000000100"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0x6bd50cef",
+                "to": "0x9bf6056be3b98eac3689041de8e1fba2eecee221"
+              },
+              "latest"
+            ],
+            "result": "0x4a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf8000000000000000000000000000000000000000000000000000000000000dead"
+          },
+          {
+            "method": "eth_call",
+            "params": [
+              {
+                "data": "0x6bd50cef",
+                "to": "0x64ce021d42e34e79d9e86885c8fc7709363bf293"
+              },
+              "latest"
+            ],
+            "result": "0x8e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab3550000000000000000000000000000000000000000000000000000000000000100"
+          }
+        ]
+      }
+    ],
+    "foreignVerifiers": "0x000000000000000000000000000000000000dead",
+    "label": "VELA-ACCOUNT-001 A.9 item 1, A.13.10 step 2: the keys read on Ethereum (chain 1), driven by the core's key_set_step. Every configuration's verifiers word MUST be 0x100; a key under any other is not a Vela key, even when (x, y) derive the address",
+    "pinnedVerifiers": "0x0000000000000000000000000000000000000000000000000000000000000100"
+  },
   "lowS": {
     "curveOrderN": "0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
     "r": "0x3c8f486e76d61d9e2af0170bda8015f8b4c8943ed71be211751db17dfa890eca",
@@ -376,6 +574,66 @@
           }
         ],
         "chainId": 1,
+        "confirm": {
+          "about": "Executed on a fork of Ethereum (EntryPoint.handleOps from an anvil account): the block and the transaction are the fork's. An agent finds its own the same way.",
+          "blockNumber": "0x19654b1",
+          "request": {
+            "id": 4,
+            "jsonrpc": "2.0",
+            "method": "eth_getLogs",
+            "params": [
+              {
+                "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+                "fromBlock": "0x19654b1",
+                "toBlock": "0x19654b1",
+                "topics": [
+                  [
+                    "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+                    "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f"
+                  ],
+                  "0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908",
+                  "0x000000000000000000000000fef608d14c104ecc10e610cff81759378338292e"
+                ]
+              }
+            ]
+          },
+          "result": [
+            {
+              "address": "0x0000000071727de22e5e9d8baf0edac6f37da032",
+              "blockHash": "0xc1b48c88b81da50dd99bfa0f300ad055e78154a012d56b04397e77736286e8b2",
+              "blockNumber": "0x19654b1",
+              "blockTimestamp": "0x6b20036d",
+              "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+              "logIndex": "0x4",
+              "removed": false,
+              "topics": [
+                "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+                "0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908",
+                "0x000000000000000000000000fef608d14c104ecc10e610cff81759378338292e"
+              ],
+              "transactionHash": "0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f",
+              "transactionIndex": "0x0"
+            },
+            {
+              "address": "0x0000000071727de22e5e9d8baf0edac6f37da032",
+              "blockHash": "0xc1b48c88b81da50dd99bfa0f300ad055e78154a012d56b04397e77736286e8b2",
+              "blockNumber": "0x19654b1",
+              "blockTimestamp": "0x6b20036d",
+              "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000861b3",
+              "logIndex": "0x8",
+              "removed": false,
+              "topics": [
+                "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+                "0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908",
+                "0x000000000000000000000000fef608d14c104ecc10e610cff81759378338292e",
+                "0x0000000000000000000000000000000000000000000000000000000000000000"
+              ],
+              "transactionHash": "0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f",
+              "transactionIndex": "0x0"
+            }
+          ],
+          "transactionHash": "0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f"
+        },
         "estimate": {
           "callGasLimit": "0x14e02",
           "paymasterPostOpGasLimit": "0x0",
@@ -729,6 +987,7 @@
       "rpId": "getvela.app",
       "saltNonce": "0xe35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df51683",
       "savedOnEthereum": {
+        "transactionHash": "0xeef3b7531a87eee2c6685a409e191759a2ed26269e0ab22f81b41f0dddaa1a2f",
         "userOpHash": "0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908"
       },
       "signThisEndpoint": "https://signthis.getvela.app",

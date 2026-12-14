@@ -85,6 +85,7 @@
 		"lifetimeSeconds": 1800,
 		"signatureLayout": "validAfter(6) || validUntil(6) || r(32)=verifier || s(32)=65 || v(1)=0 || len(32) || abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)",
 		"userOperationEventTopic": "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+		"accountDeployedTopic": "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
 		"inBandFee": "maxFeePerGas = maxPriorityFeePerGas = 0; the fee is one CALL leg of the MultiSend batch to the relay quote recipient (native value, or ERC-20 transfer)"
 	},
 	"services": {

@@ -63,7 +63,11 @@ these definitions.
   the chain named in the path (quotes, gas prices, estimates, the account view, a token's
   decimals). It MAY carry an API key: the relay MUST NOT log the path or query of it and MUST NOT
   use it for anything the relay sends or for the Ethereum record guard (§5.4). A relay accepts
-  only `https` to a public host unless its operator opted in (`VELA_RELAY_ALLOW_PRIVATE_RPC`).
+  only `https` to a public host unless its operator opted in (`VELA_RELAY_ALLOW_PRIVATE_RPC`); a
+  header it does not accept is ignored, and when the named RPC fails the relay reads through its
+  own. Sending it is the client's choice: the Vela wallet sends the RPC it reads the chain through;
+  a client that omits it is served from the relay's own RPCs. It changes only where the relay
+  reads, never what a client checks (§4.2 bounds the price by the client's own reading).
 - **`x-vela-rpc-domain`** (response header): the host of the RPC that supplied a read, without
   path or key.
 - **Chains**: any chain id may be named. The relay serves a chain for which it has an RPC (the
@@ -198,7 +202,11 @@ In a stablecoin row S:     F = max(⌈N × usdPrice(native) × 10^decimals(S) ÷
   operation, immediately before it builds the request the person signs, and builds it only from
   readings younger than the chain's re-quote interval: 12 s on Ethereum and its testnets (chain
   ids 1, 11155111, 17000, 560048), 6 s on every other chain, whatever its block time (the Vela
-  core's `fee_policy::requote_interval_ms`). Older readings are read and priced again first.
+  core's `fee_policy::requote_interval_ms`). The readings that count are those the fee and the
+  operation's amounts are built from: the gas price, the estimate, the quote (with its balances
+  and `recipient`), `G`, and any balance the client reads itself. A reading's age runs from the
+  moment its answer arrived, each on its own; the request is built when its bytes are fixed.
+  Older readings are read and priced again first.
   Once signed the fee is fixed. Each tier's cap leaves headroom over the base fee — it
   still funds the whole tier after the base fee rises 20 % (`slow`, `standard`) or 40 % (`fast`) —
   so a signed fee survives a market that moves while the person confirms; when the market outruns it, the operation is repriced down to what it funds,
@@ -512,3 +520,9 @@ amendments; errors in this text are corrected by errata, below. Neither rewrites
   - §4.5: what to ask for is per asset (the fee's `2 × F`, rounded up, and what is sent in its own
     asset, less what the account holds); the placeholder fee leg once funded.
   - §2: what a client does with each answer of `GET /v1/treasury/{chainId}`.
+- **2026-12-14, amendment 3** (spec 111 D16, from the third agent acceptance run).
+  Clarifications; no request or answer changes meaning:
+  - §4.2 freshness: which readings count (the gas price, the estimate, the quote with its
+    balances, `G`, the client's own balance reads) and that each one's age runs from its answer.
+  - §2: `x-vela-rpc-url` is optional; a header the relay does not accept is ignored, a failing
+    one falls back to the relay's own RPCs, and it never changes what a client checks.

@@ -73,6 +73,7 @@ import {
 	concat,
 	createPublicClient,
 	createWalletClient,
+	decodeAbiParameters,
 	decodeEventLog,
 	decodeFunctionData,
 	decodeFunctionResult,
@@ -162,6 +163,7 @@ const ABI = parseAbi([
 	'function getUserOpHash((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature) userOp) view returns (bytes32)',
 	'function handleOps((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature)[] ops, address beneficiary)',
 	'event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)',
+	'event AccountDeployed(bytes32 indexed userOpHash, address indexed sender, address factory, address paymaster)',
 	'event UserOperationRevertReason(bytes32 indexed userOpHash, address indexed sender, uint256 nonce, bytes revertReason)',
 	'error FailedOp(uint256 opIndex, string reason)',
 	'error FailedOpWithRevert(uint256 opIndex, string reason, bytes inner)'
@@ -547,6 +549,32 @@ function runWalkthrough(v, check) {
 		check(`${L}: userOpHash`, userOpHash(op, o.chainId), o.userOpHash);
 		check(`${L}: receipt request conforms`, relayParamsProblems('eth_getUserOperationReceipt', o.receiptRequest.params), []);
 		check(`${L}: UserOperationEvent topics`, o.eventTopics, [params.userOperation.userOperationEventTopic, userOpHash(op, o.chainId), pad(lower(acct.address))]);
+		if (o.confirm) {
+			// A.13.9 step 3: the deploying operation read through the agent's own RPC — one eth_getLogs
+			// for the EntryPoint's AccountDeployed and UserOperationEvent by the computed userOpHash and
+			// the account; both in one transaction, whose hash is the one the record keeps.
+			const uoh = userOpHash(op, o.chainId);
+			const UOE = params.userOperation.userOperationEventTopic;
+			const AD = keccak256(utf8('AccountDeployed(bytes32,address,address,address)'));
+			check('parameters.json accountDeployedTopic = keccak256("AccountDeployed(bytes32,address,address,address)")', params.userOperation.accountDeployedTopic, AD);
+			const f = o.confirm.request.params[0];
+			check(`${L}: confirm = eth_getLogs(EntryPoint, [[AccountDeployed, UserOperationEvent], userOpHash, account], the block)`,
+				[o.confirm.request.method, lower(f.address), f.topics[0].map(lower).sort(), lower(f.topics[1]), lower(f.topics[2]), f.fromBlock === f.toBlock],
+				['eth_getLogs', lower(C.EntryPoint), [AD, UOE].sort(), uoh, pad(lower(acct.address)), true]);
+			const logs = o.confirm.result.filter((l) => lower(l.address) === lower(C.EntryPoint));
+			const ad = logs.map((l) => { try { return { l, e: decodeEventLog({ abi: ABI, ...l }) }; } catch { return null; } }).filter(Boolean);
+			const dep = ad.find((x) => x.e.eventName === 'AccountDeployed');
+			const ev = ad.find((x) => x.e.eventName === 'UserOperationEvent');
+			check(`${L}: confirm AccountDeployed(userOpHash, account, SafeProxyFactory)`,
+				[dep?.e.args.userOpHash, lower(dep?.e.args.sender ?? ''), lower(dep?.e.args.factory ?? '')], [uoh, lower(acct.address), lower(C.SafeProxyFactory)]);
+			check(`${L}: confirm UserOperationEvent(userOpHash, account) success`,
+				[ev?.e.args.userOpHash, lower(ev?.e.args.sender ?? ''), ev?.e.args.success], [uoh, lower(acct.address), true]);
+			check(`${L}: confirm both events in one transaction, in the block asked`,
+				[dep?.l.transactionHash, dep?.l.blockNumber, ev?.l.blockNumber], [ev?.l.transactionHash, f.fromBlock, f.fromBlock]);
+			check(`${L}: confirm transactionHash = the logs'`, o.confirm.transactionHash, ev?.l.transactionHash);
+			check(`walkthrough record: savedOnEthereum.transactionHash = the deploying transaction from the agent's own eth_getLogs`,
+				[w.record.savedOnEthereum.userOpHash, w.record.savedOnEthereum.transactionHash], [uoh, ev?.l.transactionHash]);
+		}
 		if (o.reads.ethereumGetConfiguration) {
 			// The record read on Ethereum: owners = [the shared signer]; its configuration = the key; they derive the address.
 			const owners = decodeFunctionResult({ abi: ABI, functionName: 'getOwners', data: o.reads.ethereumGetOwners.result });
@@ -606,6 +634,41 @@ function runWalkthrough(v, check) {
 	const baseOp = w.operations.find((o) => o.chainId === 8453);
 	check('walkthrough: the USDC sent on Base is parameters.json tokens.list\'s, 6 decimals',
 		[lower(baseOp.calls[0].to), usdcBase.decimals], [usdcBase.address, 6]);
+}
+
+/**
+ * A.9 item 1 / A.13.10 step 2 over recorded chain-1 answers (`reads`: method, params, result):
+ * code; getOwners(); each owner's configuration — the shared signer's getConfiguration(account),
+ * any other owner's own getConfiguration(). Every verifiers word MUST be 0x100; a further owner MUST
+ * be getSigner(x, y, 0x100); key 0 is the shared signer's, the rest sorted by x‖y; they MUST derive
+ * the address. Returns { keys } or { refused, owner? }.
+ */
+function walkKeySet(address, reads) {
+	const call = (to, data) => reads.find((r) => r.method === 'eth_call' && lower(r.params[0].to) === lower(to) && lower(r.params[0].data) === lower(data))?.result;
+	const code = reads.find((r) => r.method === 'eth_getCode' && lower(r.params[0]) === lower(address))?.result;
+	if (!code || /^0x0*$/.test(code)) return { refused: 'not_deployed' };
+	const owners = decodeFunctionResult({ abi: ABI, functionName: 'getOwners', data: call(address, encodeFunctionData({ abi: ABI, functionName: 'getOwners' })) });
+	let key0 = null;
+	const others = [];
+	for (const owner of owners) {
+		const shared = lower(owner) === lower(C.SafeWebAuthnSharedSigner);
+		const data = shared ? encodeFunctionData({ abi: ABI, functionName: 'getConfiguration', args: [address] }) : '0x6bd50cef';
+		const out = call(owner, data);
+		if (!out || size(out) < 96) return shared ? { refused: 'keys_changed' } : { refused: 'foreign_owner', owner: lower(owner) };
+		const [x, y, verifiers] = decodeAbiParameters(parseAbiParameters('uint256, uint256, uint176'), out);
+		const pub = concat(['0x04', pad(toHex(x)), pad(toHex(y))]);
+		if (shared) {
+			if (verifiers !== VERIFIERS || key0) return { refused: 'keys_changed' };
+			key0 = pub;
+		} else {
+			if (verifiers !== VERIFIERS || lower(signerProxy(pub)) !== lower(owner)) return { refused: 'foreign_owner', owner: lower(owner) };
+			others.push(pub);
+		}
+	}
+	if (!key0) return { refused: 'keys_changed' };
+	const keys = [key0, ...others].map(lower);
+	if (lower(deriveAccount(keys).address) !== lower(address)) return { refused: 'keys_changed' };
+	return { keys: foundingOrder(keys).map(lower) };
 }
 
 // ---------------------------------------------------------------------------
@@ -738,6 +801,15 @@ function runVectors() {
 
 	// walkthrough — the whitepaper's A.13 worked example, recomputed from A.13's steps.
 	runWalkthrough(v, check);
+
+	// keySet — A.9 item 1, A.13.10 step 2: the keys read on Ethereum, walked from the rules alone.
+	check('keySet: pinned verifiers word = parameters.json p256Verifiers', String(hexToBigInt(v.keySet.pinnedVerifiers)), String(VERIFIERS));
+	for (const c of v.keySet.cases) {
+		const verdict = walkKeySet(c.address, c.reads);
+		const expect = c.outcome.type === 'keys' ? { keys: c.outcome.keys.map((k) => lower(k.startsWith('0x') ? k : `0x${k}`)) }
+			: { refused: c.outcome.reason, ...(c.outcome.owner ? { owner: lower(c.outcome.owner) } : {}) };
+		check(`keySet: ${c.label}`, JSON.stringify(verdict), JSON.stringify(expect));
+	}
 
 	// safeMessage
 	const sm = v.safeMessage;

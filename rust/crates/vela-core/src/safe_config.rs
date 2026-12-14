@@ -760,6 +760,56 @@ mod tests {
     }
 
     #[test]
+    fn a_proxy_key_under_another_verifiers_word_is_not_a_vela_key() {
+        // whitepaper A.13.10 step 2: every configuration's verifiers word MUST be 0x100. A further
+        // owner that answers its own key with another word — the shape of the factory's proxy for
+        // the same key under a verifier of someone's choosing — is refused and named, even though
+        // (x, y) alone would derive the address.
+        let keys = keys();
+        let address = address_of(&keys);
+        let proxy = proxy_of(&keys[1]);
+        let honest_oracle = honest(&keys);
+        let outcome = run(&address, |r| match r {
+            LookupRequest::EthCall { id, to, .. } if to.eq_ignore_ascii_case(&proxy) => {
+                ok(id, &config_result(&keys[1], 0xdead))
+            }
+            other => honest_oracle(other),
+        });
+        assert_eq!(
+            outcome,
+            KeySetOutcome::Refused {
+                reason: KeySetRefusal::ForeignOwner,
+                owner: Some(proxy.clone())
+            }
+        );
+        // The precompile bits set beside 0x100 are another word too.
+        let outcome = run(&address, |r| match r {
+            LookupRequest::EthCall { id, to, .. }
+                if to.eq_ignore_ascii_case(safe::WEBAUTHN_SIGNER) =>
+            {
+                let key = primitives::from_hex(&keys[0]).unwrap_or_default();
+                ok(
+                    id,
+                    &format!(
+                        "0x{}{}{:0>64}",
+                        word(&key[1..33]),
+                        word(&key[33..65]),
+                        "01000000000000000000000000000000000000000100"
+                    ),
+                )
+            }
+            other => honest_oracle(other),
+        });
+        assert_eq!(
+            outcome,
+            KeySetOutcome::Refused {
+                reason: KeySetRefusal::KeysChanged,
+                owner: None
+            }
+        );
+    }
+
+    #[test]
     fn an_owner_that_is_not_a_vela_key_is_named() {
         let keys = keys();
         let address = address_of(&keys);

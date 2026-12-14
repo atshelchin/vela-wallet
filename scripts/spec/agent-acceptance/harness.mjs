@@ -413,6 +413,16 @@ async function replayOperations(w, out) {
 		if (op.chainId === 1) {
 			const code = await rpc(url, 'eth_getCode', [sender, 'latest']);
 			out.push({ ok: keccak256(code) === PARAMS.account.proxyRuntimeCodeKeccak, label: `A.13 example: ${sender} is saved to Ethereum (its code is a SafeProxy)` });
+			// A.13.9's third basis, as an agent reads it: the deploying operation's two EntryPoint events,
+			// found through its own RPC by the userOpHash it computed; the transaction hash is the logs'.
+			const confirm = w.operations.find((o) => o.chainId === 1).confirm;
+			const logs = await rpc(url, 'eth_getLogs', [{ ...confirm.request.params[0], fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber }]);
+			const uoe = logs.find((l) => l.topics[0] === op.eventTopics[0]);
+			const deployed = logs.find((l) => l.topics[0] !== op.eventTopics[0] && confirm.request.params[0].topics[0].includes(l.topics[0]));
+			const sameTx = !!uoe && !!deployed && uoe.transactionHash === deployed.transactionHash && uoe.transactionHash === tx;
+			out.push({ ok: sameTx && BigInt(`0x${uoe.data.slice(2 + 64, 2 + 128)}`) === 1n,
+				label: `A.13 example: eth_getLogs finds its UserOperationEvent (success) and AccountDeployed in one transaction, ${uoe?.transactionHash?.slice(0, 10)}…` });
+			if (process.env.VELA_PRINT_DEPLOY_LOGS) err(JSON.stringify({ logs, gasUsed: receipt.gasUsed }, null, 1));
 			// The example's message (A.13.11, A.13.14) verifies on chain now that the account has code there.
 			const m = w.message;
 			const answer = await rpc(url, 'eth_call', m.isValidSignature.params);

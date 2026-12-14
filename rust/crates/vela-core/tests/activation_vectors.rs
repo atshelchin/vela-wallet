@@ -78,6 +78,7 @@ fn every_activation_vector_is_the_cores_answer() {
             ))),
             "pre_activation" => parsed(pre_activation_json(
                 activation(),
+                text(input, "basis"),
                 input["storage_durable"].as_bool(),
             )),
             other => panic!("{name}: unknown fn {other}"),

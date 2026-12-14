@@ -974,7 +974,10 @@ pub struct PreActivation {
     /// Receive's warning title: "Until this wallet is saved to Ethereum,
     /// receive on Ethereum only." — or, unconfirmed, "Can't confirm this
     /// wallet is saved to Ethereum" with that sentence as
-    /// [`Self::receive_line_key`].
+    /// [`Self::receive_line_key`]; unconfirmed because the wallet's own Save
+    /// is on its way ([`ActivationBasis::DeploymentPending`]), the gate's
+    /// "This wallet's save to Ethereum is still confirming" in its place —
+    /// Ethereum answered, so "can't confirm" would misstate it.
     pub receive_title_key: String,
     #[cfg_attr(feature = "bindings", ts(optional = nullable))]
     pub receive_line_key: Option<String>,
@@ -993,21 +996,27 @@ pub const RECEIVE_NOT_ACTIVE_KEY: &str = "receive.beforeActivation.notActive";
 pub const RECEIVE_OTHERS_KEY: &str = "receive.beforeActivation.othersLocked";
 
 /// Every corpus key [`pre_activation`] can name — for the corpus test.
-pub const PRE_ACTIVATION_KEYS: [&str; 5] = [
+pub const PRE_ACTIVATION_KEYS: [&str; 6] = [
     CARD_BODY_KEY,
     STORAGE_AT_RISK_KEY,
     RECEIVE_NOT_ACTIVE_KEY,
     RECEIVE_OTHERS_KEY,
     UNKNOWN_REASON_KEY,
+    DEPLOYMENT_PENDING_REASON_KEY,
 ];
 
 /// [`PreActivation`] for a wallet whose activation is `activation`; `None`
-/// once it is active (receive anywhere). `storage_durable` is the browser's
-/// answer to `navigator.storage.persist()` (`Some(false)`: refused or
-/// unavailable; `None`: not asked yet).
+/// once it is active (receive anywhere). `basis` is what the read stood on
+/// ([`ActivationReading::basis`]), when the shell said: like the gate's, it
+/// never changes what may be received where, only how an `Unknown` is said —
+/// on [`ActivationBasis::DeploymentPending`] the wallet's own Save is on its
+/// way, not a read that failed. `storage_durable` is the browser's answer to
+/// `navigator.storage.persist()` (`Some(false)`: refused or unavailable;
+/// `None`: not asked yet).
 #[must_use]
 pub fn pre_activation(
     activation: Activation,
+    basis: Option<ActivationBasis>,
     storage_durable: Option<bool>,
 ) -> Option<PreActivation> {
     if activation.is_active() {
@@ -1018,10 +1027,12 @@ pub fn pre_activation(
         receive_chain_id: ACTIVATION_CHAIN_ID,
         unconfirmed,
         card_body_key: CARD_BODY_KEY.to_owned(),
-        receive_title_key: if unconfirmed {
-            UNKNOWN_REASON_KEY
-        } else {
+        receive_title_key: if !unconfirmed {
             RECEIVE_NOT_ACTIVE_KEY
+        } else if basis == Some(ActivationBasis::DeploymentPending) {
+            DEPLOYMENT_PENDING_REASON_KEY
+        } else {
+            UNKNOWN_REASON_KEY
         }
         .to_owned(),
         receive_line_key: unconfirmed.then(|| RECEIVE_NOT_ACTIVE_KEY.to_owned()),
@@ -1126,11 +1137,20 @@ pub fn activation_call_json(address: &str) -> String {
     serde_json::to_string(&activation_call(address)).unwrap_or_default()
 }
 
-/// [`pre_activation`] as JSON, `None` once the wallet is active.
+/// [`pre_activation`] as JSON, `None` once the wallet is active. `basis` is
+/// the reading's wire name, when there is one.
 #[must_use]
-pub fn pre_activation_json(activation: &str, storage_durable: Option<bool>) -> Option<String> {
-    pre_activation(activation_of_wire(activation), storage_durable)
-        .and_then(|view| serde_json::to_string(&view).ok())
+pub fn pre_activation_json(
+    activation: &str,
+    basis: Option<&str>,
+    storage_durable: Option<bool>,
+) -> Option<String> {
+    pre_activation(
+        activation_of_wire(activation),
+        basis_of_wire(basis),
+        storage_durable,
+    )
+    .and_then(|view| serde_json::to_string(&view).ok())
 }
 
 #[cfg(test)]
@@ -1577,6 +1597,16 @@ mod tests {
                 refusal: GateRefusal::DeploymentPending
             }
         );
+        // Receive says the same — still confirming, not "can't confirm" —
+        // and still offers Ethereum only.
+        let receive = pre_activation(reading.activation, Some(reading.basis), None)
+            .unwrap_or_else(|| unreachable!("pending is not active"));
+        assert_eq!(receive.receive_title_key, DEPLOYMENT_PENDING_REASON_KEY);
+        assert_eq!(
+            receive.receive_line_key.as_deref(),
+            Some(RECEIVE_NOT_ACTIVE_KEY)
+        );
+        assert_eq!(receive.receive_chain_id, ACTIVATION_CHAIN_ID);
         // No providers answered and nothing is pending: no "lapsed" claim.
         let mut quiet = not_on_the_pool_yet();
         quiet.answers.clear();

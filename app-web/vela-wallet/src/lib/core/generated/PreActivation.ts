@@ -40,7 +40,10 @@ card_body_key: string,
  * Receive's warning title: "Until this wallet is saved to Ethereum,
  * receive on Ethereum only." — or, unconfirmed, "Can't confirm this
  * wallet is saved to Ethereum" with that sentence as
- * [`Self::receive_line_key`].
+ * [`Self::receive_line_key`]; unconfirmed because the wallet's own Save
+ * is on its way ([`ActivationBasis::DeploymentPending`]), the gate's
+ * "This wallet's save to Ethereum is still confirming" in its place —
+ * Ethereum answered, so "can't confirm" would misstate it.
  */
 receive_title_key: string, receive_line_key?: string | null, 
 /**

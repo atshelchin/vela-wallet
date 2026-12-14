@@ -1,5 +1,5 @@
 {
- "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own deploying operation read back through its own RPC pool when it has one (`deployments`): Active needs two independent providers (or that operation's `UserOperationEvent` with success = 1 and `AccountDeployed` for its userOpHash and the account, in one transaction, with the SafeProxy's code at the address — basis `own_deployment` — or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\"). `activate_card` (rewritten 2026-12-07) takes the activation quote's FeeView (`fee_view`, null before a quote) and answers each coin's fee and whether Save to Ethereum is shown (some coin's balance covers its fee) — no fee or amount is drawn on the card. Rewritten 2026-12-14: a bundler's receipt (`receipts`, the relay's word) is no longer an input and proves nothing — the client reads its deploying operation's events and code through its own RPC, as A.13.9 requires of agents; events without the SafeProxy's code are `unknown`. Added 2026-12-14: the wallet's own Save on its way. Each deploying operation carries what the pool said of the transaction the relay named (`transaction`: mined | unseen | unanswered — unseen also when none is named yet) and when the wallet submitted it (`submitted_at_ms`, the shell's clock; `now_ms` beside `answers`). Not mined and submitted less than 600,000 ms ago is `unknown`, basis `deployment_pending` — never `not_active`, so Save is not offered twice while the pool lags; a mined transaction proves the deploy or refutes it at once. `not_active` with an own operation behind it (refuted, or unseen past the window, or no time to measure) sets `deployment_lapsed`. `expect` of `activation_from_answers` is `{activation, basis, deployment_lapsed}`. `activate_card` now takes that reading (`reading`; text that is not a reading is no card): `deployment_pending` draws the card as `confirming` (no coins, not enabled), and `lapsed` mirrors `deployment_lapsed`.",
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own deploying operation read back through its own RPC pool when it has one (`deployments`): Active needs two independent providers (or that operation's `UserOperationEvent` with success = 1 and `AccountDeployed` for its userOpHash and the account, in one transaction, with the SafeProxy's code at the address — basis `own_deployment` — or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\"). `activate_card` (rewritten 2026-12-07) takes the activation quote's FeeView (`fee_view`, null before a quote) and answers each coin's fee and whether Save to Ethereum is shown (some coin's balance covers its fee) — no fee or amount is drawn on the card. Rewritten 2026-12-14: a bundler's receipt (`receipts`, the relay's word) is no longer an input and proves nothing — the client reads its deploying operation's events and code through its own RPC, as A.13.9 requires of agents; events without the SafeProxy's code are `unknown`. Added 2026-12-14: the wallet's own Save on its way. Each deploying operation carries what the pool said of the transaction the relay named (`transaction`: mined | unseen | unanswered — unseen also when none is named yet) and when the wallet submitted it (`submitted_at_ms`, the shell's clock; `now_ms` beside `answers`). Not mined and submitted less than 600,000 ms ago is `unknown`, basis `deployment_pending` — never `not_active`, so Save is not offered twice while the pool lags; a mined transaction proves the deploy or refutes it at once. `not_active` with an own operation behind it (refuted, or unseen past the window, or no time to measure) sets `deployment_lapsed`. `expect` of `activation_from_answers` is `{activation, basis, deployment_lapsed}`. `activate_card` now takes that reading (`reading`; text that is not a reading is no card): `deployment_pending` draws the card as `confirming` (no coins, not enabled), and `lapsed` mirrors `deployment_lapsed`. Added 2026-12-15: `pre_activation` takes the reading's `basis` (wire name, absent = none) as the gate does: `unknown` on `deployment_pending` titles Receive with the gate's `activation.gate.deploymentPendingReason` (\"still confirming\": Ethereum answered, the wallet's own Save is on its way) in place of `unknownReason`; Receive stays Ethereum only. The basis never changes what may be received where, and says nothing beside `not_active`.",
  "cases": [
   {
    "name": "code-present",
@@ -3771,6 +3771,124 @@
     "others_key": "receive.beforeActivation.othersLocked",
     "storage_key": "activation.storageAtRisk"
    }
+  },
+  {
+   "name": "pre-own-save-confirming-is-said-so",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.deploymentPendingReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-own-save-confirming-storage-refused",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "storage_durable": false
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.deploymentPendingReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": "activation.storageAtRisk"
+   }
+  },
+  {
+   "name": "pre-unknown-unanswered-cant-confirm",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-unknown-disagreed-cant-confirm",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "disagreed",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-unknown-garbage-basis-cant-confirm",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "confirming",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-not-active-basis-says-nothing-more",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "not_active",
+    "basis": "deployment_pending",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": false,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "receive.beforeActivation.notActive",
+    "receive_line_key": null,
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-active-pending-basis-receives-anywhere",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "active",
+    "basis": "deployment_pending",
+    "storage_durable": null
+   },
+   "expect": null
   },
   {
    "name": "pre-garbage-wire-is-unknown",

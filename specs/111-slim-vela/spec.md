@@ -178,7 +178,9 @@ provider under two names, counts once). Services are never a trust premise, so `
 counts as `Active`.
 
 While the wallet is not `Active` (`NotActive` or `Unknown`), Receive offers Ethereum only and every place says
-what clearing this browser would cost (B14, `activation::pre_activation`).
+what clearing this browser would cost (B14, `activation::pre_activation`). Receive titles an `Unknown` as the gate
+does: "Can't confirm this wallet is saved to Ethereum" — or, on basis `deployment_pending` (2026-12-15), "This
+wallet's save to Ethereum is still confirming" (`activation.gate.deploymentPendingReason`); Ethereum only either way.
 
 ### The gate (B8)
 Every path that submits a UserOp — Send, dApp `eth_sendTransaction` / `wallet_sendCalls` (extension, WalletPair,

@@ -121,7 +121,7 @@ ethereum/pm 的规矩是：**"To add an item to an agenda, simply add a comment"
 
 标题格式：`[实测对象]: what I measured across [范围], and one question about [争议点]`
 
-> **What I did.** Vela is a Safe v1.4.1 account whose owners are WebAuthn P-256 keys, verified on-chain by the precompile at `0x100`. It runs on 24 mainnets today, so I ended up with cross-chain data on EIP-7951 / RIP-7212 behaviour.
+> **What I did.** Vela is a Safe v1.4.1 account whose owners are WebAuthn P-256 keys, verified on-chain by the precompile at `0x100`. It runs on six mainnets today (and ran on 24 before), so I ended up with cross-chain data on EIP-7951 / RIP-7212 behaviour.
 >
 > **What I measured.** [一个小表格：链 / 有无预编译 / gas / 行为差异]
 >

@@ -154,7 +154,7 @@ one-page "how to verify Vela yourself", is
 
 ## Status
 
-Alpha, holding real funds on 24 mainnets — start with small amounts.
+Alpha, holding real funds on six mainnets (Ethereum, BNB Chain, Base, Polygon, Arbitrum, Arc) — start with small amounts.
 The web wallet runs at [wallet.getvela.app](https://wallet.getvela.app),
 including in a phone's browser; the Chrome extension ships from
 [Releases](https://github.com/atshelchin/vela-wallet/releases). There are no
@@ -229,10 +229,10 @@ Vela Wallet uses ERC-4337 account abstraction, so transactions are relayed by a 
 
 ### How Gas Fees Work
 
-Each transaction incurs a gas fee deducted from **your Safe wallet** — in the network's native token by default, or in a supported stablecoin where the bundler offers ERC-20 settlement (Tempo has no native coin, so gas there is always settled in USD stablecoins). The fee consists of:
+Each transaction incurs a gas fee deducted from **your Safe wallet** — in the network's native token by default, or in a supported stablecoin where the bundler offers ERC-20 settlement (Tempo, a network a person can add, has no native coin, so gas there is always settled in USD stablecoins). The fee consists of:
 
 - **On-chain gas cost** — The actual cost to execute the transaction on the blockchain.
-- **Relayer service fee** — one rule in `rust/crates/vela-core/src/app/fee_policy.rs` in the core. Where the relay bills the gas an operation uses (Ethereum, Gnosis, Polygon, BNB Chain and their testnets), the charge is **`settlementGas × inBandFeePerGas`** for the chosen speed (the default is *standard*), plus 12.5% (`FEE_HEADROOM_BPS`: one block's largest base-fee rise, so a quote that moves that much still signs the figure shown; charged, not refunded), with minimums of 0.00001 native units or $0.01 in stablecoins. The wallet refuses a `settlementGas` above the lower of the signed gas limits and 125% of its own gas model + 50,000, and a per-gas price above 3× the same formula on its own gas reading. Against a relay that publishes neither figure, the charge is **3 × the gas limits × the higher of the wallet's and the relay's gas price** (`INBAND_MARKUP`; 2× on Tempo). Either way it is more than the chain burns, and the difference is never refunded. Measured on a Uniswap swap on Base under the 3× rule (spec 083), the charge was about **14×** the on-chain cost ($0.098 against $0.0068). The margin pays the relayer that fronts the gas and runs the infrastructure. Details: [ARCHITECTURE "Fee model"](docs/ARCHITECTURE.md#fee-model).
+- **Relayer service fee** — one rule in `rust/crates/vela-core/src/app/fee_policy.rs` in the core. Where the relay bills the gas an operation uses (Ethereum, Polygon, BNB Chain and their testnets), the charge is **`settlementGas × inBandFeePerGas`** for the chosen speed (the default is *standard*), plus 12.5% (`FEE_HEADROOM_BPS`: one block's largest base-fee rise, so a quote that moves that much still signs the figure shown; charged, not refunded), with minimums of 0.00001 native units or $0.01 in stablecoins. The wallet refuses a `settlementGas` above the lower of the signed gas limits and 125% of its own gas model + 50,000, and a per-gas price above 3× the same formula on its own gas reading. Against a relay that publishes neither figure, the charge is **3 × the gas limits × the higher of the wallet's and the relay's gas price** (`INBAND_MARKUP`; 2× on Tempo). Either way it is more than the chain burns, and the difference is never refunded. Measured on a Uniswap swap on Base under the 3× rule (spec 083), the charge was about **14×** the on-chain cost ($0.098 against $0.0068). The margin pays the relayer that fronts the gas and runs the infrastructure. Details: [ARCHITECTURE "Fee model"](docs/ARCHITECTURE.md#fee-model).
 
 The confirmation screen shows a single quoted total in the fee asset and in fiat, rounded up. The quoted amount and its recipient are part of the signed payload, so the relayer is paid exactly what was shown, and the figures pressed are frozen until the signature: a quote that moves in between signs nothing. Every operation is valid for 30 minutes (`validUntil`), so a relay cannot land it later.
 

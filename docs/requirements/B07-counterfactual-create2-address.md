@@ -19,7 +19,7 @@ day zero; the Safe self-deploys on the first outbound transaction. This is the m
 
 The address must be derivable from nothing but the P-256 public key so that a restored passkey
 (B09) reproduces the exact same wallet with no stored state, and so the address is stable across all
-24 built-in networks (F01). `chainId` is deliberately **not** an input to the salt — that is what
+24 built-in networks (F01; six since spec 111 D14). `chainId` is deliberately **not** an input to the salt — that is what
 makes the address chain-independent. The derivation exists **once**, in
 `rust/crates/vela-core/src/safe.rs` (`compute_safe_address` / `compute_safe_address_multi`), and
 every shell calls it, because a one-bit divergence between re-implementations would strand funds —

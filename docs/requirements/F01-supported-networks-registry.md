@@ -1,5 +1,7 @@
 # F01 · Supported Networks Registry (24 Chains + Custom)
 
+> **Spec 111 D14 (2026-12-14):** the built-in list is six mainnets — Ethereum, BNB Chain, Base, Polygon, Arbitrum, Arc — and their six public testnets. The other networks below left it; one a person used stays as a network they added (`rust/crates/vela-core/src/app/retired_networks.rs`).
+
 > **Spec 111 (2026-12-06) (B3):** chain metadata and logos ship in the build; nothing about a network is fetched (the chain-data service is gone). A network a dApp or a person adds is described by what they gave.
 
 > **Superseded (R23): the code contradicts the network list in part. The 24 mainnets (20 shown by default; Stable, MegaETH, Plume and XRPL EVM hidden) match the code. Not in this document: the built-in list also holds 9 testnets for the testnet environment (spec 105), and every read a signing verdict stands on is asked of two independent providers and chain-id probed first.**

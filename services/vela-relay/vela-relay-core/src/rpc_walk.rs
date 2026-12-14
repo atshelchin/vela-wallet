@@ -184,8 +184,58 @@ impl MissingMethods {
     }
 }
 
+/// The setting that bounds each upstream JSON-RPC call the relay makes while it
+/// answers a request (a quote, an estimate, a gas price, the Ethereum record
+/// guard's read): `VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`.
+pub const UPSTREAM_RPC_TIMEOUT_SETTING: &str = "VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS";
+
+/// Its default: 5 s. It was 1 s (docker) and 2 s (Workers), fixed, and a node
+/// reading cold state answers slower than that: the first read of an account
+/// on a fork of mainnet fetches it from the fork's upstream, and the relay
+/// answered `-32000 … temporarily unavailable` and rested the endpoint for
+/// 30 s (spec 111 D16, the agent acceptance run of 2026-12-14). 5 s is the
+/// executor's own RPC deadline (`VELA_RELAY_EXECUTOR_RPC_TIMEOUT_SECS`).
+pub const DEFAULT_UPSTREAM_RPC_TIMEOUT_MS: u64 = 5_000;
+
+/// The most it may be set to: a request's whole answer is bounded by the
+/// relay's request timeout (docker 30 s), and an endpoint that never answers
+/// costs this much on every walk that reaches it.
+pub const MAX_UPSTREAM_RPC_TIMEOUT_MS: u64 = 60_000;
+
+/// Reads the setting: absent is [`DEFAULT_UPSTREAM_RPC_TIMEOUT_MS`]; otherwise
+/// whole milliseconds from 1 to [`MAX_UPSTREAM_RPC_TIMEOUT_MS`]. Both shells
+/// read it through this one rule.
+///
+/// # Errors
+/// A value that is not such a number, named in the message.
+pub fn upstream_rpc_timeout_ms(value: Option<&str>) -> Result<u64, String> {
+    let Some(value) = value.map(str::trim) else {
+        return Ok(DEFAULT_UPSTREAM_RPC_TIMEOUT_MS);
+    };
+    match value.parse::<u64>() {
+        Ok(ms) if (1..=MAX_UPSTREAM_RPC_TIMEOUT_MS).contains(&ms) => Ok(ms),
+        _ => Err(format!(
+            "invalid {UPSTREAM_RPC_TIMEOUT_SETTING}: `{value}` (whole milliseconds, 1 to {MAX_UPSTREAM_RPC_TIMEOUT_MS})"
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_upstream_deadline_defaults_to_five_seconds_and_is_bounded() {
+        assert_eq!(super::upstream_rpc_timeout_ms(None), Ok(5_000));
+        assert_eq!(super::upstream_rpc_timeout_ms(Some("1500")), Ok(1_500));
+        assert_eq!(super::upstream_rpc_timeout_ms(Some(" 60000 ")), Ok(60_000));
+        for bad in ["0", "60001", "-1", "1.5", "5s", ""] {
+            let error = super::upstream_rpc_timeout_ms(Some(bad)).unwrap_err();
+            assert!(
+                error.contains("VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS"),
+                "{bad}: {error}"
+            );
+        }
+    }
+
     use serde_json::json;
 
     use super::{

@@ -125,7 +125,8 @@ Before pointing production traffic at a second deployment:
   degrade to floats through JS `JSON.parse`/structured clone. The queue
   envelope travels as its exact JSON text for the same reason.
 - workerd's `fetch` has no native timeout — every outbound request in this
-  shell races a `Delay` (metadata 10 s, Binance/RPC 2 s, executor RPC
-  `VELA_RELAY_EXECUTOR_RPC_TIMEOUT_SECS`, Telegram 5 s).
+  shell races a `Delay` (metadata 10 s, Binance 2 s, the reads a request
+  makes `VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS` (default 5 s, as docker), executor
+  RPC `VELA_RELAY_EXECUTOR_RPC_TIMEOUT_SECS`, Telegram 5 s).
 - Alert suppression slots live in each chain's TreasuryDO (the docker Redis
   `SET NX PX` semantics), so alert dedup is strongly consistent per chain.

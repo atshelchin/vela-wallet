@@ -18,7 +18,6 @@ use vela_relay_core::{
 pub const USER_RPC_URL_HEADER: &str = "x-vela-rpc-url";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(1);
 const METADATA_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const METADATA_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const METADATA_REQUEST_ATTEMPTS: usize = 3;
@@ -28,6 +27,7 @@ const CHAIN_METADATA_CACHE_TTL: Duration = Duration::from_secs(60 * 60);
 const MAX_CHAIN_METADATA_CACHE_ENTRIES: usize = 512;
 
 static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
+static UPSTREAM_REQUEST_TIMEOUT: OnceLock<Duration> = OnceLock::new();
 static METADATA_HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
 static FAILED_RPCS: OnceLock<FailedRpcCache> = OnceLock::new();
 static CHAIN_METADATA_CACHE: OnceLock<Mutex<HashMap<u64, CachedChainMetadata>>> = OnceLock::new();
@@ -402,13 +402,32 @@ pub async fn erc20_decimals(
 }
 
 fn http_client() -> &'static Client {
-    HTTP_CLIENT.get_or_init(|| {
-        Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .expect("HTTP client configuration must be valid")
-    })
+    HTTP_CLIENT.get_or_init(|| upstream_client(upstream_request_timeout()))
+}
+
+/// The client of the upstream reads: `timeout` bounds each call, connecting
+/// included.
+fn upstream_client(timeout: Duration) -> Client {
+    Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT.min(timeout))
+        .timeout(timeout)
+        .build()
+        .expect("HTTP client configuration must be valid")
+}
+
+/// Set once at startup from `VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`, before the
+/// first read; later calls are ignored.
+pub fn set_upstream_request_timeout(timeout: Duration) {
+    let _ = UPSTREAM_REQUEST_TIMEOUT.set(timeout);
+}
+
+fn upstream_request_timeout() -> Duration {
+    UPSTREAM_REQUEST_TIMEOUT
+        .get()
+        .copied()
+        .unwrap_or(Duration::from_millis(
+            vela_relay_core::rpc_walk::DEFAULT_UPSTREAM_RPC_TIMEOUT_MS,
+        ))
 }
 
 /// Set once at startup from `VELA_RELAY_CHAIN_DIRECTORY_URL`; later calls are ignored.
@@ -1009,7 +1028,7 @@ mod tests {
         ChainMetadata, FailedRpcCache, MetadataError, SimulationUpstreamError, TreasurySources,
         fetch_chain_metadata_once, fetch_result, fetch_simulation_result, first_result,
         first_simulation_result, parse_rpc_url, parse_rpc_url_under, redacted_rpc_url,
-        response_rpc_url, rpc_domain,
+        response_rpc_url, rpc_domain, upstream_client, upstream_request_timeout,
     };
     use axum::{http::HeaderValue, routing::get};
     use vela_relay_core::{rpc_host::RpcHostPolicy, treasury::ProbeFailure};
@@ -1399,6 +1418,43 @@ mod tests {
                 .unwrap();
         assert_eq!(second_result.value, json!("0x64"));
         assert_eq!(*limited_calls.lock().unwrap(), 1);
+        server.abort();
+    }
+
+    /// A node reading cold state (a fork's first touch of an account) answers
+    /// in seconds: the default deadline waits for it, the old fixed 1 s did not.
+    #[tokio::test]
+    async fn the_upstream_deadline_waits_for_a_slow_node_and_is_configurable() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                Router::new().route(
+                    "/",
+                    post(|| async {
+                        tokio::time::sleep(Duration::from_millis(1_500)).await;
+                        Json(json!({ "jsonrpc": "2.0", "id": 1, "result": "0x64" }))
+                    }),
+                ),
+            )
+            .await
+            .unwrap();
+        });
+        let url = format!("http://{address}/");
+
+        assert_eq!(upstream_request_timeout(), Duration::from_secs(5));
+        let patient = upstream_client(upstream_request_timeout());
+        assert_eq!(
+            fetch_result(&patient, &url, "eth_getCode", &json!([])).await,
+            Ok(json!("0x64"))
+        );
+        let hasty = upstream_client(Duration::from_millis(1_000));
+        assert!(
+            fetch_result(&hasty, &url, "eth_getCode", &json!([]))
+                .await
+                .is_err()
+        );
         server.abort();
     }
 

@@ -2,6 +2,8 @@
 //! Mirrors the docker shell's `utils::rpc` metadata path: same directory URL,
 //! same retry cadence, same filtering; transport itself is shell-owned.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde::Deserialize;
 use serde_json::Value;
 use vela_relay_core::{chain_directory::Listing, rpc_host::RpcHostPolicy};
@@ -272,9 +274,18 @@ pub async fn json_rpc(url: &str, method: &str, params: &Value) -> Result<Option<
     }
 }
 
-/// Per-attempt deadline for chain JSON-RPC calls (docker: 1 s request + 1 s
-/// connect timeouts).
-const RPC_FETCH_TIMEOUT_MS: u64 = 2_000;
+/// Per-attempt deadline for chain JSON-RPC calls made while answering a
+/// request (`VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`, the docker shell's same
+/// setting; `rpc_walk::upstream_rpc_timeout_ms`). An isolate serves one
+/// request at a time, and every request that reads a chain sets it from the
+/// configuration first ([`set_upstream_timeout_ms`]).
+static RPC_FETCH_TIMEOUT_MS: AtomicU64 =
+    AtomicU64::new(vela_relay_core::rpc_walk::DEFAULT_UPSTREAM_RPC_TIMEOUT_MS);
+
+/// The deadline [`json_rpc`] and [`json_rpc_simulation`] give each call.
+pub fn set_upstream_timeout_ms(ms: u64) {
+    RPC_FETCH_TIMEOUT_MS.store(ms, Ordering::Relaxed);
+}
 
 /// POST one JSON-RPC envelope and return the whole reply envelope.
 async fn json_rpc_raw(url: &str, method: &str, params: &Value) -> Result<Value, String> {
@@ -304,7 +315,9 @@ async fn json_rpc_raw(url: &str, method: &str, params: &Value) -> Result<Value, 
             .map_err(|error| error.to_string())?;
         response.json().await.map_err(|error| error.to_string())
     };
-    let deadline = Delay::from(std::time::Duration::from_millis(RPC_FETCH_TIMEOUT_MS));
+    let deadline = Delay::from(std::time::Duration::from_millis(
+        RPC_FETCH_TIMEOUT_MS.load(Ordering::Relaxed),
+    ));
     match select(std::pin::pin!(request), deadline).await {
         Either::Left((result, _)) => result,
         Either::Right(((), _)) => Err("upstream request timed out".into()),

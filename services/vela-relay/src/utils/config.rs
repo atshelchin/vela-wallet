@@ -57,6 +57,9 @@ pub struct Config {
     /// Which RPC hosts the relay calls: public `https` only, unless a relay
     /// run beside a private chain opts in (`VELA_RELAY_ALLOW_PRIVATE_RPC`).
     pub rpc_host_policy: RpcHostPolicy,
+    /// The deadline of each upstream JSON-RPC call made while answering a
+    /// request (`VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`, default 5 s).
+    pub upstream_rpc_timeout: Duration,
 }
 
 #[derive(Clone, Debug)]
@@ -296,6 +299,13 @@ impl Config {
             settlement_recipient: settlement_recipient()?,
             chain_directory: chain_directory()?,
             rpc_host_policy: rpc_host_policy()?,
+            upstream_rpc_timeout: Duration::from_millis(
+                vela_relay_core::rpc_walk::upstream_rpc_timeout_ms(
+                    optional_value(vela_relay_core::rpc_walk::UPSTREAM_RPC_TIMEOUT_SETTING)?
+                        .as_deref(),
+                )
+                .map_err(ConfigError)?,
+            ),
         })
     }
 }

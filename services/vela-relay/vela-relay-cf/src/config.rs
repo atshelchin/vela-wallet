@@ -26,6 +26,9 @@ pub struct CfConfig {
     pub rpc_host_policy: RpcHostPolicy,
     /// Per-request executor RPC deadline (docker `rpc_timeout`, default 5 s).
     pub rpc_timeout_ms: u64,
+    /// Each upstream read's deadline while answering a request
+    /// (`VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`, default 5 s; docker the same).
+    pub upstream_rpc_timeout_ms: u64,
     /// Treasury lease TTL (docker `lease_ttl`, default 30 s).
     pub lease_ttl_ms: u64,
     /// Receipt-probe throttle interval (docker `receipt_poll_interval`,
@@ -229,6 +232,9 @@ impl CfConfig {
                 None => std::collections::BTreeMap::new(),
             },
             rpc_host_policy: rpc_host_policy(env)?,
+            upstream_rpc_timeout_ms: vela_relay_core::rpc_walk::upstream_rpc_timeout_ms(
+                var(env, vela_relay_core::rpc_walk::UPSTREAM_RPC_TIMEOUT_SETTING).as_deref(),
+            )?,
             rpc_timeout_ms: u64_var(env, "VELA_RELAY_EXECUTOR_RPC_TIMEOUT_SECS", 5)?
                 .saturating_mul(1_000),
             lease_ttl_ms: u64_var(env, "VELA_RELAY_EXECUTOR_LEASE_TTL_SECS", 30)?

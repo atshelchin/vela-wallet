@@ -14,9 +14,11 @@ fn main() -> Result<(), AppError> {
     utils::logging::init(&config.logging)?;
     utils::rpc::set_chain_directory(config.chain_directory.clone());
     utils::rpc::set_rpc_host_policy(config.rpc_host_policy);
+    utils::rpc::set_upstream_request_timeout(config.upstream_rpc_timeout);
     tracing::info!(
         chain_directory = config.chain_directory.base_url(),
         rpc_host_policy = ?config.rpc_host_policy,
+        upstream_rpc_timeout_ms = config.upstream_rpc_timeout.as_millis(),
         "chain directory configured"
     );
     if let Some(address) = config.settlement_recipient.as_deref() {

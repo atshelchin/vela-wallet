@@ -73,6 +73,9 @@
     // private chain only, and of little use on Workers (docs/rpc.md). Vela's
     // own deployment never sets it.
     // "VELA_RELAY_ALLOW_PRIVATE_RPC": "false"
+    // Optional; absent = 5000. The deadline, in milliseconds (1 to 60000), of
+    // each chain read a request makes (docker: the same setting).
+    // "VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS": "5000"
   }
   // Secrets (never in this file): OPERATOR_SECRET, ALCHEMY_API_KEY,
   // TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — set via `wrangler secret put`.

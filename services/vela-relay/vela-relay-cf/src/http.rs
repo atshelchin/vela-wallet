@@ -15,7 +15,7 @@ use worker::{Env, Request, Response, Result};
 
 use crate::{
     admission,
-    arms::rpc::USER_RPC_URL_HEADER,
+    arms::{market, rpc::USER_RPC_URL_HEADER},
     config::CfConfig,
     proto::{RecordCommand, RecordReply},
 };
@@ -86,6 +86,7 @@ pub async fn handle(mut req: Request, env: Env) -> Result<Response> {
                     return json_error(500, "configuration error");
                 }
             };
+            market::set_upstream_timeout_ms(config.upstream_rpc_timeout_ms);
             let Some(address) = config.settlement_recipient.clone() else {
                 return json_error(503, "settlement recipient is not configured");
             };
@@ -145,6 +146,7 @@ pub async fn handle(mut req: Request, env: Env) -> Result<Response> {
                     return json_error(500, "configuration error");
                 }
             };
+            market::set_upstream_timeout_ms(config.upstream_rpc_timeout_ms);
             let Some(settlement_recipient) = config.settlement_recipient.clone() else {
                 return json_error(503, "settlement recipient is not configured");
             };
@@ -227,6 +229,7 @@ pub async fn handle(mut req: Request, env: Env) -> Result<Response> {
                     return Response::error("configuration error", 500);
                 }
             };
+            market::set_upstream_timeout_ms(config.upstream_rpc_timeout_ms);
             let user_rpc_url = req.headers().get(USER_RPC_URL_HEADER).ok().flatten();
             let body = req.bytes().await?;
             let mut rpc_domain = None;

@@ -2232,63 +2232,65 @@ describe('the fee-coin sheet', () => {
 // ---------------------------------------------------------------------------
 
 describe('the picker narrows to the sidebar chain and the class chips', () => {
-	const XDAI: SendToken = {
+	const POL_COIN: SendToken = {
 		...ETH,
-		network: 'gnosis-mainnet',
-		chain_id: 100,
-		symbol: 'XDAI',
+		network: 'matic-mainnet',
+		chain_id: 137,
+		symbol: 'POL',
 		balance: '71.39',
 		price_usd: 1
 	};
-	const send = { tokens: [USDT, ETH, XDAI], stage: 'select_token' as const };
+	const send = { tokens: [USDT, ETH, POL_COIN], stage: 'select_token' as const };
 
 	it('classes a chain coin as gas, a stable by symbol, the rest as other', () => {
 		expect(sendTokenClass(ETH)).toBe('gas');
-		expect(sendTokenClass(XDAI)).toBe('gas');
+		expect(sendTokenClass(POL_COIN)).toBe('gas');
 		expect(sendTokenClass(USDT)).toBe('stable');
 		expect(sendTokenClass({ ...USDT, symbol: 'LINK' })).toBe('other');
 	});
 
 	it('shows every token with no filter, and the chips read "all" selected', () => {
 		const model = liveSendPick(pickModel(), inputs(send));
-		expect(model.rows.map((r) => r.ticker)).toEqual(['USDT', 'ETH', 'XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['USDT', 'ETH', 'POL']);
 		expect(model.filters.find((f) => f.selected)?.id).toBe('all');
 		expect(model.header.pill?.label).toBe(m['componentsUi.networkFilter.pillAll']);
 	});
 
 	it('narrows to the chosen chain and names it on the pill', () => {
-		const model = liveSendPick(pickModel(), { ...inputs(send), chainFilter: 100 });
-		expect(model.rows.map((r) => r.ticker)).toEqual(['XDAI']);
-		expect(model.header.pill?.label).toBe('Gnosis');
+		const model = liveSendPick(pickModel(), { ...inputs(send), chainFilter: 137 });
+		expect(model.rows.map((r) => r.ticker)).toEqual(['POL']);
+		expect(model.header.pill?.label).toBe('Polygon');
 		expect(model.header.pill?.dots).toHaveLength(1);
 	});
 
 	it('narrows to a class, and the index a tap emits is into the same list', () => {
 		const filters = { classFilter: 'gas' as const };
 		const model = liveSendPick(pickModel(), { ...inputs(send), ...filters });
-		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'POL']);
 		expect(model.filters.find((f) => f.selected)?.id).toBe('gas');
-		// The page resolves the row the same way, so row 1 IS XDAI.
-		expect(visibleSendTokens({ ...EMPTY_SEND, ...send }, filters)[1]).toBe(XDAI);
+		// The page resolves the row the same way, so row 1 IS POL.
+		expect(visibleSendTokens({ ...EMPTY_SEND, ...send }, filters)[1]).toBe(POL_COIN);
 	});
 
 	// Issue 312: a code that named a network. The core has already narrowed
 	// `tokens` to it; the picker says which network, and a sidebar filter left
 	// on another one must not hide the payer's holdings there.
 	it('says which network a scanned code named, and no sidebar filter hides it', () => {
-		const named = { tokens: [XDAI], stage: 'select_token' as const, request_chain_id: 100 };
+		const named = { tokens: [POL_COIN], stage: 'select_token' as const, request_chain_id: 137 };
 		const model = liveSendPick(pickModel(), { ...inputs(named), chainFilter: 1 });
-		expect(model.rows.map((r) => r.ticker)).toEqual(['XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['POL']);
 		// No pill: a network sheet could choose nothing the list would follow.
 		expect(model.header.pill).toBeUndefined();
-		expect(model.notice?.text).toBe(fill(m['receive.shareCardNetworkNote'], { network: 'Gnosis' }));
-		expect(visibleSendTokens({ ...EMPTY_SEND, ...named }, { chainFilter: 1 })).toEqual([XDAI]);
+		expect(model.notice?.text).toBe(
+			fill(m['receive.shareCardNetworkNote'], { network: 'Polygon' })
+		);
+		expect(visibleSendTokens({ ...EMPTY_SEND, ...named }, { chainFilter: 1 })).toEqual([POL_COIN]);
 
 		// Nothing held there: the notice is why the list is empty.
 		const nothing = liveSendPick(pickModel(), inputs({ ...named, tokens: [] }));
 		expect(nothing.rows).toHaveLength(0);
 		expect(nothing.empty).toBe(m['send.noTokensWithBalance']);
-		expect(nothing.notice?.text).toContain('Gnosis');
+		expect(nothing.notice?.text).toContain('Polygon');
 
 		// No network named, no notice.
 		expect(liveSendPick(pickModel(), inputs(send)).notice).toBeUndefined();
@@ -2296,11 +2298,11 @@ describe('the picker narrows to the sidebar chain and the class chips', () => {
 
 	it('keeps the sweep ticks aligned to the narrowed rows', () => {
 		const model = liveSendPick(pickModel(), {
-			...inputs({ ...send, multi_selected_ids: [sendTokenId(XDAI)], multi_chain_id: 100 }),
+			...inputs({ ...send, multi_selected_ids: [sendTokenId(POL_COIN)], multi_chain_id: 137 }),
 			sweepPicking: true,
 			classFilter: 'gas'
 		});
-		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'POL']);
 		expect(model.selection?.selected).toEqual([false, true]);
 		expect(model.selection?.dimmed).toEqual([true, false]);
 	});

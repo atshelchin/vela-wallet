@@ -28,10 +28,10 @@ const NAMELESS = 1625;
 
 describe('the networks a report lists as unreachable', () => {
 	it('are named — a network the wallet has, by its name', () => {
-		expect(unreachableNetworkNames([1, 56, 100], en.bugReport.chainFallback)).toEqual([
+		expect(unreachableNetworkNames([1, 56, 137], en.bugReport.chainFallback)).toEqual([
 			'Ethereum',
 			'BNB Chain',
-			'Gnosis'
+			'Polygon'
 		]);
 	});
 

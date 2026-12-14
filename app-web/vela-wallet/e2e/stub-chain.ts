@@ -371,6 +371,9 @@ export async function poolCall(
 	);
 }
 
+/** The legacy registry's chain (`registry_chain::REGISTRY_CHAIN`). */
+const REGISTRY_CHAIN = 100;
+
 /**
  * ABI-encode `aggregate3 -> Result[]` — the inverse of the app's
  * `decAggregate3`. A dynamic array of dynamic `(bool success, bytes
@@ -412,13 +415,25 @@ export function abiWord(n: number | bigint): string {
  * A stub RPC on every chain is the test's plumbing, not the person's own
  * node: on a device not settled yet it would keep every Vela network shown
  * on the person's word in the lists (owner decision 2026-10-29). So the
- * device is settled first, as a fresh profile — the twenty shown by default
- * — unless the test settled it already.
+ * device is settled first, as a fresh profile — every network shown by
+ * default — unless the test settled it already.
  */
 export async function seedNetworkOverrides(
 	page: Page,
 	entries: { chainId: number; rpcURL: string; onlyMine?: boolean }[]
 ): Promise<void> {
+	// Spec 111 D14: the legacy registry's chain (Gnosis, 100) is no built-in
+	// network any more, so a run that stubs every network in the table would
+	// leave the wallet's registry reads to the public nodes. Where every entry
+	// is one stub's `<base>/<chain id>`, that chain is stubbed too.
+	const base = entries[0]?.rpcURL.replace(/\/\d+$/, '');
+	if (
+		base !== undefined &&
+		entries.every((e) => e.rpcURL === `${base}/${e.chainId}`) &&
+		!entries.some((e) => e.chainId === REGISTRY_CHAIN)
+	) {
+		entries = [...entries, { chainId: REGISTRY_CHAIN, rpcURL: `${base}/${REGISTRY_CHAIN}` }];
+	}
 	await page.evaluate((rows) => {
 		return new Promise<void>((resolve, reject) => {
 			const open = indexedDB.open('vela', 1);
@@ -432,6 +447,13 @@ export async function seedNetworkOverrides(
 				shown.onsuccess = () => {
 					if (shown.result === undefined)
 						kv.put(JSON.stringify({ version: 1, shown: [] }), 'vela.shownNetworks');
+				};
+				// …and settled for D14 as a fresh profile, so a stub of the
+				// registry's chain is never read as a network the person kept.
+				const retired = kv.get('vela.retiredNetworks');
+				retired.onsuccess = () => {
+					if (retired.result === undefined)
+						kv.put(JSON.stringify({ version: 1, kept: [] }), 'vela.retiredNetworks');
 				};
 				tx.oncomplete = () => resolve();
 				tx.onerror = () => reject(tx.error);

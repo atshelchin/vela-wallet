@@ -76,7 +76,7 @@ describe('the public tier is the core’s curated list', () => {
 	});
 
 	it('sits after the built-in default and before the core’s built-in RPCs, in the core’s order', async () => {
-		for (const chainId of [1, 56, 137, 42161, 10, 8453, 43114, 100, 196, 42220, 57073]) {
+		for (const chainId of [1, 56, 137, 42161, 8453]) {
 			const network = builtin(chainId);
 			const curated = publicRpcs(chainId);
 			expect(curated.length, network.displayName).toBeGreaterThan(0);
@@ -105,10 +105,13 @@ describe('the public tier is the core’s curated list', () => {
 				expect(url, network.displayName).not.toMatch(/1rpc\.io|bsc\.drpc\.org/);
 			}
 		}
-		// Celo and Ink have a public node now: their defaults time out from
-		// some networks, and there was nothing behind them.
-		expect(publicRpcs(42220)).toEqual(['https://celo-rpc.publicnode.com']);
-		expect(publicRpcs(57073)).toEqual(['https://rpc-qnd.inkonchain.com']);
+		// Spec 111 D14: a retired network has no curated tier of Vela's; the
+		// legacy registry's chain (Gnosis) keeps its own, for the sign-in read.
+		expect(publicRpcs(42220)).toEqual([]);
+		expect(publicRpcs(100)).toEqual([
+			'https://gnosis-rpc.publicnode.com',
+			'https://gnosis.gateway.tenderly.co'
+		]);
 	});
 
 	it('a chain the core curates nothing for has no public tier — a custom network, say', async () => {
@@ -162,9 +165,9 @@ describe("a built-in chain's bundler", () => {
 	// goes on showing a green badge for a URL nothing calls.
 	it('ignores a stale override snapshot, whatever host it names', async () => {
 		saveServiceEndpoints({ bundlerServiceURL: 'https://my-relay.example' });
-		config.value = { bundlerURL: 'https://vela-relay.getvela.app/100' };
-		expect(await collectBundlerUrls(100, NEVER_BANNED)).toEqual([
-			{ url: 'https://my-relay.example/100', source: 'builtin' }
+		config.value = { bundlerURL: 'https://vela-relay.getvela.app/137' };
+		expect(await collectBundlerUrls(137, NEVER_BANNED)).toEqual([
+			{ url: 'https://my-relay.example/137', source: 'builtin' }
 		]);
 	});
 });

@@ -72,8 +72,19 @@ vi.mock('./chainlink-feeds', () => ({
 
 vi.mock('./networks', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('./networks')>();
-	const only = actual.getAllNetworksSync().filter((n) => n.chainId === BASE || n.chainId === CELO);
-	return { ...actual, getAllNetworksSync: () => only };
+	const base = actual.getAllNetworksSync().find((n) => n.chainId === BASE)!;
+	// Celo is no network Vela ships since spec 111 D14: a person who held
+	// something there keeps it as a network of their own.
+	const celo = {
+		...base,
+		id: 'custom-42220',
+		displayName: 'Celo',
+		chainId: CELO,
+		rpcURL: 'https://celo-rpc.publicnode.com',
+		explorerURL: 'https://celoscan.io'
+	};
+	const only = [base, celo];
+	return { ...actual, getAllNetworksSync: () => only, spaceNetworksSync: () => only };
 });
 
 import { clearTokenCache, fetchTokens } from './wallet-api';
@@ -123,7 +134,9 @@ describe('the balance read plan is the core’s (spec 082 RE9)', () => {
 
 	it("Celo's GoldToken is the native coin, so it is not read a second time as a token", async () => {
 		await fetchTokens(ADDRESS);
-		expect(balanceReads(CELO)).toEqual(['native', ...builtinStables(CELO)]);
+		// No built-in stablecoin on a network the person keeps (spec 111 D14).
+		expect(builtinStables(CELO)).toEqual([]);
+		expect(balanceReads(CELO)).toEqual(['native']);
 		expect(balanceReads(CELO)).not.toContain(GOLD_TOKEN.toLowerCase());
 	});
 });

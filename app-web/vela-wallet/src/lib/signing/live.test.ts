@@ -224,7 +224,7 @@ function requestBlocks(model: { blocks: Block[] }): Block[] {
  * the person's moves — a transaction Vela checked, so its confirm is plain.
  * Without one a transaction is unread and signs only "… anyway".
  */
-function checked(chainId = 100): SimEnded {
+function checked(chainId = 137): SimEnded {
 	const verdict = simOutcome(
 		identity.address,
 		witnessed(JSON.stringify({ result: [{ calls: [{ status: '0x1', logs: [] }] }] }))
@@ -2157,7 +2157,7 @@ describe('a plain send is a send (G14)', () => {
 		...OPEN_SIGN,
 		request: {
 			...REQUEST,
-			chain_id: 100,
+			chain_id: 137,
 			method: 'eth_sendTransaction',
 			params_json: JSON.stringify([{ to: TO, value }])
 		}
@@ -2174,7 +2174,7 @@ describe('a plain send is a send (G14)', () => {
 					to: params.to,
 					data: null,
 					value: params.value === undefined ? null : String(params.value),
-					chain_id: 100,
+					chain_id: 137,
 					locale: toClearLocale({ number: 'comma_dot', date: 'iso', time: 'h24' })
 				})
 			);
@@ -2184,7 +2184,7 @@ describe('a plain send is a send (G14)', () => {
 		}
 	}
 
-	it('−0.001 xDAI to the recipient: "Send", the amount card, the party, "Confirm send"', () => {
+	it('−0.001 POL to the recipient: "Send", the amount card, the party, "Confirm send"', () => {
 		const clear = coreView('0x38d7ea4c68000');
 		expect(clear.surface).toBe('plain_send');
 		const model = buildSigningModel(
@@ -2195,7 +2195,7 @@ describe('a plain send is a send (G14)', () => {
 			{
 				kind: 'amount',
 				// U+2212, never an ASCII hyphen (spec 082 G19/RJ15).
-				line: { sign: '\u2212', value: '0.001', symbol: 'xDAI', tone: 'neutral' }
+				line: { sign: '\u2212', value: '0.001', symbol: 'POL', tone: 'neutral' }
 			},
 			{
 				kind: 'party',
@@ -2215,7 +2215,7 @@ describe('a plain send is a send (G14)', () => {
 		expect(clear.surface).toBe('plain_send');
 		const model = buildSigningModel(inputs({ sign: tx('0x0'), clear, sim: checked() }))!;
 		const amount = model.blocks.find((b) => b.kind === 'amount');
-		expect(amount).toMatchObject({ line: { sign: '', value: '0', symbol: 'xDAI' } });
+		expect(amount).toMatchObject({ line: { sign: '', value: '0', symbol: 'POL' } });
 		expect(model.confirm.action).toBe(m.confirmPlain);
 	});
 
@@ -2384,8 +2384,8 @@ describe('the words after a refusal, the fiat, and the estimate’s warning (spe
 });
 
 /**
- * 089 S1 — what you see is what you sign, for a batch. `[1 wei → A, 1 xDAI →
- * B]` read "Send 0.000…1 xDAI to A"; the 1 xDAI to B was only in the raw
+ * 089 S1 — what you see is what you sign, for a batch. `[1 wei → A, 1 POL →
+ * B]` read "Send 0.000…1 POL to A"; the 1 POL to B was only in the raw
  * JSON. The sheet the REAL core and the REAL kickoff build must list every
  * call, and its headline must not be call 1's.
  */
@@ -2396,7 +2396,7 @@ describe('a batch shows every call (089 S1)', () => {
 		...OPEN_SIGN,
 		request: {
 			...REQUEST,
-			chain_id: 100,
+			chain_id: 137,
 			method: 'wallet_sendCalls',
 			kind: 'batch',
 			params_json: JSON.stringify([
@@ -2428,7 +2428,7 @@ describe('a batch shows every call (089 S1)', () => {
 
 	const text = (blocks: unknown) => JSON.stringify(blocks);
 
-	it('[1 wei → A, 1 xDAI → B]: both sends, both recipients, the total — and no "Send" headline', () => {
+	it('[1 wei → A, 1 POL → B]: both sends, both recipients, the total — and no "Send" headline', () => {
 		const sign = batchSign([
 			{ to: A, value: '0x1' },
 			{ to: B, value: '0xde0b6b3a7640000' }
@@ -2438,8 +2438,8 @@ describe('a batch shows every call (089 S1)', () => {
 		const all = text(model.blocks).toLowerCase();
 		expect(all).toContain(A.toLowerCase());
 		expect(all).toContain(B.toLowerCase());
-		expect(all).toContain('0.000000000000000001 xdai');
-		expect(all).toContain('\u22121 xdai');
+		expect(all).toContain('0.000000000000000001 pol');
+		expect(all).toContain('\u22121 pol');
 		// Every call its own card, in the order they run.
 		const cards = model.blocks.filter((b) => b.kind === 'card');
 		expect(cards).toEqual([
@@ -2448,7 +2448,7 @@ describe('a batch shows every call (089 S1)', () => {
 				title: fill(m.batchStep, { index: '1', action: m.intentSend }),
 				tone: 'neutral',
 				rows: [
-					{ label: m.labelAmount, value: '\u22120.000000000000000001 xDAI' },
+					{ label: m.labelAmount, value: '\u22120.000000000000000001 POL' },
 					{ label: m.labelRecipient, value: clear.batch!.calls[0].plain_send!.to, mono: true }
 				]
 			},
@@ -2457,7 +2457,7 @@ describe('a batch shows every call (089 S1)', () => {
 				title: fill(m.batchStep, { index: '2', action: m.intentSend }),
 				tone: 'neutral',
 				rows: [
-					{ label: m.labelAmount, value: '\u22121 xDAI' },
+					{ label: m.labelAmount, value: '\u22121 POL' },
 					{ label: m.labelRecipient, value: clear.batch!.calls[1].plain_send!.to, mono: true }
 				]
 			}
@@ -2465,7 +2465,7 @@ describe('a batch shows every call (089 S1)', () => {
 		// And what the whole batch moves.
 		expect(model.blocks).toContainEqual({
 			kind: 'rows',
-			rows: [{ label: m.labelTotal, value: '\u22121.000000000000000001 xDAI' }]
+			rows: [{ label: m.labelTotal, value: '\u22121.000000000000000001 POL' }]
 		});
 		// The headline names the batch, not call 1.
 		expect(model.blocks[0]).toEqual({ kind: 'intent', text: m.intentBatch, tone: 'neutral' });
@@ -2643,7 +2643,7 @@ describe('a batch shows every call (089 S1)', () => {
 		expect(blind.tone).toBe('caution');
 		expect(blind.rows).toEqual([
 			{ label: m.labelInteracting, value: B, mono: true },
-			{ label: m.labelAmount, value: '\u22120.01 xDAI' }
+			{ label: m.labelAmount, value: '\u22120.01 POL' }
 		]);
 		// The second call's unlimited approval keeps its cap card and its warning.
 		expect(model.blocks.filter((b) => b.kind === 'allowance')).toHaveLength(1);
@@ -2682,7 +2682,7 @@ describe('what the approve carries (spec 093)', () => {
 					to: '0x1111111111111111111111111111111111111111',
 					data: null,
 					value: '0x38d7ea4c68000',
-					chain_id: 100,
+					chain_id: 137,
 					locale: toClearLocale({ number: 'comma_dot', date: 'iso', time: 'h24' })
 				})
 			);

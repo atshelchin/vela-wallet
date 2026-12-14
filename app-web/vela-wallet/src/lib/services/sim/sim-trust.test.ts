@@ -66,12 +66,12 @@ describe('a judged simulation holds no figure for an unverified token (PR 3)', (
 				{ kind: 'erc20', token: LURE_TOKEN, delta: LURE },
 				{ kind: 'erc20', token: UNNAMED, delta: -OUTFLOW }
 			],
-			100,
+			137,
 			ME
 		);
 		// The whole of each change: a direction, the caution — and no `delta`.
 		expect(changes).toEqual([
-			{ kind: 'native', delta: -30_000_000_000_000_000n, symbol: 'xDAI', decimals: 18 },
+			{ kind: 'native', delta: -30_000_000_000_000_000n, symbol: 'POL', decimals: 18 },
 			{ kind: 'erc20', token: LURE_TOKEN, direction: 'in', unverified: true },
 			{ kind: 'erc20', token: UNNAMED, direction: 'out', unverified: true }
 		]);
@@ -94,7 +94,7 @@ describe('a judged simulation holds no figure for an unverified token (PR 3)', (
 				{ kind: 'erc20', token: IDLE, delta: 0n },
 				{ kind: 'erc20', token: LURE_TOKEN, delta: LURE }
 			],
-			100,
+			137,
 			ME
 		);
 		expect(changes).toEqual([
@@ -109,7 +109,7 @@ describe('a judged simulation holds no figure for an unverified token (PR 3)', (
 		]);
 		const changes = await enrichDeltas(
 			[{ kind: 'erc20', token: LURE_TOKEN, delta: LURE }],
-			100,
+			137,
 			ME
 		);
 		expect(changes).toEqual([
@@ -124,7 +124,7 @@ describe('the stored blob reads both shapes of an unverified change (PR 3)', () 
 			ok: true,
 			engine: 'rpc' as const,
 			changes: [
-				{ kind: 'native' as const, delta: '-30000000000000000', symbol: 'xDAI', decimals: 18 },
+				{ kind: 'native' as const, delta: '-30000000000000000', symbol: 'POL', decimals: 18 },
 				{ kind: 'erc20' as const, token: LURE_TOKEN, delta: LURE.toString(), unverified: true },
 				{ kind: 'erc20' as const, token: UNNAMED, delta: `-${OUTFLOW}`, unverified: true },
 				{ kind: 'erc20' as const, token: IDLE, delta: '0', unverified: true },
@@ -133,7 +133,7 @@ describe('the stored blob reads both shapes of an unverified change (PR 3)', () 
 		};
 		const read = deserializeAssetSim(older);
 		expect(read.changes).toEqual([
-			{ kind: 'native', delta: -30_000_000_000_000_000n, symbol: 'xDAI', decimals: 18 },
+			{ kind: 'native', delta: -30_000_000_000_000_000n, symbol: 'POL', decimals: 18 },
 			{ kind: 'erc20', token: LURE_TOKEN, direction: 'in', unverified: true },
 			{ kind: 'erc20', token: UNNAMED, direction: 'out', unverified: true },
 			{ kind: 'erc20', token: IDLE, direction: 'still', unverified: true },
@@ -150,7 +150,7 @@ describe('the stored blob reads both shapes of an unverified change (PR 3)', () 
 			ok: true,
 			engine: 'rpc',
 			changes: [
-				{ kind: 'native', delta: 5n, symbol: 'xDAI', decimals: 18 },
+				{ kind: 'native', delta: 5n, symbol: 'POL', decimals: 18 },
 				{ kind: 'erc20', token: LURE_TOKEN, direction: 'in', unverified: true }
 			]
 		};

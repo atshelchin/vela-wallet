@@ -84,24 +84,24 @@ describe('the published network catalog', () => {
 	});
 
 	it('puts the default node first and the public nodes behind it, once each', () => {
-		const gnosis = catalog.chains['100'];
-		const network = DEFAULT_NETWORKS.find((n) => n.chainId === 100)!;
-		expect(gnosis.rpc[0]).toBe(network.rpcURL);
+		const polygon = catalog.chains['137'];
+		const network = DEFAULT_NETWORKS.find((n) => n.chainId === 137)!;
+		expect(polygon.rpc[0]).toBe(network.rpcURL);
 		// The public nodes are the core's curated list, in its order, behind
 		// the default — for every built-in chain.
-		expect(publicRpcUrls(100).length).toBeGreaterThan(0);
+		expect(publicRpcUrls(137).length).toBeGreaterThan(0);
 		for (const network of MAINNETS) {
 			const listed = catalog.chains[String(network.chainId)].rpc;
 			const curated = publicRpcUrls(network.chainId).filter((url) => url !== network.rpcURL);
 			expect(listed, network.displayName).toEqual([network.rpcURL, ...curated]);
 		}
-		expect(new Set(gnosis.rpc).size).toBe(gnosis.rpc.length);
+		expect(new Set(polygon.rpc).size).toBe(polygon.rpc.length);
 		// The endpoints that had stopped answering are gone from what the
 		// worker is told to call.
 		expect(JSON.stringify(catalog)).not.toMatch(/1rpc\.io|bsc\.drpc\.org/);
-		expect(gnosis.bundler).toBe(network.bundlerURL);
-		expect(gnosis.symbol).toBe('xDAI');
-		expect(gnosis.name).toBe(network.displayName);
+		expect(polygon.bundler).toBe(network.bundlerURL);
+		expect(polygon.symbol).toBe('POL');
+		expect(polygon.name).toBe(network.displayName);
 	});
 
 	// The catalog is built before the wasm is up (and for a worker that cannot
@@ -119,7 +119,7 @@ describe('the published network catalog', () => {
 			expect(urls.length, chainId).toBeGreaterThan(0);
 		}
 		// Not vacuous: the core curates for eleven chains today.
-		expect(Object.keys(WORKER_PUBLIC_RPCS)).toHaveLength(11);
+		expect(Object.keys(WORKER_PUBLIC_RPCS)).toHaveLength(6);
 	});
 
 	// The catalog is the only thing the worker has: a dApp's bundler call goes
@@ -128,8 +128,8 @@ describe('the published network catalog', () => {
 	it("follows Settings' Vela Relay for a built-in chain's bundler", () => {
 		saveServiceEndpoints({ bundlerServiceURL: 'https://my-relay.example' });
 		expect(getBuiltinBundlerUrl()).toBe('https://my-relay.example');
-		expect(buildExtChainCatalog(1_800_000_000_000).chains['100'].bundler).toBe(
-			'https://my-relay.example/100'
+		expect(buildExtChainCatalog(1_800_000_000_000).chains['137'].bundler).toBe(
+			'https://my-relay.example/137'
 		);
 	});
 });
@@ -140,29 +140,29 @@ describe('the published network catalog', () => {
  * my node" on, their node alone (owner decision 2026-10-28).
  */
 describe("the person's own node in the catalog (dapp-5)", () => {
-	const gnosis = DEFAULT_NETWORKS.find((n) => n.chainId === 100)!;
-	const MINE = 'https://my-node.example/gnosis';
+	const polygon = DEFAULT_NETWORKS.find((n) => n.chainId === 137)!;
+	const MINE = 'https://my-node.example/polygon';
 
 	it('puts their RPC first, the shipped default and the public nodes behind it', () => {
-		const { rpc, ownOnly } = workerRpcList(gnosis, { rpcURL: MINE });
+		const { rpc, ownOnly } = workerRpcList(polygon, { rpcURL: MINE });
 		expect(rpc[0]).toBe(MINE);
-		expect(rpc[1]).toBe(gnosis.rpcURL);
-		expect(rpc.slice(2)).toEqual(WORKER_PUBLIC_RPCS[100].filter((u) => u !== gnosis.rpcURL));
+		expect(rpc[1]).toBe(polygon.rpcURL);
+		expect(rpc.slice(2)).toEqual(WORKER_PUBLIC_RPCS[137].filter((u) => u !== polygon.rpcURL));
 		expect(ownOnly).toBe(false);
 	});
 
 	it('with "Only use my node", lists their RPC alone', () => {
-		expect(workerRpcList(gnosis, { rpcURL: MINE, onlyMine: true })).toEqual({
+		expect(workerRpcList(polygon, { rpcURL: MINE, onlyMine: true })).toEqual({
 			rpc: [MINE],
 			ownOnly: true
 		});
 	});
 
 	it('a saved default, or no override, is not their node; the switch alone means nothing', () => {
-		const plain = workerRpcList(gnosis, null).rpc;
-		expect(plain[0]).toBe(gnosis.rpcURL);
-		expect(workerRpcList(gnosis, { rpcURL: gnosis.rpcURL, onlyMine: true }).rpc).toEqual(plain);
-		expect(workerRpcList(gnosis, { onlyMine: true }).rpc).toEqual(plain);
+		const plain = workerRpcList(polygon, null).rpc;
+		expect(plain[0]).toBe(polygon.rpcURL);
+		expect(workerRpcList(polygon, { rpcURL: polygon.rpcURL, onlyMine: true }).rpc).toEqual(plain);
+		expect(workerRpcList(polygon, { onlyMine: true }).rpc).toEqual(plain);
 	});
 
 	// The catalog is built before the wasm is up, so it mirrors the core's
@@ -172,16 +172,16 @@ describe("the person's own node in the catalog (dapp-5)", () => {
 			[{ rpcURL: MINE }, false],
 			[{ rpcURL: MINE, onlyMine: true }, true],
 			[null, false],
-			[{ rpcURL: gnosis.rpcURL, onlyMine: true }, true]
+			[{ rpcURL: polygon.rpcURL, onlyMine: true }, true]
 		] as const) {
-			const mirrored = workerRpcList(gnosis, config);
+			const mirrored = workerRpcList(polygon, config);
 			const seeds = [
-				...(config?.rpcURL && config.rpcURL !== gnosis.rpcURL
+				...(config?.rpcURL && config.rpcURL !== polygon.rpcURL
 					? [{ url: config.rpcURL, source: 'user' }]
 					: []),
-				{ url: gnosis.rpcURL, source: 'default' },
-				...WORKER_PUBLIC_RPCS[100]
-					.filter((u) => u !== gnosis.rpcURL)
+				{ url: polygon.rpcURL, source: 'default' },
+				...WORKER_PUBLIC_RPCS[137]
+					.filter((u) => u !== polygon.rpcURL)
 					.map((url) => ({ url, source: 'public' }))
 			];
 			const core = rpcOwnOnlyPool(seeds, ownOnly);

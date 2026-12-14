@@ -2,7 +2,7 @@
  * What is CERTAIN and what is INTERPRETED, as the web sheet draws it
  * (clear-signing audit cs-1…cs-19). The real core reads each request through
  * a scripted shell — a token that calls
- * itself USDC, WETH's mainnet address on Gnosis — and the sheet is built from
+ * itself USDC, WETH's mainnet address on Base — and the sheet is built from
  * its view. The core decides; these tests hold the drawing to it.
  */
 import { judgedByFreshMachine, simOutcome } from '#lib/core/kernels.ts';
@@ -31,7 +31,7 @@ const THIEF = '0x0000000000000000000000000000000000badbad';
 const SWEEPER = '0x48aba9cb175899e9aa05b8819b8fac9ef9d8a0da';
 const REWARDS = '0x618a3cd671d8e4d1efa8ac9fee42dbcdada5713a';
 const FAKE_USDC = '0x09803ad8ec9d9e9972dbc5e87c8ee00b9435b3f3';
-const USDC = '0xddafbb505ad214d7b80b1f830fccc89b60fb7a83';
+const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const WETH_MAINNET = '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
 
 const word = (hex: string) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
@@ -104,7 +104,7 @@ function read(event: ClearSigningEvent, shell: Shell = {}): ClearSigningView {
 }
 
 const locale = toClearLocale({ number: 'comma_dot', date: 'iso', time: 'h24' });
-function tx(to: string, data: string, value = '0x0', chainId = 100): ClearSigningEvent {
+function tx(to: string, data: string, value = '0x0', chainId = 8453): ClearSigningEvent {
 	return txKickoff(
 		'eth_sendTransaction',
 		JSON.stringify([{ from: ME, to, data, value }]),
@@ -137,7 +137,7 @@ function checkedSim(chainId: number): SimEnded {
 	return { verdict, judged: judgedByFreshMachine(ME, chainId, verdict.deltas) };
 }
 
-function sheet(view: ClearSigningView, to: string, data: string, chainId = 100): SigningModel {
+function sheet(view: ClearSigningView, to: string, data: string, chainId = 8453): SigningModel {
 	const sign: SignView = {
 		...INITIAL_SIGN_VIEW,
 		surface: 'sheet',
@@ -203,13 +203,13 @@ describe('certain facts on the face', () => {
 		);
 	});
 
-	it('WETH’s mainnet address on Gnosis has no code: no name, red Sign anyway (cs-13, cs-8)', () => {
+	it('WETH’s mainnet address on Base has no code: no name, red Sign anyway (cs-13, cs-8)', () => {
 		const data = '0xd0e30db0';
 		const view = read(tx(WETH_MAINNET, data, '0xde0b6b3a7640000'), { empty: [WETH_MAINNET] });
 		expect(view.no_code).toBe(true);
 		const model = sheet(view, WETH_MAINNET, data);
 		expect(intentOf(model)).toBe(m.intentBlind);
-		expect(warnings(model.blocks, 'danger')).toContain(fill(m.certain.noCode, { chain: 'Gnosis' }));
+		expect(warnings(model.blocks, 'danger')).toContain(fill(m.certain.noCode, { chain: 'Base' }));
 		expect(model.confirm).toMatchObject({ action: m.certain.signAnyway, danger: true });
 		expect(texts(model.blocks).some((t) => t.includes('Wrap'))).toBe(false);
 	});

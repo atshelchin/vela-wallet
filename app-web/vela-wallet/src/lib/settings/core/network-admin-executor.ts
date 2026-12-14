@@ -97,7 +97,7 @@ function decodeChainId(value: unknown): number | null {
  * junk is coerced to the empty value — and a record that names no chain is
  * not a network at all, so it is dropped.
  */
-function decodeCustomNetwork(raw: unknown): NetCustomNetwork | null {
+export function decodeCustomNetwork(raw: unknown): NetCustomNetwork | null {
 	if (raw === null || typeof raw !== 'object') return null;
 	const r = raw as Record<string, unknown>;
 	const chainId = decodeChainId(r.chainId);
@@ -120,7 +120,7 @@ function decodeCustomNetwork(raw: unknown): NetCustomNetwork | null {
 	};
 }
 
-function encodeCustomNetwork(n: NetCustomNetwork): Record<string, unknown> {
+export function encodeCustomNetwork(n: NetCustomNetwork): Record<string, unknown> {
 	return {
 		id: n.id,
 		displayName: n.display_name,
@@ -138,7 +138,7 @@ function encodeCustomNetwork(n: NetCustomNetwork): Record<string, unknown> {
 	};
 }
 
-function decodeNetworkConfig(raw: unknown): NetNetworkConfig | null {
+export function decodeNetworkConfig(raw: unknown): NetNetworkConfig | null {
 	if (raw === null || typeof raw !== 'object') return null;
 	const r = raw as Record<string, unknown>;
 	const chainId = decodeChainId(r.chainId);
@@ -152,7 +152,7 @@ function decodeNetworkConfig(raw: unknown): NetNetworkConfig | null {
 	};
 }
 
-function encodeNetworkConfig(c: NetNetworkConfig): Record<string, unknown> {
+export function encodeNetworkConfig(c: NetNetworkConfig): Record<string, unknown> {
 	return {
 		chainId: c.chain_id,
 		rpcURL: c.rpc_url,
@@ -165,7 +165,7 @@ function encodeNetworkConfig(c: NetNetworkConfig): Record<string, unknown> {
 }
 
 /** `loadArray`'s body: absent, unparseable or non-array contents read as empty. */
-function decodeArray<T>(raw: string | null, decode: (item: unknown) => T | null): T[] {
+export function decodeArray<T>(raw: string | null, decode: (item: unknown) => T | null): T[] {
 	if (!raw) return [];
 	let parsed: unknown;
 	try {

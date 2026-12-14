@@ -256,24 +256,24 @@ describe('FetchTokens — one list with the asset screen (spec 078)', () => {
 });
 
 describe('a picker opened while the home’s round is still out', () => {
-	const XDAI: APIToken = {
-		network: 'gnosis-mainnet',
-		chainName: 'Gnosis',
-		symbol: 'xDAI',
+	const POL_COIN: APIToken = {
+		network: 'matic-mainnet',
+		chainName: 'Polygon',
+		symbol: 'POL',
 		balance: '2',
 		decimals: 18,
 		logo: null,
-		name: 'xDAI',
+		name: 'POL',
 		tokenAddress: null,
 		priceUsd: 1,
 		spam: false
 	};
 
-	/** Gnosis has answered; another network is still out (the walk never ends here). */
+	/** Polygon has answered; another network is still out (the walk never ends here). */
 	function roundStillOut() {
 		seams.fetchTokens.mockImplementation(
 			(_address: string, options: { onProgress?: (tokens: APIToken[]) => void }) => {
-				options.onProgress?.([XDAI]);
+				options.onProgress?.([POL_COIN]);
 				return new Promise(() => {});
 			}
 		);
@@ -289,7 +289,7 @@ describe('a picker opened while the home’s round is still out', () => {
 		await vi.waitFor(() =>
 			expect(dispatch).toHaveBeenCalledWith({
 				type: 'tokens_partial',
-				tokens: [expect.objectContaining({ chain_id: 100, symbol: 'xDAI', balance: '2' })]
+				tokens: [expect.objectContaining({ chain_id: 137, symbol: 'POL', balance: '2' })]
 			})
 		);
 	});
@@ -333,7 +333,7 @@ describe('a picker opened while the home’s round is still out', () => {
 		expect(shown.loading).toBe(false);
 		session.dispatch({ type: 'select_token', token_id: sendTokenId(shown.tokens[0]) });
 		expect((view as unknown as SendView).stage).toBe('enter_details');
-		expect((view as unknown as SendView).selected_token).toMatchObject({ symbol: 'xDAI' });
+		expect((view as unknown as SendView).selected_token).toMatchObject({ symbol: 'POL' });
 		session.dispose();
 	});
 });

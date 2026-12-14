@@ -330,8 +330,8 @@ test.describe('Vela Connect', () => {
 		await popup.getByRole('button', { name: 'Connect', exact: true }).click();
 		await answerFor(site, 'connect');
 
-		// The site moves to Gnosis and asks for a payment there.
-		await site.fill('#chain', '100');
+		// The site moves to Base and asks for a payment there.
+		await site.fill('#chain', '8453');
 		await site.click('#switch');
 		expect(await answerFor(site, 'switch')).toEqual({ label: 'switch', result: null });
 		await site.click('#send');

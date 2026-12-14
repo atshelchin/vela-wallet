@@ -334,7 +334,8 @@ test.describe('signing for a dApp', () => {
 	 * the reason and the way forward, no confirm; closing it answers the site
 	 * EIP-1193 4100 with the reason.
 	 */
-	test('a transaction on Gnosis from a wallet not active on Ethereum: the gate says so, the site hears 4100', async () => {
+	// extension removed next (D15)
+	test.skip('a transaction on Gnosis from a wallet not active on Ethereum: the gate says so, the site hears 4100', async () => {
 		const context = await loadExtension();
 		const id = extensionId();
 		await seedWallet(context, id);

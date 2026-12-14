@@ -89,6 +89,7 @@ export const MARKS: Record<string, ChainMarkModel> = {
 	polygon: { letter: 'P', color: '#8247E5' },
 	arbitrum: { letter: 'A', color: '#28A0F0' },
 	base: { letter: 'B', color: '#0052FF' },
+	arc: { letter: 'A', color: '#2775CA' },
 	gnosis: { letter: 'G', color: '#2E9E7E' },
 	tempo: { letter: 'T', color: '#8C8C8C' },
 	xlayer: { letter: 'X', color: '#8C8C8C' },
@@ -106,8 +107,7 @@ const NETWORKS = [
 	{ id: 'polygon', name: 'Polygon', chainId: 137, latency: 45 },
 	{ id: 'arbitrum', name: 'Arbitrum', chainId: 42161, latency: 45 },
 	{ id: 'base', name: 'Base', chainId: 8453, latency: 45 },
-	{ id: 'gnosis', name: 'Gnosis', chainId: 100, latency: 45 },
-	{ id: 'tempo', name: 'Tempo', chainId: 4217, latency: 45 },
+	{ id: 'arc', name: 'Arc', chainId: 5042, latency: 45 },
 	{ id: 'xlayer', name: 'X Layer', chainId: 196, latency: 0, custom: true }
 ];
 
@@ -851,7 +851,7 @@ function rpcBanner(m: SettingsMessages): RpcBannerModel {
 		text: fill(m.rescue.unreachableMany, { n: 2 }),
 		chips: [
 			{ id: 'polygon', mark: MARKS.polygon, name: 'Polygon', action: m.rescue.rpcFix },
-			{ id: 'gnosis', mark: MARKS.gnosis, name: 'Gnosis', action: m.rescue.rpcFix }
+			{ id: 'arbitrum', mark: MARKS.arbitrum, name: 'Arbitrum', action: m.rescue.rpcFix }
 		]
 	};
 }
@@ -863,7 +863,7 @@ function rpcBanner(m: SettingsMessages): RpcBannerModel {
  *
  * - `networks`: two networks that did not answer. Each row offers "Fix", the
  *   network's RPC editor.
- * - `tokenList`: Tempo, whose RPC is fine and whose token list could not be
+ * - `tokenList`: Base, whose RPC is fine and whose token list could not be
  *   loaded. The title says that, and the row offers nothing to press — there
  *   is no endpoint to repair.
  *
@@ -888,24 +888,24 @@ export function unreachableBoards(m: SettingsMessages): {
 					action: m.rescue.rpcFix
 				},
 				{
-					id: '100',
-					chainId: 100,
-					mark: MARKS.gnosis,
-					name: 'Gnosis',
+					id: '42161',
+					chainId: 42161,
+					mark: MARKS.arbitrum,
+					name: 'Arbitrum',
 					line: m.rescue.lines['assets.notReadYet'] ?? '',
 					action: m.rescue.rpcFix
 				}
 			]
 		},
 		tokenList: {
-			title: fill(m.rescue.tokenListUnreachable, { name: 'Tempo' }),
+			title: fill(m.rescue.tokenListUnreachable, { name: 'Base' }),
 			summary: m.rescue.unreachableBody,
 			rows: [
 				{
-					id: '4217',
-					chainId: 4217,
-					mark: MARKS.tempo,
-					name: 'Tempo',
+					id: '8453',
+					chainId: 8453,
+					mark: MARKS.base,
+					name: 'Base',
 					line: lastSeen('$120.00')
 				}
 			]
@@ -962,9 +962,9 @@ function balanceDetail(m: SettingsMessages): BalanceDetailModel {
 				tone: 'neutral'
 			},
 			{
-				id: 'gnosis',
-				mark: MARKS.gnosis,
-				name: 'Gnosis',
+				id: 'arbitrum',
+				mark: MARKS.arbitrum,
+				name: 'Arbitrum',
 				status: m.balanceDetail.statusFailed,
 				tone: 'error',
 				action: m.balanceDetail.retry
@@ -973,9 +973,9 @@ function balanceDetail(m: SettingsMessages): BalanceDetailModel {
 			// loaded: the core's other short status (`status_key`, PR 3 final
 			// note F21) — "RPC unavailable" would be false of it.
 			{
-				id: 'tempo',
-				mark: MARKS.tempo,
-				name: 'Tempo',
+				id: 'base',
+				mark: MARKS.base,
+				name: 'Base',
 				status: m.balanceDetail.statuses['home.balanceDetailStatusTokenList'],
 				tone: 'error',
 				action: m.balanceDetail.retry
@@ -995,15 +995,15 @@ function relayer(m: SettingsMessages): RelayerModel {
 	return {
 		title: m.relayer.title,
 		lead: m.relayer.operatorLead,
-		mark: MARKS.gnosis,
-		name: 'Gnosis',
-		amountHint: fill(m.relayer.amountHint, { amount: '0.01', symbol: 'xDAI' }),
+		mark: MARKS.arbitrum,
+		name: 'Arbitrum',
+		amountHint: fill(m.relayer.amountHint, { amount: '0.001', symbol: 'ETH' }),
 		qrCaption: m.relayer.addressLabel,
 		addressDisplay: '0x7Bd0...4E9c',
 		copyLabel: m.relayer.copyBtn,
 		callout: { tone: 'warning', text: m.relayer.disclaimer },
 		primary: m.relayer.retryBtn,
-		// Gnosis is a network Vela ships, so the gallery shows the case that
+		// Arbitrum is a network Vela ships, so the gallery shows the case that
 		// leads with telling the operator (spec 060).
 		report: {
 			label: m.relayer.reportBtn,
@@ -1272,7 +1272,7 @@ export function buildDesktopState(
 			removeSheet: removeNetworkSheet(m),
 			// DST4 expands Ethereum in place and drops the built-ins below Base
 			// into the custom tail, which is what the mock shows.
-			rows: networkRows(m, 'ethereum').filter((r) => !['gnosis', 'tempo'].includes(r.id)),
+			rows: networkRows(m, 'ethereum').filter((r) => r.id !== 'arc'),
 			detail: networkDetail(m, false)
 		},
 

@@ -89,13 +89,8 @@ export const WORKER_PUBLIC_RPCS: Readonly<Record<number, readonly string[]>> = {
 	56: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed1.bnbchain.org'],
 	137: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.gateway.tenderly.co'],
 	42161: ['https://arbitrum-one-rpc.publicnode.com', 'https://arbitrum.gateway.tenderly.co'],
-	10: ['https://optimism-rpc.publicnode.com', 'https://optimism.gateway.tenderly.co'],
 	8453: ['https://base-rpc.publicnode.com', 'https://base.gateway.tenderly.co'],
-	43114: ['https://avalanche-c-chain-rpc.publicnode.com', 'https://avalanche.gateway.tenderly.co'],
-	100: ['https://gnosis-rpc.publicnode.com', 'https://gnosis.gateway.tenderly.co'],
-	196: ['https://rpc.xlayer.tech', 'https://xlayer.drpc.org'],
-	42220: ['https://celo-rpc.publicnode.com'],
-	57073: ['https://rpc-qnd.inkonchain.com']
+	100: ['https://gnosis-rpc.publicnode.com', 'https://gnosis.gateway.tenderly.co']
 };
 
 /**

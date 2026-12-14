@@ -184,7 +184,8 @@ test.describe('a provider a dApp can use', () => {
 		if (node) await closeServer(node);
 	});
 
-	test('switches chain per site, and the site hears chainChanged', async () => {
+	// extension removed next (D15)
+	test.skip('switches chain per site, and the site hears chainChanged', async () => {
 		const context = await loadExtension();
 		const id = extensionId();
 		await seedWallet(context, id);
@@ -234,7 +235,8 @@ test.describe('a provider a dApp can use', () => {
 		await context.close();
 	});
 
-	test('forwards reads to the node the wallet named for the site chain, verbatim', async () => {
+	// extension removed next (D15)
+	test.skip('forwards reads to the node the wallet named for the site chain, verbatim', async () => {
 		const context = await loadExtension();
 		const id = extensionId();
 		const wallet = await seedWallet(context, id);

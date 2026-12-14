@@ -208,13 +208,15 @@ describe('a Vela network shown on the person’s word (owner decision 2026-10-29
 	});
 
 	it('the list names the ones out of it, under the mainnet heading only', () => {
-		const view: NetView = { ...VIEW, hidden_vela_chain_ids: [988, 4326] };
+		// Since spec 111 D14 the core names none; the builder is held to two
+		// it might name.
+		const view: NetView = { ...VIEW, hidden_vela_chain_ids: [8453, 42161] };
 		const model = withLiveNetworks(buildMobileState('st1', m, IDENTICON), view, m, undefined, {
 			current: 'mainnet',
 			words
 		});
 		expect(model.networks.space?.hint).toBe(
-			`${words.mainnetHint} ${fill(m.networks.moreNetworks, { names: 'Stable, MegaETH' })}`
+			`${words.mainnetHint} ${fill(m.networks.moreNetworks, { names: 'Base, Arbitrum' })}`
 		);
 		const testnet = withLiveNetworks(buildMobileState('st1', m, IDENTICON), view, m, undefined, {
 			current: 'testnet',
@@ -1536,13 +1538,13 @@ describe('the balance breakdown (owner decision 2026-10-28, home-11)', () => {
 	it('lists a network read through public nodes as such, with its real figure', async () => {
 		const { liveBalanceDetail } = await import('./live');
 		const panel = liveBalanceDetail(
-			{ ...base, tokens: [token(100, 'xDAI', '8', 1)], fallback_chain_ids: [100] },
+			{ ...base, tokens: [token(137, 'POL', '8', 1)], fallback_chain_ids: [137] },
 			USD_VIEW,
 			rescue,
 			'unpriced'
 		);
 		expect(panel.done).toEqual([
-			expect.objectContaining({ name: 'Gnosis', amount: '$8.00', note: 'Using public nodes' })
+			expect.objectContaining({ name: 'Polygon', amount: '$8.00', note: 'Using public nodes' })
 		]);
 	});
 

@@ -98,8 +98,9 @@ import { networkId } from './networks';
 const ADDRESS = '0x2C1c9400000000000000000000000000000347c23';
 const ONE = 10n ** BigInt(NATIVE_DECIMALS);
 
-/** Gnosis, Base and Polygon — the three the report named. */
-const GNOSIS = 100;
+/** The report named Gnosis, Base and Polygon; Gnosis is no network Vela
+ *  ships since spec 111 D14 — BNB Chain stands in for it. */
+const BNB_CHAIN = 56;
 const BASE = 8453;
 const POLYGON = 137;
 const ARBITRUM = 42161;
@@ -122,7 +123,7 @@ describe('a chain whose connection is held open (spec 092)', () => {
 		vi.useFakeTimers();
 		try {
 			balances.set(ARBITRUM, ONE);
-			stalled.add(GNOSIS);
+			stalled.add(BNB_CHAIN);
 			let failed: number[] = [];
 			let settled = false;
 			const round = fetchTokens(ADDRESS, {
@@ -136,7 +137,7 @@ describe('a chain whose connection is held open (spec 092)', () => {
 			expect(settled).toBe(false);
 			await vi.advanceTimersByTimeAsync(1);
 			const tokens = await round;
-			expect(failed).toContain(GNOSIS);
+			expect(failed).toContain(BNB_CHAIN);
 			expect(chainIdsOf(tokens)).toEqual([ARBITRUM]);
 		} finally {
 			vi.useRealTimers();
@@ -146,18 +147,18 @@ describe('a chain whose connection is held open (spec 092)', () => {
 
 describe('holdings on a chain that did not answer', () => {
 	it('survive a refresh taken while the chain is unreachable', async () => {
-		balances.set(GNOSIS, ONE);
+		balances.set(BNB_CHAIN, ONE);
 		balances.set(BASE, ONE);
 		balances.set(ARBITRUM, ONE);
 		const first = await fetchTokens(ADDRESS);
-		expect(chainIdsOf(first)).toEqual([BASE, ARBITRUM, GNOSIS].sort((a, b) => a - b));
+		expect(chainIdsOf(first)).toEqual([BASE, ARBITRUM, BNB_CHAIN].sort((a, b) => a - b));
 
-		// Gnosis and Base go dark; Arbitrum answers as before.
-		down.add(GNOSIS);
+		// BNB Chain and Base go dark; Arbitrum answers as before.
+		down.add(BNB_CHAIN);
 		down.add(BASE);
 		const second = await fetchTokens(ADDRESS, { forceRefresh: true });
 
-		expect(chainIdsOf(second)).toEqual([BASE, ARBITRUM, GNOSIS].sort((a, b) => a - b));
+		expect(chainIdsOf(second)).toEqual([BASE, ARBITRUM, BNB_CHAIN].sort((a, b) => a - b));
 	});
 
 	it('are dropped once the chain answers and no longer reports them', async () => {
@@ -173,49 +174,49 @@ describe('holdings on a chain that did not answer', () => {
 	});
 
 	it('are reported as a partial round, so no stale total becomes last-known-good', async () => {
-		balances.set(GNOSIS, ONE);
+		balances.set(BNB_CHAIN, ONE);
 		await fetchTokens(ADDRESS);
 
-		down.add(GNOSIS);
+		down.add(BNB_CHAIN);
 		let failed: number[] = [];
 		await fetchTokens(ADDRESS, { forceRefresh: true, onFailedChains: (ids) => (failed = ids) });
 
-		expect(failed).toContain(GNOSIS);
+		expect(failed).toContain(BNB_CHAIN);
 	});
 
 	// A round a chain did not answer is not a fresh answer to hold: served from
 	// the cache it would report no failures, and the balance machine's retry
 	// would take a launch-time blip for a complete, empty wallet.
 	it('a partial round is never served from the cache as if complete', async () => {
-		down.add(GNOSIS);
+		down.add(BNB_CHAIN);
 		down.add(BASE);
 		let failed: number[] = [];
 		const blip = await fetchTokens(ADDRESS, { onFailedChains: (ids) => (failed = ids) });
 		expect(blip).toEqual([]);
-		expect(failed).toEqual(expect.arrayContaining([GNOSIS, BASE]));
+		expect(failed).toEqual(expect.arrayContaining([BNB_CHAIN, BASE]));
 
 		// The blip is over; a plain (non-forced) ask reads the chains again.
 		down.clear();
-		balances.set(GNOSIS, ONE);
+		balances.set(BNB_CHAIN, ONE);
 		failed = [];
 		const next = await fetchTokens(ADDRESS, { onFailedChains: (ids) => (failed = ids) });
-		expect(chainIdsOf(next)).toEqual([GNOSIS]);
+		expect(chainIdsOf(next)).toEqual([BNB_CHAIN]);
 		expect(failed).toEqual([]);
 
 		// A complete round IS held: the next plain ask is the cache's.
-		balances.set(GNOSIS, 2n * ONE);
+		balances.set(BNB_CHAIN, 2n * ONE);
 		expect((await fetchTokens(ADDRESS))[0].balance).toBe('1');
 	});
 
 	it('a caller that JOINS a round in flight hears its failures too', async () => {
-		down.add(GNOSIS);
+		down.add(BNB_CHAIN);
 		let ownerFailed: number[] = [];
 		let joinerFailed: number[] = [];
 		await Promise.all([
 			fetchTokens(ADDRESS, { onFailedChains: (ids) => (ownerFailed = ids) }),
 			fetchTokens(ADDRESS, { onFailedChains: (ids) => (joinerFailed = ids) })
 		]);
-		expect(ownerFailed).toContain(GNOSIS);
+		expect(ownerFailed).toContain(BNB_CHAIN);
 		expect(joinerFailed).toEqual(ownerFailed);
 	});
 
@@ -223,7 +224,7 @@ describe('holdings on a chain that did not answer', () => {
 		vi.useFakeTimers();
 		try {
 			balances.set(ARBITRUM, ONE);
-			stalled.add(GNOSIS);
+			stalled.add(BNB_CHAIN);
 			// The activity scan starts the round, without listening to it…
 			const owner = fetchTokens(ADDRESS);
 			// …and the home's balance round joins it, listening.
@@ -232,7 +233,7 @@ describe('holdings on a chain that did not answer', () => {
 				onProgress: (tokens) => heard.push(chainIdsOf(tokens))
 			});
 			await vi.advanceTimersByTimeAsync(0);
-			// Arbitrum answered: heard now, not at Gnosis's deadline.
+			// Arbitrum answered: heard now, not at BNB Chain's deadline.
 			expect(heard.at(-1)).toEqual([ARBITRUM]);
 			// A late joiner is handed the snapshot so far at once.
 			const late: number[][] = [];
@@ -251,18 +252,18 @@ describe('holdings on a chain that did not answer', () => {
 	});
 
 	it('are already in the first streamed snapshot, so the list never shrinks mid-refresh', async () => {
-		balances.set(GNOSIS, ONE);
+		balances.set(BNB_CHAIN, ONE);
 		balances.set(ARBITRUM, ONE);
 		await fetchTokens(ADDRESS);
 
-		down.add(GNOSIS);
+		down.add(BNB_CHAIN);
 		const snapshots: number[][] = [];
 		await fetchTokens(ADDRESS, {
 			forceRefresh: true,
 			onProgress: (partial) => snapshots.push(chainIdsOf(partial))
 		});
 
-		expect(snapshots.every((ids) => ids.includes(GNOSIS))).toBe(true);
+		expect(snapshots.every((ids) => ids.includes(BNB_CHAIN))).toBe(true);
 	});
 });
 
@@ -274,7 +275,7 @@ describe('holdings on a chain that did not answer', () => {
  */
 describe('a read that never left the app', () => {
 	it('is reported apart from a chain that did not answer — a subset of the failed', async () => {
-		faulted.add(GNOSIS);
+		faulted.add(BNB_CHAIN);
 		down.add(BASE);
 		balances.set(ARBITRUM, ONE);
 		let failed: number[] = [];
@@ -286,18 +287,18 @@ describe('a read that never left the app', () => {
 				internal = inside;
 			}
 		});
-		expect(failed).toEqual(expect.arrayContaining([GNOSIS, BASE]));
-		expect(internal).toEqual([GNOSIS]);
+		expect(failed).toEqual(expect.arrayContaining([BNB_CHAIN, BASE]));
+		expect(internal).toEqual([BNB_CHAIN]);
 	});
 
 	it('a caller that joins the round hears which failed inside the app too', async () => {
-		faulted.add(GNOSIS);
+		faulted.add(BNB_CHAIN);
 		let joined: number[] = [];
 		await Promise.all([
 			fetchTokens(ADDRESS),
 			fetchTokens(ADDRESS, { onFailedChains: (_ids, inside) => (joined = inside) })
 		]);
-		expect(joined).toEqual([GNOSIS]);
+		expect(joined).toEqual([BNB_CHAIN]);
 	});
 
 	it('classifies by where it broke, never by the words', () => {
@@ -326,18 +327,18 @@ describe('carryOverUnansweredChains', () => {
 
 	it('keeps the previous holdings of a chain that is not in the answered set', () => {
 		const merged = carryOverUnansweredChains(
-			[token(GNOSIS, 'XDAI')],
+			[token(BNB_CHAIN, 'BNB')],
 			[token(ARBITRUM, 'ETH')],
 			new Set([ARBITRUM])
 		);
-		expect(merged.map((t) => t.symbol).sort()).toEqual(['ETH', 'XDAI']);
+		expect(merged.map((t) => t.symbol).sort()).toEqual(['BNB', 'ETH']);
 	});
 
 	it('lets an answered chain shorten the list', () => {
 		const merged = carryOverUnansweredChains(
-			[token(GNOSIS, 'XDAI')],
+			[token(BNB_CHAIN, 'BNB')],
 			[token(ARBITRUM, 'ETH')],
-			new Set([ARBITRUM, GNOSIS])
+			new Set([ARBITRUM, BNB_CHAIN])
 		);
 		expect(merged.map((t) => t.symbol)).toEqual(['ETH']);
 	});

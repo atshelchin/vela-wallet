@@ -464,8 +464,8 @@ describe('liveBalance', () => {
 			unpriced_only: false,
 			balance_partial: true,
 			display_total_usd: 0,
-			failed_chain_ids: [100],
-			unreachable_networks: [unreachableRow(100)],
+			failed_chain_ids: [137],
+			unreachable_networks: [unreachableRow(137)],
 			fallback_chain_ids: [],
 			fallback_status_key: '',
 			unreachable_key: 'assets.unreachableOne'
@@ -476,7 +476,7 @@ describe('liveBalance', () => {
 		// Spec 092 (F08): no "RPC" on the home — a fact, calmly.
 		expect(model.status).toEqual({
 			kind: 'warning',
-			text: "Can't reach Gnosis right now",
+			text: "Can't reach Polygon right now",
 			unread: true
 		});
 		// Several unreachable chains: the count of every one of them.
@@ -484,8 +484,8 @@ describe('liveBalance', () => {
 			liveBalance(
 				{
 					...partial,
-					failed_chain_ids: [1, 100],
-					unreachable_networks: [unreachableRow(1), unreachableRow(100)],
+					failed_chain_ids: [1, 137],
+					unreachable_networks: [unreachableRow(1), unreachableRow(137)],
 					fallback_chain_ids: [],
 					fallback_status_key: '',
 					unreachable_key: 'assets.unreachableMany'
@@ -504,23 +504,23 @@ describe('liveBalance', () => {
 			...PRISTINE,
 			balance_unknown: false,
 			balance_partial: true,
-			failed_chain_ids: [143, 100, 8453],
-			unreachable_networks: [unreachableRow(143), held(100), unreachableRow(8453)],
+			failed_chain_ids: [56, 137, 8453],
+			unreachable_networks: [unreachableRow(56), held(137), unreachableRow(8453)],
 			unreachable_key: 'assets.unreachableMany'
 		};
-		// Sending on Base: the network held on (Gnosis) and Base itself; never
-		// Monad, which holds nothing and is not sent on.
+		// Sending on Base: the network held on (Polygon) and Base itself; never
+		// BNB Chain, which holds nothing and is not sent on.
 		const onBase = sendScopedOutage(outage, 8453);
-		expect(onBase.unreachable_networks.map((n) => n.chain_id)).toEqual([100, 8453]);
+		expect(onBase.unreachable_networks.map((n) => n.chain_id)).toEqual([137, 8453]);
 		expect(onBase.unreachable_key).toBe('assets.unreachableMany');
-		// Sending on Gnosis: one network left, named.
-		const onGnosis = sendScopedOutage(outage, 100);
-		expect(onGnosis.unreachable_key).toBe('assets.unreachableOne');
-		expect(liveBalance({ ...onGnosis, display_total_usd: 0 }, USD, m).status?.text).toBe(
-			"Can't reach Gnosis right now"
+		// Sending on Polygon: one network left, named.
+		const onPolygon = sendScopedOutage(outage, 137);
+		expect(onPolygon.unreachable_key).toBe('assets.unreachableOne');
+		expect(liveBalance({ ...onPolygon, display_total_usd: 0 }, USD, m).status?.text).toBe(
+			"Can't reach Polygon right now"
 		);
 		// Nothing that matters is down: nothing is said.
-		const quiet = sendScopedOutage({ ...outage, unreachable_networks: [unreachableRow(143)] }, 100);
+		const quiet = sendScopedOutage({ ...outage, unreachable_networks: [unreachableRow(56)] }, 137);
 		expect(quiet.unreachable_key).toBeNull();
 		expect(quiet.unreachable_networks).toEqual([]);
 	});
@@ -888,7 +888,7 @@ describe('empty activity, chosen by the core', () => {
 			currency: USD,
 			m,
 			feed: FILTERED,
-			chainFilter: 100
+			chainFilter: 137
 		});
 		expect(one.activitySection.empty?.title).toBe(m.activity.emptyTitleNetwork);
 		expect(one.activitySection.empty?.title).not.toBe(m.activity.emptyTitle);
@@ -948,8 +948,8 @@ describe('an unstable network (fix-balance)', () => {
 		balance_partial: true,
 		display_total_usd: 4500,
 		tokens: [ETH],
-		failed_chain_ids: [100],
-		unreachable_networks: [unreachableRow(100)],
+		failed_chain_ids: [137],
+		unreachable_networks: [unreachableRow(137)],
 		fallback_chain_ids: [],
 		fallback_status_key: '',
 		unreachable_key: 'assets.unreachableOne'
@@ -960,7 +960,7 @@ describe('an unstable network (fix-balance)', () => {
 		expect(model.state).toBe('hidden');
 		expect(model.status).toEqual({
 			kind: 'warning',
-			text: "Can't reach Gnosis right now",
+			text: "Can't reach Polygon right now",
 			unread: true
 		});
 		// …and the first read is "Checking…", hidden or not.
@@ -978,7 +978,7 @@ describe('an unstable network (fix-balance)', () => {
 		expect(model.state).toBe('no-value');
 		expect(model.status).toEqual({
 			kind: 'warning',
-			text: "Can't reach Gnosis right now",
+			text: "Can't reach Polygon right now",
 			unread: true
 		});
 		// The last read standing is said too; a price it does not show is not.
@@ -1004,14 +1004,14 @@ describe('an unstable network (fix-balance)', () => {
 		const model = withLiveWallet(base, {
 			balance: {
 				...gnosisDown,
-				tokens: [ETH, { ...ETH, chain_id: 100, symbol: 'xDAI', price_usd: 1 }]
+				tokens: [ETH, { ...ETH, chain_id: 137, symbol: 'POL', price_usd: 1 }]
 			},
 			currency: USD,
 			m
 		});
 		expect(model.assetRows.map((r) => [r.ticker, r.stale === true])).toEqual([
 			['ETH', false],
-			['xDAI', true]
+			['POL', true]
 		]);
 	});
 
@@ -1024,7 +1024,7 @@ describe('an unstable network (fix-balance)', () => {
 		const model = withLiveWallet(base, { balance: ended, currency: USD, m });
 		expect(model.assetsSection.mode).toBe('empty');
 		expect(model.assetsSection.empty).toEqual({
-			title: "Can't reach Gnosis right now",
+			title: "Can't reach Polygon right now",
 			caption: m.assets.unreachableBody
 		});
 		// Nothing read at all: the hero's own sentence.
@@ -1057,9 +1057,9 @@ describe('an unstable network (fix-balance)', () => {
 
 describe('a wallet nothing of which can be priced (home-11)', () => {
 	const xdai = {
-		chain_id: 100,
-		symbol: 'xDAI',
-		name: 'xDAI',
+		chain_id: 137,
+		symbol: 'POL',
+		name: 'POL',
 		balance: '8',
 		decimals: 18,
 		token_address: null,
@@ -1099,13 +1099,13 @@ describe('a network read through the person’s own node alone (owner decision 2
 			address: '0xabc',
 			balance_unknown: false,
 			display_total_usd: 1,
-			failed_chain_ids: [100],
-			unreachable_networks: [{ ...unreachableRow(100), cause: 'own_node' }],
+			failed_chain_ids: [137],
+			unreachable_networks: [{ ...unreachableRow(137), cause: 'own_node' }],
 			unreachable_key: 'assets.ownNodeUnreachable'
 		};
 		expect(liveBalance(view, USD, m).status).toEqual({
 			kind: 'warning',
-			text: "Can't reach your node for Gnosis",
+			text: "Can't reach your node for Polygon",
 			unread: true
 		});
 	});
@@ -1115,17 +1115,17 @@ describe('the notice that a node of the person’s stopped answering', () => {
 	it('is said once per chain per session, and taken back when the node answers', async () => {
 		const { nodeFallbackToNotice, nodeNoticeTopic, staleNodeNotice } =
 			await import('./node-notice');
-		expect(nodeFallbackToNotice([100], new Set())).toBe(100);
-		expect(nodeFallbackToNotice([100], new Set([100]))).toBeNull();
-		expect(nodeFallbackToNotice([100, 56], new Set([100]))).toBe(56);
+		expect(nodeFallbackToNotice([137], new Set())).toBe(137);
+		expect(nodeFallbackToNotice([137], new Set([137]))).toBeNull();
+		expect(nodeFallbackToNotice([137, 56], new Set([137]))).toBe(56);
 		expect(nodeFallbackToNotice([], new Set())).toBeNull();
-		expect(staleNodeNotice(nodeNoticeTopic(100), [])).toBe(true);
-		expect(staleNodeNotice(nodeNoticeTopic(100), [100])).toBe(false);
+		expect(staleNodeNotice(nodeNoticeTopic(137), [])).toBe(true);
+		expect(staleNodeNotice(nodeNoticeTopic(137), [137])).toBe(false);
 		// Another toast is never taken for one of these.
 		expect(staleNodeNotice('report', [])).toBe(false);
 		expect(staleNodeNotice(undefined, [])).toBe(false);
-		expect(fill(m.balance.nodeFallback, { name: 'Gnosis' })).toBe(
-			"Your node for Gnosis isn't answering; using public nodes for now."
+		expect(fill(m.balance.nodeFallback, { name: 'Polygon' })).toBe(
+			"Your node for Polygon isn't answering; using public nodes for now."
 		);
 	});
 });
@@ -1144,15 +1144,15 @@ describe('the receive screen hears a deposit (home-6)', () => {
 				{
 					at_epoch_ms: 1,
 					items: [
-						{ symbol: 'xDAI', amount: 5, chain_id: 100, usd: 5 },
-						{ symbol: 'USDC', amount: 0.25, chain_id: 100, usd: 0.25 }
+						{ symbol: 'POL', amount: 5, chain_id: 137, usd: 5 },
+						{ symbol: 'USDC', amount: 0.25, chain_id: 137, usd: 0.25 }
 					]
 				}
 			]
 		};
 		expect(receiveWatchLine({ fm, balance: PRISTINE, receiveWatch: arrived })).toEqual({
 			listening: 'Listening for deposits',
-			received: '5 xDAI received · 0.25 USDC received'
+			received: '5 POL received · 0.25 USDC received'
 		});
 		// Hidden: the coin is kept, the figure is the mask.
 		const hidden = receiveWatchLine({
@@ -1161,7 +1161,7 @@ describe('the receive screen hears a deposit (home-6)', () => {
 			receiveWatch: arrived
 		});
 		expect(hidden?.received).not.toMatch(/\d/);
-		expect(hidden?.received).toContain('xDAI');
+		expect(hidden?.received).toContain('POL');
 		// No watcher, no line.
 		expect(receiveWatchLine({ fm, balance: PRISTINE })).toBeUndefined();
 	});

@@ -383,7 +383,10 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 				unpriced_tokens: [{ ...balance.tokens[0], price_usd: null }]
 			};
 			const detail = liveBalanceDetail(withUnpriced, USD, pickRescueMessages(sm), 'Unpriced');
-			expect(detail.unpriced?.[0]?.detail).toBe(`Gnosis · ${expected[0].amount}`);
+			// The fixture's holding is on Gnosis, which Vela no longer ships (spec
+			// 111 D14): with no network of the person's for it here, it is
+			// named by its id — and keeps its coin.
+			expect(detail.unpriced?.[0]?.detail).toBe(`Chain 100 · ${expected[0].amount}`);
 		});
 	});
 

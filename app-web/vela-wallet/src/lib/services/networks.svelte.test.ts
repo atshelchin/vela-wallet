@@ -101,12 +101,12 @@ describe('explorer links', () => {
 			'vela.networkConfig',
 			JSON.stringify([
 				{ chainId: 1, explorerURL: 'javascript:alert(1)' },
-				{ chainId: 10, explorerURL: '' }
+				{ chainId: 8453, explorerURL: '' }
 			])
 		);
 		await refreshCustomNetworks();
 		expect(explorerBaseURL(1)).toBe('https://etherscan.io');
-		expect(explorerBaseURL(10)).toBe('https://optimistic.etherscan.io');
+		expect(explorerBaseURL(8453)).toBe('https://basescan.org');
 	});
 
 	it('never link a custom network’s javascript: or data: explorer', async () => {

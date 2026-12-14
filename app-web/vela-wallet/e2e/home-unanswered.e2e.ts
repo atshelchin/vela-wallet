@@ -83,8 +83,10 @@ test.beforeEach(async ({ page }) => {
 
 test('r12-2: three networks that never answer are said — never a Live zero', async ({ page }) => {
 	test.setTimeout(120_000);
-	// Soneium, Unichain, Celo: held from the start. Registered last, so they win.
-	await neverAnswer(page, /(?:stub|witness)-rpc\.test\/rpc\/(1868|130|42220)$/, () => true);
+	// The round's Soneium, Unichain and Celo are no networks Vela ships since
+	// spec 111 D14; Base, Polygon and Arbitrum stand in. Held from the start,
+	// registered last, so they win.
+	await neverAnswer(page, /(?:stub|witness)-rpc\.test\/rpc\/(8453|137|42161)$/, () => true);
 	await openHome(page);
 	const line = page.getByRole('button', { name: "Can't reach 3 networks right now" });
 	await expect(line).toBeVisible({ timeout: 60_000 });

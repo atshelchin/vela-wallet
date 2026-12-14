@@ -25,7 +25,10 @@ vi.mock('./accounts', () => ({
 }));
 vi.mock('./networks', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./networks')>()),
-	getAllNetworksSync: () => [{ chainId: 56 }, { chainId: 4217 }]
+	getAllNetworksSync: () => [{ chainId: 56 }, { chainId: 4217 }],
+	// Tempo is no network Vela ships since spec 111 D14: here, one the person
+	// kept as their own (its gas model goes by chain id all the same).
+	spaceNetworksSync: () => [{ chainId: 56 }, { chainId: 4217 }]
 }));
 vi.mock('./bundler-service', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./bundler-service')>()),

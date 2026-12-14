@@ -257,8 +257,9 @@ describe('canon numbers (pinned against the PNGs)', () => {
 	const zh = resolveSettingsMessages('zh');
 	const st1 = buildMobileState('st1', zh, IDENTICON_STUB);
 
-	it('ST9 lists eight networks, the last one custom and removable', () => {
-		expect(st1.networks.rows).toHaveLength(8);
+	// Spec 111 D14: the six built-in mainnets, then one the person added.
+	it('ST9 lists the six and one more, the last one custom and removable', () => {
+		expect(st1.networks.rows).toHaveLength(7);
 		const last = st1.networks.rows.at(-1);
 		expect(last?.name).toBe('X Layer');
 		expect(last?.removable).toBe(true);
@@ -347,7 +348,7 @@ describe('canon numbers (pinned against the PNGs)', () => {
 
 	it('SR1 names both unreachable networks in the banner', () => {
 		const banner = buildMobileState('sr1', zh, IDENTICON_STUB).rpcBanner;
-		expect(banner?.chips.map((c) => c.name)).toEqual(['Polygon', 'Gnosis']);
+		expect(banner?.chips.map((c) => c.name)).toEqual(['Polygon', 'Arbitrum']);
 		expect(banner?.text).toContain('2');
 	});
 

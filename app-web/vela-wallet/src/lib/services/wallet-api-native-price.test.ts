@@ -21,11 +21,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const NATIVE_DECIMALS = 18;
 
 /**
- * Gnosis stands in for the priced chain (xDAI, priced by the DAI feed), X
- * Layer for the unpriced one (OKB has no live feed on Ethereum).
+ * BNB Chain stands in for the priced chain (BNB, priced by the BNB feed),
+ * Arc for the unpriced one (its USDC feed does not answer here).
  */
-const PRICED = 100;
-const UNPRICED = 196;
+const PRICED = 56;
+const UNPRICED = 5042;
 const PRICE = 120.5;
 
 /** The raw native balance each chain reports; absent chains answer nothing. */
@@ -67,14 +67,14 @@ vi.mock('./records', () => ({
 	]
 }));
 
-// The Ethereum rounds: only the DAI feed answers, at PRICE. Which feed prices
+// The Ethereum rounds: only the BNB feed answers, at PRICE. Which feed prices
 // which row is the core's read plan; what is under test is which ROW the price
 // lands on, and what `getCachedNativePriceUsd` then finds.
 vi.mock('./chainlink-feeds', () => ({
-	readFeedRounds: async () => ({ DAI: '0xround' }),
+	readFeedRounds: async () => ({ BNB: '0xround' }),
 	lastKnownRounds: async () => ({}),
 	feedPriceUsd: (asset: string | null, rounds: Record<string, string>) =>
-		asset === 'DAI' && rounds[asset] !== undefined ? PRICE : null
+		asset === 'BNB' && rounds[asset] !== undefined ? PRICE : null
 }));
 
 import { clearTokenCache, fetchTokens, getCachedNativePriceUsd } from './wallet-api';

@@ -62,6 +62,7 @@ import init, {
 	networkSpaceRead,
 	networkSpaceShowsFiat,
 	shownNetworksSettle,
+	retiredNetworksSettle,
 	passkeyDirectoryEntry,
 	passkeyDirectoryUrl,
 	passkeyFallbackIconDataUri,
@@ -149,6 +150,9 @@ export { networkSpaceShowsFiat };
 // Which of Vela's networks a person's lists show (owner decision 2026-10-29):
 // a device's one-time settling of `vela.shownNetworks` from what it holds.
 export { shownNetworksSettle };
+// The networks Vela stopped shipping (spec 111 D14): a device's one-time
+// settling of what it holds that names one (`retired_networks::retire`).
+export { retiredNetworksSettle };
 // A hidden amount as balance privacy draws it — the mask, and the unit kept:
 // "•••• xDAI" (`privacy::masked_amount`). One rule for all four apps; the web
 // kept a mirror of it (`maskedFigure`) until the core exported its own.

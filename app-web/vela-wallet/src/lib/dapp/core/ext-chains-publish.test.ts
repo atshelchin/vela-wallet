@@ -6,10 +6,10 @@
 import '#lib/i18n/wasm-init.server.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const OWN_NODE = 'https://my-node.example/gnosis';
+const OWN_NODE = 'https://my-node.example/polygon';
 let releaseRead: () => void = () => {};
 
-// The stored per-network overrides: Gnosis on the person's node alone. The
+// The stored per-network overrides: Polygon on the person's node alone. The
 // read is held until the test lets it land, as a slow IndexedDB would.
 vi.mock('#lib/services/records.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/services/records.ts')>();
@@ -18,7 +18,7 @@ vi.mock('#lib/services/records.ts', async (importOriginal) => {
 		loadCustomNetworks: async () => [],
 		loadNetworkConfigs: () =>
 			new Promise((resolve) => {
-				releaseRead = () => resolve([{ chainId: 100, rpcURL: OWN_NODE, onlyMine: true }]);
+				releaseRead = () => resolve([{ chainId: 137, rpcURL: OWN_NODE, onlyMine: true }]);
 			})
 	};
 });
@@ -55,7 +55,7 @@ describe('publishing the catalog for the worker', () => {
 		releaseRead();
 		await published;
 		expect(writes).toHaveLength(1);
-		expect(writes[0].chains['100'].rpc).toEqual([OWN_NODE]);
+		expect(writes[0].chains['137'].rpc).toEqual([OWN_NODE]);
 	});
 
 	it('does not store the same table again under a new timestamp', async () => {
@@ -110,9 +110,9 @@ describe('where an account lives, for the worker', () => {
 		const { data, set } = storageArea();
 		// Read earlier in the testnet space; the mainnet space is in front here.
 		data[ACCOUNT_CHAINS_KEY] = { [ALICE.toLowerCase()]: [5042002] };
-		await setExtAccountChains(ALICE, [100]);
-		await setExtAccountChains(ALICE, [100]);
+		await setExtAccountChains(ALICE, [137]);
+		await setExtAccountChains(ALICE, [137]);
 		expect(set).toHaveBeenCalledTimes(1);
-		expect(data[ACCOUNT_CHAINS_KEY]).toEqual({ [ALICE.toLowerCase()]: [100, 5042002] });
+		expect(data[ACCOUNT_CHAINS_KEY]).toEqual({ [ALICE.toLowerCase()]: [137, 5042002] });
 	});
 });

@@ -19,7 +19,7 @@ import {
 } from './records';
 import { loadShownNetworks, settleShownNetworks } from './shown-networks';
 import { allowedOrNull } from './url-policy';
-import { onWalletSyncElsewhere } from '#lib/wallet/core/wallet-sync.ts';
+import { announceWalletSync, onWalletSyncElsewhere } from '#lib/wallet/core/wallet-sync.ts';
 import type { NetShownNetworks } from '#lib/core/generated/NetShownNetworks.ts';
 import { SERVICE_DEFAULTS } from '#lib/core/generated/serviceDefaults.ts';
 import { builtinNetworkDisplayName } from '#lib/core/kernels.ts';
@@ -169,6 +169,24 @@ let _settled: Promise<void> | null = null;
 export function ensureShownNetworks(): Promise<void> {
 	_settled ??= (async () => {
 		await ensureCustomNetworks().catch(() => undefined);
+		// Spec 111 D14, once per device and before anything is listed: a
+		// network Vela no longer ships stays the person's where this browser
+		// shows them using it (`retired-networks.ts`). Imported here, not at
+		// the top: it writes through the Settings executor, which reads this
+		// module.
+		try {
+			const { settleRetiredNetworks } = await import('./retired-networks');
+			const changed = await settleRetiredNetworks({
+				custom: _customNetworkCache,
+				configs: _networkConfigCache
+			});
+			if (changed) {
+				await refreshCustomNetworks();
+				announceWalletSync({ topic: 'networks' });
+			}
+		} catch {
+			// Not settled: nothing was recorded, and the next start tries again.
+		}
 		try {
 			const record = await settleShownNetworks({
 				custom: _customNetworkCache,

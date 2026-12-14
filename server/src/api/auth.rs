@@ -50,6 +50,12 @@ pub const TOKEN_LIFETIME: u64 = 7 * 24 * 60 * 60;
 pub const KEY_LIFETIME: u64 = 30 * 24 * 60 * 60;
 /// The resource that names it: `urn:sub3:key:ed25519:` and the 32-byte public key, unpadded base64url.
 pub const KEY_RESOURCE: &str = "urn:sub3:key:";
+/// The longest a key with a use (`/login?key=…&use=…&days=…`) may act for the user: 366 days, so a site can ask for a
+/// year in any year.
+pub const KEY_USE_LIFETIME: u64 = 366 * 24 * 60 * 60;
+/// The resource that names that use: `urn:sub3:key-use:` and the site's label. sub3 attaches no meaning to the label;
+/// whoever relies on the signature checks for the one it needs.
+pub const KEY_USE_RESOURCE: &str = "urn:sub3:key-use:";
 /// Tolerated difference between the signer's clock and ours.
 const CLOCK_SKEW: u64 = 5 * 60;
 
@@ -124,10 +130,14 @@ pub struct SignIn {
     pub nonce: String,
     pub issued_at: u64,
     pub expiration: Option<u64>,
+    /// `Expiration Time` as the message spells it: a key with a use needs the canonical spelling (`format_time`).
+    pub expiration_text: Option<String>,
     /// The site signed in to: the first resource, an origin.
     pub audience: String,
     /// The key the site keeps, `ed25519:<base64url>`, when the user let it act for them (§3.2 `key`).
     pub key: Option<String>,
+    /// The site's label for that key, when it may be used outside the browser (§3.2 `use`): the third resource.
+    pub key_use: Option<String>,
     /// The line between the address and `URI:`, when there is one.
     pub statement: Option<String>,
 }
@@ -171,6 +181,46 @@ pub fn key_statement(audience: &str, expires_at: &str) -> String {
     )
 }
 
+/// The message with a key and the site's label for it (`/login?key=…&use=…`): a key that may be used outside the
+/// browser, for up to KEY_USE_LIFETIME. The same lines as `message_with_key`, its own statement, and the label as the
+/// third resource.
+#[allow(clippy::too_many_arguments)]
+pub fn message_with_key_use(
+    site: &Site,
+    address: Address,
+    audience: &str,
+    chain_id: u64,
+    nonce: &str,
+    issued_at: &str,
+    key: &str,
+    key_use: &str,
+    expires_at: &str,
+) -> String {
+    format!(
+        "{} wants you to sign in with your Ethereum account:\n{}\n\n{}\n\nURI: {}\nVersion: 1\nChain ID: {chain_id}\nNonce: {nonce}\nIssued At: {issued_at}\nExpiration Time: {expires_at}\nResources:\n- {audience}\n- {KEY_RESOURCE}{key}\n- {KEY_USE_RESOURCE}{key_use}",
+        site.domain,
+        address.to_checksum(None),
+        key_use_statement(audience, key_use, expires_at),
+        site.uri
+    )
+}
+
+/// What a message with a key and a use says to the person signing it.
+pub fn key_use_statement(audience: &str, key_use: &str, expires_at: &str) -> String {
+    format!(
+        "Sign in to {audience} with sub3, and let its \"{key_use}\" key, which may be used outside this browser, act for you there until {expires_at}."
+    )
+}
+
+/// A use label: 1 to 32 lowercase letters, digits and hyphens, not starting or ending with a hyphen.
+pub fn is_key_use(label: &str) -> bool {
+    let b = label.as_bytes();
+    (1..=32).contains(&b.len())
+        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+        && b[0] != b'-'
+        && b[b.len() - 1] != b'-'
+}
+
 /// `ed25519:` and 43 base64url characters that are 32 bytes.
 pub fn is_key(key: &str) -> bool {
     key.strip_prefix("ed25519:").is_some_and(|k| {
@@ -201,6 +251,7 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
     let mut nonce = None;
     let mut issued_at = None;
     let mut expiration = None;
+    let mut expiration_text = None;
     let mut statement = None;
     let mut resources = Vec::new();
     let mut in_resources = false;
@@ -224,6 +275,7 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
             issued_at = Some(parse_time(v).ok_or(AuthError::Malformed("issued at"))?);
         } else if let Some(v) = line.strip_prefix("Expiration Time: ") {
             expiration = Some(parse_time(v).ok_or(AuthError::Malformed("expiration time"))?);
+            expiration_text = Some(v.to_string());
         } else if line == "Resources:" {
             in_resources = true;
         } else if uri.is_none() && statement.is_none() && !line.is_empty() {
@@ -238,6 +290,19 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
     if keys.next().is_some() || key.as_deref().is_some_and(|k| !is_key(k)) {
         return Err(AuthError::Malformed("key"));
     }
+    let mut uses = resources.iter().skip(1).filter_map(|r| r.strip_prefix(KEY_USE_RESOURCE));
+    let key_use = uses.next().map(str::to_string);
+    if uses.next().is_some() || key_use.as_deref().is_some_and(|u| !is_key_use(u)) {
+        return Err(AuthError::Malformed("key use"));
+    }
+    // A use belongs to a key: exactly the site, the key and the use, in that order.
+    if key_use.is_some()
+        && !(resources.len() == 3
+            && resources[1].starts_with(KEY_RESOURCE)
+            && resources[2].starts_with(KEY_USE_RESOURCE))
+    {
+        return Err(AuthError::Malformed("key use resources"));
+    }
     let audience = resources.into_iter().next().ok_or(AuthError::Malformed("the site to sign in to"))?;
     if !is_origin(&audience) {
         return Err(AuthError::Malformed("the site must be an origin"));
@@ -250,8 +315,10 @@ pub fn parse(text: &str) -> Result<SignIn, AuthError> {
         nonce: nonce.ok_or(AuthError::Malformed("nonce"))?,
         issued_at: issued_at.ok_or(AuthError::Malformed("issued at"))?,
         expiration,
+        expiration_text,
         audience,
         key,
+        key_use,
         statement,
     })
 }
@@ -268,13 +335,28 @@ pub fn check(site: &Site, sign_in: &SignIn, secret: &[u8], now: u64) -> Result<(
     if sign_in.expiration.is_some_and(|e| e <= now) {
         return Err(AuthError::Expired);
     }
-    // A key acts for the user only with the statement that says so, and for at most KEY_LIFETIME.
+    // A key acts for the user only with the statement that says so, and for at most KEY_LIFETIME; a key with a use,
+    // which may be used outside the browser, with its own statement and for at most KEY_USE_LIFETIME.
+    if sign_in.key_use.is_some() && sign_in.key.is_none() {
+        return Err(AuthError::Malformed("key use without a key"));
+    }
     if sign_in.key.is_some() {
         let Some(expiration) = sign_in.expiration else { return Err(AuthError::Malformed("key without expiration")) };
-        if expiration > sign_in.issued_at + KEY_LIFETIME {
+        let (lifetime, statement) = match &sign_in.key_use {
+            None => (KEY_LIFETIME, key_statement(&sign_in.audience, &format_time(expiration))),
+            Some(key_use) => {
+                (KEY_USE_LIFETIME, key_use_statement(&sign_in.audience, key_use, &format_time(expiration)))
+            }
+        };
+        if expiration > sign_in.issued_at + lifetime {
             return Err(AuthError::Malformed("key lifetime"));
         }
-        if sign_in.statement.as_deref() != Some(key_statement(&sign_in.audience, &format_time(expiration)).as_str()) {
+        if sign_in.statement.as_deref() != Some(statement.as_str()) {
+            return Err(AuthError::Malformed("key statement"));
+        }
+        // A key with a use ends in whole seconds, UTC, in the message as in its statement: other verifiers accept
+        // only that spelling, so sub3 does not vouch for another. (The browser key is checked as it always was.)
+        if sign_in.key_use.is_some() && sign_in.expiration_text.as_deref() != Some(format_time(expiration).as_str()) {
             return Err(AuthError::Malformed("key statement"));
         }
     }
@@ -752,6 +834,202 @@ mod tests {
         assert!(refused(&format!("{plain}\n- urn:sub3:key:{k}")).is_err());
         // expired
         assert_eq!(check(&Site::production(), &sign_in, SECRET, NOW + KEY_LIFETIME), Err(AuthError::BadNonce));
+    }
+
+    // The worked example of a key with a use (INTERFACES.md §2.8): website/src/lib/siwe.test.ts holds the same text,
+    // so the two writers cannot drift apart unnoticed (the text between the quotes is the same bytes in both files).
+    // 365 days, the key of `signer()`, the nonce of [6; 12].
+    const KEY_USE_EXAMPLE: &str = r#"sub3.dev wants you to sign in with your Ethereum account:
+0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A
+
+Sign in to https://app.example with sub3, and let its "acp-agent" key, which may be used outside this browser, act for you there until 2027-10-27T15:06:40Z.
+
+URI: https://sub3.dev/login
+Version: 1
+Chain ID: 5042
+Nonce: 000000006ae0be00060606060606060606060606380064e553afa72878030c39
+Issued At: 2026-10-27T15:06:40Z
+Expiration Time: 2027-10-27T15:06:40Z
+Resources:
+- https://app.example
+- urn:sub3:key:ed25519:6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw
+- urn:sub3:key-use:acp-agent"#;
+
+    // The browser-key message for the same inputs, as it has been written since 2026-12-10: a use must not change it.
+    const BROWSER_KEY_EXAMPLE: &str = "sub3.dev wants you to sign in with your Ethereum account:
+0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A
+
+Sign in to https://app.example with sub3, and let the key it keeps in this browser act for you there until 2026-11-26T15:06:40Z.
+
+URI: https://sub3.dev/login
+Version: 1
+Chain ID: 5042
+Nonce: 000000006ae0be00060606060606060606060606380064e553afa72878030c39
+Issued At: 2026-10-27T15:06:40Z
+Expiration Time: 2026-11-26T15:06:40Z
+Resources:
+- https://app.example
+- urn:sub3:key:ed25519:6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw";
+
+    /// The worked example's message with another use and end.
+    fn key_use_message(key_use: &str, until: &str) -> String {
+        let (address, _) = wallet();
+        message_with_key_use(
+            &Site::production(),
+            address,
+            "https://app.example",
+            5042,
+            &new_nonce(SECRET, NOW, [6; 12]),
+            "2026-10-27T15:06:40Z",
+            &format!("ed25519:{}", base64url(signer().verifying_key().as_bytes())),
+            key_use,
+            until,
+        )
+    }
+
+    fn verdict(text: &str) -> Result<(), AuthError> {
+        check(&Site::production(), &parse(text)?, SECRET, NOW + 10)
+    }
+
+    #[test]
+    fn a_key_with_a_use() {
+        let text = key_use_message("acp-agent", &format_time(NOW + 365 * 86_400));
+        assert_eq!(text, KEY_USE_EXAMPLE);
+        let sign_in = parse(&text).unwrap();
+        assert_eq!(sign_in.key.as_deref(), Some("ed25519:6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"));
+        assert_eq!(sign_in.key_use.as_deref(), Some("acp-agent"));
+        assert_eq!(sign_in.expiration, Some(NOW + 365 * 86_400));
+        assert_eq!(sign_in.audience, "https://app.example");
+        assert_eq!(check(&Site::production(), &sign_in, SECRET, NOW + 10), Ok(()));
+        let (address, key) = wallet();
+        assert_eq!(recover(signed_hash(&text), &key.sign(signed_hash(&text))), Some(address));
+
+        let key_line = "\n- urn:sub3:key:ed25519:6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw";
+        let use_line = "\n- urn:sub3:key-use:acp-agent";
+        let resources = |lines: &[&str]| text.replace(&format!("{key_line}{use_line}"), &lines.concat());
+        let malformed = |what| Err(AuthError::Malformed(what));
+        // a use without a key, a second use, another order, anything more
+        assert_eq!(verdict(&resources(&[use_line])), malformed("key use resources"));
+        assert_eq!(verdict(&resources(&[key_line, use_line, "\n- urn:sub3:key-use:other"])), malformed("key use"));
+        assert_eq!(verdict(&resources(&[key_line, use_line, use_line])), malformed("key use"));
+        assert_eq!(verdict(&resources(&[use_line, key_line])), malformed("key use resources"));
+        assert_eq!(
+            verdict(&resources(&[key_line, use_line, "\n- https://other.example"])),
+            malformed("key use resources")
+        );
+        assert_eq!(
+            verdict(&resources(&[key_line, "\n- https://other.example", use_line])),
+            malformed("key use resources")
+        );
+        assert_eq!(verdict(&resources(&[key_line, key_line, use_line])), malformed("key"));
+        assert_eq!(verdict(&resources(&[use_line, use_line])), malformed("key use"));
+        // the use statement with only the key (the browser key's resources): refused, it says something else (and
+        // here also lasts longer than a browser key may; within 30 days the words alone refuse it)
+        assert_eq!(verdict(&resources(&[key_line])), malformed("key lifetime"));
+        let month = key_use_message("acp-agent", &format_time(NOW + KEY_LIFETIME));
+        assert_eq!(verdict(&month), Ok(()));
+        assert_eq!(verdict(&month.replace(use_line, "")), malformed("key statement"));
+        // the browser key's statement with a use: refused
+        let browser_words = text.replace(
+            "let its \"acp-agent\" key, which may be used outside this browser, act",
+            "let the key it keeps in this browser act",
+        );
+        assert_eq!(verdict(&browser_words), malformed("key statement"));
+        // other words, a statement for another use or another end, no end at all
+        assert_eq!(verdict(&text.replace("act for you there", "act for you everywhere")), malformed("key statement"));
+        assert_eq!(verdict(&text.replacen("\"acp-agent\"", "\"other\"", 1)), malformed("key statement"));
+        assert_eq!(
+            verdict(&text.replacen("until 2027-10-27T15:06:40Z", "until 2027-10-26T15:06:40Z", 1)),
+            malformed("key statement")
+        );
+        assert_eq!(
+            verdict(&text.replace("Expiration Time: 2027-10-27T15:06:40Z\n", "")),
+            malformed("key without expiration")
+        );
+        // a label that is not one, in the statement and the resource alike
+        for bad in ["", "-agent", "agent-", "Agent", "acp_agent", "acp agent", &"a".repeat(33)] {
+            let text = text.replace("acp-agent", bad);
+            assert_eq!(verdict(&text), malformed("key use"), "{bad:?}");
+        }
+        // a key that is not one
+        assert_eq!(verdict(&text.replace("6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw", "abc")), malformed("key"));
+        // expired
+        assert_eq!(check(&Site::production(), &sign_in, SECRET, NOW + 365 * 86_400), Err(AuthError::BadNonce));
+    }
+
+    #[test]
+    fn a_key_with_a_use_acts_for_at_most_366_days() {
+        let at_most = key_use_message("y", &format_time(NOW + KEY_USE_LIFETIME));
+        assert!(at_most.contains("Expiration Time: 2027-10-28T15:06:40Z\n"));
+        assert_eq!(verdict(&at_most), Ok(()));
+        let longer = key_use_message("y", &format_time(NOW + KEY_USE_LIFETIME + 1));
+        assert_eq!(verdict(&longer), Err(AuthError::Malformed("key lifetime")));
+        // one day, and a label of 32 characters, are fine
+        assert_eq!(verdict(&key_use_message("a-b", &format_time(NOW + 86_400))), Ok(()));
+        assert_eq!(verdict(&key_use_message(&"a".repeat(32), &format_time(NOW + 86_400))), Ok(()));
+    }
+
+    #[test]
+    fn a_key_with_a_use_ends_in_whole_seconds_utc() {
+        // As strict as the browser key: the end is written YYYY-MM-DDTHH:MM:SSZ, in the statement and in Expiration
+        // Time alike. The worked example's end with an offset, or with fractions, is refused even when the statement
+        // repeats that text verbatim (other verifiers accept only the canonical form; sub3 must not vouch for more).
+        let canonical = KEY_USE_EXAMPLE.replace("2027-10-27T15:06:40Z", "2027-10-28T15:06:40Z");
+        assert_eq!(verdict(&canonical), Ok(()));
+        assert_eq!(verdict(KEY_USE_EXAMPLE), Ok(()));
+        for spelling in ["2027-10-28T23:06:40+08:00", "2027-10-28T15:06:40.000Z", "2027-10-28t15:06:40z"] {
+            let other = KEY_USE_EXAMPLE.replace("2027-10-27T15:06:40Z", spelling);
+            assert_eq!(parse(&other).unwrap().expiration, Some(NOW + KEY_USE_LIFETIME), "{spelling}");
+            assert_eq!(verdict(&other), Err(AuthError::Malformed("key statement")), "{spelling}");
+            // nor with the canonical form in the statement only
+            let mixed = other.replacen(spelling, "2027-10-28T15:06:40Z", 1);
+            assert_eq!(verdict(&mixed), Err(AuthError::Malformed("key statement")), "{spelling}");
+        }
+    }
+
+    #[test]
+    fn a_browser_key_is_unchanged_by_uses() {
+        let (address, _) = wallet();
+        let k = format!("ed25519:{}", base64url(signer().verifying_key().as_bytes()));
+        let nonce = new_nonce(SECRET, NOW, [6; 12]);
+        let browser = |until: &str| {
+            message_with_key(
+                &Site::production(),
+                address,
+                "https://app.example",
+                5042,
+                &nonce,
+                "2026-10-27T15:06:40Z",
+                &k,
+                until,
+            )
+        };
+        let text = browser(&format_time(NOW + KEY_LIFETIME));
+        assert_eq!(text, BROWSER_KEY_EXAMPLE);
+        let sign_in = parse(&text).unwrap();
+        assert_eq!(sign_in.key_use, None);
+        assert_eq!(verdict(&text), Ok(()));
+        // without a use, still 30 days at most
+        assert_eq!(verdict(&browser(&format_time(NOW + KEY_LIFETIME + 1))), Err(AuthError::Malformed("key lifetime")));
+        assert_eq!(verdict(&browser(&format_time(NOW + KEY_USE_LIFETIME))), Err(AuthError::Malformed("key lifetime")));
+        // and the plain message has neither
+        let plain = message(&Site::production(), address, "https://app.example", 5042, &nonce, "2026-10-27T15:06:40Z");
+        assert_eq!(parse(&plain).unwrap().key_use, None);
+        // a use cannot be slipped into a plain message
+        assert_eq!(
+            verdict(&format!("{plain}\n- urn:sub3:key-use:acp-agent")),
+            Err(AuthError::Malformed("key use resources"))
+        );
+    }
+
+    #[test]
+    fn key_uses() {
+        for good in ["a", "0", "acp-agent", "a-b-c", "x9", &"z".repeat(32), "a--b"] {
+            assert!(is_key_use(good), "{good}");
+        }
+        for bad in ["", "-", "-a", "a-", "A", "a_b", "a.b", "a b", "é", &"z".repeat(33)] {
+            assert!(!is_key_use(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -950,6 +950,8 @@ async fn auth_verify(env: &Scope<'_>, body: &str) -> Result<Response, ApiError> 
             // §3.2 `key`: the key the site keeps, and until when the user let it act for them.
             "key": sign_in.key,
             "keyExpiresAt": sign_in.key.as_ref().and(sign_in.expiration),
+            // §3.2 `use`: the site's label for that key, when it may be used outside the browser.
+            "keyUse": sign_in.key_use,
         }),
         200,
     ))

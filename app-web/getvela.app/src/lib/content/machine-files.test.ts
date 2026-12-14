@@ -59,9 +59,23 @@ describe('whitepaper A.13: the worked example is the vectors', () => {
 			JSON.stringify(op.sendRequest),
 			JSON.stringify(op.receiptRequest),
 			JSON.stringify(op.calls),
-			op.estimateRequest.params[0].signature
+			op.estimateRequest.params[0].signature,
+			op.fingerprint
 		);
 	}
+	values.push(
+		w.create.fingerprint,
+		w.message.signThisRequest,
+		w.message.requestHash,
+		w.message.signThisUrl,
+		w.message.answer,
+		w.message.safeMessageHash,
+		w.message.originalHash,
+		w.message.signature.contractSignature,
+		w.message.signature.erc6492Signature,
+		w.message.isValidSignature.params[0].data,
+		JSON.stringify(w.record)
+	);
 	test.each(['whitepaper.md', 'zh/whitepaper.md'])(
 		'%s shows every value as the vectors hold it',
 		(file) => {

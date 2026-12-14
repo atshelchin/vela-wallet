@@ -21,7 +21,10 @@ const SOURCE: Record<string, string> = {
 };
 function sourceOf(path: string): string {
 	if (SOURCE[path]) return SOURCE[path];
-	const m = /^\/spec\/SIGNTHIS-PROTOCOL-001\/((SPEC|CHANNELS|DEPLOY)(\.zh)?\.md)$/.exec(path);
+	const m =
+		/^\/spec\/SIGNTHIS-PROTOCOL-001\/((SPEC|CHANNELS|DEPLOY|TOKENS|EXAMPLES)(\.zh)?\.md)$/.exec(
+			path
+		);
 	if (m) return `services/signthis/${m[1]}`;
 	return `docs${path}`;
 }

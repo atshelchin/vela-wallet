@@ -153,29 +153,34 @@ export const MACHINE_FILES: MachineFile[] = [
 		section: 'Specifications',
 		full: false
 	},
-	...(['SPEC', 'CHANNELS', 'DEPLOY'] as const).flatMap((name): MachineFile[] => [
-		{
-			path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.md`,
-			source: `services/signthis/${name}.md`,
-			title: `SignThis ${name}.md`,
-			description: {
-				SPEC: 'Normative: the request, the recipe, what the page shows and refuses, the answer.',
-				CHANNELS:
-					'Normative: how a request reaches the page and the answer comes back (link, postMessage, camera, paste, native messaging).',
-				DEPLOY: 'Normative: versions and their hashes, integrity, identities, the rpId, threats.'
-			}[name],
-			section: 'SignThis protocol text',
-			full: true
-		},
-		{
-			path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.zh.md`,
-			source: `services/signthis/${name}.zh.md`,
-			title: `SignThis ${name}.zh.md`,
-			description: `${name}.md in Simplified Chinese (a translation; the English text governs).`,
-			section: 'SignThis protocol text',
-			full: false
-		}
-	])
+	...(['SPEC', 'CHANNELS', 'DEPLOY', 'TOKENS', 'EXAMPLES'] as const).flatMap(
+		(name): MachineFile[] => [
+			{
+				path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.md`,
+				source: `services/signthis/${name}.md`,
+				title: `SignThis ${name}.md`,
+				description: {
+					SPEC: 'Normative: the request, the recipe, what the page shows and refuses, the answer.',
+					CHANNELS:
+						'Normative: how a request reaches the page and the answer comes back (link, postMessage, camera, paste, native messaging).',
+					DEPLOY: 'Normative: versions and their hashes, integrity, identities, the rpId, threats.',
+					TOKENS:
+						'Cited by SPEC.md: the networks and tokens the signing page knows, and how it names them.',
+					EXAMPLES: 'Cited by SPEC.md: recipes for real operations (informative).'
+				}[name],
+				section: 'SignThis protocol text',
+				full: true
+			},
+			{
+				path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.zh.md`,
+				source: `services/signthis/${name}.zh.md`,
+				title: `SignThis ${name}.zh.md`,
+				description: `${name}.md in Simplified Chinese (a translation; the English text governs).`,
+				section: 'SignThis protocol text',
+				full: false
+			}
+		]
+	)
 ];
 
 /** The file's text, exactly as committed. */

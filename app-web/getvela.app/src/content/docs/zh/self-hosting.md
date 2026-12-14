@@ -1,7 +1,7 @@
 ---
 title: 自托管指南
 description: 'Vela 替你运行的每一样东西、各自的作用，以及怎样换成你自己的——中继和钱包本身——哪些根本不需要服务，还有那一样无法替换的东西，以及没有 getvela.app 时怎么办。'
-source: f864bc96c45f
+source: 13f7067298a7
 ---
 
 <script>

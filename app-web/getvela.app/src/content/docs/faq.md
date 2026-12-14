@@ -11,7 +11,7 @@ Yes. Your wallet is a Safe smart account controlled only by your keys, which sta
 in your devices, your password manager or your security keys. Vela holds no key
 and no role on it, so it can't move, freeze or recover your funds by itself. It
 does write the software that asks your keys to sign — see the
-[threat model](/docs/whitepaper).
+[threat model](https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md).
 
 ## Is there really no seed phrase?
 

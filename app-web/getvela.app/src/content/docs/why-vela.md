@@ -64,7 +64,7 @@ Vela that could; WebAuthn doesn't allow it. The wallet is a
 <a href="/docs/account-contract">Safe smart account</a> operated by a signature
 your device produces and we only ever receive. What the app you sign with does
 decide is <em>what</em> your key is asked to sign — which is why the
-<a href="/docs/whitepaper">threat model</a> spends so long on it.
+<a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">threat model</a> spends so long on it.
 </Callout>
 
 We made Vela **open source** so you can check that for yourself, and

@@ -1,7 +1,7 @@
 ---
 title: 网络与手续费
 description: 'Vela 默认显示的 20 条网络、如何添加其他网络、一笔交易的手续费到底怎么算、交给了谁，以及中继的 gas 用完时会发生什么。'
-source: bf4c453a477d
+source: 1ef83c9f2769
 ---
 
 <script>

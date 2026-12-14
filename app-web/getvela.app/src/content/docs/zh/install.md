@@ -1,7 +1,7 @@
 ---
 title: 安装 Vela
 description: '运行 Vela 的两种方式——网页钱包和浏览器扩展——扩展怎么安装、怎么更新，以及你的设备需要什么。不经过任何应用商店。'
-source: 40258079b4cf
+source: ad1a638bd269
 ---
 
 <script>

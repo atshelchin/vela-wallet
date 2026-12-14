@@ -1,7 +1,7 @@
 ---
 title: 我们为什么做 Vela
 description: 长一点的版本——那十二个单词到底该放在哪儿、通行密钥改变了什么、我们在自己已经在用的钱包里不能接受什么，以及我们选择的那个代价。
-source: 831d65b31e1d
+source: bb96278e408b
 ---
 
 <script>
@@ -55,7 +55,7 @@ Vela 是**一个你可以完全拥有的通行密钥钱包。**
 我们无法接触你的密钥。不是「我们保证不看」——Vela 里根本没有一条代码路径能做到，WebAuthn 也不允许。
 这个钱包是一个 <a href="/zh/docs/account-contract">Safe 智能账户</a>，
 由你的设备产生、而我们只是收到的那个签名来操作。你用来签名的那个应用能决定的，是请你的钥匙签<em>什么</em>——
-这也是<a href="/zh/docs/whitepaper">威胁模型</a>花大量篇幅讨论它的原因。
+这也是<a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">威胁模型</a>花大量篇幅讨论它的原因。
 </Callout>
 
 我们把 Vela **开源**，是为了让你能自己核实这一点；把它做成**可自托管**，

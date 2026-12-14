@@ -1,7 +1,7 @@
 ---
 title: 常见问题
 description: '关于托管、钥匙、恢复、网络、费用、Vela 能看到什么、开源，以及 Vela 不在了会怎样的简短回答。'
-source: e7bd455ac51e
+source: 9827512c0454
 ---
 
 # 常见问题
@@ -10,7 +10,7 @@ source: e7bd455ac51e
 
 是的。你的钱包是一个 Safe 智能账户，只受你的钥匙控制，而钥匙留在你的设备、你的密码管理器或你的
 安全密钥里。Vela 不持有任何钥匙，在账户上也没有任何角色，所以它自己无法动用、冻结或找回你的资金。但
-请你的钥匙签名的软件是它写的——见[威胁模型](/zh/docs/whitepaper)。
+请你的钥匙签名的软件是它写的——见[威胁模型](https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md)。
 
 ## 真的没有助记词吗？
 

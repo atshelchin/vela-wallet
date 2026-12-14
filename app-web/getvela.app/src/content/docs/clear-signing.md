@@ -131,4 +131,5 @@ isn't a support desk — it's understanding what you approve **before** you appr
 it. Clear signing is how Vela tries to show you that, and it has limits: it can
 only be as honest as the app showing it, which is why an
 [independent check](/docs/clear-signing-self-host) matters. See the
-[whitepaper](/docs/whitepaper) for where it fits in Vela's security model.
+[whitepaper](/docs/whitepaper) (principle 4.9, informed authorization) for where it
+fits.

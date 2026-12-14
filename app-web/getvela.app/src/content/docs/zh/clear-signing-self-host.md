@@ -1,7 +1,7 @@
 ---
 title: SignThis，以及运行你自己的部署
 description: Vela 在哪里让你确认交易和消息、每个 SignThis 页面打开前如何校验，以及怎样让 Vela 使用你自己的部署。
-source: 4bc5edb1760e
+source: 1d641c7ff43d
 ---
 
 <script>

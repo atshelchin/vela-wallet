@@ -50,7 +50,6 @@ export function nativeParityDispatch(wasm) {
     rpc_is_hedged_read: (i) => wasm.rpcIsHedgedRead(i.kind, i.method),
     rpc_early_verdict: (i) => json(wasm.rpcEarlyVerdict(i.kind, i.method, i.url, i.outcome_json)),
     rpc_read_timeout_ms: () => wasm.rpcReadTimeoutMs(),
-    rpc_cooldown_ms: (i) => wasm.rpcCooldownMs(i.consecutive_failures),
 
     // --- fees and gas ---
     min_gas_price_wei: (i) => wasm.minGasPriceWei(i.chain_id),

@@ -354,7 +354,7 @@ const seenSuites = [];
 
 // Vector files at the top level that are NOT suites of this runner: each is a
 // rule's table replayed by its own runners (core conformance, the web's vector
-// tests, the extension twin). Named one by one, so a new file without a `suite`
+// tests, Vela Connect's twin). Named one by one, so a new file without a `suite`
 // fails here instead of being skipped unseen.
 const OTHER_RUNNERS = new Map([
   ['activation.json', 'activation_vectors.rs, services/activation.test.ts (spec 111 step 6)'],
@@ -363,7 +363,7 @@ const OTHER_RUNNERS = new Map([
   ['incoming-scan.json', 'app_incoming_scan.rs'],
   ['key-recovery.json', 'key_recovery_vectors.rs (spec 111 B14)'],
   ['price-feeds.json', 'price_feed_vectors.rs (spec 111 B5)'],
-  ['site-start-chain.json', 'site_start_chain_vectors.rs, dapp/protocol.test.ts'],
+  ['site-start-chain.json', 'site_start_chain_vectors.rs, connect/chains.test.ts'],
 ]);
 const otherRunnerFiles = [];
 

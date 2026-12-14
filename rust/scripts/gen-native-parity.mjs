@@ -134,7 +134,6 @@ for (const [label, kind, method, outcome] of [
   ['unknown_kind', 'ws', 'eth_call', { type: 'response', error: null }],
 ]) add(`rpc_early_verdict/${label}`, 'rpc_early_verdict', { kind, method, url: 'https://rpc.example', outcome_json: S(outcome) });
 add('rpc_early_verdict/unreadable_outcome', 'rpc_early_verdict', { kind: 'rpc', method: 'eth_call', url: 'https://rpc.example', outcome_json: '{"type":"weird"}' });
-for (const n of [0, 1, 2, 3, 4, 5, 10, 40]) add(`rpc_cooldown_ms/${n}`, 'rpc_cooldown_ms', { consecutive_failures: n });
 
 // --- fees and gas -----------------------------------------------------------------
 for (const chain of [1, 100, 8453, 5042002, 4217, 999999]) {

@@ -56,10 +56,10 @@
  *       its treasury (GET /v1/treasury/1 → address) funded with
  *       anvil_setBalance.
  *
- * Embedded constants: the two CREATE2 creation codes (SafeProxyFactory's
- * proxyCreationCode() and SafeWebAuthnSignerProxy's creation code, the latter
- * copied out of SafeWebAuthnSignerFactory's runtime code on Ethereum). Both
- * are checked against the keccak256 values in parameters.json at start-up.
+ * No embedded constants: the two CREATE2 creation codes (SafeProxyFactory's
+ * proxyCreationCode() and SafeWebAuthnSignerProxy's creation code) are read
+ * from parameters.json and checked against their keccak256 values there at
+ * start-up.
  */
 
 import { readFileSync } from 'node:fs';
@@ -81,6 +81,7 @@ import {
 	encodePacked,
 	getAddress,
 	getContractAddress,
+	hashMessage,
 	hashTypedData,
 	hexToBigInt,
 	hexToBytes,
@@ -132,20 +133,17 @@ const VERIFIERS = BigInt(params.cryptography.p256Verifiers); // 0x100: the EIP-7
 const N = BigInt(params.cryptography.curveOrderN);
 const ZERO = '0x0000000000000000000000000000000000000000';
 
-// SafeProxyFactory 1.4.1 proxyCreationCode() (eth_call on Ethereum).
-const SAFE_PROXY_CREATION_CODE =
-	'0x608060405234801561001057600080fd5b506040516101e63803806101e68339818101604052602081101561003357600080fd5b8101908080519060200190929190505050600073ffffffffffffffffffffffffffffffffffffffff168173ffffffffffffffffffffffffffffffffffffffff1614156100ca576040517f08c379a00000000000000000000000000000000000000000000000000000000081526004018080602001828103825260228152602001806101c46022913960400191505060405180910390fd5b806000806101000a81548173ffffffffffffffffffffffffffffffffffffffff021916908373ffffffffffffffffffffffffffffffffffffffff1602179055505060ab806101196000396000f3fe608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033496e76616c69642073696e676c65746f6e20616464726573732070726f7669646564';
-
-// SafeWebAuthnSignerProxy 0.2.1 creation code: SafeWebAuthnSignerFactory's
-// runtime code bytes [0x675, 0x675 + 0x1b5) on Ethereum (the factory CODECOPYs
-// exactly this range for `new SafeWebAuthnSignerProxy{salt: 0}(...)`).
-const SIGNER_PROXY_CREATION_CODE =
-	'0x610100346100ad57601f6101b538819003918201601f19168301916001600160401b038311848410176100b2578084926080946040528339810103126100ad578051906001600160a01b03821682036100ad5760208101516040820151606090920151926001600160b01b03841684036100ad5760805260a05260c05260e05260405160ec90816100c98239608051816082015260a05181604d015260c051816027015260e0518160010152f35b600080fd5b634e487b7160e01b600052604160045260246000fdfe7f000000000000000000000000000000000000000000000000000000000000000060b63601527f000000000000000000000000000000000000000000000000000000000000000060a03601527f000000000000000000000000000000000000000000000000000000000000000036608001523660006080376000806056360160807f00000000000000000000000000000000000000000000000000000000000000005af43d600060803e60b1573d6080fd5b3d6080f3fea26469706673582212201660515548d15702d720bbc046b457ca85e941a4559ab9f9518488e4c82e5ee964736f6c634300081a0033';
+// The two CREATE2 creation codes, from parameters.json (A.3, A.4): SafeProxyFactory 1.4.1's
+// proxyCreationCode(), and SafeWebAuthnSignerProxy 0.2.1's, SafeWebAuthnSignerFactory's runtime code
+// bytes [0x675, 0x675 + 0x1b5) (the factory CODECOPYs exactly this range for
+// `new SafeWebAuthnSignerProxy{salt: 0}(...)`). Each is checked against its keccak256 there too.
+const SAFE_PROXY_CREATION_CODE = params.account.proxyCreationCode;
+const SIGNER_PROXY_CREATION_CODE = params.account.signerProxyCreationCode;
 
 if (keccak256(SAFE_PROXY_CREATION_CODE) !== params.account.proxyCreationCodeKeccak)
-	throw new Error('embedded Safe proxy creation code does not match parameters.json');
+	throw new Error('parameters.json: proxyCreationCode does not hash to proxyCreationCodeKeccak');
 if (keccak256(SIGNER_PROXY_CREATION_CODE) !== params.account.signerProxyCreationCodeKeccak)
-	throw new Error('embedded signer proxy creation code does not match parameters.json');
+	throw new Error('parameters.json: signerProxyCreationCode does not hash to signerProxyCreationCodeKeccak');
 
 const ABI = parseAbi([
 	'function setup(address[] _owners, uint256 _threshold, address to, bytes data, address fallbackHandler, address paymentToken, uint256 payment, address paymentReceiver)',
@@ -406,7 +404,7 @@ const sha256Hex = (bytes) => bytesToHex(sha256(bytes));
 const decHex = (h) => new TextDecoder().decode(hexToBytes(h));
 
 /** A.13's checks of an answer (SIGNTHIS-PROTOCOL-001 §4.3), with the account's key for a `get`. */
-function answerProblems(answerText, { requestText, method, rpId, endpoint, challenge, key }) {
+function answerProblems(answerText, { requestText, method, rpId, endpoint, challenge, key, credentialId }) {
 	const a = JSON.parse(answerText);
 	const out = [];
 	const req = JSON.parse(requestText);
@@ -425,6 +423,8 @@ function answerProblems(answerText, { requestText, method, rpId, endpoint, chall
 		: hexToBytes(part.authenticatorData);
 	if (bytesToHex(authData.slice(0, 32)) !== sha256Hex(utf8(rpId))) out.push('rpIdHash');
 	if (!(authData[32] & 0x04)) out.push('UV');
+	// Rule 8: the assertion is by one of the account's credentials (and rule 7 verifies under its key).
+	if (method === 'get' && lower(part.credentialId) !== lower(credentialId)) out.push('credentialId');
 	if (method === 'get') {
 		const message = sha256(hexToBytes(concat([bytesToHex(authData), bytesToHex(sha256(hexToBytes(part.clientDataJSON)))])));
 		if (!p256.verify(hexToBytes(part.signature), message, hexToBytes(key), { prehash: false, lowS: false, format: 'der' })) out.push('signature');
@@ -458,6 +458,8 @@ function runWalkthrough(v, check) {
 	check('walkthrough create: public key (from the COSE key)', publicKey, c.publicKey);
 	check('walkthrough create: publicKey (SPKI) = fixed prefix ‖ the same point', cred.publicKey,
 		`0x3059301306072a8648ce3d020106082a8648ce3d030107034200${publicKey.slice(2)}`);
+	// A.13.2: the page's fingerprint of a `text` challenge is the first 4 bytes of its SHA-256.
+	check('walkthrough create: fingerprint = SHA-256(text challenge)[0..4]', bytesToHex(sha256(utf8(creq.params.challenge.text)).slice(0, 4)), c.fingerprint);
 	const acct = deriveAccount([publicKey]);
 	check('walkthrough create: the address (A.5, one key)', acct.address, w.account.address);
 	check('walkthrough create: factoryData', acct.factoryData, w.account.factoryData);
@@ -521,10 +523,11 @@ function runWalkthrough(v, check) {
 				String(pvg), '0', '0', '0x', String(o.validAfter), String(o.validUntil), lower(C.EntryPoint)]);
 		check(`${L}: request types = SafeOp's type string`, req.params.challenge.types.SafeOp, typeFields(params.userOperation.safeOpType));
 		check(`${L}: request expect`, req.params.expect, h);
+		check(`${L}: fingerprint = SafeOp hash[0..4] (an eip712 challenge)`, h.slice(0, 10), o.fingerprint);
 		check(`${L}: requestHash`, sha256Hex(utf8(reqText)), o.requestHash);
 		check(`${L}: the link`, `${launch}#r=${b64url(utf8(reqText))}`, o.signThisUrl);
 		check(`${L}: the link is under 8 KB (CHANNELS §1)`, o.signThisUrl.length < 8192, true);
-		check(`${L}: the answer passes §4.3`, answerProblems(o.answer, { requestText: reqText, method: 'get', rpId, endpoint, challenge: h, key: publicKey }), []);
+		check(`${L}: the answer passes §4.3`, answerProblems(o.answer, { requestText: reqText, method: 'get', rpId, endpoint, challenge: h, key: publicKey, credentialId: cred.id }), []);
 		// The signature.
 		const as = JSON.parse(o.answer).result.assertion;
 		const client = decHex(as.clientDataJSON);
@@ -554,6 +557,47 @@ function runWalkthrough(v, check) {
 			check(`${L}: the key read on Ethereum derives the address`, deriveAccount([readKey]).address, w.account.address);
 		}
 	}
+
+	// A.13.11: a message — personal_sign of a text, the account's SafeMessage on the chain named.
+	const m = w.message, mreq = JSON.parse(m.signThisRequest);
+	const original = hashMessage(m.text);
+	check('walkthrough message: originalHash = EIP-191 hash of the text', original, m.originalHash);
+	const smh = safeMessageHash(acct.address, m.chainId, original);
+	check('walkthrough message: SafeMessage hash (domain: the chain, the account)', smh, m.safeMessageHash);
+	const ch = mreq.params.challenge;
+	check('walkthrough message: request recipe = SafeMessage(abi(bytes32 eip191(text)))',
+		[ch.op, ch.primaryType, ch.domain.chainId, lower(ch.domain.verifyingContract), JSON.stringify(ch.types.SafeMessage),
+			ch.message.message.op, ch.message.message.items[0].type, ch.message.message.items[0].value.op, ch.message.message.items[0].value.message],
+		['eip712', 'SafeMessage', m.chainId, lower(acct.address), JSON.stringify(typeFields(params.userOperation.safeMessageType)),
+			'abi', 'bytes32', 'eip191', bytesToHex(utf8(m.text))]);
+	check('walkthrough message: request expect', mreq.params.expect, smh);
+	check('walkthrough message: fingerprint = SafeMessage hash[0..4] (an eip712 challenge)', smh.slice(0, 10), m.fingerprint);
+	check('walkthrough message: requestHash', sha256Hex(utf8(m.signThisRequest)), m.requestHash);
+	check('walkthrough message: the link', `${launch}#r=${b64url(utf8(m.signThisRequest))}`, m.signThisUrl);
+	check('walkthrough message: the answer passes §4.3', answerProblems(m.answer, { requestText: m.signThisRequest, method: 'get', rpId, endpoint,
+		challenge: smh, key: publicKey, credentialId: cred.id }), []);
+	const mas = JSON.parse(m.answer).result.assertion;
+	const mfields = clientDataFieldsOf(decHex(mas.clientDataJSON), b64url(hexToBytes(smh)));
+	const msig = p256.Signature.fromBytes(hexToBytes(mas.signature), 'der');
+	const msLow = msig.s > N / 2n ? N - msig.s : msig.s;
+	const mcs = contractSignature(C.SafeWebAuthnSharedSigner, { authenticatorData: mas.authenticatorData, clientDataFields: mfields, r: pad(toHex(msig.r)), s: pad(toHex(msLow)) });
+	check('walkthrough message: EIP-1271 signature (the contract signature, no validity prefix)', mcs, m.signature.contractSignature);
+	const MAGIC = `0x${'6492'.repeat(16)}`;
+	const env = concat([encodeAbiParameters(parseAbiParameters('address, bytes, bytes'), [acct.factory, acct.factoryData, mcs]), MAGIC]);
+	check('walkthrough message: ERC-6492 envelope = abi.encode(factory, factoryData, signature) ‖ 0x6492…', env, m.signature.erc6492Signature);
+	const isValid = concat([params.selectors['isValidSignature(bytes32,bytes)'], encodeAbiParameters(parseAbiParameters('bytes32, bytes'), [original, mcs])]);
+	check('walkthrough message: isValidSignature(originalHash, signature) call', [lower(m.isValidSignature.params[0].to), lower(m.isValidSignature.params[0].data)],
+		[lower(acct.address), lower(isValid)]);
+	check('walkthrough message: isValidSignature answers the EIP-1271 magic value', m.isValidSignature.result.slice(0, 10), params.selectors['isValidSignature(bytes32,bytes)']);
+
+	// A.13: the account record, and the one read that re-checks "saved".
+	const r = w.record;
+	check('walkthrough record: the keys derive the address', deriveAccount(r.keys.filter((k) => k.key0).concat(r.keys.filter((k) => !k.key0)).map((k) => k.publicKey)).address, r.address);
+	check('walkthrough record: saltNonce', acct.saltNonce, r.saltNonce);
+	check('walkthrough record: the credential and rpId are the creation\'s', [r.keys[0].credentialId, r.rpId, r.signThisEndpoint], [cred.id, rpId, endpoint]);
+	check('walkthrough record: "saved" = eth_getCode on chain 1 hashes to the SafeProxy runtime', [r.checkSaved.chainId, r.checkSaved.method, r.checkSaved.codeKeccak256],
+		[1, 'eth_getCode', params.account.proxyRuntimeCodeKeccak]);
+	check('walkthrough record: saved by the Ethereum operation', r.savedOnEthereum.userOpHash, w.operations.find((o) => o.chainId === 1).userOpHash);
 }
 
 // ---------------------------------------------------------------------------

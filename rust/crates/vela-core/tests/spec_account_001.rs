@@ -145,6 +145,21 @@ fn the_code_uses_the_specified_parameters() {
             &primitives::from_hex(safe::WEBAUTHN_SIGNER_PROXY_CREATION_CODE).unwrap()
         ))
     );
+    // The bytes themselves, so that a client can compute an address without a node.
+    assert_eq!(
+        str_of(&p, "account.proxyCreationCode"),
+        format!("0x{}", safe::PROXY_CREATION_CODE)
+    );
+    assert_eq!(
+        str_of(&p, "account.signerProxyCreationCode"),
+        format!("0x{}", safe::WEBAUTHN_SIGNER_PROXY_CREATION_CODE)
+    );
+    assert_eq!(
+        str_of(&p, "account.proxyRuntimeCodeKeccak"),
+        hex(&keccak256(
+            &primitives::from_hex(&safe::safe_proxy_runtime_code().unwrap()).unwrap()
+        ))
+    );
     assert_eq!(
         p["account"]["maxKeys"].as_u64(),
         Some(safe::MAX_MULTI_KEYS as u64)
@@ -1171,6 +1186,7 @@ fn walk_operation(
         "validAfter": op.valid_after,
         "validUntil": op.valid_until,
         "safeOpHash": hex(&safe_op_hash),
+        "fingerprint": hex(&safe_op_hash[..4]),
         "signThisRequest": request,
         "requestHash": hex(&sha256(request.as_bytes())),
         "signThisUrl": url,
@@ -1399,6 +1415,20 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         &user_handle,
     );
 
+    let message = walk_message(key, &credential, &user_handle, &account.address);
+
+    // The account record an agent keeps (A.13), and the one read that re-checks "saved".
+    let record = json!({
+        "address": account.address,
+        "rpId": WALK_RP_ID,
+        "signThisEndpoint": WALK_ORIGIN,
+        "keys": [{"credentialId": credential, "publicKey": key_hex(pk), "key0": true, "name": WALK_NAME}],
+        "saltNonce": hex(&account.salt_nonce),
+        "savedOnEthereum": {"userOpHash": save["userOpHash"].clone()},
+        "checkSaved": {"chainId": 1, "method": "eth_getCode", "params": [account.address, "latest"],
+            "codeKeccak256": hex(&keccak256(&primitives::from_hex(&safe::safe_proxy_runtime_code().unwrap()).unwrap()))},
+    });
+
     json!({
         "label": "VELA-ACCOUNT-001 A.13, the agent walkthrough's worked example: test key 1 alone, rpId getvela.app, signed on https://signthis.getvela.app",
         "about": "Gas estimates: a local Vela relay over forks of Ethereum and Base (scripts/spec/agent-acceptance), 14 December 2026. Gas prices and quotes: Vela's relay, the same day (Ethereum block 26,628,599; Base block 70,309,555); own gas prices: public RPCs' eth_gasPrice. The passkey's outputs are made with test key 1 (RFC 6979, counter 1 and 2); the attestation is fmt \"none\". validUntil is fixed far in the future so the operations stay executable on a fork; an agent signs now + 1800.",
@@ -1409,6 +1439,8 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
             "signThisRequest": create_request,
             "requestHash": hex(&sha256(create_request.as_bytes())),
             "signThisUrl": walk_url(&create_request),
+            // A `text` challenge is not a hash: the page's fingerprint is the start of its SHA-256.
+            "fingerprint": hex(&sha256(challenge_text.as_bytes())[..4]),
             "answer": create_answer,
             "credentialId": credential,
             "publicKey": key_hex(pk),
@@ -1421,6 +1453,121 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
             "factoryData": hex(&user_op::build_init_code_for_keys(&[key_hex(pk)]).unwrap()[20..]),
         },
         "operations": [save, base],
+        "message": message,
+        "record": record,
+    })
+}
+
+/// A.13: a message signed by the account — `personal_sign` of a text, as an
+/// EIP-1271 signature under the account's `SafeMessage` domain on Ethereum
+/// (the account has code there now), and the same signature in ERC-6492's
+/// envelope, as a chain where the account has no code takes it.
+fn walk_message(
+    key: &(SigningKey, P256PublicKey),
+    credential: &str,
+    user_handle: &[u8],
+    account: &str,
+) -> Value {
+    let (sk, pk) = key;
+    let text = "Hello from Alice";
+    let chain_id = 1;
+    let original = vela_core::sign_message::original_hash(
+        "personal_sign",
+        &json!([text, account.to_ascii_lowercase()]).to_string(),
+    )
+    .unwrap();
+    let safe_message_hash =
+        user_op::compute_safe_message_hash(&original, chain_id, account).unwrap();
+    let recipe = signthis::recipe::safe_message_of_hash(
+        chain_id,
+        &account.to_ascii_lowercase(),
+        signthis::recipe::eip191(text.as_bytes()),
+    );
+    let id = walk_id(4);
+    let request = serde_json::to_string(&json!({
+        "v": 1,
+        "id": id,
+        "method": "get",
+        "rpId": WALK_RP_ID,
+        "params": {
+            "challenge": recipe,
+            "expect": hex(&safe_message_hash),
+            "credentials": [{"id": credential}],
+        },
+        "claims": {"requester": WALK_CLAIMS_REQUESTER},
+    }))
+    .unwrap();
+    let a = assertion(sk, &safe_message_hash, WALK_RP_ID, WALK_ORIGIN, 3);
+    let answer = get_answer(
+        &id,
+        &request,
+        &safe_message_hash,
+        credential,
+        &a,
+        user_handle,
+    );
+    let keys = [user_op::WalletKey {
+        credential_id: credential.to_owned(),
+        public_key_hex: key_hex(pk),
+    }];
+    let accepted = signthis::answer::accept_over(
+        &walk_request(
+            signthis::Kind::PersonalSign,
+            &id,
+            request.clone(),
+            &safe_message_hash,
+            Some(credential),
+        ),
+        &answer,
+        &keys,
+        &safe_message_hash,
+    );
+    assert!(
+        accepted.is_ok(),
+        "the core refuses the message answer: {accepted:?}"
+    );
+    let r = primitives::from_hex(&bare(a["r"].as_str().unwrap())).unwrap();
+    let s = primitives::from_hex(&bare(a["s"].as_str().unwrap())).unwrap();
+    let auth = primitives::from_hex(&bare(a["authenticatorData"].as_str().unwrap())).unwrap();
+    let fields = a["clientDataFields"].as_str().unwrap();
+    let contract_sig =
+        user_op::build_eip1271_signature(&auth, fields, &r, &s, safe::WEBAUTHN_SIGNER).unwrap();
+    // Deployed on the chain: the EIP-1271 signature itself; no code there: ERC-6492's envelope.
+    let deployed =
+        user_op::message_signature(&contract_sig, &keys, account, Some("0x6080")).unwrap();
+    assert_eq!(deployed, contract_sig);
+    let wrapped = user_op::message_signature(&contract_sig, &keys, account, Some("0x")).unwrap();
+    let mut is_valid = function_selector_of("isValidSignature(bytes32,bytes)");
+    is_valid.extend(&original);
+    is_valid.extend(primitives::abi_encode_uint256("0x40").unwrap());
+    is_valid
+        .extend(primitives::abi_encode_uint256(&format!("0x{:x}", contract_sig.len())).unwrap());
+    is_valid.extend(&contract_sig);
+    is_valid.extend(vec![0u8; (32 - contract_sig.len() % 32) % 32]);
+    let url = walk_url(&request);
+    json!({
+        "label": "a message: personal_sign of a text, under the account's SafeMessage domain on Ethereum (chain 1, where the account has code)",
+        "method": "personal_sign",
+        "text": text,
+        "chainId": chain_id,
+        "originalHash": hex(&original),
+        "safeMessageHash": hex(&safe_message_hash),
+        "fingerprint": hex(&safe_message_hash[..4]),
+        "signThisRequest": request,
+        "requestHash": hex(&sha256(request.as_bytes())),
+        "signThisUrl": url,
+        "answer": answer,
+        "signature": {
+            "clientDataFields": fields,
+            "r": a["r"],
+            "s": a["s"],
+            "verifier": safe::WEBAUTHN_SIGNER,
+            "contractSignature": hex(&contract_sig),
+            "erc6492Signature": hex(&wrapped),
+        },
+        "isValidSignature": {"chainId": chain_id, "method": "eth_call",
+            "params": [{"to": account, "data": hex(&is_valid)}, "latest"],
+            "result": format!("0x1626ba7e{}", "0".repeat(56))},
     })
 }
 

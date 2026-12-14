@@ -1,0 +1,16 @@
+{
+	"pageTitle": "Entrar · sub3",
+	"title": "Entre com sua carteira",
+	"intro": "Você só assina uma mensagem: sem transação e sem custo.",
+	"signingTitle": "Assine a mensagem",
+	"signingDetail": "Confirme na sua carteira ({address}).",
+	"doneTitle": "Login concluído",
+	"returning": "Voltando para {origin}…",
+	"cancel": "Cancelar",
+	"foot": "Suas chaves ficam na sua carteira. A sub3 só vê seu endereço.",
+	"keyTitle": "Este site também pede autorização para uma chave",
+	"keyDetail": "Ao assinar, a chave que {origin} guarda neste navegador poderá agir por você nesse site até {date}. Assine só se você confia neste site.",
+	"keyInvalid": "Este site pediu uma chave em um formato que a sub3 não aceita.",
+	"keyUseDetail": "Ao assinar, uma chave do tipo que {origin} chama de <code>{use}</code> poderá agir por você nesse site até {date}. Essa chave não fica guardada neste navegador e pode ser usada fora dele, por exemplo por um programa: quem tiver a chave poderá agir como você nesse site até lá. Assine só se você confia neste site e se foi você quem pediu isso.",
+	"keyUseInvalid": "Este site pediu uma chave com um uso ou uma duração que a sub3 não aceita."
+}

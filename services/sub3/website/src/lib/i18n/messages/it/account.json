@@ -1,0 +1,52 @@
+{
+	"pageTitle": "I tuoi acquisti · sub3",
+	"title": "I tuoi acquisti",
+	"intro": "Cosa hai acquistato con sub3 e quando scade ogni abbonamento. Collega il wallet che usi con queste app: niente da firmare, nessun costo.",
+	"wallet": "Wallet",
+	"otherWallet": "Usa un altro wallet",
+	"loading": "Lettura della blockchain…",
+	"nothing": "Per questo wallet non è ancora stato acquistato nulla con sub3.",
+	"plans": "Opzioni di acquisto",
+	"memberUntil": "{tier} · con scadenza {date}",
+	"memberEnded": "{tier} · scaduto in data {date}",
+	"active": "Attivo",
+	"ended": "Scaduto",
+	"lifetimeOwned": "{name} · tuo per sempre",
+	"packsBought": {
+		"one": "{name} · {count} pacchetto acquistato, {credits} crediti",
+		"many": "{name} · {count} di pacchetti acquistati, {credits} crediti",
+		"other": "{name} · {count} pacchetti acquistati, {credits} crediti"
+	},
+	"packsNote": "I crediti li gestisce l’app: lì trovi quanti ne restano.",
+	"perMonth": "{price} al mese",
+	"once": "{price} una tantum",
+	"perPack": "{price} per {credits} crediti",
+	"buy": "Acquista",
+	"subscribe": "Abbonati",
+	"renew": "Rinnova",
+	"upgrade": "Fai l’upgrade",
+	"buyMore": "Acquista ancora",
+	"owned": "Acquistato",
+	"after": "Dopo la scadenza ({date})",
+	"afterTitle": "Puoi passare a {name} quando scade l’abbonamento attuale.",
+	"payments": {
+		"one": "{count} pagamento",
+		"many": "{count} di pagamenti",
+		"other": "{count} pagamenti"
+	},
+	"paymentsShown": "Sono elencati gli ultimi {count}.",
+	"actionPurchase": "Acquisto",
+	"actionRenewal": "Rinnovo",
+	"actionUpgrade": "Upgrade",
+	"paymentMonths": {
+		"one": "{name} · {count} mese",
+		"many": "{name} · {count} di mesi",
+		"other": "{name} · {count} mesi"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"many": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Dati letti dalla blockchain. Gli abbonamenti non si rinnovano da soli: rinnovali prima della scadenza."
+}

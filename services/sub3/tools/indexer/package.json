@@ -1,0 +1,13 @@
+{
+  "name": "sub3-indexer",
+  "private": true,
+  "type": "module",
+  "description": "Rebuilds sub3 statistics from contract events and reconciles them with the on-chain counters",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "viem": "^2.38.0"
+  }
+}

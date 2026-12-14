@@ -1,0 +1,15 @@
+{
+	"name": "sub3-example",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"start": "node --env-file=.env server.mjs",
+		"test": "node --test test/*.test.mjs"
+	},
+	"dependencies": {
+		"jose": "6.2.17"
+	}
+}

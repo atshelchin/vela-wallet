@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>sub3 deployer</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<h1>sub3 deployer</h1>
+				<p class="muted">
+					Deploys Sub3Checkout from your browser wallet through the CREATE2 factory, sets its stablecoin through the
+					treasury Safe, and verifies the source on Blockscout. Every step is read back from the chain.
+				</p>
+				<p class="muted small" id="build"></p>
+			</header>
+
+			<section>
+				<h2>Contract</h2>
+				<dl id="summary" class="summary"></dl>
+			</section>
+
+			<section>
+				<h2>Network</h2>
+				<div id="networks" class="tabs"></div>
+				<p id="mainnet" class="warning" hidden>
+					Arc Mainnet: transactions spend real USDC for gas, and the contract can never be changed once deployed. Run
+					the same steps on Arc Testnet first.
+				</p>
+			</section>
+
+			<section>
+				<h2>Wallet</h2>
+				<div id="wallet"></div>
+			</section>
+
+			<section>
+				<div class="row between">
+					<h2>Steps</h2>
+					<button id="refresh">Read again</button>
+				</div>
+				<ol id="steps" class="steps"></ol>
+			</section>
+
+			<section>
+				<h2>Activity</h2>
+				<ul id="log" class="log"></ul>
+			</section>
+		</main>
+		<script type="module" src="app.js"></script>
+	</body>
+</html>

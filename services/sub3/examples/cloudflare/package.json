@@ -1,0 +1,15 @@
+{
+	"name": "sub3-example-cloudflare",
+	"private": true,
+	"type": "module",
+	"description": "The sub3 example on Cloudflare Workers, against the sub3 sandbox",
+	"scripts": {
+		"setup": "npm ci && npm ci --prefix ../node",
+		"dev": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"deploy:demo": "wrangler deploy --name sub3-demo --domain demo.sub3.dev --var SUB3_ENVIRONMENT:production --var SUB3_PRODUCT:sub3/test-item --var SUB3_SANDBOX_PATH:/sandbox --var APP_ORIGIN:https://demo.sub3.dev"
+	},
+	"devDependencies": {
+		"wrangler": "^4.97.0"
+	}
+}

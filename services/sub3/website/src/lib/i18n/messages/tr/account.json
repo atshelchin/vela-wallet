@@ -1,0 +1,48 @@
+{
+	"pageTitle": "Satın alımlarım · sub3",
+	"title": "Satın alımlarım",
+	"intro": "sub3 ile satın aldıklarınız ve her üyeliğin bitiş tarihi. Bu uygulamalarda kullandığınız cüzdanı bağlayın. İmza gerekmez, ücret alınmaz.",
+	"wallet": "Cüzdan",
+	"otherWallet": "Başka bir cüzdan kullan",
+	"loading": "Zincir okunuyor…",
+	"nothing": "Bu cüzdan için sub3 ile henüz bir şey satın alınmamış.",
+	"plans": "Planlar",
+	"memberUntil": "{tier} · {date} tarihine kadar",
+	"memberEnded": "{tier} · {date} tarihinde sona erdi",
+	"active": "Etkin",
+	"ended": "Sona erdi",
+	"lifetimeOwned": "{name} · süresiz olarak sizin",
+	"packsBought": {
+		"one": "{name} · {count} paket satın alındı, {credits} kredi",
+		"other": "{name} · {count} paket satın alındı, {credits} kredi"
+	},
+	"packsNote": "Kredilerinizi uygulama tutar; kalan bakiyeyi orada görürsünüz.",
+	"perMonth": "Aylık {price}",
+	"once": "Bir kerelik {price}",
+	"perPack": "{credits} kredi için {price}",
+	"buy": "Satın al",
+	"subscribe": "Üye ol",
+	"renew": "Süreyi uzat",
+	"upgrade": "Yükselt",
+	"buyMore": "Tekrar al",
+	"owned": "Satın alındı",
+	"after": "{date} sonrası",
+	"afterTitle": "Mevcut üyeliğiniz sona erdikten sonra {name} planına geçebilirsiniz.",
+	"payments": {
+		"one": "{count} ödeme",
+		"other": "{count} ödeme"
+	},
+	"paymentsShown": "Son {count} ödeme listeleniyor.",
+	"actionPurchase": "Satın alma",
+	"actionRenewal": "Süre uzatma",
+	"actionUpgrade": "Yükseltme",
+	"paymentMonths": {
+		"one": "{name} · {count} ay",
+		"other": "{name} · {count} ay"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Bilgiler zincirden okunur. Üyelikler otomatik olarak yenilenmez; süre dolmadan uzatın."
+}

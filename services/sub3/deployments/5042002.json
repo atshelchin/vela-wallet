@@ -1,0 +1,39 @@
+{
+  "environment": "sandbox",
+  "chainId": 5042002,
+  "name": "Arc Testnet",
+  "abi": "interfaces/abi/Sub3Checkout.v2.json",
+  "salt": "sub3.checkout.v2",
+  "initialized": true,
+  "address": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7",
+  "token": "0x3600000000000000000000000000000000000000",
+  "decimals": 6,
+  "treasury": "0xEf33771897CadcA768DE0e267dE4c328EBA0f7De",
+  "deployTx": "0xfd91199a04ffa865d4fe1573d1278b843968f8c908d20cb3ff8f6662dc07c806",
+  "block": 72042738,
+  "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
+  "routerAbi": "interfaces/abi/Sub3Router.v1.json",
+  "routerSalt": "sub3.router.v1",
+  "routerDeployTx": "0x3b48e4019a43f93ca93b1de0d16fe49b56c0fde400e4cb2e6b4c4417a27fceb4",
+  "routerBlock": 72997679,
+  "cctp": {
+    "domain": 26,
+    "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+    "api": "https://iris-api-sandbox.circle.com"
+  },
+  "sources": [
+    {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "domain": 6,
+      "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "portal": "0x24c6d58917F79720e30151B91AF515C0058d8bf0",
+      "portalAbi": "interfaces/abi/Sub3Portal.v1.json",
+      "portalSalt": "sub3.portal.v1",
+      "portalDeployTx": "0xdb8d4fef431ff6924230dbff58c9ec177bbd2e405b35a06d54b396ed1a0fd8a3",
+      "portalBlock": 60834430
+    }
+  ],
+  "api": "https://sub3.dev/sandbox",
+  "site": "https://sub3.dev/sandbox"
+}

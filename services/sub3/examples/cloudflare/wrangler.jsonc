@@ -1,0 +1,27 @@
+// The sub3 example on Cloudflare Workers, against the sub3 sandbox (Arc Testnet). It runs the same routes as the
+// Node example (../node/app.mjs); the pages come from ../node/public; the ledger is a Durable Object's SQLite.
+{
+	"name": "sub3-example",
+	"main": "worker.mjs",
+	"compatibility_date": "2026-05-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"directory": "../node/public",
+		"binding": "ASSETS",
+		// The sandbox path is listed for SUB3_SANDBOX_PATH below; change both together.
+		"run_worker_first": ["/api/*", "/.well-known/sub3.json", "/sandbox", "/sandbox/*"]
+	},
+	"durable_objects": { "bindings": [{ "name": "LEDGER", "class_name": "Ledger" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ledger"] }],
+	"vars": {
+		// sandbox = sub3's Arc Testnet sandbox (test USDC). Use production for real payments.
+		"SUB3_ENVIRONMENT": "sandbox",
+		// Your product, created on the sandbox with the CLI or the sandbox dashboard.
+		"SUB3_PRODUCT": "acme/app",
+		// This Worker's exact origin: sub3 issues session tokens to it.
+		"APP_ORIGIN": "https://sub3-example.YOUR-SUBDOMAIN.workers.dev"
+		// Optional, for a demo of both networks: with SUB3_ENVIRONMENT "production", also serve the same product on
+		// the sandbox under this path (its own ledger and sessions), with a Mainnet | Sandbox switch on the page.
+		// "SUB3_SANDBOX_PATH": "/sandbox"
+	}
+}

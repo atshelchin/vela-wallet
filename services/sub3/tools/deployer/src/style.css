@@ -1,0 +1,260 @@
+:root {
+	--bg: #f7f7f5;
+	--surface: #ffffff;
+	--text: #1c1c1a;
+	--muted: #6b6b66;
+	--line: #e3e3de;
+	--accent: #1f5eff;
+	--ok: #1d7a46;
+	--warn: #a15c00;
+	--error: #b42318;
+	color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #121211;
+		--surface: #1b1b1a;
+		--text: #ececE8;
+		--muted: #9a9a94;
+		--line: #2e2e2b;
+		--accent: #7aa2ff;
+		--ok: #4cc584;
+		--warn: #e0a24a;
+		--error: #ff7b72;
+		color-scheme: dark;
+	}
+}
+* {
+	box-sizing: border-box;
+}
+[hidden] {
+	display: none !important;
+}
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+main {
+	max-width: 860px;
+	margin: 0 auto;
+	padding: 32px 16px 64px;
+}
+h1 {
+	margin: 0 0 6px;
+	font-size: 1.6rem;
+}
+h2 {
+	margin: 0 0 10px;
+	font-size: 1rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--muted);
+}
+h3 {
+	margin: 0;
+	font-size: 1rem;
+}
+section {
+	margin-top: 28px;
+}
+p {
+	margin: 4px 0;
+}
+a {
+	color: var(--accent);
+}
+code,
+pre {
+	font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+	overflow-wrap: anywhere;
+}
+pre {
+	margin: 8px 0 0;
+	padding: 12px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--bg);
+	overflow-x: auto;
+	white-space: pre;
+}
+.muted {
+	color: var(--muted);
+}
+.small {
+	font-size: 0.85rem;
+}
+.error {
+	color: var(--error);
+}
+.warning {
+	margin-top: 10px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.between {
+	justify-content: space-between;
+}
+.icon {
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+}
+button {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+button:hover:not(:disabled) {
+	border-color: var(--muted);
+}
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+button.primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: #fff;
+}
+.wallets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.tab.selected {
+	border-color: var(--text);
+	font-weight: 600;
+}
+.tab small {
+	color: var(--muted);
+	font-weight: 400;
+}
+.summary,
+dl {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 6px 16px;
+	margin: 0;
+}
+dt {
+	color: var(--muted);
+}
+dd {
+	margin: 0;
+	min-width: 0;
+}
+.steps {
+	display: grid;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.step {
+	padding: 14px 16px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface);
+}
+.step.todo {
+	border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.step .head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 6px;
+}
+.step .actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 10px;
+}
+.step details {
+	margin-top: 8px;
+}
+.step summary {
+	color: var(--muted);
+	cursor: pointer;
+}
+.step details dl {
+	margin-top: 8px;
+}
+.checks {
+	margin: 4px 0;
+	padding-left: 0;
+	list-style: none;
+}
+.pill {
+	flex: none;
+	padding: 2px 10px;
+	border-radius: 999px;
+	font-size: 0.8rem;
+	font-weight: 600;
+	background: var(--bg);
+	color: var(--muted);
+}
+.pill.done {
+	color: var(--ok);
+}
+.pill.todo {
+	color: var(--accent);
+}
+.pill.blocked {
+	color: var(--error);
+}
+.pill.wait,
+.pill.unknown {
+	color: var(--warn);
+}
+.log {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 0.9rem;
+}
+.log li {
+	padding: 6px 0;
+	border-bottom: 1px solid var(--line);
+	overflow-wrap: anywhere;
+}
+.log time {
+	color: var(--muted);
+}
+.log .ok {
+	color: var(--ok);
+}
+.log .error {
+	color: var(--error);
+}
+@media (max-width: 560px) {
+	.summary,
+	dl {
+		grid-template-columns: 1fr;
+	}
+	dd {
+		margin-bottom: 6px;
+	}
+}

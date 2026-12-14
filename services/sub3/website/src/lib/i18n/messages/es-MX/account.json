@@ -1,0 +1,52 @@
+{
+	"pageTitle": "Tus compras · sub3",
+	"title": "Tus compras",
+	"intro": "Lo que compraste con sub3 y cuándo vence cada membresía. Conecta la billetera que usas en estas apps: no firmas nada y no tiene costo.",
+	"wallet": "Billetera",
+	"otherWallet": "Usar otra billetera",
+	"loading": "Leyendo la blockchain…",
+	"nothing": "Todavía no hay compras con sub3 para esta billetera.",
+	"plans": "Planes",
+	"memberUntil": "{tier} · hasta el {date}",
+	"memberEnded": "{tier} · venció el {date}",
+	"active": "Activa",
+	"ended": "Vencida",
+	"lifetimeOwned": "{name} · para siempre",
+	"packsBought": {
+		"one": "{name} · {count} paquete comprado, {credits} créditos",
+		"many": "{name} · {count} de paquetes comprados, {credits} créditos",
+		"other": "{name} · {count} paquetes comprados, {credits} créditos"
+	},
+	"packsNote": "La app lleva tus créditos: ahí ves cuántos te quedan.",
+	"perMonth": "{price} al mes",
+	"once": "{price} pago único",
+	"perPack": "{price} por {credits} créditos",
+	"buy": "Comprar",
+	"subscribe": "Suscribirse",
+	"renew": "Renovar",
+	"upgrade": "Subir de plan",
+	"buyMore": "Comprar más",
+	"owned": "Ya lo tienes",
+	"after": "Después del {date}",
+	"afterTitle": "Puedes cambiar a {name} cuando venza tu membresía actual.",
+	"payments": {
+		"one": "{count} pago",
+		"many": "{count} de pagos",
+		"other": "{count} pagos"
+	},
+	"paymentsShown": "Se muestran los últimos {count}.",
+	"actionPurchase": "Compra",
+	"actionRenewal": "Renovación",
+	"actionUpgrade": "Mejora de plan",
+	"paymentMonths": {
+		"one": "{name} · {count} mes",
+		"many": "{name} · {count} de meses",
+		"other": "{name} · {count} meses"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"many": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Datos leídos de la blockchain. Las membresías no se renuevan solas: renueva antes de que venzan."
+}

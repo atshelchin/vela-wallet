@@ -1,0 +1,16 @@
+{
+	"pageTitle": "Sign in · sub3",
+	"title": "Sign in with your wallet",
+	"intro": "No transaction and no cost: you only sign a message.",
+	"signingTitle": "Sign the message",
+	"signingDetail": "Confirm in your wallet ({address}).",
+	"doneTitle": "Signed in",
+	"returning": "Returning to {origin}…",
+	"cancel": "Cancel",
+	"foot": "Your keys stay in your wallet. sub3 only sees your address.",
+	"keyTitle": "This site also asks for a key",
+	"keyDetail": "Signing lets the key that {origin} keeps in this browser act for you there until {date}. Sign only if you trust this site.",
+	"keyInvalid": "This site asked for a key in a form sub3 does not accept.",
+	"keyUseDetail": "Signing lets a key of the kind {origin} calls <code>{use}</code> act for you there until {date}. This key is not kept in this browser and can be used outside it, for example by a program: whoever holds it can act as you at that site until then. Sign only if you trust this site and asked for this yourself.",
+	"keyUseInvalid": "This site asked for a key with a use or duration sub3 does not accept."
+}

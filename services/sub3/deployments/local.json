@@ -1,0 +1,21 @@
+{
+  "environment": "local",
+  "chainId": 5042002,
+  "name": "Arc Testnet",
+  "abi": "interfaces/abi/Sub3Checkout.v2.json",
+  "salt": "sub3.checkout.v2",
+  "initialized": true,
+  "address": "0x8B21AADff6A5fb21Ae2be1a564cE506C1F73AaA0",
+  "router": "0x05903491D6a1202525D1178CEf9368F1d96165AD",
+  "factories": [
+    "0x58fb384f4AF0D854db63AA757971fb7dFb924e90"
+  ],
+  "routerAbi": "interfaces/abi/Sub3Router.v1.json",
+  "token": "0x3600000000000000000000000000000000000000",
+  "decimals": 6,
+  "treasury": "0xE66a3464D54353582Fa323215ce3E88Bb209d623",
+  "deployTx": "0xa954d35714cf421dae89bc928c5154c645a7d022ef1b0368a7993ca59e0e3428",
+  "block": 71973762,
+  "api": "http://127.0.0.1:8317",
+  "site": "http://localhost:5317"
+}

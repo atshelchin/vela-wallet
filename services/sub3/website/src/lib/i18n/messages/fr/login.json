@@ -1,0 +1,16 @@
+{
+	"pageTitle": "Connexion · sub3",
+	"title": "Connexion avec un portefeuille",
+	"intro": "Vous signez un message, sans transaction ni frais.",
+	"signingTitle": "Signez le message",
+	"signingDetail": "Confirmez dans votre portefeuille ({address}).",
+	"doneTitle": "Connexion réussie",
+	"returning": "Retour vers {origin}…",
+	"cancel": "Annuler",
+	"foot": "Vos clés restent dans le portefeuille. sub3 ne voit que votre adresse.",
+	"keyTitle": "Ce site demande aussi d’autoriser une clé",
+	"keyDetail": "En signant, la clé que {origin} conserve dans ce navigateur pourra agir en votre nom sur ce site jusqu’au {date}. Ne signez que si vous faites confiance à ce site.",
+	"keyInvalid": "Ce site a demandé une clé dans un format que sub3 n’accepte pas.",
+	"keyUseDetail": "En signant, une clé du type que {origin} appelle <code>{use}</code> pourra agir en votre nom sur ce site jusqu’au {date}. Cette clé n’est pas conservée dans ce navigateur et peut être utilisée ailleurs, par exemple par un programme. Quiconque la détient peut agir à votre place sur ce site jusque-là. Ne signez que si vous faites confiance à ce site et que vous l’avez demandé vous-même.",
+	"keyUseInvalid": "Ce site a demandé une clé avec un usage ou une durée que sub3 n’accepte pas."
+}

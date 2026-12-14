@@ -1,0 +1,188 @@
+# sub3.dev: the website, the API and the relay in one Worker, for production at / and the sandbox under /sandbox
+# (src/lib.rs, docs/INTERFACES.md §8). Deploy with `npm run deploy` (website/scripts/deploy.mjs): it builds both
+# sites from the same commit into assets/, then runs `wrangler deploy`.
+name = "sub3"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-05-01"
+routes = [{ pattern = "sub3.dev", custom_domain = true }]
+
+[build]
+command = "worker-build --release"
+
+# The website's files: the production build at /, the sandbox build under /sandbox/. Cloudflare serves a matching
+# file before the Worker runs; everything else (the API, the relay, 404s) reaches the Worker.
+[assets]
+directory = "assets/production"
+binding = "ASSETS"
+
+# GUARD counts submitted x402 payments exactly and remembers which balance alerts were sent (src/guard.rs).
+[durable_objects]
+bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_name = "Guard" }]
+
+# Per-address rate limits (period is 10 or 60 seconds). Bindings are not inherited: [env.staging] repeats them.
+# These count per Cloudflare location and approximately: several times the limit can get through. Payments
+# submitted to /v1/x402/… are also counted exactly, by GUARD: 30 a minute per address, and 120 a minute in all of
+# those the relayer sends a transaction for (the variables PAYMENTS_PER_ADDRESS and PAYMENTS_IN_ALL change them).
+[[ratelimits]]
+name = "LIMIT_READ"
+namespace_id = "3001"
+simple = { limit = 600, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_RPC"
+namespace_id = "3002"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_AUTH"
+namespace_id = "3003"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_RELAY"
+namespace_id = "3004"
+simple = { limit = 120, period = 60 }
+
+# x402 purchases (/v1/x402/…): a settlement costs the relayer gas.
+[[ratelimits]]
+name = "LIMIT_PAY"
+namespace_id = "3005"
+simple = { limit = 60, period = 60 }
+
+[observability]
+enabled = true
+
+# Every two minutes: x402 payments made on another network whose request stopped half-way are brought to their end
+# (`scheduled` in src/lib.rs). It does nothing where no environment has `sources`.
+[triggers]
+crons = ["*/2 * * * *"]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Guard"]
+
+# NETWORK is the network production serves, SANDBOX_NETWORK the sandbox's (docs/INTERFACES.md §8); each must agree
+# with deployments/<chainId>.json. `contract` is the Sub3Checkout v2 address, the same on every chain. `decimals` is the
+# token's, 6 to 18 (Arc's USDC ERC-20 interface has 6); every amount is in its units. `confirmations` is the depth at
+# which /v1/access and /v1/orders count a payment as confirmed. Production accepts only Arc Mainnet, the sandbox only
+# Arc Testnet. Official network parameters: https://docs.arc.io/arc/references/connect-to-arc
+#
+# `router` is the Sub3Router of that contract (deployments/<chainId>.json): where it is set, /v1/x402/… sells the
+# contract's items to x402 clients, and the environment needs the secret RELAYER_KEY (SANDBOX_RELAYER_KEY), the key of
+# a wallet that holds a little USDC and pays the gas of those settlements. It can submit a payer's signed payment or
+# not, and nothing else: keep its balance low, and never use it for anything else. `factories` lists the smart account
+# factories that relayer may call for a payer whose account is not deployed yet (ERC-6492); none by default.
+# Production's relayer is the secret RELAYER_KEY; it needs USDC on Arc (gas there) and ETH on Base.
+#
+# `sources` lists the networks an x402 purchase can also be paid on (deployments/<chainId>.json): each names Circle's
+# USDC there, its CCTP domain and the Sub3Portal that burns it for this network; `cctp` is this network's own CCTP
+# domain, its MessageTransmitterV2 and Circle's API for fees and attestations. The same relayer sends the
+# transaction on the source network, so its wallet also needs that network's gas token there (ETH on Base). RPC
+# `relay_fee` is what a payment made on a source pays the relayer there, in token units (30000 = $0.03): carrying it
+# costs gas on two networks whether the order is then bought or refunded, so the payer covers it. RPC
+# A source's `factories` are the smart account factories the relayer may call there for a payer whose account is
+# not deployed on that network yet (0x4e1D…ec67 is Safe's proxy factory 1.4.1, which passkey wallets such as Vela
+# use); `explorer` and `wallet` are what the hosted checkout needs to ask a wallet to sign on that network. RPC
+# endpoints of a source come from the secret RPC_<id>, with `rpcs` (public endpoints) tried after it. Public
+# endpoints limit busy callers: set RPC_<id> before relying on a source.
+#
+# Secrets (wrangler secret put): RPC_5042, RPC_5042002, RPC_8453 and RPC_84532 (RPC endpoints, per chain);
+# AUTH_SECRET, JWT_KEYS and RELAYER_KEY for production; SANDBOX_AUTH_SECRET, SANDBOX_JWT_KEYS and SANDBOX_RELAYER_KEY
+# for the sandbox; TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, where a relayer running low on gas is reported. Never reuse a production
+# secret in the sandbox: the separate keys are what keep a sandbox session from passing as a production one.
+[vars]
+SUB3_ENVIRONMENT = "production"
+SITE = "https://sub3.dev"
+NETWORK = '''
+{ "id": 5042, "name": "Arc", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
+  "cctp": { "domain": 26, "transmitter": "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64", "api": "https://iris-api.circle.com" },
+  "sources": [ { "id": 8453, "name": "Base", "domain": 6, "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                 "portal": "0xEc97f59c8D533dBE3b59f6D4aBbE3A08c55eE694", "relay_fee": 30000,
+                 "factories": ["0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"], "explorer": "https://basescan.org",
+                 "wallet": { "chainId": "0x2105", "chainName": "Base", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
+                             "rpcUrls": ["https://mainnet.base.org"], "blockExplorerUrls": ["https://basescan.org"] },
+                 "rpcs": ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.gateway.tenderly.co"] } ],
+  "explorer": "https://explorer.arc.io", "confirmations": 1,
+  "wallet": { "chainId": "0x13b2", "chainName": "Arc", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+              "rpcUrls": ["https://rpc.mainnet.arc.io"], "blockExplorerUrls": ["https://explorer.arc.io"] } }
+'''
+SANDBOX_SITE = "https://sub3.dev/sandbox"
+SANDBOX_NETWORK = '''
+{ "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
+  "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
+  "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                 "portal": "0x24c6d58917F79720e30151B91AF515C0058d8bf0", "relay_fee": 30000,
+                 "factories": ["0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"], "explorer": "https://sepolia.basescan.org",
+                 "wallet": { "chainId": "0x14a34", "chainName": "Base Sepolia", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
+                             "rpcUrls": ["https://sepolia.base.org"], "blockExplorerUrls": ["https://sepolia.basescan.org"] },
+                 "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
+  "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+              "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
+'''
+
+# Staging (staging.sub3.dev): the next release, tested before it ships. It serves only the sandbox, at
+# https://staging.sub3.dev/sandbox, on the sandbox's contract, with its own secrets: RPC_5042002,
+# SANDBOX_AUTH_SECRET, SANDBOX_JWT_KEYS and SANDBOX_RELAYER_KEY (`wrangler secret put … --env staging`).
+# `npm run deploy:staging`.
+[env.staging]
+name = "sub3-staging"
+routes = [{ pattern = "staging.sub3.dev", custom_domain = true }]
+
+[env.staging.triggers]
+crons = ["*/2 * * * *"]
+
+[env.staging.assets]
+directory = "assets/staging"
+binding = "ASSETS"
+
+[env.staging.durable_objects]
+bindings = [{ name = "ROOMS", class_name = "Room" }, { name = "GUARD", class_name = "Guard" }]
+
+[[env.staging.ratelimits]]
+name = "LIMIT_READ"
+namespace_id = "3201"
+simple = { limit = 600, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "LIMIT_RPC"
+namespace_id = "3202"
+simple = { limit = 300, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "LIMIT_AUTH"
+namespace_id = "3203"
+simple = { limit = 60, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "LIMIT_RELAY"
+namespace_id = "3204"
+simple = { limit = 120, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "LIMIT_PAY"
+namespace_id = "3205"
+simple = { limit = 60, period = 60 }
+
+[env.staging.vars]
+SANDBOX_SITE = "https://staging.sub3.dev/sandbox"
+SANDBOX_NETWORK = '''
+{ "id": 5042002, "name": "Arc Testnet", "symbol": "USDC", "token": "0x3600000000000000000000000000000000000000", "decimals": 6,
+  "contract": "0x5F7c7E293F3EaDBc730EF62Cf9B6ee11f2d60dF7", "router": "0xea3f7A3f545c26775f8f13c61606a1aF7033719d",
+  "cctp": { "domain": 26, "transmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275", "api": "https://iris-api-sandbox.circle.com" },
+  "sources": [ { "id": 84532, "name": "Base Sepolia", "domain": 6, "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+                 "portal": "0x24c6d58917F79720e30151B91AF515C0058d8bf0", "relay_fee": 30000,
+                 "factories": ["0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67"], "explorer": "https://sepolia.basescan.org",
+                 "wallet": { "chainId": "0x14a34", "chainName": "Base Sepolia", "nativeCurrency": { "name": "Ether", "symbol": "ETH", "decimals": 18 },
+                             "rpcUrls": ["https://sepolia.base.org"], "blockExplorerUrls": ["https://sepolia.basescan.org"] },
+                 "rpcs": ["https://base-sepolia-rpc.publicnode.com", "https://sepolia.base.org", "https://base-sepolia.gateway.tenderly.co"] } ],
+  "explorer": "https://explorer.testnet.arc.io", "confirmations": 1,
+  "wallet": { "chainId": "0x4cef52", "chainName": "Arc Testnet", "nativeCurrency": { "name": "USDC", "symbol": "USDC", "decimals": 18 },
+              "rpcUrls": ["https://rpc.testnet.arc.io"], "blockExplorerUrls": ["https://explorer.testnet.arc.io"] } }
+'''

@@ -1,0 +1,44 @@
+{
+	"pageTitle": "已购项目 · sub3",
+	"title": "已购项目",
+	"intro": "这里列出用 sub3 购买的内容，以及每项会员的到期时间。连接您在这些应用中使用的钱包即可查看，无需签名，不产生费用。",
+	"wallet": "钱包",
+	"otherWallet": "使用其他钱包",
+	"loading": "正在读取链上数据…",
+	"nothing": "此钱包名下还没有 sub3 购买记录。",
+	"plans": "购买方案",
+	"memberUntil": "{tier} · 有效期至 {date}",
+	"memberEnded": "{tier} · 已于 {date} 到期",
+	"active": "生效中",
+	"ended": "已到期",
+	"lifetimeOwned": "{name} · 永久拥有",
+	"packsBought": {
+		"other": "{name} · 已购 {count} 个积分包，共 {credits} 积分"
+	},
+	"packsNote": "积分由应用记录，剩余积分请在应用中查看。",
+	"perMonth": "{price}/月",
+	"once": "一次性 {price}",
+	"perPack": "{price}，含 {credits} 积分",
+	"buy": "购买",
+	"subscribe": "订阅",
+	"renew": "续费",
+	"upgrade": "升级",
+	"buyMore": "再次购买",
+	"owned": "已拥有",
+	"after": "{date} 后可购买",
+	"afterTitle": "当前会员到期后，可切换到 {name}。",
+	"payments": {
+		"other": "{count} 笔付款"
+	},
+	"paymentsShown": "仅列出最近 {count} 笔。",
+	"actionPurchase": "购买",
+	"actionRenewal": "续费",
+	"actionUpgrade": "升级",
+	"paymentMonths": {
+		"other": "{name} · {count} 个月"
+	},
+	"paymentPacks": {
+		"other": "{name} × {count}"
+	},
+	"foot": "数据读取自链上。会员不会自动续费，请在到期前续费。"
+}

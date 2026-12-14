@@ -35,6 +35,12 @@ const isFact = (fields: [string, string][]) =>
 /** A value for each union the report uses. A new union needs one here. */
 const UNIONS: Record<string, () => unknown> = {
 	SectionStatus: () => ({ kind: 'Done' }),
+	// txhash V1: whom the words address, and a transaction entered by its hash.
+	Perspective: () => ({ kind: 'Signer' }),
+	Moment: () => ({ kind: 'BeforeMined' }),
+	MinedStatus: () => ({ kind: 'Succeeded' }),
+	MinedRole: () => ({ kind: 'OnChain' }),
+	GasCheck: () => ({ kind: 'Same', gas: 21000 }),
 	AbiStanding: () => ({ kind: 'Channel' }),
 	Standing: () => ({ kind: 'Unattested' }),
 	GistOperation: () => ({ kind: 'DelegateCall' }),
@@ -78,6 +84,11 @@ const UNIONS: Record<string, () => unknown> = {
 	RevertKind: () => ({ kind: 'ErrorString' }),
 	SkipReason: () => ({ kind: 'BadSignature' }),
 	ValidationReason: () => ({ kind: 'Other' }),
+	// Core round 31: a signature's cancel scheme.
+	NonceScheme: () => ({ kind: 'PerOwner' }),
+	DelegationState: () => ({ kind: 'NotRead' }),
+	LaterState: () => ({ kind: 'Undetermined' }),
+	ChangesState: () => ({ kind: 'NotRun' }),
 	ArgNote: () => ({ kind: 'TheSender' }),
 	// Core round 21: holdings' markers, typed details, row warnings and values, descriptor text.
 	HoldingMarker: () => ({ kind: 'OnNoList', lists: [] }),
@@ -109,7 +120,18 @@ const UNIONS: Record<string, () => unknown> = {
 	Broadcast: () => ({ kind: 'Sent' }),
 	ChainNameSource: () => ({ kind: 'Directory' }),
 	RunOutcome: () => ({ kind: 'Succeeds' }),
-	Inference: () => ({ kind: 'RequestKind' })
+	Inference: () => ({ kind: 'RequestKind' }),
+	// Core round 24: messages, and a comparison's units.
+	MsgId: () => ({ kind: 'MethodNotStated' }),
+	MsgValue: () => ({ kind: 'Ident', ident: 'x' }),
+	MsgWord: () => ({ kind: 'NotSet' }),
+	QuoteBy: () => ({ kind: 'Node' }),
+	MsgSep: () => ({ kind: 'Comma' }),
+	ComparedUnit: () => ({ kind: 'NamedOutput' }),
+	// Core round 25: where an allowance a run used came from, why one is undetermined, a debt.
+	AllowanceSource: () => ({ kind: 'Granted', call: 1 }),
+	AllowanceUnread: () => ({ kind: 'NoAnswer' }),
+	DebtRate: () => ({ kind: 'Variable' })
 };
 
 /**
@@ -219,6 +241,9 @@ describe('gather', () => {
 			if (list.startsWith('Gist')) continue; // the card's own gaps, shown in the card
 			// The layers restate every statement (Contract 6): the statement itself is checked.
 			if (/^(Layer|LayerGroup|Overview|OverviewLine|OverviewPoint)\./.test(list)) continue;
+			// A mined transaction's statements are restated in `Report.facts` (inspect/mod.rs),
+			// where they are checked; the card shows them from `mined` (MinedLines).
+			if (/^MinedStatement\./.test(list)) continue;
 			expect(titles.has(title), `${list} (${title}) is Inconclusive but not in unknowns`).toBe(
 				true
 			);

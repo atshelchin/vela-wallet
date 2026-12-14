@@ -5,7 +5,8 @@
 // typed data its message expanded: nothing else.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { inspect, network, requestBox } from './e2e-helpers.ts';
+import { inspect, json, network, requestBox } from './e2e-helpers.ts';
+import { HOSTS } from '../../lib/hosts.ts';
 
 const ALICE = '0x1111111111111111111111111111111111111111';
 const SPENDER = '0x2222222222222222222222222222222222222222';
@@ -24,9 +25,18 @@ const approve = {
 	]
 };
 
+/** sub3's sandbox with the AI on, signed out (fixed here: no test reads the server's own). */
+const SANDBOX = {
+	billing: 'sandbox',
+	sub3: { site: 'elume', product: 'elume', loginUrl: 'https://sub3.dev/login' },
+	ai: { enabled: true, provider: 'OpenRouter', writer: 'vendor/w', verifier: 'vendor/v' },
+	prices: { unit: 'point', perRequest: 1, planPoints: 300, sameRequestHours: 24 },
+	hosts: HOSTS
+};
+
 /** `mode` is gone; 'pro' (the old name for the tools) opens the raw row after a result. */
 async function open(page: Page, mode: 'simple' | 'pro' | null) {
-	await network(page);
+	await network(page, { '/api/v1/config': (route) => json(route, SANDBOX) });
 	await page.addInitScript(() => {
 		sessionStorage.setItem('elume.view', 'summary');
 		localStorage.removeItem('elume.mode');
@@ -59,7 +69,7 @@ test.describe('The card and the steps', () => {
 		await expect(page.getByTestId('mode-switch')).toHaveCount(0);
 		await expect(card.locator('h2')).toHaveText('Approve');
 		await expect(page.getByTestId('answer-what')).toContainText('Content');
-		await expect(page.getByTestId('answer-what')).toContainText('no limit');
+		await expect(page.getByTestId('answer-what')).toContainText('unlimited');
 		await expect(page.getByTestId('answer-party')).toContainText(
 			`${SPENDER.slice(0, 6)}…${SPENDER.slice(-4)}`
 		);
@@ -67,16 +77,17 @@ test.describe('The card and the steps', () => {
 		// Every value carries its evidence mark (a shape, its word for a screen reader).
 		await expect(page.getByTestId('answer-what').locator('.mark')).toHaveAttribute(
 			'aria-label',
-			/fact|simulation|interpretation/
+			/^(Fact|Simulation|Claim|Inference)$/
 		);
 		// Nothing longer than a short address; no verdict; no picture repeating the rows.
 		expect(await card.innerText()).not.toMatch(/0x[0-9a-fA-F]{20,}/);
 		await expect(page.getByText('Elume does not judge')).toHaveCount(0);
 		await expect(page.getByTestId('flow')).toHaveCount(0);
 		// The AI's block: one line and one button before sign-in; its label only over an explanation.
-		await expect(page.getByTestId('ai-block')).not.toContainText(
-			'interpretation, not an execution'
-		);
+		const ai = page.getByTestId('ai-block');
+		await expect(ai.getByTestId('ai-gate')).toBeVisible();
+		await expect(ai.getByTestId('explain')).toHaveCount(1);
+		await expect(ai.locator('.ai-label')).toHaveCount(0);
 		// No legacy ticket on the page.
 		await expect(page.getByTestId('summary')).toHaveCount(0);
 	});
@@ -84,11 +95,22 @@ test.describe('The card and the steps', () => {
 	test('a mark opens its step in place, in the URL; steps are numbered', async ({ page }) => {
 		await inspect(page, approve);
 		const mark = page.getByTestId('answer-what').locator('.mark');
-		const grade = await mark.getAttribute('data-grade');
-		const step = { fact: 'facts', simulation: 'simulation', interpretation: 'interpretation' }[
-			grade ?? 'fact'
-		]!;
+		// The step its mark says: a claim's is step ③ (where the claims are), else its grade's.
+		const shown = await mark.getAttribute('data-mark');
+		const step = {
+			fact: 'facts',
+			simulation: 'simulation',
+			claim: 'declarations',
+			interpretation: 'interpretation'
+		}[shown ?? 'fact']!;
+		// A tap says what the grade means first (u24), then its step opens from the note.
 		await mark.click();
+		await expect(page.getByTestId('mark-note')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('mark-note')).toHaveCount(0);
+		await mark.click();
+		await page.getByTestId('mark-step').click();
+		await expect(page.getByTestId('mark-note')).toHaveCount(0);
 		await expect(page.getByTestId(`layer-${step}`)).toHaveAttribute('aria-expanded', 'true');
 		await expect(page).toHaveURL(new RegExp(`#.*${step}`));
 		for (const [k, n] of [
@@ -229,7 +251,8 @@ test('an input that is not a request says so, keeps the form, and offers an exam
 	await open(page, 'simple');
 	await inspect(page, 'hello');
 	const failure = page.getByTestId('failure');
-	await expect(failure).toContainText('This is not a request');
+	// Not JSON at all: said as such (a JSON object that is no request has its own title).
+	await expect(failure).toContainText('This is not valid JSON');
 	await expect(requestBox(page)).toBeVisible();
 	await failure.getByTestId('failure-example').click();
 	await expect(page.getByTestId('simple')).toBeVisible();

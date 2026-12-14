@@ -1,0 +1,136 @@
+/**
+ * 核心訊息（contracts）：每個 id 的繁體中文（香港）範本，併入 `ZH_HK`（`../zh-HK.ts`），由其 `satisfies Templates`
+ * 確保每個 id 都有譯文。用詞依 zh-HK 詞彙表；槽位旁不手動加空格，由排版處理。
+ */
+import type { MsgKey, Template } from '../types.ts';
+
+export const ZH_HK_CONTRACTS = {
+	ValueNone: '沒有',
+	ValueUnknown: '未知',
+	ItemList: '{items}',
+	RpcNameUser: '你的 RPC（{host}）',
+	RpcNamePrivate: 'Elume 的 RPC 服務',
+	RpcNamePublic: '公共 RPC（{host}）',
+	RpcAttemptError: '{rpc}：錯誤{code}：{message}',
+	RpcAttemptFailed: '{rpc}：{reason}',
+	RpcNoneKnownForChain: '沒有已知可用於鏈{chain}的 RPC：請加入一個',
+	LatestBlockReadDropped: '讀取最新區塊的請求被中斷',
+	NoRpcAnswered: '沒有 RPC 回應',
+	RpcAnswerUnreadable: '{error}',
+	PinTxNotInBlock: '這筆交易尚未納入區塊',
+	PinTxInGenesis: '這筆交易在創世區塊中',
+	PinNoBlock: '節點沒有傳回區塊',
+	RpcSaid: '{rpc}：{what}',
+	GetCodeNotString: 'eth_getCode 傳回的不是字串',
+	RpcAttempts: '{attempts}',
+	HttpStatus: 'HTTP {status}',
+	TransportSaid: '{reason}',
+	BytecodeRead: '{bytes}字節，由{rpc}傳回（未經證明）',
+	BytecodeNone: '沒有，由{rpc}傳回（未經證明）',
+	DelegationRunsCodeOf: '這個帳戶執行{delegate}的程式碼：{bytes}字節，由{rpc}傳回（未經證明）',
+	CheckedThroughDelegate:
+		'以下的源代碼和 ABI 屬於獲委託合約。帳戶日後可以更改委託；這裡描述的是目前的情況。',
+	CodeNotReadByAnyRpc:
+		'沒有 RPC 傳回程式碼（{attempts}），所以無從比對。請為這條鏈加入一個 RPC 再檢查。',
+	LocalCompileExact: '瀏覽器中的 solc {version}重現了鏈上程式碼：完全相符，包括元數據',
+	LocalCompilePartial: '瀏覽器中的 solc {version}重現了鏈上程式碼：除元數據外相符',
+	FilledLibraryAddresses: '程式庫地址{addresses}',
+	FilledImmutables: '{n}個 immutable 值',
+	FilledMetadataSections: '{n}段元數據，由第二次編譯定位（它內嵌了其他合約）',
+	PartialMatchSourcesMayDiffer:
+		'程式碼相同，但源代碼在不影響程式碼的部分可能與部署時不同：註釋、命名、檔案結構。',
+	SourcesDoNotReproduce:
+		'{channel}表示這些源代碼已經驗證，但瀏覽器中的 solc {version}把它們編譯成其他程式碼（{reason}）。其 ABI 只屬聲明。',
+	SourcesDoNotReproduceNoChannel:
+		'源代碼來源表示這些源代碼已經驗證，但瀏覽器中的 solc {version}把它們編譯成其他程式碼（{reason}）。其 ABI 只屬聲明。',
+	SourcesNotCompiled: '這裡未能編譯這些源代碼：{reason}。{channel}提供的 ABI 只屬聲明。',
+	SourcesNotCompiledNoChannel: '這裡未能編譯這些源代碼：{reason}。源代碼來源提供的 ABI 只屬聲明。',
+	NotCompiledTakenOnWord:
+		'{reason}：{channel}的驗證結果（{claim}）和 ABI 只是採信其說法，Elume 未有重現。',
+	AbiFromLocalCompile: '來自本機編譯（{n}個函數）',
+	AbiAsChannelServes: '按{channel}提供的原樣，未有重現（{n}個函數）',
+	AbiAsTheChannelServes: '按源代碼來源提供的原樣，未有重現（{n}個函數）',
+	CompileUnavailable: 'solc 無法在瀏覽器中執行：{reason}',
+	CompileSecondFailed: '用來定位內嵌元數據的第二次編譯失敗：{reason}',
+	CompileNoSources: 'Standard JSON 輸入沒有源代碼',
+	CompileInputNotObject: 'Standard JSON 輸入不是物件',
+	CompileSettingsNotObject: 'Standard JSON 的 settings 不是物件',
+	CompileOutputNotJson: '編譯器的輸出不是 JSON',
+	CompileOutputNotObject: '編譯器的輸出不是物件',
+	CompileReportedErrors: '編譯器報告了錯誤：{errors}',
+	CompileOutputNoContracts: '編譯器的輸出沒有任何合約',
+	CompileOutputNoContract: '編譯器的輸出沒有合約{name}',
+	CompileNoDeployedBytecode: '輸出中{name}沒有部署後的字節碼',
+	CompileNoBytecodeObject: '{name}沒有字節碼物件',
+	CompileReferenceListUnreadable: '有一份引用列表無法讀取',
+	CompileSourcesNotInput: '源代碼來源提供的源代碼無法組成編譯器輸入',
+	CompileEditedOtherMetadata: '修改後再編譯，得出的元數據段不同',
+	MismatchLength: '重新編譯的程式碼有{compiled}字節，鏈上程式碼有{on_chain}字節',
+	MismatchBytes: '重新編譯的程式碼與鏈上程式碼不同',
+	MismatchBadOutput: '編譯器的輸出無法使用：{reason}',
+	BadOutputLibraryNot20: '有一處程式庫引用不是 20 字節',
+	BadOutputOutsideCode: '有一處引用指向程式碼範圍之外',
+	BadOutputTruncatedPlaceholder: '有一個程式庫佔位符被截斷',
+	BadOutputNotHex: '字節碼不是十六進制',
+	GetCodeNotHex: 'eth_getCode 傳回的不是十六進制字節',
+	NotAttemptedTrustChannel: 'Elume 已設定為採信源代碼來源的驗證，不自行編譯',
+	NotAttemptedNotSolidity: '只有 Solidity 源代碼會在本機編譯',
+	NotAttemptedNotRelease: '這個編譯器不是 Solidity 的正式發行版本',
+	NotAttemptedNoCode: '未能讀取鏈上程式碼，沒有可比對的對象',
+	ProxyNoDelegatecall: '不是：程式碼中沒有 DELEGATECALL，所以只會執行自己的程式碼',
+	ProxyUnrecognized:
+		'這段程式碼可以作 DELEGATECALL，但不符合任何標準的代理合約佈局（EIP-1167、EIP-7511、EIP-1967、EIP-1967 beacon、EIP-1822、ZeppelinOS、EIP-2535、Safe、EIP-897）。自訂的代理合約，或以 DELEGATECALL 調用程式庫的程式碼，都會是這樣。這段程式碼會 DELEGATECALL 哪些地址，這裡沒有追查（模擬會顯示該次執行實際作出的 DELEGATECALL）。',
+	ProxyNotRead: '未能讀出這是否為代理合約：{reason}。',
+	ProxyRunsCodeOf: '{kind}：執行{implementation}的程式碼',
+	ProxyKindBeacon: 'EIP-1967 beacon 代理合約（beacon {beacon}）',
+	ProxyDiamondFacet: 'EIP-2535 diamond：{selector}對應的 facet 是{implementation}',
+	ProxyDiamondFacetThisCall: 'EIP-2535 diamond：這次調用對應的 facet 是{implementation}',
+	ProxyEvidenceEmbedded: '地址寫在代理合約的程式碼中',
+	ProxyEvidenceSlot: '儲存槽{name}（{value}…），由{rpc}傳回（未經證明）',
+	ProxyEvidenceBeacon: '{slot}，再讀取 beacon {beacon}的 implementation()',
+	ProxyEvidenceFacet: 'diamond 上的 facetAddress({selector})，由{rpc}傳回（未經證明）',
+	ProxyEvidenceGetter: '合約本身對{getter}的回應，由{rpc}傳回（未經證明）',
+	ProxyBeaconNoImplementation: 'beacon {beacon}沒有給出 implementation()',
+	ProxyCodeNotRead: '未能讀取鏈上程式碼',
+	UpgradeableProxyAtBlock:
+		'實際執行哪段程式碼，由代理合約中記錄的地址決定；控制代理合約的人可以隨時把它換成其他程式碼。以下描述的是所讀取區塊上的情況。',
+	UpgradeableProxyNow:
+		'實際執行哪段程式碼，由代理合約中記錄的地址決定；控制代理合約的人可以隨時把它換成其他程式碼。以下描述的是目前的情況。',
+	ProxyDetectionAgrees: '一致（{kind}）',
+	NoVerifiedSourcesFound: '有回應的源代碼來源都沒有這段程式碼的源代碼，所以無法讀出它做什麼。',
+	NoVerifiedSourcesSomeNotAsked:
+		'有回應的源代碼來源都沒有這段程式碼的源代碼，所以無法讀出它做什麼。並非每個源代碼來源都能查詢：{channels}。',
+	ChannelNoAnswerBecause: '{channel}（{reason}）',
+	NoSourceChannelForChain: '沒有源代碼來源涵蓋這條鏈。',
+	NoChannelUsableAnswer:
+		'沒有源代碼來源給出可用的回應：{channels}。是否有已驗證的源代碼，不得而知。',
+	ChannelRateLimited: '請求過於頻繁，受到限制',
+	ChannelAnswerUnreadable: '回應無法讀取',
+	ChannelInstanceRefused: '該實例拒絕了請求',
+	ChannelNoAnswer: '沒有回應',
+	CalledFunctionCandidates:
+		'來自 4byte.sourcify.dev 函數簽名數據庫：{list}。每一個的哈希都以{selector}開頭（Elume 已核實），但不同函數可以共用同一個選擇器，而且沒有任何資料把這個合約與其中任何一個對應起來。',
+	SignatureSeenVerified: '{signature}（曾在已驗證的合約中出現）',
+	FourByteKnowsNone: '4byte.sourcify.dev 沒有收錄這個選擇器的任何簽名',
+	FourByteNotAsked: '未能查詢 4byte.sourcify.dev：{reason}',
+	FunctionNoVerifiedSources: '找不到已驗證的源代碼',
+	FunctionNoCodeAtAddress: '這個地址沒有合約程式碼',
+	ReadAtLatestNotPosition:
+		'未能讀取所指定位置的區塊（{reason}），所以這個合約的程式碼、儲存槽和調用都是在最新區塊讀取的：它們可能與模擬所用的狀態不同。',
+	NoCodeAtListedAddress:
+		'Elume 的表把這個地址列為{name}，但這個地址在這條鏈上沒有程式碼，所以並不是這條鏈上的那個合約，亦不會被冠以任何協議名稱。',
+	CodeOnFile: '這裡的程式碼是已公開的{name}程式碼（其哈希{hash}與存檔一致）',
+	CodeNotTheOneOnFile:
+		'Elume 的表把這個地址列為{name}，但這裡程式碼的哈希是{hash}，而不是{expected}：這並非 Elume 為該合約在這條鏈上存檔的程式碼。',
+	ImplementationHasNoCode:
+		'代理合約指向{implementation}，但那個地址沒有程式碼：調用這個代理合約不會有任何作用，或者會回滾。',
+	StepReadingCode: '正在讀取鏈上程式碼……',
+	StepAskingChannel: '正在向{channel}查詢已驗證的源代碼……',
+	StepAskingChannelImplementation: '正在向{channel}查詢實現合約的已驗證源代碼……',
+	StepCompiling: '正在以瀏覽器中的 solc {version}編譯{contract}（源代碼按{channel}提供的原樣）……',
+	StepCompilingImplementation:
+		'正在以瀏覽器中的 solc {version}編譯實現合約{contract}（源代碼按{channel}提供的原樣）……',
+	StepResolvingProxy: '正在檢查這是否為代理合約……',
+	StepReadingImplementation: '正在讀取實現合約的程式碼……',
+	StepLookingUpSignature: '正在 4byte.sourcify.dev 查詢選擇器……'
+} satisfies Partial<Record<MsgKey, Template>>;

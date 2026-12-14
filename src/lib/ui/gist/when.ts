@@ -29,8 +29,11 @@ export function whenOf(item: GistItem, gist: Gist | null): When | null {
 			return 'execute';
 		case 'OnInclusion':
 			return GROUP[kindOf(item)];
+		// A signature a contract may accept (`IfSubmittedTo`): anything happens only if someone
+		// submits it there.
 		case 'WhenFilled':
 		case 'OnSubmissionByHolder':
+		case 'IfSubmittedTo':
 			return 'later';
 		case 'NotDetermined':
 			return null;

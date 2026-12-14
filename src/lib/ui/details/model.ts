@@ -4,6 +4,8 @@
  * parses a statement's words; where a structured field is not there yet,
  * the row is left out rather than guessed.
  */
+import { checksum } from '#lib/format/keccak.ts';
+import { groupInteger } from '#lib/format/amount.ts';
 import type { Basis, Report } from '#lib/core/inspect.ts';
 import { CHAIN_NAMES } from '#lib/identity/name.ts';
 import {
@@ -350,7 +352,9 @@ export type CompareKey =
 	| 'digestRaw'
 	| 'entryPoint'
 	| 'nonce'
-	| 'data';
+	| 'data'
+	| 'callTo'
+	| 'callValue';
 
 /**
  * The values the request's typed envelope (`Report.request`) gives, in order; the request's
@@ -390,6 +394,8 @@ export interface CompareRow {
 	basis: Basis;
 	/** The calldata's length in bytes, from the request's raw view (written in the page's words). */
 	bytes?: number;
+	/** A batch's call (from 1) the row is about (`callTo`, `callValue`). */
+	n?: number;
 }
 
 /** A chain the view knows (`ViewModel.chains`): its name and native coin. */
@@ -524,6 +530,41 @@ export function compareOf(
 		const at = out.findIndex((r) => r.key === key && hashes.has(r.value.toLowerCase()));
 		if (at >= 0) out.splice(at, 1);
 	}
+	// A batch of calls (EIP-5792): each call's recipient and value, in order, as a wallet that lists
+	// a batch's calls shows them. Typed: the recipient from the call's digest row (its message's
+	// `to` slot) or its own gist item's party; the value as the "Call N value" fact states it.
+	const calls = Number(envelope?.calls ?? 0);
+	if (calls > 1) {
+		type Slot = { name?: string; value?: { kind?: string; address?: string; n?: unknown } };
+		const covers = (
+			(
+				report as {
+					digests?: { rows?: { covers_msg?: { id?: { kind?: string }; slots?: Slot[] } | null }[] };
+				}
+			).digests?.rows ?? []
+		)
+			.map((r) => r.covers_msg)
+			.filter((m) => m?.id?.kind === 'CoversCallTo');
+		const own =
+			(
+				report.gist as {
+					calls?: { call?: number | null; party?: { address?: string | null } | null }[];
+				}
+			).calls ?? [];
+		for (let n = 1; n <= calls; n++) {
+			const slot = (m: (typeof covers)[number], name: string) =>
+				m?.slots?.find((x) => x.name === name)?.value;
+			const digest = covers.find((m) => Number(slot(m, 'n')?.n) === n);
+			const to =
+				slot(digest, 'to')?.address ??
+				own.find((i) => Number(i.call) === n && i.party?.address)?.party?.address ??
+				null;
+			if (to && /^0x[0-9a-fA-F]{40}$/.test(to))
+				out.push({ key: 'callTo', value: checksum(to) ?? to, basis: REQUEST, n });
+			const value = facts.find((x) => x.label === `Call ${n} value`);
+			if (value) out.push({ key: 'callValue', value: value.value, basis: value.basis, n });
+		}
+	}
 	// A Safe export that names no Safe or chain: the digest owners sign cannot be computed.
 	// Said as undetermined, never left out (a wallet shows one, and it must not seem to match).
 	const what = report.signature?.unknowns.find((u) => u.title === 'What is signed');
@@ -540,7 +581,7 @@ export interface ProfileRow {
 }
 
 /** An address's profile (creation, creator, transaction count) as its cards state it; absent fields stay absent. */
-export function profileRows(cards: AccountCard[]): ProfileRow[] {
+export function profileRows(cards: AccountCard[], intl = 'en'): ProfileRow[] {
 	const profile = cards.map((c) => c.profile).find((p) => p && typeof p === 'object');
 	if (!profile) return [];
 	const pick = (...keys: string[]) =>
@@ -564,7 +605,7 @@ export function profileRows(cards: AccountCard[]): ProfileRow[] {
 	const creator = pick('creator', 'deployer');
 	if (typeof creator === 'string') rows.push({ key: 'creator', value: creator, address: creator });
 	const txs = pick('tx_count', 'transactions', 'transaction_count');
-	if (txs !== undefined) rows.push({ key: 'txs', value: Number(txs).toLocaleString() });
+	if (txs !== undefined) rows.push({ key: 'txs', value: groupInteger(Number(txs), intl) });
 	return rows;
 }
 

@@ -21,4 +21,13 @@ describe('ArgTable', () => {
 		render(ArgTable, { args });
 		await expect.element(page.getByTestId('arg-table')).not.toHaveTextContent(SPENDER);
 	});
+	it('full: a long byte string is its first line and its size, whole on asking', async () => {
+		const blob = `0x${'ab'.repeat(2624)}`;
+		render(ArgTable, { args: [{ name: 'data', ty: 'bytes', value: blob }], full: true });
+		const el = page.getByTestId('arg-blob');
+		await expect.element(el).toBeInTheDocument();
+		expect(el.element().tagName).toBe('DETAILS');
+		expect((el.element() as HTMLDetailsElement).open).toBe(false);
+		await expect.element(el.getByText(/2,624 (bytes|字节)/)).toBeVisible();
+	});
 });

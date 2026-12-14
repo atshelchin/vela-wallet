@@ -15,6 +15,9 @@ import { unhandled } from '#lib/brief/never.ts';
 import { gradeOfCore, keyOf } from './overview.ts';
 import type { Grade } from './words.ts';
 import type { StatementDetail } from './details.ts';
+import { msgOf, type Msg } from '../msg/types.ts';
+import { msgText } from '../msg/render.ts';
+import type { LangKey } from '#lib/locale/registry.ts';
 
 export const LAYERS = ['facts', 'simulation', 'declarations', 'interpretation', 'unknown'] as const;
 export type LayerKey = (typeof LAYERS)[number];
@@ -51,6 +54,15 @@ export interface Row {
 	typed?: StatementDetail | null;
 	/** The statement's own title, as the core keys it (for a fixed detail's words). */
 	coreTitle?: string;
+	/** The core's message (core round 24): worded by `src/lib/ui/msg`, in place of its English. */
+	msg?: Msg | null;
+	/**
+	 * The label is a third party's words, shown quoted as they are (an ERC-7730 descriptor's intent
+	 * heading its rendering): never looked up as one of the core's titles.
+	 */
+	quotedLabel?: boolean;
+	/** The label as the core's message (core round 26: its titles are messages too). */
+	labelMsg?: Msg | null;
 }
 
 /**
@@ -73,9 +85,34 @@ export interface Group {
 	subject: string;
 	/** What to call it: a contract's name, or its short address (null: the subject's own word). */
 	name: string | null;
+	/** A call's section title as its message (`{part}: {address} on chain {chain}`): its heading. */
+	headingMsg?: Msg | null;
 	/** How many rows are shown before "more" (the core's `essential`). */
 	essential?: number;
 	rows: Row[];
+}
+
+/**
+ * A call group's heading from its section title's message (`{part}: {address} on chain {chain}`):
+ * the part in `code`, the address and the chain as their slots carry them; null where the title
+ * is not that message.
+ */
+export function callHeadingOf(
+	m: Msg | null | undefined,
+	code: LangKey,
+	intl: string
+): { what: string; address: string; chain: string | null } | null {
+	if (!m || (m.id.kind !== 'TitlePartOnChain' && m.id.kind !== 'TitlePartAt')) return null;
+	const slot = (n: string) => m.slots.find((s) => s.name === n)?.value;
+	const part = slot('part');
+	const address = slot('address');
+	const chain = slot('chain');
+	if (part?.kind !== 'Nested' || address?.kind !== 'Address') return null;
+	return {
+		what: msgText(part.msg, code, intl),
+		address: address.address,
+		chain: chain?.kind === 'Ident' ? chain.ident : null
+	};
 }
 
 export interface Layer {
@@ -116,6 +153,7 @@ type Statement = {
 	detail?: string;
 	basis: Basis;
 	typed?: StatementDetail | null;
+	msg?: unknown;
 };
 
 /** The core's layers when it sends them; else the report's statements, filed by basis. */
@@ -151,7 +189,8 @@ export function layersOf(report: Report): Record<LayerKey, Layer> {
 			generic: generic.has(title),
 			title,
 			typed: st.typed ?? null,
-			coreTitle: title
+			coreTitle: title,
+			msg: msgOf(st)
 		};
 		const L = out[layer];
 		L.count++;
@@ -241,6 +280,7 @@ interface CoreRef {
 	answered_at?: unknown;
 	answered_after_block?: unknown;
 	typed?: StatementDetail | null;
+	msg?: unknown;
 }
 interface CoreLayer {
 	headline: unknown;
@@ -260,10 +300,17 @@ function coreLayers(report: Report): Record<LayerKey, Layer> | null {
 			names.set(c.title, card.name?.name || short4(card.address));
 		}
 	}
-	const subjectOf = (s: unknown): { subject: string; name: string | null } => {
+	const subjectOf = (
+		s: unknown
+	): { subject: string; name: string | null; headingMsg?: Msg | null } => {
 		const k = tag(s);
-		const v = s as { title?: string; address?: string; asset?: string };
-		if (k === 'Call') return { subject: v.title ?? 'call', name: names.get(v.title ?? '') ?? null };
+		const v = s as { title?: string; title_msg?: Msg | null; address?: string; asset?: string };
+		if (k === 'Call')
+			return {
+				subject: v.title ?? 'call',
+				name: names.get(v.title ?? '') ?? null,
+				headingMsg: v.title_msg ?? null
+			};
 		if (k === 'Party')
 			return {
 				subject: `party:${v.address}`,
@@ -289,7 +336,15 @@ function coreLayers(report: Report): Record<LayerKey, Layer> | null {
 				asRpc: !!r.as_rpc_returned,
 				claimant: r.claimant ? tag(r.claimant) : null,
 				args: r.args?.length ? r.args : undefined,
-				answered: answeredOfRef(r)
+				answered: answeredOfRef(r),
+				// Its typed detail (core round 21), worded by the shell in place of its English.
+				typed: r.typed ?? null,
+				coreTitle: typeof r.key.title === 'string' ? r.key.title : r.label,
+				// Its message (core round 24), worded by the shell in place of its English.
+				msg: msgOf(r),
+				labelMsg: (r as { label_msg?: Msg | null }).label_msg ?? null,
+				// A descriptor's rendering is headed by the descriptor's own intent.
+				...(tag(r.key.section) === 'ReadableDisplay' ? { quotedLabel: true } : {})
 			};
 		};
 	return Object.fromEntries(

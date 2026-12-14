@@ -96,6 +96,9 @@
 	}
 	.actions {
 		display: flex;
+		/* Three buttons in a long language ("Проверить · Сканировать · Очистить") take two lines on
+		   a phone rather than running off it. */
+		flex-wrap: wrap;
 		gap: var(--space-2);
 		min-width: 0;
 	}

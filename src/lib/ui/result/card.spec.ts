@@ -3,6 +3,7 @@
  * core (rust/…/fixtures/review/blind4, every read answered from its recording), in both
  * locales: what each row shows, by its things and captions.
  */
+import type { LangKey } from '#lib/locale/registry.ts';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { BriefLine, Report } from '#lib/core/inspect.ts';
@@ -11,7 +12,18 @@ import { coreTitle } from '#lib/brief/titles/index.ts';
 import { replayReport } from '#lib/explain/fixtures/replay.ts';
 import { overviewOf } from './overview.ts';
 import { OVERVIEW_WORDS } from './words.ts';
-import { cardOf, cardWordsOf, type Card, type CardRow, type Thing } from './card.ts';
+import {
+	cardOf,
+	cardWordsOf,
+	roleWordOf,
+	senderOf,
+	type Card,
+	type CardRow,
+	type PartyThing,
+	type Thing
+} from './card.ts';
+import { cardFor as snapshotCard, snapshot } from './fixtures.ts';
+import { inspectOffline } from '#lib/explain/fixtures/core.ts';
 import { layersOf } from './layers.ts';
 import { LOCALES } from '../i18n/locales.ts';
 
@@ -27,7 +39,7 @@ beforeAll(async () => {
 	for (const id of CASES) reports[id] = await replayReport('blind4', id);
 }, 120_000);
 
-const formatOf = (report: Report, code: string) => {
+const formatOf = (report: Report, code: LangKey) => {
 	const base = {
 		code,
 		intl: code === 'zh' ? 'zh-CN' : 'en',
@@ -38,7 +50,7 @@ const formatOf = (report: Report, code: string) => {
 	const brief = briefOf(report);
 	return { ...base, asset: brief ? assetOfBrief(brief, base) : undefined };
 };
-function cardFor(id: (typeof CASES)[number], code: string): Card {
+function cardFor(id: (typeof CASES)[number], code: LangKey): Card {
 	const report = reports[id];
 	const f = formatOf(report, code);
 	const ov = overviewOf(report, f, OVERVIEW_WORDS[code])!;
@@ -46,7 +58,19 @@ function cardFor(id: (typeof CASES)[number], code: string): Card {
 	return cardOf(report, ov, { ...f, kindName: report.kind, notReduced: '—' });
 }
 const row = (c: Card, key: CardRow['key']) => {
-	const r = c.rows.find((x) => x.key === key);
+	// The 内容 row left out because the lead says it (u23 D2): the lead, as that row.
+	const r =
+		c.rows.find((x) => x.key === key) ??
+		(key === 'what' && c.lead
+			? ({
+					key: 'what',
+					label: '',
+					answer: c.lead.answer,
+					things: null,
+					extra: [],
+					notes: c.lead.notes
+				} satisfies CardRow)
+			: undefined);
 	expect(r, key).toBeTruthy();
 	return r!;
 };
@@ -81,7 +105,7 @@ function text(x: Thing): string {
 const ENGLISH = /\b(the|you|your|and|of|to|is|not|can|may|code|fails|signature)\b/i;
 
 describe('r08 · a Permit2 batch: each token with its own amount and its own expiry', () => {
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`pairs every member with its own asset (${code})`, () => {
 			const c = cardFor('r08-permit2-batch', code);
 			const what = row(c, 'what');
@@ -91,14 +115,15 @@ describe('r08 · a Permit2 batch: each token with its own amount and its own exp
 			const by = Object.fromEntries(list.members.map((m) => [m.asset.symbol, m]));
 			expect(Object.keys(by).sort()).toEqual(['USDT', 'WETH']);
 			// WETH: no limit, its own allowance already expired; USDT: 1, never expiring.
-			expect(by.WETH.asset.amount).toBe(code === 'zh' ? '无上限' : 'no limit');
+			expect(by.WETH.asset.amount).toBe(code === 'zh' ? '无上限' : 'unlimited');
 			expect(by.WETH.expired).toBe(true);
 			expect(by.WETH.expiry).toMatch(code === 'zh' ? /^已过期（2025/ : /^expired \(Nov 24, 2025/);
 			expect(by.USDT.asset.amount).toBe('1');
 			expect(by.USDT.expired).toBe(false);
 			expect(by.USDT.expiry).toBe(code === 'zh' ? '永不过期' : 'never expires');
 			// The signature's own deadline is separate: a caption, never a member's.
-			expect(what.notes).toContain(
+			// (Said under the lead since u23 D2: the 内容 row's captions moved there.)
+			expect(c.lead?.notes ?? what.notes).toContain(
 				code === 'zh' ? '签名没有使用期限' : 'the signature never expires'
 			);
 			// No amount is said again apart from its token.
@@ -109,7 +134,7 @@ describe('r08 · a Permit2 batch: each token with its own amount and its own exp
 });
 
 describe('r10 · a raw Safe execTransaction: code run as the Safe, which changes its implementation', () => {
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`reads as RunCodeAs, its run as a control change (${code})`, () => {
 			const c = cardFor('r10-safe-exec-delegatecall-unverified', code);
 			expect(c.title).toBe(code === 'zh' ? '以 Safe 的身份运行代码' : 'Run code as the Safe');
@@ -124,13 +149,16 @@ describe('r10 · a raw Safe execTransaction: code run as the Safe, which changes
 });
 
 describe('r06 · a permit on a chain where the token has no code', () => {
-	for (const code of ['zh', 'en'])
-		it(`以后 says nothing can be taken unless code is deployed there (${code})`, () => {
+	for (const code of ['zh', 'en'] as const)
+		it(`以后 says only what is known: no code at the block read, never that nothing can be taken (${code})`, () => {
 			const c = cardFor('r06-permit2612-chainid-mismatch', code);
 			const later = row(c, 'later');
 			const noCode = later.extra.find((x) => x.kind === 'said' && x.id === 'no-code');
 			expect(noCode, 'said on the row').toBeTruthy();
-			expect(text(noCode!)).toContain(code === 'zh' ? '还没有代码' : 'has no code on this chain');
+			expect(text(noCode!)).toContain(code === 'zh' ? '没有代码' : 'has no code on this chain');
+			// An account with no code can still act if someone holds its key (an EOA calls transferFrom).
+			expect(text(noCode!)).toContain(code === 'zh' ? '私钥' : 'holds its key');
+			expect(text(noCode!)).not.toMatch(/nothing can be taken|拿不走/);
 			// The condition's own caption is not said again under it.
 			expect(later.notes.join(' ')).not.toMatch(/以后仍可能被部署代码|code can still be deployed/);
 			// A token with no symbol: by its address, never "the token at 0x…" after "all your".
@@ -142,7 +170,7 @@ describe('r06 · a permit on a chain where the token has no code', () => {
 });
 
 describe('r24b · a reverting EIP-7702 transaction: the delegation still takes effect', () => {
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`模拟 says so on the row, with the delegate (${code})`, () => {
 			const c = cardFor('r24b-eip7702-valid-auth-self-sponsored', code);
 			const now = row(c, 'now');
@@ -161,7 +189,7 @@ describe('r24b · a reverting EIP-7702 transaction: the delegation still takes e
 });
 
 describe('r16 · a sign-in whose URI is on another host than its domain', () => {
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`the card names the site once; ③ counts the claims; the findings have words (${code})`, () => {
 			const c = cardFor('r16-siwe-domain-uri-mismatch', code);
 			expect(c.title).toBe(code === 'zh' ? '登录' : 'Sign in');
@@ -173,8 +201,8 @@ describe('r16 · a sign-in whose URI is on another host than its domain', () => 
 			const head = renderLine(L.declarations.head as BriefLine, formatOf(report, code), 'head');
 			expect(head.text).toMatch(
 				code === 'zh'
-					? /^第三方对它有 \d+ 条说法$/
-					: /^(Third parties state \d+ things|A third party states one thing) about it$/
+					? /^有 \d+ 条来自第三方的说法$/
+					: /^(\d+ claims from third parties|One claim from a third party)$/
 			);
 			const titles = [...report.risks, ...report.inferences].map((f) => f.title);
 			expect(titles).toContain('The sign-in URI is on another host than its domain');
@@ -197,7 +225,7 @@ describe('the card pairs a line’s assets with their own amounts', () => {
 		} as never;
 		const shown = assetsOf(a, 'ETH', 'en').map((x) => [x.symbol, x.amount]);
 		expect(shown).toEqual([
-			['WETH', 'no limit'],
+			['WETH', 'unlimited'],
 			['USDT', '1']
 		]);
 	});
@@ -216,7 +244,7 @@ beforeAll(async () => {
 		r21[id] = await replayReport('blind4', id);
 	r21.bayc = await replayReport('showcase', 'bayc-instagram-transfer-2022');
 }, 180_000);
-const cardOfReport = (report: Report, code: string) => {
+const cardOfReport = (report: Report, code: LangKey) => {
 	const f = formatOf(report, code);
 	return cardOf(report, overviewOf(report, f, OVERVIEW_WORDS[code])!, {
 		...f,
@@ -226,13 +254,13 @@ const cardOfReport = (report: Report, code: string) => {
 };
 
 describe('a call one registry descriptor renders: the publisher’s words, attributed', () => {
-	for (const code of ['zh', 'en']) {
+	for (const code of ['zh', 'en'] as const) {
 		it(`Lido submit: “Stake 1 ETH” per Lido DAO, the amount a token chip, _referral hidden (${code})`, () => {
 			const c = cardOfReport(r21['lido-stake'], code);
 			expect(c.title).toBe('Stake 1 ETH');
 			expect(c.attribution?.caption).toBe(
 				code === 'zh'
-					? '按 Lido DAO 发布的 ERC-7730 描述 · 未经证明'
+					? '按 Lido DAO 发布的 ERC-7730 描述 · 无审计方背书'
 					: 'per the ERC-7730 descriptor published by Lido DAO · not attested'
 			);
 			expect(c.attribution?.grade).toBe('interpretation');
@@ -292,7 +320,7 @@ describe('a call one registry descriptor renders: the publisher’s words, attri
 });
 
 describe('round 21 on the card and the steps', () => {
-	for (const code of ['zh', 'en']) {
+	for (const code of ['zh', 'en'] as const) {
 		it(`r08: 以后 names only the allowance still usable, with its own amount (${code})`, () => {
 			const later = row(cardOfReport(r21['r08-permit2-batch'], code), 'later');
 			expect(later.answer.id).toBe('MaySpendUpTo');
@@ -307,21 +335,27 @@ describe('round 21 on the card and the steps', () => {
 			const head = renderLine(L.simulation.head as BriefLine, formatOf(report, code), 'head');
 			expect(head.text).toBe(
 				code === 'zh'
-					? '现在不会生效：序号已经用过'
+					? '现在不会生效：nonce 已经用过'
 					: 'Does not take effect now: its nonce is already used'
 			);
 			expect(row(cardOfReport(report, code), 'now').answer.id).toBe('NonceUsed');
 		});
 
-		it(`OKX: 模拟 compares what the run gave with the least asked, in USDT (${code})`, () => {
-			const now = row(cardOfReport(r21['okx-swap-fails'], code), 'now');
+		// Core round 24: the call names no output token, so the comparison is a conditional
+		// inference: if minReturn is in the one token that came back.
+		it(`OKX: 模拟 compares what the run gave with the least asked, on a condition (${code})`, () => {
+			const card = cardOfReport(r21['okx-swap-fails'], code);
+			const now = row(card, 'now');
 			const cmp = now.extra.find((x) => x.kind === 'said' && x.id === 'compared');
 			expect(cmp && text(cmp)).toBe(
 				code === 'zh'
-					? '运行中收到 127.937824 USDT，少于请求要求的最少 128.812731 USDT（差 0.874907）'
-					: 'the run received 127.937824 USDT, less than the least the request asks, 128.812731 USDT (short by 0.874907)'
+					? '推断：运行中送达 127.937824 USDT；如果 minReturn 也以这种代币计，它要求至少 128.812731 USDT（minReturn 128,812,731 是同一个数，按代币最小单位写），那就差 0.874907'
+					: 'Inference: the run delivered 127.937824 USDT; if minReturn is in that token, it asks for at least 128.812731 USDT (minReturn 128,812,731 is the same number in the token’s smallest units), which would leave it short by 0.874907'
 			);
 			expect(now.notes.join(' ')).not.toContain('127.937824');
+			// Never the title.
+			expect(card.title).not.toContain('127.937824');
+			expect(card.title).not.toContain('128.812731');
 		});
 
 		it(`r06: 以后 names the address with no code (${code})`, () => {
@@ -350,7 +384,7 @@ beforeAll(async () => {
 }, 180_000);
 
 describe('round 21b on the card', () => {
-	for (const code of ['zh', 'en']) {
+	for (const code of ['zh', 'en'] as const) {
 		it(`r25: a bare authorization delegates the account; signing changes nothing on chain (${code})`, async () => {
 			const report = r21b['r25-eip7702-bare-authorization'];
 			expect(report.kind).toBe('EIP-7702 authorization');
@@ -422,9 +456,38 @@ describe('the showcase as a reader reads it', () => {
 		);
 		expect(zh.map((p) => p.text)).toEqual(['从 ', '0x111C…2177', ' 转给 ', '0x57ba…Fbf5']);
 		expect(zh[3]).toMatchObject({ suffix: '。' });
+		// Korean and Japanese invariant particles go into the chip: no gap, no line starting with one.
+		const ko = glue(
+			[
+				{ text: '0x9696…9696', address: A },
+				{ text: '에서 보낸 금액', address: null }
+			],
+			'ko'
+		);
+		expect(ko[0]).toMatchObject({ suffix: '에서' });
+		expect(ko[1]).toEqual({ text: ' 보낸 금액', address: null });
+		// A noun after a space is the sentence's, not a particle.
+		expect(
+			glue(
+				[
+					{ text: '0x9696…9696', address: A },
+					{ text: ' 주소가', address: null }
+				],
+				'ko'
+			)[0]
+		).toMatchObject({ suffix: '' });
+		const ja = glue(
+			[
+				{ text: '0x9696…9696', address: A },
+				{ text: 'から送付', address: null }
+			],
+			'ja'
+		);
+		expect(ja[0]).toMatchObject({ suffix: 'から' });
+		expect(ja[1]).toEqual({ text: '送付', address: null });
 	});
 
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`a point line says each thing once (curve-dns, eip7702, pepe) (${code})`, () => {
 			for (const id of [
 				'curve-dns-approve-2022',
@@ -445,7 +508,7 @@ describe('the showcase as a reader reads it', () => {
 			);
 		});
 
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`以后 refers to the allowances above instead of listing them again (pepe, eip7702) (${code})`, () => {
 			for (const [id, n] of [
 				['pepe-permit2-batch-2024', 2],
@@ -466,9 +529,11 @@ describe('the showcase as a reader reads it', () => {
 			}
 		});
 
-	it('a count of blocks is grouped like every number (eip7702: 1,072 in the point and the tag)', () => {
+	it('a count of blocks is grouped like every number (eip7702: never 1072 in the point)', () => {
+		// Core round 31 (F16): GoPlus flags this spender, so its point is no longer "on no list, first
+		// seen 1,072 blocks before"; whatever the point says, a count is grouped.
 		const c = cardOfReport(snap('eip7702-batch-approve-2025'), 'en');
-		expect(c.points[0].text).toContain('1,072 blocks');
+		expect(c.points[0].text).not.toContain('is on no list');
 		expect(c.points[0].text).not.toContain('1072');
 	});
 });
@@ -481,15 +546,17 @@ describe('round 21c on the card and the steps', () => {
 		r21c.userop = await replayReport('../userops', 'userop-1-send');
 	}, 120_000);
 
-	for (const code of ['zh', 'en']) {
-		it(`OKX: minReturn reads “at least 128.812731 USDT”, graded, the same as 模拟 (${code})`, () => {
+	for (const code of ['zh', 'en'] as const) {
+		// Core round 24: a conditional comparison does not say what minReturn's unit is: the
+		// argument stays as the calldata holds it; only 模拟 states the condition.
+		it(`OKX: minReturn is not read in USDT; 模拟 says the condition (${code})`, () => {
 			const c = cardOfReport(r21c.okx, code);
 			const arg = row(c, 'what').things?.find((x) => x.kind === 'arg' && x.name === 'minReturn');
-			expect(arg?.kind === 'arg' && arg.inferred).toBe(true);
-			const said = arg && text(arg);
-			expect(said).toBe(`minReturn ${code === 'zh' ? '至少' : 'at least'} 128.812731 USDT`);
+			expect(arg?.kind === 'arg' && arg.inferred).toBeFalsy();
+			expect(arg && text(arg)).not.toContain('USDT');
 			const cmp = row(c, 'now').extra.find((x) => x.kind === 'said' && x.id === 'compared');
 			expect(cmp && text(cmp)).toContain('128.812731 USDT');
+			expect(cmp && text(cmp)).toContain(code === 'zh' ? '如果 minReturn' : 'if minReturn');
 		});
 
 		it(`a user operation Elume cannot read is a call to its smart account (${code})`, () => {
@@ -516,14 +583,25 @@ describe('round 21c on the card and the steps', () => {
 		expect(detailText(env, 'en', 'en')).toContain(
 			'Rules: Osaka (Ethereum’s; chain 56’s own may differ).'
 		);
+		// The addresses its delegate's code names are tried too. `named_controllers_tried`: every one
+		// of them was refused ("nor for the 2 addresses"); else the account obeyed one of them (a
+		// finding of its own), and this refusal is not said of them.
 		const orders = {
+			kind: 'OrdersRefused',
+			tried: ['execute(address,uint256,bytes)'],
+			named_controllers: 2,
+			named_controllers_tried: true
+		} as never;
+		expect(detailText(orders, 'zh', 'zh-CN')).toContain('委托代码里写到的 2 个地址也一样');
+		expect(detailText(orders, 'en', 'en')).toContain('nor for the 2 addresses');
+		const obeyedOne = {
 			kind: 'OrdersRefused',
 			tried: ['execute(address,uint256,bytes)'],
 			named_controllers: 2,
 			named_controllers_tried: false
 		} as never;
-		expect(detailText(orders, 'zh', 'zh-CN')).toContain('委托代码里写到的 2 个地址也一样');
-		expect(detailText(orders, 'en', 'en')).toContain('nor for the 2 addresses');
+		expect(detailText(obeyedOne, 'zh', 'zh-CN')).not.toContain('2 个地址');
+		expect(detailText(obeyedOne, 'en', 'en')).not.toContain('2 addresses');
 		const { compareDigestsOf } = await import('../details/model.ts');
 		const d = compareDigestsOf({
 			digests: {
@@ -572,7 +650,7 @@ describe('round 21d', () => {
 		okx = await replayReport('trial', 'okx-swap-fails');
 	}, 120_000);
 
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		it(`OKX's amount is read in NAORIS, the symbol marked as the token's own claim (${code})`, () => {
 			const c = cardOfReport(okx, code);
 			const amount = row(c, 'what').things?.find((x) => x.kind === 'arg' && x.name === 'amount');
@@ -639,5 +717,90 @@ describe('round 21d', () => {
 		expect(positionText(p, simpleOf('en'), 'en')).toMatch(
 			/^State just before the first transaction of block 26,417,400/
 		);
+	});
+});
+
+/**
+ * The account that acts, once on the card's head (`Card.sender`, `senderOf`): its label by the
+ * kind of request, from the request's typed method; its address from the typed envelope (a
+ * message's signer from the core's request fact until the envelope carries it). And each party's
+ * role in words: the row's label in the single card.
+ */
+describe('the account that acts, and each party’s role', () => {
+	const W = { zh: cardWordsOf('zh'), en: cardWordsOf('en') };
+	const card = (id: string) => snapshotCard(snapshot(id), 'zh')!;
+
+	it('the labels: 签名者 / Signer, 智能账户 / Smart account; none named: said so', () => {
+		expect(W.zh.sender).toEqual({ signer: '签名者', smartAccount: '智能账户' });
+		expect(W.en.sender).toEqual({ signer: 'Signer', smartAccount: 'Smart account' });
+		expect(W.zh.noSender.signer).toBe('请求没有写签名者');
+		expect(W.en.noSender.signer).toBe('The request names no signer');
+		expect(W.zh.noSender.smartAccount).toBe('请求没有写智能账户');
+		expect(W.en.noSender.smartAccount).toBe('The request names no smart account');
+	});
+
+	for (const [id, kind, role, address] of [
+		['send-eth', 'transaction', 'signer', '0xf30ba13e4b04Ce5dC4D254Ae5FA95477800F0EB0'],
+		['permit2-signature', 'typed data', 'signer', '0x81C2954E695d1527B33e91Fb55bA52214436614d'],
+		['siwe', 'personal_sign', 'signer', '0x1111111111111111111111111111111111111111'],
+		['userop', 'user operation', 'smartAccount', '0x2Cd1b102Ee02b1e4cA466738EDc80B210DaCCec2']
+	] as const)
+		it(`${kind} (${id}): ${role}, ${address.slice(0, 6)}…`, () => {
+			expect(senderOf(snapshot(id))).toEqual({ role, address, name: null });
+			expect(card(id).sender).toEqual({ role, address, name: null });
+		});
+
+	it('a transaction that names no sender: the line says so (the run did not happen), never nothing', async () => {
+		const v = await inspectOffline(
+			JSON.stringify({
+				method: 'eth_sendTransaction',
+				params: [
+					{
+						to: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+						data: `0x095ea7b3${'2'.repeat(64)}${'f'.repeat(64)}`,
+						chainId: '0x1'
+					}
+				]
+			}),
+			{ chain: '1' }
+		);
+		const r = (v.result as { value?: Report }).value!;
+		expect(senderOf(r)).toEqual({ role: 'signer', address: null, name: null });
+		expect(snapshotCard(r, 'zh')!.sender).toEqual({ role: 'signer', address: null, name: null });
+	}, 120_000);
+
+	it('not shown twice: a row whose party is that account takes its place', () => {
+		const r = structuredClone(snapshot('send-eth'));
+		const slot = (
+			r as unknown as {
+				overview: { what: { slots: { kind: string; party?: { address?: string } }[] } };
+			}
+		).overview.what.slots.find((s) => s.kind === 'Party')!;
+		slot.party!.address = '0xf30ba13e4b04Ce5dC4D254Ae5FA95477800F0EB0';
+		expect(snapshotCard(r, 'en')!.sender).toBeNull();
+	});
+
+	for (const [id, zh, en] of [
+		['curve-dns-approve-2022', '被授权方', 'Spender'],
+		['lido-stake', '合约', 'Contract'],
+		['send-eth', '接收方', 'Recipient'],
+		['uniswap-swap', '经由', 'Via'],
+		['siwe', '网站', 'Site'],
+		['venus-update-delegate-2025', '对方', 'With']
+	] as const)
+		it(`${id}: the party row is labelled by its role (${zh} / ${en})`, () => {
+			const label = (code: LangKey) =>
+				snapshotCard(snapshot(id), code)!.rows.find((r) => r.key === 'party')!.label;
+			expect(label('zh')).toBe(zh);
+			expect(label('en')).toBe(en);
+		});
+
+	it('a call target with no code read is 目标 / To, never 合约', () => {
+		const p = { role: 'Target', contract: false } as unknown as PartyThing;
+		expect(roleWordOf(p, W.zh)).toBe('目标');
+		expect(roleWordOf(p, W.en)).toBe('To');
+		expect(roleWordOf({ ...p, contract: true }, W.zh)).toBe('合约');
+		expect(roleWordOf({ ...p, role: 'Operator' } as PartyThing, W.zh)).toBe('被授权方');
+		expect(roleWordOf({ ...p, role: 'Controller' } as PartyThing, W.en)).toBeNull();
 	});
 });

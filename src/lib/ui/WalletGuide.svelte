@@ -3,20 +3,19 @@
 	"How do I copy the request from my wallet?": one quiet line under the paste box that opens in
 	place (no popup, no navigation). Inside, a wallet picker; for the wallet picked, at most four
 	numbered steps for a transaction and for a signature, the wallets' own labels verbatim, and one
-	line on what that wallet's copy leaves out. "Another wallet" gives the console fallback with
-	its caveats. No screenshots, no logos: nothing is fetched.
+	line on what that wallet's copy leaves out. "Another wallet" says plainly that a wallet with no
+	copy cannot be read before signing, what still works, and never to paste code into the console
+	(D4, round u23): the console capture is in the developer docs only. No screenshots, no logos:
+	nothing is fetched.
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Icon from './Icon.svelte';
 	import { SPACE } from './sep.ts';
-	import CopyButton from './CopyButton.svelte';
 	import { i18n } from './i18n/index.svelte.ts';
 	import { WALLET_IDS, type WalletId } from './wallet-guide.ts';
 
 	const t = $derived(i18n.t);
-	/** The console line that logs what a site asks the injected wallet (code, never translated). */
-	const SNIPPET =
-		'const p=window.ethereum,o=p.request.bind(p);p.request=a=>{console.log(JSON.stringify(a));return o(a)}';
 
 	let {
 		open = $bindable(false),
@@ -45,6 +44,7 @@
 {/if}
 {#if part !== 'toggle'}
 	<div id="{id}-guide" class="body" hidden={!open} data-testid="wallet-guide-body">
+		<p class="sent" data-testid="guide-sent">{t.form.guide.sent}</p>
 		<div class="pick" role="group" aria-label={t.form.guide.pick}>
 			{#each WALLET_IDS as w (w)}
 				<button
@@ -79,20 +79,19 @@
 				</section>
 			</div>
 			<p class="missing" data-testid="wallet-guide-missing">
-				<strong>{t.form.guide.missing}</strong>{SPACE}{wallet.missing}
+				<strong>{t.form.guide.missing}</strong>{t.form.guide.missing.endsWith('：')
+					? ''
+					: SPACE}{wallet.missing}
 			</p>
 		{:else}
-			<ol data-testid="wallet-guide-steps">
-				{#each t.form.guide.other.steps as step, i (i)}<li>
-						{step}{#if i === 1}<span class="snippet"
-								><code lang="en">{SNIPPET}</code><CopyButton value={SNIPPET} /></span
-							>{/if}
-					</li>{/each}
-			</ol>
-			<ul class="caveats">
-				{#each t.form.guide.other.caveats as c, i (i)}<li>{c}</li>{/each}
-			</ul>
-			<p class="missing">{t.form.guide.other.network}</p>
+			<div class="other" data-testid="wallet-guide-other">
+				{#each t.form.guide.other.says as line, i (i)}<p>{line}</p>{/each}
+				<p class="missing">
+					<a href="{i18n.href(resolve('/docs'))}#capture" data-testid="wallet-guide-docs"
+						>{t.form.guide.other.docs}</a
+					>
+				</p>
+			</div>
 		{/if}
 		<button
 			type="button"
@@ -173,29 +172,15 @@
 		color: var(--ink);
 	}
 	ol,
-	ul {
-		display: grid;
-		gap: 0.25rem;
-		margin: 0;
-		padding-left: 1.25rem;
-	}
 	li {
 		overflow-wrap: anywhere;
 	}
-	.snippet {
-		display: flex;
-		align-items: flex-start;
-		gap: 0.35rem;
-		margin-top: 0.25rem;
+	.other {
+		display: grid;
+		gap: var(--space-2);
 	}
-	.snippet code {
-		flex: 1;
-		padding: 0.25rem 0.4rem;
-		border-radius: var(--radius-sm);
-		background: var(--surface-2);
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		overflow-wrap: anywhere;
+	.other p {
+		margin: 0;
 	}
 	.missing {
 		margin: 0;
@@ -206,5 +191,10 @@
 	}
 	.hide {
 		font-size: var(--text-xs);
+	}
+	.sent {
+		margin: 0 0 var(--space-2);
+		color: var(--ink-2);
+		font-size: var(--text-sm);
 	}
 </style>

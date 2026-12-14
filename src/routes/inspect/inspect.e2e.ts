@@ -187,8 +187,8 @@ for (const [name, request, title, detail] of [
 	[
 		'malformed params',
 		{ method: 'wallet_sendCalls', params: [{ calls: [] }] },
-		'Malformed parameters',
-		'`calls` is empty'
+		'This batch of calls cannot be read',
+		'“calls” is empty'
 	]
 ] as const) {
 	test(`${name} is an explicit error`, async ({ page }) => {

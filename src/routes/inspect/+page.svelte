@@ -7,8 +7,12 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import InspectForm from '#lib/ui/InspectForm.svelte';
 	import Result from '#lib/ui/report/Result.svelte';
+	import NotRequest from '#lib/ui/report/NotRequest.svelte';
+	import { inputKind, type InputKind } from '#lib/ui/input-kind.ts';
 	import type { ChainChoice, ChainOrigin } from '#lib/ui/report/network.ts';
 	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import Seo from '#lib/seo/Seo.svelte';
+	import { breadcrumbs, webApplication } from '#lib/seo/jsonld.ts';
 	import { copyText } from '#lib/ui/announce.svelte.ts';
 	import {
 		decodeFragment,
@@ -22,6 +26,14 @@
 	import { createInspect, InspectEvent } from '#lib/core/inspect.ts';
 	import { allowLogos } from '#lib/ui/identity/logos.svelte.ts';
 	import { applyLists } from '#lib/ui/lists.svelte.ts';
+	// A SignThis request (docs/product-plan.md "SignThis requests"): read here, its engine request inspected as usual.
+	import SignThis from '#lib/signthis/SignThis.svelte';
+	import { signThisInFragment } from '#lib/signthis/read.ts';
+	import { SignThisState, type SignThisLoad } from '#lib/signthis/state.svelte.ts';
+	// An AirKeys request (#lib/airkeys/read.ts): its digest beside the phone's, its engine request inspected as usual.
+	import AirKeys from '#lib/airkeys/AirKeys.svelte';
+	import { airKeysInFragment } from '#lib/airkeys/read.ts';
+	import { AirKeysState } from '#lib/airkeys/state.svelte.ts';
 
 	const inspect = await createInspect();
 	// The lists settings (/privacy#lists), before any inspection.
@@ -40,6 +52,21 @@
 	// An input that is not a request keeps the form open beside its explanation.
 	const focused = $derived(view.result.kind === 'Classified' && !editing && !everything);
 	const explainer = new Explainer(() => ({ view, run, inspection: last }));
+	const signthis = new SignThisState();
+	const airkeys = new AirKeysState();
+	/** A SignThis request: its engine request inspected as a link's (the signed chain), or only shown. */
+	function loadSignThis(st: SignThisLoad, byHand = false) {
+		notRequest = null;
+		if (st.kind === 'inspect') {
+			load({ request: st.request, chain: st.chain }, true);
+			if (byHand) asked = true;
+			return;
+		}
+		inspect.dispatch(InspectEvent.clear());
+		inspect.dispatch(InspectEvent.inputChanged(st.text));
+		last = null;
+		editing = false;
+	}
 
 	/** A result the visitor asked for here (not one opened from a link): Back returns to the form. */
 	let asked = $state(false);
@@ -52,7 +79,7 @@
 		// After this flush: the report has written its `#details` by then.
 		await tick();
 		const want = `${location.search}${location.hash}`;
-		await goto(resolve('/inspect'), { state: { result: true }, shallow: true });
+		await goto(i18n.href(resolve('/inspect')), { state: { result: true }, shallow: true });
 		// The URL keeps its own query and hash (SvelteKit's URL does not track the report's).
 		if (want && `${location.search}${location.hash}` !== want)
 			history.replaceState(history.state, '', `${location.pathname}${want}`);
@@ -71,11 +98,15 @@
 		untrack(async () => {
 			scrolledRun = now;
 			await tick();
-			const top = document.querySelector('[data-testid=result]')?.getBoundingClientRect().top;
+			// A SignThis request opens at its challenge, above the report.
+			const at = airkeys.read
+				? '[data-testid=airkeys]'
+				: signthis.read
+					? '[data-testid=signthis]'
+					: '[data-testid=result]';
+			const top = document.querySelector(at)?.getBoundingClientRect().top;
 			if (top !== undefined && (top < 0 || top > innerHeight * 0.6))
-				document
-					.querySelector('[data-testid=result]')
-					?.scrollIntoView({ block: 'start', behavior: 'instant' });
+				document.querySelector(at)?.scrollIntoView({ block: 'start', behavior: 'instant' });
 		});
 	});
 	$effect(() => {
@@ -94,8 +125,37 @@
 		});
 	});
 
+	/**
+	 * Input that is not a request (D3), read here before the core is asked: shown as what it is, and
+	 * nothing of it sent anywhere. Kept while the box holds the same text.
+	 */
+	let notRequest = $state<{ what: Exclude<InputKind, { kind: 'signIn' }>; input: string } | null>(
+		null
+	);
+	const shownNotRequest = $derived(
+		notRequest && notRequest.input === view.input ? notRequest.what : null
+	);
+
 	function submit(byHand = true) {
 		if (!view.can_inspect) return;
+		const st = signthis.fromText(view.input);
+		if (st) {
+			airkeys.clear();
+			return void loadSignThis(st, byHand);
+		}
+		signthis.leave(view.input);
+		const ak = airkeys.fromText(view.input);
+		if (ak) return void loadSignThis(ak, byHand);
+		airkeys.leave(view.input);
+		const kind = inputKind(view.input);
+		// A Sign-In with Ethereum message: read as the personal_sign request a wallet makes of it.
+		if (kind?.kind === 'signIn') inspect.dispatch(InspectEvent.inputChanged(kind.request));
+		else if (kind) {
+			notRequest = { what: kind, input: view.input };
+			editing = false;
+			return;
+		}
+		notRequest = null;
 		if (byHand) asked = true;
 		// The request edited after a link (or an example) set it: what the link set goes with it.
 		if (linked && view.input !== linked.request) leaveLink(linked);
@@ -103,7 +163,8 @@
 			request: view.input,
 			chain: view.chain || undefined,
 			at: view.at_block || undefined,
-			appData: view.app_data || undefined
+			appData: view.app_data || undefined,
+			...(view.tx_input && view.moment.kind === 'Now' ? { moment: 'now' as const } : {})
 		};
 		keepInUrl(last);
 		run += 1;
@@ -124,6 +185,7 @@
 		inspect.dispatch(InspectEvent.chainChanged(i.chain ?? ''));
 		inspect.dispatch(InspectEvent.atBlockChanged(i.at ?? ''));
 		inspect.dispatch(InspectEvent.appDataChanged(i.appData ?? ''));
+		inspect.dispatch(InspectEvent.momentChanged(i.moment === 'now' ? 'Now' : 'BeforeMined'));
 		linked = { request: view.input, chain: view.chain, at: view.at_block };
 		submit(false);
 	}
@@ -149,6 +211,8 @@
 	 * here is never put into the URL.
 	 */
 	function keepInUrl(i: Inspection) {
+		// A SignThis link stays as the signing page wrote it.
+		if (signThisInFragment(location.hash) || airKeysInFragment(location.hash)) return;
 		const parts = location.hash.slice(1).split('&').filter(Boolean);
 		const at = parts.findIndex((p) => p.startsWith('r='));
 		if (at < 0 || same(decodeFragment(location.hash), i)) return;
@@ -165,7 +229,8 @@
 		a.request === b.request &&
 		(a.chain ?? '') === (b.chain ?? '') &&
 		(a.at ?? '') === (b.at ?? '') &&
-		(a.appData ?? '') === (b.appData ?? '');
+		(a.appData ?? '') === (b.appData ?? '') &&
+		(a.moment ?? '') === (b.moment ?? '');
 
 	/** The historical state the shown result was read at, dropped: read again on the latest. */
 	function clearAt() {
@@ -184,6 +249,12 @@
 		submit();
 	}
 
+	/** A transaction entered by its hash: run it again at the other moment. */
+	function onmoment(moment: 'BeforeMined' | 'Now') {
+		inspect.dispatch(InspectEvent.momentChanged(moment));
+		submit();
+	}
+
 	/** Call data wrapped into a transaction (from the error state): read that. */
 	function onrequest(request: string) {
 		inspect.dispatch(InspectEvent.inputChanged(request));
@@ -198,8 +269,25 @@
 		history.replaceState(history.state, '', location.pathname);
 	}
 
+	/** A link whose `#r=` could not be read: said, instead of an empty form with no word. */
+	let badLink = $state(false);
 	function fromFragment() {
+		const st = signThisInFragment(location.hash);
+		if (st) {
+			badLink = false;
+			airkeys.clear();
+			if (!signthis.same(st)) loadSignThis(signthis.open(st));
+			return;
+		}
+		const ak = airKeysInFragment(location.hash);
+		if (ak) {
+			badLink = false;
+			signthis.clear();
+			if (!airkeys.same(ak)) loadSignThis(airkeys.open(ak));
+			return;
+		}
 		const i = decodeFragment(location.hash);
+		badLink = !i && !!new URLSearchParams(location.hash.slice(1)).get('r');
 		// Back/Forward between this page's own entries: the request shown already.
 		if (i && !same(i, last)) load(i, true);
 	}
@@ -223,7 +311,7 @@
 		// the result; the request that was on screen comes back from here.
 		const resumed = consumeResume();
 		if (resumed) load(resumed);
-		else if (decodeFragment(location.hash)) fromFragment();
+		else if (new URLSearchParams(location.hash.slice(1)).get('r')) fromFragment();
 		else {
 			// A reload mid-inspection keeps what was pasted (this tab only).
 			let draft: string | null = null;
@@ -243,7 +331,8 @@
 	$effect(() => {
 		const input = view.input;
 		try {
-			if (input) sessionStorage.setItem(DRAFT, input);
+			// A private-key-shaped hex is never kept, not even in this tab (D3).
+			if (input && inputKind(input)?.kind !== 'key') sessionStorage.setItem(DRAFT, input);
 			else sessionStorage.removeItem(DRAFT);
 		} catch {
 			// Not kept.
@@ -253,7 +342,13 @@
 	let copied = $state(false);
 	async function copyLink() {
 		if (!last) return;
-		if (await copyText(linkTo('/inspect', last), t.common.link)) {
+		const link =
+			signthis.shows(last.request) && signthis.fragment
+				? `${location.origin}${i18n.href('/inspect')}#${signthis.fragment}`
+				: airkeys.shows(last.request) && airkeys.fragment
+					? `${location.origin}${i18n.href('/inspect')}#${airkeys.fragment}`
+					: linkTo(i18n.href('/inspect'), last);
+		if (await copyText(link, t.common.link)) {
 			copied = true;
 			setTimeout(() => (copied = false), 1600);
 		}
@@ -268,25 +363,63 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t.inspect.metaTitle}</title>
-	<meta name="description" content={t.inspect.description} />
-</svelte:head>
+<Seo
+	title={t.inspect.metaTitle}
+	description={t.inspect.description}
+	jsonld={[
+		webApplication(i18n.tag, { description: t.inspect.description, free: t.account.freeNote }),
+		breadcrumbs(i18n.tag, [{ name: 'Elume', path: '/' }, { name: t.inspect.title }])
+	]}
+/>
 
-<main id="main" class="container inspect" class:focused class:blank={view.result.kind === 'Empty'}>
+<main id="main" class="container inspect" class:focused class:blank={view.result.kind === 'Empty' && !shownNotRequest && !signthis.alone && !airkeys.alone}>
 	<header class="page-head" class:sr-only={view.result.kind !== 'Empty'}>
 		<h1>{t.inspect.title}</h1>
 	</header>
 
-	<div class="cols" class:has-result={view.result.kind !== 'Empty'}>
+	<div class="cols" class:has-result={view.result.kind !== 'Empty' || !!shownNotRequest || signthis.alone || airkeys.alone}>
 		{#if !focused}
 			<div class="input-col">
+				{#if badLink && view.result.kind === 'Empty'}<p
+						class="bad-link"
+						role="alert"
+						data-testid="bad-link"
+					>
+						{t.inspect.badLink}
+					</p>{/if}
 				<InspectForm {inspect} {view} onsubmit={() => submit()} />
 			</div>
 		{/if}
 
-		{#if view.result.kind !== 'Empty'}
+		{#if shownNotRequest}
 			<div class="report-col">
+				<NotRequest
+					what={shownNotRequest}
+					{onrequest}
+					onexample={() => example(EXAMPLES[0])}
+				/>
+			</div>
+		{:else if signthis.alone && signthis.read && signthis.derivation}
+			<div class="report-col">
+				<SignThis read={signthis.read} derivation={signthis.derivation} />
+			</div>
+		{:else if airkeys.alone && airkeys.read && airkeys.derivation}
+			<div class="report-col">
+				<AirKeys read={airkeys.read} derivation={airkeys.derivation} />
+			</div>
+		{:else if view.result.kind !== 'Empty'}
+			<div class="report-col">
+				{#if signthis.read && signthis.derivation && signthis.shows(last?.request)}
+					<SignThis
+						read={signthis.read}
+						derivation={signthis.derivation}
+						mode={signthis.mode}
+						onmode={(m) => loadSignThis(signthis.switchTo(m))}
+					/>
+				{/if}
+				{#if airkeys.read && airkeys.derivation && airkeys.shows(last?.request)}
+					<AirKeys read={airkeys.read} derivation={airkeys.derivation} />
+				{/if}
 				<!-- Each request opens on its ticket. -->
 				{#key run}
 					<Result
@@ -297,6 +430,7 @@
 						{chainOrigin}
 						at={last?.at}
 						onat={clearAt}
+						{onmoment}
 						onexample={() => example(EXAMPLES[0])}
 					>
 						{#snippet actions()}
@@ -321,6 +455,14 @@
 </main>
 
 <style>
+	.bad-link {
+		margin: 0 0 var(--space-4);
+		padding: var(--space-3) var(--space-4);
+		border: 1px solid var(--line-strong);
+		border-left: 3px solid var(--ink);
+		border-radius: var(--radius);
+		background: var(--surface);
+	}
 	.inspect {
 		padding-top: var(--space-6);
 		padding-bottom: var(--space-8);

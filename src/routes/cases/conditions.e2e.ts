@@ -60,7 +60,11 @@ for (const lang of ['zh', 'en'] as const) {
 			await page.goto(`/cases/${c.id}?lang=${lang}`);
 			const card = page.getByTestId('simple').first();
 			await expect(card).toBeVisible();
-			await expect(page.locator('html')).toHaveAttribute('lang', lang === 'zh' ? 'zh-CN' : 'en');
+			// <html lang> is the registry's full tag (script and region) for Simplified Chinese.
+			await expect(page.locator('html')).toHaveAttribute(
+				'lang',
+				lang === 'zh' ? 'zh-Hans-CN' : 'en'
+			);
 
 			const lines: [string, Line | null | undefined][] = [
 				['what', ov.what],
@@ -76,7 +80,9 @@ for (const lang of ['zh', 'en'] as const) {
 				// The run's answer restates 内容: one short confirmation, its conditions not said again.
 				if (key === 'now' && line.restates_what === true) {
 					await expect(row, 'now restates what: one confirmation').toHaveCount(1);
-					await expect(row).toContainText(lang === 'zh' ? '模拟结果一致' : 'Simulation agrees');
+					await expect(row).toContainText(
+						lang === 'zh' ? '与上面“内容”一行相同' : 'The same as “Content” above'
+					);
 					continue;
 				}
 				await expect(row, `${key} ${tag(line.id)}: its row`).toHaveCount(1);

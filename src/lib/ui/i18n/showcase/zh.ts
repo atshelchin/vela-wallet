@@ -2,11 +2,12 @@
  * 展示页的中文文案。键与 en.ts 完全一致（showcase.spec.ts 检查）。
  * 事故的事实（经过、损失、名称）只翻译事故记录（fixture）本身的文字，不增不减。
  */
+import { localTime } from '../../../format/time.ts';
 import type { CaseWords, ShowcaseMessages } from './en.ts';
 
 const num = (n: number) => new Intl.NumberFormat('zh-CN').format(n);
-const dateTime = (iso: string) =>
-	`${new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} UTC`;
+/** One time convention for the whole page (#lib/format/time.ts): the reader's zone, its UTC offset stated. */
+const dateTime = (iso: string) => localTime(Date.parse(iso) / 1000, 'zh-CN');
 const kib = (bytes: number) =>
 	bytes < 1024
 		? `${bytes} 字节`
@@ -19,11 +20,11 @@ export const showcaseZh: ShowcaseMessages = {
 		what: '签名之前，用大白话看懂钱包要你签的东西。',
 		scan: '扫码',
 		scanHint: '接收另一台设备屏幕上显示的请求',
-		privacy: '本地分析，无需私钥',
+		privacy: '不连接钱包，也不要私钥；检查时会发送请求里的地址去读链上数据',
 		dataLink: '数据去向',
 		howTitle: '怎么用',
 		steps: ['在钱包里复制请求', '粘贴或扫码', '看清它做什么'],
-		principle: '事实、模拟、解释分开说；不判断是否安全。',
+		principle: '事实、模拟、声明、推断分开说；不判断是否安全。',
 		examplesTitle: '例子',
 		examples: [
 			['send-usdc', '发送 USDC'],
@@ -31,25 +32,27 @@ export const showcaseZh: ShowcaseMessages = {
 			['bybit-2025', 'Bybit 2025']
 		] as [string, string][],
 		allCases: '全部案例',
-		shelfIncidents: '经典事故',
+		shelfIncidents: '过往事故',
 		shelfEveryday: '常见操作'
 	},
 
 	cases: {
-		metaTitle: '案例 · elume',
-		description: '经典签名事故与常见操作：原始请求与 Elume 的解读并排对照，来自录制好的报告。',
+		metaTitle: '案例 · Elume',
+		description: '经典签名事故与常见操作：原始请求与 Elume 的解读并排对照，来自存档的报告。',
 		title: '案例',
-		lede: '真实的签名请求，配上录制好的 Elume 解读；构造的会标明「示例」。',
+		lede: '真实的签名请求，配上存档的 Elume 解读；构造的会标明“示例”。',
 		filters: '显示',
 		filter: { everyday: '常见操作', incident: '经典事故' },
 		open: '打开',
 		example: '示例（构造）',
+		cardLabel: (title: string, example: string | null, line: string, when: string | null) =>
+			`${title}${example ? `，${example}` : ''}：${line}${when ? `日期：${when}。` : ''}`,
 		back: '全部案例'
 	},
 
 	case: {
-		metaTitle: (title: string) => `${title} · elume 案例`,
-		recordingTitle: '这份录制',
+		metaTitle: (title: string) => `${title} · Elume 案例`,
+		recordingTitle: '这份存档',
 		rawTitle: '签名时的原始请求',
 		rawSub: '钱包被要求签名的原文。某个钱包当时具体怎么显示它，这里没有记录。',
 		rawVerbatim: '原文',
@@ -58,13 +61,14 @@ export const showcaseZh: ShowcaseMessages = {
 		rawUnfolded: '展开的类型化数据',
 		rawUnfoldedNote: '同一条消息，只是为了阅读重新缩进：把 params[1] 解析后再打印。',
 		elumeTitle: 'Elume 的解读',
-		elumeSub: '已录制好，打开即看；“实时运行”会现在重新运行一次。',
+		elumeSub: '已经存档，打开即看；“在同一区块上重新运行”会现在实时读取链上数据，再运行一次。',
 		mode: '视图',
 		simple: '简明',
 		pro: '专业',
 		sourcesTitle: '来源与细节',
 		happenedTitle: '发生了什么',
-		usedForTitle: '这通常用来做什么',
+		usedForTitle: '常见用途：',
+		labelGap: '',
 		fields: {
 			date: '日期',
 			who: '事件',
@@ -82,19 +86,36 @@ export const showcaseZh: ShowcaseMessages = {
 		} as Record<string, string>,
 		readingShows: 'Elume 的解读中有：',
 		readingMissing: (titles: string[]) =>
-			`这份录制的解读中没有：${titles.map((t) => `“${t}”`).join('、')}。`,
+			`这份存档的解读中没有：${titles.map((t) => `“${t}”`).join('、')}。`,
 		readingNote:
 			'这些条目是事后挑出来的。新的攻击可能依赖别的东西，普通请求也可能出现同样的条目：Elume 只做说明，不做判断。',
 		devTitle: '给开发者：这个请求是如何重建的',
 		rebuild: '重建校验',
-		signerNote: '签名人',
+		signerNote: '签名者',
 		notKnowable: '仅凭请求本身无法知道的',
 		sourceOf: '取自',
-		corpus: (name: string) => `elume 的测试语料（${name}）`,
+		source: {
+			corpus: (name: string, entry: string | null) =>
+				`Elume 的测试语料（${name}${entry ? `，条目 ${entry}` : ''}）`,
+			examples: (note: string | null) =>
+				`Elume 的示例${note ? `（${note === 'constructed' ? '构造的' : note.replace(/^adversarial /, '对抗样例 ')}）` : ''}`,
+			mined: (hash: string, block: number) =>
+				`已上链的交易 ${hash}（区块 ${num(block)}），按发送方钱包当时发出的 eth_sendTransaction 重建`,
+			permit2: (hash: string, block: number) =>
+				`Universal Router 交易 ${hash}（区块 ${num(block)}）里的 PERMIT2_PERMIT 命令，按所有者签署的类型化数据重建；它携带的签名在这里没有重新核验`,
+			filled: (hash: string, block: number, file: string) =>
+				`已在交易 ${hash}（区块 ${num(block)}）中成交，依据 ${file}`,
+			join: (a: string, b: string) => `${a}；${b}`
+		},
 		constructed: '语料库中构造的示例，不是链上见过的请求。',
-		recorded: (when: string) => `录制于 ${dateTime(when)}`,
+		recorded: (when: string) => `存档于 ${dateTime(when)}`,
+		recordingPlain: (when: string, block: number | null, tx: boolean) =>
+			`这份报告存档于 ${dateTime(when)}${block != null ? `，用的是区块 ${num(block)} ${tx ? '中这笔交易之前' : ''}的链上状态` : ''}。按“在同一区块上重新运行”，可以现在在同一个区块上重新检查这个请求。`,
+		techTitle: '技术细节',
+		engineWords: (version: string, deadline: string, requests: string) =>
+			`elume-core ${version}，按服务器的方式运行（不在本地编译源码，采用渠道的验证结果）；时限 ${deadline} 秒，最多 ${requests} 次请求`,
 		stateTx: (block: number, index: number) =>
-			`区块 ${num(block)} 中第 ${num(index)} 笔交易（即这笔）之前的状态`,
+			`区块 ${num(block)} 第 ${num(index)} 笔交易（就是这笔）执行前的状态`,
 		stateBlock: (block: number, missing: number) =>
 			missing
 				? `区块 ${num(block)} 开始时的状态，不含这笔之前的 ${num(missing)} 笔交易`
@@ -104,25 +125,25 @@ export const showcaseZh: ShowcaseMessages = {
 		contractsNow:
 			'这份解读里的合约信息（名称、源码、代理当前运行的代码）读的是今天的链上状态，而不是那个区块时的。',
 		notIncidentPosition: '不是事故发生时的位置',
-		aboutRecording: '关于这份录制',
+		aboutRecording: '关于这份存档',
 		whyNoTx: (method: string, chain: string) =>
-			`Elume 询问的节点对这笔交易的 ${method} 返回了空（${chain}），所以拿不到它之前的状态；改为在它所在区块开始时的状态上录制。`,
+			`Elume 询问的节点对这笔交易的 ${method} 返回了空（${chain}），所以读不到它之前的状态；改为在它所在区块开始时的状态上运行并存档。`,
 		whyPartial: (n: number, hosts: string[]) =>
 			`被要求回放（trace）这个区块的节点都没能做到${hosts.length ? `（${hosts.join('、')}）` : ''}，所以这个状态里没有算入这个区块里更早的 ${num(n)} 笔交易。`,
 		whyOther: '用不了事故发生时的位置；核心给出的原因见下面原文。',
 		original: '原文',
 		engine: '引擎',
-		runLive: '实时运行',
-		runLiveHint: '现在就在你的浏览器里、在同一位置重新运行这个请求。',
+		runLive: '在同一区块上重新运行',
+		runLiveHint: '现在重新模拟同一个请求：实时读取同一区块（同一笔交易之前）的链上状态，而不是用这份存档。',
 		showCode: '发到另一台设备',
 		copyRequest: '复制请求',
 		copied: '已复制',
-		notRecorded: '这个案例还没有录制的报告。',
-		failed: (why: string) => `无法读取录制的报告：${why}`
+		notRecorded: '这个案例还没有存档的报告。',
+		failed: (why: string) => `无法读取存档的报告：${why}`
 	},
 
 	scan: {
-		metaTitle: '扫码接收请求 · elume',
+		metaTitle: '扫码接收请求 · Elume',
 		description: '通过 Lumen Code 从另一块屏幕接收签名请求，然后检查它。摄像头画面不会离开本页面。',
 		title: '扫码接收请求',
 		back: '返回',
@@ -145,7 +166,7 @@ export const showcaseZh: ShowcaseMessages = {
 		progress: (got: number, need: number | null) =>
 			need
 				? `已收到 ${num(got)} 个数据包，约需 ${num(need)} 个`
-				: `已收到 ${num(got)} 个数据包，等待文件大小`,
+				: `已收到 ${num(got)} 个数据包，正在确认总大小`,
 		percent: (p: number) => `${p}%`,
 		restarted: '文件校验未通过，传输已自动重新开始（很少见）。',
 		stats: (frames: number, ms: number) => `已读取 ${num(frames)} 帧 · 每帧 ${ms} 毫秒`,
@@ -170,12 +191,12 @@ export const showcaseZh: ShowcaseMessages = {
 			'not-json': '收到的是文本，但不是 JSON。',
 			'not-request': '收到的是 JSON，但不是 JSON-RPC 请求（没有 "method"）。',
 			method: (method: string) =>
-				`“${method}”不是 Elume 能读取的签名方法（eth_sendTransaction、eth_signTypedData_v4、personal_sign、eth_sendUserOperation…）。`,
+				`“${method}”不是 Elume 能读取的请求方法（eth_sendTransaction、eth_signTypedData_v4、personal_sign、eth_sendUserOperation…）。`,
 			params: '这个请求没有可读取的 params。'
 		},
 		helpTitle: '如何把请求发到这里',
 		help: [
-			'在另一台设备上打开 elume 的一个案例，选择“发到另一台设备”。',
+			'在另一台设备上打开 Elume 的一个案例，选择“发到另一台设备”。',
 			'或者打开 lumencode.link/send，粘贴请求文本，显示它的码。',
 			'从电脑到手机也一样：在电脑上显示码，在手机上打开这个页面。'
 		],
@@ -203,7 +224,7 @@ export const showcaseZh: ShowcaseMessages = {
 			line: '一笔通过 DELEGATECALL 调用另一个合约的 Safe 交易：那段代码会以 Safe 自身的身份运行。',
 			usedFor: null,
 			happened:
-				'签名人在被攻破的 Safe{Wallet} 界面里看到的是一笔普通转账，签下的却是一个 DELEGATECALL 攻击者合约的 SafeTx；该合约的 transfer() 改写了 Safe 的实现合约，钱包随后被清空。',
+				'签名者在被攻破的 Safe{Wallet} 界面里看到的是一笔普通转账，签下的却是一个 DELEGATECALL 攻击者合约的 SafeTx；该合约的 transfer() 改写了 Safe 的实现合约，钱包随后被清空。',
 			loss: '约 14–15 亿美元',
 			name: 'Bybit 冷钱包',
 			cardTitle: 'Safe 被换掉了背后的代码 · Bybit 2025',
@@ -213,19 +234,19 @@ export const showcaseZh: ShowcaseMessages = {
 			title: 'Curve 前端劫持',
 			verb: '授权',
 			asset: 'USDC',
-			line: '被劫持的项目网站请求的一笔无限额 USDC 授权。',
+			line: '被劫持的项目网站请求的一笔无上限 USDC 授权。',
 			usedFor: null,
-			happened: '一笔授予攻击者合约的无限额 USDC 授权。',
+			happened: '一笔授予攻击者合约的无上限 USDC 授权。',
 			loss: '约 57 万美元',
-			name: 'Curve 前端劫持（无限额授权）',
-			cardTitle: '把 USDC 无限额交给陌生地址 · Curve 2022',
-			cardLine: '被劫持的网站请求了一笔无限额授权。'
+			name: 'Curve 前端劫持（无上限授权）',
+			cardTitle: '把 USDC 无上限交给陌生地址 · Curve 2022',
+			cardLine: '被劫持的网站请求了一笔无上限授权。'
 		},
 		'pepe-permit2-batch-2024': {
 			title: 'Permit2 批量签名（PEPE、APU）',
 			verb: '签署许可',
 			asset: 'PEPE、APU',
-			line: '一个链下签名：两种代币的无限额 Permit2 额度，永不过期。',
+			line: '一个链下签名：两种代币的无上限 Permit2 额度，永不过期。',
 			usedFor: null,
 			happened:
 				'一个 Permit2 PermitBatch，以最大的数额和最长的期限授权给盗币者的地址。这个地址在区块 20957741（事故交易所在区块）之前没有代码，之后才有合约：报告读的是该区块的父区块状态，读到“没有代码”，对那个状态而言是对的。',
@@ -262,14 +283,14 @@ export const showcaseZh: ShowcaseMessages = {
 			title: 'EIP-7702 批量授权',
 			verb: '授权 ×{n}',
 			asset: '{n} 种代币',
-			line: '一笔发往签名人自己的委托账户的交易，执行了 {n} 个无限额授权。',
+			line: '一笔发往签名者自己的委托账户的交易，执行了 {n} 个无上限授权。',
 			usedFor: null,
 			happened:
-				'一笔发往受害者自己的 EIP-7702 委托账户（MetaMask 的 delegator）的交易，批量执行了 10 个授予盗币者的无限额授权（九次 approve 和一次 increaseAllowance，每次针对另一种代币）。',
+				'一笔发往受害者自己的 EIP-7702 委托账户（MetaMask 的 delegator）的交易，批量执行了 10 个授予盗币者的无上限授权（九次 approve 和一次 increaseAllowance，每次针对另一种代币）。',
 			loss: '约 14.6 万美元',
 			name: 'EIP-7702 批量授权钓鱼',
-			cardTitle: '一次给出 {n} 个无限额授权 · 2025',
-			cardLine: '一笔发给签名人自己账户的交易，让陌生地址可以动用 {n} 种代币。'
+			cardTitle: '一次给出 {n} 个无上限授权 · 2025',
+			cardLine: '一笔发给签名者自己账户的交易，让陌生地址可以动用 {n} 种代币。'
 		},
 		'radiant-2024-arbitrum': {
 			title: 'Radiant Capital（Arbitrum）',
@@ -278,7 +299,7 @@ export const showcaseZh: ShowcaseMessages = {
 			line: '一笔转移借贷池地址提供者（addresses provider）所有权的 Safe 交易。',
 			usedFor: null,
 			happened:
-				'恶意软件向签名人显示的是一笔常规交易，而他们的硬件钱包签下的，是一个把借贷池地址提供者的所有权转给攻击者合约的 SafeTx；该合约随后升级了借贷池。',
+				'恶意软件向签名者显示的是一笔常规交易，而他们的硬件钱包签下的，是一个把借贷池地址提供者的所有权转给攻击者合约的 SafeTx；该合约随后升级了借贷池。',
 			loss: '约 5000 万美元（含 BNB Chain）',
 			name: 'Radiant Capital（Arbitrum）',
 			cardTitle: '协议合约的所有权被交出 · Radiant 2024',
@@ -288,7 +309,7 @@ export const showcaseZh: ShowcaseMessages = {
 			title: 'Venus 用户（updateDelegate）',
 			verb: '委托',
 			asset: '借贷仓位',
-			line: '一次调用，让另一个地址可以操作签名人的借贷仓位。',
+			line: '一次调用，让另一个地址可以操作签名者的借贷仓位。',
 			usedFor: null,
 			happened:
 				'被攻破的客户端把一次赎回（redeem）换成了 updateDelegate(attacker, true)，让攻击者可以用这个仓位借款并将其掏空。',
@@ -351,7 +372,7 @@ export const showcaseZh: ShowcaseMessages = {
 			asset: 'ETH → stETH',
 			line: '把 ETH 交给 Lido，换回 stETH。',
 			usedFor:
-				'把 ETH 交给 Lido 质押以获得收益，拿回代表这份质押的 stETH。Elume 对这个调用没有自己的模型：卡片的标题取自 Lido DAO 发布的 ERC-7730 描述，并注明出处，旁边是模拟的结果。',
+				'把 ETH 交给 Lido 质押，拿回代表这份质押的 stETH。Elume 对这个调用没有自己的模型：卡片的标题取自 Lido DAO 发布的 ERC-7730 描述，并注明出处，旁边是模拟的结果。',
 			happened: null,
 			loss: null,
 			name: null,
@@ -359,12 +380,12 @@ export const showcaseZh: ShowcaseMessages = {
 			cardLine: null
 		},
 		'aave-borrow': {
-			title: '在 Aave 借出 USDT',
-			verb: '借出',
+			title: '在 Aave 借入 USDT',
+			verb: '借入',
 			asset: 'USDT',
-			line: '从 Aave 借出 USDT，同时记下你欠的债。',
+			line: '从 Aave 借入 USDT，同时记下你欠的债。',
 			usedFor:
-				'用存进 Aave 的资产作抵押借出代币。Elume 对这个调用没有自己的模型：卡片的标题取自 Aave DAO 发布的 ERC-7730 描述，并注明出处，旁边是模拟的结果。',
+				'用存进 Aave 的资产作抵押借入代币。Elume 对这个调用没有自己的模型：卡片的标题取自 Aave DAO 发布的 ERC-7730 描述，并注明出处，旁边是模拟的结果。',
 			happened: null,
 			loss: null,
 			name: null,
@@ -414,7 +435,7 @@ export const showcaseZh: ShowcaseMessages = {
 			verb: '签署订单',
 			asset: 'USDT → WETH',
 			line: '一个签好的订单，由别人替你完成成交。',
-			usedFor: '不必自己付 gas 也能兑换：成交方相互竞争，给出最好的价格。',
+			usedFor: '不必自己付 gas 也能兑换：成交方相互竞争来完成这张订单。',
 			happened: null,
 			loss: null,
 			name: null,

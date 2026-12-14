@@ -1,17 +1,13 @@
 <!--
 	@component
-	The principle, and what the header leaves out: where the data goes, the
-	developer docs (with llms.txt), the account, and the theme, by name.
+	The principle, and what the header leaves out: where the data goes and the
+	developer docs (with llms.txt). The account and the theme are in the header.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import Icon from './Icon.svelte';
 	import Wordmark from './Wordmark.svelte';
-	import { theme } from './theme.svelte.ts';
 	import { i18n } from './i18n/index.svelte.ts';
 
-	onMount(() => theme.start());
 	const t = $derived(i18n.t);
 </script>
 
@@ -22,21 +18,8 @@
 			<p>{t.nav.principle}</p>
 		</div>
 		<nav aria-label={t.nav.footer}>
-			<a href={resolve('/privacy')}>{t.privacy.title}</a>
-			<a href={resolve('/docs')}>{t.nav.docs}</a>
-			<a href={resolve('/account')}>{t.nav.account}</a>
-			<button
-				type="button"
-				class="theme"
-				onclick={() => theme.next()}
-				title={t.nav.theme(theme.value)}
-				data-testid="theme"
-			>
-				<Icon
-					name={theme.value === 'system' ? 'system' : theme.value === 'light' ? 'sun' : 'moon'}
-					size={14}
-				/>{t.nav.themeLabel(theme.value)}
-			</button>
+			<a href={i18n.href(resolve('/privacy'))}>{t.privacy.title}</a>
+			<a href={i18n.href(resolve('/docs'))}>{t.nav.docs}</a>
 		</nav>
 	</div>
 </footer>
@@ -72,27 +55,14 @@
 		align-items: center;
 		gap: var(--space-2) var(--space-4);
 	}
-	nav a,
-	.theme {
+	nav a {
 		color: var(--ink-3);
 		font-size: var(--text-sm);
 		text-decoration: none;
 	}
-	nav a:hover,
-	.theme:hover {
+	nav a:hover {
 		color: var(--ink);
 		text-decoration: underline;
-	}
-	.theme {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		padding: 0;
-		border: 0;
-		background: none;
-		font: inherit;
-		font-size: var(--text-sm);
-		cursor: pointer;
 	}
 	@media (max-width: 40rem) {
 		.site-footer {

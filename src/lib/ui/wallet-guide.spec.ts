@@ -6,11 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import { en } from './i18n/en.ts';
 import { LOCALES } from './i18n/locales.ts';
+import { LANG_KEYS } from '#lib/locale/registry.ts';
 import { MAX_STEPS, WALLET_IDS } from './wallet-guide.ts';
 
 describe('the wallet copy guide', () => {
-	it('every wallet has both locales, at most four steps each, and what its copy leaves out', () => {
-		expect(LOCALES.map((l) => l.code).sort()).toEqual(['en', 'zh']);
+	it('every wallet has every served locale, at most four steps each, and what its copy leaves out', () => {
+		expect(LOCALES.map((l) => l.code).sort()).toEqual([...LANG_KEYS].sort());
 		for (const { code, messages } of LOCALES) {
 			const g = messages.form.guide;
 			expect(Object.keys(g.wallets).sort(), code).toEqual([...WALLET_IDS].sort());
@@ -23,10 +24,13 @@ describe('the wallet copy guide', () => {
 				}
 				expect(w.missing.trim(), `${code} ${id} missing`).not.toBe('');
 			}
-			expect(g.other.steps.length).toBeLessThanOrEqual(MAX_STEPS);
-			// The console fallback's two caveats, and that the Network tab shows no wallet requests.
-			expect(g.other.caveats).toHaveLength(2);
-			expect(g.other.network).toMatch(/Network/);
+			// Another wallet (D4, round u23): what is true, what still works, and never the console.
+			expect(g.other.says, code).toHaveLength(3);
+			expect(JSON.stringify(g.other), code).not.toMatch(/window\.ethereum|console\.log/);
+			expect(g.other.docs.trim(), code).not.toBe('');
+			// The console capture is the developer docs', with its caveats (the Network tab among them).
+			expect(messages.docs.captureCaveats, code).toHaveLength(3);
+			expect(messages.docs.captureCaveats[2], code).toMatch(/Network/);
 		}
 	});
 

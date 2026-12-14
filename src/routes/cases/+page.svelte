@@ -3,6 +3,12 @@
 	import CaseCard from '#lib/ui/showcase/CaseCard.svelte';
 	import { CASES } from '#lib/ui/showcase/cases.ts';
 	import { dateOf, recordedIds } from '#lib/ui/showcase/snapshots.ts';
+	import { withCount } from '#lib/ui/showcase/reading.ts';
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import { wordsOf } from '#lib/ui/i18n/showcase/index.ts';
+	import Seo from '#lib/seo/Seo.svelte';
+	import { breadcrumbs, itemList } from '#lib/seo/jsonld.ts';
+	import { resolve } from '$app/paths';
 	import type { Filter } from './+page.ts';
 	import type { PageProps } from './$types';
 
@@ -14,6 +20,22 @@
 	const s = $derived(sc.t.cases);
 	const recorded = new Set(recordedIds());
 	const shown = $derived(CASES.filter((c) => recorded.has(c.id) && c.shelf === filter));
+	/**
+	 * The other shelf, as plain links after the page's content (navigation, not reading): every
+	 * case is one plain link away from this page, whichever shelf is shown.
+	 */
+	const others = $derived(CASES.filter((c) => recorded.has(c.id) && c.shelf !== filter));
+	/** A case's title, as its card says it. */
+	const titleOf = (id: string) => {
+		const w = wordsOf(id);
+		return withCount(w.cardTitle ?? w.title, data.counts[id] ?? null, i18n.locale.intl);
+	};
+	const all = $derived(
+		CASES.filter((c) => recorded.has(c.id)).map((c) => ({
+			name: titleOf(c.id),
+			path: `/cases/${c.id}`
+		}))
+	);
 
 	function choose(f: Filter) {
 		filter = f;
@@ -24,10 +46,14 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{s.metaTitle}</title>
-	<meta name="description" content={s.description} />
-</svelte:head>
+<Seo
+	title={s.metaTitle}
+	description={s.description}
+	jsonld={[
+		breadcrumbs(i18n.tag, [{ name: 'Elume', path: '/' }, { name: s.title }]),
+		itemList(i18n.tag, all)
+	]}
+/>
 
 <main id="main" class="container page">
 	<header class="head">
@@ -55,6 +81,18 @@
 		{/each}
 	</ul>
 </main>
+{#if others.length}
+	<nav class="container also" aria-labelledby="also-title" data-testid="case-also">
+		<h2 id="also-title">
+			{filter === 'everyday' ? sc.t.landing.shelfIncidents : sc.t.landing.shelfEveryday}
+		</h2>
+		<ul>
+			{#each others as c (c.id)}
+				<li><a href={i18n.href(resolve('/cases/[id]', { id: c.id }))}>{titleOf(c.id)}</a></li>
+			{/each}
+		</ul>
+	</nav>
+{/if}
 
 <style>
 	.page {
@@ -98,6 +136,25 @@
 		border-color: var(--ink);
 		background: var(--ink);
 		color: var(--ink-inverse);
+	}
+	.also {
+		margin-top: calc(-1 * var(--space-6));
+		padding-bottom: var(--space-7);
+	}
+	.also h2 {
+		margin-bottom: var(--space-2);
+		font-size: var(--text-base);
+		font-weight: 650;
+		color: var(--ink-2);
+	}
+	.also ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--text-sm);
 	}
 	.grid {
 		list-style: none;

@@ -198,7 +198,13 @@ export const en = {
 		/** Shown on a block of the core's own English text in other locales. */
 		originalShort: 'Original',
 		original: 'Original (English)',
-		language: 'Language'
+		language: 'Language',
+		/**
+		 * The one line offering a page in this language, to a reader whose browser prefers it (shown
+		 * on a page in another language, in this one: #lib/ui/LocaleOffer.svelte).
+		 */
+		offer: 'Read this page in English',
+		offerDismiss: 'No, thanks'
 	},
 	common: {
 		copy: (what: string) => `Copy ${what}`,
@@ -213,20 +219,35 @@ export const en = {
 		slot: 'slot',
 		code: 'code',
 		link: 'Link',
-		none: 'None.'
+		none: 'None.',
+		/** An identicon's button and its panel. */
+		enlargeIcon: 'Enlarge the icon',
+		close: 'Close',
+		/** A third party's long text, cut: the button that shows all of it, and hides it again. */
+		whole: 'all',
+		less: 'less',
+		/** Beside a third party's text whose invisible characters are shown as escapes. */
+		escapes: 'invisible characters shown as escapes',
+		/** A run of empty lines or spaces in a third party's text, collapsed to this mark (u23 F4). */
+		blankLines: (n: number) => `[${n} empty lines collapsed]`,
+		blankSpaces: (n: number) => `[${n} spaces collapsed]`,
+		/** Raw node answers folded in a sentence (u23 D8): the phrase, and the toggle that opens them. */
+		foldedAttempts: 'none of the nodes asked managed it',
+		foldedDetail: 'technical detail',
+		/** The signer, named in a table of a call's arguments ("to: you"). */
+		you: 'you'
 	},
 	nav: {
 		skip: 'Skip to content',
-		home: 'elume, home',
+		home: 'Elume, home',
 		main: 'Main',
 		inspect: 'Inspect',
 		docs: 'Developers',
 		account: 'Account',
 		accountOf: 'Account:',
 		theme: (which: 'system' | 'light' | 'dark') => `Theme: ${which}. Change theme`,
-		themeLabel: (which: 'system' | 'light' | 'dark') => `Theme: ${which}`,
 		footer: 'Footer',
-		principle: "Explain what you sign. Show what it does. Never pretend to know if it's safe."
+		principle: 'Explain what you sign. Show what it does.'
 	},
 	basis: {
 		tag: {
@@ -239,11 +260,6 @@ export const en = {
 		},
 		/** One quiet word for the summary's marks. */
 		short: {
-			Verified: 'checked',
-			Rpc: 'node says',
-			Claim: 'claimed',
-			Simulated: 'simulated',
-			Inference: 'inferred',
 			Inconclusive: 'not certain'
 		},
 		meaning: {
@@ -288,8 +304,6 @@ export const en = {
 	},
 	ticket: {
 		notReduced: 'Elume could not reduce this to a simple action',
-		toNote: (n: number) => `${p.number(n)} to note`,
-		notKnown: (n: number) => `${p.number(n)} not known`,
 		editRequest: 'Edit request',
 		copyAddress: (address: string) => `Copy address ${address}`
 	},
@@ -302,12 +316,15 @@ export const en = {
 		ContractName: 'The contract’s own name, from its verified source',
 		Ens: 'An ENS name the address resolves to',
 		SelfDeclared: 'A name it gives itself: anyone can use any name',
+		ExplorerName: 'A block explorer’s name for it: its claim, not checked here',
 		unnamed: 'unnamed'
 	},
 	details: {
 		compare: 'Compare with your wallet',
 		compareLede:
-			'The wallet should show exactly these values. A page can show Elume one request and the wallet another: a value that differs gives it away.',
+			'The wallet’s confirmation screen should show exactly these values. A page can show Elume one request and the wallet another: a value that differs gives it away.',
+		compareTechnical:
+			'If the wallet also shows the technical fields (an advanced view such as MetaMask’s advanced details or Rabby’s View Raw, or a hardware wallet’s screen), these must match too:',
 		compareKey: {
 			network: 'Network',
 			from: 'Signer',
@@ -325,8 +342,15 @@ export const en = {
 			digestRaw: 'Digest, if the wallet signs the bytes as they are',
 			entryPoint: 'EntryPoint',
 			nonce: 'Nonce',
-			data: 'Data signed'
+			data: 'Data signed',
+			callTo: 'To',
+			callValue: 'Value'
 		},
+		/** A batch's call, before its row's label ("Call 2 · To"). */
+		compareCall: (n: number) => `Call ${n}`,
+		/** Under a batch's rows: what a wallet's upgrade prompt means. */
+		compareUpgrade:
+			'If your wallet says it will switch your account to a smart account, that is how it runs this batch: a separate change to your account, not part of this request.',
 		notSet: 'not set'
 	},
 	report: {
@@ -336,23 +360,21 @@ export const en = {
 		classificationPrefix: 'Classification: ',
 		copyLink: 'Copy link',
 		linkCopied: 'Link copied',
-		atBlock: (n: string) => `Simulated at historical block ${Number(n).toLocaleString('en-US')}`,
+		atBlock: (n: string) => `Simulated at historical block ${p.number(Number(n))}`,
 		atTx: (hash: string) =>
 			`Simulated just before transaction ${hash.length > 14 ? `${hash.slice(0, 8)}…${hash.slice(-4)}` : hash}`,
 		atClear: 'Clear the historical block and run again on the latest state',
 		sections: 'Report sections',
 		part: {
 			signing: 'What you are signing',
+			/** The same part on a transaction already sent (its sender signed it, not the reader). */
+			sent: 'What was sent',
 			now: 'What it does now',
 			later: 'What it lets others do later',
 			unknown: 'What remains unknown',
 			evidence: 'Evidence'
 		},
 		nextShare: (n: number) => `The next ${n}:`,
-		live: (pending: number) =>
-			pending > 0
-				? `Still checking ${p.count(pending, { one: 'part', other: 'parts' })} of the report.`
-				: 'Every part of the report has finished.',
 		stillChecking: (sections: string[]) =>
 			`Still checking: ${sections.join(' · ')}. Sections fill in as their answers arrive.`,
 		factsFromRequest: 'Facts read from the request',
@@ -492,7 +514,7 @@ export const en = {
 		howItRan: 'How it ran',
 		problems: 'Problems observed',
 		noProblems: 'None observed in this run.',
-		observed: 'State changes (observed in the simulated state)',
+		observed: 'Balance changes (observed in the simulated state)',
 		noObserved: 'No balance changes observed.',
 		movements: "Token movements (as the tokens' events report them)",
 		noMovements: 'No standard token events.',
@@ -563,7 +585,7 @@ export const en = {
 				note: 'Anyone can submit a descriptor to the registry. Read it as a claim.'
 			},
 			Template: {
-				label: "Inference: elume's ERC-20 template, chosen by the function selector",
+				label: 'Inference: Elume’s ERC-20 template, chosen by the function selector',
 				note: 'The contract was not confirmed to behave like a standard token.'
 			}
 		}
@@ -571,8 +593,8 @@ export const en = {
 	form: {
 		request: 'A transaction, a signing request or an EIP-7702 authorization copied out of a wallet',
 		placeholder:
-			'Paste what your wallet asks you to sign: a transaction, a signature request, or an EIP-7702 authorization',
-		local: 'Analysed in your browser, no keys needed',
+			'Paste what your wallet asks you to sign (a transaction, a signature request, an EIP-7702 authorization), or a transaction hash or explorer link',
+		local: 'No wallet connection, no keys. Inspect sends the request’s addresses and call to the services listed',
 		examplesLink: 'See examples →',
 		/**
 		 * How to copy the request out of a wallet (verified in each wallet's source, 21 Nov 2026):
@@ -580,11 +602,13 @@ export const en = {
 		 */
 		guide: {
 			ask: 'How do I copy the request from my wallet?',
+			/** A transaction already sent: by its hash or link, no copy from the wallet. */
+			sent: 'Already sent? Paste its transaction hash, or its page on a block explorer (Etherscan, Blockscout, OKLink…): Elume reads it from the chain and explains it just before it was mined, or as if sent now.',
 			hide: 'Hide',
 			pick: 'Your wallet',
 			transaction: 'A transaction',
 			signature: 'A signature',
-			missing: 'Not in the copy',
+			missing: 'Not in the copy:',
 			wallets: {
 				metamask: {
 					name: 'MetaMask',
@@ -674,18 +698,12 @@ export const en = {
 			},
 			other: {
 				name: 'Another wallet',
-				steps: [
-					'Open the site, then the browser’s developer console, before clicking the site’s button.',
-					'Paste this line and press Enter:',
-					'Click the site’s button; in the log, find the line with eth_sendTransaction, eth_signTypedData_v4 or personal_sign, and paste that line here.',
-					'Nothing logged: the site uses another provider object (EIP-6963).'
+				says: [
+					'This guide covers only the wallets above, whose copy buttons were checked in their own code. If your wallet gives you no way to copy a request, Elume cannot read it before you sign.',
+					'What still works: once a transaction is sent, paste its hash or its page on a block explorer here.',
+					'Never paste code into your browser’s console because a site or a person tells you to: that is how many wallet drains begin.'
 				],
-				caveats: [
-					'It shows what the site sent, not what the wallet will sign: the wallet may change the nonce and gas.',
-					'Paste only code you understand.'
-				],
-				network:
-					'The Network tab does not show wallet requests (they go through in-page messaging): an eth_estimateGas or eth_call there is only the site’s own estimate.'
+				docs: 'For developers: capturing a request on your own machine'
 			}
 		},
 		advanced: 'Advanced settings',
@@ -694,21 +712,24 @@ export const en = {
 			at: 'state at a set point',
 			rpc: 'your RPC',
 			trust: 'trusting source channels',
-			auditors: 'auditors',
-			appData: 'app data'
+			auditors: 'trusted auditors',
+			appData: 'order app data'
 		},
 		contractChecks: 'Contract checks',
 		at: 'State at a block, or just before a transaction (optional; empty: the latest)',
 		atPlaceholder: 'latest, a block number, or a transaction hash',
+		/** The input names a transaction (its hash, a link): the moment above the report sets the state. */
+		atByMoment:
+			'Not used for a transaction entered by its hash: the moment above its report sets the state.',
 		rpc: "Your RPC for the request's chain (optional)",
 		verify: 'Verify sources',
 		verifyBrowser: 'by compiling them in this browser',
 		verifyTrust: "no: trust Sourcify's or Blockscout's verification",
 		descriptors: 'ERC-7730 descriptors',
-		auditors: 'ERC-8176 auditors you trust (addresses, optional)',
+		auditors: 'Auditors you trust (addresses, optional; ERC-8176)',
 		auditorsHint:
 			'No auditor is trusted by default. Without one, every descriptor is shown as a preview.',
-		appDataLegend: 'CoW order app data',
+		appDataLegend: 'A CoW order’s app data (the document it carries)',
 		appData: 'The app data document, if the page that asks for the signature shows it (optional)',
 		appDataHint:
 			"Used only if its keccak256 is the order's signed appData. Otherwise CoW's API is asked, with that hash alone, and its answer is used only if it hashes to the same.",
@@ -717,28 +738,42 @@ export const en = {
 	},
 	inspect: {
 		title: 'Inspect a signature request',
-		metaTitle: 'Inspect a signature request · elume',
+		metaTitle: 'Inspect a signature request · Elume',
+		badLink:
+			'This link’s request could not be read: the part after #r= is damaged or cut short. Paste the request itself instead.',
 		description:
 			'Paste a signature request and see what it does, what it lets others do, and what remains unknown, each statement labelled with how it is known.'
 	},
 	privacy: {
-		metaTitle: 'Where your data goes · elume',
+		metaTitle: 'Where your data goes · Elume',
 		title: 'Where your data goes',
 		description:
 			'What stays in your browser when you inspect a request, and every service the page or the server contacts, with exactly what is sent.',
-		lede: 'Nothing is sent before you press Inspect, and your keys are never involved.',
+		lede: 'Elume never connects to your wallet and never needs your keys. What you paste stays in this page until you press Inspect; then what it names is sent to read the chain, the contracts and the lists. Who receives what:',
+		summary: (data: string) => [
+			'Before Inspect, Elume’s page statistics (tj.appsdata.org): a page view for each page you open (its address without the part after #, title, referrer, language, screen size), never what you paste. Switch below.',
+			'On Inspect, Elume’s relay (this site, which forwards to Alchemy): the chain reads for the addresses involved, and the whole transaction (from, to, value, call data) for the simulation; for a transaction hash, the hash.',
+			'On Inspect, Sourcify and Blockscout: the addresses involved (contract sources, names, address profiles); GoPlus: at most four addresses the report names, while its switch is on.',
+			`On Inspect, ${data}: the chain ID and token addresses (names, logos); the lists you keep on (GitHub, Uniswap) are fetched whole, at most once a day, with nothing of the request.`,
+			'Only when you ask: the AI explanation (openrouter.ai, through Elume’s server) and sign-in (sub3.dev). The full list of hosts is at the end of this page.'
+		],
+		analytics:
+			"The statistics (Rybbit, at `tj.appsdata.org`) load only on elume.dev, never in `/embed`, and are set to count page views only: Elume checks that setting before loading them, and does not load them otherwise. Session recording is turned off in the script tag and blocked by the page’s security policy. The script keeps a random visitor id in this browser (localStorage `rybbit-visitor-id`). Nothing is loaded when your browser sends Global Privacy Control or Do Not Track; to opt out in this browser otherwise, turn off the switch below.",
+		countViews: 'Count my page views in Elume’s statistics (this browser)',
+		countViewsOff: 'Off: this browser sends no page views from now on.',
 		staysTitle: 'What stays in the page',
 		stays: [
 			'The report is worked out in this browser. What you paste is kept in this tab only (it survives a reload, not closing the tab).',
 			'A report link (`/inspect#r=…`) carries the request after the `#`: browsers never send that part to a server.',
-			'Elume never needs your private key or recovery phrase, and inspecting asks your wallet for nothing. Signing in (optional) signs one message.'
+			'Elume never needs your private key or recovery phrase, and inspecting asks your wallet for nothing. Signing in (optional) signs one message.',
+			'This browser keeps your time zone in a cookie (`elume.tz`, its name only, such as `Europe/Berlin`), sent with each page request so that the times the server writes are in your zone. A language you pick is kept in localStorage (`elume.lang`), only so that the site stops offering another one.'
 		],
 		rpcTitle: 'Reading the chain',
 		rpc: 'To read the chain, the page sends the call (sender, recipient, value, call data) to an RPC node: Elume’s relay by default; if you set your own under Advanced settings it is asked first, and if it fails, Elume’s relay and then public nodes are asked.',
 		ownRpc: 'Ask your own RPC node first',
 		listsTitle: 'Address lists and GoPlus',
 		listsLede:
-			'These switches apply to every inspection in this browser and are kept in it (localStorage). A list is fetched whole, at most once a day, and learns nothing about you or the request; a list turned off is not fetched, and the report does not check addresses against it.',
+			'These switches apply to every inspection in this browser and are kept in it (localStorage). A list is fetched whole, at most once a day: its host sees your IP address, and nothing about the request; a list turned off is not fetched, and the report does not check addresses against it.',
 		list: {
 			'uniswap-default': {
 				name: 'Uniswap Labs Default',
@@ -764,7 +799,7 @@ export const en = {
 		goplus: {
 			name: 'GoPlus address security',
 			what: 'A closed service that answers without a key; its answer is shown as GoPlus’s claim. On by default.',
-			sent: 'While on, each profiled address (at most four per inspection) is sent to GoPlus at api.gopluslabs.io, with the chain ID.'
+			sent: 'While on, each profiled address is sent to GoPlus at api.gopluslabs.io, with the chain ID: the addresses the report’s summary names and a restricted Seaport order’s zone, at most four per inspection; never the signer’s own account, and never a contract’s deployer.'
 		},
 		tokenList: {
 			label: 'Your own token list',
@@ -776,21 +811,21 @@ export const en = {
 		profiles:
 			'Address profiles have no switch: each profiled address goes to the chain’s Blockscout instance, and each profiled contract to Sourcify (see the table below).',
 		saved: 'Saved. Applies from the next inspection.',
-		hostsTitle: 'Every service an inspection can contact',
+		hostsTitle: 'Every service the site or an inspection can contact',
 		hosts:
-			'The same list the server publishes at `/api/v1/config`: one list in the code, tested against the hosts the engine actually asks. Each line is the list’s own words.',
+			'The same list the server publishes at `/api/v1/config`: kept once in the code, and tested against the hosts the engine actually contacts.',
 		cols: { host: 'Host', use: 'What for', sends: 'What is sent', when: 'When, and from where' },
 		side: {
 			browser: 'your browser',
 			server: 'Elume’s server',
 			both: 'your browser or Elume’s server'
 		} as Record<string, string>,
-		aiTitle: '“Explain”',
+		aiTitle: '“Explain in plain language”',
 		ai: (provider: string, writer: string, verifier: string) =>
-			`“Explain” sends the report, which includes your address and the call data, to Elume’s server, which passes it through ${provider} to the model that writes the explanation (${writer}) and the model that checks it (${verifier}).`,
+			`“Explain in plain language” sends the report, which includes your address and the call data, to Elume’s server, which passes it through ${provider} to the model that writes the explanation (${writer}) and the model that checks it (${verifier}).`,
 		aiOff: 'This server does not offer plain-language explanations.',
 		aiUnknown:
-			'The server’s settings could not be fetched, so which models “Explain” uses cannot be said here.',
+			'The server’s settings could not be fetched, so this page cannot say which models “Explain in plain language” uses.',
 		aiCache:
 			'Verified explanation lines are cached on the server for up to 7 days, keyed by a hash of the evidence, with no account identity.',
 		csp: 'The page’s content security policy does not restrict connections to these hosts: this says what the page does, not what it is prevented from doing.'
@@ -836,50 +871,59 @@ export const en = {
 		}
 	},
 	landing: {
-		metaTitle: 'elume · Understand what you sign',
+		metaTitle: 'Elume · Understand what you sign',
 		description:
-			'Elume explains Ethereum signature requests with evidence-labelled statements: what you sign, what it does, what it lets others do, and what remains unknown. It never says whether to sign.',
-		title: 'Understand what you sign.',
-		examplesLede: 'Each opens the full report, worked out live in your browser.'
+			'Elume explains Ethereum signature requests with evidence-labelled statements: what you sign, what it lets others do, and what remains unknown. It never says whether to sign.',
+		title: 'Understand what you sign.'
 	},
 	ai: {
 		auto: 'Explain automatically',
-		autoOffer: 'Explain automatically next time?',
-		yes: 'Yes',
+		/** Beside an automatic result until answered once: it ran by itself, and what it costs. */
+		firstAuto: (n: number | null, billed: boolean, explained: boolean) =>
+			`${explained ? 'Explained automatically' : 'The AI explanation ran automatically'}${billed && n ? `; it uses ${n === 1 ? '1 point' : `${p.number(n)} points`} only when an explanation is made` : ''}`,
+		askEachTime: 'Ask me each time instead',
+		dismiss: 'Keep explaining automatically (hide this note)',
 		no: 'No',
 		/** The pre-sign-in panel: one line, one button, details on asking. */
 		gate: {
-			line: (p: string | null) =>
-				p ? `AI explanation needs sign-in · about ${p} each` : 'AI explanation needs sign-in',
+			line: (n: number | null) =>
+				n
+					? `AI explanation needs sign-in · ${n === 1 ? '1 point' : `${p.number(n)} points`} a request`
+					: 'AI explanation needs sign-in',
 			go: 'Sign in and explain',
 			details: 'Details',
 			points: [
 				'You sign a sign-in message on sub3.dev with your wallet; it costs nothing',
 				'This report (your address in it) is sent to Elume and the AI models',
-				'Everything else is free, no sign-in'
+				'Everything else in the browser is free, no sign-in'
 			],
 			privacy: 'Where your data goes'
 		},
-		left: (n: number) => `${n} left this month`,
-		again: 'Explain again',
+		/** What the explain button costs, on the button. */
+		costTag: (n: number) => (n === 1 ? '1 point' : `${p.number(n)} points`),
 		/** Who receives the report, and what is in it: the one place this is said. */
 		sent: (ai: { provider?: string; writer?: string; verifier?: string } | null) =>
 			`What is sent: this report, which contains your address and the call data (never your keys). It goes to Elume’s server, which passes it ${ai?.provider ? `through ${ai.provider} ` : ''}to ${ai?.writer ? `the model that writes the explanation (${ai.writer})` : 'the model that writes the explanation'} and ${ai?.verifier ? `the model that checks it (${ai.verifier})` : 'the model that checks it'}.`,
 		sendGo: 'Send and explain',
 		signin: {
-			what: 'Sign-in is through sub3.dev: you sign one sign-in message with your wallet. Signing in costs nothing and grants access to none of your assets.',
+			what: 'Sign-in is through sub3.dev, the sign-in and payment service Elume uses: your wallet shows one sign-in message to sign (a signature you can paste here and inspect first). Signing in costs nothing.',
 			window:
 				'The button opens a new window on sub3.dev. After signing in you come back here and the explanation starts.',
-			cost: (p: string) => `Plain-language explanations need a plan or credits (about ${p} each).`,
-			free: 'Everything else in Elume is free and needs no sign-in.',
+			cost: (n: number) =>
+				`A plain-language explanation of a request uses ${n === 1 ? '1 point' : `${p.number(n)} points`} (a plan gives you points); nothing is used when none is made.`,
+			free: 'Inspecting in the browser is free and needs no sign-in.',
 			go: 'Sign in with sub3 and explain',
 			back: 'Signed in with sub3: explaining now.'
 		},
 		cancel: 'Cancel',
 		waiting: 'Waiting for the report to finish…',
-		needsPlan: 'This needs a plan or credits.',
+		/** A 402: a plan is active and no points are left. */
+		noPoints: 'No points left. Buy a point pack, or wait for your plan’s next cycle.',
+		/** A 402: no active plan (points are spent with one; packs only top it up). */
+		noPlan: (frozen: number) =>
+			`No active plan: points are used with a plan, so subscribe first.${frozen > 0 ? ` Your ${frozen === 1 ? '1 point becomes' : `${p.number(frozen)} points become`} usable again then.` : ''}`,
 		subscribe: (price: string) => `Subscribe · ${price} a month`,
-		buy: (price: string) => `Buy credits · ${price}`,
+		buy: (price: string) => `Buy a point pack · ${price}`,
 		yourAccount: 'Your account',
 		tooMany: (seconds?: number) =>
 			seconds
@@ -888,32 +932,26 @@ export const en = {
 		notConfigured: 'Plain-language explanations are not available on this server right now.',
 		noAnswer: 'No answer from Elume’s server. Check the connection.',
 		retry: 'Try again',
-		also: 'Also',
-		showSources: 'Show sources',
-		hideSources: 'Hide sources',
 		ownWording: 'the report’s own wording',
-		recorded: 'Reading and explanation recorded with this case',
-		tag: 'AI',
-		about: 'About this explanation',
-		aboutText:
-			'An AI restatement of the report, not evidence itself. Elume’s server receives the report (never your keys); a language model writes a few sentences, each citing the report’s rows, and every sentence is checked against what it cites, by rules and by a second model, before it is shown. It can still be wrong: the report is the reference.',
-		degraded:
-			'Parts of it are the report’s own wording, where the model’s text did not pass the checks.',
-		writtenBy: (model: string) => `Written by ${model}.`,
-		cost: (n: number) => `Each explanation costs ${p.number(n)}.`,
-		charged: (amount: number, from: 'allowance' | 'credits', remaining?: number) =>
-			`Charged ${p.number(amount)} from your ${from === 'allowance' ? 'plan’s allowance' : 'credits'}${remaining !== undefined ? `; ${p.number(remaining)} left` : ''}.`,
-		staleNote: 'The request changed since; this explains the earlier report.',
-		language: 'Language'
+		recorded: 'This AI explanation was recorded with the case',
+		cost: (n: number) =>
+			`An explanation of a request uses ${n === 1 ? '1 point' : `${p.number(n)} points`}; none when no explanation is made. Looking at the same request again within a day shows the last result and uses no point.`,
+		/** What this run took (`charged`). */
+		charged: (c: { kind: string; points: number; left?: number | null; reason?: string }) =>
+			c.reason === 'already_counted'
+				? 'This request was already counted in the past 24 hours: no point used.'
+				: c.kind === 'plan' || c.kind === 'pack'
+					? `Used ${c.points === 1 ? '1 point' : `${p.number(c.points)} points`}${c.kind === 'plan' ? ' of your plan' : ' from a point pack'}${typeof c.left === 'number' ? `; ${c.left === 1 ? '1 point' : `${p.number(c.left)} points`} left` : ''}.`
+					: ''
 	},
 	sandbox: {
 		badge: 'Sandbox — test money',
 		hint: "Billing runs against sub3's sandbox: test USDC on Arc Testnet"
 	},
 	account: {
-		metaTitle: 'Account · elume',
+		metaTitle: 'Account · Elume',
 		title: 'Account',
-		lede: 'Everything in the browser is free, for good: pasting a request, the full report, the simulation, the evidence, deep links and the embed. An account is only for the plain-language explanation and the HTTP API.',
+		lede: 'Inspecting in the browser is free and needs no account: pasting a request, the full report, the simulation, the evidence, deep links and the embed. An account is only for the plain-language explanation and the HTTP API.',
 		yours: 'Your account',
 		unavailableTitle: 'Not available here',
 		unavailable: 'Accounts are not configured on this server. Inspecting needs none:',
@@ -922,32 +960,46 @@ export const en = {
 		off: 'A local development setup: the API and explanations are open, under a fixed development identity.',
 		signInTitle: 'Sign in',
 		signInText:
-			'Sign in with sub3: you connect a wallet and sign a message. No transaction, no cost, and Elume never sees a key. The session is kept in this browser for up to seven days.',
+			'sub3 is the sign-in and payment service Elume uses. Signing in there is itself a signature: your wallet shows one sign-in message, which you can paste here and inspect first. No transaction, no cost, and Elume never sees a key. The session is kept in this browser for up to seven days.',
 		signIn: 'Sign in with sub3',
-		freeNote: 'Every check works for free, without signing in.',
+		freeNote:
+			'Inspecting in your browser is free, without signing in; an AI explanation and inspecting through the API use points.',
 		signedIn: 'Signed in',
 		confirming: 'Confirming the address with the server…',
 		validUntil: (when: number) => `Session valid until ${d.time(when)}.`,
 		refresh: 'Refresh',
 		signOut: 'Sign out',
-		plan: 'Plan and usage',
+		plan: 'Plan and points',
 		activeUntil: (end: number) => `active until ${d.day(end)}`,
 		ended: (end: number) => `ended ${d.day(end)}`,
 		noPlan: 'No plan.',
-		explanations: 'Explanations this cycle',
-		inspections: 'Server inspections this cycle',
-		usage: (used: number, limit: number) => `${p.number(used)} of ${p.number(limit)}`,
-		credits: 'credits',
-		prices: (explain: number, inspect: number, both: number) =>
-			`An explanation costs ${p.number(explain)}, a server inspection ${p.number(inspect)}, both together ${p.number(both)}. A plan’s allowance is used first, then credits. Nothing is charged for a run that fails.`,
+		/** The one balance: what can be spent now. */
+		balance: (n: number) => (n === 1 ? '1 point left' : `${p.number(n)} points left`),
+		/** Shown only when both kinds exist: how many expire with the cycle, and when. */
+		planPart: (n: number, end: number | null) =>
+			`${n === 1 ? '1 of them is' : `${p.number(n)} of them are`} this cycle’s plan points${end ? `, expiring ${d.day(end)}` : ', expiring with the cycle'}.`,
+		/** Pack points held without an active plan. */
+		frozen: (n: number) =>
+			`${n === 1 ? '1 more point becomes' : `${p.number(n)} more points become`} usable with a plan.`,
+		/** The one rule: what a point buys. */
+		rule: (n: number) =>
+			`Inspecting in your browser uses no points. An AI explanation of a request uses ${n === 1 ? '1 point' : `${p.number(n)} points`}, and so does inspecting a request through the API. Looking at the same request again within a day gives you the last result and uses no point; working it out again uses ${n === 1 ? '1 more point' : `${p.number(n)} more points`}. Nothing is used when it fails.`,
+		/** "Explain automatically" (moved here from the AI block). */
+		autoExplain: (n: number) =>
+			`Explain automatically with AI when a report opens (${n === 1 ? '1 point' : `${p.number(n)} points`} a request)`,
 		pending: 'A payment is still confirming.',
-		buyTitle: 'Plans and credit packs',
+		buyTitle: 'Plan and point packs',
 		buyText: (sandbox: boolean) =>
-			`Paid with USDC through sub3’s hosted checkout${sandbox ? ', on a test network with test USDC' : ''}. Elume credits your account once the payment is confirmed on chain.`,
+			`Paid with USDC through sub3’s hosted checkout${sandbox ? ', on a test network with test USDC' : ''}. Elume adds the points once the payment is confirmed on chain.`,
 		planEyebrow: 'Plan',
-		packEyebrow: 'Credit pack',
+		/** What a plan gives per cycle. */
+		planPoints: (n: number) => `${p.number(n)} points a cycle`,
+		packEyebrow: 'Point pack',
 		perMonth: 'a month',
-		packCredits: (n: string) => `· ${n} credits`,
+		/** A pack's title by its points (the provider's own title on hover). */
+		packTitle: (n: string) => (n === '1' ? '1 point' : `${n} points`),
+		/** On a pack card without an active plan. */
+		packNeedsPlan: 'Point packs top up a plan: subscribe first.',
 		renew: 'Renew',
 		subscribe: 'Subscribe',
 		buy: 'Buy',
@@ -958,6 +1010,20 @@ export const en = {
 			'The report is worked out in your browser, reading the chain through an RPC node. See the docs for the API.'
 		],
 		docsLink: 'the developer docs',
+		/** A failed call to Elume's server (`apiErrorText`): by its code, else its status. */
+		apiError: {
+			invalid_request: 'The server did not accept the request.',
+			sign_in: 'Sign in again.',
+			payment_required: 'This needs points.',
+			not_found: 'Not available on this server.',
+			too_large: 'The report is too large to send.',
+			rate_limited: 'Too many requests. Try again in a moment.',
+			not_configured: 'Not available on this server.',
+			upstream: 'A service the server relies on did not answer. Try again in a moment.',
+			network: 'No answer from the server.',
+			other: (status: number) => `The server answered with an error (HTTP ${status}).`,
+			saidBy: { server: 'the server’s own words', browser: 'the browser’s own words' }
+		},
 		notice: {
 			expired: 'Your session has expired or is no longer valid. Sign in again.',
 			explainExpired: 'Your session has expired. Sign in again to explain.',
@@ -967,9 +1033,14 @@ export const en = {
 			wrongSite: 'That link does not lead to this server’s sub3 site.',
 			confirmed: 'Payment confirmed.',
 			confirming: 'Payment received, waiting for confirmation…',
-			stillConfirming: 'Still confirming. Refresh in a minute; the payment will not be lost.',
+			stillConfirming:
+				'Still confirming. Refresh in a minute: the payment shows here once it is confirmed.',
+			closed: 'The sub3 window was closed before it finished.',
+			cancelled: 'Cancelled.',
 			ignored: 'A sign-in or checkout result that this page did not ask for was ignored.',
-			sub3: (reason: string) => `sub3: ${reason}`,
+			/** sub3 gave a reason of its own: this, then its words quoted (`sub3By`). */
+			sub3: 'sub3 stopped before it finished.',
+			sub3By: 'sub3’s own words',
 			audience: (origin: string, audience: string) =>
 				`This address (${origin}) is not where this site signs in; open it from ${audience} to sign in`
 		}
@@ -980,27 +1051,33 @@ export const en = {
 		waiting: 'Waiting for a request.',
 		waitingHint:
 			"Pass one in the URL fragment (`#r=…`) or with `postMessage({ type: 'elume:inspect', request })`.",
-		foot: "Explain what you sign. Show what it does. Never pretend to know if it's safe."
+		foot: 'Explain what you sign. Show what it does.'
 	},
 	docs: {
-		metaTitle: 'Developers · elume',
+		metaTitle: 'Developers · Elume',
 		description:
-			'Elume for agents and app developers: the HTTP API, x402 credits, the embeddable report, deep links and the evidence model.',
+			'Elume for agents and app developers: the HTTP API, x402 point packs, the embeddable report, deep links and the evidence model.',
 		eyebrow: 'For agents and app developers',
 		title: 'Developers',
-		lede: 'One engine, three ways in: the free report in a browser (also as an embed and by deep link), and an HTTP API for agents and backends. Agents can read everything below in one fetch at `/llms.txt`, and the machine-readable schema at `/api/v1/openapi.json`.',
-		shortcut: 'On the Inspect page, ⌘/Ctrl + Enter in the box inspects.',
+		lede: 'One engine, two ways in: the free report in a browser (also as an embed and by deep link), and an HTTP API for agents and backends. Agents can read everything below in one fetch at `/llms.txt`, and the machine-readable schema at `/api/v1/openapi.json`.',
+		shortcut: 'On the Inspect page, press ⌘/Ctrl + Enter to inspect.',
 		server: 'This server',
 		billing: 'billing',
+		billingMode: { live: 'live', sandbox: 'sandbox', off: 'off', unconfigured: 'not set up' },
+		/** Between a label and its value ("billing: sandbox"). */
+		colon: ': ',
+		/** Between two sentences ("…configuration. Paid endpoints…"). */
+		sentenceGap: ' ',
 		aiAvailable: 'AI explanation',
 		available: 'available',
 		notConfigured: 'not configured',
-		prices: (i: number, e: number, b: number) => `prices: inspect ${i} · explain ${e} · both ${b}`,
-		notAvailable: (why: string) => `paid API not available here (${why})`,
+		prices: (n: number) => `price: ${n === 1 ? '1 point' : `${p.number(n)} points`} a request`,
+		notAvailable: 'paid API not available here: ',
 		onPage: 'On this page',
 		toc: {
 			evidence: 'The evidence model',
 			deepLink: 'Deep links',
+			capture: 'Capturing a request (developers)',
 			embed: 'Embed the report',
 			api: 'HTTP API',
 			x402: 'Paying as an agent (x402)',
@@ -1016,8 +1093,16 @@ export const en = {
 			'The AI explanation is a restatement: each sentence cites evidence ids (`E1`, `E2`, …, from `evidence`), carries the weakest basis among them, and is dropped if it cites nothing or gives a verdict.'
 		],
 		deepLinkText:
-			'Link straight to a report: `/inspect#r=<base64url JSON>`, with `{ request, chain?, at?, appData? }`. The fragment itself is never sent to a server; the visitor’s browser works out the report, and to read the chain it sends the call and addresses to an RPC node (Elume’s relay by default) and to public registries. Add `?lang=zh` to pick the language. “Copy link” on a report makes one.',
+			'Link straight to a report: `/inspect#r=<base64url JSON>`, with `{ request, chain?, at?, appData? }`. The fragment itself is never sent to a server; the visitor’s browser works out the report, and to read the chain it sends the call and addresses to an RPC node (Elume’s relay by default) and to public registries. Start the path with a language’s prefix to pick it (`/zh-hans/inspect#r=…` for Simplified Chinese). “Copy link” on a report makes one.',
 		deepLinkCode: 'Build a deep link',
+		captureText:
+			'For developers testing their own site on their own machine, with a wallet that cannot copy a request: in that page’s developer console, before clicking the site’s button, run the line below. Each request the site makes of the wallet is then logged as JSON; paste the line with eth_sendTransaction, wallet_sendCalls, eth_signTypedData_v4 or personal_sign into Elume. Do this only on a site you control, and never run code someone else sends you.',
+		captureCode: 'Log what a page asks the wallet',
+		captureCaveats: [
+			'It shows what the site sent, not what the wallet will sign: the wallet may change the nonce and gas.',
+			'Nothing logged: the site uses another provider object (EIP-6963).',
+			'The Network tab does not show wallet requests (they go through in-page messaging): an eth_estimateGas or eth_call there is only the site’s own estimate.'
+		],
 		embedText:
 			'`/embed` is the report without the site around it, for an iframe in a wallet or a dapp. It works out the report in the end user’s browser (reading the chain through an RPC node, Elume’s relay by default) and is free. Pass the request by fragment (as above, `/embed#r=…`) or by message:',
 		embedCode: 'Embed and talk to it',
@@ -1044,13 +1129,14 @@ export const en = {
 			auth: 'Auth',
 			what: 'What it does',
 			public: 'public',
-			bearerOrX402: 'Bearer or x402 credits',
+			bearerOrX402: 'Bearer (x402 point packs)',
 			bearer: 'Bearer',
 			config: 'Billing mode, sub3 site and product, whether AI is available, prices.',
-			inspect: 'A report for one request; with `explain: true`, also an explanation.',
+			inspect:
+				'A report for one request; with `explain: true`, also an explanation, at the same price.',
 			explain:
 				'An explanation of a report (from the browser or from inspect). Evidence is recomputed on the server.',
-			account: 'Plan, allowance, credits, and buy links.',
+			account: 'Plan, points, and buy links.',
 			openapi: 'The schema.'
 		},
 		inspectTitle: 'Inspect',
@@ -1063,13 +1149,13 @@ export const en = {
 		signInTitle: 'Sign-in',
 		signInText:
 			'Identity is a sub3 session token (an EdDSA JWT whose audience is this origin), sent as `Authorization: Bearer`. People get one from sub3’s hosted login (the account page does this); agents with only a wallet key follow the headless sign-in in `/llms.txt`.',
-		x402Cost: (i: number, e: number, b: number) =>
-			`Cost: inspect ${i}, explain ${e}, both ${b}. A subscription’s allowance is used first, then credits. Only a run that returns is charged.`,
+		x402Cost: (n: number) =>
+			`Cost: ${n === 1 ? '1 point' : `${p.number(n)} points`} a request (inspect, with or without \`explain\`; or explain). A plan’s points are used first, then point packs, which top up a plan and are usable only while one is active. Nothing is used for a run that fails or produces nothing. The same request sent again within a day returns the result stored last time (\`meta.stored\`) and uses no point; to work it out again, send \`fresh: true\`, for ${n === 1 ? '1 more point' : `${p.number(n)} more points`}.`,
 		x402Steps: [
-			'Call the API. Out of credits, it answers `402 payment_required` with `purchase` links (sub3’s x402 resources for credit packs) and, for people, hosted `checkout` and `subscribe` pages.',
+			'Call the API. Out of points, it answers `402 payment_required`: with `reason: "no_points"` and `purchase` links (sub3’s x402 resources for point packs) and a hosted `checkout`; or, without an active plan, `reason: "no_plan"` and the plan’s hosted `subscribe` page, for a person.',
 			'If `pending` > 0, a payment is still confirming: wait and retry; do not pay again.',
 			'Otherwise GET one `purchase[].url` with an x402 client (scheme `exact`). sub3 settles it and answers with the order.',
-			'Repeat the same request (an `Idempotency-Key` keeps it to one charge). Elume reads the order from sub3 and credits it exactly once.'
+			'Repeat the same request (an `Idempotency-Key` keeps it to one charge). Elume reads the order from sub3 and adds its points exactly once.'
 		],
 		x402More: 'The exact steps, headers and retry rules are in `/llms.txt`.',
 		errorsShape: '`{ "error": "<for people>", "code": "<for programs>" }`',
@@ -1077,16 +1163,29 @@ export const en = {
 		errors: {
 			invalid_request: 'The body is not a request this API reads.',
 			sign_in: 'The token is missing, expired, or for another origin.',
-			payment_required: 'No allowance or credits left; buy links included.',
+			payment_required:
+				'No points to use: none left (`no_points`), or no active plan (`no_plan`); what to buy is included.',
 			too_large: 'The body is too large.',
 			conflict:
 				'The same request is already running for this account; try again when it has finished.',
 			rate_limited:
 				'Too many requests from this account or address in a short time (inspect and explain alike); wait the seconds `Retry-After` says.',
-			unfaithful: 'No explanation survived the evidence check. Not charged.',
+			unfaithful: 'No explanation survived the evidence check. No point used.',
 			not_configured:
 				'Not set up here, or sub3 / the model did not answer: unknown, never “unpaid”.'
 		}
+	},
+	/** The error page (+error.svelte): an address with no page, or a page that failed. */
+	error: {
+		notFoundTitle: 'Page not found',
+		notFound: 'There is no page at this address.',
+		noCase: 'There is no case at this address.',
+		failedTitle: 'This page could not be shown',
+		failed: 'Something went wrong while showing it. Reloading may help.',
+		status: (code: number) => `Error ${code}`,
+		metaTitle: (title: string) => `${title} · Elume`,
+		inspect: 'Inspect a request',
+		cases: 'Browse the cases'
 	}
 };
 

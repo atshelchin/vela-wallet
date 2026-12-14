@@ -17,7 +17,7 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { SEP } from '#lib/ui/sep.ts';
+	import { colonOf, SEP } from '#lib/ui/sep.ts';
 	import Findings from '#lib/components/Findings.svelte';
 	import Provenance from '#lib/components/Provenance.svelte';
 	import Rendering from '#lib/components/Rendering.svelte';
@@ -35,8 +35,16 @@
 	import CompareDigests from '../result/CompareDigests.svelte';
 	import { partyWordsOf } from '../result/party-words.ts';
 	import { layerWordsOf } from '../result/headlines.ts';
+	import { perspectiveOf } from '../result/perspective.ts';
+	import { nonceText, reportStatus } from '../result/rows.ts';
+	import { pendingSteps } from '../result/digest.ts';
 	import type { LayerKey } from '../result/layers.ts';
 	import NetworkPicker from './NetworkPicker.svelte';
+	import Third from '../text/Third.svelte';
+	import { rowOfKey } from '#lib/locale/registry.ts';
+	import MomentSwitch from './MomentSwitch.svelte';
+	import TxLookup from './TxLookup.svelte';
+	import { minedOf } from '../result/mined.ts';
 	import Failure from './Failure.svelte';
 	import { idPrefix } from './ids.ts';
 	import { stepText } from '../i18n/steps.ts';
@@ -65,8 +73,10 @@
 		onrequest,
 		chainOrigin,
 		recordedNote = null,
+		example = false,
 		at,
 		onat,
+		onmoment,
 		onexample
 	}: {
 		view: InspectView;
@@ -83,11 +93,15 @@
 		chainOrigin?: ChainOrigin;
 		/** An explanation recorded with a showcase case: shown without sign-in. */
 		recordedNote?: { explanation: unknown; at: string | null } | null;
+		/** A made-up showcase example (its snapshot's `meta.constructed`): the card says so (u23 D9). */
+		example?: boolean;
 		/** Loads an example (from an input that is not a request). */
 		onexample?: () => void;
 		/** The historical state the result was read at, with `onat` to drop it (a live view only). */
 		at?: string;
 		onat?: () => void;
+		/** A transaction entered by its hash: runs it again at the other moment (a live view only). */
+		onmoment?: (moment: 'BeforeMined' | 'Now') => void;
 	} = $props();
 	const P = idPrefix();
 	/** The layers open, the layer view, and the rows the overview's line rests on. */
@@ -126,9 +140,15 @@
 	const t = $derived(i18n.t);
 	const ctx = provideReport(() => view);
 	const report = $derived(view.result.kind === 'Classified' ? view.result.value : undefined);
+	/** A transaction entered by its hash: its receipt, its moment, the re-run's comparison. */
+	const mined = $derived(minedOf(report));
 	/** The historical state in effect, said: a block number, or "just before" a transaction. */
 	const atText = $derived(at ? (/^\d+$/.test(at) ? t.report.atBlock(at) : t.report.atTx(at)) : '');
 	/** The chain the report is on: the request's own, else the one chosen or recorded. */
+	/** Compare rows whose value is the request's own words, not a number or hex (u23 F4). */
+	const THIRD_KEYS: ReadonlySet<string> = new Set(['domain', 'primaryType', 'data']);
+	/** The card as shown (Overview binds it): step ⑤ leads with what a wallet shows of it. */
+	let shownCard: import('../result/card.ts').Card | null = $state(null);
 	const compareRows = $derived(
 		report
 			? compareOf(
@@ -267,11 +287,21 @@
 
 	{#if view.result.kind === 'Failed'}
 		<Failure error={view.result.value} input={view.input} mode="pro" {onrequest} {onexample} />
+	{:else if view.result.kind === 'Transaction'}
+		<TxLookup lookup={view.result.value as never} {onchain} />
 	{:else if report && g}
-		<p class="sr-only" aria-live="polite">{t.report.live(g.pending.length)}</p>
+		<!-- The parts still checked as the steps count them (◌), and what waits on the reader. -->
+		<p class="sr-only" aria-live="polite" data-testid="report-status">
+			{layerWordsOf(i18n.code, perspectiveOf(report)).status(
+				reportStatus(report, pendingSteps(report))
+			)}
+		</p>
 
 		{#snippet picker()}
-			{#if at && onat}
+			{#if mined}
+				<!-- A transaction entered by its hash: the moment owns the state (no "state at" chip). -->
+				<MomentSwitch {mined} {onmoment} />
+			{:else if at && onat}
 				<!-- A historical state in effect: said, and dropped in one press (the form's field sets it). -->
 				<p class="at-chip" data-testid="at-chip">
 					<span>{atText}</span>
@@ -298,6 +328,8 @@
 				void layersView?.reveal(k);
 			}}
 			below={picker}
+			bind:shown={shownCard}
+			{example}
 		/>
 		<!-- The AI's reading: right under the card, on its own surface, apart from what was checked. -->
 		<AiBlock {report} {explainer} reveal={revealEvidence} {recordedNote} />
@@ -310,22 +342,58 @@
 			{highlight}
 			{log}
 			recorded={chainOrigin === 'recorded'}
-			compareHeadline={layerWordsOf(i18n.code).compareHead(compareRows.length)}
+			compareHeadline={layerWordsOf(i18n.code, perspectiveOf(report)).compareHead(
+				compareRows.length
+			)}
 		>
 			{#snippet compare()}
 				<!-- ⑤ What your wallet should show, value by value; then the raw request. -->
 				<p class="compare-lede" data-testid="compare-lede">{t.details.compareLede}</p>
+				<!-- First what a wallet's confirmation screen shows (D8): whom, how much, which token. -->
+				{#if shownCard?.wallet.length}
+					<dl class="compare-rows" data-testid="compare-wallet">
+						{#each shownCard.wallet as row, i (i)}<div>
+								<dt>{row.label}</dt>
+								<dd lang="en" class:mono={!!row.address}>{row.value}</dd>
+							</div>{/each}
+					</dl>
+					{#if compareRows.length}<p class="compare-lede" data-testid="compare-technical">
+							{t.details.compareTechnical}
+						</p>{/if}
+				{/if}
 				{#if compareRows.length}
 					<dl class="compare-rows" data-testid="compare-rows">
-						{#each compareRows as row (row.key)}<div>
-								<dt>{t.details.compareKey[row.key]}</dt>
+						{#each compareRows as row (row.n ? `${row.key}-${row.n}` : row.key)}<div>
+								<dt>
+									{row.n ? `${t.details.compareCall(row.n)} · ` : ''}{t.details.compareKey[row.key]}
+								</dt>
 								{#if row.bytes != null}<dd>{partyWordsOf(i18n.code).compare.bytes(row.bytes)}</dd>
-								{:else}<dd lang="en" class:mono={/^0x/.test(row.value)}>
-										{row.value === 'not set' ? t.details.notSet : row.value}
+								{:else if row.value !== 'not set' && THIRD_KEYS.has(row.key)}{@const q = rowOfKey(
+										i18n.code
+									).quotes}<dd>
+										<!-- The request's own words (a domain's name, a type, a message): framed as
+										     a third party's, escapes for hidden characters (u23 F4). -->
+										{q[0]}<Third
+											text={row.value}
+											max={240}
+											collapse
+										/>{q[1]}
+									</dd>{:else}<dd lang="en" class:mono={/^0x/.test(row.value)}>
+										{row.value === 'not set'
+											? t.details.notSet
+											: row.key === 'nonce'
+												? nonceText(row.value, i18n.code)
+												: row.value}
 									</dd>{/if}
 							</div>{/each}
 					</dl>
 				{/if}
+				{#if compareRows.some((r) => r.key === 'callTo')}<p
+						class="compare-lede"
+						data-testid="compare-upgrade"
+					>
+						{t.details.compareUpgrade}
+					</p>{/if}
 				<!-- The request's digests (ERC-8213), each with what to compare it with on the wallet. -->
 				<CompareDigests {report} />
 				<details class="raw-row" data-testid="raw-row" bind:open={rawRowOpen}>
@@ -383,7 +451,11 @@
 					</div>
 				{/if}
 				<nav class="toc" aria-label={t.report.sections}>
-					<a href="#{P}s-signing"><span>1</span>{t.report.part.signing}</a>
+					<a href="#{P}s-signing"
+						><span>1</span>{perspectiveOf(report) === 'observer'
+							? t.report.part.sent
+							: t.report.part.signing}</a
+					>
 					<a href="#{P}s-now"><span>2</span>{t.report.part.now}</a>
 					<a href="#{P}s-later"><span>3</span>{t.report.part.later}</a>
 					<a href="#{P}s-unknown"><span>4</span>{t.report.part.unknown}</a>
@@ -393,7 +465,11 @@
 
 			<!-- 1 · What you are signing -->
 			<section class="part" id="{P}s-signing" aria-labelledby="{P}h-signing">
-				<h2 id="{P}h-signing" class="part-h"><span class="num">1</span>{t.report.part.signing}</h2>
+				<h2 id="{P}h-signing" class="part-h">
+					<span class="num">1</span>{perspectiveOf(report) === 'observer'
+						? t.report.part.sent
+						: t.report.part.signing}
+				</h2>
 
 				<div class="group">
 					<h3 class="group-h">{t.report.factsFromRequest}</h3>
@@ -576,7 +652,7 @@
 								<li data-ev={ev(p.section, p.label, p.evText)}>
 									<span class="dot" aria-hidden="true"></span>
 									<span
-										><strong>{sectionName(p.section, t)}</strong>:
+										><strong>{sectionName(p.section, t)}</strong>{colonOf(i18n.code)}
 										{#if stepText(p.evText, i18n.code)}{stepText(p.evText, i18n.code)}{:else}<span
 												lang="en">{p.evText}</span
 											>{/if}</span
@@ -595,7 +671,10 @@
 								<li data-ev={ev(n.section, n.label, n.evText)}>
 									<Icon name="inconclusive" size={14} />
 									<span
-										><strong>{sectionName(n.section, t)}</strong>: {notRunText(n, t)}
+										><strong>{sectionName(n.section, t)}</strong>{colonOf(i18n.code)}{notRunText(
+											n,
+											t
+										)}
 										{#if n.reason === 'noChain'}<span class="muted">{hint}</span>{/if}</span
 									>
 								</li>

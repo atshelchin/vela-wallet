@@ -1,6 +1,7 @@
 // End to end: "How do I copy the request from my wallet?" under the paste box opens in place
 // (no popup, no navigation), shows the picked wallet's numbered steps and what its copy leaves
-// out, gives the console fallback for another wallet, and closes again. Nothing is fetched for it.
+// out, says for another wallet what is true and what still works (never console code: D4), and
+// closes again. Nothing is fetched for it.
 import { expect, test } from '@playwright/test';
 import { network } from './e2e-helpers.ts';
 
@@ -34,12 +35,13 @@ for (const lang of ['en', 'zh'] as const)
 		await body.locator('[data-wallet="rabby"]').click();
 		await expect(body.locator('[data-wallet="rabby"]')).toHaveAttribute('aria-pressed', 'true');
 		await expect(steps).toContainText(lang === 'zh' ? '查看原始数据' : 'View Raw >');
-		// Another wallet: the console fallback, its caveats.
+		// Another wallet (D4): no console code for an ordinary user; what still works, and the
+		// developer docs for a developer on their own machine.
 		await body.locator('[data-wallet="other"]').click();
-		await expect(body.locator('code')).toContainText('console.log(JSON.stringify(a))');
-		await expect(body).toContainText(
-			lang === 'zh' ? '只粘贴你看得懂的代码' : 'Paste only code you understand'
-		);
+		await expect(body.getByTestId('wallet-guide-other')).toBeVisible();
+		await expect(body.locator('code')).toHaveCount(0);
+		await expect(body).not.toContainText('window.ethereum');
+		await expect(body.getByTestId('wallet-guide-docs')).toHaveAttribute('href', /\/docs#capture$/);
 		// The paste box is still there, and nothing navigated.
 		await expect(page.locator('#request')).toBeVisible();
 		expect(page.url()).toBe(url);

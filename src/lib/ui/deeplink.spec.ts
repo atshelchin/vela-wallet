@@ -1,6 +1,6 @@
 /** A deep link carries the request byte for byte, even when it is given as an object. */
 import { describe, expect, it } from 'vitest';
-import { decodeFragment, rawMember, withWalletChain } from './deeplink.ts';
+import { decodeFragment, encodeInspection, rawMember, withWalletChain } from './deeplink.ts';
 import { inspectOffline } from '#lib/explain/fixtures/core.ts';
 import { requestHasChain } from './report/network.ts';
 
@@ -108,4 +108,26 @@ describe('a bare EIP-7702 authorization in the paste box (core round 21b)', () =
 			// It names its chain (0: every chain): no network is asked for.
 			expect(requestHasChain(text)).toBe(true);
 		});
+});
+
+describe('a transaction entered by its hash (txhash V1)', () => {
+	const link =
+		'https://etherscan.io/tx/0x93f7505340545a2039a09482352e088767ca41e91a9dd0d7f1ff8f1abfd19782';
+	it('carries the link as typed, and the moment only when it is "now"', () => {
+		const before = decodeFragment(`#${encodeInspection({ request: link })}`);
+		expect(before).toEqual({ request: link, chain: undefined, at: undefined, appData: undefined });
+		const now = decodeFragment(`#${encodeInspection({ request: link, moment: 'now' })}`);
+		expect(now?.moment).toBe('now');
+		expect(now?.request).toBe(link);
+	});
+	it('never carries a rebuilt request: only the text that names the transaction', () => {
+		const frag = encodeInspection({ request: link, moment: 'now' });
+		const json = JSON.parse(atob(frag.slice(2).replace(/-/g, '+').replace(/_/g, '/')));
+		expect(Object.keys(json).sort()).toEqual(['moment', 'request']);
+		expect(json.request).toBe(link);
+	});
+	it('ignores any other moment', () => {
+		const odd = `#r=${btoa(JSON.stringify({ request: link, moment: 'later' })).replace(/=+$/, '')}`;
+		expect(decodeFragment(odd)?.moment).toBeUndefined();
+	});
 });

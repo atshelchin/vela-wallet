@@ -20,11 +20,14 @@
 		networkName,
 		networksWith,
 		requestHasChain,
+		anyChainAuthorization,
 		SHOWN_NETWORKS,
 		type ChainChoice
 	} from './network.ts';
 	import ChainLogo from '../identity/ChainLogo.svelte';
-	import { searchChains } from './network.ts';
+	import NetworkSearch from './NetworkSearch.svelte';
+	import { isRuled, shippedName, type Net } from './chain-search.ts';
+	import { directoryName, wantDirectory } from './directory.svelte.ts';
 
 	let {
 		report,
@@ -37,10 +40,40 @@
 	} = $props();
 	const m = $derived(simpleOf(i18n.code).network);
 	const needs = $derived(needsChain(report));
+	/** An authorization for chain ID 0: valid on every chain (u23 F5), not "names no network". */
+	const anyChain = $derived(anyChainAuthorization(view.input));
 	/** The network is set here, and the request itself names none. */
 	const chosen = $derived(!!view.chain && !requestHasChain(view.input) ? view.chain : null);
 	const list = $derived(networksWith((view as { chains?: { id: bigint; name: string }[] }).chains));
-	const name = (id: string) => networkName(id, list) ?? `${m.chainId} ${id}`;
+	/**
+	 * A network chosen from the chain directory: its name there (its claim), kept for "last used".
+	 * The directory's list is fetched once, on focus of these fields (directory.svelte.ts); nothing
+	 * is asked of it per chain ID or per keystroke.
+	 */
+	const NAMES_KEY = 'elume.chainNames';
+	let dirNames: Record<string, string> = $state(
+		browser
+			? (() => {
+					try {
+						return JSON.parse(localStorage.getItem(NAMES_KEY) ?? '{}') as Record<string, string>;
+					} catch {
+						return {};
+					}
+				})()
+			: {}
+	);
+	function keepName(id: string, n: string) {
+		if (dirNames[id] === n) return;
+		dirNames = { ...dirNames, [id]: n.slice(0, 80) };
+		try {
+			localStorage.setItem(NAMES_KEY, JSON.stringify(dirNames));
+		} catch {
+			// Storage refused: the name is kept for this page only.
+		}
+	}
+	const known = (id: string) =>
+		networkName(id, list) ?? shippedName(id) ?? directoryName(id) ?? dirNames[id] ?? null;
+	const name = (id: string) => known(id) ?? `${m.chainId} ${id}`;
 
 	/** The last network chosen (read in the browser; kept on a new choice). */
 	let last: string | null = $derived(browser ? lastChain() : null);
@@ -50,9 +83,11 @@
 	let chainId = $state('');
 	let rpc = $state('');
 	const valid = $derived(/^\d{1,12}$/.test(chainId.trim()));
-	/** Every network the core names (its chain options), searchable by name or id. */
-	let query = $state('');
-	const found = $derived(searchChains(list, query));
+	/** A network found by the search: chosen; a directory one's name kept for "last used". */
+	function found(n: Net) {
+		if (n.from === 'directory' && directoryName(n.id)) keepName(n.id, n.name);
+		choose({ chain: n.id, rpc: rpc.trim() || undefined });
+	}
 
 	function choose(choice: ChainChoice) {
 		keepChain(choice.chain);
@@ -63,8 +98,8 @@
 </script>
 
 {#if needs && !chosen}
-	<div class="net" data-testid="network-picker" role="group" aria-label={m.ask}>
-		<p class="ask">{m.ask}</p>
+	<div class="net" data-testid="network-picker" role="group" aria-label={anyChain ? m.anyChain : m.ask}>
+		<p class="ask" data-any-chain={anyChain || undefined}>{anyChain ? m.anyChain : m.ask}</p>
 		{#if onchain}
 			{#if last && !choosing}
 				<div class="chips">
@@ -105,47 +140,13 @@
 				{#if other}
 					<form
 						class="other"
+						onfocusin={wantDirectory}
 						onsubmit={(e) => {
 							e.preventDefault();
 							if (valid) choose({ chain: chainId.trim(), rpc: rpc.trim() || undefined });
 						}}
 					>
-						<label class="search"
-							><span>{m.search}</span><input
-								type="search"
-								autocomplete="off"
-								spellcheck="false"
-								data-testid="network-search"
-								bind:value={query}
-							/></label
-						>
-						{#if query.trim()}
-							{#if found.length}
-								<div class="chips found">
-									{#each found as n (n.id)}
-										<button
-											type="button"
-											class="chip"
-											data-chain={n.id}
-											onclick={() => choose({ chain: n.id, rpc: rpc.trim() || undefined })}
-											><ChainLogo chainId={n.id} />{n.name}<span class="id">{n.id}</span></button
-										>
-									{/each}
-								</div>
-							{:else if /^\d{1,12}$/.test(query.trim())}
-								<!-- A chain ID nobody names here: run on it as typed. -->
-								<div class="chips found">
-									<button
-										type="button"
-										class="chip"
-										data-chain={query.trim()}
-										onclick={() => choose({ chain: query.trim(), rpc: rpc.trim() || undefined })}
-										><ChainLogo chainId={query.trim()} />{m.chainId}
-										<span class="id">{query.trim()}</span></button
-									>
-								</div>
-							{:else}<p class="hint">{m.noMatch}</p>{/if}
-						{/if}
+						<NetworkSearch extra={list} onchoose={found} />
 						<label
 							><span>{m.chainId}</span><input
 								inputmode="numeric"
@@ -164,7 +165,17 @@
 							/></label
 						>
 						<button type="submit" class="chip primary" disabled={!valid}>{m.run}</button>
-						{#if chainId !== '' && !valid}<p class="bad">{m.badChain}</p>{/if}
+						{#if chainId !== '' && !valid}<p class="bad">
+								{m.badChain}
+							</p>{:else if valid}{@const id = chainId.trim()}{#if known(id)}<p
+									class="hint"
+									data-testid="network-directory-name"
+								>
+									{known(id)}
+								</p>{/if}{#if !isRuled(id)}<p class="hint" data-testid="network-rules-hint-id">
+									{m.notRuled(name(id))}
+								</p>{/if}{/if}
+						<p class="hint" data-testid="network-not-listed">{m.notListed}</p>
 					</form>
 				{/if}
 			{/if}
@@ -217,17 +228,6 @@
 	.chip.primary:disabled {
 		opacity: 0.5;
 		cursor: default;
-	}
-	.chip .id {
-		color: var(--ink-3);
-		font-variant-numeric: tabular-nums;
-	}
-	.found,
-	.search {
-		flex-basis: 100%;
-	}
-	.other .search input {
-		width: min(100%, 22rem);
 	}
 	.hint {
 		flex-basis: 100%;

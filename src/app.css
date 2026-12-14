@@ -23,6 +23,10 @@
 
 	/* The one accent: links, focus, the primary action. */
 	--accent: #3640b8;
+	/* Attention (one level, no verdict): an amber rule, a faint tint, its ink (AA on the tint). */
+	--attention: #b45309;
+	--attention-bg: #fdf6e7;
+	--attention-ink: #8a3c0c;
 	--accent-ink: #ffffff;
 	--accent-soft: #e8e9f8;
 	--accent-line: #b9bdee;
@@ -47,10 +51,25 @@
 	--basis-inconclusive-bg: #f8e7f1;
 	--basis-inconclusive-line: #dfaccb;
 
-	/* Type */
-	--font-sans:
+	/*
+	 * Type. The Latin system fonts first, then the CJK fonts of the page's region: system UI
+	 * fonts have no CJK, so each Han, kana or Hangul character falls through to the first CJK
+	 * family, and that family decides its regional glyph shape (直, 骨, 角 differ between
+	 * mainland, Taiwan, Hong Kong and Japanese fonts). Per locale below (`:lang`), from the
+	 * registry's `glyphs` (#lib/locale/registry.ts FONT_STACKS; app-css.spec.ts holds this to it).
+	 * System fonts only: no web font is downloaded.
+	 */
+	--font-latin:
 		ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-		'Noto Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+		'Noto Sans';
+	--font-cjk-sc: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC';
+	--font-cjk-tc: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC';
+	--font-cjk-hk: 'PingFang HK', 'Microsoft JhengHei', 'Noto Sans HK', 'PingFang TC';
+	--font-cjk-jp:
+		'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', Meiryo,
+		'Noto Sans JP';
+	--font-cjk-kr: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR';
+	--font-sans: var(--font-latin), var(--font-cjk-sc), sans-serif;
 	--font-mono:
 		ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
 		'Courier New', monospace;
@@ -99,6 +118,9 @@
 	--ink-3: #9b988f;
 	--ink-inverse: #121211;
 	--accent: #a3aaff;
+	--attention: #e9a23b;
+	--attention-bg: #2a2416;
+	--attention-ink: #f5c46a;
 	--accent-ink: #121211;
 	--accent-soft: #23264a;
 	--accent-line: #444a8c;
@@ -137,6 +159,9 @@
 		--ink-3: #9b988f;
 		--ink-inverse: #121211;
 		--accent: #a3aaff;
+		--attention: #e9a23b;
+		--attention-bg: #2a2416;
+		--attention-ink: #f5c46a;
 		--accent-ink: #121211;
 		--accent-soft: #23264a;
 		--accent-line: #444a8c;
@@ -180,6 +205,67 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 	scroll-padding-top: 5rem;
+}
+
+/*
+ * The page's locale (`<html lang>`, from the registry) chooses its CJK glyphs and its line
+ * breaking. An island in another language (`lang` on an element: the language menu, a quote)
+ * gets its own glyphs; `:where` keeps these at no specificity, so a component's own font (code in
+ * monospace) still wins.
+ */
+:root:is(:lang(zh-Hant-TW), :lang(zh-TW)) {
+	--font-sans: var(--font-latin), var(--font-cjk-tc), sans-serif;
+}
+:root:is(:lang(zh-Hant-HK), :lang(zh-HK)) {
+	--font-sans: var(--font-latin), var(--font-cjk-hk), sans-serif;
+}
+:root:lang(ja) {
+	--font-sans: var(--font-latin), var(--font-cjk-jp), sans-serif;
+}
+:root:lang(ko) {
+	--font-sans: var(--font-latin), var(--font-cjk-kr), sans-serif;
+}
+:where([lang]:not(:root)):is(:lang(zh-Hans), :lang(zh-CN)) {
+	font-family: var(--font-latin), var(--font-cjk-sc), sans-serif;
+}
+:where([lang]:not(:root)):is(:lang(zh-Hant-TW), :lang(zh-TW)) {
+	font-family: var(--font-latin), var(--font-cjk-tc), sans-serif;
+}
+:where([lang]:not(:root)):is(:lang(zh-Hant-HK), :lang(zh-HK)) {
+	font-family: var(--font-latin), var(--font-cjk-hk), sans-serif;
+}
+:where([lang]:not(:root)):lang(ja) {
+	font-family: var(--font-latin), var(--font-cjk-jp), sans-serif;
+}
+:where([lang]:not(:root)):lang(ko) {
+	font-family: var(--font-latin), var(--font-cjk-kr), sans-serif;
+}
+/* Chinese and Japanese: the strict CJK line-break rules (no line starts with 。、」 or a small kana). */
+:root:is(:lang(zh), :lang(ja)) {
+	line-break: strict;
+}
+/* Japanese: a line breaks between phrases (bunsetsu), never inside a word (u24: "呼び|出し");
+   Chinese has no such value in browsers yet: Unbroken.svelte marks its word breaks. */
+:root:lang(ja) {
+	word-break: auto-phrase;
+}
+/* Korean: a word (eojeol) is never split between its syllable blocks. */
+:root:lang(ko) {
+	word-break: keep-all;
+}
+/* Long words in narrow columns break at the language's hyphenation points. */
+:root:is(:lang(de), :lang(ru), :lang(fr), :lang(it), :lang(es), :lang(pt), :lang(tr), :lang(id))
+	:where(p, li, dd, td, blockquote) {
+	hyphens: auto;
+}
+/* Code, paths and identifiers (hex values set in mono: addresses, hashes) are never hyphenated:
+   a hyphen would read as part of them ("0x…3e91f-b55b…" in an Italian column). */
+:where(code, kbd, samp, pre) {
+	hyphens: manual;
+}
+/* (As specific as the rule above that turns hyphenation on for a dd or a td, and after it.) */
+:root :is(.mono, .paddr, .addr) {
+	hyphens: manual;
 }
 
 body {

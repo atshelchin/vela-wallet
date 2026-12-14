@@ -7,7 +7,10 @@
 	import { BASIS, BASIS_ORDER } from '#lib/ui/basis.ts';
 	import Rich from '#lib/ui/Rich.svelte';
 	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
-	import { getConfig } from '#lib/account/api.ts';
+	import Seo from '#lib/seo/Seo.svelte';
+	import { breadcrumbs } from '#lib/seo/jsonld.ts';
+	import { getConfig, type ApiError } from '#lib/account/api.ts';
+	import ApiErrorLine from '#lib/ui/ApiErrorLine.svelte';
 	import type { Config } from '#lib/account/types.ts';
 	import type { PageProps } from './$types';
 
@@ -15,17 +18,24 @@
 
 	const origin = $derived(data.origin);
 	let config: Config | null = $state(null);
-	let configError = $state('');
+	let configError: ApiError | null = $state(null);
 	onMount(async () => {
 		const answer = await getConfig();
 		if (answer.ok) config = answer.data;
-		else configError = answer.message;
+		else configError = answer;
 	});
 
 	const t = $derived(i18n.t);
+	/**
+	 * The console line that logs what a page asks its injected wallet (code, never translated): for
+	 * developers on their own machine only (D4, round u23; the user guide never offers it).
+	 */
+	const CAPTURE =
+		'const p=window.ethereum,o=p.request.bind(p);p.request=a=>{console.log(JSON.stringify(a));return o(a)}';
 	const toc = $derived([
 		['evidence', t.docs.toc.evidence],
 		['deep-link', t.docs.toc.deepLink],
+		['capture', t.docs.toc.capture],
 		['embed', t.docs.toc.embed],
 		['api', t.docs.toc.api],
 		['x402', t.docs.toc.x402],
@@ -100,10 +110,11 @@ const url = "${origin}/inspect#r=" + b64;`);
 	);
 </script>
 
-<svelte:head>
-	<title>{t.docs.metaTitle}</title>
-	<meta name="description" content={t.docs.description} />
-</svelte:head>
+<Seo
+	title={t.docs.metaTitle}
+	description={t.docs.description}
+	jsonld={[breadcrumbs(i18n.tag, [{ name: 'Elume', path: '/' }, { name: t.nav.docs }])]}
+/>
 
 <main id="main" class="container docs">
 	<header class="head">
@@ -148,21 +159,21 @@ const url = "${origin}/inspect#r=" + b64;`);
 			<div class="server" aria-live="polite">
 				<span class="eyebrow">{t.docs.server}</span>
 				{#if config}
-					<span class="pill">{t.docs.billing}: <strong>{config.billing}</strong></span>
+					<span class="pill"
+						>{t.docs.billing}{t.docs.colon}<strong>{t.docs.billingMode[config.billing]}</strong
+						></span
+					>
 					{#if config.billing === 'sandbox'}<SandboxBadge />{/if}
 					<span class="pill"
-						>{t.docs.aiAvailable}:
-						<strong>{config.ai.enabled ? t.docs.available : t.docs.notConfigured}</strong></span
+						>{t.docs.aiAvailable}{t.docs.colon}<strong
+							>{config.ai.enabled ? t.docs.available : t.docs.notConfigured}</strong
+						></span
 					>
-					<span class="pill"
-						>{t.docs.prices(
-							config.prices.inspect,
-							config.prices.explain,
-							config.prices.inspectExplain
-						)}</span
-					>
+					<span class="pill">{t.docs.prices(config.prices.perRequest)}</span>
 				{:else if configError}
-					<span class="pill">{t.docs.notAvailable(configError)}</span>
+					<span class="pill" data-testid="docs-api-error"
+						>{t.docs.notAvailable}<ApiErrorLine error={configError} /></span
+					>
 				{:else}
 					<span class="skeleton" style:width="16rem"></span>
 				{/if}
@@ -172,6 +183,15 @@ const url = "${origin}/inspect#r=" + b64;`);
 				<h2 id="deep-link-h">{t.docs.toc.deepLink}</h2>
 				<p><Rich text={t.docs.deepLinkText} /></p>
 				<Code title={t.docs.deepLinkCode} lang="js" code={deepLink} />
+			</section>
+
+			<section id="capture" aria-labelledby="capture-h">
+				<h2 id="capture-h">{t.docs.toc.capture}</h2>
+				<p><Rich text={t.docs.captureText} /></p>
+				<Code title={t.docs.captureCode} lang="js" code={CAPTURE} />
+				<ul>
+					{#each t.docs.captureCaveats as c (c)}<li>{c}</li>{/each}
+				</ul>
 			</section>
 
 			<section id="embed" aria-labelledby="embed-h">
@@ -217,7 +237,11 @@ const url = "${origin}/inspect#r=" + b64;`);
 				<p><Rich text={t.docs.apiText} /></p>
 				<div class="config-note">
 					<Icon name="info" size={15} />
-					<p><strong>{t.docs.configNoteStrong}</strong> <Rich text={t.docs.configNote} /></p>
+					<p>
+						<strong>{t.docs.configNoteStrong}</strong>{t.docs.sentenceGap}<Rich
+							text={t.docs.configNote}
+						/>
+					</p>
 				</div>
 
 				<table class="data endpoints">
@@ -273,13 +297,7 @@ const url = "${origin}/inspect#r=" + b64;`);
 
 			<section id="x402" aria-labelledby="x402-h">
 				<h2 id="x402-h">{t.docs.toc.x402}</h2>
-				<p>
-					{t.docs.x402Cost(
-						config?.prices.inspect ?? 1,
-						config?.prices.explain ?? 2,
-						config?.prices.inspectExplain ?? 3
-					)}
-				</p>
+				<p><Rich text={t.docs.x402Cost(config?.prices.perRequest ?? 1)} /></p>
 				<ol class="steps">
 					{#each t.docs.x402Steps as step (step)}<li><Rich text={step} /></li>{/each}
 				</ol>

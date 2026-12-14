@@ -8,8 +8,8 @@
  * gist (every showcase recording carries `overview`).
  */
 import type { BriefLine, Report } from '#lib/core/inspect.ts';
-import { renderLine, short4, tag, type BriefFormat } from '#lib/brief/index.ts';
-import { distinctShorts, shortAddress } from '#lib/format/address.ts';
+import { renderLine, tag, type BriefFormat } from '#lib/brief/index.ts';
+import { cardShortsOf, shortAddress } from '#lib/format/address.ts';
 import type { Grade, OverviewWords } from './words.ts';
 import type { LayerKey } from './layers.ts';
 
@@ -79,6 +79,8 @@ export interface Overview {
 	later: Answer | null;
 	/** The request is an off-chain signature: the picture is dashed only. */
 	offChain: boolean;
+	/** A batch of calls (`what` is `Batch`): each call's own answer, in order; else empty. */
+	calls: Answer[];
 }
 
 const LAYER_OF: Record<Grade, LayerKey> = {
@@ -133,6 +135,55 @@ export function sameAllowances(
 		: 0;
 }
 
+/**
+ * `later` lines that leave someone a power over the signer's assets or account after this one
+ * request (an allowance, a delegate, control, code that runs as the account, a signature or an
+ * order usable later); `NoLongerMay` (a revocation) is none.
+ */
+export const POWER_LATER: ReadonlySet<string> = new Set([
+	'MayActAsDelegate',
+	'MayControl',
+	'MayFill',
+	'MayMoveOnlyAs',
+	'MayRunAsAccount',
+	'MaySpendAllUntilRevoked',
+	'MaySpendUpTo',
+	'MayTransferWithSignature',
+	'MayUseSignature'
+]);
+/** `what` lines that give such a power themselves (whatever `later` says, or when it is absent). */
+export const POWER_WHAT: ReadonlySet<string> = new Set([
+	'AllowUnlimited',
+	'AllowUpTo',
+	'AllowAll',
+	'AllowMany',
+	'AllowManyUnlimited',
+	'AllowOnce',
+	'NameDelegate',
+	'DelegateAccount',
+	'HandControl',
+	'RunCodeAs',
+	'CallAs',
+	'AuthorizeTransfer',
+	'Order',
+	'OrderMany'
+]);
+
+/**
+ * The request leaves a standing power (D1, round u23): the run's "nothing moves" is then said of
+ * this transaction only, and points at 以后 / "Later". By the lines' ids (typed), never their words.
+ */
+export function standingPower(
+	ov: { what?: { id?: unknown } | null; later?: { id?: unknown } | null } | null | undefined
+): boolean {
+	if (!ov) return false;
+	return POWER_WHAT.has(tag(ov.what?.id)) || (!!ov.later && POWER_LATER.has(tag(ov.later.id)));
+}
+
+/** The report's overview leaves a standing power (`standingPower`). */
+export const reportPower = (report: Report): boolean =>
+	standingPower((report as { overview?: CoreOverview | null }).overview);
+
 /** A statement's stable key, as lines cite it and the layers list it. */
 export const keyOf = (k: { section?: unknown; title?: unknown; within?: unknown; nth?: unknown }) =>
 	[tag(k.section), String(k.title ?? ''), String(k.within ?? ''), String(k.nth ?? '')].join(
@@ -151,9 +202,16 @@ export const gradeOfCore = (g: unknown): Grade | null => GRADE[tag(g)] ?? null;
  * the report carries none (no card then). No answer says "in this simulation": its grade mark
  * (模拟) says where it comes from.
  */
-export function overviewOf(report: Report, f: BriefFormat, w: OverviewWords): Overview | null {
+export function overviewOf(report: Report, given: BriefFormat, w: OverviewWords): Overview | null {
 	const ov = (report as { overview?: CoreOverview | null }).overview;
 	if (!ov?.what || !ov.now) return null;
+	// A run that moves nothing, on a request that leaves a power: said of this transaction only.
+	// An off-chain signature: its power ends by expiry or nonce, not by revoking (u23 F2).
+	const f: BriefFormat = {
+		...given,
+		power: standingPower(ov),
+		signature: !!(report as { signature?: unknown }).signature
+	};
 	// The run fails (or the network refuses it): the 模拟 row says so, once; 内容 does not repeat it.
 	const failing = FAILING.has(tag(ov.now.id));
 	// `later` gives what `what` gives (the same groups): "上述资产", not the list again.
@@ -184,13 +242,9 @@ export function overviewOf(report: Report, f: BriefFormat, w: OverviewWords): Ov
 	const later = ov.later;
 	// Every address the overview names, each with one short form on the page: two different
 	// addresses never read the same (keyed by the full address, widened and marked "≠").
-	const all: string[] = [];
-	JSON.stringify([ov.what, ov.now, ov.later], (_, v) => {
-		if (typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v)) all.push(v);
-		return typeof v === 'bigint' ? String(v) : v;
-	});
-	const shorts = distinctShorts(all);
-	const shortOf = (full: string) => shorts.get(full.toLowerCase()) ?? short4(full);
+	// (The same form wherever the card is said again: the AI sentence's facts, format/address.ts.)
+	const coreCalls = ((ov as { calls?: CoreLine[] | null }).calls ?? []) as CoreLine[];
+	const shortOf = cardShortsOf({ what: ov.what, now: ov.now, later: ov.later, calls: coreCalls });
 	// The line's point, said under it (a block-list hit, where an order's proceeds go, a new
 	// unlisted counterparty…): the core's own choice of what to read first.
 	const pointSaidOf = (l: CoreLine) => {
@@ -304,6 +358,7 @@ export function overviewOf(report: Report, f: BriefFormat, w: OverviewWords): Ov
 		now: one(ov.now),
 		nowRestatesWhat: ov.now.restates_what === true,
 		later: later ? one(later) : null,
+		calls: coreCalls.map(one),
 		// An off-chain signature: the report has a signature section and no run (typed, not its kind's words).
 		offChain: !!(report as { signature?: unknown }).signature && !report.simulation
 	};

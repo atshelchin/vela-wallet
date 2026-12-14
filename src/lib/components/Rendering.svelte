@@ -11,6 +11,8 @@
 	import Value from '#lib/ui/Value.svelte';
 	import { useReport } from '#lib/ui/report/context.svelte.ts';
 	import type { DisplayView } from '#lib/core/inspect.ts';
+	import { cardWordsOf, cleaningText, displayIntentParts } from '#lib/ui/result/card.ts';
+	import Third from '#lib/ui/text/Third.svelte';
 
 	let { display, section }: { display: DisplayView; section?: string } = $props();
 	const t = $derived(i18n.t);
@@ -18,6 +20,16 @@
 	const at = $derived(section ? { section } : undefined);
 
 	const standing = $derived(t.rendering.standing[display.standing.kind]);
+	// The publisher's sentence in parts (core round 23): its words as written, each value in this
+	// interface's formatting; and what the core cleaned or cut of its text, said beside it.
+	const parts = $derived(displayIntentParts(display, i18n.locale.intl));
+	const cleaned = $derived(
+		cleaningText(
+			(display as { text_cleaning?: Parameters<typeof cleaningText>[0] }).text_cleaning,
+			i18n.code,
+			i18n.locale.intl
+		)
+	);
 </script>
 
 <figure class="rendering" data-testid="rendering" data-standing={display.standing.kind}>
@@ -35,8 +47,13 @@
 		data-testid="intent"
 		data-ev={report?.id(at, 'Intent', display.intent)}
 	>
-		{display.intent}
+		{#if parts}{#each parts as p, i (i)}{#if p.value}<span class="val">{p.text}</span>{:else}<Third
+						text={p.text}
+					/>{/if}{/each}{:else}<Third text={display.intent} />{/if}
 	</p>
+	{#if cleaned}<p class="cleaned" lang={i18n.locale.intl} data-testid="text-cleaning">
+			{cleaned}
+		</p>{/if}
 	{#if display.rows.length > 0}
 		<dl lang="en">
 			{#each display.rows as row, i (i)}
@@ -54,9 +71,12 @@
 						{#if row.address}<span class="address"
 								><Value value={row.address} what={t.common.address} /></span
 							>{/if}
-						{#if row.warning}<span class="warning" lang="en"
-								><OriginalMark compact />{row.warning}</span
-							>{/if}
+						{#if row.warning}{@const code = (row as { warning_code?: unknown }).warning_code}
+							<!-- Its typed kind (core round 21), in this locale's words; else the core's. -->
+							{#if code && i18n.foreign}<span class="warning" lang={i18n.locale.intl}
+									>{cardWordsOf(i18n.code).fieldWarning(code as never)}</span
+								>{:else}<span class="warning" lang="en"><OriginalMark compact />{row.warning}</span
+								>{/if}{/if}
 					</dd>
 				</div>
 			{/each}
@@ -103,6 +123,14 @@
 		font-weight: 620;
 		letter-spacing: -0.01em;
 		margin: var(--space-3) 0;
+	}
+	.intent .val {
+		font-variant-numeric: tabular-nums;
+	}
+	.cleaned {
+		margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+		color: var(--ink-3);
+		font-size: var(--text-xs);
 	}
 	dl {
 		margin: 0;

@@ -4,11 +4,12 @@
  * 父区块 21,895,237 · 0x1a0e…" or "按区块 26,458,586 之后的状态 · 0x0f89…".
  */
 import type { Position } from '../details/model.ts';
+import { groupInteger } from '#lib/format/amount.ts';
 import type { SimpleMessages } from '../i18n/simple/types.ts';
 
 const num = (n: string, intl: string) => {
 	try {
-		return BigInt(n).toLocaleString(intl);
+		return groupInteger(BigInt(n), intl);
 	} catch {
 		return n;
 	}

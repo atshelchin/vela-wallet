@@ -12,14 +12,19 @@
 	import type { Report } from '#lib/core/inspect.ts';
 	import CopyButton from '../CopyButton.svelte';
 	import { i18n } from '../i18n/index.svelte.ts';
+	import { colon } from '#lib/locale/numbers.ts';
 	import { compareDigestsOf } from '../details/model.ts';
 	import { overviewWordsOf, gradeOf } from './words.ts';
+	import { markOfBasis } from './marks.ts';
 	import { partyWordsOf } from './party-words.ts';
+	import { digestGapShown } from './answered.ts';
 
 	let { report }: { report: Report } = $props();
 	const pw = $derived(partyWordsOf(i18n.code));
 	const ow = $derived(overviewWordsOf(i18n.code));
-	const d = $derived(compareDigestsOf(report));
+	const all = $derived(compareDigestsOf(report));
+	/** A digest that does not apply (no calldata to digest) is not a gap: not shown. */
+	const d = $derived({ ...all, gaps: all.gaps.filter((g) => digestGapShown(report, g)) });
 	const calls = $derived(new Set(d.rows.map((r) => r.call).filter((c) => c != null)).size);
 </script>
 
@@ -27,11 +32,12 @@
 	<div class="digests" data-testid="compare-digests">
 		{#each d.rows as r, i (i)}
 			{@const g = gradeOf(r.basis)}
+			{@const m = markOfBasis(g, r.basis)}
 			<div class="dg" data-term={r.term}>
 				<p class="term">
 					<span lang={i18n.locale.intl}>{pw.compare.term[r.term]}</span
 					>{#if calls > 1 && r.call != null}<span class="call">{pw.compare.call(r.call + 1)}</span
-						>{/if}<span class="g" data-grade={g}>{ow.grade[g]}</span>
+						>{/if}<span class="g" data-grade={g} data-mark={m}>{ow.grade[m]}</span>
 				</p>
 				<p class="value">
 					<code lang="en">{r.digest}</code><CopyButton value={r.digest} what={r.name} />
@@ -47,8 +53,8 @@
 					>
 				</p>
 				<p class="hint">
-					{pw.compare.notComputed}{i18n.code === 'zh' ? '：' : ': '}<OriginalMark compact /><span
-						lang="en">{gap.why}</span
+					{pw.compare.notComputed}{colon(i18n.tag)}<OriginalMark compact /><span lang="en"
+						>{gap.why}</span
 					>
 				</p>
 			</div>

@@ -6,11 +6,16 @@
 export interface SimpleMessages {
 	/** The locale's code (for helpers that format names). */
 	code: string;
-	/** How many items a grouped item stands for, before its asset ("25 of"). */
-	count: (n: number) => string;
 	mode: { label: string; simple: string; pro: string };
 	/** The chain's own coin, by its symbol when the chain is known. */
 	native: (symbol: string | null) => string;
+	/**
+	 * The native coin named on its own, with no amount before it, when no network is set ("your
+	 * native coin"): `native(null)` is the form that follows a number ("1 个主币").
+	 */
+	nativeAlone: string;
+	/** An array argument by its length ("3 items"). */
+	arrayItems: (n: number) => string;
 	/** A token whose name is still being read. */
 	tokenPending: string;
 	/** The request's kind, in plain words (the caption). */
@@ -131,6 +136,20 @@ export interface SimpleMessages {
 		/** The searchable list of every network the data service names. */
 		search: string;
 		noMatch: string;
+		/** Under the chain ID field: where to find a network's ID when it is not listed. */
+		notListed: string;
+		/** The directory's full list is still on its way (Elume's own networks already searchable). */
+		loading: string;
+		/** The directory's full list could not be loaded: only Elume's own networks are searched. */
+		unreachable: string;
+		/** Found only by forgiving one typo. */
+		closest: string;
+		/** The tag on a testnet in the results. */
+		testnet: string;
+		/** An EIP-7702 authorization for chain ID 0 (valid on every chain where its nonce matches). */
+		anyChain: string;
+		/** A network Elume has no rules for: the simulation runs on Ethereum's current rules. */
+		notRuled: (name: string) => string;
 	};
 	/** Why a request could not be read, by the core's error title. */
 	failure: {
@@ -156,8 +175,33 @@ export interface SimpleMessages {
 		arg: (n: number) => string;
 		/** Where a reading's signature comes from (`AbiStanding`). */
 		standing: Record<'Reproduced' | 'Channel' | 'Database' | 'ListedCode', string>;
+		/**
+		 * Input that is not a request, met as what it is before the core is asked (D3, round u23;
+		 * `#lib/ui/input-kind.ts`). Nothing of it has been sent anywhere.
+		 */
+		notRequest: {
+			/** A bare address. */
+			address: { title: string; body: string };
+			/** 64 hex digits without 0x: the form a private key is shown in. */
+			key: { title: string; body: string; lookup: string };
+			/** Hex with an odd number of digits. */
+			oddHex: { title: string; body: string };
+			/** Plain text: offered as a message to sign, by a signer the reader gives. */
+			text: {
+				title: string;
+				body: string;
+				signer: string;
+				/** The signer is the one address the text names. */
+				signerNamed: string;
+				inspect: string;
+				developers: string;
+			};
+			/** What Elume reads (one line, under every one of these). */
+			reads: string;
+		};
 	};
-	glossary: { close: string };
+	/** `terms`: before the jargon a step's headline uses (u23 D7). */
+	glossary: { close: string; terms: string };
 	copyJson: string;
 	/** The simulated block, in Pro's tools. */
 	block: (n: string) => string;

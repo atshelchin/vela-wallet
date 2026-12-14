@@ -23,11 +23,14 @@
 
 	let { facts, at }: { facts: Fact[]; at?: EvAt } = $props();
 	const report = useReport();
+	/** A basis as a comparable key (its message's numbers may be 64-bit: bigint). */
+	const keyOf = (b: unknown) =>
+		JSON.stringify(b, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
 	/** Runs of facts on the same basis, in order. */
 	const groups = $derived(
 		facts.reduce<Fact[][]>((out, fact) => {
 			const last = out[out.length - 1];
-			if (last && JSON.stringify(last[0].basis) === JSON.stringify(fact.basis)) last.push(fact);
+			if (last && keyOf(last[0].basis) === keyOf(fact.basis)) last.push(fact);
 			else out.push([fact]);
 			return out;
 		}, [])

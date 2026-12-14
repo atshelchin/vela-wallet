@@ -14,61 +14,9 @@
 				if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
 			} catch (e) {}
 		</script>
-		<style>
-			/* Hidden only until the chosen language is applied (see the script below). */
-			html.lang-pending body {
-				visibility: hidden;
-			}
-		</style>
-		<script>
-			// The interface language, before the first paint: ?lang= (kept), else the saved
-			// choice, else the browser's languages. A page rendered in another language stays
-			// hidden until the app applies this one (at most 1.5 s), so English never flashes.
-			try {
-				var h = document.documentElement;
-				var q = new URLSearchParams(location.search).get('lang');
-				var ok = function (c) {
-					return c === 'en' || c === 'zh';
-				};
-				// /embed lives in someone else's page: its `lang`, else the browser's languages;
-				// it neither reads nor keeps the visitor's choice for elume itself.
-				var embed = location.pathname.indexOf('/embed') === 0;
-				var want = ok(q) ? q : null;
-				if (want && !embed) localStorage.setItem('elume.lang', want);
-				var saved = embed ? null : localStorage.getItem('elume.lang');
-				if (!want && ok(saved)) want = saved;
-				if (!want) {
-					var tags = navigator.languages || [navigator.language || 'en'];
-					for (var i = 0; i < tags.length && !want; i++) {
-						var b = String(tags[i]).toLowerCase().split('-')[0];
-						if (ok(b)) want = b;
-					}
-				}
-				want = want || 'en';
-				if (!embed)
-					document.cookie = 'elume.lang=' + want + '; path=/; max-age=31536000; samesite=lax';
-				h.dataset.lang = want;
-				h.lang = want === 'zh' ? 'zh-CN' : 'en';
-				if (want !== 'en') {
-					h.classList.add('lang-pending');
-					setTimeout(function () {
-						h.classList.remove('lang-pending');
-					}, 1500);
-				}
-			} catch (e) {}
-		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
-		<script>
-			// Rendered on the server in the wanted language already: nothing to wait for.
-			try {
-				var r = document.querySelector('[data-ssr-lang]');
-				if (r && r.getAttribute('data-ssr-lang') === document.documentElement.dataset.lang) {
-					document.documentElement.classList.remove('lang-pending');
-				}
-			} catch (e) {}
-		</script>
 	</body>
 </html>

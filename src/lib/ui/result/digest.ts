@@ -16,6 +16,7 @@
  * value it carries and the basis it rests on; every row's grade is its
  * datum's own basis, never stronger than the weakest it rests on.
  */
+import type { Perspective } from './perspective.ts';
 import type {
 	ArgNote,
 	AttemptedMovement,
@@ -39,9 +40,14 @@ import {
 } from '../details/model.ts';
 import { amountShown, type AmountLike } from '#lib/format/gist-amount.ts';
 import { gather } from '../report/gather.ts';
-import { gradeOfCore, keyOf } from './overview.ts';
+import { gradeOfCore, keyOf, reportPower } from './overview.ts';
 import { answeredOf, type Answered } from './layers.ts';
 import { gradeOf, type Grade } from './words.ts';
+import { ownClaim } from './claims.ts';
+import { pick, say } from '#lib/locale/text/say.ts';
+import type { LangKey } from '#lib/locale/registry.ts';
+import { keyOfIntl } from './source.ts';
+import { INFERRED } from './inferred.ts';
 
 export type StepKey = 'facts' | 'simulation' | 'declarations' | 'interpretation';
 
@@ -50,6 +56,10 @@ export type DigestLabel =
 	| 'network'
 	| 'from'
 	| 'signer'
+	/** A transaction entered by its hash: the account that sent it (third person). */
+	| 'sender'
+	/** A user operation's account. */
+	| 'smartAccount'
 	| 'to'
 	| 'verifying'
 	| 'amount'
@@ -72,11 +82,23 @@ export type DigestLabel =
 	| 'contractName'
 	| 'selector'
 	| 'compiler'
+	/** The signer's own account runs a delegate's code (EIP-7702). */
+	| 'signerDelegated'
+	/** A signed message's terms (step ④): what an order gives, gets, pays others; an allowance. */
+	| 'orderGives'
+	| 'orderGets'
+	| 'orderToOthers'
+	| 'allowance'
+	| 'spender'
 	/** Another account's changes in the run (named by its first value, the account). */
-	| 'otherChanges';
+	| 'otherChanges'
+	/** The request's signer, when the run's own account is another (a Safe): never "another account" (u23 F11). */
+	| 'signerChanges';
 
 /** A fixed word in a value (worded by LAYER_WORDS.digest.word). */
 export type DigestWord =
+	| 'delegateCode'
+	| 'reachedThenReverted'
 	| 'safeBySingletonAtSlot0'
 	| 'safeByVersionCall'
 	| 'safeByGetOwners'
@@ -108,6 +130,8 @@ export type DigestWord =
 	| 'skipped'
 	| 'noRunSignature'
 	| 'noChange'
+	/** No change, on a request that leaves a standing power: said of this transaction only (D1). */
+	| 'noChangePower'
 	| 'wei'
 	| 'descriptor'
 	| 'attested'
@@ -136,7 +160,8 @@ export type DigestWord =
 	| 'nameSelf';
 
 export type DigestValue =
-	| { kind: 'word'; word: DigestWord; channel?: string | null }
+	/** `joined`: read on with the value before it (no separator: "0x63c0…E32B 的代码"). */
+	| { kind: 'word'; word: DigestWord; channel?: string | null; joined?: boolean }
 	/** The core's identifier, as it is: a signature, a type name, an error. */
 	| { kind: 'code'; text: string }
 	/** A contract's own words (a revert reason): verbatim, quoted, never translated. */
@@ -150,6 +175,8 @@ export type DigestValue =
 			symbol: string | null;
 			token: string;
 			rounding: boolean;
+			/** The symbol is the token's own claim (`ownClaim`). */
+			claim?: boolean;
 	  }
 	/** A name (a contract's, an implementation's), with the identity kind it has. */
 	| { kind: 'name'; text: string; identity?: string | null }
@@ -178,11 +205,15 @@ export type DigestValue =
 			sign?: '+' | '−';
 			/** The symbol is the token's own claim (its `symbol()`), not a list's. */
 			claim?: boolean;
+			/** What the core cleaned or cut of the symbol shown (`RunToken.symbol_cleaning`, round 23). */
+			cleaning?: { removed: string[]; cut_from?: number | null } | null;
 	  }
 	| { kind: 'number'; text: string }
 	| { kind: 'block'; position: Position }
 	| { kind: 'network'; id: string; name: string | null }
-	| { kind: 'count'; n: number; of: 'statements' }
+	| { kind: 'count'; n: number; of: 'statements' | 'items' }
+	/** A long list: its first `shown`, then "另有 N 个" opening the rest in place. */
+	| { kind: 'list'; items: DigestValue[]; shown: number }
 	| { kind: 'created'; block: string | null; at: string | null }
 	| { kind: 'txs'; n: string }
 	/** Who deployed it, as the explorer answers. */
@@ -221,34 +252,28 @@ export interface InferredArg {
  * decimals said not determined — never as if the unit were known.
  */
 export function inferredText(x: InferredArg, intl: string): string {
-	const zh = intl.startsWith('zh');
 	const n = amountShown(
 		{ ...x.amount, at_least: x.because === 'least' || x.amount.at_least },
 		intl
 	);
 	if (!x.amount.raw) return `${n}${x.symbol ? ` ${x.symbol}` : ''}`;
+	const code = keyOfIntl(intl);
 	const at = x.token ? short(x.token) : null;
-	return zh
-		? `${at ? `${at} 代币：` : ''}${n}，小数位未确定`
-		: `${n}${at ? ` of the token at ${at}` : ''}; its decimals are not determined`;
+	return say(code, INFERRED[code].raw, { n, at: !!at, token: at ?? undefined });
 }
 const short = (a: string) =>
 	/^0x[0-9a-fA-F]{40}$/.test(a) ? `${a.slice(0, 6)}…${a.slice(-4)}` : a;
 
 /** Why an argument is read as that amount, said (the argument table's note on it). */
-export function inferredBecause(x: InferredArg, code: string): string {
-	const zh = code === 'zh';
-	return x.because === 'out'
-		? zh
-			? '运行恰好从你这里转出这个数额的该代币'
-			: 'the run moved exactly this amount of that token from you'
-		: x.because === 'in'
-			? zh
-				? '运行恰好向你转入这个数额的该代币'
-				: 'the run moved exactly this amount of that token to you'
-			: zh
-				? '与运行中收到的数额对照得出（最少收款参数）'
-				: 'read beside what the run received (the least-return argument)';
+export function inferredBecause(
+	x: InferredArg,
+	code: LangKey,
+	perspective: Perspective = 'signer'
+): string {
+	const w = INFERRED[code].because;
+	return say(code, x.because === 'out' ? w.out : x.because === 'in' ? w.in : w.least, {
+		who: pick(perspective)
+	});
 }
 
 /** An argument's typed note (`ArgNote`), as the digest's fields: every variant, by its kind. */
@@ -294,7 +319,12 @@ export function argNoteOf(
 export interface DigestRow {
 	id: string;
 	/** A fixed label, or a third party's own name (a channel, a host). */
-	label: { word: DigestLabel } | { party: string } | { claimant: string };
+	label:
+		| { word: DigestLabel }
+		| { party: string }
+		| { claimant: string }
+		/** Whose assets a run's changes are when not the signer's (a Safe's): named, never "yours". */
+		| { owner: { address: string; safe: boolean } };
 	values: DigestValue[];
 	grade: Grade | null;
 	/** A fact as an RPC returned it (not proven). */
@@ -313,6 +343,8 @@ export interface DigestRow {
 	home?: string;
 	/** The datum is a third party's claim (its basis is a Claim): step ③ when it is not a fact. */
 	claim?: boolean;
+	/** The basis its grade comes from, where the row stays put whatever it is (a function's ABI). */
+	basis?: Basis | null;
 }
 
 export interface DigestGroup {
@@ -353,6 +385,8 @@ export interface DigestContext {
 	dataHost: string;
 	/** Logos from the data service's token list are drawn on this page. */
 	listed?: boolean;
+	/** Whom the words address (`perspectiveOf(report)`; default: the signer). */
+	perspective?: Perspective;
 }
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -377,7 +411,7 @@ const gradeOr = (b: Basis | null | undefined, fallback: Grade): Grade | null =>
 export function shownAmount(
 	v: Extract<DigestValue, { kind: 'amount' }>,
 	intl: string,
-	code: string
+	code: LangKey
 ): string | null {
 	if (!v.amount) return null;
 	return `${v.sign ?? ''}${amountShown(v.amount, intl, code)}`;
@@ -430,6 +464,162 @@ function refsOf(report: Report): { ref: CoreRef; step: string; subject: unknown 
 		for (const ref of L?.generic ?? []) out.push({ ref, step, subject: null });
 	}
 	return out;
+}
+
+/**
+ * Whose the run's "signer-side" changes are, when the card says they are another account's (the
+ * overview's `AssetsBelongTo`, a Safe executing a batch): that account, named; null when yours.
+ * The same ownership data the card uses, so the card and step ② never disagree.
+ */
+export function assetsOwnerOf(
+	report: Report,
+	changes: readonly { account: string }[]
+): { owner: { address: string; safe: boolean } } | null {
+	const what = (report as { overview?: { what?: { conditions?: unknown[] } } | null }).overview
+		?.what;
+	const belongs = (what?.conditions ?? []).find((c) => tag(c) === 'AssetsBelongTo') as
+		{ account?: { address?: string | null; kind?: unknown; is_signer?: boolean } } | undefined;
+	const a = belongs?.account;
+	if (!a?.address || a.is_signer) return null;
+	const owner = a.address.toLowerCase();
+	// Only when the changes are that account's (each of them): else they are said as they are.
+	if (changes.length && !changes.every((c) => lower(c.account) === owner)) return null;
+	return { owner: { address: a.address, safe: tag(a.kind) === 'Safe' } };
+}
+
+/**
+ * A signed message's terms from the overview's typed slots (an order's Gives, Get, consideration
+ * counts; an allowance's members and spender), for step ④ in the reader's words.
+ */
+function signedTerms(report: Report, addressValue: (address: string) => DigestValue): DigestRow[] {
+	if (!report.signature) return [];
+	const what = (report as { overview?: { what?: { slots?: unknown[]; grade?: unknown } } | null })
+		.overview?.what;
+	if (!what) return [];
+	type S = { kind: string; role?: unknown };
+	const slots = (what.slots ?? []) as S[];
+	const find = <T>(kind: string, role?: string) =>
+		slots.find((x) => x.kind === kind && (!role || tag(x.role) === role)) as (S & T) | undefined;
+	const grade = gradeOfCore(what.grade);
+	type Asset = {
+		address?: string | null;
+		symbol?: string | null;
+		native?: boolean;
+		symbol_is_claim?: boolean;
+		identity?: { name?: string | null } | null;
+	};
+	type Amt = { text?: string; value?: string | null; unlimited?: boolean };
+	const amount = (asset: Asset, a: Amt | null | undefined, count?: number): DigestValue => {
+		const symbol = asset.symbol ?? (asset.native ? 'ETH' : (asset.identity?.name ?? null)) ?? null;
+		const token = asset.address ?? null;
+		const claim = ownClaim(report, token, !!asset.symbol && asset.symbol_is_claim);
+		// The typed amount, said by the shared formatter (no limit, at least…); a count of NFTs as is.
+		if (a)
+			return {
+				kind: 'amount',
+				text: a.value ?? a.text ?? '',
+				symbol,
+				token,
+				claim,
+				amount: a as AmountLike
+			};
+		return {
+			kind: 'amount',
+			text: count != null ? String(count) : '',
+			symbol,
+			token,
+			claim,
+			exact: true
+		};
+	};
+	const rows: DigestRow[] = [];
+	const row = (id: string, word: DigestLabel, values: DigestValue[]) =>
+		rows.push({ id: `signed:${id}`, label: { word }, values, grade, keys: [] });
+	const gives = find<{ items: { asset: Asset; count: number; amount?: Amt | null }[] }>('Gives');
+	if (gives?.items.length) {
+		const total = find<{ count: number }>('Count', 'Items')?.count;
+		const items = [...gives.items]
+			.sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+			.map((i) => amount(i.asset, i.amount, i.amount ? undefined : i.count));
+		row('gives', 'orderGives', [
+			...(total ? [{ kind: 'count', n: total, of: 'items' } as DigestValue] : []),
+			{ kind: 'list', items, shown: 3 }
+		]);
+	} else {
+		const asset = find<{ asset: Asset }>('Asset', 'Give');
+		if (asset)
+			row('gives', 'orderGives', [
+				amount(asset.asset, find<{ amount: Amt }>('Amount', 'Give')?.amount)
+			]);
+	}
+	const get = find<{ asset: Asset }>('Asset', 'Get');
+	if (get)
+		row('gets', 'orderGets', [amount(get.asset, find<{ amount: Amt }>('Amount', 'Get')?.amount)]);
+	const others = find<{ count: number }>('Count', 'ConsiderationToOthers')?.count;
+	if (others) row('others', 'orderToOthers', [{ kind: 'count', n: others, of: 'items' }]);
+	const members = find<{ members: { asset: Asset; amount?: Amt | null }[] }>('Allowances');
+	const permitted = slots.filter((x) => x.kind === 'Asset' && tag(x.role) === 'Permitted') as (S & {
+		asset: Asset;
+	})[];
+	const allowances = members?.members.length
+		? members.members.map((m) => amount(m.asset, m.amount))
+		: permitted.length === 1
+			? [amount(permitted[0].asset, find<{ amount: Amt }>('Amount', 'Permitted')?.amount)]
+			: [];
+	if (allowances.length)
+		row('allowances', 'allowance', [{ kind: 'list', items: allowances, shown: 3 }]);
+	const spender = find<{ party: { address?: string | null } }>('Party', 'Spender')?.party.address;
+	if (allowances.length && spender && ADDRESS.test(spender))
+		row('spender', 'spender', [addressValue(spender)]);
+	return rows;
+}
+
+/** The core's fact that the signer's account is delegated (EIP-7702), by its label. */
+export const SIGNER_DELEGATED = "The signer's account is delegated (EIP-7702)";
+
+/**
+ * Whose code the signer's own account runs (EIP-7702), a fact read from its code on chain: the
+ * core's typed `Overview.signer_delegation` (round 23), its grade from its basis. A report from
+ * before that slot existed (no `signer_delegation` key at all: the showcase's older recordings)
+ * falls back to the fact `SIGNER_DELEGATED`, its addresses only (no words are read); a report
+ * that has the slot and says none (`null`) has none.
+ */
+export function signerDelegationOf(
+	report: Report
+): { account: string; delegate: string; grade: Grade | null; block: string | null } | null {
+	const ov = (report as unknown as { overview?: Record<string, unknown> | null }).overview;
+	if (ov && 'signer_delegation' in ov) {
+		const d = ov.signer_delegation as
+			{ account?: string; delegate?: string; block?: unknown; basis?: Basis } | null | undefined;
+		if (!d?.account || !d.delegate) return null;
+		return {
+			account: d.account,
+			delegate: d.delegate,
+			grade: (d.basis ? gradeOfBasis(d.basis) : null) ?? 'fact',
+			block: d.block != null ? String(d.block) : null
+		};
+	}
+	const f = report.facts.find((x) => x.label === SIGNER_DELEGATED);
+	if (!f) return null;
+	const found = f.value.match(/0x[0-9a-fA-F]{40}/g) ?? [];
+	const from = requestOf(report)?.from?.toLowerCase();
+	const account = found.find((a) => a.toLowerCase() === from) ?? found[0];
+	const delegate = found.find((a) => a.toLowerCase() !== account?.toLowerCase());
+	if (!account || !delegate) return null;
+	return { account, delegate, grade: gradeOfBasis(f.basis) ?? 'fact', block: null };
+}
+
+/**
+ * The block an address profile was read at is not today's (`AddressProfile.at_time`, core round
+ * 23: the block's own time): its ages are counted from that block, so they read "before this
+ * block", never "ago" (a case recorded in 2025 is not "deployed 2 days ago" today).
+ */
+export function readBeforeToday(
+	p: { at_time?: unknown } | null | undefined,
+	now = Date.now() / 1000
+): boolean {
+	const t = p?.at_time == null ? NaN : Number(p.at_time);
+	return Number.isFinite(t) && now - t > 86_400;
 }
 
 /** The step digests of one report. */
@@ -490,18 +680,40 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 		});
 	}
 	const signature = !!report.signature;
-	// A signature's signer is the signature section's (the envelope types a transaction's sender).
-	const signer = signature && !envelope?.from ? fact('Signer') : null;
-	const sender = envelope?.from ?? signer?.value ?? null;
-	if (sender && ADDRESS.test(sender)) {
+	// The account the request names to sign it (the envelope's typed `signer`), one name per
+	// perspective: 签名者 / Signer (智能账户 for a user operation), or 发送方 / Sender for a
+	// transaction entered by its hash.
+	const signerOf = (envelope as { signer?: string | null } | null)?.signer ?? null;
+	if (signerOf && ADDRESS.test(signerOf)) {
+		const method = envelope?.method ? tag(envelope.method) : '';
 		request.push({
 			id: 'from',
-			label: { word: signature ? 'signer' : 'from' },
-			values: [addressValue(sender, true)],
-			grade: signer ? gradeOfBasis(signer.basis) : 'fact',
+			label: {
+				word:
+					ctx.perspective === 'observer'
+						? 'sender'
+						: method === 'EthSendUserOperation'
+							? 'smartAccount'
+							: 'signer'
+			},
+			values: [addressValue(signerOf, true)],
+			grade: 'fact',
 			keys: ['From', 'Signer', 'Sender (smart account)']
 		});
 	}
+	// The signer's own account runs a delegate's code (EIP-7702): who it runs, a fact read on chain.
+	const ownCode = signerDelegationOf(report);
+	if (ownCode)
+		request.push({
+			id: 'signerDelegated',
+			label: { word: 'signerDelegated' },
+			values: [
+				addressValue(ownCode.delegate),
+				{ kind: 'word', word: 'delegateCode', joined: true }
+			],
+			grade: ownCode.grade,
+			keys: [SIGNER_DELEGATED]
+		});
 	if (envelope?.to && ADDRESS.test(envelope.to)) {
 		request.push({
 			id: 'to',
@@ -615,6 +827,8 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 						}
 					],
 					grade: gradeOfBasis(card.source_basis),
+					// Its mark: the channels' own answer ("not found" included) is their claim.
+					basis: card.source_basis,
 					keys: ['Sources', 'Local compile', 'source']
 				});
 			// The compiler its sources name (reproduced: the one run here; else the channel's word).
@@ -754,6 +968,8 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 					: [])
 			],
 			grade: gradeOf(basis),
+			// Its mark: a channel's ABI is a claim, a selector database's guess an inference.
+			basis,
 			args,
 			argsInView: view !== null,
 			view,
@@ -827,8 +1043,16 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 		[]) as AttemptedMovement[];
 	// The run's own reads of a token (core round 21d/e): its symbol and decimals.
 	const runTokens = (
-		sim as { tokens?: { token: string; symbol?: string | null; decimals?: unknown }[] } | null
+		sim as {
+			tokens?: {
+				token: string;
+				symbol?: string | null;
+				decimals?: unknown;
+				symbol_cleaning?: { removed: string[]; cut_from?: number | null } | null;
+			}[];
+		} | null
 	)?.tokens;
+	const reverted = ['Reverts', 'Halted'].includes(tag(sim?.outcome));
 	attempted.forEach((m, i) => {
 		const t = tokenOf(report, m.token);
 		const read = runTokens?.find((x) => x.token.toLowerCase() === m.token.toLowerCase());
@@ -850,12 +1074,31 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 							: { value: m.amount_raw, text: m.amount_raw, raw: true },
 					symbol: m.symbol ?? t?.symbol ?? read?.symbol ?? null,
 					token: m.token,
-					claim: t?.claim ?? (m.symbol != null || read?.symbol != null)
+					// The run's own read of the symbol, cleaned where it entered: said beside it.
+					cleaning:
+						m.symbol == null && t?.symbol == null && read?.symbol != null
+							? (read.symbol_cleaning ?? null)
+							: null,
+					// From whichever source gave the symbol shown: the movement's or the run's own read
+					// (the token's answer), else the report's naming of it.
+					claim: ownClaim(
+						report,
+						m.token,
+						m.symbol != null ? true : t?.symbol != null ? t.claim === true : read?.symbol != null
+					)
 				},
 				{ kind: 'address', address: m.from },
 				{ kind: 'word', word: 'to' },
 				{ kind: 'address', address: m.to },
-				{ kind: 'word', word: m.transfer_completed ? 'completed' : 'notCompleted' }
+				// A transfer that ran before the whole call reverted is undone with it: never "done".
+				{
+					kind: 'word',
+					word: !m.transfer_completed
+						? 'notCompleted'
+						: reverted
+							? 'reachedThenReverted'
+							: 'completed'
+				}
 			],
 			grade: gradeOr(m.basis, 'simulation')
 		});
@@ -893,7 +1136,8 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 						token: c.asset.address ?? null,
 						signed: true,
 						amount: c.amount,
-						sign: out ? '−' : '+'
+						sign: out ? '−' : '+',
+						claim: ownClaim(report, c.asset.address, !!c.asset.symbol && c.asset.symbol_is_claim)
 					};
 		};
 		// A row's grade: the weakest of its changes' (an inconclusive one: none).
@@ -905,10 +1149,10 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 			const mineTyped = shown.filter((c) => c.is_signer);
 			run.push({
 				id: 'changes',
-				label: { word: 'changes' },
+				label: assetsOwnerOf(report, mineTyped) ?? { word: 'changes' },
 				values: mineTyped.length
 					? mineTyped.map(changeValue)
-					: [{ kind: 'word', word: 'noChange' }],
+					: [{ kind: 'word', word: reportPower(report) ? 'noChangePower' : 'noChange' }],
 				grade: mineTyped.length ? changesGrade(mineTyped) : 'simulation',
 				keys: mineTyped.length ? mineTyped.map((c) => keyOf(c.source)) : ['Balances']
 			});
@@ -918,10 +1162,14 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 				const k = lower(c.account);
 				accounts.set(k, [...(accounts.get(k) ?? []), c]);
 			}
+			// The request's signer (who the card calls "you") is never "another account" (u23 F11).
+			const signer = lower(
+				String((report as { request?: { signer?: string | null } }).request?.signer ?? '')
+			);
 			for (const [k, list] of accounts)
 				run.push({
 					id: `changes:${k}`,
-					label: { word: 'otherChanges' },
+					label: { word: signer && k === signer ? 'signerChanges' : 'otherChanges' },
 					values: [
 						ADDRESS.test(list[0].account)
 							? addressValue(list[0].account)
@@ -947,6 +1195,7 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 						difference: d.difference,
 						symbol: tokenOf(report, d.token)?.symbol ?? null,
 						token: d.token,
+						claim: ownClaim(report, d.token, tokenOf(report, d.token)?.claim === true),
 						rounding: d.rounding
 					}
 				],
@@ -970,7 +1219,7 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 							token: c.token ?? null,
 							signed: true
 						}))
-					: [{ kind: 'word', word: 'noChange' }],
+					: [{ kind: 'word', word: reportPower(report) ? 'noChangePower' : 'noChange' }],
 				grade: mine.length ? gradeOfBasis(mine[0].basis) : 'simulation',
 				keys: mine.length ? mine.map((c) => c.asset) : ['Balances']
 			});
@@ -1251,6 +1500,10 @@ export function digestOf(report: Report, ctx: DigestContext): Digest {
 			claim: fromClaim
 		});
 	}
+
+	// ④ A signed message's own terms, typed (the overview's slots): what an order gives and gets,
+	// what an allowance grants and to whom; the core's sentences about them stay in the log.
+	inferred.push(...signedTerms(report, addressValue));
 
 	return placeByGrade({
 		facts: ordered,
@@ -1982,7 +2235,7 @@ export function partiesOf(
 			noProfile: x && !p && (why || sk === 'Pending') ? { why, pending: sk === 'Pending' } : null,
 			lists: lists && answered.lists ? { ...lists, answered: answered.lists } : lists,
 			answered,
-			pinned: !!(answered.lists || answered.profile),
+			pinned: !!(answered.lists || answered.profile) || readBeforeToday(p),
 			// The lists asked, by their titles (the report's typed lists), else their ids.
 			asked: (x?.lists?.asked ?? []).map((id) => titles.get(id) ?? id)
 		});

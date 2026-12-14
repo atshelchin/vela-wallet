@@ -1,19 +1,30 @@
 /**
- * The interface language: chosen with the header switch (kept in
- * localStorage), by `?lang=` in the URL, or from `navigator.languages`.
- * `<html lang>` and `dir` follow it. Components read words from `i18n.t`.
+ * The interface language of the page: the locale its URL is in (the prefix, English at the root;
+ * #lib/locale/url.ts), applied by the root layout on the server and in the browser alike, and
+ * again on every navigation. Choosing another language is following a link to the same page in
+ * it (the header's language menu). `<html lang>` and `dir` follow it. Components read words from
+ * `i18n.t`, and build internal links with `i18n.href`.
+ *
+ * /embed is the exception: it lives in someone else's page, so its language is its embedder's
+ * (`lang` in its fragment or message), else the browser's (never Elume's saved choice).
  */
 import { browser } from '$app/env';
+import type { ResolvedPathname } from '$app/types';
+import { readsCoreLanguage, REGISTRY, type ServedLocale } from '#lib/locale/registry.ts';
+import { matchTag } from '#lib/locale/negotiate.ts';
+import { localePath, rooted } from '#lib/locale/url.ts';
 import {
 	DEFAULT_LOCALE,
 	localeOf,
+	localeOfTag,
 	LOCALES,
 	negotiate,
 	type Locale,
 	type LocaleCode
 } from './locales.ts';
 
-const KEY = 'elume.lang';
+/** The visitor's explicit choice (the menu, the banner), kept only to stop offering another. */
+export const CHOICE_KEY = 'elume.lang';
 
 /**
  * On the server, each request renders in its own language: pages render
@@ -23,7 +34,7 @@ const KEY = 'elume.lang';
  * module's own state is used.
  */
 export interface RequestLocale {
-	getStore(): { code: LocaleCode } | undefined;
+	getStore(): { code: LocaleCode; zone?: string } | undefined;
 }
 const perRequest = () =>
 	browser ? undefined : (globalThis as { __elumeLocale?: RequestLocale }).__elumeLocale?.getStore();
@@ -32,6 +43,7 @@ class I18n {
 	#code: LocaleCode = $state(DEFAULT_LOCALE);
 	#started = false;
 
+	/** The string tables' key (`en`, `zh`). */
 	get code(): LocaleCode {
 		return perRequest()?.code ?? this.#code;
 	}
@@ -45,61 +57,64 @@ class I18n {
 		return localeOf(this.code) ?? LOCALES[0];
 	}
 
+	/** The registry's locale code (`en`, `zh-CN`). */
+	get tag(): ServedLocale {
+		return this.locale.tag;
+	}
+
 	get t() {
 		return this.locale.messages;
 	}
 
-	/** True when the interface is not English, so the core's English text is marked. */
+	/** True when the interface is not in the core's language, so the core's English text is marked. */
 	get foreign(): boolean {
-		return this.code !== 'en';
+		return !readsCoreLanguage(this.code);
 	}
 
+	/**
+	 * An internal page path in the page's language: `href={i18n.href(resolve('/cases'))}` →
+	 * "/zh-hans/cases" on a Simplified Chinese page. Every internal link goes through it. Always
+	 * from the root (a server render's relative paths are made absolute first).
+	 */
+	href(path: string): ResolvedPathname {
+		return localePath(this.tag, rooted(path)) as ResolvedPathname;
+	}
+
+	/** /embed only: its embedder's `lang` from the URL, else the browser's languages. */
 	start() {
 		if (!browser || this.#started) return;
 		this.#started = true;
 		const here = new URL(location.href);
-		const fromUrl = here.searchParams.get('lang');
-		// /embed: its `lang`, else the browser's languages; the visitor's saved choice is elume's.
-		const embed = here.pathname.startsWith('/embed');
-		let saved: string | null = null;
-		try {
-			saved = embed ? null : localStorage.getItem(KEY);
-		} catch {
-			// Storage refused: the browser's languages decide.
-		}
-		const asked = localeOf(fromUrl)?.code;
-		if (embed) {
-			this.apply((asked ?? negotiate(navigator.languages ?? [])) as LocaleCode);
+		if (!here.pathname.startsWith('/embed')) {
+			// The language cookie of the old `?lang=` scheme: no server reads it any more.
+			if (document.cookie.includes(`${CHOICE_KEY}=`)) {
+				document.cookie = `${CHOICE_KEY}=; path=/; max-age=0; samesite=lax`;
+			}
 			return;
 		}
-		const code = asked ?? localeOf(saved)?.code ?? negotiate(navigator.languages ?? []);
-		// `?lang=` sticks: a link in Chinese keeps the next pages in Chinese.
-		if (asked) this.set(asked as LocaleCode);
-		else this.apply(code as LocaleCode);
+		const tag = matchTag(here.searchParams.get('lang'));
+		const asked = tag ? localeOfTag(tag)?.code : undefined;
+		this.apply(asked ?? negotiate(navigator.languages ?? []));
 	}
 
-	/** Switches the language; `persist` keeps the choice for later visits. */
-	set(code: LocaleCode, persist = true) {
-		this.apply(code);
-		if (persist) {
-			try {
-				localStorage.setItem(KEY, code);
-				// The server renders the next page in it too.
-				document.cookie = `${KEY}=${code}; path=/; max-age=31536000; samesite=lax`;
-			} catch {
-				// Not kept: it still applies to this page.
-			}
-		}
-	}
-
+	/** Shows the page in `code` (the root layout from the URL; /embed from its embedder). */
 	apply(code: LocaleCode) {
 		this.code = code;
 		if (browser) {
-			document.documentElement.lang = this.locale.intl;
-			document.documentElement.dir = this.locale.dir;
-			// The page now reads in the chosen language: show it (see app.html).
-			document.documentElement.classList.remove('lang-pending');
+			const { htmlLang, dir } = REGISTRY[this.tag];
+			document.documentElement.lang = htmlLang;
+			document.documentElement.dir = dir;
 		}
+	}
+
+	/**
+	 * Same as `apply` (the page's language in place: /embed, component tests). Nothing is kept:
+	 * on the site, choosing a language is following a link (the second argument, once "persist",
+	 * is accepted and ignored).
+	 */
+	set(code: LocaleCode, _persist?: boolean) {
+		void _persist;
+		this.apply(code);
 	}
 }
 

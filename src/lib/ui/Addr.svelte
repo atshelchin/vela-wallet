@@ -9,7 +9,8 @@
 	import { i18n } from './i18n/index.svelte.ts';
 	import { shortAddress } from './gist/render.ts';
 
-	let { value }: { value: string } = $props();
+	/** `shown`: the short form to show instead (the card's, beside an AI sentence). */
+	let { value, shown }: { value: string; shown?: string } = $props();
 	let copied = $state(false);
 	async function copy() {
 		if (await copyText(value, i18n.t.common.address)) {
@@ -25,7 +26,7 @@
 	class:copied
 	title={value}
 	aria-label={i18n.t.ticket.copyAddress(value)}
-	onclick={copy}>{shortAddress(value)}</button
+	onclick={copy}>{shown ?? shortAddress(value)}</button
 >
 
 <style>

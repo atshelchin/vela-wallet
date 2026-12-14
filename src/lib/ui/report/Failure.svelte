@@ -9,9 +9,10 @@
 <script lang="ts">
 	import { i18n } from '../i18n/index.svelte.ts';
 	import { simpleOf } from '../i18n/simple/index.ts';
-	import OriginalMark from '../OriginalMark.svelte';
 	import type { Mode } from './mode.svelte.ts';
 	import { idPrefix } from './ids.ts';
+	import Msg from '../msg/Msg.svelte';
+	import { msgOf } from '../msg/types.ts';
 
 	const P = idPrefix();
 
@@ -31,6 +32,8 @@
 				standing: unknown;
 				rows: { depth: number; name: string; ty: string; value: string }[];
 			} | null;
+			/** The detail as a core message (a batch's rule, an object's fields): worded here. */
+			msg?: unknown;
 		};
 		/** The request as pasted. */
 		input: string;
@@ -44,6 +47,8 @@
 	const selector = $derived(/^"?(0x[0-9a-fA-F]{8})/.exec(input.trim())?.[1] ?? null);
 	const m = $derived(simpleOf(i18n.code).failure);
 	const known = $derived(m.known[error.title]);
+	/** The detail as the core's message, worded in this interface's language. */
+	const said = $derived(msgOf(error));
 	const calldata = $derived(error.title === 'Calldata only');
 	let to = $state('');
 	let from = $state('');
@@ -74,7 +79,10 @@
 >
 	{#if known}
 		<h2 id="{P}error-title">{known.title}</h2>
-		<p>{known.body}</p>
+		{#if said}<p data-testid="failure-msg">
+				<Msg msg={said} code={i18n.code} intl={i18n.locale.intl} />
+			</p>
+		{:else}<p>{known.body}</p>{/if}
 	{:else}
 		<h2 id="{P}error-title" lang="en">{error.title}</h2>
 		<p lang="en">{error.detail}</p>
@@ -139,10 +147,11 @@
 
 	<!-- Parameters that cannot be used: the core names the field; that is the point, in both modes.
 	     A fixed detail the interface's words already say whole is not repeated in English. -->
-	{#if known && !known.whole && (mode === 'pro' || error.title === 'Malformed parameters')}
+	{#if known && !known.whole && !said && (mode === 'pro' || error.title === 'Malformed parameters')}
 		<div class="core">
 			<p class="core-h">
-				{m.original}{#if i18n.foreign}<OriginalMark compact />{/if}
+				<!-- The label says the detail is the core's own words (in English: "原文" in Chinese). -->
+				{m.original}
 			</p>
 			<p lang="en">{error.detail}</p>
 		</div>

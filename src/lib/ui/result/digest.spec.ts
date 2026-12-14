@@ -61,11 +61,12 @@ describe('step digests', () => {
 	for (const { id, report } of CASES) {
 		it(`${id}: every label and word is worded in zh and en; values are things`, () => {
 			const d = digestOf(report, ctxOf(report));
-			for (const code of ['zh', 'en']) {
+			for (const code of ['zh', 'en'] as const) {
 				const w = LAYER_WORDS[code].digest;
 				for (const r of rows(d)) {
 					if ('word' in r.label) expect(w.label[r.label.word], r.label.word).toBeTruthy();
 					else if ('claimant' in r.label) expect(r.label.claimant.length).toBeGreaterThan(0);
+					else if ('owner' in r.label) expect(r.label.owner.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
 					else expect(r.label.party.length).toBeGreaterThan(0);
 					for (const v of r.values) {
 						if (v.kind === 'word') expect(w.word[v.word], v.word).toBeTruthy();
@@ -273,7 +274,7 @@ describe('step digests', () => {
 			expect.objectContaining({ kind: 'address', address: TO })
 		]);
 		expect(others.map((r) => (r.values[1] as { sign?: string }).sign)).toEqual(['−', '+']);
-		for (const code of ['zh', 'en'])
+		for (const code of ['zh', 'en'] as const)
 			expect(LAYER_WORDS[code].digest.label.otherChanges).toBeTruthy();
 	});
 
@@ -553,7 +554,7 @@ describe('parties: the core’s tags and profiles', () => {
 			'DeployedDaysBefore',
 			'SourceByChannel'
 		]);
-		expect(PARTY_WORDS.zh.tag(p.tags[0])).toBe('在 OFAC sanctions 名单上');
+		expect(PARTY_WORDS.zh.tag(p.tags[0])).toBe('在 OFAC 制裁名单上');
 		expect(PARTY_WORDS.en.tag(p.tags[0])).toBe('on the OFAC sanctions list');
 		expect(PARTY_WORDS.zh.tag(p.tags[2])).toBe('8 天前部署');
 		expect(PARTY_WORDS.en.tag(p.tags[2])).toBe('deployed 8 days ago');
@@ -599,7 +600,7 @@ describe('parties: the core’s tags and profiles', () => {
 			lists: [{ title: 'ScamSniffer', why: 'HTTP 500' }]
 		});
 		// Every word worded.
-		for (const code of ['zh', 'en'])
+		for (const code of ['zh', 'en'] as const)
 			for (const l of [...lines, p.lists!]) {
 				expect(PARTY_WORDS[code].label[l.key]).toBeTruthy();
 				for (const v of l.values)
@@ -620,7 +621,7 @@ describe('parties: the core’s tags and profiles', () => {
 		card.profile = {
 			status: {
 				kind: 'NotAsked',
-				why: 'elume knows no explorer for this chain',
+				why: 'Elume knows no explorer for this chain',
 				reason: { kind: 'ChainNotCovered' }
 			}
 		} as never;
@@ -638,7 +639,7 @@ describe('parties: the core’s tags and profiles', () => {
 			for (const p of partiesOf(report, { chainId: '1' })) {
 				const card = cards.find((c) => c!.address.toLowerCase() === p.address.toLowerCase())!;
 				expect(p.tags).toEqual(card.context?.tags ?? []);
-				for (const code of ['zh', 'en'])
+				for (const code of ['zh', 'en'] as const)
 					for (const t of p.tags) expect(PARTY_WORDS[code].tag(t)).toBeTruthy();
 			}
 		}
@@ -681,7 +682,7 @@ describe('parties: the core’s tags and profiles', () => {
 		).like;
 		expect(PARTY_WORDS.zh.likeListed(like)).toBe('符号与 Uniswap 名单上的 USDC 相同，地址不同');
 		expect(PARTY_WORDS.zh.unlisted(2)).toBe('另有 2 个不在任何名单上的代币');
-		for (const code of ['zh', 'en'])
+		for (const code of ['zh', 'en'] as const)
 			for (const k of ['Same', 'CaseDiffers', 'HiddenCharacters', 'LookAlike'])
 				expect(
 					PARTY_WORDS[code].likeListed({ ...like, likeness: { kind: k } as never })
@@ -702,7 +703,9 @@ describe('parties: the core’s tags and profiles', () => {
 		);
 		const en =
 			'The code that runs is stored in the proxy, so whoever controls it can switch it to other code at any time. What follows describes it as it is now.';
-		expect(detailOf('Upgradeable proxy', en, null, 'zh', 'zh-CN')).toMatch(/^实际运行的代码/);
+		// Said as it is: the proxy stores the implementation's address (the core's English says "the
+		// code … is stored in the proxy", a request to the core).
+		expect(detailOf('Upgradeable proxy', en, null, 'zh', 'zh-CN')).toMatch(/^代理合约里存着/);
 		expect(detailOf('Upgradeable proxy', `${en} Changed.`, null, 'zh', 'zh-CN')).toBeNull();
 		expect(detailOf('Upgradeable proxy', en, null, 'en', 'en')).toBeNull();
 	});
@@ -724,7 +727,7 @@ describe('parties: the core’s tags and profiles', () => {
 				})
 			)
 		];
-		for (const code of ['zh', 'en']) {
+		for (const code of ['zh', 'en'] as const) {
 			const said = all.map((d) => detailText(d as never, code, code === 'zh' ? 'zh-CN' : 'en'));
 			for (const t of said) expect(t).toMatch(/\S/);
 			expect(new Set(said).size).toBe(all.length);
@@ -842,7 +845,7 @@ describe('parties: the core’s tags and profiles', () => {
 		expect(partiesOf(live, { chainId: '1' })[0].pinned).toBe(false);
 		expect(
 			PARTY_WORDS.zh.tag({ kind: 'OnNoList' }, { asked: ['OFAC sanctions', 'ScamSniffer'] })
-		).toBe('不在所查的 2 份名单上：OFAC sanctions、ScamSniffer');
+		).toBe('不在所查的 2 份名单上：OFAC 制裁名单、ScamSniffer');
 		expect(PARTY_WORDS.en.tag({ kind: 'OnNoList' }, { asked: ['A', 'B'] })).toBe(
 			'on none of the 2 lists checked: A, B'
 		);
@@ -915,7 +918,7 @@ describe('call views and digests', () => {
 		expect(d.rows.map((r) => r.term)).toEqual(['domain', 'eip712']);
 		expect(d.gaps).toEqual([{ term: 'message', name: 'Message Hash', why: 'no message' }]);
 		if (sep) expect(compareOf(report).some((r) => r.key === 'separator')).toBe(false);
-		for (const code of ['zh', 'en'])
+		for (const code of ['zh', 'en'] as const)
 			for (const r of d.rows) {
 				expect(PARTY_WORDS[code].compare.term[r.term]).toBeTruthy();
 				expect(PARTY_WORDS[code].compare.hint[r.term]).toBeTruthy();
@@ -963,7 +966,7 @@ describe('step heads', () => {
 		);
 	});
 
-	it('once a step has shown a result for an inspection, it never flickers back to “checking”', () => {
+	it('once a step has shown a result for an inspection, it never flickers back to “checking”', async () => {
 		const report = byId('uniswap-swap');
 		const L = layersOf(report);
 		const d = digestOf(report, ctxOf(report));
@@ -998,6 +1001,15 @@ describe('step heads', () => {
 		expect(steady.of(one, 'simulation', L.simulation, pendingRun, true, report, w, f)).toEqual(
 			shown
 		);
+		// The same request posted again (an embed) is another run: it starts afresh (review 6, 16).
+		const again = inspectionKey(report, { input: 'a', chain: '1', at_block: '' }, 1);
+		expect(again).not.toBe(inspectionKey(report, { input: 'a', chain: '1', at_block: '' }, 0));
+		const { InspectEvent } = await import('#lib/core/inspect.ts');
+		const { inspectionRun } = await import('#lib/core/runs.ts');
+		const before = inspectionRun();
+		InspectEvent.inspect();
+		expect(inspectionRun()).toBe(before + 1);
+		expect(inspectionKey(report, { input: 'a', chain: '1', at_block: '' })).not.toBe(one);
 		// Another inspection (another request, chain or block) starts afresh.
 		const two = inspectionKey(report, { input: 'a', chain: '1', at_block: '123' });
 		expect(two).not.toBe(one);
@@ -1022,7 +1034,8 @@ describe('typed arguments and digests the core added (round 20)', () => {
 		expect(argNoteOf({ kind: 'UtcTime', text_utc: 't' })).toEqual({ utc: 't' });
 		expect(argNoteOf({ kind: 'Bytes32', short: '0x12…' })).toEqual({});
 		expect(argNoteOf(null)).toEqual({});
-		for (const code of ['zh', 'en']) expect(LAYER_WORDS[code].digest.lowBitsSender).toBeTruthy();
+		for (const code of ['zh', 'en'] as const)
+			expect(LAYER_WORDS[code].digest.lowBitsSender).toBeTruthy();
 	});
 
 	it('a user operation’s hash is a digest term of step ⑤, worded in both locales', () => {
@@ -1043,7 +1056,7 @@ describe('typed arguments and digests the core added (round 20)', () => {
 		const d = compareDigestsOf(report);
 		expect(d.rows.map((r) => r.term)).toEqual(['userOpHash']);
 		expect(d.gaps.map((g) => g.term)).toEqual(['userOpHash']);
-		for (const code of ['zh', 'en']) {
+		for (const code of ['zh', 'en'] as const) {
 			expect(PARTY_WORDS[code].compare.term.userOpHash).toBeTruthy();
 			expect(PARTY_WORDS[code].compare.hint.userOpHash).toBeTruthy();
 		}

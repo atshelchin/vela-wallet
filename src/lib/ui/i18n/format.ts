@@ -6,7 +6,8 @@ export type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other
 
 export function pluralFor(intl: string) {
 	const rules = new Intl.PluralRules(intl);
-	const numbers = new Intl.NumberFormat(intl);
+	// Grouped always, as amounts are (Italian `Intl` would print a four-digit count as "1234").
+	const numbers = new Intl.NumberFormat(intl, { useGrouping: 'always' });
 	/** `n` formatted, then the form for it: `count(3, {one: 'fact', other: 'facts'})` → "3 facts". */
 	const count = (n: number, forms: PluralForms, join = ' ') =>
 		`${numbers.format(n)}${join}${forms[rules.select(n)] ?? forms.other}`;
@@ -15,18 +16,21 @@ export function pluralFor(intl: string) {
 }
 
 import { localTime } from '#lib/format/time.ts';
+import { readerZone } from '#lib/locale/zone.ts';
 
 export { localTime };
 
+/** Days and times in the reader's zone (#lib/locale/zone.ts), whatever the language. */
 export function dateFor(intl: string) {
-	const day = new Intl.DateTimeFormat(intl, {
-		year: 'numeric',
-		month: 'long',
-		day: 'numeric',
-		timeZone: intl.toLowerCase().startsWith('zh') ? 'Asia/Shanghai' : 'UTC'
-	});
+	const day = (seconds: number) =>
+		new Intl.DateTimeFormat(intl, {
+			year: 'numeric',
+			month: 'long',
+			day: 'numeric',
+			timeZone: readerZone()
+		}).format(new Date(seconds * 1000));
 	return {
-		day: (seconds: number) => day.format(new Date(seconds * 1000)),
+		day,
 		time: (ms: number) => localTime(ms / 1000, intl)
 	};
 }

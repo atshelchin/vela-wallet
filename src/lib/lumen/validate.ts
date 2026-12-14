@@ -5,6 +5,9 @@
  * displayed (escaped by the framework), never used as a path or a key.
  */
 
+import { signThisReceived } from '#lib/signthis/received.ts';
+import { airKeysReceived } from '#lib/airkeys/received.ts';
+
 /** The most a received request may weigh. */
 export const MAX_REQUEST_BYTES = 1024 * 1024;
 
@@ -39,6 +42,10 @@ export interface ReceivedRequest {
 	chain?: string;
 	at?: string;
 	appData?: string;
+	/** A SignThis request (#lib/signthis/received.ts): its exact bytes, for /inspect's `#r=`. */
+	signthis?: Uint8Array;
+	/** An AirKeys message (#lib/airkeys/received.ts): its exact bytes, for /inspect's `#r=`. */
+	airkeys?: Uint8Array;
 }
 
 export type Received =
@@ -140,6 +147,10 @@ function requestProblem(value: unknown): ReceivedProblem | null {
  */
 export function readReceived(bytes: Uint8Array): Received {
 	if (bytes.length === 0) return fail({ code: 'empty' });
+	const signthis = signThisReceived(bytes);
+	if (signthis) return signthis;
+	const airkeys = airKeysReceived(bytes);
+	if (airkeys) return airkeys;
 	if (bytes.length > MAX_REQUEST_BYTES) return fail({ code: 'too-large', bytes: bytes.length });
 	let text: string;
 	try {

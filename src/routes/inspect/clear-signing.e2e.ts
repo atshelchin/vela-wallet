@@ -88,7 +88,7 @@ const transfer = (to: string) => ({
 async function inspectTrusting(page: Page, auditors: string, request: unknown) {
 	await paste(page, request);
 	await openSettings(page);
-	await page.getByLabel('ERC-8176 auditors you trust').fill(auditors);
+	await page.getByLabel('Auditors you trust').fill(auditors);
 	await page.getByRole('button', { name: 'Inspect', exact: true }).click();
 }
 
@@ -161,7 +161,7 @@ test('an unknown token’s transfer uses the ERC-20 template, as an inference', 
 		'data-standing',
 		'Template'
 	);
-	await expect(part(page, 'inferences')).toContainText("Rendered with elume's ERC-20 template");
+	await expect(part(page, 'inferences')).toContainText("Rendered with Elume's ERC-20 template");
 });
 
 test('an unreachable registry is said, not skipped', async ({ page }) => {
@@ -178,6 +178,6 @@ test('an auditor that is not an address blocks inspecting', async ({ page }) => 
 	await page.goto('/inspect');
 	await paste(page, transfer(WCT));
 	await openSettings(page);
-	await page.getByLabel('ERC-8176 auditors you trust').fill('cyfrin');
+	await page.getByLabel('Auditors you trust').fill('cyfrin');
 	await expect(page.getByRole('alert')).toHaveText('"cyfrin" is not an auditor address');
 });

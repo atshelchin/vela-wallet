@@ -17,6 +17,8 @@
 	import { simpleOf } from '../i18n/simple/index.ts';
 	import { layerWordsOf } from '../result/headlines.ts';
 	import { overviewWordsOf } from '../result/words.ts';
+	/** Hex longer than 128 bytes: shown by its first line and its size, whole on asking. */
+	const isLongHex = (v: string) => /^0x[0-9a-fA-F]*$/.test(v) && v.length > 2 + 2 * 128;
 
 	export interface Arg {
 		name: string;
@@ -45,8 +47,13 @@
 	const isAddress = (v: string) => /^0x[0-9a-fA-F]{40}$/.test(v);
 	const isWord = (v: string) => /^0x[0-9a-fA-F]{64}$/.test(v);
 	const isNumber = (ty: string, v: string) => /^u?int\d*$/.test(ty) && /^\d+$/.test(v);
+	/** An array the core summarises by its length ("3 items"): the count, said in the locale. */
+	const items = (ty: string, v: string): number | null => {
+		const n = /\[\d*\]$/.test(ty) ? /^(\d+) items?$/.exec(v) : null;
+		return n ? Number(n[1]) : null;
+	};
 	const shown = $derived(all || full ? args : args.slice(0, SHOWN));
-	const you = $derived(i18n.code === 'zh' ? '你' : 'you');
+	const you = $derived(i18n.t.common.you);
 	const lowBits = $derived(layerWordsOf(i18n.code).digest.lowBitsSender);
 	const rawValue = $derived(layerWordsOf(i18n.code).digest.rawValue);
 	const interpretation = $derived(overviewWordsOf(i18n.code).grade.interpretation);
@@ -62,14 +69,29 @@
 					{a.name || m.failure.arg(i + 1)}{#if full}<span class="ty">{a.ty}</span>{/if}
 				</dt>
 				<dd>
-					{#if full && !isAddress(a.value)}<button
+					{#if full && isLongHex(a.value)}<!-- A long byte string: its first line and its size,
+						     the whole of it on asking (copyable). -->
+						<details class="blob" data-testid="arg-blob">
+							<summary
+								><span lang="en" class="mono">{a.value.slice(0, 2 + 2 * 32)}…</span><span
+									class="size"
+									>{layerWordsOf(i18n.code).digest.bytesOf((a.value.length - 2) / 2)}</span
+								></summary
+							><button
+								type="button"
+								class="word whole"
+								onclick={() => copyText(a.value, a.name || a.ty)}
+								><span lang="en">{a.value}</span></button
+							>
+						</details>{:else if full && !isAddress(a.value)}<button
 							type="button"
 							class="word whole"
 							title={a.value}
 							onclick={() => copyText(a.value, a.name || a.ty)}
-							><span lang="en" class:num={isNumber(a.ty, a.value)}
-								>{isNumber(a.ty, a.value) ? readable(a.value, intl).full : a.value}</span
-							></button
+							>{#if items(a.ty, a.value) != null}<span>{m.arrayItems(items(a.ty, a.value)!)}</span
+								>{:else}<span lang="en" class:num={isNumber(a.ty, a.value)}
+									>{isNumber(a.ty, a.value) ? readable(a.value, intl).full : a.value}</span
+								>{/if}</button
 						>{#if isNumber(a.ty, a.value) && /^\d{25,}$/.test(a.value)}<!-- A long integer: its hex too, copyable. --><button
 								type="button"
 								class="word whole hex"
@@ -102,6 +124,8 @@
 							><span lang="en">{a.value.slice(0, 10)}…{a.value.slice(-6)}</span></button
 						>{:else if isNumber(a.ty, a.value)}<span class="num"
 							>{readable(a.value, intl).text}</span
+						>{:else if items(a.ty, a.value) != null}<span
+							>{m.arrayItems(items(a.ty, a.value)!)}</span
 						>{:else}<span lang="en">{a.value}</span>{/if}
 					{#if a.you}<span class="you">{you}</span>{/if}
 					{#if a.note}<span class="note">{a.note}</span>{/if}
@@ -221,6 +245,17 @@
 		margin-left: 0;
 	}
 	@media (max-width: 40rem) {
+		.blob summary {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0 0.4rem;
+			cursor: pointer;
+			overflow-wrap: anywhere;
+		}
+		.blob .size {
+			color: var(--ink-3);
+			font-size: var(--text-xs);
+		}
 		/* Phone: the name and type over the value, the value the full width. */
 		.full .row {
 			grid-template-columns: minmax(0, 1fr);

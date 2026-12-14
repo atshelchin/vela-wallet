@@ -46,6 +46,9 @@ describe('glossary', () => {
 		// A name matches only as written; a lowercase word also capitalised.
 		expect(glossed('a safe place', 'en').some((x) => x.term)).toBe(false);
 		expect(glossed('Simulation shows it', 'en')[0].term).toBe('simulation');
+		// Capitalised the locale's way: Turkish "imza" opens a sentence as "İmza" (never "Imza").
+		expect(glossed('İmza zincire gitmez.', 'tr')[0]).toEqual({ text: 'İmza', term: 'signature' });
+		expect(glossed('Imza', 'tr').some((x) => x.term)).toBe(false);
 	});
 });
 

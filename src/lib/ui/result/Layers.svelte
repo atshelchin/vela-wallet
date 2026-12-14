@@ -12,6 +12,8 @@
 	to show, and once it has content later refinements update it in place.
 -->
 <script lang="ts">
+	import { stepText } from '../i18n/steps.ts';
+	import { perspectiveOf } from './perspective.ts';
 	import OriginalMark from '../OriginalMark.svelte';
 	import { localTimeOf } from '#lib/format/time.ts';
 	import { onMount, tick } from 'svelte';
@@ -19,12 +21,25 @@
 	import Provenance from '#lib/components/Provenance.svelte';
 	import Identicon from '../identity/Identicon.svelte';
 	import TokenDisc from '../identity/TokenDisc.svelte';
+	import Third from '../text/Third.svelte';
+	import Unbroken from '../text/Unbroken.svelte';
+	import MsgText from '../msg/Msg.svelte';
 	import { i18n } from '../i18n/index.svelte.ts';
-	import { coreTitle } from '#lib/brief/titles/index.ts';
+	import { colon } from '#lib/locale/numbers.ts';
+	import { CORE_LANGUAGE } from './source.ts';
 	import { short4, tag } from '#lib/brief/index.ts';
-	import { displayName } from '#lib/identity/name.ts';
+	import { chainLabel, displayName } from '#lib/identity/name.ts';
 	import { readable } from '#lib/format/amount.ts';
-	import { LAYERS, layersOf, type Layer, type LayerKey, type Row } from './layers.ts';
+	import { localClock } from '#lib/format/time.ts';
+	import { coreTitle } from '#lib/brief/titles/index.ts';
+	import {
+		LAYERS,
+		callHeadingOf,
+		layersOf,
+		type Layer,
+		type LayerKey,
+		type Row
+	} from './layers.ts';
 	import {
 		SteadyHeadlines,
 		inspectionKey,
@@ -33,7 +48,9 @@
 		stepHasContent
 	} from './headlines.ts';
 	import { amountShown } from '#lib/format/gist-amount.ts';
-	import { gradeOf, overviewWordsOf, type Grade } from './words.ts';
+	import { gradeOf, overviewWordsOf, type Grade, type Mark } from './words.ts';
+	import { markOfBasis, markOfProfileLine, markOfRow, undetermined } from './marks.ts';
+	import Icon from '../Icon.svelte';
 	import {
 		argNoteOf,
 		digestOf,
@@ -56,7 +73,9 @@
 		type ViewKey
 	} from './digest.ts';
 	import { partyWordsOf, tagAnswered } from './party-words.ts';
-	import { detailMore, detailOf } from './details.ts';
+	import { detailMore } from './details.ts';
+	import { cleaningText } from './card.ts';
+	import { GAPS, stepLayers, stepState, wordRow } from './rows.ts';
 	import CopyButton from '../CopyButton.svelte';
 	import Rendering from '#lib/components/Rendering.svelte';
 	import { resolve } from '$app/paths';
@@ -68,6 +87,8 @@
 	import { simpleOf } from '../i18n/simple/index.ts';
 	import { copyText } from '../announce.svelte.ts';
 	import { ETHEREUM_DATA } from '#lib/hosts.ts';
+	import TermsLine from '../summary/TermsLine.svelte';
+	import TapNote from '../text/TapNote.svelte';
 
 	let {
 		report,
@@ -100,16 +121,9 @@
 	/** The four checks, numbered; what is not known is stated inside the step it belongs to. */
 	const STEPS = ['facts', 'simulation', 'declarations', 'interpretation'] as const;
 	const NUM = ['①', '②', '③', '④', '⑤'];
-	const GAPS = 'gaps';
+	const SP = ' ';
 	/** The data service, by its name ("ethereum-data"), as a row's label. */
 	const DATA_HOST = new URL(ETHEREUM_DATA).host.split('.')[0];
-	/** Which step a not-known statement belongs to, by what it concerns. */
-	const stepOfSubject = (subject: string): LayerKey =>
-		subject === 'simulation'
-			? 'simulation'
-			: subject.startsWith('token:')
-				? 'declarations'
-				: 'facts';
 	/** A log entry's step, by the panel that wrote it (typed: the gathered part's origin). */
 	const stepOfLog = (e: { panel?: string }) =>
 		e.panel === 'simulation'
@@ -117,42 +131,18 @@
 			: e.panel?.startsWith('contract-') || e.panel?.startsWith('readable-')
 				? 'declarations'
 				: 'facts';
-	/** The unknown layer's rows, moved into their steps under "not established", each with its reason. */
-	function placeUnknowns(all: Record<LayerKey, Layer>): Record<LayerKey, Layer> {
-		const u = all.unknown;
-		const out = { ...all };
-		for (const g of u.groups) {
-			const k = stepOfSubject(g.subject);
-			const L = out[k];
-			const gaps = L.groups.find((x) => x.subject === GAPS);
-			const rows = g.rows;
-			out[k] = {
-				...L,
-				groups: gaps
-					? L.groups.map((x) => (x.subject === GAPS ? { ...x, rows: [...x.rows, ...rows] } : x))
-					: [...L.groups, { subject: GAPS, name: null, rows }],
-				count: L.count + rows.length
-			};
-		}
-		// What holds for every run: the simulation's own quiet line.
-		if (u.generic.length)
-			out.simulation = {
-				...out.simulation,
-				generic: [...out.simulation.generic, ...u.generic],
-				count: out.simulation.count + u.generic.length
-			};
-		return out;
-	}
-	const w = $derived(layerWordsOf(i18n.code));
+	/** Whom the words address: the signer, or a reader of a transaction entered by its hash. */
+	const perspective = $derived(perspectiveOf(report));
+	const w = $derived(layerWordsOf(i18n.code, perspective));
 	const dw = $derived(w.digest);
-	const ow = $derived(overviewWordsOf(i18n.code));
+	const ow = $derived(overviewWordsOf(i18n.code, perspective));
 	const sm = $derived(simpleOf(i18n.code));
 	const intl = $derived(i18n.locale.intl);
 	const chain = useChain();
 	const ctx = useReport();
 	/** Logos drawn on this page come from the data service's token list: a claim, said so. */
 	const listed = $derived([...shownLogos].some((k) => k.startsWith(`${chain()}:`)));
-	const layers = $derived(placeUnknowns(layersOf(report)));
+	const layers = $derived(stepLayers(report, layersOf(report)));
 	const digest = $derived.by(() => {
 		const view = ctx?.view;
 		return digestOf(report, {
@@ -160,7 +150,8 @@
 			chosen: !!view && !!view.chain && !requestHasChain(view.input),
 			chains: (view as { chains?: never[] } | undefined)?.chains ?? [],
 			dataHost: DATA_HOST,
-			listed
+			listed,
+			perspective
 		});
 	});
 	const pending = $derived(pendingSteps(report));
@@ -202,7 +193,8 @@
 			.flatMap((g) => g.rows)
 			.find((r) => r.argsInView && r.view === k)?.args;
 	let detail: string | null = $state(null);
-	let legendOpen = $state(false);
+	/** A long list's rest, opened in place. */
+	let listOpen: Record<string, boolean> = $state({});
 	/** Each step's "all statements", open or not. */
 	let allOpen: Record<string, boolean> = $state({});
 	/** The headlines' format: the chain's own native coin (the report's typed chain), not "ETH". */
@@ -215,11 +207,8 @@
 			intl
 		)
 	);
-	/** The marks the legend explains: a value's grade (the card's rows), a step's state. */
+	/** A step's state marks (a value's grade is GradeMark, on the card). */
 	const MARKS = {
-		fact: '■',
-		simulation: '◆',
-		interpretation: '○',
 		established: '●',
 		toRead: '◐',
 		checking: '◌'
@@ -277,34 +266,32 @@
 	const argNote = (n: unknown): string | null => {
 		if (!n || typeof n !== 'object') return typeof n === 'string' ? n : null;
 		const v = argNoteOf(n as ArgNote);
-		if (v.you) return i18n.code === 'zh' ? '就是你自己' : 'you, the sender';
+		if (v.you) return dw.argYou;
 		// An interpretation of the number: said with its grade.
 		if (v.lowBitsSender) return `${dw.lowBitsSender} · ${ow.grade.interpretation}`;
 		if (v.inferred)
-			return `${inferredText(v.inferred, intl)} · ${ow.grade.interpretation}${i18n.code === 'zh' ? '：' : ': '}${inferredBecause(v.inferred, i18n.code)}`;
+			return `${inferredText(v.inferred, intl)} · ${ow.grade.interpretation}${colon(i18n.tag)}${inferredBecause(v.inferred, i18n.code, perspective)}`;
 		return v.named ?? v.utc ?? (n as { short?: string }).short ?? null;
 	};
-	const label = (r: Row) =>
-		r.local ? { text: r.label, lang: intl } : coreTitle(r.label, i18n.code, intl);
-	const SUBJECT: Record<string, Record<string, string>> = {
-		zh: {
-			request: '请求',
-			simulation: '这次模拟',
-			signature: '签名',
-			chain: '链上读取',
-			gaps: '没能确定',
-			listing: '标志'
-		},
-		en: {
-			request: 'The request',
-			simulation: 'This simulation',
-			signature: 'The signature',
-			chain: 'Read from the chain',
-			gaps: 'Not determined',
-			listing: 'Logos'
+	const subject = (s: string) => (w.subject as Record<string, string>)[s] ?? s;
+	/**
+	 * A group's heading: its contract's name; else, for a call the core titles "<kind>: 0x… on
+	 * chain N", the kind of request, the short address and the chain's name in the page's language.
+	 */
+	const groupHeading = (g: Layer['groups'][number]): { text: string; lang: string } => {
+		if (g.name) return { text: g.name, lang: 'en' };
+		const h = callHeadingOf(g.headingMsg, i18n.code, intl);
+		if (h) {
+			const on = h.chain ? ` · ${chainLabel(h.chain, i18n.code)}` : '';
+			return { text: `${h.what} · ${short4(h.address)}${on}`, lang: intl };
 		}
+		const m = /^(.+): (0x[0-9a-fA-F]{40})(?: on chain (\d+))?$/.exec(g.subject);
+		if (!m) return { text: subject(g.subject), lang: intl };
+		const kind = coreTitle(m[1], i18n.code, intl);
+		const what = kind.original ? w.subject.call : kind.text;
+		const on = m[3] ? ` · ${chainLabel(m[3], i18n.code)}` : '';
+		return { text: `${what} · ${short4(m[2])}${on}`, lang: intl };
 	};
-	const subject = (s: string) => SUBJECT[i18n.code]?.[s] ?? SUBJECT.en[s] ?? s;
 	const nameOf = (text: string, identity: string | null | undefined) =>
 		displayName(text, i18n.code, identity);
 	const word = (v: Extract<DigestValue, { kind: 'word' }>) => {
@@ -316,16 +303,59 @@
 		return /^[+\-−]/.test(v) ? v.replace(/^-/, '−') : `+${v}`;
 	};
 	const network = (id: string, name: string | null) => (name ? `${name} · ${id}` : id);
-	const gradeMark = (g: Grade | null | undefined) => (g ? ow.grade[g] : null);
+	/** A mark's word (事实 · 模拟 · 声明 · 推断): marks.ts says which a row shows. */
+	const markWord = (m: Mark | null | undefined) => (m ? ow.grade[m] : null);
+	/** An undetermined statement's chip: the basis's short word, a capital first in English. */
+	const notCertain = $derived(
+		i18n.t.basis.short.Inconclusive.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase(intl))
+	);
 	/** A view's grade by its basis (an inconclusive one has none). */
 	const gradeOfBasisLocal = (b: unknown): Grade | null =>
 		b && (b as { kind?: string }).kind !== 'Inconclusive' ? gradeOf(b) : null;
 	const VIEW_KEYS: ViewKey[] = ['descriptor', 'abi', 'raw'];
 	/** A transaction hash, cut to its ends (copyable whole). */
 	const shortHash = (h: string) => (h.length > 14 ? `${h.slice(0, 8)}…${h.slice(-6)}` : h);
-	const statementCount = (L: Layer) =>
-		L.groups.filter((g) => g.subject !== GAPS).reduce((n, g) => n + g.rows.length, 0) +
-		L.generic.length;
+	/**
+	 * A registry descriptor's file and registry, typed (`DescriptorProvenance.file`, `.registry`), for
+	 * the view whose path the core states as a sentence ("… in the official registry").
+	 */
+	const registryFile = (path: string) => {
+		const d = (
+			((report as { overview?: { what?: { slots?: unknown[] } } | null }).overview?.what?.slots ??
+				[]) as { kind?: string; call?: { provenance?: Record<string, unknown> } }[]
+		).find((x) => x.kind === 'Described' && x.call?.provenance?.path === path)?.call?.provenance;
+		return typeof d?.file === 'string'
+			? { file: d.file, official: tag(d.registry) === 'Official' }
+			: null;
+	};
+	/**
+	 * The file to show: the typed one, else the core's path only when it is a path (a sentence such
+	 * as "… in the official registry" is never shown as a file name: nothing then).
+	 */
+	const registryFileName = (path: string) =>
+		registryFile(path)?.file ??
+		(/^[\w.@-]+(?:\/[\w.@-]+)+$/.test(path.trim()) ? path.trim() : null);
+	/** Inside the steps, "answered then" is each step's one caption (`stepAnswered`), not per row. */
+	const captioned = true;
+	/** Each step's first "answered today, not at block N" (its parties' lines, its statements). */
+	const stepAnswered = $derived.by(() => {
+		const out: Partial<Record<LayerKey, NonNullable<Row['answered']>>> = {};
+		for (const k of STEPS) {
+			const L = layers[k];
+			const rows = [...L.groups.flatMap((g) => g.rows), ...L.generic];
+			const fromParties =
+				k === 'facts'
+					? parties.flatMap((p) => [
+							p.lists?.answered,
+							...(p.profile?.lines.map((l) => l.answered) ?? []),
+							...(p.profile?.deployer?.lines.map((l) => l.answered) ?? [])
+						])
+					: [];
+			const a = [...fromParties, ...rows.map((r) => r.answered)].find((x) => !!x);
+			if (a) out[k] = a;
+		}
+		return out;
+	});
 </script>
 
 <!-- A party: its identicon and name on one line, the short address after them in muted mono
@@ -341,37 +371,56 @@
 		><span class="who-head"
 			><Identicon {address} size={16} />{#if name}<span
 					class="pname {cls}"
-					lang={identity === 'KnownProtocol' ? intl : 'en'}>{nameOf(name, identity)}</span
+					lang={identity === 'KnownProtocol' ? intl : 'en'}
+					><Third
+						text={nameOf(name, identity)}
+						max={48}
+						lang={identity === 'KnownProtocol' ? intl : 'en'}
+					/></span
 				>{:else if copy}<button
 					type="button"
 					class="mono copy"
 					lang="en"
 					title={dw.copy}
 					onclick={() => copyText(address, short4(address))}>{short4(address)}</button
-				>{:else}<span class="mono" lang="en">{short4(address)}</span>{/if}</span
+				>{:else}<span class="mono" lang="en"><Unbroken text={short4(address)} /></span>{/if}</span
 		>{#if name}{#if copy}<button
 					type="button"
 					class="mono copy muted"
 					lang="en"
 					title={dw.copy}
 					onclick={() => copyText(address, short4(address))}>{short4(address)}</button
-				>{:else}<span class="mono muted" lang="en">{short4(address)}</span>{/if}{/if}</span
+				>{:else}<span class="mono muted" lang="en"><Unbroken text={short4(address)} /></span
+				>{/if}{/if}</span
 	>
 {/snippet}
 
 {#snippet value(v: DigestValue)}
-	{#if v.kind === 'word'}<span class="w">{word(v)}</span>
+	{#if v.kind === 'word'}<span class="w" class:glued={v.joined && /^[’']/.test(word(v))}
+			><Unbroken text={word(v)} /></span
+		>
 	{:else if v.kind === 'eventDiff'}<span class="amt"
 			>{#if v.symbol}<TokenDisc address={v.token} symbol={v.symbol} size={16} />{/if}<span
-				>{dw.eventDiff(v)}</span
-			></span
+				><Unbroken text={dw.eventDiff(v)} /></span
+			>{#if v.claim}<TapNote
+					label={pw.claimMark}
+					note={pw.claimTitle}
+					cls="claim"
+					testid="symbol-claim"
+				/>{/if}</span
 		>
-	{:else if v.kind === 'quote'}<code class="quote" lang="en">“{v.text}”</code>
+	{:else if v.kind === 'quote'}<code class="quote" lang="en"
+			>“<Third text={v.text} max={160} />”</code
+		>
 	{:else if v.kind === 'code'}<code lang="en"
 			>{#each v.text.split(/(?<=[,(])/) as part, i (i)}{part}<wbr />{/each}</code
 		>
 	{:else if v.kind === 'name'}<span lang={v.identity === 'KnownProtocol' ? intl : 'en'}
-			>{nameOf(v.text, v.identity)}</span
+			><Third
+				text={nameOf(v.text, v.identity)}
+				max={48}
+				lang={v.identity === 'KnownProtocol' ? intl : 'en'}
+			/></span
 		>
 	{:else if v.kind === 'address'}{@render who(v.address, v.name, v.identity)}{#if v.you}<span
 				class="you">{dw.you}</span
@@ -381,37 +430,59 @@
 					address={v.token}
 					symbol={v.symbol}
 					size={16}
-				/>{/if}{#if v.amount}<span class="num" title={readable(v.text, intl).full}
-					>{shownAmount(v, intl, i18n.code)}</span
+				/>{/if}{#if v.amount}<span
+					class="num"
+					class:long={v.text.length > 24}
+					title={readable(v.text, intl).full}>{shownAmount(v, intl, i18n.code)}</span
 				>{:else if v.text}<!-- In the steps an amount is exact: every significant decimal. --><span
-					class="num">{v.signed ? signed(v.text) : readable(v.text, intl).full}</span
-				>{/if}{#if v.symbol}<span lang="en">{v.symbol}</span>{/if}{#if v.claim}<span
-					class="claim"
-					data-testid="symbol-claim"
-					title={pw.claimTitle}>{pw.claimMark}</span
+					class="num"
+					class:long={v.text.length > 24}
+					>{v.signed ? signed(v.text) : readable(v.text, intl).full}</span
+				>{/if}{#if v.symbol}<Third text={v.symbol} cls="sym" />{/if}{#if v.claim}<TapNote
+					label={pw.claimMark}
+					note={pw.claimTitle}
+					cls="claim"
+					testid="symbol-claim"
+				/>{/if}{#if v.cleaning && cleaningText(v.cleaning, i18n.code, intl)}<span
+					class="cleaned"
+					data-testid="symbol-cleaning">{cleaningText(v.cleaning, i18n.code, intl)}</span
 				>{/if}</span
 		>
 	{:else if v.kind === 'number'}<span class="num">{readable(v.text, intl).full}</span>
 	{:else if v.kind === 'block'}<span title={v.position.hash || undefined}
-			>{positionText(v.position, sm, intl)}</span
+			><Unbroken text={positionText(v.position, sm, intl)} /></span
 		>
 	{:else if v.kind === 'network'}<span lang="en">{network(v.id, v.name)}</span>
-	{:else if v.kind === 'count'}<span>{dw.statements(v.n)}</span>
+	{:else if v.kind === 'count'}<span>{v.of === 'items' ? dw.items(v.n) : dw.statements(v.n)}</span>
+	{:else if v.kind === 'list'}{@const key =
+			JSON.stringify(v.items.length) + (v.items[0] as { token?: string })?.token}<span class="list"
+			>{#each listOpen[key] ? v.items : v.items.slice(0, v.shown) as x, k (k)}{#if k < (listOpen[key] ? v.items.length : Math.min(v.items.length, v.shown)) - 1}<span
+						class="item">{@render value(x)}<span class="sep" aria-hidden="true">·</span></span
+					>{:else}{@render value(x)}{/if}{/each}{#if v.items.length > v.shown}<button
+					type="button"
+					class="more"
+					data-testid="list-more"
+					aria-expanded={!!listOpen[key]}
+					onclick={() => (listOpen[key] = !listOpen[key])}
+					>{listOpen[key] ? dw.less : dw.moreItems(v.items.length - v.shown)}</button
+				>{/if}</span
+		>
 	{:else if v.kind === 'created'}<span
-			>{dw.created(v.block ? readable(v.block, intl).full : null, v.at)}</span
+			><Unbroken text={dw.created(v.block ? readable(v.block, intl).full : null, v.at)} /></span
 		>
 	{:else if v.kind === 'creator'}<span class="addr" title={v.address}
 			><span>{dw.creator}</span><Identicon address={v.address} size={16} /><span
 				class="mono"
-				lang="en">{short4(v.address)}</span
+				lang="en"><Unbroken text={short4(v.address)} /></span
 			></span
 		>
-	{:else if v.kind === 'txs'}<span>{dw.txs(readable(v.n, intl).full)}</span>
+	{:else if v.kind === 'txs'}<span>{dw.txs(Number(v.n))}</span>
 	{/if}
 {/snippet}
 
-{#snippet digestRow(r: DigestRow)}
-	{@const g = gradeMark(r.grade)}
+{#snippet digestRow(r: DigestRow, inClaims = false)}
+	{@const m = markOfRow(r, inClaims)}
+	{@const g = markWord(m)}
 	<div
 		class="d-row"
 		class:pending={r.pending}
@@ -419,19 +490,27 @@
 		data-highlight={lit(r.keys) ? 'true' : undefined}
 	>
 		<span class="dk" lang={'party' in r.label ? 'en' : intl}>
-			{'party' in r.label
-				? r.label.party
-				: 'claimant' in r.label
-					? pw.claimant(r.label.claimant)
-					: dw.label[r.label.word]}
+			{#if 'owner' in r.label}{@const o = r.label.owner}<span class="owner" title={o.address}
+					><Unbroken text={dw.assetsOf(o.safe, short4(o.address))} /></span
+				>{:else}{'party' in r.label
+					? r.label.party
+					: 'claimant' in r.label
+						? pw.claimant(r.label.claimant)
+						: dw.label[r.label.word]}{/if}
 		</span>
 		<span class="dv">
 			<span class="vals">
-				{#each r.values as v, i (i)}{#if i > 0}<span class="sep" aria-hidden="true">·</span
-						>{/if}{@render value(v)}{/each}
+				<!-- Each value with the separator after it: a separator never lands alone on a line. -->
+				{#each r.values as v, i (i)}{@const next =
+						r.values[i + 1]}{#if next && !(next.kind === 'word' && next.joined)}<span class="item"
+							>{@render value(v)}<span class="sep" aria-hidden="true">·</span></span
+						>{:else}{@render value(v)}{/if}{/each}
 			</span>
-			{#if g && r.grade}<span class="g" data-grade={r.grade} title={r.asRpc ? w.asRpc : undefined}
-					>{g}</span
+			{#if g && r.grade}<span
+					class="g"
+					data-grade={r.grade}
+					data-mark={m}
+					title={r.asRpc ? w.asRpc : undefined}>{g}</span
 				>{/if}
 		</span>
 		{#if r.args?.length && !r.argsInView}
@@ -448,7 +527,7 @@
 						note:
 							a.utc ??
 							(a.inferred
-								? `${inferredText(a.inferred, intl)} · ${ow.grade.interpretation}${i18n.code === 'zh' ? '：' : ': '}${inferredBecause(a.inferred, i18n.code)}`
+								? `${inferredText(a.inferred, intl)} · ${ow.grade.interpretation}${colon(i18n.tag)}${inferredBecause(a.inferred, i18n.code, perspective)}`
 								: null)
 					}))}
 				/>
@@ -479,7 +558,7 @@
 		{/if}
 		{#if gr.rows.length}
 			<div class="d-rows">
-				{#each gr.rows as r (r.id)}{@render digestRow(r)}{/each}
+				{#each gr.rows as r (r.id)}{@render digestRow(r, gr.kind === 'claims')}{/each}
 			</div>
 		{/if}
 		{#if gr.kind === 'function' && gr.view != null}
@@ -505,16 +584,16 @@
 	{@const c = { pinned: recorded || p.pinned, recorded, asked: p.asked }}
 	<ul class="tags" data-testid="party-tags">
 		{#each list as t, i (i)}{@const asked = tagAnswered(t, answered)}
-			<li
-				class="tag"
-				class:block={t.kind === 'OnBlockList' || t.kind === 'ProviderFlag'}
-				data-tag={t.kind}
-				data-answered={asked ? 'today' : undefined}
-				title={[pw.tagTitle(t), asked ? pw.answered(asked, intl, recorded) : null]
-					.filter(Boolean)
-					.join(' · ') || undefined}
-			>
-				{pw.tag(t, c)}
+			<li data-answered={asked ? 'today' : undefined}>
+				<!-- Its meaning on tap, not only on hover (u23 D7). -->
+				<TapNote
+					label={pw.tag(t, c)}
+					note={[pw.tagTitle(t), asked ? pw.answered(asked, intl, recorded) : null]
+						.filter(Boolean)
+						.join(' · ') || undefined}
+					cls={t.kind === 'OnBlockList' || t.kind === 'ProviderFlag' ? 'tag block' : 'tag'}
+					tag={t.kind}
+				/>
 			</li>{/each}
 	</ul>
 {/snippet}
@@ -523,7 +602,7 @@
 	{#if v.kind === 'word'}<span>{pw.word[v.word]}</span>
 	{:else if v.kind === 'address'}<span class="addr" title={v.address}
 			><Identicon address={v.address} size={16} /><span class="mono" lang="en"
-				>{short4(v.address)}</span
+				><Unbroken text={short4(v.address)} /></span
 			><CopyButton value={v.address} what={short4(v.address)} /></span
 		>
 	{:else if v.kind === 'bytes'}<span>{pw.bytes(readable(v.n, intl).full)}</span>
@@ -539,7 +618,7 @@
 			/></span
 		>
 	{:else if v.kind === 'nonce'}<span lang="en">{pw.nonce(readable(v.n, intl).full)}</span>
-	{:else if v.kind === 'txs'}<span>{pw.txs(readable(v.n, intl).full, v.atLeast)}</span>
+	{:else if v.kind === 'txs'}<span>{pw.txs(Number(v.n), v.atLeast)}</span>
 	{:else if v.kind === 'firstSeen'}<span class="addr" title={v.hash}
 			><span>{pw.firstSeen}</span>{#if v.block}<span>{pw.block(readable(v.block, intl).full)}</span
 				>{/if}{#if v.time}<span>{localTimeOf(v.time, intl)}</span>{/if}<span class="mono" lang="en"
@@ -551,20 +630,22 @@
 					address={v.token}
 					symbol={v.symbol}
 					size={16}
-				/>{/if}<span class="num" title={readable(v.text, intl).full}
+				/>{/if}<span class="num" class:long={v.text.length > 24} title={readable(v.text, intl).full}
 				>{v.raw
 					? amountShown({ value: v.text, raw: true }, intl, i18n.code)
 					: readable(v.text, intl).full}</span
-			>{#if v.symbol}<span lang="en">{v.symbol}</span>{:else if v.token}<span class="mono" lang="en"
-					>{short4(v.token)}</span
+			>{#if v.symbol}<Third text={v.symbol} cls="sym" />{:else if v.token}<span
+					class="mono"
+					lang="en"><Unbroken text={short4(v.token)} /></span
 				>{/if}{#if v.like}<span class="hit" data-testid="like-listed">{pw.likeListed(v.like)}</span
 				>{/if}</span
 		>
 	{:else if v.kind === 'unlisted'}<details class="nl" data-testid="unlisted-tokens">
 			<summary><span>{pw.unlisted(v.tokens.length)}</span></summary>
 			<span class="vals"
-				>{#each v.tokens as t, k (k)}{#if k > 0}<span class="sep" aria-hidden="true">·</span
-						>{/if}{@render pvalue(t, pinned)}{/each}</span
+				>{#each v.tokens as t, k (k)}{#if k < v.tokens.length - 1}<span class="item"
+							>{@render pvalue(t, pinned)}<span class="sep" aria-hidden="true">·</span></span
+						>{:else}{@render pvalue(t, pinned)}{/if}{/each}</span
 			>
 		</details>
 	{:else if v.kind === 'flag'}{#if !v.flag}<span data-flag={v.field}
@@ -582,9 +663,9 @@
 		>
 	{:else if v.kind === 'notLoaded'}<details class="nl">
 			<summary
-				><span class="gap"
-					>{pw.notLoaded(v.lists.map((x) => x.title).join(i18n.code === 'zh' ? '、' : ', '))}</span
-				><span class="quiet why-ask">{pw.why}</span></summary
+				><span class="gap">{pw.notLoaded(v.lists.map((x) => x.title).join(pw.listSep))}</span><span
+					class="quiet why-ask">{pw.why}</span
+				></summary
 			>
 			<ul class="nl-list">
 				{#each v.lists as x, i (i)}<li>
@@ -599,24 +680,27 @@
 
 <!-- A profile line; in a provider's group (`grouped`) who says it and when are its head's, not its own. -->
 {#snippet pline(l: ProfileLine, pinned = false, grouped = false)}
-	{@const g = gradeMark(l.grade)}
+	<!-- A provider's, an explorer's or a list's answer is a claim when not a fact (marks.ts). -->
+	{@const m = markOfProfileLine(l)}
+	{@const g = markWord(m)}
 	<div class="d-row p-row" data-profile={l.key}>
 		<span class="dk">{pw.label[l.key]}</span>
 		<span class="dv">
 			<span class="vals">
 				{#if l.values.some((v) => v.kind === 'flag')}<span class="says">{pw.goplusSays}</span
-					>{/if}{#each l.values as v, i (i)}{#if i > 0}<span class="sep" aria-hidden="true">·</span
-						>{/if}{@render pvalue(v, pinned)}{/each}
+					>{/if}{#each l.values as v, i (i)}{#if i < l.values.length - 1}<span class="item"
+							>{@render pvalue(v, pinned)}<span class="sep" aria-hidden="true">·</span></span
+						>{:else}{@render pvalue(v, pinned)}{/if}{/each}
 				<!-- Not determined: why, by its typed reason. -->
-				{#if l.gap}<span class="gap">{pw.gap}{pw.gapReason(l.gap)}</span>{/if}
+				{#if l.gap}<span class="gap">{pw.gapLine(l.gap)}</span>{/if}
 				{#if l.claimBy && !grouped}<span class="by"
 						>{pw.claimBy(l.claimBy, l.claimHost ?? null)}</span
 					>{/if}
-				{#if l.answered && !grouped}<span class="by answered" data-testid="answered"
+				{#if l.answered && !grouped && !captioned}<span class="by answered" data-testid="answered"
 						>{pw.answered(l.answered, intl, recorded)}</span
 					>{/if}
 			</span>
-			{#if g && l.grade}<span class="g" data-grade={l.grade}>{g}</span>{/if}
+			{#if g && l.grade}<span class="g" data-grade={l.grade} data-mark={m}>{g}</span>{/if}
 		</span>
 	</div>
 {/snippet}
@@ -624,12 +708,14 @@
 {#snippet profile(p: PartyView)}
 	{#if p.profile || p.noProfile || p.lists}
 		{@const pinned = recorded || p.pinned}
-		<div class="profile" data-testid="party-profile">
-			<p class="p-head">
+		<!-- The long evidence (D8, round u23): folded under its head, so a step reads its result and
+		     the request first; one tap (or Enter) opens it in place. -->
+		<details class="profile" data-testid="party-profile">
+			<summary class="p-head">
 				<span>{pw.profile}</span>{#if p.profile?.atBlock}<span class="quiet"
 						>{pw.atBlock(readable(p.profile.atBlock, intl).full)}</span
 					>{/if}
-			</p>
+			</summary>
 			{#if p.profile}
 				{@render pgroups(p.profile.lines, pinned)}
 			{:else if p.noProfile}
@@ -639,7 +725,7 @@
 						<span class="dv"
 							><span class="vals"
 								>{#if p.noProfile.pending}<span>{w.checking}</span>{:else if p.noProfile.why}<span
-										class="quiet">{pw.gap}{pw.gapReason(p.noProfile.why)}</span
+										class="quiet">{pw.gapLine(p.noProfile.why)}</span
 									>{/if}</span
 							></span
 						>
@@ -658,7 +744,7 @@
 				</p>
 				{@render pgroups(d.lines, pinned)}
 			{/if}
-		</div>
+		</details>
 	{/if}
 {/snippet}
 
@@ -667,7 +753,7 @@
 {#snippet pgroups(lines: ProfileLine[], pinned: boolean)}
 	{#each profileGroups(lines) as gr, i (i)}
 		{#if gr.by}<p class="p-head by-head" data-testid="provider-head">
-				<span class="by">{pw.claimBy(gr.by, gr.host)}</span>{#if gr.answered}<span
+				<span class="by">{pw.claimBy(gr.by, gr.host)}</span>{#if gr.answered && !captioned}<span
 						class="by answered"
 						data-testid="answered">{pw.answered(gr.answered, intl, recorded)}</span
 					>{/if}
@@ -707,8 +793,14 @@
 					{@const section = report.readable[Number(d.section)]}
 					<p class="vline">
 						<span>{d.kind === 'Registry' ? pw.views.registry : pw.views.template}</span
-						>{#if d.kind === 'Registry'}{#if d.path}<span class="sep" aria-hidden="true">·</span
-								><code lang="en">{d.path}</code>{/if}<span class="sep" aria-hidden="true">·</span
+						>{#if d.kind === 'Registry'}{@const file = d.path
+								? registryFileName(d.path)
+								: null}{#if file}<span class="sep" aria-hidden="true">·</span><code lang="en"
+									>{file}</code
+								>{/if}{#if d.path && registryFile(d.path)?.official}<span
+									class="sep"
+									aria-hidden="true">·</span
+								><span>{pw.views.official}</span>{/if}<span class="sep" aria-hidden="true">·</span
 							><span>{d.attested ? pw.views.attested : pw.views.unattested}</span>{/if}
 					</p>
 					{#if section?.display}<Rendering display={section.display} section={section.title} />{/if}
@@ -716,9 +808,10 @@
 					{@const r = d.rendering}
 					{@const by = r.listed.by}
 					{@const g = gradeOfBasisLocal(r.basis)}
+					{@const m = g && markOfBasis(g, r.basis)}
 					<p class="vline">
 						<span>{pw.views.listed(by.kind === 'TokenList' ? by.title : by.issuer)}</span
-						>{#if g}<span class="g" data-grade={g}>{gradeMark(g)}</span>{/if}
+						>{#if g}<span class="g" data-grade={g} data-mark={m}>{markWord(m)}</span>{/if}
 					</p>
 					<dl class="vrows">
 						{#each r.rows as row, i (i)}<div>
@@ -730,16 +823,19 @@
 								</dd>
 							</div>{/each}
 					</dl>
-					<p class="core" lang="en">{r.sentence}</p>
+					{#if r.sentence_msg}<p class="core" lang={intl}>
+							<MsgText msg={r.sentence_msg} code={i18n.code} {intl} />
+						</p>{:else}<p class="core" lang="en">{r.sentence}</p>{/if}
 				{/if}
 			{:else if on === 'abi' && v.abi.decoded}
 				{@const dec = v.abi.decoded}
 				{@const g = gradeOfBasisLocal(v.abi.basis)}
+				{@const m = g && markOfBasis(g, v.abi.basis)}
 				<!-- The signature once: here unless the row above already states it. -->
 				{#if !signed}<p class="vline">
 						<code lang="en"
 							>{#each dec.signature.split(/(?<=[,(])/) as part, i (i)}{part}<wbr />{/each}</code
-						>{#if g}<span class="g" data-grade={g}>{gradeMark(g)}</span>{/if}
+						>{#if g}<span class="g" data-grade={g} data-mark={m}>{markWord(m)}</span>{/if}
 					</p>{/if}
 				<ArgTable
 					full
@@ -754,7 +850,7 @@
 									a.named ??
 									a.utc ??
 									(a.inferred
-										? `${inferredText(a.inferred, intl)} · ${ow.grade.interpretation}${i18n.code === 'zh' ? '：' : ': '}${inferredBecause(a.inferred, i18n.code)}`
+										? `${inferredText(a.inferred, intl)} · ${ow.grade.interpretation}${colon(i18n.tag)}${inferredBecause(a.inferred, i18n.code, perspective)}`
 										: null)
 							}))
 						: dec.rows
@@ -817,11 +913,24 @@
 	</div>
 {/snippet}
 
+<!-- A sentence with `code` in it: the quoted part as code, never with its backticks. -->
+{#snippet ticked(text: string)}
+	{#each text.split('`') as part, i (i)}{#if i % 2}<code lang="en">{part}</code
+			>{:else}{part}{/if}{/each}
+{/snippet}
+
 {#snippet row(r: Row)}
-	{@const l = label(r)}
-	<!-- Typed (core round 21) or fixed text: in this locale's words, not the core's sentence. -->
-	{@const worded = detailOf(r.coreTitle ?? r.label, r.value ?? r.detail, r.typed, i18n.code, intl)}
+	<!-- Typed (core round 21), fixed text or the request's own values: in this locale's words; what
+	     is left of a value is the core's English, marked "原文" outside English. A label is always
+	     the locale's (its message or the titles' tables: core-titles.spec and the language gate
+	     hold every label of every case to it), so it has no such mark. -->
+	{@const wr = wordRow(r, i18n.code, intl, report)}
+	{@const l = wr.label}
+	{@const worded =
+		wr.value && !wr.value.original && wr.value.lang !== CORE_LANGUAGE ? wr.value.text : null}
 	{@const grade = r.grade ?? gradeOf(r.basis)}
+	{@const m = markOfBasis(grade, r.basis)}
+	{@const unsure = undetermined(r.grade, r.basis)}
 	<li
 		class="row"
 		class:notable={r.notable}
@@ -838,15 +947,24 @@
 				>{#if r.notable}<span class="mark" title={w.notable} aria-label={w.notable}>●</span
 					>{/if}{l.text}</button
 			>
-			<span class="g" data-grade={grade} title={r.asRpc ? w.asRpc : undefined}
-				>{ow.grade[grade]}</span
-			>
+			<!-- Not determined: the basis's own words and icon, never a grade it does not have. -->
+			{#if unsure}<span class="g unsure" data-mark="inconclusive"
+					><Icon name="inconclusive" size={11} />{notCertain}</span
+				>{:else}<span
+					class="g"
+					data-grade={grade}
+					data-mark={m}
+					title={r.asRpc ? w.asRpc : undefined}>{ow.grade[m]}</span
+				>{/if}
 			<!-- What could not be determined is the core's own prose: marked as such outside English. -->
-			{#if worded}<p class="v" lang={intl} data-testid="typed-detail">{worded}</p>
-			{:else if r.value}<p class="v" lang="en">
-					{#if tag(r.basis) === 'Inconclusive'}<OriginalMark compact />{/if}{r.value}
+			{#if r.msg}<p class="v" lang={intl} data-testid="msg-value">
+					<MsgText msg={r.msg} code={i18n.code} {intl} />
+				</p>
+			{:else if worded}<p class="v" lang={intl} data-testid="typed-detail">{worded}</p>
+			{:else if wr.value}<p class="v" lang={wr.value.lang}>
+					{#if wr.value.original}<OriginalMark compact />{/if}{@render ticked(wr.value.text)}
 				</p>{/if}
-			{#if r.answered}<p class="answered" data-testid="answered">
+			{#if r.answered && !captioned}<p class="answered" data-testid="answered">
 					{pw.answered(r.answered, intl, recorded)}
 				</p>{/if}
 		</div>
@@ -869,41 +987,17 @@
 {/snippet}
 
 <section class="layers" data-testid="layers">
-	<!-- What the marks mean: on asking ("?"), in place, not on every result — a value's grade
-	     (■ ◆ ○, the card's rows) and a step's state (● ◐ ◌, the steps' heads). -->
-	<div class="legend-row">
-		<button
-			type="button"
-			class="help"
-			aria-expanded={legendOpen}
-			aria-label={w.legendAsk}
-			title={w.legendAsk}
-			data-testid="legend-ask"
-			onclick={() => (legendOpen = !legendOpen)}>?</button
-		>{#if legendOpen}<div class="legend" data-testid="legend">
-				<p class="lg-head">{w.legend.rows}</p>
-				<ul>
-					{#each ['fact', 'simulation', 'interpretation'] as const as k (k)}<li data-mark={k}>
-							<span class="lg-mark" aria-hidden="true">{MARKS[k]}</span><span>{w.legend[k]}</span>
-						</li>{/each}
-				</ul>
-				<p class="lg-head">{w.legend.steps}</p>
-				<ul>
-					{#each ['established', 'toRead', 'checking'] as const as k (k)}<li data-mark={k}>
-							<span class="lg-mark" aria-hidden="true">{MARKS[k]}</span><span>{w.legend[k]}</span>
-						</li>{/each}
-				</ul>
-			</div>{/if}
-	</div>
 	{#each STEPS as key, n (key)}
 		{@const L = layers[key]}
 		{@const isOpen = open.includes(key)}
 		{@const checking = pending.has(key as StepKey)}
-		{@const read = L.groups.some((g) => g.subject === GAPS || g.rows.some((r) => r.notable))}
 		{@const gaps = L.groups.find((g) => g.subject === GAPS)}
-		{@const stated = L.groups.filter((g) => g.subject !== GAPS)}
+		<!-- Every statement of the step, what was not determined among them (its own group, last):
+		     the list holds what the step's count counts, the same number. -->
+		{@const stated = L.groups}
 		{@const d = digest[key as StepKey]}
-		{@const total = statementCount(L)}
+		{@const st = stepState(key, L, d, checking, i18n.code, intl, w)}
+		{@const total = L.count}
 		{@const said = steady.of(inspection, key, L, d, checking, report, w, format)}
 		{@const headline = said.text}
 		{@const content = stepHasContent(key, L, d) || !said.placeholder}
@@ -922,21 +1016,28 @@
 				<span class="name">{w.steps[key]}</span>
 				<!-- Neutral ink: established, or something not established / worth reading. -->
 				<!-- Still checked: a small mark (its content, when it has some, stays and updates in place). -->
-				<span
-					class="state"
-					class:busy={checking}
-					data-state={checking ? 'checking' : read ? 'toRead' : 'established'}
-					title={checking ? w.checking : read ? w.toRead : w.established}
-					>{checking ? MARKS.checking : read ? MARKS.toRead : MARKS.established}<span
-						class="sr-only">{checking ? w.checking : read ? w.toRead : w.established}</span
-					></span
+				<!-- The dot alone says done; ◐ says what was not determined, in a few words. -->
+				<span class="state" class:busy={checking} data-state={st.state} aria-hidden="true"
+					>{MARKS[st.state]}</span
 				>
-				<span class="headline" title={headline}>{headline}</span>
+				<span class="headline" title={headline}
+					><Unbroken text={headline} />{#if st.what}<span
+							class="state-what"
+							data-testid="state-what">{MARKS.toRead}{SP}<Unbroken text={st.what} /></span
+						>{:else if checking}<span class="sr-only">{w.checking}</span>{/if}</span
+				>
 				<span class="count">{L.count}</span>
 				<span class="chev" aria-hidden="true">›</span>
 			</button>
 			{#if isOpen}
 				<div class="body">
+					<!-- The headline's jargon, explained on tap (u23 D7). -->
+					<TermsLine text={headline} />
+					<!-- When the lists and providers answered (a recording, a past block): said once for
+					     the step, over the rows it applies to, not on each of them. -->
+					{#if stepAnswered[key]}<p class="answered step-answered" data-testid="step-answered">
+							{pw.answered(stepAnswered[key]!, intl, recorded)}
+						</p>{/if}
 					{#if d.length}
 						<div class="digest" data-testid="digest-{key}">
 							{#each d as gr (gr.id)}{@render digestGroup(gr)}{/each}
@@ -979,7 +1080,9 @@
 					{#if key === 'declarations'}
 						<!-- The one settings entry on the result page: which lists and sources are asked. -->
 						<p class="settings-link">
-							<a href="{resolve('/privacy')}#lists" data-testid="lists-link">{pw.listsLink}</a>
+							<a href="{i18n.href(resolve('/privacy'))}#lists" data-testid="lists-link"
+								>{pw.listsLink}</a
+							>
 						</p>
 					{/if}
 					{@render logOf(key)}
@@ -1000,9 +1103,7 @@
 			>
 				<span class="num" aria-hidden="true">{NUM[4]}</span>
 				<span class="name">{w.steps.compare}</span>
-				<span class="state" title={w.established}
-					>●<span class="sr-only">{w.established}</span></span
-				>
+				<span class="state" data-state="established" aria-hidden="true">●</span>
 				<span class="headline">{compareHeadline}</span>
 				<span class="count"></span>
 				<span class="chev" aria-hidden="true">›</span>
@@ -1016,9 +1117,10 @@
 {#snippet statements(L: Layer, stated: Layer['groups'])}
 	<div class="all-body">
 		{#each stated as g (g.subject)}
+			{@const head = groupHeading(g)}
 			<div class="group">
-				<p class="subject" lang={g.name ? 'en' : intl}>
-					{g.name ?? subject(g.subject)}
+				<p class="subject" lang={head.lang}>
+					{head.text}
 				</p>
 				<ul>
 					{#each g.rows as r (r.id)}{@render row(r)}{/each}
@@ -1042,11 +1144,14 @@
 		<details class="log">
 			<summary>{w.log}</summary>
 			<ol>
-				{#each mine as e, i (i)}<li>
-						<time datetime={new Date(e.at).toISOString()}
-							>{new Date(e.at).toLocaleTimeString(intl)}</time
-						>
-						<span lang="en">{e.section} · {e.step}</span>
+				{#each mine as e, i (i)}{@const sec = coreTitle(e.section, i18n.code, intl)}
+					{@const said = i18n.foreign ? stepText(e.step, i18n.code) : null}
+					<li>
+						<time datetime={new Date(e.at).toISOString()}>{localClock(e.at, intl)}</time>
+						<span lang={sec.lang}>{sec.text}</span> ·
+						{#if said}<span lang={intl}>{said}</span>{:else}{#if i18n.foreign}<OriginalMark
+									compact
+								/>{/if}<span lang="en">{e.step}</span>{/if}
 					</li>{/each}
 			</ol>
 		</details>
@@ -1061,53 +1166,6 @@
 		border-radius: var(--radius-lg);
 		background: var(--surface);
 		overflow: hidden;
-	}
-	.legend-row {
-		display: flex;
-		gap: var(--space-2);
-		align-items: baseline;
-		justify-content: flex-end;
-		margin: 0;
-		padding: var(--space-2) var(--space-4) 0;
-		color: var(--ink-3);
-		font-size: var(--text-sm);
-		line-height: 1.5;
-	}
-	.legend {
-		flex: 1;
-		order: -1;
-		min-width: 0;
-	}
-	.legend ul {
-		gap: 0;
-		margin: 0 0 0.3rem;
-	}
-	.legend li {
-		display: grid;
-		grid-template-columns: 1.2em minmax(0, 1fr);
-		gap: 0.4rem;
-	}
-	.lg-head {
-		margin: 0;
-		color: var(--ink-2);
-		font-weight: 600;
-	}
-	.lg-mark {
-		color: var(--ink-2);
-		text-align: center;
-	}
-	.help {
-		flex: none;
-		width: 1.4rem;
-		height: 1.4rem;
-		padding: 0;
-		border: 1px solid var(--line-strong);
-		border-radius: 50%;
-		background: none;
-		color: var(--ink-3);
-		font: inherit;
-		font-size: var(--text-xs);
-		cursor: pointer;
 	}
 	.layer + .layer {
 		border-top: 1px solid var(--line);
@@ -1169,6 +1227,12 @@
 		color: var(--ink-2);
 		overflow-wrap: anywhere;
 		transition: color var(--dur, 0.15s);
+	}
+	/* ◐'s what, under the headline: a few words, quiet. */
+	.state-what {
+		display: block;
+		color: var(--ink-3);
+		font-size: var(--text-sm);
 	}
 	.checking .headline {
 		color: var(--ink-3);
@@ -1234,9 +1298,14 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 	}
+	/* One label column for a group's rows (subgrid): as wide as its longest label line needs, up to
+	   --dk-max, and never narrower than its longest word (u24: "Your acc|ount runs",
+	   "eth.blocksc|out.com" in a fixed 4.5rem column on a phone). */
 	.d-rows {
+		--dk-max: 9rem;
 		display: grid;
-		gap: 0;
+		grid-template-columns: fit-content(var(--dk-max)) minmax(0, 1fr);
+		gap: 0 var(--space-3);
 	}
 	.d-head {
 		display: flex;
@@ -1257,21 +1326,41 @@
 		border-top: 1px solid var(--line);
 		font-size: var(--text-sm);
 	}
+	.d-rows > .d-row {
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+	}
 	.d-row:first-child {
 		border-top: 0;
 	}
 	.dk {
 		min-width: 0;
 		color: var(--ink-3);
-		overflow-wrap: anywhere;
+		/* A word is never broken while the column can still widen for it (a host name, "attempted");
+		   long compounds (German, Russian…) break at the language's hyphenation points first. */
+		hyphens: manual;
+		overflow-wrap: break-word;
+	}
+	.dk:is(:lang(de), :lang(ru), :lang(fr), :lang(it), :lang(es), :lang(pt), :lang(tr), :lang(id)) {
+		hyphens: auto;
 	}
 	.dv {
 		display: flex;
+		/* A value that cannot break (an address with its icon) wider than what the grade chip
+		   leaves: the chip moves under it instead of over it (a long grade word: "Dichiarazione"). */
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: 0 var(--space-2);
 		margin: 0;
 		min-width: 0;
+	}
+	.dv > .vals {
+		flex: 1 1 0;
+		min-width: min-content;
+	}
+	.dv > .g {
+		margin-left: auto;
 	}
 	.d-row.pending .dv {
 		color: var(--ink-3);
@@ -1284,8 +1373,34 @@
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
+	.list {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.15rem 0.4rem;
+		min-width: 0;
+	}
+	.more {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font: inherit;
+		font-size: var(--text-sm);
+		cursor: pointer;
+	}
+	/* A possessive read on with the address before it ("0x63c0…E32B’s code"): no gap. */
+	.glued {
+		margin-left: -0.4rem;
+	}
 	.sep {
 		color: var(--ink-3);
+	}
+	.item {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-width: 0;
 	}
 	.d-args {
 		grid-column: 1 / -1;
@@ -1344,8 +1459,18 @@
 		color: inherit;
 		cursor: copy;
 	}
+	/* A number never splits (its sign stays with it); only a very long one may break, to fit. */
 	.num {
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.num.long {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.vals :global(.sym) {
+		overflow-wrap: break-word;
+		word-break: normal;
 	}
 	.you {
 		padding: 0 0.3rem;
@@ -1430,8 +1555,14 @@
 	.g[data-grade='simulation'] {
 		border-style: dashed;
 	}
-	.g[data-grade='interpretation'] {
+	.g[data-grade='interpretation'],
+	.g.unsure {
 		border-style: dotted;
+	}
+	.g.unsure {
+		display: inline-flex;
+		gap: 0.2em;
+		align-items: center;
 	}
 	[data-highlight='true'] {
 		background: var(--accent-soft, var(--surface-2));
@@ -1462,16 +1593,23 @@
 		padding: 0;
 		list-style: none;
 	}
-	.tag {
+	/* A pill wraps inside its own box (a long list of lists), never past it. */
+	.layers :global(.tag) {
 		display: inline-block;
+		max-width: 100%;
+		min-width: 0;
 		padding: 0.05rem 0.45rem;
 		border: 1px solid var(--line-strong);
-		border-radius: 999px;
+		border-radius: 0.7rem;
+		overflow-wrap: anywhere;
 		color: var(--ink-2);
 		font-size: var(--text-xs);
 		line-height: 1.5;
 	}
 	.hit {
+		display: inline-block;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 		padding: 0 0.3rem;
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-sm);
@@ -1481,7 +1619,7 @@
 		color: var(--ink);
 		font-weight: 600;
 	}
-	.tag.block {
+	.layers :global(.tag.block) {
 		border: 2px solid var(--ink-2);
 		color: var(--ink);
 		font-weight: 600;
@@ -1491,6 +1629,24 @@
 		margin-top: var(--space-2);
 		padding: var(--space-2) 0 0 var(--space-3);
 		border-left: 2px solid var(--line);
+	}
+	summary.p-head {
+		list-style: none;
+		cursor: pointer;
+	}
+	summary.p-head::-webkit-details-marker {
+		display: none;
+	}
+	summary.p-head::before {
+		content: '▸';
+		color: var(--ink-3);
+	}
+	details[open] > summary.p-head::before {
+		content: '▾';
+	}
+	summary.p-head:focus-visible {
+		outline: none;
+		box-shadow: var(--focus);
 	}
 	.p-head {
 		display: flex;
@@ -1622,7 +1778,14 @@
 		cursor: pointer;
 	}
 	/* A symbol that is the token's own claim: a quiet outlined word. */
-	.claim {
+	.amt .cleaned {
+		margin-left: 0.3rem;
+		color: var(--ink-3);
+		font-size: var(--text-xs);
+	}
+	.layers :global(.claim) {
+		flex: none;
+		white-space: nowrap;
 		margin-left: 0.25rem;
 		padding: 0 0.25rem;
 		border: 1px dashed var(--line-strong);
@@ -1649,6 +1812,12 @@
 			grid-template-columns: auto auto auto minmax(0, 1fr) auto;
 			row-gap: 0.15rem;
 		}
+		/* A step's name may be longer than a phone's row in some languages ("Сверка с тем, что
+		   показывает кошелёк"): it wraps between words rather than running off the screen. */
+		.name {
+			white-space: normal;
+			overflow-wrap: break-word;
+		}
 		/*
 		 * The line on a row of its own, the step's full width: it wraps (two lines at most when
 		 * closed) instead of being cut, and a step lighting up (检查中… → its line) rarely needs a
@@ -1668,6 +1837,10 @@
 		}
 		.d-row {
 			grid-template-columns: 4.5rem minmax(0, 1fr);
+			gap: 0 var(--space-2);
+		}
+		.d-rows {
+			--dk-max: 6.5rem;
 			gap: 0 var(--space-2);
 		}
 	}

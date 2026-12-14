@@ -26,7 +26,9 @@
 	import Result from '#lib/ui/report/Result.svelte';
 	import type { ReportOpen } from '#lib/ui/report/Report.svelte';
 	import Rich from '#lib/ui/Rich.svelte';
-	import { i18n, LOCALES, type LocaleCode } from '#lib/ui/i18n/index.svelte.ts';
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import { localeOfTag } from '#lib/ui/i18n/locales.ts';
+	import { matchTag } from '#lib/locale/negotiate.ts';
 	import { gather } from '#lib/ui/report/gather.ts';
 	import {
 		decodeFragment,
@@ -48,8 +50,10 @@
 	const t = $derived(i18n.t);
 	/** `lang` from a message or the fragment, if it names a locale (not kept for later visits). */
 	const useLang = (lang: unknown) => {
-		const hit = LOCALES.find((l) => l.code === lang);
-		if (hit) i18n.set(hit.code as LocaleCode, false);
+		// Any tag the registry knows ("zh", "zh-CN", "en-GB"), if that locale is served.
+		const tag = typeof lang === 'string' ? matchTag(lang) : null;
+		const hit = tag ? localeOfTag(tag) : undefined;
+		if (hit) i18n.apply(hit.code);
 	};
 
 	/** The ticket, unless `view=full` asks for the report. */
@@ -148,7 +152,7 @@
 		<Wordmark size={18} />
 		{#if current}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an absolute URL to /inspect, with the fragment -->
-			<a class="open" href={linkTo('/inspect', current)} target="_blank" rel="noopener"
+			<a class="open" href={linkTo(i18n.href('/inspect'), current)} target="_blank" rel="noopener"
 				>{t.embed.open} <Icon name="external" size={13} /></a
 			>
 		{/if}

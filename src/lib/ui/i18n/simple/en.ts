@@ -3,13 +3,16 @@
  * screens and the tools. The sentences themselves render the core's brief
  * (src/lib/ui/brief/en.ts).
  */
+import { say } from '#lib/locale/text/say.ts';
 import type { SimpleMessages } from './types.ts';
 
 export const simpleEn: SimpleMessages = {
 	code: 'en',
-	count: (n) => `${n} of`,
 	mode: { label: 'View', simple: 'Simple', pro: 'Pro' },
 	native: (s) => (s ? `${s} (this chain’s native coin)` : 'native coin'),
+	nativeAlone: 'native coin',
+	/** An array argument by its length ("3 items"). */
+	arrayItems: (n) => say('en', '{n} {n|one:item|other:items}', { n }),
 	tokenPending: 'a token (reading its name)',
 	kindPlain: {
 		Transaction: 'Transaction',
@@ -17,7 +20,7 @@ export const simpleEn: SimpleMessages = {
 		'Message (personal_sign)': 'Message to sign',
 		'Raw signature (eth_sign)': 'Message to sign',
 		'ERC-4337 user operation': 'Smart account operation',
-		'Batch of calls (EIP-5792)': 'A batch of transactions',
+		'Batch of calls (EIP-5792)': 'A batch of calls',
 		'EIP-7702 authorization': 'EIP-7702 authorization'
 	},
 	backToSimple: 'Back to Simple',
@@ -43,8 +46,8 @@ export const simpleEn: SimpleMessages = {
 		ignored: () =>
 			'The network would ignore this delegation: it does not take effect (the reason is below).',
 		reasons: {
-			NoApprovalToPermit2: 'you have not approved Permit2 for this token',
-			NoApprovalToConduit: 'what it gives is not approved for the filling contract',
+			NoApprovalToPermit2: 'the signer has not approved Permit2 for this token',
+			NoApprovalToConduit: 'what it gives is not approved for Seaport or its conduit',
 			NotOwner: 'the signer does not own these items',
 			EarlierNonce: 'a signature with an earlier nonce is still unused'
 		},
@@ -112,7 +115,7 @@ export const simpleEn: SimpleMessages = {
 		anyone: 'Whoever fills it',
 		newContract: 'New contract',
 		canUse: 'can spend',
-		unlimited: 'no limit',
+		unlimited: 'unlimited',
 		upTo: (a) => `up to ${a}`,
 		forever: 'no end date',
 		until: (d) => `until ${d}`,
@@ -140,6 +143,8 @@ export const simpleEn: SimpleMessages = {
 	},
 	network: {
 		ask: 'This request names no network: choose one to simulate it',
+		anyChain:
+			'This authorization has chain ID 0: it is valid on every network where the account’s nonce matches. Choose the network to simulate it on',
 		more: 'More',
 		fewer: 'Fewer',
 		other: 'Other',
@@ -154,13 +159,21 @@ export const simpleEn: SimpleMessages = {
 		recorded: (name) => `Network as recorded: ${name}`,
 		badChain: 'A chain ID is a number',
 		search: 'Find a network by name or chain ID',
-		noMatch: 'No network by that name; enter its chain ID below'
+		noMatch: 'No network by that name; enter its chain ID below',
+		notListed: 'Not listed? Enter the network’s chain ID (your wallet’s network settings show it).',
+		loading: 'Loading the full list of networks; Elume’s own networks can already be found.',
+		unreachable:
+			'The full list of networks could not be loaded, so only Elume’s own networks are searched. For any other, enter its chain ID below.',
+		closest: 'No network by exactly that name; the closest:',
+		testnet: 'testnet',
+		notRuled: (name) =>
+			`Elume has no rules of its own for ${name}: the simulation runs on Ethereum’s current rules and says so.`
 	},
 	failure: {
 		known: {
 			'Not valid JSON': {
-				title: 'This is not a request',
-				body: 'Paste a transaction or signing request copied out of a wallet (JSON).',
+				title: 'This request is cut short or damaged',
+				body: 'It starts like a request copied from a wallet, but it cannot be read to the end. Copy it again in full.',
 				// In English the core's own words are the interface's language: Pro still shows them.
 				whole: false
 			},
@@ -177,10 +190,15 @@ export const simpleEn: SimpleMessages = {
 				title: 'The parameters cannot be used',
 				body: 'The method is recognised, but its parameters are incomplete or in the wrong shape.'
 			},
-			'Not a request elume reads': {
+			'Not a request Elume reads': {
 				title: 'Elume does not recognise this object',
-				body: 'It has no "method", and it does not look like a transaction, EIP-712 typed data, a user operation or a Safe transaction export.',
+				body: 'It has no "method", and it does not look like a transaction, a batch of calls (wallet_sendCalls), EIP-712 typed data, a user operation or a Safe transaction export.',
 				whole: false
+			},
+			'This batch of calls cannot be read': {
+				title: 'This batch of calls cannot be read',
+				body: 'It looks like a wallet’s batch of calls (wallet_sendCalls), but one part of it is wrong.',
+				whole: true
 			},
 			'More than one way to read it': {
 				title: 'This object can be read more than one way',
@@ -188,7 +206,7 @@ export const simpleEn: SimpleMessages = {
 			},
 			'Calldata only': {
 				title: 'This is call data only',
-				body: 'It is missing the contract it is sent to. Add that address and Elume reads it as a transaction; add the sender too to simulate it.',
+				body: 'It is missing the contract it is sent to. Add that address and Elume reads it as a transaction; add the signer too to simulate it.',
 				whole: false
 			},
 			'A raw transaction': {
@@ -196,9 +214,9 @@ export const simpleEn: SimpleMessages = {
 				body: 'Signed raw transactions cannot be read yet. Paste the transaction data copied out of the wallet (JSON) instead.'
 			}
 		},
-		original: "Elume's own words",
+		original: 'The details, in Elume’s words',
 		to: 'Sent to (contract address)',
-		from: 'From (optional, to simulate)',
+		from: 'Signer (optional, to simulate)',
 		wrap: 'Read as a transaction',
 		badAddress: 'An address is 0x and 40 hex digits',
 		example: 'See an example',
@@ -211,9 +229,35 @@ export const simpleEn: SimpleMessages = {
 			Channel: 'the contract’s published interface',
 			Database: 'a signature database (the same number can stand for another function)',
 			ListedCode: 'protocol code Elume lists'
+		},
+		notRequest: {
+			address: {
+				title: 'This is an address, not a request',
+				body: 'An address alone holds nothing to sign, so there is nothing here to read.'
+			},
+			key: {
+				title: 'This looks like a private key',
+				body: 'It is 64 hexadecimal digits without 0x, the form a private key is shown in. If it is a private key, do not paste it anywhere, here included: whoever has it controls the account. Elume never asks for one, and has sent this nowhere.',
+				lookup: 'It is a transaction hash: look it up'
+			},
+			oddHex: {
+				title: 'This hex is cut short',
+				body: 'It has an odd number of hex digits, and every byte takes two: part of it is missing. Copy it again in full.'
+			},
+			text: {
+				title: 'This is text, not a request copied from a wallet',
+				body: 'If a site asks you to sign this text as a message, Elume can read it as that message.',
+				signer: 'The account asked to sign (your address)',
+				signerNamed: 'The text names this address; change it if another account is asked to sign.',
+				inspect: 'Inspect it as a message to sign',
+				developers:
+					'For developers: it is not JSON, hex, a transaction hash or an explorer link.'
+			},
+			reads:
+				'Elume reads a request copied from a wallet, a transaction hash (0x and 64 hex digits) or a link to a transaction on an explorer.'
 		}
 	},
-	glossary: { close: 'Close' },
+	glossary: { close: 'Close', terms: 'Terms here:' },
 	copyJson: 'Copy report JSON',
 	block: (n) => `State after block ${n}`,
 	blockBefore: (b, i, p) =>

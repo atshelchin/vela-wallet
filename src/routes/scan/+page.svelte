@@ -10,12 +10,17 @@
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { encodeInspection } from '#lib/ui/deeplink.ts';
+	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
 	import { sc } from '#lib/ui/i18n/showcase/index.ts';
+	import { localeOfPath } from '#lib/locale/url.ts';
+	import Seo from '#lib/seo/Seo.svelte';
 	import RawRequest from '#lib/ui/showcase/RawRequest.svelte';
 	import { SCAN_FROM } from '#lib/ui/showcase/ScanButton.svelte';
 	import { LumenScan } from '#lib/lumen/scanner.svelte.ts';
 	import { percentOf } from '#lib/lumen/receiver.ts';
 	import type { ReceivedProblem } from '#lib/lumen/validate.ts';
+	import { signThisFragment } from '#lib/signthis/read.ts';
+	import { airKeysFragment } from '#lib/airkeys/read.ts';
 
 	const scan = new LumenScan();
 	onDestroy(() => scan.stop());
@@ -32,7 +37,12 @@
 		addEventListener('pagehide', gone);
 		try {
 			const from = sessionStorage.getItem(SCAN_FROM);
-			if (from && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/scan')) {
+			if (
+				from &&
+				from.startsWith('/') &&
+				!from.startsWith('//') &&
+				!localeOfPath(from.split(/[?#]/)[0]).rest.startsWith('/scan')
+			) {
 				back = from;
 			}
 		} catch {
@@ -68,6 +78,16 @@
 	function inspect() {
 		const r = scan.request;
 		if (!r) return;
+		// A SignThis request goes as the signing page's own link would: its bytes, unchanged.
+		if (r.signthis) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			return void goto(`${i18n.href(resolve('/inspect'))}#${signThisFragment(r.signthis)}`);
+		}
+		// So does an AirKeys request: /inspect reads it and shows the digits the phone shows.
+		if (r.airkeys) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			return void goto(`${i18n.href(resolve('/inspect'))}#${airKeysFragment(r.airkeys)}`);
+		}
 		const fragment = encodeInspection({
 			request: r.text,
 			chain: r.chain,
@@ -76,14 +96,11 @@
 		});
 		// resolve() gives the path; the fragment carries the request (never sent to a server).
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(`${resolve('/inspect')}#${fragment}`);
+		void goto(`${i18n.href(resolve('/inspect'))}#${fragment}`);
 	}
 </script>
 
-<svelte:head>
-	<title>{s.metaTitle}</title>
-	<meta name="description" content={s.description} />
-</svelte:head>
+<Seo title={s.metaTitle} description={s.description} />
 
 <main id="main" class="container page" data-testid="scan-page" data-phase={scan.phase}>
 	<header class="head">

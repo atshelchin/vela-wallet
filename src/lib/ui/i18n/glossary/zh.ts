@@ -28,7 +28,7 @@ export const glossaryZh: Glossary = {
 	},
 	proxy: {
 		forms: ['代理合约', '代理'],
-		say: '一种把调用转给另一段代码运行的合约。管理者可以换掉背后的代码，所以它以后的行为可能和现在不同。'
+		say: '一种合约：它存着另一段代码的地址，每次调用都交给那段代码运行。管理者可以改掉这个地址，所以它以后的行为可能和现在不同。'
 	},
 	hook: {
 		forms: ['钩子'],
@@ -52,7 +52,7 @@ export const glossaryZh: Glossary = {
 	},
 	safe: {
 		forms: ['Safe'],
-		say: '一种多签钱包：资产放在一个合约里，需要指定数量的签名人同意才能动用。'
+		say: '一种多签钱包：资产放在一个合约里，需要指定数量的签名者同意才能动用。'
 	},
 	smartAccount: {
 		forms: ['智能账户'],
@@ -64,7 +64,7 @@ export const glossaryZh: Glossary = {
 	},
 	delegatecall: {
 		forms: ['DELEGATECALL'],
-		say: '一种特殊的调用：让另一段代码以调用者自己的身份运行，拥有和调用者一样的权限和资产。'
+		say: '一种特殊调用：以调用者自己的身份运行另一段代码，权限和资产都是调用者的。Safe 用它经 MultiSend 批量发出调用；若指向别的代码，就等于把整个 Safe 交给那段代码。'
 	},
 	eip7702: {
 		forms: ['EIP-7702'],
@@ -105,5 +105,33 @@ export const glossaryZh: Glossary = {
 	block: {
 		forms: ['区块'],
 		say: '链上一批交易的记录，大约每十几秒一个。模拟读取的是某个区块时的状态。'
+	},
+	universalRouter: {
+		forms: ['Universal Router'],
+		say: 'Uniswap 的应用发起兑换时经过的合约。它只从你这里拿走你发出的那笔交易要付的数额。'
+	},
+	implementation: {
+		forms: ['实现合约'],
+		say: '代理账户（例如 Safe、可升级合约）实际运行的代码。谁设定它，谁就决定这个账户做什么，连同其中的全部资产。'
+	},
+	delegate: {
+		forms: ['代理方', '代理'],
+		say: '在某个协议里获准代一个账户操作的地址（借款、赎回、移动仓位，以该协议的代码允许的为限）。'
+	},
+	attested: {
+		forms: ['无审计方背书', '有审计方背书'],
+		say: '有背书：你信任的审计方签名担保了这份描述文件（ERC-8176）。无背书：任何人都可能发布它，请当作作者自己的说法来读。'
+	},
+	selector: {
+		forms: ['函数选择器', '选择器'],
+		say: '调用开头的 4 个字节，代表要调用的函数。不同的函数可能共用同一个，所以只凭它读出的函数名是猜测。'
+	},
+	sourcify: {
+		forms: ['Sourcify'],
+		say: '一个公开服务，保存合约公布的源码，并与链上代码核对过。'
+	},
+	abi: {
+		forms: ['ABI'],
+		say: '合约的函数及参数清单，用来读懂一次调用。它随公布的源码一起提供。'
 	}
 };

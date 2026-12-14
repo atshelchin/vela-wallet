@@ -57,6 +57,14 @@ export const NETWORKS: readonly { id: string; name: string }[] = [
 	{ id: '480', name: 'World Chain' },
 	{ id: '5000', name: 'Mantle' },
 	{ id: '42220', name: 'Celo' },
+	{ id: '143', name: 'Monad' },
+	{ id: '4663', name: 'Robinhood Chain' },
+	{ id: '5042', name: 'Arc' },
+	{ id: '196', name: 'X Layer' },
+	{ id: '4217', name: 'Tempo' },
+	{ id: '57073', name: 'Ink' },
+	{ id: '1868', name: 'Soneium' },
+	{ id: '8217', name: 'Kaia' },
 	{ id: '7777777', name: 'Zora' },
 	{ id: '1101', name: 'Polygon zkEVM' },
 	{ id: '11155111', name: 'Sepolia' },
@@ -115,6 +123,29 @@ export function needsChain(report: Report): boolean {
 	);
 }
 
+/**
+ * The request holds an EIP-7702 authorization (an object with an address, a nonce and a chain ID)
+ * whose chain ID is 0: valid on every chain where the account's nonce matches (u23 F5). The
+ * picker then asks which chain to simulate on, never that the request "names no network".
+ */
+export function anyChainAuthorization(input: string): boolean {
+	let value: unknown;
+	try {
+		value = JSON.parse(input);
+	} catch {
+		return false;
+	}
+	const zero = (c: unknown) => c === 0 || c === '0' || (typeof c === 'string' && /^0x0*$/i.test(c));
+	const seen = (v: unknown): boolean => {
+		if (Array.isArray(v)) return v.some(seen);
+		if (!v || typeof v !== 'object') return false;
+		const o = v as Record<string, unknown>;
+		if ('address' in o && 'nonce' in o && 'chainId' in o && zero(o.chainId)) return true;
+		return Object.values(o).some(seen);
+	};
+	return seen(value);
+}
+
 /** Whether the pasted request carries a chain ID itself (anywhere: a transaction's, a domain's). */
 export function requestHasChain(input: string): boolean {
 	let value: unknown;
@@ -142,28 +173,4 @@ export function requestHasChain(input: string): boolean {
 		return false;
 	};
 	return seen(value);
-}
-
-/** The networks matching `q` (name or chain id), best first. */
-export function searchChains<T extends { id: string; name: string }>(
-	list: T[],
-	q: string,
-	max = 12
-): T[] {
-	const s = q.trim().toLowerCase();
-	if (!s) return [];
-	const score = (c: T) => {
-		const n = c.name.toLowerCase();
-		if (c.id === s || n === s) return 0;
-		if (n.startsWith(s)) return 1;
-		if (c.id.startsWith(s)) return 2;
-		if (n.split(/[\s-]+/).some((w) => w.startsWith(s))) return 3;
-		return n.includes(s) ? 4 : 9;
-	};
-	return list
-		.map((c) => [score(c), c] as const)
-		.filter(([k]) => k < 9)
-		.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length)
-		.slice(0, max)
-		.map(([, c]) => c);
 }

@@ -5,6 +5,7 @@
  * all happen in the core; this file only moves bytes and performs the I/O
  * the core asks for (effects.ts, solc.ts).
  */
+import { startRun } from './runs.ts';
 import { BincodeDeserializer, BincodeSerializer } from './generated/inspect/bincode/index.ts';
 import * as I from './generated/inspect/inspect.ts';
 import { cachedGet, httpGet, rpc } from './effects.ts';
@@ -165,11 +166,19 @@ export const InspectEvent = {
 	auditorsChanged: I.eventAuditorsChanged,
 	appDataChanged: I.eventAppDataChanged,
 	atBlockChanged: I.eventAtBlockChanged,
+	/** A transaction entered by its hash: the state its re-run reads. */
+	momentChanged: (moment: 'BeforeMined' | 'Now') => I.eventMomentChanged({ kind: moment }),
 	/** The address lists and GoPlus, as JSON (`{ disabled, token_lists, goplus }`; empty: the defaults). */
 	listsChanged: I.eventListsChanged,
-	inspect: I.eventInspect,
+	/** Each one starts a new run (counted: `inspectionRun`), even of the same request. */
+	inspect: () => {
+		startRun();
+		return I.eventInspect();
+	},
 	clear: I.eventClear
 };
+
+export { inspectionRun } from './runs.ts';
 
 export type InspectShell = Shell<I.Event, I.Effect, I.ViewModel>;
 

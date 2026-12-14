@@ -72,7 +72,13 @@ export type GistRole = (typeof GIST_ROLES)[number];
 /** An enum as the core sends it (`{ kind }`); a bare string is read too. */
 type Enum<T extends string> = T | { kind: T };
 
-export const IDENTITY_KINDS = ['KnownProtocol', 'ContractName', 'Ens', 'SelfDeclared'] as const;
+export const IDENTITY_KINDS = [
+	'KnownProtocol',
+	'ContractName',
+	'Ens',
+	'SelfDeclared',
+	'ExplorerName'
+] as const;
 export type IdentityKind = (typeof IDENTITY_KINDS)[number];
 
 export const GIST_SECTIONS = [
@@ -113,7 +119,7 @@ const name = <T extends string>(value: Enum<T>): T =>
 /** The item's kind; one this interface does not know yet reads as a call. */
 export const kindOf = (item: GistItem): GistKind => {
 	const kind = name(item.kind);
-	return (GIST_KINDS as readonly string[]).includes(kind) ? kind : 'Call';
+	return (GIST_KINDS as readonly string[]).includes(kind) ? (kind as GistKind) : 'Call';
 };
 /** The party's role; one this interface does not know yet reads as a target. */
 /** The identity's kind, if it is one this interface knows. */

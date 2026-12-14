@@ -9,12 +9,14 @@
 	import { i18n } from '../i18n/index.svelte.ts';
 	import TermNote from './TermNote.svelte';
 	import { glossSeen } from './glossSeen.ts';
+	import Unbroken from '../text/Unbroken.svelte';
 
 	let {
 		text,
 		open = $bindable(null),
 		box = true,
-		headline = false
+		headline = false,
+		only
 	}: {
 		text: string;
 		/** The open term's key. */
@@ -23,19 +25,26 @@
 		box?: boolean;
 		/** In the headline: the basic words (signature, simulation, nonce) stay plain. */
 		headline?: boolean;
+		/** Only these terms are marked (the card's jargon, u23 D7); the rest stays plain. */
+		only?: ReadonlySet<string>;
 	} = $props();
 	/** A term is underlined once per screen: where it first appears in the document. */
 	const seen = glossSeen();
 	const order = seen?.order() ?? 0;
 	// Register this text's terms as it is created, before any later text renders (document order).
 	// svelte-ignore state_referenced_locally
-	if (seen) for (const s of glossed(text, i18n.code)) if (s.term) seen.first(s.term, order);
+	if (seen)
+		for (const s of glossed(text, i18n.code))
+			if (s.term && (!only || only.has(s.term))) seen.first(s.term, order);
 	const segments = $derived(
 		glossed(
 			text,
 			i18n.code,
 			3,
-			(key) => !(headline && PLAIN_IN_HEADLINE.has(key)) && (!seen || seen.first(key, order))
+			(key) =>
+				(!only || only.has(key)) &&
+				!(headline && PLAIN_IN_HEADLINE.has(key)) &&
+				(!seen || seen.first(key, order))
 		)
 	);
 	const id = $props.id();
@@ -47,7 +56,7 @@
 			aria-expanded={open === s.term}
 			aria-controls="{id}-term"
 			onclick={() => (open = open === s.term ? null : s.term!)}>{s.text}</button
-		>{:else}{s.text}{/if}{/each}{#if box && open && termOf(open, i18n.code)}<TermNote
+		>{:else}<Unbroken text={s.text} />{/if}{/each}{#if box && open && termOf(open, i18n.code)}<TermNote
 		id="{id}-term"
 		key={open}
 		onclose={() => (open = null)}

@@ -4,6 +4,7 @@
  * why nothing ran; later only as a consequence), the budget, the layers
  * (every statement in exactly one, every grade word known), and the words.
  */
+import type { LangKey } from '#lib/locale/registry.ts';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Report } from '#lib/core/inspect.ts';
@@ -28,7 +29,7 @@ const CASES = fs
 	}))
 	.filter((c) => c.report?.brief);
 
-const format = (report: Report, code: string) => {
+const format = (report: Report, code: LangKey) => {
 	const base = {
 		code,
 		intl: code === 'zh' ? 'zh-CN' : 'en',
@@ -52,7 +53,7 @@ describe('the overview', () => {
 		const bare = { ...report, overview: null } as unknown as Report;
 		expect(overviewOf(bare, format(bare, 'en'), OVERVIEW_WORDS.en)).toBeNull();
 	});
-	for (const code of ['zh', 'en'])
+	for (const code of ['zh', 'en'] as const)
 		for (const { id, report } of CASES)
 			it(`${id} (${code}): three answers, graded, within budget`, () => {
 				const ov = overviewOf(report, format(report, code), OVERVIEW_WORDS[code])!;
@@ -84,9 +85,9 @@ describe('the overview', () => {
 		expect(ov.offChain).toBe(true);
 		// The core's own `now` (OffChainSignature): nothing changes by signing, and who uses it later.
 		expect(ov.now?.id).toBe('OffChainSignature');
-		expect(ov.now?.text.startsWith(OVERVIEW_WORDS.zh.offChain)).toBe(true);
+		// Never "changes nothing" on a permit (u23 D1): not run, and who may use it, under 以后.
 		expect(ov.now?.text).toBe(
-			'签名这一步不会改变链上任何东西，之后由 Uniswap 的 Universal Router v2 拿去用。'
+			'签名本身不会执行，签名时也不会上链；Uniswap 的 Universal Router v2 之后可以拿这份签名去用（见“签完之后”）。'
 		);
 		expect(ov.now?.verbatim).toBe(false);
 	});
@@ -109,7 +110,7 @@ describe('the layers', () => {
 					if (k === 'facts') expect(gradeOf(r.basis)).toBe('fact');
 					if (k === 'simulation') expect(gradeOf(r.basis)).toBe('simulation');
 				}
-				for (const code of ['zh', 'en']) {
+				for (const code of ['zh', 'en'] as const) {
 					// As the page renders it: with the format, so the core's headline (`head`) is the
 					// one rendered — never the legacy count line a missing format falls back to.
 					const f = format(report, code);
@@ -135,18 +136,26 @@ describe('the words', () => {
 			);
 		expect(keys(OVERVIEW_WORDS.zh).sort()).toEqual(keys(OVERVIEW_WORDS.en).sort());
 		expect(keys(LAYER_WORDS.zh).sort()).toEqual(keys(LAYER_WORDS.en).sort());
-		// The legend explains every mark the page draws: three grades, three step states.
-		for (const code of ['zh', 'en'])
+		// The legend explains every mark the page draws: four grade marks, three step states.
+		for (const code of ['zh', 'en'] as const)
 			for (const k of [
 				'fact',
 				'simulation',
+				'claim',
 				'interpretation',
 				'established',
 				'toRead',
 				'checking'
 			] as const)
 				expect(LAYER_WORDS[code].legend[k], `${code} ${k}`).toBeTruthy();
-		expect(LAYER_WORDS.zh.legend.fact).toBe('事实：读到或算出的');
+		// Plain words, no jargon (ui22): what each grade means to a reader.
+		expect(LAYER_WORDS.zh.legend.fact).toBe('事实：直接从请求或链上读到的');
+		// Each line opens with the mark's own word (事实 · 模拟 · 声明 · 推断), then plain words.
+		for (const k of ['fact', 'simulation', 'claim', 'interpretation'] as const) {
+			const [word, say] = LAYER_WORDS.zh.legend[k].split('：');
+			expect(word).toBe(OVERVIEW_WORDS.zh.grade[k]);
+			expect(say).not.toMatch(/ABI|ERC-7730|第三方说法|推断/);
+		}
 		expect(OVERVIEW_WORDS.zh.ai).toBe('AI 解释');
 		expect(LAYER_WORDS.zh.listing).toBe('标志来自 ethereum-data.getvela.app 的代币列表');
 	});

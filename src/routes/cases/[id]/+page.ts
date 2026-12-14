@@ -4,8 +4,8 @@ import { error } from '@sveltejs/kit';
 import { loadSnapshot } from '#lib/ui/showcase/snapshots.ts';
 import type { PageLoad } from './$types';
 
-// Rendered per request (not prerendered): the server then renders it in the
-// reader's language (`?lang=`, the language cookie; see +layout.server.ts).
+// Rendered per request (not prerendered); its language is its URL's (`/zh-hans/cases/…`;
+// #lib/locale/url.ts).
 
 export const load: PageLoad = async ({ params }) => {
 	try {

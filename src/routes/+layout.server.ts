@@ -1,14 +1,11 @@
-// The interface language the server renders in: the cookie the page sets
-// (app.html reads `?lang=`, the saved choice and the browser's languages, and
-// keeps it). Prerendered pages are built in English; app.html keeps them hidden
-// until the chosen language is applied. (`url.searchParams` is not read here:
-// prerendered pages may not.)
-import { building } from '$app/env';
-import { localeOf } from '#lib/ui/i18n/locales.ts';
+// The reader's time zone, if the browser has told the server (the `elume.tz` cookie, set by the
+// page after its first run; #lib/locale/zone.ts): the render and the hydration then show
+// times in it. Unknown on a first visit: both say UTC, and the browser switches after hydration.
+// The language is the URL's, read by the layout itself (it needs no server data).
+import { TZ_COOKIE } from '#lib/locale/zone.ts';
+import { zoneOfCookie } from '#lib/server/locale-request.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = ({ cookies, url }) => {
-	// /embed follows its own `lang` or the browser, never the cookie (decided in the page).
-	if (building || url.pathname.startsWith('/embed')) return { lang: null };
-	return { lang: localeOf(cookies.get('elume.lang'))?.code ?? null };
-};
+export const load: LayoutServerLoad = ({ cookies }) => ({
+	tz: zoneOfCookie(cookies.get(TZ_COOKIE)) ?? null
+});

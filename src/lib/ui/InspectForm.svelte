@@ -14,6 +14,8 @@
 	import RequestInput from './RequestInput.svelte';
 	import WalletGuide from './WalletGuide.svelte';
 	import { i18n } from './i18n/index.svelte.ts';
+	import { CHAIN_NAMES } from './chains.ts';
+	import { advancedSet } from './form-settings.ts';
 	import { InspectEvent, type InspectShell, type InspectView } from '#lib/core/inspect.ts';
 
 	let {
@@ -29,7 +31,8 @@
 
 	const set = $derived(
 		[
-			view.chain ? t.form.set.chain(view.chain) : '',
+			// The network by its name ("Ethereum"), not "链 1".
+			view.chain ? (CHAIN_NAMES[view.chain] ?? t.form.set.chain(view.chain)) : '',
 			view.at_block ? t.form.set.at : '',
 			view.rpc ? t.form.set.rpc : '',
 			view.compile_mode.kind === 'TrustChannel' ? t.form.set.trust : '',
@@ -41,9 +44,10 @@
 	let advanced = $state(false);
 	/** The wallet copy guide, open or not (its line and its body). */
 	let guide = $state(false);
-	// Open when something in it is set (a deep link, an example) or wrong.
+	// Open when one of its own settings is set (a deep link) or wrong; a network alone (the picker
+	// on the result says it) or a request that is not one never opens it.
 	$effect(() => {
-		if (set.length > 0 || view.settings_error) advanced = true;
+		if (advancedSet(view) || view.settings_error) advanced = true;
 	});
 	// `?settings=rpc` (the privacy page's "ask your own RPC node first"): open, at the RPC field.
 	onMount(async () => {
@@ -79,14 +83,14 @@
 		<p class="line" data-testid="privacy">
 			<span
 				><span class="lock"><Icon name="lock" size={13} /></span>{t.form.local} ·
-				<a href={resolve('/privacy')}>{t.privacy.title}</a></span
+				<a href={i18n.href(resolve('/privacy'))}>{t.privacy.title}</a></span
 			>
 		</p>
 		<p class="line">
 			<!-- How to get the request out of a wallet: this line's question, opened in place below. -->
 			<!-- Each a unit of its own: on a phone the examples and the settings wrap together. -->
 			<span><WalletGuide part="toggle" bind:open={guide} /></span>
-			<span><a href={resolve('/cases')}>{t.form.examplesLink}</a></span>
+			<span><a href={i18n.href(resolve('/cases'))}>{t.form.examplesLink}</a></span>
 			<button
 				type="button"
 				class="link-btn"
@@ -107,14 +111,20 @@
 				<legend>{t.form.contractChecks}</legend>
 				<div class="field">
 					<label for="s-at">{t.form.at}</label>
+					<!-- A transaction entered by its hash: its moment sets the state, not this field. -->
 					<input
 						id="s-at"
 						class="input mono"
 						spellcheck="false"
 						placeholder={t.form.atPlaceholder}
 						value={view.at_block}
+						disabled={!!view.tx_input}
+						aria-describedby={view.tx_input ? 's-at-why' : undefined}
 						oninput={(e) => inspect.dispatch(InspectEvent.atBlockChanged(e.currentTarget.value))}
 					/>
+					{#if view.tx_input}<p id="s-at-why" class="hint" data-testid="at-by-moment">
+							{t.form.atByMoment}
+						</p>{/if}
 				</div>
 				<div class="field">
 					<label for="s-rpc">{t.form.rpc}</label>
@@ -271,12 +281,12 @@
 		border: 0;
 		min-width: 0;
 	}
+	/* Not upper-cased: a legend names things whose case is theirs ("CoW", "app data", "ERC-7730"). */
 	legend {
 		padding: var(--space-3) 0 var(--space-2);
 		font-size: var(--text-xs);
 		font-weight: 650;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		letter-spacing: 0.02em;
 		color: var(--ink-3);
 	}
 	.error-text {

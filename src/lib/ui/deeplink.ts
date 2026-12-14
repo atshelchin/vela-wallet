@@ -7,12 +7,19 @@
  * stay exact) or as an object. `chain` is a chain ID for a request that names
  * none, `at` a block number or a transaction hash (state just before it),
  * `appData` a CoW order's app data document, byte for byte.
+ *
+ * `request` may also be a transaction's hash or an explorer link to it: the link carries that
+ * text only (never the request rebuilt from it), so opening it reads the chain again and cannot
+ * be edited to say something about the chain that the chain does not; `moment: "now"` re-runs it
+ * as if sent now (absent: just before it was mined).
  */
 export interface Inspection {
 	request: string;
 	chain?: string;
 	at?: string;
 	appData?: string;
+	/** A transaction entered by its hash: re-run as if sent now (absent: just before it was mined). */
+	moment?: 'now';
 }
 
 function toBase64Url(text: string): string {
@@ -49,7 +56,13 @@ export function inspectionOf(value: unknown): Inspection | null {
 				? JSON.stringify(o.request, null, 2)
 				: null;
 	if (!request) return null;
-	return { request, chain: optional(o.chain), at: optional(o.at), appData: optional(o.appData) };
+	return {
+		request,
+		chain: optional(o.chain),
+		at: optional(o.at),
+		appData: optional(o.appData),
+		...(o.moment === 'now' ? { moment: 'now' as const } : {})
+	};
 }
 
 export function encodeInspection(i: Inspection): string {
@@ -57,6 +70,7 @@ export function encodeInspection(i: Inspection): string {
 	if (i.chain) payload.chain = i.chain;
 	if (i.at) payload.at = i.at;
 	if (i.appData) payload.appData = i.appData;
+	if (i.moment === 'now') payload.moment = 'now';
 	return `r=${toBase64Url(JSON.stringify(payload))}`;
 }
 

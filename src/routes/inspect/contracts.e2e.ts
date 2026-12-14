@@ -162,7 +162,7 @@ test('elume’s private RPC is asked before the public one, and named', async ({
 	await page.goto('/inspect');
 	await inspect(page, swapOn('0x1'));
 	await expect(fact(page, 'Bytecode')).toHaveText(
-		"none, as returned by elume's RPC service (not proven)"
+		"none, as returned by Elume's RPC service (not proven)"
 	);
 	await expect(section(page, 'inferences')).toContainText('Not a contract');
 });

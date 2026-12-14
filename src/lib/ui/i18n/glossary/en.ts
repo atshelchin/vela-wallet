@@ -30,7 +30,7 @@ export const glossaryEn: Glossary = {
 	},
 	proxy: {
 		forms: ['proxy'],
-		say: 'A contract that runs another piece of code for each call. Whoever manages it can swap that code, so it may behave differently later.'
+		say: 'A contract that stores the address of other code and runs that code for each call. Whoever manages it can change that address, so it may behave differently later.'
 	},
 	hook: {
 		forms: ['hook'],
@@ -66,7 +66,7 @@ export const glossaryEn: Glossary = {
 	},
 	delegatecall: {
 		forms: ['DELEGATECALL'],
-		say: "A special call that runs another contract's code as the caller itself, with the caller's permissions and assets."
+		say: "Runs another contract's code as the caller, with its rights and assets. A Safe batches calls this way via MultiSend; aimed at any other code, it gives that code full control of the Safe."
 	},
 	eip7702: {
 		forms: ['EIP-7702'],
@@ -107,5 +107,33 @@ export const glossaryEn: Glossary = {
 	block: {
 		forms: ['block'],
 		say: 'A batch of transactions on the chain, one every few seconds. A simulation reads the state at one block.'
+	},
+	universalRouter: {
+		forms: ['Universal Router'],
+		say: 'The contract Uniswap’s app sends swaps through. It takes from you only what the trade you send asks for.'
+	},
+	implementation: {
+		forms: ['implementation'],
+		say: 'The code a proxy account (a Safe, an upgradeable contract) runs. Whoever sets it decides what the account does, with everything it holds.'
+	},
+	delegate: {
+		forms: ['delegate'],
+		say: 'An address allowed to act for an account inside one protocol (borrow, redeem, move positions, as that protocol’s code permits).'
+	},
+	attested: {
+		forms: ['not attested', 'attested'],
+		say: 'Attested: an auditor you trust has signed a statement vouching for the descriptor (ERC-8176). Not attested: anyone could have published it; read it as its author’s claim.'
+	},
+	selector: {
+		forms: ['function selector', 'selector'],
+		say: 'The first 4 bytes of a call, naming the function. Different functions can share one, so a name read from it alone is a guess.'
+	},
+	sourcify: {
+		forms: ['Sourcify'],
+		say: 'A public service that keeps contracts’ published source code, checked against the code on chain.'
+	},
+	abi: {
+		forms: ['ABI'],
+		say: 'A contract’s list of functions and their arguments, used to read a call. It comes with the published source.'
 	}
 };

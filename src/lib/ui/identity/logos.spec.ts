@@ -2,24 +2,8 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import { allowLogos, chainLogo, tokenListing } from './logos.svelte.ts';
 import copies from './static-logos.json';
-import { NETWORKS, searchChains } from '../report/network.ts';
+import { NETWORKS } from '../report/network.ts';
 import { ETHEREUM_DATA } from '#lib/hosts.ts';
-
-const L = [
-	{ id: '1', name: 'Ethereum' },
-	{ id: '5042002', name: 'Arc Network Testnet' },
-	{ id: '42161', name: 'Arbitrum One' }
-];
-
-describe('the network list', () => {
-	it('finds by name and id, best first', () => {
-		expect(searchChains(L, 'arc').map((c) => c.id)).toEqual(['5042002']);
-		expect(searchChains(L, '5042002')[0].id).toBe('5042002');
-		expect(searchChains(L, 'ar').map((c) => c.id)).toEqual(['42161', '5042002']);
-		expect(searchChains(L, 'testnet').map((c) => c.id)).toEqual(['5042002']);
-		expect(searchChains(L, '  ')).toEqual([]);
-	});
-});
 
 const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const USDT = '0xdAC17F958D2ee523a2206206994597C13D831ec7';

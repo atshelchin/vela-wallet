@@ -68,6 +68,7 @@
 	import type { ChainChoice, ChainOrigin } from './network.ts';
 	import { provideIdPrefix } from './ids.ts';
 	import { i18n } from '../i18n/index.svelte.ts';
+	import { recordingOf } from '../ai/recorded.ts';
 
 	let {
 		view,
@@ -82,6 +83,7 @@
 		chainOrigin,
 		at,
 		onat,
+		onmoment,
 		onexample
 	}: {
 		view: InspectView | Recorded;
@@ -104,6 +106,8 @@
 		at?: string;
 		/** Drops `at` and reads the request again on the latest state. */
 		onat?: () => void;
+		/** A transaction entered by its hash: runs it again at the other moment. */
+		onmoment?: (moment: 'BeforeMined' | 'Now') => void;
 		/** Prefixes every element id it renders (a page showing two results). */
 		idPrefix?: string;
 	} = $props();
@@ -112,13 +116,13 @@
 	provideIdPrefix(idPrefix);
 	const live = $derived(asView(view, request));
 	/** A showcase snapshot's recorded explanation, in this language (else English). */
-	const recordedNote = $derived.by(() => {
-		const all = (
-			view as { explanations?: Record<string, { explanation?: unknown; recordedAt?: string }> }
-		).explanations;
-		const hit = all?.[i18n.code] ?? all?.en;
-		return hit?.explanation ? { explanation: hit.explanation, at: hit.recordedAt ?? null } : null;
-	});
+	const recordedNote = $derived(
+		recordingOf(
+			(view as { explanations?: Record<string, { explanation?: unknown; recordedAt?: string }> })
+				.explanations,
+			i18n.code
+		)
+	);
 	/** A recording (not a live shell view). */
 	const recorded = $derived(!('result' in (view as object) && 'input' in (view as object)));
 	/** An input that is not a request: no edit/link/mode bar over its explanation. */
@@ -149,8 +153,10 @@
 				{onrequest}
 				chainOrigin={chainOrigin ?? (recorded ? 'recorded' : 'link')}
 				{recordedNote}
+				example={(view as { meta?: { constructed?: boolean } }).meta?.constructed === true}
 				{at}
 				{onat}
+				{onmoment}
 				{onexample}
 			/>
 		</div>

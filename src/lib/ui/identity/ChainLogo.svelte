@@ -9,9 +9,18 @@
 <script lang="ts">
 	import { chainLogo, settled, useRecorded } from './logos.svelte.ts';
 
-	let { chainId, size = 16 }: { chainId: string; size?: number } = $props();
+	let {
+		chainId,
+		size = 16,
+		local = false
+	}: {
+		chainId: string;
+		size?: number;
+		/** Only this site's copy, never the service (search results: their IDs would tell what was typed). */
+		local?: boolean;
+	} = $props();
 	const recorded = useRecorded();
-	const src = $derived(chainLogo(chainId, recorded()));
+	const src = $derived(chainLogo(chainId, local || recorded()));
 	let failed: string | null = $state(null);
 	let loaded: string | null = $state(null);
 </script>

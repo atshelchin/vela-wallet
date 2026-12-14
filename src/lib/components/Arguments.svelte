@@ -33,7 +33,7 @@
 		<code data-testid="function">{call.signature}</code>
 	</p>
 	{#if call.rows.length === 0}
-		<p class="none">{t.args.none}</p>
+		<p class="none" lang={i18n.locale.intl}>{t.args.none}</p>
 	{:else}
 		{@render table(call.rows, '')}
 	{/if}
@@ -68,7 +68,8 @@
 </figure>
 
 {#snippet table(rows: CallView['rows'], prefix: string)}
-	<table class="data args">
+	<!-- The labels are the page's language (upper-cased by its rules: Turkish "İ"); the values are code. -->
+	<table class="data args" lang={i18n.locale.intl}>
 		<thead>
 			<tr><th>{t.args.name}</th><th>{t.args.type}</th><th>{t.args.value}</th></tr>
 		</thead>
@@ -76,12 +77,14 @@
 			{#each rows as row, i (i)}
 				<tr data-ev={rowEv(row, prefix)}>
 					<td data-label={t.args.name} style:padding-left="{row.depth * 0.9 + 0.75}rem"
-						>{row.name}</td
+						><span lang="en">{row.name}</span></td
 					>
-					<td data-label={t.args.type}><code class="ty">{row.ty}</code></td>
+					<td data-label={t.args.type}><code class="ty" lang="en">{row.ty}</code></td>
 					<td data-label={t.args.value} class="val">
-						<span class="value"><Value value={row.value} what={row.name || t.common.value} /></span>
-						{#if row.note}<span class="muted">{row.note}</span>{/if}
+						<span class="value" lang="en"
+							><Value value={row.value} what={row.name || t.common.value} /></span
+						>
+						{#if row.note}<span class="muted" lang="en">{row.note}</span>{/if}
 					</td>
 				</tr>
 			{/each}

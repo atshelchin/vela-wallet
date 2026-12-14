@@ -7,7 +7,7 @@
 	it is known; which is which is decided in the core.
 -->
 <script lang="ts">
-	import { SEP } from '#lib/ui/sep.ts';
+	import { colonOf, SEP } from '#lib/ui/sep.ts';
 	import Provenance from '#lib/components/Provenance.svelte';
 	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
 	import FactList from '#lib/ui/report/FactList.svelte';
@@ -146,10 +146,9 @@
 						)}
 					>
 						<h5>
-							{hook.phase === 'pre' ? t.signature.before : t.signature.after}: <Value
-								value={hook.target}
-								what={t.common.hookTarget}
-							/>
+							{hook.phase === 'pre' ? t.signature.before : t.signature.after}{colonOf(
+								i18n.code
+							)}<Value value={hook.target} what={t.common.hookTarget} />
 						</h5>
 						<p class="hook">
 							{t.report.hookLine(hook.gas_limit)}

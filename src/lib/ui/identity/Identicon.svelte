@@ -42,11 +42,11 @@
 	let panel: HTMLElement | undefined = $state();
 	const grouped = (a: string) =>
 		/^0x[0-9a-fA-F]{40}$/.test(a) ? `0x ${(a.slice(2).match(/.{4}/g) ?? []).join(' ')}` : a;
-	const words = $derived(
-		i18n.code === 'zh'
-			? { open: '放大头像', copy: '复制地址', close: '收起' }
-			: { open: 'Enlarge the icon', copy: 'Copy address', close: 'Close' }
-	);
+	const words = $derived({
+		open: i18n.t.common.enlargeIcon,
+		copy: i18n.t.common.copy(i18n.t.common.address),
+		close: i18n.t.common.close
+	});
 
 	/** Beside the icon, inside the viewport: below it, or above when there is no room. */
 	function place() {

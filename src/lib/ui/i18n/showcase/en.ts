@@ -10,6 +10,9 @@
  * the English page shows the fixture's text itself; zh.ts translates it.
  */
 
+import { localTime } from '../../../format/time.ts';
+import type { SourceWords } from '../../showcase/source.ts';
+
 export interface CaseWords {
 	/** The card's title: the incident's name, or the operation. */
 	title: string;
@@ -34,8 +37,8 @@ export interface CaseWords {
 }
 
 const num = (n: number) => new Intl.NumberFormat('en').format(n);
-const dateTime = (iso: string) =>
-	`${new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} UTC`;
+/** One time convention for the whole page (#lib/format/time.ts): UTC, 24-hour. */
+const dateTime = (iso: string) => localTime(Date.parse(iso) / 1000, 'en');
 const kib = (bytes: number) =>
 	bytes < 1024
 		? `${bytes} bytes`
@@ -48,11 +51,11 @@ export const showcaseEn = {
 		what: 'See in plain words what your wallet asks you to sign.',
 		scan: 'Scan',
 		scanHint: 'Receive a request shown on another device’s screen',
-		privacy: 'In your browser, no keys',
+		privacy: 'No wallet connection, no keys; Inspect sends the request’s addresses to read the chain',
 		dataLink: 'Where data goes',
 		howTitle: 'How it works',
 		steps: ['Copy it in your wallet', 'Paste or scan it', 'See what it does'],
-		principle: 'Facts, simulation and explanation kept apart; no safety verdicts.',
+		principle: 'Facts, simulations, claims and inferences kept apart; no safety verdicts.',
 		examplesTitle: 'Examples',
 		examples: [
 			['send-usdc', 'Send USDC'],
@@ -60,12 +63,12 @@ export const showcaseEn = {
 			['bybit-2025', 'Bybit, 2025']
 		] as [string, string][],
 		allCases: 'All cases',
-		shelfIncidents: 'Classic incidents',
+		shelfIncidents: 'Past incidents',
 		shelfEveryday: 'Everyday operations'
 	},
 
 	cases: {
-		metaTitle: 'Cases · elume',
+		metaTitle: 'Cases · Elume',
 		description:
 			'Classic signing incidents and everyday operations: the raw request beside Elume’s reading, from recorded reports.',
 		title: 'Cases',
@@ -74,11 +77,14 @@ export const showcaseEn = {
 		filter: { everyday: 'Everyday', incident: 'Incidents' },
 		open: 'Open',
 		example: 'Example (made up)',
+		/** A card's accessible name: its title, the example badge, its line and its date, apart. */
+		cardLabel: (title: string, example: string | null, line: string, when: string | null) =>
+			`${title}${example ? ` (${example})` : ''}: ${line}${when ? ` ${when}.` : ''}`,
 		back: 'All cases'
 	},
 
 	case: {
-		metaTitle: (title: string) => `${title} · elume cases`,
+		metaTitle: (title: string) => `${title} · Elume cases`,
 		recordingTitle: 'This recording',
 		rawTitle: 'The request as signed',
 		rawSub:
@@ -90,13 +96,15 @@ export const showcaseEn = {
 		rawUnfoldedNote:
 			'The same message, only re-indented for reading: params[1] parsed and printed.',
 		elumeTitle: 'What Elume shows',
-		elumeSub: 'Recorded so it opens instantly; “Run it live” runs it again now.',
+		elumeSub: 'Recorded so it opens instantly; “Re-run on the same block” runs it again now, reading the chain live.',
 		mode: 'View',
 		simple: 'Simple',
 		pro: 'Pro',
 		sourcesTitle: 'Sources and details',
 		happenedTitle: 'What happened',
-		usedForTitle: 'What this is used for',
+		usedForTitle: 'Used for:',
+		/** After a bold label that ends in a colon (none after a full-width one). */
+		labelGap: ' ',
 		fields: {
 			date: 'Date',
 			who: 'Incident',
@@ -122,9 +130,27 @@ export const showcaseEn = {
 		signerNote: 'Signer',
 		notKnowable: 'What the request alone cannot tell',
 		sourceOf: 'Taken from',
-		corpus: (name: string) => `elume’s test corpus (${name})`,
+		/** The recording's source line, in these words (#lib/ui/showcase/source.ts). */
+		source: {
+			corpus: (name: string, entry: string | null) =>
+				`Elume’s test corpus (${name}${entry ? `, entry ${entry}` : ''})`,
+			examples: (note: string | null) => `Elume’s examples${note ? ` (${note})` : ''}`,
+			mined: (hash: string, block: number) =>
+				`mined transaction ${hash} (block ${num(block)}), rebuilt as the eth_sendTransaction its sender’s wallet sent`,
+			permit2: (hash: string, block: number) =>
+				`the PERMIT2_PERMIT command of Universal Router transaction ${hash} (block ${num(block)}), rebuilt as the typed data its owner signed; the signature it carries is not re-verified here`,
+			filled: (hash: string, block: number, file: string) =>
+				`filled in ${hash} (block ${num(block)}), per ${file}`,
+			join: (a: string, b: string) => `${a}; ${b}`
+		} satisfies SourceWords,
 		constructed: 'A constructed example from the corpus, not a request seen on chain.',
 		recorded: (when: string) => `Recorded ${dateTime(when)}`,
+		/** "About this recording", in plain words: when, at which block, and that it can run live. */
+		recordingPlain: (when: string, block: number | null, tx: boolean) =>
+			`This report was recorded ${dateTime(when)}${block != null ? `, on the chain as it was ${tx ? 'just before this transaction in' : 'at'} block ${num(block)}` : ''}. “Re-run on the same block” checks the same request again now, on that same block.`,
+		techTitle: 'Technical details',
+		engineWords: (version: string, deadline: string, requests: string) =>
+			`elume-core ${version}, run as the server runs it (sources not compiled here: the channel’s verification is used); time limit ${deadline} s, at most ${requests} requests`,
 		stateTx: (block: number, index: number) =>
 			`state just before this transaction (number ${num(index)} in block ${num(block)})`,
 		stateBlock: (block: number, missing: number) =>
@@ -138,14 +164,15 @@ export const showcaseEn = {
 		notIncidentPosition: 'not the incident’s own position',
 		aboutRecording: 'About this recording',
 		whyNoTx: (method: string, chain: string) =>
-			`The node Elume asked answered ${method} for this transaction with null on ${chain}, so there was no state just before it; the case was recorded on the state at the start of its block.`,
+			`The node Elume asked answered ${method} for this transaction with null on ${chain}, so the state just before it could not be read; the case was recorded on the state at the start of its block.`,
 		whyPartial: (n: number, hosts: string[]) =>
 			`The nodes asked to trace this block could not${hosts.length ? ` (${hosts.join(', ')})` : ''}, so the ${num(n)} earlier transactions of the block are not applied to this state.`,
 		whyOther: 'The incident’s own position could not be used; the core’s reason is below.',
 		original: 'In the core’s words',
 		engine: 'Engine',
-		runLive: 'Run it live',
-		runLiveHint: 'Runs the same request in your browser now, at the same position.',
+		runLive: 'Re-run on the same block',
+		runLiveHint:
+			'Simulates the same request again now, reading the chain live at the same block (just before the same transaction), not from this recording.',
 		showCode: 'Send to another device',
 		copyRequest: 'Copy request',
 		copied: 'Copied',
@@ -154,7 +181,7 @@ export const showcaseEn = {
 	},
 
 	scan: {
-		metaTitle: 'Scan a request · elume',
+		metaTitle: 'Scan a request · Elume',
 		description:
 			'Receive a signing request from another screen over Lumen Code, then inspect it. The camera image never leaves this page.',
 		title: 'Scan a request',
@@ -210,7 +237,7 @@ export const showcaseEn = {
 		},
 		helpTitle: 'How to send a request here',
 		help: [
-			'On another device, open a case on elume and choose “Send to another device”.',
+			'On another device, open a case on Elume and choose “Send to another device”.',
 			'Or open lumencode.link/send, paste the request text, and show its code.',
 			'Desktop to phone works the same way: show the code on the computer, open this page on the phone.'
 		],
@@ -335,7 +362,7 @@ export const showcaseEn = {
 			verb: 'Send',
 			asset: 'USDC',
 			line: 'A stablecoin transfer to another address.',
-			usedFor: 'Paying someone, or moving stablecoins to an exchange or another wallet.',
+			usedFor: 'paying someone, or moving stablecoins to an exchange or another wallet.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -347,7 +374,7 @@ export const showcaseEn = {
 			verb: 'Send',
 			asset: 'ETH',
 			line: 'A plain ETH transfer, no contract involved.',
-			usedFor: 'Paying someone in ETH, or topping up another wallet.',
+			usedFor: 'paying someone in ETH, or topping up another wallet.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -359,7 +386,7 @@ export const showcaseEn = {
 			verb: 'Approve',
 			asset: 'USDT',
 			line: 'Lets Uniswap’s approval contract move your USDT later.',
-			usedFor: 'The one-time step before your first swap of a token on Uniswap and similar apps.',
+			usedFor: 'approving a token once, before your first swap of it on Uniswap and similar apps.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -371,7 +398,7 @@ export const showcaseEn = {
 			verb: 'Swap',
 			asset: 'USDC → USDT',
 			line: 'A swap between two stablecoins on Uniswap.',
-			usedFor: 'Exchanging one token for another at the market price.',
+			usedFor: 'exchanging one token for another at the market price.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -384,7 +411,7 @@ export const showcaseEn = {
 			asset: 'ETH → stETH',
 			line: 'Hands ETH to Lido and gets stETH back.',
 			usedFor:
-				'Staking ETH with Lido for a yield, getting back stETH that stands for the stake. Elume has no model of its own for this call: the card takes its title from the ERC-7730 descriptor Lido DAO publishes, says so, and shows the simulation beside it.',
+				'staking ETH with Lido, getting back stETH that stands for the stake. Elume has no model of its own for this call: the card takes its title from the ERC-7730 descriptor Lido DAO publishes, says so, and shows the simulation beside it.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -397,7 +424,7 @@ export const showcaseEn = {
 			asset: 'USDT',
 			line: 'Borrows USDT from Aave and records what you owe.',
 			usedFor:
-				'Borrowing tokens against assets deposited in Aave. Elume has no model of its own for this call: the card takes its title from the ERC-7730 descriptor Aave DAO publishes, says so, and shows the simulation beside it.',
+				'borrowing tokens against assets deposited in Aave. Elume has no model of its own for this call: the card takes its title from the ERC-7730 descriptor Aave DAO publishes, says so, and shows the simulation beside it.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -410,7 +437,7 @@ export const showcaseEn = {
 			asset: 'tokens',
 			line: 'It would return less than the minimum you set, so the whole call reverts.',
 			usedFor:
-				'Swapping one token for another through a swap contract. The AI explanation below reads its published source to say how it would use your tokens; the simulation shows why it fails: the run receives less than the minimum the call asks for.',
+				'swapping one token for another through a swap contract. The AI explanation below reads its published source to say how it would use your tokens; the simulation shows why it fails: the run receives less than the minimum the call asks for.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -423,7 +450,7 @@ export const showcaseEn = {
 			asset: 'tokens',
 			line: 'One of its token calls fails, so the whole call reverts.',
 			usedFor:
-				'Swapping one token for another through a swap contract. The AI explanation below reads its published source to say what the call would do with your tokens; the run fails at a token transfer, whose error the card quotes, and Elume does not determine why that transfer fails.',
+				'swapping one token for another through a swap contract. The AI explanation below reads its published source to say what the call would do with your tokens; the run fails at a token transfer, whose error the card quotes, and Elume does not determine why that transfer fails.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -436,7 +463,7 @@ export const showcaseEn = {
 			asset: 'a token',
 			line: 'The off-chain signature Uniswap asks for before a swap.',
 			usedFor:
-				'Letting Uniswap spend a token for this swap without a separate approval transaction.',
+				'letting Uniswap spend a token for this swap without a separate approval transaction.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -449,7 +476,7 @@ export const showcaseEn = {
 			asset: 'USDT → WETH',
 			line: 'A signed order that someone else completes for you.',
 			usedFor:
-				'Swapping without paying the network fee yourself: others compete to give the best price.',
+				'swapping without paying the network fee yourself: others compete to fill the order.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -461,7 +488,7 @@ export const showcaseEn = {
 			verb: 'Safe transaction',
 			asset: 'ETH',
 			line: 'One owner’s signature on a batch of payments from a shared Safe account.',
-			usedFor: 'Teams and DAOs paying several people at once from a shared account.',
+			usedFor: 'paying several people at once from a shared account, as teams and DAOs do.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -473,7 +500,7 @@ export const showcaseEn = {
 			verb: 'Sign in',
 			asset: 'a website',
 			line: 'A login message: no transaction, no token.',
-			usedFor: 'Logging in to a website with your wallet instead of a password.',
+			usedFor: 'logging in to a website with your wallet instead of a password.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -485,7 +512,7 @@ export const showcaseEn = {
 			verb: 'Revoke',
 			asset: 'LBTC',
 			line: 'A Safe sets an app’s allowance on a token back to zero.',
-			usedFor: 'Taking back an app’s permission to move your tokens, once you no longer use it.',
+			usedFor: 'taking back an app’s permission to move your tokens, once you no longer use it.',
 			happened: null,
 			loss: null,
 			name: null,
@@ -497,7 +524,8 @@ export const showcaseEn = {
 			verb: 'Send',
 			asset: 'USDC',
 			line: 'A smart-wallet payment in USDC.',
-			usedFor: 'Smart wallets (passkeys, sponsored gas) send these instead of transactions.',
+			usedFor:
+				'sending from a smart wallet (passkeys, sponsored gas): it sends one of these instead of a transaction.',
 			happened: null,
 			loss: null,
 			name: null,

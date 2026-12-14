@@ -74,17 +74,33 @@ describe('locales', () => {
 		});
 	}
 
-	it('no key of en is unused by the interface', () => {
-		const text = sources();
-		const unused = keys.filter((key) => {
-			const parts = key.split('.');
-			// A key read by index (t.basis.tag[kind]) counts for its whole table.
-			for (let i = parts.length - 1; i > 0; i--) {
-				const parent = parts.slice(0, i).join('.');
-				if (text.includes(`${parent}[`)) return false;
-			}
-			return !text.includes(key);
-		});
+	it('no key of en is unused by the interface', async () => {
+		const unusedIn = (text: string) => {
+			// Each table searched once (many keys share it): the search is over megabytes of source.
+			const indexed = new Map<string, boolean>();
+			const readByIndex = (parent: string) => {
+				let hit = indexed.get(parent);
+				if (hit === undefined) indexed.set(parent, (hit = text.includes(`${parent}[`)));
+				return hit;
+			};
+			return keys.filter((key) => {
+				const parts = key.split('.');
+				// A key read by index (t.basis.tag[kind]) counts for its whole table.
+				for (let i = parts.length - 1; i > 0; i--)
+					if (readByIndex(parts.slice(0, i).join('.'))) return false;
+				return !text.includes(key);
+			});
+		};
+		// The source tree is read while it may be written (a formatter or an editor rewriting a
+		// file truncates it first): a key missed on one read is read again after a pause, and only
+		// a key unused on both reads counts. A tree that does not change reads the same both times.
+		let unused = unusedIn(sources());
+		if (unused.length) {
+			await new Promise((done) => setTimeout(done, 500));
+			const again = unusedIn(sources());
+			unused = unused.filter((k) => again.includes(k));
+		}
 		expect(unused).toEqual([]);
-	});
+		// Reading and searching the whole source tree: slow on a loaded machine, never wrong.
+	}, 60_000);
 });

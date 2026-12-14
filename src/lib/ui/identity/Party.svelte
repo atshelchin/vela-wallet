@@ -31,7 +31,8 @@
 		KnownProtocol: 'check',
 		ContractName: 'verified',
 		Ens: 'link',
-		SelfDeclared: 'claim'
+		SelfDeclared: 'claim',
+		ExplorerName: 'claim'
 	} as const;
 </script>
 

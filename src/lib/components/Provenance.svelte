@@ -7,10 +7,13 @@
 	The element's text is always "tag: detail", exactly; the icon adds none.
 -->
 <script lang="ts">
-	import { SEP } from '#lib/ui/sep.ts';
+	import { colonOf, SEP } from '#lib/ui/sep.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { BASIS } from '#lib/ui/basis.ts';
 	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import MsgView from '#lib/ui/msg/Msg.svelte';
+	import { msgText } from '#lib/ui/msg/render.ts';
+	import type { Msg } from '#lib/ui/msg/types.ts';
 	import type { Basis } from '#lib/core/inspect.ts';
 
 	let {
@@ -24,22 +27,30 @@
 		tagOnly?: boolean;
 	} = $props();
 
-	const shown = $derived.by(() => {
-		const tag = i18n.t.basis.tag[basis.kind];
+	// The detail as the core wrote it, and its message where it has one (core round 26: the basis
+	// is worded in the reader's language; the English text only where no message is sent).
+	const raw = $derived.by((): { detail: string; msg: Msg | null } => {
+		const m = (x: unknown) => (x ?? null) as Msg | null;
 		switch (basis.kind) {
 			case 'Verified':
-				return { tag, detail: basis.how };
+				return { detail: basis.how, msg: m(basis.how_msg) };
 			case 'Rpc':
-				return { tag, detail: basis.rpc };
+				return { detail: basis.rpc, msg: m(basis.rpc_msg) };
 			case 'Claim':
-				return { tag, detail: basis.source };
+				return { detail: basis.source, msg: m(basis.source_msg) };
 			case 'Simulated':
-				return { tag, detail: basis.on };
+				return { detail: basis.on, msg: m(basis.on_msg) };
 			case 'Inference':
-				return { tag, detail: '' };
+				return { detail: '', msg: null };
 			case 'Inconclusive':
-				return { tag, detail: basis.reason };
+				return { detail: basis.reason, msg: m(basis.reason_msg) };
 		}
+	});
+	const intl = $derived(i18n.locale.intl);
+	const shown = $derived({
+		tag: i18n.t.basis.tag[basis.kind],
+		detail: raw.msg ? msgText(raw.msg, i18n.code, intl) : raw.detail,
+		msg: raw.msg
 	});
 </script>
 
@@ -48,10 +59,16 @@
 	class:compact
 	data-basis={basis.kind}
 	data-testid="basis"
-	title={(compact || tagOnly) && shown.detail ? `${shown.tag}: ${shown.detail}` : undefined}
+	title={(compact || tagOnly) && shown.detail
+		? `${shown.tag}${colonOf(i18n.code)}${shown.detail}`
+		: undefined}
 	><span class="tag"><Icon name={BASIS[basis.kind].icon} size={12} />{shown.tag}</span
-	>{#if shown.detail && !tagOnly}<span class="detail" lang="en"
-			><span class="sr-only">{SEP}</span>{shown.detail}</span
+	>{#if shown.detail && !tagOnly}<span class="detail" lang={shown.msg ? intl : 'en'}
+			><span class="sr-only">{SEP}</span>{#if shown.msg}<MsgView
+					msg={shown.msg}
+					code={i18n.code}
+					{intl}
+				/>{:else}{shown.detail}{/if}</span
 		>{/if}</span
 >
 

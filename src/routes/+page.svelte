@@ -12,6 +12,8 @@
 	import { sc } from '#lib/ui/i18n/showcase/index.ts';
 	import { encodeInspection, type Inspection } from '#lib/ui/deeplink.ts';
 	import ScanButton from '#lib/ui/showcase/ScanButton.svelte';
+	import Seo from '#lib/seo/Seo.svelte';
+	import { organization, webApplication, website } from '#lib/seo/jsonld.ts';
 
 	let text = $state('');
 	const t = $derived(i18n.t);
@@ -46,7 +48,7 @@
 			// The default view anyway.
 		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(`${resolve('/inspect')}#${encodeInspection(i)}`);
+		void goto(`${i18n.href(resolve('/inspect'))}#${encodeInspection(i)}`);
 	}
 
 	function submit(e: SubmitEvent) {
@@ -70,10 +72,15 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t.landing.metaTitle}</title>
-	<meta name="description" content={t.landing.description} />
-</svelte:head>
+<Seo
+	title={t.landing.metaTitle}
+	description={t.landing.description}
+	jsonld={[
+		organization(),
+		website(i18n.tag, t.landing.description),
+		webApplication(i18n.tag, { description: t.inspect.description, free: t.account.freeNote })
+	]}
+/>
 
 <main id="main" class="container home" data-testid="home">
 	<header class="what">
@@ -106,8 +113,7 @@
 			<Icon name="lock" size={14} />
 			<span>{l.privacy}</span>
 			<span aria-hidden="true">·</span>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-			<a href="/privacy">{l.dataLink}</a>
+			<a href={i18n.href(resolve('/privacy'))}>{l.dataLink}</a>
 		</p>
 	</form>
 
@@ -122,10 +128,12 @@
 		<h2 id="ex-title">{l.examplesTitle}</h2>
 		<ul>
 			{#each l.examples as [id, label] (id)}
-				<li><a class="ex" href={resolve('/cases/[id]', { id })}>{label}</a></li>
+				<li><a class="ex" href={i18n.href(resolve('/cases/[id]', { id }))}>{label}</a></li>
 			{/each}
 		</ul>
-		<a class="all" href={resolve('/cases')}>{l.allCases} <Icon name="arrow" size={14} /></a>
+		<a class="all" href={i18n.href(resolve('/cases'))}
+			>{l.allCases} <Icon name="arrow" size={14} /></a
+		>
 	</section>
 </main>
 
@@ -165,6 +173,9 @@
 		border: 0;
 		background: var(--surface-2);
 		min-height: 4.5rem;
+		/* As tall as its text or its placeholder (a long placeholder is never cut), up to a limit. */
+		field-sizing: content;
+		max-height: 12rem;
 		font-size: var(--text-sm);
 	}
 	.paste .textarea:focus-visible {

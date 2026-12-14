@@ -1,0 +1,63 @@
+[
+  {
+    "id": "worked-example",
+    "note": "Ethereum, type 0x2, the last of 288 in block 26,469,551; a builder paying the proposer through a forwarder that checks the block time (public chain data)",
+    "input": "https://etherscan.io/tx/0x93f7505340545a2039a09482352e088767ca41e91a9dd0d7f1ff8f1abfd19782",
+    "hash": "0x93f7505340545a2039a09482352e088767ca41e91a9dd0d7f1ff8f1abfd19782",
+    "chain": 1,
+    "moments": [
+      "before",
+      "now"
+    ]
+  },
+  {
+    "id": "okx-swap-fails",
+    "note": "Ethereum, a swap that reverted on chain (the showcase case's transaction)",
+    "input": "https://etherscan.io/tx/0xb5d28e8a9d5829c12a095b7e870593959f4afd52aa3d866969d85baeeb37c64e",
+    "hash": "0xb5d28e8a9d5829c12a095b7e870593959f4afd52aa3d866969d85baeeb37c64e",
+    "chain": 1,
+    "moments": [
+      "before"
+    ]
+  },
+  {
+    "id": "utb-swap-fails",
+    "note": "Ethereum, a swap that reverted on chain (the showcase case's transaction)",
+    "input": "https://etherscan.io/tx/0x119fa67a150033ba1f9f7ebe2c599ce48099350fca3a3b0d9bc9346392e60afe",
+    "hash": "0x119fa67a150033ba1f9f7ebe2c599ce48099350fca3a3b0d9bc9346392e60afe",
+    "chain": 1,
+    "moments": [
+      "before"
+    ]
+  },
+  {
+    "id": "userop-bundle",
+    "note": "Ethereum, an ERC-4337 bundle (handleOps), the showcase userop case's transaction",
+    "input": "https://etherscan.io/tx/0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0",
+    "hash": "0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0",
+    "chain": 1,
+    "moments": [
+      "before"
+    ]
+  },
+  {
+    "id": "pepe-drain",
+    "note": "Ethereum, the PEPE/APU Permit2 drain (2024-10-13): the drainer's transaction, the victim not its sender (round 31, F8)",
+    "input": "https://etherscan.io/tx/0xd330ff045ba48d8f1b783542083f64736fd90af08b82a99eef9019afd677f0df",
+    "hash": "0xd330ff045ba48d8f1b783542083f64736fd90af08b82a99eef9019afd677f0df",
+    "chain": 1,
+    "moments": [
+      "before"
+    ]
+  },
+  {
+    "id": "kevin-rose-fill",
+    "note": "Ethereum, the fill of the Kevin Rose Seaport 1.1 order (2023-01-25): the victim not its sender (round 31, F8)",
+    "input": "https://etherscan.io/tx/0x4ae899024f8bfcb3448364dc603db2e6ed4eab7b3a8649176230d7e33e644d44",
+    "hash": "0x4ae899024f8bfcb3448364dc603db2e6ed4eab7b3a8649176230d7e33e644d44",
+    "chain": 1,
+    "moments": [
+      "before"
+    ]
+  }
+]

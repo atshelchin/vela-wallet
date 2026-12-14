@@ -1,0 +1,19 @@
+[package]
+name = "elume-core-wasm"
+description = "wasm-bindgen shell over elume-core, for the browser and the Cloudflare Worker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+elume-core = { workspace = true }
+crux_core = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+# wasm-pack downloads binaryen for this on first build.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--strip-debug", "--strip-producers"]

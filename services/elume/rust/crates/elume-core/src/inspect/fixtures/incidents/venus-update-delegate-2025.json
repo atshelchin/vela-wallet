@@ -1,0 +1,41 @@
+{
+  "id": "venus-update-delegate-2025",
+  "name": "Venus user (updateDelegate)",
+  "date": "2025-09-02",
+  "chain": "BNB Chain",
+  "loss": "about $13.5 million",
+  "sources": [
+    "https://rekt.news/phished-founder-liquidated-thief"
+  ],
+  "what_happened": "A compromised client turned a redeem into updateDelegate(attacker, true), letting the attacker borrow against and drain the position.",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the transaction 0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2 itself, as mined in block 59740608 (status 0x1)",
+  "kind": "transaction",
+  "tx": "0x75eee705a234bf047050140197aeb9616418435688cfed4d072be75fcb9be0e2",
+  "chainId": 56,
+  "block": 59740608,
+  "digest": null,
+  "decisive": [
+    "Grants a delegate"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+      {
+        "from": "0x563617b87d8bb3f2f14bb5a581f2e19f80b52008",
+        "to": "0xfd36e2c2a6789db23113685031d7f16329158384",
+        "value": "0x0",
+        "data": "0xddbf54fd0000000000000000000000007fd8f825e905c771285f510d8e428a2b69a6202a0000000000000000000000000000000000000000000000000000000000000001",
+        "chainId": "0x38",
+        "nonce": "0x23ba"
+      }
+    ]
+  },
+  "observed_at_block": {}
+}

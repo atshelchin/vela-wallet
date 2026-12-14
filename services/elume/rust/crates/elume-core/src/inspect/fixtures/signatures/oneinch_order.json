@@ -1,0 +1,7 @@
+{
+ "method": "eth_signTypedData_v4",
+ "params": [
+  "0x1111111111111111111111111111111111111111",
+  "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Order\": [{\"name\": \"salt\", \"type\": \"uint256\"}, {\"name\": \"maker\", \"type\": \"address\"}, {\"name\": \"receiver\", \"type\": \"address\"}, {\"name\": \"makerAsset\", \"type\": \"address\"}, {\"name\": \"takerAsset\", \"type\": \"address\"}, {\"name\": \"makingAmount\", \"type\": \"uint256\"}, {\"name\": \"takingAmount\", \"type\": \"uint256\"}, {\"name\": \"makerTraits\", \"type\": \"uint256\"}]}, \"primaryType\": \"Order\", \"domain\": {\"name\": \"1inch Aggregation Router\", \"version\": \"6\", \"chainId\": 1, \"verifyingContract\": \"0x111111125421cA6dc452d289314280a0f8842A65\"}, \"message\": {\"salt\": \"102412815596436519756952\", \"maker\": \"0x1111111111111111111111111111111111111111\", \"receiver\": \"0x0000000000000000000000000000000000000000\", \"makerAsset\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"takerAsset\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\", \"makingAmount\": \"1000000000000000000\", \"takingAmount\": \"3000000000\", \"makerTraits\": \"58800670315824630488532140824724328206745312404065998811984087885436587868160\"}}"
+ ]
+}

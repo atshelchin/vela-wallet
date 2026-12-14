@@ -1,0 +1,37 @@
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+# Playwright
+test-results
+
+# Crux core build output (scripts/build-core.mjs)
+/rust/target
+/src/lib/core/generated
+
+# Wrangler local secrets
+.dev.vars*
+!.dev.vars.example
+
+# Root-level scratch files (ad-hoc transaction / request JSON pasted for manual testing)
+/aaa.json
+/bbb.json

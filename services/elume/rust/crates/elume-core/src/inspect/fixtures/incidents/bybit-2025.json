@@ -1,0 +1,41 @@
+{
+  "id": "bybit-2025",
+  "name": "Bybit cold wallet",
+  "date": "2025-02-21",
+  "chain": "Ethereum",
+  "loss": "about $1.4-1.5 billion",
+  "sources": [
+    "https://blocksec.com/blog/bybit-1-5-b-hack-in-depth-analysis-of-the-malicious-safe-wallet-upgrade-attack",
+    "https://research.checkpoint.com/2025/the-bybit-incident-when-research-meets-reality"
+  ],
+  "what_happened": "Signers saw an ordinary transfer in a compromised Safe{Wallet} interface and signed a SafeTx that DELEGATECALLed an attacker contract; its transfer() overwrote the Safe's implementation, and the wallet was drained.",
+  "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the SafeTx hash rebuilt here (0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8) is the txHash the Safe 0x1db92e2eebc8e0c075a02bea49a2935bcd2dfcf4 (version 1.1.1) emitted in 0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882 (ExecutionSuccess)",
+  "kind": "safe",
+  "tx": "0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882",
+  "block": 21895238,
+  "digest": "0xb3476d061aeb8fc1d605a873c483a2402d88a68a9cdd1a8b47655dd55ba004f8",
+  "decisive": [
+    "DELEGATECALL",
+    "A DELEGATECALL that reads as a token call"
+  ],
+  "not_knowable": "That 0x9622\u2026 is an attacker's contract (its code is not examined statically; the contract check shows whether it has a verified source).",
+  "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+      "0x1F4EB0a903619ac168b19A82F1a6e2e426522211",
+      "{\"types\":{\"EIP712Domain\":[{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"verifyingContract\":\"0x1Db92e2EeBC8E0c075a02BeA49a2935BcD2dFCF4\"},\"message\":{\"to\":\"0x96221423681A6d52E184D440a8eFCEbB105C7242\",\"value\":\"0\",\"data\":\"0xa9059cbb000000000000000000000000bdd077f651ebe7f7b3ce16fe5f2b025be29695160000000000000000000000000000000000000000000000000000000000000000\",\"operation\":1,\"safeTxGas\":\"45746\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"71\"}}"
+    ]
+  },
+  "signer_note": "The request is shown signed by the Safe's first owner at the block before the incident; which owners actually signed is not established here.",
+  "observed_at_block": {
+    "simulation_risks": [
+      "The Safe's implementation changes"
+    ]
+  }
+}

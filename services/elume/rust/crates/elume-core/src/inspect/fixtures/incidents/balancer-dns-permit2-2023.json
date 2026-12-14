@@ -1,0 +1,39 @@
+{
+  "id": "balancer-dns-permit2-2023",
+  "name": "Balancer front-end hijack (Permit2)",
+  "date": "2023-09",
+  "chain": "Ethereum",
+  "loss": "about $238 thousand (with the stETH approvals)",
+  "sources": [
+    "https://www.theblock.co/news/regulation/2023-09-20-balancer-dns-attack-frontend-251970"
+  ],
+  "what_happened": "A Permit2 PermitBatch whose amounts were large but not the obvious maximum, and whose expiration was given in milliseconds, which lands far in the future.",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the signature Permit2 accepted in 0x564b104500dfc3268f42fe90ca2d5ef4078accf35c179e415e105bebabef12cc recovers to the owner 0xa7A13659692239c143daE313a0116D5b5C18d26C over the PermitBatch digest rebuilt here (0x894a2ef77933cd1561b6783987e8635f46d1116a849256bd12cbad57355999d7)",
+  "kind": "permit2",
+  "tx": "0x564b104500dfc3268f42fe90ca2d5ef4078accf35c179e415e105bebabef12cc",
+  "block": 18173308,
+  "digest": "0x894a2ef77933cd1561b6783987e8635f46d1116a849256bd12cbad57355999d7",
+  "decisive": [
+    "Unlimited Permit2 allowance",
+    "The allowance never expires"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+      "0xa7A13659692239c143daE313a0116D5b5C18d26C",
+      "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitBatch\":[{\"name\":\"details\",\"type\":\"PermitDetails[]\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitBatch\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":[{\"token\":\"0xba100000625a3754423978a60c9317c58a424e3D\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"},{\"token\":\"0x6B175474E89094C44Da98b954EedeAC495271d0F\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"},{\"token\":\"0x15b7c0c907e4C6b9AdaAaabC300C08991D6CEA05\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"},{\"token\":\"0xAf5191B0De278C7286d6C7CC6ab6BB8A73bA2Cd6\",\"amount\":\"146150163733090291820368483271628301965593254297\",\"expiration\":\"1725925387772\",\"nonce\":\"0\"}],\"spender\":\"0x00006DEAcd9ad19dB3d81F8410EA2B45eA570000\",\"sigDeadline\":\"1725925387772\"}}"
+    ]
+  },
+  "observed_at_block": {
+    "chain_findings": [
+      "The spender has no code"
+    ]
+  }
+}

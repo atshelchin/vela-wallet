@@ -1,0 +1,1511 @@
+{
+	"kind": "Classified",
+	"value": {
+		"method": "eth_signTypedData_v4",
+		"kind": "Typed data (EIP-712)",
+		"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+		"gist": {
+			"items": [
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0xd4e4078ca3495DE5B1d4dB434BEbc5a986197782",
+						"native": false,
+						"token_id": "352",
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0x059EDD72Cd353dF5106D2B9cC5ab83a52287aC3a",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 25,
+					"members": [
+						{
+							"token_id": "9639",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "9431",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "9356",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "9085",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "9050",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8998",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "882",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8698",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8656",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "862",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8467",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8326",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8234",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8209",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "7069",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "7046",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "6114",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "5195",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "4711",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "4463",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "4429",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "4194",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "405",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "3277",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "2205",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						}
+					],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0xc73B17179Bf0C59cD5860Bb25247D1D1092c1088",
+						"native": false,
+						"token_id": "489",
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0xD2A077Ec359D94E0A0b7E84435eaCB40A67a817c",
+						"native": false,
+						"token_id": "356",
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0xaaDc2D4261199ce24A4B0a57370c4FCf43BB60aa",
+						"native": false,
+						"token_id": "7480",
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0x1A92f7381B9F03921564a437210bB9396471050C",
+						"native": false,
+						"token_id": "1629",
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0x960b7a6BCD451c9968473f7bbFd9Be826EFd549A",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 9,
+					"members": [
+						{
+							"token_id": "8671",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "8065",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "6557",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "6243",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "5809",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "5751",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "5115",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "1255",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						},
+						{
+							"token_id": "1016",
+							"amount": null,
+							"source": {
+								"section": { "kind": "SignatureGrants" },
+								"title": "Seaport order",
+								"within": null
+							}
+						}
+					],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": null,
+						"address": "0x9705a7113363A383c8A96689e20286AbE6612bb3",
+						"native": false,
+						"token_id": "0",
+						"symbol_is_claim": false,
+						"identity": null
+					},
+					"amount": null,
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				},
+				{
+					"kind": { "kind": "Order" },
+					"asset": {
+						"symbol": "WETH",
+						"address": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": true,
+						"identity": {
+							"name": "WETH",
+							"kind": { "kind": "SelfDeclared" },
+							"basis": { "kind": "Claim", "source": "the token's own symbol()" }
+						}
+					},
+					"amount": {
+						"text": "0.590760625",
+						"unlimited": false,
+						"at_most": false,
+						"at_least": false,
+						"raw": false,
+						"increase": false,
+						"value": "0.590760625",
+						"simulated": false
+					},
+					"party": null,
+					"until": { "text": "2032-12-31 00:00:00 UTC (1988064000)", "never": false },
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Almost nothing comes back to the offerer",
+							"within": null
+						},
+						{
+							"section": { "kind": "SignatureRisks" },
+							"title": "Payments to others",
+							"within": null
+						},
+						{
+							"section": { "kind": "ChainFindings" },
+							"title": "The order is cancelled",
+							"within": null
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Inference" },
+					"source": {
+						"section": { "kind": "SignatureGrants" },
+						"title": "Seaport order",
+						"within": null
+					}
+				}
+			],
+			"gaps": [
+				{
+					"title": "What comes back for each item given",
+					"detail": "The order gives 41 item(s) together for 1 item(s) paid to the offerer: what comes back is not split between what is given, so it is listed in the order above, not with each item here.",
+					"basis": { "kind": "Inconclusive", "reason": "not reduced to the summary's items" }
+				}
+			],
+			"pending": [],
+			"refining": []
+		},
+		"facts": [
+			{
+				"label": "Method",
+				"value": "eth_signTypedData_v4",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Typed data version",
+				"value": "v4",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Signer",
+				"value": "0x8682a78ea82bd94c3e250539079119b6eef132db",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Primary type",
+				"value": "OrderComponents",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Domain name",
+				"value": "Seaport",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Domain version",
+				"value": "1.1",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Domain chain ID",
+				"value": "1",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Verifying contract",
+				"value": "0x00000000006c3852cbef3e08e8df289169ede581",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			}
+		],
+		"risks": [],
+		"effects": [],
+		"inferences": [],
+		"contracts": [
+			{
+				"title": "Verifying contract: 0x00000000006c3852cbef3e08e8df289169ede581 on chain 1",
+				"status": { "kind": "Done" },
+				"facts": [
+					{
+						"label": "Selector",
+						"value": "none",
+						"basis": { "kind": "Verified", "how": "read from the request" }
+					},
+					{
+						"label": "Bytecode",
+						"value": "24446 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)",
+						"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+					},
+					{
+						"label": "Source channels",
+						"value": "Sourcify: says verified (match) · Blockscout: not asked",
+						"basis": { "kind": "Claim", "source": "each channel's own answer" }
+					},
+					{
+						"label": "Sources",
+						"value": "contracts/Seaport.sol:Seaport on Sourcify, Solidity, compiler 0.8.14+commit.80d49f37",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "ABI",
+						"value": "as Sourcify serves it, not reproduced (15 functions)",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					}
+				],
+				"risks": [],
+				"inferences": [
+					{
+						"title": "Not compiled locally",
+						"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Not a recognized proxy",
+						"detail": "The code can delegate calls, but none of the standard proxy layouts matched (EIP-1167, EIP-7511, EIP-1967, EIP-1967 beacon, EIP-1822, ZeppelinOS, EIP-2535, Safe, EIP-897). A custom proxy, or code that delegates to libraries, looks like this; following every delegate call needs a simulation, which elume does not run yet.",
+						"basis": { "kind": "Inference" }
+					}
+				],
+				"call": null,
+				"card": {
+					"address": "0x00000000006c3852cbEf3e08E8dF289169EdE581",
+					"name": {
+						"name": "Seaport 1.1",
+						"kind": { "kind": "KnownProtocol" },
+						"basis": {
+							"kind": "Verified",
+							"how": "the address is one elume's own table lists under this name; that the code at it on this chain is that contract's is not checked here"
+						}
+					},
+					"is_contract": true,
+					"code_basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" },
+					"source": { "kind": "ChannelSays", "channel": "Sourcify" },
+					"source_basis": { "kind": "Claim", "source": "Sourcify" },
+					"proxy": null,
+					"delegatecall": true,
+					"profile": null
+				}
+			}
+		],
+		"readable": [
+			{
+				"title": "Typed data: 0x00000000006c3852cbEf3e08E8dF289169EdE581",
+				"status": { "kind": "Done" },
+				"display": null,
+				"facts": [
+					{
+						"label": "ERC-7730 descriptor",
+						"value": "none found: No descriptor found for chain 1 and address 0x00000000006c3852cbEf3e08E8dF289169EdE581",
+						"basis": { "kind": "Claim", "source": "the official ERC-7730 registry" }
+					}
+				],
+				"risks": [],
+				"inferences": []
+			}
+		],
+		"simulation": null,
+		"signature": {
+			"facts": [
+				{
+					"label": "Signing digest",
+					"value": "0xf424ca64d6b421791e1be356fb91f17fbec6e199fde2fa52e9cf916b7025a272",
+					"basis": {
+						"kind": "Verified",
+						"how": "computed here from the request: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message)), as EIP-712 defines"
+					}
+				},
+				{
+					"label": "Domain separator",
+					"value": "0xb50c8913581289bd2e066aeef89fceb9615d490d673131fd1a7047436706834e",
+					"basis": {
+						"kind": "Verified",
+						"how": "computed here: hashStruct of the domain, typed EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+					}
+				},
+				{
+					"label": "Message hash",
+					"value": "0x9b6a316582025c00ec9f63bc547e5b73ebc85ee2ab377a1b719e16d4414f887e",
+					"basis": { "kind": "Verified", "how": "computed here: hashStruct(message)" }
+				},
+				{
+					"label": "Format",
+					"value": "Seaport order (OrderComponents)",
+					"basis": {
+						"kind": "Verified",
+						"how": "its type is exactly this format's; that typehash was found in Seaport 1.1's, 1.4's, 1.5's and 1.6's deployed code on Ethereum mainnet (checked November 2026)"
+					}
+				},
+				{
+					"label": "Checked by",
+					"value": "0x00000000006c3852cbef3e08e8df289169ede581 (Seaport 1.1)",
+					"basis": {
+						"kind": "Claim",
+						"source": "the domain's verifying contract, read from the request, is Seaport 1.1's canonical address (elume's list; that the contract at this address on this chain is Seaport 1.1 is not checked here)"
+					}
+				}
+			],
+			"grants": [
+				{
+					"title": "Seaport order",
+					"rows": [
+						{
+							"label": "Offerer",
+							"value": "0x8682a78ea82bd94c3e250539079119b6eef132db",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Order type",
+							"value": "full fills only, restricted: fulfilled by the offerer, or with the zone's approval (a zone can approve anyone)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Valid from",
+							"value": "2022-06-08 14:08:16 UTC (1654697296)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Valid until",
+							"value": "2032-12-31 00:00:00 UTC (1988064000)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Zone",
+							"value": "0x004c00500000ad104d7dbd00e3ae0a5c00560c00",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Conduit key",
+							"value": "0x0000007b02230091a7ed01230072f7006a004d60a8d4e71d599b8104250f0000: items move through that conduit",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Counter",
+							"value": "0",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 1",
+							"value": "ERC-721, token 0xd4e4078ca3495de5b1d4db434bebc5a986197782, id or criteria 352, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 2",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9639, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 3",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9431, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 4",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9356, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 5",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9085, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 6",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9050, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 7",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8998, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 8",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 882, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 9",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8698, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 10",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8656, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 11",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 862, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 12",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8467, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 13",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8326, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 14",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8234, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 15",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8209, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 16",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 7069, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 17",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 7046, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 18",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 6114, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 19",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 5195, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 20",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4711, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 21",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4463, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 22",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4429, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 23",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4194, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 24",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 405, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 25",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 3277, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 26",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 2205, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 27",
+							"value": "ERC-721, token 0xc73b17179bf0c59cd5860bb25247d1d1092c1088, id or criteria 489, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 28",
+							"value": "ERC-721, token 0xd2a077ec359d94e0a0b7e84435eacb40a67a817c, id or criteria 356, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 29",
+							"value": "ERC-721, token 0xaadc2d4261199ce24a4b0a57370c4fcf43bb60aa, id or criteria 7480, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 30",
+							"value": "ERC-721, token 0x1a92f7381b9f03921564a437210bb9396471050c, id or criteria 1629, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 31",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 8671, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 32",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 8065, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 33",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 6557, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 34",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 6243, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 35",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 5809, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 36",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 5751, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 37",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 5115, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 38",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 1255, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 39",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 1016, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 40",
+							"value": "ERC-721, token 0x9705a7113363a383c8a96689e20286abe6612bb3, id or criteria 0, amount 1 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 41",
+							"value": "ERC-20, token 0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2, amount 590760625000000000 (raw units)",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Gives 41, in the token's units",
+							"value": "0.590760625 WETH (590760625000000000 raw units; decimals 18 as the token's contract answers)",
+							"basis": {
+								"kind": "Claim",
+								"source": "the token's own symbol() and decimals(), read on chain over RPC"
+							}
+						},
+						{
+							"label": "Must be paid 1",
+							"value": "ERC-721, token 0xd4e4078ca3495de5b1d4db434bebc5a986197782, id or criteria 352, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 2",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9639, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 3",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9431, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 4",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9356, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 5",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9085, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 6",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 9050, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 7",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8998, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 8",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 882, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 9",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8698, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 10",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8656, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 11",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 862, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 12",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8467, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 13",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8326, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 14",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8234, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 15",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 8209, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 16",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 7069, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 17",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 7046, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 18",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 6114, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 19",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 5195, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 20",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4711, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 21",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4463, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 22",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4429, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 23",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 4194, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 24",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 405, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 25",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 3277, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 26",
+							"value": "ERC-721, token 0x059edd72cd353df5106d2b9cc5ab83a52287ac3a, id or criteria 2205, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 27",
+							"value": "ERC-721, token 0xc73b17179bf0c59cd5860bb25247d1d1092c1088, id or criteria 489, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 28",
+							"value": "ERC-721, token 0xd2a077ec359d94e0a0b7e84435eacb40a67a817c, id or criteria 356, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 29",
+							"value": "ERC-721, token 0xaadc2d4261199ce24a4b0a57370c4fcf43bb60aa, id or criteria 7480, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 30",
+							"value": "ERC-721, token 0x1a92f7381b9f03921564a437210bb9396471050c, id or criteria 1629, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 31",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 8671, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 32",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 8065, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 33",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 6557, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 34",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 6243, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 35",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 5809, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 36",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 5751, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 37",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 5115, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 38",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 1255, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 39",
+							"value": "ERC-721, token 0x960b7a6bcd451c9968473f7bbfd9be826efd549a, id or criteria 1016, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 40",
+							"value": "ERC-721, token 0x9705a7113363a383c8a96689e20286abe6612bb3, id or criteria 0, amount 1 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 41",
+							"value": "ERC-20, token 0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2, amount 590760625000000000 (raw units), to 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 41, in the token's units",
+							"value": "0.590760625 WETH (590760625000000000 raw units; decimals 18 as the token's contract answers)",
+							"basis": {
+								"kind": "Claim",
+								"source": "the token's own symbol() and decimals(), read on chain over RPC"
+							}
+						},
+						{
+							"label": "Must be paid 42",
+							"value": "native coin (ETH on Ethereum), token 0x0000000000000000000000000000000000000000, amount 975000000000000 wei (0.000975 ETH), to 0x8682a78ea82bd94c3e250539079119b6eef132db",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						},
+						{
+							"label": "Must be paid 43",
+							"value": "native coin (ETH on Ethereum), token 0x0000000000000000000000000000000000000000, amount 25000000000000 wei (0.000025 ETH), to 0x0000a26b00c1f0df003000390027140000faa719",
+							"basis": { "kind": "Verified", "how": "read from the signed message" }
+						}
+					],
+					"meaning": {
+						"title": "What it lets someone do",
+						"detail": "Whoever fulfils the order while it is valid (anyone, unless the order type restricts it) receives every offered item from the offerer, provided each consideration item is paid to its recipient in the same fulfilment. This holds if the verifying contract is Seaport, as published.",
+						"basis": { "kind": "Inference" }
+					}
+				}
+			],
+			"risks": [
+				{
+					"title": "Almost nothing comes back to the offerer",
+					"detail": "The offerer receives 975000000000000 wei (0.000975 ETH) in all for what the order gives.",
+					"basis": { "kind": "Verified", "how": "read from the signed message" }
+				},
+				{
+					"title": "Payments to others",
+					"detail": "42 consideration item(s) go to 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0xbe659b2fc06e6d54705acbbd1d931cf703043802, 0x0000a26b00c1f0df003000390027140000faa719 rather than the offerer (fees and royalties look like this; so does a diversion).",
+					"basis": { "kind": "Verified", "how": "read from the signed message" }
+				}
+			],
+			"effects": [],
+			"unknowns": [
+				{
+					"title": "What the items are worth",
+					"detail": "Prices are not known here: compare what the order gives with what comes back to the offerer.",
+					"basis": { "kind": "Inconclusive", "reason": "not determined from the request" }
+				},
+				{
+					"title": "Whether the items can move",
+					"detail": "Seaport (or the conduit) needs the offerer's approval for each offered token; not read here.",
+					"basis": { "kind": "Inconclusive", "reason": "not determined from the request" }
+				}
+			],
+			"chain": {
+				"status": { "kind": "Done" },
+				"skipped": null,
+				"facts": [
+					{
+						"label": "Read at",
+						"value": "block 26456425 on chain 1",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					},
+					{
+						"label": "Token 0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+						"value": "WETH, 18 decimals",
+						"basis": {
+							"kind": "Claim",
+							"source": "the token's own symbol() and decimals(), read on chain"
+						}
+					},
+					{
+						"label": "Domain",
+						"value": "matches the contract's own information(): the signature is for this contract on this chain",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					},
+					{
+						"label": "Recipient 0xbe659b2fc06e6d54705acbbd1d931cf703043802",
+						"value": "0xbe659b2fc06e6d54705acbbd1d931cf703043802: an account with no code",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					},
+					{
+						"label": "Recipient 0x8682a78ea82bd94c3e250539079119b6eef132db",
+						"value": "0x8682a78ea82bd94c3e250539079119b6eef132db: an account with no code (the signer)",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					},
+					{
+						"label": "Recipient 0x0000a26b00c1f0df003000390027140000faa719",
+						"value": "0x0000a26b00c1f0df003000390027140000faa719: a contract (1250 bytes of code)",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					},
+					{
+						"label": "The order's end time",
+						"value": "about 2232 day(s) from the latest block's time (2026-11-20 12:52:11 UTC)",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					}
+				],
+				"findings": [
+					{
+						"title": "The order is cancelled",
+						"detail": "The offerer's counter is 1, not the signed 0: Seaport no longer accepts this order.",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "read on chain 1 at block 26456425 (0xc4c6ccd859a42ae31b21bc6fe37c1f554347ed5af32b16e51fe0232f9936e53b) from public RPC (ethereum-rpc.publicnode.com), every read pinned to that hash; calls run in revm as eth_call would; not proven"
+						}
+					}
+				],
+				"answered": [
+					"Whether the counter is current",
+					"Which token this is",
+					"Which tokens these are"
+				]
+			},
+			"app_data": null
+		},
+		"accounts": []
+	}
+}

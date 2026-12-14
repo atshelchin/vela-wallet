@@ -1,0 +1,7 @@
+{
+ "method": "eth_signTypedData_v4",
+ "params": [
+  "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+  "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitDetails\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint160\"}, {\"name\": \"expiration\", \"type\": \"uint48\"}, {\"name\": \"nonce\", \"type\": \"uint48\"}], \"PermitBatch\": [{\"name\": \"details\", \"type\": \"PermitDetails[]\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"sigDeadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"PermitBatch\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"details\": [{\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"amount\": \"1461501637330902918203684832716283019655932542975\", \"expiration\": \"1764000000\", \"nonce\": \"0\"}, {\"token\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"amount\": \"1000000\", \"expiration\": \"281474976710655\", \"nonce\": \"0\"}], \"spender\": \"0x7A3B1c9d2e4f5a6b7C8d9E0F1a2B3c4d5E6F7a8b\", \"sigDeadline\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+ ]
+}

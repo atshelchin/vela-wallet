@@ -1,0 +1,47 @@
+# The Crux core workspace. All business rules and business state of elume.dev
+# live here; the SvelteKit app under ../src is the shell.
+#
+#   elume-core       the Crux apps (pure: no I/O, no wasm, no JS)
+#   elume-core-wasm  wasm-bindgen shell over crux_core::bridge::Bridge (zero logic)
+#   elume-typegen    writes the shell's TypeScript types (facet_typegen)
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[workspace.dependencies]
+elume-core = { path = "crates/elume-core" }
+crux_core = "0.20"
+# crux_core 0.20 pins facet exactly; any other version means two facet_core
+# copies and a confusing `Facet<'_> is not satisfied` error.
+facet = "=0.46.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny-keccak = { version = "2", features = ["keccak"] }
+futures = "0.3"
+num-bigint = "0.4"
+num-traits = "0.2"
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "arithmetic"] }
+wasm-bindgen = "0.2"
+# The EVM, for simulation. No C code (secp256k1, c-kzg, blst): every
+# precompile in pure Rust (k256, arkworks, aurora modexp) so it builds for
+# wasm32. The optional_* switches let a simulation skip fee, nonce and
+# EIP-3607 checks that would only stop it from showing what a call does.
+revm = { version = "43.0.3", default-features = false, features = [
+    "std",
+    "optional_no_base_fee",
+    "optional_eip3607",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+# Not `true`: that also drops the `target_features` section wasm-bindgen reads.
+strip = "debuginfo"

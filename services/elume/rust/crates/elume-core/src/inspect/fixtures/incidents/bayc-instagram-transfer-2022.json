@@ -1,0 +1,40 @@
+{
+  "id": "bayc-instagram-transfer-2022",
+  "name": "Bored Ape Instagram phishing",
+  "date": "2022-04-25",
+  "chain": "Ethereum",
+  "loss": "about $2.8 million",
+  "sources": [
+    "https://www.theblock.co/news/web3/2022-04-25-bored-ape-instagram-account-hacked-nfts-worth-2-8-million-stolen-143328"
+  ],
+  "what_happened": "Victims sent their NFTs to the attacker themselves (safeTransferFrom).",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "an example hash given without a source confirming it is from this campaign: re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the transaction 0xd1b29f19c27887383c63deb37453b8c03d5033010447a16b42dd0fa3fa5d6de7 itself, as mined in block 14654396 (status 0x1)",
+  "kind": "transaction",
+  "tx": "0xd1b29f19c27887383c63deb37453b8c03d5033010447a16b42dd0fa3fa5d6de7",
+  "block": 14654396,
+  "digest": null,
+  "decisive": [
+    "Sends tokens"
+  ],
+  "not_knowable": "That the recipient is an attacker's.",
+  "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+      {
+        "from": "0xe94a8deba966db63901ae6eead8aadf27b207fa0",
+        "to": "0x60e4d786628fea6478f785a6d7e704777c86a7c6",
+        "value": "0x0",
+        "data": "0x42842e0e000000000000000000000000e94a8deba966db63901ae6eead8aadf27b207fa00000000000000000000000008c7934611b6ad70fbea13a1593de167a4689b9a90000000000000000000000000000000000000000000000000000000000000da3",
+        "chainId": "0x1",
+        "nonce": "0x25f"
+      }
+    ]
+  },
+  "observed_at_block": {}
+}

@@ -1,0 +1,40 @@
+{
+  "id": "wazirx-2024",
+  "name": "WazirX multisig",
+  "date": "2024-07-18",
+  "chain": "Ethereum",
+  "loss": "about $230 million",
+  "sources": [
+    "https://mudit.blog/wazirx-liminal-hacked-by-north-koreans/",
+    "https://www.halborn.com/blog/post/explained-the-wazirx-hack-july-2024"
+  ],
+  "what_happened": "Signers saw a fake custody interface and signed a SafeTx that DELEGATECALLed a tiny contract which rewrote the Safe's implementation slot.",
+  "attribution": {
+    "status": "published",
+    "recheck": false,
+    "detail": "published by a source and confirmed on chain",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the SafeTx hash rebuilt here (0x4e82121a3bc2fb62c0b06ab5fff5ca965ceab4f51cc949c6e50d85ed63e6aa70) is the txHash the Safe 0x27fd43babfbe83a81d14665b1a6fb8030a60c9b4 (version 1.3.0) emitted in 0x48164d3adbab78c2cb9876f6e17f88e321097fcd14cadd57556866e4ef3e185d (ExecutionSuccess)",
+  "kind": "safe",
+  "tx": "0x48164d3adbab78c2cb9876f6e17f88e321097fcd14cadd57556866e4ef3e185d",
+  "block": 20331565,
+  "digest": "0x4e82121a3bc2fb62c0b06ab5fff5ca965ceab4f51cc949c6e50d85ed63e6aa70",
+  "decisive": [
+    "DELEGATECALL"
+  ],
+  "not_knowable": "What the unknown function 0x804e1f0a does (its selector is in no public list; the contract check shows whether the target has a verified source).",
+  "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+      "0xd967113224C354600B3151E27Aaba53e3034f372",
+      "{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x27fD43BABfbe83a81d14665b1a6fB8030A60C9b4\"},\"message\":{\"to\":\"0xfbfFEF83b1C172fE3BC86C1CCB036AB9F3efCAF2\",\"value\":\"0\",\"data\":\"0x804e1f0a000000000000000000000000ef279c2ab14960aa319008cbea384b9f8ac35fc6\",\"operation\":1,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"1718\"}}"
+    ]
+  },
+  "signer_note": "The request is shown signed by the Safe's first owner at the block before the incident; which owners actually signed is not established here.",
+  "observed_at_block": {
+    "simulation_risks": [
+      "The Safe's implementation changes"
+    ]
+  }
+}

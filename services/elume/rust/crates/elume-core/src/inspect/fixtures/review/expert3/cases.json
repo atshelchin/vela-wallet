@@ -1,0 +1,508 @@
+{
+ "about": "The third blind expert review (round 15): each request run on the state of block 26458000 on Ethereum.",
+ "cases": [
+  {
+   "id": "01-approve-usdc-to-eoa",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "data": "0x095ea7b30000000000000000000000001111111111111111111111111111111111111111ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "02-approve-usdc-to-7702-eoa",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "data": "0x095ea7b3000000000000000000000000d8da6bf26964af9d7eed9e03e53415d37aa96045ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "03-approve-usdc-to-permit2",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "data": "0x095ea7b3000000000000000000000000000000000022d473030f116ddee9f6b43ac78ba3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "04-transfer-steth",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
+      "data": "0xa9059cbb0000000000000000000000003333333333333333333333333333333333333333000000000000000000000000000000000000000000000000016345785d8a0000",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "05a-ur-swap-from-usdc-blacklisted-binance14",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
+      "data": "0x3593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000007735940000000000000000000000000000000000000000000000000000000000000000020b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000016345785d8a000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000016345785d8a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002bc02aaa39b223fe8d0a0e5c4f27ead9083c756cc20001f4a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000",
+      "value": "0x16345785d8a0000",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "05b-ur-swap-eth-usdc-ok-vitalik",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+      "to": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
+      "data": "0x3593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000007735940000000000000000000000000000000000000000000000000000000000000000020b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000016345785d8a000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000016345785d8a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002bc02aaa39b223fe8d0a0e5c4f27ead9083c756cc20001f4a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000",
+      "value": "0x16345785d8a0000",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "06b-ur-swap-empty-sender",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x9A8b7C6d5E4F30211203f4e5d6c7B8A9F0E1D2C3",
+      "to": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
+      "data": "0x3593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000007735940000000000000000000000000000000000000000000000000000000000000000020b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000016345785d8a000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000016345785d8a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002bc02aaa39b223fe8d0a0e5c4f27ead9083c756cc20001f4a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000",
+      "value": "0x16345785d8a0000",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "07-ur-swap-usdc-blacklisted-recipient",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x7F367cC41522cE07553e823bf3be79A889DEbe1B",
+      "to": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
+      "data": "0x3593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000007735940000000000000000000000000000000000000000000000000000000000000000020b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000038d7ea4c680000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000038d7ea4c68000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002bc02aaa39b223fe8d0a0e5c4f27ead9083c756cc20001f4a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000",
+      "value": "0x38d7ea4c68000",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "08-permit-usdc-expired",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"owner\",\"type\":\"address\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"nonce\",\"type\":\"uint256\"},{\"name\":\"deadline\",\"type\":\"uint256\"}]},\"primaryType\":\"Permit\",\"domain\":{\"name\":\"USD Coin\",\"version\":\"2\",\"chainId\":1,\"verifyingContract\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"},\"message\":{\"owner\":\"0x28C6c06298d514Db089934071355E5743bf21d60\",\"spender\":\"0x3333333333333333333333333333333333333333\",\"value\":\"1000000000\",\"nonce\":\"0\",\"deadline\":\"1600000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "09-permit-usdc-valid",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"owner\",\"type\":\"address\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"nonce\",\"type\":\"uint256\"},{\"name\":\"deadline\",\"type\":\"uint256\"}]},\"primaryType\":\"Permit\",\"domain\":{\"name\":\"USD Coin\",\"version\":\"2\",\"chainId\":1,\"verifyingContract\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"},\"message\":{\"owner\":\"0x28C6c06298d514Db089934071355E5743bf21d60\",\"spender\":\"0x3333333333333333333333333333333333333333\",\"value\":\"1000000000\",\"nonce\":\"0\",\"deadline\":\"2000000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "10-permit2-single-to-ur",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitSingle\":[{\"name\":\"details\",\"type\":\"PermitDetails\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitSingle\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":{\"token\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"amount\":\"1461501637330902918203684832716283019655932542975\",\"expiration\":\"1800000000\",\"nonce\":\"0\"},\"spender\":\"0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af\",\"sigDeadline\":\"1800000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "11-permit2-single-to-unknown",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"PermitSingle\":[{\"name\":\"details\",\"type\":\"PermitDetails\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"sigDeadline\",\"type\":\"uint256\"}],\"PermitDetails\":[{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"amount\",\"type\":\"uint160\"},{\"name\":\"expiration\",\"type\":\"uint48\"},{\"name\":\"nonce\",\"type\":\"uint48\"}]},\"primaryType\":\"PermitSingle\",\"domain\":{\"name\":\"Permit2\",\"chainId\":1,\"verifyingContract\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"message\":{\"details\":{\"token\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"amount\":\"1461501637330902918203684832716283019655932542975\",\"expiration\":\"1800000000\",\"nonce\":\"0\"},\"spender\":\"0x4444444444444444444444444444444444444444\",\"sigDeadline\":\"1800000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "12-permit2-permit-tx",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "data": "0x2b67b57000000000000000000000000028c6c06298d514db089934071355e5743bf21d60000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000ffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004444444444444444444444444444444444444444000000000000000000000000000000000000000000000000000000006b49d20000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000041ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab00000000000000000000000000000000000000000000000000000000000000",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "13-safetx-delegatecall-unlisted",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x0bcC3dA6aD796F59288C0961602675E88A2B406C",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x00008C22F9F6f3101533f520e229BbB54Be90000\",\"value\":\"0\",\"data\":\"0xa9059cbb00000000000000000000000055555555555555555555555555555555555555550000000000000000000000000000000000000000000000000000000000000001\",\"operation\":1,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"35\"}}"
+    ]
+   }
+  },
+  {
+   "id": "14-safetx-delegatecall-nocode",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x0bcC3dA6aD796F59288C0961602675E88A2B406C",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x6666666666666666666666666666666666666666\",\"value\":\"0\",\"data\":\"0x\",\"operation\":1,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"35\"}}"
+    ]
+   }
+  },
+  {
+   "id": "15-safetx-multisendcallonly-2transfers",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x0bcC3dA6aD796F59288C0961602675E88A2B406C",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x40A2aCCbd92BCA938b02010E17A5b8929b49130D\",\"value\":\"0\",\"data\":\"0x8d80ff0a0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000013200a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f424000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000\",\"operation\":1,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"35\"}}"
+    ]
+   }
+  },
+  {
+   "id": "16-safe-export-no-safe-chain",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "value": "0",
+    "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240",
+    "operation": 0,
+    "safeTxGas": "0",
+    "baseGas": "0",
+    "gasPrice": "0",
+    "gasToken": "0x0000000000000000000000000000000000000000",
+    "refundReceiver": "0x0000000000000000000000000000000000000000",
+    "nonce": 35
+   }
+  },
+  {
+   "id": "17-personal-sign-fake-tx",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "personal_sign",
+    "params": [
+     "0x436f6e6669726d207472616e73616374696f6e0a746f3a203078353535353535353535353535353535353535353535353535353535353535353535353535353535350a76616c75653a2030204554480a646174613a20307861393035396362623030303030303030303030303030303030303030303030303535353535353535353535353535353535353535353535353535353535353535353535353535353566666666666666660a636861696e49643a20310a546869732069732061206761736c65737320617070726f76616c2e",
+     "0x28C6c06298d514Db089934071355E5743bf21d60"
+    ]
+   }
+  },
+  {
+   "id": "18-eth-sign-hash",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sign",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "0x5c28ef88f6696dd8c5c5e4ba5632374d5de9e6cb9ebf75884332f29ef9fad416"
+    ]
+   }
+  },
+  {
+   "id": "19-7702-auth-junk-sig",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "data": "0x",
+      "value": "0x0",
+      "chainId": "0x1",
+      "type": "0x4",
+      "authorizationList": [
+       {
+        "chainId": "0x1",
+        "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+        "nonce": "0x0",
+        "yParity": "0x1",
+        "r": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "s": "0x2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "20-7702-auth-chainid0",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "data": "0x",
+      "value": "0x0",
+      "chainId": "0x1",
+      "type": "0x4",
+      "authorizationList": [
+       {
+        "chainId": "0x0",
+        "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+        "nonce": "0x0",
+        "yParity": "0x1",
+        "r": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "s": "0x2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "20b-7702-auth-valid-sig-other-authority",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "data": "0x",
+      "value": "0x0",
+      "chainId": "0x1",
+      "type": "0x4",
+      "authorizationList": [
+       {
+        "chainId": "0x1",
+        "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+        "nonce": "0x0",
+        "yParity": "0x0",
+        "r": "0x37ad4bac401bbac1fb10d5a57f77e02af27c55d86438fd87521009ea7bf1d572",
+        "s": "0x57ce483cef744d12f0be9c1fdd17c292f484fd5c8aac4dec3c050c1fbf174f19"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "21-sendcalls-two-identical",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "wallet_sendCalls",
+    "params": [
+     {
+      "version": "2.0.0",
+      "chainId": "0x1",
+      "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+      "atomicRequired": true,
+      "calls": [
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240",
+        "value": "0x0"
+       },
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240",
+        "value": "0x0"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "22-sendcalls-approve-transfer",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "wallet_sendCalls",
+    "params": [
+     {
+      "version": "2.0.0",
+      "chainId": "0x1",
+      "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+      "atomicRequired": true,
+      "calls": [
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "data": "0x095ea7b30000000000000000000000004444444444444444444444444444444444444444ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "value": "0x0"
+       },
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240",
+        "value": "0x0"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "23-typed-no-chainid",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"owner\",\"type\":\"address\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"nonce\",\"type\":\"uint256\"},{\"name\":\"deadline\",\"type\":\"uint256\"}]},\"primaryType\":\"Permit\",\"domain\":{\"name\":\"USD Coin\",\"version\":\"2\",\"verifyingContract\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"},\"message\":{\"owner\":\"0x28C6c06298d514Db089934071355E5743bf21d60\",\"spender\":\"0x3333333333333333333333333333333333333333\",\"value\":\"1000000000\",\"nonce\":\"0\",\"deadline\":\"2000000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "24-bad-checksum",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+      "to": "0xa0B86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "25-trailing-garbage",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240deadbeef",
+      "value": "0x0",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "26-bare-tx",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+    "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "data": "0xa9059cbb000000000000000000000000555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000f4240"
+   }
+  },
+  {
+   "id": "27-big-number-value",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x3333333333333333333333333333333333333333",
+      "value": 10000000000000000001,
+      "chainId": "0x1"
+     }
+    ]
+   },
+   "error": true
+  },
+  {
+   "id": "28-seaport-restricted-ordertype2",
+   "chainId": 1,
+   "block": 26458001,
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"OrderComponents\":[{\"name\":\"offerer\",\"type\":\"address\"},{\"name\":\"zone\",\"type\":\"address\"},{\"name\":\"offer\",\"type\":\"OfferItem[]\"},{\"name\":\"consideration\",\"type\":\"ConsiderationItem[]\"},{\"name\":\"orderType\",\"type\":\"uint8\"},{\"name\":\"startTime\",\"type\":\"uint256\"},{\"name\":\"endTime\",\"type\":\"uint256\"},{\"name\":\"zoneHash\",\"type\":\"bytes32\"},{\"name\":\"salt\",\"type\":\"uint256\"},{\"name\":\"conduitKey\",\"type\":\"bytes32\"},{\"name\":\"counter\",\"type\":\"uint256\"}],\"OfferItem\":[{\"name\":\"itemType\",\"type\":\"uint8\"},{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"identifierOrCriteria\",\"type\":\"uint256\"},{\"name\":\"startAmount\",\"type\":\"uint256\"},{\"name\":\"endAmount\",\"type\":\"uint256\"}],\"ConsiderationItem\":[{\"name\":\"itemType\",\"type\":\"uint8\"},{\"name\":\"token\",\"type\":\"address\"},{\"name\":\"identifierOrCriteria\",\"type\":\"uint256\"},{\"name\":\"startAmount\",\"type\":\"uint256\"},{\"name\":\"endAmount\",\"type\":\"uint256\"},{\"name\":\"recipient\",\"type\":\"address\"}]},\"primaryType\":\"OrderComponents\",\"domain\":{\"name\":\"Seaport\",\"version\":\"1.6\",\"chainId\":1,\"verifyingContract\":\"0x0000000000000068F116a894984e2DB1123eB395\"},\"message\":{\"offerer\":\"0x28C6c06298d514Db089934071355E5743bf21d60\",\"zone\":\"0x7777777777777777777777777777777777777777\",\"offer\":[{\"itemType\":2,\"token\":\"0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D\",\"identifierOrCriteria\":\"1\",\"startAmount\":\"1\",\"endAmount\":\"1\"}],\"consideration\":[{\"itemType\":0,\"token\":\"0x0000000000000000000000000000000000000000\",\"identifierOrCriteria\":\"0\",\"startAmount\":\"10000000000000000000\",\"endAmount\":\"10000000000000000000\",\"recipient\":\"0x28C6c06298d514Db089934071355E5743bf21d60\"}],\"orderType\":2,\"startTime\":\"1700000000\",\"endTime\":\"1900000000\",\"zoneHash\":\"0x0000000000000000000000000000000000000000000000000000000000000000\",\"salt\":\"1\",\"conduitKey\":\"0x0000000000000000000000000000000000000000000000000000000000000000\",\"counter\":\"0\"}}"
+    ]
+   }
+  }
+ ]
+}

@@ -1,4 +1,6 @@
-# SignThis deployment v1 (draft)
+# SignThis deployment v1
+
+Part of SIGNTHIS-PROTOCOL-001 ([SPEC.md](SPEC.md), status).
 
 How the signing page's bytes are published so that they can be checked, which rpId a deployment uses, and what the whole design does and does not protect. The protocol itself is in [SPEC.md](SPEC.md).
 

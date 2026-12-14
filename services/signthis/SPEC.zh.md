@@ -1,4 +1,4 @@
-# SignThis 协议 v1（草案）
+# SignThis 协议 v1
 
 > 本文是 [SPEC.md](SPEC.md) 的中文译本。两者不一致时以英文版为准。
 
@@ -17,7 +17,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 其他文档：[CHANNELS.zh.md](CHANNELS.zh.md)（请求怎样传递：URL、postMessage、摄像头、粘贴或本地消息）、[DEPLOY.zh.md](DEPLOY.zh.md)（发布、完整性、rpId、威胁）、[EXAMPLES.zh.md](EXAMPLES.zh.md)、[TOKENS.zh.md](TOKENS.zh.md)（签名页认识的网络和代币）。AirKeys 把冷签名器当作安全密钥使用：页面这一侧见 [CHANNELS.zh.md](CHANNELS.zh.md) 第 3.2 节，手机那一侧见 [AirKeys PROTOCOL 第 9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)。
 
-状态：草案。「必须」「应当」「可以」按 RFC 2119 理解。
+状态：v1，2026 年 12 月 14 日以 **SIGNTHIS-PROTOCOL-001** 发布。本文、[CHANNELS.zh.md](CHANNELS.zh.md) 和 [DEPLOY.zh.md](DEPLOY.zh.md) 是它的规范文本（以英文版为准）；它的标识页（[SIGNTHIS-PROTOCOL-001](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md)）收录请求与应答的 JSON Schema、各版本，以及请求方打开签名页之前、接受应答之前必须做的检查。改变 v1 请求或应答含义的改动是 v2，用新的标识；v1 保持原样。「必须」「应当」「可以」按 RFC 2119 理解。
 
 ## 1. 请求
 

@@ -1,0 +1,21 @@
+{
+	"$comment": "SIGNTHIS-PROTOCOL-001's record of its normative text (README.md \u00a78). Append-only: an edit of a listed file within protocol v1 (a clarification, an erratum) appends a revision with the new SHA-256 of every file and why; a published revision is never changed. scripts/spec/check-interface-specs.mjs fails when the files do not hash to the last revision. A change to what a v1 request or answer means is SIGNTHIS-PROTOCOL-002 instead.",
+	"spec": "SIGNTHIS-PROTOCOL-001",
+	"files": [
+		"services/signthis/SPEC.md",
+		"services/signthis/CHANNELS.md",
+		"services/signthis/DEPLOY.md"
+	],
+	"revisions": [
+		{
+			"date": "2026-12-14",
+			"kind": "published",
+			"note": "Protocol v1 published as SIGNTHIS-PROTOCOL-001 (spec 111 D16).",
+			"sha256": {
+				"services/signthis/SPEC.md": "60310fe81bc203bb515b075b01c8736f178de4cbbff883fa7787824b417c1bb6",
+				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
+				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
+			}
+		}
+	]
+}

@@ -1,4 +1,6 @@
-# SignThis 部署 v1（草案）
+# SignThis 部署 v1
+
+SIGNTHIS-PROTOCOL-001 的一部分（见 [SPEC.zh.md](SPEC.zh.md) 的状态说明）。
 
 > 本文是 [DEPLOY.md](DEPLOY.md) 的中文译本。两者不一致时以英文版为准。
 

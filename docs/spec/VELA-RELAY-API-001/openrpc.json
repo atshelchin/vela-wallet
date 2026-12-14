@@ -1,0 +1,1720 @@
+{
+	"openrpc": "1.3.2",
+	"info": {
+		"title": "Vela Relay JSON-RPC (VELA-RELAY-API-001)",
+		"version": "1",
+		"description": "The JSON-RPC interface of Vela Relay (services/vela-relay): an ERC-4337 EntryPoint v0.7 bundler that takes its fee in band. The normative text is docs/spec/VELA-RELAY-API-001/README.md; this document is its machine-readable half. Transport: HTTP POST {relay}/{chainId}, one JSON-RPC 2.0 request per body (§2). The REST answers of §6 are described by the schemas AccountInfo, TreasuryAddress, TreasuryStatus and RestError.",
+		"license": {
+			"name": "MIT"
+		}
+	},
+	"servers": [
+		{
+			"name": "Vela's deployment",
+			"url": "https://vela-relay-cf.getvela.app/{chainId}",
+			"variables": {
+				"chainId": {
+					"default": "1",
+					"description": "The EIP-155 chain id of the network the request is about."
+				}
+			}
+		}
+	],
+	"methods": [
+		{
+			"name": "eth_sendUserOperation",
+			"summary": "Submit a signed in-band UserOperation.",
+			"description": "Admits the operation into the relay's durable queue and answers its EntryPoint userOpHash; it does not wait for inclusion. Admission rules: §4 (in-band fee) and §5 (the Ethereum record guard, the nonce slot). The same operation sent again is answered with the same hash.",
+			"paramStructure": "by-position",
+			"params": [
+				{
+					"name": "userOperation",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/UserOperation"
+					}
+				},
+				{
+					"name": "entryPoint",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/EntryPointV07"
+					}
+				},
+				{
+					"name": "submissionTier",
+					"required": false,
+					"schema": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/SubmissionTier"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"description": "The speed the fee was priced at. Absent or null: the relay's own pace."
+				}
+			],
+			"result": {
+				"name": "userOpHash",
+				"schema": {
+					"$ref": "#/components/schemas/Hash32"
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/NonceInFlight"
+				},
+				{
+					"$ref": "#/components/errors/SimulationFailed"
+				},
+				{
+					"$ref": "#/components/errors/NotSavedToEthereum"
+				},
+				{
+					"$ref": "#/components/errors/EthereumUnreadable"
+				},
+				{
+					"$ref": "#/components/errors/BackendUnavailable"
+				},
+				{
+					"$ref": "#/components/errors/QueueUnavailable"
+				},
+				{
+					"$ref": "#/components/errors/StoreUnavailable"
+				},
+				{
+					"$ref": "#/components/errors/EstimationUnavailable"
+				}
+			],
+			"examples": [
+				{
+					"name": "first-operation-on-ethereum",
+					"description": "VELA-ACCOUNT-001's vector operation (docs/spec/VELA-ACCOUNT-001/vectors.json userOperation): the 3-key account's first operation on Ethereum, which deploys it and pays the in-band fee in ETH, signed by key 0, at the standard speed.",
+					"params": [
+						{
+							"name": "userOperation",
+							"value": {
+								"sender": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a",
+								"nonce": "0x0",
+								"factory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+								"factoryData": "0x1688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c76200000000000000000000000000000000000000000000000000000000000000603657a0d0e327928b4e88857bc76c27bfbdcbb8f27fa9ba9bfbf6f3d84e2f7f410000000000000000000000000000000000000000000000000000000000000504b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000018000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000f3cdcc3f22b48473f771d74a627c26bdfcc26b600000000000000000000000064ce021d42e34e79d9e86885c8fc7709363bf29300000000000000000000000000000000000000000000000000000000000003448d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000002e4012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e0000000000000000000000000000000000000000000000000000000000000100001d31f259ee307358a26dfb23eb365939e8641195000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640d2f04894a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf80000000000000000000000000000000000000000000000000000000000000100001d31f259ee307358a26dfb23eb365939e8641195000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640d2f04898e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab3550000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+								"callData": "0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000001048d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000aa00111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000038d7ea4c6800000000000000000000000000000000000000000000000000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000b5e620f4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+								"callGasLimit": "0x186a0",
+								"verificationGasLimit": "0x1e8480",
+								"preVerificationGas": "0xea60",
+								"maxFeePerGas": "0x0",
+								"maxPriorityFeePerGas": "0x0",
+								"signature": "0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e0bb6cee95d831e1d66833a3c8daaea51104545392d38b97946b136b659546b7063aab5c41df9dccde00df27a333237107ca9298ca49fdbcbf40844ca227b2ee740000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000"
+							}
+						},
+						{
+							"name": "entryPoint",
+							"value": "0x0000000071727De22E5E9d8BAf0edAc6f37da032"
+						},
+						{
+							"name": "submissionTier",
+							"value": "standard"
+						}
+					],
+					"result": {
+						"name": "userOpHash",
+						"value": "0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086"
+					}
+				}
+			]
+		},
+		{
+			"name": "eth_estimateUserOperationGas",
+			"summary": "Estimate an in-band UserOperation's gas limits, and the gas its fee is billed against.",
+			"description": "Simulates the operation with EntryPoint v0.7 simulation code injected by state override; the fee fields must be zero. Does not require or check the fee leg. The answer's settlementGas is the Vela extension §4.2 prices the fee with.",
+			"paramStructure": "by-position",
+			"params": [
+				{
+					"name": "userOperation",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/EstimatableUserOperation"
+					}
+				},
+				{
+					"name": "entryPoint",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/EntryPointV07"
+					}
+				},
+				{
+					"name": "stateOverrides",
+					"required": false,
+					"schema": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StateOverrideSet"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			],
+			"result": {
+				"name": "gasEstimate",
+				"schema": {
+					"$ref": "#/components/schemas/GasEstimate"
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/SimulationFailed"
+				},
+				{
+					"$ref": "#/components/errors/EstimationUnavailable"
+				}
+			],
+			"examples": [
+				{
+					"name": "estimate",
+					"description": "The vector operation estimated; the answer is the relay's documented answer for an Ethereum send (services/vela-relay/src/app/rpc/handlers/README.md).",
+					"params": [
+						{
+							"name": "userOperation",
+							"value": {
+								"sender": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a",
+								"nonce": "0x0",
+								"factory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+								"factoryData": "0x1688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c76200000000000000000000000000000000000000000000000000000000000000603657a0d0e327928b4e88857bc76c27bfbdcbb8f27fa9ba9bfbf6f3d84e2f7f410000000000000000000000000000000000000000000000000000000000000504b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000018000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000f3cdcc3f22b48473f771d74a627c26bdfcc26b600000000000000000000000064ce021d42e34e79d9e86885c8fc7709363bf29300000000000000000000000000000000000000000000000000000000000003448d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000002e4012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e0000000000000000000000000000000000000000000000000000000000000100001d31f259ee307358a26dfb23eb365939e8641195000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640d2f04894a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf80000000000000000000000000000000000000000000000000000000000000100001d31f259ee307358a26dfb23eb365939e8641195000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640d2f04898e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab3550000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+								"callData": "0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000001048d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000aa00111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000038d7ea4c6800000000000000000000000000000000000000000000000000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000b5e620f4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+								"callGasLimit": "0x186a0",
+								"verificationGasLimit": "0x1e8480",
+								"preVerificationGas": "0xea60",
+								"maxFeePerGas": "0x0",
+								"maxPriorityFeePerGas": "0x0",
+								"signature": "0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e0bb6cee95d831e1d66833a3c8daaea51104545392d38b97946b136b659546b7063aab5c41df9dccde00df27a333237107ca9298ca49fdbcbf40844ca227b2ee740000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000"
+							}
+						},
+						{
+							"name": "entryPoint",
+							"value": "0x0000000071727De22E5E9d8BAf0edAc6f37da032"
+						}
+					],
+					"result": {
+						"name": "gasEstimate",
+						"value": {
+							"preVerificationGas": "0x18d3c",
+							"verificationGasLimit": "0x186a0",
+							"callGasLimit": "0x1c13c",
+							"paymasterVerificationGasLimit": "0x0",
+							"paymasterPostOpGasLimit": "0x0",
+							"settlementGas": "0x32cc6"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "pimlico_getUserOperationGasPrice",
+			"summary": "The three submission tiers' gas prices, with the in-band fee rate of each.",
+			"paramStructure": "by-position",
+			"params": [],
+			"result": {
+				"name": "gasPrice",
+				"schema": {
+					"$ref": "#/components/schemas/GasPrice"
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/GasPriceUnavailable"
+				},
+				{
+					"$ref": "#/components/errors/GasPriceTimeout"
+				}
+			],
+			"examples": [
+				{
+					"name": "ethereum-block-26149237",
+					"description": "Ethereum at block 26,149,237 (services/vela-relay/docs/fees.md §2a).",
+					"params": [],
+					"result": {
+						"name": "gasPrice",
+						"value": {
+							"slow": {
+								"maxFeePerGas": "0x101bacf62",
+								"maxPriorityFeePerGas": "0x8c7ef3a",
+								"networkFeePerGas": "0x955e867f",
+								"relayerFeePerGas": "0x6c5c48e3",
+								"inBandFeePerGas": "0x11b80b0ec"
+							},
+							"standard": {
+								"maxFeePerGas": "0x1348daa28",
+								"maxPriorityFeePerGas": "0x3b9aca00",
+								"networkFeePerGas": "0xc728b354",
+								"relayerFeePerGas": "0x6d64f6d4",
+								"inBandFeePerGas": "0x15368a193"
+							},
+							"fast": {
+								"maxFeePerGas": "0x18d6ffe0f",
+								"maxPriorityFeePerGas": "0x6aff4de0",
+								"networkFeePerGas": "0x12abd0cfe",
+								"relayerFeePerGas": "0x62b2f111",
+								"inBandFeePerGas": "0x1b52e6444"
+							}
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "vela_getInBandGasQuote",
+			"summary": "The assets an account can pay the in-band fee in: recipient, balance, USD value and minimum.",
+			"paramStructure": "by-position",
+			"params": [
+				{
+					"name": "request",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/InBandGasQuoteRequest"
+					}
+				}
+			],
+			"result": {
+				"name": "quotes",
+				"schema": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"$ref": "#/components/schemas/InBandGasQuote"
+					}
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/BackendUnavailable"
+				},
+				{
+					"$ref": "#/components/errors/QuoteUnavailable"
+				}
+			],
+			"examples": [
+				{
+					"name": "ethereum-native",
+					"description": "An Ethereum account with no balance; the ETH price 3000.12 (services/vela-relay/src/app/rpc/handlers/README.md).",
+					"params": [
+						{
+							"name": "request",
+							"value": {
+								"safeAddress": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a"
+							}
+						}
+					],
+					"result": {
+						"name": "quotes",
+						"value": [
+							{
+								"recipient": "0xee2cca98ecbff34663591a925968fa4db5a1f0dd",
+								"asset": "native",
+								"feeToken": null,
+								"decimals": 18,
+								"symbol": "ETH",
+								"balance": "0x0",
+								"usdPrice": "3000.12",
+								"usdBalance": "0",
+								"minimumAmount": "0x3081233c8d6"
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "eth_getUserOperationReceipt",
+			"summary": "ERC-7769's receipt of an operation this relay admitted, once it is on chain; null before.",
+			"paramStructure": "by-position",
+			"params": [
+				{
+					"name": "userOpHash",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/Hash32"
+					}
+				}
+			],
+			"result": {
+				"name": "receipt",
+				"schema": {
+					"anyOf": [
+						{
+							"$ref": "#/components/schemas/UserOperationReceipt"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/StoreUnavailable"
+				}
+			],
+			"examples": [
+				{
+					"name": "not-yet",
+					"description": "An operation not (yet) on chain, or one this relay does not know.",
+					"params": [
+						{
+							"name": "userOpHash",
+							"value": "0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086"
+						}
+					],
+					"result": {
+						"name": "receipt",
+						"value": null
+					}
+				}
+			]
+		},
+		{
+			"name": "pimlico_getUserOperationStatus",
+			"summary": "Where an admitted operation is: queued, submitted, included, rejected (with why) or failed.",
+			"paramStructure": "by-position",
+			"params": [
+				{
+					"name": "userOpHash",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/Hash32"
+					}
+				}
+			],
+			"result": {
+				"name": "status",
+				"schema": {
+					"$ref": "#/components/schemas/UserOperationStatus"
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/StoreUnavailable"
+				}
+			],
+			"examples": [
+				{
+					"name": "queued",
+					"params": [
+						{
+							"name": "userOpHash",
+							"value": "0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086"
+						}
+					],
+					"result": {
+						"name": "status",
+						"value": {
+							"status": "queued",
+							"transactionHash": null
+						}
+					}
+				},
+				{
+					"name": "rejected-below-minimum",
+					"params": [
+						{
+							"name": "userOpHash",
+							"value": "0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086"
+						}
+					],
+					"result": {
+						"name": "status",
+						"value": {
+							"status": "rejected",
+							"transactionHash": null,
+							"last_executor_stage": "in_band_settlement",
+							"last_executor_error": "in-band reimbursement is below the required amount: paid=1, required=2, shortfall=1",
+							"last_executor_attempt_at_ms": 1765700000000,
+							"rejection_reason": "fee_below_minimum"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "eth_getUserOperationByHash",
+			"summary": "The admitted operation and, once known, where it landed; null for an unknown hash.",
+			"paramStructure": "by-position",
+			"params": [
+				{
+					"name": "userOpHash",
+					"required": true,
+					"schema": {
+						"$ref": "#/components/schemas/Hash32"
+					}
+				}
+			],
+			"result": {
+				"name": "userOperation",
+				"schema": {
+					"anyOf": [
+						{
+							"$ref": "#/components/schemas/UserOperationByHash"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				},
+				{
+					"$ref": "#/components/errors/StoreUnavailable"
+				}
+			],
+			"examples": [
+				{
+					"name": "queued",
+					"params": [
+						{
+							"name": "userOpHash",
+							"value": "0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086"
+						}
+					],
+					"result": {
+						"name": "userOperation",
+						"value": {
+							"userOperation": {
+								"sender": "0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a",
+								"nonce": "0x0",
+								"factory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+								"factoryData": "0x1688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c76200000000000000000000000000000000000000000000000000000000000000603657a0d0e327928b4e88857bc76c27bfbdcbb8f27fa9ba9bfbf6f3d84e2f7f410000000000000000000000000000000000000000000000000000000000000504b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000018000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000300000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000f3cdcc3f22b48473f771d74a627c26bdfcc26b600000000000000000000000064ce021d42e34e79d9e86885c8fc7709363bf29300000000000000000000000000000000000000000000000000000000000003448d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000002e4012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e0000000000000000000000000000000000000000000000000000000000000100001d31f259ee307358a26dfb23eb365939e8641195000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640d2f04894a050cc5a26201dd8d3e360accc957f9d70d8b9c62febe4bbb95e74bbf466ae2241aeb02390cfcc663e9c81666ec1cc91538795161778e00b25ca5eddf94abf80000000000000000000000000000000000000000000000000000000000000100001d31f259ee307358a26dfb23eb365939e8641195000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640d2f04898e3a52809bc7a901cb4515eca28fb97802c9465aa63d6c8928fc2ffc7e49b2b1e1514f9a1f017587d437fe6dc317145e00cc6956795054f8158b6452571ab3550000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+								"callData": "0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000001048d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000aa00111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000038d7ea4c6800000000000000000000000000000000000000000000000000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000b5e620f4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+								"callGasLimit": "0x186a0",
+								"verificationGasLimit": "0x1e8480",
+								"preVerificationGas": "0xea60",
+								"maxFeePerGas": "0x0",
+								"maxPriorityFeePerGas": "0x0",
+								"signature": "0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e0bb6cee95d831e1d66833a3c8daaea51104545392d38b97946b136b659546b7063aab5c41df9dccde00df27a333237107ca9298ca49fdbcbf40844ca227b2ee740000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000"
+							},
+							"entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+							"blockNumber": null,
+							"blockHash": null,
+							"transactionHash": null
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "eth_supportedEntryPoints",
+			"summary": "The EntryPoints the relay accepts: EntryPoint v0.7 only.",
+			"paramStructure": "by-position",
+			"params": [],
+			"result": {
+				"name": "entryPoints",
+				"schema": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 1,
+					"items": {
+						"$ref": "#/components/schemas/EntryPointV07"
+					}
+				}
+			},
+			"errors": [
+				{
+					"$ref": "#/components/errors/ParseError"
+				},
+				{
+					"$ref": "#/components/errors/InvalidRequest"
+				},
+				{
+					"$ref": "#/components/errors/MethodNotFound"
+				},
+				{
+					"$ref": "#/components/errors/InvalidParams"
+				}
+			],
+			"examples": [
+				{
+					"name": "v0.7",
+					"params": [],
+					"result": {
+						"name": "entryPoints",
+						"value": [
+							"0x0000000071727De22E5E9d8BAf0edAc6f37da032"
+						]
+					}
+				}
+			]
+		}
+	],
+	"components": {
+		"schemas": {
+			"Address": {
+				"type": "string",
+				"pattern": "^0x[0-9a-fA-F]{40}$",
+				"description": "A 20-byte address, 0x-prefixed hex, any case (checksummed or not)."
+			},
+			"Hash32": {
+				"type": "string",
+				"pattern": "^0x[0-9a-fA-F]{64}$",
+				"description": "32 bytes, 0x-prefixed hex."
+			},
+			"Bytes": {
+				"type": "string",
+				"pattern": "^0x([0-9a-fA-F]{2})*$",
+				"description": "A byte string, 0x-prefixed hex, an even number of digits (\"0x\" is empty)."
+			},
+			"Quantity": {
+				"type": "string",
+				"pattern": "^0x[0-9a-fA-F]+$",
+				"description": "An unsigned integer as 0x-prefixed hexadecimal (an EIP-1474 QUANTITY). The relay writes lowercase digits without leading zeros; it reads any case."
+			},
+			"ZeroQuantity": {
+				"type": "string",
+				"pattern": "^0x0+$",
+				"description": "Zero, as a QUANTITY. In-band UserOperations set both EntryPoint fee fields to it."
+			},
+			"DecimalString": {
+				"type": "string",
+				"pattern": "^[0-9]+(\\.[0-9]+)?$",
+				"description": "An exact non-negative decimal number as a string (no exponent, no sign)."
+			},
+			"EntryPointV07": {
+				"type": "string",
+				"pattern": "^0x0000000071727[dD][eE]22[eE]5[eE]9[dD]8[bB][aA][fF]0[eE][dD][aA][cC]6[fF]37[dD][aA]032$",
+				"description": "The only EntryPoint the relay accepts: v0.7, 0x0000000071727De22E5E9d8BAf0edAc6f37da032 (compared case-insensitively)."
+			},
+			"SubmissionTier": {
+				"enum": [
+					"slow",
+					"standard",
+					"fast"
+				],
+				"description": "A submission speed by NAME, never a wei amount (VELA-RELAY-API-001 §4.3)."
+			},
+			"ChainId": {
+				"type": "integer",
+				"minimum": 1,
+				"description": "An EIP-155 chain id."
+			},
+			"UserOperation": {
+				"type": "object",
+				"description": "An ERC-4337 EntryPoint v0.7 UserOperation in its unpacked JSON form (ERC-7769). Unknown members are refused. The optional members may be absent or null.",
+				"required": [
+					"sender",
+					"nonce",
+					"callData",
+					"callGasLimit",
+					"verificationGasLimit",
+					"preVerificationGas",
+					"maxFeePerGas",
+					"maxPriorityFeePerGas",
+					"signature"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"sender": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"nonce": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"factory": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "With factoryData, the account's initCode (factory ‖ factoryData): present only while the account has no code on the operation's chain."
+					},
+					"factoryData": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Bytes"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"callData": {
+						"$ref": "#/components/schemas/Bytes"
+					},
+					"callGasLimit": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"verificationGasLimit": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"preVerificationGas": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"maxFeePerGas": {
+						"$ref": "#/components/schemas/ZeroQuantity"
+					},
+					"maxPriorityFeePerGas": {
+						"$ref": "#/components/schemas/ZeroQuantity"
+					},
+					"paymaster": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Not used by Vela accounts (VELA-ACCOUNT-001 A.7); accepted by the parser."
+					},
+					"paymasterVerificationGasLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"paymasterPostOpGasLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"paymasterData": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Bytes"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"signature": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Bytes"
+							}
+						],
+						"minLength": 4,
+						"description": "The account's signature (VELA-ACCOUNT-001 A.7). Not empty."
+					},
+					"eip7702Auth": {
+						"type": "null",
+						"description": "EIP-7702 authorisations are not enabled: absent or null."
+					},
+					"feeToken": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Tempo only: the token the outer transaction pays its fee in (pathUSD). Outside the ERC-4337 hash."
+					}
+				}
+			},
+			"EstimatableUserOperation": {
+				"type": "object",
+				"description": "A UserOperation to estimate: as UserOperation, but the gas fields and the signature may be absent or null. The signature, when given, must have the real signature's length (VELA-ACCOUNT-001 A.8).",
+				"required": [
+					"sender",
+					"nonce",
+					"callData"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"sender": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"nonce": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"factory": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"factoryData": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Bytes"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"callData": {
+						"$ref": "#/components/schemas/Bytes"
+					},
+					"callGasLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"verificationGasLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"preVerificationGas": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxFeePerGas": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ZeroQuantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"maxPriorityFeePerGas": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ZeroQuantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"paymaster": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"paymasterVerificationGasLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"paymasterPostOpGasLimit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"paymasterData": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Bytes"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"signature": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Bytes"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"eip7702Auth": {
+						"type": "null"
+					},
+					"feeToken": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"StateOverrideSet": {
+				"type": "object",
+				"description": "Pimlico's optional third parameter: per address, state to assume during the simulation.",
+				"propertyNames": {
+					"$ref": "#/components/schemas/Address"
+				},
+				"additionalProperties": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"balance": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Quantity"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"nonce": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Quantity"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"code": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Bytes"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": {
+										"$ref": "#/components/schemas/Bytes"
+									}
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"stateDiff": {
+							"anyOf": [
+								{
+									"type": "object",
+									"additionalProperties": {
+										"$ref": "#/components/schemas/Bytes"
+									}
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					}
+				}
+			},
+			"GasEstimate": {
+				"type": "object",
+				"required": [
+					"preVerificationGas",
+					"verificationGasLimit",
+					"callGasLimit",
+					"paymasterVerificationGasLimit",
+					"paymasterPostOpGasLimit"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"preVerificationGas": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"verificationGasLimit": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"callGasLimit": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"paymasterVerificationGasLimit": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"paymasterPostOpGasLimit": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"settlementGas": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "Vela extension: the gas the in-band fee is billed against (§4.2). Absent where the relay bills the outer gas limit, or when the execution could not be measured."
+					}
+				}
+			},
+			"GasPriceTier": {
+				"type": "object",
+				"required": [
+					"maxFeePerGas",
+					"maxPriorityFeePerGas",
+					"networkFeePerGas",
+					"relayerFeePerGas"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"maxFeePerGas": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "The cap the relay submits this tier's outer transaction at (wei per gas)."
+					},
+					"maxPriorityFeePerGas": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "The tip the relay signs this tier with."
+					},
+					"networkFeePerGas": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "Vela extension, frozen: the reimbursement basis of a client that prices the gas limits."
+					},
+					"relayerFeePerGas": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "Vela extension: maxFeePerGas − networkFeePerGas, at least 0."
+					},
+					"inBandFeePerGas": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "Vela extension: wei per unit of settlementGas a client pays for this tier (markup × maxFeePerGas, rounded up). Published exactly where eth_estimateUserOperationGas returns settlementGas."
+					}
+				}
+			},
+			"GasPrice": {
+				"type": "object",
+				"required": [
+					"slow",
+					"standard",
+					"fast"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"slow": {
+						"$ref": "#/components/schemas/GasPriceTier"
+					},
+					"standard": {
+						"$ref": "#/components/schemas/GasPriceTier"
+					},
+					"fast": {
+						"$ref": "#/components/schemas/GasPriceTier"
+					}
+				}
+			},
+			"InBandGasQuoteRequest": {
+				"type": "object",
+				"required": [
+					"safeAddress"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"safeAddress": {
+						"$ref": "#/components/schemas/Address"
+					}
+				}
+			},
+			"InBandGasQuote": {
+				"type": "object",
+				"description": "One asset the account can pay the in-band fee in.",
+				"required": [
+					"recipient",
+					"asset",
+					"feeToken",
+					"decimals",
+					"symbol",
+					"balance",
+					"usdPrice",
+					"usdBalance",
+					"minimumAmount"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"recipient": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							}
+						],
+						"description": "Where the fee leg pays: the relay's settlement recipient."
+					},
+					"asset": {
+						"enum": [
+							"native",
+							"erc20"
+						]
+					},
+					"feeToken": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "The token contract; null for the native coin."
+					},
+					"decimals": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 255
+					},
+					"symbol": {
+						"type": "string",
+						"minLength": 1
+					},
+					"balance": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "The account's balance of the asset, in base units."
+					},
+					"usdPrice": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/DecimalString"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"description": "Dollars per whole coin; \"1\" for a stablecoin; null when the native price is unavailable."
+					},
+					"usdBalance": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/DecimalString"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"minimumAmount": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							}
+						],
+						"description": "The least fee the relay takes in this asset, in base units (§4.4)."
+					}
+				}
+			},
+			"RejectionReason": {
+				"enum": [
+					"nonce_in_flight",
+					"fee_below_market",
+					"fee_below_minimum",
+					"fee_payment_invalid",
+					"nonce_used",
+					"simulation_failed",
+					"invalid_operation",
+					"unsupported_fee_token",
+					"relay_gave_up",
+					"reverted_onchain",
+					"bundle_failed",
+					"unknown"
+				]
+			},
+			"UserOperationStatus": {
+				"type": "object",
+				"required": [
+					"status",
+					"transactionHash"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"status": {
+						"enum": [
+							"not_found",
+							"queued",
+							"not_submitted",
+							"submitted",
+							"rejected",
+							"included",
+							"failed"
+						]
+					},
+					"transactionHash": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Hash32"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"last_executor_stage": {
+						"type": "string",
+						"description": "Only while queued, not_submitted or rejected."
+					},
+					"last_executor_error": {
+						"type": "string"
+					},
+					"last_executor_attempt_at_ms": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"rejection_reason": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/RejectionReason"
+							}
+						],
+						"description": "Only for rejected or failed."
+					}
+				}
+			},
+			"UserOperationByHash": {
+				"type": "object",
+				"required": [
+					"userOperation",
+					"entryPoint",
+					"blockNumber",
+					"blockHash",
+					"transactionHash"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"userOperation": {
+						"$ref": "#/components/schemas/UserOperation"
+					},
+					"entryPoint": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"blockNumber": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Quantity"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"blockHash": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Hash32"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"transactionHash": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Hash32"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"Log": {
+				"type": "object",
+				"description": "An Ethereum log, as the chain's node returned it.",
+				"required": [
+					"address",
+					"topics",
+					"data"
+				],
+				"properties": {
+					"address": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"topics": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Hash32"
+						}
+					},
+					"data": {
+						"$ref": "#/components/schemas/Bytes"
+					}
+				}
+			},
+			"UserOperationReceipt": {
+				"type": "object",
+				"description": "ERC-7769's receipt. `logs` are the logs of the outer transaction; `receipt` is that transaction's receipt as the chain's node returned it.",
+				"required": [
+					"userOpHash",
+					"entryPoint",
+					"sender",
+					"nonce",
+					"paymaster",
+					"actualGasCost",
+					"actualGasUsed",
+					"success",
+					"reason",
+					"logs",
+					"receipt"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"userOpHash": {
+						"$ref": "#/components/schemas/Hash32"
+					},
+					"entryPoint": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"sender": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"nonce": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"paymaster": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Address"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"actualGasCost": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"actualGasUsed": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"success": {
+						"type": "boolean"
+					},
+					"reason": {
+						"const": "0x"
+					},
+					"logs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Log"
+						}
+					},
+					"receipt": {
+						"type": "object",
+						"required": [
+							"transactionHash",
+							"blockNumber",
+							"status",
+							"logs"
+						],
+						"properties": {
+							"transactionHash": {
+								"$ref": "#/components/schemas/Hash32"
+							},
+							"blockHash": {
+								"$ref": "#/components/schemas/Hash32"
+							},
+							"blockNumber": {
+								"$ref": "#/components/schemas/Quantity"
+							},
+							"status": {
+								"$ref": "#/components/schemas/Quantity"
+							},
+							"logs": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Log"
+								}
+							}
+						}
+					}
+				}
+			},
+			"AccountInfo": {
+				"type": "object",
+				"description": "REST: GET /v1/account/{chainId}/{safeAddress} (§6).",
+				"required": [
+					"chainId",
+					"entryPoint",
+					"safeAddress",
+					"settlementRecipient",
+					"onchainBalance",
+					"spendableBalance",
+					"latestNonce",
+					"pendingNonce",
+					"status",
+					"rpcUsed"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"chainId": {
+						"$ref": "#/components/schemas/ChainId"
+					},
+					"entryPoint": {
+						"$ref": "#/components/schemas/EntryPointV07"
+					},
+					"safeAddress": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"settlementRecipient": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"onchainBalance": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"spendableBalance": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"latestNonce": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"pendingNonce": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"status": {
+						"enum": [
+							"ACTIVE",
+							"INSUFFICIENT_BALANCE",
+							"LOCKED_PENDING_UNKNOWN"
+						]
+					},
+					"rpcUsed": {
+						"type": "string"
+					}
+				}
+			},
+			"TreasuryAddress": {
+				"type": "object",
+				"description": "REST: GET /v1/treasury (§6).",
+				"required": [
+					"address"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"address": {
+						"$ref": "#/components/schemas/Address"
+					}
+				}
+			},
+			"TreasuryStatus": {
+				"type": "object",
+				"description": "REST: GET /v1/treasury/{chainId}, 200 (§6).",
+				"required": [
+					"chainId",
+					"address",
+					"asset",
+					"balance",
+					"floor",
+					"bootstrapNeeded"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"chainId": {
+						"$ref": "#/components/schemas/ChainId"
+					},
+					"address": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"asset": {
+						"enum": [
+							"native",
+							"pathUSD"
+						]
+					},
+					"balance": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"floor": {
+						"$ref": "#/components/schemas/Quantity"
+					},
+					"bootstrapNeeded": {
+						"type": "boolean"
+					}
+				}
+			},
+			"RestError": {
+				"type": "object",
+				"description": "REST: the body of a 4xx or 5xx answer (§6). `reason` only on a 404 of /v1/treasury/{chainId}: not_listed or no_rpc.",
+				"required": [
+					"error"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"error": {
+						"type": "string"
+					},
+					"reason": {
+						"enum": [
+							"not_listed",
+							"no_rpc"
+						]
+					}
+				}
+			},
+			"GuardRefusalData": {
+				"type": "object",
+				"required": [
+					"reason",
+					"sender",
+					"chainId"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"reason": {
+						"enum": [
+							"not_saved_to_ethereum",
+							"ethereum_unreadable"
+						]
+					},
+					"sender": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"chainId": {
+						"$ref": "#/components/schemas/ChainId"
+					}
+				}
+			},
+			"NonceInFlightData": {
+				"type": "object",
+				"required": [
+					"reason",
+					"existingHash",
+					"sender",
+					"nonce"
+				],
+				"additionalProperties": false,
+				"properties": {
+					"reason": {
+						"const": "nonce_in_flight"
+					},
+					"existingHash": {
+						"$ref": "#/components/schemas/Hash32"
+					},
+					"sender": {
+						"$ref": "#/components/schemas/Address"
+					},
+					"nonce": {
+						"$ref": "#/components/schemas/Quantity"
+					}
+				}
+			}
+		},
+		"errors": {
+			"ParseError": {
+				"code": -32700,
+				"message": "parse error",
+				"data": "the JSON parser's own words"
+			},
+			"InvalidRequest": {
+				"code": -32600,
+				"message": "invalid request",
+				"data": "`jsonrpc` must be \"2.0\""
+			},
+			"MethodNotFound": {
+				"code": -32601,
+				"message": "method not found",
+				"data": "the method named"
+			},
+			"InvalidParams": {
+				"code": -32602,
+				"message": "invalid params",
+				"data": "what is wrong with the params, in words (a parse failure, an in-band rule, an unsupported EntryPoint)"
+			},
+			"NonceInFlight": {
+				"code": -32602,
+				"message": "Already have a pending UserOperation from this sender [existingHash:0x…]",
+				"data": "NonceInFlightData"
+			},
+			"SimulationFailed": {
+				"code": -32500,
+				"message": "UserOperation simulation failed",
+				"data": "why, decoded from the revert (FailedOp, FailedOpWithRevert, a panic, a nested revert), or the in-band rule refused"
+			},
+			"NotSavedToEthereum": {
+				"code": -32040,
+				"message": "UserOperation refused: the sender has no code on Ethereum mainnet, so its first UserOperation must be sent on chain 1",
+				"data": "GuardRefusalData, reason not_saved_to_ethereum"
+			},
+			"EthereumUnreadable": {
+				"code": -32041,
+				"message": "UserOperation refused for now: Ethereum mainnet could not be read to confirm the sender has code there; try again",
+				"data": "GuardRefusalData, reason ethereum_unreadable"
+			},
+			"BackendUnavailable": {
+				"code": -32000,
+				"message": "bundler backend is not configured"
+			},
+			"GasPriceUnavailable": {
+				"code": -32000,
+				"message": "all gas price RPC sources failed"
+			},
+			"GasPriceTimeout": {
+				"code": -32000,
+				"message": "gas price RPC request timed out"
+			},
+			"QuoteUnavailable": {
+				"code": -32000,
+				"message": "in-band gas quote is temporarily unavailable"
+			},
+			"QueueUnavailable": {
+				"code": -32000,
+				"message": "UserOperation queue is temporarily unavailable"
+			},
+			"StoreUnavailable": {
+				"code": -32000,
+				"message": "UserOperation status store is temporarily unavailable"
+			},
+			"EstimationUnavailable": {
+				"code": -32000,
+				"message": "UserOperation simulation is temporarily unavailable"
+			},
+			"MempoolFull": {
+				"code": -32000,
+				"message": "bundler mempool is full"
+			}
+		}
+	}
+}

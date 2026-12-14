@@ -1,5 +1,10 @@
 # RPC handlers
 
+The interface these handlers implement is specified in
+[VELA-RELAY-API-001](../../../../../../docs/spec/VELA-RELAY-API-001/README.md) (the normative text, with its OpenRPC
+document `openrpc.json`); a change to a method's parameters, answers or errors is a change to that
+specification first. This page is the implementation's notes.
+
 ## `eth_supportedEntryPoints`
 
 Call `POST /{chainId}` with the following request body:
@@ -284,6 +289,13 @@ Admission is intentionally small and deterministic:
 - The batch must transfer to the configured settlement recipient either at least `0.000001` native coin or at least `0.01` of one stablecoin listed in that chain's `stables` metadata. (The executor then requires the `$0.01` minimum, `docs/fees.md` §1c.)
 - Stablecoin amounts are converted to smallest units using the token's on-chain `decimals()` result. Transfers in unlisted tokens are ignored.
 - The operation must have valid v0.7 structural fields and a non-empty signature. EIP-7702 authorization is not enabled yet.
+- **The Ethereum record guard** (spec 111 D16, VELA-RELAY-API-001 §5.4): an operation that carries
+  `initCode` on any chain but Ethereum is admitted only when the sender already has code on chain 1.
+  The relay reads `eth_getCode(sender)` on chain 1 through its own Ethereum RPC
+  (`VELA_RELAY_EXECUTOR_RPC_URLS["1"]`, then Alchemy and the chain directory; never
+  `x-vela-rpc-url`) before anything else is read or written. No code: `-32040`
+  (`data.reason: "not_saved_to_ethereum"`). Unreadable: `-32041` (`"ethereum_unreadable"`, retry);
+  never an admission on a guess. `vela_relay_core::ethereum_record`.
 
 The reimbursement is decoded from the signed calls, not from a wallet-supplied amount. A
 transfer-shaped payload does not count unless it is actually nested under the trusted Safe

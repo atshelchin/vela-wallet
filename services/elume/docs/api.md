@@ -8,7 +8,7 @@ browser app (`/inspect`) needs none of this.
 JSON in and out. CORS is open (`*`, `OPTIONS` answered). bigint values are
 decimal strings. Errors are `{ "error": "<for people>", "code": "<for programs>", … }`.
 
-Machine-readable: `GET /api/v1/openapi.json`; the brief's vocabulary: `GET /api/v1/tables.json`. For agents, in one fetch: `GET /llms.txt`.
+Published as **ELUME-API-001** (the repository's `docs/spec/ELUME-API-001/`: its identifier, the frozen OpenAPI document, the rules a client relies on). Machine-readable: `GET /api/v1/openapi.json`; the brief's vocabulary: `GET /api/v1/tables.json`. For agents, in one fetch: `GET /llms.txt`.
 
 ## Read the overview and the layers first
 
@@ -1778,6 +1778,14 @@ off, tables not migrated) runs go to an in-memory log of the isolate, and each
 run is printed as one `{"event":"ai_run",…}` log line.
 
 ## Changes
+
+- 2026-12-14: **published as ELUME-API-001** (`docs/spec/ELUME-API-001/` in the repository: the
+  identifier, the frozen `openapi.json`, and a test that holds the server's answers to it). OpenAPI:
+  schemas for the answers it described only in words (`Account` for `GET /api/v1/account`,
+  `ExplainResponse` for `POST /api/v1/explain`, `ClientRemoved` for
+  `DELETE /api/v1/clients/{client_id}`); `overview.signer_delegation_state`, `later_state` and
+  `changes_state` corrected to the `{ "kind": … }` objects the server has always sent (the document
+  said strings). No answer changed.
 
 - 2026-11-30: **a SignThis or AirKeys request; client credentials.** `POST /api/v1/inspect` takes
   `signthis` (a SignThis request, up to 1 MiB) or `airkeys` (an AirKeys `evm-sign` request)

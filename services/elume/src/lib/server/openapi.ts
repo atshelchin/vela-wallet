@@ -354,20 +354,30 @@ export function openapi(origin: string) {
 								'true only when the overview (what, now, later and their points) cites every notable statement of the report and nothing specific to this request is undetermined, pending or not run; false otherwise: say what is missing (the unknown layer lists it). Not meta.complete (whether the server run met its deadline).'
 						},
 						signer_delegation_state: {
-							type: 'string',
-							enum: ['Delegated', 'NotDelegated', 'NotRead'],
+							type: 'object',
+							required: ['kind'],
+							properties: {
+								kind: { type: 'string', enum: ['Delegated', 'NotDelegated', 'NotRead'] }
+							},
 							description:
 								'Whether signer_delegation: null means not delegated (its code was read) or not read'
 						},
 						later_state: {
-							type: 'string',
-							enum: ['Stated', 'NothingOnThisState', 'EndsWithIt', 'Undetermined'],
+							type: 'object',
+							required: ['kind'],
+							properties: {
+								kind: {
+									type: 'string',
+									enum: ['Stated', 'NothingOnThisState', 'EndsWithIt', 'Undetermined']
+								}
+							},
 							description:
 								'Whether later: null means nothing follows (the request fails here, or ends with itself) or it is not determined'
 						},
 						changes_state: {
-							type: 'string',
-							enum: ['Ran', 'Reverted', 'NotRun'],
+							type: 'object',
+							required: ['kind'],
+							properties: { kind: { type: 'string', enum: ['Ran', 'Reverted', 'NotRun'] } },
 							description:
 								'Whether changes: [] means a run showed no change, a run reverted, or nothing ran'
 						},
@@ -574,6 +584,113 @@ export function openapi(origin: string) {
 							description: 'Pack points you hold that need an active plan'
 						}
 					}
+				},
+				ExplainResponse: {
+					type: 'object',
+					description:
+						"An explanation of the posted report. cached, madeAt: this account's stored result of the same request (no run, no point); exhausted: a run that made nothing, already made twice in 24 hours",
+					required: ['explanation', 'evidence', 'charged'],
+					properties: {
+						explanation: {
+							oneOf: [{ $ref: '#/components/schemas/Explanation' }, { type: 'null' }]
+						},
+						evidence: { type: 'array', items: { type: 'object' } },
+						charged: { $ref: '#/components/schemas/Charged' },
+						cached: { const: true },
+						madeAt: { type: 'integer', description: 'Unix ms the stored result was made' },
+						exhausted: { const: true }
+					}
+				},
+				Account: {
+					type: 'object',
+					description:
+						"The caller's plan, points and buy links. Without billing (off or unconfigured): membership and points null, no links, billing 'off'",
+					required: ['address', 'membership', 'points', 'purchase', 'billing', 'pending'],
+					additionalProperties: false,
+					properties: {
+						address: { type: 'string', description: 'Lowercase 0x address' },
+						membership: {
+							type: ['object', 'null'],
+							required: ['active', 'tier', 'level', 'end'],
+							properties: {
+								active: { type: 'boolean' },
+								tier: { type: ['string', 'null'] },
+								level: { type: ['integer', 'null'] },
+								end: { type: ['integer', 'null'], description: 'Unix s' }
+							}
+						},
+						points: {
+							type: ['object', 'null'],
+							description: 'null with billing off',
+							required: ['left', 'plan', 'pack', 'frozen'],
+							additionalProperties: false,
+							properties: {
+								left: { type: 'integer', description: 'What can be spent now' },
+								plan: {
+									type: ['object', 'null'],
+									description: "This cycle's plan points; they expire at ends (Unix s)",
+									required: ['left', 'used', 'quota', 'ends'],
+									properties: {
+										left: { type: 'integer' },
+										used: { type: 'integer' },
+										quota: { type: 'integer' },
+										ends: { type: ['integer', 'null'] }
+									}
+								},
+								pack: { type: 'integer', description: 'Pack points held (never expire)' },
+								frozen: { type: 'integer', description: 'Pack points that need an active plan' }
+							}
+						},
+						purchase: {
+							type: 'object',
+							required: ['subscribe', 'packs'],
+							additionalProperties: false,
+							properties: {
+								subscribe: {
+									type: 'array',
+									items: {
+										type: 'object',
+										required: ['item', 'title', 'price', 'level', 'url'],
+										properties: {
+											item: { type: 'string' },
+											title: { type: 'string' },
+											price: { type: 'string' },
+											level: { type: ['integer', 'null'] },
+											url: { type: 'string' }
+										}
+									}
+								},
+								packs: {
+									type: 'array',
+									items: {
+										type: 'object',
+										required: ['item', 'title', 'price', 'points', 'needsPlan', 'url', 'x402'],
+										properties: {
+											item: { type: 'string' },
+											title: { type: 'string' },
+											price: { type: 'string' },
+											points: { type: ['string', 'null'] },
+											needsPlan: { type: 'boolean' },
+											url: { type: ['string', 'null'], description: 'null without an active plan' },
+											x402: { type: ['string', 'null'] }
+										}
+									}
+								}
+							}
+						},
+						billing: { type: 'string', enum: ['live', 'sandbox', 'off', 'unconfigured'] },
+						pending: {
+							type: ['boolean', 'null'],
+							description:
+								'A checkout or pack payment still confirming; null: not checked this time'
+						}
+					}
+				},
+				ClientRemoved: {
+					type: 'object',
+					required: ['client_id', 'removed'],
+					additionalProperties: false,
+					properties: { client_id: { type: 'string' }, removed: { const: true } }
 				},
 				InspectResponse: {
 					type: 'object',
@@ -859,7 +976,10 @@ export function openapi(origin: string) {
 					responses: {
 						'200': {
 							description:
-								'{ explanation, evidence, charged }: one point when an explanation is made; none for nothing_to_add or a request already counted'
+								'{ explanation, evidence, charged }: one point when an explanation is made; none for nothing_to_add or a request already counted',
+							content: {
+								'application/json': { schema: { $ref: '#/components/schemas/ExplainResponse' } }
+							}
 						},
 						'400': error('invalid_request'),
 						'401': error('sign_in'),
@@ -887,7 +1007,12 @@ export function openapi(origin: string) {
 						{ name: 'orderId', in: 'query', schema: { type: 'string' } }
 					],
 					responses: {
-						'200': { description: 'The account' },
+						'200': {
+							description: 'The account',
+							content: {
+								'application/json': { schema: { $ref: '#/components/schemas/Account' } }
+							}
+						},
 						'401': error('sign_in'),
 						'503': error('not_configured | upstream')
 					}
@@ -1072,7 +1197,12 @@ export function openapi(origin: string) {
 						{ name: 'client_id', in: 'path', required: true, schema: { type: 'string' } }
 					],
 					responses: {
-						'200': { description: '{ client_id, removed: true }' },
+						'200': {
+							description: '{ client_id, removed: true }',
+							content: {
+								'application/json': { schema: { $ref: '#/components/schemas/ClientRemoved' } }
+							}
+						},
 						'401': error('sign_in'),
 						'403': error('forbidden: a client token removing another client'),
 						'404': error('not_found: no such client of this address'),

@@ -1,4 +1,4 @@
-# SignThis Protocol v1 (draft)
+# SignThis Protocol v1
 
 SignThis is a signing page for Ethereum smart-contract accounts whose signer is a passkey.
 
@@ -15,7 +15,7 @@ The page knows no account and no signature algorithm. They arrive in the request
 
 Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels: by URL, postMessage, camera, paste or native messaging), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [TOKENS.md](TOKENS.md) (the networks and tokens the page knows). AirKeys, a cold signer used as a security key: the page's side in [CHANNELS.md](CHANNELS.md) §3.2, the phone's in [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone).
 
-Status: draft. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
+Status: v1, published on 14 December 2026 as **SIGNTHIS-PROTOCOL-001**. This document, [CHANNELS.md](CHANNELS.md) and [DEPLOY.md](DEPLOY.md) are its normative text; its identifier page ([SIGNTHIS-PROTOCOL-001](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md)) holds the JSON Schemas of the request and the answer, the releases, and the checks a requester applies before it opens a page and before it accepts an answer. A change to what a v1 request or answer means is v2, under a new identifier; v1 stays as it is. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
 
 ## 1. Request
 

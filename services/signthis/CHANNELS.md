@@ -1,4 +1,6 @@
-# SignThis channels v1 (draft)
+# SignThis channels v1
+
+Part of SIGNTHIS-PROTOCOL-001 ([SPEC.md](SPEC.md), status).
 
 How a request reaches the signing page and how the answer returns. The request and the answer themselves are defined in [SPEC.md](SPEC.md); a channel only carries them and never changes their meaning.
 

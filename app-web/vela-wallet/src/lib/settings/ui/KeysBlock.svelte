@@ -326,6 +326,14 @@
 		padding-inline: 0;
 		color: inherit;
 		font-family: var(--font-ui);
+		/*
+			The page's, not a button's: the UA's \`font\` on a button resets it to
+			\`normal\`, where a line is as tall as the tallest font its words fall
+			back to. The holder line went from its room (a space) to Chinese
+			words when the registry answered, and on Linux's CJK font the row
+			grew two pixels — everything under it moved (CI, keys-steady).
+		*/
+		line-height: inherit;
 		text-align: start;
 	}
 

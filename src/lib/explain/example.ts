@@ -50,7 +50,7 @@ export const EXAMPLE_ITEMS: EvidenceItem[] = [
 		id: 'E5',
 		group: 'risk',
 		section: 'Signature',
-		label: 'Part of the proceeds go to another address',
+		label: 'Part of the proceeds goes to another address',
 		text: `Besides what the signer is paid, at least 0.0005 WETH (${WETH}) goes to ${OTHER}.`,
 		basis: 'Verified',
 		basisDetail: 'example'

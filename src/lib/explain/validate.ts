@@ -28,6 +28,7 @@ import {
 	type ExplainLocaleCode
 } from './locales.ts';
 import { PLAIN, SHORT_ADDRESS, styleOf } from './plain.ts';
+import { byLang, foreignIn } from './lang.ts';
 import { isGeneric } from './generic.ts';
 import { isQuoted } from './scope.ts';
 import type { EntityRule } from './entities.ts';
@@ -126,7 +127,7 @@ export function fold(text: string): string {
 
 /** "Safe" the multisig wallet, allowed only where a cited item names it. */
 const SAFE_NAME =
-	/\bGnosis Safe\b|\bSafe(?='s\b|\{|\s*(?:wallet|account|multisig|multi-sig|transaction|tx|contract|module|guard|owners?|proxy|singleton|smart account|钱包|多签|账户|合约|交易))/g;
+	/\bGnosis Safe\b|\bSafe(?='s\b|\{|\s*(?:wallet|account|multisig|multi-sig|transaction|tx|contract|module|guard|owners?|proxy|singleton|smart account|钱包|多签|账户|合约|交易|錢包|多簽|帳戶|合約))/g;
 
 /**
  * The verdict or advice wording in `text`, or null. `names` is the text of the
@@ -138,6 +139,8 @@ export function verdictIn(text: string, names = ''): string | null {
 	if (/\bSafe\b/.test(names)) {
 		t = t
 			.replace(SAFE_NAME, ' ')
+			// "the Safe" (capital S, the article): the wallet, whatever follows ("runs as the Safe:").
+			.replace(/\bthe Safe\b/g, 'the ')
 			.replace(/\bSafe\b(?!\s*(?:to\b|for\b|enough\b|[.!?,;:]|$))/g, ' ');
 	}
 	for (const re of ALL_VERDICTS) {
@@ -269,6 +272,9 @@ export type Rule =
 	| 'function_unsaid'
 	| 'topic_internal'
 	| 'topic_quote'
+	| 'topic_message'
+	| 'topic_whose'
+	| 'contradicts_fact'
 	| 'topic_contradicts'
 	| 'topic_argname'
 	| 'topic_unnamed'
@@ -369,70 +375,91 @@ const where = (_part: Part, index: number) => `lines[${index}]`;
 /** Saying the effect does not happen, or only would/could ("would give", "本会", "if", "no longer"). */
 const HEDGED: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:would|could have|had it|if it|were it|even if|no longer|not|never|cannot|can't|won't|nothing|skipp\w*|ignor\w*|revert\w*|fail\w*|refus\w*|expired|instead|would-be)\b/i,
-	zh: /本会|本可|本来|若|如果|即使|即便|不会|不能|无法|没有|未|不再|忽略|跳过|回滚|失败|拒绝|过期|作废|假如/
+	zh: /本会|本可|本来|若|如果|即使|即便|不会|不能|无法|没有|未|不再|忽略|跳过|回滚|失败|拒绝|过期|作废|假如/,
+	'zh-TW':
+		/原本會|原本可以|本會|本可|本來|若|如果|即使|即便|不會|不能|無法|沒有|未|不再|忽略|跳過|略過|回滾|失敗|拒絕|過期|作廢|假如|假設/
 };
 const MAYBE: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:may|might|could|cannot be told|can't be told|not shown|unknown|any)\b/i,
-	zh: /可能|也许|看不出|无法得知|无法确定|不知道|任何/
+	zh: /可能|也许|看不出|无法得知|无法确定|不知道|任何/,
+	'zh-TW': /可能|也許|或許|看不出|無法得知|無法確定|不知道|任何/
 };
 const SUCCEEDS: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:succeed\w*|goes through|went through|will go through)\b/i,
-	zh: /会成功|能成功|执行成功|顺利完成|成功执行/
+	zh: /会成功|能成功|执行成功|顺利完成|成功执行/,
+	'zh-TW': /會成功|能成功|執行成功|順利完成|成功執行/
 };
 const AT_ONCE: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:right away|immediately|at once)\b/gi,
-	zh: /立刻|马上|立即/g
+	zh: /立刻|马上|立即/g,
+	'zh-TW': /立刻|馬上|立即|即刻/g
 };
 const EFFECT: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:sends?|sending|transfers?|pays?|moves?|gives?|giving|permission|allowance|approves?|swaps?|delegat\w*|spend\w*)\b/i,
-	zh: /转出|转给|转账|付给|支付|授权|权限|动用|兑换|委托|换到|转走/
+	zh: /转出|转给|转账|付给|支付|授权|权限|动用|兑换|委托|换到|转走/,
+	'zh-TW': /轉出|轉給|轉帳|付給|支付|授權|權限|動用|兌換|委託|換到|轉走/
 };
 
 /** A later use still to come ("until X uses it", "在 X 动用之前"): untrue of what never takes effect. */
 const STILL_TO_COME: Record<ExplainLocaleCode, RegExp> = {
 	en: /\buntil\b[^.;:]{0,60}?\b(?:uses?|spends?|submits?|fills?|claims?)\b/i,
-	zh: /在[^。；：]{0,40}?(?:动用|使用|提交|成交)之前/
+	zh: /在[^。；：]{0,40}?(?:动用|使用|提交|成交)之前/,
+	'zh-TW': /在[^。；：]{0,40}?(?:動用|使用|送出|提交|成交)之前/
 };
 const WOULD: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:would|had it|if it had|were it)\b/i,
-	zh: /本会|本可|本来|若没有|如果没有/
+	zh: /本会|本可|本来|若没有|如果没有/,
+	'zh-TW': /原本會|原本可以|本會|本可|本來|若沒有|如果沒有/
 };
 
 /** A count of things a brief counts: "41 items", "9 collections", "41 件", "9 个系列". */
 const COUNTED: Record<ExplainLocaleCode, RegExp> = {
 	en: /(?<![\d.,])(\d[\d,]*)\s+(?:(?:of\s+(?:the|its|your)\s+)?(?:\d[\d,]*\s+)?)?(?:[a-z-]+\s+){0,2}(?:orders?|items?|collections?|recipients?|calls?|NFTs?|tokens? ids?|listings?|payments?|transfers?)\b/gi,
-	zh: /(?<![\d.,])(\d+)\s*(?:件|笔订单|份订单|个订单|张挂单|个系列|个合集|个收款方|个地址|笔调用|个藏品|项)/g
+	zh: /(?<![\d.,])(\d+)\s*(?:件|笔订单|份订单|个订单|张挂单|个系列|个合集|个收款方|个地址|笔调用|个藏品|项)/g,
+	'zh-TW':
+		/(?<![\d.,])(\d+)\s*(?:件|筆訂單|份訂單|個訂單|張掛單|個系列|個收款方|個接收方|個地址|個呼叫|筆呼叫|個藏品|項)/g
 };
 /** "one order", "a single order", "一份挂单", "同一笔订单". */
 const ONE_ORDER: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:one|a single|single|just one|only one)\s+(?:(?:big|combined|bundled)\s+)?(?:order|listing|sale|offer)\b|\bnot (?:a )?separate (?:sales?|orders?|listings?)\b/i,
-	zh: /(?:一|单)(?:份|个|笔|张)(?:订单|挂单)|同一(?:份|个|笔|张)?(?:订单|挂单)|不是(?:每件|逐件)(?:单独|各自)/
+	zh: /(?:一|单)(?:份|个|笔|张)(?:订单|挂单)|同一(?:份|个|笔|张)?(?:订单|挂单)|不是(?:每件|逐件)(?:单独|各自)/,
+	'zh-TW':
+		/(?:一|單)(?:份|個|筆|張)(?:訂單|掛單)|同一(?:份|個|筆|張)?(?:訂單|掛單)|不是(?:每件|逐件)(?:單獨|各自)/
 };
 
 const ANYONE_SPENDS: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:anyone|anybody|whoever)\b[^.;]{0,50}\b(?:can|could|may)\b[^.;]{0,30}\b(?:spend|move|take|use (?:the|this|your) (?:tokens?|USDC|funds))\b/i,
-	zh: /(?:谁|任何人)[^。；]{0,16}(?:都能|就能|都可以|可以)[^。；]{0,24}(?:动用|转走|拿走|花掉|使用这笔)/
+	zh: /(?:谁|任何人)[^。；]{0,16}(?:都能|就能|都可以|可以)[^。；]{0,24}(?:动用|转走|拿走|花掉|使用这笔)/,
+	'zh-TW':
+		/(?:誰|任何人)[^。；]{0,16}(?:都能|就能|都可以|可以)[^。；]{0,24}(?:動用|轉走|拿走|取走|花掉|使用這筆)/
 };
 const NO_EXPIRY: Record<ExplainLocaleCode, RegExp> = {
 	en: /\bno expiry\b|\bnever expires?\b|\bdoes not expire\b|\bwithout (?:an )?expiry\b/i,
-	zh: /没有到期时间|没有期限|永不过期|不会过期/
+	zh: /没有到期时间|没有期限|永不过期|不会过期/,
+	'zh-TW': /沒有到期時間|沒有期限|永不過期|不會過期|永久有效/
 };
 const SIGNATURE_WORD: Record<ExplainLocaleCode, RegExp> = {
 	en: /\bsignature\b/i,
-	zh: /签名/
+	zh: /签名/,
+	'zh-TW': /簽名/
 };
 const META_DISPLAY: Record<ExplainLocaleCode, RegExp> = {
 	// Anything about what a view, description, screen, rendering or explanation shows or omits.
 	en: /\b(?:view|explanation|rendering|display|screen|summary|page|description|interface|card|ui)\b[^.;]{0,40}\b(?:show\w*|display\w*|omit\w*|hid\w*|leaves? out|mark\w* hidden)\b|\b(?:shown|displayed|rendered)\b[^.;]{0,20}\b(?:nor|not)\b|\bneither shown nor\b|\bnot (?:shown|displayed|rendered|marked hidden)\b|\bmarked (?:as )?hidden\b/i,
-	zh: /(?:界面|视图|说明|描述|展示|屏幕|页面|这里|卡片)[^。；]{0,15}(?:显示|展示|隐藏|没提|省略|标出|看不出|看不到|没有说明|未说明)|(?:没有|没|未)(?:在[^。；]{0,8})?(?:显示|展示|标为隐藏|标出)|隐藏|没有说明它|说明里没有/
+	zh: /(?:界面|视图|说明|描述|展示|屏幕|页面|这里|卡片)[^。；]{0,15}(?:显示|展示|隐藏|没提|省略|标出|看不出|看不到|没有说明|未说明)|(?:没有|没|未)(?:在[^。；]{0,8})?(?:显示|展示|标为隐藏|标出)|隐藏|没有说明它|说明里没有/,
+	'zh-TW':
+		/(?:介面|畫面|檢視|說明|描述|展示|螢幕|頁面|這裡|卡片)[^。；]{0,15}(?:顯示|展示|隱藏|沒提|省略|標出|看不出|看不到|沒有說明|未說明)|(?:沒有|沒|未)(?:在[^。；]{0,8})?(?:顯示|展示|標為隱藏|標出)|隱藏|沒有說明它|說明(?:裡|中)沒有/
 };
 const SPECULATION: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:may|might|could) be\b[^.;]{2,60}\bor (?:it )?(?:may|might|could)? ?(?:just|simply|only|merely)?\b[^.;]{0,10}\b(?:be|data|bytes)\b/i,
-	zh: /可能是[^。；]{1,30}也可能(?:只)?是/
+	zh: /可能是[^。；]{1,30}也可能(?:只)?是/,
+	'zh-TW': /可能是[^。；]{1,30}也可能(?:只)?是/
 };
 const UNIVERSAL_LIMIT: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:a|the|this) (?:test run|simulation) (?:only )?(?:covers|ran|runs) (?:one|a single)\b|\bearlier (?:transactions )?in the (?:same )?block\b|\bin other states\b|\bon other states\b|\bwhat (?:it|the code|that code) does (?:later|elsewhere|in other states) cannot be told\b/i,
-	zh: /模拟只(?:跑|运行|执行)了一次|其他状态下|别的状态下|之后会怎样无法得知|同一区块里更早的|没算上[^。；]{0,12}(?:交易|区块)/
+	zh: /模拟只(?:跑|运行|执行)了一次|其他状态下|别的状态下|之后会怎样无法得知|同一区块里更早的|没算上[^。；]{0,12}(?:交易|区块)/,
+	'zh-TW':
+		/模擬只(?:跑|執行|運行)了一次|其他狀態下|別的狀態下|之後會怎樣無法得知|同一(?:個)?區塊(?:裡|中)更早的|沒算(?:上|進)[^。；]{0,12}(?:交易|區塊)/
 };
 /** A run that changes who controls an account or what code it runs. */
 export const CONTROL_CHANGE =
@@ -440,25 +467,31 @@ export const CONTROL_CHANGE =
 /** Answers from providers and lists (GoPlus, block and allow lists): today's, not the state's. */
 const PROVIDER = /^Card: (?:goplus|on a block list|on a list|lists|a list differs)$/i;
 /** Who answered, and the words for answering: what is left of a line without them is its own claim. */
-const PROVIDER_NAMED = /GoPlus|SlowMist|OFAC|ScamSniffer|block ?list|名单|黑名单/i;
+const PROVIDER_NAMED =
+	/GoPlus|SlowMist|OFAC|ScamSniffer|block ?list|名单|黑名单|名單|黑名單|封鎖清單/i;
 const PROVIDER_WORDS =
-	/GoPlus|SlowMist|OFAC|ScamSniffer|\b(?:on no|on none of the|no) lists?(?: looked up)?\b|\blists?\b|\bflags?\w*|\bmarks?\w*|\bciting\b|\bdata source\b|\bdoubtful\b|\bsuspect\w*|名单|黑名单|标为|数据源|判断|疑似|可疑|不在/gi;
+	/GoPlus|SlowMist|OFAC|ScamSniffer|\b(?:on no|on none of the|no) lists?(?: looked up)?\b|\blists?\b|\bflags?\w*|\bmarks?\w*|\bciting\b|\bdata source\b|\bdoubtful\b|\bsuspect\w*|名单|黑名单|标为|数据源|判断|疑似|可疑|不在|名單|黑名單|封鎖清單|清單|標為|資料來源|判斷/gi;
 const TODAY: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:today|now|currently|as of (?:today|now)|answered (?:later|after|today))\b/i,
-	zh: /现在|目前|今天|当前|事后/
+	zh: /现在|目前|今天|当前|事后/,
+	'zh-TW': /現在|目前|今天|當前|事後/
 };
 const BLOCKS_AGO: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b\d[\d,]*\s+blocks?\s+(?:before|ago|earlier)\b/i,
-	zh: /\d+\s*个?区块(?:之前|前|以前)/
+	zh: /\d+\s*个?区块(?:之前|前|以前)/,
+	'zh-TW': /\d+\s*個?區塊(?:之前|前|以前)/
 };
 const ABSENT = /not in the ABI|Function not in|not in (?:its|the) (?:ABI|source)/i;
 const ABSENT_SAID: Record<ExplainLocaleCode, RegExp> = {
 	en: /\bnot in (?:the |its |the contract['’]s )?(?:ABI|description of the contract['’]s functions|function (?:list|description))|\bnot (?:found|defined) in (?:the |its )?(?:source|ABI)\b|\bnot in the (?:code|source) (?:read|that was read|shown)\b/i,
-	zh: /不在[^。；]{0,20}(?:ABI|函数(?:的)?说明|说明里|代码里|源码里)|(?:源码|ABI)(?:里|中)(?:也)?(?:没|没有)(?:找到|定义)/
+	zh: /不在[^。；]{0,20}(?:ABI|函数(?:的)?说明|说明里|代码里|源码里)|(?:源码|ABI)(?:里|中)(?:也)?(?:没|没有)(?:找到|定义)/,
+	'zh-TW':
+		/不在[^。；]{0,20}(?:ABI|函式(?:的)?說明|說明(?:裡|中)|程式碼(?:裡|中)|原始碼(?:裡|中))|(?:原始碼|ABI)(?:裡|中)(?:也)?(?:沒|沒有)(?:找到|定義)/
 };
 const RAW_ANSWER: Record<ExplainLocaleCode, RegExp> = {
 	en: /\banswers? "[^"]{1,12}"|\breturns? "[^"]{1,6}" for\b/i,
-	zh: /回答(?:是|为)\s*"?[a-z0-9_]{1,24}"?/i
+	zh: /回答(?:是|为)\s*"?[a-z0-9_]{1,24}"?/i,
+	'zh-TW': /(?:回答|回傳)(?:是|為|了)?\s*[「"]?[a-z0-9_]{1,24}[」"]?/i
 };
 const DIGEST_LABEL =
 	/^(?:Calldata Digest|EIP-712 Digest|Domain Hash|Message Hash|Signing digest|Message hash)$/i;
@@ -466,12 +499,14 @@ const DIGEST_LABEL =
 /** A line presenting itself as a reading of the source. */
 const SOURCE_READING: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:the|its) source (?:shows|says|code)|\baccording to the source\b|\bper (?:the|its) source\b/i,
-	zh: /按(?:合约)?源码|源码(?:显示|里|中|写)|按合约代码/
+	zh: /按(?:合约)?源码|源码(?:显示|里|中|写)|按合约代码/,
+	'zh-TW': /(?:依|根據|按)(?:合約)?原始碼|原始碼(?:顯示|裡|中|寫)|(?:依|根據|按)合約程式碼/
 };
 /** A reading of source code says so. */
 const SOURCE_MARK: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:source|code)\b/i,
-	zh: /源码|源代码|代码/
+	zh: /源码|源代码|代码/,
+	'zh-TW': /原始碼|源代碼|程式碼|代碼/
 };
 /** A name as code writes it: `quoted`, _private, camelCase, PascalCase compounds, f(). */
 export const CODE_NAME =
@@ -480,32 +515,38 @@ export const CODE_NAME =
 /** "Anyone can fill it": untrue when only the offerer, or someone the zone approves, can. */
 const ANYONE: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:anyone|anybody|whoever|any buyer|any filler|someone else)\b/i,
-	zh: /任何人|谁都|谁来|谁先|任何买家|别人都/
+	zh: /任何人|谁都|谁来|谁先|任何买家|别人都/,
+	'zh-TW': /任何人|誰都|誰來|誰先|任何買家|別人都/
 };
 const ZONE: Record<ExplainLocaleCode, RegExp> = {
 	en: /\bzone\b|\bapprov\w*|\bonly the offerer\b/i,
-	zh: /批准|同意|许可|zone|只有挂单人/i
+	zh: /批准|同意|许可|zone|只有挂单人/i,
+	'zh-TW': /核准|批准|同意|許可|zone|只有掛單方|只有掛單人/i
 };
 /** Signing as the moment it happens: untrue when it takes effect once the account executes it. */
 const ON_SIGNING: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:as soon as you sign|once you sign|on signing|when you sign|by signing)\b/gi,
-	zh: /签名即|一签就|签了就|签完就|签名后就|签名后立即/g
+	zh: /签名即|一签就|签了就|签完就|签名后就|签名后立即/g,
+	'zh-TW': /簽名即|簽署即|一簽就|簽了就|簽完就|簽下去就|簽名後就|簽署後就|簽名後立即|簽署後立即/g
 };
 const YOUR_ASSETS: Record<ExplainLocaleCode, RegExp> = {
 	en: /\byour (?:tokens?|assets?|funds?|balances?|money|coins?)\b/i,
-	zh: /你的(?:资产|代币|钱|余额|币)/
+	zh: /你的(?:资产|代币|钱|余额|币)/,
+	'zh-TW': /你的(?:資產|代幣|錢|餘額|幣)/
 };
 /** "An ordinary account": untrue to say of an address with no code at this block (code can come). */
 const ORDINARY: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:an? )?(?:ordinary|plain|regular|normal|personal) (?:account|wallet|address)\b|\bEOA\b|\bexternally owned\b/i,
-	zh: /普通账户|一般账户|个人账户|普通地址|普通钱包|外部账户/
+	zh: /普通账户|一般账户|个人账户|普通地址|普通钱包|外部账户/,
+	'zh-TW': /普通帳戶|一般帳戶|個人帳戶|普通地址|普通錢包|外部帳戶|外部擁有帳戶/
 };
 const SIM_MARK: Record<ExplainLocaleCode, RegExp> = {
 	en: /\b(?:test run|simulat\w*)\b/i,
-	zh: /模拟/
+	zh: /模拟/,
+	'zh-TW': /模擬|試跑/
 };
 const negatedBefore = (text: string, at: number) =>
-	/\b(?:not|nothing|never|no|only)\b|不会|不|不能|并非|而是/i.test(
+	/\b(?:not|nothing|never|no|only)\b|不会|不|不能|并非|並非|而是/i.test(
 		text.slice(Math.max(0, at - 14), at)
 	);
 
@@ -597,12 +638,15 @@ function briefProblems(
 		}
 	}
 	for (const sym of b.foreign) {
-		const mine =
-			locale === 'en'
-				? new RegExp(`\\byour\\s+${literal(sym)}(?![A-Za-z0-9])`, 'i')
-				: new RegExp(
-						`你(?:的|账户里的|地址上的|持有的)?\\s*(?:这笔\\s*)?${literal(sym)}(?![A-Za-z])`
-					);
+		const mine = byLang(locale, {
+			en: new RegExp(`\\byour\\s+${literal(sym)}(?![A-Za-z0-9])`, 'i'),
+			zh: new RegExp(
+				`你(?:的|账户里的|地址上的|持有的)?\\s*(?:这笔\\s*)?${literal(sym)}(?![A-Za-z])`
+			),
+			'zh-TW': new RegExp(
+				`你(?:的|帳戶裡的|地址上的|持有的)?\\s*(?:這筆\\s*)?${literal(sym)}(?![A-Za-z])`
+			)
+		});
 		if (mine.test(text)) {
 			out.push(
 				`${sym} is not yours here: the screen says whose it is (an account such as a Safe).`
@@ -612,7 +656,7 @@ function briefProblems(
 	if (b.when !== 'OnInclusion' && b.when !== 'NotDetermined') {
 		for (const m of text.matchAll(AT_ONCE[locale])) {
 			const before = text.slice(Math.max(0, m.index - 14), m.index);
-			if (!/\b(?:not|nothing|never|no)\b|不会|不|不能|并非/i.test(before)) {
+			if (!/\b(?:not|nothing|never|no)\b|不会|不|不能|并非|並非/i.test(before)) {
 				out.push(`The screen says when it takes effect (${b.when}): not "${m[0]}" on signing.`);
 			}
 		}
@@ -848,8 +892,8 @@ function examine(
 	}
 	if (
 		context.noExpiry &&
-		/\brevok\w*|撤销|撤回/i.test(text) &&
-		!/no expiry|never expires|没有到期|没有期限|永不过期/i.test(text)
+		/\brevok\w*|撤销|撤回|撤銷/i.test(text) &&
+		!/no expiry|never expires|没有到期|没有期限|永不过期|沒有到期|沒有期限|永不過期/i.test(text)
 	) {
 		out.push({
 			statement: at,
@@ -901,7 +945,7 @@ function examine(
 		}
 	}
 	if (
-		/报告(?:指出|显示|提到|说|称)|上面提到|如上所述|前面提到|\bthe report (?:says|shows|notes|states|finds)\b|\bas (?:noted|mentioned|said) above\b/i.test(
+		/报告(?:指出|显示|提到|说|称)|上面提到|如上所述|前面提到|報告(?:指出|顯示|提到|說|稱)|\bthe report (?:says|shows|notes|states|finds)\b|\bas (?:noted|mentioned|said) above\b/i.test(
 			text
 		)
 	) {
@@ -979,18 +1023,25 @@ function examine(
 	if (
 		items.length &&
 		items.every((i) => /nonce/i.test(i.label)) &&
-		/nonce|一次性编号/i.test(text)
+		/nonce|一次性编号|一次性(?:序號|編號)|序號/i.test(text)
 	) {
 		v('universal_limit', "A signed message's one-time number (nonce) is not a line.");
 	}
 	if (items.some((i) => DIGEST_LABEL.test(i.label))) {
 		v('digest_cited', 'Digests and signing hashes are for matching on a device, never a line.');
 	}
-	// An English line carries no Chinese (a pattern copied from the other locale).
-	const unquoted = text.replace(/"[^"]*"|“[^”]*”|「[^」]*」|'[^']*'/g, '');
-	const cjk = (unquoted.match(/[\u3400-\u9fff]/g) ?? []).length;
-	if (locale === 'en' && cjk > 0 && (unquoted.match(/[A-Za-z]/g) ?? []).length > cjk) {
-		v('locale_mixed', 'An English line has Chinese text in it: write it in English only.');
+	// A line in its locale's language only (lang.ts `foreignIn`): an English line carries no
+	// Chinese (a pattern copied from the other locale), a Chinese one no English prose.
+	// (A line wholly in another language is a mistranslation the other checks catch; this is
+	// the copied fragment inside a line of the page's own language.)
+	const unquoted = text.replace(/'[^']*'/g, '');
+	const foreign = foreignIn(unquoted, locale);
+	const prose = unquoted.replace(/0x[0-9a-fA-F]+(?:…[0-9a-fA-F]+)?|[\s\p{P}]/gu, '');
+	if (foreign && foreign.found.length * 2 < prose.length) {
+		v(
+			'locale_mixed',
+			`"${foreign.found}" is not ${EXPLAIN_LOCALES[locale].name} (${foreign.why}): write the line in ${EXPLAIN_LOCALES[locale].name} only.`
+		);
 	}
 	// A line reading source code says so, and names only what the cited lines name.
 	const code = items.filter((i) => i.group === 'source' && i.basis !== 'Inconclusive');

@@ -1189,6 +1189,8 @@ export interface OverviewView {
 	/** The core says the overview says it all (meaningful from its next round). */
 	complete: boolean;
 	rows: LayerRowRef[];
+	/** A batch of calls (`what` is `Batch`): each call's own answer, in order (1-based in words); else empty. */
+	calls?: OverviewPoint[];
 }
 
 const overviewPoint = (x: unknown): OverviewPoint | null => {
@@ -1245,7 +1247,8 @@ export function overviewOf(
 		now: overviewPoint(o.now),
 		later: overviewPoint(o.later),
 		complete: o.complete === true,
-		rows
+		rows,
+		calls: list(o.calls).flatMap((c) => overviewPoint(c) ?? [])
 	};
 }
 
@@ -1281,6 +1284,28 @@ export function layerOfItem(
 		) ??
 		rows.find((r) => r.key.title === label && (!r.key.within || item.section === r.key.within));
 	return match ? { layer: match.layer, key: match.key } : { layer: layerOfBasis(item.basis) };
+}
+
+/**
+ * The evidence items one answer of the card rests on (`what`, `now`, `later`, or call `k` of a
+ * batch, 1-based): the statements its sources name, and the point under it. For the plain
+ * sentence's basis rows: each opens the step holding its statement.
+ */
+export function answerItemIds(
+	view: InspectView | ReportJson | { result: ReportJson },
+	items: EvidenceItem[],
+	which: 'what' | 'now' | 'later' | number
+): string[] {
+	const result = resultOf(view);
+	if (result.kind !== 'Classified') return [];
+	const o = field(result.value, 'overview');
+	if (!isObj(o)) return [];
+	const line = typeof which === 'number' ? list(o.calls)[which - 1] : o[which];
+	if (!isObj(line)) return [];
+	const ids = new Set<string>();
+	for (const raw of [...list(line.sources), ...(isObj(line.point) ? list(line.point.sources) : [])])
+		for (const id of sourceIds(items, sourceOf(raw))) ids.add(id);
+	return [...ids];
 }
 
 /**

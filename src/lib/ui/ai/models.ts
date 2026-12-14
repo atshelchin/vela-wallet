@@ -30,3 +30,11 @@ export function friendlyModel(id: string | null | undefined): string {
 		.filter((p, i) => !(i === 0 && v && p.toLowerCase() === v.toLowerCase()));
 	return [v, ...parts.map(word)].filter(Boolean).join(' ');
 }
+
+/** Who carries the report to the models, as `/api/v1/config` names it ("openrouter"): by its own name. */
+const PROVIDERS: Record<string, string> = { openrouter: 'OpenRouter' };
+
+export function friendlyProvider(id: string | null | undefined): string {
+	if (!id) return '';
+	return PROVIDERS[id] ?? VENDORS[id] ?? word(id);
+}

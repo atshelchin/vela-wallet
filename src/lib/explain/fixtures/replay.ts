@@ -249,3 +249,96 @@ export async function replayReport(
 		JSON.stringify(result.value, (_, v) => (typeof v === 'bigint' ? v.toString() : v))
 	) as I.Report;
 }
+
+const MINED = new URL(
+	'../../../../rust/crates/elume-core/src/inspect/fixtures/mined/',
+	import.meta.url
+);
+
+/** The core's mined-transaction cases (`fixtures/mined/cases.json`). */
+export function minedCases(): { id: string; input: string; hash: string; chain: number }[] {
+	return JSON.parse(readFileSync(new URL('cases.json', MINED), 'utf8'));
+}
+
+/** A mined case's recorded answers, keyed as the core asks (`{chain} {method} {params}`). */
+export function minedAnswers(id: string): Record<string, Json> {
+	const raw = readFileSync(new URL(`replay/${id}.json.gz`, MINED));
+	return (JSON.parse(gunzipSync(raw).toString('utf8')) as { answers: Record<string, Json> })
+		.answers;
+}
+
+/**
+ * The view model after inspecting a mined case entered as `input` (its link by default) at
+ * `moment`, every read answered from its recording (a hash on any other network: none), as the
+ * core's `mined_tests::drive` does. Offline and deterministic.
+ */
+export async function inspectMined(
+	id: string,
+	moment: 'BeforeMined' | 'Now' = 'BeforeMined',
+	input?: string
+): Promise<I.ViewModel> {
+	const c = minedCases().find((x) => x.id === id);
+	if (!c) throw new Error(`${id}: no such mined case`);
+	const answers = minedAnswers(id);
+	await loadCore();
+	const shell = new Shell(new InspectCore(), codec, {
+		Http: ({ value }) => {
+			const m = /\/chains\/eip155-(\d+)\.json$/.exec(value.url);
+			return http(
+				m
+					? {
+							kind: 'Ok',
+							status: 200,
+							body: JSON.stringify({
+								chainId: Number(m[1]),
+								rpc: [`https://archive.chain-${m[1]}.example`]
+							})
+						}
+					: { kind: 'Ok', status: 404, body: '{}' }
+			);
+		},
+		Cached: () =>
+			cached(new I.CachedResponse({ kind: 'Failed', reason: 'no list files here' }, null, null)),
+		Rpc: ({ value }) => {
+			const a = answers[`${value.chain_id} ${value.method} ${value.params}`] as
+				{ result?: Json; error?: { code?: number; message?: string }; failed?: string } | undefined;
+			// Elume's relay serves no trace (alchemy.ts), as in production.
+			if (value.endpoint.kind === 'Private' && value.method.startsWith('debug_'))
+				return rpc({ kind: 'Failed', reason: 'method not allowed' });
+			if (!a && value.method === 'eth_getTransactionByHash')
+				return rpc({ kind: 'Result', json: 'null' });
+			return rpc(
+				!a
+					? { kind: 'Failed', reason: 'not recorded' }
+					: 'result' in a
+						? { kind: 'Result', json: JSON.stringify(a.result) }
+						: a.error
+							? { kind: 'Error', code: BigInt(a.error.code ?? -1), message: a.error.message ?? '' }
+							: { kind: 'Failed', reason: a.failed ?? '' }
+			);
+		},
+		Compile: () => compile({ kind: 'Unavailable', reason: 'not in the replay' })
+	});
+	try {
+		shell.dispatch(I.eventInputChanged(input ?? c.input));
+		shell.dispatch(I.eventMomentChanged({ kind: moment } as I.Moment));
+		shell.dispatch(I.eventInspect());
+		await shell.settled();
+		return shell.view;
+	} finally {
+		shell.dispose();
+	}
+}
+
+/** A mined case's report, as plain JSON (the API's shape, as the UI reads it). */
+export async function minedReport(
+	id: string,
+	moment: 'BeforeMined' | 'Now' = 'BeforeMined'
+): Promise<I.Report> {
+	const view = await inspectMined(id, moment);
+	const result = view.result as { kind: string; value?: unknown };
+	if (result.kind !== 'Classified') throw new Error(`${id}: ${result.kind}`);
+	return JSON.parse(
+		JSON.stringify(result.value, (_, v) => (typeof v === 'bigint' ? v.toString() : v))
+	) as I.Report;
+}

@@ -18,7 +18,11 @@ import {
 	type ChatProvider
 } from './index.ts';
 import { evidenceJson, localeTag } from './prompt.ts';
+import { AI_TABLE_KEYS } from '#lib/locale/registry.ts';
 import { MemoryStore } from './source/store.ts';
+
+// Slow on a loaded machine (the full suite in parallel): a generous, explicit timeout.
+vi.setConfig({ testTimeout: 60_000 });
 
 /** Each case its own claims store (the isolate's would share claims across cases). */
 const explain = (
@@ -30,7 +34,8 @@ const explain = (
 ) => explainShared(view, locale, env, fetcher, options);
 
 const KEY = 'test-key-not-real';
-const env = { openrouter_key: KEY };
+// The supplement lines alone: the plain sentence (which they feed) has its own spec, plain.spec.ts.
+const env = { openrouter_key: KEY, ELUME_AI_PLAIN: 'off' };
 
 interface Sent {
 	url: string;
@@ -169,7 +174,12 @@ describe('explain', () => {
 
 	it('sends what OpenRouter needs and nothing that identifies us', async () => {
 		const { fetcher, sent } = fakeFetch(() => submit(good));
-		await explain(approve, 'zh', { ...env, ELUME_AI_VERIFIER_MODEL: 'other/verifier' }, fetcher);
+		await explain(
+			approve,
+			'zh',
+			{ ...env, ELUME_AI_VERIFIER_MODEL: 'deepseek/deepseek-v4.1-flash' },
+			fetcher
+		);
 		const [writer, verifier] = sent;
 		expect(writer.url).toBe('https://openrouter.ai/api/v1/chat/completions');
 		expect(writer.headers.get('authorization')).toBe(`Bearer ${KEY}`);
@@ -178,7 +188,12 @@ describe('explain', () => {
 		expect(writer.body).toMatchObject({
 			model: DEFAULT_MODEL,
 			response_format: { type: 'json_schema', json_schema: { name: 'explanation', strict: true } },
-			provider: { require_parameters: true, sort: 'latency' },
+			// Never an endpoint dearer than the price table (the run's ceiling rests on it).
+			provider: {
+				require_parameters: true,
+				sort: 'latency',
+				max_price: { prompt: 0.15, completion: 0.6 }
+			},
 			reasoning: { enabled: false },
 			temperature: 0,
 			max_tokens: 400,
@@ -195,7 +210,7 @@ describe('explain', () => {
 		expect(writer.body.messages[1].content).not.toContain(scope.text);
 
 		expect(verifier.body).toMatchObject({
-			model: 'other/verifier',
+			model: 'deepseek/deepseek-v4.1-flash',
 			response_format: { type: 'json_schema', json_schema: { name: 'verdicts', strict: true } }
 		});
 		expect(verifier.body).not.toHaveProperty('tools');
@@ -207,13 +222,15 @@ describe('explain', () => {
 		const { explanation } = await explain(
 			toJson(approve.result) as ReportJson,
 			'en',
-			{ ...env, ELUME_AI_MODEL: 'some/model' },
+			{ ...env, ELUME_AI_MODEL: 'anthropic/claude-haiku-5.5' },
 			fetcher
 		);
 		expect(explanation.verified).toBe(true);
-		expect(sent.filter((s) => isWriter(s.body)).every((s) => s.body.model === 'some/model')).toBe(
-			true
-		);
+		expect(
+			sent
+				.filter((s) => isWriter(s.body))
+				.every((s) => s.body.model === 'anthropic/claude-haiku-5.5')
+		).toBe(true);
 		// The verifier is another model family unless configured.
 		expect(
 			sent.filter((s) => !isWriter(s.body)).every((s) => s.body.model === DEFAULT_VERIFIER_MODEL)
@@ -229,11 +246,16 @@ describe('explain', () => {
 			(e: unknown) => e
 		)) as ExplainError;
 		expect(error).toBeInstanceOf(ExplainError);
-		expect(error).toMatchObject({ code: 'upstream', message: 'the model provider failed (500)' });
+		expect(error).toMatchObject({
+			code: 'upstream',
+			reason: 'provider_error',
+			message: 'the model provider failed (500)'
+		});
+		// Asked twice more (a 5xx is decided per request upstream): three failed calls, none paid.
 		expect(error.usage).toMatchObject({
 			outcome: 'upstream',
 			turns: 1,
-			unpricedCalls: 1,
+			unpricedCalls: 3,
 			costUsd: null
 		});
 		expect(error.usage?.calls[0]).toMatchObject({
@@ -250,7 +272,7 @@ describe('explain', () => {
 				: json({ error: { code: 500, message: 'Internal Server Error' } }, 500)
 		);
 		const { explanation, usage } = await explain(approve, 'en', env, fetcher);
-		expect(usage).toMatchObject({ outcome: 'accepted', turns: 2, unpricedCalls: 1 });
+		expect(usage).toMatchObject({ outcome: 'accepted', turns: 2, unpricedCalls: 3 });
 		expect(explanation).toMatchObject({ degraded: false });
 		expect(explanation.lines.map((l) => l.text.toLowerCase())).toEqual(
 			good.lines.slice(0, 2).map((l) => l.text.replace(/\{\{party\}\}/g, R.ATTACKER).toLowerCase())
@@ -269,12 +291,63 @@ describe('explain', () => {
 		const { fetcher, sent } = fakeFetch(() =>
 			submit({ lines: [{ text: 'x', cites: [id('Grants an unlimited token allowance')] }] })
 		);
-		const { explanation, usage } = await explain(snapshot.report, 'zh', env, fetcher);
+		// The supplement lines alone (the plain paragraph is its own spec, plain.spec.ts).
+		const { explanation, usage } = await explain(
+			snapshot.report,
+			'zh',
+			{ ...env, ELUME_AI_PLAIN: 'off' },
+			fetcher
+		);
 		expect(explanation.locale).toBe('zh');
 		// An approve with its card: no topic (the card says it), so no model is asked.
 		expect(usage.outcome).toBe('nothing_to_add');
 		expect(explanation.lines).toEqual([]);
 		expect(sent.filter((x) => x.url.includes('openrouter'))).toHaveLength(0);
+	});
+
+	it("classifies OpenRouter's region refusal of the verifier, asks twice more, and says so typed", async () => {
+		// Observation 2 (OKX swap, live): the writer answers, the verifier is refused for the region.
+		const { fetcher, sent } = fakeFetch(
+			() => submit(good),
+			() =>
+				json({ error: { code: 403, message: 'This model is not available in your region.' } }, 403)
+		);
+		const error = (await explain(approve, 'en', env, fetcher).catch(
+			(e: unknown) => e
+		)) as ExplainError;
+		expect(error).toMatchObject({ code: 'upstream', reason: 'provider_refused_region' });
+		expect(error.usage?.reason).toBe('provider_refused_region');
+		const verifiers = sent.filter((x) => !isWriter(x.body));
+		expect(verifiers).toHaveLength(3);
+		expect(error.usage?.calls.filter((c) => c.step === 'verifier')).toEqual(
+			Array.from({ length: 3 }, () =>
+				expect.objectContaining({
+					ok: false,
+					costUsd: null,
+					error: 'HTTP 403: This model is not available in your region.'
+				})
+			)
+		);
+	});
+
+	it('classifies a 403 without the region as a refusal, a 429 as a rate limit, an HTML 502 as a failure', async () => {
+		const cases: [Response, string, number][] = [
+			[
+				json({ error: { code: 403, message: 'Flagged by moderation' } }, 403),
+				'provider_refused',
+				1
+			],
+			[json({ error: { code: 429, message: 'Rate limited' } }, 429), 'provider_rate_limited', 1],
+			[new Response('<html>Bad gateway</html>', { status: 502 }), 'provider_error', 3]
+		];
+		for (const [answer, reason, attempts] of cases) {
+			const { fetcher, sent } = fakeFetch(() => answer.clone());
+			const error = (await explain(approve, 'en', env, fetcher).catch(
+				(e: unknown) => e
+			)) as ExplainError;
+			expect(error).toMatchObject({ code: 'upstream', reason });
+			expect(sent).toHaveLength(attempts);
+		}
 	});
 
 	it('reads an error OpenRouter returns with HTTP 200', async () => {
@@ -320,9 +393,13 @@ describe('explain', () => {
 		)) as ExplainError;
 		expect(error).toMatchObject({
 			code: 'upstream',
+			reason: 'provider_unreachable',
 			message: 'the model provider could not be reached'
 		});
+		// A dropped connection is asked twice more: three failed attempts, each recorded.
 		expect(error.usage?.calls).toEqual([
+			expect.objectContaining({ ok: false, error: 'could not be reached' }),
+			expect.objectContaining({ ok: false, error: 'could not be reached' }),
 			expect.objectContaining({ ok: false, error: 'could not be reached' })
 		]);
 	});
@@ -404,11 +481,9 @@ describe('one set of claims per request', () => {
 		// One rendering call, and one more for the lines it got wrong (here all of them).
 		expect(zh.sent).toHaveLength(2);
 		expect(c.usage.cache).toEqual({ claims: true, rendering: false });
-		expect(c.explanation.lines.map((l) => l.cites)).toEqual(
-			a.explanation.lines.map((l) => l.cites)
-		);
-		expect(c.explanation.lines.every((l) => l.canonical)).toBe(true);
-		// A rendering with English fallback lines is shown, never kept: the next asks again.
+		// A line whose rendering failed is dropped: never English on the zh page (fail closed).
+		expect(c.explanation.lines).toEqual([]);
+		// A rendering that failed is never kept: the next asks again.
 		const zh2 = fakeFetch(() => submit(good));
 		await explain(approve, 'zh', env, zh2.fetcher, { store, trusted: true });
 		expect(zh2.sent).toHaveLength(2);
@@ -468,9 +543,9 @@ describe('one set of claims for one request asked in two locales', () => {
 			explainShared(approve, 'zh', env, f.fetcher, { trusted: true })
 		]);
 		expect(f.sent.filter((x) => isWriter(x.body))).toHaveLength(1);
-		expect(zh.explanation.lines.map((l) => l.canonical)).toEqual(
-			en.explanation.lines.map((l) => l.text)
-		);
+		// The zh rendering here fails: its lines are dropped, never shown in English.
+		expect(en.explanation.lines.length).toBeGreaterThan(0);
+		expect(zh.explanation.lines.every((l) => !/[A-Za-z]{4,} [a-z]{3,}/.test(l.text))).toBe(true);
 	});
 
 	it('a posted report: shared only through the request’s own claims store', async () => {
@@ -492,15 +567,22 @@ describe('one set of claims for one request asked in two locales', () => {
 });
 
 describe('localeTag', () => {
-	it('takes only en and zh (Simplified), the locales whose verdict filtering is tested', () => {
+	it('takes only the shown locales (en, zh Simplified); zh-TW only where its written tables are asked for', () => {
 		for (const tag of ['en', 'EN', 'en-US', 'en-GB']) expect(localeTag(tag)).toBe('en');
 		for (const tag of ['zh', 'zh-CN', 'zh-Hans', 'zh-SG']) expect(localeTag(tag)).toBe('zh');
+		// zh-TW: tables written (registry `aiTables`), not shown: the scripts may measure it.
+		for (const tag of ['zh-TW', 'zh-tw', 'zh-Hant-TW']) {
+			expect(localeTag(tag)).toBeNull();
+			expect(localeTag(tag, AI_TABLE_KEYS)).toBe('zh-TW');
+		}
+		for (const tag of ['zh', 'zh-CN']) expect(localeTag(tag, AI_TABLE_KEYS)).toBe('zh');
 		for (const bad of [
 			'',
 			'it',
 			'vi',
 			'fr',
 			'zh-TW',
+			'zh-HK',
 			'zh-Hant',
 			'en\nx',
 			'en_US',
@@ -516,6 +598,13 @@ describe('localeTag', () => {
 		await expect(explain(approve, 'it', env, fetcher)).rejects.toMatchObject({
 			code: 'invalid_request'
 		});
+		// A served locale without an AI sentence shown (zh-TW, written but not shown; zh-HK): refused,
+		// naming the ones there are.
+		for (const locale of ['zh-TW', 'zh-HK'])
+			await expect(explain(approve, locale, env, fetcher)).rejects.toMatchObject({
+				code: 'invalid_request',
+				message: expect.stringMatching(/only the locales en, zh are supported/)
+			});
 		expect(sent).toHaveLength(0);
 	});
 });

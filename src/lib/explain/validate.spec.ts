@@ -266,6 +266,7 @@ describe('verdicts an independent review found', () => {
 			'A Gnosis Safe transaction.',
 			'Safe transaction: it approves USDC.',
 			'Once enough owners approve, the Safe runs the call.',
+			'The source shows this code runs as the Safe: it moves its tokens.',
 			'这是 Safe 的一笔交易批准。'
 		]) {
 			expect(verdictIn(text, named)).toBeNull();
@@ -1196,10 +1197,8 @@ describe('showcase faults, as a user read them (round of 21 Nov)', () => {
 			'en',
 			{ card: pepe }
 		).violations.filter((v) => String(v.rule).startsWith('repeats'));
-		expect(got.map((v) => v.statement)).toEqual(
-			['lines[1]', 'lines[0]', 'lines[2]'].filter((x) => got.some((v) => v.statement === x))
-		);
-		expect(got).toHaveLength(3);
+		// Each of the three, in whichever order the rules find them.
+		expect(got.map((v) => v.statement).sort()).toEqual(['lines[0]', 'lines[1]', 'lines[2]']);
 		const revoke = [
 			'你要收回 0x87870B…4fA4E2 动用 Safe 0x64C08d…E12f34 的 LBTC 的权限。',
 			'这些资产属于 Safe 0x64C08d…E12f34，不是你的',

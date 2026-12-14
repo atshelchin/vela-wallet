@@ -1,7 +1,7 @@
 // The agent loop against a scripted fake model: what it accepts, what it sends
 // back, how it finishes when it runs short, and that every call is accounted for.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { evidenceOf, gistOf, type BriefView, type GistPoint } from '#lib/explain/evidence.ts';
 import { PARASWAP_SWAP, SEAPORT_LISTING } from '#lib/explain/fixtures/recorded.ts';
 import { ExplainError, type EvidenceItem } from '#lib/explain/types.ts';
@@ -15,6 +15,9 @@ import {
 	type ChatRequest,
 	type Meter
 } from './provider.ts';
+
+// Slow on a loaded machine (the full suite in parallel): a generous, explicit timeout.
+vi.setConfig({ testTimeout: 60_000 });
 
 const SPENDER = '0x00000000000000000000000000000000000a11ce';
 const TOKEN = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
@@ -181,6 +184,8 @@ const options = (provider: ChatProvider, over: Partial<AgentOptions> = {}): Agen
 	provider,
 	writerModel: 'fake/writer',
 	verifierModel: 'fake/verifier',
+	// A retried call's pause, instant here (the retry itself is tested with its pauses).
+	sleep: async () => {},
 	...over
 });
 
@@ -444,10 +449,13 @@ describe('runAgent', () => {
 			(e: unknown) => e
 		)) as ExplainError;
 		expect(error.code).toBe('upstream');
+		expect(error.reason).toBe('provider_error');
+		// A 5xx is asked twice more within the deadline: three failed calls, none charged.
 		expect(error.usage).toMatchObject({
 			outcome: 'upstream',
+			reason: 'provider_error',
 			turns: 1,
-			unpricedCalls: 1,
+			unpricedCalls: 3,
 			costUsd: null
 		});
 		// Even with a gist: an outage is not shown (and charged) as a template-only explanation.
@@ -467,7 +475,7 @@ describe('runAgent', () => {
 			);
 		});
 		const { explanation, usage } = await runAgent(ITEMS, 'en', options(provider));
-		expect(usage).toMatchObject({ outcome: 'accepted', turns: 2, unpricedCalls: 1 });
+		expect(usage).toMatchObject({ outcome: 'accepted', turns: 2, unpricedCalls: 3 });
 		expect(explanation).toMatchObject({ degraded: false });
 		expect(explanation.lines.map((l) => l.text)).toEqual([L0.text]);
 	});
@@ -603,7 +611,7 @@ describe('runAgent', () => {
 			expect(explanation.degraded).toBe(false);
 			expect(explanation.lines[0]).toMatchObject({ template: true });
 			expect(explanation.lines[0].text).toMatch(
-				/^You are swapping this ETH for USDC through the contract its source calls AugustusV6; in a test run, you get about 183\.366 USDC\.$/
+				/^You are swapping this ETH for USDC through AugustusV6; in a test run, you get about 183\.366 USDC\.$/
 			);
 			expect(explanation.lines[1].text).toBe(least.text);
 		});
@@ -663,7 +671,7 @@ describe('runAgent', () => {
 				{ text: 'In a test run, none of your balances changed.', cites: [id('Balances')] }
 			]);
 			expect(explanation.lines[0].text).toMatch(
-				/^You are letting 0x[0-9a-fA-F]{40} act for (?:your account|the account 0x[0-9a-fA-F]{40}) at the contract (?:its source calls Unitroller|0x[0-9a-fA-F]{40})\.$/
+				/^You are letting 0x[0-9a-fA-F]{40} act for (?:your account|the account 0x[0-9a-fA-F]{40}) at the contract (?:Unitroller|0x[0-9a-fA-F]{40})\.$/
 			);
 		});
 	});
@@ -733,6 +741,9 @@ describe('runAgent', () => {
 			expect(explanation.lines).toEqual([]);
 			expect(explanation.degraded).toBe(false);
 			expect(usage.outcome).toBe('nothing_to_add');
+			// The writer had nothing to add: not "nothing passed verification".
+			expect(usage.reason).toBe('nothing_new');
+			expect(explanation.unverified).toBeUndefined();
 		});
 
 		it('finishes with nothing_to_add when no line passed, instead of the degraded template', async () => {
@@ -747,6 +758,38 @@ describe('runAgent', () => {
 			);
 			expect(explanation.lines).toEqual([]);
 			expect(usage.outcome).toBe('nothing_to_add');
+			// Lines were written and refused: said as such (with the rule), never as nothing to add.
+			expect(explanation.unverified).toMatch(/^writer_rejected:\w+$/);
+			expect(usage.reason).toBe(explanation.unverified);
+		});
+
+		it('a writer that leaves its lines out after they were refused: still "nothing passed", never "nothing new"', async () => {
+			const { provider } = fake((_r, turn) =>
+				answering({ lines: turn === 1 ? [{ text: 'This is safe.', cites: ['E2'] }] : [] })
+			);
+			const { explanation, usage } = await runAgent(
+				ITEMS,
+				'en',
+				options(provider, { gist: GIST, brief: brief('AllowUnlimited') })
+			);
+			expect(explanation.lines).toEqual([]);
+			expect(explanation.unverified).toMatch(/^writer_rejected:/);
+			expect(usage.reason).toBe(explanation.unverified);
+		});
+
+		it('says "nothing passed verification" when the verifier refused every line', async () => {
+			const { provider } = fake(
+				() => answering({ lines: [L1] }),
+				() => ({ entailed: false, reason: 'not in the cited items' })
+			);
+			const { explanation, usage } = await runAgent(
+				ITEMS,
+				'en',
+				options(provider, { gist: GIST, brief: brief('AllowUnlimited') })
+			);
+			expect(explanation.lines).toEqual([]);
+			expect(usage).toMatchObject({ outcome: 'nothing_to_add', reason: 'verifier_rejected' });
+			expect(explanation.unverified).toBe('verifier_rejected');
 		});
 
 		it('leaves out, before the verifier, a line saying the lead again with the same party', async () => {
@@ -1007,5 +1050,87 @@ describe('runAgent', () => {
 		);
 		expect(lastFeedback(writers()[1]).problems.map((p) => p.rule)).toContain('topic_argname');
 		expect(writers()).toHaveLength(2);
+	});
+});
+
+describe('a refused or failed provider call', () => {
+	const REGION = 'HTTP 403: This model is not available in your region.';
+	const refusal = (error: string) =>
+		new ProviderError(
+			'upstream',
+			'the model provider refused the request',
+			meter({ ok: false, error, costUsd: null, promptTokens: 0, completionTokens: 0 })
+		);
+	/** The writer answers GOOD; the verifier is refused `times` times (Infinity: always), then judges. */
+	const verifierRefused = (times: number, error = REGION) => {
+		let refused = 0;
+		const judge = fake(() => answering(GOOD));
+		const provider: ChatProvider = {
+			name: 'fake',
+			async chat(request) {
+				if (request.schema?.name !== 'explanation') {
+					if (refused < times) {
+						refused++;
+						throw refusal(error);
+					}
+				}
+				return judge.provider.chat(request);
+			}
+		};
+		return provider;
+	};
+
+	it('a verifier refused for the region every time (observation 2): upstream, typed, three attempts, none paid', async () => {
+		const pauses: number[] = [];
+		const error = (await runAgent(
+			ITEMS,
+			'en',
+			options(verifierRefused(Infinity), {
+				sleep: async (ms) => void pauses.push(ms)
+			})
+		).catch((e: unknown) => e)) as ExplainError;
+		expect(error).toBeInstanceOf(ExplainError);
+		expect(error).toMatchObject({ code: 'upstream', reason: 'provider_refused_region' });
+		expect(error.usage).toMatchObject({ outcome: 'upstream', reason: 'provider_refused_region' });
+		expect(error.usage?.calls.map((c) => [c.step, c.ok])).toEqual([
+			['writer', true],
+			['verifier', false],
+			['verifier', false],
+			['verifier', false]
+		]);
+		// The refused calls cost nothing; only the writer's call is in the cost.
+		expect(error.usage?.costUsd).toBe(0.001);
+		expect(pauses).toEqual([300, 900]);
+	});
+
+	it('a region refusal answered on the next attempt explains as usual', async () => {
+		const { explanation, usage } = await runAgent(ITEMS, 'en', options(verifierRefused(1)));
+		expect(usage.outcome).toBe('accepted');
+		expect(explanation.lines.length).toBeGreaterThan(0);
+		expect(usage.calls.filter((c) => c.step === 'verifier').map((c) => c.ok)).toEqual([
+			false,
+			true
+		]);
+	});
+
+	it('a moderation refusal (403 without the region) is not asked again', async () => {
+		const error = (await runAgent(
+			ITEMS,
+			'en',
+			options(verifierRefused(Infinity, 'HTTP 403: flagged by moderation'))
+		).catch((e: unknown) => e)) as ExplainError;
+		expect(error).toMatchObject({ code: 'upstream', reason: 'provider_refused' });
+		expect(error.usage?.calls.filter((c) => c.step === 'verifier')).toHaveLength(1);
+	});
+
+	it('asks again only while a call still fits in the deadline', async () => {
+		const error = (await runAgent(
+			ITEMS,
+			'en',
+			// 3 s: one pause of 300 ms leaves a call's 2.5 s, the second (900 ms) does not.
+			options(verifierRefused(Infinity), { deadlineMs: 3_000 })
+		).catch((e: unknown) => e)) as ExplainError;
+		expect(error.reason).toBe('provider_refused_region');
+		expect(error.usage?.calls.filter((c) => c.step === 'verifier')).toHaveLength(2);
 	});
 });

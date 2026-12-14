@@ -6,6 +6,8 @@
  * values are parsed, never judged by a model.
  */
 import { literal } from './regex.ts';
+import { numbersIn } from './lang.ts';
+import { REGISTRY, type LocaleCode } from '#lib/locale/registry.ts';
 import { EXPLAIN_LOCALES } from './locales.ts';
 import type { EvidenceItem } from './types.ts';
 
@@ -23,7 +25,7 @@ export interface Amount {
 
 /** A number; digits inside a name ("AugustusV6") are the name's. */
 const NUMBER = /(?<![0-9A-Za-z.])\d+(?:[,_]\d{3})*(?:\.\d+)?(?![0-9.])/g;
-const RAW = /^\s*(?:raw units?\b|wei\b|个?原始单位|个?最小单位)/i;
+const RAW = /^\s*(?:raw units?\b|wei\b|个?原始单位|个?最小单位|個?原始單位|個?最小單位)/i;
 const HEXISH = /\b0x[0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*[a-fA-F])(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{16,}\b/g;
 /** Dates and times: their digits are not amounts. */
 const WHEN =
@@ -40,12 +42,27 @@ const LABEL_UNIT =
 
 const plain = (n: string) => n.replace(/[,_]/g, '');
 
-/** Every number in `text` outside addresses and hashes, with the symbol that follows it. */
-export function amountsIn(text: string, unitOfText = ''): Amount[] {
+/**
+ * Every number in `text` outside addresses and hashes, with the symbol that follows it. `code`:
+ * the locale the text is written in (its decimal mark and grouping, registry.ts): the evidence
+ * and the canonical lines are English ("1,234.5"); a German line writes "1.234,5", read as
+ * 1234.5, never as 1.2345.
+ */
+export function amountsIn(text: string, unitOfText = '', code: LocaleCode = 'en'): Amount[] {
 	const t = unhex(text);
-	return [...t.matchAll(NUMBER)].map((m) => {
-		const value = plain(m[0]);
-		const rest = t.slice(m.index + m[0].length);
+	const { decimal, group } = REGISTRY[code].numbers;
+	const found =
+		decimal === '.' && group === ','
+			? [...t.matchAll(NUMBER)].map((m) => ({ index: m.index, raw: m[0], value: plain(m[0]) }))
+			: // A number running on into another convention's marks ("1,234.5" in de) is no amount.
+				// (After a mark, "...5678" is a short address's tail: NFKC made its "…" three dots.)
+				numbersIn(t, code).filter(
+					(n) =>
+						!/^[.,]\d/.test(t.slice(n.index + n.raw.length)) && !/[.,]$/.test(t.slice(0, n.index))
+				);
+	return found.map((m) => {
+		const value = m.value;
+		const rest = t.slice(m.index + m.raw.length);
 		const after = UNIT.exec(rest);
 		const before = t.slice(Math.max(0, m.index - 1), m.index);
 		return {
@@ -54,7 +71,7 @@ export function amountsIn(text: string, unitOfText = ''): Amount[] {
 			unit: RAW.test(rest) ? 'raw' : (after?.[1] ?? unitOfText),
 			sign: /[+\-−]/.test(before) ? (before === '+' ? '+' : '-') : '',
 			start: m.index,
-			end: m.index + m[0].length
+			end: m.index + m.raw.length
 		};
 	});
 }
@@ -249,7 +266,7 @@ export const marksAssumedUnit = (text: string): boolean =>
 
 /** A magnitude word or suffix on a number: "5k", "1M", "1bn", "100万", "3 million". */
 const MAGNITUDE =
-	/(?<![0-9A-Za-z.])\d(?:[\d,.]*\d)?\s*(?:k|K|M|m|mm|MM|bn|B|b|thousand|million|billion|trillion|万|亿|千万|百万|千)(?![A-Za-z0-9])/;
+	/(?<![0-9A-Za-z.])\d(?:[\d,.]*\d)?\s*(?:k|K|M|m|mm|MM|bn|B|b|thousand|million|billion|trillion|万|亿|千万|百万|萬|億|千萬|百萬|千)(?![A-Za-z0-9])/;
 
 type Role = 'leaves' | 'arrives' | 'min' | 'quote' | 'allowance' | '';
 
@@ -264,9 +281,9 @@ function citedRole(a: Amount & { item: EvidenceItem }): Role {
 }
 
 const LEAVES =
-	/\b(?:send|sends|sending|pay|pays|paying|spend|spends|give|gives|giving|sell|sells|out of)\b|转出|付出|花掉|送出|给出|卖出|付给|转给/gi;
+	/\b(?:send|sends|sending|pay|pays|paying|spend|spends|give|gives|giving|sell|sells|out of)\b|转出|付出|花掉|送出|给出|卖出|付给|转给|轉出|給出|賣出|付給|轉給|匯給/gi;
 const ARRIVES =
-	/\b(?:receiv\w*|get|gets|got|getting|return\w*|back to you|arriv\w*|in return)\b|收到|换到|得到|拿到|到手|换回|回到/gi;
+	/\b(?:receiv\w*|get|gets|got|getting|return\w*|back to you|arriv\w*|in return)\b|收到|换到|得到|拿到|到手|换回|回到|換到|換回|取得/gi;
 
 /** The direction a line gives an amount: the nearest cue before it in its clause. */
 function lineRole(text: string, at: number): Role {
@@ -281,14 +298,14 @@ function lineRole(text: string, at: number): Role {
 	return l < 0 && r < 0 ? '' : l > r ? 'leaves' : 'arrives';
 }
 
-const UP_TO = /\b(?:at most|up to)\b|最多|至多|不超过/i;
-const AT_LEAST = /\b(?:at least|as little as|minimum|least)\b|至少|最低|最少|不少于/i;
+const UP_TO = /\b(?:at most|up to)\b|最多|至多|不超过|不超過/i;
+const AT_LEAST = /\b(?:at least|as little as|minimum|least)\b|至少|最低|最少|不少于|不少於/i;
 const UNLIMITED =
-	/\b(?:unlimited|no limit|without limit|limitless)\b|无限|没有上限|不设上限|不限量/i;
+	/\b(?:unlimited|no limit|without limit|limitless)\b|无限|没有上限|不设上限|不限量|無限|無上限|沒有上限|不設上限/i;
 const NO_EXPIRY =
-	/\b(?:no expiry|never expires?|does not expire|doesn't expire|no end date)\b|没有到期|没有期限|永不过期|不会过期|不设期限/i;
-const FOREVER = /\b(?:forever|permanent(?:ly)?|until never|for good)\b|永久|永远/i;
-const ALL = /\ball (?:of )?(?:your|the|its)\b|\beverything\b|\bevery\b|全部|所有(?![者权人])/i;
+	/\b(?:no expiry|never expires?|does not expire|doesn't expire|no end date)\b|没有到期|没有期限|永不过期|不会过期|不设期限|沒有到期|沒有期限|永不過期|不會過期|不設期限/i;
+const FOREVER = /\b(?:forever|permanent(?:ly)?|until never|for good)\b|永久|永远|永遠/i;
+const ALL = /\ball (?:of )?(?:your|the|its)\b|\beverything\b|\bevery\b|全部|所有(?![者权權人])/i;
 
 /** The words around each place `value` is written in the item (where a bound would be said). */
 const around = (item: EvidenceItem, value: string): string => {
@@ -363,13 +380,13 @@ export function amountProblems(text: string, cited: EvidenceItem[]): AmountProbl
 			);
 		}
 	}
-	if (UNLIMITED.test(t) && !/unlimited|no limit|largest|无限|2\^\d+/i.test(hay)) {
+	if (UNLIMITED.test(t) && !/unlimited|no limit|largest|无限|無限|無上限|2\^\d+/i.test(hay)) {
 		say('unlimited_unfounded', 'No cited item says the amount is unlimited.');
 	}
 	if (
 		NO_EXPIRY.test(t) &&
 		// An allowance that lasts until revoked has no expiry either way.
-		!/\bnever\b|no expiry|does not expire|largest uint48|没有到期|until (?:you|it is|the sender) revoke/i.test(
+		!/\bnever\b|no expiry|does not expire|largest uint48|没有到期|沒有到期|until (?:you|it is|the sender) revoke/i.test(
 			hay
 		)
 	) {

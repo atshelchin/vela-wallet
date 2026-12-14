@@ -28,6 +28,8 @@ export interface AiRunRecord {
 	/** Source files fetched for the explanation (no tokens; part of what the run did). */
 	sourceFetches?: number;
 	charged?: { kind: string; amount: number } | null;
+	/** Why it ended as it did (`ExplainReason`, typed, no secret); null for an accepted run. */
+	reason?: string | null;
 }
 
 const MAX_MEMORY = 2000;
@@ -66,6 +68,8 @@ export class AiUsageLog {
 					error instanceof Error ? error.message : error
 				);
 			}
+			// Apart from the row: a database without the column (migration 0007) still records it.
+			if (stored && run.reason) await this.#setReason(run.id, run.reason);
 		}
 		if (!stored) {
 			memory.push(run);
@@ -87,6 +91,19 @@ export class AiUsageLog {
 		} catch (error) {
 			console.error(
 				'[ai-usage] could not record a charge',
+				error instanceof Error ? error.message : error
+			);
+		}
+	}
+
+	async #setReason(id: string, reason: string): Promise<void> {
+		try {
+			await this.#db!.prepare('UPDATE ai_runs SET reason = ? WHERE id = ?')
+				.bind(reason.slice(0, 120), id)
+				.run();
+		} catch (error) {
+			console.error(
+				'[ai-usage] could not record a run’s reason (migration 0007 applied?)',
 				error instanceof Error ? error.message : error
 			);
 		}
@@ -156,6 +173,7 @@ function logLine(run: AiRunRecord, store: string) {
 		id: run.id,
 		route: run.route,
 		outcome: run.outcome,
+		reason: run.reason ?? null,
 		turns: u?.turns ?? 0,
 		calls: u?.calls.length ?? 0,
 		promptTokens: u?.promptTokens ?? 0,
@@ -169,7 +187,17 @@ function logLine(run: AiRunRecord, store: string) {
 		sourceFetches: run.sourceFetches ?? 0,
 		cache: u?.cache ?? null,
 		readerCalls: u?.calls.filter((c) => c.step === 'reader').length ?? 0,
-		models: [...new Set(u?.calls.map((c) => c.model) ?? [])]
+		models: [...new Set(u?.calls.map((c) => c.model) ?? [])],
+		// What each step cost (the plain paragraph's and the supplement's apart), and whether the
+		// paragraph and each topic survived the checks (with why not).
+		steps: Object.fromEntries(
+			[...new Set(u?.calls.map((c) => c.step) ?? [])].map((step) => [
+				step,
+				(u?.calls ?? []).filter((c) => c.step === step).reduce((n, c) => n + (c.costUsd ?? 0), 0)
+			])
+		),
+		plain: u?.plain ?? null,
+		topics: u?.topics ?? null
 	};
 }
 

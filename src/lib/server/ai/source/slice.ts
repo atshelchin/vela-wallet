@@ -41,6 +41,12 @@ export interface SourceSlice {
 export interface SliceRequest {
 	/** The call's canonical signature as the report decoded it ("claim(uint256,address,uint256,bytes32[])"). */
 	signature: string;
+	/**
+	 * No call to look up (a party's code, a verifying contract): the public or external functions
+	 * whose body `test` matches are the entry points, each taken whole with its modifiers and
+	 * callees, at most `max` (default 4). `what` names each piece.
+	 */
+	entries?: { test: (body: string) => boolean; what: (name: string) => string; max?: number };
 	/** A run's revert: a custom error's selector, or an Error(string) reason. */
 	revert?: { selector?: string; reason?: string };
 	budgetTokens?: number;
@@ -219,7 +225,7 @@ export function sliceSource(source: ContractSource, request: SliceRequest): Sour
 	const called =
 		candidates.find((m) => m.params.every((t, i) => sameType(t, types[i]))) ??
 		(candidates.length === 1 ? candidates[0] : undefined);
-	if (!called && !name) out.notFound = 'no decoded function to look up';
+	if (!called && !name && !request.entries) out.notFound = 'no decoded function to look up';
 
 	const taken = new Map<Member, { rank: number; what: string }>();
 	const take = (m: Member, rank: number, what: string) => {
@@ -308,7 +314,31 @@ export function sliceSource(source: ContractSource, request: SliceRequest): Sour
 		}
 		if (depth < maxDepth) for (const f of next) walk(f, depth + 1);
 	};
-	if (called) {
+	const entries = request.entries;
+	if (!called && !name && entries) {
+		// Entry points by what their bodies do: public or external functions with a body.
+		const seen = new Set<string>();
+		const picked = chain
+			.flatMap((d) => d.members)
+			.filter((m) => m.kind === 'function' && hasBody(m))
+			.filter((m) => {
+				const head = m.masked.slice(0, Math.max(0, m.masked.indexOf('{')));
+				return /\b(?:external|public)\b/.test(head) && !/\b(?:view|pure)\b/.test(head);
+			})
+			.filter((m) => entries.test(m.masked))
+			.filter(
+				(m) =>
+					!seen.has(`${m.name}(${m.params.join(',')})`) &&
+					!!seen.add(`${m.name}(${m.params.join(',')})`)
+			)
+			.slice(0, entries.max ?? 4);
+		for (const m of picked) take(m, 0, entries.what(m.name));
+		for (const m of picked) walk(m, 0);
+		const lead = picked[0];
+		if (lead) out.called = { name: lead.name, file: lead.file, from: lead.doc, to: lead.end };
+		else
+			out.notFound = `${out.contract}'s source (as read) has no public function of the kind looked for`;
+	} else if (called) {
 		take(called, 0, `function ${called.name} (the called function)`);
 		walk(called, 0);
 		out.called = { name: called.name, file: called.file, from: called.doc, to: called.end };
@@ -417,6 +447,41 @@ export function sliceSource(source: ContractSource, request: SliceRequest): Sour
 	}
 	out.tokens = tokens;
 	return out;
+}
+
+/**
+ * The code a fallback hands calls to, when it names it: the state variable, immutable or
+ * constant used as the `delegatecall` target (through one local alias), with a constant's
+ * literal address when it has one. Null when the fallback delegates to nothing it names.
+ */
+export function fallbackDelegateOf(
+	source: ContractSource
+): { name: string; literal: string | null } | null {
+	const defs = parseSources(source.files);
+	const targetName = source.target.includes(':') ? source.target.split(':').at(-1)! : source.name;
+	const targetFile = source.target.includes(':')
+		? source.target.slice(0, source.target.lastIndexOf(':'))
+		: undefined;
+	const chain = lineage(defs, targetName || source.name, targetFile);
+	const fallback = chain.flatMap((d) => d.members).find((m) => m.kind === 'fallback');
+	if (!fallback || !/\bdelegatecall\b/.test(fallback.masked)) return null;
+	const body = fallback.masked;
+	let id =
+		/\bdelegatecall\s*\(\s*gas\s*\(\s*\)\s*,\s*([A-Za-z_]\w*)/.exec(body)?.[1] ??
+		/\b(?:address\s*\(\s*)?([A-Za-z_]\w*)\s*\)?\s*\.\s*delegatecall\s*\(/.exec(body)?.[1] ??
+		null;
+	if (!id) return null;
+	// One local alias: `address delegate = extensionDelegate;`.
+	const alias = new RegExp(
+		`\\b${literal(id)}\\s*(?::=|=)\\s*([A-Za-z_]\\w*)\\s*(?:\\(\\s*\\))?\\s*;`
+	).exec(body)?.[1];
+	if (alias) id = alias;
+	const variable = chain
+		.flatMap((d) => d.members)
+		.find((m) => m.kind === 'variable' && m.name === id);
+	if (!variable) return null;
+	const lit = /=\s*(0x[0-9a-fA-F]{40})\b/.exec(variable.raw)?.[1] ?? null;
+	return { name: id, literal: lit };
 }
 
 /** A piece's text with its line numbers ("430| …"); a gap in the lines is "…". */

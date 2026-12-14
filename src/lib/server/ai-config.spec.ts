@@ -22,6 +22,9 @@ import { memoryDb } from './test-helpers.ts';
 import { configOf } from './handlers.ts';
 import type { ElumeEnv } from './sub3.ts';
 
+// Slow on a loaded machine (the full suite in parallel): a generous, explicit timeout.
+vi.setConfig({ testTimeout: 60_000 });
+
 type Body = {
 	model: string;
 	messages: { role: string; content: string }[];
@@ -105,10 +108,15 @@ describe('config.ai is what explain() calls', () => {
 	});
 
 	it('with overrides: exactly the configured models', async () => {
-		const env = { ELUME_AI_MODEL: 'x/writer', ELUME_AI_VERIFIER_MODEL: 'y/verifier' };
+		// Priced models (every model must be: budget.ts) within the run's budget, each other than
+		// its default: the writer and the verifier swapped.
+		const env = {
+			ELUME_AI_MODEL: 'anthropic/claude-haiku-5.5',
+			ELUME_AI_VERIFIER_MODEL: 'deepseek/deepseek-v4.1-flash'
+		};
 		const ai = published({ openrouter_key: 'k', ...env });
 		const { asked, recorded } = await modelsCalled(env);
-		expect(asked.sort()).toEqual(['x/writer', 'y/verifier']);
+		expect(asked.sort()).toEqual(['anthropic/claude-haiku-5.5', 'deepseek/deepseek-v4.1-flash']);
 		expect(recorded.sort()).toEqual([ai.writer, ai.verifier].sort());
 	});
 

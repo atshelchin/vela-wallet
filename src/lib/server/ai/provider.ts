@@ -4,7 +4,8 @@
  * meters: it returns the model's message and what the call cost, and decides
  * nothing about what the message means.
  */
-import type { ExplainErrorCode } from '#lib/explain/types.ts';
+import { priceOf } from './budget.ts';
+import type { ExplainErrorCode, ExplainReason } from '#lib/explain/types.ts';
 
 export interface ToolCall {
 	id: string;
@@ -61,15 +62,101 @@ export interface ChatReply {
 	meter: Meter;
 }
 
+/** Why a provider call failed, typed (a subset of `ExplainReason`). */
+export type ProviderReason = Extract<
+	ExplainReason,
+	| 'provider_refused_region'
+	| 'provider_refused'
+	| 'provider_rate_limited'
+	| 'provider_error'
+	| 'provider_timeout'
+	| 'provider_unreachable'
+	| 'provider_key_refused'
+	| 'cancelled'
+	| 'not_configured'
+>;
+
 /** A call that failed, with what it is known to have cost. */
 export class ProviderError extends Error {
+	readonly reason: ProviderReason;
 	constructor(
 		readonly code: Extract<ExplainErrorCode, 'upstream' | 'not_configured'>,
 		message: string,
-		readonly meter: Meter
+		readonly meter: Meter,
+		reason?: ProviderReason
 	) {
 		super(message);
 		this.name = 'ProviderError';
+		this.reason = reason ?? reasonOfMeter(code, meter.error);
+	}
+}
+
+/**
+ * A refusal worth asking again at once: the region refusal and a 5xx are decided per request
+ * upstream (another request often lands on another endpoint), as is a dropped connection.
+ * Never a refused key, a moderation refusal, a rate limit or a timeout (which would only spend
+ * the deadline again).
+ */
+export const RETRYABLE: ReadonlySet<ProviderReason> = new Set([
+	'provider_refused_region',
+	'provider_error',
+	'provider_unreachable'
+]);
+/** Retries after a retryable refusal, and the pause before each (short: the deadline is shared). */
+export const RETRY_BACKOFF_MS = [300, 900] as const;
+
+/** A failure's reason from what its meter recorded (when the thrower named none). */
+function reasonOfMeter(code: ProviderError['code'], error: string | null): ProviderReason {
+	if (code === 'not_configured') return 'provider_key_refused';
+	if (error === 'no answer in time') return 'provider_timeout';
+	if (error === 'could not be reached') return 'provider_unreachable';
+	if (error === 'cancelled') return 'cancelled';
+	const http = /^HTTP (\d+): (.*)$/s.exec(error ?? '');
+	return http ? reasonOfHttp(http[1], http[2]) : 'provider_error';
+}
+
+/** An HTTP failure, classified by its status and (for a 403) the provider's own words. */
+export function reasonOfHttp(status: number | string, message: string): ProviderReason {
+	const n = Number(status);
+	if (n === 401) return 'provider_key_refused';
+	if (n === 403)
+		return /\bregion\b|\bcountry\b|\bterritor/i.test(message)
+			? 'provider_refused_region'
+			: 'provider_refused';
+	if (n === 429) return 'provider_rate_limited';
+	return 'provider_error';
+}
+
+/**
+ * `chat` that asks again, up to `RETRY_BACKOFF_MS.length` times, after a retryable refusal,
+ * when the pause and a call still fit in `timeLeft()` (above `minMs`). Every failed attempt
+ * is handed to `failed` (recorded, never charged) before the next; the last one is thrown.
+ */
+export async function chatRetrying(
+	provider: ChatProvider,
+	request: ChatRequest,
+	o: {
+		timeLeft: () => number;
+		minMs: number;
+		failed: (error: ProviderError) => void;
+		sleep?: (ms: number) => Promise<void>;
+	}
+): Promise<ChatReply> {
+	const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await provider.chat(
+				attempt ? { ...request, timeoutMs: Math.min(request.timeoutMs, o.timeLeft()) } : request
+			);
+		} catch (error) {
+			if (!(error instanceof ProviderError)) throw error;
+			const pause = RETRY_BACKOFF_MS[attempt];
+			const again =
+				pause !== undefined && RETRYABLE.has(error.reason) && o.timeLeft() - pause >= o.minMs;
+			if (!again) throw error;
+			o.failed(error);
+			await sleep(pause);
+		}
 	}
 }
 
@@ -157,6 +244,19 @@ export function openRouterProvider(options: {
 				...over
 			});
 
+			// A model with no price is never called: its cost could not be bounded (budget.ts).
+			const price = (() => {
+				try {
+					return priceOf(model);
+				} catch (error) {
+					throw new ProviderError(
+						'not_configured',
+						(error as Error).message,
+						meter({ error: 'unpriced model' }),
+						'not_configured'
+					);
+				}
+			})();
 			let response: Response;
 			let body: Completion;
 			try {
@@ -173,8 +273,13 @@ export function openRouterProvider(options: {
 						...(schema && {
 							response_format: { type: 'json_schema', json_schema: { ...schema, strict: true } }
 						}),
-						// The explanation waits on these calls: route to the endpoint answering soonest.
-						provider: { require_parameters: true, sort: 'latency' },
+						// The explanation waits on these calls: route to the endpoint answering soonest, among
+						// those charging no more than the price table (the run's ceiling rests on it).
+						provider: {
+							require_parameters: true,
+							sort: 'latency',
+							max_price: { prompt: price.in, completion: price.out }
+						},
 						reasoning:
 							!reasoning || reasoning === 'off' ? { enabled: false } : { effort: reasoning },
 						// Only when asked for: some models refuse a sampling parameter, and
@@ -185,16 +290,31 @@ export function openRouterProvider(options: {
 					}),
 					signal: AbortSignal.timeout(timeoutMs)
 				});
-				body = (await response.json()) as Completion;
+				// A body that is not JSON (an HTML 502 page) is a failed answer of that status, not
+				// an unreachable provider.
+				const text = await response.text();
+				try {
+					body = JSON.parse(text) as Completion;
+				} catch {
+					body = response.ok ? {} : { error: { code: response.status, message: 'not JSON' } };
+				}
 			} catch (error) {
+				const name = error instanceof Error ? error.name : '';
 				const reason =
-					error instanceof Error && error.name === 'TimeoutError'
+					name === 'TimeoutError'
 						? 'no answer in time'
-						: 'could not be reached';
+						: name === 'AbortError'
+							? 'cancelled'
+							: 'could not be reached';
 				throw new ProviderError(
 					'upstream',
-					`the model provider ${reason}`,
-					meter({ error: reason })
+					`the model provider ${reason === 'cancelled' ? 'call was cancelled' : reason}`,
+					meter({ error: reason }),
+					reason === 'no answer in time'
+						? 'provider_timeout'
+						: reason === 'cancelled'
+							? 'cancelled'
+							: 'provider_unreachable'
 				);
 			}
 
@@ -215,6 +335,7 @@ export function openRouterProvider(options: {
 				// Only 401 is the key. 403 is a refusal of this request (moderation, a model
 				// not offered in the region the call comes from): the provider's own words say which.
 				const code = status === 401 ? 'not_configured' : 'upstream';
+				const reason = reasonOfHttp(status, body.error?.message ?? '');
 				throw new ProviderError(
 					code,
 					code === 'not_configured'
@@ -225,7 +346,8 @@ export function openRouterProvider(options: {
 									200
 								)
 							: `the model provider failed (${status})`,
-					meter({ ...metered, error })
+					meter({ ...metered, error }),
+					reason
 				);
 			}
 

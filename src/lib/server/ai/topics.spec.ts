@@ -143,3 +143,18 @@ describe('topicsOf', () => {
 		expect(topicsOf({}, overview('CallFunction', 'Reverts'), null, [])).toEqual([]);
 	});
 });
+
+describe('worthReading: only topics whose line can add to the card (round 10)', () => {
+	it('a failing call keeps why it fails (T2), not what it would have done (T1 of that call)', async () => {
+		const { worthReading } = await import('./topics.ts');
+		const t = topicsOf(claimView, overview('CallFunction', 'Reverts'), source(true), SOURCE_ITEMS);
+		expect(worthReading(t).map((x) => x.id)).toEqual(['T2']);
+		// A swap the card reads in full: its source's routine guards are not asked.
+		expect(
+			worthReading([{ id: 'T1', known: true, reads: 'Swap', ask: '', cites: [] } as never])
+		).toEqual([]);
+		expect(
+			worthReading([{ id: 'T1', known: true, reads: 'DescribedCall', ask: '', cites: [] } as never])
+		).toHaveLength(1);
+	});
+});

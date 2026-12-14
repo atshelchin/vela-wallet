@@ -18,8 +18,10 @@
  * 3. Run the explain and server/ai tests, then measure live (acceptance,
  *    turns, cost) before offering the locale.
  */
+import { EXPLAIN_KEYS, LOCALE_CODES, REGISTRY, type ExplainKey } from '#lib/locale/registry.ts';
+import { localeOfLang } from './lang.ts';
 import type { GistPoint } from './evidence.ts';
-import { groupEn, groupZh, templateEn, templateZh } from './templates.ts';
+import { groupEn, groupZh, groupZhTW, templateEn, templateZh, templateZhTW } from './templates.ts';
 import type { RawExplanation } from './validate.ts';
 
 export interface Jargon {
@@ -145,6 +147,28 @@ const gistZh: GistTemplates = {
 		return to ? `你在签署${what}，发往 ${to}。` : `你在签署${what}。`;
 	},
 	fromRun: (sentence) => (sentence.startsWith('模拟显示') ? sentence : `模拟显示，${sentence}`)
+};
+
+const gistZhTW: GistTemplates = {
+	point: templateZhTW,
+	group: groupZhTW,
+	request(kind, to) {
+		const what = kind.startsWith('Transaction')
+			? '一筆交易'
+			: kind.startsWith('Message')
+				? '一則文字訊息'
+				: kind.startsWith('Typed data')
+					? '一份結構化訊息'
+					: kind.startsWith('Raw signature')
+						? '一個原始簽名'
+						: kind.startsWith('ERC-4337')
+							? '一個使用者操作'
+							: kind.startsWith('Batch')
+								? '一批呼叫'
+								: '一筆請求';
+		return to ? `你正在簽署${what}，發送給 ${to}。` : `你正在簽署${what}。`;
+	},
+	fromRun: (sentence) => (sentence.startsWith('模擬顯示') ? sentence : `模擬顯示，${sentence}`)
 };
 
 /** The core's standard scope sentence (rust/crates/elume-core/src/inspect/report.rs, `SCOPE`). */
@@ -465,19 +489,187 @@ const zh: ExplainLocale = {
 	}
 };
 
-export const EXPLAIN_LOCALES = { en, zh } as const;
-export type ExplainLocaleCode = keyof typeof EXPLAIN_LOCALES;
+/**
+ * 繁體中文（台灣）：以台灣用語直接撰寫（授權、授權額度、無上限、撤銷授權、呼叫、帳戶、網路、
+ * 依／根據、目前、透過），不是簡體表的逐字轉換。偵測用的詞（判斷、模擬、近似、比較……）收台灣
+ * 寫作者實際會用的說法；判斷詞寧可多收：誤判只是重寫，漏判會到使用者眼前。
+ */
+const zhTW: ExplainLocale = {
+	name: 'Traditional Chinese (Taiwan)',
+	nativeName: '繁體中文（台灣）',
+	tags: ['zh-tw', 'zh-hant-tw'],
+	verdicts: [
+		/安全|危險|威脅|可疑|欺詐|詐騙|詐欺|騙局|騙子|釣魚|惡意|盜取|竊取|被盜|盜走|無害|有害|合法|正規|官方|靠譜|可靠|可信|信譽|值得信[任賴]|信得過|知名|審計過|已審計|稽核過|放心|擔心|擔憂|顧慮|無憂|一切正常|正常|常規|尋常|異常|反常|常見|很普遍|沒問題|沒有問題|無問題|有問題|沒什麼好|損失|風險(?:很|較|極|非常|相當)?[高低大小]|[高低]風險|有風險|無風險|沒有風險|零風險|風險可控|一般的|一般來說|一般而言|標準做法|很標準|(?<!ERC-?\d{1,5}\s?)標準的/,
+		/(?:應該|應當|必須|建議|推薦|最好|可以|能夠|請|不要|別|切勿|請勿|勿|不應|不該|不能|不可|直接|放心)\s*(?:簽|拒絕|核准|批准)|簽署即可|簽名即可|即可簽/
+	],
+	numberWords:
+		/[一二兩三四五六七八九十百千]+[百千萬億](?![万亿])|百分之|[二兩三四五六七八九十]+倍|[二兩三四五六七八九十]+\s*(?:個|筆|次|種|位|項|份|條|枚)|一半|半數|雙倍|翻倍/g,
+	reporting: /寫著|寫有|寫道|聲稱|稱|提到|內容|文字|訊息|表示|說|要求|自稱|載明|註明/,
+	jargon: [
+		{ term: /\bABI\b/i, plain: '合約函式的說明（ABI）' },
+		{ term: /\bconsideration(?: items?)?\b/i, plain: '訂單要求支付的款項（consideration）' },
+		{ term: /\boffer items?\b/i, plain: '訂單給出的資產' },
+		{ term: /\bnonce\b|隨機數/i, plain: '一次性序號（nonce）' },
+		{ term: /選擇器|\bselector\b/i, plain: '所呼叫函式的識別碼' },
+		{ term: /\bERC-7730\b/i, plain: '合約呼叫的可讀描述檔註冊表（ERC-7730）' },
+		{ term: /呼叫資料|調用數據|\b(?:calldata|call data)\b/i, plain: '隨呼叫送出的資料' },
+		{ term: /位元組碼|字節碼|\bbytecode\b/i, plain: '合約的程式碼' },
+		{ term: /\bu?int\d{1,3}\b/i, plain: '項目寫明最大值時說「可能的最大值」，否則省略型別' },
+		{ term: /類型雜湊|型別雜湊|類型哈希|網域分隔符|域分隔符/, plain: '省略：這是簽名的計算方式' },
+		{ term: /簽名摘要/, plain: '實際被簽署的內容（摘要）' },
+		{ term: /操作碼|預編譯|儲存槽|存儲槽/, plain: '除非正是重點，否則省略' }
+	],
+	glossMarkers: [
+		'（',
+		'(',
+		'——',
+		'—',
+		'，即',
+		'，亦即',
+		'，也就是',
+		'，也就是說',
+		'，通常稱為',
+		'，指',
+		'，意思是'
+	],
+	sentence: 40,
+	completeness:
+		/沒有其他|沒有別的|別無|僅此而已|就這些|僅此|唯一的?(?:風險|問題|隱患|疑慮)|所有(?:的)?(?:風險|問題)|其餘(?:都|的都)|其他(?:都|一切)|一切都|沒有隱藏|沒有遺漏|就只有這些/,
+	simulated: /模擬|試跑|試執行|測試執行/,
+	hedged: /可能|似乎|看起來|依照?|依據|按照?|據|根據|自稱|聲稱|顯示|稱|說法|看來/,
+	provenance: [
+		/\b(?:Sourcify|Blockscout|Etherscan)\b/i,
+		/編譯器|\bcompil(?:er|ed)\b/i,
+		/\+commit\.[0-9a-f]+|\bcommit\b/i,
+		/\b[\w./-]+\.(?:sol|vy)\b/i,
+		/解碼|\bdecod\w*/i,
+		/\d+\s*個?(?:位元組|字節)/,
+		/\bgas\b|燃料費|礦工費/i,
+		/區塊\s*(?:編號\s*)?\d+/,
+		/原始碼來源|來源管道|函式說明|\bABI\b/i
+	],
+	actions: {
+		Send: /轉帳|轉給|轉出|轉走|付給|支付|發給|發送|匯給/,
+		Receive: /收到|轉入|得到|拿到|換回|取得/,
+		Allow: /授權|權限|動用/,
+		AllowOnce: /授權|權限|取走/,
+		AllowAll: /授權|權限|全部/,
+		Revoke: /撤銷|收回|取消/,
+		Order: /掛單|訂單|出售|上架|賣單|買單/,
+		Swap: /兌換|換成|換取|換到|用.{0,48}換/,
+		Delegate: /委託|託管|交給.{0,48}程式碼|執行.{0,60}程式碼|改由.{0,60}程式碼/,
+		Execute: /執行|確認|核准|批准|呼叫/,
+		Deploy: /部署|建立/,
+		SignMessage: /簽/,
+		SignIn: /登入/,
+		Call: /呼叫/,
+		Control: /控制|擁有者|持有者|實作|接管|委託|代表|代你|管理員|模組|守衛|門檻|角色/,
+		Hook: /\bHook|鉤子/i
+	},
+	standing: {
+		Expired: /過期|無法再使用|不能再使用|不能再用|已失效/,
+		NonceUsed: /(?:序號|編號).{0,8}用過|已經用過|已被使用|無法再使用/,
+		NotYetEffective: /還不能|尚未|暫時不能|還無法|還沒辦法|目前還不會/,
+		Skipped: /忽略|跳過|略過/
+	},
+	approx: {
+		before: /(?:約|大約|大概|約為|約是|大約是|差不多|將近|接近)\s*$/,
+		after: /^\s*(?:[A-Z][A-Z0-9]{1,9}\s*)?(?:左右|上下)/
+	},
+	compare: {
+		less: /低於|少於|小於|(?<![看找查讀收拿得做辦想聽猜])不到|不足|未達/,
+		more: /高於|多於|大於|超過|超出/,
+		far: /遠遠?(?:低於|少於|小於|高於|多於|大於|超過|超出)|大大(?:低於|少於|小於|高於|多於|大於|超過|超出)/
+	},
+	unitAssumed:
+		/(?:若|如果|假如)(?:是)?以.{1,16}(?:計|為單位)|(?:按|依).{1,16}(?:計|單位計)|假設.{0,16}單位/,
+	patterns: {
+		Brief: [
+			'Hook 給出的授權，只在訂單成交時才有作用。',
+			'{{party}} 上沒有程式碼，所以這項授權怎麼用，由握有它私鑰的人決定。',
+			'因為執行會失敗、全部不會生效，上面這筆付款照目前的情況不會發生。',
+			'授權和付款是兩回事：付款完成之後，授權仍然有效。',
+			'依合約原始碼，這個序號用過才會出現 NonceAlreadyUsed 錯誤、執行失敗，所以這筆請求很可能已經送出過一次。'
+		],
+		SwapBounds: [
+			'這是一筆兌換：用這筆 ETH 換 USDC，透過 {{party}} 執行。',
+			'依目前鏈上狀態模擬，可換到約 183 USDC；呼叫中寫的報價是 244.336477 USDC。',
+			'這個呼叫願意接受的最少數量是 0.000001 USDC（若以 USDC 計），遠低於模擬的結果。'
+		],
+		Swap: [
+			'這是一筆兌換：用這筆 ETH 換 USDC，透過上面的合約執行。',
+			'依目前鏈上狀態模擬，可換到約 183 USDC。'
+		],
+		Grouped: [
+			'這是一張出售掛單：2032 年前誰來成交，就能拿走上面列出的全部資產，其中 25 件來自同一個系列。',
+			'回到你手上的幾乎沒有：總共只有 0.000975 ETH。',
+			'其餘款項都付給另一個地址，不是你。'
+		],
+		Control: [
+			'這會把 Safe 的控制權交給別的程式碼：呼叫會以 Safe 自己的身分執行。',
+			'模擬顯示，Safe 的實作合約換成了 Safe 自己發布的版本以外的程式碼。'
+		],
+		Hook: ['這張掛單帶有一個 Hook：成交前會呼叫一段程式碼，把你 WBTC 的動用權限交給另一個地址。'],
+		Expired: [
+			'這個簽名已經過期，依目前的鏈上狀態已無法再使用。',
+			'若仍然有效，{{party}} 原本可以動用你最多這筆 USDC。'
+		],
+		NonceUsed: ['這個簽名已無法再使用：它的序號已經用過。'],
+		NotYetEffective: ['這張掛單還不能成交：交易市場目前還無權轉走這些資產。'],
+		Skipped: ['這項委託授權會被網路略過：它的簽名對應不到任何私鑰，不會產生委託。'],
+		Through: ['{{account}} 把這筆 ETH 轉給 {{party}}，透過 {{through}}。']
+	},
+	gist: gistZhTW,
+	example: {
+		lines: [
+			{ text: '這是一張掛單，簽署之後不會立刻成交。', cites: ['E3'] },
+			{
+				text: '11月19日前，成交方可以依上面的價格取走這筆 USDT，只能成交一次。',
+				cites: ['E3', 'E4']
+			},
+			{ text: '另有一部分 WETH 會付給第三方地址。', cites: ['E5'] }
+		]
+	}
+};
+
+/**
+ * Keyed by every served language (the locale registry's `ExplainKey`): serving a language without
+ * its explanation tables is a compile error, never a silent English fallback.
+ */
+export const EXPLAIN_LOCALES = { en, zh, 'zh-TW': zhTW } as const satisfies Record<
+	ExplainKey,
+	ExplainLocale
+>;
+export type ExplainLocaleCode = ExplainKey;
 
 export const isExplainLocale = (code: string): code is ExplainLocaleCode =>
 	Object.hasOwn(EXPLAIN_LOCALES, code);
 
-/** The registered locale a BCP-47 tag means ("en-US" → "en", "zh-Hans" → "zh"), or null. */
-export function explainLocaleOf(tag: string): ExplainLocaleCode | null {
+/** The language subtag of a BCP-47 tag ("zh-TW" → "zh"). */
+const languageOf = (tag: string) => tag.toLowerCase().split(/[-_]/)[0];
+
+/**
+ * The registered locale a BCP-47 tag means ("en-US" → "en", "zh-Hans" → "zh"), or null. A tag
+ * names a locale by one of its own tags, or by its language alone ("en-GB") where the registry
+ * has one locale of that language: never zh-TW or zh-HK for zh-CN (three Chinese locales).
+ */
+export function explainLocaleOf(
+	tag: string,
+	/** Which locales count: those shown (default), or every one with tables (`AI_TABLE_KEYS`, the scripts). */
+	among: readonly ExplainLocaleCode[] = EXPLAIN_KEYS
+): ExplainLocaleCode | null {
 	const t = tag.trim().toLowerCase();
-	for (const [code, locale] of Object.entries(EXPLAIN_LOCALES)) {
-		if (locale.tags.includes(t) || (code === 'en' && /^en-[a-z0-9]{2,8}$/.test(t))) {
-			return code as ExplainLocaleCode;
-		}
+	const codes = (Object.keys(EXPLAIN_LOCALES) as ExplainLocaleCode[]).filter((c) =>
+		among.includes(c)
+	);
+	for (const code of codes) {
+		if (EXPLAIN_LOCALES[code].tags.includes(t)) return code;
+	}
+	for (const code of codes) {
+		const own = languageOf(REGISTRY[localeOfLang(code)].code);
+		const kin = LOCALE_CODES.filter((c) => languageOf(c) === own);
+		if (kin.length === 1 && /^[a-z]{2,3}-[a-z0-9]{2,8}$/.test(t) && languageOf(t) === own)
+			return code;
 	}
 	return null;
 }

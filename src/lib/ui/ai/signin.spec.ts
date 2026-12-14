@@ -2,13 +2,12 @@
  * The AI panel's sign-in and price, from data: a 401 that names the
  * deployment's audience is said as such (never "expired"), a page on another
  * origin offers no sign-in, a real expiry stays "expired"; one explanation's
- * price is the server's figure, else the pack's price per credit times the
- * explanation's credits, else nothing.
+ * price is the server's single figure in points, else nothing.
  */
 import { describe, expect, it } from 'vitest';
 import { unauthorized, wrongOrigin } from '#lib/account/session.svelte.ts';
 import type { Config } from '#lib/account/types.ts';
-import { explainPrice } from './explainer.svelte.ts';
+import { explainPoints } from './explainer.svelte.ts';
 
 const config = (over: Partial<Config> = {}): Config =>
 	({
@@ -22,7 +21,7 @@ const config = (over: Partial<Config> = {}): Config =>
 			originMismatch: false
 		},
 		ai: { enabled: true, provider: 'openrouter', writer: 'w', verifier: 'v' },
-		prices: { inspect: 1, explain: 2, inspectExplain: 3 },
+		prices: { perRequest: 1 },
 		...over
 	}) as Config;
 
@@ -62,18 +61,12 @@ describe('a page on another origin', () => {
 });
 
 describe('one explanation’s price', () => {
-	it('is the server’s figure when it sends one', () => {
-		const c = config();
-		c.prices.usd = { explain: '0.04' };
-		expect(explainPrice(c)).toBe('$0.04');
-	});
-	it('is the pack’s price per credit times the credits ($2 / 100 × 2 = $0.04), never the pack’s', () => {
-		const c = config();
-		c.prices.pack = { price: '2.00', credits: '100' };
-		expect(explainPrice(c)).toBe('$0.04');
+	it('is the server’s single figure, in points', () => {
+		expect(explainPoints(config())).toBe(1);
+		expect(explainPoints(config({ prices: { perRequest: 2 } }))).toBe(2);
 	});
 	it('is not shown when the data does not say it', () => {
-		expect(explainPrice(config())).toBeNull();
-		expect(explainPrice(null)).toBeNull();
+		expect(explainPoints(config({ prices: {} as Config['prices'] }))).toBeNull();
+		expect(explainPoints(null)).toBeNull();
 	});
 });

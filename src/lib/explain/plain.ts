@@ -3,8 +3,8 @@
  * and ask for a rewrite (strict `review`), but never stand in for a
  * faithfulness rule, and the lenient safety net never drops on them.
  *
- * Lengths are counted in display units (a CJK character counts 2), against
- * the limits of the explanation's locale (locales.ts).
+ * Lengths are counted in the language's unit (lang.ts `lengthOf`: words, or characters where
+ * words are not spaced), against the limits of the explanation's locale (locales.ts).
  */
 import {
 	ALL_GLOSS_MARKERS,
@@ -12,6 +12,7 @@ import {
 	EXPLAIN_LOCALES,
 	type ExplainLocaleCode
 } from './locales.ts';
+import { lengthOf, lengthUnit } from './lang.ts';
 
 /** Limits the same in every locale (sentence length is per locale, locales.ts). */
 export const PLAIN = {
@@ -100,18 +101,13 @@ export interface StyleContext {
 	maxAddresses?: number;
 }
 
-/** CJK characters, punctuation aside. */
-const CJK_CHAR = /[\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/g;
 /**
- * How long a sentence reads: words in English; in Chinese, CJK characters plus
- * the other words among them (an address or a symbol counts one).
+ * How long a sentence reads, in the language's unit (lang.ts `lengthOf`, by `Intl.Segmenter`):
+ * words where words are spaced; characters where they are not, plus the other words among
+ * them (an address, a symbol or a number counts one).
  */
-export function sentenceLength(text: string, locale: ExplainLocaleCode): number {
-	if (locale === 'en') return text.split(/\s+/).filter(Boolean).length;
-	const cjk = text.match(CJK_CHAR)?.length ?? 0;
-	const words = text.replace(CJK_CHAR, ' ').match(/[A-Za-z0-9][\w.…:/-]*/g)?.length ?? 0;
-	return cjk + words;
-}
+export const sentenceLength = (text: string, locale: ExplainLocaleCode): number =>
+	lengthOf(text, locale);
 
 /** More than one sentence: a sentence end before the last character. */
 const SENTENCE_END = /[。！？!?]|\.(?=\s+[A-Z])/;
@@ -133,7 +129,7 @@ export function styleOf(
 	const maxAddresses = context.maxAddresses ?? PLAIN.addresses;
 	const out: StyleProblem[] = [];
 	const len = sentenceLength(text, locale);
-	const unit = locale === 'en' ? 'words' : 'characters';
+	const unit = lengthUnit(locale);
 	if (len > limit) {
 		out.push({
 			rule: 'plain_length',

@@ -19,7 +19,7 @@
 import { literal } from '#lib/explain/regex.ts';
 import type { BriefSaid } from './brief.ts';
 import { readingCites, type Reading, type SourceContext } from './source/context.ts';
-import { TOPIC_SCHEMA, topicBlock, type Topic } from './topics.ts';
+import { TOPIC_SCHEMA, topicBlock, topicIdOf, topicKey, topicWords, type Topic } from './topics.ts';
 import { ISOLATE_STORE, keys, type SourceStore } from './source/store.ts';
 import {
 	byAgreement,
@@ -40,6 +40,8 @@ import {
 } from '#lib/explain/entities.ts';
 import { shortAddress } from '#lib/format/address.ts';
 import { EXPLAIN_LOCALES, type ExplainLocaleCode } from '#lib/explain/locales.ts';
+import { lengthOf, type ExplainKey } from '#lib/explain/lang.ts';
+import { BudgetExceeded, worstCaseUsd, type RunBudget } from './budget.ts';
 import { isScope } from '#lib/explain/scope.ts';
 import { isGeneric } from '#lib/explain/generic.ts';
 import {
@@ -48,6 +50,7 @@ import {
 	type AiUsage,
 	type EvidenceItem,
 	type Explanation,
+	type ExplainReason,
 	type Statement
 } from '#lib/explain/types.ts';
 import {
@@ -79,7 +82,13 @@ import {
 	verifierMessage,
 	writerMessage
 } from './prompt.ts';
-import { ProviderError, type ChatMessage, type ChatProvider, type Meter } from './provider.ts';
+import {
+	ProviderError,
+	chatRetrying,
+	type ChatMessage,
+	type ChatProvider,
+	type Meter
+} from './provider.ts';
 
 export interface AgentOptions {
 	provider: ChatProvider;
@@ -119,13 +128,24 @@ export interface AgentOptions {
 	hindsight?: string[];
 	/** A call the core has no reading for, its source read: line 1 says what it does with your assets. */
 	mustSayFunction?: boolean;
+	/** The reader is not the one acting (`Report.perspective` Observer): "the sender", never "you". */
+	observer?: boolean;
 	/** The topics the lines may fill (`topicsOf`), in order; each at most one line, nothing else. */
 	topics?: Topic[];
 	/** The evidence ids the card's answers rest on (`cardItemIds`): a line needs a cite beyond them. */
 	cardItems?: string[];
+	/** The grade of each card answer (`what`, `now`, `later`): a line may not contradict a fact or a test run. */
+	cardGrades?: Record<string, string>;
+	/** The pause before a retried call (tests pass an instant one); not a prompt input. */
+	sleep?: (ms: number) => Promise<void>;
+	/** The run's spending ceiling (budget.ts): which reader fits, and when to stop. */
+	budget?: RunBudget;
 }
 
 const WRITER_MAX_TOKENS = 400;
+/** The source a reading is given at most (estimated tokens), and its answer at most. */
+const READER_PROMPT_TOKENS = 6_000;
+const READER_MAX_OUT = 1_500;
 /** Review rules whose line is dropped quietly (it adds nothing), not sent back for a fix. */
 const REPEATS = new Set(['repeats_card', 'repeats_line']);
 const VERIFIER_MAX_TOKENS = 900;
@@ -138,6 +158,8 @@ interface Verdict {
 	rolesOk?: boolean;
 	/** The claim the line makes that the card does not ('' when the verifier names none). */
 	newClaim?: string;
+	/** The screen line its cited items show to be wrong (-1 or absent: none). */
+	cardConflict?: number;
 	/** False when the line only restates what the brief on screen already says (dropped, not failed). */
 	adds?: boolean;
 	entailed: boolean;
@@ -154,42 +176,73 @@ const tokensOf = (text: string, entities: Entity[]) =>
 	);
 
 /** The other side, unnamed. */
-const OTHER_SIDE: Record<'en' | 'zh', RegExp> = {
+const OTHER_SIDE: Record<ExplainKey, RegExp> = {
 	en: /\b(?:the other side|the other party|the spender|the recipient|the counterparty)\b/i,
-	zh: /对方|收款方|收款人|被授权方/
+	zh: /对方|收款方|收款人|被授权方/,
+	'zh-TW': /對方|接收方|收款方|收款人|被授權方/
 };
 
 /** The action word of a brief line's id, per locale (a line with it and the same parties says it again). */
-const ACTION_WORDS: Record<string, Record<'en' | 'zh', RegExp>> = (() => {
+const ACTION_WORDS: Record<string, Record<ExplainKey, RegExp>> = (() => {
 	const allow = {
 		en: /\b(?:allow\w*|approv\w*|permission|spend\w*|move\w*|take)\b/i,
-		zh: /授权|动用|转走|花/
+		zh: /授权|动用|转走|花/,
+		'zh-TW': /授權|動用|轉走|花/
 	};
 	const send = {
 		en: /\b(?:send\w*|sent|transfer\w*|pay\w*|goes? to|move\w*)\b/i,
-		zh: /转账|转给|发给|转出|付给|转到|进到/
+		zh: /转账|转给|发给|转出|付给|转到|进到/,
+		'zh-TW': /轉帳|轉給|發送給|發給|轉出|付給|轉到|轉入|進到/
 	};
-	const call = { en: /\b(?:call\w*|run\w*|execut\w*)\b/i, zh: /调用|运行|执行/ };
+	const call = {
+		en: /\b(?:call\w*|run\w*|execut\w*)\b/i,
+		zh: /调用|运行|执行/,
+		'zh-TW': /呼叫|執行/
+	};
 	return {
 		AllowUnlimited: allow,
 		AllowUpTo: allow,
 		AllowAll: allow,
 		AllowOnce: allow,
 		SendAsset: send,
-		ReceiveAsset: { en: /\b(?:receiv\w*|get\w*|comes? back)\b/i, zh: /收到|拿回|到手/ },
-		Swap: { en: /\b(?:swap\w*|exchang\w*|trade\w*)\b/i, zh: /兑换|换成|换到/ },
-		Revoke: { en: /\b(?:revok\w*|take\w* back|remov\w*)\b/i, zh: /撤销|收回|清零/ },
-		NameDelegate: { en: /\b(?:delegat\w*|act\w* for)\b/i, zh: /委托|替你|代你/ },
-		DelegateAccount: { en: /\b(?:delegat\w*|hand\w* over)\b/i, zh: /委托|改用|换成/ },
+		ReceiveAsset: {
+			en: /\b(?:receiv\w*|get\w*|comes? back)\b/i,
+			zh: /收到|拿回|到手/,
+			'zh-TW': /收到|拿回|到手|換回/
+		},
+		Swap: {
+			en: /\b(?:swap\w*|exchang\w*|trade\w*)\b/i,
+			zh: /兑换|换成|换到/,
+			'zh-TW': /兌換|換成|換到/
+		},
+		Revoke: {
+			en: /\b(?:revok\w*|take\w* back|remov\w*)\b/i,
+			zh: /撤销|收回|清零/,
+			'zh-TW': /撤銷|收回|歸零/
+		},
+		NameDelegate: {
+			en: /\b(?:delegat\w*|act\w* for)\b/i,
+			zh: /委托|替你|代你/,
+			'zh-TW': /委託|替你|代你/
+		},
+		DelegateAccount: {
+			en: /\b(?:delegat\w*|hand\w* over)\b/i,
+			zh: /委托|改用|换成/,
+			'zh-TW': /委託|改用|換成/
+		},
 		CallAs: call,
 		RunCodeAs: call,
-		HandControl: { en: /\b(?:control\w*|owner\w*)\b/i, zh: /控制|所有者|管理/ }
+		HandControl: {
+			en: /\b(?:control\w*|owner\w*)\b/i,
+			zh: /控制|所有者|管理/,
+			'zh-TW': /控制|擁有者|管理/
+		}
 	};
 })();
 
 /** Why the loop stopped short of an accepted explanation. */
 class Stop extends Error {
-	constructor(readonly why: 'turns' | 'time' | 'tokens' | 'upstream') {
+	constructor(readonly why: 'turns' | 'time' | 'tokens' | 'upstream' | 'budget') {
 		super(why);
 	}
 }
@@ -232,9 +285,13 @@ class Ledger {
 		};
 	}
 
-	fail(code: 'unfaithful' | 'upstream' | 'not_configured', message: string): ExplainError {
+	fail(
+		code: 'unfaithful' | 'upstream' | 'not_configured',
+		message: string,
+		reason: ExplainReason
+	): ExplainError {
 		const outcome = code === 'not_configured' ? 'upstream' : code;
-		return new ExplainError(code, message, { usage: this.usage(outcome) });
+		return new ExplainError(code, message, { usage: { ...this.usage(outcome), reason }, reason });
 	}
 }
 
@@ -271,7 +328,7 @@ export async function runAgent(
 	const verdicts = new Map<string, Verdict>();
 	const brief = options.brief?.lead ? options.brief : null;
 	const topics = options.topics ?? [];
-	const wanted = new Set<string>(topics.map((t) => t.id));
+	const wanted = new Set<string>(topics.map(topicKey));
 	/** The topic of each line of the latest normalised answer, by position. */
 	const lineTopics: string[] = [];
 	/** Topics the writer left out, with why (recorded in usage). */
@@ -294,9 +351,9 @@ export async function runAgent(
 	if (topics.length) {
 		ledger.topics = () =>
 			topics.map((t) => ({
-				id: t.id,
+				id: topicKey(t),
 				filled: false,
-				...(unfilled.has(t.id) && { reason: unfilled.get(t.id) })
+				...(unfilled.has(topicKey(t)) && { reason: unfilled.get(topicKey(t)) })
 			}));
 	}
 	/** What the card above the lines says (its rendered answers and their captions). */
@@ -405,18 +462,33 @@ export async function runAgent(
 		if (timeLeft() < MIN_CALL_MS) throw new Stop('time');
 		const timeoutMs = Math.min(callTimeout, timeLeft());
 		try {
-			const reply = await provider.chat({ ...request, timeoutMs });
+			// A region refusal or a 5xx is asked again (another request often lands on another
+			// endpoint), within the deadline; each failed attempt is recorded, none is charged.
+			const reply = await chatRetrying(
+				provider,
+				{ ...request, timeoutMs },
+				{
+					timeLeft,
+					minMs: MIN_CALL_MS,
+					failed: (e) => ledger.record(step, turn, e.meter),
+					...(options.sleep && { sleep: options.sleep })
+				}
+			);
 			ledger.record(step, turn, reply.meter);
-			if (reply.finish === 'refusal') throw ledger.fail('upstream', 'the model declined');
+			if (reply.finish === 'refusal') {
+				throw ledger.fail('upstream', 'the model declined', 'model_declined');
+			}
 			return reply;
 		} catch (error) {
+			// Not made: the run's budget cannot cover it (budget.ts). What passed so far stands.
+			if (error instanceof BudgetExceeded) throw new Stop('budget');
 			if (error instanceof ProviderError) {
 				ledger.record(step, turn, error.meter);
 				if (timeoutMs < callTimeout && error.meter.error === 'no answer in time') {
 					outage = true;
 					throw new Stop('time');
 				}
-				throw ledger.fail(error.code, error.message);
+				throw ledger.fail(error.code, error.message, error.reason);
 			}
 			throw error;
 		}
@@ -438,7 +510,11 @@ export async function runAgent(
 						s.cites.includes(id)
 					),
 					adds: batch && closed() ? v.adds === true : v.adds !== false,
-					...(typeof v.newClaim === 'string' && { newClaim: v.newClaim.trim() })
+					...(typeof v.newClaim === 'string' && { newClaim: v.newClaim.trim() }),
+					...(batch &&
+						typeof v.cardConflict === 'number' &&
+						v.cardConflict >= 0 &&
+						v.cardConflict < screen.length && { cardConflict: Math.floor(v.cardConflict) })
 				}
 			: null;
 
@@ -459,7 +535,7 @@ export async function runAgent(
 			const v = verdictOf(parse(reply.message.content) as Partial<Verdict>, s);
 			if (v) return v;
 		}
-		throw ledger.fail('upstream', 'the verifier returned no verdict');
+		throw ledger.fail('upstream', 'the verifier returned no verdict', 'verifier_no_verdict');
 	}
 
 	/** Verdicts for the lines not judged yet: one batched call, or one per line. */
@@ -512,7 +588,7 @@ export async function runAgent(
 		if (failed) {
 			const reason = (failed as PromiseRejectedResult).reason;
 			throw reason instanceof ExplainError
-				? ledger.fail(reason.code as 'upstream', reason.message)
+				? ledger.fail(reason.code as 'upstream', reason.message, reason.reason)
 				: reason;
 		}
 	}
@@ -553,10 +629,12 @@ export async function runAgent(
 		lines: lines.map((s) => {
 			const tokens = tokenised.get(s.text);
 			const topic = topicOfText.get(s.text);
+			const conflict = conflicts.get(s.text);
 			return {
 				...standingOf(s),
 				...(tokens && tokens !== s.text && { tokens }),
-				...(topic && { topic })
+				...(topic && { topic }),
+				...(conflict && { conflict: { card: conflict } })
 			};
 		}),
 		more: moreThan(lines),
@@ -568,6 +646,23 @@ export async function runAgent(
 
 	/** The lines of the latest submission that passed both checks. */
 	let passed: Statement[] = [];
+	/** Lines whose cited source contradicts the card's interpretation: the card's words. */
+	const conflicts = new Map<string, string>();
+	/**
+	 * Why the latest submission's lines were refused, when they were (the first rule a line broke,
+	 * else the verifier); null when the writer left every topic empty or only restated the card.
+	 */
+	let rejection: ExplainReason | null = null;
+	/** The latest refusal of any turn: a writer that then leaves its lines out still had them refused. */
+	let refused: ExplainReason | null = null;
+	/** No line: "nothing passed verification" when lines were refused, else "nothing new". */
+	const emptyResult = (): ExplainResultOf => {
+		const out = { explanation: explanation([], false), usage: ledger.usage('nothing_to_add') };
+		const why = rejection ?? refused;
+		if (why) out.explanation.unverified = why;
+		out.usage.reason = why ?? 'nothing_new';
+		return out;
+	};
 
 	/** One submission: the accepted explanation, or the problems to send back. */
 	/**
@@ -590,10 +685,10 @@ export async function runAgent(
 			unfilled.delete(topic);
 			got.set(topic, { text, cites: Array.isArray(l.cites) ? l.cites.map(String) : [] });
 		}
-		const ordered = topics.filter((t) => got.has(t.id));
+		const ordered = topics.filter((t) => got.has(topicKey(t)));
 		lineTopics.length = 0;
-		lineTopics.push(...ordered.map((t) => t.id));
-		return { lines: ordered.map((t) => got.get(t.id)!) };
+		lineTopics.push(...ordered.map(topicKey));
+		return { lines: ordered.map((t) => got.get(topicKey(t))!) };
 	}
 
 	async function submit(raw: unknown, turn: number): Promise<Explanation | Violation[]> {
@@ -619,7 +714,7 @@ export async function runAgent(
 		// T1 speaks of the user's assets or control, never of the code's internals.
 		if (shaped) {
 			shaped.lines.forEach((l, i) => {
-				const topic = topics.find((t) => t.id === lineTopics[i]);
+				const topic = topics.find((t) => topicKey(t) === lineTopics[i]);
 				// T2 quotes the contract's own revert text verbatim.
 				if (topic?.quote && !l.text.includes(topic.quote)) {
 					tokenProblems.push({
@@ -664,6 +759,67 @@ export async function runAgent(
 						message: `Name the token as the card shows it (${topic.unfamiliar.join(', ')}), not "a debt token" or "the debt": the user sees that name in the balance changes.`
 					});
 				}
+				// Code run AS an account moves that account's assets: never "its own", and an owner
+				// it checks is the account's storage, not determined here.
+				if (topic?.runsAs) {
+					const t = l.text;
+					const own =
+						/\b(?:it holds|it owns|its own\b|its (?:ETH|tokens?|funds|assets|balances?|ether)\b)/i.test(
+							t
+						) ||
+						/\{\{[a-z_0-9]+\}\}'s (?:own )?(?:ETH|tokens?|funds|assets|balances?|ether)\b/i
+							.exec(t)?.[0]
+							.startsWith('{{account') === false;
+					const named =
+						/\{\{account(?:_\d+)?\}\}|\bthe Safe\b|\byour (?:account|wallet|ETH|tokens|funds|assets)\b/i.test(
+							t
+						);
+					// A stored owner is the account's storage (not determined); a fixed one is never "its".
+					const owner = topic.runsAs.ownerFromStorage
+						? /\bowner\b/i.test(t) && !/\bstorage\b|\bnot determined\b/i.test(t)
+						: /\b(?:its|the code's|the contract's) owner\b/i.test(t);
+					if (own || !named || owner) {
+						tokenProblems.push({
+							statement: `lines[${i}]`,
+							rule: 'topic_whose',
+							message: [
+								own || !named
+									? `This code runs as ${topic.runsAs.account}: the assets it moves are ${topic.runsAs.account === 'the Safe' ? "the Safe's" : 'yours'}, never the code's own. Say "${topic.runsAs.account === 'the Safe' ? "the Safe's ETH and tokens" : 'your ETH and tokens'}", not "its" or "it holds".`
+									: '',
+								owner
+									? topic.runsAs.ownerFromStorage
+										? `The owner it checks is read from ${topic.runsAs.account === 'the Safe' ? "the Safe's" : "your account's"} storage, not the code's: say it is whoever that storage holds as owner, not determined here.`
+										: 'The caller it checks is one address fixed in the code, the same whichever account runs it: say so, not "its owner".'
+									: ''
+							]
+								.filter(Boolean)
+								.join(' ')
+						});
+					}
+				}
+				// T4 names the message's own recipients and amounts, never others.
+				if (topic?.message) {
+					const shown = substitute(l.text, entities, tag);
+					const verifying = (options.source?.sections ?? [])
+						.filter((sec) => sec.role === 'verifying')
+						.flatMap((sec) => [sec.address, sec.via ?? ''])
+						.map((a) => a.toLowerCase());
+					const strayAddr = (shown.match(/0x[0-9a-fA-F]{40}/g) ?? []).filter(
+						(a) =>
+							!topic.message!.addresses.includes(a.toLowerCase()) &&
+							!verifying.includes(a.toLowerCase())
+					);
+					const strayAmt = amountsIn(shown).filter(
+						(x) => !topic.message!.amounts.includes(x.value.replace(/,/g, ''))
+					);
+					if (strayAddr.length || strayAmt.length) {
+						tokenProblems.push({
+							statement: `lines[${i}]`,
+							rule: 'topic_message',
+							message: `A recipient or amount must be exactly the signed message's: ${[...strayAddr, ...strayAmt.map((x) => `${x.value}${x.unit ? ` ${x.unit}` : ''}`)].join(', ')} is not in it.`
+						});
+					}
+				}
 				// T1 agrees with the run's balance changes on the card: no token it does not show.
 				if (topic?.id === 'T1' && topic.changes?.length) {
 					const shown = new Set(topic.changes.map((c) => c.symbol.toLowerCase()));
@@ -697,7 +853,7 @@ export async function runAgent(
 						});
 					}
 				}
-				if (lineTopics[i] !== 'T1') return;
+				if (topicIdOf(lineTopics[i]) !== 'T1') return;
 				const named = internals.filter((n) =>
 					new RegExp(`(?<![A-Za-z0-9_])${literal(n)}(?![A-Za-z0-9_])`).test(l.text)
 				);
@@ -719,9 +875,23 @@ export async function runAgent(
 		const repeated = new Set(
 			reviewed.violations.flatMap((v) => (REPEATS.has(v.rule) && v.statement ? [v.statement] : []))
 		);
+		// Under a card, saying that the run changes control is the card's duty (Contract 1), not a
+		// line's: a topic line about what the new code can do is not refused for leaving it out.
+		// A topic line with its own word ceiling (`topicWords`: it must carry fixed words) is held
+		// to that ceiling, the one its writer was told, not the usual sentence's.
+		const withinTopic = (v: Violation) => {
+			if (v.rule !== 'plain_length' || !/^\d+ words? \(about/.test(v.message)) return false;
+			const i = Number(/^lines\[(\d+)\]$/.exec(v.statement ?? '')?.[1] ?? -1);
+			const topic = topics.find((t) => topicKey(t) === lineTopics[i]);
+			const max = topic ? topicWords(topic) : null;
+			const text = statements?.lines[i]?.text ?? '';
+			return max !== null && !!text && lengthOf(text, tag) <= max;
+		};
 		const violations = [
 			...tokenProblems,
-			...reviewed.violations.filter((v) => !REPEATS.has(v.rule))
+			...reviewed.violations.filter(
+				(v) => !REPEATS.has(v.rule) && !(brief && v.rule === 'point_unsaid') && !withinTopic(v)
+			)
 		];
 		const accepted =
 			statements && violations.length === 0
@@ -764,28 +934,78 @@ export async function runAgent(
 		const ok: Statement[] = [];
 		/** Under a brief, an entailed line that adds nothing to it is left out, not sent back. */
 		/** Its cites beyond the card's must carry its claim (be among what it conveys). */
-		const padded = (s: Statement) => {
-			if (!brief || !cardItems.size) return false;
+		const padded = (s: Statement): string | null => {
+			if (!brief || !cardItems.size) return null;
 			const novel = s.cites.filter((id) => !cardItems.has(id));
 			const verdict = verdicts.get(keyOf(s));
 			const reflects = verdict?.reflects ?? [];
 			// Novelty resting only on source ranges: the verifier must name the claim not on the card.
 			const bySource = novel.length > 0 && novel.every((id) => byId.get(id)?.group === 'source');
-			return (
-				novel.length === 0 ||
-				(reflects.length > 0 && !novel.some((id) => reflects.includes(id))) ||
-				(bySource && verdict?.newClaim === '' && !topicOfText.has(s.text))
-			);
+			if (novel.length === 0) return 'cites only the card';
+			// Its cites beyond the card carry nothing it says, and the verifier names no claim the
+			// card lacks: the line says the card again. (One that does name such a claim is
+			// mis-cited, not a restatement: `miscited`, sent back.)
+			if (reflects.length > 0 && !novel.some((id) => reflects.includes(id)) && !verdict?.newClaim)
+				return `conveys only the card's items (${reflects.join(', ')})`;
+			if (bySource && verdict?.newClaim === '' && !topicOfText.has(s.text))
+				return 'no claim the card lacks';
+			return null;
 		};
-		const restates = (s: Statement) =>
-			!!brief &&
-			(verdicts.get(keyOf(s))?.adds === false ||
-				padded(s) ||
-				restated(tokenised.get(s.text) ?? s.text, ownCites.get(s.text) ?? s.cites));
+		/**
+		 * A line with a claim the card lacks (the verifier names it) whose cites beyond the card
+		 * carry none of what it says: the claim rests on nothing it cites. Not a restatement to
+		 * leave out quietly (that dropped Bybit's reading of the new code, round 8): sent back to
+		 * cite what shows it. Null when its cites are fine.
+		 */
+		const miscited = (s: Statement, i: number): string | null => {
+			if (!brief || !cardItems.size || conflicts.has(s.text)) return null;
+			const verdict = verdicts.get(keyOf(s));
+			if (!verdict?.newClaim || verdict.adds === false) return null;
+			const novel = s.cites.filter((id) => !cardItems.has(id));
+			const reflects = verdict.reflects;
+			if (!novel.length || !reflects.length || novel.some((id) => reflects.includes(id)))
+				return null;
+			const topic = lineTopics[i];
+			const wanted = topics.find((t) => topicKey(t) === topic)?.cites ?? [];
+			return `It says something the card does not ("${verdict.newClaim}"), but it cites only what the card already rests on (${reflects.join(', ')}): cite the items that show it${wanted.length ? ` (${wanted.join(', ')})` : ''}, or leave the line out.`;
+		};
+		/** Why an entailed line adds nothing to the card (for the usage record), or null. */
+		const restates = (s: Statement): string | null => {
+			if (conflicts.has(s.text) || !brief) return null;
+			if (verdicts.get(keyOf(s))?.adds === false) return 'the verifier: says what the screen says';
+			const pad = padded(s);
+			if (pad) return pad;
+			return restated(tokenised.get(s.text) ?? s.text, ownCites.get(s.text) ?? s.cites)
+				? "the lead's action and parties again"
+				: null;
+		};
 		statements.lines.forEach((s, i) => {
 			if (own.has(`lines[${i}]`)) return;
 			const v = verdicts.get(keyOf(s));
-			if (v?.entailed && restates(s)) return leftOut(i, 'adds nothing to the card');
+			// The source against the card: never against a fact or a test run's row; against its
+			// interpretation, shown beside the line with the card's words.
+			if (v?.entailed && v.cardConflict !== undefined) {
+				const said = (options.briefSaid ?? [])[v.cardConflict];
+				const grade = said?.label ? (options.cardGrades?.[said.label] ?? '') : '';
+				if (/^(?:Fact|Simulation)$/.test(grade)) {
+					problems.push({
+						statement: `lines[${i}]`,
+						rule: 'contradicts_fact',
+						message: `This contradicts what the card states as ${grade === 'Fact' ? 'a fact' : "a test run's result"} ("${said!.text}"): say only what the cited items show that does not deny it, or leave the topic empty.`
+					});
+					return;
+				}
+				if (said) conflicts.set(s.text, said.text);
+				ok.push(s);
+				return;
+			}
+			const wrong = v?.entailed ? miscited(s, i) : null;
+			if (wrong) {
+				problems.push({ statement: `lines[${i}]`, rule: 'not_entailed', message: wrong });
+				return;
+			}
+			const same = v?.entailed ? restates(s) : null;
+			if (same) return leftOut(i, `adds nothing to the card (${same})`);
 			if (v?.entailed) ok.push(s);
 			else if (v) {
 				problems.push({
@@ -796,6 +1016,14 @@ export async function runAgent(
 			}
 		});
 		if (ok.length > 0) passed = ok.slice(0, MAX_LINES);
+		// What refused this submission's lines, for "nothing passed verification".
+		const firstRule = problems.find((p) => p.rule !== 'not_entailed')?.rule;
+		rejection = problems.length
+			? firstRule
+				? `writer_rejected:${firstRule}`
+				: 'verifier_rejected'
+			: null;
+		if (rejection) refused = rejection;
 		if (accepted && problems.length === 0) {
 			return explanation(
 				accepted.lines.filter((s) => !restates(s)),
@@ -1075,8 +1303,10 @@ export async function runAgent(
 			if (passed.length > 0) {
 				return { explanation: explanation(passed, false), usage: ledger.usage('accepted') };
 			}
-			if (outage) throw ledger.fail('upstream', 'the model provider gave no answer in time');
-			return { explanation: explanation([], false), usage: ledger.usage('nothing_to_add') };
+			if (outage) {
+				throw ledger.fail('upstream', 'the model provider gave no answer in time', 'deadline');
+			}
+			return emptyResult();
 		}
 		if (passed.length > 0) {
 			return {
@@ -1085,9 +1315,17 @@ export async function runAgent(
 			};
 		}
 		// A template alone is not sold for an outage: nothing was verified because a call failed.
-		if (outage) throw ledger.fail('upstream', 'the model provider gave no answer in time');
+		if (outage) {
+			throw ledger.fail('upstream', 'the model provider gave no answer in time', 'deadline');
+		}
 		const line = fallbackLine();
-		if (!line) throw ledger.fail('unfaithful', `no explanation could be made (${why})`);
+		if (!line) {
+			throw ledger.fail(
+				'unfaithful',
+				`no explanation could be made (${why})`,
+				rejection ?? (why === 'time' ? 'deadline' : 'internal')
+			);
+		}
 		return { explanation: explanation([line], true), usage: ledger.usage('degraded') };
 	};
 
@@ -1138,7 +1376,12 @@ export async function runAgent(
 		{ of: string; sentences: { text: string; cites: string[] }[] }[]
 	> {
 		const sections = (options.source?.sections ?? []).filter(
-			(s) => s.slice?.called && s.pieces.length
+			// The code the call runs (a party's or a verifier's entry points are not "the function").
+			(s) =>
+				s.slice?.called &&
+				s.pieces.length &&
+				(s.role ?? 'called') !== 'party' &&
+				s.role !== 'verifying'
 		);
 		const store = options.store ?? ISOLATE_STORE;
 		const done = await Promise.all(
@@ -1169,18 +1412,46 @@ export async function runAgent(
 
 	/** One reading: the reader writes, code checks the cites and names, the verifier checks each sentence. */
 	async function readOne(sec: SourceContext['sections'][number]): Promise<Reading | null> {
-		const own = new Set(sec.pieces.map((p) => p.id));
+		// Only what the reading needs, nearest first (the called function, then its modifiers and
+		// revert sites, then what it calls), within READER_PROMPT_TOKENS: whole files were 28 000
+		// tokens of a $0.06 reading (round 10).
+		const own = new Set<string>();
+		let used = 0;
+		for (const p of [...sec.pieces].sort((a, b) => a.rank - b.rank)) {
+			const item = byId.get(p.id);
+			if (!item) continue;
+			const t = estimateTokens(`${item.label}\n${item.text}`);
+			if (own.size && used + t > READER_PROMPT_TOKENS) continue;
+			own.add(p.id);
+			used += t;
+		}
 		const pieces = items.filter((i) => own.has(i.id));
+		const messages: ChatMessage[] = [
+			{ role: 'system', content: READER_SYSTEM },
+			{ role: 'user', content: readerMessage(sec.signature, sec.name || sec.address, pieces) }
+		];
+		// The reader the run's budget covers: the preferred one, else the verifier's model (its
+		// sentences are verified the same way, so a weaker reader can only find less), else none.
+		const fits = (model: string) =>
+			!options.budget ||
+			options.budget.fits(
+				worstCaseUsd({ model, messages, maxTokens: READER_MAX_OUT }) +
+					worstCaseUsd({ model: verifierModel, messages, maxTokens: VERIFIER_MAX_TOKENS * 4 }),
+				'other'
+			);
+		const model = fits(options.readerModel!)
+			? options.readerModel!
+			: fits(verifierModel)
+				? verifierModel
+				: null;
+		if (!model) return null;
 		const reply = await call('reader', 0, {
-			model: options.readerModel!,
-			messages: [
-				{ role: 'system', content: READER_SYSTEM },
-				{ role: 'user', content: readerMessage(sec.signature, sec.name || sec.address, pieces) }
-			],
+			model,
+			messages,
 			schema: { name: 'reading', schema: READING_SCHEMA },
-			// Reading code is worth thinking about; some endpoints insist on it.
-			reasoning: 'low',
-			maxTokens: 4000,
+			// Reading code is worth thinking about; some endpoints insist on it (the preferred reader).
+			...(model === options.readerModel && { reasoning: 'low' as const }),
+			maxTokens: READER_MAX_OUT,
 			timeoutMs: callTimeout
 		});
 		const raw = parse(reply.message.content) as
@@ -1229,13 +1500,13 @@ export async function runAgent(
 						text: c.text,
 						ranges: c.cites.map((id) => rangeOfId.get(id)!)
 					})),
-					model: options.readerModel!
+					model
 				}
 			: null;
 	}
 
 	if (topics.length) {
-		first = `${topicBlock(topics, !!context.brief?.never)}\n${first}`;
+		first = `${topicBlock(topics, !!context.brief?.never, options.observer === true)}\n${first}`;
 	} else if (options.mustSayFunction) {
 		first = `This calls a function the card has no reading for, and its source is below: your FIRST line says what that function does with the user's assets (whom it pays and from where, what it grants or records), per the source, citing those S-items; leave it out only if the source does not say.\n${first}`;
 	}
@@ -1263,15 +1534,15 @@ export async function runAgent(
 			const raw = byTopic(parse(reply.message.content));
 			const result = raw === undefined ? null : await submit(raw, turn);
 			if (result && !Array.isArray(result)) {
-				return {
-					explanation: result,
-					usage: ledger.usage(result.lines.length ? 'accepted' : 'nothing_to_add')
-				};
+				if (!result.lines.length) return emptyResult();
+				return { explanation: result, usage: ledger.usage('accepted') };
 			}
+			// No JSON to review (unparsable, cut off): the writer's answer itself was refused.
+			if (!result) refused = rejection = 'writer_rejected:malformed';
 			// A topic line refused this turn keeps the rule it broke, for the usage record.
 			for (const v of result ?? []) {
 				const topic = lineTopics[Number(/^lines\[(\d+)\]$/.exec(v.statement ?? '')?.[1] ?? -1)];
-				if (topic) unfilled.set(topic, `failed review: ${v.rule}`);
+				if (topic) unfilled.set(topic, `failed review: ${v.rule} (${v.message.slice(0, 120)})`);
 			}
 			messages.push({
 				role: 'user',

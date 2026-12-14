@@ -155,8 +155,10 @@ describe('templates read like sentences (polish round)', () => {
 				identity: { name: 'AugustusV6', kind: 'ContractName', basis: 'Claim' }
 			}
 		});
-		expect(en(source)).toContain('the contract its source calls AugustusV6');
-		expect(zh(source)).toContain('源码自称 AugustusV6 的合约');
+		// The source's name as the name (the core round: its basis stays typed, not in prose).
+		expect(en(source)).toContain('AugustusV6');
+		expect(zh(source)).toContain('AugustusV6');
+		expect(`${en(source)} ${zh(source)}`).not.toMatch(/its source calls|源码自称/);
 	});
 
 	it('says an expired signature first, and a batch library as a clause', () => {
@@ -258,6 +260,106 @@ describe('a batch and an order said as a whole', () => {
 		);
 		expect(orderTemplate(o, until, 'ETH', 'zh')).toBe(
 			'你在签一张出售挂单：9 个合集的 41 件物品，总共换 0.000975 ETH，有效期至 2032-12-31 00:00:00 UTC。'
+		);
+	});
+});
+
+describe('zh-TW: the fallback sentences in Taiwan wording', () => {
+	const tw = (p: GistPoint) => EXPLAIN_LOCALES['zh-TW'].gist.point(p, 'USDC');
+	const P = '0x1111111111111111111111111111111111111111';
+	it('a capped and an unlimited allowance', () => {
+		expect(tw(allow({ amount: { ...allow().amount!, atMost: true } }))).toBe(
+			`你正在授權 ${P} 最多動用你的 100 USDC。`
+		);
+		expect(
+			tw(
+				allow({
+					amount: { ...allow().amount!, unlimited: true },
+					until: { text: 'until you revoke it', never: true }
+				})
+			)
+		).toBe(`你正在授權 ${P} 動用你的 USDC（${USDC}，名稱為代幣自稱），額度無上限，沒有到期時間。`);
+		expect(tw(allow({ kind: 'Revoke' }))).toBe(
+			`你正在撤銷 ${P} 對你的 USDC（${USDC}，名稱為代幣自稱）的授權。`
+		);
+	});
+
+	it('an expired signature, one not yet effective, a send through a batch library', () => {
+		expect(
+			tw(
+				allow({ standing: { kind: 'Expired', at: '2026-09-21 14:13:20 UTC', why: '', cites: [] } })
+			)
+		).toMatch(
+			/^這個簽名已經過期（2026-09-21 14:13:20 UTC），依目前的鏈上狀態已無法再使用。它原本會授權 /
+		);
+		expect(
+			tw(
+				allow({
+					standing: {
+						kind: 'NotYetEffective',
+						at: '',
+						why: 'x',
+						reason: 'NoApprovalToPermit2',
+						cites: []
+					}
+				})
+			)
+		).toMatch(/^這還不能生效：這個代幣尚未在鏈上授權給 Permit2。你正在授權/);
+		const batch = allow({
+			kind: 'Send',
+			account: '0x2222222222222222222222222222222222222222',
+			accountKind: 'Safe',
+			through: {
+				address: '0x9641d764fc13c8b624c04430c7356c1c7c8102e2',
+				name: "Safe's MultiSendCallOnly 1.4.1"
+			}
+		});
+		expect(tw(batch)).toBe(
+			`Safe 帳戶 0x2222222222222222222222222222222222222222 正在把 100 USDC 轉給 ${P}，透過 Safe's MultiSendCallOnly 1.4.1。`
+		);
+	});
+
+	it('a delegate at a contract, a batch of permissions, an order as a whole', async () => {
+		const { manyTemplate, orderTemplate } = await import('./templates.ts');
+		const p = allow({
+			kind: 'Control',
+			asset: null,
+			amount: null,
+			controlKind: 'Delegate',
+			at: '0xfd36e2c2a6789db23113685031d7f16329158384'
+		});
+		expect(tw(p)).toBe(
+			`你正在讓 ${P} 在合約 0xfd36e2c2a6789db23113685031d7f16329158384 上代表你的帳戶行事。`
+		);
+		expect(EXPLAIN_LOCALES['zh-TW'].actions.Control.test(tw(p)!)).toBe(true);
+		const one = allow({
+			amount: { ...allow().amount!, unlimited: true },
+			until: { text: 'until you revoke it', never: true },
+			basis: 'Simulated'
+		});
+		expect(
+			manyTemplate(
+				Array.from({ length: 10 }, () => one),
+				'zh-TW'
+			)
+		).toBe(`你正在授權 ${P} 動用你的 10 種代幣；模擬顯示每種都額度無上限，也沒有到期時間。`);
+		const o = {
+			items: 41,
+			collections: 9,
+			back: {
+				asset: { symbol: 'ETH', address: '', native: true, tokenId: '', symbolIsClaim: false },
+				amount: { ...allow().amount!, text: '0.000975' }
+			}
+		};
+		expect(
+			orderTemplate(
+				o,
+				{ text: '2032-12-31 00:00:00 UTC (1988064000)', never: false },
+				'ETH',
+				'zh-TW'
+			)
+		).toBe(
+			'你正在簽署一張出售掛單：9 個系列的 41 件資產，總共換取 0.000975 ETH，有效至 2032-12-31 00:00:00 UTC。'
 		);
 	});
 });

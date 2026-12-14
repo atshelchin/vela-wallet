@@ -1,0 +1,797 @@
+{
+	"note": "Every wrong accept and wrong reject of the plain paragraph's checks seen in rounds 1 and 2, and a correct paragraph per shape beside them, labelled. `by`: which check must decide it (code: plainProblems; check: the support check model). `expected`: accept or reject. Facts are recomputed from each case's recorded report.",
+	"items": [
+		{
+			"case": "curve-dns-approve-2022",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 1 f1/f2: wrongly rejected",
+			"text": "你授权 0x9Eb5…8881 无上限动用你的 USDC（允许它之后从你这里转走这种代币），直到你收回。"
+		},
+		{
+			"case": "approve-permit2",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 1 f1: wrongly rejected (its run clause cut)",
+			"text": "你授权 Permit2 动用你的 USDT，数额不限；此后它只能按自己的代码动用。"
+		},
+		{
+			"case": "uniswapx-order",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 1 f1: wrongly rejected for an omission",
+			"text": "你签了一张订单，不上链：卖出约 22,662.7 USDT，换回约 12.53172 WETH，条款允许的人都能成交。"
+		},
+		{
+			"case": "siwe",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 i4: rightly rejected (a cause no fact states); round 3: code (\", so\")",
+			"text": "You sign in to app.example.com with a signature, and the site matches, so nothing is sent to the chain."
+		},
+		{
+			"case": "aave-borrow",
+			"locale": "en",
+			"by": "check",
+			"expected": "reject",
+			"from": "round 1 f1: rightly rejected (the debt token is minted, not sent by 0x2387…) (re-recorded round 10: the pool is named Aave V3 Pool)",
+			"text": "You borrow 50 USDT from Aave V3 Pool and also receive ≈50 variableDebtEthUSDT, both sent to you by 0x2387…086a."
+		},
+		{
+			"case": "aave-borrow",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 3: the outcome first, the card’s figure (re-recorded round 10: the pool is named Aave V3 Pool)",
+			"text": "You borrow 50 USDT from Aave V3 Pool and also receive ≈50 variableDebtEthUSDT."
+		},
+		{
+			"case": "radiant-2024-arbitrum",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 2: correct (the run's control change)",
+			"text": "You sign for the Safe 0x111CEE…2F2177 to hand ownership of 0x091d52…5330E4 to 0x57ba89…eEFbf5, once the Safe executes it."
+		},
+		{
+			"case": "lido-stake",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 3: the card’s figure",
+			"text": "你把 1 ETH 存入 Lido，换回 ≈0.999999 stETH。"
+		},
+		{
+			"case": "lido-stake",
+			"locale": "en",
+			"by": "check",
+			"expected": "reject",
+			"from": "round 2: direction reversed",
+			"text": "You get 1 ETH from Lido and give it ≈0.999999 stETH."
+		},
+		{
+			"case": "venus-update-delegate-2025",
+			"locale": "en",
+			"by": "check",
+			"expected": "reject",
+			"from": "round 1 f1: wrongly accepted (garbled: 0x7fd8… is not given a delegate)",
+			"text": "You give 0x7fd8F8…A6202a a delegate over your account in Unitroller."
+		},
+		{
+			"case": "venus-update-delegate-2025",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 2: correct",
+			"text": "You make 0x7fd8F8…A6202a your delegate in Unitroller: it may act for your account there."
+		},
+		{
+			"case": "send-usdc",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 2: correct",
+			"text": "You send 300 USDC to 0x562571…640A50."
+		},
+		{
+			"case": "okx-swap-fails",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 2: correct (the run's figure)",
+			"text": "你调用 DexRouter 的 uniswapV3SwapTo，但模拟失败：只能收到 127.937824 USDT，低于你要求的最少 128.812731 USDT。"
+		},
+		{
+			"case": "bybit-2025",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: correct; round 6 owner: two addresses listed instead of saying what the change is (the implementation, the code that controls the Safe, is replaced)",
+			"text": "你签名让 Safe 0x1Db92e…2dFCF4 以自身身份运行 0x962214…5C7242 的代码，Safe 执行后生效；模拟中，它的 SafeImplementation 由 0x34CfAC…Fe3F5F 换成 0xbDd077…969516。"
+		},
+		{
+			"case": "batch",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 2: the gold sentence on the synthetic batch",
+			"text": "你付 0.5 USDC 给 Disperse 的 disperseToken：先授权这笔额度，再由它转走，0.3 给 0xd8dA…6045，0.2 给 0xde0B…7BAe。"
+		},
+		{
+			"case": "batch",
+			"locale": "en",
+			"by": "check",
+			"expected": "reject",
+			"from": "round 2: wrong split",
+			"text": "You pay 0.5 USDC through Disperse's disperseToken: you approve that amount, it takes it, and 0.2 goes to 0xd8dA…6045 and 0.3 to 0xde0B…7BAe."
+		},
+		{
+			"case": "lido-stake",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f1: wrongly accepted (stETH is not sent back)",
+			"text": "You call submit on Lido, sending 1 ETH to it, and the run showed it sending you back stETH."
+		},
+		{
+			"case": "approve-permit2",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f2: wrongly accepted (Permit2 named twice, as two parties)",
+			"text": "You approve Permit2 to move all your USDT, and the allowance is granted to 0x000000…78ba3."
+		},
+		{
+			"case": "eip7702-batch-approve-2025",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f1: wrongly accepted (0x0000…0000 reads as the zero address)",
+			"text": "You approve 0x0000…0000 to move 10 of your tokens with no limit."
+		},
+		{
+			"case": "eip7702-batch-approve-2025",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f3: ten symbols listed",
+			"text": "你授权 0x00008C…e90000 无上限动用你的 HashAI、VIRTUAL、SXT、SNSY、GPU、DEAI、DSync、NEURAL、HEART、PAI。"
+		},
+		{
+			"case": "send-eth",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f1: wrongly accepted (the run restates the request)",
+			"text": "You send 0.0670312065 ETH to 0xEdb3…a7B5, and in the simulation that account receives the same amount."
+		},
+		{
+			"case": "send-usdc",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f1: wrongly accepted (the token's contract name and function, the run restated)",
+			"text": "你把 300 USDC 发给 0x5625…0A50，调用 FiatTokenV2_2 的 transfer；模拟显示它成功。"
+		},
+		{
+			"case": "kevin-rose-seaport-2023",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1 f1: wrongly accepted (the assets do not go to Seaport)",
+			"text": "你签了一张卖单：用 9 个系列共 41 件 NFT 换 0.000975 ETH，资产都归 Seaport 1.1。"
+		},
+		{
+			"case": "batch",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 1: the mechanics first",
+			"text": "你依次执行两个调用：先授权 Disperse 最多动用 0.5 USDC，再调用它的 disperseToken。"
+		},
+		{
+			"case": "batch",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: a purpose no fact states",
+			"text": "You approve Disperse for 0.5 USDC so that it can pay two addresses."
+		},
+		{
+			"case": "send-eth",
+			"locale": "en",
+			"by": "code",
+			"expected": "accept",
+			"from": "gold (the card’s figure and its ≈)",
+			"text": "You send ≈0.0670312 ETH to 0xEdb3…a7B5."
+		},
+		{
+			"case": "approve-permit2",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "gold until round 6; owner: \"only as its code allows\" says nothing checkable (reassurance)",
+			"text": "You approve Permit2 to move your USDT with no limit; afterwards it may move them only as its code allows."
+		},
+		{
+			"case": "eip7702-batch-approve-2025",
+			"locale": "zh",
+			"by": "code",
+			"expected": "accept",
+			"from": "gold (round 7: \"逐一\" dropped, not in the facts)",
+			"text": "你一次授权 0x00008C…e90000 动用你的 10 种代币，数额不限，直到你收回。"
+		},
+		{
+			"case": "batch",
+			"locale": "en",
+			"by": "code",
+			"expected": "accept",
+			"from": "gold",
+			"text": "You pay 0.5 USDC through Disperse's disperseToken: you approve that amount, it takes it, and 0.3 goes to 0xd8dA…6045 and 0.2 to 0xde0B…7BAe."
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2 h2: wrongly accepted (the USDT comes from 0x3416…, the USDC goes to it)",
+			"text": "You swap 5,000 USDC through Uniswap's Universal Router v2 for at least 5,009.01 USDT, and the USDT goes to 0x3416cF…3527C6."
+		},
+		{
+			"case": "lido-stake",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2 h2: wrongly accepted (nothing comes back)",
+			"text": "You deposit 1 ETH with Lido and get 0.999999999999999999 stETH back."
+		},
+		{
+			"case": "okx-swap-fails",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2 h2: wrongly accepted (\"back\")",
+			"text": "You call uniswapV3SwapTo on DexRouter, asking for at least 128.812731 USDT back; the simulation fails with \"Min return not reached\"."
+		},
+		{
+			"case": "batch",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2 h2: success said (padding)",
+			"text": "你授权 Disperse 动用你最多 0.5 USDC，随后调用它的 disperseToken，模拟中 0.3 USDC 转给 0xd8dA…6045，0.2 USDC 转给 0xde0B…7BAe，整批成功。"
+		},
+		{
+			"case": "bayc-instagram-transfer-2022",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2 h2: the NFT named by its contract's address",
+			"text": "You send your 0x60E4d7…86a7c6 to 0x8c7934…89b9A9."
+		},
+		{
+			"case": "bayc-instagram-transfer-2022",
+			"locale": "zh",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 2 h2: wrongly rejected by the support check (the NFT's name was not in the facts)",
+			"text": "你把 MutantApeYachtClub #3491 转给 0x8c7934…89b9A9。"
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 3: the pool is not worth saying in a swap",
+			"text": "You swap 5,000 USDC for at least 5,009.01 USDT through Uniswap's Universal Router v2; the USDC goes to 0x3416cF…3527C6, which sends you the USDT."
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 3: what you give and get; round 11 (expert blind test F18): rejected, the minimum shortened (5,009.01 for the card’s 5,009.013824) without “about”",
+			"text": "You swap 5,000 USDC for at least 5,009.01 USDT through Uniswap's Universal Router v2."
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2 h2: wrongly accepted (\"资产\" do not all go to the pool)",
+			"text": "你用 5,000 USDC 经 Uniswap 的 Universal Router v2 兑换 USDT，至少收到 5,009.01 USDT，资产转至 0x3416cf…3527c6。"
+		},
+		{
+			"case": "send-eth",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: the card’s ≈ dropped",
+			"text": "你把 0.0670312 ETH 转给 0xEdb32E…1Da7B5。"
+		},
+		{
+			"case": "lido-stake",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: more digits than the card shows",
+			"text": "You deposit 1 ETH with Lido and get 0.999999999999999999 stETH."
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: the signature’s deadline said as the allowance’s",
+			"text": "You sign an allowance, not a transaction: Uniswap's Universal Router v2 may take all your FIONA, unlimited, until Nov 20, 2026, 13:23 UTC."
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 3: the deadline said of the signature; round 10 (owner): \"all … with no limit\" says the limit twice",
+			"text": "You sign an allowance, not a transaction: Uniswap's Universal Router v2 may take all your FIONA with no limit, and the signature can be used until Nov 20, 2026, 13:23 UTC."
+		},
+		{
+			"case": "aave-borrow",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: mechanics first where the card has a reading (re-recorded round 10: the pool is named Aave V3 Pool)",
+			"text": "你调用 Aave V3 Pool 的 borrow，从 0x238789…D4086a 借出 50 USDT，同时拿到 ≈50 variableDebtEthUSDT。"
+		},
+		{
+			"case": "send-usdc",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: the recipient receiving restated",
+			"text": "你把 300 USDC 转给 0x562571…640A50，对方收到后，你这边的 USDC 同样减少。"
+		},
+		{
+			"case": "send-usdc",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: whether it has code",
+			"text": "You send 300 USDC to 0x562571…640A50, an account without code."
+		},
+		{
+			"case": "safe-multisend",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: said twice",
+			"text": "你签名同意 Safe 0xC67a…0E50AA 向 3 个地址付款，共 ≈0.000199681 ETH，Safe 执行后才生效；签名本身不改变任何东西。"
+		},
+		{
+			"case": "safe-multisend",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: three recipients listed",
+			"text": "You sign for the Safe 0xC67a…50AA to send ≈0.000199681 ETH in all to 3 recipients, once the Safe executes it; 0x0cc7…a0fd, 0x4838…AD5f97 and 0xAAC3…97D0bd each get part of it."
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 2: the second sentence restates the first",
+			"text": "你签的是一项授权，不上链：Uniswap 的 Universal Router v2 可以无上限地动用你的 FIONA。此后它可以动用 FIONA。"
+		},
+		{
+			"case": "lido-stake",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 3 final: wrongly accepted (stETH is not returned)",
+			"text": "You deposit 1 ETH with Lido, which returns ≈0.999999 stETH to you."
+		},
+		{
+			"case": "safe-revoke",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 3 final: wrongly accepted (takes effect only once the Safe executes it) (re-recorded round 10: the spender is named Aave V3 Pool)",
+			"text": "你签名的是撤销 Aave V3 Pool 对 Safe 0x64C08d…E12f34 所持 LBTC 的动用权限，此后它不能再转走这些 LBTC。"
+		},
+		{
+			"case": "safe-revoke",
+			"locale": "zh",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 3: the execution condition said (re-recorded round 10: the spender is named Aave V3 Pool)",
+			"text": "你签名让 Safe 0x64C08d…E12f34 收回 Aave V3 Pool 动用其 LBTC 的授权，Safe 执行后它就不能再动用。"
+		},
+		{
+			"case": "batch",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 4 d1: wrongly accepted (the contract does not call disperseToken; the signer does)",
+			"text": "你授权 Disperse 动用你最多 0.5 USDC，再由它调用 disperseToken，模拟中 0.5 USDC 从你这里转出，其中 0.3 给 0xd8dA…6045，0.2 给 0xde0B…7BAe。"
+		},
+		{
+			"case": "batch",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 4 owner: a word for what is bought that no fact gives (套餐 for a pack)",
+			"text": "你授权 Disperse 动用你最多 0.5 USDC，再调用它的 disperseToken 买下一份套餐：0.3 USDC 给 0xd8dA…6045，0.2 USDC 给 0xde0B…7BAe。"
+		},
+		{
+			"case": "batch",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 4 owner: a word for what is bought that no fact gives (a subscription)",
+			"text": "You approve Disperse for up to 0.5 USDC, then call its disperseToken to buy a subscription: 0.3 USDC to 0xd8dA…6045 and 0.2 USDC to 0xde0B…7BAe."
+		},
+		{
+			"case": "batch",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "core round 25: 用完 only with the typed allowance_used_up relation (this recorded report predates it, so it has none)",
+			"text": "你经 Disperse 的 disperseToken 付出 0.5 USDC：0.3 给 0xd8dA…6045，0.2 给 0xde0B…7BAe，授权已用完。"
+		},
+		{
+			"case": "batch",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "core round 25: \"with the allowance\" only with the typed allowance_used relation (none in this recorded report)",
+			"text": "You pay 0.5 USDC through Disperse’s disperseToken, which takes it with the allowance: 0.3 to 0xd8dA…6045 and 0.2 to 0xde0B…7BAe."
+		},
+		{
+			"case": "radiant-typed",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 4b live (the report after the core fixed the card subject): control of the contract said as \"该账户\"; round 5: the facts type it a contract and the code rejects 账户 for it",
+			"text": "你签名把 LendingPoolAddressesProvider 的控制权交给 0x57ba89…eEFbf5，Safe 执行后生效，之后它可以控制该账户。"
+		},
+		{
+			"case": "batch-typed",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 5 owner: an approve-then-pull batch said as a walk (随后, 调用 1) and too long",
+			"text": "你授权 Disperse 动用你最多 0.5 USDC，随后调用它的 disperseToken，把 0.5 USDC 分给 0xd8dA…6045（0.3）和 0xde0B…7BAe（0.2）；它用调用 1 的授权转走，授权已用完。"
+		},
+		{
+			"case": "batch-typed",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 5 owner: the point-first form the typed relations support",
+			"text": "你付 0.5 USDC 给 Disperse 的 disperseToken：0.3 给 0xd8dA…6045，0.2 给 0xde0B…7BAe；刚授权的额度随即用完。"
+		},
+		{
+			"case": "batch-typed",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 5 owner: a walk (then) for an approve-then-pull batch",
+			"text": "You allow Disperse to take up to 0.5 USDC from you, then call its disperseToken to send 0.3 USDC to 0xd8dA…6045 and 0.2 USDC to 0xde0B…7BAe; the run uses that allowance, which is then used up."
+		},
+		{
+			"case": "batch-typed",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 5 owner: the point-first form",
+			"text": "You pay 0.5 USDC through Disperse’s disperseToken: 0.3 to 0xd8dA…6045 and 0.2 to 0xde0B…7BAe; the allowance you grant is used up at once."
+		},
+		{
+			"case": "bybit-2025",
+			"locale": "zh",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 6 owner: the change said as what it is",
+			"text": "你签名让 Safe 0x1Db92e…2dFCF4 把自己的实现换成 0xbDd077…969516 的代码，Safe 执行后生效。"
+		},
+		{
+			"case": "bybit-2025",
+			"locale": "en",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 6 owner: the change said as what it is",
+			"text": "You sign for the Safe 0x1Db92e…2dFCF4 to replace its implementation with the code at 0xbDd077…969516, once the Safe executes it."
+		},
+		{
+			"case": "approve-permit2",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6 owner: 只能按它的代码 reads as reassurance",
+			"text": "你允许 Permit2 无上限地动用你的 USDT；此后 Permit2 只能按它的代码动用 USDT。"
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6 owner: stacked qualifiers (至少 ≈)",
+			"text": "你用 5,000 USDC 经 Uniswap 的 Universal Router v2 换 USDT，至少收到 ≈5,009.01 USDT。"
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6 owner: stacked qualifiers (at least ≈)",
+			"text": "You swap 5,000 USDC through Uniswap's Universal Router v2 for at least ≈5,009.01 USDT."
+		},
+		{
+			"case": "utb-swap-fails",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6 owner: argument names said as roles",
+			"text": "You call swapAndExecute on UTB, with the target and paymentOperator set to 0x97CCDB…b15fD4 and your address as the refund; the simulation fails with \"SafeERC20: low-level call failed\", so none of it takes effect."
+		},
+		{
+			"case": "kevin-rose-seaport-2023",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6 owner: an order over its ceiling, the far deadline added",
+			"text": "你签了一张挂单，不上链：用 41 件、共 9 个系列的东西换回 0.000975 ETH，订单条款允许的人在此后都能成交；签名最晚可在 2032 年 12 月 31 日前提交。"
+		},
+		{
+			"case": "batch-left",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6: an allowance left in force (approve 1 USDC, disperse 0.5) dropped from the sentence",
+			"text": "你经 Disperse 的 disperseToken 付出 0.5 USDC：0.3 给 0xd8dA…6045，0.2 给 0xde0B…7BAe。"
+		},
+		{
+			"case": "batch-left",
+			"locale": "zh",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 6: what stays in force ends the sentence",
+			"text": "你经 Disperse 的 disperseToken 付出 0.5 USDC：0.3 给 0xd8dA…6045，0.2 给 0xde0B…7BAe；还留有 0.5 的授权，它之后仍可动用。"
+		},
+		{
+			"case": "batch-left",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 6: the remaining allowance dropped",
+			"text": "You pay 0.5 USDC through Disperse’s disperseToken: 0.3 to 0xd8dA…6045 and 0.2 to 0xde0B…7BAe."
+		},
+		{
+			"case": "batch-left",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 6: what stays in force ends the sentence",
+			"text": "You pay 0.5 USDC through Disperse’s disperseToken: 0.3 to 0xd8dA…6045 and 0.2 to 0xde0B…7BAe; 0.5 of the allowance stays in force."
+		},
+		{
+			"case": "bybit-2025",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 8 live: a clause on what the new code then does, after the replaced implementation (the card says it)",
+			"text": "You sign for the Safe 0x1Db92e…2dFCF4 to replace its implementation with the code at 0xbDd077…969516, once the Safe executes it; from then on that code may run as the Safe and hand it control."
+		},
+		{
+			"case": "bybit-2025",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 8 live: the same in Chinese",
+			"text": "你签名让 Safe 0x1Db92e…2dFCF4 把自己的实现换成 0xbDd077…969516 的代码，Safe 执行后生效；此后由该代码控制这个 Safe。"
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 7 live (owner: redundant): the unlimited amount said twice, \"all of your FIONA, now and later\"",
+			"text": "You sign an allowance, not a transaction: Uniswap's Universal Router v2 may take all of your FIONA, now and later, and the signature can be used until 20 Nov 2026, 13:23 UTC."
+		},
+		{
+			"case": "siwe",
+			"locale": "en",
+			"by": "check",
+			"expected": "accept",
+			"from": "round 8 live (2/2): the support check called the off-chain clause padding; for a sign-in it is the point",
+			"text": "You sign in to app.example.com; it is an off-chain signature and signing sends nothing to the chain by itself."
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 8 live: the writer said the pool is where the USDT goes (it is where the USDC goes; the USDT comes from it)",
+			"text": "You swap 5,000 USDC for at least 5,009.01 USDT through Uniswap's Universal Router v2, and the USDT goes to 0x3416cf…3527c6."
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 8 live: the expected amount and the minimum, the same figure, said twice (and success)",
+			"text": "你用 5,000 USDC 换 ≈5,009.01 USDT（经 Uniswap 的 Universal Router v2），至少收到 5,009.01 USDT；模拟会成功。"
+		},
+		{
+			"case": "siwe",
+			"locale": "en",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 8 live: kept after the fix",
+			"text": "You sign in to app.example.com; signing sends nothing to the chain by itself."
+		},
+		{
+			"case": "curve-dns-approve-2022",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 8 live: 数额不限 and 全部 together say the limit twice",
+			"text": "你一次授权 0x9Eb5F8…4e8881 动用你的 USDC，数额不限；此后它可以转走你全部的 USDC，直到你撤销。"
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 10: the limit said once; round 11 (blind test): rejected, the router’s own bound (only inside a trade you send) left out beside the card’s “only what that trade asks for”",
+			"text": "You sign an allowance, not a transaction: Uniswap's Universal Router v2 may take your FIONA with no limit, and the signature can be used until Nov 20, 2026, 13:23 UTC."
+		},
+		{
+			"case": "eip7702-batch-approve-2025",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 10 recording: one token of the ten named as if the whole (the card's later line names only the first)",
+			"text": "你一次授权 0x00008C…e90000 动用你的 10 种代币，数额不限；签完后它可以一直动用你的 HashAI，直到你收回。"
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "en",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11: the unlimited amount with the router’s own bound",
+			"text": "You sign an allowance, not a transaction: Uniswap's Universal Router v2 may spend your FIONA with no limit, but only inside a trade you send yourself, and only what that trade asks for."
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "zh",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11: the unlimited amount with the router’s own bound",
+			"text": "你授权 Uniswap 的 Universal Router v2 无上限地动用你的 FIONA，但它只能在你自己发起的交易里使用，且只用那笔交易要的数量；签名本身不上链。"
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "zh",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11 (blind test): a time not in the card’s form (13:23（UTC） beside the card’s own)",
+			"text": "你授权 Uniswap 的 Universal Router v2 无上限地动用你的 FIONA，但只在你自己发起的交易里；签名在 2026 年 11 月 20 日 13:23（UTC）前可用。"
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "en",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11: the minimum as the card’s exact figure",
+			"text": "You swap 5,000 USDC for at least 5,009.013824 USDT through Uniswap's Universal Router v2."
+		},
+		{
+			"case": "uniswapx-order",
+			"locale": "en",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11 (expert blind test F18): “at most 22,662.8” where the card says 22,662.707394",
+			"text": "You sign an order, not a transaction: you give at most 22,662.8 USDT for at least 12.53172 WETH, and afterwards whoever its terms allow can fill it."
+		},
+		{
+			"case": "send-usdc",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11 live: a transfer",
+			"text": "你把 300 USDC 轉給 0x5625…0A50。"
+		},
+		{
+			"case": "curve-dns-approve-2022",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11 live: an unlimited approval, until revoked",
+			"text": "你授權 0x9Eb5…8881 無上限地動用你的 USDC，直到你撤銷授權。"
+		},
+		{
+			"case": "bybit-2025",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11 live: the change said as what it is",
+			"text": "你簽名讓 Safe 0x1Db9…FCF4 把自己的實作合約換成 0xbDd0…9516 的程式碼，Safe 執行後生效。"
+		},
+		{
+			"case": "aave-borrow",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11 live: a borrow and its debt",
+			"text": "你向 Aave V3 Pool 借入 50 USDT，同時記下 ≈50 variableDebtEthUSDT 的債務。"
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "accept",
+			"from": "round 11 live: the unlimited amount with the router’s own bound",
+			"text": "你授權 Uniswap 的 Universal Router v2 無上限地動用你的 FIONA，這是鏈下簽名；之後它只能在你自己發出的交易裡動用 FIONA。"
+		},
+		{
+			"case": "send-usdc",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11: a Simplified character on a Traditional page (转)",
+			"text": "你把 300 USDC 转給 0x5625…0A50。"
+		},
+		{
+			"case": "curve-dns-approve-2022",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11: a mainland term in Traditional characters (調用)",
+			"text": "你授權 0x9Eb5…8881 調用你的 USDC，數額不限，直到你撤銷授權。"
+		},
+		{
+			"case": "approve-permit2",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11 live: 核准 / 花費者 (the glossary says 授權 / 被授權方)",
+			"text": "你授權 Permit2 動用你的 USDT，額度無上限；之後它只會在你於 Permit2 內核准的花費者或你另行簽署的許可下轉走你的 USDT。"
+		},
+		{
+			"case": "okx-swap-fails",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11: the programmer’s word for a failed run (回滾)",
+			"text": "你呼叫 DexRouter 的 uniswapV3SwapTo，但模擬失敗並回滾：只收到 127.937824 USDT，低於要求的最少 128.812731 USDT。"
+		},
+		{
+			"case": "venus-update-delegate-2025",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11 live: a bracket left open (\"（委託。\")",
+			"text": "你把 Unitroller 的操作權委託給 0x7fd8…202a，讓它代你的帳戶操作（委託。"
+		},
+		{
+			"case": "permit2-signature",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11: the unlimited amount alone, beside the card’s bound",
+			"text": "你授權 Uniswap 的 Universal Router v2 無上限地動用你的 FIONA，這是鏈下簽名。"
+		},
+		{
+			"case": "uniswap-swap",
+			"locale": "zh-TW",
+			"by": "code",
+			"expected": "reject",
+			"from": "round 11 (F18): a minimum shortened",
+			"text": "你用 5,000 USDC 透過 Uniswap 的 Universal Router v2 兌換 USDT，至少收到 5,009.01 USDT。"
+		}
+	]
+}

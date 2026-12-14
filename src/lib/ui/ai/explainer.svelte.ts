@@ -2,21 +2,29 @@
  * "Explain in plain language", as state shared by the ticket's button and
  * the message under the ticket: an explicit action that sends the report
  * (never keys) to Elume's server, where a language model restates it in a
- * few sentences, each checked against the evidence it cites. The first use
- * asks once, inline, before sending; later the button just runs. Every
- * state of the API ends as one line with at most one action.
+ * few sentences, each checked against the evidence it cites. Every state of
+ * the API ends as one line with at most one action; none is "no block".
+ *
+ * Signed in with points to spend it runs by itself (the owner's rule), from the first time.
+ * Until the visitor has answered once, a notice beside the automatic result says that it ran
+ * by itself and what it costs, with "ask me each time" (kept in localStorage) and a dismiss.
+ * Every classified request can be asked: the answer always has the plain paragraph ("In plain
+ * words"), with supplement lines where the called code adds something. When the report alone
+ * shows that no supplement line can be asked (`certainSkipOf`, the very check the server makes
+ * first), it is not run by itself: the button stays, and the paragraph comes on asking.
  */
 import { untrack } from 'svelte';
 import { postExplain, reportJson, type ApiError } from '#lib/account/api.ts';
 import { account, unauthorized, type Resume } from '#lib/account/session.svelte.ts';
 import type { Config, ExplainResult } from '#lib/account/types.ts';
-import { EXPLAIN_LOCALES, isExplainLocale } from '#lib/explain/locales.ts';
+import { isExplainLocale } from '#lib/explain/locales.ts';
 import type { InspectView } from '#lib/core/inspect.ts';
 import type { Inspection } from '../deeplink.ts';
 import { i18n, LOCALES } from '../i18n/index.svelte.ts';
 import { gather } from '../report/gather.ts';
 import { fnv } from '../identity/hash.ts';
 import { briefOf } from './brief.ts';
+import { certainSkipOf } from '#lib/explain/skip.ts';
 import { cacheEntry, readCacheEntry, type CachedExplanation } from './cache.ts';
 
 export type Phase =
@@ -35,6 +43,16 @@ const CONSENT = 'elume.ai.consent';
 const VIA_SUB3 = 'elume.ai.via-sub3';
 /** "1": explain as soon as a report is complete; "0": asked, declined; absent: not asked. */
 const AUTO = 'elume.ai.auto';
+/**
+ * The "explain automatically" setting, for the account page (where it lives): '1' on, '0' ask
+ * each time, null not answered yet (on, with a notice beside the first automatic result).
+ */
+export function autoExplainSetting(): string | null {
+	return typeof localStorage === 'undefined' ? null : read(local, AUTO);
+}
+export function setAutoExplain(on: boolean): void {
+	write(local, AUTO, on ? '1' : '0');
+}
 const CACHE = 'elume.explain.';
 /** How many explanations were asked for by hand: the auto offer comes after the second. */
 const MANUAL = 'elume.ai.manual';
@@ -82,24 +100,26 @@ export class Explainer {
 			if (this.phase.kind !== 'waiting' || this.pending > 0) return;
 			untrack(() => void this.#send());
 		});
-		// A complete report: an explanation already made for it this session
-		// shows at once; with "explain automatically" on, one is asked for.
+		// A complete report: nothing to add (decided from the report alone) is said at once; an
+		// explanation already made for it this session shows at once; signed in with a plan or
+		// points to spend one is asked for by itself (with the notice beside it until answered once).
 		$effect(() => {
 			if (!this.report || this.pending > 0 || this.phase.kind !== 'idle') return;
 			const run = this.#get().run;
 			untrack(() => {
+				const skip = this.#certainSkip();
 				const cached = this.#cached();
 				if (cached) {
-					// Asked for before (nothing to add, too): said again, never no block at all.
+					this.#notice = false;
 					this.#phaseRun = run;
 					this.#phase = { kind: 'done', result: cached.result, asked: cached.asked };
-				} else if (
-					this.canAuto &&
-					this.autoSetting !== '0' &&
-					(this.autoSetting === '1' || this.consented || account.signedIn)
-				) {
-					// Contract 6: a signed-in visitor with allowance or credits who agreed once gets it by itself.
+				} else if (!skip && this.canAuto && this.autoSetting !== '0') {
+					// Run by itself only where a supplement line may come; the plain paragraph alone
+					// (a certain skip of the lines) is on asking, never charged unasked.
+					// Contract 6: a signed-in visitor with points to spend gets it by itself,
+					// the first time too; not yet answered, the notice goes beside the result.
 					this.#asked = false;
+					this.#notice = this.autoSetting === null;
 					void this.#send();
 				}
 			});
@@ -133,16 +153,19 @@ export class Explainer {
 	get unavailable() {
 		const config = this.config;
 		return (
+			// A page in a language the AI sentence is not written in: no AI at all (never another
+			// language's sentence, never an offer to make one).
+			!isExplainLocale(i18n.code) ||
 			!!account.configError ||
 			(config !== null && (!config.ai.enabled || (config.billing !== 'off' && !config.sub3)))
 		);
 	}
-	/** Signed in with a plan or credits (or billing off): may explain without asking each time. */
+	/** Signed in with points to spend (or billing off): may explain without asking each time. */
 	get canAuto() {
 		if (this.unavailable || this.needsSignIn || !this.config) return false;
 		if (this.config.billing === 'off') return true;
 		const a = account.account;
-		return !!a && (!!a.membership || a.credits > 0);
+		return !!a && (a.points?.left ?? 0) > 0;
 	}
 	/** Offer the auto setting once, after the second explanation asked for by hand. */
 	get offerAuto() {
@@ -157,9 +180,54 @@ export class Explainer {
 		this.autoSetting = on ? '1' : '0';
 		write(local, AUTO, this.autoSetting);
 	}
-	#key(): string | null {
+	/** An automatic run made before the visitor answered the notice: it shows beside the result. */
+	#notice = $state(false);
+	/** The notice beside an automatic result: ran by itself, what it costs, "ask me each time". */
+	get autoNotice() {
+		const p = this.phase;
+		return (
+			this.#notice &&
+			this.autoSetting === null &&
+			(p.kind === 'done' || p.kind === 'error') &&
+			!(p.kind === 'done' && p.asked)
+		);
+	}
+	/** The notice answered: keep running by itself (dismissed), or ask each time from now on. */
+	answerAutoNotice(auto: boolean) {
+		this.setAuto(auto);
+		this.#notice = false;
+	}
+	/** The points an automatic run costs (null: not said, e.g. billing off). */
+	get autoPoints(): number | null {
+		const config = this.config;
+		return config && config.billing !== 'off' ? explainPoints(config) : null;
+	}
+	/** Whether explanations are charged here at all (billing on). */
+	get billed() {
+		return !!this.config && this.config.billing !== 'off';
+	}
+	#skipMemo: { run: number; locale: string; result: ExplainResult | null } | null = null;
+	/**
+	 * Nothing for the AI to add, decided from the report alone (`certainSkipOf`, the check the
+	 * server makes before anything else): the answer it would give, made here, free.
+	 */
+	#certainSkip(): ExplainResult | null {
+		const run = this.#get().run;
+		const locale = this.locale;
+		if (this.#skipMemo?.run === run && this.#skipMemo.locale === locale)
+			return this.#skipMemo.result;
+		let result: ExplainResult | null = null;
+		if (this.report && this.pending === 0) {
+			const skip = certainSkipOf(reportJson(this.view.result) as never);
+			if (skip) result = skippedResult(skip.why, locale);
+		}
+		this.#skipMemo = { run, locale, result };
+		return result;
+	}
+	/** The session cache's key for this report in `locale` (default: the one asked for now). */
+	#key(locale = this.locale): string | null {
 		const body = JSON.stringify(reportJson(this.view.result));
-		return `${CACHE}${fnv(body).toString(36)}${fnv(body, 0x9747b28c).toString(36)}.${this.locale}`;
+		return `${CACHE}${fnv(body).toString(36)}${fnv(body, 0x9747b28c).toString(36)}.${locale}`;
 	}
 	#cached(): CachedExplanation | null {
 		const key = this.#key();
@@ -167,16 +235,27 @@ export class Explainer {
 	}
 
 	/**
-	 * What the explain link is before the click: it needs a sign-in and costs
-	 * about this much, or how many are left this month; null when it is free.
+	 * What the explain button says before the click: it needs a sign-in, and what one
+	 * request costs in points; null when it is free (billing off).
 	 */
-	get note(): { kind: 'signin'; price: string | null } | { kind: 'left'; n: number } | null {
+	get note(): { kind: 'signin' | 'cost'; points: number | null } | null {
 		const config = this.config;
 		if (!config || config.billing === 'off' || this.unavailable) return null;
-		if (this.needsSignIn) return { kind: 'signin', price: explainPrice(config) };
-		const a = account.account?.allowance?.explain;
-		if (a && a.limit > 0) return { kind: 'left', n: Math.max(0, a.limit - a.used) };
-		return null;
+		return { kind: this.needsSignIn ? 'signin' : 'cost', points: explainPoints(config) };
+	}
+	/** For a 402: why (`no_points`: buy a pack; `no_plan`: subscribe), and pack points frozen meanwhile. */
+	get shortfall(): { reason: 'no_points' | 'no_plan'; frozen: number } | null {
+		const p = this.phase;
+		if (p.kind !== 'error' || p.error.status !== 402) return null;
+		const body = p.error.body as Record<string, unknown>;
+		const frozen = Number(body?.frozen ?? account.account?.points?.frozen ?? 0);
+		const reason =
+			body?.reason === 'no_plan' || body?.reason === 'no_points'
+				? body.reason
+				: account.account?.membership?.active
+					? 'no_points'
+					: 'no_plan';
+		return { reason, frozen: Number.isFinite(frozen) ? frozen : 0 };
 	}
 	/** The visitor agreed once to send reports for explanation (remembered). */
 	get consented() {
@@ -196,15 +275,19 @@ export class Explainer {
 	get offered() {
 		return LOCALES.filter((l) => isExplainLocale(l.code));
 	}
+	/**
+	 * Always the page's language: an explanation in another language is never asked for or shown.
+	 * A page whose language has no AI sentence is `unavailable` (nothing is asked); its locale is
+	 * then the page's own code, which the server refuses.
+	 */
 	get locale(): string {
-		if (this.picked && isExplainLocale(this.picked)) return this.picked;
-		return isExplainLocale(i18n.code) ? i18n.code : Object.keys(EXPLAIN_LOCALES)[0];
+		return i18n.code;
 	}
 	get brief() {
 		const p = this.phase;
 		return p.kind === 'done' ? briefOf(p.result.explanation) : null;
 	}
-	/** For a 402: the one offer to act on (a plan first, else a pack). */
+	/** For a 402: the one offer to act on (the plan without one, else a point pack). */
 	get offer(): Offer | null {
 		const p = this.phase;
 		if (p.kind !== 'error' || p.error.status !== 402) return null;
@@ -215,12 +298,12 @@ export class Explainer {
 				? { title: String(o.title ?? o.name ?? o.item ?? ''), price: o.price, url: o.url, kind }
 				: null;
 		};
-		return (
-			pick(body?.subscribe, 'plan') ??
-			pick(body?.checkout, 'pack') ??
-			pick(account.account?.purchase.subscribe, 'plan') ??
-			pick(account.account?.purchase.packs, 'pack')
-		);
+		// Out of points with a plan: a pack; without a plan: the plan (packs only top one up).
+		const fallback =
+			this.shortfall?.reason === 'no_points'
+				? pick(account.account?.purchase.packs, 'pack')
+				: pick(account.account?.purchase.subscribe, 'plan');
+		return pick(body?.subscribe, 'plan') ?? pick(body?.checkout, 'pack') ?? fallback;
 	}
 
 	#resume(): Resume {
@@ -303,18 +386,35 @@ export class Explainer {
 			return;
 		}
 		const run = this.#get().run;
-		const cached = this.#cached();
 		const asked = this.#asked;
+		// Asked: always the server (the plain paragraph is made for every request; a certain
+		// skip of the supplement lines costs the server no line model and no source fetch).
+		const cached = this.#cached();
 		if (cached) {
 			this.#set({ kind: 'done', result: cached.result, asked: asked || cached.asked });
 			return;
 		}
 		this.#set({ kind: 'loading' });
-		const answer = await postExplain(account.token, reportJson(this.view.result), this.locale);
+		// The report and language this answer is for, fixed before the wait: a language picked
+		// meanwhile must not file this answer under the other language.
+		const locale = this.locale;
+		const key = this.#key(locale);
+		const fresh = this.#fresh;
+		this.#fresh = false;
+		const answer = await postExplain(
+			account.token,
+			reportJson(this.view.result),
+			locale,
+			this.#get().inspection?.at ?? null,
+			fresh,
+			// The first sentence shown as soon as it passed; the whole replaces it (it starts with it).
+			(first) => {
+				if (this.#get().run === run) this.#set({ kind: 'done', result: first, asked });
+			}
+		);
 		if (this.#get().run !== run) return;
 		if (answer.ok) {
 			this.#set({ kind: 'done', result: answer.data, asked });
-			const key = this.#key();
 			if (key) write(session, key, cacheEntry(answer.data, asked));
 			void account.refresh();
 			return;
@@ -328,29 +428,55 @@ export class Explainer {
 		this.#set({ kind: 'error', error: answer });
 	}
 
-	/** Run again (another language, after an error). */
+	/**
+	 * Re-explain is offered only to an account that can pay for it: a new run costs a point
+	 * (`againPoints`; null: billing off, free). Not offered once the day's bound on runs that
+	 * made nothing is reached.
+	 */
+	get canAgain(): boolean {
+		if (this.unavailable || this.needsSignIn || !this.config) return false;
+		const p = this.phase;
+		if (p.kind === 'done' && p.result.exhausted) return false;
+		if (this.config.billing === 'off') return true;
+		const left = account.account?.points?.left ?? 0;
+		return left >= (explainPoints(this.config) ?? 1);
+	}
+	get againPoints(): number | null {
+		return this.billed ? explainPoints(this.config) : null;
+	}
+	/** Re-explain: asked anew of the server (its stored result not served), never looped. */
 	again() {
 		this.#asked = true;
+		this.#fresh = true;
 		const key = this.#key();
 		if (key) write(session, key, null);
 		void this.#go();
 	}
+	#fresh = false;
 }
 
-/**
- * One explanation's price in USD ("$0.04"): the server's figure when it sends one,
- * else the cheapest pack's price per credit times the credits an explanation takes;
- * null (not shown) rather than a guess.
- */
-export function explainPrice(config: Config | null): string | null {
-	const p = config?.prices;
-	if (!p) return null;
-	if (p.usd?.explain) return price(p.usd.explain);
-	const credits = Number(p.pack?.credits);
-	const cost = Number(p.pack?.price);
-	if (!(credits > 0) || !(cost >= 0) || !(p.explain > 0)) return null;
-	const each = (cost / credits) * p.explain;
-	return `$${each < 0.01 ? each.toPrecision(1) : each.toFixed(2)}`;
+/** The server's answer for a certain skip, made in the browser (no call, no charge). */
+function skippedResult(why: string, locale: string): ExplainResult {
+	return {
+		explanation: {
+			locale,
+			lines: [],
+			skipped: why,
+			more: { risks: 0, unknowns: 0 },
+			verified: true,
+			degraded: false,
+			turns: 0,
+			model: 'none'
+		},
+		evidence: [],
+		charged: { kind: 'free', points: 0, reason: 'nothing_to_add' }
+	};
+}
+
+/** Points one explanation costs, as the server publishes it (null: not said). */
+export function explainPoints(config: Config | null): number | null {
+	const n = Number(config?.prices?.perRequest);
+	return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 export const price = (p: string | number) =>

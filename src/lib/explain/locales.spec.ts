@@ -1,5 +1,6 @@
 // The locale registry: every registered locale is complete, its worked
 // example passes the strict review, and its patterns apply in every locale.
+import { AI_TABLE_KEYS } from '#lib/locale/registry.ts';
 import { describe, expect, it } from 'vitest';
 import { evidenceOf } from './evidence.ts';
 import type { GistPoint } from './evidence.ts';
@@ -13,9 +14,10 @@ import { numberWordsIn, review, verdictIn } from './validate.ts';
 const locales = Object.entries(EXPLAIN_LOCALES);
 
 describe('EXPLAIN_LOCALES', () => {
-	it('registers en and zh', () => {
-		expect(Object.keys(EXPLAIN_LOCALES)).toEqual(['en', 'zh']);
+	it('registers en, zh and zh-TW', () => {
+		expect(Object.keys(EXPLAIN_LOCALES)).toEqual(['en', 'zh', 'zh-TW']);
 		expect(isExplainLocale('zh')).toBe(true);
+		expect(isExplainLocale('zh-TW')).toBe(true);
 		expect(isExplainLocale('it')).toBe(false);
 		expect(isExplainLocale('constructor')).toBe(false);
 	});
@@ -23,7 +25,7 @@ describe('EXPLAIN_LOCALES', () => {
 	it.each(locales)('%s has every part, none empty', (code, l) => {
 		expect(l.name).toMatch(/\S/);
 		expect(l.nativeName).toMatch(/\S/);
-		expect(l.tags).toContain(code);
+		expect(l.tags).toContain(code.toLowerCase());
 		expect(l.verdicts.length).toBeGreaterThan(0);
 		expect(l.numberWords.flags).toContain('g');
 		expect(l.reporting).toBeInstanceOf(RegExp);
@@ -49,7 +51,9 @@ describe('EXPLAIN_LOCALES', () => {
 		'%s: its patterns catch something and are applied in every locale',
 		(_code, l) => {
 			// Each locale's first verdict pattern matches its own example word, in any explanation.
-			const sample = { en: 'This is safe.', zh: '这是安全的。' }[_code as 'en' | 'zh'];
+			const sample = { en: 'This is safe.', zh: '这是安全的。', 'zh-TW': '這是安全的。' }[
+				_code as 'en' | 'zh' | 'zh-TW'
+			];
 			expect(l.verdicts.some((re) => re.test(sample))).toBe(true);
 			expect(verdictIn(sample)).not.toBeNull();
 		}
@@ -58,7 +62,16 @@ describe('EXPLAIN_LOCALES', () => {
 	it('resolves tags to registered locales, and nothing else', () => {
 		expect(explainLocaleOf('en-US')).toBe('en');
 		expect(explainLocaleOf('zh-Hans')).toBe('zh');
+		expect(explainLocaleOf('zh-CN')).toBe('zh');
+		expect(explainLocaleOf('zh')).toBe('zh');
+		// Taiwan is its own locale, never folded into zh (Simplified), nor into another Traditional one.
+		// zh-TW: tables written, not shown (registry `aiTables`): only where those are asked for.
 		expect(explainLocaleOf('zh-TW')).toBeNull();
+		expect(explainLocaleOf('zh-TW', AI_TABLE_KEYS)).toBe('zh-TW');
+		expect(explainLocaleOf('zh-tw', AI_TABLE_KEYS)).toBe('zh-TW');
+		expect(explainLocaleOf('zh-Hant-TW', AI_TABLE_KEYS)).toBe('zh-TW');
+		expect(explainLocaleOf('zh-HK')).toBeNull();
+		expect(explainLocaleOf('zh-Hant')).toBeNull();
 		expect(explainLocaleOf('it')).toBeNull();
 	});
 
@@ -229,7 +242,7 @@ describe('gist templates', () => {
 		// What the request is comes first, unqualified; only the return is the test run's, cut short.
 		expect(l.simulated.test(text)).toBe(true);
 		expect(l.simulated.test(text.split(/[;；]/)[0])).toBe(false);
-		expect(text).toMatch(/(?:about|约) 183\.366 USDC/);
+		expect(text).toMatch(/(?:about|约|約) 183\.366 USDC/);
 		expect(text).not.toContain('183.366931');
 	});
 
@@ -246,10 +259,12 @@ describe('gist templates', () => {
 				}),
 				`USDC ${T}`
 			);
-		// A known protocol by its name; a source name as the source's; anything else by address.
+		// A known protocol by its name; a source name as the name itself (its basis is kept typed,
+		// shown in 依据 / Basis); anything else by address.
 		expect(named('KnownProtocol')).toContain('Permit2');
 		expect(named('KnownProtocol')).not.toContain(A);
-		expect(named('ContractName')).toMatch(/its source calls Permit2|源码自称 Permit2/);
+		expect(named('ContractName')).toContain('Permit2');
+		expect(named('ContractName')).not.toMatch(/its source calls|源码自称/);
 		expect(named('SelfDeclared')).not.toContain('Permit2');
 		expect(named('SelfDeclared')).toContain(A);
 	});

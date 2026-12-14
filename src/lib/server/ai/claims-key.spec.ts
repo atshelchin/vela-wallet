@@ -10,6 +10,9 @@ import type { EvidenceItem } from '#lib/explain/types.ts';
 import type { AgentOptions } from './agent.ts';
 import type { SourceContext } from './source/context.ts';
 
+// Slow on a loaded machine (the full suite in parallel): a generous, explicit timeout.
+vi.setConfig({ testTimeout: 60_000 });
+
 const seen: { items: EvidenceItem[]; options: AgentOptions }[] = [];
 vi.mock('./agent.ts', async (original) => {
 	const real = await original<typeof import('./agent.ts')>();

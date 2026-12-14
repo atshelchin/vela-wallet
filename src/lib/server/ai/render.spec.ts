@@ -1,6 +1,6 @@
 // One set of claims per request, rendered per locale; the same claims again from the cache.
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY_ZH, RENDER_SYSTEM, renderLines, renderingProblem } from './render.ts';
+import { GLOSSARY_ZH, renderLines, renderingProblem, renderSystem } from './render.ts';
 import type { ChatProvider } from './provider.ts';
 import { MemoryStore } from './source/store.ts';
 
@@ -151,8 +151,18 @@ describe('quoted text', () => {
 });
 
 describe('the zh glossary', () => {
+	it('keeps "Safe" (the wallet) as its name, never 金库', () => {
+		const en = "The source shows the Safe's ETH and tokens can be moved by sweepETH.";
+		expect(
+			renderingProblem(en, '按合约源码，Safe 的 ETH 和代币可以被 sweepETH 转走。', 'zh')
+		).toBeNull();
+		expect(
+			renderingProblem(en, '按合约源码，金库的 ETH 和代币可以被 sweepETH 转走。', 'zh')
+		).toMatch(/must be rendered as Safe/);
+	});
+
 	it('is in the prompt, and a rendering that uses another word is refused', () => {
-		for (const g of GLOSSARY_ZH) expect(RENDER_SYSTEM).toContain(`${g.en} → ${g.zh}`);
+		for (const g of GLOSSARY_ZH) expect(renderSystem('zh')).toContain(`${g.en} → ${g.said}`);
 		const en = 'The source shows it would pay the merchant and the treasury.';
 		expect(renderingProblem(en, '按合约源码，本会付给商户和金库。', 'zh')).toBeNull();
 		expect(renderingProblem(en, '按合约源码，本会付给商家和国库。', 'zh')).toMatch(
@@ -208,7 +218,7 @@ describe('renderLines', () => {
 		basis: 'Inference' as const
 	};
 
-	it('renders a failed line once more with the reason, and only then falls back', async () => {
+	it('renders a failed line once more with the reason, and only then drops it (never English)', async () => {
 		const p = replying(['按合约源码，本会付给商家。'], ['按合约源码，本会付给商户。']);
 		const out = await renderLines([line], 'zh', items, [], p, 'm');
 		expect(out.firstFailures).toBe(1);
@@ -217,8 +227,45 @@ describe('renderLines', () => {
 		expect(p.asked[1]).toContain('must be rendered as 商户');
 		const bad = replying(['按合约源码，本会付给商家。'], ['按合约源码，本会付给商家。']);
 		const twice = await renderLines([line], 'zh', items, [], bad, 'm');
-		expect(twice.lines[0]).toMatchObject({ fallback: true, text: line.text });
+		// Decision D6: the line is dropped, never shown as its English on the Chinese page.
+		expect(twice.lines).toEqual([]);
+		expect(twice.fallbacks).toBe(1);
 		expect(twice.calls).toHaveLength(2);
+	});
+
+	it('refuses a "rendering" that came back in English, then drops the line (D6)', async () => {
+		// A line every other check passes as it is (no hedge, no glossary word to render).
+		const plainLine = {
+			text: 'It sends the USDC to the other account.',
+			cites: ['E1'],
+			basis: 'Inference' as const
+		};
+		const sent = [
+			{
+				id: 'E1',
+				group: 'effect' as const,
+				section: 'Effects',
+				label: 'Transfer: USDC',
+				text: '5 USDC to the other account',
+				basis: 'Verified' as const,
+				basisDetail: ''
+			}
+		];
+		const english = replying([plainLine.text], [plainLine.text]);
+		const out = await renderLines([plainLine], 'zh', sent, [], english, 'm');
+		expect(out.firstFailures).toBe(1);
+		expect(english.asked[1]).toMatch(/not in the page's language/);
+		expect(out.lines).toEqual([]);
+		// Rendered with Traditional characters on the Simplified page: refused too.
+		const traditional = replying(['它把 USDC 轉給這個帳戶。'], ['它把 USDC 轉給這個帳戶。']);
+		const t = await renderLines([plainLine], 'zh', sent, [], traditional, 'm');
+		expect(traditional.asked[1]).toMatch(/Traditional/);
+		expect(t.lines).toEqual([]);
+		// The same line in Chinese: kept.
+		const ok = replying(['它把 USDC 转给另一个账户。']);
+		expect((await renderLines([plainLine], 'zh', sent, [], ok, 'm')).lines[0]?.text).toBe(
+			'它把 USDC 转给另一个账户。'
+		);
 	});
 });
 

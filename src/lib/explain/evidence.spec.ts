@@ -151,8 +151,13 @@ describe('evidenceOf on real reports (offline core)', () => {
 			basis: 'Verified'
 		});
 		expect(find(items, 'What it lets someone do', grant).basis).toBe('Inference');
-		expect(find(items, 'Part of the proceeds go to another address')).toMatchObject({
-			group: 'risk',
+		// Core round 23: a 0.01% output to another address is a fee (a fact), not a share of the
+		// proceeds (a risk): only a material share is the finding.
+		expect(items.filter((i) => i.label === 'Part of the proceeds goes to another address')).toEqual(
+			[]
+		);
+		expect(find(items, 'A fee output to another address')).toMatchObject({
+			group: 'signature',
 			section: 'Signature'
 		});
 		for (const unknown of [

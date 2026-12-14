@@ -7,6 +7,7 @@
  * and name comes out of the table attached to its owner, and the role grammar
  * below refuses a token used in a role it does not have.
  */
+import { byLang } from './lang.ts';
 import { displayName } from '#lib/identity/name.ts';
 import { byAgreement, type GistPartyPoint, type GistPoint } from './evidence.ts';
 import type { ExplainLocaleCode } from './locales.ts';
@@ -21,7 +22,11 @@ export interface Entity {
 	roles: string[];
 	kind: EntityKind;
 	address: string;
-	/** The name the core gives it, with how it knows (never a free-text name). */
+	/**
+	 * The name the core gives it, with how it knows (never a free-text name). Core round 25: how
+	 * it is known stays here, typed (`kind` ContractName: its source's name), never inside the
+	 * display ("Disperse", not "the contract its source calls Disperse"); the grade says the basis.
+	 */
 	name?: { text: string; kind: string; basis: string };
 	/** How {{token}} reads, per locale. */
 	display: Record<ExplainLocaleCode, string>;
@@ -64,7 +69,12 @@ export function entitiesOf(gist: GistPoint[], items: EvidenceItem[]): Entity[] {
 			if (opts.asset && known.kind !== 'you') {
 				// A token contract reads as its token, whatever role it first came in with.
 				known.kind = 'token contract';
-				if (opts.asset.symbol) known.display = { en: opts.asset.symbol, zh: opts.asset.symbol };
+				if (opts.asset.symbol)
+					known.display = {
+						en: opts.asset.symbol,
+						zh: opts.asset.symbol,
+						'zh-TW': opts.asset.symbol
+					};
 			}
 			return;
 		}
@@ -82,7 +92,7 @@ export function entitiesOf(gist: GistPoint[], items: EvidenceItem[]): Entity[] {
 					: SAID(id)
 						? id!.name
 						: id?.kind === 'ContractName'
-							? `the contract its source calls ${id.name}`
+							? id.name
 							: address,
 			zh: opts.asset?.symbol
 				? opts.asset.symbol
@@ -91,7 +101,16 @@ export function entitiesOf(gist: GistPoint[], items: EvidenceItem[]): Entity[] {
 					: SAID(id)
 						? displayName(id!.name, 'zh', id!.kind)
 						: id?.kind === 'ContractName'
-							? `源码自称 ${id.name} 的合约`
+							? id.name
+							: address,
+			'zh-TW': opts.asset?.symbol
+				? opts.asset.symbol
+				: opts.name
+					? displayName(opts.name, 'zh-TW', 'KnownProtocol')
+					: SAID(id)
+						? displayName(id!.name, 'zh-TW', id!.kind)
+						: id?.kind === 'ContractName'
+							? id.name
 							: address
 		};
 		const e: Entity = {
@@ -109,7 +128,9 @@ export function entitiesOf(gist: GistPoint[], items: EvidenceItem[]): Entity[] {
 		(i) => i.section === 'Request' && ['From', 'Signer', 'Sender'].includes(i.label)
 	)?.text;
 	if (signer && ADDRESS.test(signer)) {
-		add('signer', 'signer', signer, { display: { en: 'your account', zh: '你的账户' } });
+		add('signer', 'signer', signer, {
+			display: { en: 'your account', zh: '你的账户', 'zh-TW': '你的帳戶' }
+		});
 		byAddress.get(signer.toLowerCase())!.kind = 'you';
 	}
 	const points = byAgreement(gist).filter((p) => p.kind !== 'NoMovement');
@@ -168,11 +189,21 @@ export function substitute(text: string, entities: Entity[], locale: ExplainLoca
 			// "the account {{signer}}" reads as "your account".
 			.replace(/账户\s*你的账户/g, '你的账户')
 			.replace(/你的账户的账户/g, '你的账户')
+			.replace(/帳戶\s*你的帳戶/g, '你的帳戶')
+			.replace(/你的帳戶的帳戶/g, '你的帳戶')
 			.replace(/\b(?:the )?account your account\b/gi, 'your account')
 			// A source's name said again beside its display ("源码自称 X 的合约（源码自称 X）").
 			.replace(/(源码自称 ([^\s（）]+) 的合约)\s*（源码自称 \2）/g, '$1')
+			.replace(/(原始碼自稱 ([^\s（）]+) 的合約)\s*（原始碼自稱 \2）/g, '$1')
 			.replace(
 				/(the contract its source calls ([^\s()]+))\s*\((?:its source calls|which its source calls|named in its source) \2\)/g,
+				'$1'
+			)
+			// A source's name beside a display that is that name ("Disperse（源码自称 Disperse）"): once.
+			.replace(/(?<![\w.])([A-Za-z_][\w.]*)\s*（源码自称 \1）/g, '$1')
+			.replace(/(?<![\w.])([A-Za-z_][\w.]*)\s*（原始碼自稱 \1）/g, '$1')
+			.replace(
+				/(?<![\w.])([A-Za-z_][\w.]*)\s*\((?:its source calls(?: it)?|which its source calls|named in its source) \1\)/g,
 				'$1'
 			)
 			// A name given twice ("X (X)") reads once.
@@ -329,6 +360,62 @@ const GRAMMAR: {
 		re: /结算合约\s*\{\{([a-z_\d]+)\}\}/g,
 		allowed: ['via', 'target', 'called', 'spender'],
 		says: '结算'
+	},
+	// 繁體中文（台灣）：同樣的角色文法，用台灣的說法（呼叫、轉給、動用、撤銷、透過、程式碼）。
+	{
+		locale: 'zh-TW',
+		re: /對\s*\{\{([a-z_\d]+)\}\}\s*(?:發起)?(?:呼叫|調用)/g,
+		allowed: CALLED,
+		says: '被呼叫'
+	},
+	{ locale: 'zh-TW', re: /(?:呼叫|調用)\s*\{\{([a-z_\d]+)\}\}/g, allowed: CALLED, says: '被呼叫' },
+	{
+		locale: 'zh-TW',
+		re: /(?:轉給|發給|發送給|付給|匯給|轉到|收款方(?:是)?|接收方(?:是)?)\s*\{\{([a-z_\d]+)\}\}/g,
+		allowed: RECEIVES,
+		says: '收款'
+	},
+	{
+		locale: 'zh-TW',
+		re: /(?:讓|允許|給|授權)\s*\{\{([a-z_\d]+)\}\}[^。；]{0,24}?(?:動用|轉走|取走|代表)/g,
+		allowed: SPENDS,
+		says: '可以動用'
+	},
+	{
+		locale: 'zh-TW',
+		re: /\{\{([a-z_\d]+)\}\}\s*(?:之後)?(?:可以|能|可)[^。；]{0,8}?(?:動用|轉走|取走)/g,
+		allowed: SPENDS,
+		says: '可以動用'
+	},
+	{
+		locale: 'zh-TW',
+		re: /(?:撤銷|收回|取消)\s*\{\{([a-z_\d]+)\}\}\s*(?:對|的|動用)/g,
+		allowed: SPENDS,
+		says: '持有授權'
+	},
+	{
+		locale: 'zh-TW',
+		re: /(?:賣出|賣掉|用)\s*\{\{([a-z_\d]+)\}\}\s*(?:換|兌換)/g,
+		allowed: ['asset'],
+		says: '被賣出'
+	},
+	{
+		locale: 'zh-TW',
+		re: /(?:經由|經過|透過|通過|經)\s*\{\{([a-z_\d]+)\}\}/g,
+		allowed: [...CALLED, 'spender'],
+		says: '被經過'
+	},
+	{
+		locale: 'zh-TW',
+		re: /\{\{([a-z_\d]+)\}\}[^。；]{0,30}?(?:它的|其)程式碼決定(?:這筆|這次|這個)?呼叫/g,
+		allowed: CALLED,
+		says: '的程式碼決定呼叫做什麼'
+	},
+	{
+		locale: 'zh-TW',
+		re: /結算合約\s*\{\{([a-z_\d]+)\}\}/g,
+		allowed: ['via', 'target', 'called', 'spender'],
+		says: '結算'
 	}
 ];
 
@@ -354,8 +441,14 @@ export function entityProblems(
 	}
 	// "{{party}}'s …" where {{party}} reads as a phrase ("the contract its source calls X"):
 	// the English comes out garbled. Write "… of {{party}}".
-	if (locale === 'en') {
-		for (const m of text.matchAll(/\{\{([a-z_0-9]+)\}\}['’]s\b/g)) {
+	// (A possessive glued to a token: English's "'s"; none in Chinese.)
+	const possessive = byLang(locale, {
+		en: /\{\{([a-z_0-9]+)\}\}['’]s\b/g,
+		zh: null,
+		'zh-TW': null
+	});
+	if (possessive) {
+		for (const m of text.matchAll(possessive)) {
 			const e = by.get(m[1]);
 			if (e && /\s/.test(e.display.en)) {
 				out.push({
@@ -379,7 +472,7 @@ export function entityProblems(
 	// "this contract" / "这个合约" with no entity token in the line: which one is not said.
 	if (
 		!TOKEN.test(text) &&
-		/\b(?:this|that|the) (?:contract|address|account)\b(?! (?:shown|above))|这个合约|该合约|那个合约|这个地址|该地址/i.test(
+		/\b(?:this|that|the) (?:contract|address|account)\b(?! (?:shown|above))|这个合约|该合约|那个合约|这个地址|该地址|這個合約|該合約|那個合約|這個地址|該地址/i.test(
 			bare
 		)
 	) {
@@ -425,9 +518,11 @@ export function entityProblems(
 	const runsAs = accounts.length
 		? ['account', 'account (a safe)']
 		: ['signer', 'account', 'account (a safe)'];
-	for (const re of locale === 'en'
-		? [/\bas \{\{([a-z_\d]+)\}\} itself\b/gi]
-		: [/以\s*\{\{([a-z_\d]+)\}\}\s*(?:自己|自身|本身)的?身份/g]) {
+	for (const re of byLang(locale, {
+		en: [/\bas \{\{([a-z_\d]+)\}\} itself\b/gi],
+		zh: [/以\s*\{\{([a-z_\d]+)\}\}\s*(?:自己|自身|本身)的?身份/g],
+		'zh-TW': [/以\s*\{\{([a-z_\d]+)\}\}\s*(?:自己|自身|本身)的?身[分份]/g]
+	})) {
 		for (const m of text.matchAll(re)) {
 			const e = by.get(m[1]);
 			if (e && !e.roles.some((r) => runsAs.includes(r))) {

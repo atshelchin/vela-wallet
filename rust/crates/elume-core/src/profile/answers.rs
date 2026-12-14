@@ -62,9 +62,11 @@ pub(super) fn hash(v: Option<&Value>) -> Option<String> {
     (s.len() == 66 && value::decode_hex(s).is_some()).then(|| s.to_ascii_lowercase())
 }
 
+/// An explorer's text: capped at `max` characters and cleaned where it
+/// enters (`untrusted::clean`: hidden characters taken out).
 fn text(v: Option<&Value>, max: usize) -> Option<String> {
-    let s = v?.as_str()?.trim();
-    (!s.is_empty()).then(|| s.chars().take(max).collect())
+    let s = crate::untrusted::cleaned(v?.as_str()?, max);
+    (!s.is_empty()).then_some(s)
 }
 
 /// Sourcify's `deployment` field (v2 API, `fields=deployment`).

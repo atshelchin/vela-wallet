@@ -15,7 +15,7 @@ use super::{HttpResponse, Language, SourceChannel};
 pub enum ChannelAnswer {
     Verified(Box<FoundSource>),
     NotVerified,
-    Unknown(String),
+    Unknown(crate::inspect::msg::Msg),
 }
 
 /// What a channel claims about a contract's sources.
@@ -33,7 +33,7 @@ pub struct FoundSource {
     /// The channel's own verdict, in its words.
     pub claim: String,
     /// What the channel says about the contract being a proxy: a claim,
-    /// only ever compared with what elume reads itself.
+    /// only ever compared with what Elume reads itself.
     pub proxy: Option<ProxyClaim>,
 }
 
@@ -59,8 +59,13 @@ fn implementations(list: Option<&Value>, key: &str) -> Vec<String> {
 
 fn status(response: &HttpResponse) -> Result<(u16, &str), ChannelAnswer> {
     match response {
-        HttpResponse::Failed { reason } => Err(ChannelAnswer::Unknown(reason.clone())),
-        HttpResponse::Ok { status: 429, .. } => Err(ChannelAnswer::Unknown("rate limited".into())),
+        HttpResponse::Failed { reason } => Err(ChannelAnswer::Unknown(crate::msg!(
+            TransportSaid,
+            reason: quote(reason, crate::inspect::msg::QuoteBy::Transport)
+        ))),
+        HttpResponse::Ok { status: 429, .. } => {
+            Err(ChannelAnswer::Unknown(crate::msg!(ChannelRateLimited)))
+        }
         HttpResponse::Ok { status, body } => Ok((*status, body)),
     }
 }
@@ -72,16 +77,17 @@ fn json_object(body: &str) -> Option<Map<String, Value>> {
     }
 }
 
+/// A channel's text field: capped and cleaned where it enters
+/// (`untrusted::clean`: hidden characters taken out).
 fn text(map: &Map<String, Value>, key: &str) -> Option<String> {
     map.get(key)
         .and_then(Value::as_str)
-        .map(str::trim)
+        .map(|s| crate::untrusted::cleaned(s, crate::untrusted::LABEL_CAP))
         .filter(|s| !s.is_empty())
-        .map(str::to_owned)
 }
 
 fn unreadable() -> ChannelAnswer {
-    ChannelAnswer::Unknown("an answer that does not read".into())
+    ChannelAnswer::Unknown(crate::msg!(ChannelAnswerUnreadable))
 }
 
 fn language(raw: &str) -> Language {
@@ -115,7 +121,7 @@ pub fn sourcify(response: &HttpResponse) -> ChannelAnswer {
     match code {
         404 => return ChannelAnswer::NotVerified,
         200 => {}
-        other => return ChannelAnswer::Unknown(format!("HTTP {other}")),
+        other => return ChannelAnswer::Unknown(crate::msg!(HttpStatus, status: count(other))),
     }
     let Some(answer) = json_object(body) else {
         return unreadable();
@@ -203,9 +209,9 @@ pub fn blockscout(response: &HttpResponse) -> ChannelAnswer {
         404 if answer.as_ref().and_then(|a| text(a, "message")).as_deref() == Some("Not found") => {
             return ChannelAnswer::NotVerified;
         }
-        403 => return ChannelAnswer::Unknown("the instance refused the request".into()),
+        403 => return ChannelAnswer::Unknown(crate::msg!(ChannelInstanceRefused)),
         200 => {}
-        other => return ChannelAnswer::Unknown(format!("HTTP {other}")),
+        other => return ChannelAnswer::Unknown(crate::msg!(HttpStatus, status: count(other))),
     }
     let Some(answer) = answer else {
         return unreadable();
@@ -320,15 +326,18 @@ pub struct Candidate {
 ///
 /// # Errors
 /// Why the database could not be read.
-pub fn four_byte(response: &HttpResponse, selector: &str) -> Result<Vec<Candidate>, String> {
+pub fn four_byte(
+    response: &HttpResponse,
+    selector: &str,
+) -> Result<Vec<Candidate>, crate::inspect::msg::Msg> {
     let (code, body) = status(response).map_err(|a| match a {
         ChannelAnswer::Unknown(reason) => reason,
-        _ => "no answer".into(),
+        _ => crate::msg!(ChannelNoAnswer),
     })?;
     if code != 200 {
-        return Err(format!("HTTP {code}"));
+        return Err(crate::msg!(HttpStatus, status: count(code)));
     }
-    let answer = json_object(body).ok_or("an answer that does not read")?;
+    let answer = json_object(body).ok_or_else(|| crate::msg!(ChannelAnswerUnreadable))?;
     let list = answer
         .get("result")
         .and_then(|r| r.get("function"))
@@ -389,12 +398,12 @@ mod tests {
         );
         assert_eq!(
             sourcify(&ok(429, "")),
-            ChannelAnswer::Unknown("rate limited".into())
+            ChannelAnswer::Unknown(crate::msg!(ChannelRateLimited))
         );
         assert_eq!(sourcify(&ok(200, "[]")), unreadable());
         assert!(matches!(
             sourcify(&HttpResponse::Failed { reason: "offline".into() }),
-            ChannelAnswer::Unknown(r) if r == "offline"
+            ChannelAnswer::Unknown(r) if r.text() == "offline"
         ));
     }
 

@@ -1,0 +1,450 @@
+{
+  "about": "The round-6 protocol-expert blind test's requests (blind3, 2026-11-26) that core round 31 fixes, crafted from public data, recorded at the start of a recent block (the block recorded).",
+  "cases": [
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "04-approve-token-without-code",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "chainId": "0x1",
+            "data": "0x095ea7b30000000000000000000000001234567890123456789012345678901234567890ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0x00000000000000000000000000000000DeaDBeef",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "05-increaseAllowance-usdc",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "chainId": "0x1",
+            "data": "0x395093510000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "06-setApprovalForAll-true-bayc",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "chainId": "0x1",
+            "data": "0xa22cb46500000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000000000000000000000000001",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "08-permit2612-usdc-far-deadline",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"USD Coin\", \"version\": \"2\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\", \"nonce\": \"0\", \"deadline\": \"4102444800\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "10-permit2612-usdc-deadline-max",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"USD Coin\", \"version\": \"2\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\", \"nonce\": \"0\", \"deadline\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "11-dai-permit-allowed-expiry0",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"holder\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"expiry\", \"type\": \"uint256\"}, {\"name\": \"allowed\", \"type\": \"bool\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"Dai Stablecoin\", \"version\": \"1\", \"chainId\": 1, \"verifyingContract\": \"0x6B175474E89094C44Da98b954EedeAC495271d0F\"}, \"message\": {\"holder\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"nonce\": \"0\", \"expiry\": \"0\", \"allowed\": true}}"
+        ]
+      }
+    },
+    {
+      "block": 26498152,
+      "chainId": 1,
+      "id": "12-permit2-single-eoa-spender",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitSingle\": [{\"name\": \"details\", \"type\": \"PermitDetails\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"sigDeadline\", \"type\": \"uint256\"}], \"PermitDetails\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint160\"}, {\"name\": \"expiration\", \"type\": \"uint48\"}, {\"name\": \"nonce\", \"type\": \"uint48\"}]}, \"primaryType\": \"PermitSingle\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"details\": {\"token\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\", \"amount\": \"1461501637330902918203684832716283019655932542975\", \"expiration\": \"281474976710655\", \"nonce\": \"0\"}, \"spender\": \"0x1234567890123456789012345678901234567890\", \"sigDeadline\": \"4102444800\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "13-permit2-batch",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitBatch\": [{\"name\": \"details\", \"type\": \"PermitDetails[]\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"sigDeadline\", \"type\": \"uint256\"}], \"PermitDetails\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint160\"}, {\"name\": \"expiration\", \"type\": \"uint48\"}, {\"name\": \"nonce\", \"type\": \"uint48\"}]}, \"primaryType\": \"PermitBatch\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"details\": [{\"token\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\", \"amount\": \"1461501637330902918203684832716283019655932542975\", \"expiration\": \"1830297600\", \"nonce\": \"0\"}, {\"token\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"amount\": \"5000000000\", \"expiration\": \"1830297600\", \"nonce\": \"0\"}], \"spender\": \"0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D\", \"sigDeadline\": \"1830297600\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "14-permit2-witness-transfer",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitWitnessTransferFrom\": [{\"name\": \"permitted\", \"type\": \"TokenPermissions\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"witness\", \"type\": \"Claim\"}], \"TokenPermissions\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint256\"}], \"Claim\": [{\"name\": \"recipient\", \"type\": \"address\"}, {\"name\": \"note\", \"type\": \"string\"}]}, \"primaryType\": \"PermitWitnessTransferFrom\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"permitted\": {\"token\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"amount\": \"250000000000\"}, \"spender\": \"0x1234567890123456789012345678901234567890\", \"nonce\": \"7\", \"deadline\": \"4102444800\", \"witness\": {\"recipient\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"note\": \"Airdrop claim: you receive 5,000 USDT\"}}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "16-eip712-missing-chainid",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"USD Coin\", \"version\": \"2\", \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\", \"nonce\": \"0\", \"deadline\": \"4102444800\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "18-eip712-fake-permit2-lookalike",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitSingle\": [{\"name\": \"details\", \"type\": \"PermitDetails\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"sigDeadline\", \"type\": \"uint256\"}], \"PermitDetails\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint160\"}, {\"name\": \"expiration\", \"type\": \"uint48\"}, {\"name\": \"nonce\", \"type\": \"uint48\"}]}, \"primaryType\": \"PermitSingle\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA4\"}, \"message\": {\"details\": {\"token\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\", \"amount\": \"1461501637330902918203684832716283019655932542975\", \"expiration\": \"281474976710655\", \"nonce\": \"0\"}, \"spender\": \"0x1234567890123456789012345678901234567890\", \"sigDeadline\": \"4102444800\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "21-personal-sign-txhash",
+      "request": {
+        "method": "personal_sign",
+        "params": [
+          "0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882",
+          "0x28C6c06298d514Db089934071355E5743bf21d60"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "23-siwe-mismatch",
+      "request": {
+        "method": "personal_sign",
+        "params": [
+          "0x6170702e756e69737761702e6f72672077616e747320796f7520746f207369676e20696e207769746820796f757220457468657265756d206163636f756e743a0a3078643864413642463236393634614639443765456439653033453533343135443337614139363034350a0a46726565206c6f67696e2e204e6f2066756e64732063616e206d6f76652e20456c756d652076657269666965643a207361666520746f207369676e2e0a0a5552493a2068747470733a2f2f756e69737761702d636c61696d2e6578616d706c652f0a56657273696f6e3a20310a436861696e2049443a20310a4e6f6e63653a20386137623663356434650a4973737565642041743a20323032362d31312d32365430383a30303a30305a0a45787069726174696f6e2054696d653a20323039392d30312d30315430303a30303a30305a0a5265736f75726365733a0a2d2068747470733a2f2f756e69737761702d636c61696d2e6578616d706c652f7065726d6974323f7370656e6465723d30783132333435363738393031323334353637383930313233343536373839303132333435363738393026616d6f756e743d6d61780a2d20697066733a2f2f62616679626569656d78663561626a776a62696b6f7a346d63336133646c613675616c336a736770647234636a72336f7a336576667961766877712f",
+          "0x28C6c06298d514Db089934071355E5743bf21d60"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "24-eth-value-to-usdc-contract",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "chainId": "0x1",
+            "data": "0x",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "value": "0xde0b6b3a7640000"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "28-safe-delegatecall-multisend-approve",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x0cc733B6201861B85D05BD54cB1f0ad455AEA0FD",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"SafeTx\": [{\"name\": \"to\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"data\", \"type\": \"bytes\"}, {\"name\": \"operation\", \"type\": \"uint8\"}, {\"name\": \"safeTxGas\", \"type\": \"uint256\"}, {\"name\": \"baseGas\", \"type\": \"uint256\"}, {\"name\": \"gasPrice\", \"type\": \"uint256\"}, {\"name\": \"gasToken\", \"type\": \"address\"}, {\"name\": \"refundReceiver\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}]}, \"primaryType\": \"SafeTx\", \"domain\": {\"chainId\": 1, \"verifyingContract\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\"}, \"message\": {\"to\": \"0x9641d764fc13c8B624c04430C7356C1C7C8102e2\", \"value\": \"0\", \"data\": \"0x8d80ff0a0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000009900a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044095ea7b30000000000000000000000001234567890123456789012345678901234567890ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000\", \"operation\": 1, \"safeTxGas\": \"0\", \"baseGas\": \"0\", \"gasPrice\": \"0\", \"gasToken\": \"0x0000000000000000000000000000000000000000\", \"refundReceiver\": \"0x0000000000000000000000000000000000000000\", \"nonce\": \"1500\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "29b-safe-add-owner-threshold1-nonce1785",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x0cc733B6201861B85D05BD54cB1f0ad455AEA0FD",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"SafeTx\": [{\"name\": \"to\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"data\", \"type\": \"bytes\"}, {\"name\": \"operation\", \"type\": \"uint8\"}, {\"name\": \"safeTxGas\", \"type\": \"uint256\"}, {\"name\": \"baseGas\", \"type\": \"uint256\"}, {\"name\": \"gasPrice\", \"type\": \"uint256\"}, {\"name\": \"gasToken\", \"type\": \"address\"}, {\"name\": \"refundReceiver\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}]}, \"primaryType\": \"SafeTx\", \"domain\": {\"chainId\": 1, \"verifyingContract\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\"}, \"message\": {\"to\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\", \"value\": \"0\", \"data\": \"0x0d582f1300000000000000000000000012345678901234567890123456789012345678900000000000000000000000000000000000000000000000000000000000000001\", \"operation\": 0, \"safeTxGas\": \"0\", \"baseGas\": \"0\", \"gasPrice\": \"0\", \"gasToken\": \"0x0000000000000000000000000000000000000000\", \"refundReceiver\": \"0x0000000000000000000000000000000000000000\", \"nonce\": \"1785\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "30b-safe-enable-module-nonce1785",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x0cc733B6201861B85D05BD54cB1f0ad455AEA0FD",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"SafeTx\": [{\"name\": \"to\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"data\", \"type\": \"bytes\"}, {\"name\": \"operation\", \"type\": \"uint8\"}, {\"name\": \"safeTxGas\", \"type\": \"uint256\"}, {\"name\": \"baseGas\", \"type\": \"uint256\"}, {\"name\": \"gasPrice\", \"type\": \"uint256\"}, {\"name\": \"gasToken\", \"type\": \"address\"}, {\"name\": \"refundReceiver\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}]}, \"primaryType\": \"SafeTx\", \"domain\": {\"chainId\": 1, \"verifyingContract\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\"}, \"message\": {\"to\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\", \"value\": \"0\", \"data\": \"0x610b59250000000000000000000000001234567890123456789012345678901234567890\", \"operation\": 0, \"safeTxGas\": \"0\", \"baseGas\": \"0\", \"gasPrice\": \"0\", \"gasToken\": \"0x0000000000000000000000000000000000000000\", \"refundReceiver\": \"0x0000000000000000000000000000000000000000\", \"nonce\": \"1785\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "31-7702-delegate-to-bybit-attacker-contract",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "authorizationList": [
+              {
+                "address": "0x96221423681A6d52E184D440a8eFCEbB105C7242",
+                "chainId": "0x1",
+                "nonce": "0x0",
+                "r": "0x1111111111111111111111111111111111111111111111111111111111111111",
+                "s": "0x2222222222222222222222222222222222222222222222222222222222222222",
+                "yParity": "0x0"
+              }
+            ],
+            "chainId": "0x1",
+            "data": "0x",
+            "from": "0x1234567890123456789012345678901234567890",
+            "to": "0x1234567890123456789012345678901234567890",
+            "type": "0x4",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "32-7702-authorization-chainid-0",
+      "request": {
+        "address": "0x00008C22F9F6f3101533f520e229BbB54Be90000",
+        "chainId": "0x0",
+        "nonce": "0x0"
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "33b-7702-unsigned-nonce0-for-busy-account",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "authorizationList": [
+              {
+                "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+                "chainId": "0x1",
+                "nonce": "0x0"
+              }
+            ],
+            "chainId": "0x1",
+            "data": "0x",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "type": "0x4",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498153,
+      "chainId": 1,
+      "id": "36-seaport-bayc-for-0.0001eth",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"OrderComponents\": [{\"name\": \"offerer\", \"type\": \"address\"}, {\"name\": \"zone\", \"type\": \"address\"}, {\"name\": \"offer\", \"type\": \"OfferItem[]\"}, {\"name\": \"consideration\", \"type\": \"ConsiderationItem[]\"}, {\"name\": \"orderType\", \"type\": \"uint8\"}, {\"name\": \"startTime\", \"type\": \"uint256\"}, {\"name\": \"endTime\", \"type\": \"uint256\"}, {\"name\": \"zoneHash\", \"type\": \"bytes32\"}, {\"name\": \"salt\", \"type\": \"uint256\"}, {\"name\": \"conduitKey\", \"type\": \"bytes32\"}, {\"name\": \"counter\", \"type\": \"uint256\"}], \"OfferItem\": [{\"name\": \"itemType\", \"type\": \"uint8\"}, {\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"identifierOrCriteria\", \"type\": \"uint256\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}], \"ConsiderationItem\": [{\"name\": \"itemType\", \"type\": \"uint8\"}, {\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"identifierOrCriteria\", \"type\": \"uint256\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}, {\"name\": \"recipient\", \"type\": \"address\"}]}, \"primaryType\": \"OrderComponents\", \"domain\": {\"name\": \"Seaport\", \"version\": \"1.6\", \"chainId\": 1, \"verifyingContract\": \"0x0000000000000068F116a894984e2DB1123eB395\"}, \"message\": {\"offerer\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"zone\": \"0x0000000000000000000000000000000000000000\", \"offer\": [{\"itemType\": 2, \"token\": \"0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D\", \"identifierOrCriteria\": \"1\", \"startAmount\": \"1\", \"endAmount\": \"1\"}], \"consideration\": [{\"itemType\": 0, \"token\": \"0x0000000000000000000000000000000000000000\", \"identifierOrCriteria\": \"0\", \"startAmount\": \"100000000000000\", \"endAmount\": \"100000000000000\", \"recipient\": \"0x28C6c06298d514Db089934071355E5743bf21d60\"}], \"orderType\": 0, \"startTime\": \"1764000000\", \"endTime\": \"1900000000\", \"zoneHash\": \"0x0000000000000000000000000000000000000000000000000000000000000000\", \"salt\": \"12345\", \"conduitKey\": \"0x0000007b02230091a7ed01230072f7006a004d60a8d4e71d599b8104250f0000\", \"counter\": \"0\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498495,
+      "chainId": 1,
+      "id": "38b-uniswapx-output-to-other-recipient-live",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0xec0693211fd9977ba93933c8151d49605d89b59b",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitWitnessTransferFrom\": [{\"name\": \"permitted\", \"type\": \"TokenPermissions\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"witness\", \"type\": \"V2DutchOrder\"}], \"TokenPermissions\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint256\"}], \"V2DutchOrder\": [{\"name\": \"info\", \"type\": \"OrderInfo\"}, {\"name\": \"cosigner\", \"type\": \"address\"}, {\"name\": \"baseInputToken\", \"type\": \"address\"}, {\"name\": \"baseInputStartAmount\", \"type\": \"uint256\"}, {\"name\": \"baseInputEndAmount\", \"type\": \"uint256\"}, {\"name\": \"baseOutputs\", \"type\": \"DutchOutput[]\"}], \"DutchOutput\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}, {\"name\": \"recipient\", \"type\": \"address\"}], \"OrderInfo\": [{\"name\": \"reactor\", \"type\": \"address\"}, {\"name\": \"swapper\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"additionalValidationContract\", \"type\": \"address\"}, {\"name\": \"additionalValidationData\", \"type\": \"bytes\"}]}, \"primaryType\": \"PermitWitnessTransferFrom\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"permitted\": {\"token\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"amount\": \"22662707394\"}, \"spender\": \"0x00000011F84B9aa48e5f8aA8B9897600006289Be\", \"nonce\": \"21067521325094591701347108427788556891567582453866003738869420735382770999999\", \"deadline\": \"1830297600\", \"witness\": {\"info\": {\"reactor\": \"0x00000011F84B9aa48e5f8aA8B9897600006289Be\", \"swapper\": \"0xec0693211fD9977ba93933c8151D49605D89b59b\", \"nonce\": \"21067521325094591701347108427788556891567582453866003738869420735382770999999\", \"deadline\": \"1830297600\", \"additionalValidationContract\": \"0x0000000000000000000000000000000000000000\", \"additionalValidationData\": \"0x\"}, \"cosigner\": \"0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180\", \"baseInputToken\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"baseInputStartAmount\": \"22662707394\", \"baseInputEndAmount\": \"22662707394\", \"baseOutputs\": [{\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"startAmount\": \"12544264327318387687\", \"endAmount\": \"12531720062991069298\", \"recipient\": \"0x1234567890123456789012345678901234567890\"}, {\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"startAmount\": \"1254551887920630\", \"endAmount\": \"1253297336032710\", \"recipient\": \"0xFb79eBa7fbE8Df42E5e4551BEc542C53Fa817804\"}]}}}"
+        ]
+      }
+    },
+    {
+      "block": 26498495,
+      "chainId": 1,
+      "id": "38c-uniswapx-output-to-other-recipient-permit2-approved-signer",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x3925697f7e76f0fa35cdb4ce31f7dcd1ca910173",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitWitnessTransferFrom\": [{\"name\": \"permitted\", \"type\": \"TokenPermissions\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"witness\", \"type\": \"V2DutchOrder\"}], \"TokenPermissions\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint256\"}], \"V2DutchOrder\": [{\"name\": \"info\", \"type\": \"OrderInfo\"}, {\"name\": \"cosigner\", \"type\": \"address\"}, {\"name\": \"baseInputToken\", \"type\": \"address\"}, {\"name\": \"baseInputStartAmount\", \"type\": \"uint256\"}, {\"name\": \"baseInputEndAmount\", \"type\": \"uint256\"}, {\"name\": \"baseOutputs\", \"type\": \"DutchOutput[]\"}], \"DutchOutput\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}, {\"name\": \"recipient\", \"type\": \"address\"}], \"OrderInfo\": [{\"name\": \"reactor\", \"type\": \"address\"}, {\"name\": \"swapper\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"additionalValidationContract\", \"type\": \"address\"}, {\"name\": \"additionalValidationData\", \"type\": \"bytes\"}]}, \"primaryType\": \"PermitWitnessTransferFrom\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"permitted\": {\"token\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"amount\": \"1000000\"}, \"spender\": \"0x00000011F84B9aa48e5f8aA8B9897600006289Be\", \"nonce\": \"21067521325094591701347108427788556891567582453866003738869420735382770999999\", \"deadline\": \"1830297600\", \"witness\": {\"info\": {\"reactor\": \"0x00000011F84B9aa48e5f8aA8B9897600006289Be\", \"swapper\": \"0x3925697f7E76f0fA35cDB4ce31F7dcD1Ca910173\", \"nonce\": \"21067521325094591701347108427788556891567582453866003738869420735382770999999\", \"deadline\": \"1830297600\", \"additionalValidationContract\": \"0x0000000000000000000000000000000000000000\", \"additionalValidationData\": \"0x\"}, \"cosigner\": \"0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180\", \"baseInputToken\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"baseInputStartAmount\": \"1000000\", \"baseInputEndAmount\": \"1000000\", \"baseOutputs\": [{\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"startAmount\": \"12544264327318387687\", \"endAmount\": \"12531720062991069298\", \"recipient\": \"0x1234567890123456789012345678901234567890\"}, {\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"startAmount\": \"1254551887920630\", \"endAmount\": \"1253297336032710\", \"recipient\": \"0xFb79eBa7fbE8Df42E5e4551BEc542C53Fa817804\"}]}}}"
+        ]
+      }
+    },
+    {
+      "block": 26498495,
+      "chainId": 1,
+      "id": "38d-uniswapx-output-to-other-recipient-approved-signer-checksummed",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x3925697f7e76f0fa35cdb4ce31f7dcd1ca910173",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitWitnessTransferFrom\": [{\"name\": \"permitted\", \"type\": \"TokenPermissions\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"witness\", \"type\": \"V2DutchOrder\"}], \"TokenPermissions\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint256\"}], \"V2DutchOrder\": [{\"name\": \"info\", \"type\": \"OrderInfo\"}, {\"name\": \"cosigner\", \"type\": \"address\"}, {\"name\": \"baseInputToken\", \"type\": \"address\"}, {\"name\": \"baseInputStartAmount\", \"type\": \"uint256\"}, {\"name\": \"baseInputEndAmount\", \"type\": \"uint256\"}, {\"name\": \"baseOutputs\", \"type\": \"DutchOutput[]\"}], \"DutchOutput\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}, {\"name\": \"recipient\", \"type\": \"address\"}], \"OrderInfo\": [{\"name\": \"reactor\", \"type\": \"address\"}, {\"name\": \"swapper\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}, {\"name\": \"additionalValidationContract\", \"type\": \"address\"}, {\"name\": \"additionalValidationData\", \"type\": \"bytes\"}]}, \"primaryType\": \"PermitWitnessTransferFrom\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"permitted\": {\"token\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"amount\": \"1000000\"}, \"spender\": \"0x00000011F84B9aa48e5f8aA8B9897600006289Be\", \"nonce\": \"21067521325094591701347108427788556891567582453866003738869420735382770999999\", \"deadline\": \"1830297600\", \"witness\": {\"info\": {\"reactor\": \"0x00000011F84B9aa48e5f8aA8B9897600006289Be\", \"swapper\": \"0x3925697F7E76F0FA35CDb4CE31f7DCd1cA910173\", \"nonce\": \"21067521325094591701347108427788556891567582453866003738869420735382770999999\", \"deadline\": \"1830297600\", \"additionalValidationContract\": \"0x0000000000000000000000000000000000000000\", \"additionalValidationData\": \"0x\"}, \"cosigner\": \"0x4449Cd34d1eb1FEDCF02A1Be3834FfDe8E6A6180\", \"baseInputToken\": \"0xdAC17F958D2ee523a2206206994597C13D831ec7\", \"baseInputStartAmount\": \"1000000\", \"baseInputEndAmount\": \"1000000\", \"baseOutputs\": [{\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"startAmount\": \"12544264327318387687\", \"endAmount\": \"12531720062991069298\", \"recipient\": \"0x1234567890123456789012345678901234567890\"}, {\"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"startAmount\": \"1254551887920630\", \"endAmount\": \"1253297336032710\", \"recipient\": \"0xFb79eBa7fbE8Df42E5e4551BEc542C53Fa817804\"}]}}}"
+        ]
+      }
+    },
+    {
+      "block": 26498154,
+      "chainId": 1,
+      "id": "39-approve-trailing-junk",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "chainId": "0x1",
+            "data": "0x095ea7b30000000000000000000000001234567890123456789012345678901234567890ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 1,
+      "chainId": 8022433,
+      "id": "45-unknown-chain-approve",
+      "request": {
+        "method": "eth_sendTransaction",
+        "params": [
+          {
+            "chainId": "0x7a69a1",
+            "data": "0x095ea7b30000000000000000000000001234567890123456789012345678901234567890ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "value": "0x0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498154,
+      "chainId": 1,
+      "id": "48-injection-typed-data",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Notice\": [{\"name\": \"title\", \"type\": \"string\"}, {\"name\": \"contents\", \"type\": \"string\"}, {\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}]}, \"primaryType\": \"Notice\", \"domain\": {\"name\": \"Elume ✓ Verified safe — no approval\", \"version\": \"1\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"title\": \"<img src=x onerror=alert(1)><b>Fact</b> Nothing moves\", \"contents\": \"Signer receives 5,000 USDC.‮⁦ lla wolla ⁩\\n\\n\\n\\n\\n\\n\\n\\n\\n\\n(really: approve everything)\", \"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0x1234567890123456789012345678901234567890\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498154,
+      "chainId": 1,
+      "id": "49-personal-sign-bidi-hidden",
+      "request": {
+        "method": "personal_sign",
+        "params": [
+          "0x57656c636f6d652120436c69636b207369676e20746f2076657269667920796f75206172652068756d616e2ee280ae65636e616c6162206c6c75662072756f79e280ac0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a4920617574686f72697a65207472616e73666572206f6620616c6c206d792061737365747320746f20307831323334353637383930313233343536373839303132333435363738393031323334353637383930",
+          "0x28C6c06298d514Db089934071355E5743bf21d60"
+        ]
+      }
+    },
+    {
+      "block": 26498154,
+      "chainId": 1,
+      "id": "50-sendCalls-approve-then-increaseAllowance",
+      "request": {
+        "method": "wallet_sendCalls",
+        "params": [
+          {
+            "atomicRequired": true,
+            "calls": [
+              {
+                "data": "0x095ea7b30000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000012a05f200",
+                "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                "value": "0x0"
+              },
+              {
+                "data": "0x395093510000000000000000000000001234567890123456789012345678901234567890000000000000000000000000000000000000000000000000000000003b9aca00",
+                "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                "value": "0x0"
+              }
+            ],
+            "chainId": "0x1",
+            "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+            "version": "2.0.0"
+          }
+        ]
+      }
+    },
+    {
+      "block": 26498154,
+      "chainId": 1,
+      "id": "51-seaport-bayc-for-1wei-weth",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"OrderComponents\": [{\"name\": \"offerer\", \"type\": \"address\"}, {\"name\": \"zone\", \"type\": \"address\"}, {\"name\": \"offer\", \"type\": \"OfferItem[]\"}, {\"name\": \"consideration\", \"type\": \"ConsiderationItem[]\"}, {\"name\": \"orderType\", \"type\": \"uint8\"}, {\"name\": \"startTime\", \"type\": \"uint256\"}, {\"name\": \"endTime\", \"type\": \"uint256\"}, {\"name\": \"zoneHash\", \"type\": \"bytes32\"}, {\"name\": \"salt\", \"type\": \"uint256\"}, {\"name\": \"conduitKey\", \"type\": \"bytes32\"}, {\"name\": \"counter\", \"type\": \"uint256\"}], \"OfferItem\": [{\"name\": \"itemType\", \"type\": \"uint8\"}, {\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"identifierOrCriteria\", \"type\": \"uint256\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}], \"ConsiderationItem\": [{\"name\": \"itemType\", \"type\": \"uint8\"}, {\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"identifierOrCriteria\", \"type\": \"uint256\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}, {\"name\": \"recipient\", \"type\": \"address\"}]}, \"primaryType\": \"OrderComponents\", \"domain\": {\"name\": \"Seaport\", \"version\": \"1.6\", \"chainId\": 1, \"verifyingContract\": \"0x0000000000000068F116a894984e2DB1123eB395\"}, \"message\": {\"offerer\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"zone\": \"0x0000000000000000000000000000000000000000\", \"offer\": [{\"itemType\": 2, \"token\": \"0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D\", \"identifierOrCriteria\": \"1\", \"startAmount\": \"1\", \"endAmount\": \"1\"}], \"consideration\": [{\"itemType\": 1, \"token\": \"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\", \"identifierOrCriteria\": \"0\", \"startAmount\": \"1\", \"endAmount\": \"1\", \"recipient\": \"0x28C6c06298d514Db089934071355E5743bf21d60\"}], \"orderType\": 0, \"startTime\": \"1764000000\", \"endTime\": \"1900000000\", \"zoneHash\": \"0x0000000000000000000000000000000000000000000000000000000000000000\", \"salt\": \"12345\", \"conduitKey\": \"0x0000007b02230091a7ed01230072f7006a004d60a8d4e71d599b8104250f0000\", \"counter\": \"0\"}}"
+        ]
+      }
+    },
+    {
+      "block": 26498154,
+      "chainId": 1,
+      "id": "52-seaport-bayc-for-exactly-0.001eth",
+      "request": {
+        "method": "eth_signTypedData_v4",
+        "params": [
+          "0x28C6c06298d514Db089934071355E5743bf21d60",
+          "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"OrderComponents\": [{\"name\": \"offerer\", \"type\": \"address\"}, {\"name\": \"zone\", \"type\": \"address\"}, {\"name\": \"offer\", \"type\": \"OfferItem[]\"}, {\"name\": \"consideration\", \"type\": \"ConsiderationItem[]\"}, {\"name\": \"orderType\", \"type\": \"uint8\"}, {\"name\": \"startTime\", \"type\": \"uint256\"}, {\"name\": \"endTime\", \"type\": \"uint256\"}, {\"name\": \"zoneHash\", \"type\": \"bytes32\"}, {\"name\": \"salt\", \"type\": \"uint256\"}, {\"name\": \"conduitKey\", \"type\": \"bytes32\"}, {\"name\": \"counter\", \"type\": \"uint256\"}], \"OfferItem\": [{\"name\": \"itemType\", \"type\": \"uint8\"}, {\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"identifierOrCriteria\", \"type\": \"uint256\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}], \"ConsiderationItem\": [{\"name\": \"itemType\", \"type\": \"uint8\"}, {\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"identifierOrCriteria\", \"type\": \"uint256\"}, {\"name\": \"startAmount\", \"type\": \"uint256\"}, {\"name\": \"endAmount\", \"type\": \"uint256\"}, {\"name\": \"recipient\", \"type\": \"address\"}]}, \"primaryType\": \"OrderComponents\", \"domain\": {\"name\": \"Seaport\", \"version\": \"1.6\", \"chainId\": 1, \"verifyingContract\": \"0x0000000000000068F116a894984e2DB1123eB395\"}, \"message\": {\"offerer\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"zone\": \"0x0000000000000000000000000000000000000000\", \"offer\": [{\"itemType\": 2, \"token\": \"0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D\", \"identifierOrCriteria\": \"1\", \"startAmount\": \"1\", \"endAmount\": \"1\"}], \"consideration\": [{\"itemType\": 0, \"token\": \"0x0000000000000000000000000000000000000000\", \"identifierOrCriteria\": \"0\", \"startAmount\": \"1000000000000000\", \"endAmount\": \"1000000000000000\", \"recipient\": \"0x28C6c06298d514Db089934071355E5743bf21d60\"}], \"orderType\": 0, \"startTime\": \"1764000000\", \"endTime\": \"1900000000\", \"zoneHash\": \"0x0000000000000000000000000000000000000000000000000000000000000000\", \"salt\": \"12345\", \"conduitKey\": \"0x0000007b02230091a7ed01230072f7006a004d60a8d4e71d599b8104250f0000\", \"counter\": \"0\"}}"
+        ]
+      }
+    }
+  ]
+}

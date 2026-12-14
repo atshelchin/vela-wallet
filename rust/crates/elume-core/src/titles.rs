@@ -22,7 +22,12 @@ pub struct CoreTitle {
 
 /// The source files that emit what the report shows (the module's own
 /// tests excepted), by path under `src/`.
-pub const SOURCES: [(&str, &str); 22] = [
+pub const SOURCES: [(&str, &str); 28] = [
+    ("inspect/agree.rs", include_str!("inspect/agree.rs")),
+    (
+        "inspect/allowances.rs",
+        include_str!("inspect/allowances.rs"),
+    ),
     ("inspect/app_data.rs", include_str!("inspect/app_data.rs")),
     ("inspect/arguments.rs", include_str!("inspect/arguments.rs")),
     ("inspect/brief.rs", include_str!("inspect/brief.rs")),
@@ -40,7 +45,10 @@ pub const SOURCES: [(&str, &str); 22] = [
     ("inspect/evidence.rs", include_str!("inspect/evidence.rs")),
     ("inspect/gist.rs", include_str!("inspect/gist.rs")),
     ("inspect/identity.rs", include_str!("inspect/identity.rs")),
+    ("inspect/messages.rs", include_str!("inspect/messages.rs")),
+    ("inspect/mined.rs", include_str!("inspect/mined.rs")),
     ("inspect/mod.rs", include_str!("inspect/mod.rs")),
+    ("inspect/msg.rs", include_str!("inspect/msg.rs")),
     ("inspect/overview.rs", include_str!("inspect/overview.rs")),
     (
         "inspect/permissions.rs",
@@ -66,11 +74,17 @@ pub const SOURCES: [(&str, &str); 22] = [
         "inspect/uniswap_deployments.rs",
         include_str!("inspect/uniswap_deployments.rs"),
     ),
+    (
+        "inspect/well_known.rs",
+        include_str!("inspect/well_known.rs"),
+    ),
 ];
 
 /// Calls whose argument at an index is a title: (function, index, kind).
-const CALLS: [(&str, usize, &str); 23] = [
+const CALLS: [(&str, usize, &str); 27] = [
+    ("not_signer_owner", 3, "title"),
     ("card_label", 0, "label"),
+    ("chain_fact", 2, "label"),
     ("still", 0, "title"),
     ("state", 2, "label"),
     ("finding", 1, "title"),
@@ -78,6 +92,8 @@ const CALLS: [(&str, usize, &str); 23] = [
     ("account", 1, "label"),
     ("deadline", 0, "label"),
     ("fact", 0, "label"),
+    ("fact_msg", 0, "label"),
+    ("finding_msg", 0, "title"),
     ("opt_fact", 0, "label"),
     ("row", 0, "label"),
     ("risk", 0, "title"),
@@ -97,7 +113,9 @@ const CALLS: [(&str, usize, &str); 23] = [
 
 /// Calls whose string arguments are not titles (what is searched, joined,
 /// compared, hashed…).
-const NOT_TITLES: [&str; 26] = [
+const NOT_TITLES: [&str; 28] = [
+    "checked",
+    "role_msg",
     "join",
     "replace",
     "contains",
@@ -326,12 +344,16 @@ fn yields_in(
         .iter()
         .filter(|x| !matches!(x, Tok::Punct(p) if p == "&" || p == "*"))
         .collect();
-    // A variable (with `.clone()`, `.into()`…): its `let`.
+    // A variable (with `.clone()`, `.into()`, a message's `.text()`, a
+    // `Said`'s `.text`…): its `let`.
     if let Some(Tok::Ident(name)) = inner.first()
         && (inner.len() == 1
+            || (inner.len() == 3
+                && is_punct(inner.get(1).copied(), ".")
+                && matches!(inner.get(2), Some(Tok::Ident(m)) if m == "text"))
             || (inner.len() == 5
                 && is_punct(inner.get(1).copied(), ".")
-                && matches!(inner.get(2), Some(Tok::Ident(m)) if ["clone", "into", "to_owned", "to_string"].contains(&m.as_str()))))
+                && matches!(inner.get(2), Some(Tok::Ident(m)) if ["clone", "into", "to_owned", "to_string", "text"].contains(&m.as_str()))))
         && !["true", "false", "None", "String"].contains(&name.as_str())
     {
         // A constant: its string; a variable: its `let`.
@@ -351,6 +373,41 @@ fn yields_in(
                     out.push((s.clone(), true));
                 }
                 i = close(t, i + 2);
+            }
+            // A title made as a message (`msg!(TitleGivesN, n: count(k))`):
+            // its template, a pattern where it has slots.
+            Tok::Ident(f)
+                if f == "msg" && is_punct(t.get(i + 1), "!") && is_punct(t.get(i + 2), "(") =>
+            {
+                let end = close(t, i + 2);
+                if let Some(Tok::Ident(id)) = t.get(i + 3)
+                    && let Some(template) = template_of(id)
+                {
+                    out.push((template.to_owned(), template.contains('{')));
+                } else if t.get(i + 3) == Some(&Tok::Ident("id".into())) {
+                    // `msg!(id = expr; …)`: the ids the expression names.
+                    let mut j = i + 4;
+                    while j + 2 < end && !is_punct(t.get(j), ";") {
+                        if t[j] == Tok::Ident("MsgId".into())
+                            && is_punct(t.get(j + 1), "::")
+                            && let Some(Tok::Ident(id)) = t.get(j + 2)
+                            && let Some(template) = template_of(id)
+                        {
+                            out.push((template.to_owned(), template.contains('{')));
+                        }
+                        j += 1;
+                    }
+                }
+                i = end;
+            }
+            // A title's id chosen where it is made (`MsgId::TitleOwnerNotSigner`).
+            Tok::Ident(f) if f == "MsgId" && is_punct(t.get(i + 1), "::") => {
+                if let Some(Tok::Ident(id)) = t.get(i + 2)
+                    && let Some(template) = template_of(id)
+                {
+                    out.push((template.to_owned(), template.contains('{')));
+                }
+                i += 3;
             }
             Tok::Ident(f) if NOT_TITLES.contains(&f.as_str()) && is_punct(t.get(i + 1), "(") => {
                 i = close(t, i + 1);
@@ -384,6 +441,26 @@ fn yields_in(
             _ => i += 1,
         }
     }
+}
+
+/// A title message's English template (`messages.rs`): only a `Title*` id
+/// names a title (a message elsewhere in the expression is a detail's).
+fn template_of(id: &str) -> Option<&'static str> {
+    if !id.starts_with("Title") {
+        return None;
+    }
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static BY_ID: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    BY_ID
+        .get_or_init(|| {
+            crate::inspect::msg::MsgId::ALL
+                .iter()
+                .map(|m| (m.name(), m.template()))
+                .collect()
+        })
+        .get(id)
+        .copied()
 }
 
 /// The body of `fn name` in the file, if it returns a string.
@@ -430,9 +507,20 @@ fn follow_in(t: &[Tok], name: &str, at: usize, out: &mut Vec<(String, bool)>, de
         if t.get(j) == Some(&Tok::Ident("mut".into())) {
             j += 1;
         }
+        // `let name = …`, or `let name: Type = …`.
+        let typed_eq = || {
+            is_punct(t.get(j + 1), ":")
+                .then(|| (j + 2..t.len().min(j + 12)).find(|k| is_punct(t.get(*k), "=")))
+                .flatten()
+        };
         match t.get(j) {
             Some(Tok::Ident(n)) if n == name && is_punct(t.get(j + 1), "=") => {
                 let start = j + 2;
+                yields_in(t, (start, expression_end(t, start)), i, out, depth);
+                return;
+            }
+            Some(Tok::Ident(n)) if n == name && typed_eq().is_some() => {
+                let start = typed_eq().unwrap_or(j) + 1;
                 yields_in(t, (start, expression_end(t, start)), i, out, depth);
                 return;
             }
@@ -640,6 +728,20 @@ pub fn core_titles() -> Vec<CoreTitle> {
     out.sort();
     out.dedup();
     out
+}
+
+/// Each source file's titles (as [`core_titles`] finds them, unfiltered),
+/// in `SOURCES` order: where a title comes from.
+#[must_use]
+pub fn titles_by_source() -> Vec<(&'static str, Vec<CoreTitle>)> {
+    SOURCES
+        .iter()
+        .map(|(file, src)| {
+            let mut out = Vec::new();
+            scan(src, &mut out);
+            (*file, out)
+        })
+        .collect()
 }
 
 /// `text` is one of `titles`: a fixed one, or a pattern's (`{}` standing

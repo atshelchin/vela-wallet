@@ -276,7 +276,7 @@ fn trusting_the_channel_compiles_nothing() {
     };
     let (result, _, seen) = Fake::router().run(&settings, 1, ROUTER, Some(SWAP));
     assert!(
-        matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.contains("trust the channel"))
+        matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.text().contains("trust the channel"))
     );
     assert_eq!(result.contract.abi.origin, AbiOrigin::ChannelClaim);
     assert!(matches!(result.function, FunctionView::FromAbi { .. }));
@@ -295,7 +295,7 @@ fn a_mismatch_keeps_only_the_channels_claim() {
     });
     let (result, ..) = fake.run(&mainnet(), 1, ROUTER, Some(SWAP));
     assert!(
-        matches!(&result.contract.compile, CompileView::NotReproduced { reason, .. } if reason.contains("differs"))
+        matches!(&result.contract.compile, CompileView::NotReproduced { reason, .. } if reason.text().contains("differs"))
     );
     assert_eq!(result.contract.abi.origin, AbiOrigin::ChannelClaim);
 }
@@ -308,7 +308,7 @@ fn a_compiler_that_cannot_run_fails_the_compile() {
     });
     let (result, ..) = fake.run(&mainnet(), 1, ROUTER, Some(SWAP));
     assert!(
-        matches!(&result.contract.compile, CompileView::Failed { reason } if reason.contains("hash mismatch"))
+        matches!(&result.contract.compile, CompileView::Failed { reason } if reason.text().contains("hash mismatch"))
     );
     assert_eq!(result.contract.abi.origin, AbiOrigin::ChannelClaim);
 }
@@ -422,12 +422,10 @@ fn unknown_is_not_unverified_and_4byte_names_the_function() {
             ..
         }
     ));
-    assert_eq!(
-        c.channels[0].outcome,
-        ChannelOutcome::Unknown {
-            reason: "offline".into()
-        }
-    );
+    assert!(matches!(
+        &c.channels[0].outcome,
+        ChannelOutcome::Unknown { reason } if reason.text() == "offline"
+    ));
     assert_eq!(c.channels[1].outcome, ChannelOutcome::NoInstance);
     assert_eq!(c.abi.origin, AbiOrigin::None);
     assert!(
@@ -542,14 +540,14 @@ fn rpcs_are_tried_user_then_private_then_public() {
         panic!()
     };
     assert_eq!(attempts.len(), 3);
-    assert!(attempts[0].starts_with("your RPC (my.node)"));
+    assert!(attempts[0].text().starts_with("your RPC (my.node)"));
     assert!(
-        matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.contains("could not be read"))
+        matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.text().contains("could not be read"))
     );
     assert!(matches!(result.proxy, ProxyView::Unreadable { .. }));
 }
 
-/// A method elume's relay does not carry is refused, not a relay that is
+/// A method Elume's relay does not carry is refused, not a relay that is
 /// down: its next call (one it carries) still goes to it first; only a
 /// failure to answer sends the rest of the inspection to the public RPCs.
 #[test]
@@ -700,7 +698,11 @@ fn an_unknown_chain_without_rpc_says_so() {
     let CodeView::Unreadable { attempts } = &result.contract.code else {
         panic!()
     };
-    assert_eq!(attempts, &["no RPC is known for chain 999999: add one"]);
+    let texts: Vec<String> = attempts
+        .iter()
+        .map(crate::inspect::msg::Msg::text)
+        .collect();
+    assert_eq!(texts, ["no RPC is known for chain 999999: add one"]);
 }
 
 #[test]
@@ -717,7 +719,7 @@ fn vyper_is_not_compiled_and_its_abi_is_a_claim() {
     });
     let (result, _, seen) = fake.run(&mainnet(), 1, ROUTER, Some(TRANSFER));
     assert!(
-        matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.contains("only Solidity"))
+        matches!(&result.contract.compile, CompileView::NotAttempted { reason } if reason.text().contains("Only Solidity"))
     );
     assert_eq!(result.contract.abi.origin, AbiOrigin::ChannelClaim);
     assert_eq!(result.contract.abi.channel, Some(SourceChannel::Blockscout));
@@ -777,7 +779,11 @@ fn a_zeppelinos_proxy_usdc_runs_its_implementation() {
         (kind, implementation.as_str(), *upgradeable),
         (&ProxyKind::ZeppelinOs, ROUTER, true)
     );
-    assert!(evidence.contains("org.zeppelinos.proxy.implementation"));
+    assert!(
+        evidence
+            .text()
+            .contains("org.zeppelinos.proxy.implementation")
+    );
     // The proxy itself has no sources here; the implementation does, and is reproduced.
     assert_eq!(
         result.contract.channels[0].outcome,
@@ -838,7 +844,7 @@ fn a_diamond_names_the_facet_for_this_selector() {
         panic!("{:?}", result.proxy)
     };
     assert_eq!(kind, &ProxyKind::Eip2535Diamond);
-    assert!(evidence.contains("facetAddress(0x38ed1739)"));
+    assert!(evidence.text().contains("facetAddress(0x38ed1739)"));
     assert!(matches!(
         &result.function,
         FunctionView::FromAbi {
@@ -872,7 +878,7 @@ fn a_unitroller_names_its_comptroller() {
         panic!("{:?}", result.proxy)
     };
     assert_eq!(kind, &ProxyKind::CompoundUnitroller);
-    assert!(evidence.contains("comptrollerImplementation()"));
+    assert!(evidence.text().contains("comptrollerImplementation()"));
 }
 
 #[test]

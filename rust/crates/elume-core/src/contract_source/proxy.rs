@@ -25,7 +25,8 @@
 use futures::future::join_all;
 use serde_json::{Value, json};
 
-use super::{CheckEffects, ProxyKind, ProxyView, RpcUsed, rpc_name, rpcs::Rpcs};
+use super::{CheckEffects, ProxyKind, ProxyView, RpcUsed, rpc_msg, rpcs::Rpcs};
+use crate::inspect::msg::Msg;
 use crux_core::command::CommandContext;
 
 /// keccak256("eip1967.proxy.implementation") − 1
@@ -161,7 +162,7 @@ enum Read {
 }
 
 /// What one read returned: an address, nothing, or no answer.
-type Answer = Result<(Option<String>, RpcUsed), String>;
+type Answer = Result<(Option<String>, RpcUsed), Msg>;
 
 async fn read<Eff: CheckEffects, Ev: Send + 'static>(
     ctx: &CommandContext<Eff, Ev>,
@@ -181,7 +182,7 @@ async fn read<Eff: CheckEffects, Ev: Send + 'static>(
         Err(failure) if failure.reverted => {
             Ok((None, failure.last_rpc.unwrap_or(RpcUsed::Private)))
         }
-        Err(failure) => Err(failure.attempts.join("; ")),
+        Err(failure) => Err(failure.msg()),
     }
 }
 
@@ -197,7 +198,7 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
         return ProxyView::Proxy {
             kind,
             implementation,
-            evidence: "the address is embedded in the proxy's code".into(),
+            evidence: crate::msg!(ProxyEvidenceEmbedded),
             upgradeable: false,
         };
     }
@@ -236,10 +237,10 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
         _ => None,
     };
     let slot = |name: &str, value: &str, used: &RpcUsed| {
-        format!(
-            "storage slot {name} ({}…), as returned by {} (not proven)",
-            &value[..10],
-            rpc_name(used)
+        crate::msg!(ProxyEvidenceSlot,
+            name: ident(name),
+            value: hex(&value[..10]),
+            rpc: nested(rpc_msg(used)),
         )
     };
 
@@ -262,14 +263,14 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
                     beacon: beacon.clone(),
                 },
                 implementation,
-                evidence: format!(
-                    "{}, then implementation() on the beacon {beacon}",
-                    slot("eip1967.proxy.beacon", EIP1967_BEACON, &used)
+                evidence: crate::msg!(ProxyEvidenceBeacon,
+                    slot: nested(slot("eip1967.proxy.beacon", EIP1967_BEACON, &used)),
+                    beacon: addr(&beacon),
                 ),
                 upgradeable: true,
             },
             Ok((None, _)) => ProxyView::Unreadable {
-                reason: format!("the beacon {beacon} gave no implementation()"),
+                reason: crate::msg!(ProxyBeaconNoImplementation, beacon: addr(&beacon)),
             },
             Err(reason) => ProxyView::Unreadable { reason },
         };
@@ -297,10 +298,9 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
         return ProxyView::Proxy {
             kind: ProxyKind::Eip2535Diamond,
             implementation,
-            evidence: format!(
-                "facetAddress({}) on the diamond, as returned by {} (not proven)",
-                selector.unwrap_or("?"),
-                rpc_name(&used)
+            evidence: crate::msg!(ProxyEvidenceFacet,
+                selector: sel(selector.unwrap_or("?")),
+                rpc: nested(rpc_msg(&used)),
             ),
             upgradeable: true,
         };
@@ -318,9 +318,9 @@ pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
             return ProxyView::Proxy {
                 kind,
                 implementation,
-                evidence: format!(
-                    "the contract's own {getter} answer, as returned by {} (not proven)",
-                    rpc_name(&used)
+                evidence: crate::msg!(ProxyEvidenceGetter,
+                    getter: func(getter),
+                    rpc: nested(rpc_msg(&used)),
                 ),
                 upgradeable: true,
             };

@@ -5,7 +5,7 @@
 //! The rendering is a declaration (basis Claim): the list's word that the
 //! address is that token, and the ERC-20 standard's meaning of the
 //! function. It is the stronger, attributed case of what the report does
-//! for an unknown token (elume's ERC-20 template chosen by the selector
+//! for an unknown token (Elume's ERC-20 template chosen by the selector
 //! alone, an inference). The token's own `symbol()` / `decimals()`, once
 //! read, supersede the list's (the amounts are restated in the token's
 //! own units), and a disagreement between the two is said, both standing.
@@ -86,11 +86,11 @@ pub enum TokenNamedBy {
         title: String,
         publisher: String,
     },
-    /// elume's own small token table (the issuer's published address).
+    /// Elume's own small token table (the issuer's published address).
     ElumeTable { issuer: String },
 }
 
-/// A token's naming from a list or elume's table.
+/// A token's naming from a list or Elume's table.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ListedToken {
     pub symbol: String,
@@ -135,7 +135,7 @@ pub struct TemplateRow {
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum UnitsFrom {
-    /// The list's (or elume's table's) symbol and decimals.
+    /// The list's (or Elume's table's) symbol and decimals.
     Listed,
     /// The token's own answers, which supersede the list's.
     TokenItself,
@@ -147,6 +147,9 @@ pub struct TemplateDisagreement {
     pub listed: String,
     pub own: String,
     pub statement: String,
+    /// `statement` as a message.
+    #[serde(default)]
+    pub statement_msg: Option<crate::inspect::msg::Msg>,
 }
 
 /// A call to a listed token, rendered by the ERC-20 standard's template.
@@ -157,13 +160,19 @@ pub struct TokenCallRendering {
     /// The intent, as the template words it: `Send`, `Send from`,
     /// `Approve`, `Increase allowance`, `Decrease allowance`, `Permit`.
     pub intent: String,
+    /// `intent`, as a message (one of the template's own intent words).
+    #[serde(default)]
+    pub intent_msg: Option<crate::inspect::msg::Msg>,
     /// The one canonical sentence: `per Uniswap Labs Default: send 1.5 USDC to 0x…`.
     pub sentence: String,
+    /// `sentence` as a message.
+    #[serde(default)]
+    pub sentence_msg: Option<crate::inspect::msg::Msg>,
     pub rows: Vec<TemplateRow>,
     pub listed: ListedToken,
     pub units_from: UnitsFrom,
     pub disagreements: Vec<TemplateDisagreement>,
-    /// Who the rendering rests on, in words: the list (or elume's table)
+    /// Who the rendering rests on, in words: the list (or Elume's table)
     /// naming the token, and the standard's meaning of the function.
     pub basis: Basis,
 }
@@ -171,7 +180,33 @@ pub struct TokenCallRendering {
 fn per(by: &TokenNamedBy) -> String {
     match by {
         TokenNamedBy::TokenList { title, .. } => title.clone(),
-        TokenNamedBy::ElumeTable { issuer } => format!("elume's token list ({issuer})"),
+        TokenNamedBy::ElumeTable { issuer } => format!("Elume's token list ({issuer})"),
+    }
+}
+
+/// [`per`], as a message's value.
+fn per_value(by: &TokenNamedBy) -> crate::inspect::msg::MsgValue {
+    use crate::inspect::msg::{QuoteBy, slot};
+    match by {
+        TokenNamedBy::TokenList { title, .. } => slot::quote(title, QuoteBy::List),
+        TokenNamedBy::ElumeTable { issuer } => {
+            slot::nested(crate::msg!(ElumeTokenList, issuer: name(issuer)))
+        }
+    }
+}
+
+/// [`amount_text`], as a message's value.
+fn amount_value(n: &BigInt, decimals: u8, symbol: &str) -> crate::inspect::msg::MsgValue {
+    use crate::inspect::msg::slot;
+    let a = slot::amount(
+        n.magnitude(),
+        Some(u32::from(decimals)),
+        Some(symbol.to_owned()),
+    );
+    if unlimited(n) {
+        slot::nested(crate::msg!(TemplateUnlimitedInEffect, amount: value(a)))
+    } else {
+        a
     }
 }
 
@@ -212,9 +247,14 @@ pub fn render(data: &[u8], listed: &ListedToken, own: &OwnAnswers) -> Option<Tok
     // Which units the amounts use, said as they are: the token's own only
     // when it answered both its symbol and its decimals.
     let uses = match units_from {
-        UnitsFrom::TokenItself => "the amounts use the token's own",
+        UnitsFrom::TokenItself => "the amounts use the token's own decimals",
         UnitsFrom::Listed => "the amounts use the list's (the token's own decimals are not known)",
     };
+    let uses_msg = || match units_from {
+        UnitsFrom::TokenItself => crate::msg!(TemplateUsesOwn),
+        UnitsFrom::Listed => crate::msg!(TemplateUsesListed),
+    };
+    let checked = |m: crate::inspect::msg::Msg, text: &str| (m.text() == text).then_some(m);
     let mut disagreements = Vec::new();
     if let Some(s) = &own.symbol
         && *s != listed.symbol
@@ -223,6 +263,19 @@ pub fn render(data: &[u8], listed: &ListedToken, own: &OwnAnswers) -> Option<Tok
             field: "symbol".into(),
             listed: listed.symbol.clone(),
             own: s.clone(),
+            statement_msg: checked(
+                crate::msg!(TemplateSymbolDiffers,
+                    per: value(per_value(&listed.by)),
+                    listed: name(&listed.symbol),
+                    own: quote(s, crate::inspect::msg::QuoteBy::Contract),
+                    uses: nested(uses_msg())
+                ),
+                &format!(
+                    "{} gives the token's symbol as {}; the token's own symbol() answers {s}. Both stand; {uses}.",
+                    per(&listed.by),
+                    listed.symbol
+                ),
+            ),
             statement: format!(
                 "{} gives the token's symbol as {}; the token's own symbol() answers {s}. Both stand; {uses}.",
                 per(&listed.by),
@@ -237,6 +290,19 @@ pub fn render(data: &[u8], listed: &ListedToken, own: &OwnAnswers) -> Option<Tok
             field: "decimals".into(),
             listed: listed.decimals.to_string(),
             own: d.to_string(),
+            statement_msg: checked(
+                crate::msg!(TemplateDecimalsDiffers,
+                    per: value(per_value(&listed.by)),
+                    listed: count(listed.decimals),
+                    own: count(d),
+                    uses: nested(uses_msg())
+                ),
+                &format!(
+                    "{} gives the token's decimals as {}; the token's own decimals() answers {d}. Both stand; {uses}.",
+                    per(&listed.by),
+                    listed.decimals
+                ),
+            ),
             statement: format!(
                 "{} gives the token's decimals as {}; the token's own decimals() answers {d}. Both stand; {uses}.",
                 per(&listed.by),
@@ -349,13 +415,71 @@ pub fn render(data: &[u8], listed: &ListedToken, own: &OwnAnswers) -> Option<Tok
             "lower {}'s allowance by {amount}",
             text(TemplateRole::Spender)
         ),
-        TokenFunction::Permit => format!(
-            "submit {}'s permit letting {} spend {amount} until {}",
-            text(TemplateRole::Owner),
-            text(TemplateRole::Spender),
-            text(TemplateRole::Deadline)
+        // Worded from its message below.
+        TokenFunction::Permit => String::new(),
+    };
+    // The same, typed: each row's value as the message holds it.
+    let value_of = |role: TemplateRole| -> crate::inspect::msg::MsgValue {
+        use crate::inspect::msg::slot;
+        let r = rows.iter().find(|r| r.role == role);
+        match (role, r) {
+            (TemplateRole::Amount, Some(r)) => {
+                let n: BigInt = r
+                    .raw
+                    .as_deref()
+                    .and_then(|x| x.parse().ok())
+                    .unwrap_or_default();
+                amount_value(&n, decimals, &symbol)
+            }
+            // The permit's deadline as a time (a uint256): a template can
+            // word its never case (`TimeNeverLargest`) apart.
+            (TemplateRole::Deadline, Some(r)) => slot::nested(crate::inspect::signature::time_msg(
+                &r.raw
+                    .as_deref()
+                    .and_then(|x| x.parse().ok())
+                    .unwrap_or_default(),
+                256,
+            )),
+            (_, Some(r)) => slot::addr(&r.text),
+            (_, None) => slot::addr(""),
+        }
+    };
+    use TemplateRole as R;
+    let action_msg = match function {
+        TokenFunction::Transfer => {
+            crate::msg!(TemplateSend, amount: value(value_of(R::Amount)), to: value(value_of(R::To)))
+        }
+        TokenFunction::TransferFrom => crate::msg!(TemplateSendFrom,
+            amount: value(value_of(R::Amount)),
+            from: value(value_of(R::From)),
+            to: value(value_of(R::To))
+        ),
+        TokenFunction::Approve => {
+            crate::msg!(TemplateAllow, spender: value(value_of(R::Spender)), amount: value(value_of(R::Amount)))
+        }
+        TokenFunction::IncreaseAllowance => {
+            crate::msg!(TemplateRaise, spender: value(value_of(R::Spender)), amount: value(value_of(R::Amount)))
+        }
+        TokenFunction::DecreaseAllowance => {
+            crate::msg!(TemplateLower, spender: value(value_of(R::Spender)), amount: value(value_of(R::Amount)))
+        }
+        TokenFunction::Permit => crate::msg!(TemplatePermit,
+            owner: value(value_of(R::Owner)),
+            spender: value(value_of(R::Spender)),
+            amount: value(value_of(R::Amount)),
+            deadline: value(value_of(R::Deadline))
         ),
     };
+    // The permit's sentence is its message's (its deadline a time).
+    let action = match function {
+        TokenFunction::Permit => action_msg.text(),
+        _ => action,
+    };
+    let sentence = format!("per {}: {action}", per(&listed.by));
+    let sentence_msg = checked(
+        crate::msg!(TemplateSentence, per: value(per_value(&listed.by)), action: nested(action_msg)),
+        &sentence,
+    );
     let named = match &listed.by {
         TokenNamedBy::TokenList {
             title, publisher, ..
@@ -365,7 +489,7 @@ pub fn render(data: &[u8], listed: &ListedToken, own: &OwnAnswers) -> Option<Tok
             listed.symbol
         ),
         TokenNamedBy::ElumeTable { issuer } => format!(
-            "elume's token list ({issuer}) naming this address as {}",
+            "Elume's token list ({issuer}) naming this address as {}",
             listed.symbol
         ),
     };
@@ -373,14 +497,37 @@ pub fn render(data: &[u8], listed: &ListedToken, own: &OwnAnswers) -> Option<Tok
         erc20_function: function,
         signature: function.signature().into(),
         intent: intent.into(),
-        sentence: format!("per {}: {action}", per(&listed.by)),
+        intent_msg: crate::inspect::rendering::template_intent_msg(intent),
+        sentence,
+        sentence_msg,
         rows,
         listed: listed.clone(),
         units_from,
         disagreements,
-        basis: Basis::claim(format!(
-            "{named}, and the ERC-20 standard's meaning of {}",
-            function.signature()
+        basis: Basis::claim(crate::inspect::msg::Said::checked(
+            crate::msg!(TemplateBasis,
+                named: nested(match &listed.by {
+                    TokenNamedBy::TokenList { title, publisher, .. } => crate::msg!(
+                        id = if publisher.ends_with('s') {
+                            crate::inspect::msg::MsgId::ListNamesAddressAsS
+                        } else {
+                            crate::inspect::msg::MsgId::ListNamesAddressAs
+                        };
+                        publisher: name(publisher),
+                        title: quote(title, crate::inspect::msg::QuoteBy::List),
+                        symbol: name(&listed.symbol)
+                    ),
+                    TokenNamedBy::ElumeTable { issuer } => crate::msg!(ElumeListNamesAddressAs,
+                        issuer: name(issuer),
+                        symbol: name(&listed.symbol)
+                    ),
+                }),
+                signature: func(function.signature())
+            ),
+            &format!(
+                "{named}, and the ERC-20 standard's meaning of {}",
+                function.signature()
+            ),
         )),
     })
 }
@@ -421,7 +568,7 @@ mod tests {
         );
         assert_eq!(r.units_from, UnitsFrom::Listed);
         assert!(
-            matches!(&r.basis, Basis::Claim { source } if source.starts_with("Uniswap Labs' list Uniswap Labs Default naming this address as USDC"))
+            matches!(&r.basis, Basis::Claim { source, .. } if source.starts_with("Uniswap Labs' list Uniswap Labs Default naming this address as USDC"))
         );
     }
 
@@ -497,7 +644,7 @@ mod tests {
                     word_num(1),
                     word_num(2),
                 ],
-                "until unix time 1800000000",
+                "it can be submitted up to and including 2027-01-15 08:00:00 UTC (1800000000)",
             ),
         ];
         for (sel, words, says) in cases {
@@ -544,7 +691,7 @@ mod tests {
         .unwrap();
         assert!(
             r.sentence
-                .starts_with("per elume's token list (Circle): send")
+                .starts_with("per Elume's token list (Circle): send")
         );
     }
 }

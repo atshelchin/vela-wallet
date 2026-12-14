@@ -20,10 +20,13 @@ pub enum DescriptorView {
     Registry {
         section: u32,
         path: String,
+        /// `path`, as a message (the file, and where it is).
+        #[serde(default)]
+        path_msg: Option<crate::inspect::msg::Msg>,
         owner: Option<String>,
         attested: bool,
     },
-    /// elume's ERC-20 template, chosen by the selector alone (an inference).
+    /// Elume's ERC-20 template, chosen by the selector alone (an inference).
     SelectorTemplate { section: u32 },
     /// A token list names the token: the ERC-20 template with its naming
     /// (a declaration of the list).
@@ -32,6 +35,9 @@ pub enum DescriptorView {
     /// a token): stated, not an error.
     NoDescriptor {
         why: String,
+        /// `why`, as a message.
+        #[serde(default)]
+        why_msg: Option<crate::inspect::msg::Msg>,
         /// `why`, typed.
         reason: Option<NoDescriptorReason>,
     },
@@ -60,7 +66,7 @@ pub enum AbiFrom {
     ChannelWord,
     /// A signature database (4byte): types only.
     SignatureDatabase,
-    /// A contract elume lists, whose code matches the code on file.
+    /// A contract Elume lists, whose code matches the code on file.
     ListedCode,
     /// Not decoded.
     None,
@@ -78,6 +84,9 @@ pub struct AbiProvenance {
     pub via_implementation: Option<String>,
     /// Why it was not decoded, when it was not.
     pub why_not: Option<String>,
+    /// `why_not`, as a message.
+    #[serde(default)]
+    pub why_not_msg: Option<crate::inspect::msg::Msg>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -86,6 +95,9 @@ pub struct AbiDecodedView {
     pub provenance: AbiProvenance,
     /// The one sentence of provenance, built from `provenance`.
     pub sentence: String,
+    /// `sentence`, as a message.
+    #[serde(default)]
+    pub sentence_msg: Option<crate::inspect::msg::Msg>,
     pub basis: Basis,
 }
 
@@ -105,6 +117,9 @@ pub struct CallViews {
     /// 0-based, in the request's order of calls.
     pub call: u32,
     pub label: String,
+    /// `label`, as a message (`Called contract`, `Call 2`).
+    #[serde(default)]
+    pub label_msg: Option<crate::inspect::msg::Msg>,
     /// Checksummed; `None` for a contract creation.
     pub to: Option<String>,
     pub descriptor: DescriptorView,
@@ -123,7 +138,7 @@ pub enum NamesFrom {
     Descriptor,
     /// A token list's naming of a listed token (the ERC-20 template).
     TokenList,
-    /// elume's ERC-20 template, by the selector.
+    /// Elume's ERC-20 template, by the selector.
     SelectorTemplate,
     /// The ABI of sources compiled here and matched to the code.
     AbiReproduced { channel: Option<String> },
@@ -154,12 +169,34 @@ pub fn sentence(p: &AbiProvenance) -> String {
             "The function and parameter names come from the ABI{via} that {channel} serves, taken on {channel}'s word (not compiled here), not from a Clear Signing descriptor."
         ),
         AbiFrom::SignatureDatabase => "The function's types come from a signature database (4byte) matching the selector: no parameter names, and another function can share the selector.".into(),
-        AbiFrom::ListedCode => "The function comes from the published signature of a contract elume lists, whose code here matches the code on file for it.".into(),
+        AbiFrom::ListedCode => "The function comes from the published signature of a contract Elume lists, whose code here matches the code on file for it.".into(),
         AbiFrom::None => format!(
             "The call is not decoded: {}.",
             p.why_not.as_deref().unwrap_or("no ABI has a function with this selector")
         ),
     }
+}
+
+/// [`sentence`], as a message (`None` where a part of it is not one).
+#[must_use]
+pub fn sentence_msg(p: &AbiProvenance) -> Option<crate::inspect::msg::Msg> {
+    use crate::msg;
+    let channel = p.channel.as_deref();
+    Some(match (p.from, &p.via_implementation) {
+        (AbiFrom::Reproduced, None) => msg!(AbiNamesReproduced, channel: name(channel?)),
+        (AbiFrom::Reproduced, Some(i)) => {
+            msg!(AbiNamesReproducedVia, channel: name(channel?), implementation: addr(i))
+        }
+        (AbiFrom::ChannelWord, None) => msg!(AbiNamesChannel, channel: name(channel?)),
+        (AbiFrom::ChannelWord, Some(i)) => {
+            msg!(AbiNamesChannelVia, channel: name(channel?), implementation: addr(i))
+        }
+        (AbiFrom::SignatureDatabase, _) => msg!(AbiTypesFromDatabase),
+        (AbiFrom::ListedCode, _) => msg!(AbiFromListedCode),
+        (AbiFrom::None, _) => {
+            msg!(AbiNotDecodedBecause, why: nested(p.why_not_msg.clone()?))
+        }
+    })
 }
 
 /// The provenance of a decoded call, from its standing and the channel.
@@ -168,15 +205,11 @@ pub fn provenance(
     call: Option<&CallView>,
     channel: Option<&str>,
     via_implementation: Option<String>,
-    why_not: Option<String>,
+    why_not: Option<crate::inspect::msg::Said>,
 ) -> AbiProvenance {
-    let from = match call.map(|c| c.standing) {
-        Some(AbiStanding::Reproduced) => AbiFrom::Reproduced,
-        Some(AbiStanding::Channel) => AbiFrom::ChannelWord,
-        Some(AbiStanding::Database) => AbiFrom::SignatureDatabase,
-        Some(AbiStanding::ListedCode) => AbiFrom::ListedCode,
-        None => AbiFrom::None,
-    };
+    let why_not = (from_of(call) == AbiFrom::None)
+        .then(|| why_not.unwrap_or_else(|| crate::msg!(NoAbiHasSelector).into()));
+    let from = from_of(call);
     AbiProvenance {
         from,
         channel: matches!(from, AbiFrom::Reproduced | AbiFrom::ChannelWord)
@@ -187,8 +220,18 @@ pub fn provenance(
         via_implementation: (from != AbiFrom::None)
             .then_some(via_implementation)
             .flatten(),
-        why_not: (from == AbiFrom::None)
-            .then(|| why_not.unwrap_or_else(|| "no ABI has a function with this selector".into())),
+        why_not_msg: why_not.as_ref().and_then(|w| w.msg.clone()),
+        why_not: why_not.map(|w| w.text),
+    }
+}
+
+fn from_of(call: Option<&CallView>) -> AbiFrom {
+    match call.map(|c| c.standing) {
+        Some(AbiStanding::Reproduced) => AbiFrom::Reproduced,
+        Some(AbiStanding::Channel) => AbiFrom::ChannelWord,
+        Some(AbiStanding::Database) => AbiFrom::SignatureDatabase,
+        Some(AbiStanding::ListedCode) => AbiFrom::ListedCode,
+        None => AbiFrom::None,
     }
 }
 
@@ -227,23 +270,24 @@ pub fn build(
     descriptor: DescriptorView,
 ) -> CallViews {
     let basis = match provenance.from {
-        AbiFrom::Reproduced => Basis::verified(
-            "decoded with the ABI of sources compiled here and matched to the code on the chain",
-        ),
-        AbiFrom::ListedCode => Basis::verified(
-            "decoded with the published signature of the listed code that runs here",
-        ),
-        AbiFrom::ChannelWord => Basis::claim(format!(
-            "the ABI {} serves",
-            provenance.channel.as_deref().unwrap_or("a source channel")
-        )),
+        AbiFrom::Reproduced => {
+            Basis::verified(crate::msg!(BasisDecodedWithTheABIOfSourcesCompiled))
+        }
+        AbiFrom::ListedCode => {
+            Basis::verified(crate::msg!(BasisDecodedWithThePublishedSignatureOfThe))
+        }
+        AbiFrom::ChannelWord => Basis::claim(match provenance.channel.as_deref() {
+            Some(c) => crate::msg!(AbiChannelServes, channel: name(c)),
+            None => crate::msg!(BasisTheABIASourceChannelServes),
+        }),
         AbiFrom::SignatureDatabase => Basis::Inference,
-        AbiFrom::None => Basis::inconclusive(
-            provenance
-                .why_not
-                .clone()
-                .unwrap_or_else(|| "not decoded".into()),
-        ),
+        AbiFrom::None => {
+            Basis::inconclusive(match (&provenance.why_not, &provenance.why_not_msg) {
+                (Some(t), Some(m)) => crate::inspect::msg::Said::checked(m.clone(), t),
+                (Some(t), None) => t.clone().into(),
+                (None, _) => crate::msg!(NotDecoded).into(),
+            })
+        }
     };
     let descriptor_kind = match &descriptor {
         DescriptorView::Registry { .. } => Some(NamesFrom::Descriptor),
@@ -256,11 +300,13 @@ pub fn build(
     CallViews {
         call,
         label: label.into(),
+        label_msg: crate::inspect::msg::title_msg(label),
         to: to.map(value::checksum),
         descriptor,
         abi: AbiDecodedView {
             decoded: decoded.cloned(),
             sentence: sentence(&provenance),
+            sentence_msg: sentence_msg(&provenance).filter(|m| m.text() == sentence(&provenance)),
             provenance,
             basis,
         },
@@ -344,6 +390,7 @@ mod tests {
             provenance(None, None, None, None),
             DescriptorView::NoDescriptor {
                 why: "no descriptor registered for this contract".into(),
+                why_msg: None,
                 reason: Some(NoDescriptorReason::NoneRegistered),
             },
         );

@@ -141,7 +141,11 @@ async fn token_amount(arg: &Arg, field: &FieldSpec, ctx: &Ctx<'_>) -> Rendered {
     if field.either("token", "tokenPath").and_then(Value::as_str) == Some("$.metadata.token") {
         let meta = ctx.metadata.and_then(|m| m.get("token"));
         let ticker = meta.and_then(|t| spec::text(t, "ticker"));
-        let decimals = meta.and_then(|t| t.get("decimals")).and_then(Value::as_u64);
+        // Decimals a uint256 cannot have are no decimals.
+        let decimals = meta
+            .and_then(|t| t.get("decimals"))
+            .and_then(Value::as_u64)
+            .filter(|d| value::usable_decimals(*d).is_some());
         return match (ticker, decimals) {
             (Some(ticker), Some(decimals)) => {
                 let token = TokenInfo {
@@ -156,14 +160,18 @@ async fn token_amount(arg: &Arg, field: &FieldSpec, ctx: &Ctx<'_>) -> Rendered {
                     .and_then(Value::as_str)
                     .filter(|a| value::is_address_string(a))
                     .map(str::to_ascii_lowercase);
+                // A token the descriptor names by ticker alone is no native
+                // coin: its contract is not stated (review 6, 16).
+                let mut units = units(
+                    &token,
+                    UnitsSource::DescriptorMetadata,
+                    address,
+                    threshold_message(field, amount, ctx),
+                );
+                units.native = false;
                 Rendered {
                     rendered: token_text(amount, &token, field, ctx),
-                    units: Some(units(
-                        &token,
-                        UnitsSource::DescriptorMetadata,
-                        address,
-                        threshold_message(field, amount, ctx),
-                    )),
+                    units: Some(units),
                     ..Rendered::default()
                 }
             }
@@ -503,11 +511,21 @@ fn unit(arg: &Arg, field: &FieldSpec, ctx: &Ctx<'_>) -> Rendered {
             .to_owned(),
         Some(b) => b.to_owned(),
     };
-    let decimals = field
-        .params
-        .get("decimals")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as u32;
+    let decimals = match field.params.get("decimals").and_then(Value::as_u64) {
+        None => 0,
+        Some(d) => match value::usable_decimals(d) {
+            Some(d) => d,
+            None => {
+                return with(
+                    render_raw(arg),
+                    Some(warn(
+                        "FORMAT_PARAM_RESOLUTION_ERROR",
+                        format!("decimals {d} is more than a uint256 amount can have"),
+                    )),
+                );
+            }
+        },
+    };
     let formatted = value::with_decimals(n, decimals);
     if field.params.get("prefix") != Some(&Value::Bool(true)) {
         return with(format!("{formatted}{base}"), None);

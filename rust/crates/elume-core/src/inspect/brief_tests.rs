@@ -224,10 +224,21 @@ pub(crate) fn consistent(report: &Report) {
             Some(BriefId::Reverts),
             "{b:?}"
         );
-        assert!(matches!(b.when, When::Never { .. }));
+        // An EIP-7702 delegation stays when the call reverts: it happens
+        // on inclusion, and only its line holds without "not on this state".
+        let stays = b.also.iter().any(|l| {
+            l.id == BriefId::DelegateAccount
+                && !l.conditions.contains(&BriefCondition::NotOnThisState)
+        });
+        assert!(
+            stays || matches!(b.when, When::Never { .. }),
+            "{:?}",
+            b.when
+        );
         assert!(
             b.also
                 .iter()
+                .filter(|l| !(stays && l.id == BriefId::DelegateAccount))
                 .all(|l| l.conditions.contains(&BriefCondition::NotOnThisState))
         );
     }
@@ -367,6 +378,7 @@ pub(crate) fn consistent(report: &Report) {
             b.unknown
                 .iter()
                 .chain(b.lead.iter())
+                .chain(b.watch.iter())
                 .any(|l| l.sources.iter().any(|s| s.title == f.title)),
             "gap {} is in no line",
             f.title

@@ -1,7 +1,7 @@
 //! Which RPCs a check reads the chain through, in order:
 //!
 //! 1. the user's own RPC for the chain;
-//! 2. elume's private RPC (Alchemy, through the Worker);
+//! 2. Elume's private RPC (Alchemy, through the Worker);
 //! 3. public RPCs from the chain directory at ethereum-data.getvela.app
 //!    (`/chains/eip155-{id}.json`), which covers far more chains than any
 //!    built-in list. Only `https://` URLs without a key placeholder; those
@@ -25,7 +25,7 @@ use super::{
 };
 
 /// Only its `/chains/eip155-{id}.json` files are used (RPC lists, and the
-/// chain's name and native coin for chains elume lists none for). Not its
+/// chain's name and native coin for chains Elume lists none for). Not its
 /// ERC-7730 descriptors: those are being removed from it.
 pub const CHAIN_DIRECTORY: &str = "https://ethereum-data.getvela.app";
 
@@ -33,17 +33,31 @@ pub const CHAIN_DIRECTORY: &str = "https://ethereum-data.getvela.app";
 pub const MAX_DIRECTORY_RPCS: usize = 4;
 
 /// The built-in public RPCs (all serve CORS, none track): the fallback.
-pub const BUILTIN_RPCS: [(u64, &str); 7] = [
+/// The ones added in November 2026 (chains phase 1) answered `eth_chainId`
+/// with their chain, and CORS `*`, when checked on 2026-11-22.
+pub const BUILTIN_RPCS: [(u64, &str); 16] = [
     (1, "https://ethereum-rpc.publicnode.com"),
     (10, "https://optimism-rpc.publicnode.com"),
+    (56, "https://bsc-rpc.publicnode.com"),
     (100, "https://gnosis-rpc.publicnode.com"),
+    (130, "https://unichain-rpc.publicnode.com"),
     (137, "https://polygon-bor-rpc.publicnode.com"),
+    (1868, "https://soneium-rpc.publicnode.com"),
+    (4217, "https://tempo-rpc.publicnode.com"),
+    (4663, "https://robinhood-rpc.publicnode.com"),
+    (5000, "https://mantle-rpc.publicnode.com"),
+    (5042, "https://arc-rpc.publicnode.com"),
     (8453, "https://base-rpc.publicnode.com"),
     (42_161, "https://arbitrum-one-rpc.publicnode.com"),
+    (42_220, "https://celo-rpc.publicnode.com"),
+    (43_114, "https://avalanche-c-chain-rpc.publicnode.com"),
     (11_155_111, "https://ethereum-sepolia-rpc.publicnode.com"),
 ];
 
-/// The names of the chains [`BUILTIN_RPCS`] covers, for a chain picker.
+/// Elume's own names for chains, for a chain picker and the report's chain
+/// identity (a chain not here is named by the chain directory, with its
+/// native coin). The other chains [`BUILTIN_RPCS`] covers are named by the
+/// directory.
 pub const BUILTIN_CHAIN_NAMES: [(u64, &str); 7] = [
     (1, "Ethereum"),
     (10, "OP Mainnet"),
@@ -152,10 +166,40 @@ pub fn directory_rpcs(response: &HttpResponse, chain_id: u64) -> Result<Vec<Stri
         .collect())
 }
 
+/// One endpoint's refusal: who (as Elume names it), its own message, its
+/// JSON-RPC error code (`None`: no JSON-RPC error, a failed fetch).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndpointRefusal {
+    pub endpoint: String,
+    pub message: String,
+    pub code: Option<i64>,
+}
+
+impl RpcFailure {
+    /// Every attempt, as one message (the list in order).
+    #[must_use]
+    pub fn msg(&self) -> crate::inspect::msg::Msg {
+        crate::msg!(RpcAttempts, attempts: list(
+            self.attempts.iter().cloned().map(crate::inspect::msg::slot::nested).collect(),
+            crate::inspect::msg::MsgSep::Semicolon
+        ))
+    }
+    /// Every attempt in the core's English, `; `-joined (as before).
+    #[must_use]
+    pub fn joined(&self) -> String {
+        self.msg().text()
+    }
+}
+
 /// Why no endpoint answered.
 #[derive(Clone, Debug)]
 pub struct RpcFailure {
-    pub attempts: Vec<String>,
+    /// Each endpoint's failure, in order, as a message (stage 2: the
+    /// node's and the transport's own words quoted in it).
+    pub attempts: Vec<crate::inspect::msg::Msg>,
+    /// Round 23: each endpoint's refusal as it came (who, its own message,
+    /// its JSON-RPC error code where it gave one), beside `attempts`.
+    pub refusals: Vec<EndpointRefusal>,
     /// The node answered that the call reverted: an answer, not an outage.
     pub reverted: bool,
     pub last_rpc: Option<RpcUsed>,
@@ -164,10 +208,10 @@ pub struct RpcFailure {
 /// One check's endpoints for one chain.
 pub struct Rpcs {
     pub chain_id: u64,
-    /// The user's and elume's endpoints, then (once read) the public ones.
+    /// The user's and Elume's endpoints, then (once read) the public ones.
     pub endpoints: Vec<RpcEndpoint>,
     /// The public endpoints, read from the directory only when a call gets
-    /// past the user's and elume's: `None` until then. Always `Some` for a
+    /// past the user's and Elume's: `None` until then. Always `Some` for a
     /// set built from a known list.
     public: Mutex<Option<Vec<RpcEndpoint>>>,
     /// Where the next call starts: the endpoint that answered last.
@@ -288,11 +332,11 @@ thread_local! {
     /// model's `run`, which starts again with every core (a server isolate
     /// runs every core in one instance, their inspections overlapping).
     static STARTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// The (inspection, chain) pairs where elume's relay failed to answer.
+    /// The (inspection, chain) pairs where Elume's relay failed to answer.
     static RELAY_DOWN: std::cell::RefCell<Vec<(u64, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// What elume's relay answers for a method it does not carry (the shell's
+/// What Elume's relay answers for a method it does not carry (the shell's
 /// `PRIVATE_RPC_METHOD`, src/lib/server/alchemy.ts): a refusal of that
 /// method, not a relay that is down.
 const RELAY_REFUSES_METHOD: &str = "method not allowed";
@@ -302,7 +346,7 @@ const RELAY_REFUSES_METHOD: &str = "method not allowed";
 const KEPT: u64 = 8;
 
 /// A new inspection starts: its number, which its reads carry (in their
-/// settings). elume's relay is tried again, and the chain files are read
+/// settings). Elume's relay is tried again, and the chain files are read
 /// again (an older inspection's, even one cut short with a read still
 /// waiting, are never this one's).
 #[must_use]
@@ -318,7 +362,7 @@ pub fn inspection_started() -> u64 {
     now
 }
 
-/// elume's relay did not answer on `chain` in this inspection: the other
+/// Elume's relay did not answer on `chain` in this inspection: the other
 /// endpoints are tried first for the rest of it (it stays the last resort).
 /// Another chain's relay is its own: one not configured for a testnet says
 /// nothing about mainnet.
@@ -356,10 +400,10 @@ impl Rpcs {
         self
     }
 
-    /// The endpoints for `chain_id`: the user's and elume's at once; the
+    /// The endpoints for `chain_id`: the user's and Elume's at once; the
     /// directory's public ones read only when needed (with none of the
     /// first, at once). The order tried is the same either way: the user's,
-    /// elume's, then the public ones.
+    /// Elume's, then the public ones.
     pub async fn resolve<Eff: CheckEffects, Ev: Send + 'static>(
         ctx: &CommandContext<Eff, Ev>,
         settings: &Settings,
@@ -466,7 +510,8 @@ impl Rpcs {
             Next::Ready(r) => r,
             Next::Wait(rx) => rx.await.unwrap_or_else(|_| {
                 Err(RpcFailure {
-                    attempts: vec!["the latest block's read was dropped".into()],
+                    attempts: vec![crate::msg!(LatestBlockReadDropped)],
+                    refusals: Vec::new(),
                     reverted: false,
                     last_rpc: None,
                 })
@@ -501,12 +546,13 @@ impl Rpcs {
         params: &Value,
     ) -> Result<(String, RpcUsed), RpcFailure> {
         let mut attempts = Vec::new();
+        let mut refusals = Vec::new();
         let start = *self
             .start
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         // The order of every endpoint, from the one that answered last (the
-        // user's, elume's, then the public ones, round from there): the
+        // user's, Elume's, then the public ones, round from there): the
         // public ones read from the directory only once the order reaches
         // them. Before they are read, only a first one can have answered.
         let mut list = self.known();
@@ -590,11 +636,21 @@ impl Rpcs {
                             .unwrap_or_else(std::sync::PoisonError::into_inner) = index;
                         return Err(RpcFailure {
                             attempts,
+                            refusals,
                             reverted: true,
                             last_rpc: Some(used),
                         });
                     }
-                    attempts.push(format!("{}: error {code}: {message}", rpc_name(&used)));
+                    attempts.push(crate::msg!(RpcAttemptError,
+                        rpc: nested(super::rpc_msg(&used)),
+                        code: ident(code),
+                        message: quote(message.clone(), crate::inspect::msg::QuoteBy::Node),
+                    ));
+                    refusals.push(EndpointRefusal {
+                        endpoint: rpc_name(&used),
+                        message: message.clone(),
+                        code: Some(code),
+                    });
                 }
                 RpcResponse::Failed { reason } => {
                     // A method the relay does not carry is refused, not down:
@@ -602,18 +658,24 @@ impl Rpcs {
                     if used == RpcUsed::Private && reason != RELAY_REFUSES_METHOD {
                         mark_relay_down(self.inspection, self.chain_id);
                     }
-                    attempts.push(format!("{}: {reason}", rpc_name(&used)));
+                    attempts.push(crate::msg!(RpcAttemptFailed,
+                        rpc: nested(super::rpc_msg(&used)),
+                        reason: quote(reason.clone(), crate::inspect::msg::QuoteBy::Transport),
+                    ));
+                    refusals.push(EndpointRefusal {
+                        endpoint: rpc_name(&used),
+                        message: reason.clone(),
+                        code: None,
+                    });
                 }
             }
         }
         if list.is_empty() {
-            attempts.push(format!(
-                "no RPC is known for chain {}: add one",
-                self.chain_id
-            ));
+            attempts.push(crate::msg!(RpcNoneKnownForChain, chain: ident(self.chain_id)));
         }
         Err(RpcFailure {
             attempts,
+            refusals,
             reverted: false,
             last_rpc: None,
         })
@@ -622,7 +684,7 @@ impl Rpcs {
 
 #[cfg(test)]
 mod tests {
-    /// After elume's relay failed once in an inspection, the other
+    /// After Elume's relay failed once in an inspection, the other
     /// endpoints are asked first; a new inspection asks it again.
     #[test]
     fn a_relay_that_failed_is_asked_last() {

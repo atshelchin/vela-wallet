@@ -21,6 +21,8 @@
 //! block's parent state and runs in that block with its real fees, to compare
 //! a simulation with what actually happened.
 
+pub(crate) mod arc;
+pub mod chains;
 mod effects;
 mod evm;
 mod position;
@@ -35,12 +37,16 @@ use crux_core::command::CommandContext;
 use num_bigint::{BigInt, BigUint};
 use serde_json::{Value, json};
 
+pub use chains::{RulesUsed, block_time};
+
+/// Why a simulation step failed, as a message (core round 26): the
+/// node's and the transport's own words quoted in it.
+pub type Fail = crate::inspect::msg::Msg;
 pub use effects::{
-    Movement, Net, PERMIT2, abi_string, movements, net_changes, revert_reason, revert_reason_from,
-    unrecognized,
+    Movement, Net, PERMIT2, RevertReason, abi_string, abi_string_cleaned, movements, net_changes,
+    revert_of, revert_reason, revert_reason_from, unrecognized,
 };
-pub use evm::spec;
-pub use position::{At, Overlay, Position, fold, position};
+pub use position::{At, Overlay, Position, fold, position, position_from};
 
 use crate::clear_signing::value;
 use crate::contract_source::{
@@ -78,6 +84,9 @@ pub struct Call {
     /// Charged only in [`replay`].
     pub gas_price: Option<u128>,
     pub access_list: Vec<([u8; 20], Vec<[u8; 32]>)>,
+    /// EIP-4844's versioned blob hashes (a blob transaction's): what
+    /// BLOBHASH reads.
+    pub blob_hashes: Vec<[u8; 32]>,
     /// EIP-7702 authorizations, as signed: revm recovers each authority and
     /// applies the delegation only where chain ID and nonce match.
     pub authorizations: Vec<Authorization>,
@@ -207,8 +216,45 @@ pub struct Header {
     pub timestamp: u64,
     pub gas_limit: u64,
     pub coinbase: [u8; 20],
+    /// The header's mixHash.
     pub prevrandao: [u8; 32],
     pub basefee: u64,
+    /// Big-endian; zero after the Merge (and where the header has none).
+    pub difficulty: [u8; 32],
+    /// EIP-4844's fields, where the header has them.
+    pub excess_blob_gas: Option<u64>,
+    pub blob_gas_used: Option<u64>,
+    /// Arbitrum: the Ethereum block number the header carries.
+    pub l1_block_number: Option<u64>,
+}
+
+/// Where the run block's blob fee comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BlobInput {
+    #[default]
+    None,
+    /// The run block's own header.
+    Own { excess: u64 },
+    /// The block before it, whose header gives the next block's excess.
+    Parent {
+        excess: u64,
+        used: u64,
+        basefee: u64,
+    },
+}
+
+impl BlobInput {
+    fn own(h: &Header) -> Self {
+        h.excess_blob_gas
+            .map_or(Self::None, |excess| Self::Own { excess })
+    }
+    fn after(h: &Header) -> Self {
+        h.excess_blob_gas.map_or(Self::None, |excess| Self::Parent {
+            excess,
+            used: h.blob_gas_used.unwrap_or(0),
+            basefee: h.basefee,
+        })
+    }
 }
 
 /// The block the calls run in, and the state they start from.
@@ -220,8 +266,14 @@ pub struct Env {
     pub timestamp: u64,
     pub gas_limit: u64,
     pub coinbase: [u8; 20],
+    /// The header's mixHash (PREVRANDAO follows the network's rule).
     pub prevrandao: [u8; 32],
     pub basefee: u64,
+    /// The header's difficulty, big-endian.
+    pub difficulty: [u8; 32],
+    pub blob: BlobInput,
+    /// Arbitrum: the Ethereum block number NUMBER reads.
+    pub l1_number: Option<u64>,
     /// Charge gas at each call's price and the block's base fee ([`replay`]).
     pub charge_fees: bool,
     /// Stop at the first call that does not succeed (a request's batch).
@@ -346,9 +398,56 @@ pub enum CallResult {
     Invalid(String),
     /// An earlier call in the batch did not succeed.
     NotRun,
-    /// The run reached what Ethereum's rules cannot model on this chain (a
-    /// chain-specific precompile): neither a success nor a failure.
-    Inconclusive { reason: String },
+    /// The run reached what Elume does not run on this network (one of its
+    /// built-in functions, an opcode that works differently there):
+    /// neither a success nor a failure. `builtin`: the account it stopped
+    /// in, where it entered a built-in; `stop`: what it reached, typed;
+    /// `reason`: the same in English.
+    Inconclusive {
+        reason: String,
+        builtin: Option<[u8; 20]>,
+        stop: Stop,
+    },
+}
+
+/// What made a run inconclusive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// A frame ran an address (or code) the network keeps for one of its
+    /// built-in functions; `what`: which, where the table names it (`None`:
+    /// code of one byte, the mark of one).
+    Builtin {
+        address: [u8; 20],
+        what: Option<chains::Builtin>,
+    },
+    /// A frame called an address without code that is no Ethereum
+    /// precompile, in a range the network may keep for built-ins.
+    Reserved { address: [u8; 20] },
+    /// The run executed an opcode it cannot rely on here.
+    Opcode { opcode: u8, why: chains::OpWhy },
+    /// A precompile was given more input than the network accepts there.
+    InputTooLarge {
+        address: [u8; 20],
+        len: usize,
+        max: usize,
+    },
+    /// The run moves native coin on a network that has none.
+    NoNativeCoin,
+    /// Arc: a value transfer involves address zero, or an account whose
+    /// blocklist slot is set.
+    ValueRefused { account: [u8; 20] },
+    /// Monad: an account spent native coin and was left below the reserve.
+    BelowReserve { account: [u8; 20] },
+    /// The call asks for more gas than the per-transaction cap Elume assumes
+    /// for the network, which is not confirmed: whether it is refused is not
+    /// known.
+    GasAboveUnconfirmedCap { gas: u64, cap: u64 },
+    /// A transaction entered by its hash, re-run just before it was mined,
+    /// that ends otherwise than its receipt says: not a reproduction.
+    NotReproduced {
+        chain_succeeded: bool,
+        run_succeeded: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -375,6 +474,34 @@ pub struct Outcome {
     /// Each call's ERC-20 transfers and transferFroms, as its frames asked
     /// them, completed or reverted.
     pub attempts: Vec<Vec<Attempt>>,
+    /// Round 25: each call's logs' frames, one per log of its `Success`
+    /// (in order); empty for a call that did not succeed, or whose record
+    /// did not keep in step with the logs (then not established).
+    pub origins: Vec<Vec<LogOrigin>>,
+}
+
+/// The frame that emitted a log, as the run executed it (round 25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LogOrigin {
+    /// The frame's caller (`msg.sender`; a DELEGATECALL keeps its frame's).
+    pub caller: [u8; 20],
+    /// Who called `caller`: the caller of the nearest open frame running as
+    /// that account; `None` where `caller` runs no frame of the run (the
+    /// transaction's sender).
+    pub outer: Option<[u8; 20]>,
+    /// The frame's number in its call (in the order frames opened): logs
+    /// of one frame share it.
+    pub frame: u32,
+}
+
+/// One log of a call that succeeded, with its call and its frame.
+#[derive(Debug, Clone, Copy)]
+pub struct CallLog<'a> {
+    /// The call of the request (from 1).
+    pub call: u32,
+    pub log: &'a Log,
+    /// `None`: not established for this call.
+    pub origin: Option<LogOrigin>,
 }
 
 /// An ERC-20 transfer a frame asked of a token in the run.
@@ -389,6 +516,27 @@ pub struct Attempt {
 }
 
 impl Outcome {
+    /// Every log of the calls that succeeded, in the order of `logs`, each
+    /// with its call (from 1) and its frame where established.
+    #[must_use]
+    pub fn call_logs(&self) -> Vec<CallLog<'_>> {
+        let mut out = Vec::new();
+        for (k, c) in self.calls.iter().enumerate() {
+            let CallResult::Success { logs, .. } = c else {
+                continue;
+            };
+            let origins = self.origins.get(k).filter(|o| o.len() == logs.len());
+            for (i, log) in logs.iter().enumerate() {
+                out.push(CallLog {
+                    call: u32::try_from(k + 1).unwrap_or(u32::MAX),
+                    log,
+                    origin: origins.and_then(|o| o.get(i).copied()),
+                });
+            }
+        }
+        out
+    }
+
     #[must_use]
     pub fn succeeded(&self) -> bool {
         self.calls
@@ -402,6 +550,8 @@ impl Outcome {
 pub struct TokenMeta {
     pub symbol: Option<String>,
     pub decimals: Option<u8>,
+    /// What was taken out of its `symbol()` (round 23).
+    pub symbol_cleaning: Option<crate::untrusted::TextCleaning>,
 }
 
 /// A holder's `balanceOf` before and after the calls, as the token's code
@@ -429,6 +579,129 @@ pub struct Report {
     /// After the calls, for each Permit2 allowance an event reports:
     /// Permit2's `allowance(owner, token, spender)`, its amount and expiration.
     pub permit2: Vec<Granted<(BigUint, BigUint)>>,
+    /// Round 25: the allowances a transfer of the run draws on (a token
+    /// leaving its owner by a frame its owner does not run), and those the
+    /// request's own calls set, read on the state before the calls and
+    /// after them, in a pass of its own (a failure leaves them unread,
+    /// never the simulation).
+    pub allowance_reads: Vec<AllowanceRead>,
+    /// Round 25: for each token the run mints to a call's sender, what its
+    /// own code and its pool answer after the calls about whether it is a
+    /// lending market's debt token (Aave's interface), in a pass of its own.
+    pub debt_reads: Vec<DebtRead>,
+}
+
+/// What a token minted to a sender answers about being a debt token: its
+/// `UNDERLYING_ASSET_ADDRESS()` and `POOL()`, whether `borrowAllowance()`
+/// answers (credit delegation: debt tokens only), and the pool's
+/// `getReserveData(underlying)` (`None`: not answered or not read).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebtRead {
+    pub token: [u8; 20],
+    pub underlying: Option<[u8; 20]>,
+    pub pool: Option<[u8; 20]>,
+    pub borrow_allowance: bool,
+    pub reserve: Option<Vec<u8>>,
+}
+
+/// One allowance read before and after the calls (round 25).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllowanceRead {
+    pub token: [u8; 20],
+    pub owner: [u8; 20],
+    pub spender: [u8; 20],
+    /// Permit2's own allowance for (owner, token, spender), not the token's.
+    pub permit2: bool,
+    pub before: AllowanceValue,
+    pub after: AllowanceValue,
+}
+
+/// What an allowance read gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AllowanceValue {
+    /// The amount (Permit2's: its amount, the expiration beside it).
+    Answered {
+        amount: BigUint,
+        expiration: Option<BigUint>,
+    },
+    /// The call failed, or answered no single word (Permit2: no three
+    /// words in range).
+    NoAnswer,
+    /// Not read: the pass that reads it did not complete, or the pair is
+    /// past the cap.
+    NotRead,
+}
+
+impl AllowanceValue {
+    #[must_use]
+    pub fn amount(&self) -> Option<&BigUint> {
+        match self {
+            Self::Answered { amount, .. } => Some(amount),
+            _ => None,
+        }
+    }
+}
+
+/// An allowance touched: (Permit2's?, token, owner, spender).
+pub type Touched = (bool, [u8; 20], [u8; 20], [u8; 20]);
+
+/// The allowances the run and the request touch, to read before and after:
+/// (Permit2's?, token, owner, spender). A token leaving `from` by a frame
+/// whose caller is not `from` draws on `from`'s allowance to that caller
+/// (and, where the caller is Permit2, on Permit2's allowance to its own
+/// caller); a request's `approve` / `increaseAllowance` sets one.
+#[must_use]
+pub fn touched_allowances(calls: &[Call], outcome: &Outcome) -> Vec<Touched> {
+    let transfer = value::keccak(b"Transfer(address,address,uint256)");
+    let mut out: Vec<Touched> = Vec::new();
+    let mut add = |x: Touched| {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+    };
+    for l in outcome.call_logs() {
+        let (log, Some(origin)) = (l.log, l.origin) else {
+            continue;
+        };
+        if log.topics.len() != 3 || log.topics[0] != transfer || log.data.len() != 32 {
+            continue;
+        }
+        let Some(from) = low_address(&log.topics[1]) else {
+            continue;
+        };
+        if from == [0; 20] || origin.caller == from || origin.caller == log.address {
+            continue;
+        }
+        add((false, log.address, from, origin.caller));
+        if origin.caller == PERMIT2
+            && let Some(outer) = origin.outer
+            && outer != from
+        {
+            add((true, log.address, from, outer));
+        }
+    }
+    for c in calls.iter().filter(|c| c.code_of.is_none()) {
+        let (Some(to), Some(sel)) = (c.to, c.data.get(..4)) else {
+            continue;
+        };
+        // approve(address,uint256), increaseAllowance(address,uint256)
+        if (sel == [0x09, 0x5e, 0xa7, 0xb3] || sel == [0x39, 0x50, 0x93, 0x51])
+            && let Some(w) = c.data.get(4..36)
+            && let Ok(w) = <[u8; 32]>::try_from(w)
+            && let Some(spender) = low_address(&w)
+        {
+            add((false, to, c.from, spender));
+        }
+    }
+    out
+}
+
+/// An address held in a word (its 12 high bytes zero).
+fn low_address(word: &[u8; 32]) -> Option<[u8; 20]> {
+    word[..12]
+        .iter()
+        .all(|b| *b == 0)
+        .then(|| word[12..].try_into().unwrap_or([0; 20]))
 }
 
 /// What a token's code answers, after the calls, about a grant its events report.
@@ -458,12 +731,14 @@ pub struct Simulation {
     /// Of those, read first because the request names the accounts (the
     /// calls' senders and targets): which state to read, never a value.
     pub hinted: usize,
-    /// Which RPCs gave the access lists (yours or elume's, never a public
+    /// Which RPCs gave the access lists (yours or Elume's, never a public
     /// one), each once, in the order they first answered.
     pub listed_by: Vec<RpcUsed>,
     /// Just before a transaction: where, and what was laid over the state.
     pub position: Option<Arc<Position>>,
-    pub result: Result<Report, String>,
+    /// The rules the calls ran under (`None`: the run never started).
+    pub rules: Option<RulesUsed>,
+    pub result: Result<Report, Fail>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -533,13 +808,6 @@ async fn run<Eff: CheckEffects, Ev: Send + 'static>(
     sim
 }
 
-/// Seconds assumed between a block and the next: Ethereum's slot; on
-/// other chains, whose blocks come every second or faster, one.
-#[must_use]
-pub fn block_time(chain_id: u64) -> u64 {
-    if chain_id == 1 { 12 } else { 1 }
-}
-
 /// The state to read and the block to run in, for a request: fee, nonce
 /// and EIP-3607 checks off. After a block, the next block is assumed
 /// [`block_time`] later; just before a transaction, its own block's header.
@@ -549,14 +817,17 @@ async fn place<Eff: CheckEffects, Ev: Send + 'static>(
     chain_id: u64,
     at: &At,
     stop_on_failure: bool,
-) -> Result<(Env, Option<RpcUsed>), String> {
+) -> Result<(Env, Option<RpcUsed>), Fail> {
     let base = |state: Header| Env {
         number: state.number + 1,
-        timestamp: state.timestamp + block_time(chain_id),
+        timestamp: state.timestamp + block_time(chain_id, state.timestamp),
         gas_limit: state.gas_limit,
         coinbase: state.coinbase,
         prevrandao: state.prevrandao,
         basefee: 0,
+        difficulty: state.difficulty,
+        blob: BlobInput::after(&state),
+        l1_number: state.l1_block_number,
         charge_fees: false,
         stop_on_failure,
         max_rounds: MAX_ROUNDS,
@@ -572,6 +843,9 @@ async fn place<Eff: CheckEffects, Ev: Send + 'static>(
                 gas_limit: p.block.gas_limit,
                 coinbase: p.block.coinbase,
                 prevrandao: p.block.prevrandao,
+                difficulty: p.block.difficulty,
+                blob: BlobInput::own(&p.block),
+                l1_number: p.block.l1_block_number,
                 before: Some(p.clone()),
                 ..base(p.parent.clone())
             },
@@ -581,8 +855,8 @@ async fn place<Eff: CheckEffects, Ev: Send + 'static>(
     let (state, rpc) = block(ctx, rpcs, block_params(at), "eth_getBlockByNumber")
         .await
         .map_err(|e| match at {
-            At::Block(n) => format!("block {n} could not be read: {e}"),
-            _ => format!("the latest block could not be read: {e}"),
+            At::Block(n) => crate::msg!(SimBlockUnread, block: block(*n), why: nested(e)),
+            _ => crate::msg!(SimLatestBlockUnread, why: nested(e)),
         })?;
     Ok((base(state), Some(rpc)))
 }
@@ -627,7 +901,7 @@ pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
     accounts: &[[u8; 20]],
     at: &At,
     progress: impl Fn(Progress) -> Ev,
-) -> Result<StateRead, String> {
+) -> Result<StateRead, Fail> {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     ctx.send_event(progress(Progress::ReadingBlock));
     let (env, rpc) = place(ctx, &rpcs, chain_id, at, false).await?;
@@ -652,6 +926,7 @@ pub async fn read<Eff: CheckEffects, Ev: Send + 'static>(
         pre: &mut pre,
         sim: &mut sim,
         progress: &progress,
+        retry_spent: (0, 0),
     }
     .converge(&[], calls)
     .await?;
@@ -690,7 +965,7 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
             header
         }
         Err(e) => {
-            sim.result = Err(format!("the block could not be read: {e}"));
+            sim.result = Err(crate::msg!(SimTheBlockUnread, why: nested(e)));
             return sim;
         }
     };
@@ -704,7 +979,7 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
     {
         Ok((header, _)) => header,
         Err(e) => {
-            sim.result = Err(format!("the parent block could not be read: {e}"));
+            sim.result = Err(crate::msg!(SimParentBlockUnread, why: nested(e)));
             return sim;
         }
     };
@@ -715,6 +990,9 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
         coinbase: target.coinbase,
         prevrandao: target.prevrandao,
         basefee: target.basefee,
+        difficulty: target.difficulty,
+        blob: BlobInput::own(&target),
+        l1_number: target.l1_block_number,
         charge_fees: true,
         stop_on_failure: false,
         max_rounds: REPLAY_MAX_ROUNDS,
@@ -743,7 +1021,7 @@ pub async fn replay<Eff: CheckEffects, Ev: Send + 'static>(
 impl Simulation {
     /// A simulation that could not start, and why.
     #[must_use]
-    pub fn failed(reason: String) -> Self {
+    pub fn failed(reason: Fail) -> Self {
         Self {
             result: Err(reason),
             ..Self::new()
@@ -762,7 +1040,8 @@ impl Simulation {
             hinted: 0,
             listed_by: Vec::new(),
             position: None,
-            result: Err("not run".into()),
+            rules: None,
+            result: Err(crate::msg!(SimNotRun)),
         }
     }
 }
@@ -786,6 +1065,7 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
     sim.state_hash = env.state.hash;
     sim.run_block = env.number;
     sim.position.clone_from(&env.before);
+    sim.rules = Some(evm::rules(chain_id, env).used());
     let mut pre = Prestate::at(env);
     // Assumed values stand in for the chain's: never read over RPC.
     for a in &assume.storage {
@@ -802,6 +1082,7 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
         pre: &mut pre,
         sim,
         progress,
+        retry_spent: (0, 0),
     };
     if listed {
         s.prefetch(calls, assume).await;
@@ -822,6 +1103,8 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
         allowances: Vec::new(),
         operators: Vec::new(),
         permit2: Vec::new(),
+        allowance_reads: Vec::new(),
+        debt_reads: Vec::new(),
     };
     if probe_tokens {
         ctx.send_event(progress(Progress::ReadingBalances));
@@ -839,9 +1122,16 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
                 }
             }
         }
+        let before = (s.sim.rounds, s.sim.reads);
         let first = s.probe(calls, &mut report, &extra).await;
         let retried = match first {
             Err(_) if !extra.is_empty() => {
+                // Its own rounds and reads: the first probe's are not
+                // counted against it (the totals still are, as spent).
+                s.retry_spent = (
+                    s.sim.rounds.saturating_sub(before.0),
+                    s.sim.reads.saturating_sub(before.1),
+                );
                 report.tokens.clear();
                 report.balances.clear();
                 report.allowances.clear();
@@ -855,8 +1145,24 @@ async fn pinned<Eff: CheckEffects, Ev: Send + 'static>(
             s.sim.result = Err(e);
             return;
         }
+        // Core round 26 (d): a test may leave the allowance and debt passes
+        // out, to measure what they add to a simulation.
+        #[cfg(test)]
+        let skip = SKIP_EXTRA_PASSES.with(std::cell::Cell::get);
+        #[cfg(not(test))]
+        let skip = false;
+        if !skip {
+            s.probe_allowances(calls, &mut report).await;
+            s.probe_debts(calls, &mut report).await;
+        }
     }
     s.sim.result = Ok(report);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Leave the allowance and debt passes out (a timing test's switch).
+    pub(crate) static SKIP_EXTRA_PASSES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A grant an event reports: (for all tokens?, token, owner, grantee).
@@ -929,6 +1235,10 @@ struct Session<'s, Eff, Ev, P> {
     pre: &'s mut Prestate,
     sim: &'s mut Simulation,
     progress: &'s P,
+    /// Rounds and reads a failed probe spent, which its retry does not count
+    /// against its own budget (round 23, review 6 item 16): the retry gets
+    /// the rounds and reads the first probe had.
+    retry_spent: (u32, usize),
 }
 
 impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, Eff, Ev, P> {
@@ -936,7 +1246,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
     /// each call touches (with what the run assumes as state overrides), read
     /// in one round, pinned like every read, so the runs start on real state
     /// instead of finding it a level at a time (and walking paths an empty
-    /// value would take). Asked only of the user's RPC or elume's own, never
+    /// value would take). Asked only of the user's RPC or Elume's own, never
     /// a public one: it carries the calls themselves. Only which state to read
     /// comes from it, never a value; when it fails, nothing changes.
     async fn prefetch(&mut self, calls: &[Call], assume: &Premises) {
@@ -1022,7 +1332,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
     }
 
     /// Runs until a run needs nothing new. Any failed read, or a limit, fails.
-    async fn converge(&mut self, calls: &[Call], probes: &[Call]) -> Result<Outcome, String> {
+    async fn converge(&mut self, calls: &[Call], probes: &[Call]) -> Result<Outcome, Fail> {
         loop {
             let (outcome, needs) = evm::run(self.pre, self.env, self.chain_id, calls, probes);
             if needs.is_empty() {
@@ -1036,19 +1346,14 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             let listed_rounds = u32::from(self.sim.listed > 0);
             let asked = self.sim.reads - self.sim.listed - self.sim.hinted;
             if self.sim.rounds - listed_rounds > max_rounds {
-                return Err(format!(
-                    "it still needed more state after {max_rounds} rounds of reads, so it is incomplete; \
-                     the calls touch too much to simulate here"
-                ));
+                return Err(crate::msg!(SimTooManyRounds, n: count(max_rounds)));
             }
             // The earliest reads first: later ones may follow from a value
             // read as empty (a swap walking a tick bitmap read as all zeros
             // reads thousands of words the real bitmap never reaches).
             let needs: BTreeSet<Need> = needs.into_iter().take(ROUND_READS).collect();
             if asked + needs.len() > max_reads {
-                return Err(format!(
-                    "it needs more than {max_reads} state reads, so it is incomplete; too much to simulate here"
-                ));
+                return Err(crate::msg!(SimTooManyReads, n: count(max_reads)));
             }
             self.ctx.send_event((self.progress)(Progress::Running {
                 round: self.sim.rounds,
@@ -1069,7 +1374,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         before: &[Call],
         calls: &[Call],
         after: &[Call],
-    ) -> Result<(Outcome, Option<Outcome>), String> {
+    ) -> Result<(Outcome, Option<Outcome>), Fail> {
         loop {
             let (first, mut needs) = evm::run(self.pre, self.env, self.chain_id, &[], before);
             let second = if after.is_empty() {
@@ -1085,18 +1390,15 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
             self.sim.rounds += 1;
             let (max_rounds, max_reads) = (self.env.max_rounds, self.env.max_reads);
             let listed_rounds = u32::from(self.sim.listed > 0);
-            let asked = self.sim.reads - self.sim.listed - self.sim.hinted;
-            if self.sim.rounds - listed_rounds > max_rounds {
-                return Err(format!(
-                    "it still needed more state after {max_rounds} rounds of reads, so it is incomplete; \
-                     the calls touch too much to simulate here"
-                ));
+            let (spent_rounds, spent_reads) = self.retry_spent;
+            let asked =
+                (self.sim.reads - self.sim.listed - self.sim.hinted).saturating_sub(spent_reads);
+            if self.sim.rounds.saturating_sub(spent_rounds) - listed_rounds > max_rounds {
+                return Err(crate::msg!(SimTooManyRounds, n: count(max_rounds)));
             }
             let needs: BTreeSet<Need> = needs.into_iter().take(ROUND_READS).collect();
             if asked + needs.len() > max_reads {
-                return Err(format!(
-                    "it needs more than {max_reads} state reads, so it is incomplete; too much to simulate here"
-                ));
+                return Err(crate::msg!(SimTooManyReads, n: count(max_reads)));
             }
             self.ctx.send_event((self.progress)(Progress::Running {
                 round: self.sim.rounds,
@@ -1107,6 +1409,168 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         }
     }
 
+    /// The allowances the run and the request touch
+    /// ([`touched_allowances`]), on the state before the calls and after
+    /// them, in a pass of its own: when it cannot complete (a limit, a
+    /// failed read), they stay unread and nothing else changes.
+    async fn probe_allowances(&mut self, calls: &[Call], report: &mut Report) {
+        let touched: Vec<_> = touched_allowances(calls, &report.outcome)
+            .into_iter()
+            .take(MAX_BALANCE_PROBES)
+            .collect();
+        if touched.is_empty() {
+            return;
+        }
+        let probes: Vec<Call> = touched
+            .iter()
+            .map(|(permit2, token, owner, spender)| {
+                if *permit2 {
+                    let mut data =
+                        value::keccak(b"allowance(address,address,address)")[..4].to_vec();
+                    for x in [owner, token, spender] {
+                        data.extend([0u8; 12]);
+                        data.extend(x);
+                    }
+                    probe_call(effects::PERMIT2, data)
+                } else {
+                    probe_call(*token, two_addresses(ALLOWANCE, *owner, *spender))
+                }
+            })
+            .collect();
+        let read = self.converge_both(&probes, calls, &probes).await.ok();
+        let value = |permit2: bool, o: Option<Option<&Vec<u8>>>| match o {
+            None => AllowanceValue::NotRead,
+            Some(None) => AllowanceValue::NoAnswer,
+            Some(Some(out)) if permit2 => {
+                // (uint160 amount, uint48 expiration, uint48 nonce), each in range.
+                if out.len() != 96 {
+                    return AllowanceValue::NoAnswer;
+                }
+                let (amount, expiration) = (
+                    BigUint::from_bytes_be(&out[..32]),
+                    BigUint::from_bytes_be(&out[32..64]),
+                );
+                if amount.bits() <= 160 && expiration.bits() <= 48 {
+                    AllowanceValue::Answered {
+                        amount,
+                        expiration: Some(expiration),
+                    }
+                } else {
+                    AllowanceValue::NoAnswer
+                }
+            }
+            Some(Some(out)) => match single_word(Some(out)) {
+                Some(amount) => AllowanceValue::Answered {
+                    amount,
+                    expiration: None,
+                },
+                None => AllowanceValue::NoAnswer,
+            },
+        };
+        for (k, (permit2, token, owner, spender)) in touched.iter().enumerate() {
+            let (before, after) = match &read {
+                Some((b, a)) => (
+                    value(*permit2, Some(b.probes.get(k).and_then(Option::as_ref))),
+                    value(
+                        *permit2,
+                        a.as_ref().map(|a| a.probes.get(k).and_then(Option::as_ref)),
+                    ),
+                ),
+                None => (AllowanceValue::NotRead, AllowanceValue::NotRead),
+            };
+            report.allowance_reads.push(AllowanceRead {
+                token: *token,
+                owner: *owner,
+                spender: *spender,
+                permit2: *permit2,
+                before,
+                after,
+            });
+        }
+    }
+
+    /// Tokens the run mints to a call's sender: whether each answers as a
+    /// lending market's debt token, after the calls, in passes of their own
+    /// (a failure leaves them unread, never the simulation).
+    async fn probe_debts(&mut self, calls: &[Call], report: &mut Report) {
+        let senders: BTreeSet<[u8; 20]> = calls.iter().map(|c| c.from).collect();
+        let mut minted: Vec<([u8; 20], [u8; 20])> = Vec::new();
+        for m in movements(&report.outcome.logs) {
+            if let Movement::Token {
+                token, from, to, ..
+            } = m
+                && from == [0; 20]
+                && senders.contains(&to)
+                && !minted.iter().any(|(t, _)| *t == token)
+                && minted.len() < MAX_ATTEMPTED_TOKENS
+            {
+                minted.push((token, to));
+            }
+        }
+        if minted.is_empty() {
+            return;
+        }
+        // UNDERLYING_ASSET_ADDRESS(), POOL(), borrowAllowance(holder, holder).
+        let own: Vec<Call> = minted
+            .iter()
+            .flat_map(|(token, holder)| {
+                [
+                    probe_call(*token, vec![0xb1, 0x6a, 0x19, 0xde]),
+                    probe_call(*token, vec![0x75, 0x35, 0xd2, 0x46]),
+                    probe_call(
+                        *token,
+                        two_addresses([0x6b, 0xd7, 0x6d, 0x24], *holder, *holder),
+                    ),
+                ]
+            })
+            .collect();
+        let Ok(first) = self.converge(calls, &own).await else {
+            return;
+        };
+        let word_address = |o: Option<&Vec<u8>>| {
+            o.filter(|o| o.len() == 32 && o[..12].iter().all(|b| *b == 0))
+                .and_then(|o| <[u8; 20]>::try_from(&o[12..]).ok())
+                .filter(|a| *a != [0; 20])
+        };
+        let mut reads: Vec<DebtRead> = minted
+            .iter()
+            .enumerate()
+            .map(|(k, (token, _))| DebtRead {
+                token: *token,
+                underlying: word_address(first.probes.get(3 * k).and_then(Option::as_ref)),
+                pool: word_address(first.probes.get(3 * k + 1).and_then(Option::as_ref)),
+                borrow_allowance: first
+                    .probes
+                    .get(3 * k + 2)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|o| o.len() == 32),
+                reserve: None,
+            })
+            .collect();
+        // The pool's getReserveData(underlying), for those that name both.
+        let asked: Vec<usize> = (0..reads.len())
+            .filter(|k| reads[*k].underlying.is_some() && reads[*k].pool.is_some())
+            .collect();
+        if !asked.is_empty() {
+            let pools: Vec<Call> = asked
+                .iter()
+                .map(|k| {
+                    let r = &reads[*k];
+                    let mut data = vec![0x35, 0xea, 0x6a, 0x75];
+                    data.extend([0u8; 12]);
+                    data.extend(r.underlying.unwrap_or_default());
+                    probe_call(r.pool.unwrap_or_default(), data)
+                })
+                .collect();
+            if let Ok(second) = self.converge(calls, &pools).await {
+                for (i, k) in asked.iter().enumerate() {
+                    reads[*k].reserve = second.probes.get(i).cloned().flatten();
+                }
+            }
+        }
+        report.debt_reads = reads;
+    }
+
     /// The moved tokens' `balanceOf` for every holder with a movement, on the
     /// state before and after the calls, and their symbols and decimals.
     async fn probe(
@@ -1114,7 +1578,7 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         calls: &[Call],
         report: &mut Report,
         extra: &[[u8; 20]],
-    ) -> Result<(), String> {
+    ) -> Result<(), Fail> {
         let moves = movements(&report.outcome.logs);
         let mut pairs: BTreeSet<([u8; 20], [u8; 20])> = BTreeSet::new();
         for m in &moves {
@@ -1288,10 +1752,14 @@ impl<Eff: CheckEffects, Ev: Send + 'static, P: Fn(Progress) -> Ev> Session<'_, E
         for (k, token) in tokens.iter().enumerate() {
             let symbol = meta.get(2 * k).and_then(Option::as_ref);
             let decimals = meta.get(2 * k + 1).and_then(Option::as_ref);
+            let (symbol, symbol_cleaning) = symbol
+                .and_then(|o| effects::abi_string_cleaned(o, crate::untrusted::SYMBOL_CAP))
+                .map_or((None, None), |(s, c)| (Some(s), c));
             report.tokens.insert(
                 *token,
                 TokenMeta {
-                    symbol: symbol.and_then(|o| effects::abi_string(o)),
+                    symbol,
+                    symbol_cleaning,
                     decimals: decimals
                         .filter(|o| o.len() == 32 && o[..31].iter().all(|b| *b == 0))
                         .map(|o| o[31]),
@@ -1361,7 +1829,11 @@ async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
     };
     let (answer, rpc) = match ask(overrides).await {
         Ok(answered) => answered,
-        Err(e) if e.attempts.iter().any(|a| a.contains("insufficient funds")) => {
+        Err(e)
+            if e.attempts
+                .iter()
+                .any(|a| a.text().contains("insufficient funds")) =>
+        {
             let mut funded = overrides.clone();
             let from = value::hex(&call.from);
             if funded.get(&from).is_none() {
@@ -1389,11 +1861,11 @@ async fn access_list<Eff: CheckEffects, Ev: Send + 'static>(
     Some((needs, rpc))
 }
 
-fn failure(e: &RpcFailure) -> String {
+pub(super) fn failure(e: &RpcFailure) -> Fail {
     if e.attempts.is_empty() {
-        "no RPC answered".into()
+        crate::msg!(NoRpcAnswered)
     } else {
-        e.attempts.join("; ")
+        e.msg()
     }
 }
 
@@ -1402,51 +1874,78 @@ async fn rpc_value<Eff: CheckEffects, Ev: Send + 'static>(
     rpcs: &Rpcs,
     method: &str,
     params: Value,
-) -> Result<(Value, RpcUsed), String> {
+) -> Result<(Value, RpcUsed), Fail> {
     let (json, used) = rpcs
         .call(ctx, method, &params)
         .await
         .map_err(|e| failure(&e))?;
     let value: Value = serde_json::from_str(&json)
-        .map_err(|_| format!("{method} answered something that is not JSON"))?;
+        .map_err(|_| crate::msg!(RpcAnsweredNotJson, method: ident(method)))?;
     if value.is_null() {
-        return Err(format!("{method} answered null: the node does not have it"));
+        return Err(crate::msg!(RpcAnsweredNull, method: ident(method)));
     }
     Ok((value, used))
 }
 
-fn quantity(v: &Value, what: &str) -> Result<BigUint, String> {
+// A field of a node's answer, as a sentence about it names it (its role:
+// the subject of "… is not a hex quantity", "… is too large").
+use crate::inspect::msg::MsgWord as Field;
+
+fn quantity(v: &Value, what: Field) -> Result<BigUint, Fail> {
     v.as_str()
         .and_then(|s| s.strip_prefix("0x"))
         .and_then(|h| BigUint::parse_bytes(if h.is_empty() { b"0" } else { h.as_bytes() }, 16))
-        .ok_or_else(|| format!("{what} is not a hex quantity"))
+        .ok_or_else(|| crate::msg!(FieldNotHexQuantity, what: word(what)))
 }
 
-fn small(v: &Value, what: &str) -> Result<u64, String> {
-    u64::try_from(quantity(v, what)?).map_err(|_| format!("{what} is too large"))
+fn small(v: &Value, what: Field) -> Result<u64, Fail> {
+    u64::try_from(quantity(v, what)?).map_err(|_| crate::msg!(FieldTooLarge, what: word(what)))
 }
 
-fn bytes_n<const N: usize>(v: &Value, what: &str) -> Result<[u8; N], String> {
+fn bytes_n<const N: usize>(v: &Value, what: Field) -> Result<[u8; N], Fail> {
     v.as_str()
         .and_then(value::decode_hex)
         .and_then(|b| b.try_into().ok())
-        .ok_or_else(|| format!("{what} is not {N} bytes"))
+        .ok_or_else(|| crate::msg!(FieldNotNBytes, what: word(what), n: count(N)))
 }
 
-fn header(block: &Value) -> Result<Header, String> {
+pub(crate) fn header(block: &Value) -> Result<Header, Fail> {
     Ok(Header {
-        number: small(&block["number"], "the block number")?,
-        hash: bytes_n(&block["hash"], "the block hash")?,
-        parent_hash: bytes_n(&block["parentHash"], "the parent hash")?,
-        timestamp: small(&block["timestamp"], "the block timestamp")?,
-        gas_limit: small(&block["gasLimit"], "the block gas limit")?,
-        coinbase: bytes_n(&block["miner"], "the block's miner")?,
-        prevrandao: bytes_n(&block["mixHash"], "the block's mixHash")?,
+        number: small(&block["number"], Field::FieldBlockNumber)?,
+        hash: bytes_n(&block["hash"], Field::FieldBlockHash)?,
+        parent_hash: bytes_n(&block["parentHash"], Field::FieldParentHash)?,
+        timestamp: small(&block["timestamp"], Field::FieldTimestamp)?,
+        gas_limit: small(&block["gasLimit"], Field::FieldGasLimit)?,
+        coinbase: bytes_n(&block["miner"], Field::FieldMiner)?,
+        prevrandao: bytes_n(&block["mixHash"], Field::FieldMixHash)?,
         basefee: match block.get("baseFeePerGas") {
-            Some(v) if !v.is_null() => small(v, "the base fee")?,
+            Some(v) if !v.is_null() => small(v, Field::FieldBaseFee)?,
             _ => 0,
         },
+        difficulty: match block.get("difficulty") {
+            Some(v) if !v.is_null() => {
+                let d = quantity(v, Field::FieldDifficulty)?.to_bytes_be();
+                if d.len() > 32 {
+                    return Err(crate::msg!(FieldTooLarge, what: word(Field::FieldDifficulty)));
+                }
+                let mut out = [0u8; 32];
+                out[32 - d.len()..].copy_from_slice(&d);
+                out
+            }
+            _ => [0; 32],
+        },
+        excess_blob_gas: optional(block, "excessBlobGas", Field::FieldExcessBlobGas)?,
+        blob_gas_used: optional(block, "blobGasUsed", Field::FieldBlobGasUsed)?,
+        l1_block_number: optional(block, "l1BlockNumber", Field::FieldL1BlockNumber)?,
     })
+}
+
+/// A header field some chains and forks lack.
+fn optional(block: &Value, key: &str, what: Field) -> Result<Option<u64>, Fail> {
+    match block.get(key) {
+        Some(v) if !v.is_null() => small(v, what).map(Some),
+        _ => Ok(None),
+    }
 }
 
 async fn block<Eff: CheckEffects, Ev: Send + 'static>(
@@ -1454,15 +1953,15 @@ async fn block<Eff: CheckEffects, Ev: Send + 'static>(
     rpcs: &Rpcs,
     params: Value,
     method: &str,
-) -> Result<(Header, RpcUsed), String> {
+) -> Result<(Header, RpcUsed), Fail> {
     // The latest block: the inspection's one head, shared with its contract
     // checks and profiles, so the whole report reads one block's state.
     if method == "eth_getBlockByNumber" && params == json!(["latest", false]) {
         let (text, used) = rpcs.head(ctx).await.map_err(|e| failure(&e))?;
         let block: Value = serde_json::from_str(&text)
-            .map_err(|_| format!("{method} answered something that is not JSON"))?;
+            .map_err(|_| crate::msg!(RpcAnsweredNotJson, method: ident(method)))?;
         if block.is_null() {
-            return Err(format!("{method} answered null: the node does not have it"));
+            return Err(crate::msg!(RpcAnsweredNull, method: ident(method)));
         }
         return Ok((header(&block)?, used));
     }
@@ -1481,7 +1980,7 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
     pre: &mut Prestate,
     needs: &BTreeSet<Need>,
     state: &Header,
-) -> Result<(), String> {
+) -> Result<(), Fail> {
     let pin = at(state);
     // What the block's earlier transactions left answers first: an account
     // or slot they changed, or a slot of an account they deleted (empty).
@@ -1532,15 +2031,15 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
                             rpc_value(ctx, rpcs, "eth_getCode", json!([address, pin])),
                         );
                         let code = code?.0;
-                        Ok::<_, String>(Read::Account(
+                        Ok::<_, Fail>(Read::Account(
                             a,
                             AccountState {
-                                balance: quantity(&balance?.0, "a balance")?,
-                                nonce: small(&nonce?.0, "a nonce")?,
+                                balance: quantity(&balance?.0, Field::FieldBalance)?,
+                                nonce: small(&nonce?.0, Field::FieldNonce)?,
                                 code: code
                                     .as_str()
                                     .and_then(value::decode_hex)
-                                    .ok_or("code is not hex")?,
+                                    .ok_or_else(|| crate::msg!(SimCodeNotHex))?,
                             },
                         ))
                     }
@@ -1552,9 +2051,9 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
                             json!([value::hex(&a), value::hex(&slot), pin]),
                         )
                         .await?;
-                        let word = quantity(&v, "a storage word")?.to_bytes_be();
+                        let word = quantity(&v, Field::FieldStorageWord)?.to_bytes_be();
                         if word.len() > 32 {
-                            return Err("a storage word is longer than 32 bytes".into());
+                            return Err(crate::msg!(SimStorageWordTooLong));
                         }
                         let mut out = [0u8; 32];
                         out[32 - word.len()..].copy_from_slice(&word);
@@ -1585,9 +2084,7 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
         .min();
     if let Some(oldest) = oldest {
         if oldest > state.number || state.number - oldest > 256 {
-            return Err(format!(
-                "block {oldest} is outside the 256 blocks BLOCKHASH can read"
-            ));
+            return Err(crate::msg!(SimBlockHashOutOfRange, block: block(oldest)));
         }
         while let Some((&lowest, &(_, parent))) = pre.ancestors.iter().next() {
             if lowest <= oldest {
@@ -1602,7 +2099,7 @@ async fn fetch<Eff: CheckEffects, Ev: Send + 'static>(
             .await?;
             let h = header(&block)?;
             if h.hash != parent || h.number + 1 != lowest {
-                return Err("an ancestor block does not chain to the pinned block".into());
+                return Err(crate::msg!(SimAncestorNotChained));
             }
             pre.ancestors.insert(h.number, (h.hash, h.parent_hash));
         }

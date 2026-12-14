@@ -26,5 +26,7 @@ pub mod sign_request;
 pub mod simulate;
 pub mod titles;
 pub mod token_template;
+pub mod tx_ref;
+pub mod untrusted;
 pub mod views;
 pub mod waitlist;

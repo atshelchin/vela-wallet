@@ -66,7 +66,7 @@ fn judge(case: &Json) -> (Outcome, String) {
         Err(e) => {
             return (
                 Outcome::Fail,
-                format!("{signature}: elume cannot parse the types: {e}"),
+                format!("{signature}: Elume cannot parse the types: {e}"),
             );
         }
     };

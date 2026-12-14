@@ -20,6 +20,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::msg;
 use facet::Facet;
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +61,9 @@ pub struct DigestRow {
     pub digest: String,
     /// What it covers: `Call 1 (to 0x5F7c…0dF7, 196 bytes)`, `the typed data`.
     pub covers: String,
+    /// `covers` as a message (core round 24).
+    #[serde(default)]
+    pub covers_msg: Option<crate::inspect::msg::Msg>,
     /// The call it is of (0-based), for calldata.
     pub call: Option<u32>,
     pub basis: Basis,
@@ -70,7 +74,13 @@ pub struct DigestRow {
 pub struct DigestGap {
     pub term: String,
     pub covers: String,
+    /// `covers`, as a message.
+    #[serde(default)]
+    pub covers_msg: Option<crate::inspect::msg::Msg>,
     pub why: String,
+    /// `why`, as a message.
+    #[serde(default)]
+    pub why_msg: Option<crate::inspect::msg::Msg>,
 }
 
 /// The compare-with-your-wallet block: every digest of the request.
@@ -81,7 +91,7 @@ pub struct Digests {
 }
 
 fn computed() -> Basis {
-    Basis::verified("computed here from the request's own bytes, as ERC-8213 defines it")
+    Basis::verified(crate::msg!(BasisComputedHereFromTheRequestSOwn))
 }
 
 /// One call of a request, as the digest block covers it.
@@ -98,25 +108,33 @@ impl Digests {
         let mut out = Self::default();
         let many = calls.len() > 1;
         for (i, c) in calls.iter().enumerate() {
-            let covers = format!(
-                "{}{}, {} bytes",
-                if many {
-                    format!("call {} ", i + 1)
-                } else {
-                    "the calldata ".into()
-                },
-                c.to.map_or_else(
-                    || "(a contract creation)".into(),
-                    |a| format!("(to {})", value::checksum(&a))
+            let covers_msg = match (many, c.to) {
+                (true, Some(a)) => msg!(
+                    CoversCallTo,
+                    n: count(i + 1),
+                    to: addr(value::checksum(&a)),
+                    bytes: bytes(c.data.len())
                 ),
-                c.data.len()
-            );
+                (true, None) => {
+                    msg!(CoversCallCreation, n: count(i + 1), bytes: bytes(c.data.len()))
+                }
+                (false, Some(a)) => msg!(
+                    CoversCalldataTo,
+                    to: addr(value::checksum(&a)),
+                    bytes: bytes(c.data.len())
+                ),
+                (false, None) => msg!(CoversCalldataCreation, bytes: bytes(c.data.len())),
+            };
+            let covers = covers_msg.text();
             let call = u32::try_from(i).ok();
             if c.data.is_empty() {
+                let why = msg!(DigestGapNoCalldata);
                 out.gaps.push(DigestGap {
                     term: CALLDATA_DIGEST.into(),
                     covers,
-                    why: "the call carries no calldata (a plain value transfer): ERC-8213 defines a Calldata Digest for non-empty calldata only".into(),
+                    covers_msg: Some(covers_msg),
+                    why: why.text(),
+                    why_msg: Some(why),
                 });
                 continue;
             }
@@ -124,6 +142,7 @@ impl Digests {
                 term: CALLDATA_DIGEST.into(),
                 digest: value::hex(&calldata_digest(c.data)),
                 covers,
+                covers_msg: Some(covers_msg),
                 call,
                 basis: computed(),
             });
@@ -144,6 +163,7 @@ impl Digests {
                         term: term.into(),
                         digest: value::hex(d),
                         covers: covers.clone(),
+                        covers_msg: Some(msg!(CoversTypedData)),
                         call: None,
                         basis: computed(),
                     });
@@ -157,6 +177,8 @@ impl Digests {
             Err(why) => out.gaps.push(DigestGap {
                 term: EIP712_DIGEST.into(),
                 covers,
+                covers_msg: None,
+                why_msg: None,
                 why: format!("not computed, so a wallet's could differ: {why}"),
             }),
         }
@@ -171,6 +193,7 @@ impl Digests {
                 term: ERC191_DIGEST.into(),
                 digest: value::hex(&erc191_digest(message)),
                 covers: format!("the message, {} bytes", message.len()),
+                covers_msg: Some(msg!(CoversMessage, bytes: bytes(message.len()))),
                 call: None,
                 basis: computed(),
             }],

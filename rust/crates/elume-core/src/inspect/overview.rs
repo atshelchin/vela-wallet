@@ -16,6 +16,7 @@ use super::brief::{
 };
 use super::contracts::SourceStanding;
 use super::gist::{self, GistAmount, GistAsset, GistKind, GistSection, GistSource, When};
+use super::msg::{Msg, MsgId, Said, slot};
 use super::{Basis, Classified, Fact, Finding, Report, SignRequest};
 use crate::sign_request::CallKind;
 
@@ -29,7 +30,7 @@ pub enum Grade {
     Fact,
     /// What the run did on a stated state: conditional, not a promise.
     Simulation,
-    /// What an ABI, a descriptor, a third party or elume's inference says
+    /// What an ABI, a descriptor, a third party or Elume's inference says
     /// it means: with its source.
     Interpretation,
 }
@@ -45,7 +46,7 @@ pub fn grade_of(b: &Basis) -> Option<Grade> {
     }
 }
 
-/// Who states a declaration, or that elume inferred it.
+/// Who states a declaration, or that Elume inferred it.
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum Claimant {
@@ -59,15 +60,15 @@ pub enum Claimant {
     /// The token contract's own answer (its symbol, its events).
     TheToken,
     ExplorerProfile,
-    /// elume's own lists and tables.
+    /// Elume's own lists and tables.
     ElumeList,
     /// The chain directory (ethereum-data.getvela.app).
     ChainDirectory,
     CowApi,
-    /// elume's inference (basis Inference).
+    /// Elume's inference (basis Inference).
     ElumeInference,
     /// A list's publisher (a token list, an allow or block list): any
-    /// list, elume's default ones or one added in the settings.
+    /// list, Elume's default ones or one added in the settings.
     ListPublisher,
     GoPlus,
     Other,
@@ -77,7 +78,7 @@ fn claimant_of(b: &Basis) -> Option<Claimant> {
     let source = match b {
         // Words only: a host or a URL in the text (a list's, the user's
         // own) names no claimant.
-        Basis::Claim { source } => source
+        Basis::Claim { source, .. } => source
             .split_whitespace()
             .filter(|w| !w.contains("://") && !w.trim_end_matches([',', ')', ';']).contains('.'))
             .collect::<Vec<_>>()
@@ -146,6 +147,12 @@ pub struct RequestEnvelope {
     pub nonce: Option<String>,
     /// How many calls a batch makes.
     pub calls: Option<u32>,
+    /// The account the request names to sign it (checksummed): a
+    /// transaction's or batch's sender, a user operation's account, the
+    /// address beside typed data, a message or bytes to sign, an
+    /// authorization's (named, else recovered from its signature). `None`:
+    /// the request names none.
+    pub signer: Option<String>,
 }
 
 fn value_hex(a: &[u8; 20]) -> String {
@@ -197,6 +204,10 @@ pub fn envelope(c: &Classified) -> RequestEnvelope {
         data_len: None,
         nonce: None,
         calls: None,
+        signer: None,
+    };
+    let named = |a: &str| {
+        crate::clear_signing::value::address(a).map(|x| crate::clear_signing::value::checksum(&x))
     };
     match &c.request {
         SignRequest::Transaction(tx) => {
@@ -217,13 +228,31 @@ pub fn envelope(c: &Classified) -> RequestEnvelope {
             e.chain_id = op.chain_id;
             e.data_len = hex_len(&op.call_data);
         }
-        SignRequest::TypedData(td) => e.chain_id = td.domain.as_ref().and_then(|d| d.chain_id),
-        SignRequest::Message(_) | SignRequest::RawSign(_) => {}
+        SignRequest::TypedData(td) => {
+            e.chain_id = td.domain.as_ref().and_then(|d| d.chain_id);
+            e.signer = named(&td.signer);
+        }
+        SignRequest::Message(m) => e.signer = named(&m.signer),
+        SignRequest::RawSign(r) => e.signer = named(&r.signer),
         SignRequest::Authorization(b) => {
             e.from = super::delegation::bare_signer(b).map(|a| checksummed(&value_hex(&a)));
             e.chain_id = b.authorization.chain_id;
             e.nonce = b.authorization.nonce.clone();
+            e.signer = b
+                .signer
+                .as_deref()
+                .and_then(named)
+                .or_else(|| e.from.clone());
         }
+    }
+    // A sender signs what it sends.
+    if e.signer.is_none()
+        && matches!(
+            &c.request,
+            SignRequest::Transaction(_) | SignRequest::Calls(_) | SignRequest::UserOperation(_)
+        )
+    {
+        e.signer.clone_from(&e.from);
     }
     e
 }
@@ -232,7 +261,7 @@ pub fn envelope(c: &Classified) -> RequestEnvelope {
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum ChainNameSource {
-    /// elume's own table of chains.
+    /// Elume's own table of chains.
     Elume,
     /// The chain directory (ethereum-data.getvela.app): its claim.
     Directory,
@@ -286,16 +315,40 @@ pub enum OverviewId {
     CallAs,
     CallFunction,
     CallUnknown,
-    /// One call elume has no model for, as a registry ERC-7730 descriptor
+    /// One call Elume has no model for, as a registry ERC-7730 descriptor
     /// for that function on that contract and chain describes it: the
     /// descriptor's intent and fields (its publisher's reading, graded
     /// Interpretation), in place of `CallFunction` / `CallUnknown`.
     DescribedCall,
+    /// A signed EIP-3009 authorization to transfer a token (the brief's
+    /// `AuthorizeTransfer`, same slots).
+    AuthorizeTransfer,
+    /// A signed cancellation of an EIP-3009 authorization.
+    CancelAuthorization,
+    /// Typed data Elume has no reading for, whose verifying contract
+    /// (`Party.Verifier`) has code: what that contract does with the
+    /// signature is not determined by the signature (never "moves
+    /// nothing"). `Text.PrimaryType`.
+    SignForContract,
+    /// Typed data Elume has no model for, as a registry ERC-7730 EIP-712
+    /// descriptor for that primary type and verifying contract describes
+    /// it: the slots of `DescribedCall` (`Described`, `Fields`,
+    /// `Undisplayed`), graded as the publisher's interpretation, plus
+    /// `Party.Verifier` and `Text.PrimaryType`.
+    DescribedMessage,
+    /// A Safe's `SafeMessage`: once `Count.Threshold` of its `Count.Owners`
+    /// owners sign it, the Safe (`Party.Verifier`) answers ERC-1271 for the
+    /// inner message as its own signature; the inner message is opaque
+    /// bytes (`MayBeHash` when it is 32 bytes).
+    ApproveSafeMessage,
     Deploy,
     SignIn,
     SignMessage,
     SignRawHash,
     Hook,
+    /// A batch of calls (EIP-5792) of more than one call: `Count.Calls`;
+    /// each call's own line is in `Overview.calls`, in order.
+    Batch,
     /// No item states what the request does.
     Unclear,
     // `now`: what this run does, or why nothing happens.
@@ -323,6 +376,12 @@ pub enum OverviewId {
     /// The run sets the allowance to zero: the spender, and the allowance
     /// read back (`Amount.Permitted` zero).
     RunRevokes,
+    /// The run emitted an `Approval` / `ApprovalForAll` from a token
+    /// naming the signer as owner, while the call itself is one Elume has
+    /// no reading for: the token's own account of a grant (`Party.Target`
+    /// the token, `Asset.Permitted`, `Amount.Permitted`, `Party.Spender`
+    /// or `Party.Operator`), graded Simulation.
+    RunEmitsApproval,
     NotSimulated,
     // `later`: what this makes possible (worded "may").
     MaySpendAllUntilRevoked,
@@ -336,10 +395,19 @@ pub enum OverviewId {
     MayRunAsAccount,
     MayFill,
     MayUseSignature,
+    /// Whoever holds the signature (or only `Party.Caller`) may have the
+    /// token move `Amount.Give` of `Asset.Give` to `Party.Recipient`, once,
+    /// between `Time.UsableFrom` and `Time.UsableUntil`.
+    MayTransferWithSignature,
+    /// Round 31 (F7): an operator approved for a whole collection
+    /// (`setApprovalForAll(true)`, `Party.Operator`, `Asset.Permitted` the
+    /// collection) may move every token of it the account holds, including
+    /// ones it receives later, until the approval is revoked.
+    MayMoveEveryToken,
 }
 
 /// Every overview id, for the table.
-pub const OVERVIEW_IDS: [OverviewId; 50] = [
+pub const OVERVIEW_IDS: [OverviewId; 59] = [
     OverviewId::AllowUnlimited,
     OverviewId::AllowUpTo,
     OverviewId::AllowAll,
@@ -353,6 +421,13 @@ pub const OVERVIEW_IDS: [OverviewId; 50] = [
     OverviewId::Swap,
     OverviewId::Order,
     OverviewId::OrderMany,
+    OverviewId::AuthorizeTransfer,
+    OverviewId::CancelAuthorization,
+    OverviewId::SignForContract,
+    OverviewId::DescribedMessage,
+    OverviewId::ApproveSafeMessage,
+    OverviewId::RunEmitsApproval,
+    OverviewId::MayTransferWithSignature,
     OverviewId::HandControl,
     OverviewId::NameDelegate,
     OverviewId::DelegateAccount,
@@ -366,6 +441,7 @@ pub const OVERVIEW_IDS: [OverviewId; 50] = [
     OverviewId::SignMessage,
     OverviewId::SignRawHash,
     OverviewId::Hook,
+    OverviewId::Batch,
     OverviewId::Unclear,
     OverviewId::RunSucceeds,
     OverviewId::Reverts,
@@ -390,6 +466,7 @@ pub const OVERVIEW_IDS: [OverviewId; 50] = [
     OverviewId::MayRunAsAccount,
     OverviewId::MayFill,
     OverviewId::MayUseSignature,
+    OverviewId::MayMoveEveryToken,
 ];
 
 /// How an ERC-7730 descriptor stands for the call.
@@ -399,7 +476,7 @@ pub enum DescriptorStanding {
     /// A registry descriptor rendered it (attested by an auditor you trust,
     /// or not).
     Registry { attested: bool },
-    /// elume's ERC-20 template, chosen by the selector (an inference).
+    /// Elume's ERC-20 template, chosen by the selector (an inference).
     SelectorTemplate,
     /// A token list names the token: the ERC-20 template with its naming.
     ListedToken,
@@ -438,19 +515,24 @@ pub enum Declaration {
     Claims { count: u32 },
 }
 
-/// One kind of thing elume infers, as a layer headline states it.
+/// One kind of thing Elume infers, as a layer headline states it.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum Inference {
     /// The function's name and its arguments, read with an ABI or a
     /// signature that is not verified here.
-    CallNamed { name: String, by: NamedBy },
+    CallNamed {
+        name: String,
+        by: NamedBy,
+        /// In a batch: which call (1-based) is named.
+        call: Option<u32>,
+    },
     /// Under a DELEGATECALL, the selector matches this signature in a
-    /// signature database or elume's table; the code that runs is the
+    /// signature database or Elume's table; the code that runs is the
     /// target's, run as the account, not that function of a token's: the
     /// name says nothing of what it does.
     SelectorUnderDelegatecall { signature: String, by: NamedBy },
-    /// What the call does, read from its 4-byte selector by elume's scan.
+    /// What the call does, read from its 4-byte selector by Elume's scan.
     ReadFromSelector,
     /// What kind of request it is, read from its fields.
     RequestKind,
@@ -563,6 +645,16 @@ fn run_changes(report: &Report, what: &OverviewLine) -> Vec<BalanceChange> {
                 token_id: None,
                 basis: r.basis.clone(),
                 source: brief::src(GistSection::SimulationObserved, &r.asset, None),
+                calls: r.calls.clone(),
+                debt: r.token.as_deref().and_then(|t| {
+                    sim.debt_tokens
+                        .iter()
+                        .find(|d| {
+                            d.token.eq_ignore_ascii_case(t)
+                                && d.holder.eq_ignore_ascii_case(&r.account)
+                        })
+                        .cloned()
+                }),
             }
         })
         .collect();
@@ -587,6 +679,8 @@ fn run_changes(report: &Report, what: &OverviewLine) -> Vec<BalanceChange> {
                 token_id: Some(id.clone()),
                 basis: m.basis.clone(),
                 source: brief::src(GistSection::SimulationMovements, &m.event, None),
+                calls: m.call.into_iter().collect(),
+                debt: None,
             });
         }
     }
@@ -691,7 +785,7 @@ fn proceeds(classified: &Classified, what: &OverviewLine) -> Vec<Proceed> {
             let mut asset = known.or_else(|| {
                 crate::clear_signing::value::address(&token).map(|a| gist::token(&a, None))
             })?;
-            // Decimals from elume's token list where the asset has none yet.
+            // Decimals from Elume's token list where the asset has none yet.
             if asset.decimals.is_none()
                 && let Some((symbol, decimals, _)) = super::token_list::listed(chain, &token)
             {
@@ -776,6 +870,10 @@ pub struct ControlWrite {
     pub after: Option<String>,
     /// For a role event: the role.
     pub role: Option<String>,
+    /// Round 25: the batch call (from 1) during which it changed; `None`
+    /// for a request of one call.
+    #[serde(default)]
+    pub call: Option<u32>,
 }
 
 const EIP1967_IMPLEMENTATION_SLOT: &str =
@@ -825,6 +923,7 @@ fn control_writes(report: &Report) -> Vec<(ControlWrite, GistSource, Basis)> {
                     before: Some(low(&r.before)),
                     after: Some(low(&r.after)),
                     role: None,
+                    call: r.call,
                 },
                 brief::src(GistSection::SimulationStorage, &r.slot, Some(&r.account)),
                 r.basis.clone(),
@@ -886,6 +985,7 @@ fn control_by_events(
                 before: e.before.clone(),
                 after: e.after.clone(),
                 role: e.role.clone(),
+                call: e.call,
             },
             src,
             e.basis.clone(),
@@ -950,7 +1050,7 @@ fn safe_version(report: &Report, address: &str) -> (super::Identity, SafeVersion
         .filter_map(|c| c.card.as_ref())
         .find(|k| k.address.eq_ignore_ascii_case(address));
     // The proxy's slot-0 implementation is one of Safe's published
-    // singletons, by its address in elume's Safe table (listed for chain 1).
+    // singletons, by its address in Elume's Safe table (listed for chain 1).
     let on_mainnet = report.chain.as_ref().is_some_and(|c| c.id == 1);
     if let Some(px) = card.and_then(|k| k.proxy.as_ref())
         && on_mainnet
@@ -1103,7 +1203,7 @@ fn safe_inner_call(report: &Report, json: &str) -> Option<InnerCall> {
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum NamedBy {
-    /// elume's own table of known selectors (approve, transfer…): its
+    /// Elume's own table of known selectors (approve, transfer…): its
     /// reading of the selector.
     ElumeTable,
     /// The 4byte signature database: a guess without names.
@@ -1127,7 +1227,7 @@ impl NamedBy {
     }
 }
 
-/// The function elume's own selector table names `selector` (`0x…`).
+/// The function Elume's own selector table names `selector` (`0x…`).
 fn table_name(selector: &str) -> Option<String> {
     super::permissions::signatures().find_map(|sig| {
         let f = crate::calldata::parse_signature(sig).ok()?;
@@ -1261,6 +1361,90 @@ pub struct Overview {
     /// Every balance or ownership change of the run, typed (every account,
     /// the asset as `what` names it), with its basis and its statement.
     pub changes: Vec<BalanceChange>,
+    /// Round 23: the signer's own account delegated under EIP-7702 at the
+    /// block read (its code a designator): whose account, whose code it
+    /// runs, the block, the basis. `None`: not delegated, or not read.
+    pub signer_delegation: Option<SignerDelegation>,
+    /// Round 31: whether `signer_delegation: null` means not delegated or
+    /// not read.
+    #[serde(default)]
+    pub signer_delegation_state: DelegationState,
+    /// Round 31: whether `later: null` means nothing follows or not
+    /// determined.
+    #[serde(default)]
+    pub later_state: LaterState,
+    /// Round 31: whether `changes: []` means a run showed none or none ran.
+    #[serde(default)]
+    pub changes_state: ChangesState,
+    /// A batch of calls (`what` is `Batch`): each call's own line, in the
+    /// batch's order, as its own data states it (never what a run moved).
+    /// Empty for every other request.
+    #[serde(default)]
+    pub calls: Vec<OverviewLine>,
+}
+
+/// Whether the signer's own account is delegated, as typed states (round
+/// 31, F6): `signer_delegation: null` alone does not say whether the code
+/// was read.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[repr(C)]
+pub enum DelegationState {
+    /// Delegated: `signer_delegation` says to whom.
+    Delegated,
+    /// Its code was read: no EIP-7702 delegation (an account without code,
+    /// or a contract).
+    NotDelegated,
+    /// Its code was not read (no chain, no read, or the request names no
+    /// signer): not known.
+    #[default]
+    NotRead,
+}
+
+/// Whether anything follows from the request, as a typed state (round 31,
+/// F6): `later: null` alone does not say whether nothing follows or it is
+/// not determined.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[repr(C)]
+pub enum LaterState {
+    /// `later` says what may follow.
+    Stated,
+    /// The request fails or cannot be used as it stands (`now` says why):
+    /// nothing follows from it on this state.
+    NothingOnThisState,
+    /// What the request does ends with it (a payment, a swap, a receipt):
+    /// it grants nothing that lasts, as read.
+    EndsWithIt,
+    /// What may follow is not determined here (a call Elume has no reading
+    /// for, a message, a deployment…).
+    #[default]
+    Undetermined,
+}
+
+/// What `changes` stands for, as a typed state (round 31, F6): `changes:
+/// []` alone does not say whether a run showed no change or none ran.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[repr(C)]
+pub enum ChangesState {
+    /// A run went to the end: `changes` is every change it shows (`[]`:
+    /// none).
+    Ran,
+    /// A run reverted: nothing it did stands, `changes` is empty.
+    Reverted,
+    /// Nothing was run (a signature, no network, a run that was refused,
+    /// skipped, pending or failed to start): `changes` says nothing.
+    #[default]
+    NotRun,
+}
+
+/// The signer's own EIP-7702 delegation, as read (round 23).
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SignerDelegation {
+    /// The signer's account (checksummed).
+    pub account: String,
+    /// The delegate whose code it runs (checksummed).
+    pub delegate: String,
+    pub block: Option<u64>,
+    pub basis: Basis,
 }
 
 /// Which way a change goes for its account.
@@ -1285,6 +1469,14 @@ pub struct BalanceChange {
     pub token_id: Option<String>,
     pub basis: Basis,
     pub source: GistSource,
+    /// Round 25: the batch calls (from 1) during which it changed; empty
+    /// for a request of one call.
+    #[serde(default)]
+    pub calls: Vec<u32>,
+    /// Round 25: the asset is a debt the account owes (a lending market's
+    /// debt token minted to it, as the run's reads type it).
+    #[serde(default)]
+    pub debt: Option<super::simulation::DebtToken>,
 }
 
 /// Whether the run confirmed one member of a group (a payment, an order's
@@ -1309,7 +1501,7 @@ impl Default for Overview {
             id,
             slots: Vec::new(),
             conditions: Vec::new(),
-            basis: Basis::inconclusive("no report"),
+            basis: Basis::inconclusive(crate::msg!(BasisNoReport)),
             grade: None,
             as_rpc_returned: false,
             sources: Vec::new(),
@@ -1325,6 +1517,11 @@ impl Default for Overview {
             layers: LayerCounts::default(),
             complete: false,
             changes: Vec::new(),
+            signer_delegation: None,
+            signer_delegation_state: DelegationState::NotRead,
+            later_state: LaterState::Undetermined,
+            changes_state: ChangesState::NotRun,
+            calls: Vec::new(),
         }
     }
 }
@@ -1339,6 +1536,10 @@ pub enum Subject {
     /// A contract section or a readable section, by its title.
     Call {
         title: String,
+        /// `title`, as a message (the section's own `title_msg`): what the
+        /// group's heading shows; `title` stays its identifier.
+        #[serde(default)]
+        title_msg: Option<super::msg::Msg>,
     },
     /// A party or contract, by its address (as the report writes it).
     Party {
@@ -1349,6 +1550,9 @@ pub enum Subject {
     /// An asset of the run, as its rows name it.
     Token {
         asset: String,
+        /// `asset`, as a message.
+        #[serde(default)]
+        asset_msg: Option<super::msg::Msg>,
     },
 }
 
@@ -1368,12 +1572,18 @@ pub struct StatementRef {
     /// same key, from 0): stable, and what lines cite.
     pub key: GistSource,
     pub label: String,
+    /// `label`, as a message (a static title's `Title*` id, or a title built
+    /// with its values); `None` where it is not one yet. The key keeps the
+    /// English title: it is the statement's identifier (citations, anchors,
+    /// the AI fact sheet match it byte for byte), never what is shown.
+    #[serde(default)]
+    pub label_msg: Option<super::msg::Msg>,
     pub value: String,
     pub parts: Vec<RowPart>,
     pub basis: Basis,
     pub grade: Option<Grade>,
     pub as_rpc_returned: bool,
-    /// Who says it (declarations), or elume's inference.
+    /// Who says it (declarations), or Elume's inference.
     pub claimant: Option<Claimant>,
     /// A finding worth attention, shown at its group.
     pub notable: bool,
@@ -1385,7 +1595,7 @@ pub struct StatementRef {
     /// its layer): the run's outcome naming a custom error rests on the
     /// ABI that decodes it too. `grade` is the weaker of the two.
     pub also_rests_on: Option<Basis>,
-    /// For an inference (Interpretation layer, elume's): what kind.
+    /// For an inference (Interpretation layer, Elume's): what kind.
     pub inference: Option<Inference>,
     /// When a provider or list answered (unix seconds), where it says.
     pub answered_at: Option<u64>,
@@ -1399,6 +1609,10 @@ pub struct StatementRef {
     pub descriptor: Option<bool>,
     /// The fact's or finding's values, typed (`Fact.typed`, `Finding.typed`).
     pub typed: Option<super::StatementDetail>,
+    /// `value` as a message (core round 24): the shell words it from its
+    /// id and slots; `None` where it is not one yet.
+    #[serde(default)]
+    pub msg: Option<super::msg::Msg>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -1635,6 +1849,7 @@ impl Collect {
                     nth: Some(u32::try_from(nth).unwrap_or(u32::MAX)),
                 },
                 label: title.to_owned(),
+                label_msg: super::msg::title_msg(title),
                 value,
                 parts: Vec::new(),
                 basis: basis.clone(),
@@ -1651,9 +1866,25 @@ impl Collect {
                 answered_after_block: None,
                 provenance: None,
                 typed: None,
+                msg: None,
             },
         ));
         &mut self.out.last_mut().expect("pushed").1
+    }
+
+    /// [`Self::push`] with a text that may be a message.
+    fn said(
+        &mut self,
+        subject: Subject,
+        section: GistSection,
+        title: &str,
+        within: Option<&str>,
+        value: Said,
+        basis: &Basis,
+    ) -> &mut StatementRef {
+        let r = self.push(subject, section, title, within, value.text, basis);
+        r.msg = value.msg;
+        r
     }
 
     fn facts(
@@ -1664,16 +1895,19 @@ impl Collect {
         facts: &[Fact],
     ) {
         for f in facts {
-            self.push(
+            let r = self.push(
                 subject.clone(),
                 section,
                 &f.label,
                 within,
                 f.value.clone(),
                 &f.basis,
-            )
-            .typed
-            .clone_from(&f.typed);
+            );
+            r.typed.clone_from(&f.typed);
+            r.msg.clone_from(&f.msg);
+            if f.label_msg.is_some() {
+                r.label_msg.clone_from(&f.label_msg);
+            }
         }
     }
 
@@ -1685,16 +1919,19 @@ impl Collect {
         findings: &[Finding],
     ) {
         for f in findings {
-            self.push(
+            let r = self.push(
                 subject.clone(),
                 section,
                 &f.title,
                 within,
                 f.detail.clone(),
                 &f.basis,
-            )
-            .typed
-            .clone_from(&f.typed);
+            );
+            r.typed.clone_from(&f.typed);
+            r.msg.clone_from(&f.msg);
+            if f.title_msg.is_some() {
+                r.label_msg.clone_from(&f.title_msg);
+            }
         }
     }
 }
@@ -1710,6 +1947,87 @@ fn card_subject(address: &str) -> Subject {
 /// movements, creations, storage), every grant, every decoded call, every
 /// claim a card makes (code, source, name, proxy, profile), every
 /// descriptor rendering, and the gist's own gaps.
+/// A descriptor's rendering as one message: each row its label and value,
+/// the descriptor's words quoted (a format's enum label, a date or a boolean
+/// as its formatter renders them), an amount, an address or a number typed.
+fn display_rows_msg(rows: &[super::rendering::DisplayRow]) -> super::msg::Msg {
+    use super::msg::{MsgSep, QuoteBy, slot};
+    use super::rendering::RowValue;
+    let shown = |x: &super::rendering::DisplayRow| {
+        let typed = match &x.typed {
+            Some(RowValue::Amount {
+                symbol,
+                threshold_message: Some(m),
+                ..
+            }) => Some(slot::nested(msg!(DisplayThresholdAmount,
+                message: quote(m, QuoteBy::Descriptor),
+                symbol: name(symbol)
+            ))),
+            Some(RowValue::Amount {
+                raw,
+                symbol,
+                decimals,
+                ..
+            }) => Some(slot::amount(raw, Some(*decimals), Some(symbol.clone()))),
+            Some(RowValue::Address { address }) if *address == x.value => Some(slot::addr(address)),
+            _ => None,
+        };
+        match typed {
+            Some(v) if v.text() == x.value => v,
+            _ if x.address.is_some() && !x.value.contains(' ') => slot::name(&x.value),
+            _ if x.value.bytes().all(|b| b.is_ascii_digit()) && !x.value.is_empty() => {
+                slot::big(&x.value)
+            }
+            _ if x.value.len() == 42 && super::msg::is_bare(&x.value) => slot::addr(&x.value),
+            _ => slot::quote(&x.value, QuoteBy::Descriptor),
+        }
+    };
+    msg!(DisplayRows,
+        rows: list(
+            rows.iter()
+                .map(|x| slot::nested(msg!(DisplayRow,
+                    label: quote(&x.label, QuoteBy::Descriptor),
+                    value: value(shown(x))
+                )))
+                .collect(),
+            MsgSep::Semicolon
+        )
+    )
+}
+
+/// A grant's rows as one message: each row its label (the titles channel's)
+/// and its value, typed; `None` while a row's value is the core's English
+/// with no message.
+fn grant_rows_msg(rows: &[super::Fact]) -> Option<super::msg::Msg> {
+    use super::msg::{MsgSep, slot};
+    let mut items = Vec::new();
+    for r in rows {
+        let value = match &r.msg {
+            Some(m) => slot::nested(m.clone()),
+            None if super::msg::is_bare(&r.value) => {
+                if r.value.len() == 42 && r.value.starts_with("0x") {
+                    slot::addr(&r.value)
+                } else if r.value.starts_with("0x") {
+                    slot::hex(&r.value)
+                } else {
+                    slot::big(&r.value)
+                }
+            }
+            None => return None,
+        };
+        items.push(slot::nested(msg!(GrantRow,
+            label: value(
+                r.label_msg
+                    .clone()
+                    .or_else(|| super::msg::title_msg(&r.label))
+                    .map_or_else(|| slot::label(&r.label), slot::nested)
+            ),
+            value: value(value)
+        )));
+    }
+    Some(msg!(GrantRows, rows: list(items, MsgSep::Semicolon)))
+}
+
 pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, StatementRef)> {
     let mut c = Collect { out: Vec::new() };
     let req = Subject::Request;
@@ -1722,15 +2040,16 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
     for s in &report.contracts {
         let call = Subject::Call {
             title: s.title.clone(),
+            title_msg: s.title_msg.clone(),
         };
         if let Some(v) = &s.call {
             let basis = match v.standing {
-                super::AbiStanding::Reproduced | super::AbiStanding::ListedCode => Basis::verified(
-                    "decoded with the ABI of the code's own reproduced or published sources",
-                ),
-                super::AbiStanding::Channel => Basis::claim(
-                    "decoded with the ABI a source channel serves, not reproduced here",
-                ),
+                super::AbiStanding::Reproduced | super::AbiStanding::ListedCode => {
+                    Basis::verified(crate::msg!(BasisDecodedWithTheABIOfTheCode))
+                }
+                super::AbiStanding::Channel => {
+                    Basis::claim(crate::msg!(BasisDecodedWithTheABIASourceChannel))
+                }
                 super::AbiStanding::Database => Basis::Inference,
             };
             let args: Vec<String> = v
@@ -1739,6 +2058,27 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 .filter(|r| r.depth == 0)
                 .map(|r| format!("{} = {}", r.name, r.value))
                 .collect();
+            // The same, typed: each argument by its name and its value (an
+            // array by its count, a string argument as the request's words).
+            let arg_msgs: Vec<super::msg::MsgValue> = v
+                .rows
+                .iter()
+                .filter(|r| r.depth == 0)
+                .map(|r| {
+                    let value = if let Some(m) = &r.value_msg {
+                        slot::nested(m.clone())
+                    } else if r.ty == "string" {
+                        slot::quote(&r.value, super::msg::QuoteBy::Request)
+                    } else {
+                        slot::ident(&r.value)
+                    };
+                    slot::nested(msg!(ArgIs, name: ident(&r.name), value: value(value)))
+                })
+                .collect();
+            let call_msg = msg!(CallArgs,
+                signature: func(&v.signature),
+                args: list(arg_msgs, super::msg::MsgSep::Comma)
+            );
             let decoded = report
                 .gist
                 .items
@@ -1755,7 +2095,11 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 format!("{}: {}", v.signature, args.join(", ")),
                 &basis,
             );
+            if call_msg.text() == row.value {
+                row.msg = Some(call_msg);
+            }
             row.label = v.signature.clone();
+            row.label_msg = Some(msg!(LabelFunction, function: func(&v.signature)));
             row.args = decoded;
             row.descriptor = Some(rendered);
         }
@@ -1771,28 +2115,25 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
             let who = card_subject(&card.address);
             let within = Some(s.title.as_str());
             if let (Some(is), Some(b)) = (card.is_contract, &card.code_basis) {
-                let v = if is { "has code" } else { "no code" };
-                let r = c.push(
+                let v = if is {
+                    msg!(CardHasCode, address: addr(&card.address))
+                } else {
+                    msg!(CardNoCode, address: addr(&card.address))
+                };
+                let r = c.said(
                     who.clone(),
                     GistSection::ContractCard,
                     card_label("code"),
                     within,
-                    format!("{}: {v}", card.address),
+                    v.into(),
                     b,
                 );
                 r.parts.push(RowPart::Party {
                     address: card.address.clone(),
                 });
             }
-            let source = match &card.source {
-                SourceStanding::Reproduced { .. } => "sources reproduced here".to_owned(),
-                SourceStanding::ChannelSays { channel } => {
-                    format!("{channel} serves verified sources")
-                }
-                SourceStanding::NotFound => "no verified sources found".to_owned(),
-                SourceStanding::NotChecked { why } => format!("sources not checked: {why}"),
-            };
-            c.push(
+            let source = source_said(&card.source);
+            c.said(
                 who.clone(),
                 GistSection::ContractCard,
                 card_label("source"),
@@ -1801,12 +2142,12 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 &card.source_basis,
             );
             if let Some(n) = &card.name {
-                c.push(
+                c.said(
                     who.clone(),
                     GistSection::ContractCard,
                     card_label("name"),
                     within,
-                    n.name.clone(),
+                    name_said(&n.name, &n.basis),
                     &n.basis,
                 );
             }
@@ -1821,21 +2162,24 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 );
             }
             if let Some(p) = &card.profile {
-                let r = c.push(
+                let r = c.said(
                     who.clone(),
                     GistSection::ContractCard,
                     card_label("profile"),
                     within,
-                    profile_text(&p.status),
+                    profile_said(&p.status),
                     &p.basis,
                 );
                 if matches!(r.basis, Basis::Claim { .. }) {
                     r.answered_after_block = card.read_block.or(pinned);
                 }
             }
-            for (title, value, basis, generic) in
-                card.context.iter().flat_map(super::context::statements)
+            for (title, value, basis, generic, typed) in card
+                .context
+                .iter()
+                .flat_map(super::context::statements_typed)
             {
+                let (value, msg) = (value.text, value.msg);
                 let at = answered_at(card.context.as_ref(), &value);
                 let provenance = provenance_of(card.context.as_ref(), &value, &basis);
                 let r = c.push(
@@ -1846,9 +2190,13 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                     value,
                     &basis,
                 );
+                r.msg = msg;
                 if generic {
                     r.generic = true;
                     r.notable = false;
+                }
+                if r.typed.is_none() {
+                    r.typed = typed;
                 }
                 r.answered_at = at;
                 r.provenance = provenance;
@@ -1861,20 +2209,34 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
     for r in &report.readable {
         let call = Subject::Call {
             title: r.title.clone(),
+            title_msg: r.title_msg.clone(),
         };
         if let Some(d) = &r.display {
-            c.push(
+            let text = d
+                .rows
+                .iter()
+                .map(|x| format!("{} {}", x.label, x.value))
+                .collect::<Vec<_>>()
+                .join("; ");
+            // Headed by the descriptor's intent: its words, quoted.
+            c.said(
                 call.clone(),
                 GistSection::ReadableDisplay,
                 &d.intent,
                 Some(&r.title),
-                d.rows
-                    .iter()
-                    .map(|x| format!("{} {}", x.label, x.value))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-                &Basis::claim("the ERC-7730 descriptor's rendering"),
-            );
+                Said::checked(display_rows_msg(&d.rows), &text),
+                &Basis::claim(crate::msg!(BasisTheERC7730DescriptorSRendering)),
+            )
+            .label_msg = Some(msg!(DescriptorLabel,
+                label: quote(
+                    &d.intent,
+                    if d.standing == super::Standing::Template {
+                        super::msg::QuoteBy::Template
+                    } else {
+                        super::msg::QuoteBy::Descriptor
+                    }
+                )
+            ));
         }
         c.facts(&call, GistSection::ReadableFacts, Some(&r.title), &r.facts);
         c.findings(&call, GistSection::ReadableRisks, Some(&r.title), &r.risks);
@@ -1910,6 +2272,7 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
             let r = c.push(
                 Subject::Token {
                     asset: o.asset.clone(),
+                    asset_msg: None,
                 },
                 GistSection::SimulationObserved,
                 &o.asset,
@@ -1922,6 +2285,18 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 ),
                 &o.basis,
             );
+            r.label_msg = Some(asset_label(&o.asset));
+            let m = match &o.token {
+                Some(t) => {
+                    msg!(RowObserved, account: addr(&o.account), change: ident(&o.change), token: addr(t))
+                }
+                None => {
+                    msg!(RowObservedNative, account: addr(&o.account), change: ident(&o.change))
+                }
+            };
+            if m.text() == r.value {
+                r.msg = Some(m);
+            }
             r.parts = vec![
                 RowPart::Party {
                     address: o.account.clone(),
@@ -1938,6 +2313,7 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
             let r = c.push(
                 Subject::Token {
                     asset: m.asset.clone(),
+                    asset_msg: m.asset_msg.clone(),
                 },
                 GistSection::SimulationMovements,
                 &m.event,
@@ -1945,6 +2321,20 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 format!("{} {} → {} {}", m.asset, m.from, m.to, m.amount),
                 &m.basis,
             );
+            r.label_msg = Some(
+                msg!(LabelEvent, event: value(m.event_msg.clone().map_or_else(|| slot::ident(&m.event), slot::nested))),
+            );
+            if let (Some(asset), Some(amount)) = (&m.asset_msg, &m.amount_msg) {
+                let said = msg!(RowMovement,
+                    asset: nested(asset.clone()),
+                    from: addr(&m.from),
+                    to: addr(&m.to),
+                    amount: nested(amount.clone())
+                );
+                if said.text() == r.value {
+                    r.msg = Some(said);
+                }
+            }
             r.parts = vec![
                 RowPart::Party {
                     address: m.from.clone(),
@@ -1962,7 +2352,7 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
         }
         for x in &s.created {
             let t = x.address.clone().unwrap_or_default();
-            c.push(
+            let r = c.push(
                 run.clone(),
                 GistSection::SimulationCreated,
                 &t,
@@ -1970,9 +2360,11 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 x.result.clone(),
                 &x.basis,
             );
+            r.msg = x.result_msg.clone();
+            r.label_msg = (!t.is_empty()).then(|| msg!(LabelAddress, address: addr(&t)));
         }
         for x in &s.storage {
-            c.push(
+            let r = c.push(
                 card_subject(&x.account),
                 GistSection::SimulationStorage,
                 &x.slot,
@@ -1980,6 +2372,8 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 format!("{} → {}", x.before, x.after),
                 &x.basis,
             );
+            r.msg = Some(msg!(RowStorage, before: hash(&x.before), after: hash(&x.after)));
+            r.label_msg = Some(msg!(LabelSlot, slot: hash(&x.slot)));
         }
         for e in &s.control_events {
             let r = c.push(
@@ -2002,6 +2396,31 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 ),
                 &e.basis,
             );
+            {
+                let v = |x: &String| {
+                    if x.len() == 42 && x.starts_with("0x") {
+                        slot::addr(x)
+                    } else {
+                        slot::ident(x)
+                    }
+                };
+                let event = format!("{:?}", e.event);
+                r.label_msg = Some(msg!(LabelEvent, event: ident(&event)));
+                let m = match (&e.before, &e.after) {
+                    (None, None) => {
+                        msg!(RowControlEvent, event: ident(&event), emitter: addr(&e.emitter))
+                    }
+                    (Some(b), None) => msg!(RowControlEventBefore,
+                        event: ident(&event), emitter: addr(&e.emitter), before: value(v(b))),
+                    (None, Some(a)) => msg!(RowControlEventAfter,
+                        event: ident(&event), emitter: addr(&e.emitter), after: value(v(a))),
+                    (Some(b), Some(a)) => msg!(RowControlEventBeforeAfter,
+                        event: ident(&event), emitter: addr(&e.emitter), before: value(v(b)), after: value(v(a))),
+                };
+                if m.text() == r.value {
+                    r.msg = Some(m);
+                }
+            }
             r.parts = e
                 .after
                 .iter()
@@ -2026,14 +2445,20 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 .iter()
                 .map(|r| format!("{} {}", r.label, r.value))
                 .collect();
-            c.push(
+            let text = rows.join("; ");
+            c.said(
                 req.clone(),
                 GistSection::SignatureGrants,
                 &g.title,
                 None,
-                rows.join("; "),
+                match grant_rows_msg(&g.rows) {
+                    Some(m) => Said::checked(m, &text),
+                    None => text.into(),
+                },
                 &g.meaning.basis,
-            );
+            )
+            .label_msg
+            .clone_from(&g.title_msg);
         }
         c.findings(&req, GistSection::SignatureRisks, None, &s.risks);
         c.findings(&req, GistSection::SignatureEffects, None, &s.effects);
@@ -2061,41 +2486,43 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
         let who = card_subject(&a.address);
         let within = Some(a.address.as_str());
         if let (Some(is), Some(b)) = (a.is_contract, &a.code_basis) {
-            let v = if is { "has code" } else { "no code" };
-            c.push(
+            let v = if is { msg!(HasCode) } else { msg!(NoCode) };
+            c.said(
                 who.clone(),
                 GistSection::AccountCard,
                 card_label("code"),
                 within,
-                v.to_owned(),
+                v.into(),
                 b,
             );
         }
         if let Some(n) = &a.identity {
-            c.push(
+            c.said(
                 who.clone(),
                 GistSection::AccountCard,
                 card_label("name"),
                 within,
-                n.name.clone(),
+                name_said(&n.name, &n.basis),
                 &n.basis,
             );
         }
         if let Some(p) = &a.profile {
-            let r = c.push(
+            let r = c.said(
                 who.clone(),
                 GistSection::AccountCard,
                 card_label("profile"),
                 within,
-                profile_text(&p.status),
+                profile_said(&p.status),
                 &p.basis,
             );
             if matches!(r.basis, Basis::Claim { .. }) {
                 r.answered_after_block = pinned;
             }
         }
-        for (title, value, basis, generic) in a.context.iter().flat_map(super::context::statements)
+        for (title, value, basis, generic, typed) in
+            a.context.iter().flat_map(super::context::statements_typed)
         {
+            let (value, msg) = (value.text, value.msg);
             let at = answered_at(a.context.as_ref(), &value);
             let provenance = provenance_of(a.context.as_ref(), &value, &basis);
             let r = c.push(
@@ -2106,9 +2533,13 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
                 value,
                 &basis,
             );
+            r.msg = msg;
             if generic {
                 r.generic = true;
                 r.notable = false;
+            }
+            if r.typed.is_none() {
+                r.typed = typed;
             }
             r.answered_at = at;
             r.provenance = provenance;
@@ -2173,7 +2604,7 @@ pub(crate) fn statements_with_subjects(report: &Report) -> Vec<(Subject, Stateme
     c.out
 }
 
-/// A call named by a selector (a database's or elume's table) under a
+/// A call named by a selector (a database's or Elume's table) under a
 /// DELEGATECALL: worded as a selector match, not as the function.
 fn delegated(k: Inference, call: Option<&super::CallView>, delegatecall: bool) -> Inference {
     match k {
@@ -2188,13 +2619,18 @@ fn delegated(k: Inference, call: Option<&super::CallView>, delegatecall: bool) -
     }
 }
 
-/// What kind of inference a statement is, where elume's sections say.
-fn inference_of(s: &StatementRef, call: Option<&super::CallView>) -> Option<Inference> {
+/// What kind of inference a statement is, where Elume's sections say.
+fn inference_of(
+    s: &StatementRef,
+    call: Option<&super::CallView>,
+    index: Option<u32>,
+) -> Option<Inference> {
     let t = s.key.title.as_str();
     match s.key.section {
         GistSection::ContractCall => call.map(|c| Inference::CallNamed {
             name: c.signature.split('(').next().unwrap_or_default().to_owned(),
             by: NamedBy::of(c.standing),
+            call: index,
         }),
         GistSection::ContractInferences
             if t.starts_with("Called function") || t.starts_with("Arguments") =>
@@ -2202,6 +2638,7 @@ fn inference_of(s: &StatementRef, call: Option<&super::CallView>) -> Option<Infe
             call.map(|c| Inference::CallNamed {
                 name: c.signature.split('(').next().unwrap_or_default().to_owned(),
                 by: NamedBy::of(c.standing),
+                call: index,
             })
         }
         GistSection::Facts | GistSection::SignatureFacts | GistSection::Inferences => {
@@ -2221,6 +2658,7 @@ fn inference_of(s: &StatementRef, call: Option<&super::CallView>) -> Option<Infe
             call.map(|c| Inference::CallNamed {
                 name: c.signature.split('(').next().unwrap_or_default().to_owned(),
                 by: NamedBy::of(c.standing),
+                call: index,
             })
         }
         GistSection::Risks | GistSection::Effects | GistSection::SignatureEffects => {
@@ -2315,14 +2753,14 @@ fn provenance_of(
     };
     match basis {
         Basis::Rpc { .. } => plain(Provider::Rpc, None),
-        Basis::Claim { source } if source.contains("GoPlus") => {
+        Basis::Claim { source, .. } if source.contains("GoPlus") => {
             plain(Provider::GoPlus, Some("api.gopluslabs.io".into()))
         }
-        Basis::Claim { source } if source.contains("Blockscout") => plain(
+        Basis::Claim { source, .. } if source.contains("Blockscout") => plain(
             Provider::Blockscout,
             source.rsplit_once('(').and_then(|(_, h)| host_of(h)),
         ),
-        Basis::Claim { source } if source.contains("Sourcify") => {
+        Basis::Claim { source, .. } if source.contains("Sourcify") => {
             plain(Provider::Sourcify, Some("sourcify.dev".into()))
         }
         _ => None,
@@ -2340,15 +2778,102 @@ fn answered_at(x: Option<&super::context::PartyContext>, value: &str) -> Option<
 }
 
 /// An explorer profile's standing, in words.
-fn profile_text(p: &super::ProfileStatus) -> String {
+/// A registry descriptor's file, from its message's `path` slot.
+fn registry_file(m: Option<&super::msg::Msg>) -> Option<String> {
+    match m?.slot("path")? {
+        super::msg::MsgValue::Ident { ident } if ident.ends_with(".json") => Some(ident.clone()),
+        _ => None,
+    }
+}
+
+/// A card's profile status: asked where, and what came back.
+fn profile_said(p: &super::ProfileStatus) -> Said {
+    use super::ProfileStatus as P;
     match p {
-        super::ProfileStatus::NotAsked { why, .. } => format!("not asked: {why}"),
-        super::ProfileStatus::Pending { url } => format!("asked ({url}), no answer yet"),
-        super::ProfileStatus::Answered { url } => format!("answered ({url})"),
-        super::ProfileStatus::NotAnswered { url, why, .. } => {
-            format!("asked ({url}), no usable answer: {why}")
+        P::NotAsked {
+            reason: crate::profile::GapReason::ChainNotCovered,
+            ..
+        } => msg!(ProfileNotAskedNoExplorer).into(),
+        P::NotAsked { why, .. } => format!("not asked: {why}").into(),
+        P::Pending { url } => msg!(ProfileAskedNoAnswerYet, url: ident(url)).into(),
+        P::Answered { url } => msg!(ProfileAnswered, url: ident(url)).into(),
+        P::NotAnswered { url, why, .. } => {
+            let text = format!("asked ({url}), no usable answer: {why}");
+            if why.is_empty() {
+                Said::checked(msg!(ProfileAskedNoUsableAnswer, url: ident(url)), &text)
+            } else if let Some(status) = why
+                .strip_prefix("HTTP ")
+                .and_then(|x| x.parse::<u64>().ok())
+            {
+                Said::checked(
+                    msg!(ProfileAskedHttp, url: ident(url), status: count(status)),
+                    &text,
+                )
+            } else {
+                text.into()
+            }
         }
     }
+}
+
+/// Where a card's sources stand.
+fn source_said(s: &SourceStanding) -> Said {
+    match s {
+        SourceStanding::Reproduced { .. } => msg!(SourcesReproduced).into(),
+        SourceStanding::ChannelSays { channel } => {
+            msg!(ChannelServesSources, channel: ident(channel)).into()
+        }
+        SourceStanding::NotFound => msg!(NoVerifiedSources).into(),
+        SourceStanding::NotChecked { why, why_msg } => {
+            use super::msg::MsgId as I;
+            let text = format!("sources not checked: {why}");
+            // By the reason's message (never by its English).
+            match why_msg {
+                Some(m) if m.id == I::NotCheckedNoCode => msg!(SourcesNotCheckedNoCode).into(),
+                Some(m) if m.id == I::NotCheckedUnreadable => {
+                    msg!(SourcesNotCheckedUnreadable).into()
+                }
+                Some(m) if m.id == I::NotCheckedDelegated => match m
+                    .slots
+                    .iter()
+                    .find(|s| s.name == "delegate")
+                    .map(|s| &s.value)
+                {
+                    Some(d) => Said::checked(
+                        msg!(SourcesNotCheckedDelegated, delegate: value(d.clone())),
+                        &text,
+                    ),
+                    None => text.into(),
+                },
+                Some(m) => Said::checked(
+                    msg!(SourcesNotCheckedBecause, why: nested(m.clone())),
+                    &text,
+                ),
+                None => text.into(),
+            }
+        }
+    }
+}
+
+/// A contract's or account's name: a channel's (its verified sources'
+/// name, quoted), or a name Elume's tables give (a protocol's name).
+/// A run's row labelled by its asset: its symbol (the token's own word, a
+/// name here), the native coin's, or the token's address.
+fn asset_label(asset: &str) -> Msg {
+    if asset.len() == 42 && super::msg::is_bare(asset) {
+        msg!(LabelAddress, address: addr(asset))
+    } else {
+        msg!(LabelAsset, asset: name(asset))
+    }
+}
+
+fn name_said(name: &str, basis: &Basis) -> Said {
+    let v = if matches!(basis, Basis::Claim { .. }) {
+        slot::quote(name, super::msg::QuoteBy::Channel)
+    } else {
+        slot::name(name)
+    };
+    Msg::new(MsgId::Name, vec![("name", v)]).into()
 }
 
 /// Every statement of the report (see [`statements_with_subjects`]).
@@ -2406,6 +2931,8 @@ fn what_id(id: BriefId) -> OverviewId {
         B::SignMessage => O::SignMessage,
         B::SignRawHash => O::SignRawHash,
         B::Hook => O::Hook,
+        B::AuthorizeTransfer => O::AuthorizeTransfer,
+        B::CancelAuthorization => O::CancelAuthorization,
         _ => O::Unclear,
     }
 }
@@ -2435,7 +2962,13 @@ fn brief_of(id: OverviewId) -> Option<BriefId> {
         O::Deploy => B::Deploy,
         O::SignIn => B::SignIn,
         O::SignMessage => B::SignMessage,
+        // Round 23: their own brief ids (the brief's lead follows `what`).
+        O::SignForContract => B::SignForContract,
+        O::DescribedMessage => B::DescribedMessage,
+        O::ApproveSafeMessage => B::ApproveSafeMessage,
         O::SignRawHash => B::SignRawHash,
+        O::AuthorizeTransfer | O::MayTransferWithSignature => B::AuthorizeTransfer,
+        O::CancelAuthorization => B::CancelAuthorization,
         O::Hook => B::Hook,
         O::Reverts => B::Reverts,
         O::Refused => B::Refused,
@@ -2485,6 +3018,40 @@ pub fn overview_allowed(id: OverviewId) -> (Vec<SlotRole>, Vec<CondKind>) {
         add(&mut slots, &[S::Compared]);
     }
     match id {
+        O::DescribedMessage => add(
+            &mut slots,
+            &[
+                S::Described,
+                S::Fields,
+                S::Text(TextRole::PrimaryType),
+                S::Party(PartyRole::Verifier),
+            ],
+        ),
+        O::SignForContract => add(&mut slots, &[S::Text(TextRole::PrimaryType)]),
+        O::Batch => add(&mut slots, &[S::Count(CountRole::Calls)]),
+        O::ApproveSafeMessage => add(
+            &mut slots,
+            &[
+                S::Text(TextRole::PrimaryType),
+                S::Count(CountRole::Threshold),
+                S::Count(CountRole::Owners),
+            ],
+        ),
+        O::RunEmitsApproval => {
+            add(
+                &mut slots,
+                &[
+                    S::Party(PartyRole::Target),
+                    S::Asset(AssetRole::Permitted),
+                    S::Amount(AmountRole::Permitted),
+                    S::Party(PartyRole::Spender),
+                    S::Party(PartyRole::Operator),
+                    S::Balance,
+                    S::BalanceUnread,
+                ],
+            );
+            conds.extend([C::InThisSimulation, C::PerTokenEvent]);
+        }
         O::DescribedCall => add(
             &mut slots,
             &[
@@ -2622,12 +3189,40 @@ pub fn overview_allowed(id: OverviewId) -> (Vec<SlotRole>, Vec<CondKind>) {
                 C::AssetsBelongTo,
             ]);
         }
+        O::MayMoveEveryToken => {
+            add(
+                &mut slots,
+                &[
+                    S::Party(PartyRole::Operator),
+                    S::Asset(AssetRole::Permitted),
+                    S::Account(super::AccountRole::Owner),
+                ],
+            );
+            conds.extend([
+                C::OnlyIfItBecomesEffective,
+                C::AssetsBelongTo,
+                C::OnlyOnceExecuted,
+            ]);
+        }
         O::MayUseSignature => {
             add(&mut slots, &[S::Account(super::AccountRole::Signer)]);
             conds.push(C::OnlyIfItBecomesEffective);
         }
         O::MaySpendAllUntilRevoked | O::MaySpendUpTo | O::MayMoveOnlyAs | O::NoLongerMay => {
             add(&mut slots, &[S::Count(CountRole::Members), S::Allowances]);
+            // A grant only the run's event states (the token's account).
+            if matches!(id, O::MaySpendAllUntilRevoked | O::MaySpendUpTo) {
+                add(
+                    &mut slots,
+                    &[
+                        S::Asset(AssetRole::Permitted),
+                        S::Amount(AmountRole::Permitted),
+                        S::Party(PartyRole::Spender),
+                        S::Party(PartyRole::Operator),
+                    ],
+                );
+                conds.push(C::PerTokenEvent);
+            }
         }
         _ => {}
     }
@@ -2789,6 +3384,9 @@ pub fn table_typescript() -> String {
          \tOthers: 'further actions of the request, unlike the one stated',\n\
          \tAgeDays: 'days between a contract creation and the block read',\n\
          \tFirstSeenBlocks: 'blocks between the first transaction seen and the block read: an upper bound on age, its creation not found',\n\
+         \tContracts: 'contracts one finding is about, each named as a Party.Target slot',\n\
+         \tThreshold: 'owners a Safe needs to sign (its threshold), as read at the block',\n\
+         \tOwners: 'owners of a Safe, as read at the block',\n\
          };\n",
     );
     out.push_str(
@@ -3020,7 +3618,7 @@ pub(crate) fn pick_args(report: &Report, section_title: &str) -> Option<Vec<gist
                         gist::ArgNote::UtcTime { .. } | gist::ArgNote::LowBitsAreTheSender => {
                             Basis::Inference
                         }
-                        _ => Basis::verified("compared here with the request"),
+                        _ => Basis::verified(crate::msg!(BasisComparedHereWithTheRequest)),
                     }),
                     note,
                 }
@@ -3029,9 +3627,9 @@ pub(crate) fn pick_args(report: &Report, section_title: &str) -> Option<Vec<gist
     )
 }
 
-/// The request is one call to a contract whose function elume has no
-/// reading for: not a function of elume's table (approve, transfer…), not
-/// an ERC-20 / ERC-721 transfer, and not a call to a protocol elume lists
+/// The request is one call to a contract whose function Elume has no
+/// reading for: not a function of Elume's table (approve, transfer…), not
+/// an ERC-20 / ERC-721 transfer, and not a call to a protocol Elume lists
 /// (a router it reads).
 fn unread_call(report: &Report, classified: &Classified) -> bool {
     const TRANSFERS: [&str; 5] = [
@@ -3093,6 +3691,8 @@ fn unread_call(report: &Report, classified: &Classified) -> bool {
             .find(|k| k.address.eq_ignore_ascii_case(to))
             .and_then(|k| k.name.as_ref())
             .is_some_and(|n| n.kind == super::IdentityKind::KnownProtocol)
+            // A well-known deployment is named, not modelled (round 23).
+            && super::well_known::entry(&to.to_ascii_lowercase()).is_none()
     };
     calls.iter().any(|(to, selector)| {
         let Some(selector) = selector else {
@@ -3130,8 +3730,9 @@ fn slot_assets(s: &mut BriefSlot, f: &mut dyn FnMut(&mut GistAsset)) {
 }
 
 /// Every asset of the report's gist, brief and overview, mutably.
-fn report_assets(r: &mut Report, f: &mut dyn FnMut(&mut GistAsset)) {
-    for it in &mut r.gist.items {
+pub(crate) fn report_assets(r: &mut Report, f: &mut dyn FnMut(&mut GistAsset)) {
+    let g = &mut r.gist;
+    for it in g.items.iter_mut().chain(g.calls.iter_mut()) {
         if let Some(a) = it.asset.as_mut() {
             f(a);
         }
@@ -3155,6 +3756,7 @@ fn report_assets(r: &mut Report, f: &mut dyn FnMut(&mut GistAsset)) {
     for l in [Some(&mut o.what), Some(&mut o.now), o.later.as_mut()]
         .into_iter()
         .flatten()
+        .chain(o.calls.iter_mut())
     {
         for s in &mut l.slots {
             slot_assets(s, f);
@@ -3214,6 +3816,51 @@ pub(crate) fn settle_names(r: &mut Report) {
         }
         a.unnamed = !a.native && a.symbol.is_none() && a.identity.is_none();
     });
+    // A token a consulted list names (same address, same chain) is never
+    // marked as carrying only its own claimed symbol anywhere in the report
+    // (round 23): the list's symbol and standing everywhere.
+    let chain = r.chain.as_ref().map(|c| c.id);
+    let mut listed: Vec<(String, String)> = Vec::new();
+    report_assets(r, &mut |a| {
+        if let (Some(addr), Some(sym)) = (&a.address, &a.symbol)
+            && a.from_list
+            && !listed.iter().any(|(x, _)| x.eq_ignore_ascii_case(addr))
+        {
+            listed.push((addr.clone(), sym.clone()));
+        }
+    });
+    let mut fix = |a: &mut GistAsset| {
+        let Some(addr) = a.address.clone() else {
+            return;
+        };
+        let from_list = listed
+            .iter()
+            .find(|(x, _)| x.eq_ignore_ascii_case(&addr))
+            .map(|(_, s)| s.clone())
+            .or_else(|| super::token_list::listed(chain, &addr).map(|(s, ..)| s.to_owned()));
+        if let Some(sym) = from_list
+            && (a.symbol_is_claim || a.symbol.is_none() || !a.from_list)
+        {
+            a.symbol = Some(sym);
+            a.symbol_is_claim = false;
+            a.from_list = true;
+            a.unnamed = false;
+        }
+    };
+    report_assets(r, &mut fix);
+    // The layers' headlines restate `now`'s slots: the same there.
+    let l = &mut r.layers;
+    for layer in [
+        &mut l.facts,
+        &mut l.simulation,
+        &mut l.declarations,
+        &mut l.interpretation,
+        &mut l.unknown,
+    ] {
+        for s in &mut layer.headline.slots {
+            slot_assets(s, &mut fix);
+        }
+    }
 }
 
 /// A line every source of which is the run's.
@@ -3234,7 +3881,7 @@ fn run_only(l: &BriefLine) -> bool {
         })
 }
 
-/// `what` for a call elume has no reading for: the call itself, named by
+/// `what` for a call Elume has no reading for: the call itself, named by
 /// whose ABI names it (`CallFunction`), else its target (`CallUnknown`).
 fn call_from_report(report: &Report) -> Option<OverviewLine> {
     // A transaction's `To`, else a user operation's account (which its
@@ -3256,9 +3903,53 @@ fn call_from_report(report: &Report) -> Option<OverviewLine> {
         .iter()
         .filter_map(|c| c.card.as_ref())
         .find(|k| k.address.eq_ignore_ascii_case(&to.value));
-    let mut target = gist::party_at(&to.value, gist::GistRole::Target)?;
-    target.identity = card.and_then(|k| k.name.clone());
     let target_src = brief::src(GistSection::Facts, &to.label, None);
+    call_at(report, &to.value, target_src, section, card)
+}
+
+/// One call of a batch, as its own data states it: its function where its
+/// check decoded it, else a call to its target; a deployment where it has
+/// no target.
+fn call_line(report: &Report, n: u32, to: Option<&str>) -> OverviewLine {
+    let label = format!("Call {n}");
+    let src = brief::src(GistSection::Facts, &label, None);
+    let Some(to) = to else {
+        return fresh(OverviewId::Deploy, Basis::request(), vec![src]);
+    };
+    // By the call's own index: its section's title also names the
+    // address and chain, and two calls may go to one address.
+    let section = report
+        .contracts
+        .iter()
+        .find(|c| c.batch_call == Some(n) && c.call.is_some());
+    let card = report
+        .contracts
+        .iter()
+        .filter_map(|c| c.card.as_ref())
+        .find(|k| k.address.eq_ignore_ascii_case(to));
+    call_at(report, to, src.clone(), section, card).unwrap_or_else(|| {
+        let mut l = fresh(OverviewId::CallUnknown, Basis::request(), vec![src]);
+        if let Some(p) = gist::party_at(to, gist::GistRole::Target) {
+            l.slots.push(BriefSlot::Party {
+                role: PartyRole::Target,
+                party: p,
+            });
+        }
+        l
+    })
+}
+
+/// A call to `to`: its function, as `section`'s check decoded it, else a
+/// call to it whose function is not read.
+fn call_at(
+    report: &Report,
+    to: &str,
+    target_src: GistSource,
+    section: Option<&super::ContractSection>,
+    card: Option<&super::ContractCard>,
+) -> Option<OverviewLine> {
+    let mut target = gist::party_at(to, gist::GistRole::Target)?;
+    target.identity = card.and_then(|k| k.name.clone());
     let Some(section) = section else {
         let mut l = fresh(OverviewId::CallUnknown, Basis::request(), vec![target_src]);
         l.slots.push(BriefSlot::Party {
@@ -3269,11 +3960,11 @@ fn call_from_report(report: &Report) -> Option<OverviewLine> {
     };
     let call = section.call.as_ref()?;
     let basis = match call.standing {
-        super::AbiStanding::Reproduced | super::AbiStanding::ListedCode => Basis::verified(
-            "decoded with the ABI of the code's own reproduced or published sources",
-        ),
+        super::AbiStanding::Reproduced | super::AbiStanding::ListedCode => {
+            Basis::verified(crate::msg!(BasisDecodedWithTheABIOfTheCode))
+        }
         super::AbiStanding::Channel => {
-            Basis::claim("decoded with the ABI a source channel serves, not reproduced here")
+            Basis::claim(crate::msg!(BasisDecodedWithTheABIASourceChannel))
         }
         super::AbiStanding::Database => Basis::Inference,
     };
@@ -3347,6 +4038,9 @@ pub struct DescriptorProvenance {
     /// The registry file, as the call view names it (with words: kept for
     /// compatibility; `file` is the bare path).
     pub path: String,
+    /// `path`, as a message.
+    #[serde(default)]
+    pub path_msg: Option<super::msg::Msg>,
     /// The file's path in the registry (`registry/lido/calldata-stETH.json`).
     pub file: Option<String>,
     /// Which registry serves it.
@@ -3365,7 +4059,7 @@ pub struct DescriptorProvenance {
 #[repr(C)]
 pub enum DescriptorRegistry {
     /// The official one (github.com/ethereum/clear-signing-erc7730-registry),
-    /// the only registry elume reads.
+    /// the only registry Elume reads.
     Official,
 }
 
@@ -3383,6 +4077,94 @@ pub struct DescribedCall {
     /// The format key as the descriptor writes it ("submit(address _referral)").
     pub format_key: Option<String>,
     pub provenance: DescriptorProvenance,
+    /// Round 23 (review 6, finding 8): `interpolated` in parts: the
+    /// publisher's own words (`Literal`) and each value it fills in
+    /// (`Value`, with the same typed value and claim flags as its row in
+    /// `Fields`), so a value third parties name (a token's own symbol) is
+    /// never shown as the publisher's words. Empty when it cannot be split
+    /// (no template, or a placeholder no field row renders).
+    #[serde(default)]
+    pub interpolated_parts: Vec<InterpolatedPart>,
+}
+
+/// One part of a descriptor's interpolated intent (round 23).
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum InterpolatedPart {
+    /// The publisher's own text between values.
+    Literal { text: AuthoredText },
+    /// A value the template fills in: the field row it renders (its path,
+    /// its typed value, its warning).
+    Value { field: Box<DescribedField> },
+}
+
+/// The template's parts, each value matched to the field row of its path;
+/// empty when any placeholder has no row (round 23).
+fn interpolated_parts(
+    template: Option<&str>,
+    fields: &[DescribedField],
+    author: &TextAuthor,
+) -> Vec<InterpolatedPart> {
+    use crate::clear_signing::spec::strip_root;
+    let Some(template) = template else {
+        return Vec::new();
+    };
+    let literal = |t: &mut String, out: &mut Vec<InterpolatedPart>| {
+        if !t.is_empty() {
+            out.push(InterpolatedPart::Literal {
+                text: AuthoredText {
+                    text: std::mem::take(t),
+                    author: author.clone(),
+                },
+            });
+        }
+    };
+    let mut out = Vec::new();
+    let mut text = String::new();
+    let chars: Vec<char> = template.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '{' if chars.get(i + 1) == Some(&'{') => {
+                text.push('{');
+                i += 2;
+            }
+            '}' if chars.get(i + 1) == Some(&'}') => {
+                text.push('}');
+                i += 2;
+            }
+            '{' => {
+                let mut key = String::new();
+                i += 1;
+                while i < chars.len() && chars[i] != '}' {
+                    key.push(chars[i]);
+                    i += 1;
+                }
+                if i >= chars.len() {
+                    return Vec::new();
+                }
+                i += 1;
+                let key = key.trim();
+                let Some(f) = fields.iter().find(|f| {
+                    f.path
+                        .as_deref()
+                        .is_some_and(|p| strip_root(p) == strip_root(key))
+                }) else {
+                    return Vec::new();
+                };
+                literal(&mut text, &mut out);
+                out.push(InterpolatedPart::Value {
+                    field: Box::new(f.clone()),
+                });
+            }
+            c => {
+                text.push(c);
+                i += 1;
+            }
+        }
+    }
+    literal(&mut text, &mut out);
+    out
 }
 
 /// One field the descriptor shows, typed.
@@ -3441,7 +4223,7 @@ pub struct ComparedAmounts {
     /// What the run's completed transfers gave the signer of the one
     /// token it received before the revert, raw.
     pub received_raw: String,
-    /// That token, with its decimals where elume's token list has them.
+    /// That token, with its decimals where Elume's token list has them.
     pub asset: GistAsset,
     /// `argument_raw - received_raw` when the received amount is less.
     pub short_by_raw: Option<String>,
@@ -3449,6 +4231,24 @@ pub struct ComparedAmounts {
     pub basis: Basis,
     /// The decoding's basis for `argument_raw` (whose ABI names it).
     pub argument_basis: Basis,
+    /// Whether the argument is known to be in `asset`'s units: the call
+    /// names that token as its output, or names no output token at all, so
+    /// the comparison holds only if the bound is in that token (round 24).
+    pub unit: ComparedUnit,
+}
+
+/// What a comparison's units rest on.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum ComparedUnit {
+    /// The decoded call names `asset` as its output token: the bound is in
+    /// its units as far as the call's own arguments say.
+    NamedOutput,
+    /// The call names no output token; `asset` is the only token that
+    /// reached the signer or the call's receiver in the run, and not one the
+    /// signer gave. The comparison is conditional: *if* the bound is in that
+    /// token. An inference, said with its condition; never a title.
+    IfSameToken,
 }
 
 /// A failing call's least-return argument and what the signer received of
@@ -3478,12 +4278,45 @@ fn compared_amounts(report: &Report, what: &OverviewLine) -> Option<ComparedAmou
         return None;
     }
     let argument: BigUint = arg.value.parse().ok()?;
-    let mut received: Vec<(String, BigUint, Basis)> = Vec::new();
-    for m in sim
+    // Who receives: the signer, and the call's own receiver argument (an
+    // address, or a uint256 whose low 160 bits are one, as OKX packs it).
+    let mut receivers = vec![me.to_ascii_lowercase()];
+    for r in call.rows.iter().filter(|r| r.depth == 0) {
+        let n = r.name.to_ascii_lowercase();
+        if !(n.contains("receiver") || n.contains("recipient") || n == "to") {
+            continue;
+        }
+        let a = if r.ty == "address" {
+            crate::clear_signing::value::address(&r.value)
+        } else if r.ty.starts_with("uint") {
+            r.value.parse::<BigUint>().ok().map(|v| {
+                let b = v.to_bytes_be();
+                let mut out = [0u8; 20];
+                let tail = &b[b.len().saturating_sub(20)..];
+                out[20 - tail.len()..].copy_from_slice(tail);
+                out
+            })
+        } else {
+            None
+        };
+        if let Some(a) = a {
+            receivers.push(crate::clear_signing::value::hex(&a));
+        }
+    }
+    // Tokens the signer gave in the run (completed or not): never what came back.
+    let gave: Vec<String> = sim
         .attempted
         .iter()
-        .filter(|m| m.transfer_completed && m.to.eq_ignore_ascii_case(&me) && m.call == 1)
-    {
+        .filter(|m| m.call == 1 && m.from.eq_ignore_ascii_case(&me))
+        .map(|m| m.token.to_ascii_lowercase())
+        .collect();
+    let mut received: Vec<(String, BigUint, Basis)> = Vec::new();
+    for m in sim.attempted.iter().filter(|m| {
+        m.transfer_completed
+            && m.call == 1
+            && receivers.contains(&m.to.to_ascii_lowercase())
+            && !gave.contains(&m.token.to_ascii_lowercase())
+    }) {
         let n: BigUint = m.amount_raw.parse().ok()?;
         match received
             .iter_mut()
@@ -3493,8 +4326,18 @@ fn compared_amounts(report: &Report, what: &OverviewLine) -> Option<ComparedAmou
             None => received.push((m.token.clone(), n, m.basis.clone())),
         }
     }
+    // Exactly one candidate token: two or more, and nothing is compared.
     let [(token, got, basis)] = received.as_slice() else {
         return None;
+    };
+    // In the unit of the call's own output token where it names one (review
+    // 6, finding 14): another token named, and nothing is compared. A call
+    // that names none: the comparison holds only if the bound is in the one
+    // token that came back (round 24), and says so.
+    let unit = match output_token(&call.rows) {
+        Some(out) if out.eq_ignore_ascii_case(token) => ComparedUnit::NamedOutput,
+        Some(_) => return None,
+        None => ComparedUnit::IfSameToken,
     };
     let chain = report.chain.as_ref().map(|c| c.id);
     let mut asset = gist::token(&crate::clear_signing::value::address(token)?, None);
@@ -3512,15 +4355,57 @@ fn compared_amounts(report: &Report, what: &OverviewLine) -> Option<ComparedAmou
         short_by_raw: (*got < argument).then(|| (&argument - got).to_string()),
         basis: basis.clone(),
         argument_basis: match call.standing {
-            super::AbiStanding::Reproduced | super::AbiStanding::ListedCode => Basis::verified(
-                "decoded with the ABI of the code's own reproduced or published sources",
-            ),
+            super::AbiStanding::Reproduced | super::AbiStanding::ListedCode => {
+                Basis::verified(crate::msg!(BasisDecodedWithTheABIOfTheCode))
+            }
             super::AbiStanding::Channel => {
-                Basis::claim("decoded with the ABI a source channel serves, not reproduced here")
+                Basis::claim(crate::msg!(BasisDecodedWithTheABIASourceChannel))
             }
             super::AbiStanding::Database => Basis::Inference,
         },
+        unit,
     })
+}
+
+/// The token a decoded call names as its output: its one address argument
+/// (at any depth) whose name says so (`dstToken`, `toToken`, `tokenOut`,
+/// `outputToken`, `buyToken`, `assetOut`, …); `None` when it names none, or
+/// names two different ones.
+pub(crate) fn output_token(rows: &[super::ArgRow]) -> Option<String> {
+    let says_output = |n: &str| {
+        let n = n.to_ascii_lowercase().replace('_', "");
+        let Some(rest) = ["token", "asset", "currency"]
+            .iter()
+            .find(|w| n.contains(*w))
+            .map(|w| n.replacen(w, "", 1))
+        else {
+            return false;
+        };
+        matches!(
+            rest.as_str(),
+            "dst"
+                | "to"
+                | "out"
+                | "output"
+                | "buy"
+                | "bought"
+                | "receive"
+                | "received"
+                | "dest"
+                | "destination"
+        )
+    };
+    let mut found: Option<String> = None;
+    for r in rows
+        .iter()
+        .filter(|r| r.ty == "address" && says_output(&r.name))
+    {
+        match &found {
+            Some(f) if !f.eq_ignore_ascii_case(&r.value) => return None,
+            _ => found = Some(r.value.clone()),
+        }
+    }
+    found
 }
 
 /// An unmodelled call's uint arguments that equal exactly the raw amount of
@@ -3549,25 +4434,22 @@ fn infer_amounts(report: &Report, what: &mut OverviewLine) {
     // (token, raw, sign) the run moved for the signer.
     let mut moved: Vec<(String, BigUint, ChangeSign)> = Vec::new();
     if sim.attempted.is_empty() {
+        // The run's raw balance deltas, never the formatted text re-parsed
+        // (review 6, finding 13).
         for c in sim.observed.iter().filter(|c| c.signer) {
             let Some(token) = &c.token else {
                 continue;
             };
-            let Some((_, d)) = decimals_of(token) else {
+            let Some(raw) = c.change_raw.as_deref() else {
                 continue;
             };
-            let (sign, n) = match c.change.strip_prefix('-') {
+            let (sign, n) = match raw.strip_prefix('-') {
                 Some(n) => (ChangeSign::Out, n),
-                None => (ChangeSign::In, c.change.trim_start_matches('+')),
+                None => (ChangeSign::In, raw),
             };
-            let Some((int, places)) = decimal(n) else {
+            let Ok(raw) = n.parse::<BigUint>() else {
                 continue;
             };
-            if places > usize::from(d) {
-                continue;
-            }
-            let raw =
-                int * BigUint::from(10u8).pow(u32::from(d) - u32::try_from(places).unwrap_or(0));
             moved.push((token.clone(), raw, sign));
         }
     } else {
@@ -3613,7 +4495,7 @@ fn infer_amounts(report: &Report, what: &mut OverviewLine) {
             let Some(address) = crate::clear_signing::value::address(token) else {
                 continue;
             };
-            // Its decimals where known (elume's list, the run's reads); else
+            // Its decimals where known (Elume's list, the run's reads); else
             // the amount in the token's raw units, said so.
             let known = decimals_of(token);
             let mut asset = gist::token(&address, known.as_ref().and_then(|(s, _)| s.clone()));
@@ -3669,7 +4551,7 @@ const DESCRIPTOR_DISAGREES: [&str; 4] = [
     "The rendering rests on bytes that do not decode strictly",
 ];
 
-/// `what` for a call elume has no model for (`CallFunction`,
+/// `what` for a call Elume has no model for (`CallFunction`,
 /// `CallUnknown`) that one registry descriptor renders for the same
 /// contract: the descriptor's intent and fields, typed, attributed.
 fn described(report: &Report, w: &OverviewLine) -> Option<OverviewLine> {
@@ -3696,6 +4578,7 @@ fn described(report: &Report, w: &OverviewLine) -> Option<OverviewLine> {
     let DescriptorView::Registry {
         section,
         path,
+        path_msg,
         owner,
         attested,
     } = &view.descriptor
@@ -3738,18 +4621,18 @@ fn described(report: &Report, w: &OverviewLine) -> Option<OverviewLine> {
         interpolated: d.interpolated_intent.as_deref().map(authored),
         function_name: function.clone(),
         format_key: d.format_key.clone(),
+        interpolated_parts: Vec::new(),
         provenance: DescriptorProvenance {
             owner: owner.clone(),
             legal_name: publisher.and_then(|p| p.legal_name.clone()),
             url: publisher.and_then(|p| p.url.clone()),
             path: path.clone(),
-            file: path
-                .split(" in the official registry")
-                .next()
-                .filter(|f| f.ends_with(".json"))
-                .map(str::to_owned),
+            path_msg: path_msg.clone(),
+            file: registry_file(path_msg.as_ref()),
             registry: DescriptorRegistry::Official,
-            via_implementation: path.contains("bound to the proxy's implementation"),
+            via_implementation: path_msg
+                .as_ref()
+                .is_some_and(|m| m.id == super::msg::MsgId::DescriptorInRegistryViaImplementation),
             attested: *attested,
             view: view.call,
             section: *section,
@@ -3758,7 +4641,7 @@ fn described(report: &Report, w: &OverviewLine) -> Option<OverviewLine> {
     let basis = r
         .basis
         .clone()
-        .unwrap_or_else(|| Basis::claim("the ERC-7730 descriptor's rendering"));
+        .unwrap_or_else(|| Basis::claim(crate::msg!(BasisTheERC7730DescriptorSRendering)));
     let mut sources: Vec<GistSource> = w
         .sources
         .iter()
@@ -3778,10 +4661,12 @@ fn described(report: &Report, w: &OverviewLine) -> Option<OverviewLine> {
             .cloned(),
     );
     let mut l = fresh(OverviewId::DescribedCall, basis, sources);
+    let fields = described_fields(report, d);
+    let mut call = call;
+    call.interpolated_parts =
+        interpolated_parts(d.interpolated_template.as_deref(), &fields, &author);
     l.slots.push(BriefSlot::Described { call });
-    l.slots.push(BriefSlot::Fields {
-        fields: described_fields(report, d),
-    });
+    l.slots.push(BriefSlot::Fields { fields });
     let undisplayed = undisplayed(report, w, d);
     if !undisplayed.is_empty() {
         l.slots.push(BriefSlot::Undisplayed { args: undisplayed });
@@ -3811,6 +4696,262 @@ fn described(report: &Report, w: &OverviewLine) -> Option<OverviewLine> {
         .filter(|c| !matches!(c, BriefCondition::PerChannelAbi { .. }))
         .cloned()
         .collect();
+    Some(l)
+}
+
+/// The risk a sign-in's URI on another host than its domain raises.
+const SIGN_IN_URI_HOST: &str = "The sign-in URI is on another host than its domain";
+
+/// The Safe's threshold and number of owners, as its chain view read them.
+fn safe_counts(report: &Report, w: &mut OverviewLine) {
+    let Some(v) = report.signature.as_ref().and_then(|s| s.chain.as_ref()) else {
+        return;
+    };
+    let first_number = |text: &str| {
+        text.split(|c: char| !c.is_ascii_digit())
+            .find(|t| !t.is_empty())
+            .and_then(|t| t.parse::<u32>().ok())
+    };
+    if let Some(n) = v
+        .facts
+        .iter()
+        .find(|f| f.label == "Safe threshold")
+        .and_then(|f| first_number(&f.value))
+    {
+        w.slots.push(BriefSlot::Count {
+            role: CountRole::Threshold,
+            count: n,
+        });
+    }
+    if let Some(f) = v.facts.iter().find(|f| f.label == "Safe owners") {
+        w.slots.push(BriefSlot::Count {
+            role: CountRole::Owners,
+            count: u32::try_from(f.value.split(", ").filter(|o| !o.is_empty()).count())
+                .unwrap_or(u32::MAX),
+        });
+    }
+}
+
+/// The run's `Approval` / `ApprovalForAll` from the signer (the first,
+/// with an amount above zero or approved): `now` as the token's own
+/// account of a grant (graded Simulation), and what it makes possible
+/// later (an inference from that event).
+fn run_approval(report: &Report) -> Option<(OverviewLine, OverviewLine)> {
+    let me = brief::signer(report)?;
+    let sim = report.simulation.as_ref()?;
+    // The last event for each token and spender is what stands.
+    let mine: Vec<&super::simulation::ApprovalEvent> = sim
+        .approval_events
+        .iter()
+        .filter(|e| e.owner.eq_ignore_ascii_case(&me))
+        .collect();
+    let e = mine
+        .iter()
+        .enumerate()
+        .filter(|(i, e)| {
+            !mine[i + 1..].iter().any(|x| {
+                x.token.eq_ignore_ascii_case(&e.token)
+                    && x.spender.eq_ignore_ascii_case(&e.spender)
+                    && x.for_all.is_some() == e.for_all.is_some()
+            })
+        })
+        .map(|(_, e)| *e)
+        .find(|e| e.for_all == Some(true) || e.amount_raw.as_deref().is_some_and(|a| a != "0"))?;
+    let token = gist::party_at(&e.token, gist::GistRole::Target)?;
+    let mut asset = gist::token_at(&e.token);
+    if let Some(t) = sim
+        .tokens
+        .iter()
+        .find(|t| t.token.eq_ignore_ascii_case(&e.token))
+    {
+        asset.symbol.clone_from(&t.symbol);
+        asset.decimals = t.decimals;
+    }
+    let source = brief::src(GistSection::SimulationFacts, "Outcome", None);
+    let mut now = fresh(
+        OverviewId::RunEmitsApproval,
+        e.basis.clone(),
+        vec![source.clone()],
+    );
+    now.slots.push(BriefSlot::Party {
+        role: PartyRole::Target,
+        party: token,
+    });
+    now.slots.push(BriefSlot::Asset {
+        role: AssetRole::Permitted,
+        asset: asset.clone(),
+        owner: brief::BriefAccount {
+            address: Some(me.clone()),
+            kind: None,
+            is_signer: true,
+        },
+    });
+    let spender_role = if e.for_all.is_some() {
+        PartyRole::Operator
+    } else {
+        PartyRole::Spender
+    };
+    let spender = gist::party_at(
+        &e.spender,
+        if e.for_all.is_some() {
+            gist::GistRole::Operator
+        } else {
+            gist::GistRole::Spender
+        },
+    )?;
+    now.slots.push(BriefSlot::Party {
+        role: spender_role,
+        party: spender.clone(),
+    });
+    let mut unlimited = e.for_all.is_some();
+    if let Some(raw) = &e.amount_raw {
+        let n: num_bigint::BigUint = raw.parse().ok()?;
+        unlimited = n >= (num_bigint::BigUint::from(1u8) << 128);
+        let text = match asset.decimals {
+            Some(d) if !unlimited => super::signature::scaled(&n, u32::from(d)),
+            _ => raw.clone(),
+        };
+        now.slots.push(BriefSlot::Amount {
+            role: AmountRole::Permitted,
+            amount: gist::GistAmount {
+                unlimited,
+                raw: asset.decimals.is_none() && !unlimited,
+                ..gist::amount(text)
+            },
+        });
+    }
+    now.conditions.push(BriefCondition::InThisSimulation);
+    now.conditions.push(BriefCondition::PerTokenEvent {
+        token: e.token.clone(),
+    });
+    let id = if unlimited {
+        OverviewId::MaySpendAllUntilRevoked
+    } else {
+        OverviewId::MaySpendUpTo
+    };
+    let mut later = fresh(
+        id,
+        gist::weakest(e.basis.clone(), &Basis::Inference),
+        vec![source],
+    );
+    later.slots = now
+        .slots
+        .iter()
+        .filter(|s| {
+            !matches!(
+                s,
+                BriefSlot::Party {
+                    role: PartyRole::Target,
+                    ..
+                }
+            )
+        })
+        .cloned()
+        .collect();
+    later.conditions.push(BriefCondition::PerTokenEvent {
+        token: e.token.clone(),
+    });
+    later.grade = grade_of(&later.basis);
+    Some((now, later))
+}
+
+/// Typed data Elume has no model for, as the registry ERC-7730 EIP-712
+/// descriptor that rendered it describes it (round 22: as `DescribedCall`
+/// does for calls). Not when Elume's ERC-20 template rendered it, nor when
+/// the rendering contradicts the message.
+fn described_message(
+    report: &Report,
+    w: &OverviewLine,
+    td: &crate::sign_request::TypedData,
+) -> Option<OverviewLine> {
+    let (k, r) = report
+        .readable
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.title == "Typed data")?;
+    let d = r.display.as_ref()?;
+    if d.standing == super::Standing::Template
+        || r.risks
+            .iter()
+            .any(|f| DESCRIPTOR_DISAGREES.contains(&f.title.as_str()))
+    {
+        return None;
+    }
+    let fact = r.facts.iter().find(|f| {
+        f.label == "ERC-7730 descriptor"
+            && f.msg.as_ref().is_some_and(|m| {
+                matches!(
+                    m.id,
+                    super::msg::MsgId::DescriptorInRegistry
+                        | super::msg::MsgId::DescriptorInRegistryViaImplementation
+                )
+            })
+    })?;
+    let (path, path_msg) = (fact.value.clone(), fact.msg.clone());
+    let owner = d.publisher.as_ref().and_then(|p| p.owner.clone());
+    let author = TextAuthor::DescriptorPublisher {
+        owner: owner.clone(),
+    };
+    let authored = |text: &str| AuthoredText {
+        text: text.to_owned(),
+        author: author.clone(),
+    };
+    let publisher = d.publisher.as_ref();
+    let call = DescribedCall {
+        intent: authored(d.declared_intent.as_deref().unwrap_or(&d.intent)),
+        interpolated: d.interpolated_intent.as_deref().map(authored),
+        function_name: td.primary_type.clone().unwrap_or_default(),
+        format_key: d.format_key.clone(),
+        interpolated_parts: Vec::new(),
+        provenance: DescriptorProvenance {
+            owner,
+            legal_name: publisher.and_then(|p| p.legal_name.clone()),
+            url: publisher.and_then(|p| p.url.clone()),
+            path: path.clone(),
+            path_msg: path_msg.clone(),
+            file: registry_file(path_msg.as_ref()),
+            registry: DescriptorRegistry::Official,
+            via_implementation: false,
+            attested: d.standing == super::Standing::Attested,
+            view: 0,
+            section: u32::try_from(k).unwrap_or(u32::MAX),
+        },
+    };
+    let basis = r
+        .basis
+        .clone()
+        .unwrap_or_else(|| Basis::claim(crate::msg!(BasisTheERC7730DescriptorSRendering)));
+    let mut sources: Vec<GistSource> = w.sources.iter().take(1).cloned().collect();
+    sources.push(brief::src(
+        GistSection::ReadableDisplay,
+        &d.intent,
+        Some(&r.title),
+    ));
+    let mut l = fresh(OverviewId::DescribedMessage, basis, sources);
+    let fields = described_fields(report, d);
+    let mut call = call;
+    call.interpolated_parts =
+        interpolated_parts(d.interpolated_template.as_deref(), &fields, &author);
+    l.slots.push(BriefSlot::Described { call });
+    l.slots.push(BriefSlot::Fields { fields });
+    if let Some(p) = &td.primary_type {
+        l.slots.push(BriefSlot::Text {
+            role: TextRole::PrimaryType,
+            text: p.clone(),
+        });
+    }
+    for s in &w.slots {
+        if matches!(
+            s,
+            BriefSlot::Party {
+                role: PartyRole::Verifier,
+                ..
+            }
+        ) {
+            l.slots.push(s.clone());
+        }
+    }
+    l.conditions.clone_from(&w.conditions);
     Some(l)
 }
 
@@ -3855,14 +4996,20 @@ fn described_fields(report: &Report, d: &super::DisplayView) -> Vec<DescribedFie
                         .as_deref()
                         .and_then(crate::clear_signing::value::address)
                         .map_or_else(
-                            || gist::native(Some(symbol)),
+                            // A token named by the descriptor's ticker alone:
+                            // no address, and never the native coin.
+                            || {
+                                let mut a = gist::native(Some(symbol));
+                                a.native = false;
+                                a
+                            },
                             |a| gist::token(&a, Some(symbol.clone())),
                         )
                 };
                 asset.decimals = u8::try_from(*decimals).ok();
                 asset.symbol_is_claim = *decimals_from == super::DecimalsFrom::TokenContract;
                 asset.from_directory = *decimals_from == super::DecimalsFrom::ChainDirectory;
-                // Named as every other asset is: by elume's token list
+                // Named as every other asset is: by Elume's token list
                 // where it lists the token (in the units the amount uses).
                 if let Some((symbol, d, _)) = token
                     .as_deref()
@@ -3899,14 +5046,16 @@ fn described_fields(report: &Report, d: &super::DisplayView) -> Vec<DescribedFie
                     name: row.label.clone(),
                     ty: "address".into(),
                     value: address.clone(),
+                    value_msg: None,
                     note: None,
+                    note_msg: None,
                 };
                 let note = gist::arg_note(&probe, sender, chain, report);
                 DescribedValue::Address {
                     address: address.clone(),
                     note_basis: note
                         .as_ref()
-                        .map(|_| Basis::verified("compared here with the request")),
+                        .map(|_| Basis::verified(crate::msg!(BasisComparedHereWithTheRequest))),
                     note,
                 }
             }
@@ -3984,7 +5133,7 @@ fn undisplayed(report: &Report, w: &OverviewLine, d: &super::DisplayView) -> Vec
                         gist::ArgNote::UtcTime { .. } | gist::ArgNote::LowBitsAreTheSender => {
                             Basis::Inference
                         }
-                        _ => Basis::verified("compared here with the request"),
+                        _ => Basis::verified(crate::msg!(BasisComparedHereWithTheRequest)),
                     }),
                     note,
                 },
@@ -4023,7 +5172,7 @@ fn what_line(b: &super::Brief, report: &Report, classified: &Classified) -> Over
         conditions: Vec::new(),
     };
     // What the request asks, never what the run happened to move: a line
-    // resting only on the run (a call elume has no reading for, whose run
+    // resting only on the run (a call Elume has no reading for, whose run
     // moved one asset out and one in) is `now`'s, not `what`'s.
     let unread = unread_call(report, classified);
     // A call with calldata to a contract is never a plain send: the value it
@@ -4073,7 +5222,7 @@ fn what_line(b: &super::Brief, report: &Report, classified: &Classified) -> Over
             }
             None => fresh(
                 OverviewId::Unclear,
-                Basis::inconclusive("no item states what the request does"),
+                Basis::inconclusive(crate::msg!(BasisNoItemStatesWhatTheRequestDoes)),
                 Vec::new(),
             ),
         };
@@ -4206,10 +5355,18 @@ fn what_line(b: &super::Brief, report: &Report, classified: &Classified) -> Over
             for l in &alike {
                 merge_into(&mut w, l);
                 if let Some((a, _)) = slot_asset(l, AssetRole::Permitted) {
+                    // The item for this token and this spender (a batch may
+                    // grant one token to several spenders).
                     let item = report.gist.items.iter().find(|i| {
                         i.asset
                             .as_ref()
                             .is_some_and(|x| x.address.is_some() && x.address == a.address)
+                            && i.party.as_ref().is_none_or(|p| {
+                                p.address
+                                    .as_deref()
+                                    .zip(spender.address.as_deref())
+                                    .is_none_or(|(x, y)| x.eq_ignore_ascii_case(y))
+                            })
                     });
                     members.push(AllowanceMember {
                         asset: a.clone(),
@@ -4248,6 +5405,10 @@ fn what_line(b: &super::Brief, report: &Report, classified: &Classified) -> Over
                     amount: a,
                 });
             }
+            // Each member's expiry is its own (in `Allowances`), never the
+            // whole line's.
+            w.conditions
+                .retain(|c| !matches!(c, BriefCondition::AlreadyExpired { .. }));
             w.slots.push(BriefSlot::Allowances { members });
             w.slots.push(BriefSlot::Party {
                 role: PartyRole::Spender,
@@ -4400,6 +5561,14 @@ fn recent_unlisted(report: &Report, address: Option<&str>) -> Option<OverviewPoi
     };
     let (section, within, x) = card.or_else(account)?;
     let x = x?;
+    // A provider flags it (round 31, F16): "on no list" is not its point;
+    // the flag shows with it.
+    if x.tags
+        .iter()
+        .any(|t| matches!(t, super::context::PartyTag::ProviderFlag { .. }))
+    {
+        return None;
+    }
     let p = x.profile.as_ref()?;
     let lists = x.lists.as_ref()?;
     let unlisted = lists.hits.is_empty()
@@ -4440,19 +5609,58 @@ fn recent_unlisted(report: &Report, address: Option<&str>) -> Option<OverviewPoi
         _ => return None,
     };
     let row = p.rows.iter().find(|r| r.field == field)?;
-    let basis = gist::weakest(row.basis.clone(), &Basis::claim("the lists asked"));
+    let basis = gist::weakest(
+        row.basis.clone(),
+        &Basis::claim(crate::msg!(BasisTheListsAsked)),
+    );
+    // The two blocks' times where they were read anyway (round 23): the
+    // first transaction's (the explorer's) and the block read's (its
+    // header), so an age in blocks can be said as an approximate time.
+    let mut times = Vec::new();
+    if matches!(
+        count,
+        BriefSlot::Count {
+            role: CountRole::FirstSeenBlocks,
+            ..
+        }
+    ) {
+        if let Some(t) = p
+            .first_transaction
+            .as_ref()
+            .and_then(|f| f.time.as_deref())
+            .and_then(super::rfc3339_unix)
+            .and_then(|t| u64::try_from(t).ok())
+        {
+            times.push(BriefSlot::Time {
+                role: super::TimeRole::FirstSeen,
+                unix: Some(t),
+                text_utc: crate::profile::utc(t),
+                text_utc_msg: None,
+            });
+        }
+        if let Some(t) = p.at_time {
+            times.push(BriefSlot::Time {
+                role: super::TimeRole::BlockRead,
+                unix: Some(t),
+                text_utc: crate::profile::utc(t),
+                text_utc_msg: None,
+            });
+        }
+    }
+    let mut slots = vec![
+        count,
+        BriefSlot::Declared {
+            what: Declaration::Lists {
+                coverage: lists.coverage,
+                on: Vec::new(),
+                blocked: Vec::new(),
+            },
+        },
+    ];
+    slots.extend(times);
     Some(OverviewPoint {
         id: BriefId::NewUnlistedCounterparty,
-        slots: vec![
-            count,
-            BriefSlot::Declared {
-                what: Declaration::Lists {
-                    coverage: lists.coverage,
-                    on: Vec::new(),
-                    blocked: Vec::new(),
-                },
-            },
-        ],
+        slots,
         conditions: Vec::new(),
         grade: grade_of(&basis),
         basis,
@@ -4460,6 +5668,47 @@ fn recent_unlisted(report: &Report, address: Option<&str>) -> Option<OverviewPoi
             brief::src(section, title, Some(&within)),
             brief::src(section, card_label("lists"), Some(&within)),
         ],
+    })
+}
+
+/// A transaction sending value to a precompile (Elume's table of the
+/// chain's precompiles): the point, typed (round 23).
+fn value_to_precompile(report: &Report) -> Option<OverviewPoint> {
+    let env = report.request.as_ref()?;
+    let to = env.to.as_deref()?;
+    let chain = report.chain.as_ref().map(|c| c.id).or(env.chain_id);
+    let name = super::contracts::precompile(chain, to)?;
+    let wei: num_bigint::BigUint = env.value_wei.as_deref()?.parse().ok()?;
+    if wei == num_bigint::BigUint::default() {
+        return None;
+    }
+    let text = crate::clear_signing::value::with_decimals(&num_bigint::BigInt::from(wei), 18);
+    let mut amount = gist::amount(text.clone());
+    amount.value = Some(text);
+    let mut asset = gist::native((chain == Some(1)).then_some("ETH"));
+    asset.decimals = Some(18);
+    let basis = super::contracts::precompile_basis();
+    Some(OverviewPoint {
+        id: BriefId::ValueToPrecompile,
+        slots: vec![
+            BriefSlot::Precompile {
+                address: to.to_owned(),
+                name: name.to_owned(),
+            },
+            BriefSlot::Asset {
+                role: AssetRole::Give,
+                asset,
+                owner: affected_account(report),
+            },
+            BriefSlot::Amount {
+                role: AmountRole::Give,
+                amount,
+            },
+        ],
+        conditions: Vec::new(),
+        grade: grade_of(&basis),
+        basis,
+        sources: vec![brief::src(GistSection::Facts, "To", None)],
     })
 }
 
@@ -4480,6 +5729,50 @@ fn affected_account(report: &Report) -> BriefAccount {
             },
             |i| brief::owner(i, me.as_deref()),
         )
+}
+
+/// The account a control handover is about, where it is not `account`
+/// (the one making the call): the one account whose control the run shows
+/// changing (a control slot written, an event the contract emitted about its
+/// own control), else, with no such change in the run, the contract `what`
+/// calls. `None`: `account` is the subject (the run changes its control, or
+/// several accounts', or the request calls it).
+fn control_subject(
+    report: &Report,
+    what: &OverviewLine,
+    account: &BriefAccount,
+) -> Option<BriefAccount> {
+    let me = brief::signer(report);
+    let at = |a: &str| BriefAccount {
+        address: Some(checksummed(a)),
+        kind: None,
+        is_signer: me.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(a)),
+    };
+    let same = |a: &str| {
+        account
+            .address
+            .as_deref()
+            .is_some_and(|x| x.eq_ignore_ascii_case(a))
+    };
+    let mut changed: Vec<String> = Vec::new();
+    for (w, ..) in control_writes(report) {
+        if !changed.iter().any(|c| c.eq_ignore_ascii_case(&w.account)) {
+            changed.push(w.account);
+        }
+    }
+    match changed.as_slice() {
+        [] => {}
+        [one] if !same(one) => return Some(at(one)),
+        _ => return None,
+    }
+    let target = what.slots.iter().find_map(|s| match s {
+        BriefSlot::Party {
+            role: PartyRole::Target,
+            party,
+        } => party.address.clone(),
+        _ => None,
+    })?;
+    (!same(&target)).then(|| at(&target))
 }
 
 /// When an order stops being fillable, as its signature's grant states it
@@ -4602,6 +5895,19 @@ fn now_line(
     {
         return from_brief(outcome(l.id).expect("an outcome"), &unhoisted(b, l));
     }
+    // The EntryPoint refused the operation (then it was run without it):
+    // the brief says so among its unknowns; `now` is that refusal, not
+    // graded (whether the operation fails is not determined).
+    if let Some(l) = b.unknown.iter().find(|l| {
+        l.sources
+            .iter()
+            .any(|s| s.title == "Refused by the EntryPoint, then run without it")
+    }) {
+        let mut n = from_brief(OverviewId::Refused, l);
+        n.slots.clear();
+        n.grade = None;
+        return n;
+    }
     if let Some(l) = b.watch.iter().find(|l| l.id == BriefId::NotYetEffective) {
         return from_brief(OverviewId::NotYetEffective, l);
     }
@@ -4634,7 +5940,7 @@ fn now_line(
                 OverviewId::RunSucceeds
             },
             outcome.map_or_else(
-                || Basis::inconclusive("no outcome fact"),
+                || Basis::inconclusive(crate::msg!(BasisNoOutcomeFact)),
                 |f| f.basis.clone(),
             ),
             outcome
@@ -4897,7 +6203,7 @@ fn now_line(
     };
     let mut l = fresh(
         OverviewId::NotSimulated,
-        Basis::inconclusive("not run"),
+        Basis::inconclusive(crate::msg!(SimNotRun)),
         Vec::new(),
     );
     l.grade = None;
@@ -4917,10 +6223,16 @@ fn later_line(b: &super::Brief, what: &OverviewLine, now: &OverviewLine) -> Opti
         BriefId::RevokedCannotMove => Some(OverviewId::NoLongerMay),
         _ => None,
     };
+    // An allowance that has expired makes nothing possible later.
     let lines: Vec<&BriefLine> = b
         .watch
         .iter()
         .filter(|l| consequence(l.id).is_some())
+        .filter(|l| {
+            !l.conditions
+                .iter()
+                .any(|c| matches!(c, BriefCondition::AlreadyExpired { .. }))
+        })
         .collect();
     let mut l = if let Some(first) = lines.first() {
         let mut l = from_brief(consequence(first.id).expect("a consequence"), first);
@@ -4942,6 +6254,8 @@ fn later_line(b: &super::Brief, what: &OverviewLine, now: &OverviewLine) -> Opti
             OverviewId::DelegateAccount | OverviewId::RunCodeAs => OverviewId::MayRunAsAccount,
             OverviewId::Order | OverviewId::OrderMany => OverviewId::MayFill,
             OverviewId::SignRawHash => OverviewId::MayUseSignature,
+            OverviewId::AuthorizeTransfer => OverviewId::MayTransferWithSignature,
+            OverviewId::AllowAll => OverviewId::MayMoveEveryToken,
             _ => return None,
         };
         let mut l = fresh(id, what.basis.clone(), what.sources.clone());
@@ -4982,10 +6296,10 @@ fn later_line(b: &super::Brief, what: &OverviewLine, now: &OverviewLine) -> Opti
 /// order — (1) control of an account or contract changes; (1b) a party of
 /// the request (or the called contract's deployer) is on a block list,
 /// stated as a fact about the list; (2) a
-/// DELEGATECALL to code elume does not list; (3) an unlimited or
+/// DELEGATECALL to code Elume does not list; (3) an unlimited or
 /// all-assets permission to a counterparty that is unnamed, has no code,
 /// or whose code differs; (4) assets leave and (almost) nothing comes back (not for a request that only pays);
-/// (5) a swap minimum far below the run; (6) a counterparty elume cannot
+/// (5) a swap minimum far below the run; (6) a counterparty Elume cannot
 /// identify when value leaves; (7) a domain or standing problem that is
 /// not the outcome already. Never a generic line, never what `what` or
 /// `now` already states.
@@ -5035,6 +6349,21 @@ pub(crate) fn point_of(
     {
         return Some(mk(l));
     }
+    // (1f) A Safe change that lets one address act alone (round 31, F14):
+    // a module, or a threshold of 1.
+    if let Some(l) = b.watch.iter().find(|l| {
+        matches!(
+            title(l).as_deref(),
+            Some("A module can act for the Safe alone" | "One owner can act alone")
+        )
+    }) {
+        return Some(mk(l));
+    }
+    // (1a) Value sent to a precompile (round 23): code runs there, nothing
+    // can be deployed there, and the value cannot be taken back out.
+    if let Some(p) = value_to_precompile(report) {
+        return Some(p);
+    }
     // (1b) A party of the request is on a block list: a fact about the
     // list, raised before anything but control changing hands — unless the
     // inspection reads a past state: the list answers today (hindsight).
@@ -5042,6 +6371,29 @@ pub(crate) fn point_of(
         && let Some(l) = watch
             .iter()
             .find(|l| title(l).as_deref() == Some(super::context::ON_A_BLOCK_LIST))
+    {
+        return Some(mk(l));
+    }
+    // (1c) Text the signer is shown that hides or reverses characters
+    // (round 31, F4): what a screen shows is not what is signed.
+    if let Some(l) = b.watch.iter().find(|l| {
+        title(l).as_deref() == Some("The message holds hidden or direction-changing characters")
+    }) {
+        return Some(mk(l));
+    }
+    // (1e) A known message format whose verifying contract is not that
+    // format's contract (round 31, F13: a lookalike Permit2 domain).
+    if let Some(l) = b.watch.iter().find(|l| {
+        title(l).is_some_and(|t| t.contains("'s format, but not ") && t.ends_with("'s contract"))
+    }) {
+        return Some(mk(l));
+    }
+    // (1d) A signed tuple valid on every chain (round 31, F5): not only
+    // where it is read.
+    if let Some(l) = b
+        .watch
+        .iter()
+        .find(|l| title(l).as_deref() == Some("An authorization valid on every chain"))
     {
         return Some(mk(l));
     }
@@ -5097,7 +6449,8 @@ pub(crate) fn point_of(
     if !pays_only
         && let Some(l) = watch.iter().find(|l| {
             title(l).is_some_and(|t| {
-                t.contains("nothing comes back") || t.starts_with("Almost nothing comes back")
+                t.to_ascii_lowercase().contains("nothing comes back")
+                    || t == "What comes back to the offerer"
             })
         })
     {
@@ -5107,7 +6460,7 @@ pub(crate) fn point_of(
     if let Some(l) = watch.iter().find(|l| l.id == BriefId::MinimumBelowRun) {
         return Some(mk(l));
     }
-    // (6) A counterparty elume cannot identify, when value leaves.
+    // (6) A counterparty Elume cannot identify, when value leaves.
     let leaves = matches!(
         what.id,
         OverviewId::SendAsset
@@ -5129,7 +6482,7 @@ pub(crate) fn point_of(
     // (4b) Part of what is paid goes to someone else.
     if let Some(l) = watch.iter().find(|l| {
         title(l).is_some_and(|t| {
-            t == "Part of the proceeds go to another address" || t == "Payments to others"
+            t == "Part of the proceeds goes to another address" || t == "Payments to others"
         })
     }) {
         return Some(mk(l));
@@ -5146,14 +6499,101 @@ pub(crate) fn point_of(
     }
     // (8) Calldata that is not encoded as its ABI encodes it (even in a
     // listed protocol's quiet section: the encoding is the request's).
-    if let Some(l) = b
-        .watch
-        .iter()
-        .find(|l| title(l).is_some_and(|t| t == "The calldata is not encoded canonically"))
-    {
+    if let Some(l) = b.watch.iter().find(|l| {
+        title(l).is_some_and(|t| {
+            t == "The calldata is not encoded canonically"
+                || t.starts_with("Bytes after the arguments")
+        })
+    }) {
         return Some(mk(l));
     }
     None
+}
+
+/// The account other than the signer whose assets leave it most in a run
+/// (the most outgoing changes; the first on a tie), where that is more
+/// than leave the signer's (none, for a drain the drainer sends; one
+/// payment, for an order's fill): its outgoing changes (at most three), who
+/// receives the first one's asset, as a point "Another account's assets
+/// move". A swap (one out each side) has none.
+fn others_moved(changes: &[BalanceChange], basis: &Basis) -> Option<OverviewPoint> {
+    let mut accounts: Vec<(&str, usize)> = Vec::new();
+    let mine = changes
+        .iter()
+        .filter(|c| c.is_signer && c.sign == ChangeSign::Out)
+        .count();
+    for c in changes
+        .iter()
+        .filter(|c| !c.is_signer && c.sign == ChangeSign::Out)
+    {
+        match accounts.iter_mut().find(|(a, _)| *a == c.account) {
+            Some((_, n)) => *n += 1,
+            None => accounts.push((c.account.as_str(), 1)),
+        }
+    }
+    let most = accounts
+        .iter()
+        .map(|(_, n)| *n)
+        .max()
+        .filter(|n| *n > mine)?;
+    let (who, _) = *accounts.iter().find(|(_, n)| *n == most)?;
+    let out: Vec<&BalanceChange> = changes
+        .iter()
+        .filter(|c| c.account == who && c.sign == ChangeSign::Out)
+        .collect();
+    let first = out.first()?;
+    let to = changes.iter().find(|c| {
+        c.sign == ChangeSign::In && c.account != who && same_asset(&c.asset, &first.asset)
+    });
+    let mut slots = vec![
+        BriefSlot::Text {
+            role: TextRole::Title,
+            text: "Another account's assets move".into(),
+        },
+        BriefSlot::Account {
+            role: super::AccountRole::Owner,
+            account: BriefAccount {
+                address: Some(who.to_owned()),
+                kind: None,
+                is_signer: false,
+            },
+        },
+    ];
+    slots.extend(out.iter().take(3).map(|c| BriefSlot::Balance {
+        change: (*c).clone(),
+    }));
+    if out.len() > 3 {
+        slots.push(BriefSlot::Count {
+            role: CountRole::Others,
+            count: u32::try_from(out.len() - 3).unwrap_or(u32::MAX),
+        });
+    }
+    if let Some(t) = to
+        && let Some(p) = crate::clear_signing::value::address(&t.account)
+            .and_then(|a| gist::party(&a, gist::GistRole::Recipient))
+    {
+        slots.push(BriefSlot::Party {
+            role: PartyRole::Recipient,
+            party: brief::brief_party(&p),
+        });
+    }
+    let mut sources: Vec<GistSource> = Vec::new();
+    for c in out.iter().map(|c| &c.source).chain(to.map(|t| &t.source)) {
+        if !sources.contains(c) {
+            sources.push(c.clone());
+        }
+    }
+    let basis = out
+        .iter()
+        .fold(basis.clone(), |b, c| gist::weakest(b, &c.basis));
+    Some(OverviewPoint {
+        id: BriefId::Finding,
+        slots,
+        conditions: vec![BriefCondition::InThisSimulation],
+        grade: grade_of(&basis),
+        basis,
+        sources,
+    })
 }
 
 fn flow_end(a: &BriefAccount) -> FlowEnd {
@@ -5320,9 +6760,18 @@ fn flow(b: &super::Brief, happens: bool) -> Vec<FlowEdge> {
                 let to = slot_party(l, PartyRole::Controller)
                     .or_else(|| slot_party(l, PartyRole::Delegate))
                     .or_else(|| slot_party(l, PartyRole::Target));
-                let from = l.slots.iter().find_map(|s| match s {
-                    BriefSlot::Account { account, .. } => Some(flow_end(account)),
-                    _ => None,
+                // Round 25: what is handed over is the contract the call
+                // hands (its Target), not the account that calls it.
+                let handed = (l.id == BriefId::HandControl)
+                    .then(|| slot_party(l, PartyRole::Target))
+                    .flatten()
+                    .filter(|t| to.is_some_and(|p| !std::ptr::eq(*t, p)))
+                    .map(party_end);
+                let from = handed.or_else(|| {
+                    l.slots.iter().find_map(|s| match s {
+                        BriefSlot::Account { account, .. } => Some(flow_end(account)),
+                        _ => None,
+                    })
                 });
                 if let Some(p) = to {
                     add(FlowEdge {
@@ -5437,7 +6886,7 @@ fn ground(
     let (run, mut kept): (Vec<GistSource>, Vec<GistSource>) =
         what.sources.iter().cloned().partition(simulated);
     // Resting only on the run: re-sourced to the request it stays an
-    // inference for a call elume has no reading for; a call it reads (its
+    // inference for a call Elume has no reading for; a call it reads (its
     // decoded call states it) or a plain send (the request's To and Value
     // state it) rests on the request's statement.
     let on_run = kept.is_empty();
@@ -5508,10 +6957,44 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
     let b = &report.brief;
     let mut rows = statements_with_subjects(report);
     let mut what = what_line(b, report, classified);
-    // A call elume has no model for, which a registry descriptor describes:
+    // A call Elume has no model for, which a registry descriptor describes:
     // the descriptor's reading, attributed.
     if let Some(d) = described(report, &what) {
         what = d;
+    }
+    // Typed data Elume has no model of its own for: what a registry
+    // descriptor says it is (the publisher's reading), else a signature
+    // its verifying contract checks (never "moves nothing").
+    if let SignRequest::TypedData(td) = &classified.request
+        && what.id == OverviewId::SignMessage
+    {
+        if let Some(d) = described_message(report, &what, td) {
+            what = d;
+        } else if td
+            .domain
+            .as_ref()
+            .and_then(|d| d.verifying_contract.as_deref())
+            .and_then(crate::clear_signing::value::address)
+            .is_some()
+        {
+            what.id = OverviewId::SignForContract;
+            if let Some(p) = &td.primary_type {
+                what.slots.push(BriefSlot::Text {
+                    role: TextRole::PrimaryType,
+                    text: p.clone(),
+                });
+            }
+            // A Safe message: what the Safe then answers, and who must sign.
+            if report
+                .signature
+                .iter()
+                .flat_map(|s| &s.grants)
+                .any(|g| g.title == super::signature::SAFE_MESSAGE_TITLE)
+            {
+                what.id = OverviewId::ApproveSafeMessage;
+                safe_counts(report, &mut what);
+            }
+        }
     }
     // An asset with no symbol, named as its contract's card names it: the
     // same identity on every line that shows it.
@@ -5589,7 +7072,7 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
     // "not on this state" on `what` beside a `now` that says it fails. A bare
     // object's "not stated whether it is sent" changes nothing the request
     // does: it stays a fact of the request (Facts layer), not a condition.
-    what.happens = !failing(now.id);
+    what.happens = !(failing(now.id) && now.grade.is_some());
     what.conditions.retain(|c| {
         !matches!(c, BriefCondition::NotStatedWhetherSent)
             && !(*c == BriefCondition::NotOnThisState && !what_happens_flag(now.id))
@@ -5613,13 +7096,20 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
     {
         now.conditions
             .push(BriefCondition::DelegationStays { delegate });
+        // The delegation is what the request does, and it happens.
+        if what.id == OverviewId::DelegateAccount {
+            what.happens = true;
+        }
     }
     // A failing call: what the signer received beside the call's own bound.
     if now.id == OverviewId::Reverts
         && let Some(c) = compared_amounts(report, &what)
     {
-        // The same argument on `what`, in the same units.
-        if let Some(d) = c.asset.decimals
+        // The same argument on `what`, in the same units: only where the
+        // call names that token as its output (a conditional comparison
+        // does not say what the argument's unit is).
+        if c.unit == ComparedUnit::NamedOutput
+            && let Some(d) = c.asset.decimals
             && let Ok(n) = c.argument_raw.parse::<num_bigint::BigInt>()
         {
             let text = crate::clear_signing::value::with_decimals(&n, u32::from(d));
@@ -5654,9 +7144,52 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
     {
         now.slots.push(BriefSlot::CurrentNonce { nonce: n });
     }
+    // The run's own approvals from the signer, where nothing else states
+    // a grant: the token's account of one, on the card (never dropped).
+    // Only a run that moved none of the signer's assets: one that did says
+    // what moved (an approval it then spent is not a grant left).
+    let moved = now.slots.iter().any(|s| {
+        matches!(
+            s,
+            BriefSlot::Balance { .. } | BriefSlot::BalanceUnread { .. }
+        )
+    });
+    let emitted = (now.id == OverviewId::RunSucceeds && !moved)
+        .then(|| run_approval(report))
+        .flatten();
+    if let Some((line, _)) = &emitted {
+        let changes: Vec<BriefSlot> = now
+            .slots
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s,
+                    BriefSlot::Balance { .. } | BriefSlot::BalanceUnread { .. }
+                )
+            })
+            .cloned()
+            .collect();
+        let sources = now.sources.clone();
+        now = line.clone();
+        now.slots.extend(changes);
+        for s in sources {
+            if !now.sources.contains(&s) {
+                now.sources.push(s);
+            }
+        }
+    }
     let mut later = later_line(b, &what, &now);
+    if let Some((_, consequence)) = emitted
+        && later.is_none()
+    {
+        later = Some(consequence);
+    }
     // Typed data whose verifying contract has no code at the block read on
-    // its chain: nothing can be taken unless code is deployed there later.
+    // its chain: no contract there checks the signature now, so nothing can
+    // be taken through that contract unless code is deployed there later
+    // (said of the verifying contract only: an address with no code that
+    // the signature names as a spender can still use a grant if someone
+    // holds its key).
     if let Some(l) = later.as_mut()
         && report
             .signature
@@ -5712,10 +7245,42 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
                 | OverviewId::RunChangesControl
         )
     };
+    // Round 25: a handover's subject is the contract whose control changes,
+    // as the run shows it (Radiant's Safe hands over another contract's
+    // ownership), else the contract the request calls; never the account
+    // that only makes the call.
+    let handed = control_subject(report, &what, &account);
     for l in [Some(&mut what), Some(&mut now), later.as_mut()]
         .into_iter()
         .flatten()
     {
+        let handover = matches!(
+            l.id,
+            OverviewId::HandControl | OverviewId::MayControl | OverviewId::RunChangesControl
+        );
+        let account = if handover {
+            handed.as_ref().unwrap_or(&account)
+        } else {
+            &account
+        };
+        if handover && let Some(h) = &handed {
+            for s in &mut l.slots {
+                if let BriefSlot::Account {
+                    role: super::AccountRole::Owner,
+                    account: a,
+                } = s
+                {
+                    *a = account.clone();
+                }
+            }
+            // The contract handed over is the line's account now: not said
+            // again as the contract it calls.
+            l.slots.retain(|s| {
+                !matches!(s, BriefSlot::Party { role: PartyRole::Target, party }
+                    if party.address.as_deref().zip(h.address.as_deref())
+                        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b)))
+            });
+        }
         if controls(l.id)
             && !l.slots.iter().any(|s| {
                 matches!(
@@ -5878,10 +7443,61 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
                 role: super::TimeRole::UsableUntil,
                 unix: Some(unix),
                 text_utc: text,
+                text_utc_msg: None,
             });
         }
     }
-    if let Some(p) = point_of(b, &what, &now, report) {
+    // A sign-in whose URI is on another host than its domain: the card
+    // names both, and that is the point.
+    let uri_risk = report.risks.iter().find(|f| f.title == SIGN_IN_URI_HOST);
+    if what.id == OverviewId::SignIn
+        && let Some(f) = uri_risk
+        && let Some(super::StatementDetail::SignInUriHost { uri_host, .. }) = &f.typed
+    {
+        what.slots.push(BriefSlot::Text {
+            role: TextRole::UriHost,
+            text: uri_host.clone(),
+        });
+        now.point = Some(OverviewPoint {
+            id: BriefId::Finding,
+            slots: vec![BriefSlot::Text {
+                role: TextRole::Title,
+                text: f.title.clone(),
+            }],
+            conditions: Vec::new(),
+            basis: f.basis.clone(),
+            grade: grade_of(&f.basis),
+            sources: vec![brief::src(GistSection::Risks, &f.title, None)],
+        });
+    }
+    // A signed payload that may be a hash of anything: that is the point
+    // (what it would let happen is not determined by the signature).
+    let hash_point = matches!(
+        what.id,
+        OverviewId::SignMessage | OverviewId::SignRawHash | OverviewId::ApproveSafeMessage
+    )
+    .then(|| {
+        b.watch
+            .iter()
+            .chain(&b.unknown)
+            .find(|l| l.sources.iter().any(|s| s.title == "Data may be a hash"))
+    })
+    .flatten();
+    if now.point.is_some() {
+        // Set above (a sign-in's other host).
+    } else if let Some(l) = hash_point {
+        now.point = Some(OverviewPoint {
+            id: BriefId::Finding,
+            slots: vec![BriefSlot::Text {
+                role: TextRole::Title,
+                text: "Data may be a hash".into(),
+            }],
+            conditions: Vec::new(),
+            basis: l.basis.clone(),
+            grade: grade_of(&l.basis),
+            sources: l.sources.clone(),
+        });
+    } else if let Some(p) = point_of(b, &what, &now, report) {
         let about_run = p.id == BriefId::MinimumBelowRun
             || (p.id == BriefId::Finding
                 && p.sources.iter().any(|s| {
@@ -5890,7 +7506,7 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
                         GistSection::SimulationRisks | GistSection::SimulationHeuristics
                     )
                 }));
-        // A payment to a recipient elume cannot identify: true of nearly
+        // A payment to a recipient Elume cannot identify: true of nearly
         // every transfer (the party's own row says unlisted or no code), and
         // nothing can still happen after it: no point, no `later`.
         let payment = matches!(what.id, OverviewId::SendAsset | OverviewId::SendMany);
@@ -5933,7 +7549,7 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
     for l in [&mut now].into_iter().chain(later.as_mut()) {
         if let Some(p) = l.point.as_mut()
             && p.slots.iter().any(|s| {
-                matches!(s, BriefSlot::Text { role: TextRole::Title, text } if text.starts_with("Almost nothing comes back"))
+                matches!(s, BriefSlot::Text { role: TextRole::Title, text } if text == "What comes back to the offerer")
             })
         {
             for (_, r) in &rows {
@@ -5958,12 +7574,26 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
             | OverviewId::RunRevokes
     );
     confirm_members(&mut what, &changes, ran);
+    // A run that moves nothing of the sender's but moves another account's
+    // assets (round 31, F8: a drain sent by the drainer, an order's fill):
+    // that account's largest movements, and to whom, as the point.
+    // A mined transaction read by an observer, or a run that changes
+    // nothing of the signer's: a signer's own borrow or sale already says
+    // what it gets, so the counterparty's side is not its point.
+    if ran
+        && now.point.is_none()
+        && !changes.is_empty()
+        && (report.mined.is_some() || !changes.iter().any(|c| c.is_signer))
+        && let Some(p) = others_moved(&changes, &now.basis)
+    {
+        now.point = Some(p);
+    }
     // An order's proceeds to others: how much, of what, to whom, its share.
     for l in [&mut now].into_iter().chain(later.as_mut()) {
         if let Some(p) = l.point.as_mut()
             && p.slots.iter().any(|s| {
                 matches!(s, BriefSlot::Text { role: TextRole::Title, text }
-                    if text == "Part of the proceeds go to another address" || text == "Proceeds go to another address")
+                    if text == "Part of the proceeds goes to another address" || text == "Nothing comes back to the signer")
             })
         {
             let items = proceeds(classified, &what);
@@ -5973,8 +7603,28 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
         }
     }
     now.restates_what = restates(&what, &now);
-    let flow = flow(b, what.happens);
+    let mut flow = flow(b, what.happens);
+    // A delegation that stays when the call reverts: its edge happens.
+    if now
+        .conditions
+        .iter()
+        .any(|c| matches!(c, BriefCondition::DelegationStays { .. }))
+    {
+        for e in flow.iter_mut().filter(|e| e.kind == FlowKind::Controls) {
+            e.happens = true;
+        }
+    }
     // The layers.
+    // A batch of calls: each call's own line, in order; what they state is
+    // what the overview states.
+    let mut calls = call_lines(report, classified);
+    for l in &calls {
+        for src in &l.sources {
+            if !what.sources.contains(src) {
+                what.sources.push(src.clone());
+            }
+        }
+    }
     let cited = cited_of(&[Some(&what), Some(&now), later.as_ref()], b);
     let mut layers = Layers::default();
     let mut buckets: [Vec<(Subject, StatementRef)>; 5] = Default::default();
@@ -6064,8 +7714,8 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
         }
     }
     // A point about control names whose account it is (a Safe's, another
-    // owner's), never only "yours".
-    let owner = affected_account(report);
+    // owner's, the contract whose control changes), never only "yours".
+    let owner = handed.unwrap_or_else(|| affected_account(report));
     for l in [&mut what, &mut now].into_iter().chain(later.as_mut()) {
         if let Some(p) = l.point.as_mut()
             && p.id == BriefId::HandControl
@@ -6084,6 +7734,34 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
                 account: owner.clone(),
             });
         }
+    }
+    // Raw token amounts in the token's units, where its decimals are known
+    // (Elume's list, the token's own answer in the run).
+    for l in [Some(&mut what), later.as_mut()]
+        .into_iter()
+        .flatten()
+        .chain(calls.iter_mut())
+    {
+        scale_raw_amounts(report, l);
+    }
+    for l in &mut calls {
+        for s in &mut l.slots {
+            if let BriefSlot::Amount { amount, .. } = s
+                && amount.value.is_none()
+            {
+                let first = amount.text.split_whitespace().next().unwrap_or_default();
+                if decimal(first).is_some() {
+                    amount.value = Some(first.to_owned());
+                }
+            }
+            if let BriefSlot::Asset { asset, .. } = s {
+                asset.settle();
+            }
+        }
+    }
+    // A batch of more than one call: the batch, its calls listed in order.
+    if !calls.is_empty() {
+        what = batch_line(&what, calls.len());
     }
     // Every asset's `unnamed`, as the lines leave it named.
     let mut changes = changes;
@@ -6105,6 +7783,88 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
             }
         }
     }
+    // The signer's own EIP-7702 delegation, typed (round 23); a delegation
+    // that replaces it names the delegate it replaces.
+    let signer_delegation = report.facts.iter().find_map(|f| match &f.typed {
+        Some(super::StatementDetail::SignerDelegated {
+            account,
+            delegate,
+            block,
+        }) => Some(SignerDelegation {
+            account: account.clone(),
+            delegate: delegate.clone(),
+            block: *block,
+            basis: f.basis.clone(),
+        }),
+        _ => None,
+    });
+    if what.id == OverviewId::DelegateAccount
+        && let Some(d) = &signer_delegation
+        && let Some(old) = crate::clear_signing::value::address(&d.delegate)
+    {
+        let new = what.slots.iter().find_map(|s| match s {
+            BriefSlot::Party {
+                role: PartyRole::Delegate,
+                party,
+            } => party.address.clone(),
+            _ => None,
+        });
+        if new
+            .as_deref()
+            .and_then(crate::clear_signing::value::address)
+            != Some(old)
+            && let Some(party) = gist::party(&old, gist::GistRole::Delegate)
+        {
+            what.slots.push(BriefSlot::Party {
+                role: PartyRole::PreviousDelegate,
+                party: brief::brief_party(&party),
+            });
+        }
+    }
+    let signer_delegation_state = if signer_delegation.is_some() {
+        DelegationState::Delegated
+    } else if report.gist.signer_code_read {
+        DelegationState::NotDelegated
+    } else {
+        DelegationState::NotRead
+    };
+    let later_state = if later.is_some() {
+        LaterState::Stated
+    } else if failing(now.id) {
+        LaterState::NothingOnThisState
+    } else if matches!(
+        what.id,
+        OverviewId::SendAsset | OverviewId::SendMany | OverviewId::ReceiveAsset | OverviewId::Swap
+    ) {
+        LaterState::EndsWithIt
+    } else {
+        LaterState::Undetermined
+    };
+    let changes_state = match now.id {
+        OverviewId::RunSucceeds
+        | OverviewId::WhenExecuted
+        | OverviewId::RunChangesControl
+        | OverviewId::RunGrants
+        | OverviewId::RunRevokes
+        | OverviewId::RunEmitsApproval => ChangesState::Ran,
+        // Refused before it runs (the fee and value cannot be paid, the
+        // nonce): nothing ran, so nothing reverted (round 31, F10).
+        OverviewId::Reverts
+            if now.slots.iter().any(|s| {
+                matches!(
+                    s,
+                    BriefSlot::Revert {
+                        revert: brief::RevertKind::Validation { .. },
+                        ..
+                    }
+                )
+            }) =>
+        {
+            ChangesState::NotRun
+        }
+        OverviewId::Reverts => ChangesState::Reverted,
+        _ => ChangesState::NotRun,
+    };
     (
         Overview {
             what,
@@ -6114,9 +7874,158 @@ pub(super) fn build(report: &Report, classified: &Classified) -> (Overview, Laye
             layers: counts,
             complete,
             changes,
+            signer_delegation,
+            signer_delegation_state,
+            later_state,
+            changes_state,
+            calls,
         },
         layers,
     )
+}
+
+/// Each call of a batch of more than one call, as its own data states it
+/// (the gist's per-call items, never what a run moved): the item its data
+/// states (an allowance, a payment…), else its function or its target.
+/// Empty for every other request.
+fn call_lines(report: &Report, classified: &Classified) -> Vec<OverviewLine> {
+    let SignRequest::Calls(batch) = &classified.request else {
+        return Vec::new();
+    };
+    if batch.calls.len() < 2 {
+        return Vec::new();
+    }
+    let g = &report.gist;
+    let me = brief::signer(report);
+    batch
+        .calls
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let n = u32::try_from(k + 1).unwrap_or(u32::MAX);
+            let value_label = format!("Call {n} value");
+            let mine = g
+                .calls
+                .iter()
+                .filter(|it| it.call == Some(n))
+                .map(|it| brief::item_line(it, g, report, me.as_deref()))
+                .filter(|l| is_action(l.id) && l.id != BriefId::CallUnknown)
+                // A call with data is the call: the value it carries goes
+                // with it, never a plain send.
+                .filter(|l| c.data.is_none() || !l.sources.iter().all(|s| s.title == value_label))
+                .min_by_key(|l| brief::lead_rank(l.id));
+            match mine {
+                Some(l) => {
+                    let mut w = from_brief(what_id(l.id), &l);
+                    let (_, allowed) = overview_allowed(w.id);
+                    w.conditions.retain(|c| allowed.contains(&c.kind()));
+                    w
+                }
+                None => call_line(report, n, c.to.as_deref()),
+            }
+        })
+        .collect()
+}
+
+/// `what` for a batch of `n` calls: the count, with what `what` cites and
+/// its point (the calls' own lines are `Overview.calls`).
+fn batch_line(what: &OverviewLine, n: usize) -> OverviewLine {
+    let mut l = fresh(OverviewId::Batch, Basis::request(), what.sources.clone());
+    l.slots.push(BriefSlot::Count {
+        role: CountRole::Calls,
+        count: u32::try_from(n).unwrap_or(u32::MAX),
+    });
+    l.happens = what.happens;
+    l.point = what.point.clone();
+    l
+}
+
+/// A line's raw token amounts in the token's units, where the token's
+/// decimals are known: Elume's list, or the token's own answer in the run
+/// (its claim, so its symbol is marked as one).
+fn scale_raw_amounts(report: &Report, l: &mut OverviewLine) {
+    let chain = report.chain.as_ref().map(|c| c.id);
+    let run = report.simulation.as_ref();
+    let role_of = |s: &BriefSlot| match s {
+        BriefSlot::Asset { role, .. } => Some(format!("{role:?}")),
+        BriefSlot::Amount { role, .. } => Some(format!("{role:?}")),
+        _ => None,
+    };
+    let mut scaled_any = false;
+    for k in 0..l.slots.len() {
+        let BriefSlot::Asset { asset, .. } = &l.slots[k] else {
+            continue;
+        };
+        let role = role_of(&l.slots[k]);
+        // One asset and one amount of the role: never paired by guess.
+        let assets = l
+            .slots
+            .iter()
+            .filter(|s| matches!(s, BriefSlot::Asset { .. }) && role_of(s) == role)
+            .count();
+        let amounts: Vec<usize> = (0..l.slots.len())
+            .filter(|j| {
+                matches!(l.slots[*j], BriefSlot::Amount { .. }) && role_of(&l.slots[*j]) == role
+            })
+            .collect();
+        let ([j], 1) = (amounts.as_slice(), assets) else {
+            continue;
+        };
+        let Some(address) = asset.address.clone() else {
+            continue;
+        };
+        let listed = super::token_list::listed(chain, &address);
+        let read = run.and_then(|s| {
+            s.tokens
+                .iter()
+                .find(|t| t.token.eq_ignore_ascii_case(&address))
+        });
+        let decimals = asset
+            .decimals
+            .or_else(|| listed.map(|(_, d, _)| d))
+            .or_else(|| read.and_then(|t| t.decimals));
+        let Some(d) = decimals else {
+            continue;
+        };
+        let BriefSlot::Amount { amount, .. } = &l.slots[*j] else {
+            continue;
+        };
+        if !amount.raw || amount.unlimited {
+            continue;
+        }
+        let Ok(v) = amount.text.parse::<num_bigint::BigInt>() else {
+            continue;
+        };
+        let text = crate::clear_signing::value::with_decimals(&v, u32::from(d));
+        if let BriefSlot::Amount { amount, .. } = &mut l.slots[*j] {
+            amount.text = text.clone();
+            amount.value = Some(text);
+            amount.raw = false;
+        }
+        if let BriefSlot::Asset { asset, .. } = &mut l.slots[k] {
+            asset.decimals = Some(d);
+            if asset.symbol.is_none() {
+                if let Some((symbol, ..)) = listed {
+                    asset.symbol = Some(symbol.to_owned());
+                    asset.from_list = true;
+                } else if let Some(symbol) = read.and_then(|t| t.symbol.clone()) {
+                    asset.symbol = Some(symbol);
+                    asset.symbol_is_claim = true;
+                }
+            }
+            asset.settle();
+        }
+        scaled_any = true;
+    }
+    if scaled_any
+        && !l
+            .slots
+            .iter()
+            .any(|s| matches!(s, BriefSlot::Amount { amount, .. } if amount.raw))
+    {
+        l.conditions
+            .retain(|c| !matches!(c, BriefCondition::RawUnits));
+    }
 }
 
 /// What the overview states, by source: its lines' and their points', and
@@ -6148,8 +8057,9 @@ pub const MAX_ESSENTIAL: usize = 3;
 /// Titles true of every request of their kind: the run's modelled limits,
 /// the trust mode, what every token or delegatecall leaves open, a
 /// registry or explorer not answering. Stated once, never as specific.
-const ALWAYS: [&str; 21] = [
+const ALWAYS: [&str; 22] = [
     "Chain rules",
+    "Rules not confirmed",
     "Fees, nonce and block",
     "What a simulation cannot promise",
     "Events are the tokens' own account",
@@ -6396,12 +8306,25 @@ fn headlines(
         conditions: Vec::new(),
     };
     // The called function, as whatever names it: the reproduced (or
-    // listed) code's ABI, a channel's ABI, or elume's selector table.
+    // listed) code's ABI, a channel's ABI, or Elume's selector table.
     let named = report.contracts.iter().find_map(|c| {
         let call = c.call.as_ref()?;
         let card = c.card.as_ref();
         Some((c, call, card))
     });
+    // A statement's own call: its section's where it is one (a batch's
+    // calls are each their own), else the call named.
+    let own_call = |s: &StatementRef| -> (Option<&super::CallView>, Option<u32>) {
+        report
+            .contracts
+            .iter()
+            .find(|c| {
+                c.call.is_some()
+                    && (c.title == s.key.title || s.key.within.as_deref() == Some(c.title.as_str()))
+            })
+            .or_else(|| named.map(|(c, ..)| c))
+            .map_or((None, None), |c| (c.call.as_ref(), c.batch_call))
+    };
     let party_at = |address: &str| {
         report.gist.items.iter().find_map(|i| {
             i.party.as_ref().filter(|p| {
@@ -6450,7 +8373,7 @@ fn headlines(
             }
             // A Safe transaction's call, from the message itself: how, to
             // whom, and the function as the target's ABI, a signature
-            // database or elume's table names it.
+            // database or Elume's table names it.
             if td.primary_type.as_deref() == Some("SafeTx")
                 && let Some(call) = safe_inner_call(report, &td.json)
             {
@@ -6505,7 +8428,7 @@ fn headlines(
                 .find(|f| f.label == "Function selector")
                 .and_then(|f| table_name(&f.value).map(|n| (f, n)))
             {
-                // Named by elume's own table of selectors.
+                // Named by Elume's own table of selectors.
                 h.id = HeadId::CallsFunction;
                 if let Some(p) = report
                     .facts
@@ -6834,7 +8757,7 @@ fn headlines(
                     .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
         })
     });
-    // Interpretation: what elume infers, by kind.
+    // Interpretation: what Elume infers, by kind.
     let rows = layers.interpretation.all();
     let n = rows.len();
     let mut h = LayerLine {
@@ -6849,9 +8772,9 @@ fn headlines(
     if n > 0 {
         let mut kinds: Vec<Inference> = Vec::new();
         let mut other = 0u32;
-        let call = named.map(|(_, call, _)| call);
         for s in &rows {
-            match inference_of(s, call).map(|k| delegated(k, call, delegatecall)) {
+            let (call, index) = own_call(s);
+            match inference_of(s, call, index).map(|k| delegated(k, call, delegatecall)) {
                 Some(k) if !kinds.contains(&k) => kinds.push(k),
                 Some(_) => {}
                 None => other += 1,
@@ -6888,20 +8811,20 @@ fn headlines(
     }
     layers.interpretation.headline = h;
     // Each inference, typed.
-    let call = named.map(|(_, call, _)| call.clone());
     for g in &mut layers.interpretation.groups {
         for s in g.essential.iter_mut().chain(g.more.iter_mut()) {
             // Typed where the rows were made (a nested DELEGATECALL's).
             if s.inference.is_none() {
-                s.inference = inference_of(s, call.as_ref())
-                    .map(|k| delegated(k, call.as_ref(), delegatecall));
+                let (call, index) = own_call(s);
+                s.inference =
+                    inference_of(s, call, index).map(|k| delegated(k, call, delegatecall));
             }
         }
     }
     for s in &mut layers.interpretation.generic {
         if s.inference.is_none() {
-            s.inference =
-                inference_of(s, call.as_ref()).map(|k| delegated(k, call.as_ref(), delegatecall));
+            let (call, index) = own_call(s);
+            s.inference = inference_of(s, call, index).map(|k| delegated(k, call, delegatecall));
         }
     }
     // Unknown.

@@ -331,6 +331,32 @@ pub(crate) fn consistent(r: &Report) {
             assert!(s.typed.is_some(), "{:?} without its values", s.key);
         }
     }
+    // Round 23: the largest groups of English the shell could not word
+    // carry their values too (a profile row its field, "Read at" its block,
+    // the source channels their answers, the ABI's function and arguments).
+    const TYPED_23: [&str; 12] = [
+        "Read at",
+        "Source channels",
+        "Implementation · Source channels",
+        "Sources",
+        "Implementation · Sources",
+        "An authorization is signed with a high s",
+        "The Safe marks a message as signed",
+        "Bytes after the arguments that no rendering shows",
+        "A price falls to zero",
+        "The signer's account is delegated (EIP-7702)",
+        "A fee output to another address",
+        "Part of the proceeds goes to another address",
+    ];
+    for s in layers.each().iter().flat_map(|l| l.all()) {
+        let t = s.key.title.as_str();
+        let typed_title = TYPED_23.contains(&t)
+            || t.starts_with("Called function, per ")
+            || t.starts_with("Arguments, per ");
+        if typed_title && s.key.section != GistSection::Gaps {
+            assert!(s.typed.is_some(), "{:?} without its values", s.key);
+        }
+    }
     // Round 21c: `what` is never vaguer than the gist's first item: a
     // modelled item (a send, a grant, an order, a delegation…) is never
     // `Unclear`.
@@ -615,7 +641,14 @@ pub(crate) fn consistent(r: &Report) {
         );
     }
     // No consequence stated as live under a failing outcome.
-    if failing(o.now.id) {
+    // (An EIP-7702 delegation that stays when the call reverts happens.)
+    let stays = o
+        .now
+        .conditions
+        .iter()
+        .any(|c| matches!(c, BriefCondition::DelegationStays { .. }));
+    // (A refusal that is not determined, ungraded, is not "does not happen".)
+    if failing(o.now.id) && o.now.grade.is_some() && !stays {
         assert!(!o.what.happens, "{}", ctx());
         assert!(o.flow.iter().all(|e| !e.happens), "{}", ctx());
         if let Some(l) = &o.later {
@@ -898,7 +931,7 @@ fn review3(id: &str) -> Report {
 }
 
 /// A mined claim sent again, after it was made: a bare transaction to a
-/// contract elume has no reading for, failing with a custom error.
+/// contract Elume has no reading for, failing with a custom error.
 fn replayed() -> Report {
     crate::inspect::sets_replay::runs()
         .into_iter()
@@ -1052,7 +1085,7 @@ fn the_point_is_the_most_consequential_finding() {
     let r = crate::inspect::gist::tests::incident_run("curve-dns-approve-2022");
     let o = &r.overview;
     assert_eq!(o.what.id, OverviewId::AllowUnlimited);
-    // What is signed is the calldata as read (elume's selector table):
+    // What is signed is the calldata as read (Elume's selector table):
     // Interpretation; the run's read-back is `now`'s.
     assert_eq!(o.what.grade, Some(Grade::Interpretation), "{:#?}", o.what);
     assert_eq!(o.now.grade, Some(Grade::Simulation));
@@ -1064,7 +1097,7 @@ fn the_point_is_the_most_consequential_finding() {
         "{:#?}",
         o.now
     );
-    // The Facts headline names approve, by elume's table.
+    // The Facts headline names approve, by Elume's table.
     let h = &r.layers.facts.headline;
     assert_eq!(h.id, HeadId::CallsFunction, "{h:?}");
     assert!(h.slots.iter().any(
@@ -1163,6 +1196,8 @@ fn slot_text(s: &BriefSlot) -> Option<String> {
                 .unwrap_or_default()
         ),
         BriefSlot::Count { role, count } => format!("{role:?}={count}"),
+        BriefSlot::AuthorizationNonce { nonce, used } => format!("Nonce={nonce} used={used:?}"),
+        BriefSlot::Precompile { name, .. } => format!("Precompile={name}"),
         BriefSlot::Text { role, text } => format!("{role:?}={}", &text[..text.len().min(40)]),
         BriefSlot::Revert { revert, text } => format!(
             "Revert={}{}",
@@ -1820,12 +1855,22 @@ fn a_handover_names_what_is_handed_over() {
         )),
         "{w:#?}"
     );
-    assert!(w.slots.iter().any(|s| matches!(s, BriefSlot::Party { role: PartyRole::Target, party } if party.address.as_deref().is_some_and(|a| a.to_lowercase().starts_with("0x091d")))));
+    // Round 25: what is handed over is the line's account (the contract
+    // whose ownership the run shows changing), not the Safe that calls it,
+    // and it is not said again as the contract called.
     assert!(
-        w.slots
-            .iter()
-            .any(|s| matches!(s, BriefSlot::Account { account, .. } if !account.is_signer))
+        w.slots.iter().any(|s| matches!(s, BriefSlot::Account { account, .. }
+            if !account.is_signer
+                && account.address.as_deref().is_some_and(|a| a.to_lowercase().starts_with("0x091d")))),
+        "{w:#?}"
     );
+    assert!(!w.slots.iter().any(|s| matches!(
+        s,
+        BriefSlot::Party {
+            role: PartyRole::Target,
+            ..
+        }
+    )));
 }
 
 /// 5: an order states both sides: what it gives, group by group, and what
@@ -1953,6 +1998,7 @@ fn a_new_unlisted_spender_is_the_point() {
         rows: vec![crate::profile::ProfileRow {
             field: crate::profile::ProfileField::Age,
             label: "Age".into(),
+            label_msg: None,
             text: "created 15 days (96460 blocks) before block 15309721".into(),
             basis: Basis::rpc("the creation block's time, as an RPC returned it"),
         }],
@@ -1961,8 +2007,10 @@ fn a_new_unlisted_spender_is_the_point() {
         creator_difference: None,
         address_kind: None,
         address_kind_basis: None,
+        at_time: None,
     };
     let lists = crate::lists::ListAnswer {
+        summary_msg: None,
         address: spender.into(),
         chain: 1,
         hits: Vec::new(),
@@ -2071,7 +2119,7 @@ fn a_control_change_by_event_is_the_run() {
         "{w:?}"
     );
     assert!(
-        matches!(&o.now.basis, Basis::Simulated { on } if on.contains("event the contract emitted")),
+        matches!(&o.now.basis, Basis::Simulated { on, .. } if on.contains("event the contract emitted")),
         "{:?}",
         o.now.basis
     );
@@ -2131,6 +2179,7 @@ fn a_selector_under_delegatecall_is_only_a_match() {
     let k = Inference::CallNamed {
         name: "transfer".into(),
         by: NamedBy::SignatureDatabase,
+        call: None,
     };
     assert_eq!(
         delegated(k.clone(), Some(&call), true),
@@ -2222,6 +2271,7 @@ fn a_new_unlisted_spender_is_the_point_on_a_bound() {
         rows: vec![crate::profile::ProfileRow {
             field: crate::profile::ProfileField::FirstTransaction,
             label: "First transaction".into(),
+            label_msg: None,
             text: "0x01 in block 15308651".into(),
             basis: Basis::rpc("the creation block's time, as an RPC returned it"),
         }],
@@ -2230,8 +2280,10 @@ fn a_new_unlisted_spender_is_the_point_on_a_bound() {
         creator_difference: None,
         address_kind: None,
         address_kind_basis: None,
+        at_time: None,
     };
     let lists = crate::lists::ListAnswer {
+        summary_msg: None,
         address: spender.into(),
         chain: 1,
         hits: Vec::new(),
@@ -2365,28 +2417,33 @@ fn proceeds_to_others_are_typed() {
     let Some(r) = showcase("uniswapx-order") else {
         return;
     };
-    let point = r
-        .overview
-        .later
-        .as_ref()
-        .and_then(|l| l.point.as_ref())
-        .expect("a point");
-    let items = point
-        .slots
-        .iter()
-        .find_map(|s| match s {
-            BriefSlot::Proceeds { items } => Some(items),
-            _ => None,
-        })
-        .expect("the proceeds");
-    let p = &items[0];
-    assert_eq!(
-        p.amount.value.as_deref(),
-        Some("0.00125329733603271"),
-        "{p:?}"
+    // Round 23: a 0.01% share is a fee (`proceeds_share_is_material`): no
+    // point, a typed fact.
+    assert!(
+        r.overview
+            .later
+            .as_ref()
+            .and_then(|l| l.point.as_ref())
+            .is_none_or(|p| !p
+                .slots
+                .iter()
+                .any(|s| matches!(s, BriefSlot::Proceeds { .. })))
     );
-    assert_eq!(p.share_bps, Some(1));
-    assert!(p.to.address.is_some());
+    let fee = r
+        .signature
+        .as_ref()
+        .and_then(|s| {
+            s.facts
+                .iter()
+                .find(|f| f.label == "A fee output to another address")
+        })
+        .expect("the fee fact");
+    let Some(crate::inspect::StatementDetail::ProceedsShare { outputs, material }) = &fee.typed
+    else {
+        panic!("{:?}", fee.typed);
+    };
+    assert!(!material);
+    assert_eq!(outputs[0].basis_points, 1, "{outputs:?}");
 }
 
 /// 5 and the typed changes: BAYC's recipient's GoPlus flags are tags with
@@ -2528,7 +2585,7 @@ fn address_kinds_and_gap_reasons_are_typed() {
         crate::profile::GapReason::ErrorStatus
     );
     assert_eq!(
-        crate::profile::GapReason::of("no Blockscout instance elume knows covers chain 990001"),
+        crate::profile::GapReason::of("no Blockscout instance Elume knows covers chain 990001"),
         crate::profile::GapReason::ChainNotCovered
     );
 }
@@ -2561,7 +2618,7 @@ fn print_trial() {
     }
 }
 
-/// Round 20: a call elume has no reading for is titled by the call, never
+/// Round 20: a call Elume has no reading for is titled by the call, never
 /// by what the run moved; it picks its arguments; it is never complete.
 #[test]
 fn an_unmodelled_call_is_the_call_in_every_request_kind() {
@@ -2603,7 +2660,7 @@ fn an_unmodelled_call_is_the_call_in_every_request_kind() {
 }
 
 /// Review 5, 18: a Safe whose proxy's slot 0 holds a published singleton is
-/// named by that singleton (elume's Safe table), not its own VERSION().
+/// named by that singleton (Elume's Safe table), not its own VERSION().
 #[test]
 fn a_safe_on_a_published_singleton_rests_on_slot_0() {
     let mut seen = 0;
@@ -2676,7 +2733,7 @@ fn now_changes_are_typed_and_an_unread_balance_is_no_zero() {
     let mut r = r.clone();
     let signer = crate::inspect::brief::signer(&r).expect("signer");
     let sim = r.simulation.as_mut().expect("run");
-    sim.heuristics.push(Finding {
+    sim.heuristics.push(Finding { title_msg: None, msg: None,
         title: "A token's balance could not be read".into(),
         detail: format!(
             "0x3333333333333333333333333333333333333333's balanceOf for {signer} does not answer a single word, so its events cannot be checked against its state; only the events are shown for it."
@@ -2730,6 +2787,7 @@ fn a_control_event_beside_a_grant_keeps_the_grant() {
                 after: Some("0x2222222222222222222222222222222222222222".into()),
                 role: None,
                 basis: Basis::claim("the token's own OwnershipTransferred event"),
+                call: None,
             });
         let classified = crate::sign_request::classify(&run.case["request"].to_string()).unwrap();
         let (o, _) = build(&r, &classified);
@@ -2906,7 +2964,7 @@ fn a_hosts_words_name_no_claimant() {
 }
 
 /// Review 5, 5: a user operation's account call and a batch's call are
-/// read per call: one elume has no reading for makes the request unread.
+/// read per call: one Elume has no reading for makes the request unread.
 #[test]
 fn every_request_kind_says_when_a_call_is_unread() {
     let op = r#"{"method":"eth_sendUserOperation","params":[{"sender":"0x2222222222222222222222222222222222222222","nonce":"0x0","callData":"0x1234567800000000000000000000000000000000000000000000000000000000000000","callGasLimit":"0x1","verificationGasLimit":"0x1","preVerificationGas":"0x1","maxFeePerGas":"0x1","maxPriorityFeePerGas":"0x1","signature":"0x"},"0x0000000071727De22E5E9d8BAf0edAc6f37da032"]}"#;
@@ -2979,15 +3037,18 @@ fn an_unmodelled_call_is_the_call() {
         } => party.identity.as_ref(),
         _ => None,
     });
-    assert!(target.is_some_and(|i| i.name == "Lido"), "{target:?}");
+    // Round 23: Elume's table of well-known deployments names it.
+    assert!(target.is_some_and(|i| i.name == "Lido stETH"), "{target:?}");
     let card = lido
         .contracts
         .iter()
         .find_map(|c| c.card.as_ref())
         .expect("the card");
+    // Round 23: the card carries the protocol's name from Elume's table
+    // (a listed protocol reached through a proxy), not the proxy's own.
     assert_eq!(
-        card.proxy_name.as_ref().map(|i| i.name.as_str()),
-        Some("AppProxyUpgradeable")
+        card.name.as_ref().map(|i| i.name.as_str()),
+        Some("Lido stETH")
     );
 }
 
@@ -3033,7 +3094,7 @@ fn a_share_tokens_rounding_is_a_fact() {
     );
 }
 
-/// Round 21: a call elume has no model for, which a registry ERC-7730
+/// Round 21: a call Elume has no model for, which a registry ERC-7730
 /// descriptor describes, reads as the descriptor's intent and typed fields,
 /// attributed to its publisher; the arguments it hides stay visible.
 #[test]
@@ -3144,7 +3205,7 @@ fn a_described_call_is_the_descriptors_reading() {
                 Some("0xdAC17F958D2ee523a2206206994597C13D831ec7")
             );
             assert_eq!(asset.decimals, Some(6));
-            // Named by elume's token list, as every other asset is.
+            // Named by Elume's token list, as every other asset is.
             assert!(asset.from_list && !asset.symbol_is_claim);
             assert_eq!(amount.value.as_deref(), Some("50"));
             assert_eq!(*decimals_from, super::super::DecimalsFrom::TokenContract);
@@ -3202,9 +3263,11 @@ fn an_unresolved_descriptor_amount_is_not_an_amount() {
         depth: 0,
         heading: false,
         label: "Amount".into(),
+        label_msg: None,
         value: "50000000".into(),
         address: None,
         warning: Some("Token could not be resolved".into()),
+        warning_msg: None,
         warning_code: Some(super::super::RowWarning::UnknownToken),
         path: Some("amount".into()),
         typed: Some(RowValue::AmountUnresolved {
@@ -3253,7 +3316,75 @@ fn a_failing_swap_compares_what_arrived_with_its_bound() {
     };
     let okx = get("okx-swap-fails");
     assert_eq!(okx.overview.now.id, OverviewId::Reverts);
-    let c = compared(okx).expect("the compared amounts");
+    // Round 23 (review 6, finding 14): OKX's `uniswapV3SwapTo` names no
+    // output token (its pools encode it), so no comparison is asserted.
+    // Round 24: the one token that reached the receiver (the signer, in the
+    // receiver's low 160 bits) and that the signer did not give is compared
+    // on a condition: if `minReturn` is in that token.
+    let c = compared(okx).expect("a conditional comparison");
+    assert_eq!(c.unit, ComparedUnit::IfSameToken);
+    assert_eq!(
+        (
+            c.argument.as_str(),
+            c.argument_raw.as_str(),
+            c.received_raw.as_str()
+        ),
+        ("minReturn", "128812731", "127937824")
+    );
+    assert_eq!(c.short_by_raw.as_deref(), Some("874907"));
+    // Never the argument's unit, never the line's id.
+    assert!(okx.overview.what.slots.iter().all(|s| !matches!(s,
+        BriefSlot::Args { args } if args.iter().any(|a| matches!(a.note,
+            Some(gist::ArgNote::InferredAmount { because: gist::InferredFrom::LeastReturnCompared, .. }))))));
+    // With the output token named, and only then, it is compared.
+    let mut named = okx.clone();
+    let title = named
+        .overview
+        .what
+        .sources
+        .iter()
+        .find(|s| s.section == GistSection::ContractCall)
+        .map(|s| s.title.clone())
+        .unwrap();
+    let call = |r: &mut Report| {
+        r.contracts
+            .iter_mut()
+            .find(|c| c.title == title)
+            .and_then(|c| c.call.as_mut())
+            .map(|c| &mut c.rows)
+            .unwrap()
+            .push(crate::inspect::ArgRow {
+                depth: 0,
+                name: "toToken".into(),
+                ty: "address".into(),
+                value: "0xdAC17F958D2ee523a2206206994597C13D831ec7".into(),
+                note: None,
+                note_msg: None,
+                value_msg: None,
+            })
+    };
+    call(&mut named);
+    let mut other = okx.clone();
+    other
+        .contracts
+        .iter_mut()
+        .find(|c| c.title == title)
+        .and_then(|c| c.call.as_mut())
+        .unwrap()
+        .rows
+        .push(crate::inspect::ArgRow {
+            depth: 0,
+            name: "toToken".into(),
+            ty: "address".into(),
+            value: "0x1b379A79c91a540b2bcd612b4d713f31De1b80cc".into(),
+            note: None,
+            note_msg: None,
+            value_msg: None,
+        });
+    assert!(super::compared_amounts(&other, &other.overview.what).is_none());
+    let okx = &named;
+    let c = super::compared_amounts(okx, &okx.overview.what).expect("the compared amounts");
+    assert_eq!(c.unit, ComparedUnit::NamedOutput);
     assert_eq!(c.argument, "minReturn");
     assert_eq!(c.argument_raw, "128812731");
     assert_eq!(c.received_raw, "127937824");
@@ -3264,6 +3395,85 @@ fn a_failing_swap_compares_what_arrived_with_its_bound() {
     );
     assert!(matches!(c.basis, Basis::Simulated { .. }));
     assert!(compared(get("utb-swap-fails")).is_none());
+}
+
+/// Round 24: the conditional comparison's unsound cases (review 6,
+/// finding 14): it is never made when two or more tokens could be the
+/// output, when the only token back is one the signer gave, or when no
+/// argument is a minimum by its name.
+#[test]
+fn a_conditional_comparison_is_never_made_where_it_could_mislead() {
+    let base = crate::inspect::sets_replay::runs_of("trial")
+        .into_iter()
+        .find(|(c, _)| c["id"] == "okx-swap-fails")
+        .map(|(_, r)| r)
+        .expect("the OKX recording");
+    let what = base.overview.what.clone();
+    assert!(super::compared_amounts(&base, &what).is_some());
+    let first = base
+        .simulation
+        .as_ref()
+        .unwrap()
+        .attempted
+        .iter()
+        .find(|m| {
+            m.transfer_completed
+                && m.call == 1
+                && crate::inspect::brief::signer(&base)
+                    .is_some_and(|me| m.to.eq_ignore_ascii_case(&me))
+        })
+        .cloned()
+        .expect("a transfer that reached the signer");
+    // Two candidate tokens back: none.
+    let mut two = base.clone();
+    let mut other = first.clone();
+    other.token = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2".into();
+    two.simulation.as_mut().unwrap().attempted.push(other);
+    assert!(super::compared_amounts(&two, &what).is_none());
+    // A second token the signer gave is still not a candidate.
+    let mut given = base.clone();
+    let input = given
+        .simulation
+        .as_ref()
+        .unwrap()
+        .attempted
+        .iter()
+        .find(|m| {
+            m.call == 1
+                && crate::inspect::brief::signer(&base)
+                    .is_some_and(|me| m.from.eq_ignore_ascii_case(&me))
+        })
+        .cloned()
+        .expect("what the signer gave");
+    let mut back = first.clone();
+    back.token = input.token;
+    given.simulation.as_mut().unwrap().attempted.push(back);
+    assert!(super::compared_amounts(&given, &what).is_some());
+    // The token back is one the signer also gave: none.
+    let mut gave = base.clone();
+    let mut out = first.clone();
+    out.from.clone_from(&first.to);
+    out.to = "0x0000000000000000000000000000000000000001".into();
+    gave.simulation.as_mut().unwrap().attempted.push(out);
+    assert!(super::compared_amounts(&gave, &what).is_none());
+    // No argument a minimum by its name: none.
+    let mut unnamed = base.clone();
+    for c in &mut unnamed.contracts {
+        if let Some(call) = c.call.as_mut() {
+            for r in &mut call.rows {
+                if r.name == "minReturn" {
+                    r.name = "limit".into();
+                }
+            }
+        }
+    }
+    assert!(super::compared_amounts(&unnamed, &what).is_none());
+    // A transfer that did not complete is not what came back.
+    let mut failed = base.clone();
+    for m in &mut failed.simulation.as_mut().unwrap().attempted {
+        m.transfer_completed = false;
+    }
+    assert!(super::compared_amounts(&failed, &what).is_none());
 }
 
 /// Round 21+, 2b: an EIP-7702 authorization alone is its own request: it
@@ -3476,11 +3686,9 @@ fn the_showcase_regressions_stay_fixed() {
             _ => None,
         })
         .expect("minReturn");
-    assert!(matches!(
-        &arg.note,
-        Some(gist::ArgNote::InferredAmount { amount, .. }) if amount.value.as_deref() == Some("128.812731")
-    ));
-    assert_eq!(arg.note_basis, Some(Basis::Inference));
+    // Round 23 (review 6, finding 14): OKX's call names no output token, so
+    // its least-return argument is not given a unit.
+    assert_eq!(arg.note, None);
     // `amount` is exactly what the run's attempted transfer took from the
     // signer: 4,000 of the token sold, its symbol and decimals the token's
     // own answers read after the reverted run.
@@ -3545,4 +3753,177 @@ fn the_showcase_regressions_stay_fixed() {
         (row.warning.as_deref(), row.warning_code.as_ref()),
         (None, None)
     );
+}
+
+/// A batch's call whose function its check decoded (reproduced sources)
+/// is that function, found by the call's own index: its contract section's
+/// title also names the address and chain ("Call 2: 0x… on chain 1"), so a
+/// lookup by the bare label "Call 2" never matched. Two calls to one
+/// address keep their own functions. Sections built by the real
+/// `contracts::section()`; an invented contract and functions.
+#[test]
+fn a_batch_call_decoded_from_sources_is_its_function() {
+    use crate::contract_source::bytecode::Match;
+    use crate::contract_source::{
+        AbiOrigin, AbiView, ChannelAttempt, ChannelOutcome, CodeView, CompileView, ContractCheck,
+        Language, ProxyClaimView, ProxyView, ReadAtView, RpcUsed, SourceChannel, SourceCheck,
+        SourceView,
+    };
+    use crate::inspect::{Slot, SlotState};
+    const SIGNER: &str = "0x1111111111111111111111111111111111111111";
+    const TOKEN: &str = "0xa11ce0000000000000000000000000000000a11c";
+    const GAME: &str = "0xbadbad0000000000000000000000000000ba0bad";
+    let sel = |sig: &str| crate::clear_signing::value::keccak(sig.as_bytes())[..4].to_vec();
+    let word = |b: u8| [vec![0u8; 31], vec![b]].concat();
+    let abi = r#"[
+        {"type":"function","name":"approve","stateMutability":"nonpayable",
+         "inputs":[{"name":"spender","type":"address"},{"name":"amount","type":"uint256"}],
+         "outputs":[{"name":"","type":"bool"}]},
+        {"type":"function","name":"mintBadge","stateMutability":"payable",
+         "inputs":[{"name":"badge","type":"bytes32"},{"name":"count","type":"uint16"}],"outputs":[]},
+        {"type":"function","name":"burnBadge","stateMutability":"nonpayable",
+         "inputs":[{"name":"badge","type":"bytes32"}],"outputs":[]}
+    ]"#;
+    let check = |address: &str, signature: &str| ContractCheck {
+        chain_id: 1,
+        address: address.into(),
+        selector: Some(crate::clear_signing::value::hex(&sel(signature))),
+        read_at: ReadAtView::Latest,
+        contract: SourceCheck {
+            address: address.into(),
+            code: CodeView::Contract {
+                bytes: 4_000,
+                rpc: RpcUsed::Public {
+                    url: "https://ethereum-rpc.publicnode.com".into(),
+                },
+            },
+            code_hash: None,
+            channels: vec![ChannelAttempt {
+                channel: SourceChannel::Sourcify,
+                outcome: ChannelOutcome::Verified {
+                    claim: "match".into(),
+                },
+            }],
+            source: Some(SourceView {
+                channel: SourceChannel::Sourcify,
+                language: Language::Solidity,
+                compiler_version: "0.8.30+commit.73712a01".into(),
+                contract: "Game.sol:Game".into(),
+                claim: "match".into(),
+            }),
+            compile: CompileView::Reproduced {
+                version: "0.8.30+commit.73712a01".into(),
+                matched: Match::Perfect,
+                libraries: vec![],
+                immutables: 0,
+                metadata_sections: 1,
+            },
+            abi: AbiView {
+                origin: AbiOrigin::LocalCompile,
+                channel: Some(SourceChannel::Sourcify),
+                json: Some(abi.into()),
+                functions: 3,
+            },
+        },
+        proxy: ProxyView::NoDelegation,
+        proxy_claim: ProxyClaimView::None,
+        implementation: None,
+        function: crate::contract_source::FunctionView::FromAbi {
+            signature: signature.into(),
+            in_implementation: false,
+        },
+        implementation_delegates: None,
+    };
+    let spender = [vec![0u8; 12], vec![0x22; 20]].concat();
+    let approve = [sel("approve(address,uint256)"), spender, word(5)].concat();
+    let mint = [sel("mintBadge(bytes32,uint16)"), word(7), word(3)].concat();
+    let burn = [sel("burnBadge(bytes32)"), word(7)].concat();
+    let hex = crate::clear_signing::value::hex;
+    for (second_to, calls) in [
+        // An ERC-20 approve, then a decoded custom function.
+        (
+            GAME,
+            vec![
+                (TOKEN, approve.clone(), "approve(address,uint256)"),
+                (GAME, mint.clone(), "mintBadge(bytes32,uint16)"),
+            ],
+        ),
+        // Two calls to one address, each its own function.
+        (
+            GAME,
+            vec![
+                (GAME, burn.clone(), "burnBadge(bytes32)"),
+                (GAME, mint.clone(), "mintBadge(bytes32,uint16)"),
+            ],
+        ),
+    ] {
+        let request = serde_json::json!({ "method": "wallet_sendCalls", "params": [{
+            "version": "2.0.0", "from": SIGNER, "chainId": "0x1",
+            "calls": calls.iter().map(|(to, data, _)| serde_json::json!({ "to": to, "data": hex(data) })).collect::<Vec<_>>()
+        }] });
+        let mut report = crate::inspect::flow_tests::simulation::report(&request);
+        report.contracts = calls
+            .iter()
+            .enumerate()
+            .map(|(k, (to, data, signature))| {
+                super::super::contracts::section(&Slot {
+                    label: format!("Call {}", k + 1),
+                    label_msg: None,
+                    chain_id: Some(1),
+                    address: (*to).into(),
+                    selector: Some(hex(&data[..4])),
+                    data: Some(data.clone()),
+                    depth: 0,
+                    expanded: false,
+                    batch_call: u32::try_from(k + 1).ok(),
+                    state: SlotState::Done(Box::new(check(to, signature))),
+                    channel_name: None,
+                })
+            })
+            .collect();
+        // The titles say more than the label.
+        assert!(
+            report.contracts[1].title.starts_with("Call 2: "),
+            "{}",
+            report.contracts[1].title
+        );
+        let classified = crate::sign_request::classify_value(&request).unwrap();
+        let lines = call_lines(&report, &classified);
+        let fun = |l: &OverviewLine| {
+            l.slots.iter().find_map(|s| match s {
+                BriefSlot::Text {
+                    role: TextRole::Function,
+                    text,
+                } => Some(text.clone()),
+                _ => None,
+            })
+        };
+        let second = &lines[1];
+        assert_eq!(second.id, OverviewId::CallFunction, "{second:?}");
+        assert_eq!(fun(second).as_deref(), Some("mintBadge"));
+        assert!(second.slots.iter().any(|s| matches!(
+            s,
+            BriefSlot::Count {
+                role: CountRole::Args,
+                count: 2
+            }
+        )));
+        assert!(second.slots.iter().any(|s| matches!(
+            s,
+            BriefSlot::Party { role: PartyRole::Target, party } if party.address.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(second_to))
+        )));
+        // Reproduced sources: verified.
+        assert!(
+            matches!(second.basis, Basis::Verified { .. }),
+            "{:?}",
+            second.basis
+        );
+        // The first call, by its own section.
+        let first = call_line(&report, 1, Some(calls[0].0));
+        assert_eq!(first.id, OverviewId::CallFunction);
+        assert_eq!(
+            fun(&first).as_deref(),
+            Some(calls[0].2.split('(').next().unwrap())
+        );
+    }
 }

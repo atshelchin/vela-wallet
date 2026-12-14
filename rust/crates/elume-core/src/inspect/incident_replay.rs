@@ -84,6 +84,12 @@ pub(super) fn drive(
     drive_http(incident, place, answer, &mut http)
 }
 
+thread_local! {
+    /// Replay as the server shell runs (sources not compiled: the channel's
+    /// verification), as the showcase's recordings were made; off by default.
+    pub(crate) static TRUST_CHANNEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// [`drive`], with HTTP answered by `http` (a recording of the channels).
 pub(super) fn drive_http(
     incident: &Value,
@@ -103,6 +109,12 @@ pub(super) fn drive_http(
     );
     let _ = Inspect.update(Event::ChainChanged(chain.to_string()), &mut model);
     let _ = Inspect.update(Event::AtBlockChanged(at), &mut model);
+    if TRUST_CHANNEL.with(std::cell::Cell::get) {
+        let _ = Inspect.update(
+            Event::CompileModeChanged(crate::contract_source::CompileMode::TrustChannel),
+            &mut model,
+        );
+    }
     let mut pending = vec![Inspect.update(Event::Inspect, &mut model)];
     while let Some(mut cmd) = pending.pop() {
         loop {
@@ -193,7 +205,7 @@ fn live_list(url: &str) -> HttpResponse {
 }
 
 /// Answers from an archive node, through curl (the key from .env).
-/// Public RPCs for chains elume's archive node does not serve: the chain
+/// Public RPCs for chains Elume's archive node does not serve: the chain
 /// directory's first `https` one (no key in it).
 fn public_rpc(chain_id: u64) -> Option<String> {
     static FOUND: std::sync::Mutex<BTreeMap<u64, Option<String>>> =
@@ -1341,6 +1353,21 @@ fn an_untraced_block_says_what_it_misses() {
         "{:?}",
         earlier.basis
     );
+    // Round 23 (review 6, finding 9): each refusal typed as it came: the
+    // endpoint's own name and message, its code; never Elume's prose.
+    let Some(super::StatementDetail::EarlierInBlock { refusals, .. }) = &earlier.typed else {
+        panic!("{:?}", earlier.typed);
+    };
+    assert!(!refusals.is_empty());
+    for r in refusals {
+        assert_eq!(r.code, Some(-32601), "{r:?}");
+        assert_eq!(r.kind, super::RefusalKind::MethodNotOffered, "{r:?}");
+        assert_eq!(
+            r.message,
+            "the method debug_traceBlockByHash does not exist"
+        );
+        assert!(!r.endpoint.contains("trace"), "{r:?}");
+    }
     // Where the state is: never said to be just before the transaction.
     let tx = incident["tx"].as_str().unwrap().to_ascii_lowercase();
     let block = incident["block"].as_u64().unwrap();
@@ -1625,8 +1652,8 @@ fn record_code_hashes() {
         }
     }
     let text = format!(
-        "//! The runtime code hash of each address elume's tables list, on the chains it is listed for and\n\
-         //! elume's archive node serves (Ethereum, OP Mainnet, BNB Chain, Polygon, Base, Arbitrum One):\n\
+        "//! The runtime code hash of each address Elume's tables list, on the chains it is listed for and\n\
+         //! Elume's archive node serves (Ethereum, OP Mainnet, BNB Chain, Polygon, Base, Arbitrum One):\n\
          //! keccak256 of `eth_getCode` at the block noted, read by `record_code_hashes`. Safe's\n\
          //! deployments carry the hash safe-deployments publishes instead (`safe_deployments.rs`).\n\n\
          /// (chain ID, address, runtime code hash, block read at).\n\

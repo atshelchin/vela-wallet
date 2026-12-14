@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use futures::executor::block_on;
 use num_bigint::BigInt;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -362,4 +362,252 @@ fn crosscheck_the_registry() {
         !counts.contains_key("misread"),
         "the descriptor engine misread values"
     );
+}
+
+/// review-6 finding 2: a registry descriptor's `metadata.token.decimals`
+/// (or a `unit` format's `decimals`) of 65536 or more renders, refused as
+/// decimals, without panicking.
+#[test]
+fn r6_descriptor_huge_decimals() {
+    let to = "0x1111111111111111111111111111111111111111";
+    for which in ["token", "unit"] {
+        let field = if which == "unit" {
+            serde_json::json!({"path": "amount", "label": "Amount", "format": "unit", "params": {"decimals": 70000, "base": "x"}})
+        } else {
+            serde_json::json!({"path": "amount", "label": "Amount", "format": "tokenAmount", "params": {"token": "$.metadata.token"}})
+        };
+        let descriptor = serde_json::json!({
+            "context": {"contract": {"deployments": [{"chainId": 1, "address": to}]}},
+            "metadata": {"owner": "Someone", "token": {"name": "T", "ticker": "T", "decimals": 70000}},
+            "display": {"formats": {"deposit(uint256 amount)": {"intent": "Deposit", "fields": [field]}}}
+        });
+        let mut files = BTreeMap::new();
+        files.insert("registry/x/calldata-x.json".to_owned(), descriptor);
+        let registry = Memory(files);
+        let mut index = Index::default();
+        index.calldata.insert(
+            format!("eip155:1:{to}"),
+            "registry/x/calldata-x.json".into(),
+        );
+        let engine = Engine {
+            index: &index,
+            registry: &registry,
+            external: &Fakes,
+            implementations: &[],
+            erc20_template: false,
+        };
+        // deposit(uint256) selector 0xb6b55f25, amount 12345.
+        let mut data = vec![0xb6, 0xb5, 0x5f, 0x25];
+        let mut word = [0u8; 32];
+        word[30] = 0x30;
+        word[31] = 0x39;
+        data.extend_from_slice(&word);
+        let tx = Tx {
+            chain_id: 1,
+            to: to.into(),
+            data,
+            value: None,
+            from: None,
+        };
+        let (model, _) = block_on(engine.format(&tx));
+        let shown = serde_json::to_string(&model).unwrap();
+        assert!(!shown.contains(&"0".repeat(1000)), "{which}");
+    }
+}
+
+/// Round 23 (review 6, 15 and 16): a descriptor's `$.metadata.token` with
+/// no address is never the native coin; its hostile text (a bidi override,
+/// an over-long intent) is cleaned and capped, and that is said.
+#[test]
+fn r6_descriptor_ticker_only_token_and_hostile_text() {
+    let to = "0x1111111111111111111111111111111111111111";
+    let field = serde_json::json!({"path": "amount", "label": "Amo\u{202E}unt", "format": "tokenAmount", "params": {"token": "$.metadata.token"}});
+    let descriptor = serde_json::json!({
+        "context": {"contract": {"deployments": [{"chainId": 1, "address": to}]}},
+        "metadata": {"owner": "Some\u{200B}one", "token": {"name": "T", "ticker": "TKN", "decimals": 6}},
+        "display": {"formats": {"deposit(uint256 amount)": {"intent": "D".repeat(5000), "fields": [field]}}}
+    });
+    let mut files = BTreeMap::new();
+    files.insert("registry/x/calldata-x.json".to_owned(), descriptor);
+    let registry = Memory(files);
+    let mut index = Index::default();
+    index.calldata.insert(
+        format!("eip155:1:{to}"),
+        "registry/x/calldata-x.json".into(),
+    );
+    let engine = Engine {
+        index: &index,
+        registry: &registry,
+        external: &Fakes,
+        implementations: &[],
+        erc20_template: false,
+    };
+    let mut data = vec![0xb6, 0xb5, 0x5f, 0x25];
+    let mut word = [0u8; 32];
+    word[31] = 0x39;
+    data.extend_from_slice(&word);
+    let tx = Tx {
+        chain_id: 1,
+        to: to.into(),
+        data,
+        value: None,
+        from: None,
+    };
+    let (model, _) = block_on(engine.format(&tx));
+    let Some(crate::clear_signing::DisplayItem::Field(f)) =
+        model.fields.as_ref().and_then(|f| f.first())
+    else {
+        panic!("{model:?}");
+    };
+    assert_eq!(f.label, "Amount");
+    let units = f.units.as_ref().expect("units");
+    assert!(!units.native, "{units:?}");
+    assert_eq!(units.token, None);
+    let intent = model.intent.as_ref().and_then(Value::as_str).unwrap();
+    assert!(intent.chars().count() <= crate::untrusted::LABEL_CAP + 1);
+    let c = model
+        .audit
+        .text_cleaning
+        .as_ref()
+        .expect("the cleaning said");
+    assert!(c.removed.contains(&"U+202E".to_owned()) && c.removed.contains(&"U+200B".to_owned()));
+    assert_eq!(c.cut_from, Some(5000));
+}
+
+/// A registry in memory that remembers which files a rendering read.
+struct Reading<'a>(&'a BTreeMap<String, Value>, std::sync::Mutex<Vec<String>>);
+
+impl Registry for Reading<'_> {
+    fn fetch<'a>(&'a self, path: &'a str) -> BoxFut<'a, Result<Option<Value>, String>> {
+        self.1.lock().unwrap().push(path.to_owned());
+        Box::pin(async move { Ok(self.0.get(path).cloned()) })
+    }
+    fn eth_call<'a>(
+        &'a self,
+        _: u64,
+        _: &'a str,
+        _: &'a str,
+    ) -> BoxFut<'a, Result<String, String>> {
+        Box::pin(async move { Ok(format!("0x{}", "00".repeat(32))) })
+    }
+}
+
+/// review-6 finding 2, as a fuzz: every number and every value under
+/// `metadata` / `params` / `constants` of every descriptor a committed case
+/// reads, mutated (huge, negative, fractional numbers; odd strings), and
+/// the case rendered again: it never panics. And a chain directory's
+/// values, mutated, never panic its readers.
+#[test]
+fn hostile_descriptors_and_directories_never_panic() {
+    use crate::inspect::fuzz_tests::{leaves, mutations, replaced};
+    let bundle: Value =
+        serde_json::from_str(include_str!("fixtures/reference_cases.json")).unwrap();
+    let files: BTreeMap<String, Value> = bundle["files"]
+        .as_object()
+        .unwrap()
+        .clone()
+        .into_iter()
+        .collect();
+    let index = Index::parse(&bundle["index"]["calldata"], &bundle["index"]["eip712"]).unwrap();
+    let render = |case: &Value, registry: &dyn Registry| {
+        let engine = Engine {
+            index: &index,
+            registry,
+            external: &Fakes,
+            implementations: &[],
+            erc20_template: false,
+        };
+        match case["kind"].as_str() {
+            Some("calldata") => {
+                let _ = serde_json::to_string(&block_on(engine.format(&tx_of(&case["input"]))).0);
+            }
+            Some("typed") => {
+                let _ = serde_json::to_string(
+                    &block_on(engine.format_typed(&typed_of(&case["input"]))).0,
+                );
+            }
+            _ => {}
+        }
+    };
+    let mut runs = 0usize;
+    let mut failures = Vec::new();
+    // Each file once, with the first case that reads it.
+    let mut seen = std::collections::BTreeSet::new();
+    let picked: Vec<Value> = [
+        json!(-1),
+        json!(70_000),
+        json!(u64::MAX),
+        json!(1.5),
+        json!("é".repeat(40)),
+        json!(""),
+        json!("0x"),
+    ]
+    .to_vec();
+    for case in bundle["cases"].as_array().unwrap() {
+        let reading = Reading(&files, std::sync::Mutex::new(Vec::new()));
+        render(case, &reading);
+        let read: Vec<String> = reading.1.into_inner().unwrap();
+        for file in read
+            .iter()
+            .filter(|f| files.contains_key(*f) && seen.insert((*f).clone()))
+        {
+            let mut paths = Vec::new();
+            leaves(&files[file], &mut Vec::new(), &mut paths);
+            // Numbers anywhere, and a field's `params` and the metadata's
+            // token (where decimals and units enter).
+            let numbers: Vec<&Vec<String>> = paths
+                .iter()
+                .filter(|p| {
+                    p.windows(2).any(|w| w[0] == "metadata" && w[1] == "token")
+                        || p.iter().any(|k| k == "params")
+                        || p.last().is_some_and(|k| k == "decimals")
+                })
+                .collect();
+            // Every decimals and token leaf; a spread of the other params
+            // (all of them by hand: ELUME_FUZZ_FULL=1).
+            let full = std::env::var_os("ELUME_FUZZ_FULL").is_some();
+            for (i, path) in numbers.into_iter().enumerate() {
+                let key_leaf = path.last().is_some_and(|k| k == "decimals")
+                    || path
+                        .windows(2)
+                        .any(|w| w[0] == "metadata" && w[1] == "token");
+                if !full && !key_leaf && i % 8 != 0 {
+                    continue;
+                }
+                for m in &picked {
+                    let mut mutated = files.clone();
+                    mutated.insert(file.clone(), replaced(&files[file], path, &|_| m.clone()));
+                    let registry = Memory(mutated);
+                    runs += 1;
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        render(case, &registry);
+                    }))
+                    .is_err()
+                    {
+                        failures.push(format!("{file} {path:?} -> {m}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    eprintln!("descriptor mutations: {runs}");
+    assert!(runs > 100, "{runs}");
+
+    // A chain directory's file, each value mutated.
+    let directory = serde_json::json!({
+        "name": "Example", "chainId": 990_001, "shortName": "exm",
+        "nativeCurrency": { "name": "Example", "symbol": "EXM", "decimals": 18 },
+        "rpc": [{ "url": "https://rpc.example" }]
+    });
+    let mut paths = Vec::new();
+    leaves(&directory, &mut Vec::new(), &mut paths);
+    for path in &paths {
+        for m in mutations(&Value::Null) {
+            let body = replaced(&directory, path, &|_| m.clone()).to_string();
+            let response = crate::contract_source::HttpResponse::Ok { status: 200, body };
+            let _ = crate::contract_source::rpcs::directory_chain(&response, 990_001);
+            let _ = crate::contract_source::rpcs::directory_rpcs(&response, 990_001);
+        }
+    }
 }

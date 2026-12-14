@@ -54,6 +54,10 @@ pub struct BriefLine {
     pub restates_lead: bool,
     /// The evidence grade of `basis` (`None`: not established).
     pub grade: Option<super::overview::Grade>,
+    /// For a batch of calls: the call (from 1) the line's item states, as
+    /// the gist item carries it; `None` elsewhere.
+    #[serde(default)]
+    pub call: Option<u32>,
 }
 
 /// One sentence shape each.
@@ -72,6 +76,16 @@ pub enum BriefId {
     Order,
     /// An order of several groups for one payment: `Gist.order`.
     OrderMany,
+    /// A signed EIP-3009 authorization: `Amount.Give` of `Asset.Give` from
+    /// `Account.Owner` to `Party.Recipient`, usable once between
+    /// `Time.UsableFrom` and `Time.UsableUntil`, by anyone holding it (or
+    /// only `Party.Caller`).
+    AuthorizeTransfer,
+    /// A signed cancellation of an EIP-3009 authorization.
+    CancelAuthorization,
+    /// The counterparty is a precompile (`Precompile`): code runs there,
+    /// nothing can be deployed there, value sent to it stays there.
+    Precompile,
     HandControl,
     NameDelegate,
     DelegateAccount,
@@ -123,6 +137,21 @@ pub enum BriefId {
     Finding,
     /// Something the report does not determine, by its own title.
     Unknown,
+    /// Round 23: typed data Elume has no model for whose domain names a
+    /// verifying contract: a signature for that contract (`Party.Verifier`,
+    /// `Text.PrimaryType`), never "moves nothing".
+    SignForContract,
+    /// Round 23: a Safe's `SafeMessage`: once its threshold of owners sign,
+    /// the Safe vouches for the inner message (ERC-1271): `Party.Verifier`
+    /// (the Safe), `Count.Threshold`, `Count.Owners`.
+    ApproveSafeMessage,
+    /// Round 23: typed data a registry ERC-7730 descriptor renders: the
+    /// publisher's reading (`Described`, `Fields`), attributed.
+    DescribedMessage,
+    /// Round 23: value sent to a precompile (`Precompile`, `Amount.Give`,
+    /// `Asset.Give`): code runs there, nothing can be deployed there, and the
+    /// value cannot be taken back out.
+    ValueToPrecompile,
 }
 
 /// A typed value of a line, each with its role in the sentence.
@@ -152,6 +181,9 @@ pub enum BriefSlot {
         role: TimeRole,
         unix: Option<u64>,
         text_utc: String,
+        /// `text_utc`, as a message, where it is more than a date.
+        #[serde(default)]
+        text_utc_msg: Option<super::msg::Msg>,
     },
     Count {
         role: CountRole,
@@ -170,6 +202,19 @@ pub enum BriefSlot {
     /// Why an authorization is skipped.
     Skip {
         skip: SkipReason,
+    },
+    /// A precompile at `address` (`name`, from Elume's table of the
+    /// chain's precompiles).
+    Precompile {
+        address: String,
+        name: String,
+    },
+    /// An EIP-3009 authorization's nonce, and whether the token shows it
+    /// used at the block read (`authorizationState(authorizer, nonce)`):
+    /// `None` when not read or not answered (not determined).
+    AuthorizationNonce {
+        nonce: String,
+        used: Option<bool>,
     },
     /// Why a signature does nothing yet.
     NotYet {
@@ -191,7 +236,7 @@ pub enum BriefSlot {
     Source {
         standing: super::contracts::SourceStanding,
     },
-    /// What names a call: elume's selector table, the signature database,
+    /// What names a call: Elume's selector table, the signature database,
     /// a channel's ABI, or the reproduced (or listed) code's own ABI.
     Abi {
         by: super::overview::NamedBy,
@@ -200,7 +245,7 @@ pub enum BriefSlot {
     Declared {
         what: super::overview::Declaration,
     },
-    /// What elume infers (a layer headline's conclusion).
+    /// What Elume infers (a layer headline's conclusion).
     Inferred {
         what: super::overview::Inference,
     },
@@ -381,6 +426,11 @@ pub enum PartyRole {
     Scope,
     /// The party a line is about (who it is).
     Subject,
+    /// The only address that may submit a signed authorization.
+    Caller,
+    /// Round 23: the delegate an EIP-7702 delegation replaces (the code the
+    /// signer's account runs at the block read).
+    PreviousDelegate,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -396,6 +446,12 @@ pub enum TimeRole {
     Expires,
     UsableUntil,
     ReadAt,
+    /// Before this, a signed authorization cannot be used.
+    UsableFrom,
+    /// Round 23: an address's first transaction, as the explorer dates it.
+    FirstSeen,
+    /// Round 23: the block the inspection read (its header's time).
+    BlockRead,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -443,6 +499,12 @@ pub enum CountRole {
     /// Blocks between an address's first transaction seen and the block
     /// read: a bound on its age (its creation not found).
     FirstSeenBlocks,
+    /// Contracts one finding is about (a watch line said once for each).
+    Contracts,
+    /// Owners a Safe needs to sign (its threshold).
+    Threshold,
+    /// A Safe's owners.
+    Owners,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -464,12 +526,16 @@ pub enum TextRole {
     Selector,
     /// Typed data's primary type (`SafeTx`, `PermitSingle`, `OrderComponents`).
     PrimaryType,
+    /// A sign-in's URI host, where it is not the message's domain.
+    UriHost,
 }
 
 /// A slot's role, flat: what [`allowed`] lists per id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotRole {
     Args,
+    AuthorizationNonce,
+    Precompile,
     Revert,
     Skip,
     NotYet,
@@ -518,6 +584,8 @@ impl BriefSlot {
             Self::Text { role, .. } => SlotRole::Text(*role),
             Self::Revert { .. } => SlotRole::Revert,
             Self::Skip { .. } => SlotRole::Skip,
+            Self::AuthorizationNonce { .. } => SlotRole::AuthorizationNonce,
+            Self::Precompile { .. } => SlotRole::Precompile,
             Self::NotYet { .. } => SlotRole::NotYet,
             Self::Note { .. } => SlotRole::Note,
             Self::Args { .. } => SlotRole::Args,
@@ -580,7 +648,7 @@ pub enum BriefCondition {
     /// No code at the address at the block read; code may come later.
     NoCodeAtThisBlock,
     RawUnits,
-    /// Symbol and decimals per elume's token list until the token is read.
+    /// Symbol and decimals per Elume's token list until the token is read.
     PerElumeList,
     /// A restricted Seaport order: fulfilled by the offerer, or with the
     /// zone's approval (Seaport's FULL_RESTRICTED / PARTIAL_RESTRICTED).
@@ -592,6 +660,9 @@ pub enum BriefCondition {
     /// The signature can be used only until then.
     UsableUntil {
         text_utc: String,
+        /// `text_utc`, as a message.
+        #[serde(default)]
+        text_utc_msg: Option<super::msg::Msg>,
         /// Never, or never in practice (from the year 2100 on).
         never: bool,
     },
@@ -619,6 +690,31 @@ pub enum BriefCondition {
     DelegationStays {
         delegate: String,
     },
+    /// This allowance has already expired at the block read (`at`, as the
+    /// chain view states it): it cannot be used, whatever it grants.
+    AlreadyExpired {
+        at: String,
+    },
+    /// The amount is the payer's whole balance of the asset at `block`.
+    AmountIsWholeBalance {
+        block: u64,
+    },
+    /// What a line states rests on the token's own event in the run (an
+    /// `Approval` it emitted): its account of a grant, not a read of it.
+    PerTokenEvent {
+        token: String,
+    },
+    /// Round 31: a sign-in message that states no Expiration Time: the
+    /// session it signs into has no end it states.
+    SignInNoExpiration,
+    /// Round 31: the sign-in domain is only what the message states: Elume
+    /// cannot see the site asking; a wallet checks it (EIP-4361).
+    SignInDomainNotChecked,
+    /// Round 31: the message names `account` as the one signing in, not
+    /// the account asked to sign it.
+    SignInAccountNotSigner {
+        account: BriefAccount,
+    },
 }
 
 /// A condition's kind, flat: what [`allowed`] lists per id.
@@ -643,6 +739,12 @@ pub enum CondKind {
     PerChannelAbi,
     PerChainDirectory,
     DelegationStays,
+    AlreadyExpired,
+    AmountIsWholeBalance,
+    PerTokenEvent,
+    SignInNoExpiration,
+    SignInDomainNotChecked,
+    SignInAccountNotSigner,
 }
 
 impl BriefCondition {
@@ -668,12 +770,18 @@ impl BriefCondition {
             Self::PerChannelAbi { .. } => CondKind::PerChannelAbi,
             Self::PerChainDirectory => CondKind::PerChainDirectory,
             Self::DelegationStays { .. } => CondKind::DelegationStays,
+            Self::AlreadyExpired { .. } => CondKind::AlreadyExpired,
+            Self::AmountIsWholeBalance { .. } => CondKind::AmountIsWholeBalance,
+            Self::PerTokenEvent { .. } => CondKind::PerTokenEvent,
+            Self::SignInNoExpiration => CondKind::SignInNoExpiration,
+            Self::SignInDomainNotChecked => CondKind::SignInDomainNotChecked,
+            Self::SignInAccountNotSigner { .. } => CondKind::SignInAccountNotSigner,
         }
     }
 }
 
 /// Every id, for the table.
-pub const BRIEF_IDS: [BriefId; 45] = [
+pub const BRIEF_IDS: [BriefId; 52] = [
     BriefId::AllowUnlimited,
     BriefId::AllowUpTo,
     BriefId::AllowAll,
@@ -684,6 +792,9 @@ pub const BRIEF_IDS: [BriefId; 45] = [
     BriefId::Swap,
     BriefId::Order,
     BriefId::OrderMany,
+    BriefId::AuthorizeTransfer,
+    BriefId::CancelAuthorization,
+    BriefId::Precompile,
     BriefId::HandControl,
     BriefId::NameDelegate,
     BriefId::DelegateAccount,
@@ -694,6 +805,10 @@ pub const BRIEF_IDS: [BriefId; 45] = [
     BriefId::Deploy,
     BriefId::SignIn,
     BriefId::SignMessage,
+    BriefId::SignForContract,
+    BriefId::ApproveSafeMessage,
+    BriefId::DescribedMessage,
+    BriefId::ValueToPrecompile,
     BriefId::SignRawHash,
     BriefId::Hook,
     BriefId::NothingMoves,
@@ -735,7 +850,18 @@ pub fn allowed(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
         id,
         I::CanTakeAllUntilRevoked | I::CanTakeUpToUntil | I::CanMoveOnlyAs | I::RevokedCannotMove
     ) {
-        conditions.extend([C::NotOnThisState, C::OnlyIfItBecomesEffective]);
+        conditions.extend([
+            C::NotOnThisState,
+            C::OnlyIfItBecomesEffective,
+            C::AlreadyExpired,
+        ]);
+    }
+    // An allowance the chain shows expired.
+    if matches!(
+        id,
+        I::AllowUnlimited | I::AllowUpTo | I::AllowOnce | I::AllowAll
+    ) {
+        conditions.push(C::AlreadyExpired);
     }
     match id {
         I::Swap => conditions.push(C::AcceptsAnyAmount),
@@ -796,6 +922,33 @@ fn allowed_ids(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
         }
         I::AllowAll => both(&grant(&[P::Operator]), &grant_conds),
         I::Revoke => both(&grant(&[P::Spender, P::Operator]), &grant_conds),
+        I::AuthorizeTransfer => both(
+            &[
+                S::Asset(As::Give),
+                S::Amount(Am::Give),
+                S::Party(P::Recipient),
+                S::Party(P::Caller),
+                S::Account(AccountRole::Owner),
+                S::Time(TimeRole::UsableFrom),
+                S::Time(TimeRole::UsableUntil),
+                S::AuthorizationNonce,
+            ],
+            &[
+                C::RawUnits,
+                C::PerElumeList,
+                C::AmountIsWholeBalance,
+                C::AssetsBelongTo,
+            ],
+        ),
+        I::Precompile => (vec![S::Precompile, S::Party(P::Subject)], Vec::new()),
+        I::CancelAuthorization => both(
+            &[
+                S::Asset(As::Give),
+                S::Account(AccountRole::Owner),
+                S::AuthorizationNonce,
+            ],
+            &[],
+        ),
         I::SendAsset => both(
             &[
                 S::Asset(As::Give),
@@ -854,6 +1007,7 @@ fn allowed_ids(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
                 S::Count(N::Members),
                 S::Asset(As::Get),
                 S::Amount(Am::Get),
+                S::Proceeds,
                 S::Party(P::Via),
                 S::Party(P::Recipient),
                 S::Party(P::Spender),
@@ -896,14 +1050,24 @@ fn allowed_ids(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
             &[C::InThisSimulation],
         ),
         I::NameDelegate => both(
-            &[S::Party(P::Controller), S::Party(P::Scope)],
-            &[C::InThisSimulation],
+            &[
+                S::Party(P::Controller),
+                S::Party(P::Scope),
+                // Round 23: whose account a signed grant's delegate acts for,
+                // and an Aave credit delegation's amount (raw, the debt
+                // token's units).
+                S::Account(AccountRole::Owner),
+                S::Amount(AmountRole::Give),
+            ],
+            // Round 23: a signed grant's deadline.
+            &[C::InThisSimulation, C::UsableUntil, C::RawUnits],
         ),
         I::DelegateAccount => both(
             &[
                 S::Party(P::Delegate),
                 S::Count(N::Members),
                 S::Account(AccountRole::Owner),
+                S::Party(P::PreviousDelegate),
             ],
             &[],
         ),
@@ -923,8 +1087,51 @@ fn allowed_ids(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
             &[C::PerChannelAbi],
         ),
         I::Deploy => both(&[S::Party(P::Target)], &[]),
-        I::SignIn => both(&[S::Party(P::Site)], &[]),
+        I::SignIn => both(
+            &[S::Party(P::Site), S::Text(TextRole::UriHost)],
+            &[
+                C::SignInNoExpiration,
+                C::SignInDomainNotChecked,
+                C::SignInAccountNotSigner,
+            ],
+        ),
         I::SignMessage => both(&[S::Party(P::Verifier), S::Party(P::Target)], &[]),
+        I::SignForContract => both(
+            &[
+                S::Party(P::Verifier),
+                S::Party(P::Target),
+                S::Text(TextRole::PrimaryType),
+            ],
+            &[],
+        ),
+        I::ApproveSafeMessage => both(
+            &[
+                S::Party(P::Verifier),
+                S::Party(P::Target),
+                S::Text(TextRole::PrimaryType),
+                S::Count(N::Threshold),
+                S::Count(N::Owners),
+            ],
+            &[],
+        ),
+        I::DescribedMessage => both(
+            &[
+                S::Party(P::Verifier),
+                S::Party(P::Target),
+                S::Text(TextRole::PrimaryType),
+                S::Described,
+                S::Fields,
+            ],
+            &[],
+        ),
+        I::ValueToPrecompile => (
+            vec![
+                S::Precompile,
+                S::Asset(AssetRole::Give),
+                S::Amount(AmountRole::Give),
+            ],
+            Vec::new(),
+        ),
         I::SignRawHash => both(&[], &[]),
         I::Hook => both(&[S::Party(P::Target)], &[]),
         I::NothingMoves => both(&[], &[C::InThisSimulation]),
@@ -972,6 +1179,8 @@ fn allowed_ids(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
                 S::Count(N::AgeDays),
                 S::Count(N::FirstSeenBlocks),
                 S::Declared,
+                S::Time(TimeRole::FirstSeen),
+                S::Time(TimeRole::BlockRead),
             ],
             Vec::new(),
         ),
@@ -989,7 +1198,20 @@ fn allowed_ids(id: BriefId) -> (Vec<SlotRole>, Vec<CondKind>) {
         ),
         // A finding the overview raises as its point may carry an order's
         // proceeds to others, typed.
-        I::Finding => (vec![S::Text(TextRole::Title), S::Proceeds], Vec::new()),
+        I::Finding => (
+            vec![
+                S::Text(TextRole::Title),
+                S::Proceeds,
+                S::Party(P::Target),
+                S::Count(N::Contracts),
+                // Round 31 (F8): another account's movements in the run.
+                S::Account(AccountRole::Owner),
+                S::Balance,
+                S::Count(N::Others),
+                S::Party(P::Recipient),
+            ],
+            Vec::new(),
+        ),
         I::MinimumBelowRun | I::BadChecksum | I::Unknown => {
             (vec![S::Text(TextRole::Title)], Vec::new())
         }
@@ -1066,6 +1288,7 @@ pub(super) fn line(id: BriefId, basis: Basis, sources: Vec<GistSource>) -> Brief
         generic: false,
         restates_lead: false,
         grade: None,
+        call: None,
     }
 }
 
@@ -1076,8 +1299,14 @@ pub(super) fn lead_rank(id: BriefId) -> u8 {
         I::HandControl | I::NameDelegate | I::DelegateAccount | I::RunCodeAs => 0,
         I::AllowUnlimited | I::AllowUpTo | I::AllowAll | I::AllowOnce | I::Revoke => 1,
         I::Swap | I::Order | I::OrderMany => 2,
-        I::SendAsset | I::ReceiveAsset => 3,
-        I::SignIn | I::SignMessage | I::SignRawHash => 4,
+        I::SendAsset | I::ReceiveAsset | I::AuthorizeTransfer => 3,
+        I::CancelAuthorization => 1,
+        I::SignIn
+        | I::SignMessage
+        | I::SignRawHash
+        | I::SignForContract
+        | I::ApproveSafeMessage
+        | I::DescribedMessage => 4,
         I::Deploy => 5,
         I::Hook => 6,
         I::CallFunction => 6,
@@ -1249,19 +1478,58 @@ pub(super) fn build(report: &Report, classified: &Classified) -> Brief {
             }
         }
     }
-    // The outcome, when it overrides them.
-    if let Some((lead, why)) = outcome(report, g) {
+    // The outcome, when it overrides them. A run the EntryPoint refused
+    // (then run without it) establishes no outcome: it is not determined
+    // whether the operation fails (said among the unknowns), never "never".
+    let outcome = match outcome(report, g) {
+        Some((mut refused, NeverWhy::Refused)) => {
+            refused.id = BriefId::Unknown;
+            refused.grade = None;
+            if let Some(GistSource { title, .. }) = refused.sources.first() {
+                refused.slots.push(BriefSlot::Text {
+                    role: TextRole::Title,
+                    text: title.clone(),
+                });
+            }
+            b.unknown.push(refused);
+            b.when = When::NotDetermined;
+            None
+        }
+        o => o,
+    };
+    if let Some((lead, why)) = outcome {
+        // An EIP-7702 authorization is applied before the execution: a
+        // revert undoes the execution, never the delegation, which happens
+        // on inclusion (unless the run skips the authorization).
+        let delegation_stays = why == NeverWhy::Reverts
+            && items.iter().any(|l| l.id == BriefId::DelegateAccount)
+            && !report
+                .simulation
+                .iter()
+                .flat_map(|s| &s.risks)
+                .any(|f| f.title == "An authorization is skipped");
         for l in &mut items {
-            l.conditions.push(BriefCondition::NotOnThisState);
+            if !(delegation_stays && l.id == BriefId::DelegateAccount) {
+                l.conditions.push(BriefCondition::NotOnThisState);
+            }
         }
         b.lead = Some(lead);
-        b.when = When::Never { why };
+        b.when = if delegation_stays {
+            When::OnInclusion
+        } else {
+            When::Never { why }
+        };
         b.also = items;
     } else {
+        let expired = |l: &BriefLine| {
+            l.conditions
+                .iter()
+                .any(|c| matches!(c, BriefCondition::AlreadyExpired { .. }))
+        };
         let first = items
             .iter()
             .enumerate()
-            .min_by_key(|(_, l)| lead_rank(l.id))
+            .min_by_key(|(_, l)| (expired(l), lead_rank(l.id)))
             .map(|(i, _)| i);
         if let Some(first) = first {
             b.lead = Some(items.remove(first));
@@ -1270,7 +1538,7 @@ pub(super) fn build(report: &Report, classified: &Classified) -> Brief {
     }
     // (a) A signature that does nothing yet.
     for it in &g.items {
-        if let (Some(GistStanding::NotYetEffective { reason, why }), Some(basis)) =
+        if let (Some(GistStanding::NotYetEffective { reason, why, .. }), Some(basis)) =
             (&it.standing, &it.standing_basis)
         {
             let mut l = line(
@@ -1324,10 +1592,16 @@ pub(super) fn build(report: &Report, classified: &Classified) -> Brief {
             if let Some(u) = &it.usable_until {
                 l.conditions.push(BriefCondition::UsableUntil {
                     text_utc: u.text.clone(),
+                    text_utc_msg: u.text_msg.clone(),
                     never: u.never || u.text.contains("never"),
                 });
             }
             l.conditions.extend(owner_condition(it, me.as_deref()));
+            // An allowance that has expired lets nobody take anything.
+            if let Some(GistStanding::Expired { at }) = &it.standing {
+                l.conditions
+                    .push(BriefCondition::AlreadyExpired { at: at.clone() });
+            }
             b.watch.push(l);
         }
     }
@@ -1669,7 +1943,7 @@ fn owner_condition(it: &GistItem, me: Option<&str>) -> Option<BriefCondition> {
 }
 
 /// One item as a line.
-fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> BriefLine {
+pub(super) fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> BriefLine {
     let id = match it.kind {
         GistKind::Allow if it.amount.as_ref().is_some_and(|a| a.unlimited) => {
             BriefId::AllowUnlimited
@@ -1700,6 +1974,8 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
         GistKind::SignMessage => BriefId::SignMessage,
         GistKind::Hook => BriefId::Hook,
         GistKind::NoMovement => BriefId::NothingMoves,
+        GistKind::AuthorizeTransfer => BriefId::AuthorizeTransfer,
+        GistKind::CancelAuthorization => BriefId::CancelAuthorization,
     };
     let mut sources = vec![it.source.clone()];
     sources.extend(it.counter_source.iter().cloned());
@@ -1725,6 +2001,43 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
         sources.push(f.source.clone());
     }
     let mut l = line(id, it.basis.clone(), sources);
+    // A sign-in's own conditions, as its statements say them (round 31).
+    if id == BriefId::SignIn {
+        if report
+            .risks
+            .iter()
+            .any(|f| f.title == "The sign-in has no expiration time")
+        {
+            l.conditions.push(BriefCondition::SignInNoExpiration);
+        }
+        if report
+            .inferences
+            .iter()
+            .any(|f| f.title == "The sign-in domain is the message's claim")
+        {
+            l.conditions.push(BriefCondition::SignInDomainNotChecked);
+        }
+        if let Some(account) = report
+            .facts
+            .iter()
+            .find(|f| f.label == "Sign-in account")
+            .filter(|_| {
+                report
+                    .risks
+                    .iter()
+                    .any(|f| f.title == "The sign-in account is not the signer")
+            })
+            .and_then(|f| value::address(&f.value))
+        {
+            l.conditions.push(BriefCondition::SignInAccountNotSigner {
+                account: BriefAccount {
+                    address: Some(value::checksum(&account)),
+                    kind: None,
+                    is_signer: false,
+                },
+            });
+        }
+    }
     // A decoded call: its function and arguments, and whose ABI.
     if let Some(f) = &it.decoded_call {
         l.slots.push(BriefSlot::Text {
@@ -1755,7 +2068,7 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
             // The function's name and arguments are the channel's claim.
             l.basis = gist::weakest(
                 l.basis,
-                &Basis::claim("decoded with the ABI a source channel serves, not reproduced here"),
+                &Basis::claim(crate::msg!(BasisDecodedWithTheABIASourceChannel)),
             );
         }
     }
@@ -1845,7 +2158,23 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
             party: brief_party(p),
         });
     }
-    if let Some(c) = &it.counter {
+    // What comes back to someone else than the signer (round 31, F1): where
+    // it goes, never the signer's own "get".
+    if let Some(c) = &it.counter
+        && let Some(to) = &c.party
+    {
+        if let (Some(asset), Some(amount)) = (&c.asset, &c.amount) {
+            l.slots.push(BriefSlot::Proceeds {
+                items: vec![super::overview::Proceed {
+                    asset: asset.clone(),
+                    amount: amount.clone(),
+                    to: to.clone(),
+                    share_bps: None,
+                    share_ppm: None,
+                }],
+            });
+        }
+    } else if let Some(c) = &it.counter {
         if let Some(a) = &c.asset {
             l.slots.push(BriefSlot::Asset {
                 role: AssetRole::Get,
@@ -1861,12 +2190,6 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
             l.slots.push(BriefSlot::Amount {
                 role: AmountRole::Get,
                 amount: a.clone(),
-            });
-        }
-        if let Some(p) = &c.party {
-            l.slots.push(BriefSlot::Party {
-                role: PartyRole::Recipient,
-                party: brief_party(p),
             });
         }
     }
@@ -1949,6 +2272,7 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
     if let Some(u) = &it.usable_until {
         l.conditions.push(BriefCondition::UsableUntil {
             text_utc: u.text.clone(),
+            text_utc_msg: u.text_msg.clone(),
             never: u.never || u.text.contains("never"),
         });
     }
@@ -2005,7 +2329,109 @@ fn item_line(it: &GistItem, g: &Gist, report: &Report, me: Option<&str>) -> Brie
             text: m,
         });
     }
+    if matches!(
+        it.kind,
+        GistKind::AuthorizeTransfer | GistKind::CancelAuthorization
+    ) {
+        authorization_slots(it, report, me, &mut l);
+    }
+    if let Some(GistStanding::Expired { at }) = &it.standing
+        && matches!(
+            l.id,
+            BriefId::AllowUnlimited | BriefId::AllowUpTo | BriefId::AllowOnce | BriefId::AllowAll
+        )
+    {
+        l.conditions
+            .push(BriefCondition::AlreadyExpired { at: at.clone() });
+    }
+    l.call = it.call;
     l
+}
+
+/// An EIP-3009 authorization's own slots: whose tokens, when it can be
+/// used, who may submit it, its nonce as the token shows it, and whether
+/// the amount is the payer's whole balance at the block read.
+fn authorization_slots(it: &GistItem, report: &Report, me: Option<&str>, l: &mut BriefLine) {
+    let owner = it.account.clone().or_else(|| me.map(str::to_owned));
+    l.slots.push(BriefSlot::Account {
+        role: AccountRole::Owner,
+        account: BriefAccount {
+            is_signer: owner
+                .as_deref()
+                .zip(me)
+                .is_some_and(|(o, m)| o.eq_ignore_ascii_case(m)),
+            address: owner,
+            kind: None,
+        },
+    });
+    let unix = |t: &gist::GistUntil| {
+        t.text
+            .rsplit_once('(')
+            .and_then(|(_, n)| n.trim_end_matches(')').parse::<u64>().ok())
+    };
+    if let Some(t) = &it.usable_from {
+        l.slots.push(BriefSlot::Time {
+            role: TimeRole::UsableFrom,
+            unix: unix(t),
+            text_utc: t.text.clone(),
+            text_utc_msg: t.text_msg.clone(),
+        });
+    }
+    if let Some(t) = &it.usable_until {
+        l.slots.push(BriefSlot::Time {
+            role: TimeRole::UsableUntil,
+            unix: if t.never { None } else { unix(t) },
+            text_utc: t.text.clone(),
+            text_utc_msg: t.text_msg.clone(),
+        });
+    }
+    if let Some(p) = &it.caller {
+        l.slots.push(BriefSlot::Party {
+            role: PartyRole::Caller,
+            party: brief_party(p),
+        });
+    }
+    let chain = report
+        .signature
+        .as_ref()
+        .and_then(|s| s.chain.as_ref())
+        .filter(|v| matches!(v.status, super::SectionStatus::Done));
+    let nonce = it
+        .fields
+        .iter()
+        .find(|f| f.label == "Nonce")
+        .map(|f| f.value.clone())
+        .unwrap_or_default();
+    let used = chain.and_then(|v| {
+        if v.findings
+            .iter()
+            .any(|f| f.title == super::signature::AUTHORIZATION_USED)
+        {
+            Some(true)
+        } else {
+            v.facts
+                .iter()
+                .any(|f| f.label == super::signature::AUTHORIZATION_UNUSED)
+                .then_some(false)
+        }
+    });
+    l.slots.push(BriefSlot::AuthorizationNonce { nonce, used });
+    if let Some(v) = chain
+        && let Some(f) = v
+            .facts
+            .iter()
+            .find(|f| f.label == super::signature::WHOLE_BALANCE)
+    {
+        l.conditions.push(BriefCondition::AmountIsWholeBalance {
+            block: f
+                .value
+                .split("block ")
+                .nth(1)
+                .and_then(|b| b.split(|c: char| !c.is_ascii_digit()).next())
+                .and_then(|b| b.parse().ok())
+                .unwrap_or_default(),
+        });
+    }
 }
 
 /// The request's own statement of a grant the run read back: the scan's
@@ -2232,7 +2658,7 @@ fn outcome(report: &Report, g: &Gist) -> Option<(BriefLine, NeverWhy)> {
                     if e.abi == super::arguments::AbiStanding::Channel {
                         l.basis = gist::weakest(
                             l.basis,
-                            &Basis::claim("the ABI a source channel serves"),
+                            &Basis::claim(crate::msg!(BasisTheABIASourceChannelServes)),
                         );
                     }
                 }
@@ -2352,6 +2778,7 @@ fn outcome(report: &Report, g: &Gist) -> Option<(BriefLine, NeverWhy)> {
                         .next()
                         .and_then(|n| n.trim_end_matches(')').parse().ok()),
                     text_utc: at.clone(),
+                    text_utc_msg: None,
                 });
                 return Some((l, NeverWhy::Expired));
             }
@@ -2401,6 +2828,34 @@ pub(super) fn brief_party(p: &GistParty) -> GistParty {
     p.source = None;
     p.profile = None;
     p
+}
+
+/// A party's name sources not answered yet: its contract check pending, or
+/// its profile (the explorer's reads) not read (round 23).
+fn name_sources_unanswered(
+    card: Option<&super::contracts::ContractSection>,
+    account: Option<&super::gist::AccountCard>,
+) -> bool {
+    let pending =
+        card.is_some_and(|c| matches!(c.status, super::contracts::SectionStatus::Pending { .. }));
+    let context = card
+        .and_then(|c| c.card.as_ref())
+        .and_then(|k| k.context.as_ref())
+        .or_else(|| account.and_then(|a| a.context.as_ref()));
+    pending || context.is_some_and(|x| x.profile.is_none())
+}
+
+/// The explorer's name for a party, where its profile has one.
+fn explorer_name(
+    card: Option<&super::contracts::ContractSection>,
+    account: Option<&super::gist::AccountCard>,
+) -> Option<String> {
+    card.and_then(|c| c.card.as_ref())
+        .and_then(|k| k.context.as_ref())
+        .or_else(|| account.and_then(|a| a.context.as_ref()))
+        .and_then(|x| x.profile.as_ref())
+        .and_then(|p| p.name.clone())
+        .filter(|n| !n.trim().is_empty())
 }
 
 /// Who a party is, as one line: listed, named by its sources, delegated,
@@ -2468,10 +2923,13 @@ fn party_line(p: &GistParty, it: &GistItem, report: &Report) -> Option<BriefLine
                         .iter()
                         .find(|h| h.kind != crate::lists::ListKind::BlockList)
                 })
-                .map_or_else(|| Basis::claim("a list's publisher"), |h| h.basis.clone());
+                .map_or_else(
+                    || Basis::claim(crate::msg!(BasisAListSPublisher)),
+                    |h| h.basis.clone(),
+                );
             line(
                 BriefId::CounterpartyOnList,
-                gist::weakest(basis, &Basis::claim("a list's publisher")),
+                gist::weakest(basis, &Basis::claim(crate::msg!(BasisAListSPublisher))),
                 vec![it.source.clone()],
             )
         }
@@ -2480,6 +2938,26 @@ fn party_line(p: &GistParty, it: &GistItem, report: &Report) -> Option<BriefLine
             id.basis.clone(),
             vec![it.source.clone()],
         ),
+        // A precompile has no bytecode, but code runs there and nothing
+        // can be deployed there: never "no code now".
+        _ if p.address.as_deref().is_some_and(|a| {
+            super::contracts::precompile(report.chain.as_ref().map(|c| c.id), a).is_some()
+        }) =>
+        {
+            let a = p.address.clone().unwrap_or_default();
+            let mut l = line(
+                BriefId::Precompile,
+                super::contracts::precompile_basis(),
+                vec![it.source.clone()],
+            );
+            l.slots.push(BriefSlot::Precompile {
+                name: super::contracts::precompile(report.chain.as_ref().map(|c| c.id), &a)
+                    .unwrap_or_default()
+                    .to_owned(),
+                address: a,
+            });
+            l
+        }
         _ if p.is_contract == Some(false) => {
             let basis = card
                 .and_then(|c| c.card.as_ref())
@@ -2500,6 +2978,19 @@ fn party_line(p: &GistParty, it: &GistItem, report: &Report) -> Option<BriefLine
             }
             l
         }
+        // Round 23: never "it has no name" while a name source has not
+        // answered (its contract check still pending, its profile not read).
+        _ if name_sources_unanswered(card, account) => return None,
+        // An explorer's name for it (Blockscout's, the explorer's claim):
+        // named by that source, attributed, never "unnamed".
+        _ if explorer_name(card, account).is_some() => line(
+            BriefId::CounterpartyNamedBySource,
+            gist::weakest(
+                Basis::claim(crate::msg!(BasisTheExplorerSNameForTheAddress)),
+                &it.basis,
+            ),
+            vec![it.source.clone()],
+        ),
         _ => line(
             BriefId::CounterpartyUnnamed,
             it.basis.clone(),
@@ -2508,11 +2999,26 @@ fn party_line(p: &GistParty, it: &GistItem, report: &Report) -> Option<BriefLine
     };
     // No stronger than the item that names the party.
     l.basis = gist::weakest(l.basis, &it.basis);
+    let mut subject = brief_party(p);
+    // Named by the explorer (round 23): that name, as its claim.
+    if subject.identity.is_none()
+        && l.id == BriefId::CounterpartyNamedBySource
+        && let Some(name) = explorer_name(card, account)
+    {
+        subject.identity = Some(super::Identity {
+            name,
+            kind: IdentityKind::ExplorerName,
+            basis: Basis::claim(crate::msg!(BasisTheExplorerSNameForTheAddress)),
+            code: None,
+            code_basis: None,
+            role_note: None,
+        });
+    }
     l.slots.insert(
         0,
         BriefSlot::Party {
             role: PartyRole::Subject,
-            party: brief_party(p),
+            party: subject,
         },
     );
     Some(l)

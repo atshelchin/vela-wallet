@@ -46,6 +46,20 @@ pub struct Gist {
     /// The request names no chain and none is set: the sections that need
     /// one wait (NoChain) until the chain field gives it.
     pub needs_chain: bool,
+    /// The request is valid on every chain (an EIP-7702 authorization for
+    /// chain ID 0, round 31, F5): a chain to pick is where to simulate it,
+    /// not one the request names; `needs_chain` says whether one is set.
+    #[serde(default)]
+    pub every_chain: bool,
+    /// The block the signer's own account code was read at (whether it is
+    /// delegated under EIP-7702, or a contract, or neither); `None`: not
+    /// read (round 31, F6).
+    #[serde(default)]
+    pub signer_code_read_at: Option<u64>,
+    /// The signer's account code was read (at an unknown block where
+    /// `signer_code_read_at` is `None`).
+    #[serde(default)]
+    pub signer_code_read: bool,
     /// An order that gives several groups of items for one payment back
     /// (a Seaport listing of many collections): the whole, in numbers, so
     /// no group stands for it. `None` otherwise.
@@ -57,6 +71,11 @@ pub struct Gist {
     pub plain_transfer: bool,
     /// When what the items say takes effect.
     pub when: When,
+    /// A batch of more than one call (EIP-5792): each call's own items, as
+    /// its data states them (`call` set), whatever a run shows; a call its
+    /// data says nothing readable of is a Call item. Empty otherwise.
+    #[serde(default)]
+    pub calls: Vec<GistItem>,
 }
 
 /// When a request's items take effect.
@@ -81,6 +100,13 @@ pub enum When {
     /// Not determined from the request (what a raw hash signs).
     #[default]
     NotDetermined,
+    /// Not determined by the signature alone: a contract that checks
+    /// signatures (the typed data's verifying contract, an ERC-1271
+    /// account such as a Safe accepting an owner's signature of a hash) may
+    /// accept it; anything happens only if someone submits it there and
+    /// that contract acts on it. `contract`: the verifying contract, where
+    /// the request names one.
+    IfSubmittedTo { contract: Option<String> },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +196,7 @@ pub struct GistItem {
     /// `party` is then the delegate and `account` whose rights it gets.
     pub scope: Option<GistParty>,
     /// How the account does it, when through a library it DELEGATECALLs
-    /// that elume identifies (a Safe's MultiSend batch): the library, not a
+    /// that Elume identifies (a Safe's MultiSend batch): the library, not a
     /// party of the item.
     pub through: Option<GistThrough>,
     /// A call whose function the contract's check decoded with an ABI (its
@@ -193,6 +219,23 @@ pub struct GistItem {
     pub account: Option<String>,
     /// The item comes from a CoW order's hook: its phase and target.
     pub via: Option<GistVia>,
+    /// An EIP-3009 authorization: the time before which it cannot be used
+    /// (`validAfter`; 0: from the start).
+    #[serde(default)]
+    pub usable_from: Option<GistUntil>,
+    /// The only address that may submit it (EIP-3009
+    /// `receiveWithAuthorization`: the payee, as the caller).
+    #[serde(default)]
+    pub caller: Option<GistParty>,
+    /// For a batch of calls (EIP-5792): the call (from 1) whose own data
+    /// states it; `None` elsewhere, and for what a run shows.
+    #[serde(default)]
+    pub call: Option<u32>,
+    /// A signature's item: how it is cancelled before it is submitted
+    /// (round 31, F2); `None` for anything else, and for a signature whose
+    /// scheme is not read here.
+    #[serde(default)]
+    pub cancel: Option<SignatureCancel>,
     /// The weakest basis among what the item rests on.
     pub basis: Basis,
     /// The statement in the full report this item restates.
@@ -232,15 +275,23 @@ pub enum GistKind {
     Control,
     /// A CoW order's hook, run around the settlement.
     Hook,
+    /// A signed authorization to transfer a token (EIP-3009
+    /// `TransferWithAuthorization` / `ReceiveWithAuthorization`): `amount`
+    /// of `asset` from `account` (or the signer) to `party` (the payee),
+    /// once, by whoever submits it (or only `caller`), between `usable_from`
+    /// and `usable_until`.
+    AuthorizeTransfer,
+    /// A signed cancellation of an EIP-3009 authorization (its nonce).
+    CancelAuthorization,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GistAsset {
     /// Its decimals, where known: the token's own answer once read, else
-    /// elume's token list (`from_list`).
+    /// Elume's token list (`from_list`).
     pub decimals: Option<u8>,
-    /// `symbol` and `decimals` are per elume's token list, until the token
-    /// itself is read (basis Claim: "elume's token list").
+    /// `symbol` and `decimals` are per Elume's token list, until the token
+    /// itself is read (basis Claim: "Elume's token list").
     pub from_list: bool,
     pub symbol: Option<String>,
     /// The token contract, checksummed; `None` for the native coin.
@@ -250,7 +301,7 @@ pub struct GistAsset {
     /// The symbol is the token contract's own answer (its `symbol()`).
     pub symbol_is_claim: bool,
     /// The native coin's symbol and decimals are per the chain directory
-    /// (ethereum-data.getvela.app), elume listing none for the chain.
+    /// (ethereum-data.getvela.app), Elume listing none for the chain.
     pub from_directory: bool,
     /// Who the token contract is, as far as the report establishes it.
     pub identity: Option<Identity>,
@@ -312,13 +363,13 @@ pub struct GistParty {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum PartyKnown {
-    /// In elume's tables for this chain; its code compared with the hash on file.
+    /// In Elume's tables for this chain; its code compared with the hash on file.
     Listed { code: identity::CodeIdentity },
     /// Named by its verified sources: reproduced here, or the channel's word.
     NamedBySource { reproduced: bool },
     /// An allow list or a token list names it (Safe deployments, Uniswap
     /// deployments, a token list): its publishers' claim, never a fact.
-    /// elume's own table with a code-hash match (`Listed`) and reproduced
+    /// Elume's own table with a code-hash match (`Listed`) and reproduced
     /// sources stay the stronger statements.
     OnList {
         lists: Vec<String>,
@@ -414,7 +465,7 @@ pub enum InferredFrom {
 pub struct GistThrough {
     /// Checksummed.
     pub address: String,
-    /// As elume's table names it: `Safe's MultiSendCallOnly 1.4.1`.
+    /// As Elume's table names it: `Safe's MultiSendCallOnly 1.4.1`.
     pub name: String,
 }
 
@@ -431,7 +482,13 @@ pub enum GistStanding {
     NonceUsed,
     /// It does nothing yet: `reason`, and `why` as the chain view's finding
     /// states it.
-    NotYetEffective { reason: NotYetReason, why: String },
+    NotYetEffective {
+        reason: NotYetReason,
+        why: String,
+        /// `why`, as a message.
+        #[serde(default)]
+        why_msg: Option<super::msg::Msg>,
+    },
     /// The chain was not read (yet): not determined.
     NotDetermined,
     /// The contract checks another domain than the one signed (its domain
@@ -534,8 +591,44 @@ pub struct GistVia {
 pub struct GistUntil {
     /// As the report shows it.
     pub text: String,
+    /// `text`, as a message.
+    #[serde(default)]
+    pub text_msg: Option<super::msg::Msg>,
     /// Never, or never in practice, by the report's own threshold.
     pub never: bool,
+}
+
+/// How a signed, not yet submitted signature is cancelled (round 31, F2):
+/// not by revoking an allowance, which leaves its nonce, but by using its
+/// nonce up.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SignatureCancel {
+    pub scheme: NonceScheme,
+    /// The contract's own function that uses the nonce up without the
+    /// signature being submitted (sent from the signer's account), where it
+    /// has one; `None`: only another signature for the same nonce,
+    /// submitted, does.
+    pub function_name: Option<String>,
+    /// Revoking the allowance (approve to 0, Permit2's lockdown) leaves
+    /// this signature usable until its deadline: true of every scheme here.
+    pub revoking_leaves_it_usable: bool,
+    /// What it rests on: the standard, or the contract's published code.
+    pub basis: Basis,
+}
+
+/// The nonce a signature is checked against.
+#[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum NonceScheme {
+    /// One counter per owner, raised by one at each permit (EIP-2612's
+    /// `nonces(owner)`, DAI's): this signature is for its current value.
+    PerOwner,
+    /// One counter per owner, token and spender (Permit2's allowance
+    /// signatures).
+    PerOwnerTokenSpender,
+    /// A bit in a bitmap per owner, any order (Permit2's signature
+    /// transfers, UniswapX orders through them).
+    Unordered,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -680,6 +773,7 @@ impl GistItem {
             count: 1,
             members: Vec::new(),
             counter_for_all: false,
+            cancel: None,
             fields: Vec::new(),
             total: None,
             operation: None,
@@ -694,6 +788,9 @@ impl GistItem {
             amount_max: None,
             account: None,
             via: None,
+            usable_from: None,
+            caller: None,
+            call: None,
             basis,
             source: GistSource {
                 section,
@@ -733,6 +830,14 @@ impl GistItem {
     }
     pub(super) fn via(mut self, via: Option<GistVia>) -> Self {
         self.via = via;
+        self
+    }
+    pub(super) fn usable_from(mut self, from: GistUntil) -> Self {
+        self.usable_from = Some(from);
+        self
+    }
+    pub(super) fn caller(mut self, caller: Option<GistParty>) -> Self {
+        self.caller = caller;
         self
     }
 }
@@ -798,7 +903,7 @@ pub(super) fn name_native(g: &mut Gist, symbol: &str) {
             a.from_directory = true;
         }
     };
-    for it in &mut g.items {
+    for it in g.items.iter_mut().chain(g.calls.iter_mut()) {
         if let Some(a) = it.asset.as_mut() {
             name(a);
         }
@@ -877,9 +982,11 @@ pub(super) fn party_at(address: &str, role: GistRole) -> Option<GistParty> {
     party(&value::address(address)?, role)
 }
 
-pub(super) fn until(text: impl Into<String>, never: bool) -> GistUntil {
+pub(super) fn until(text: impl Into<super::msg::Said>, never: bool) -> GistUntil {
+    let text: super::msg::Said = text.into();
     GistUntil {
-        text: text.into(),
+        text: text.text,
+        text_msg: text.msg,
         never,
     }
 }
@@ -917,25 +1024,20 @@ pub(super) const OWN: [&str; 3] = [
 
 /// What the gist does not reduce to items: `what` names it.
 fn not_reduced(what: &str) -> Finding {
-    Finding {
-        title: what.into(),
-        detail: "It is not reduced to the summary's items: the full report below says what is known about it."
-            .into(),
-        basis: Basis::inconclusive("not reduced to the summary's items"),
-        typed: None,
-    }
+    super::msg::finding_msg(
+        what,
+        msg!(NotReducedToItems),
+        Basis::inconclusive(crate::msg!(BasisNotReducedToTheSummarySItems)),
+    )
 }
 
 /// The items stand in for a simulation that does not show the effects.
 fn from_request() -> Finding {
-    Finding {
-        title: "What the request moves when it runs".into(),
-        detail: "The simulation does not show it, so the items here are what the request's data names, not \
-                 what running it shows."
-            .into(),
-        basis: Basis::inconclusive("the simulation does not show the request's effects"),
-        typed: None,
-    }
+    super::msg::finding_msg(
+        "What the request moves when it runs",
+        msg!(ItemsFromRequestData),
+        Basis::inconclusive(crate::msg!(BasisTheSimulationDoesNotShowTheRequest)),
+    )
 }
 
 // --- The gist of a request -------------------------------------------------------
@@ -960,7 +1062,7 @@ pub(super) struct Inputs<'a> {
     pub tokens: &'a [signature::TokenRead],
     /// For a CoW order: its verified app data's hooks, as items.
     pub hooks: &'a [GistItem],
-    /// The chain the request is on, for elume's per-chain tables.
+    /// The chain the request is on, for Elume's per-chain tables.
     pub chain: Option<u64>,
     /// The chain view's findings about one token: (token, title).
     pub chain_tokens: &'a [([u8; 20], &'static str)],
@@ -1038,6 +1140,7 @@ pub(super) fn build(i: &Inputs) -> Gist {
                 &[
                     "An authorization would be skipped",
                     "Whether an authorization applies is not determined",
+                    "An authorization is signed with a high s",
                 ],
             );
             if let Some(sim) = &report.simulation {
@@ -1130,12 +1233,34 @@ pub(super) fn build(i: &Inputs) -> Gist {
         }
         SignRequest::Calls(batch) => {
             let (mut fallback, mut controls) = (Vec::new(), Vec::new());
+            // The calls whose own data states nothing the scan reads: each
+            // gets its own Call item, in its place (never dropped because
+            // another call says something).
+            let mut unread: Vec<usize> = Vec::new();
             for (k, c) in batch.calls.iter().enumerate() {
-                let (ctl, rest) = split(scan(
-                    c.to.as_deref(),
-                    c.data.as_deref(),
-                    batch.from.as_deref(),
-                ));
+                let n = u32::try_from(k + 1).ok();
+                let tag = |mut it: GistItem| {
+                    it.call = n;
+                    it
+                };
+                let (ctl, rest) = split(
+                    scan(c.to.as_deref(), c.data.as_deref(), batch.from.as_deref())
+                        .into_iter()
+                        .map(&tag)
+                        .collect(),
+                );
+                let valued = c
+                    .value
+                    .as_deref()
+                    .and_then(super::report::native_amount)
+                    .is_some_and(|t| t != "0");
+                if ctl.is_empty() && rest.is_empty() && !(valued && c.data.is_none()) {
+                    unread.push(k);
+                }
+                let first = fallback.len();
+                if batch.calls.len() > 1 {
+                    g.calls.extend(ctl.iter().cloned());
+                }
                 controls.extend(ctl);
                 fallback.extend(rest);
                 // The value as the "Call N value" fact states it.
@@ -1145,20 +1270,32 @@ pub(super) fn build(i: &Inputs) -> Gist {
                     .and_then(super::report::native_amount)
                     .filter(|t| t != "0")
                 {
-                    fallback.push(
-                        GistItem::new(
-                            GistKind::Send,
+                    fallback.push(tag(GistItem::new(
+                        GistKind::Send,
+                        Basis::request(),
+                        GistSection::Facts,
+                        format!("Call {} value", k + 1),
+                    )
+                    .asset(native((batch.chain_id == Some(1)).then_some("ETH")))
+                    .amount(amount(text))
+                    .party(
+                        c.to.as_deref()
+                            .and_then(|t| party_at(t, GistRole::Recipient)),
+                    )));
+                }
+                if batch.calls.len() > 1 {
+                    g.calls.extend(fallback[first..].iter().cloned());
+                    if unread.last() == Some(&k) {
+                        let mut it = GistItem::new(
+                            GistKind::Call,
                             Basis::request(),
                             GistSection::Facts,
-                            format!("Call {} value", k + 1),
+                            format!("Call {}", k + 1),
                         )
-                        .asset(native((batch.chain_id == Some(1)).then_some("ETH")))
-                        .amount(amount(text))
-                        .party(
-                            c.to.as_deref()
-                                .and_then(|t| party_at(t, GistRole::Recipient)),
-                        ),
-                    );
+                        .party(c.to.as_deref().and_then(|t| party_at(t, GistRole::Target)));
+                        it.call = n;
+                        g.calls.push(it);
+                    }
                 }
             }
             simulated(&mut g, i.run, fallback);
@@ -1175,14 +1312,20 @@ pub(super) fn build(i: &Inputs) -> Gist {
                 swap(&mut g, 0, (called.len() == 1).then(|| called[0]), report);
             }
             g.items.extend(controls);
-            if g.items.is_empty() {
-                for (k, c) in batch.calls.iter().enumerate() {
+            // Each call no item states, in its place; every call when no
+            // item is left at all (a run that moved nothing of the signer's).
+            let none = g.items.is_empty();
+            for (k, c) in batch.calls.iter().enumerate() {
+                if none || unread.contains(&k) {
                     call(
                         &mut g,
                         c.to.as_deref(),
                         &format!("Call {}", k + 1),
                         "What these calls do",
                     );
+                    if let Some(it) = g.items.last_mut() {
+                        it.call = u32::try_from(k + 1).ok();
+                    }
                 }
             }
         }
@@ -1383,12 +1526,12 @@ pub(super) fn build(i: &Inputs) -> Gist {
             if let Some(a) = section.and_then(|s| s.app_data.as_ref()) {
                 g.items.extend(i.hooks.iter().cloned());
                 if matches!(a.status, SectionStatus::Pending { .. }) {
-                    g.gaps.push(Finding {
+                    g.gaps.push(Finding { title_msg: None, msg: None,
                         title: "Whether the order has hooks: its app data is still being fetched".into(),
                         detail: "Hooks (calls run around the settlement) are undetermined until a document that \
                                  hashes to the signed appData is read: not absent."
                             .into(),
-                        basis: Basis::inconclusive("the app data has not been read yet"),
+                        basis: Basis::inconclusive(crate::msg!(BasisTheAppDataHasNotBeenRead)),
                         typed: None,
                     });
                 }
@@ -1417,7 +1560,7 @@ pub(super) fn build(i: &Inputs) -> Gist {
                         .iter()
                         .chain(&s.unknowns)
                         .find(|f| {
-                            f.title == "Not a format elume recognizes"
+                            f.title == "Not a format Elume recognizes"
                                 || f.title == "What is signed cannot be computed unambiguously"
                                 || f.title == "The typed data could not be read"
                         })
@@ -1437,7 +1580,9 @@ pub(super) fn build(i: &Inputs) -> Gist {
                 }),
                 _ => None,
             };
-            match sign_in {
+            let sign_in =
+                sign_in.map(|d| crate::untrusted::cleaned(d, crate::untrusted::LABEL_CAP));
+            match sign_in.as_deref() {
                 Some(domain) => g.items.push(GistItem {
                     // The message's own fields, as the report lists them.
                     fields: report
@@ -1510,6 +1655,7 @@ pub(super) fn build(i: &Inputs) -> Gist {
                 &[
                     "An authorization would be skipped",
                     "Whether an authorization applies is not determined",
+                    "An authorization is signed with a high s",
                 ],
             );
         }
@@ -1582,15 +1728,11 @@ pub(super) fn build(i: &Inputs) -> Gist {
             g.items[*k].counter = None;
             g.items[*k].counter_for_all = false;
         }
-        g.gaps.push(Finding {
-            title: "What comes back for each item given".into(),
-            detail: format!(
-                "The order gives {given} items together for one item paid to the offerer: what comes back is not \
-                 split between what is given, so it is listed in the order above, not with each item here."
-            ),
-            basis: Basis::inconclusive("not reduced to the summary's items"),
-            typed: None,
-        });
+        g.gaps.push(super::msg::finding_msg(
+            "What comes back for each item given",
+            msg!(BackNotSplitPerItem, given: count(given)),
+            Basis::inconclusive(crate::msg!(BasisNotReducedToTheSummarySItems)),
+        ));
     } else if let [k] = shared.as_slice()
         && g.items[*k].count == 1
     {
@@ -1610,6 +1752,17 @@ pub(super) fn build(i: &Inputs) -> Gist {
         }
     }
     identify(&mut g, i.chain, report, i.codes);
+    // A batch's own items per call: their parties named the same way.
+    if !g.calls.is_empty() {
+        std::mem::swap(&mut g.items, &mut g.calls);
+        identify(&mut g, i.chain, report, i.codes);
+        std::mem::swap(&mut g.items, &mut g.calls);
+        for it in &mut g.calls {
+            if let Some(a) = it.asset.as_mut() {
+                a.settle();
+            }
+        }
+    }
     for it in &mut g.items {
         if let Some(a) = it.asset.as_mut() {
             a.settle();
@@ -1742,6 +1895,8 @@ fn shape(it: &GistItem) -> GistItem {
     }
     k.amount = None;
     k.source.title.clear();
+    // Calls of a batch alike are one group (the group names no one call).
+    k.call = None;
     k
 }
 
@@ -1797,6 +1952,9 @@ fn group(items: Vec<GistItem>) -> Vec<GistItem> {
             .collect();
         head.count = u32::try_from(run.len()).unwrap_or(u32::MAX);
         head.total = sum(run.iter().map(|m| m.amount.as_ref()));
+        if run.iter().any(|m| m.call != head.call) {
+            head.call = None;
+        }
         if let Some(a) = head.asset.as_mut() {
             a.token_id = None;
         }
@@ -1816,7 +1974,7 @@ fn group(items: Vec<GistItem>) -> Vec<GistItem> {
     out
 }
 
-/// Who an address is: elume's own tables, then the name its contract check
+/// Who an address is: Elume's own tables, then the name its contract check
 /// found.
 fn who(
     address: &str,
@@ -2197,7 +2355,7 @@ pub(super) fn state_minimum(report: &mut Report, run: Option<&Run>) {
     // One bound in the token's units: its fact, then the bound itself.
     let state = |report: &mut Report,
                  bound: &GistBound,
-                 label: String|
+                 label: super::msg::Msg|
      -> Option<(GistBound, num_bigint::BigUint)> {
         let n = bound.amount.text.parse::<num_bigint::BigUint>().ok()?;
         let x = super::signature::scaled(&n, decimals);
@@ -2206,12 +2364,12 @@ pub(super) fn state_minimum(report: &mut Report, run: Option<&Run>) {
             .contracts
             .iter_mut()
             .find(|c| c.title == bound.source.title)?;
+        let said: super::msg::Said = msg!(AmountInTokenUnits, amount: amount(&n, Some(decimals), Some(symbol.clone())), raw: big(&n), decimals: count(decimals)).into();
         section.facts.push(super::report::Fact {
-            label,
-            value: format!(
-                "{x} {symbol} ({n} raw unit{}; decimals {decimals} as the token's contract answers)",
-                if n == num_bigint::BigUint::from(1u8) { "" } else { "s" }
-            ),
+            label: label.text(),
+            label_msg: Some(label),
+            msg: said.msg,
+            value: said.text,
             basis: basis.clone(),
             typed: None,
         });
@@ -2225,26 +2383,12 @@ pub(super) fn state_minimum(report: &mut Report, run: Option<&Run>) {
     };
     let (min, quoted) = (item.counter_min.clone(), item.counter_quoted.clone());
     if let Some(q) = quoted
-        && let Some((b, _)) = state(
-            report,
-            &q,
-            format!(
-                "Quoted in the call, if {} is in the received token's units",
-                q.name
-            ),
-        )
+        && let Some((b, _)) = state(report, &q, msg!(TitleQuotedIfArg, arg: ident(&q.name)))
     {
         report.gist.items[k].counter_quoted = Some(b);
     }
     let Some(m) = min else { return };
-    let Some((b, n)) = state(
-        report,
-        &m,
-        format!(
-            "Minimum the call accepts, if {} is in the received token's units",
-            m.name
-        ),
-    ) else {
+    let Some((b, n)) = state(report, &m, msg!(TitleMinimumIfArg, arg: ident(&m.name))) else {
         return;
     };
     // Accepting much less than this run returned: said in numbers.
@@ -2252,16 +2396,27 @@ pub(super) fn state_minimum(report: &mut Report, run: Option<&Run>) {
         .as_ref()
         .and_then(|a| to_raw(&a.text, decimals).map(|r| (r, a.text.clone())));
     if let (Some((r, shown)), Some(sim)) = (returned, report.simulation.as_mut())
-        && n.clone() * 10u8 < r * 9u8
+        && n.clone() * 10u8 < r.clone() * 9u8
     {
         let title = "Accepts less than this run returned";
-        sim.heuristics.push(Finding {
-            title: title.into(),
-            detail: format!(
-                "The call's {} accepts as little as {} {symbol}, if it is in the received token's units; this run \
-                 returned {shown} {symbol}.",
-                b.name, b.amount.text
+        let detail = format!(
+            "The call's {} accepts as little as {} {symbol}, if it is in the received token's units; this run \
+             returned {shown} {symbol}.",
+            b.name, b.amount.text
+        );
+        let said = super::msg::Said::checked(
+            msg!(AcceptsLessThanReturned,
+                name: ident(&b.name),
+                least: amount(&n, Some(decimals), Some(symbol.clone())),
+                returned: amount(&r, Some(decimals), Some(symbol.clone()))
             ),
+            &detail,
+        );
+        sim.heuristics.push(Finding {
+            title_msg: None,
+            msg: said.msg,
+            title: title.into(),
+            detail: said.text,
             basis: Basis::Inference,
             typed: None,
         });
@@ -2312,10 +2467,9 @@ fn authorizations(tx: &Transaction, report: &Report) -> Vec<GistItem> {
         .iter()
         .enumerate()
         .filter(|(_, auth)| {
-            matches!(
-                super::delegation::judge(auth, tx.chain_id),
-                super::delegation::Tuple::Unsigned | super::delegation::Tuple::Signed { .. }
-            ) && !skipped_in_run(&auth.address)
+            let j = super::delegation::judge(auth, tx.chain_id);
+            (matches!(j, super::delegation::Tuple::Unsigned) || j.applies_as_written())
+                && !skipped_in_run(&auth.address)
         })
         .map(|(i, auth)| {
             let label = format!("Authorization {}", i + 1);
@@ -2501,6 +2655,7 @@ fn standing_of(
                 GistStanding::NotYetEffective {
                     reason,
                     why: f.detail.clone(),
+                    why_msg: f.msg.clone(),
                 },
                 Some(f.basis.clone()),
             );
@@ -2930,6 +3085,30 @@ pub(super) fn list_known(report: &mut Report) {
     }
 }
 
+/// The typed data's verifying contract, where its domain names one.
+pub(crate) fn classified_verifier(classified: &Classified) -> Option<String> {
+    match &classified.request {
+        SignRequest::TypedData(td) => td
+            .domain
+            .as_ref()
+            .and_then(|d| d.verifying_contract.as_deref())
+            .and_then(value::address)
+            .map(|a| value::checksum(&a)),
+        _ => None,
+    }
+}
+
+/// A `personal_sign` payload of exactly 32 bytes (not readable text): it
+/// may be a hash of anything.
+pub(crate) fn message_may_be_hash(m: &crate::sign_request::Message) -> bool {
+    match &m.content {
+        crate::sign_request::MessageContent::Bytes { hex } => {
+            hex.trim_start_matches("0x").len() == 64
+        }
+        crate::sign_request::MessageContent::Text { .. } => false,
+    }
+}
+
 /// When the items take effect, by the request's kind and the items' own.
 fn when_of(g: &Gist, classified: &Classified) -> When {
     match &classified.request {
@@ -2942,7 +3121,11 @@ fn when_of(g: &Gist, classified: &Classified) -> When {
             } else if g.items.iter().any(|i| {
                 matches!(
                     i.kind,
-                    GistKind::Allow | GistKind::AllowOnce | GistKind::AllowAll
+                    GistKind::Allow
+                        | GistKind::AllowOnce
+                        | GistKind::AllowAll
+                        | GistKind::AuthorizeTransfer
+                        | GistKind::CancelAuthorization
                 )
             }) {
                 When::OnSubmissionByHolder
@@ -2951,13 +3134,24 @@ fn when_of(g: &Gist, classified: &Classified) -> When {
                 .iter()
                 .all(|i| matches!(i.kind, GistKind::SignMessage | GistKind::SignIn))
             {
-                When::Never {
-                    why: NeverWhy::MessageOnly,
+                // A verifying contract checks the signature: what it does
+                // with it is that contract's, not the signature's.
+                match classified_verifier(classified) {
+                    Some(contract) => When::IfSubmittedTo {
+                        contract: Some(contract),
+                    },
+                    None => When::Never {
+                        why: NeverWhy::MessageOnly,
+                    },
                 }
             } else {
                 When::NotDetermined
             }
         }
+        // 32 bytes may be a hash of anything (a transaction's, a Safe
+        // transaction's): a contract that accepts an owner's signature of a
+        // hash (a Safe's eth_sign path) may act on it.
+        SignRequest::Message(m) if message_may_be_hash(m) => When::IfSubmittedTo { contract: None },
         SignRequest::Message(_) => When::Never {
             why: NeverWhy::MessageOnly,
         },
@@ -2967,7 +3161,7 @@ fn when_of(g: &Gist, classified: &Classified) -> When {
     }
 }
 
-/// Tokens the gist names but has no symbol for yet: elume's token list
+/// Tokens the gist names but has no symbol for yet: Elume's token list
 /// gives symbol and decimals for display, stated as the list's in a fact of
 /// the report; a token whose own answer differs from the list is a finding.
 pub(super) fn listed_tokens(report: &mut Report, chain: Option<u64>) {
@@ -2988,30 +3182,36 @@ pub(super) fn listed_tokens(report: &mut Report, chain: Option<u64>) {
                 a.from_list = true;
                 if !seen.contains(&address) {
                     seen.push(address.clone());
-                    facts.push(Fact {
-                        label: format!("Token {} (per elume's list)", address.to_ascii_lowercase()),
-                        value: format!("{symbol}, {decimals} decimals: per elume's token list ({issuer}) until the token is read"),
-                        basis: Basis::claim("elume's token list"),
-                        typed: None,
-                    });
+                    facts.push(super::msg::fact_msg(
+                        msg!(TitleTokenAtPerList, token: addr(address.to_ascii_lowercase())),
+                        msg!(TokenPerList, symbol: name(symbol), decimals: count(decimals), issuer: name(issuer)),
+                        Basis::claim(crate::msg!(BasisElumeSTokenList)),
+                    ));
                 }
             }
             Some(own) if a.symbol_is_claim && own != symbol && !seen.contains(&address) => {
                 seen.push(address.clone());
-                differs.push(Finding {
-                    title: "A token's answer differs from elume's list".into(),
+                differs.push(Finding { title_msg: None,
+                    msg: Some(msg!(TokenSymbolDiffersFromList,
+                        address: addr(&address),
+                        own: quote(own, super::msg::QuoteBy::Contract),
+                        issuer: name(issuer),
+                        symbol: name(symbol)
+                    )),
+                    title: "A token's answer differs from Elume's list".into(),
                     detail: format!(
-                        "{address} answers {own} as its symbol; elume's token list ({issuer}) has {symbol} for this \
+                        "{address} answers {own} as its symbol; Elume's token list ({issuer}) has {symbol} for this \
                          address on this chain."
                     ),
-                    basis: Basis::claim("the token's own symbol(), compared here with elume's token list"),
+                    basis: Basis::claim(crate::msg!(BasisTheTokenSOwnSymbolComparedHere)),
                     typed: None,
                 });
             }
             Some(_) => {}
         }
     };
-    for it in &mut report.gist.items {
+    let g = &mut report.gist;
+    for it in g.items.iter_mut().chain(g.calls.iter_mut()) {
         if let Some(a) = it.asset.as_mut() {
             each(a);
         }
@@ -3141,10 +3341,10 @@ fn decoded_calls(g: &mut Gist, classified: &Classified, report: &Report, chain: 
         }
         let decoding = match call.standing {
             super::arguments::AbiStanding::Reproduced
-            | super::arguments::AbiStanding::ListedCode => Basis::verified(
-                "decoded with the ABI of the code's own reproduced or published sources",
-            ),
-            _ => Basis::claim("decoded with the ABI a source channel serves, not reproduced here"),
+            | super::arguments::AbiStanding::ListedCode => {
+                Basis::verified(crate::msg!(BasisDecodedWithTheABIOfTheCode))
+            }
+            _ => Basis::claim(crate::msg!(BasisDecodedWithTheABIASourceChannel)),
         };
         let args = call
             .rows
@@ -3158,13 +3358,13 @@ fn decoded_calls(g: &mut Gist, classified: &Classified, report: &Report, chain: 
                     value: r.value.clone(),
                     note_basis: note.as_ref().map(|n| match n {
                         ArgNote::UtcTime { .. } | ArgNote::LowBitsAreTheSender => Basis::Inference,
-                        // A name from elume's tables or the report: no
+                        // A name from Elume's tables or the report: no
                         // stronger than the table or the decoding.
                         ArgNote::Named { .. } => weakest(
                             decoding.clone(),
-                            &Basis::claim("elume's tables or the report's cards"),
+                            &Basis::claim(crate::msg!(BasisElumeSTablesOrTheReportS)),
                         ),
-                        _ => Basis::verified("compared here with the request"),
+                        _ => Basis::verified(crate::msg!(BasisComparedHereWithTheRequest)),
                     }),
                     note,
                 }
@@ -3212,7 +3412,7 @@ pub(super) fn arg_note(
         }
         if let Some((symbol, _, issuer)) = super::token_list::listed(chain, &r.value) {
             return Some(ArgNote::Named {
-                name: format!("{symbol} ({issuer}'s token, per elume's token list)"),
+                name: format!("{symbol} ({issuer}'s token, per Elume's token list)"),
             });
         }
         let card = report

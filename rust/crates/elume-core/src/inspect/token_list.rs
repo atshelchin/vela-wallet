@@ -1,6 +1,6 @@
 //! A small list of the tokens a newcomer meets most, per chain, used only
 //! to show a token's symbol and decimals before the token itself is read
-//! (basis Claim: "elume's token list"); the token's own answer replaces it,
+//! (basis Claim: "Elume's token list"); the token's own answer replaces it,
 //! and a token whose answer differs is a finding. Never used to decide
 //! anything.
 //!

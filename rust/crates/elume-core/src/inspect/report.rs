@@ -43,9 +43,15 @@ pub const SCOPE: &str = "This is a classification, not a safety check. It identi
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Report {
     pub method: String,
+    /// `method`, as a message, where it is not a method's name ("not stated").
+    #[serde(default)]
+    pub method_msg: Option<super::msg::Msg>,
     /// The analysis this request would go to, in words.
     pub kind: String,
     pub scope: String,
+    /// `scope`, as a message.
+    #[serde(default)]
+    pub scope_msg: Option<super::msg::Msg>,
     /// The point of the request, as structured items restating what the
     /// sections below state: what the UI shows first.
     pub gist: Gist,
@@ -53,7 +59,7 @@ pub struct Report {
     pub brief: super::brief::Brief,
     /// The request's own fields, typed.
     pub request: Option<super::overview::RequestEnvelope>,
-    /// The request's chain, named (by elume's table or the chain directory).
+    /// The request's chain, named (by Elume's table or the chain directory).
     pub chain: Option<super::overview::ChainIdentity>,
     /// The page's first part: what the request means, what this run does,
     /// what may follow (the three questions), from the brief and the layers.
@@ -83,28 +89,48 @@ pub struct Report {
     pub digests: crate::digest::Digests,
     /// Each top-level call's three views: descriptor, ABI-decoded, raw.
     pub views: Vec<crate::views::CallViews>,
+    /// Whom the words address: the signer of a request, or a reader of a
+    /// transaction entered by its hash.
+    pub perspective: super::mined::Perspective,
+    /// A transaction entered by its hash: what the chain recorded, the
+    /// moment, and how the re-run compares.
+    pub mined: Option<super::mined::Mined>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Fact {
     pub label: String,
+    /// `label`, as a message (a static title's `Title*` id, or a title
+    /// built with its values); `None` where it is not one yet.
+    #[serde(default)]
+    pub label_msg: Option<super::msg::Msg>,
     pub value: String,
     /// How the value is known.
     pub basis: Basis,
     /// `value`'s values, typed, so the shell words it (round 21); `None`
     /// where the fact has none typed yet.
     pub typed: Option<super::details::StatementDetail>,
+    /// `value` as a message (core round 24): its id and slots, so the
+    /// shell words it; `None` where it is not one yet.
+    #[serde(default)]
+    pub msg: Option<super::msg::Msg>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub title: String,
+    /// `title`, as a message (see [`Fact::label_msg`]).
+    #[serde(default)]
+    pub title_msg: Option<super::msg::Msg>,
     pub detail: String,
     /// What the finding rests on.
     pub basis: Basis,
     /// `detail`'s values, typed, so the shell words it (round 21); `None`
     /// where the finding has none typed yet.
     pub typed: Option<super::details::StatementDetail>,
+    /// `detail` as a message (core round 24); `None` where it is not one yet.
+    #[serde(default)]
+    pub msg: Option<super::msg::Msg>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -116,21 +142,74 @@ pub struct ErrorView {
     /// all that matched; no contract was looked at). `None` otherwise.
     pub calldata: Option<super::arguments::CallView>,
     pub calldata_basis: Option<Basis>,
+    /// `detail` as a message, where it is one (a batch's rule, the fields
+    /// of an object of no shape Elume reads): the shell words it.
+    pub msg: Option<super::msg::Msg>,
 }
 
 pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
     let mut r = Builder::default();
     match &classified.envelope {
-        None => r.fact("Method", classified.method.name()),
+        None => r.fact(
+            "Method",
+            msg!(AsIdent, ident: ident(classified.method.name())),
+        ),
         Some(e) => {
-            r.fact("Method", "not stated: the request has no JSON-RPC envelope");
-            r.facts.push(Fact {
-                label: "Envelope".into(),
-                value: format!(
+            r.fact("Method", msg!(MethodNotStated));
+            let said: super::msg::Said = if e.shape == crate::sign_request::BATCH_SHAPE {
+                let fields = e
+                    .because
+                    .iter()
+                    .map(|f| super::msg::slot::ident(f.trim_matches('`')))
+                    .collect();
+                msg!(EnvelopeReadAsBatch, fields: list(fields, super::msg::MsgSep::Comma)).into()
+            } else {
+                // One sentence per shape (a small closed set, sign_request).
+                use super::msg::MsgId as I;
+                let fields: Vec<super::msg::MsgValue> = e
+                    .because
+                    .iter()
+                    .map(|f| {
+                        super::msg::slot::nested(msg!(InCode, ident: ident(f.trim_matches('`'))))
+                    })
+                    .collect();
+                let id = match e.shape.as_str() {
+                    "an EIP-7702 authorization list of one" => {
+                        Some(I::EnvelopeReadAsAuthorizationList)
+                    }
+                    "a transaction" => Some(I::EnvelopeReadAsTransaction),
+                    "EIP-712 typed data" => Some(I::EnvelopeReadAsTypedData),
+                    "an ERC-4337 user operation" => Some(I::EnvelopeReadAsUserOperation),
+                    "a Safe transaction (as Safe's interface exports it)" => {
+                        Some(I::EnvelopeReadAsSafeExport)
+                    }
+                    "an EIP-7702 authorization" => Some(I::EnvelopeReadAsAuthorization),
+                    _ => None,
+                };
+                let text = format!(
                     "none: read as {} because it has {}",
                     e.shape,
                     e.because.join(", ")
-                ),
+                );
+                match id {
+                    Some(id) => super::msg::Said::checked(
+                        super::msg::Msg::new(
+                            id,
+                            vec![(
+                                "fields",
+                                super::msg::slot::list(fields, super::msg::MsgSep::Comma),
+                            )],
+                        ),
+                        &text,
+                    ),
+                    None => text.into(),
+                }
+            };
+            r.facts.push(Fact {
+                label_msg: None,
+                msg: said.msg,
+                label: "Envelope".into(),
+                value: said.text,
                 basis: Basis::Inference,
                 typed: None,
             });
@@ -178,8 +257,10 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
         } else {
             classified.method.name().to_owned()
         },
+        method_msg: classified.envelope.is_some().then(|| msg!(NotStated)),
         kind: kind.to_owned(),
         scope: SCOPE.to_owned(),
+        scope_msg: Some(msg!(ReportScope)).filter(|m| m.text() == SCOPE),
         gist: Gist::default(),
         brief: super::brief::Brief::default(),
         request: None,
@@ -202,7 +283,7 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
                     (td.wallet_chain, td.domain.as_ref().and_then(|d| d.chain_id))
                     && wallet != domain
                 {
-                    s.risks.push(Finding {
+                    s.risks.push(Finding { title_msg: None, msg: None,
                         title: "The typed data is for another chain".into(),
                         detail: format!(
                             "The request states chain {wallet} beside the typed data; its domain names chain \
@@ -224,10 +305,15 @@ pub(super) fn report(classified: &Classified, slots: &[Slot]) -> Report {
         lists: super::context::ListsView::default(),
         digests: crate::digest::Digests::default(),
         views: Vec::new(),
+        perspective: super::mined::Perspective::Signer,
+        mined: None,
     }
 }
 
 pub(super) fn error(error: &ClassifyError) -> ErrorView {
+    use super::msg::{Msg, MsgSep};
+    use crate::sign_request::BatchRule;
+    let mut said: Option<Msg> = None;
     let (title, detail) = match error {
         ClassifyError::InvalidJson => (
             "Not valid JSON",
@@ -252,13 +338,32 @@ pub(super) fn error(error: &ClassifyError) -> ErrorView {
             "Malformed parameters",
             format!("The method is recognized but its parameters are not usable: {reason}."),
         ),
-        ClassifyError::UnknownObject => (
-            "Not a request elume reads",
-            "The object has no \"method\", and it is neither a transaction ({\"to\", \"data\", \"value\", …}), \
-             EIP-712 typed data ({\"types\", \"primaryType\", \"domain\", \"message\"}), an ERC-4337 user \
-             operation ({\"sender\", \"nonce\", \"callData\", …}) nor a Safe transaction as Safe exports it."
-                .to_owned(),
-        ),
+        ClassifyError::UnknownObject { keys } => {
+            let fields = keys.iter().map(super::msg::slot::ident).collect();
+            let m = msg!(UnknownObjectFields, fields: list(fields, MsgSep::Comma));
+            let text = m.text();
+            said = Some(m);
+            ("Not a request Elume reads", text)
+        }
+        ClassifyError::InvalidBatch { rule } => {
+            let m = match rule {
+                BatchRule::NoCalls => msg!(BatchNoCalls),
+                BatchRule::CallsNotList => msg!(BatchCallsNotList),
+                BatchRule::CallNotObject { call } => msg!(BatchCallNotObject, call: count(*call)),
+                BatchRule::CallEmpty { call } => msg!(BatchCallEmpty, call: count(*call)),
+                BatchRule::AtomicNotBool => msg!(BatchAtomicNotBool),
+                BatchRule::ChainsDiffer { first, second } => msg!(
+                    BatchChainsDiffer,
+                    first: ident(first.to_string()),
+                    second: ident(second.to_string())
+                ),
+                BatchRule::UnknownField { field } => msg!(BatchUnknownField, field: ident(field)),
+                BatchRule::PreparedCalls => msg!(BatchPreparedCalls),
+            };
+            let text = m.text();
+            said = Some(m);
+            ("This batch of calls cannot be read", text)
+        }
         ClassifyError::Ambiguous { shapes } => (
             "More than one way to read it",
             format!(
@@ -273,6 +378,23 @@ pub(super) fn error(error: &ClassifyError) -> ErrorView {
              \"data\", and \"from\" to simulate it)."
                 .to_owned(),
         ),
+        ClassifyError::TransactionLink { refusal } => {
+            use crate::tx_ref::LinkRefusal as R;
+            let m = match refusal {
+                R::Testnet { host, network } => {
+                    msg!(LinkTestnet, host: ident(host), network: name(network))
+                }
+                R::UserOperation { host } => msg!(LinkUserOperation, host: ident(host)),
+                R::SafeTransaction { host } => msg!(LinkSafeTransaction, host: ident(host)),
+                R::NetworkNotRun { host, chain_id } => {
+                    msg!(LinkNetworkNotRun, host: ident(host), chain: ident(chain_id.to_string()))
+                }
+                R::NotATransaction { host } => msg!(LinkNotATransaction, host: ident(host)),
+            };
+            let text = m.text();
+            said = Some(m);
+            ("This link is not looked up", text)
+        }
         ClassifyError::RawTransaction { kind } => (
             "A raw transaction",
             format!(
@@ -286,6 +408,7 @@ pub(super) fn error(error: &ClassifyError) -> ErrorView {
         detail,
         calldata: None,
         calldata_basis: None,
+        msg: said,
     }
 }
 
@@ -297,7 +420,7 @@ pub(super) fn error_for(error: &ClassifyError, input: &str) -> ErrorView {
         let text = input.trim().trim_matches('"');
         if let Some(call) = value::decode_hex(text).and_then(|d| super::arguments::reading_of(&d)) {
             view.detail.push_str(&format!(
-                " Its first four bytes match {} in elume's own table, and its arguments are read so below; another \
+                " Its first four bytes match {} in Elume's own table, and its arguments are read so below; another \
                  function can share those four bytes.",
                 call.signature
             ));
@@ -318,14 +441,19 @@ struct Builder {
     inferences: Vec<Finding>,
 }
 
+#[cfg(test)]
 const NOT_SET: &str = "not set";
 
 impl Builder {
     /// Every fact here is read from the request itself.
-    fn fact(&mut self, label: impl Into<String>, value: impl Into<String>) {
+    fn fact(&mut self, label: impl Into<super::msg::Said>, value: impl Into<super::msg::Said>) {
+        let label: super::msg::Said = label.into();
+        let said = value.into();
         self.facts.push(Fact {
-            label: label.into(),
-            value: value.into(),
+            label_msg: label.msg,
+            msg: said.msg,
+            label: label.text,
+            value: said.text,
             basis: Basis::request(),
             typed: None,
         });
@@ -334,24 +462,39 @@ impl Builder {
     fn opt_fact(&mut self, label: &str, value: Option<impl ToString>) {
         self.fact(
             label,
-            value.map_or_else(|| NOT_SET.to_owned(), |v| v.to_string()),
+            value.map_or_else(
+                || msg!(ValueNotSet).into(),
+                |v| request_value(&v.to_string()),
+            ),
         );
     }
 
-    fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    fn inference(
+        &mut self,
+        title: impl Into<super::msg::Said>,
+        detail: impl Into<super::msg::Said>,
+    ) {
+        let title: super::msg::Said = title.into();
+        let said = detail.into();
         self.inferences.push(Finding {
-            title: title.into(),
-            detail: detail.into(),
+            title_msg: title.msg,
+            msg: said.msg,
+            title: title.text,
+            detail: said.text,
             basis: Basis::Inference,
             typed: None,
         });
     }
 
     /// A property of the request as written (its shape, its fields).
-    fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    fn risk(&mut self, title: impl Into<super::msg::Said>, detail: impl Into<super::msg::Said>) {
+        let title: super::msg::Said = title.into();
+        let said = detail.into();
         self.risks.push(Finding {
-            title: title.into(),
-            detail: detail.into(),
+            title_msg: title.msg,
+            msg: said.msg,
+            title: title.text,
+            detail: said.text,
             basis: Basis::request(),
             typed: None,
         });
@@ -366,32 +509,31 @@ impl Builder {
             .as_deref()
             .and_then(value::parse_bigint)
             .and_then(|n| u64::try_from(n).ok());
-        let (text, basis) = match (sender, nonce) {
+        let (text, basis): (super::msg::Said, Basis) = match (sender, nonce) {
             (Some(sender), Some(nonce)) => (
-                format!(
-                    "{} (if the transaction is included)",
-                    value::hex(&crate::simulate::create_address(sender, nonce))
-                ),
+                msg!(
+                    AddressIfIncluded,
+                    address: addr(value::hex(&crate::simulate::create_address(sender, nonce)))
+                )
+                .into(),
                 Basis::verified(format!(
                     "computed here from the request's sender and nonce {nonce}: keccak(rlp([sender, nonce]))"
                 )),
             ),
             (None, _) => (
-                "unknown: the request names no sender".to_owned(),
-                Basis::inconclusive("CREATE's address follows from the sender and its nonce"),
+                msg!(CreateAddressNoSender).into(),
+                Basis::inconclusive(crate::msg!(BasisCREATESAddressFollowsFromTheSender)),
             ),
             (Some(_), None) => (
-                "unknown: it depends on the nonce, which the request leaves to the wallet"
-                    .to_owned(),
-                Basis::inconclusive(
-                    "CREATE's address follows from the sender's nonce when the transaction is included; the \
-                     simulation below shows it at the current nonce",
-                ),
+                msg!(CreateAddressNoNonce).into(),
+                Basis::inconclusive(crate::msg!(BasisCREATESAddressFollowsFromTheSender2)),
             ),
         };
         self.facts.push(Fact {
+            label_msg: None,
+            msg: text.msg,
             label: "Contract address".into(),
-            value: text,
+            value: text.text,
             basis,
             typed: None,
         });
@@ -420,9 +562,9 @@ impl Builder {
     /// is called, so no selector is said of it.
     fn calldata_facts_of(&mut self, data: Option<&str>, creation: bool) {
         match data {
-            None => self.fact("Calldata", "none"),
+            None => self.fact("Calldata", msg!(ValueNone)),
             Some(data) if creation => {
-                self.fact("Init code", byte_count(data));
+                self.fact("Init code", byte_count_msg(data));
                 if let Some(f) = self.facts.last_mut() {
                     f.typed = Some(super::StatementDetail::InitCode {
                         bytes: u32::try_from(data.len().saturating_sub(2) / 2).unwrap_or(u32::MAX),
@@ -430,7 +572,7 @@ impl Builder {
                 }
             }
             Some(data) => {
-                self.fact("Calldata", byte_count(data));
+                self.fact("Calldata", byte_count_msg(data));
                 if let Some(selector) = selector_of(data) {
                     self.fact("Function selector", selector);
                 }
@@ -442,30 +584,34 @@ impl Builder {
         self.fact(
             "Broadcast",
             if bare {
-                "not stated: a bare transaction object does not say whether it is sent or only signed"
+                msg!(BroadcastNotStated)
             } else if method == SignMethod::EthSendTransaction {
-                "yes: signed and sent to the network"
+                msg!(BroadcastYes)
             } else {
-                "no: signed only; whoever receives it can send it later"
+                msg!(BroadcastNo)
             },
         );
         self.opt_fact("From", tx.from.as_deref());
         self.fact(
             "To",
-            tx.to.as_deref().unwrap_or("none (no recipient field)"),
+            tx.to
+                .as_deref()
+                .map_or_else(|| msg!(ToNoRecipient).into(), request_value),
         );
         self.opt_fact("Value (wei, hex)", tx.value.as_deref());
         // The same number in the coin's own unit (the EVM's native coin has
         // 18 decimals on every chain): arithmetic on the field, nothing read.
-        if let Some(amount) = tx.value.as_deref().and_then(native_amount) {
-            self.fact("Value", format!("{amount} {}", native_coin(tx.chain_id)));
+        if let Some(v) = tx.value.as_deref()
+            && let Some(amount) = native_amount(v)
+        {
+            self.fact("Value", native_said(v, &amount, tx.chain_id));
         }
         self.opt_fact("Chain ID", tx.chain_id);
         if let Some(nonce) = &tx.nonce {
-            self.fact("Nonce", nonce);
+            self.fact("Nonce", request_value(nonce));
         }
         if let Some(gas) = &tx.gas {
-            self.fact("Gas limit", gas);
+            self.fact("Gas limit", request_value(gas));
         }
         self.calldata_facts_of(tx.data.as_deref(), tx.kind == CallKind::Deployment);
         for (i, auth) in tx.authorizations.iter().enumerate() {
@@ -475,20 +621,8 @@ impl Builder {
                 .chars()
                 .all(|c| c == '0');
             self.fact(
-                format!("Authorization {}", i + 1),
-                format!(
-                    "{} on {}",
-                    if clears {
-                        "clear the account's delegation (the zero address)".to_owned()
-                    } else {
-                        format!("delegate to {}", auth.address)
-                    },
-                    match auth.chain_id {
-                        Some(0) => "every chain (chain ID 0)".to_owned(),
-                        Some(id) => format!("chain {id}"),
-                        None => "an unstated chain".to_owned(),
-                    }
-                ),
+                msg!(TitleAuthorizationN, n: count(i + 1)),
+                authorization_said(auth, clears),
             );
             // Valid on every chain, if it is valid at all: not said of a
             // tuple whose signature recovers no signer.
@@ -515,33 +649,49 @@ impl Builder {
             }
             match super::delegation::judge(auth, tx.chain_id) {
                 super::delegation::Tuple::Unsigned => {}
-                super::delegation::Tuple::Signed { authority, .. } => {
+                super::delegation::Tuple::Signed {
+                    authority, form, ..
+                } => {
                     let who = crate::clear_signing::value::checksum(&authority);
+                    let is_sender = tx.from.as_deref().map(|f| f.eq_ignore_ascii_case(&who));
+                    let label = msg!(TitleAuthorizationNSignedBy, n: count(i + 1));
                     self.facts.push(Fact {
-                        label: format!("Authorization {} signed by", i + 1),
-                        value: if tx.from.as_deref().is_some_and(|f| f.eq_ignore_ascii_case(&who)) {
+                        label: label.text(),
+                        label_msg: Some(label),
+                        msg: None,
+                        value: if is_sender == Some(true) {
                             format!("{who}, the sender")
                         } else {
-                            format!("{who}, not the sender: it delegates that account, not the sender's")
+                            format!(
+                                "{who}, not the sender: it delegates that account, not the sender's"
+                            )
                         },
-                        basis: Basis::verified(
-                            "recovered here from the tuple's signature over keccak(0x05 ‖ rlp([chain_id, address, \
-                             nonce])), as EIP-7702 defines it",
-                        ),
-                        typed: None,
+                        basis: Basis::verified(crate::msg!(
+                            BasisRecoveredHereFromTheTupleSSignature
+                        )),
+                        typed: Some(super::StatementDetail::AuthorizationSigner {
+                            index: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                            signer: who.clone(),
+                            is_sender,
+                            form,
+                        }),
                     });
+                    if form == super::SignatureForm::HighS {
+                        self.high_s(i + 1, &who, true);
+                    }
                 }
                 super::delegation::Tuple::Skipped(why) => self.risk(
                     "An authorization would be skipped",
-                    format!(
-                        "Authorization {} would be skipped by the protocol: {why}. No delegation follows from it.",
-                        i + 1
-                    ),
+                    msg!(AuthorizationNWouldBeSkipped, n: count(i + 1), why: nested(why)),
                 ),
                 super::delegation::Tuple::Undetermined(why) => self.risks.push(Finding {
+                    title_msg: None,
+                    detail:
+                        msg!(AuthorizationNUndetermined, n: count(i + 1), why: nested(why.clone()))
+                            .text(),
+                    msg: Some(msg!(AuthorizationNUndetermined, n: count(i + 1), why: nested(why))),
                     title: "Whether an authorization applies is not determined".into(),
-                    detail: format!("Authorization {}: {why}.", i + 1),
-                    basis: Basis::inconclusive("not determined from the request"),
+                    basis: Basis::inconclusive(crate::msg!(BasisNotDeterminedFromTheRequest)),
                     typed: None,
                 }),
             }
@@ -552,85 +702,111 @@ impl Builder {
         }
         self.call_kind_inference(None, &tx.kind, tx.to.as_deref());
         self.permissions(tx.to.as_deref(), tx.data.as_deref(), tx.from.as_deref());
-        let (name, detail) = match tx.tx_type {
-            TxType::Unspecified => (
-                "not stated",
-                "No type and no type-specific fields: the wallet decides.",
-            ),
-            TxType::Legacy => ("legacy", "Taken from `type`, or from `gasPrice`."),
-            TxType::AccessList => (
-                "access list (EIP-2930)",
-                "Taken from `type`, or from `accessList`.",
-            ),
-            TxType::DynamicFee => (
-                "dynamic fee (EIP-1559)",
-                "Taken from `type`, or from the EIP-1559 fee fields.",
-            ),
-            TxType::Blob => (
-                "blob (EIP-4844)",
-                "Taken from `type`, or from the blob fields.",
-            ),
-            TxType::SetCode => (
-                "set code (EIP-7702)",
-                "Taken from `type`, or from the authorization list.",
-            ),
+        let (title, detail) = match tx.tx_type {
+            TxType::Unspecified => (msg!(TitleTxTypeNotStated), msg!(TxTypeNotStated)),
+            TxType::Legacy => (msg!(TitleTxTypeLegacy), msg!(TxTypeFromGasPrice)),
+            TxType::AccessList => (msg!(TitleTxTypeAccessList), msg!(TxTypeFromAccessList)),
+            TxType::DynamicFee => (msg!(TitleTxTypeDynamicFee), msg!(TxTypeFromFeeFields)),
+            TxType::Blob => (msg!(TitleTxTypeBlob), msg!(TxTypeFromBlobFields)),
+            TxType::SetCode => (msg!(TitleTxTypeSetCode), msg!(TxTypeFromAuthorizationList)),
         };
-        self.inference(format!("Transaction type: {name}"), detail);
+        self.inference(title, detail);
     }
 
     fn calls(&mut self, batch: &CallBatch) {
-        self.opt_fact("Version", batch.version.as_deref());
+        match batch.version.as_deref() {
+            Some(v) if !matches!(v, "1.0" | "2.0.0") => {
+                self.fact("Version", msg!(BatchVersionUnknown, version: ident(v)));
+            }
+            v => self.opt_fact("Version", v),
+        }
         if let Some(id) = &batch.id {
-            self.fact("Batch ID", id);
+            self.fact("Batch ID", request_value(id));
         }
         self.opt_fact("From", batch.from.as_deref());
         self.opt_fact("Chain ID", batch.chain_id);
+        let n = batch.calls.len();
+        // What atomicRequired obliges the wallet to do (EIP-5792).
         self.fact(
             "Atomic required",
             match batch.atomic_required {
-                Some(true) => "yes",
-                Some(false) => "no",
-                None => NOT_SET,
+                Some(true) => msg!(BatchAtomic, n: count(n)),
+                Some(false) => msg!(BatchNotAtomic, n: count(n)),
+                None => msg!(BatchAtomicityNotStated),
             },
         );
+        // How the batch is executed: the wallet's and the account's, not
+        // the request's.
+        self.inferences.push(Finding {
+            title_msg: None,
+            msg: Some(msg!(BatchExecutionUndetermined)),
+            title: "How the batch is executed".into(),
+            detail: msg!(BatchExecutionUndetermined).text(),
+            basis: Basis::inconclusive(crate::msg!(BasisEIP5792LeavesItToTheWallet)),
+            typed: None,
+        });
         self.fact(
             "Capabilities requested",
             if batch.capabilities.is_empty() {
-                "none".to_owned()
+                msg!(ValueNone)
             } else {
-                batch.capabilities.join(", ")
+                msg!(ItemList, items: list(
+                    batch
+                        .capabilities
+                        .iter()
+                        .map(|c| super::msg::slot::quote(c, super::msg::QuoteBy::Request))
+                        .collect(),
+                    super::msg::MsgSep::Comma
+                ))
             },
         );
+        for c in &batch.requested {
+            let label: super::msg::Said = match c.call {
+                Some(k) => msg!(TitleCallNCapability, n: count(k)).into(),
+                None => "Capability".into(),
+            };
+            let name = || super::msg::slot::quote(&c.name, super::msg::QuoteBy::Request);
+            self.fact(
+                label,
+                match (c.name.as_str(), &c.paymaster_host) {
+                    ("paymasterService", Some(host)) => {
+                        msg!(CapabilityPaymaster, host: ident(host))
+                    }
+                    ("paymasterService", None) => msg!(CapabilityPaymasterNoHost),
+                    _ if c.optional => msg!(CapabilityOptional, name: value(name())),
+                    _ => msg!(CapabilityRequired, name: value(name())),
+                },
+            );
+        }
         self.fact("Calls", batch.calls.len().to_string());
         for (i, call) in batch.calls.iter().enumerate() {
             let n = i + 1;
+            let to = call.to.as_deref().map_or_else(
+                || super::msg::slot::nested(msg!(ValueNone)),
+                super::msg::slot::addr,
+            );
+            let value = call.value.as_deref().map_or_else(
+                || super::msg::slot::nested(msg!(ValueNotSet)),
+                super::msg::slot::ident,
+            );
+            let calldata = super::msg::slot::nested(call.data.as_deref().map_or_else(
+                || msg!(ValueNone),
+                |d| match selector_of(d) {
+                    Some(sel) => msg!(ByteCountSelector, bytes: nested(byte_count_msg(d)), selector: sel(sel)),
+                    None => byte_count_msg(d),
+                },
+            ));
             self.fact(
-                format!("Call {n}"),
-                format!(
-                    "to {} · value {} · calldata {}",
-                    call.to.as_deref().unwrap_or("none"),
-                    call.value.as_deref().unwrap_or(NOT_SET),
-                    call.data.as_deref().map_or_else(
-                        || "none".to_owned(),
-                        |d| {
-                            match selector_of(d) {
-                                Some(sel) => format!("{} (selector {sel})", byte_count(d)),
-                                None => byte_count(d),
-                            }
-                        }
-                    ),
-                ),
+                msg!(TitleCallN, n: count(n)),
+                msg!(CallSummary, to: value(to), value: value(value), calldata: value(calldata)),
             );
             // The value in the coin's own unit, as for a transaction.
-            if let Some(amount) = call
-                .value
-                .as_deref()
-                .and_then(native_amount)
-                .filter(|a| a != "0")
+            if let Some(v) = call.value.as_deref()
+                && let Some(amount) = native_amount(v).filter(|a| a != "0")
             {
                 self.fact(
-                    format!("Call {n} value"),
-                    format!("{amount} {}", native_coin(batch.chain_id)),
+                    msg!(TitleCallNValue, n: count(n)),
+                    native_said(v, &amount, batch.chain_id),
                 );
             }
             self.call_kind_inference(Some(n), &call.kind, call.to.as_deref());
@@ -643,33 +819,32 @@ impl Builder {
     }
 
     fn call_kind_inference(&mut self, call: Option<usize>, kind: &CallKind, to: Option<&str>) {
-        let prefix = call.map_or_else(String::new, |n| format!("Call {n}: "));
+        // A batch's call: its number, then its kind.
+        let titled = |kind: super::msg::Msg| match call {
+            Some(n) => msg!(TitleCallNIs, n: count(n), kind: nested(kind)),
+            None => kind,
+        };
         match kind {
             CallKind::NativeTransfer => self.inference(
-                format!("{prefix}plain transfer, by shape"),
-                "There is no calldata, so no function is named. If the recipient is a contract, \
-                 its receive or fallback code still runs; this has not been checked.",
+                titled(msg!(TitleKindPlainTransfer)),
+                msg!(PlainTransferByShape),
             ),
             CallKind::ContractCall {
                 selector: Some(selector),
             } => self.inference(
-                format!("{prefix}contract call"),
-                format!(
-                    "Calls function {selector} on {}. The contract check below identifies the \
-                     function and decodes its arguments where it can; the ERC-7730 section shows \
-                     how a descriptor describes them, where one exists.",
-                    to.unwrap_or("the recipient")
-                ),
+                titled(msg!(TitleKindContractCall)),
+                match to {
+                    Some(to) => msg!(CallsFunctionOn, selector: sel(selector), to: addr(to)),
+                    None => msg!(CallsFunctionOnRecipient, selector: sel(selector)),
+                },
             ),
             CallKind::ContractCall { selector: None } => self.inference(
-                format!("{prefix}call without a function selector"),
-                "The calldata is shorter than 4 bytes, so it names no function; the \
-                 recipient's fallback code would receive it.",
+                titled(msg!(TitleKindCallWithoutSelector)),
+                msg!(CallWithoutSelector),
             ),
             CallKind::Deployment => self.inference(
-                format!("{prefix}contract deployment"),
-                "There is no recipient, so the calldata is used as init code for a new \
-                 contract. What that contract does has not been examined.",
+                titled(msg!(TitleKindContractDeployment)),
+                msg!(DeploymentInitCode),
             ),
         }
     }
@@ -677,22 +852,22 @@ impl Builder {
     fn typed_data(&mut self, td: &TypedData) {
         self.typed_data_facts(td);
         if td.version == TypedDataVersion::V1 {
-            self.fact("Structure", "a flat list of typed values (v1)");
+            self.fact("Structure", msg!(TypedDataFlatV1));
         }
     }
 
     fn typed_data_facts(&mut self, td: &TypedData) {
         self.fact(
             "Typed data version",
-            match td.version {
+            msg!(AsIdent, ident: ident(match td.version {
                 TypedDataVersion::V1 => "v1",
                 TypedDataVersion::V3 => "v3",
                 TypedDataVersion::V4 => "v4",
-            },
+            })),
         );
-        self.fact("Signer", &td.signer);
+        self.fact("Signer", signer_said(&td.signer));
         if let Some(primary) = &td.primary_type {
-            self.fact("Primary type", primary);
+            self.fact("Primary type", request_value(primary));
         }
         if let Some(domain) = &td.domain {
             self.domain_facts(domain);
@@ -705,110 +880,192 @@ impl Builder {
         self.opt_fact("Domain chain ID", domain.chain_id);
         self.opt_fact("Verifying contract", domain.verifying_contract.as_deref());
         if let Some(salt) = &domain.salt {
-            self.fact("Domain salt", salt);
+            self.fact("Domain salt", request_value(salt));
         }
     }
 
     fn message(&mut self, message: &Message) {
-        self.fact("Signer", &message.signer);
+        self.fact("Signer", signer_said(&message.signer));
         let bytes = match &message.content {
             MessageContent::Text { text } => Some(text.as_bytes().to_vec()),
             MessageContent::Bytes { hex } => value::decode_hex(hex),
         };
         if let Some(bytes) = bytes {
             self.facts.push(Fact {
+                label_msg: None,
+                msg: None,
                 label: "Signing digest (EIP-191)".into(),
                 value: value::hex(&eip191(&bytes)),
-                basis: Basis::verified(
-                    "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ message), as personal_sign defines it",
-                ),
+                basis: Basis::verified(crate::msg!(
+                    BasisComputedHereKeccak256X19EthereumSignedMessageN
+                )),
                 typed: None,
             });
         }
         match &message.content {
             MessageContent::Text { text } => {
-                self.fact("Content", "UTF-8 text");
-                self.fact("Text", text);
+                self.fact("Content", msg!(ContentUtf8Text));
+                self.fact("Text", request_value(text));
             }
             MessageContent::Bytes { hex } => {
                 self.fact(
                     "Content",
-                    format!("bytes that are not readable text, {}", byte_count(hex)),
+                    msg!(ContentBytesNotText, bytes: nested(byte_count_msg(hex))),
                 );
-                self.fact("Bytes", hex);
+                self.fact("Bytes", request_value(hex));
             }
         }
         if message.sign_in
             && let MessageContent::Text { text } = &message.content
         {
-            self.sign_in_fields(text);
+            self.sign_in_fields(text, &message.signer);
         }
         self.off_chain_unknowns();
         if let MessageContent::Text { text } = &message.content
             && !message.sign_in
             && let Some(what) = mentions(text)
         {
+            let detail = format!(
+                "The text mentions {what}. A message signature moves nothing by itself; what a verifier does \
+                 with it is not known from the request."
+            );
+            let said = super::msg::Said::checked(
+                msg!(MessageMentions, what: value(mentions_value(text))),
+                &detail,
+            );
             self.risks.push(Finding {
+                title_msg: None,
+                msg: said.msg,
                 title: "The message mentions what a transaction would".into(),
-                detail: format!(
-                    "The text mentions {what}. A message signature moves nothing by itself; what a verifier does \
-                     with it is not known from the request."
-                ),
-                basis: Basis::verified("read here from the message's text"),
+                detail: said.text,
+                basis: Basis::verified(crate::msg!(BasisReadHereFromTheMessageSText)),
                 typed: None,
             });
         }
         if message.sign_in {
+            let parsed = matches!(&message.content, MessageContent::Text { text } if siwe_fields(text).is_some());
             self.inference(
                 "Looks like Sign-In with Ethereum (EIP-4361)",
-                "The first line has the sign-in format. The domain it names has not been \
-                 checked against the site asking for the signature, and the rest of the \
-                 message has not been parsed.",
+                if parsed {
+                    msg!(SiweFieldsRead)
+                } else {
+                    msg!(SiweFieldsNotRead)
+                },
             );
         }
     }
 
     /// A Sign-In with Ethereum message's own fields, read from its lines as
     /// EIP-4361 lays them out (what each names is not checked here).
-    fn sign_in_fields(&mut self, text: &str) {
-        let read =
-            || Basis::verified("read from the message's own lines, as EIP-4361 lays them out");
+    fn sign_in_fields(&mut self, text: &str, signer: &str) {
+        use super::msg::MsgWord as W;
+        let read = || Basis::verified(crate::msg!(BasisReadFromTheMessageSOwnLines));
         let mut lines = text.lines();
         if let Some(domain) = lines
             .next()
             .and_then(|l| l.strip_suffix(" wants you to sign in with your Ethereum account:"))
         {
+            let v = crate::untrusted::cleaned(domain, crate::untrusted::LABEL_CAP);
             self.facts.push(Fact {
+                label_msg: None,
+                msg: Some(msg!(RequestText, text: quote(&v, super::msg::QuoteBy::Request))),
                 label: "Sign-in domain".into(),
-                value: domain.to_owned(),
+                value: v,
                 basis: read(),
                 typed: None,
             });
         }
         if let Some(account) = lines.next().filter(|l| l.starts_with("0x")) {
             self.facts.push(Fact {
+                label_msg: None,
+                msg: None,
                 label: "Sign-in account".into(),
                 value: account.trim().to_owned(),
                 basis: read(),
                 typed: None,
             });
+            // The account it names against the one asked to sign (round 31,
+            // F17): a session for one account, signed by another.
+            if let (Some(named), Some(me)) = (
+                crate::clear_signing::value::address(account.trim()),
+                crate::clear_signing::value::address(signer),
+            ) && named != me
+            {
+                let m = msg!(SiweAccountNotSigner,
+                    account: addr(&crate::clear_signing::value::checksum(&named)),
+                    signer: addr(&crate::clear_signing::value::checksum(&me))
+                );
+                self.risks.push(Finding {
+                    title_msg: None,
+                    detail: m.text(),
+                    msg: Some(m),
+                    title: "The sign-in account is not the signer".into(),
+                    basis: read(),
+                    typed: None,
+                });
+            }
         }
-        const FIELDS: [(&str, &str); 8] = [
-            ("URI: ", "URI"),
-            ("Version: ", "version"),
-            ("Chain ID: ", "chain ID"),
-            ("Nonce: ", "nonce"),
-            ("Issued At: ", "issued at"),
-            ("Expiration Time: ", "expiration time"),
-            ("Not Before: ", "not before"),
-            ("Request ID: ", "request ID"),
+        // The statement (EIP-4361's optional line after a blank one) and
+        // the resources, as the message's own fields (round 31, F17).
+        let all: Vec<&str> = text.lines().collect();
+        if all.get(2).is_some_and(|l| l.is_empty())
+            && all.get(4).is_some_and(|l| l.is_empty())
+            && all.get(5).is_some_and(|l| l.starts_with("URI: "))
+            && let Some(statement) = all.get(3)
+        {
+            let v = crate::untrusted::cleaned(statement, crate::untrusted::TEXT_CAP);
+            let label = msg!(TitleSignInField, field: word(W::SignInStatement));
+            self.facts.push(Fact {
+                label: label.text(),
+                label_msg: Some(label),
+                msg: Some(msg!(RequestText, text: quote(&v, super::msg::QuoteBy::Request))),
+                value: v,
+                basis: read(),
+                typed: None,
+            });
+        }
+        let resources: Vec<String> = siwe_fields(text)
+            .unwrap_or_default()
+            .iter()
+            .skip_while(|l| **l != "Resources:")
+            .skip(1)
+            .map_while(|l| l.strip_prefix("- "))
+            .map(|r| crate::untrusted::cleaned(r.trim(), crate::untrusted::TEXT_CAP))
+            .collect();
+        if !resources.is_empty() {
+            let label = msg!(TitleSignInField, field: word(W::SignInResources));
+            self.facts.push(Fact {
+                label: label.text(),
+                label_msg: Some(label),
+                msg: Some(msg!(RequestText, text: quote(&resources.join(" · "), super::msg::QuoteBy::Request))),
+                value: resources.join(" · "),
+                basis: read(),
+                typed: None,
+            });
+        }
+        const FIELDS: [(&str, W); 8] = [
+            ("URI: ", W::SignInUri),
+            ("Version: ", W::SignInVersion),
+            ("Chain ID: ", W::SignInChainId),
+            ("Nonce: ", W::SignInNonce),
+            ("Issued At: ", W::SignInIssuedAt),
+            ("Expiration Time: ", W::SignInExpirationTime),
+            ("Not Before: ", W::SignInNotBefore),
+            ("Request ID: ", W::SignInRequestId),
         ];
-        for line in text.lines() {
+        // By position only: a statement that contains "URI: " is never a field.
+        for line in siwe_fields(text).unwrap_or_default() {
             for (key, name) in FIELDS {
                 if let Some(v) = line.strip_prefix(key) {
+                    let v = crate::untrusted::cleaned(v, crate::untrusted::TEXT_CAP);
+                    let label = msg!(TitleSignInField, field: word(name));
                     self.facts.push(Fact {
-                        label: format!("Sign-in {name}"),
-                        value: v.trim().to_owned(),
+                        label: label.text(),
+                        label_msg: Some(label),
+                        msg: (!super::msg::is_bare(&v)).then(
+                            || msg!(RequestText, text: quote(&v, super::msg::QuoteBy::Request)),
+                        ),
+                        value: v,
                         basis: read(),
                         typed: None,
                     });
@@ -823,14 +1080,8 @@ impl Builder {
     /// The domain is what the message claims; only the wallet sees the
     /// origin asking for the signature.
     fn sign_in_checks(&mut self, text: &str) {
-        let read =
-            || Basis::verified("read from the message's own lines, as EIP-4361 lays them out");
-        let host = |uri: &str| -> Option<String> {
-            let rest = uri.split_once("://").map_or(uri, |(_, r)| r);
-            let authority = rest.split(['/', '?', '#']).next()?;
-            let h = authority.rsplit('@').next()?.split(':').next()?;
-            (!h.is_empty()).then(|| h.to_ascii_lowercase())
-        };
+        let read = || Basis::verified(crate::msg!(BasisReadFromTheMessageSOwnLines));
+        let host = |uri: &str| uri_host(uri);
         let Some(domain) = text
             .lines()
             .next()
@@ -838,26 +1089,38 @@ impl Builder {
         else {
             return;
         };
-        let domain_host = host(domain).unwrap_or_else(|| domain.to_ascii_lowercase());
-        self.inferences.push(Finding {
+        // The message's text, capped and cleaned before any slot shows it.
+        let domain = crate::untrusted::cleaned(domain, crate::untrusted::LABEL_CAP);
+        let domain = domain.as_str();
+        let domain_host = uri_host(domain)
+            .or_else(|| uri_host(&format!("https://{domain}")))
+            .unwrap_or_else(|| domain.to_ascii_lowercase());
+        self.inferences.push(Finding { title_msg: None,
+            msg: Some(msg!(SiweDomainIsClaim, domain: quote(domain, super::msg::QuoteBy::Request))),
             title: "The sign-in domain is the message's claim".into(),
             detail: format!(
                 "The message says {domain} asks for the signature. A wallet checks that against the site actually \
-                 asking (EIP-4361); elume cannot see that site, so the domain is only what the message states."
+                 asking (EIP-4361); Elume cannot see that site, so the domain is only what the message states."
             ),
-            basis: Basis::claim("the message's own first line"),
+            basis: Basis::claim(crate::msg!(BasisTheMessageSOwnFirstLine)),
             typed: None,
         });
+        // The fields where EIP-4361 puts them, never a statement's text.
+        let Some(fields) = siwe_fields(text) else {
+            return;
+        };
         let field = |key: &str| {
-            text.lines()
+            fields
+                .iter()
                 .find_map(|l| l.strip_prefix(key))
                 .map(str::trim)
         };
-        if let Some(uri) = field("URI: ")
+        let uri = field("URI: ").map(|u| crate::untrusted::cleaned(u, crate::untrusted::TEXT_CAP));
+        if let Some(uri) = uri.as_deref()
             && let Some(h) = host(uri)
             && h != domain_host
         {
-            self.risks.push(Finding {
+            self.risks.push(Finding { title_msg: None, msg: None,
                 title: "The sign-in URI is on another host than its domain".into(),
                 detail: format!(
                     "The message names {domain} as the site, and its URI {uri} is on {h}: the session it signs \
@@ -873,7 +1136,7 @@ impl Builder {
         }
         let mut in_resources = false;
         let mut others: Vec<String> = Vec::new();
-        for line in text.lines() {
+        for line in fields.iter().copied() {
             if line == "Resources:" {
                 in_resources = true;
                 continue;
@@ -894,6 +1157,8 @@ impl Builder {
         }
         if !others.is_empty() {
             self.risks.push(Finding {
+                title_msg: None,
+                msg: None,
                 title: "Sign-in resources on other hosts".into(),
                 detail: format!(
                     "The message grants resources on {} besides its domain {domain}.",
@@ -907,7 +1172,7 @@ impl Builder {
             });
         }
         match (field("Issued At: "), field("Expiration Time: ")) {
-            (_, None) => self.risks.push(Finding {
+            (_, None) => self.risks.push(Finding { title_msg: None, msg: None,
                 title: "The sign-in has no expiration time".into(),
                 detail: "The message states no Expiration Time: the session it signs into has no end it states."
                     .into(),
@@ -915,12 +1180,11 @@ impl Builder {
                 typed: Some(super::StatementDetail::SignInNoExpiry),
             }),
             (Some(issued), Some(expires)) => {
-                // RFC 3339 dates: their years, when far apart.
-                let year = |t: &str| t.get(..4).and_then(|y| y.parse::<i32>().ok());
-                if let (Some(a), Some(b)) = (year(issued), year(expires))
-                    && b - a >= 1
+                // RFC 3339 times, a year (365 days) or more apart.
+                if let (Some(a), Some(b)) = (super::rfc3339_unix(issued), super::rfc3339_unix(expires))
+                    && b.saturating_sub(a) >= 365 * 86_400
                 {
-                    self.risks.push(Finding {
+                    self.risks.push(Finding { title_msg: None, msg: None,
                         title: "The sign-in expires far in the future".into(),
                         detail: format!(
                             "Issued at {issued}, it expires at {expires}: the session it signs into lasts a year \
@@ -932,6 +1196,8 @@ impl Builder {
                             expires_at: expires.to_owned(),
                             issued_unix: super::rfc3339_unix(issued),
                             expires_unix: super::rfc3339_unix(expires),
+                            from_block: None,
+                            from_block_unix: None,
                         }),
                     });
                 }
@@ -950,22 +1216,7 @@ impl Builder {
             .trim_start_matches("0x")
             .chars()
             .all(|c| c == '0');
-        self.fact(
-            "Authorization 1",
-            format!(
-                "{} on {}",
-                if clears {
-                    "clear the account's delegation (the zero address)".to_owned()
-                } else {
-                    format!("delegate to {}", auth.address)
-                },
-                match auth.chain_id {
-                    Some(0) => "every chain (chain ID 0)".to_owned(),
-                    Some(id) => format!("chain {id}"),
-                    None => "an unstated chain".to_owned(),
-                }
-            ),
-        );
+        self.fact("Authorization 1", authorization_said(auth, clears));
         self.opt_fact("Authorization nonce", auth.nonce.as_deref());
         if let Some(s) = &b.signer {
             self.fact("Account asked to sign", s);
@@ -980,23 +1231,30 @@ impl Builder {
                 .and_then(|n| u64::try_from(n).ok()),
         ) {
             self.facts.push(Fact {
+                label_msg: None,
+                msg: None,
                 label: "Authorization hash (EIP-7702)".into(),
                 value: value::hex(&super::delegation::authorization_hash(
                     &num_bigint::BigUint::from(chain),
                     a,
                     nonce,
                 )),
-                basis: Basis::verified(
-                    "computed here: keccak256(0x05 ‖ rlp([chain_id, address, nonce])), as EIP-7702 defines it",
-                ),
+                basis: Basis::verified(crate::msg!(BasisComputedHereKeccak2560x05RlpChainId)),
                 typed: None,
             });
         }
         if auth.chain_id == Some(0) && !matches!(judge(auth, Some(0)), Tuple::Skipped(_)) {
             self.risk(
                 "An authorization valid on every chain",
-                "The authorization is for chain ID 0: the same signed tuple delegates the account on every EVM \
-                 chain where the account's nonce matches it, not only on one.",
+                if clears {
+                    "The authorization is for chain ID 0 and names the zero address: the same signed tuple clears \
+                     the account's delegation on every EVM chain where the account's nonce matches it, not only on \
+                     one."
+                } else {
+                    "The authorization is for chain ID 0: the same signed tuple delegates the account on every EVM \
+                     chain where the account's nonce matches it, not only on one. The delegate's code was looked up \
+                     on the request's chain only: on another chain the same address may hold other code, or none."
+                },
             );
             if let Some(f) = self.risks.last_mut() {
                 f.typed = Some(super::StatementDetail::AuthorizationAllChains {
@@ -1008,22 +1266,33 @@ impl Builder {
         }
         match judge(auth, auth.chain_id) {
             Tuple::Unsigned => self.facts.push(Fact {
+                label_msg: None,
+                msg: Some(msg!(TupleUnsigned)),
                 label: "Signature".into(),
-                value: "none: the tuple is still to be signed".into(),
+                value: msg!(TupleUnsigned).text(),
                 basis: Basis::request(),
                 typed: None,
             }),
-            Tuple::Signed { authority, .. } => {
+            Tuple::Signed {
+                authority, form, ..
+            } => {
                 let who = value::checksum(&authority);
                 self.facts.push(Fact {
+                    label_msg: None,
+                    msg: None,
                     label: "Authorization 1 signed by".into(),
                     value: who.clone(),
-                    basis: Basis::verified(
-                        "recovered here from the tuple's signature over keccak(0x05 ‖ rlp([chain_id, address, \
-                         nonce])), as EIP-7702 defines it",
-                    ),
-                    typed: None,
+                    basis: Basis::verified(crate::msg!(BasisRecoveredHereFromTheTupleSSignature)),
+                    typed: Some(super::StatementDetail::AuthorizationSigner {
+                        index: 1,
+                        signer: who.clone(),
+                        is_sender: None,
+                        form,
+                    }),
                 });
+                if form == super::SignatureForm::HighS {
+                    self.high_s(1, &who, false);
+                }
                 if b.signer
                     .as_deref()
                     .and_then(value::address)
@@ -1031,53 +1300,79 @@ impl Builder {
                 {
                     self.risk(
                         "The signature is another account's",
-                        format!(
-                            "The tuple's signature recovers {who}, not the account asked to sign it: it delegates \
-                             {who}'s account."
-                        ),
+                        msg!(SignatureIsAnothers, who: addr(&who)),
                     );
                 }
             }
             Tuple::Skipped(why) => self.risk(
                 "An authorization would be skipped",
-                format!(
-                    "The authorization would be skipped by the protocol: {why}. No delegation follows from it."
-                ),
+                msg!(AuthorizationWouldBeSkipped, why: nested(why)),
             ),
             Tuple::Undetermined(why) => self.risks.push(Finding {
+                title_msg: None,
+                detail: msg!(AuthorizationUndetermined, why: nested(why.clone())).text(),
+                msg: Some(msg!(AuthorizationUndetermined, why: nested(why))),
                 title: "Whether an authorization applies is not determined".into(),
-                detail: format!("{why}."),
-                basis: Basis::inconclusive("not determined from the request"),
+                basis: Basis::inconclusive(crate::msg!(BasisNotDeterminedFromTheRequest)),
                 typed: None,
             }),
         }
         self.inference(
             "What the signed authorization does",
-            "Signed, this tuple is a permission anyone holding it can include in an EIP-7702 transaction \
-             (type 4), sent by any account: the protocol then sets the signer's account code to the delegate's, \
-             and that code controls everything the account holds, until another authorization replaces it.",
+            msg!(SignedAuthorizationDoes),
         );
+    }
+
+    /// An authorization signed with a high s: refused as written, valid
+    /// once anyone flips s (round 23, review 6 finding 3).
+    fn high_s(&mut self, index: usize, who: &str, in_transaction: bool) {
+        self.risks.push(Finding { title_msg: None, msg: None,
+            title: "An authorization is signed with a high s".into(),
+            detail: format!(
+                "Authorization {index}'s s value is in the upper half of the curve order, which EIP-7702 refuses \
+                 as written{}. Its standard twin (s replaced by n − s, the parity flipped), which anyone holding \
+                 the tuple can compute, is a valid authorization signed by {who}: the delegation can follow from \
+                 it.",
+                if in_transaction {
+                    ", so this transaction skips it"
+                } else {
+                    ""
+                }
+            ),
+            basis: Basis::verified(
+                crate::msg!(BasisRecoveredHereFromTheTupleSSignature2),
+            ),
+            typed: Some(super::StatementDetail::AuthorizationHighS {
+                index: u32::try_from(index).unwrap_or(u32::MAX),
+                signer: who.to_owned(),
+                in_transaction,
+            }),
+        });
     }
 
     fn raw_sign(&mut self, raw: &RawSign) {
         self.fact("Signer", &raw.signer);
         self.fact("Data", &raw.data);
-        self.fact("Length", byte_count(&raw.data));
+        self.fact("Length", byte_count_msg(&raw.data));
         // The two digests a wallet may sign, to compare with the wallet's.
         if let Some(bytes) = value::decode_hex(&raw.data) {
             self.facts.push(Fact {
+                label_msg: None,
+                msg: None,
                 label: "Digest if the wallet adds the message prefix".into(),
                 value: value::hex(&eip191(&bytes)),
-                basis: Basis::verified(
-                    "computed here: keccak256(\"\\x19Ethereum Signed Message:\\n\" ‖ length ‖ bytes), as EIP-191 and geth define it",
-                ),
+                basis: Basis::verified(crate::msg!(
+                    BasisComputedHereKeccak256X19EthereumSignedMessageN2
+                )),
                 typed: None,
             });
             if bytes.len() == 32 {
                 self.facts.push(Fact {
+                    label_msg: None,
+                    msg: None,
                     label: "Digest if the wallet signs the bytes as they are".into(),
                     value: value::hex(&bytes),
-                    basis: Basis::verified("the 32 bytes themselves, as the request carries them"),
+                    basis: Basis::verified(crate::msg!(BasisThe32BytesThemselvesAsTheRequest)),
                     typed: None,
                 });
             }
@@ -1088,20 +1383,20 @@ impl Builder {
     /// What holds for every off-chain message signature: the request does
     /// not say what accepts it, nor where.
     fn off_chain_unknowns(&mut self) {
-        let open = || Basis::inconclusive("not determined from the request");
+        let open = || Basis::inconclusive(crate::msg!(BasisNotDeterminedFromTheRequest));
         self.risks.push(Finding {
+            title_msg: None,
+            msg: Some(msg!(WhatAcceptsSignature)),
             title: "What accepts this signature".into(),
-            detail: "A message signature is checked by whatever code or service it is handed to; the request does \
-                     not say which, so what it is accepted as is not determined."
-                .into(),
+            detail: msg!(WhatAcceptsSignature).text(),
             basis: open(),
             typed: None,
         });
         self.risks.push(Finding {
+            title_msg: None,
+            msg: Some(msg!(WhereSignatureUsed)),
             title: "Where this signature is used".into(),
-            detail: "Nothing in a message signature binds it to a site, contract or chain unless its text does; \
-                     where it will be used is not determined from the request."
-                .into(),
+            detail: msg!(WhereSignatureUsed).text(),
             basis: open(),
             typed: None,
         });
@@ -1109,49 +1404,41 @@ impl Builder {
 
     fn user_operation(&mut self, op: &UserOperation, bare: bool) {
         match &op.source {
-            UserOpSource::Bundler if bare => {
-                self.fact("Submitted as", "not stated: the operation was pasted alone")
-            }
-            UserOpSource::Bundler => {
-                self.fact("Submitted as", "eth_sendUserOperation (bundler RPC)")
-            }
+            UserOpSource::Bundler if bare => self.fact("Submitted as", msg!(SubmittedNotStated)),
+            UserOpSource::Bundler => self.fact("Submitted as", msg!(SubmittedToBundler)),
             UserOpSource::TypedData(td) => {
-                self.fact("Submitted as", "an EIP-712 signature over the operation");
+                self.fact("Submitted as", msg!(SubmittedAsTypedData));
                 self.typed_data_facts(td);
                 self.inference(
                     "Treated as a user operation, not plain typed data",
-                    format!(
-                        "Primary type {} is a known signing format for ERC-4337 operations \
-                         (EntryPoint v0.8+, or Safe's 4337 module), so it is classified by what \
-                         the operation would do. This rests on the type's name and fields alone.",
-                        td.primary_type.as_deref().unwrap_or("?")
+                    msg!(TreatedAsUserOperation,
+                        primary: quote(td.primary_type.as_deref().unwrap_or("?"), super::msg::QuoteBy::Request)
                     ),
                 );
             }
         }
-        self.fact("Sender (smart account)", &op.sender);
-        self.fact("Nonce", &op.nonce);
+        self.fact("Sender (smart account)", request_value(&op.sender));
+        self.fact("Nonce", request_value(&op.nonce));
         self.opt_fact("EntryPoint", op.entry_point.as_deref());
         self.opt_fact("Chain ID", op.chain_id);
         self.fact(
             "Deploys the account first",
             if op.deploys_account {
-                "yes (initCode / factory is set)"
+                msg!(DeploysAccountYes)
             } else if op.eip7702_marker {
-                "no: initCode is the EIP-7702 marker (EntryPoint v0.8+), so the sender is an EIP-7702 account"
+                msg!(DeploysAccountEip7702)
             } else {
-                "no"
+                msg!(DeploysAccountNo)
             },
         );
         if op.deploys_account {
             self.opt_fact("Factory", op.factory.as_deref());
             if let Some(data) = &op.factory_data {
-                self.fact("Factory data", byte_count(data));
+                self.fact("Factory data", byte_count_msg(data));
             }
             self.inference(
                 "Where the account is deployed is the factory's choice",
-                "The EntryPoint calls the factory and requires it to create exactly the sender named here; \
-                 whether it does depends on the factory's code, which the simulation below runs.",
+                msg!(FactoryChoosesAccount),
             );
         }
         self.opt_fact("Paymaster", op.paymaster.as_deref());
@@ -1160,93 +1447,91 @@ impl Builder {
 
         match (op.entry_point.as_deref(), op.entry_point_version) {
             (Some(_), Some(version)) => self.inference(
-                format!("EntryPoint {}", version_name(version)),
-                "The address matches a canonical EntryPoint deployment. That the contract at \
-                 this address on this chain is that deployment has not been verified.",
+                msg!(TitleEntryPointVersion, version: ident(version_name(version))),
+                msg!(EntryPointCanonical),
             ),
             (Some(address), None) => self.risk(
                 "Unrecognized EntryPoint",
-                format!(
-                    "{address} is not one of the canonical EntryPoint deployments (v0.6 to v0.9). \
-                     The operation would be validated by code nobody has identified here."
-                ),
+                msg!(EntryPointUnrecognized, address: addr(address)),
             ),
-            (None, _) => self.inference(
-                "EntryPoint not stated",
-                "The request does not name the EntryPoint, so its version is unknown.",
-            ),
+            (None, _) => self.inference("EntryPoint not stated", msg!(EntryPointNotStated)),
         }
         self.inference(
             "The account's own call is interpreted by its code",
-            "callData is interpreted by the smart account's code, which varies by account \
-             implementation; it is rendered below only if the ERC-7730 registry describes \
-             that account.",
+            msg!(AccountCallInterpretedByCode),
         );
     }
 }
 
 fn note_finding(note: &Note) -> Finding {
     if let Note::BadChecksum { addresses } = note {
+        let m = msg!(BadChecksum,
+            addresses: list(addresses.iter().map(super::msg::slot::addr).collect(), super::msg::MsgSep::Comma),
+            n: count(addresses.len())
+        );
         return Finding {
+            title_msg: None,
+            detail: m.text(),
+            msg: Some(m),
             title: "An address fails its checksum".into(),
-            detail: format!(
-                "{} {} written in mixed case that is not {} EIP-55 checksum: a typo or a hand edit can give \
-                 this. The address is read as its hex digits; whether it is the one meant is not known.",
-                addresses.join(", "),
-                if addresses.len() == 1 { "is" } else { "are" },
-                if addresses.len() == 1 { "its" } else { "their" }
-            ),
-            basis: Basis::verified(
-                "the case of each letter compared here with the EIP-55 checksum",
-            ),
+            basis: Basis::verified(crate::msg!(BasisTheCaseOfEachLetterComparedHere)),
             typed: None,
         };
     }
-    let (title, detail) = match note {
-        Note::BadChecksum { .. } => unreachable!("said above"),
-        Note::ParamsSwapped => (
-            "Parameters in non-standard order",
-            "The signer address and the data are swapped relative to the method's \
-             specification. Wallets accept this, but a well-maintained app does not send it.",
-        ),
-        Note::NoDomainSeparator => (
-            "No domain separator",
-            "eth_signTypedData v1 binds the signature to no app, contract or chain: \
-             anything that accepts these fields will accept this signature.",
-        ),
-        Note::DomainWithoutChainId => (
-            "Domain has no chain ID",
-            "The signature is not bound to one chain and may be replayable on others.",
-        ),
-        Note::LooksLikeHash => (
-            "Data may be a hash",
-            "The 32 bytes to sign are not readable. If they are a hash, it could be the hash \
-             of anything, including a transaction.",
-        ),
-        Note::BlindSigning => (
-            "Blind signature",
-            "eth_sign asks to sign 32 bytes the request cannot show the meaning of. The JSON-RPC \
-             specification and geth prepend \"\\x19Ethereum Signed Message:\\n32\" before signing; some \
-             wallets sign the bytes as they are, and a raw hash signed so can be a transaction's. Which \
-             of the two this wallet does is not determined from the request, nor what the bytes \
-             authorize.",
-        ),
+    if let Note::DuplicateKeys { keys } = note {
+        let m = msg!(DuplicateKeys,
+            keys: list(keys.iter().map(super::msg::slot::ident).collect(), super::msg::MsgSep::Comma),
+            n: count(keys.len())
+        );
+        return Finding {
+            title_msg: None,
+            detail: m.text(),
+            msg: Some(m),
+            title: "A key appears twice in the typed data".into(),
+            basis: Basis::verified(crate::msg!(BasisReadHereFromTheRequestSJSON)),
+            typed: None,
+        };
+    }
+    if let Note::HiddenCharacters { code_points } = note {
+        let m = msg!(HiddenCharacters,
+            points: list(code_points.iter().map(super::msg::slot::ident).collect(), super::msg::MsgSep::Comma)
+        );
+        return Finding {
+            title_msg: None,
+            detail: m.text(),
+            msg: Some(m),
+            title: "The message holds hidden or direction-changing characters".into(),
+            basis: Basis::verified(crate::msg!(BasisReadHereFromTheMessageSText)),
+            typed: None,
+        };
+    }
+    let (title, m) = match note {
+        Note::BadChecksum { .. } | Note::DuplicateKeys { .. } | Note::HiddenCharacters { .. } => {
+            unreachable!("said above")
+        }
+        Note::ParamsSwapped => ("Parameters in non-standard order", msg!(NoteParamsSwapped)),
+        Note::NoDomainSeparator => ("No domain separator", msg!(NoteNoDomainSeparator)),
+        Note::DomainWithoutChainId => ("Domain has no chain ID", msg!(NoteDomainWithoutChainId)),
+        Note::LooksLikeHash => ("Data may be a hash", msg!(NoteLooksLikeHash)),
+        Note::BlindSigning => ("Blind signature", msg!(NoteBlindSigning)),
         Note::DelegatesAccount => (
             "Delegates the account (EIP-7702)",
-            "The transaction carries EIP-7702 authorizations: each one the protocol applies sets \
-             its signer's account code to the listed contract, which then controls everything that \
-             account holds. Whether each applies is stated with it.",
+            msg!(NoteDelegatesAccount),
         ),
     };
     Finding {
+        title_msg: None,
+        detail: m.text(),
+        msg: Some(m),
         title: title.to_owned(),
-        detail: detail.to_owned(),
         // That the method is eth_sign is the request's; how the wallet signs
         // it is not determined from it.
         basis: if matches!(note, Note::BlindSigning) {
-            Basis::inconclusive(
-                "whether the wallet prepends the message prefix is not determined from the request",
-            )
+            Basis::inconclusive(crate::msg!(BasisWhetherTheWalletPrependsTheMessagePrefix))
+        } else if matches!(note, Note::LooksLikeHash) {
+            // 32 unreadable bytes are the request's; that they may be a
+            // hash is Elume's reading (round 31, F16).
+            Basis::Inference
         } else {
             Basis::request()
         },
@@ -1263,9 +1548,72 @@ fn version_name(version: EntryPointVersion) -> &'static str {
     }
 }
 
-fn byte_count(hex: &str) -> String {
-    let n = hex.len().saturating_sub(2) / 2;
-    format!("{n} byte{}", if n == 1 { "" } else { "s" })
+/// A hex string's length in bytes, as a message.
+fn byte_count_msg(hex: &str) -> super::msg::Msg {
+    msg!(ByteCount, n: count(hex.len().saturating_sub(2) / 2))
+}
+
+/// An authorization's tuple, as its fact says it: whom it delegates to (or
+/// that it clears the delegation), on which chain.
+fn authorization_said(auth: &crate::sign_request::Authorization, clears: bool) -> super::msg::Msg {
+    use super::msg::MsgId as I;
+    // One sentence per chain scope (core round 29): each language words "on
+    // every chain" / "on chain N" / "on an unstated chain" in its own case.
+    let id = match (auth.chain_id, clears) {
+        (Some(0), false) => I::AuthorizationDelegateOnEvery,
+        (Some(_), false) => I::AuthorizationDelegateOnChain,
+        (None, false) => I::AuthorizationDelegateOnUnstated,
+        (Some(0), true) => I::AuthorizationClearOnEvery,
+        (Some(_), true) => I::AuthorizationClearOnChain,
+        (None, true) => I::AuthorizationClearOnUnstated,
+    };
+    let mut slots: Vec<(&str, super::msg::MsgValue)> = Vec::new();
+    if !clears {
+        slots.push(("address", super::msg::slot::addr(&auth.address)));
+    }
+    if let Some(n) = auth.chain_id.filter(|n| *n != 0) {
+        slots.push(("id", super::msg::slot::ident(n)));
+    }
+    super::msg::Msg::new(id, slots)
+}
+
+/// The account the request names to sign, or that it names none.
+fn signer_said(signer: &str) -> super::msg::Said {
+    if signer == crate::sign_request::NOT_STATED {
+        msg!(SignerNotStated).into()
+    } else {
+        request_value(signer)
+    }
+}
+
+/// A value the request states, as a fact says it: a bare value (an
+/// address, a number, hex) as it is; anything else as the request's own
+/// words, quoted.
+pub(super) fn request_value(v: &str) -> super::msg::Said {
+    if super::msg::is_bare(v) {
+        v.into()
+    } else {
+        msg!(RequestValue, text: quote(v, super::msg::QuoteBy::Request)).into()
+    }
+}
+
+/// An amount of the chain's native coin (wei, as a decimal string scaled
+/// by 18), as a fact says it.
+fn native_said(wei_hex: &str, amount: &str, chain_id: Option<u64>) -> super::msg::Said {
+    let digits = wei_hex.trim_start_matches("0x").trim_start_matches("0X");
+    let raw = num_bigint::BigUint::parse_bytes(digits.as_bytes(), 16).map(|n| n.to_string());
+    let text = format!("{amount} {}", native_coin(chain_id));
+    match raw {
+        Some(raw) => {
+            let m = if chain_id == Some(1) {
+                msg!(NativeAmountEth, amount: amount(raw, Some(18), None))
+            } else {
+                msg!(NativeAmountCoin, amount: amount(raw, Some(18), None))
+            };
+            super::msg::Said::checked(m, &text)
+        }
+        None => text.into(),
+    }
 }
 
 fn selector_of(data: &str) -> Option<&str> {
@@ -1335,6 +1683,95 @@ fn mentions(text: &str) -> Option<String> {
     }
 }
 
+/// [`mentions`], as a message's value (the same items, in the same order).
+fn mentions_value(text: &str) -> super::msg::MsgValue {
+    use super::msg::{MsgSep, slot};
+    let said: Vec<super::msg::MsgValue> = mentions(text)
+        .map(|w| {
+            [
+                ("an address", msg!(MentionsAddress)),
+                ("an amount", msg!(MentionsAmount)),
+                ("transfer or approval wording", msg!(MentionsWording)),
+            ]
+            .into_iter()
+            .filter(|(k, _)| w.contains(k))
+            .map(|(_, m)| slot::nested(m))
+            .collect()
+        })
+        .unwrap_or_default();
+    slot::list(said, MsgSep::AndBare)
+}
+
+/// Every fact's label and finding's title the report holds, as its
+/// message where it is one of the core's static titles (`msg::title_msg`);
+/// a label or title already given its message where it was made is kept.
+pub(super) fn word_titles(r: &mut Report) {
+    fn facts(v: &mut [Fact]) {
+        for f in v {
+            if f.label_msg.is_none() {
+                f.label_msg = super::msg::title_msg(&f.label);
+            }
+        }
+    }
+    fn findings(v: &mut [Finding]) {
+        for f in v {
+            if f.title_msg.is_none() {
+                f.title_msg = super::msg::title_msg(&f.title);
+            }
+        }
+    }
+    facts(&mut r.facts);
+    findings(&mut r.risks);
+    findings(&mut r.effects);
+    findings(&mut r.inferences);
+    findings(&mut r.gist.gaps);
+    findings(&mut r.gist.pending);
+    findings(&mut r.gist.refining);
+    for it in &mut r.gist.items {
+        facts(&mut it.fields);
+    }
+    for c in &mut r.contracts {
+        facts(&mut c.facts);
+        findings(&mut c.risks);
+        findings(&mut c.inferences);
+    }
+    for x in &mut r.readable {
+        facts(&mut x.facts);
+        findings(&mut x.risks);
+        findings(&mut x.inferences);
+    }
+    if let Some(s) = &mut r.simulation {
+        facts(&mut s.facts);
+        findings(&mut s.risks);
+        findings(&mut s.heuristics);
+        findings(&mut s.unsupported);
+        findings(&mut s.inferences);
+    }
+    if let Some(s) = &mut r.signature {
+        facts(&mut s.facts);
+        findings(&mut s.risks);
+        findings(&mut s.effects);
+        findings(&mut s.unknowns);
+        for g in &mut s.grants {
+            facts(&mut g.rows);
+            findings(std::slice::from_mut(&mut g.meaning));
+        }
+        if let Some(c) = &mut s.chain {
+            facts(&mut c.facts);
+            findings(&mut c.findings);
+        }
+        if let Some(a) = &mut s.app_data {
+            facts(&mut a.requests);
+            facts(&mut a.facts);
+            findings(&mut a.risks);
+            findings(&mut a.undetermined);
+            for h in &mut a.hooks {
+                findings(&mut h.findings);
+            }
+        }
+    }
+}
+
 /// Each section's findings and facts once: the same statement (title,
 /// detail and basis alike) made twice in one section is said once.
 pub(super) fn dedupe(report: &mut Report) {
@@ -1391,6 +1828,57 @@ fn eip191(bytes: &[u8]) -> [u8; 32] {
     let mut m = format!("\x19Ethereum Signed Message:\n{}", bytes.len()).into_bytes();
     m.extend(bytes);
     value::keccak(&m)
+}
+
+/// A Sign-In with Ethereum message's field lines, where EIP-4361 puts them:
+/// after the domain line, the address line, a blank line, an optional
+/// one-line statement and its blank line, `URI: ` first; then each field
+/// line up to the end (`Resources:` and its `- ` lines included). `None`
+/// when the lines are not in that order.
+pub(crate) fn siwe_fields(text: &str) -> Option<Vec<&str>> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .first()?
+        .strip_suffix(" wants you to sign in with your Ethereum account:")?;
+    lines.get(1).filter(|l| l.starts_with("0x"))?;
+    if !lines.get(2)?.is_empty() {
+        return None;
+    }
+    // No statement (with or without its blank line), or a one-line
+    // statement and its blank line.
+    let uri_at = |i: usize| lines.get(i).is_some_and(|l| l.starts_with("URI: "));
+    let start = if uri_at(3) {
+        3
+    } else if lines.get(3).is_some_and(|l| l.is_empty()) && uri_at(4) {
+        4
+    } else if lines.get(4).is_some_and(|l| l.is_empty()) && uri_at(5) {
+        5
+    } else {
+        return None;
+    };
+    Some(lines.get(start..)?.to_vec())
+}
+
+/// The host a URI names, for the schemes that name one (http, https, ws,
+/// wss): a backslash ends the authority as a browser reads it, user info
+/// before `@` is dropped, an IPv6 literal stays whole. `None` for other
+/// schemes (`urn:`, `ipfs://`, `did:`) and for no host.
+pub(crate) fn uri_host(uri: &str) -> Option<String> {
+    let (scheme, rest) = uri.split_once("://")?;
+    if !matches!(
+        scheme.to_ascii_lowercase().as_str(),
+        "http" | "https" | "ws" | "wss"
+    ) {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#', '\\']).next()?;
+    let host_port = authority.rsplit('@').next()?;
+    let h = if host_port.starts_with('[') {
+        host_port.split_inclusive(']').next()?
+    } else {
+        host_port.split(':').next()?
+    };
+    (!h.is_empty()).then(|| h.to_ascii_lowercase())
 }
 
 #[cfg(test)]

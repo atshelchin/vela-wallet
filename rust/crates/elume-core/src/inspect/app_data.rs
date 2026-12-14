@@ -57,7 +57,7 @@ const API: [(u64, &str); 9] = [
     (11_155_111, "sepolia"),
 ];
 
-/// The chains CoW's API serves: where elume lists CoW Protocol's contracts.
+/// The chains CoW's API serves: where Elume lists CoW Protocol's contracts.
 pub(crate) fn api_chains() -> Vec<u64> {
     API.iter().map(|(c, _)| *c).collect()
 }
@@ -125,26 +125,36 @@ pub(crate) fn in_units(
             continue;
         };
         let x = super::signature::scaled(&n, *d);
-        let label = format!(
-            "{} ({} hook to {}), in the token's units",
-            it.source.title, via.phase, via.target
+        let label = msg!(TitleHookInTokenUnits,
+            title: value(super::msg::title_slot(&it.source.title.as_str().into())),
+            phase: word(if via.phase == "post" {
+                super::msg::MsgWord::HookPost
+            } else {
+                super::msg::MsgWord::HookPre
+            }),
+            target: addr(&via.target)
         );
         v.facts.push(Fact {
-            label: label.clone(),
+            label: label.text(),
+            label_msg: Some(label.clone()),
+            msg: None,
             value: format!(
                 "{x} {symbol} ({n} raw units; decimals {d} as the token's contract answers)"
             ),
-            basis: Basis::claim(super::signature::UNITS),
+            basis: Basis::claim(crate::msg!(UnitsTokenAnswers)),
             typed: None,
         });
         if let Some(a) = it.amount.as_mut() {
             a.text = x;
             a.raw = false;
         }
-        it.basis = gist::weakest(it.basis.clone(), &Basis::claim(super::signature::UNITS));
+        it.basis = gist::weakest(
+            it.basis.clone(),
+            &Basis::claim(crate::msg!(UnitsTokenAnswers)),
+        );
         it.source = gist::GistSource {
             section: GistSection::AppDataFacts,
-            title: label,
+            title: label.text(),
             within: None,
             nth: None,
         };
@@ -233,23 +243,23 @@ fn section(
         verified: false,
     };
     v.facts.push(Fact {
+        label_msg: None,
+        msg: None,
         label: "Signed app data".into(),
         value: value::hex(signed),
-        basis: Basis::verified("read from the signed message"),
+        basis: Basis::verified(crate::msg!(BasisReadFromTheSignedMessage)),
         typed: None,
     });
     if *signed == [0; 32] {
         v.facts.push(Fact {
+            label_msg: None,
+            msg: Some(msg!(AppDataNoDocumentZero)),
             label: "Document".into(),
             value: "none: no document hashes to zero".into(),
-            basis: Basis::verified("the signed appData is zero"),
+            basis: Basis::verified(crate::msg!(BasisTheSignedAppDataIsZero)),
             typed: None,
         });
-        undetermined(
-            &mut v,
-            "No document to read: CoW's services treat a zero appData as an empty document, by their own \
-             convention (not something this order's signature shows).",
-        );
+        undetermined(&mut v, msg!(AppDataZeroIsEmpty));
         note_api(&mut v, api, signed);
         return v;
     }
@@ -258,14 +268,14 @@ fn section(
     if let Some(text) = supplied.filter(|t| !t.trim().is_empty()) {
         match verified(signed, text) {
             Some(doc) => used = Some((doc.to_owned(), "supplied here")),
-            None => v.risks.push(Finding {
+            None => v.risks.push(Finding { title_msg: None, msg: None,
                 title: "The supplied app data is not the signed one".into(),
                 detail: format!(
                     "Its keccak256 is {}, not the signed appData: it is not what this order commits to, and \
                      nothing in it is used.",
                     value::hex(&keccak(text.trim().as_bytes()))
                 ),
-                basis: Basis::verified("keccak256 of the supplied text, computed here"),
+                basis: Basis::verified(crate::msg!(BasisKeccak256OfTheSuppliedTextComputedHere)),
                 typed: None,
             }),
         }
@@ -273,9 +283,11 @@ fn section(
     match api {
         // Said either way: whether anything was asked outside, and why not.
         Api::NotAsked(why) => v.requests.push(Fact {
+            label_msg: None,
+            msg: None,
             label: "CoW's API".into(),
             value: format!("not asked: {why}"),
-            basis: Basis::verified("no request was made"),
+            basis: Basis::verified(crate::msg!(BasisNoRequestWasMade)),
             typed: None,
         }),
         Api::Pending { url } => {
@@ -303,13 +315,13 @@ fn section(
                             )
                         }
                         None => {
-                            v.risks.push(Finding {
+                            v.risks.push(Finding { title_msg: None, msg: None,
                                 title: "CoW's API answered another document".into(),
                                 detail: format!(
                                     "The document it returned hashes to {}, not the signed appData: it is not used.",
                                     value::hex(&keccak(doc.as_bytes()))
                                 ),
-                                basis: Basis::verified("keccak256 of the returned bytes, computed here"),
+                                basis: Basis::verified(crate::msg!(BasisKeccak256OfTheReturnedBytesComputedHere)),
                                 typed: None,
                             });
                             format!(
@@ -333,15 +345,8 @@ fn section(
                 Api::Answered {
                     response: HttpResponse::Ok { status: 404, .. },
                     ..
-                } => {
-                    "CoW's API does not have this document. An order's app data usually reaches the API with \
-                     the order, after it is signed; the page asking for the signature holds it. It can be \
-                     pasted above (the app data field) and is used if it hashes to the signed appData."
-                }
-                _ => {
-                    "No document that hashes to the signed appData was available. It can be pasted above (the \
-                     app data field) and is used if it hashes to the signed appData."
-                }
+                } => msg!(AppDataNotAtApi),
+                _ => msg!(AppDataNoneAvailable),
             },
         ),
     }
@@ -350,12 +355,11 @@ fn section(
 
 fn request_fact(url: &str, outcome: &str) -> Fact {
     Fact {
+        label_msg: None,
+        msg: None,
         label: "Asked CoW's API".into(),
         value: format!("GET {url}: {outcome}"),
-        basis: Basis::verified(
-            "the request made from this browser: it sent the signed appData hash and nothing else (no \
-             address, no order)",
-        ),
+        basis: Basis::verified(crate::msg!(BasisTheRequestMadeFromThisBrowserIt)),
         typed: None,
     }
 }
@@ -385,14 +389,14 @@ fn note_api(v: &mut AppDataView, api: &Api, signed: &[u8; 32]) {
     }
 }
 
-fn undetermined(v: &mut AppDataView, why: &str) {
+fn undetermined(v: &mut AppDataView, why: super::msg::Msg) {
+    let m = msg!(AppDataHooksUndetermined, why: nested(why));
     v.undetermined.push(Finding {
+        title_msg: None,
+        detail: m.text(),
+        msg: Some(m),
         title: "Whether the order has hooks".into(),
-        detail: format!(
-            "{why} Until a document that hashes to the signed appData is read, hooks (calls run around the \
-             settlement) and a partner fee are undetermined: not absent."
-        ),
-        basis: Basis::inconclusive("no verified app data document"),
+        basis: Basis::inconclusive(crate::msg!(BasisNoVerifiedAppDataDocument)),
         typed: None,
     });
 }
@@ -402,22 +406,24 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
     v.verified = true;
     let basis = doc_basis(source, doc.len());
     v.facts.push(Fact {
+        label_msg: None,
+        msg: None,
         label: "Document".into(),
         value: format!("{} bytes, {source}", doc.len()),
         basis: basis.clone(),
         typed: None,
     });
-    let read_basis = || Basis::verified("read from the verified document");
+    let read_basis = || Basis::verified(crate::msg!(BasisReadFromTheVerifiedDocument));
     let json: Value = match serde_json::from_str(doc) {
         Ok(j) => j,
         Err(e) => {
-            v.undetermined.push(Finding {
+            v.undetermined.push(Finding { title_msg: None, msg: None,
                 title: "What the app data says".into(),
                 detail: format!(
                     "The document is the signed one, but it is not valid JSON ({e}): CoW's services would not read \
                      hooks from it either, but what they do with it is not determined here."
                 ),
-                basis: Basis::inconclusive("the document is not JSON"),
+                basis: Basis::inconclusive(crate::msg!(BasisTheDocumentIsNotJSON)),
                 typed: None,
             });
             return;
@@ -425,9 +431,11 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
     };
     if let Some(code) = json["appCode"].as_str() {
         v.facts.push(Fact {
+            label_msg: None,
+            msg: None,
             label: "App code".into(),
             value: code.to_owned(),
-            basis: Basis::claim("the app's own name for itself, in the document"),
+            basis: Basis::claim(crate::msg!(BasisTheAppSOwnNameForItself)),
             typed: None,
         });
     }
@@ -443,9 +451,11 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
         .unwrap_or_default();
     if !others.is_empty() {
         v.facts.push(Fact {
+            label_msg: None,
+            msg: None,
             label: "Other metadata".into(),
             value: others.join(", "),
-            basis: Basis::verified("read from the verified document; not interpreted here"),
+            basis: Basis::verified(crate::msg!(BasisReadFromTheVerifiedDocumentNotInterpreted)),
             typed: None,
         });
     }
@@ -453,6 +463,8 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
     let hooks = &meta["hooks"];
     if hooks.is_null() {
         v.facts.push(Fact {
+            label_msg: None,
+            msg: None,
             label: "Hooks".into(),
             value: "none in the document".into(),
             basis: read_basis(),
@@ -507,7 +519,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
                         .iter()
                         .filter(|t| t.owner == signer && t.to != VAULT_RELAYER)
                     {
-                        v.risks.push(Finding {
+                        v.risks.push(Finding { title_msg: None, msg: None,
                             title: "A hook grants or sends the signer's tokens to another address than CoW's vault \
                                     relayer"
                                 .into(),
@@ -541,14 +553,14 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
                         }
                     }
                     for r in refused {
-                        v.undetermined.push(Finding {
+                        v.undetermined.push(Finding { title_msg: None, msg: None,
                             title: "A hook's call that is not read".into(),
                             detail: format!(
                                 "The {phase} hook to {} calls {r}, but its encoding is one no honest encoder \
                                  writes, so it is not read here: what it grants or sends is not determined.",
                                 hook.target
                             ),
-                            basis: Basis::inconclusive("an anomalous encoding"),
+                            basis: Basis::inconclusive(crate::msg!(BasisAnAnomalousEncoding)),
                             typed: None,
                         });
                     }
@@ -563,12 +575,14 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
     }
     if !unreadable.is_empty() {
         v.undetermined.push(Finding {
+            title_msg: None,
+            msg: None,
             title: "Hooks the document does not state clearly".into(),
             detail: format!(
                 "{}: what CoW's services make of these is not determined here.",
                 capitalize(&unreadable.join("; "))
             ),
-            basis: Basis::inconclusive("not in CoW's hook format"),
+            basis: Basis::inconclusive(crate::msg!(BasisNotInCoWSHookFormat)),
             typed: None,
         });
     }
@@ -577,6 +591,8 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
         v.hooks.iter().filter(|h| h.phase == "post").count(),
     );
     v.facts.push(Fact {
+        label_msg: None,
+        msg: None,
         label: "Hooks".into(),
         value: if pre + post == 0 {
             "none in the document".into()
@@ -587,7 +603,7 @@ fn read(v: &mut AppDataView, signer: [u8; 20], doc: &str, source: &str, out: &mu
         typed: None,
     });
     if pre + post > 0 {
-        v.facts.push(Fact {
+        v.facts.push(Fact { label_msg: None, msg: None,
             label: "How hooks run".into(),
             value: format!(
                 "through a HooksTrampoline CoW's services choose ({} in the settlements checked, November 2026; an \
@@ -677,13 +693,13 @@ fn partner_fee(v: &mut AppDataView, fee: &Value) {
         .iter()
         .filter_map(|k| f[*k].as_u64().map(|n| format!("{k} {n}")))
         .collect();
-        v.facts.push(Fact {
+        v.facts.push(Fact { label_msg: None, msg: None,
             label: "Partner fee".into(),
             value: format!(
                 "{} to {recipient}: taken by CoW's services within the signed amounts, which still bound the trade",
                 if parts.is_empty() { "unstated".to_owned() } else { parts.join(", ") }
             ),
-            basis: Basis::verified("read from the verified document; how it is charged is CoW's off-chain rule"),
+            basis: Basis::verified(crate::msg!(BasisReadFromTheVerifiedDocumentHowIt)),
             typed: None,
         });
     }
@@ -816,7 +832,7 @@ mod tests {
                     .ends_with("from CoW's API")
             );
             assert!(
-                matches!(&fetched.requests[0].basis, Basis::Verified { how } if how.contains("nothing else"))
+                matches!(&fetched.requests[0].basis, Basis::Verified { how, .. } if how.contains("nothing else"))
             );
             let hooks = fact(&supplied, "Hooks").unwrap();
             match c["kind"].as_str().unwrap() {

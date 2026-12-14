@@ -13,12 +13,12 @@ use serde::{Deserialize, Serialize};
 
 use super::evidence::Basis;
 use super::identity::{CodeIdentity, IdentityKind};
+use super::msg::{Msg, MsgId, QuoteBy, Said, slot};
 use super::report::{Fact, Finding, Report};
 use super::{SlotState, contracts::SourceStanding};
 use crate::clear_signing::value;
 use crate::contract_source::{
-    CachedResponse, CheckEffects, FunctionView, HttpGet, RpcResponse, Settings, rpc_name,
-    rpcs::Rpcs,
+    CachedResponse, CheckEffects, FunctionView, HttpGet, RpcResponse, Settings, rpcs::Rpcs,
 };
 use crate::digest::{CallBytes, Digests};
 use crate::lists::{
@@ -136,7 +136,13 @@ pub struct ListStatus {
     pub publisher: String,
     pub home: String,
     pub licence: String,
+    /// `licence`, as a message where it is Elume's words ("none stated").
+    #[serde(default)]
+    pub licence_msg: Option<Msg>,
     pub note: Option<String>,
+    /// `note`, as a message (Elume's own words about the list).
+    #[serde(default)]
+    pub note_msg: Option<Msg>,
     pub enabled: bool,
     pub user_added: bool,
     /// `None`: not asked in this inspection (disabled, or no chain).
@@ -160,7 +166,7 @@ pub struct ListsView {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum PartyTag {
-    /// An address elume's own tables list, and whether its code is the one on file.
+    /// An address Elume's own tables list, and whether its code is the one on file.
     ListedProtocol {
         name: String,
         code: Option<CodeIdentity>,
@@ -213,7 +219,7 @@ pub struct PartyContext {
     /// For a contract: its deployer's shallow profile.
     pub deployer: Option<AddressProfile>,
     pub lists: Option<ListAnswer>,
-    /// Where an external list and elume's own table disagree.
+    /// Where an external list and Elume's own table disagree.
     pub list_differences: Vec<ListDisagreement>,
     pub tags: Vec<PartyTag>,
 }
@@ -263,15 +269,14 @@ pub(crate) async fn gather<Eff: CheckEffects, Ev: Send + 'static>(
                         match answer {
                             Ok((json, used)) => (
                                 Answer::Rpc(RpcResponse::Result { json }),
-                                Some(rpc_name(&used)),
+                                Some(crate::contract_source::rpc_msg(&used)),
                             ),
                             Err(e) => (
                                 Answer::Rpc(RpcResponse::Failed {
                                     reason: e
                                         .attempts
                                         .last()
-                                        .cloned()
-                                        .unwrap_or_else(|| "no RPC answered".into()),
+                                        .map_or_else(|| "no RPC answered".into(), |m| m.text()),
                                 }),
                                 None,
                             ),
@@ -285,7 +290,8 @@ pub(crate) async fn gather<Eff: CheckEffects, Ev: Send + 'static>(
             if let Some(u) = used
                 && reads.rpc.is_empty()
             {
-                reads.rpc = u;
+                reads.rpc = u.text();
+                reads.rpc_msg = Some(u);
             }
             reads.put(r, a);
         }
@@ -364,7 +370,7 @@ pub(crate) fn tags(
             });
         }
     }
-    // elume's own table with the code on file: "on no list" beside it reads
+    // Elume's own table with the code on file: "on no list" beside it reads
     // as a contradiction (the lists' rows stay in the layers).
     if out.iter().any(|t| {
         matches!(
@@ -426,11 +432,11 @@ fn tag_rank(t: &PartyTag) -> u8 {
     }
 }
 
-/// What elume's own token table says of a token, for [`lists::reconcile`].
+/// What Elume's own token table says of a token, for [`lists::reconcile`].
 fn builtin(chain: Option<u64>, address: &str) -> Option<lists::BuiltinClaim> {
     let (symbol, decimals, issuer) = super::token_list::listed(chain, address)?;
     Some(lists::BuiltinClaim {
-        table: format!("elume's token list ({issuer})"),
+        table: format!("Elume's token list ({issuer})"),
         name: symbol.to_owned(),
         symbol: Some(symbol.to_owned()),
         decimals: Some(decimals),
@@ -458,10 +464,7 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
         let a = value::address(a)?;
         Some(lists::lookup(&i.settings.registry, &loaded, chain, &a))
     };
-    let profiles_of = |a: &str| -> (Option<AddressProfile>, Option<AddressProfile>) {
-        let Some(a) = value::address(a) else {
-            return (None, None);
-        };
+    let profiles_uncached = |a: [u8; 20]| -> (Option<AddressProfile>, Option<AddressProfile>) {
         let Some(run) = i
             .profiles
             .iter()
@@ -489,6 +492,22 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
         let deployer = (all.len() > 1).then(|| all.remove(1));
         (all.into_iter().next(), deployer)
     };
+    // Each address's profile assembled once per report, its holdings'
+    // markers with it (review 6, item 16: they were recomputed per use).
+    type Pair = (Option<AddressProfile>, Option<AddressProfile>);
+    let assembled: std::cell::RefCell<std::collections::HashMap<[u8; 20], Pair>> =
+        std::cell::RefCell::default();
+    let profiles_of = |a: &str| -> (Option<AddressProfile>, Option<AddressProfile>) {
+        let Some(a) = value::address(a) else {
+            return (None, None);
+        };
+        if let Some(hit) = assembled.borrow().get(&a) {
+            return hit.clone();
+        }
+        let out = profiles_uncached(a);
+        assembled.borrow_mut().insert(a, out.clone());
+        out
+    };
     let mut blocked: Vec<Finding> = Vec::new();
     let mut differ: Vec<Finding> = Vec::new();
     let mut block_finding = |address: &str, l: &ListAnswer, whose: &str| {
@@ -496,6 +515,8 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
             let detail = format!("{whose}{address}: {}", h.statement);
             if !blocked.iter().any(|f| f.detail == detail) {
                 blocked.push(Finding {
+                    title_msg: None,
+                    msg: None,
                     title: "On a block list".into(),
                     detail,
                     basis: h.basis.clone(),
@@ -552,9 +573,11 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
             }
             for d in &x.list_differences {
                 differ.push(Finding {
-                    title: "A token list differs from elume's list".into(),
+                    title_msg: None,
+                    msg: None,
+                    title: "A token list differs from Elume's list".into(),
                     detail: format!("{}: {}", card.address, d.statement),
-                    basis: Basis::claim(format!("{} and elume's token list", d.list)),
+                    basis: Basis::claim(format!("{} and Elume's token list", d.list)),
                     typed: None,
                 });
             }
@@ -605,7 +628,9 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
                     publisher: s.publisher.clone(),
                     home: s.home.clone(),
                     licence: s.licence.clone(),
+                    licence_msg: s.licence_msg.clone(),
                     note: s.note.clone(),
+                    note_msg: s.note_msg.clone(),
                     enabled,
                     user_added: s.user_added,
                     load: if enabled && i.chain.is_some() {
@@ -629,7 +654,7 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
     // A restricted Seaport order whose zone has no code at the block read:
     // Seaport asks a restricted order's zone to approve any fulfiller other
     // than the offerer and the zone; an account with no code approves none.
-    if let Some(zone) = super::signature::restricted_zone(i.classified)
+    if let Some((zone, version)) = super::signature::restricted_seaport_zone(i.classified)
         && let (Some(p), _) = profiles_of(&value::hex(&zone))
         && matches!(
             p.address_kind,
@@ -638,19 +663,80 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
     {
         let zone = value::checksum(&zone);
         let block = p.at_block.unwrap_or_default();
-        report.risks.push(Finding {
+        report.risks.push(Finding { title_msg: None, msg: None,
             title: "The order's zone has no code".into(),
-            detail: format!(
-                "The zone {zone} of this restricted order has no code at block {block}. Seaport's published code \
-                 asks a restricted order's zone to approve any fulfiller other than the offerer and the zone \
-                 itself; an account with no code approves none, so only the offerer or whoever holds the zone's \
-                 key can fulfil it (until code is deployed there)."
-            ),
+            // Per version, by Seaport's published code: 1.1 exempts the
+            // offerer and the zone (ZoneInteraction.sol, tag 1.1); 1.4 and
+            // later exempt only the zone calling itself (1.4 / 1.5 tags,
+            // seaport-core for 1.6).
+            detail: if version == "1.1" {
+                format!(
+                    "The zone {zone} of this restricted Seaport 1.1 order has no code at block {block}. Seaport 1.1's \
+                     published code asks a restricted order's zone to approve any fulfiller other than the offerer \
+                     and the zone itself; an account with no code approves none, so only the offerer or whoever \
+                     holds the zone's key can fulfil it (until code is deployed there)."
+                )
+            } else {
+                format!(
+                    "The zone {zone} of this restricted Seaport {version} order has no code at block {block}. \
+                     Seaport {version}'s published code asks a restricted order's zone to approve every fulfilment \
+                     not sent by the zone itself, the offerer's included; an account with no code approves none, so \
+                     only whoever holds the zone's key, sending as the zone, can fulfil it (until code is deployed \
+                     there)."
+                )
+            },
             basis: p
                 .address_kind_basis
                 .clone()
-                .unwrap_or_else(|| Basis::inconclusive("the code read has no basis")),
-            typed: Some(super::StatementDetail::ZoneWithoutCode { zone, block }),
+                .unwrap_or_else(|| Basis::inconclusive(crate::msg!(BasisTheCodeReadHasNoBasis))),
+            typed: Some(super::StatementDetail::ZoneWithoutCode {
+                zone,
+                block,
+                seaport: Some(version.to_owned()),
+            }),
+        });
+    }
+    // A sign-in with an Expiration Time and no Issued At: its span measured
+    // from the block read (the signer's profile's header), so a missing
+    // Issued At never disables the long-expiry check (review 6, 16).
+    if let SignRequest::Message(m) = &i.classified.request
+        && m.sign_in
+        && let crate::sign_request::MessageContent::Text { text } = &m.content
+        && let Some(fields) = super::report::siwe_fields(text)
+        && !fields.iter().any(|l| l.starts_with("Issued At: "))
+        && let Some(expires) = fields
+            .iter()
+            .find_map(|l| l.strip_prefix("Expiration Time: "))
+            .map(str::trim)
+        && let Some(expires_unix) = super::rfc3339_unix(expires)
+        && let Some(me) = super::brief::signer(report).and_then(|m| value::address(&m))
+        && let (Some(p), _) = profiles_of(&value::hex(&me))
+        && let (Some(block), Some(block_unix)) = (p.at_block, p.at_time)
+        && expires_unix.saturating_sub(i64::try_from(block_unix).unwrap_or(i64::MAX))
+            >= 365 * 86_400
+        && !report
+            .risks
+            .iter()
+            .any(|f| f.title == "The sign-in expires far in the future")
+    {
+        let expires = crate::untrusted::cleaned(expires, crate::untrusted::LABEL_CAP);
+        report.risks.push(Finding { title_msg: None, msg: None,
+            title: "The sign-in expires far in the future".into(),
+            detail: format!(
+                "The message states no Issued At; it expires at {expires}, a year or more after block {block} \
+                 (the block read): the session it signs into lasts a year or more."
+            ),
+            basis: Basis::verified(
+                crate::msg!(BasisReadFromTheMessageSOwnLines2),
+            ),
+            typed: Some(super::StatementDetail::SignInLongExpiry {
+                issued_at: String::new(),
+                expires_at: expires.clone(),
+                issued_unix: None,
+                expires_unix: Some(expires_unix),
+                from_block: Some(block),
+                from_block_unix: Some(block_unix),
+            }),
         });
     }
     // A bare authorization's nonce against its signer's account nonce.
@@ -675,6 +761,11 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
             current,
             standing,
             block,
+            on_chain: if b.authorization.chain_id == Some(0) {
+                i.chain
+            } else {
+                None
+            },
         });
         let at = block.map_or_else(String::new, |b| format!(" at block {b}"));
         let basis = profile
@@ -685,52 +776,223 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
                     .find(|r| r.field == crate::profile::ProfileField::Nonce)
                     .map(|r| r.basis.clone())
             })
-            .unwrap_or_else(|| Basis::inconclusive("the signer's nonce was not read"));
+            .unwrap_or_else(|| Basis::inconclusive(crate::msg!(BasisTheSignerSNonceWasNotRead)));
         let c = current.unwrap_or_default();
+        // A chain-0 tuple is valid on every chain: its nonce stands on the
+        // chain read (the inspected one), never everywhere (review 6, 6).
+        let all_chains = b.authorization.chain_id == Some(0);
+        let on = match (all_chains, i.chain) {
+            (true, Some(ch)) => format!(" on chain {ch}"),
+            (true, None) => " on the chain read".to_owned(),
+            _ => String::new(),
+        };
         match standing {
-            N::AlreadyUsed => report.risks.push(Finding {
+            N::AlreadyUsed => report.risks.push(Finding { title_msg: None, msg: None,
                 title: "The authorization's nonce is already used".into(),
-                detail: format!(
-                    "It is signed for nonce {signed}; the account's nonce is {c}{at}: the protocol skips it."
-                ),
+                detail: if all_chains {
+                    format!(
+                        "It is signed for nonce {signed}; the account's nonce{on} is {c}{at}: the protocol skips \
+                         it there. It is for chain ID 0, so on another chain where the account's nonce is still \
+                         {signed} it applies."
+                    )
+                } else {
+                    format!(
+                        "It is signed for nonce {signed}; the account's nonce is {c}{at}: the protocol skips it."
+                    )
+                },
                 basis,
                 typed,
             }),
-            N::LaterNonce => report.risks.push(Finding {
+            N::LaterNonce => report.risks.push(Finding { title_msg: None, msg: None,
                 title: "The authorization is for a later nonce".into(),
                 detail: format!(
-                    "It is signed for nonce {signed}; the account's nonce is {c}{at}: it applies only once the \
-                     account has sent transactions up to that nonce."
+                    "It is signed for nonce {signed}; the account's nonce{on} is {c}{at}: it applies{} only once \
+                     the account has sent transactions up to that nonce.",
+                    if all_chains { " there" } else { "" }
                 ),
                 basis,
                 typed,
             }),
-            N::UsableNow | N::UsableInOwnTransaction => report.facts.push(Fact {
+            N::UsableNow | N::UsableInOwnTransaction => report.facts.push(Fact { label_msg: None, msg: None,
                 label: "Authorization nonce against the account".into(),
                 value: if standing == N::UsableNow {
                     format!(
-                        "{signed}, the account's nonce{at}: usable now in a transaction another account sends"
+                        "{signed}, the account's nonce{on}{at}: usable now in a transaction another account sends"
                     )
                 } else {
                     format!(
-                        "{signed}, the account's nonce + 1{at}: usable in a transaction the signer sends itself"
+                        "{signed}, the account's nonce + 1{on}{at}: usable in a transaction the signer sends itself"
                     )
                 },
                 basis,
                 typed,
             }),
-            N::NotDetermined => report.risks.push(Finding {
+            N::NotDetermined => report.risks.push(Finding { title_msg: None, msg: None,
                 title: "Whether the authorization's nonce is current is not determined".into(),
                 detail: if who.is_none() {
-                    "The tuple is not signed and the request names no account: whose nonce it must match is \
-                     not known."
-                        .into()
+                    if matches!(
+                        super::delegation::judge(&b.authorization, b.authorization.chain_id),
+                        super::delegation::Tuple::Unsigned
+                    ) {
+                        "The tuple is not signed and the request names no account: whose nonce it must match is \
+                         not known."
+                            .into()
+                    } else {
+                        "The tuple's signature recovers no signer and the request names no account: whose nonce \
+                         it must match is not known."
+                            .into()
+                    }
                 } else {
                     "The signer's account nonce was not read.".into()
                 },
-                basis: Basis::inconclusive("the signer or its nonce is not known"),
+                basis: Basis::inconclusive(crate::msg!(BasisTheSignerOrItsNonceIsNot)),
                 typed,
             }),
+        }
+    }
+    // A call to an address with no code at the block read (round 31, F18):
+    // what its data reads as (an allowance, a transfer…) runs nothing there
+    // and grants nothing; each such reading says so, never as a grant.
+    if let SignRequest::Transaction(tx) = &i.classified.request
+        && tx.authorizations.is_empty()
+        && let Some(to) = tx.to.as_deref().and_then(value::address)
+        && let Some(p) = profiles_of(&value::hex(&to)).0
+        && p.is_contract == Some(false)
+        && p.delegated_to.is_none()
+        && let Some(block) = p.at_block
+    {
+        const READINGS: [&str; 13] = [
+            "Grants a Permit2 allowance",
+            "Grants a token allowance by permit",
+            "Grants a token allowance",
+            "Grants an unlimited Permit2 allowance",
+            "Grants an unlimited token allowance by permit",
+            "Grants an unlimited token allowance",
+            "Approval for a whole collection",
+            "Changes a proxy's admin",
+            "Grants a delegate",
+            "Grants a role",
+            "Sends tokens",
+            "Transfers ownership",
+            "Upgrades a contract",
+        ];
+        const NO_CODE: &str = "The data reads as a grant, but the address has no code";
+        // The items' notes that cite such a reading cite it under its new title.
+        let renamed: Vec<String> = report
+            .risks
+            .iter()
+            .filter(|f| READINGS.contains(&f.title.as_str()))
+            .map(|f| f.title.clone())
+            .collect();
+        for it in &mut report.gist.items {
+            for n in &mut it.notes {
+                if n.section == super::gist::GistSection::Risks && renamed.contains(&n.title) {
+                    n.title = NO_CODE.into();
+                }
+            }
+        }
+        for f in report
+            .risks
+            .iter_mut()
+            .filter(|f| READINGS.contains(&f.title.as_str()))
+        {
+            let reading = f.msg.clone().unwrap_or_else(
+                || crate::msg!(RequestText, text: quote(&f.detail, QuoteBy::Request)),
+            );
+            let m = crate::msg!(NoCodeSoNoGrant, block: count(block), reading: nested(reading));
+            *f = Finding {
+                title: "The data reads as a grant, but the address has no code".into(),
+                title_msg: None,
+                detail: m.text(),
+                msg: Some(m),
+                basis: f.basis.clone(),
+                typed: f.typed.clone(),
+            };
+        }
+    }
+    // A transaction's own authorizations (round 31, F12): each tuple's
+    // nonce against its authority's account nonce at the block read (the
+    // sender's own transaction raises it by one first). One the protocol
+    // would skip delegates nothing: said, and its item dropped.
+    if let SignRequest::Transaction(tx) = &i.classified.request {
+        let from = tx.from.as_deref().and_then(value::address);
+        for (k, auth) in tx.authorizations.iter().enumerate() {
+            let authority = match super::delegation::judge(auth, tx.chain_id) {
+                super::delegation::Tuple::Unsigned => from,
+                super::delegation::Tuple::Signed { authority, .. } => Some(authority),
+                _ => None,
+            };
+            let Some(who) = authority else { continue };
+            let Some(signed) = auth
+                .nonce
+                .as_deref()
+                .and_then(value::parse_bigint)
+                .and_then(|n| u64::try_from(n).ok())
+            else {
+                continue;
+            };
+            let profile = profiles_of(&value::hex(&who)).0;
+            let (Some(current), Some(block)) = (
+                profile.as_ref().and_then(|p| p.nonce),
+                profile.as_ref().and_then(|p| p.at_block),
+            ) else {
+                continue;
+            };
+            let sender = from == Some(who);
+            let need = if sender {
+                current.saturating_add(1)
+            } else {
+                current
+            };
+            if signed == need {
+                continue;
+            }
+            let basis = profile
+                .as_ref()
+                .and_then(|p| {
+                    p.rows
+                        .iter()
+                        .find(|r| r.field == crate::profile::ProfileField::Nonce)
+                        .map(|r| r.basis.clone())
+                })
+                .unwrap_or_else(|| {
+                    Basis::inconclusive(crate::msg!(BasisTheSignerSNonceWasNotRead))
+                });
+            let why = crate::msg!(TupleNonceNotCurrent,
+                signed: count(signed),
+                block: count(block),
+                current: count(current),
+                sender: flag(sender),
+                need: count(need)
+            );
+            let m = crate::msg!(AuthorizationNWouldBeSkipped, n: count(k + 1), why: nested(why));
+            let f = Finding {
+                title_msg: None,
+                detail: m.text(),
+                msg: Some(m),
+                title: "An authorization would be skipped".into(),
+                basis,
+                typed: Some(super::StatementDetail::AuthorizationNonce {
+                    signed: signed.to_string(),
+                    current: Some(current),
+                    standing: if signed < need {
+                        super::NonceStanding::AlreadyUsed
+                    } else {
+                        super::NonceStanding::LaterNonce
+                    },
+                    block: Some(block),
+                    on_chain: None,
+                }),
+            };
+            report.gist.gaps.push(f.clone());
+            report.risks.push(f);
+            let label = format!("Authorization {}", k + 1);
+            report.gist.items.retain(|it| {
+                !(matches!(
+                    it.kind,
+                    super::gist::GistKind::Delegate | super::gist::GistKind::Revoke
+                ) && it.source.title == label)
+            });
         }
     }
     // The signer's own account delegated under EIP-7702 (its code a
@@ -749,6 +1011,12 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
             .and_then(|x| x.profile.clone())
             .or_else(|| profiles_of(&value::hex(&m)).0)
     });
+    // Whether the signer's code was read at all (round 31, F6): "not
+    // delegated" is said only of an account whose code was read.
+    if let Some(p) = own.as_ref().filter(|p| p.is_contract.is_some()) {
+        report.gist.signer_code_read = true;
+        report.gist.signer_code_read_at = p.at_block;
+    }
     if let Some((account, delegate, basis)) = own.as_ref().and_then(|p| {
         let d = p.delegated_to.clone()?;
         let basis = p
@@ -759,16 +1027,22 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
         Some((p.address.clone(), d, basis))
     }) {
         report.facts.push(Fact {
+            label_msg: None,
+            msg: None,
             label: "The signer's account is delegated (EIP-7702)".into(),
             value: format!("{account} runs {delegate}'s code"),
             basis,
-            typed: None,
+            typed: Some(super::StatementDetail::SignerDelegated {
+                account: account.clone(),
+                delegate: delegate.clone(),
+                block: own.as_ref().and_then(|p| p.at_block),
+            }),
         });
         if matches!(
             i.classified.request,
             SignRequest::TypedData(_) | SignRequest::Message(_)
         ) {
-            report.inferences.push(Finding {
+            report.inferences.push(Finding { title_msg: None, msg: None,
                 title: "The signature may be checked as a contract's".into(),
                 detail: format!(
                     "The signer's account runs {delegate}'s code: a verifier that checks signatures with \
@@ -779,36 +1053,54 @@ pub(crate) fn enrich(report: &mut Report, i: &Inputs<'_>) {
             });
         }
     }
+    // A batch's run, by what the signer's account is (its code as read).
+    if let SignRequest::Calls(batch) = &i.classified.request {
+        super::simulation::batch_limits(report, batch, own.as_ref());
+    }
     // The digests.
     report.digests = digests(i.classified, i.chain);
     for r in report.digests.rows.clone() {
-        let value = format!("{} ({})", r.digest, r.covers);
+        let said: Said = match &r.covers_msg {
+            Some(c) => msg!(DigestOf, digest: hash(&r.digest), covers: nested(c.clone())).into(),
+            None => format!("{} ({})", r.digest, r.covers).into(),
+        };
+        let (value, msg) = (said.text, said.msg);
         match r.term.as_str() {
             "Calldata Digest" => report.facts.push(Fact {
+                label_msg: None,
+                msg,
                 label: "Calldata Digest".into(),
                 value,
                 basis: r.basis,
                 typed: None,
             }),
             "EIP-712 Digest" => report.facts.push(Fact {
+                label_msg: None,
+                msg,
                 label: "EIP-712 Digest".into(),
                 value,
                 basis: r.basis,
                 typed: None,
             }),
             "Domain Hash" => report.facts.push(Fact {
+                label_msg: None,
+                msg,
                 label: "Domain Hash".into(),
                 value,
                 basis: r.basis,
                 typed: None,
             }),
             "Message Hash" => report.facts.push(Fact {
+                label_msg: None,
+                msg,
                 label: "Message Hash".into(),
                 value,
                 basis: r.basis,
                 typed: None,
             }),
             "ERC-191 Digest" => report.facts.push(Fact {
+                label_msg: None,
+                msg,
                 label: "ERC-191 Digest".into(),
                 value,
                 basis: r.basis,
@@ -871,6 +1163,8 @@ fn digests(classified: &Classified, chain: Option<u64>) -> Digests {
             |e| Digests {
                 rows: Vec::new(),
                 gaps: vec![crate::digest::DigestGap {
+                    covers_msg: None,
+                    why_msg: None,
                     term: crate::digest::EIP712_DIGEST.into(),
                     covers: "the typed data".into(),
                     why: format!(
@@ -899,6 +1193,11 @@ fn digests(classified: &Classified, chain: Option<u64>) -> Digests {
             ) {
                 (Some(chain), Some(delegate), Some(nonce)) => Digests {
                     rows: vec![crate::digest::DigestRow {
+                        covers_msg: Some(msg!(CoversAuthorization,
+                            delegate: addr(value::checksum(&delegate)),
+                            chain: ident(chain),
+                            nonce: big(nonce)
+                        )),
                         term: AUTHORIZATION_HASH.into(),
                         digest: value::hex(&super::delegation::authorization_hash(
                             &num_bigint::BigUint::from(chain),
@@ -910,15 +1209,17 @@ fn digests(classified: &Classified, chain: Option<u64>) -> Digests {
                             value::checksum(&delegate)
                         ),
                         call: None,
-                        basis: Basis::verified(
-                            "computed here: keccak256(0x05 ‖ rlp([chain_id, address, nonce])), as EIP-7702 defines it",
-                        ),
+                        basis: Basis::verified(crate::msg!(
+                            BasisComputedHereKeccak2560x05RlpChainId
+                        )),
                     }],
                     gaps: Vec::new(),
                 },
                 _ => Digests {
                     rows: Vec::new(),
                     gaps: vec![crate::digest::DigestGap {
+                        covers_msg: None,
+                        why_msg: None,
                         term: AUTHORIZATION_HASH.into(),
                         covers: "the authorization".into(),
                         why: "its chain, delegate or nonce is not stated as a number".into(),
@@ -935,6 +1236,12 @@ fn digests(classified: &Classified, chain: Option<u64>) -> Digests {
             match entry_point.map(|e| super::user_op_hash(op, e, chain_id)) {
                 Some(Ok(hash)) => Digests {
                     rows: vec![crate::digest::DigestRow {
+                        covers_msg: op.entry_point.as_deref().map(|e| {
+                            msg!(CoversUserOperation,
+                                entry_point: addr(e),
+                                chain: ident(chain_id.unwrap_or_default())
+                            )
+                        }),
                         term: "userOpHash".into(),
                         digest: value::hex(&hash),
                         covers: format!(
@@ -943,15 +1250,17 @@ fn digests(classified: &Classified, chain: Option<u64>) -> Digests {
                             chain_id.unwrap_or_default()
                         ),
                         call: None,
-                        basis: Basis::verified(
-                            "computed here from the operation's fields, as its EntryPoint's getUserOpHash defines it",
-                        ),
+                        basis: Basis::verified(crate::msg!(
+                            BasisComputedHereFromTheOperationSFields
+                        )),
                     }],
                     gaps: Vec::new(),
                 },
                 Some(Err(why)) => Digests {
                     rows: Vec::new(),
                     gaps: vec![crate::digest::DigestGap {
+                        covers_msg: None,
+                        why_msg: None,
                         term: "userOpHash".into(),
                         covers: "the user operation".into(),
                         why,
@@ -995,8 +1304,8 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
                     &check.contract
                 };
                 let why = match &check.function {
-                    FunctionView::Unidentified { reason, .. } => Some(reason.clone()),
-                    FunctionView::NoSelector => Some("the calldata has no selector".into()),
+                    FunctionView::Unidentified { reason, .. } => Some(Said::from(reason.clone())),
+                    FunctionView::NoSelector => Some(msg!(CalldataNoSelector).into()),
                     _ => None,
                 };
                 (
@@ -1009,16 +1318,8 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
                     why,
                 )
             }
-            SlotState::Running(_) => (
-                None,
-                None,
-                Some("the contract check is still running".into()),
-            ),
-            SlotState::NoChain => (
-                None,
-                None,
-                Some("no chain to look the contract up on".into()),
-            ),
+            SlotState::Running(_) => (None, None, Some(msg!(NotDecodedCheckRunning).into())),
+            SlotState::NoChain => (None, None, Some(msg!(NotDecodedNoChain).into())),
         };
         let provenance = views::provenance(decoded.as_ref(), channel.as_deref(), via, why_not);
         let readable = report
@@ -1047,6 +1348,7 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
                 why: "the address has no code at the block read: no function runs there, so no descriptor reads \
                       the call"
                     .into(),
+                why_msg: Some(msg!(NoDescriptorNoCode)),
                 reason: Some(crate::views::NoDescriptorReason::NoCodeAtAddress),
             },
             (Some(d), _) if d.standing != super::Standing::Template => DescriptorView::Registry {
@@ -1060,6 +1362,13 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
                             .map(|f| f.value.clone())
                     })
                     .unwrap_or_default(),
+                path_msg: readable.and_then(|k| {
+                    report.readable[k]
+                        .facts
+                        .iter()
+                        .find(|f| f.label == "ERC-7730 descriptor")
+                        .and_then(|f| f.msg.clone())
+                }),
                 owner: d.publisher.as_ref().and_then(|p| p.owner.clone()),
                 attested: d.standing == super::Standing::Attested,
             },
@@ -1067,7 +1376,21 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
                 Some(r) => {
                     // A declaration of the list: stated with the call.
                     if let Some(k) = section {
-                        report.contracts[k].inferences.push(Finding {
+                        let typed = r.sentence_msg.clone().and_then(|sentence| {
+                            if r.disagreements.is_empty() {
+                                return Some(msg!(TokenTemplateSays, sentence: nested(sentence)));
+                            }
+                            let each = r
+                                .disagreements
+                                .iter()
+                                .map(|d| d.statement_msg.clone().map(super::msg::slot::nested))
+                                .collect::<Option<Vec<_>>>()?;
+                            Some(msg!(TokenTemplateSaysDiffers,
+                                sentence: nested(sentence),
+                                disagreements: list(each, super::msg::MsgSep::Space)
+                            ))
+                        });
+                        report.contracts[k].inferences.push(Finding { title_msg: None, msg: typed,
                             title: "What the token list and the ERC-20 template say this does".into(),
                             detail: format!(
                                 "{}. The list names the token; the ERC-20 standard names the function. The token's code decides what the call really does{}",
@@ -1097,7 +1420,7 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
             },
             _ => no_descriptor(display, readable),
         };
-        out.push(views::build(
+        let mut v = views::build(
             u32::try_from(out.len()).unwrap_or(0),
             &slot.label,
             to.as_ref(),
@@ -1105,7 +1428,11 @@ fn call_views(report: &mut Report, i: &Inputs<'_>, loaded: &[LoadedList]) -> Vec
             decoded.as_ref(),
             provenance,
             descriptor,
-        ));
+        );
+        if slot.label_msg.is_some() {
+            v.label_msg.clone_from(&slot.label_msg);
+        }
+        out.push(v);
     }
     out
 }
@@ -1117,12 +1444,13 @@ fn no_descriptor(display: Option<&super::DisplayView>, readable: Option<usize>) 
         },
         _ => DescriptorView::NoDescriptor {
             why: "no descriptor is registered for this contract".into(),
+            why_msg: Some(msg!(NoDescriptorNoneRegistered)),
             reason: Some(crate::views::NoDescriptorReason::NoneRegistered),
         },
     }
 }
 
-/// The naming a token list (else elume's table) gives the token at
+/// The naming a token list (else Elume's table) gives the token at
 /// `address`, and the token's own answers where the report read them.
 fn listed_token(
     report: &Report,
@@ -1178,7 +1506,9 @@ fn listed_token(
         .map(|x| OwnAnswers {
             symbol: x.symbol.clone(),
             decimals: x.decimals.filter(|_| !x.from_list),
-            basis: Some(Basis::claim("the token's own symbol() and decimals()")),
+            basis: Some(Basis::claim(crate::msg!(
+                BasisTheTokenSOwnSymbolAndDecimals2
+            ))),
         })
         .unwrap_or_default();
     Some((listed, own))
@@ -1188,8 +1518,110 @@ fn listed_token(
 /// basis, generic). Profile rows by their own basis; list hits and GoPlus
 /// are claims; a list not loaded or a profile gap is inconclusive and
 /// generic (true of any request whose provider did not answer).
-pub(crate) fn statements(x: &PartyContext) -> Vec<(&'static str, String, Basis, bool)> {
-    let mut out = Vec::new();
+/// Each with its typed detail where it has one (round 23:
+/// a profile row names its address and field; its value is the profile's
+/// typed field; a gap its field and typed reason).
+/// A list's statement that it names the address, as a message (its
+/// English is `lists::statement`'s; the list's own words quoted).
+fn list_hit(h: &crate::lists::ListHit) -> Said {
+    use crate::lists::ListKind;
+    let title = slot::quote(&h.title, QuoteBy::List);
+    let publisher = slot::quote(&h.publisher, QuoteBy::List);
+    let s = h.publisher.ends_with('s');
+    let m = match h.kind {
+        ListKind::BlockList => msg!(
+            OnBlockList,
+            title: quote(&h.title, QuoteBy::List),
+            publisher: quote(&h.publisher, QuoteBy::List),
+            entry: quote(&h.entry.label, QuoteBy::List)
+        ),
+        ListKind::TokenList => {
+            let token = slot::quote(
+                h.entry.symbol.as_deref().unwrap_or(&h.entry.label),
+                QuoteBy::List,
+            );
+            match h.entry.decimals {
+                Some(d) => msg!(id = if s {
+                        MsgId::TokenListNamesTokenWithDecimalsS
+                    } else {
+                        MsgId::TokenListNamesTokenWithDecimals
+                    }; publisher: value(publisher), title: value(title), token: value(token), decimals: value(slot::count(d))),
+                None => msg!(id = if s {
+                        MsgId::TokenListNamesTokenS
+                    } else {
+                        MsgId::TokenListNamesToken
+                    }; publisher: value(publisher), title: value(title), token: value(token)),
+            }
+        }
+        ListKind::AllowList => msg!(id = if s {
+                MsgId::AllowListNamesS
+            } else {
+                MsgId::AllowListNames
+            }; publisher: value(publisher), title: value(title), entry: value(slot::quote(&h.entry.label, QuoteBy::List))),
+    };
+    Said::checked(m, &h.statement)
+}
+
+/// Why a list was not loaded, as `lists::load` says it: the file and an
+/// HTTP status, the fetch's own error (quoted), or Elume's own reasons;
+/// `None` for a reason the list parser gives (not a message yet).
+fn list_not_loaded_why(why: &str) -> Option<Msg> {
+    const PARSER: [&str; 5] = [
+        "the list ",
+        "the file ",
+        "a token ",
+        "a deployments ",
+        "the lists ",
+    ];
+    let m = if why == "not fetched yet" {
+        msg!(ListNotFetchedYet)
+    } else if let Some(c) = why
+        .strip_prefix("not fetched for chain ")
+        .and_then(|c| c.parse::<u64>().ok())
+    {
+        msg!(ListNotFetchedForChain, chain: count(c))
+    } else if let Some(n) = why
+        .strip_prefix("more than ")
+        .and_then(|r| r.strip_suffix(" entries"))
+        .and_then(|n| n.parse::<u64>().ok())
+    {
+        msg!(ListTooManyEntries, n: count(n))
+    } else {
+        let (file, rest) = why.split_once(": ")?;
+        if let Some(status) = rest
+            .strip_prefix("HTTP ")
+            .and_then(|x| x.parse::<u64>().ok())
+        {
+            msg!(ListFileHttp, file: ident(file), status: count(status))
+        } else if rest == "over the size cap" {
+            msg!(ListFileTooLarge, file: ident(file))
+        } else if rest == "not JSON" {
+            msg!(ListFileNotJson, file: ident(file))
+        } else if PARSER.iter().any(|p| rest.starts_with(p)) {
+            return None;
+        } else {
+            msg!(ListFileFailed, file: ident(file), reason: quote(rest, QuoteBy::Tool))
+        }
+    };
+    (m.text() == why).then_some(m)
+}
+
+pub(crate) fn statements_typed(
+    x: &PartyContext,
+) -> Vec<(
+    &'static str,
+    Said,
+    Basis,
+    bool,
+    Option<super::StatementDetail>,
+)> {
+    let mut out: Vec<(
+        &'static str,
+        Said,
+        Basis,
+        bool,
+        Option<super::StatementDetail>,
+    )> = Vec::new();
     for p in x.profile.iter().chain(&x.deployer) {
         let whose = if p.role == profile::ProfileRole::Deployer {
             format!("the deployer {}: ", p.address)
@@ -1204,25 +1636,56 @@ pub(crate) fn statements(x: &PartyContext) -> Vec<(&'static str, String, Basis, 
             };
             out.push((
                 title,
-                format!("{whose}{}: {}", r.label, r.text),
+                format!("{whose}{}: {}", r.label, r.text).into(),
                 r.basis.clone(),
                 title == "profile",
+                Some(super::StatementDetail::ProfileRow {
+                    address: p.address.clone(),
+                    field: r.field,
+                    deployer: p.role == profile::ProfileRole::Deployer,
+                }),
             ));
         }
         for g in &p.gaps {
             out.push((
                 "profile",
-                format!("{whose}{:?} not known: {}", g.field, g.why),
-                Basis::inconclusive(g.why.clone()),
+                format!("{whose}{:?} not known: {}", g.field, g.why).into(),
+                Basis::inconclusive(match &g.why_msg {
+                    Some(m) => Said::checked(m.clone(), &g.why),
+                    None => g.why.clone().into(),
+                }),
                 true,
+                Some(super::StatementDetail::ProfileGap {
+                    address: p.address.clone(),
+                    field: g.field,
+                    deployer: p.role == profile::ProfileRole::Deployer,
+                }),
             ));
         }
         for d in &p.differences {
+            // The one difference the profile states: who created the contract.
+            let typed = p.creator_difference.as_ref().map(|c| {
+                let m = if c.creator_was_called {
+                    msg!(CreatorDiffersCalled, deployer: addr(&c.deployer), creator: addr(&c.creator))
+                } else {
+                    msg!(CreatorDiffersInside, deployer: addr(&c.deployer), creator: addr(&c.creator))
+                };
+                if p.role == profile::ProfileRole::Deployer {
+                    msg!(ProfileOfDeployer, address: addr(&p.address), says: nested(m))
+                } else {
+                    m
+                }
+            });
+            let text = format!("{whose}{d}");
             out.push((
                 "profile",
-                format!("{whose}{d}"),
-                Basis::claim("Sourcify and Blockscout"),
+                match typed {
+                    Some(m) => Said::checked(m, &text),
+                    None => text.into(),
+                },
+                Basis::claim(crate::msg!(BasisSourcifyAndBlockscout)),
                 true,
+                None,
             ));
         }
     }
@@ -1230,25 +1693,53 @@ pub(crate) fn statements(x: &PartyContext) -> Vec<(&'static str, String, Basis, 
         for h in &l.hits {
             out.push((
                 super::overview::card_label("lists"),
-                h.statement.clone(),
+                list_hit(h),
                 h.basis.clone(),
                 false,
+                None,
             ));
         }
         if l.hits.is_empty() && l.coverage == ListCoverage::OnNoList {
             out.push((
                 "lists",
-                l.summary.clone(),
+                if l.summary == "not on any list" {
+                    msg!(OnNoList).into()
+                } else {
+                    l.summary.clone().into()
+                },
                 Basis::claim(format!("the lists asked: {}", l.asked.join(", "))),
                 true,
+                None,
             ));
         }
         for n in &l.not_loaded {
             out.push((
                 "lists",
-                format!("not checked: {} could not be loaded ({})", n.title, n.why),
-                Basis::inconclusive(n.why.clone()),
+                n.why_msg
+                    .clone()
+                    .or_else(|| list_not_loaded_why(&n.why))
+                    .map_or_else(
+                        || {
+                            format!("not checked: {} could not be loaded ({})", n.title, n.why)
+                                .into()
+                        },
+                        |why| {
+                            msg!(
+                                ListNotLoaded,
+                                title: quote(&n.title, QuoteBy::List),
+                                why: nested(why)
+                            )
+                            .into()
+                        },
+                    ),
+                Basis::inconclusive(
+                    match n.why_msg.clone().or_else(|| list_not_loaded_why(&n.why)) {
+                        Some(m) => Said::checked(m, &n.why),
+                        None => n.why.clone().into(),
+                    },
+                ),
                 true,
+                None,
             ));
         }
     }

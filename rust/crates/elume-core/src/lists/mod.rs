@@ -5,7 +5,7 @@
 //! stated as "<publisher>'s list <title> names this address as …", with the
 //! basis [`Basis::Claim`]. A block-list hit is a fact about the list ("this
 //! address is on <list>, a block list published by <publisher>"), never a
-//! judgement in elume's voice. "Not on any list" is said only when every
+//! judgement in Elume's voice. "Not on any list" is said only when every
 //! enabled list was loaded (for the chain asked about); otherwise the lists
 //! that could not be loaded are named, each with why.
 //!
@@ -16,9 +16,9 @@
 //! fetches each file with a cache hint ([`CACHE_MAX_AGE_SECS`], keeping the
 //! last good copy); this module parses and looks up, with no I/O.
 //!
-//! elume's own tables (the KnownProtocol identities, the small token table)
-//! stay elume's own lists; these are additional claimants. Where a list and
-//! elume's table disagree on a token's symbol or decimals, both statements
+//! Elume's own tables (the KnownProtocol identities, the small token table)
+//! stay Elume's own lists; these are additional claimants. Where a list and
+//! Elume's table disagree on a token's symbol or decimals, both statements
 //! stand and [`reconcile`] says so.
 
 pub mod holdings;
@@ -96,11 +96,17 @@ pub struct ListSpec {
     /// For a list with one file per chain: its URL with `{chain}`.
     pub per_chain_url: Option<String>,
     pub licence: String,
+    /// `licence`, as a message where it is Elume's words ("none stated").
+    #[serde(default)]
+    pub licence_msg: Option<crate::inspect::msg::Msg>,
     /// What the settings say about the list (its caveat), if anything.
     pub note: Option<String>,
+    /// `note`, as a message (Elume's own words about the list).
+    #[serde(default)]
+    pub note_msg: Option<crate::inspect::msg::Msg>,
     pub format: ListFormat,
     pub default_enabled: bool,
-    /// Added by the user (not one elume ships).
+    /// Added by the user (not one Elume ships).
     pub user_added: bool,
 }
 
@@ -230,7 +236,7 @@ impl ListRegistry {
     }
 }
 
-/// The lists elume ships, as Onay does (sources, licences and caveats from
+/// The lists Elume ships, as Onay does (sources, licences and caveats from
 /// Onay's `context/lists.ts` and `clear-signing/tokenLists.ts`).
 #[must_use]
 pub fn defaults() -> Vec<ListSpec> {
@@ -244,7 +250,9 @@ pub fn defaults() -> Vec<ListSpec> {
             urls: vec![UNISWAP_DEFAULT_URL.into()],
             per_chain_url: None,
             licence: "none stated".into(),
+            licence_msg: Some(crate::msg!(ListLicenceNoneStated)),
             note: Some("the list file states no licence".into()),
+            note_msg: Some(crate::msg!(ListNoteFileNoLicence)),
             format: ListFormat::UniswapTokenList,
             default_enabled: true,
             user_added: false,
@@ -258,7 +266,9 @@ pub fn defaults() -> Vec<ListSpec> {
             urls: safe_files(),
             per_chain_url: None,
             licence: "MIT".into(),
+            licence_msg: None,
             note: None,
+            note_msg: None,
             format: ListFormat::SafeDeployment,
             default_enabled: true,
             user_added: false,
@@ -275,7 +285,9 @@ pub fn defaults() -> Vec<ListSpec> {
                     .into(),
             ),
             licence: "none stated".into(),
+            licence_msg: Some(crate::msg!(ListLicenceNoneStated)),
             note: Some("the repository names no licence".into()),
+            note_msg: Some(crate::msg!(ListNoteRepoNoLicence)),
             format: ListFormat::UniswapDeployments,
             default_enabled: true,
             user_added: false,
@@ -292,7 +304,9 @@ pub fn defaults() -> Vec<ListSpec> {
                 .collect(),
             per_chain_url: None,
             licence: "MIT".into(),
+            licence_msg: None,
             note: Some("generated each night from the list of the US Treasury".into()),
+            note_msg: Some(crate::msg!(ListNoteOfacNightly)),
             format: ListFormat::AddressArray,
             default_enabled: true,
             user_added: false,
@@ -309,7 +323,9 @@ pub fn defaults() -> Vec<ListSpec> {
             ],
             per_chain_url: None,
             licence: "GPL-3.0".into(),
+            licence_msg: None,
             note: Some("the address file is frozen since 2024-02".into()),
+            note_msg: Some(crate::msg!(ListNoteFrozenSince, month: ident("2024-02"))),
             format: ListFormat::AddressArray,
             default_enabled: true,
             user_added: false,
@@ -419,7 +435,9 @@ pub fn settings(input: &str) -> Result<ListsSettings, String> {
                 urls: vec![url.to_owned()],
                 per_chain_url: None,
                 licence: "not stated".into(),
+                licence_msg: Some(crate::msg!(ListLicenceNotStated)),
                 note: Some("added in your settings".into()),
+                note_msg: Some(crate::msg!(ListNoteUserAdded)),
                 format: ListFormat::UniswapTokenList,
                 default_enabled: true,
                 user_added: true,
@@ -497,6 +515,9 @@ pub enum ListLoad {
     },
     NotLoaded {
         why: String,
+        /// `why`, as a message (`None` where it is not one yet).
+        #[serde(default)]
+        why_msg: Option<crate::inspect::msg::Msg>,
     },
     /// Its files have not been answered yet.
     Loading,
@@ -514,6 +535,14 @@ impl LoadedList {
     /// Every entry, in address order.
     pub fn entries(&self) -> impl Iterator<Item = &ListEntry> {
         self.by_address.values().flatten()
+    }
+
+    /// Whether any entry applies on `chain` (one for that chain, or one
+    /// for every chain): a list with none checked nothing there (round 31,
+    /// F15).
+    #[must_use]
+    pub fn has_chain(&self, chain: u64) -> bool {
+        self.entries().any(|e| e.chain.is_none_or(|c| c == chain))
     }
 
     #[must_use]
@@ -567,12 +596,19 @@ pub fn load(spec: &ListSpec, chains: &[u64], answers: &[(ListFile, FileAnswer)])
             HttpResponse::Ok { status, .. } => {
                 out.load = Some(ListLoad::NotLoaded {
                     why: format!("{name}: HTTP {status}"),
+                    why_msg: Some(
+                        crate::msg!(ListFileHttp, file: ident(&name), status: count(*status)),
+                    ),
                 });
                 return out;
             }
             HttpResponse::Failed { reason } => {
                 out.load = Some(ListLoad::NotLoaded {
                     why: format!("{name}: {reason}"),
+                    why_msg: Some(crate::msg!(ListFileFailed,
+                        file: ident(&name),
+                        reason: quote(reason, crate::inspect::msg::QuoteBy::Transport)
+                    )),
                 });
                 return out;
             }
@@ -580,6 +616,7 @@ pub fn load(spec: &ListSpec, chains: &[u64], answers: &[(ListFile, FileAnswer)])
         if body.len() > MAX_BYTES {
             out.load = Some(ListLoad::NotLoaded {
                 why: format!("{name}: over the size cap"),
+                why_msg: Some(crate::msg!(ListFileTooLarge, file: ident(&name))),
             });
             return out;
         }
@@ -613,6 +650,7 @@ pub fn load(spec: &ListSpec, chains: &[u64], answers: &[(ListFile, FileAnswer)])
             Err(why) => {
                 out.load = Some(ListLoad::NotLoaded {
                     why: format!("{name}: {why}"),
+                    why_msg: None,
                 });
                 return out;
             }
@@ -621,6 +659,7 @@ pub fn load(spec: &ListSpec, chains: &[u64], answers: &[(ListFile, FileAnswer)])
     if entries.len() > MAX_ENTRIES {
         out.load = Some(ListLoad::NotLoaded {
             why: format!("more than {MAX_ENTRIES} entries"),
+            why_msg: Some(crate::msg!(ListTooManyEntries, n: count(MAX_ENTRIES))),
         });
         return out;
     }
@@ -679,6 +718,9 @@ pub struct ListNotLoaded {
     pub title: String,
     pub kind: ListKind,
     pub why: String,
+    /// `why`, as a message (`None` where it is not one yet).
+    #[serde(default)]
+    pub why_msg: Option<crate::inspect::msg::Msg>,
 }
 
 /// What the lists, together, establish about an address.
@@ -708,6 +750,9 @@ pub struct ListAnswer {
     /// The canonical sentence for the whole answer ("not on any list",
     /// "not checked: ScamSniffer could not be loaded (…)").
     pub summary: String,
+    /// `summary`, as a message (`None` where a part of it is not one).
+    #[serde(default)]
+    pub summary_msg: Option<crate::inspect::msg::Msg>,
 }
 
 impl ListAnswer {
@@ -763,21 +808,33 @@ pub fn lookup(
     for spec in &enabled {
         let list = loaded.iter().find(|l| l.id == spec.id);
         let why = match list.and_then(|l| l.load.as_ref()) {
-            None | Some(ListLoad::Loading) => Some("not fetched yet".to_owned()),
-            Some(ListLoad::NotLoaded { why }) => Some(why.clone()),
+            None | Some(ListLoad::Loading) => Some((
+                "not fetched yet".to_owned(),
+                Some(crate::msg!(ListNotFetchedYet)),
+            )),
+            Some(ListLoad::NotLoaded { why, why_msg }) => Some((why.clone(), why_msg.clone())),
             Some(ListLoad::Loaded { chains, .. })
                 if spec.per_chain_url.is_some() && !chains.contains(&chain) =>
             {
-                Some(format!("not fetched for chain {chain}"))
+                Some((
+                    format!("not fetched for chain {chain}"),
+                    Some(crate::msg!(ListNotFetchedForChain, chain: count(chain))),
+                ))
             }
+            // Loaded, with nothing for this chain: not a check here.
+            Some(ListLoad::Loaded { .. }) if !list.is_some_and(|l| l.has_chain(chain)) => Some((
+                format!("no entries for chain {chain}"),
+                Some(crate::msg!(ListNoEntriesForChain, chain: count(chain))),
+            )),
             Some(ListLoad::Loaded { .. }) => None,
         };
-        if let Some(why) = why {
+        if let Some((why, why_msg)) = why {
             not_loaded.push(ListNotLoaded {
                 list: spec.id.clone(),
                 title: spec.title.clone(),
                 kind: spec.kind,
                 why,
+                why_msg,
             });
             continue;
         }
@@ -852,7 +909,34 @@ pub fn lookup(
         }
         ListCoverage::NoListEnabled => "no list is enabled".into(),
     };
+    let missing_msg = || {
+        let items: Option<Vec<_>> = not_loaded
+            .iter()
+            .map(|n| {
+                Some(crate::inspect::msg::slot::nested(
+                    crate::msg!(ListCouldNotLoad,
+                        title: quote(&n.title, crate::inspect::msg::QuoteBy::List),
+                        why: nested(n.why_msg.clone()?)
+                    ),
+                ))
+            })
+            .collect();
+        Some(crate::inspect::msg::slot::list(
+            items?,
+            crate::inspect::msg::MsgSep::Semicolon,
+        ))
+    };
+    let summary_msg = match coverage {
+        ListCoverage::Listed => None,
+        ListCoverage::OnNoList => Some(crate::msg!(OnNoList)),
+        ListCoverage::NotOnLoadedLists => {
+            missing_msg().map(|m| crate::msg!(ListsNoneOfLoaded, missing: value(m)))
+        }
+        ListCoverage::NoListEnabled => Some(crate::msg!(ListNoneEnabled)),
+    }
+    .filter(|m| m.text() == summary);
     ListAnswer {
+        summary_msg,
         address: value::checksum(address),
         chain,
         hits,
@@ -863,33 +947,33 @@ pub fn lookup(
     }
 }
 
-// --- elume's own tables, beside the lists -------------------------------------------
+// --- Elume's own tables, beside the lists -------------------------------------------
 
-/// What elume's own table says of an address (passed in by the report: the
+/// What Elume's own table says of an address (passed in by the report: the
 /// table lives with the inspection).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuiltinClaim {
-    /// elume's table, in words: `elume's token list (Circle)`.
+    /// Elume's table, in words: `Elume's token list (Circle)`.
     pub table: String,
     pub name: String,
     pub symbol: Option<String>,
     pub decimals: Option<u8>,
 }
 
-/// Where a list and elume's own table say different things about one
+/// Where a list and Elume's own table say different things about one
 /// address: both statements stand, and this says so.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ListDisagreement {
     pub list: String,
     pub field: String,
-    /// What elume's table says.
+    /// What Elume's table says.
     pub elume: String,
     /// What the list says.
     pub listed: String,
     pub statement: String,
 }
 
-/// The disagreements between elume's table and the token lists' hits.
+/// The disagreements between Elume's table and the token lists' hits.
 #[must_use]
 pub fn reconcile(builtin: &BuiltinClaim, hits: &[ListHit]) -> Vec<ListDisagreement> {
     let mut out = Vec::new();

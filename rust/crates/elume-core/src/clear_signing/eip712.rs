@@ -197,13 +197,16 @@ pub(crate) async fn format(
         Err(warnings) => return DisplayModel::warnings(warnings),
     };
     let mut warnings = Vec::new();
+    // Kept as written beside its rendering, where it renders (round 23).
+    let interpolated_template = spec::text(&format, "interpolatedIntent");
     let interpolated = spec::text(&format, "interpolatedIntent").and_then(|template| {
         let values = rendered.lock().map(|v| v.clone()).unwrap_or_default();
         spec::interpolate(&template, &values)
             .map_err(|e| warnings.push(warn("INTERPOLATION_ERROR", e)))
             .ok()
     });
-    DisplayModel {
+    let rendered_intent = interpolated.is_some();
+    let mut model = DisplayModel {
         intent: format.get("intent").filter(|v| !v.is_null()).cloned(),
         fields: (!items.is_empty()).then_some(items),
         interpolated_intent: interpolated,
@@ -214,8 +217,12 @@ pub(crate) async fn format(
             format: key,
             reads: paths.reads.into_inner().unwrap_or_default(),
             hidden: hidden.into_inner().unwrap_or_default(),
+            text_cleaning: None,
+            interpolated_template: interpolated_template.filter(|_| rendered_intent),
         },
-    }
+    };
+    model.clean_text();
+    model
 }
 
 #[cfg(test)]

@@ -181,13 +181,182 @@ fn wallet_send_calls_batch() {
 
 #[test]
 fn empty_batch_is_rejected() {
-    assert!(matches!(
+    assert_eq!(
         err(rpc(
             "wallet_sendCalls",
             json!([{ "version": "2.0.0", "calls": [] }])
         )),
-        ClassifyError::InvalidParams { .. }
+        ClassifyError::InvalidBatch {
+            rule: BatchRule::NoCalls
+        }
+    );
+}
+
+/// Synthetic fixture 1 (phase-1 design 4.4): approve, then a call to the
+/// spender, as viem's `sendCalls` writes its params (keys in order).
+const APPROVE: &str = "0x095ea7b3000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000000f4240";
+
+fn batch_params() -> Value {
+    json!({
+        "atomicRequired": true,
+        "calls": [
+            { "data": APPROVE, "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" },
+            { "data": "0x12345678", "to": "0x2222222222222222222222222222222222222222" }
+        ],
+        "chainId": "0x1",
+        "from": ALICE,
+        "version": "2.0.0"
+    })
+}
+
+/// The params pasted alone (the array, or its one object) read as the
+/// wrapped request does, said as read without an envelope.
+#[test]
+fn a_batch_without_its_envelope_is_read_as_wallet_send_calls() {
+    let wrapped = ok(rpc("wallet_sendCalls", json!([batch_params()])));
+    let SignRequest::Calls(expected) = &wrapped.request else {
+        panic!()
+    };
+    assert!(wrapped.envelope.is_none());
+    for bare in [json!([batch_params()]), batch_params()] {
+        let c = ok(bare.clone());
+        assert_eq!(c.method, SignMethod::WalletSendCalls, "{bare}");
+        assert_eq!(c.strategy, Strategy::Transaction);
+        assert_eq!(&c.request, &wrapped.request, "{bare}");
+        let e = c.envelope.expect("read without an envelope");
+        assert_eq!(e.shape, BATCH_SHAPE);
+        assert_eq!(
+            e.because,
+            ["`calls`", "`version`", "`atomicRequired`", "`chainId`"]
+        );
+    }
+    assert_eq!(expected.calls.len(), 2);
+    assert_eq!(expected.chain_id, Some(1));
+    assert!(expected.requested.is_empty());
+}
+
+/// Version 1.0 names the chain on each call: read as the batch's chain.
+#[test]
+fn a_version_1_batch_takes_its_calls_chain() {
+    let c = ok(rpc(
+        "wallet_sendCalls",
+        json!([{ "version": "1.0", "from": ALICE, "calls": [
+            { "to": USDC, "data": APPROVE, "chainId": "0x1" },
+            { "to": "0x2222222222222222222222222222222222222222", "data": "0x12345678", "chainId": "0x1" }
+        ] }]),
     ));
+    let SignRequest::Calls(b) = c.request else {
+        panic!()
+    };
+    assert_eq!((b.chain_id, b.atomic_required), (Some(1), None));
+}
+
+/// Each malformed batch says its own rule, wrapped or not.
+#[test]
+fn a_malformed_batch_says_which_rule() {
+    let base = || batch_params().as_object().cloned().unwrap();
+    let with = |k: &str, v: Value| {
+        let mut o = base();
+        o.insert(k.into(), v);
+        Value::Object(o)
+    };
+    let two_chains = json!({ "version": "1.0", "from": ALICE, "calls": [
+        { "to": USDC, "data": APPROVE, "chainId": "0x1" },
+        { "to": USDC, "data": APPROVE, "chainId": "0xa" }
+    ] });
+    let cases: Vec<(Value, BatchRule)> = vec![
+        (with("calls", json!([])), BatchRule::NoCalls),
+        (with("calls", json!({})), BatchRule::CallsNotList),
+        (
+            with("calls", json!([1])),
+            BatchRule::CallNotObject { call: 1 },
+        ),
+        (
+            with(
+                "calls",
+                json!([{ "to": USDC, "data": APPROVE }, { "value": "0x1" }]),
+            ),
+            BatchRule::CallEmpty { call: 2 },
+        ),
+        (
+            with("atomicRequired", json!("yes")),
+            BatchRule::AtomicNotBool,
+        ),
+        (
+            two_chains,
+            BatchRule::ChainsDiffer {
+                first: 1,
+                second: 10,
+            },
+        ),
+    ];
+    for (params, rule) in cases {
+        let expected = ClassifyError::InvalidBatch { rule };
+        assert_eq!(err(params.clone()), expected, "{params}");
+        assert_eq!(
+            err(rpc("wallet_sendCalls", json!([params.clone()]))),
+            expected,
+            "{params}"
+        );
+    }
+    // Only without an envelope: a key a batch does not have, or ERC-7836's.
+    assert_eq!(
+        err(with("foo", json!(1))),
+        ClassifyError::InvalidBatch {
+            rule: BatchRule::UnknownField {
+                field: "foo".into()
+            }
+        }
+    );
+    assert_eq!(
+        err(with("key", json!({ "type": "secp256k1" }))),
+        ClassifyError::InvalidBatch {
+            rule: BatchRule::PreparedCalls
+        }
+    );
+}
+
+/// Capabilities as the request asks for them: the batch's, then each
+/// call's; optional or not; a paymaster's host.
+#[test]
+fn a_batch_lists_the_capabilities_it_asks_for() {
+    let mut p = batch_params();
+    p["capabilities"] = json!({
+        "paymasterService": { "url": "https://paymaster.example.org/rpc", "optional": true }
+    });
+    p["calls"][1]["capabilities"] = json!({ "exampleRequired": {} });
+    let SignRequest::Calls(b) = ok(p).request else {
+        panic!()
+    };
+    assert_eq!(
+        b.requested,
+        [
+            RequestedCapability {
+                name: "paymasterService".into(),
+                call: None,
+                optional: true,
+                paymaster_host: Some("paymaster.example.org".into()),
+            },
+            RequestedCapability {
+                name: "exampleRequired".into(),
+                call: Some(2),
+                optional: false,
+                paymaster_host: None,
+            },
+        ]
+    );
+    assert_eq!(b.capabilities, ["exampleRequired", "paymasterService"]);
+}
+
+/// An object of no shape names its fields (at most eight).
+#[test]
+fn an_unknown_object_names_its_fields() {
+    assert_eq!(
+        err(json!({ "a": 1, "b": 2 })),
+        ClassifyError::UnknownObject {
+            keys: vec!["a".into(), "b".into()]
+        }
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -579,7 +748,9 @@ fn envelope_errors() {
     // No method, and no shape a request is pasted as.
     assert_eq!(
         classify(r#"{"params": []}"#),
-        Err(ClassifyError::UnknownObject)
+        Err(ClassifyError::UnknownObject {
+            keys: vec!["params".into()]
+        })
     );
     assert_eq!(
         classify(r#"{"method": "eth_call", "params": []}"#),

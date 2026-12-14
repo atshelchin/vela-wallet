@@ -525,9 +525,13 @@ pub(crate) fn consistent(report: &Report) {
             serde_json::to_string_pretty(&report.gist).unwrap()
         );
     };
-    // An identity is elume's own table's name for the address, or a name
+    // An identity is Elume's own table's name for the address, or a name
     // the report states (a contract check's sources, a token's symbol).
     let identity = |id: &Identity, address: Option<&str>| match id.kind {
+        // Round 23: the explorer's label, its claim.
+        IdentityKind::ExplorerName => {
+            assert!(matches!(id.basis, Basis::Claim { .. }), "{id:?}");
+        }
         IdentityKind::KnownProtocol if matches!(id.basis, Basis::Claim { .. }) => {
             // Off the table's chains: said as the same address only.
             assert!(id.name.starts_with("same address as "), "{id:?}");
@@ -554,7 +558,7 @@ pub(crate) fn consistent(report: &Report) {
                 .iter()
                 .any(|c| super::super::identity::known_name(*c, &a).as_deref()
                     == Some(id.name.as_str())),
-                "{id:?} is not elume's name for {address:?}"
+                "{id:?} is not Elume's name for {address:?}"
             );
             assert!(matches!(id.basis, Basis::Verified { .. }));
         }
@@ -1255,7 +1259,7 @@ fn orders_have_two_legs() {
     assert!(g.items[0].counter.as_ref().unwrap().amount.is_some());
 }
 
-/// A UniswapX order is an order only with a reactor elume lists: with any
+/// A UniswapX order is an order only with a reactor Elume lists: with any
 /// other spender it is the Permit2 transfer it literally is.
 #[test]
 fn a_uniswapx_order_needs_a_listed_reactor() {
@@ -1300,13 +1304,13 @@ fn a_safe_transaction_is_the_safes_execution() {
     assert!(gap_titles(&g).contains(&"DELEGATECALL"), "{g:?}");
 }
 
-/// Typed data in no format elume reads: a message, for its verifying
+/// Typed data in no format Elume reads: a message, for its verifying
 /// contract, and the report's own word that it is not interpreted.
 #[test]
 fn unknown_typed_data_is_a_message_and_a_gap() {
     let g = fixture_gist("unknown_with_unsigned_field");
     assert_eq!(kinds(&g), [GistKind::SignMessage]);
-    assert_eq!(gap_titles(&g), ["Not a format elume recognizes"]);
+    assert_eq!(gap_titles(&g), ["Not a format Elume recognizes"]);
 }
 
 /// Every signature fixture, and every probe a reviewer wrote: the gist
@@ -1399,7 +1403,11 @@ mod scripted {
         );
         // The amount is the balance read; the other side the event's claim.
         assert!(matches!(it.basis, Basis::Simulated { .. }), "{it:?}");
-        assert_eq!(it.party_basis, Some(Basis::claim("the token's own event")));
+        assert!(
+            it.party_basis
+                .as_ref()
+                .is_some_and(|b| b.same(&Basis::claim("the token's own event")))
+        );
     }
 
     /// An approve the simulation runs: an allowance, unlimited by the
@@ -1423,7 +1431,10 @@ mod scripted {
         assert_eq!(lower(&it.party).as_deref(), Some(SPENDER));
         assert!(it.until.as_ref().unwrap().never);
         // allowance() does not answer: the event alone, the token's claim.
-        assert_eq!(it.basis, Basis::claim("the token's own Approval event"));
+        assert!(
+            it.basis
+                .same(&Basis::claim("the token's own Approval event"))
+        );
         assert_eq!(it.source.title, "Grants an allowance");
 
         let g = report(&tx(APPROVER, &approve("0"), "0x0")).gist;
@@ -1507,7 +1518,8 @@ mod recorded {
         let it = &g.items[1];
         let asset = it.asset.as_ref().unwrap();
         assert_eq!(asset.symbol.as_deref(), Some("USDC"));
-        assert!(asset.symbol_is_claim);
+        // Round 23: listed by Elume's list, so never only its own claim.
+        assert!(!asset.symbol_is_claim && asset.from_list);
         assert!(it.amount.as_ref().unwrap().unlimited);
         assert!(matches!(it.basis, Basis::Simulated { .. }));
         assert!(g.gaps.is_empty());
@@ -1664,7 +1676,7 @@ mod recorded {
         let it = &g.items[0];
         assert_eq!(it.source.section, GistSection::SimulationMovements);
         assert!(it.asset.as_ref().unwrap().token_id.is_some());
-        assert_eq!(it.basis, Basis::claim("the token's own event"));
+        assert!(it.basis.same(&Basis::claim("the token's own event")));
     }
 
     /// A Seaport order giving many items for one payment: the payment is
@@ -1768,7 +1780,8 @@ fn a_signatures_symbols_come_from_the_chain_view() {
     });
     let asset = report.gist.items[0].asset.as_ref().unwrap();
     assert_eq!(asset.symbol.as_deref(), Some("USDC"));
-    assert!(asset.symbol_is_claim);
+    // Round 23: USDC is on Elume's list, so never only its own claim.
+    assert!(!asset.symbol_is_claim && asset.from_list);
     let a = report.gist.items[0].amount.as_ref().unwrap();
     assert_eq!(a.text, "unlimited (the largest uint256)");
 }
@@ -1879,7 +1892,7 @@ fn a_cow_orders_hooks_are_items() {
 
 // --- Who the parties are, and the contracts' cards ---------------------------------
 
-/// A party elume's own tables list is named so, its basis the table's;
+/// A party Elume's own tables list is named so, its basis the table's;
 /// a token's own symbol is its claim.
 #[test]
 fn parties_are_named_from_elumes_tables() {
@@ -1955,7 +1968,7 @@ fn parties_are_named_from_elumes_tables() {
     assert!(account.is_some(), "{:?}", report.accounts);
 }
 
-/// A contract's card: elume's name for it before any check, then what the
+/// A contract's card: Elume's name for it before any check, then what the
 /// check established, from the same results as its facts.
 #[test]
 fn contract_cards_come_from_the_check() {
@@ -2151,6 +2164,8 @@ fn a_swaps_minimum_is_stated_in_the_received_tokens_units() {
                 ty: "uint256".into(),
                 value: "1".into(),
                 note: None,
+                note_msg: None,
+                value_msg: None,
             },
             crate::inspect::ArgRow {
                 depth: 1,
@@ -2158,6 +2173,8 @@ fn a_swaps_minimum_is_stated_in_the_received_tokens_units() {
                 ty: "uint256".into(),
                 value: "244336477".into(),
                 note: None,
+                note_msg: None,
+                value_msg: None,
             },
         ],
         nested: None,
@@ -2406,8 +2423,10 @@ fn a_call_the_run_does_not_show_keeps_what_its_data_says() {
         Some(to)
     );
     assert!(
+        // No code at 0x9999… in this run's state (round 31): the reading
+        // says it grants nothing there.
         call.notes.iter().any(|n| n.section == GistSection::Risks
-            && n.title == "Grants an unlimited Permit2 allowance"),
+            && n.title == "The data reads as a grant, but the address has no code"),
         "{:?}",
         call.notes
     );
@@ -2530,8 +2549,16 @@ fn a_pasted_transaction_says_how_it_was_read_and_what_it_needs() {
     );
     assert_eq!(
         view.chains.len(),
-        crate::contract_source::rpcs::BUILTIN_RPCS.len()
+        crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES.len()
     );
+    // Every chain Elume names has a built-in RPC.
+    for (id, _) in crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES {
+        assert!(
+            crate::contract_source::rpcs::BUILTIN_RPCS
+                .iter()
+                .any(|(c, _)| *c == id)
+        );
+    }
 }
 
 /// A Safe transaction as Safe exports it, without its signer: read as the
@@ -2638,6 +2665,8 @@ fn unread_balances_block_a_swap() {
     .amount(super::amount("2"));
     g.items = vec![send, receive];
     g.gaps.push(Finding {
+        title_msg: None,
+        msg: None,
         title: "Not every balance was read".into(),
         detail: String::new(),
         basis: Basis::inconclusive("x"),
@@ -2868,12 +2897,14 @@ fn each_call_of_a_batch_is_paired_with_its_own_check() {
         let data = value::decode_hex(calls[k]["data"].as_str().unwrap()).unwrap();
         Slot {
             label: format!("Call {}", k + 1),
+            label_msg: None,
             chain_id: Some(1),
             address: calls[k]["to"].as_str().unwrap().to_lowercase(),
             selector: Some(value::hex(&data[..4])),
             data: Some(data),
             depth: 0,
             expanded: false,
+            batch_call: u32::try_from(k + 1).ok(),
             state: SlotState::NoChain,
             channel_name: None,
         }
@@ -2928,12 +2959,13 @@ fn a_signatures_items_say_whether_it_can_still_be_used() {
         Some(super::GistStanding::NotDetermined),
         "{it:?}"
     );
-    let basis = Basis::rpc("elume's RPC service");
+    let basis = Basis::rpc("Elume's RPC service");
     r.signature.as_mut().unwrap().chain = Some(super::super::signature::ChainView {
         status: SectionStatus::Done,
         skipped: None,
+        skipped_msg: None,
         facts: Vec::new(),
-        findings: vec![Finding {
+        findings: vec![Finding { title_msg: None, msg: None,
             title: "Already expired".into(),
             detail: "The signature's deadline (2026-09-21 14:13:20 UTC (1790000000)) is before the time of block \
                      100 (2026-11-25 10:13:20 UTC), read on chain: it can no longer be used."
@@ -3298,11 +3330,14 @@ fn a_router_plans_bounds_are_its_commands() {
         ty: ty.into(),
         value: value.into(),
         note: None,
+        note_msg: None,
+        value_msg: None,
     };
     let item =
         |label: &str, rows: Vec<crate::inspect::ArgRow>| super::super::arguments::NestedItem {
             label: label.into(),
             summary: String::new(),
+            summary_msg: None,
             rows,
             notes: Vec::new(),
         };
@@ -3332,6 +3367,7 @@ fn a_router_plans_bounds_are_its_commands() {
             rows: Vec::new(),
             nested: Some(super::super::arguments::NestedView {
                 schema: String::new(),
+                schema_msg: None,
                 items,
             }),
         });
@@ -3492,11 +3528,12 @@ fn why_a_signature_does_nothing_yet_is_data() {
     r.signature.as_mut().unwrap().chain = Some(super::super::signature::ChainView {
         status: SectionStatus::Done,
         skipped: None,
+        skipped_msg: None,
         facts: Vec::new(),
-        findings: vec![Finding {
+        findings: vec![Finding { title_msg: None, msg: None,
             title: "The order cannot be filled yet".into(),
             detail: "The offerer has not approved Seaport on 0x…: the offered items cannot move until it does.".into(),
-            basis: Basis::rpc("elume's RPC service"),
+            basis: Basis::rpc("Elume's RPC service"),
             typed: None,
         }],
         answered: Vec::new(),
@@ -3540,7 +3577,12 @@ fn the_universal_router_is_named_on_its_chains() {
 #[test]
 fn listed_names_hold_only_where_listed() {
     let router02 = value::address("0x7a250d5630b4cf539739df2c5dacb4c659f2488d").unwrap();
-    assert!(super::super::identity::known(Some(1), &router02).is_none());
+    // Round 23: the V2 router is in Elume's table of well-known
+    // deployments on mainnet (and only there), not a Universal Router.
+    assert_eq!(
+        super::super::identity::known(Some(1), &router02).map(|i| i.name),
+        Some("Uniswap V2 Router02".to_owned())
+    );
     assert!(super::super::identity::known(Some(480), &router02).is_none());
     let ur = value::address("0x66a9893cc07d91d95644aedd05d03f95e1dba8af").unwrap();
     assert!(super::super::identity::known(Some(10), &ur).is_none());
@@ -3621,7 +3663,7 @@ fn a_listed_address_has_its_code_compared() {
     let note = id.role_note.clone().expect("Permit2's note");
     assert!(note.source.contains("Uniswap/permit2") && !note.code_matches);
     let expected = identity::expected_hash(1, &p2).unwrap();
-    let how = Basis::rpc("elume's RPC service");
+    let how = Basis::rpc("Elume's RPC service");
     let same = identity::with_code(id.clone(), Some(1), &p2, &expected, how.clone());
     assert_eq!(same.code, Some(CodeIdentity::Matches));
     assert!(same.role_note.unwrap().code_matches);
@@ -3663,7 +3705,7 @@ fn each_party_says_who_it_is() {
     }
 }
 
-/// Round 11, 4: A token on elume's list shows its symbol before it is read, said so.
+/// Round 11, 4: A token on Elume's list shows its symbol before it is read, said so.
 #[test]
 fn a_listed_token_is_shown_before_it_is_read() {
     let r = first_view(&review_request("r05-permit2-single.json"), "");
@@ -3673,7 +3715,7 @@ fn a_listed_token_is_shown_before_it_is_read() {
     assert!(
         r.facts
             .iter()
-            .any(|f| f.label.ends_with("(per elume's list)")
+            .any(|f| f.label.ends_with("(per Elume's list)")
                 && matches!(f.basis, Basis::Claim { .. }))
     );
 }
@@ -3693,5 +3735,205 @@ fn a_safe_transaction_says_when_it_takes_effect() {
         g.gaps
             .iter()
             .all(|f| !f.title.contains("only once the Safe"))
+    );
+}
+
+// --- Batches of calls without their envelope (EIP-5792, calls5792) ------------------------
+
+/// Synthetic fixture 1: approve 1 USDC to a spender, then a call to it, as
+/// viem writes `wallet_sendCalls`'s params (pasted without the method).
+const BATCH_APPROVE: &str = "0x095ea7b3000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000000f4240";
+
+fn batch_fixture(extra: Value) -> Value {
+    let mut b = json!({
+        "atomicRequired": true,
+        "calls": [
+            { "data": BATCH_APPROVE, "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" },
+            { "data": "0x12345678", "to": "0x2222222222222222222222222222222222222222" }
+        ],
+        "chainId": "0x1",
+        "from": "0x1111111111111111111111111111111111111111",
+        "version": "2.0.0"
+    });
+    if let (Some(o), Some(x)) = (b.as_object_mut(), extra.as_object()) {
+        for (k, v) in x {
+            o.insert(k.clone(), v.clone());
+        }
+    }
+    b
+}
+
+fn fact_msg<'a>(r: &'a Report, label: &str) -> Option<&'a crate::inspect::msg::Msg> {
+    r.facts.iter().find(|f| f.label == label)?.msg.as_ref()
+}
+
+/// The second call is never dropped because the first says something: each
+/// call has its item, in order, and the overview lists both under `Batch`.
+#[test]
+fn every_call_of_a_batch_is_stated_in_order() {
+    for text in [
+        json!([batch_fixture(json!({}))]).to_string(),
+        batch_fixture(json!({})).to_string(),
+        json!({ "method": "wallet_sendCalls", "params": [batch_fixture(json!({}))] }).to_string(),
+    ] {
+        let r = first_view(&text, "");
+        let calls: Vec<(GistKind, Option<u32>)> =
+            r.gist.items.iter().map(|i| (i.kind, i.call)).collect();
+        assert_eq!(
+            calls,
+            [(GistKind::Allow, Some(1)), (GistKind::Call, Some(2))],
+            "{text}"
+        );
+        let o = &r.overview;
+        assert_eq!(o.what.id, OverviewId::Batch, "{text}");
+        assert!(o.what.slots.iter().any(|s| matches!(
+            s,
+            BriefSlot::Count {
+                role: CountRole::Calls,
+                count: 2
+            }
+        )));
+        let ids: Vec<OverviewId> = o.calls.iter().map(|l| l.id).collect();
+        assert_eq!(
+            ids,
+            [OverviewId::AllowUpTo, OverviewId::CallUnknown],
+            "{text}"
+        );
+        // Each line's slots are its id's own.
+        for l in &o.calls {
+            let (slots, _) = crate::inspect::overview::overview_allowed(l.id);
+            for s in &l.slots {
+                assert!(slots.contains(&s.role()), "{:?}: {s:?}", l.id);
+            }
+        }
+    }
+}
+
+/// A batch of one call is that call, as before; no list.
+#[test]
+fn a_one_call_batch_is_its_call() {
+    let mut b = batch_fixture(json!({}));
+    b["calls"].as_array_mut().unwrap().truncate(1);
+    let r = first_view(&b.to_string(), "");
+    assert_eq!(r.overview.what.id, OverviewId::AllowUpTo);
+    assert!(r.overview.calls.is_empty());
+}
+
+/// What `atomicRequired` obliges, how the batch is executed (not the
+/// request's to say), the envelope it was read without: each a message.
+#[test]
+fn a_batch_says_what_atomicity_and_execution_mean() {
+    use crate::inspect::msg::MsgId as M;
+    let r = first_view(&json!([batch_fixture(json!({}))]).to_string(), "");
+    assert_eq!(
+        fact_msg(&r, "Atomic required").map(|m| m.id),
+        Some(M::BatchAtomic)
+    );
+    assert_eq!(
+        fact_msg(&r, "Envelope").map(|m| m.id),
+        Some(M::EnvelopeReadAsBatch)
+    );
+    let how = r
+        .inferences
+        .iter()
+        .find(|f| f.title == "How the batch is executed")
+        .expect("stated");
+    assert_eq!(
+        how.msg.as_ref().map(|m| m.id),
+        Some(M::BatchExecutionUndetermined)
+    );
+    assert!(matches!(how.basis, Basis::Inconclusive { .. }));
+    for (atomic, id) in [
+        (json!(false), M::BatchNotAtomic),
+        (Value::Null, M::BatchAtomicityNotStated),
+    ] {
+        let r = first_view(
+            &batch_fixture(json!({ "atomicRequired": atomic })).to_string(),
+            "",
+        );
+        assert_eq!(fact_msg(&r, "Atomic required").map(|m| m.id), Some(id));
+    }
+}
+
+/// Capabilities, an unknown version and a network chosen against the
+/// request's: each said, none refused.
+#[test]
+fn a_batch_says_its_capabilities_version_and_chosen_network() {
+    use crate::inspect::msg::MsgId as M;
+    let mut b = batch_fixture(json!({
+        "version": "3.0",
+        "capabilities": { "paymasterService": { "url": "https://paymaster.example.org/rpc", "optional": true } }
+    }));
+    b["calls"][1]["capabilities"] = json!({ "exampleRequired": {} });
+    let r = first_view(&b.to_string(), "10");
+    assert_eq!(
+        fact_msg(&r, "Version").map(|m| m.id),
+        Some(M::BatchVersionUnknown)
+    );
+    let pay = fact_msg(&r, "Capability").expect("the paymaster");
+    assert_eq!(pay.id, M::CapabilityPaymaster);
+    assert!(pay.text().contains("paymaster.example.org"));
+    assert_eq!(
+        fact_msg(&r, "Call 2 capability").map(|m| m.id),
+        Some(M::CapabilityRequired)
+    );
+    let chosen = fact_msg(&r, "Network chosen").expect("the chosen network differs");
+    assert_eq!(chosen.id, M::ChosenChainDiffers);
+    assert_eq!(
+        chosen.text(),
+        "The request names chain 1; you chose chain 10. It is read and simulated on chain 1, where the wallet would send it."
+    );
+    // The same network chosen, or none: nothing said.
+    for chain in ["1", ""] {
+        let r = first_view(&batch_fixture(json!({})).to_string(), chain);
+        assert!(fact_msg(&r, "Network chosen").is_none(), "{chain}");
+    }
+}
+
+/// A malformed batch, and an object of no shape: the error is a message.
+#[test]
+fn batch_errors_are_messages() {
+    use crate::inspect::msg::MsgId as M;
+    let failed = |text: &str| {
+        let mut model = Model::default();
+        let _ = Inspect.update(Event::InputChanged(text.into()), &mut model);
+        let _ = Inspect.update(Event::Inspect, &mut model);
+        match Inspect.view(&model).result {
+            ResultView::Failed(e) => e,
+            other => panic!("{other:?}"),
+        }
+    };
+    let e = failed(&batch_fixture(json!({ "calls": [] })).to_string());
+    assert_eq!(e.title, "This batch of calls cannot be read");
+    assert_eq!(e.msg.as_ref().map(|m| m.id), Some(M::BatchNoCalls));
+    let e = failed(r#"{"foo": 1, "bar": 2}"#);
+    assert_eq!(e.title, "Not a request Elume reads");
+    assert_eq!(e.msg.as_ref().map(|m| m.id), Some(M::UnknownObjectFields));
+    assert!(e.detail.ends_with("Its fields: bar, foo."), "{}", e.detail);
+}
+
+/// The run's assumption follows what the account is, as its code was read.
+#[test]
+fn a_batch_run_assumption_follows_the_account() {
+    use super::super::simulation::{RunAccount, batch_run_said};
+    use crate::inspect::msg::MsgId as M;
+    let d = "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B".to_owned();
+    for (a, id) in [
+        (RunAccount::NoCode, M::BatchRunAccountNoCode),
+        (
+            RunAccount::Delegated(d.clone()),
+            M::BatchRunAccountDelegated,
+        ),
+        (RunAccount::Contract, M::BatchRunAccountContract),
+        (RunAccount::NotRead, M::BatchRunAccountNotRead),
+    ] {
+        let m = batch_run_said(2, &a);
+        assert_eq!(m.id, id);
+        assert!(m.fault().is_none());
+    }
+    assert!(
+        batch_run_said(2, &RunAccount::Delegated(d.clone()))
+            .text()
+            .contains(&d)
     );
 }

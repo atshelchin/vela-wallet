@@ -270,7 +270,7 @@ fn record_profiles() {
         let at = u64::try_from(latest).unwrap() - 10;
         let plan = plan_for(name, at);
         let mut reads = Reads {
-            rpc: "elume's RPC service".into(),
+            rpc: "Elume's RPC service".into(),
             ..Reads::default()
         };
         loop {
@@ -451,7 +451,7 @@ fn no_explorer_says_why_and_reads_only_the_chain() {
     assert_eq!(p.is_contract, Some(false));
     assert_eq!(p.nonce, Some(3));
     assert!(p.gaps.iter().any(|g| g.field == ProfileField::Name
-        && g.why == "no Blockscout instance elume knows covers chain 999999"));
+        && g.why == "no Blockscout instance Elume knows covers chain 999999"));
     assert_eq!(p.goplus, GoPlusAnswer::Off);
     assert!(p.creation.is_none() && p.age.is_none());
 }
@@ -675,7 +675,7 @@ fn the_signer_as_a_deployer_is_not_looked_up_either() {
     );
 }
 
-/// A contract elume's tables list, whose code read is the code on file:
+/// A contract Elume's tables list, whose code read is the code on file:
 /// its creation and deployer are not asked, and each says so, typed. With
 /// other code at the address, they are asked as for any contract.
 #[test]

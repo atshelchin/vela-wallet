@@ -64,6 +64,12 @@ pub(super) fn parse_personal(
         },
     };
     let sign_in = matches!(&content, MessageContent::Text { text } if is_sign_in(text));
+    if let MessageContent::Text { text } = &content {
+        let code_points = super::hidden_characters(text);
+        if !code_points.is_empty() {
+            notes.push(Note::HiddenCharacters { code_points });
+        }
+    }
 
     Ok(Message {
         signer,

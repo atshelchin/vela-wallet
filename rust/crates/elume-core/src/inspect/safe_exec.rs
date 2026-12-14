@@ -18,7 +18,6 @@ use num_bigint::BigUint;
 
 use super::signature::SafeCall;
 use crate::clear_signing::value::{self, keccak};
-use crate::contract_source::rpc_name;
 use crate::simulate::{self, Assumed, StateRead};
 
 /// `keccak256("guard_manager.guard.address")`: where Safe 1.3+ keeps its
@@ -43,7 +42,7 @@ const GET_TRANSACTION_HASH: &str = "getTransactionHash(address,uint256,bytes,uin
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Implementation {
     pub address: [u8; 20],
-    pub code: Result<Vec<u8>, String>,
+    pub code: Result<Vec<u8>, crate::simulate::Fail>,
 }
 
 /// `execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)`.
@@ -75,6 +74,8 @@ pub struct SafeRun {
     pub block: u64,
     /// The state read, in words: "block N (hash) as <RPC> returned it".
     pub on: String,
+    /// The same, as a message.
+    pub on_msg: crate::inspect::msg::Msg,
     pub version: Option<String>,
     pub owners: Vec<[u8; 20]>,
     pub threshold: u64,
@@ -93,7 +94,7 @@ pub struct SafeRun {
     /// Safe's by this many), assumed executed.
     pub queued: BigUint,
     /// Why the Safe cannot execute it as signed, decided before any run.
-    pub refused: Option<String>,
+    pub refused: Option<crate::inspect::msg::Msg>,
     /// The call and assumptions to simulate, when not refused.
     pub call: simulate::Call,
     pub assume: Vec<Assumed>,
@@ -103,10 +104,10 @@ pub struct SafeRun {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotRun {
     /// The Safe's state could not be read (an RPC failure, a limit).
-    Unread(String),
+    Unread(crate::simulate::Fail),
     /// The account does not answer as a Safe does: a SafeTx signed for it
-    /// executes only if it works like one.
-    NotASafe(String),
+    /// executes only if it works like one. Which answer it lacks.
+    NotASafe(crate::inspect::msg::MsgWord),
 }
 
 /// The read-only calls [`decide`] needs, in order.
@@ -144,26 +145,29 @@ pub(crate) fn decide(
     read: &StateRead,
 ) -> Result<SafeRun, NotRun> {
     let answer = |i: usize| read.answers.get(i).cloned().flatten();
-    let owners = answer(0).as_deref().and_then(addresses).ok_or_else(|| {
-        NotRun::NotASafe("does not return its owners as a Safe does (getOwners)".into())
-    })?;
+    let owners = answer(0)
+        .as_deref()
+        .and_then(addresses)
+        .ok_or(NotRun::NotASafe(
+            crate::inspect::msg::MsgWord::SafeCheckOwners,
+        ))?;
     let threshold = answer(1)
         .as_deref()
         .and_then(small)
         .filter(|t| *t > 0)
-        .ok_or_else(|| {
-            NotRun::NotASafe("does not return a threshold as a Safe does (getThreshold)".into())
-        })?;
+        .ok_or(NotRun::NotASafe(
+            crate::inspect::msg::MsgWord::SafeCheckThreshold,
+        ))?;
     let nonce = answer(2)
         .filter(|w| w.len() == 32)
         .map(|w| BigUint::from_bytes_be(&w))
-        .ok_or_else(|| NotRun::NotASafe("does not return a nonce as a Safe does (nonce)".into()))?;
+        .ok_or(NotRun::NotASafe(
+            crate::inspect::msg::MsgWord::SafeCheckNonce,
+        ))?;
     let version = answer(3).as_deref().and_then(string);
-    let hash = answer(4).filter(|w| w.len() == 32).ok_or_else(|| {
-        NotRun::NotASafe(
-            "does not compute a transaction hash as a Safe does (getTransactionHash)".into(),
-        )
-    })?;
+    let hash = answer(4).filter(|w| w.len() == 32).ok_or(NotRun::NotASafe(
+        crate::inspect::msg::MsgWord::SafeCheckHash,
+    ))?;
     // getStorageAt returns `bytes`: offset, length 32, the word.
     let guard_word = answer(5)
         .filter(|w| w.len() == 96)
@@ -176,17 +180,21 @@ pub(crate) fn decide(
 
     let mut run = SafeRun {
         block: read.block,
-        on: {
-            let rpc = read.rpc.as_ref().map_or_else(|| "an RPC".into(), rpc_name);
+        on_msg: {
+            let rpc = read
+                .rpc
+                .as_ref()
+                .map_or_else(|| crate::msg!(AnRpc), crate::contract_source::rpc_msg);
             match read.position.as_deref() {
-                Some(pos) => pos.words(&rpc),
-                None => format!(
-                    "the state of block {} ({}) as {rpc} returned it",
-                    read.block,
-                    value::hex(&read.hash)
+                Some(pos) => pos.words_msg(&rpc),
+                None => crate::msg!(StateOfBlockReturned,
+                    block: block(read.block),
+                    hash: hash(value::hex(&read.hash)),
+                    rpc: nested(rpc)
                 ),
             }
         },
+        on: String::new(),
         version,
         owners: owners.clone(),
         threshold,
@@ -201,22 +209,17 @@ pub(crate) fn decide(
         call: simulate::Call::default(),
         assume: Vec::new(),
     };
+    run.on = run.on_msg.text();
     if hash.as_slice() != call.digest {
-        run.refused = Some(format!(
-            "The Safe computes {} for this transaction; what is signed is {}. A signature over \
-             it does not authorize this transaction on this Safe (its domain, chain or version \
-             differs).",
-            value::hex(&hash),
-            value::hex(&call.digest)
+        run.refused = Some(crate::msg!(SafeHashDiffers,
+            computed: hash(value::hex(&hash)),
+            signed: hash(value::hex(&call.digest))
         ));
         return Ok(run);
     }
     if call.nonce < nonce {
-        run.refused = Some(format!(
-            "The Safe is at nonce {nonce}; this transaction's nonce {} is already used, so it \
-             can never execute.",
-            call.nonce
-        ));
+        run.refused =
+            Some(crate::msg!(SafeNonceUsed, nonce: big(&nonce), tx_nonce: big(&call.nonce)));
         return Ok(run);
     }
     run.queued = &call.nonce - &nonce;
@@ -228,10 +231,9 @@ pub(crate) fn decide(
         .take(needed)
         .collect();
     if others.len() < needed {
-        run.refused = Some(format!(
-            "The Safe needs {threshold} approvals and has {} owners.",
-            owners.len()
-        ));
+        run.refused = Some(
+            crate::msg!(SafeTooFewOwners, threshold: count(threshold), owners: count(owners.len())),
+        );
         return Ok(run);
     }
     run.assumed = others;
@@ -285,7 +287,40 @@ pub(crate) fn approved_hash_slot(owner: [u8; 20], hash: [u8; 32]) -> [u8; 32] {
 }
 
 /// What a Safe's revert means, for its own error codes.
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "the meaning in English, for the tests")
+)]
 pub(crate) fn refusal(reason: &str) -> Option<&'static str> {
+    refusal_word(reason).map(crate::inspect::msg::MsgWord::en)
+}
+
+/// What a Safe's own error code means, as a word (its role: a clause after
+/// a colon, "reverts with Error(\"GS013\"): {meaning}").
+pub(crate) fn refusal_word(reason: &str) -> Option<crate::inspect::msg::MsgWord> {
+    use crate::inspect::msg::MsgWord as W;
+    let code = reason
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .find(|w| w.len() == 5 && w.starts_with("GS"))?;
+    Some(match code {
+        "GS010" => W::SafeGs010,
+        "GS011" => W::SafeGs011,
+        "GS012" => W::SafeGs012,
+        "GS013" => W::SafeGs013,
+        "GS020" => W::SafeGs020,
+        "GS021" | "GS022" | "GS023" | "GS024" => W::SafeGs021,
+        "GS025" => W::SafeGs025,
+        "GS026" => W::SafeGs026,
+        "GS001" => W::SafeGs001,
+        _ => return None,
+    })
+}
+
+#[allow(
+    dead_code,
+    reason = "the meanings as first written; the words carry them now"
+)]
+fn refusal_was(reason: &str) -> Option<&'static str> {
     let code = reason
         .split(|c: char| !c.is_ascii_alphanumeric())
         .find(|w| w.len() == 5 && w.starts_with("GS"))?;

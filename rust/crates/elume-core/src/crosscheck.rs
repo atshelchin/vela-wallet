@@ -33,6 +33,9 @@ pub struct Report {
     pub unshown: Vec<String>,
     /// Arguments the descriptor hides on purpose.
     pub hidden: Vec<String>,
+    /// Round 23: bytes after every argument the key decodes (no rendering
+    /// shows them).
+    pub appended: usize,
 }
 
 /// A calldata rendering against the bytes (`data`, selector included) and,
@@ -68,6 +71,7 @@ pub fn calldata(audit: &Audit, data: &[u8], abi: Option<&Function>) -> Report {
         }
         None => return report,
     };
+    report.appended = decoded.appended;
     let mut leaves = Vec::new();
     for (param, value) in function.params.iter().zip(&decoded.values) {
         let name = param.name.clone().unwrap_or_default();

@@ -1,4 +1,4 @@
-//! Signature request classification: the first thing elume does with a request.
+//! Signature request classification: the first thing Elume does with a request.
 //!
 //! A wallet request arrives as an EIP-1193 / JSON-RPC object
 //! (`{"method": ..., "params": [...]}`). Before anything can be explained to the
@@ -212,6 +212,107 @@ pub enum Note {
     /// checksum (all lower or all upper case carries none): a typo, or an
     /// address edited by hand. Each as the request writes it.
     BadChecksum { addresses: Vec<String> },
+    /// The typed data's JSON names a key twice in one object: parsers keep
+    /// one of them (most the last), so what a page shows and what is signed
+    /// may differ. Each as `path.key`.
+    DuplicateKeys { keys: Vec<String> },
+    /// A message's text holds characters that change the direction text is
+    /// shown in (U+202A–U+202E, U+2066–U+2069, U+061C, U+200E/F) or that are
+    /// invisible (U+200B–U+200D, U+2060, U+FEFF): what is read on screen can
+    /// differ from what is signed. Each by its code point.
+    HiddenCharacters { code_points: Vec<String> },
+}
+
+/// The code points in `text` that change direction or are invisible.
+pub(crate) fn hidden_characters(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in text.chars() {
+        let u = c as u32;
+        let hidden = matches!(u, 0x202A..=0x202E | 0x2066..=0x2069 | 0x061C | 0x200B..=0x200F | 0x2060 | 0xFEFF);
+        let name = format!("U+{u:04X}");
+        if hidden && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// The keys a JSON text names twice in one object, as `path.key`.
+pub(crate) fn duplicate_keys(text: &str) -> Vec<String> {
+    use serde::de::{DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
+    struct Seed<'a> {
+        path: String,
+        out: &'a mut Vec<String>,
+    }
+    impl<'de> DeserializeSeed<'de> for Seed<'_> {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+            d.deserialize_any(self)
+        }
+    }
+    impl<'de> Visitor<'de> for Seed<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("JSON")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+            let mut seen: Vec<String> = Vec::new();
+            while let Some(k) = map.next_key::<String>()? {
+                let path = format!("{}.{k}", self.path);
+                if seen.contains(&k) {
+                    if !self.out.contains(&path) {
+                        self.out.push(path.clone());
+                    }
+                } else {
+                    seen.push(k);
+                }
+                map.next_value_seed(Seed {
+                    path,
+                    out: &mut *self.out,
+                })?;
+            }
+            Ok(())
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+            let mut i = 0;
+            while seq
+                .next_element_seed(Seed {
+                    path: format!("{}[{i}]", self.path),
+                    out: &mut *self.out,
+                })?
+                .is_some()
+            {
+                i += 1;
+            }
+            Ok(())
+        }
+        fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_i64<E>(self, _: i64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_u64<E>(self, _: u64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_str<E>(self, _: &str) -> Result<(), E> {
+            Ok(())
+        }
+        fn visit_unit<E>(self) -> Result<(), E> {
+            Ok(())
+        }
+    }
+    let mut out = Vec::new();
+    let mut d = serde_json::Deserializer::from_str(text);
+    let _ = Seed {
+        path: "$".into(),
+        out: &mut out,
+    }
+    .deserialize(&mut d);
+    out
 }
 
 /// Every string of `v` (and of JSON held in its strings, as typed data is)
@@ -255,8 +356,16 @@ pub enum ClassifyError {
     InvalidParams {
         reason: String,
     },
-    /// An object without `method` that fits no shape elume reads.
-    UnknownObject,
+    /// An object without `method` that fits no shape Elume reads: its
+    /// top-level keys (the first eight), so the message can say what it has.
+    UnknownObject {
+        keys: Vec<String>,
+    },
+    /// A batch of calls (EIP-5792 `wallet_sendCalls`, wrapped or not) that
+    /// cannot be read, and why.
+    InvalidBatch {
+        rule: BatchRule,
+    },
     /// An object without `method` that fits more than one shape: never
     /// guessed.
     Ambiguous {
@@ -269,6 +378,11 @@ pub enum ClassifyError {
     RawTransaction {
         kind: String,
     },
+    /// A link to a transaction that is not looked up (a test network
+    /// Elume does not run, a user operation, a Safe transaction…).
+    TransactionLink {
+        refusal: crate::tx_ref::LinkRefusal,
+    },
 }
 
 impl std::fmt::Display for ClassifyError {
@@ -280,15 +394,55 @@ impl std::fmt::Display for ClassifyError {
                 write!(f, "`{method}` is not a signature request")
             }
             Self::InvalidParams { reason } => write!(f, "invalid params: {reason}"),
-            Self::UnknownObject => f.write_str("an object of no shape elume reads"),
+            Self::UnknownObject { .. } => f.write_str("an object of no shape Elume reads"),
+            Self::InvalidBatch { rule } => {
+                write!(f, "a batch of calls that cannot be read: {rule:?}")
+            }
             Self::Ambiguous { shapes } => write!(f, "an object that fits {}", shapes.join(" and ")),
             Self::CalldataOnly => f.write_str("calldata only"),
             Self::RawTransaction { kind } => write!(f, "a raw {kind}"),
+            Self::TransactionLink { refusal } => write!(f, "a link not looked up: {refusal:?}"),
         }
     }
 }
 
 impl std::error::Error for ClassifyError {}
+
+/// Why a batch of calls (EIP-5792) cannot be read: each its own message.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[repr(C)]
+pub enum BatchRule {
+    /// `calls` is empty.
+    NoCalls,
+    /// `calls` is not a list.
+    CallsNotList,
+    /// A call (from 1) is not an object.
+    CallNotObject { call: u32 },
+    /// A call (from 1) has neither `to` nor `data`.
+    CallEmpty { call: u32 },
+    /// `atomicRequired` is not a boolean.
+    AtomicNotBool,
+    /// The calls (version 1.0) or the batch and a call name two chains.
+    ChainsDiffer { first: u64, second: u64 },
+    /// A key a batch does not have, beside `calls`.
+    UnknownField { field: String },
+    /// `key`: ERC-7836's `wallet_prepareCalls`, not read here.
+    PreparedCalls,
+}
+
+/// The keys an EIP-5792 batch (`wallet_sendCalls`'s parameter) may have.
+pub const BATCH_KEYS: [&str; 7] = [
+    "version",
+    "id",
+    "from",
+    "chainId",
+    "atomicRequired",
+    "calls",
+    "capabilities",
+];
+
+/// The shape a batch pasted without its envelope is read as.
+pub const BATCH_SHAPE: &str = "the parameters of wallet_sendCalls (EIP-5792)";
 
 // ---------------------------------------------------------------------------
 // Payloads
@@ -312,6 +466,19 @@ pub struct Transaction {
     pub gas: Option<String>,
     /// EIP-7702 delegations, in list order. Empty for every other type.
     pub authorizations: Vec<Authorization>,
+    /// EIP-2930's access list, as the request states it (empty: none).
+    #[serde(default)]
+    pub access_list: Vec<AccessListEntry>,
+    /// EIP-4844's versioned blob hashes (empty: none), lowercase hex.
+    #[serde(default)]
+    pub blob_hashes: Vec<String>,
+}
+
+/// One account of an access list, and the storage slots it names.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct AccessListEntry {
+    pub address: String,
+    pub storage_keys: Vec<String>,
 }
 
 /// What a single call does, judged from its shape alone.
@@ -364,6 +531,22 @@ pub struct CallBatch {
     pub calls: Vec<Call>,
     /// Names of the requested capabilities (`paymasterService`, …), sorted.
     pub capabilities: Vec<String>,
+    /// Every capability the batch or a call asks for, in request order: the
+    /// batch's first, then each call's.
+    pub requested: Vec<RequestedCapability>,
+}
+
+/// A wallet capability a batch asks for (EIP-5792), as the request states it.
+#[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RequestedCapability {
+    pub name: String,
+    /// The call (from 1) that asks for it; `None`: the whole batch.
+    pub call: Option<u32>,
+    /// `optional: true`: a wallet without it may ignore it. Otherwise a
+    /// wallet without it must refuse the whole request.
+    pub optional: bool,
+    /// For `paymasterService` (ERC-7677): the host of its `url`.
+    pub paymaster_host: Option<String>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -580,6 +763,31 @@ fn bare(object: &serde_json::Map<String, Value>) -> Result<Classified, ClassifyE
             .map(|k| format!("`{k}`"))
             .collect()
     };
+    // A batch of calls (EIP-5792 `wallet_sendCalls`'s parameter): `calls`,
+    // and nothing a batch does not have; `key` is ERC-7836's.
+    if has("calls") {
+        if has("key") {
+            return Err(ClassifyError::InvalidBatch {
+                rule: BatchRule::PreparedCalls,
+            });
+        }
+        if let Some(k) = object.keys().find(|k| !BATCH_KEYS.contains(&k.as_str())) {
+            return Err(ClassifyError::InvalidBatch {
+                rule: BatchRule::UnknownField { field: k.clone() },
+            });
+        }
+        let batch = transaction::parse_calls(std::slice::from_ref(&Value::Object(object.clone())))?;
+        return Ok(Classified {
+            method: SignMethod::WalletSendCalls,
+            strategy: Strategy::Transaction,
+            request: SignRequest::Calls(batch),
+            notes: Vec::new(),
+            envelope: Some(Envelope {
+                shape: BATCH_SHAPE.to_owned(),
+                because: present(&["calls", "version", "atomicRequired", "chainId"]),
+            }),
+        });
+    }
     let mut fits: Vec<(&str, Vec<String>)> = Vec::new();
     if ["to", "data", "input", "value"].iter().any(|k| has(k))
         && object
@@ -646,7 +854,9 @@ fn bare(object: &serde_json::Map<String, Value>) -> Result<Classified, ClassifyE
     }
     let [(shape, because)] = fits.as_slice() else {
         return Err(if fits.is_empty() {
-            ClassifyError::UnknownObject
+            ClassifyError::UnknownObject {
+                keys: object.keys().take(8).cloned().collect(),
+            }
         } else {
             ClassifyError::Ambiguous {
                 shapes: fits.iter().map(|(s, _)| (*s).to_owned()).collect(),

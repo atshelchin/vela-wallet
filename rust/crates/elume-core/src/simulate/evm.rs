@@ -2,7 +2,11 @@
 //! reads as empty and is recorded as a [`Need`], so the caller can fetch it
 //! and run again. Only a run with no needs is a simulation.
 
-use std::{cell::RefCell, collections::BTreeSet, convert::Infallible};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    convert::Infallible,
+};
 
 use num_bigint::{BigInt, BigUint};
 use revm::{
@@ -14,50 +18,94 @@ use revm::{
         transaction::{AccessList, AccessListItem},
         transaction::{Authorization as RevmAuthorization, SignedAuthorization},
     },
-    context_interface::{ContextTr, CreateScheme},
+    context_interface::{ContextTr, CreateScheme, block::BlobExcessGasAndPrice},
     database::CacheDB,
-    database_interface::DatabaseCommit,
-    database_interface::DatabaseRef,
+    database_interface::{Database, DatabaseCommit, DatabaseRef},
+    handler::EthPrecompiles,
     inspector::Inspector,
-    interpreter::{CallInputs, CallOutcome, CreateInputs, CreateOutcome},
-    precompile::{PrecompileSpecId, Precompiles},
+    interpreter::{
+        CallInputs, CallOutcome, CreateInputs, CreateOutcome, Interpreter, interpreter_types::Jumps,
+    },
     primitives::{Address, B256, Bytes, TxKind, U256, hardfork::SpecId},
     state::AccountInfo,
 };
 
 use super::{
-    AccountDiff, Call, CallResult, Creation, CreationResult, Env, Log, Need, Outcome, Prestate,
-    Scheme, StateDiff,
+    AccountDiff, BlobInput, Call, CallResult, Creation, CreationResult, Env, Log, Need, Outcome,
+    Prestate, Scheme, StateDiff, Stop,
+    chains::{self, Blob, Cap, Coinbase, Number, OpWhy, Point, Randao, Rules},
 };
 
-/// EIP-7825 (Osaka): the most gas one transaction may have.
-pub(super) const TX_GAS_CAP: u64 = 1 << 24;
-
-/// The rules a block runs under. Mainnet by activation block (revm's own
-/// table); other chains with Ethereum's latest, which the caller says.
-#[must_use]
-pub fn spec(chain_id: u64, block: u64) -> SpecId {
-    if chain_id != 1 {
-        return SpecId::OSAKA;
+/// Where a run is, for its network's rules: its block, its time and, on
+/// Arbitrum, the ArbOS version in the header's mixHash (bytes 16..24).
+fn point(env: &Env) -> Point {
+    let v = u64::from_be_bytes(env.prevrandao[16..24].try_into().unwrap_or_default());
+    Point {
+        block: env.number,
+        time: env.timestamp,
+        arbos: Some(v),
     }
-    [
-        (23_935_694, SpecId::OSAKA),
-        (22_431_084, SpecId::PRAGUE),
-        (19_426_587, SpecId::CANCUN),
-        (17_034_870, SpecId::SHANGHAI),
-        (15_537_394, SpecId::MERGE),
-        (12_965_000, SpecId::LONDON),
-        (12_244_000, SpecId::BERLIN),
-    ]
-    .into_iter()
-    .find(|(from, _)| block >= *from)
-    .map_or(SpecId::ISTANBUL, |(_, spec)| spec)
 }
 
-/// What a transaction's frames did, top level included: every code address
-/// a call ran, and every creation.
+/// The rules the calls in `env` run under on `chain_id`.
+pub(super) fn rules(chain_id: u64, env: &Env) -> Rules {
+    Rules::of(chain_id, point(env))
+}
+
+/// What the run's frames must watch for: from the rules, kept across calls.
+#[derive(Default)]
+struct Watch {
+    /// Opcodes the run cannot rely on here, by opcode.
+    ops: Option<Box<[Option<OpWhy>; 256]>>,
+    /// Precompiles' input limits: (address, most bytes).
+    inputs: Vec<(Address, usize)>,
+    no_native_coin: bool,
+    value_checks: bool,
+    /// Arc's built-ins and value checks, run as Arc does (`arc.rs`).
+    arc: bool,
+    /// Kaia's 0x09–0x0b, its own for old callers.
+    kaia_legacy: bool,
+}
+
+impl Watch {
+    fn of(rules: &Rules) -> Self {
+        let ops = (!rules.watch.is_empty()).then(|| {
+            let mut t = Box::new([None; 256]);
+            for (op, why) in &rules.watch {
+                t[usize::from(*op)] = Some(*why);
+            }
+            t
+        });
+        let low = |n: u8| Address::with_last_byte(n);
+        let mut inputs = Vec::new();
+        if let Some(max) = rules.bn254_max {
+            inputs.push((low(0x08), max));
+        }
+        if let Some((g1, g2, pairing)) = rules.bls_max {
+            inputs.extend([(low(0x0c), g1), (low(0x0e), g2), (low(0x0f), pairing)]);
+        }
+        Self {
+            ops,
+            inputs,
+            no_native_coin: rules.no_native_coin(),
+            value_checks: rules.value_checks() && !rules.arc,
+            arc: rules.arc,
+            kaia_legacy: rules.kaia_legacy(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Frames {
+    /// What to watch for, from the rules; not cleared between calls.
+    watch: Watch,
+    /// The first thing the run reached that it cannot rely on here.
+    stop: Option<Stop>,
+    /// Arc: the transaction is invalid, this account being blocklisted.
+    refused: Option<Address>,
+    /// Arc: per open call frame, the Transfer log to put before its own
+    /// logs if it succeeds (where its logs began).
+    pending: Vec<Option<(usize, revm::primitives::Log)>>,
     code: Vec<Address>,
     creations: Vec<Creation>,
     /// The creations whose frames are open, innermost last.
@@ -71,6 +119,16 @@ struct Frames {
     /// ERC-20 transfers and transferFroms the run's frames called, in order,
     /// whether or not they completed.
     attempts: Vec<super::Attempt>,
+    /// Round 25: the open frames (calls and creations), innermost last: the
+    /// account it runs as, its caller, and how many logs the run held when
+    /// it opened (a frame that fails takes its logs with it).
+    marks: Vec<(Address, Address, usize, u32)>,
+    /// Frames opened in this call so far (each frame's number).
+    frames: u32,
+    /// Round 25: each log the run holds, the frame that emitted it, in the
+    /// journal's order (kept in step with it: a failing frame's logs taken
+    /// out, Arc's inserted log put in at its place).
+    origins: Vec<super::LogOrigin>,
     /// The revert that started the data the latest reverting frame
     /// returned: its frame, and that data. A frame that reverts with other
     /// data starts a new one; one that passes the same data up keeps it.
@@ -79,16 +137,180 @@ struct Frames {
 
 impl Frames {
     fn clear(&mut self) {
-        *self = Self::default();
+        let watch = std::mem::take(&mut self.watch);
+        *self = Self {
+            watch,
+            ..Self::default()
+        };
+    }
+
+    fn stop(&mut self, stop: Stop) {
+        self.stop.get_or_insert(stop);
     }
 }
 
-impl<CTX: ContextTr> Inspector<CTX> for Frames {
+/// A journal a log can be put into at a place (Arc's Transfer log goes
+/// before the logs of the frame it belongs to).
+trait InsertLog {
+    fn insert_log(&mut self, at: usize, log: revm::primitives::Log);
+}
+
+impl<DB: Database> InsertLog for revm::context::Journal<DB> {
+    fn insert_log(&mut self, at: usize, log: revm::primitives::Log) {
+        let at = at.min(self.inner.logs.len());
+        self.inner.logs.insert(at, log);
+    }
+}
+
+impl Frames {
+    /// Opens a frame running as `target` for `caller`.
+    fn open_frame(&mut self, target: Address, caller: Address) {
+        self.marks
+            .push((target, caller, self.origins.len(), self.frames));
+        self.frames += 1;
+    }
+
+    /// Closes the innermost frame: a failing one's logs are gone.
+    fn close_frame(&mut self, ok: bool) {
+        if let Some((_, _, at, _)) = self.marks.pop()
+            && !ok
+        {
+            self.origins.truncate(at);
+        }
+    }
+}
+
+impl<CTX: ContextTr<Journal: InsertLog>> Inspector<CTX> for Frames {
+    fn log(&mut self, _: &mut CTX, _: revm::primitives::Log) {
+        // The frame that emitted it: whom it runs for, and who called that
+        // account (the nearest open frame running as the caller).
+        let Some((_, caller, _, frame)) = self.marks.last().copied() else {
+            return;
+        };
+        let outer = self
+            .marks
+            .iter()
+            .rev()
+            .skip(1)
+            .find(|(target, ..)| *target == caller)
+            .map(|(_, c, ..)| c.into_array());
+        self.origins.push(super::LogOrigin {
+            caller: caller.into_array(),
+            outer,
+            frame,
+        });
+    }
+
+    fn step(&mut self, interp: &mut Interpreter, _: &mut CTX) {
+        if let Some(ops) = &self.watch.ops
+            && let opcode = interp.bytecode.opcode()
+            && let Some(why) = ops[usize::from(opcode)]
+        {
+            self.stop(Stop::Opcode { opcode, why });
+        }
+    }
+
     fn call(&mut self, ctx: &mut CTX, inputs: &mut CallInputs) -> Option<CallOutcome> {
-        self.code.push(inputs.bytecode_address);
+        let input = inputs.input.bytes(ctx);
+        // Arc: the transaction's checks, its built-ins run in place of the
+        // frame, and the checks and log of a value-bearing CALL.
+        let mut answer = None;
+        let mut pending = None;
+        let mut handled = false;
+        if self.watch.arc {
+            if self.depth == 0 && self.refused.is_none() {
+                let to = (inputs.scheme == revm::interpreter::CallScheme::Call)
+                    .then_some(inputs.target_address);
+                let value = inputs.transfer_value().unwrap_or_default();
+                self.refused = super::arc::transaction(ctx.journal_mut(), inputs.caller, to, value);
+            }
+            let code = inputs.bytecode_address;
+            if code == super::arc::AUTHORITY || code == super::arc::CONTROL {
+                if inputs.transfers_value() {
+                    // Value into a built-in: its log and transfer are not run here.
+                    self.stop(Stop::Builtin {
+                        address: code.into_array(),
+                        what: Some(super::chains::Builtin::ArcNativeCoin),
+                    });
+                } else if let Some(out) = super::arc::builtin(ctx.journal_mut(), inputs, &input) {
+                    answer = Some(out);
+                    handled = true;
+                }
+            } else if super::arc::checks_value(inputs) {
+                let value = inputs.transfer_value().unwrap_or_default();
+                match super::arc::value_frame(
+                    ctx.journal_mut(),
+                    inputs.transfer_from(),
+                    inputs.transfer_to(),
+                    value,
+                ) {
+                    Err(msg) => answer = Some(super::arc::refused(inputs, msg)),
+                    Ok(log) => {
+                        let at = revm::context_interface::JournalTr::logs(ctx.journal_mut()).len();
+                        pending = log.map(|l| (at, l));
+                    }
+                }
+            }
+        }
+        self.pending.push(pending);
+        if !handled {
+            self.code.push(inputs.bytecode_address);
+        }
+        if let Some((_, max)) = self
+            .watch
+            .inputs
+            .iter()
+            .find(|(a, _)| *a == inputs.bytecode_address)
+            && input.len() > *max
+        {
+            self.stop(Stop::InputTooLarge {
+                address: inputs.bytecode_address.into_array(),
+                len: input.len(),
+                max: *max,
+            });
+        }
+        // Kaia: 0x09–0x0b are vmLog, feePayer and validateSender for a caller
+        // deployed before Kaia's Istanbul fork (its `vmVersion`, not read
+        // here), blake2F, KZG and BLS G1Add for any other
+        // (`blockchain/vm/precompiles.go` L24-84). An input of the exact
+        // shape the modern precompile takes is that call; any other could be
+        // either, and is not decided here.
+        if self.watch.kaia_legacy {
+            let b = inputs.bytecode_address.into_array();
+            let modern = match (b[..19].iter().all(|x| *x == 0), b[19]) {
+                (true, 0x09) => input.len() == 213 && matches!(input[212], 0 | 1),
+                (true, 0x0a) => input.len() == 192,
+                (true, 0x0b) => input.len() == 256,
+                _ => true,
+            };
+            if !modern {
+                self.stop(Stop::Builtin {
+                    address: b,
+                    what: Some(super::chains::Builtin::KaiaLegacyPrecompile),
+                });
+            }
+        }
+        if inputs.transfers_value() {
+            if self.watch.no_native_coin {
+                self.stop(Stop::NoNativeCoin);
+            }
+            if self.watch.value_checks {
+                for account in [inputs.transfer_from(), inputs.transfer_to()] {
+                    let blocked = account == Address::ZERO
+                        || ctx
+                            .db_mut()
+                            .storage(super::arc::CONTROL, super::arc::blocklist_slot(account))
+                            .is_ok_and(|v| v != U256::ZERO);
+                    if blocked {
+                        self.stop(Stop::ValueRefused {
+                            account: account.into_array(),
+                        });
+                    }
+                }
+            }
+        }
         // An ERC-20 transfer or transferFrom a frame asks of a token: what
         // the run tried to move, completed or not.
-        let input = inputs.input.bytes(ctx);
         let word = |i: usize| input.get(4 + i * 32..4 + i * 32 + 32);
         let addr = |w: &[u8]| <[u8; 20]>::try_from(&w[12..32]).ok();
         // A DELEGATECALL (or CALLCODE) runs code for the frame that called
@@ -129,12 +351,29 @@ impl<CTX: ContextTr> Inspector<CTX> for Frames {
         });
         self.stack
             .push((inputs.target_address, inputs.bytecode_address, index));
+        self.open_frame(inputs.target_address, inputs.caller);
         self.depth += 1;
-        None
+        answer
     }
 
-    fn call_end(&mut self, _: &mut CTX, _: &CallInputs, outcome: &mut CallOutcome) {
+    fn call_end(&mut self, ctx: &mut CTX, _: &CallInputs, outcome: &mut CallOutcome) {
         let frame = self.stack.pop();
+        self.close_frame(outcome.result.result.is_ok());
+        if let Some(Some((at, log))) = self.pending.pop()
+            && outcome.result.result.is_ok()
+        {
+            ctx.journal_mut().insert_log(at, log);
+            // The chain's own record of the value moved: no frame of a token.
+            let at = at.min(self.origins.len());
+            self.origins.insert(
+                at,
+                super::LogOrigin {
+                    caller: super::effects::NATIVE_LOGGER,
+                    outer: None,
+                    frame: u32::MAX,
+                },
+            );
+        }
         if !outcome.result.result.is_ok()
             && let Some((_, _, Some(i))) = frame
             && let Some(a) = self.attempts.get_mut(i)
@@ -160,6 +399,16 @@ impl<CTX: ContextTr> Inspector<CTX> for Frames {
     }
 
     fn create(&mut self, _: &mut CTX, inputs: &mut CreateInputs) -> Option<CreateOutcome> {
+        if self.watch.no_native_coin && inputs.value() > U256::ZERO {
+            self.stop(Stop::NoNativeCoin);
+        }
+        // Arc checks and logs a creation's value too: not run here.
+        if self.watch.arc && inputs.value() > U256::ZERO {
+            self.stop(Stop::Opcode {
+                opcode: 0xf0,
+                why: OpWhy::NotModelled,
+            });
+        }
         let scheme = match inputs.scheme() {
             CreateScheme::Create2 { salt } => Scheme::Create2 {
                 salt: salt.to_be_bytes::<32>(),
@@ -186,15 +435,24 @@ impl<CTX: ContextTr> Inspector<CTX> for Frames {
             destroyed: false,
             code: Vec::new(),
         });
+        self.open_frame(Address::ZERO, inputs.caller());
         self.depth += 1;
         None
     }
 
-    fn selfdestruct(&mut self, contract: Address, _: Address, _: U256) {
+    fn selfdestruct(&mut self, contract: Address, _: Address, value: U256) {
         self.destroyed.push(contract);
+        // Arc's SELFDESTRUCT checks and logs what it moves: not run here.
+        if self.watch.arc && value > U256::ZERO {
+            self.stop(Stop::Opcode {
+                opcode: 0xff,
+                why: OpWhy::NotModelled,
+            });
+        }
     }
 
     fn create_end(&mut self, _: &mut CTX, _: &CreateInputs, outcome: &mut CreateOutcome) {
+        self.close_frame(outcome.result.result.is_ok());
         self.depth = self.depth.saturating_sub(1);
         let Some(i) = self.open.pop() else { return };
         let creation = &mut self.creations[i];
@@ -231,37 +489,103 @@ fn settle(creations: &mut [Creation], diff: &StateDiff, destroyed: &[Address]) {
     }
 }
 
-/// Why a run cannot be trusted under Ethereum's rules on `chain_id`: a frame
-/// that ran a chain-specific precompile (or what may be one). Ethereum's rules
-/// would run it as an empty account (a silent success) or as the 0xfe marker
-/// (a halt): neither is what that chain does.
-fn chain_specific(
-    pre: &Prestate,
-    chain_id: u64,
-    spec: SpecId,
-    frames: &[Address],
-) -> Option<String> {
-    if chain_id == 1 {
-        return None;
-    }
-    let precompiles = Precompiles::new(PrecompileSpecId::from_spec_id(spec));
+/// Where a frame entered what the network runs and Elume does not: an
+/// address or code its table lists, code of one byte (the mark of a
+/// built-in everywhere but Ethereum), or an address without code in a range
+/// it may keep for built-ins. Real EVM code at a low address (a system
+/// contract, `0x…dEaD`) runs.
+fn native_stop(pre: &Prestate, rules: &Rules, frames: &[Address]) -> Option<Stop> {
+    let precompiles = rules.precompiles();
+    let reserved = rules.reserved_low();
     for address in frames {
         let bytes = address.into_array();
-        if pre.accounts.get(&bytes).is_some_and(|a| a.code == [0xfe]) {
-            return Some(format!(
-                "it runs {address}, whose code is the single byte 0xfe: on chain {chain_id} that marks a \
-                 chain-specific precompile, which Ethereum's rules cannot run"
-            ));
+        let code = pre.accounts.get(&bytes).map_or(&[][..], |a| &a.code[..]);
+        if let Some(what) = rules.native(&bytes, code) {
+            return Some(Stop::Builtin {
+                address: bytes,
+                what: Some(what),
+            });
         }
-        let low = bytes[..18].iter().all(|b| *b == 0) && *address != Address::ZERO;
-        if low && !precompiles.contains(address) {
-            return Some(format!(
-                "it calls {address}, which is no Ethereum precompile; on chain {chain_id} it may be a \
-                 chain-specific one (Arbitrum's ArbSys is 0x64), which this simulation does not model"
-            ));
+        if rules.one_byte_marks_builtins()
+            && let [byte] = code
+            && *byte != 0x00
+        {
+            return Some(Stop::Builtin {
+                address: bytes,
+                what: None,
+            });
+        }
+        if let Some((from, to)) = reserved
+            && code.is_empty()
+            && bytes[..18].iter().all(|b| *b == 0)
+            && (from..=to).contains(&u16::from_be_bytes([bytes[18], bytes[19]]))
+            && !precompiles.contains(address)
+        {
+            return Some(Stop::Reserved { address: bytes });
         }
     }
     None
+}
+
+/// The stop, in the core's English (a basis's reason).
+pub(super) fn reason(stop: &Stop, chain_id: u64) -> String {
+    let addr = |a: &[u8; 20]| Address::from(*a).to_checksum(None);
+    match stop {
+        Stop::Builtin {
+            address,
+            what: None,
+        } => format!(
+            "it runs {}, whose code is a single byte: on chain {chain_id} that marks a built-in function, \
+             which Elume does not run",
+            addr(address)
+        ),
+        Stop::Builtin {
+            address,
+            what: Some(w),
+        } => format!(
+            "it runs {}, one of chain {chain_id}'s built-in functions ({w:?}), which Elume does not run",
+            addr(address)
+        ),
+        Stop::Reserved { address } => format!(
+            "it calls {}, which has no code and is no Ethereum precompile: on chain {chain_id} it may be a \
+             built-in function, which Elume does not run",
+            addr(address)
+        ),
+        Stop::Opcode { opcode, why } => format!(
+            "it executes opcode {opcode:#04x} ({why:?} on chain {chain_id}), which Elume runs as Ethereum does"
+        ),
+        Stop::InputTooLarge { address, len, max } => format!(
+            "it gives precompile {} {len} bytes of input, more than chain {chain_id} accepts there ({max})",
+            addr(address)
+        ),
+        Stop::NoNativeCoin => {
+            format!("it moves or reads native coin, which chain {chain_id} does not have")
+        }
+        Stop::ValueRefused { account } => format!(
+            "it moves native coin to or from {}, which chain {chain_id} refuses (address zero or blocklisted)",
+            addr(account)
+        ),
+        Stop::GasAboveUnconfirmedCap { gas, cap } => format!(
+            "it asks for {gas} gas, more than the {cap} assumed (not confirmed) to be chain {chain_id}'s \
+             per-transaction cap"
+        ),
+        Stop::BelowReserve { account } => format!(
+            "it leaves {} below chain {chain_id}'s reserve balance after spending its coin",
+            addr(account)
+        ),
+        Stop::NotReproduced {
+            chain_succeeded,
+            run_succeeded,
+        } => format!(
+            "on chain it {}; the re-run {}: it does not reproduce the transaction",
+            if *chain_succeeded {
+                "succeeded"
+            } else {
+                "failed"
+            },
+            if *run_succeeded { "succeeds" } else { "fails" }
+        ),
+    }
 }
 
 struct Speculative<'a> {
@@ -341,7 +665,19 @@ impl DatabaseRef for Speculative<'_> {
     }
 }
 
-fn tx(call: &Call, env: &Env, chain_id: u64) -> TxEnv {
+/// The gas a call runs with: its own, else the most the network allows; a
+/// network that holds back gas above its cap (Arbitrum) runs it with the
+/// cap, one that refuses it leaves revm to refuse it.
+fn gas(call: &Call, env: &Env, rules: &Rules) -> u64 {
+    let block = env.gas_limit;
+    match rules.cap {
+        Cap::None => call.gas.unwrap_or(block).min(block),
+        Cap::Reject(cap) => call.gas.unwrap_or(cap).min(block),
+        Cap::Hold(cap) => call.gas.unwrap_or(cap).min(cap).min(block),
+    }
+}
+
+fn tx(call: &Call, env: &Env, chain_id: u64, rules: &Rules) -> TxEnv {
     let access_list = AccessList(
         call.access_list
             .iter()
@@ -359,12 +695,7 @@ fn tx(call: &Call, env: &Env, chain_id: u64) -> TxEnv {
         )
         .value(U256::from_be_slice(&call.value.to_bytes_be()))
         .data(Bytes::from(call.data.clone()))
-        .gas_limit(
-            call.gas
-                .unwrap_or(TX_GAS_CAP)
-                .min(TX_GAS_CAP)
-                .min(env.gas_limit),
-        )
+        .gas_limit(gas(call, env, rules))
         .gas_price(if env.charge_fees {
             call.gas_price.unwrap_or(0)
         } else {
@@ -389,7 +720,79 @@ fn tx(call: &Call, env: &Env, chain_id: u64) -> TxEnv {
                 .collect(),
         )
         .chain_id(Some(chain_id))
+        // A blob transaction's hashes, which BLOBHASH reads; its blob fee
+        // offered at exactly the block's price (validation needs it; the
+        // run then charges the blob fee, the one fee it charges).
+        .blob_hashes(call.blob_hashes.iter().map(|h| B256::from(*h)).collect())
+        .max_fee_per_blob_gas(if call.blob_hashes.is_empty() {
+            0
+        } else {
+            blob_excess_and_price(env, rules).blob_gasprice
+        })
         .build_fill()
+}
+
+/// The block the calls run in, by the network's rules: NUMBER (Ethereum's
+/// block on Arbitrum), PREVRANDAO (the header's difficulty where it is not
+/// zero, as geth has it), COINBASE, and the blob base fee from the header's
+/// excess blob gas (the next block's, after the state's block).
+fn block_env(block: &mut revm::context::BlockEnv, env: &Env, rules: &Rules) {
+    let number = match rules.number {
+        Number::Header => env.number,
+        Number::L1 => env.l1_number.unwrap_or_else(|| {
+            u64::from_be_bytes(env.prevrandao[8..16].try_into().unwrap_or_default())
+        }),
+    };
+    block.number = U256::from(number);
+    block.timestamp = U256::from(env.timestamp);
+    block.gas_limit = env.gas_limit;
+    block.basefee = if env.charge_fees { env.basefee } else { 0 };
+    block.beneficiary = Address::from(match rules.coinbase {
+        Coinbase::Fixed(a) => a,
+        Coinbase::Header | Coinbase::Unknown => env.coinbase,
+    });
+    block.difficulty = U256::from_be_bytes(env.difficulty);
+    block.prevrandao = Some(B256::from(match rules.randao {
+        Randao::Header | Randao::Unknown if env.difficulty != [0; 32] => env.difficulty,
+        Randao::Header | Randao::Unknown => env.prevrandao,
+        Randao::Zero => [0; 32],
+    }));
+    block.blob_excess_gas_and_price = Some(blob_excess_and_price(env, rules));
+}
+
+/// The run block's excess blob gas and blob base fee, by the network's rules.
+fn blob_excess_and_price(env: &Env, rules: &Rules) -> BlobExcessGasAndPrice {
+    match rules.blob {
+        Blob::Eth(p) => {
+            let excess = match env.blob {
+                BlobInput::None => 0,
+                BlobInput::Own { excess } => excess,
+                BlobInput::Parent {
+                    excess,
+                    used,
+                    basefee,
+                } => chains::next_excess_blob_gas(p, excess, used, basefee),
+            };
+            BlobExcessGasAndPrice {
+                excess_blob_gas: excess,
+                blob_gasprice: chains::blob_base_fee(p, excess),
+            }
+        }
+        Blob::One | Blob::Absent | Blob::Unknown => BlobExcessGasAndPrice {
+            excess_blob_gas: 0,
+            blob_gasprice: 1,
+        },
+    }
+}
+
+/// Monad: an account whose native balance fell in the call and ends below
+/// the reserve (the run charges no gas, so what it lost it spent).
+fn below_reserve(rules: &Rules, diff: &StateDiff) -> Option<Stop> {
+    let reserve = BigUint::from(rules.reserve()?);
+    diff.accounts.iter().find_map(|(account, d)| {
+        let (before, after) = d.balance.as_ref()?;
+        (after < before && *after < reserve).then_some(Stop::BelowReserve { account: *account })
+    })
 }
 
 /// What `state` (one transaction's, not yet committed) changes in `db`.
@@ -462,25 +865,36 @@ pub(super) fn run(
     probes: &[Call],
 ) -> (Outcome, Vec<Need>) {
     let db = CacheDB::new(Speculative::new(pre));
-    let rules = spec(chain_id, env.number);
+    let rules = rules(chain_id, env);
+    let spec = rules.spec;
     let mut evm = Context::mainnet()
         .with_db(db)
         .modify_cfg_chained(|cfg| {
-            cfg.spec = rules;
+            cfg.set_spec_and_mainnet_gas_params(spec);
             cfg.chain_id = chain_id;
             cfg.disable_nonce_check = true;
             cfg.disable_base_fee = !env.charge_fees;
             cfg.disable_eip3607 = true;
+            cfg.tx_gas_limit_cap = Some(match rules.cap {
+                Cap::Reject(cap) => cap,
+                Cap::None | Cap::Hold(_) => u64::MAX,
+            });
+            cfg.limit_contract_code_size = rules.code.map(|(code, _)| code);
+            cfg.limit_contract_initcode_size = rules.code.map(|(_, init)| init);
+            if spec == SpecId::AMSTERDAM {
+                cfg.enable_amsterdam_eip8037 = true;
+                cfg.enable_amsterdam_eip2780 = true;
+            }
         })
-        .modify_block_chained(|block| {
-            block.number = U256::from(env.number);
-            block.timestamp = U256::from(env.timestamp);
-            block.gas_limit = env.gas_limit;
-            block.basefee = if env.charge_fees { env.basefee } else { 0 };
-            block.beneficiary = Address::from(env.coinbase);
-            block.prevrandao = Some(B256::from(env.prevrandao));
-        })
-        .build_mainnet_with_inspector(Frames::default());
+        .modify_block_chained(|block| block_env(block, env, &rules))
+        .build_mainnet_with_inspector(Frames {
+            watch: Watch::of(&rules),
+            ..Frames::default()
+        });
+    evm.precompiles = EthPrecompiles {
+        precompiles: rules.precompiles(),
+        spec,
+    };
 
     let mut outcome = Outcome::default();
     let mut stopped = false;
@@ -490,9 +904,28 @@ pub(super) fn run(
             outcome.diffs.push(StateDiff::default());
             outcome.created.push(Vec::new());
             outcome.attempts.push(Vec::new());
+            outcome.origins.push(Vec::new());
             continue;
         }
         evm.inspector.clear();
+        // Above a cap the table could not confirm: refused, or not.
+        if let (Cap::Reject(cap), Some(gas)) = (rules.cap, call.gas)
+            && gas > cap
+            && rules.unconfirmed().contains(&chains::Unconfirmed::TxGasCap)
+        {
+            let stop = Stop::GasAboveUnconfirmedCap { gas, cap };
+            outcome.calls.push(CallResult::Inconclusive {
+                reason: reason(&stop, chain_id),
+                builtin: None,
+                stop,
+            });
+            outcome.diffs.push(StateDiff::default());
+            outcome.created.push(Vec::new());
+            outcome.attempts.push(Vec::new());
+            outcome.origins.push(Vec::new());
+            stopped = env.stop_on_failure;
+            continue;
+        }
         // A DELEGATECALL, emulated: `to` runs `code_of`'s code for this call.
         let restore = match (call.code_of, call.to) {
             (Some(code_of), Some(to)) => {
@@ -511,7 +944,7 @@ pub(super) fn run(
             }
             _ => None,
         };
-        let executed = evm.inspect_tx(tx(call, env, chain_id)).map(|done| {
+        let executed = evm.inspect_tx(tx(call, env, chain_id, &rules)).map(|done| {
             let diff = diff_of(&evm.ctx.journaled_state.database, &done.state);
             evm.ctx.journaled_state.database.commit(done.state);
             (done.result, diff)
@@ -526,17 +959,42 @@ pub(super) fn run(
             account.info.code = code;
             account.info.code_hash = code_hash;
         }
-        if let Some(reason) = chain_specific(pre, chain_id, rules, &evm.inspector.code) {
-            outcome.calls.push(CallResult::Inconclusive { reason });
-            outcome.diffs.push(StateDiff::default());
-            outcome.created.push(Vec::new());
-            stopped = env.stop_on_failure;
-            continue;
-        }
         let (executed, diff) = match executed {
             Ok((result, diff)) => (Ok(result), diff),
             Err(e) => (Err(e), StateDiff::default()),
         };
+        if let Some(blocked) = evm.inspector.refused {
+            let _ = blocked;
+            outcome
+                .calls
+                .push(CallResult::Invalid("Blocked address".into()));
+            outcome.diffs.push(StateDiff::default());
+            outcome.created.push(Vec::new());
+            outcome.attempts.push(Vec::new());
+            outcome.origins.push(Vec::new());
+            stopped = env.stop_on_failure;
+            continue;
+        }
+        let stop = native_stop(pre, &rules, &evm.inspector.code)
+            .or(evm.inspector.stop)
+            .or_else(|| below_reserve(&rules, &diff));
+        if let Some(stop) = stop {
+            let builtin = match stop {
+                Stop::Builtin { address, .. } => Some(address),
+                _ => None,
+            };
+            outcome.calls.push(CallResult::Inconclusive {
+                reason: reason(&stop, chain_id),
+                builtin,
+                stop,
+            });
+            outcome.diffs.push(StateDiff::default());
+            outcome.created.push(Vec::new());
+            outcome.attempts.push(Vec::new());
+            outcome.origins.push(Vec::new());
+            stopped = env.stop_on_failure;
+            continue;
+        }
         let mut creations = std::mem::take(&mut evm.inspector.creations);
         settle(&mut creations, &diff, &evm.inspector.destroyed);
         outcome.created.push(creations);
@@ -558,6 +1016,14 @@ pub(super) fn run(
                     })
                     .collect();
                 outcome.logs.extend(logs.iter().cloned());
+                // Each log's frame, only where the record kept in step with
+                // the journal (else none: not established).
+                let origins = std::mem::take(&mut evm.inspector.origins);
+                outcome.origins.push(if origins.len() == logs.len() {
+                    origins
+                } else {
+                    Vec::new()
+                });
                 outcome.gas_used += gas.tx_gas_used();
                 CallResult::Success {
                     gas_used: gas.tx_gas_used(),
@@ -590,6 +1056,7 @@ pub(super) fn run(
         };
         stopped = env.stop_on_failure && !matches!(result, CallResult::Success { .. });
         outcome.calls.push(result);
+        outcome.origins.resize_with(outcome.calls.len(), Vec::new);
     }
 
     // Native balances after the calls, before any probe.
@@ -608,10 +1075,37 @@ pub(super) fn run(
                 .push((key, BigInt::from(after) - BigInt::from(before)));
         }
     }
+    // A network whose native coin has an ERC-20 view (Arc: USDC at 0x3600…,
+    // 6 decimals over the coin's 18): what moved through the view is the
+    // view's token movement (its event, its balanceOf), not also a native
+    // change; only the rest (plain value sends) stays native.
+    if let Some((view, scale)) = rules.native_view() {
+        let mut through: BTreeMap<[u8; 20], BigInt> = BTreeMap::new();
+        for m in super::movements(&outcome.logs) {
+            if let super::Movement::Token {
+                token,
+                from,
+                to,
+                amount,
+            } = m
+                && token == view
+            {
+                let n = BigInt::from(amount) * BigInt::from(10u8).pow(scale);
+                *through.entry(from).or_default() -= &n;
+                *through.entry(to).or_default() += n;
+            }
+        }
+        for (account, delta) in &mut outcome.balances {
+            if let Some(n) = through.get(account) {
+                *delta -= n;
+            }
+        }
+        outcome.balances.retain(|(_, d)| *d != BigInt::default());
+    }
     outcome.balances.sort();
 
     for probe in probes {
-        let answer = match evm.inspect_tx_commit(tx(probe, env, chain_id)) {
+        let answer = match evm.inspect_tx_commit(tx(probe, env, chain_id, &rules)) {
             Ok(ExecutionResult::Success { output, .. }) => Some(output.data().to_vec()),
             _ => None,
         };

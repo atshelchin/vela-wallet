@@ -224,11 +224,27 @@ pub fn signed(bytes: &[u8], bits: Option<usize>) -> BigInt {
     }
 }
 
-/// `1234500` with 4 decimals → `123.45`; trailing zeros trimmed.
+/// The most decimals a unit can have here: 10^77 is the largest power of
+/// ten below 2^256, so a uint256 amount has at most 78 digits. A descriptor,
+/// a chain directory or a token claiming more is refused where it enters.
+pub const MAX_DECIMALS: u32 = 77;
+
+/// A claimed number of decimals, when it is one a uint256 amount can have.
+#[must_use]
+pub fn usable_decimals(decimals: u64) -> Option<u32> {
+    u32::try_from(decimals).ok().filter(|d| *d <= MAX_DECIMALS)
+}
+
+/// `1234500` with 4 decimals → `123.45`; trailing zeros trimmed. Total:
+/// decimals above [`MAX_DECIMALS`] (refused where they enter) print the
+/// amount with its exponent instead of building a huge power of ten.
 #[must_use]
 pub fn with_decimals(amount: &BigInt, decimals: u32) -> String {
     if decimals == 0 {
         return amount.to_string();
+    }
+    if decimals > MAX_DECIMALS {
+        return format!("{amount}e-{decimals}");
     }
     let factor = BigInt::from(10).pow(decimals);
     // Truncating division, as JavaScript's bigint `/` and `%` do.

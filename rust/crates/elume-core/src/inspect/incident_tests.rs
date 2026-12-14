@@ -2,7 +2,7 @@
 //! `rust/tools/sim-replay/incidents.mjs`): the exact request victims were
 //! asked to sign, its rebuild verified against what the chain recorded.
 //!
-//! elume does not block a signature; it explains one. The test asks whether
+//! Elume does not block a signature; it explains one. The test asks whether
 //! what Inspect shows, from the request alone, surfaces the decisive fact a
 //! signer needed (each fixture's `decisive` risks), and that the digest it
 //! computes is the one the chain recorded. What the request cannot tell

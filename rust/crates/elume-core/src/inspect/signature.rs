@@ -2,7 +2,7 @@
 //!
 //! - **facts**: the digest the wallet signs, computed here (`crate::eip712`),
 //!   and the format, recognized only when the message's type is exactly one
-//!   elume knows, whose typehash was found in the deployed code of the
+//!   Elume knows, whose typehash was found in the deployed code of the
 //!   contract that checks it (Ethereum mainnet; `rust/tools/sim-replay/typehashes.mjs`);
 //! - **grants**: each permission the signature carries: its values read from
 //!   the signed message (verified), what they let someone do (an inference:
@@ -15,6 +15,7 @@
 //! Nothing here says a signature is safe: the format and the grants describe
 //! what is signed, never whether to sign it.
 
+use super::msg::Said;
 use facet::Facet;
 use num_bigint::BigUint;
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,9 @@ pub struct SignatureSection {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     pub title: String,
+    /// `title`, as a message (a section's heading: `Permit2 allowance 2`).
+    #[serde(default)]
+    pub title_msg: Option<super::msg::Msg>,
     pub rows: Vec<Fact>,
     pub meaning: Finding,
 }
@@ -86,7 +90,7 @@ const UX_V3_INPUT: &str = "V3DutchInput(address token,uint256 startAmount,Nonlin
 const UX_V3_DUTCH: &str = "V3DutchOrder(OrderInfo info,address cosigner,uint256 startingBaseFee,V3DutchInput baseInput,V3DutchOutput[] baseOutputs)";
 const UX_V3_OUTPUT: &str = "V3DutchOutput(address token,uint256 startAmount,NonlinearDutchDecay curve,address recipient,uint256 minAmount,uint256 adjustmentPerGweiBaseFee)";
 
-/// UniswapX's order types elume interprets: each filled by one reactor.
+/// UniswapX's order types Elume interprets: each filled by one reactor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ux {
     Exclusive,
@@ -136,7 +140,7 @@ impl Ux {
 }
 
 /// UniswapX's reactors, by chain, as UniswapX's README lists them (November
-/// 2026); chains whose IDs elume does not hold with certainty are left out,
+/// 2026); chains whose IDs Elume does not hold with certainty are left out,
 /// so an order there is not interpreted.
 const UX_REACTORS: [(Ux, u64, &str); 10] = [
     (
@@ -163,7 +167,7 @@ const SEAPORT_11: &str = "0x00000000006c3852cbef3e08e8df289169ede581";
 const COW_SETTLEMENT: &str = "0x9008d19f58aabd9ed0d60971565aa8510560ab41";
 const ONEINCH_ROUTER: &str = "0x111111125421ca6dc452d289314280a0f8842a65";
 
-/// The name elume gives a contract its own tables list (UniswapX's
+/// The name Elume gives a contract its own tables list (UniswapX's
 /// reactors on their chains, Seaport, CoW Protocol's settlement, 1inch's
 /// router), as the grants name them.
 pub(crate) fn known_name(chain: Option<u64>, address: &str) -> Option<String> {
@@ -237,7 +241,53 @@ enum Format {
     Seaport,
     Cow,
     OneInch,
+    /// EIP-3009 `TransferWithAuthorization`.
+    TransferAuthorization,
+    /// EIP-3009 `ReceiveWithAuthorization` (only the payee may submit it).
+    ReceiveAuthorization,
+    /// EIP-3009 `CancelAuthorization`.
+    CancelAuthorization,
+    /// A Safe's `SafeMessage(bytes message)` (its CompatibilityFallbackHandler,
+    /// ERC-1271).
+    SafeMessage,
+    /// Round 23: Compound III's `Authorization` (Comet `allowBySig`).
+    CometAuthorization,
+    /// Round 23: Morpho Blue's `Authorization` (`setAuthorizationWithSig`).
+    MorphoAuthorization,
+    /// Round 23: Aave V3's `DelegationWithSig` (credit delegation).
+    AaveDelegation,
 }
+
+/// The authority grants' EIP-712 types, as their published sources define
+/// the typehashes (read November 2026): compound-finance/comet
+/// contracts/CometExt.sol `AUTHORIZATION_TYPEHASH`; morpho-org/morpho-blue
+/// src/libraries/ConstantsLib.sol `AUTHORIZATION_TYPEHASH`; aave/aave-v3-core
+/// contracts/protocol/tokenization/base/DebtTokenBase.sol
+/// `DELEGATION_WITH_SIG_TYPEHASH`.
+const COMET_AUTHORIZATION: &str =
+    "Authorization(address owner,address manager,bool isAllowed,uint256 nonce,uint256 expiry)";
+const MORPHO_AUTHORIZATION: &str = "Authorization(address authorizer,address authorized,bool isAuthorized,uint256 nonce,uint256 deadline)";
+const AAVE_DELEGATION: &str =
+    "DelegationWithSig(address delegatee,uint256 value,uint256 nonce,uint256 deadline)";
+
+/// Safe's message type, as `CompatibilityFallbackHandler` hashes it
+/// (safe-global/safe-smart-account, contracts/handler/
+/// CompatibilityFallbackHandler.sol `SAFE_MSG_TYPEHASH`).
+const SAFE_MESSAGE: &str = "SafeMessage(bytes message)";
+
+/// EIP-3009's types (https://eips.ethereum.org/EIPS/eip-3009); their
+/// typehashes are in USDC's FiatTokenV2_2 code (0x43506849…02dd, checked
+/// November 2026).
+const TRANSFER_WITH_AUTHORIZATION: &str = "TransferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)";
+const RECEIVE_WITH_AUTHORIZATION: &str = "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)";
+const CANCEL_AUTHORIZATION: &str = "CancelAuthorization(address authorizer,bytes32 nonce)";
+
+/// The chain view's finding when an EIP-3009 nonce is used.
+pub(crate) const AUTHORIZATION_USED: &str = "The authorization is already used";
+/// The chain view's fact when an EIP-3009 nonce is unused.
+pub(crate) const AUTHORIZATION_UNUSED: &str = "Authorization nonce";
+/// The chain view's fact when an authorized amount is the payer's whole balance.
+pub(crate) const WHOLE_BALANCE: &str = "The payer's whole balance";
 
 impl Format {
     fn of(encode_type: &str) -> Option<Self> {
@@ -284,10 +334,18 @@ impl Format {
             t if t == SEAPORT => Self::Seaport,
             t if t == COW => Self::Cow,
             t if t == ONEINCH => Self::OneInch,
+            t if t == TRANSFER_WITH_AUTHORIZATION => Self::TransferAuthorization,
+            t if t == RECEIVE_WITH_AUTHORIZATION => Self::ReceiveAuthorization,
+            t if t == CANCEL_AUTHORIZATION => Self::CancelAuthorization,
+            t if t == SAFE_MESSAGE => Self::SafeMessage,
+            t if t == COMET_AUTHORIZATION => Self::CometAuthorization,
+            t if t == MORPHO_AUTHORIZATION => Self::MorphoAuthorization,
+            t if t == AAVE_DELEGATION => Self::AaveDelegation,
             _ => return None,
         })
     }
 
+    #[allow(dead_code, reason = "the names as first written; `word` carries them")]
     fn name(self) -> &'static str {
         match self {
             Self::Eip2612 => "EIP-2612 permit (a token allowance)",
@@ -308,11 +366,99 @@ impl Format {
             Self::Seaport => "Seaport order (OrderComponents)",
             Self::Cow => "CoW Protocol order",
             Self::OneInch => "1inch limit order (v4)",
+            Self::TransferAuthorization => "Signed transfer (EIP-3009 TransferWithAuthorization)",
+            Self::ReceiveAuthorization => {
+                "Signed transfer to its payee (EIP-3009 ReceiveWithAuthorization)"
+            }
+            Self::CancelAuthorization => {
+                "Cancellation of a signed transfer (EIP-3009 CancelAuthorization)"
+            }
+            Self::SafeMessage => {
+                "Safe message (SafeMessage, ERC-1271 through the Safe's fallback handler)"
+            }
+            Self::CometAuthorization => "Compound III manager authorization (Comet allowBySig)",
+            Self::MorphoAuthorization => "Morpho Blue authorization (setAuthorizationWithSig)",
+            Self::AaveDelegation => "Aave V3 credit delegation (DelegationWithSig)",
         }
+    }
+
+    /// Its name, as a word (stage 2).
+    fn word(self) -> super::msg::MsgWord {
+        use super::msg::MsgWord as W;
+        match self {
+            Self::Eip2612 => W::FormatEip2612,
+            Self::Dai => W::FormatDai,
+            Self::Permit2Single => W::FormatPermit2Single,
+            Self::Permit2Batch => W::FormatPermit2Batch,
+            Self::Permit2Transfer => W::FormatPermit2Transfer,
+            Self::Permit2BatchTransfer => W::FormatPermit2BatchTransfer,
+            Self::Permit2Witness => W::FormatPermit2Witness,
+            Self::UniswapX(Ux::Exclusive) => W::FormatUniswapXExclusive,
+            Self::UniswapX(Ux::V2) => W::FormatUniswapXV2,
+            Self::UniswapX(Ux::V3) => W::FormatUniswapXV3,
+            Self::SafeTx => W::FormatSafeTx,
+            Self::Seaport => W::FormatSeaport,
+            Self::Cow => W::FormatCow,
+            Self::OneInch => W::FormatOneInch,
+            Self::TransferAuthorization => W::FormatTransferAuthorization,
+            Self::ReceiveAuthorization => W::FormatReceiveAuthorization,
+            Self::CancelAuthorization => W::FormatCancelAuthorization,
+            Self::SafeMessage => W::FormatSafeMessage,
+            Self::CometAuthorization => W::FormatCometAuthorization,
+            Self::MorphoAuthorization => W::FormatMorphoAuthorization,
+            Self::AaveDelegation => W::FormatAaveDelegation,
+        }
+    }
+
+    /// [`Self::checked`], as a message.
+    fn checked_msg(self) -> super::msg::Msg {
+        use super::msg::slot;
+        if let Some(source) = self.published_source() {
+            return msg!(FormatCheckedPublished, source: name(source));
+        }
+        if let Self::UniswapX(ux) = self {
+            return msg!(FormatCheckedUniswapX,
+                reactor: name(ux.reactor()),
+                on: value(match ux {
+                    Ux::V3 => slot::nested(msg!(FilledOnArbitrumOnly)),
+                    _ => slot::word(super::msg::MsgWord::NetEthereumMainnet),
+                })
+            );
+        }
+        let m = match self {
+            Self::Eip2612 => msg!(CheckedInEip2612),
+            Self::Dai => msg!(CheckedInDai),
+            Self::Permit2Single
+            | Self::Permit2Batch
+            | Self::Permit2Transfer
+            | Self::Permit2BatchTransfer
+            | Self::UniswapX(_) => msg!(CheckedInPermit2),
+            Self::Permit2Witness => msg!(CheckedInPermit2Witness),
+            Self::SafeTx => msg!(CheckedInSafeTx),
+            Self::Seaport => msg!(CheckedInSeaport),
+            Self::Cow => msg!(CheckedInCow),
+            Self::OneInch => msg!(CheckedInOneInch),
+            Self::TransferAuthorization
+            | Self::ReceiveAuthorization
+            | Self::CancelAuthorization => {
+                msg!(CheckedInFiatToken)
+            }
+            Self::SafeMessage => msg!(CheckedInSafeMessage),
+            Self::CometAuthorization => msg!(CheckedInComet),
+            Self::MorphoAuthorization => msg!(CheckedInMorpho),
+            Self::AaveDelegation => msg!(CheckedInAave),
+        };
+        msg!(FormatCheckedIn, place: nested(m))
     }
 
     /// How its type was checked against the contracts that verify it.
     fn checked(self) -> String {
+        if let Some(source) = self.published_source() {
+            return format!(
+                "its type is exactly this format's, as {source} defines its typehash (read November 2026; not \
+                 checked against deployed code)"
+            );
+        }
         if let Self::UniswapX(ux) = self {
             return format!(
                 "its type is exactly this format's: Permit2's fixed start (found in Permit2's deployed code), then \
@@ -327,6 +473,17 @@ impl Format {
              November 2026)",
             self.checked_in()
         )
+    }
+
+    /// The published source whose typehash it is, where it was checked
+    /// there and not in deployed code.
+    fn published_source(self) -> Option<&'static str> {
+        Some(match self {
+            Self::CometAuthorization => "Compound III's published CometExt.sol",
+            Self::MorphoAuthorization => "Morpho Blue's published ConstantsLib.sol",
+            Self::AaveDelegation => "Aave V3's published DebtTokenBase.sol",
+            _ => return None,
+        })
     }
 
     /// Where its typehash was found.
@@ -346,21 +503,73 @@ impl Format {
             Self::Seaport => "Seaport 1.1's, 1.4's, 1.5's and 1.6's deployed code",
             Self::Cow => "CoW Protocol's settlement contract's deployed code",
             Self::OneInch => "1inch's AggregationRouterV6's deployed code",
+            Self::TransferAuthorization
+            | Self::ReceiveAuthorization
+            | Self::CancelAuthorization => "USDC's FiatTokenV2_2 deployed code",
+            Self::SafeMessage => {
+                "Safe's CompatibilityFallbackHandler 1.3.0 and 1.4.1 deployed code"
+            }
+            Self::CometAuthorization => "Compound III's CometExt",
+            Self::MorphoAuthorization => "Morpho Blue",
+            Self::AaveDelegation => "Aave V3's debt tokens",
         }
+    }
+}
+
+/// How a signature of `format` is cancelled before it is submitted (round
+/// 31, F2), stated once and typed on the items it made (from `mark`).
+/// Permit2's (allowance: `invalidateNonces`; transfers: a bitmap,
+/// `invalidateUnorderedNonces`; `lockdown` and `approve` leave the nonce):
+/// its published source, as Sourcify serves it for 0x000000000022D473…;
+/// EIP-2612's and DAI's: the standard's `nonces(owner)`, raised only by a
+/// permit (USDC's FiatTokenV2_2 and DAI's sources have no other way).
+fn cancel_before_use(format: Format, mark: usize, s: &mut Out) {
+    use gist::NonceScheme as N;
+    let (scheme, function, m) = match format {
+        Format::Eip2612 | Format::Dai => (N::PerOwner, None, msg!(CancelPermitNonce)),
+        Format::Permit2Single | Format::Permit2Batch => (
+            N::PerOwnerTokenSpender,
+            Some("invalidateNonces"),
+            msg!(CancelPermit2Allowance, function: ident("invalidateNonces")),
+        ),
+        Format::Permit2Transfer
+        | Format::Permit2BatchTransfer
+        | Format::Permit2Witness
+        | Format::UniswapX(_) => (
+            N::Unordered,
+            Some("invalidateUnorderedNonces"),
+            msg!(CancelPermit2Unordered, function: ident("invalidateUnorderedNonces")),
+        ),
+        _ => return,
+    };
+    if s.gist.len() == mark {
+        return;
+    }
+    let basis = Basis::Inference;
+    s.fact("Cancelling it before it is used", m, basis.clone());
+    let c = gist::SignatureCancel {
+        scheme,
+        function_name: function.map(str::to_owned),
+        revoking_leaves_it_usable: true,
+        basis,
+    };
+    for it in s.gist.iter_mut().skip(mark) {
+        it.cancel = Some(c.clone());
     }
 }
 
 /// Risks that compare the message with its signer: not stated when the
 /// request names no signer.
-const SIGNER_RISKS: [&str; 8] = [
+const SIGNER_RISKS: [&str; 9] = [
     "The owner is not the signer",
+    "The payer is not the signer",
     "The holder is not the signer",
     "The offerer is not the signer",
     "The maker is not the signer",
     "The order spends another address's tokens",
-    "Proceeds go to another address",
+    "Nothing comes back to the signer",
     "Nothing guaranteed in return",
-    "Part of the proceeds go to another address",
+    "Part of the proceeds goes to another address",
 ];
 
 /// What a domain's missing fields would make risks of: not said of a
@@ -407,7 +616,10 @@ fn analyse(json: &str, signer: &str, tokens: &[TokenRead], undetermined: &[Strin
     let typed: Value = match serde_json::from_str(json) {
         Ok(v) => v,
         Err(_) => {
-            s.unknown("The typed data could not be read", "It is not valid JSON.");
+            s.unknown(
+                "The typed data could not be read",
+                msg!(SigTheTypedDataCouldNotBeRead),
+            );
             return s;
         }
     };
@@ -427,25 +639,29 @@ fn analyse(json: &str, signer: &str, tokens: &[TokenRead], undetermined: &[Strin
         }
     };
     if undetermined.is_empty() {
-        let computed = Basis::verified(
-            "computed here from the request: keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message)), as EIP-712 defines",
-        );
+        let computed = Basis::verified(crate::msg!(BasisComputedHereFromTheRequestKeccak2560x1901));
         s.fact("Signing digest", value::hex(&hashes.digest), computed);
         s.fact(
             "Domain separator",
             value::hex(&hashes.domain_separator),
-            Basis::verified(format!(
-                "computed here: hashStruct of the domain, typed {}",
-                hashes.domain_type
-            )),
+            Basis::verified(msg!(DomainHashTyped, ty: func(&hashes.domain_type))),
         );
     } else {
         s.unknown(
             "What is signed",
-            format!(
-                "Not determined: the export does not say which Safe on which chain ({} not given), and the \
-                 digest the owners sign is computed over both.",
-                undetermined.join(" and ")
+            super::msg::Said::checked(
+                msg!(WhatIsSignedUndetermined, fields: list(
+                    undetermined
+                        .iter()
+                        .map(|f| super::msg::slot::nested(msg!(InCode, ident: ident(f.trim_matches('`')))))
+                        .collect(),
+                    super::msg::MsgSep::AndBare
+                )),
+                &format!(
+                    "Not determined: the export does not say which Safe on which chain ({} not given), and the \
+                     digest the owners sign is computed over both.",
+                    undetermined.join(" and ")
+                ),
             ),
         );
     }
@@ -453,41 +669,43 @@ fn analyse(json: &str, signer: &str, tokens: &[TokenRead], undetermined: &[Strin
         s.fact(
             "Message hash",
             value::hex(&h),
-            Basis::verified("computed here: hashStruct(message)"),
+            Basis::verified(crate::msg!(BasisComputedHereHashStructMessage)),
         );
     }
     if !hashes.unsigned_fields.is_empty() {
         s.risk(
             "Fields that are not signed",
-            format!(
-                "{} {} no type declares, so {} not part of what is signed, though a page could display {}.",
-                hashes.unsigned_fields.join(", "),
-                if hashes.unsigned_fields.len() == 1 { "is a field" } else { "are fields" },
-                if hashes.unsigned_fields.len() == 1 { "it is" } else { "they are" },
-                if hashes.unsigned_fields.len() == 1 { "it" } else { "them" },
+            msg!(FieldsNotSigned,
+                fields: list(
+                    hashes.unsigned_fields.iter().map(super::msg::slot::ident).collect(),
+                    super::msg::MsgSep::Comma
+                ),
+                n: count(hashes.unsigned_fields.len())
             ),
-            Basis::verified("compared here with the request's own types"),
+            Basis::verified(crate::msg!(BasisComparedHereWithTheRequestSOwn)),
         );
     }
     let domain = &typed["domain"];
     let message = &typed["message"];
     let format = hashes.primary_type.as_deref().and_then(Format::of);
     let Some(format) = format else {
-        let contract = domain["verifyingContract"]
-            .as_str()
-            .unwrap_or("the contract that checks it");
         s.unknown(
-            "Not a format elume recognizes",
-            format!(
-                "What this signature permits is decided by the code at {contract}: the message's fields are shown \
-                 above, but their meaning is not interpreted here."
-            ),
+            "Not a format Elume recognizes",
+            match domain["verifyingContract"].as_str() {
+                Some(c) => msg!(FormatNotRecognized, contract: addr(c)),
+                None => msg!(FormatNotRecognizedNoContract),
+            },
         );
         return s;
     };
-    s.fact("Format", format.name(), Basis::verified(format.checked()));
+    s.fact(
+        "Format",
+        msg!(FormatIs, format: word(format.word())),
+        Basis::verified(Said::checked(format.checked_msg(), &format.checked())),
+    );
     s.domain_fields = hashes.domain_fields.clone();
     let m = Msg { message, signer };
+    let mark = s.gist.len();
     match format {
         Format::Eip2612 => eip2612(&m, domain, &mut s),
         Format::Dai => dai(&m, domain, &mut s),
@@ -500,7 +718,16 @@ fn analyse(json: &str, signer: &str, tokens: &[TokenRead], undetermined: &[Strin
         Format::Seaport => seaport(&m, domain, &mut s),
         Format::Cow => cow(&m, domain, &mut s),
         Format::OneInch => oneinch(&m, domain, &mut s),
+        Format::TransferAuthorization | Format::ReceiveAuthorization => {
+            eip3009(&m, domain, format == Format::ReceiveAuthorization, &mut s);
+        }
+        Format::CancelAuthorization => eip3009_cancel(&m, domain, &mut s),
+        Format::SafeMessage => safe_message(&m, domain, &mut s),
+        Format::CometAuthorization | Format::MorphoAuthorization | Format::AaveDelegation => {
+            authority_grant(&m, domain, format, &mut s);
+        }
     }
+    cancel_before_use(format, mark, &mut s);
     // A domain the request leaves out is not known to lack anything: no
     // property of it is said.
     if !undetermined.is_empty() {
@@ -512,11 +739,7 @@ fn analyse(json: &str, signer: &str, tokens: &[TokenRead], undetermined: &[Strin
     if value::address(signer).is_none() && !s.grants.is_empty() {
         s.risks
             .retain(|r| !SIGNER_RISKS.contains(&r.title.as_str()));
-        s.unknown(
-            "Who signs it",
-            "The request does not name its signer, so whether the signer is the one whose tokens or order \
-             this is, and whether proceeds go to the signer, is not determined here.",
-        );
+        s.unknown("Who signs it", msg!(SigWhoSignsIt));
     }
     // Every other risk is a property of the message as signed: about each
     // item it grants.
@@ -562,10 +785,6 @@ struct Out {
     per_item: Vec<String>,
 }
 
-/// How an amount in a token's own units is known: its decimals and symbol
-/// are its contract's answers, over an RPC.
-pub(super) const UNITS: &str = "the token's own symbol() and decimals(), read on chain over RPC";
-
 impl Out {
     /// The risk just stated is about the item just made, alone.
     fn note_last(&mut self, title: &str) {
@@ -598,14 +817,30 @@ impl Out {
     }
 
     /// The row stating `label`'s amount in the token's units, if known.
-    fn units_row(&self, label: &str, token: &str, n: &BigUint, bits: u32) -> Option<Fact> {
-        let (x, symbol, d) = self.units(token, n, bits)?;
+    fn units_row(
+        &self,
+        label: impl Into<Said>,
+        token: &str,
+        n: &BigUint,
+        bits: u32,
+    ) -> Option<Fact> {
+        let label: Said = label.into();
+        let (_, symbol, d) = self.units(token, n, bits)?;
+        let m = msg!(AmountInTokenUnits,
+            amount: amount(n, Some(d), Some(symbol.clone())),
+            raw: big(n),
+            decimals: count(d)
+        );
+        // One raw unit is "1 raw unit" (core round 29: one message with a
+        // plural, as the gist's own row already said it).
+        let said: Said = m.into();
+        let label = msg!(TitleInTokenUnits, label: value(super::msg::title_slot(&label)));
         Some(Fact {
-            label: format!("{label}, in the token's units"),
-            value: format!(
-                "{x} {symbol} ({n} raw units; decimals {d} as the token's contract answers)"
-            ),
-            basis: Basis::claim(UNITS),
+            label_msg: Some(label.clone()),
+            msg: said.msg,
+            label: label.text(),
+            value: said.text,
+            basis: Basis::claim(crate::msg!(UnitsTokenAnswers)),
             typed: None,
         })
     }
@@ -631,55 +866,77 @@ impl Out {
 /// A basis, weakened by the token's answers when an amount rests on them.
 fn in_units(basis: Basis, scaled: bool) -> Basis {
     if scaled {
-        gist::weakest(basis, &Basis::claim(UNITS))
+        gist::weakest(basis, &Basis::claim(crate::msg!(UnitsTokenAnswers)))
     } else {
         basis
     }
 }
 
 impl Out {
-    fn fact(&mut self, label: impl Into<String>, value: impl Into<String>, basis: Basis) {
+    fn fact(&mut self, label: impl Into<super::msg::Said>, value: impl Into<Said>, basis: Basis) {
+        let label: super::msg::Said = label.into();
+        let said = value.into();
         self.facts.push(Fact {
-            label: label.into(),
-            value: value.into(),
+            label_msg: label.msg,
+            msg: said.msg,
+            label: label.text,
+            value: said.text,
             basis,
             typed: None,
         });
     }
-    fn risk(&mut self, title: impl Into<String>, detail: impl Into<String>, basis: Basis) {
+    fn risk(&mut self, title: impl Into<super::msg::Said>, detail: impl Into<Said>, basis: Basis) {
+        let title: super::msg::Said = title.into();
+        let said = detail.into();
         self.risks.push(Finding {
-            title: title.into(),
-            detail: detail.into(),
+            title_msg: title.msg,
+            msg: said.msg,
+            title: title.text,
+            detail: said.text,
             basis,
             typed: None,
         });
     }
     /// A property of the message as signed.
-    fn signed_risk(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    fn signed_risk(&mut self, title: impl Into<super::msg::Said>, detail: impl Into<Said>) {
         self.risk(title, detail, signed());
     }
-    fn unknown(&mut self, title: impl Into<String>, detail: impl Into<String>) {
-        let detail = detail.into();
+    fn unknown(&mut self, title: impl Into<super::msg::Said>, detail: impl Into<Said>) {
+        let title: super::msg::Said = title.into();
+        let said = detail.into();
         self.unknowns.push(Finding {
-            title: title.into(),
-            basis: Basis::inconclusive("not determined from the request"),
-            detail,
+            title_msg: title.msg,
+            msg: said.msg,
+            title: title.text,
+            basis: Basis::inconclusive(crate::msg!(BasisNotDeterminedFromTheRequest)),
+            detail: said.text,
             typed: None,
         });
     }
     fn grant(
         &mut self,
-        title: impl Into<String>,
+        title: impl Into<super::msg::Said>,
         rows: Vec<Fact>,
-        meaning: impl Into<String>,
-        rests_on: &str,
+        meaning: impl Into<Said>,
+        rests_on: impl Into<Said>,
     ) {
+        let title: super::msg::Said = title.into();
+        let (meaning, rests): (Said, Said) = (meaning.into(), rests_on.into());
+        let detail = format!("{} This holds if {}.", meaning.text, rests.text);
+        // The whole as a message where both parts are (core round 30).
+        let msg = match (meaning.msg, rests.msg) {
+            (Some(m), Some(r)) => Some(msg!(GrantHolds, meaning: nested(m), rests: nested(r))),
+            _ => None,
+        };
         self.grants.push(Grant {
-            title: title.into(),
+            title_msg: super::msg::title_of(&title),
+            title: title.text,
             rows,
             meaning: Finding {
+                title_msg: None,
+                msg,
                 title: "What it lets someone do".into(),
-                detail: format!("{} This holds if {rests_on}.", meaning.into()),
+                detail,
                 basis: Basis::Inference,
                 typed: None,
             },
@@ -700,13 +957,17 @@ impl Out {
 
 /// Read from the signed message.
 fn signed() -> Basis {
-    Basis::verified("read from the signed message")
+    Basis::verified(crate::msg!(BasisReadFromTheSignedMessage))
 }
 
-fn row(label: impl Into<String>, value: impl Into<String>) -> Fact {
+fn row(label: impl Into<super::msg::Said>, value: impl Into<Said>) -> Fact {
+    let label: super::msg::Said = label.into();
+    let value = value.into();
     Fact {
-        label: label.into(),
-        value: value.into(),
+        label_msg: label.msg,
+        msg: value.msg,
+        label: label.text,
+        value: value.text,
         basis: signed(),
         typed: None,
     }
@@ -759,13 +1020,13 @@ fn never(n: &BigUint) -> bool {
 }
 
 /// A raw amount: the token's units, unread decimals.
-fn amount(n: &BigUint, bits: u32) -> String {
+fn amount_msg(n: &BigUint, bits: u32) -> super::msg::Msg {
     if *n == max_of(bits) {
-        format!("unlimited (the largest uint{bits})")
+        msg!(AmountLargest, bits: count(bits))
     } else if unlimited(n) {
-        format!("{n}: unlimited in effect (2^128 raw units or more)")
+        msg!(AmountUnlimitedInEffect, n: big(n))
     } else {
-        format!("{n} (raw units; the token's decimals are not read here)")
+        msg!(AmountRawUnread, n: big(n))
     }
 }
 
@@ -777,8 +1038,66 @@ fn how_much(n: &BigUint) -> String {
     }
 }
 
+/// A row's value as a slot: its message where it has one (`not named`),
+/// else the address it holds.
+fn fact_slot(f: &Fact) -> super::msg::MsgValue {
+    f.msg.clone().map_or_else(
+        || super::msg::slot::addr(&f.value),
+        super::msg::slot::nested,
+    )
+}
+
+/// A said value as a slot: its message, else the address it is.
+fn said_slot(s: Said) -> super::msg::MsgValue {
+    s.msg
+        .map_or_else(|| super::msg::slot::addr(&s.text), super::msg::slot::nested)
+}
+
 /// A Unix time as a UTC date; `never` for the largest value of its type.
 pub(super) fn time(n: &BigUint, bits: u32) -> String {
+    time_msg(n, bits).text()
+}
+
+/// [`time`], as a message.
+pub(crate) fn time_msg(n: &BigUint, bits: u32) -> super::msg::Msg {
+    // A uint32 time (CoW's validTo) ends in 2106: its largest value is a
+    // date, not "never".
+    if bits <= 32
+        && let Ok(secs) = u64::try_from(n)
+    {
+        return if *n == max_of(bits) {
+            msg!(TimeLargestDate, time: time(secs), unix: big(secs), bits: count(bits))
+        } else {
+            msg!(TimeAt, time: time(secs), unix: big(secs))
+        };
+    }
+    if *n == max_of(bits) {
+        return msg!(TimeNeverLargest, bits: count(bits));
+    }
+    match u64::try_from(n) {
+        Ok(secs) if secs < 4_102_444_800 => msg!(TimeAt, time: time(secs), unix: big(secs)),
+        // A date, however far (round 31, F16): said as the date it is.
+        Ok(secs) if secs < 253_402_300_800 => msg!(TimeAt, time: time(secs), unix: big(secs)),
+        _ => msg!(TimeBeyond9999, n: big(n)),
+    }
+}
+
+#[allow(dead_code)]
+fn time_text_was(n: &BigUint, bits: u32) -> String {
+    // A uint32 time (CoW's validTo) ends in 2106: its largest value is a
+    // date, not "never".
+    if bits <= 32
+        && let Ok(secs) = u64::try_from(n)
+    {
+        return if *n == max_of(bits) {
+            format!(
+                "{} ({secs}, the largest uint{bits}: a date, not never)",
+                utc(secs)
+            )
+        } else {
+            format!("{} ({secs})", utc(secs))
+        };
+    }
     if *n == max_of(bits) {
         return format!("never (the largest uint{bits})");
     }
@@ -791,7 +1110,9 @@ pub(super) fn time(n: &BigUint, bits: u32) -> String {
 
 /// `time` says never, or never in practice.
 pub(super) fn never_time(n: &BigUint, bits: u32) -> bool {
-    *n == max_of(bits) || never(n)
+    // (A uint32 time is always a date.)
+    // Only the largest value means never; a far date is its date (round 31).
+    bits > 32 && *n == max_of(bits)
 }
 
 /// A raw amount as [`amount`] shows it, for the gist: the number, or the
@@ -809,7 +1130,7 @@ fn gist_amount(n: &BigUint, bits: u32) -> gist::GistAmount {
 
 /// A time as [`time`] shows it.
 fn gist_time(n: &BigUint, bits: u32) -> gist::GistUntil {
-    gist::until(time(n, bits), never_time(n, bits))
+    gist::until(time_msg(n, bits), never_time(n, bits))
 }
 
 /// Whose tokens: `None` for the signer's own, else the account named.
@@ -819,7 +1140,7 @@ fn whose_account(owner: &str, m: &Msg) -> Option<String> {
 }
 
 /// `YYYY-MM-DD HH:MM:SS UTC` (proleptic Gregorian, from days since 1970).
-fn utc(secs: u64) -> String {
+pub(super) fn utc(secs: u64) -> String {
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rem = secs % 86_400;
     // Howard Hinnant's civil_from_days.
@@ -859,7 +1180,7 @@ fn expect_contract(domain: &Value, expected: &[(&str, &str)], what: &str, s: &mu
                 "The domain names a contract, but its type does not include verifyingContract, so the signature is \
                  not bound to {what}'s or any contract."
             ),
-            Basis::verified("the request's domain type, read here"),
+            Basis::verified(crate::msg!(BasisTheRequestSDomainTypeReadHere)),
         );
         return false;
     }
@@ -871,22 +1192,16 @@ fn expect_contract(domain: &Value, expected: &[(&str, &str)], what: &str, s: &mu
                 .map_or("", |(_, n)| n);
             s.fact(
                 "Checked by",
-                format!("{a} ({name})"),
-                Basis::claim(format!(
-                    "the domain's verifying contract, read from the request, is {name}'s canonical address \
-                     (elume's list; that the contract at this address on this chain is {name} is not checked here)"
-                )),
+                msg!(AddressNamed, address: addr(&a), name: name(name)),
+                Basis::claim(msg!(BasisCanonicalAddress, name: name(name))),
             );
             true
         }
         Some(a) => {
             s.risk(
-                format!("{what}'s format, but not {what}'s contract"),
-                format!(
-                    "The message has {what}'s format, but its domain names {a}, not {what}'s canonical contract. \
-                     Only the code at {a} decides what this signature does there."
-                ),
-                Basis::verified("the request's domain, compared here with the canonical address"),
+                msg!(TitleFormatNotContract, what: name(what)),
+                msg!(FormatNotContractDetail, what: name(what), at: addr(&a)),
+                Basis::verified(crate::msg!(BasisTheRequestSDomainComparedHereWith)),
             );
             false
         }
@@ -909,15 +1224,27 @@ fn chain_bound(domain: &Value, s: &mut Out) {
         s.risk(
             "Not bound to a chain",
             if domain.get("chainId").is_none_or(Value::is_null) {
-                "The domain has no chainId, so the same signature is valid on every chain where the verifying \
-                 contract accepts this domain."
+                msg!(DomainNoChainId)
             } else {
-                "The domain names a chain, but its type does not include chainId, so it is not signed: the same \
-                 signature is valid on every chain where the verifying contract accepts this domain."
+                msg!(DomainChainNotSigned)
             },
-            Basis::verified("the request's domain type, read here"),
+            Basis::verified(crate::msg!(BasisTheRequestSDomainTypeReadHere)),
         );
     }
+}
+
+/// What a verifying contract does for the signature (`contract_row`'s
+/// `role`), as a message.
+fn role_msg(role: &str) -> Option<super::msg::Msg> {
+    Some(match role {
+        "the token that checks this permit" => msg!(RoleTokenChecksPermit),
+        "the token that checks this authorization" => msg!(RoleTokenChecksAuthorization),
+        "the token that checks this cancellation" => msg!(RoleTokenChecksCancellation),
+        "the contract that checks this authorization" => msg!(RoleContractChecksAuthorization),
+        "the Safe whose owners sign this message" => msg!(RoleSafeOwnersSignMessage),
+        "the Safe whose owners sign" => msg!(RoleSafeOwnersSign),
+        _ => return None,
+    })
 }
 
 /// The verifying contract as a grant row: verified only when it is signed.
@@ -931,9 +1258,11 @@ fn contract_row(domain: &Value, label: &str, role: &str, s: &mut Out) -> Fact {
             ),
         );
         return Fact {
+            label_msg: None,
+            msg: Some(msg!(GrantNotNamed)),
             label: label.into(),
             value: "not named".into(),
-            basis: Basis::inconclusive("the domain names none"),
+            basis: Basis::inconclusive(crate::msg!(BasisTheDomainNamesNone)),
             typed: None,
         };
     }
@@ -941,27 +1270,37 @@ fn contract_row(domain: &Value, label: &str, role: &str, s: &mut Out) -> Fact {
         s.risk(
             "The verifying contract is not signed",
             format!("The domain names {at}, but its type does not include verifyingContract: the signature is not bound to {role}."),
-            Basis::verified("the request's domain type, read here"),
+            Basis::verified(crate::msg!(BasisTheRequestSDomainTypeReadHere)),
         );
         return Fact {
+            label_msg: None,
+            msg: None,
             label: label.into(),
             value: at,
-            basis: Basis::inconclusive("named by the domain, but not part of what is signed"),
+            basis: Basis::inconclusive(crate::msg!(BasisNamedByTheDomainButNotPart)),
             typed: None,
         };
     }
     Fact {
+        label_msg: None,
+        msg: None,
         label: label.into(),
         value: at,
-        basis: Basis::verified(format!("the domain's verifying contract, signed: {role}")),
+        basis: Basis::verified(match role_msg(role) {
+            Some(r) => Said::checked(
+                msg!(VerifyingContractSigned, role: nested(r)),
+                &format!("the domain's verifying contract, signed: {role}"),
+            ),
+            None => format!("the domain's verifying contract, signed: {role}").into(),
+        }),
         typed: None,
     }
 }
 
-fn not_signer_owner(owner: &str, m: &Msg, what: &str, s: &mut Out) {
+fn not_signer_owner(owner: &str, m: &Msg, what: &str, title: super::msg::Msg, s: &mut Out) {
     if !m.is_signer(owner) {
         s.signed_risk(
-            format!("The {what} is not the signer"),
+            title,
             format!(
                 "The message names {owner} as the {what}, but {} is asked to sign: the contract accepts the \
                  signature only from the {what} (or from code the {what} delegates to).",
@@ -986,23 +1325,22 @@ fn eip2612(m: &Msg, domain: &Value, s: &mut Out) {
         token,
         row("Owner", &owner),
         row("Spender", &spender),
-        row("Amount", amount(&value, 256)),
+        row("Amount", amount_msg(&value, 256)),
     ];
     rows.extend(s.units_row("Amount", &token_at, &value, 256));
-    rows.push(row("Signature usable until", time(&deadline, 256)));
+    rows.push(row("Signature usable until", time_msg(&deadline, 256)));
     rows.push(row("Nonce", m.uint("nonce").to_string()));
     let (in_token, scaled_value) = s.units_amount(&token_at, &value, 256);
     s.grant(
         "Token allowance",
         rows,
-        format!(
-            "Anyone holding this signature can submit it to the token. That sets {spender}'s allowance over \
-             {owner}'s tokens to {} (replacing any current allowance), and the spender can then transfer up to \
-             that much, at any time: the allowance itself does not expire, the deadline only limits when the \
-             signature can be submitted.",
-            how_much(&value)
+        msg!(GrantMeansPermit,
+            spender: addr(&spender),
+            owner: addr(&owner),
+            unlimited: flag(unlimited(&value)),
+            amount: big(&value)
         ),
-        "the token implements EIP-2612 as the EIP specifies",
+        msg!(RestsEip2612),
     );
     let basis = gist::weakest(token_basis, &Basis::Inference);
     let item = if value == BigUint::default() {
@@ -1020,7 +1358,7 @@ fn eip2612(m: &Msg, domain: &Value, s: &mut Out) {
             "Token allowance",
         )
         .amount(in_token)
-        .until(gist::until("the allowance itself does not expire", true))
+        .until(gist::until(msg!(UntilAllowanceDoesNotExpire), true))
     };
     s.gist.push(
         item.asset(gist::token_at(&token_at))
@@ -1031,34 +1369,353 @@ fn eip2612(m: &Msg, domain: &Value, s: &mut Out) {
     if never(&deadline) {
         s.signed_risk(
             "No practical deadline",
-            "The signature can be submitted at any time until its nonce is used.",
+            if deadline == max_of(256) {
+                msg!(SigNoPracticalDeadline)
+            } else {
+                msg!(SigDeadlineFarOff, time: nested(time_msg(&deadline, 256)))
+            },
         );
     }
     if unlimited(&value) {
         s.signed_risk(
             "Unlimited allowance",
-            format!("{spender} could transfer all of the owner's tokens, now and later."),
+            msg!(SpenderCouldTakeAllOwners, spender: addr(&spender)),
         );
     }
-    not_signer_owner(&owner, m, "owner", s);
+    not_signer_owner(&owner, m, "owner", msg!(TitleOwnerNotSigner), s);
     chain_bound(domain, s);
-    s.unknown(
-        "Which token this is",
-        "Its name, symbol and decimals are not read here; amounts are in raw units.",
-    );
+    s.unknown("Which token this is", msg!(SigWhichTokenThisIs));
     s.unknown(
         "Whether the token honours this",
-        "Whether the contract at the verifying address implements EIP-2612 as specified is not checked; its code \
-         decides.",
+        msg!(TokenHonoursPermitUnchecked),
     );
     s.unknown(
         "Whether the nonce is current",
-        "The signature is usable only while the owner's nonce at the token equals the signed one; it is not read here.",
+        msg!(SigWhetherTheNonceIsCurrent),
     );
+    s.unknown("Who the spender is", msg!(SigWhoTheSpenderIs));
+}
+
+/// EIP-3009 (https://eips.ethereum.org/EIPS/eip-3009): the token moves
+/// `value` from `from` to `to` when `transferWithAuthorization` (anyone) or
+/// `receiveWithAuthorization` (only `to`, as the caller) is called with this
+/// signature, once (the nonce is then used), after `validAfter` and before
+/// `validBefore`, as FiatTokenV2's `_transferWithAuthorization` checks.
+fn eip3009(m: &Msg, domain: &Value, receive: bool, s: &mut Out) {
+    let token = contract_row(
+        domain,
+        "Token",
+        "the token that checks this authorization",
+        s,
+    );
+    let (token_at, token_basis) = (token.value.clone(), token.basis.clone());
+    let (from, to, value, after, before) = (
+        m.addr("from"),
+        m.addr("to"),
+        m.uint("value"),
+        m.uint("validAfter"),
+        m.uint("validBefore"),
+    );
+    let nonce = m.message["nonce"].as_str().unwrap_or_default().to_owned();
+    let mut rows = vec![
+        token,
+        row("From", &from),
+        row("To", &to),
+        row("Amount", amount_msg(&value, 256)),
+    ];
+    rows.extend(s.units_row("Amount", &token_at, &value, 256));
+    rows.push(row(
+        "Usable after",
+        if after == BigUint::default() {
+            msg!(GrantFromTheStart)
+        } else {
+            time_msg(&after, 256)
+        },
+    ));
+    rows.push(row("Usable before", time_msg(&before, 256)));
+    rows.push(row("Nonce", &nonce));
+    let (in_token, scaled_value) = s.units_amount(&token_at, &value, 256);
+    let title = if receive {
+        "Signed transfer to its payee"
+    } else {
+        "Signed transfer"
+    };
+    s.grant(
+        title,
+        rows.clone(),
+        msg!(GrantMeansTransferAuth,
+            receive: flag(receive),
+            to: addr(&to),
+            unlimited: flag(unlimited(&value)),
+            amount: big(&value),
+            from: addr(&from)
+        ),
+        msg!(RestsEip3009),
+    );
+    let basis = in_units(gist::weakest(token_basis, &Basis::Inference), scaled_value);
+    let mut item = GistItem::new(
+        GistKind::AuthorizeTransfer,
+        basis,
+        GistSection::SignatureGrants,
+        title,
+    )
+    .asset(gist::token_at(&token_at))
+    .amount(in_token)
+    .party(gist::party_at(&to, GistRole::Recipient))
+    .usable_until(gist_time(&before, 256))
+    .account(whose_account(&from, m));
+    if after != BigUint::default() {
+        item = item.usable_from(gist_time(&after, 256));
+    }
+    if receive {
+        item = item.caller(gist::party_at(&to, GistRole::Recipient));
+    }
+    item.fields = rows;
+    s.gist.push(item);
+    if never(&before) {
+        s.signed_risk("No practical deadline", msg!(SigNoPracticalDeadline2));
+    }
+    not_signer_owner(&from, m, "payer", msg!(TitlePayerNotSigner), s);
+    chain_bound(domain, s);
     s.unknown(
-        "Who the spender is",
-        "Whether the spender is a known contract, or someone's account, is not checked here.",
+        "Whether the token honours this",
+        msg!(SigWhetherTheTokenHonoursThis),
     );
+}
+
+/// A Safe message: once enough owners sign it (the Safe's threshold), the
+/// Safe's fallback handler answers ERC-1271 `isValidSignature` for the
+/// inner message as signed by the Safe, so any contract that checks the
+/// Safe's signature of it accepts it. The inner message is the requester's
+/// bytes: what it means is not determined here.
+fn safe_message(m: &Msg, domain: &Value, s: &mut Out) {
+    let safe = contract_row(domain, "Safe", "the Safe whose owners sign this message", s);
+    let safe_at = safe.value.clone();
+    let safe_slot = fact_slot(&safe);
+    let inner = m.message["message"].as_str().unwrap_or_default().to_owned();
+    let bytes = value::decode_hex(&inner).map_or(0, |b| b.len());
+    let rows = vec![
+        safe,
+        row("Inner message", &inner),
+        row("Inner message length", msg!(GrantBytes, n: bytes(bytes))),
+    ];
+    s.grant(
+        SAFE_MESSAGE_TITLE,
+        rows.clone(),
+        msg!(GrantMeansSafeMessage, safe: value(safe_slot)),
+        msg!(RestsSafeFallbackHandler),
+    );
+    let mut item = GistItem::new(
+        GistKind::SignMessage,
+        Basis::Inference,
+        GistSection::SignatureGrants,
+        SAFE_MESSAGE_TITLE,
+    )
+    .party(gist::party_at(&safe_at, GistRole::Verifier));
+    item.fields = rows;
+    s.gist.push(item);
+    if bytes == 32 {
+        s.signed_risk("Data may be a hash", msg!(SigDataMayBeAHash));
+    } else {
+        s.unknown("What the inner message is", msg!(SigWhatTheInnerMessageIs));
+    }
+    chain_bound(domain, s);
+}
+
+/// The one rule for when a share of an order's output paid to others is
+/// material (round 23), per token: more than 1% of that token's outputs by
+/// amount (others' minimum against the signer's), or the signer is paid none
+/// of that token. Below it, the output is a fee: typed, never the point.
+pub(crate) fn proceeds_share_is_material(to_others: &BigUint, to_signer: &BigUint) -> bool {
+    let total = to_others + to_signer;
+    *to_signer == BigUint::default() || to_others * BigUint::from(100u8) > total
+}
+
+/// Others' share of a token's outputs, in basis points (to the nearest).
+fn basis_points(to_others: &BigUint, to_signer: &BigUint) -> u32 {
+    let total = to_others + to_signer;
+    if total == BigUint::default() {
+        return 0;
+    }
+    u32::try_from((to_others * BigUint::from(10_000u32) + &total / BigUint::from(2u8)) / &total)
+        .unwrap_or(10_000)
+}
+
+/// The grant title of a signed authority grant (round 23).
+pub(crate) const AUTHORITY_GRANT_TITLE: &str = "Delegate authorization";
+
+/// The EIP-712 forms of the authority grants (round 23): Comet's
+/// `Authorization` (allowBySig), Morpho Blue's `Authorization`
+/// (setAuthorizationWithSig), Aave V3's `DelegationWithSig`: read as their
+/// transaction forms are (`permissions.rs`), the delegate named for the
+/// signer's account at the verifying contract.
+fn authority_grant(m: &Msg, domain: &Value, format: Format, s: &mut Out) {
+    let contract = contract_row(
+        domain,
+        "Contract",
+        "the contract that checks this authorization",
+        s,
+    );
+    let (at, basis) = (contract.value.clone(), contract.basis.clone());
+    let at_slot = fact_slot(&contract);
+    let nonce = m.uint("nonce").to_string();
+    let (owner, who, granted, until, amount, scope, function) = match format {
+        Format::CometAuthorization => (
+            m.addr("owner"),
+            m.addr("manager"),
+            m.message["isAllowed"].as_bool().unwrap_or(false),
+            m.uint("expiry"),
+            None,
+            msg!(ScopeComet),
+            "allowBySig",
+        ),
+        Format::MorphoAuthorization => (
+            m.addr("authorizer"),
+            m.addr("authorized"),
+            m.message["isAuthorized"].as_bool().unwrap_or(false),
+            m.uint("deadline"),
+            None,
+            msg!(ScopeMorpho),
+            "setAuthorizationWithSig",
+        ),
+        _ => {
+            let value = m.uint("value");
+            (
+                m.signer.to_owned(),
+                m.addr("delegatee"),
+                value != BigUint::default(),
+                m.uint("deadline"),
+                Some(value),
+                msg!(ScopeAave),
+                "delegationWithSig",
+            )
+        }
+    };
+    let mut rows = vec![contract];
+    match format {
+        Format::AaveDelegation => {
+            rows.push(row(
+                "Delegator",
+                if owner.is_empty() {
+                    msg!(GrantTheSigner).into()
+                } else {
+                    Said::from(&owner)
+                },
+            ));
+            rows.push(row("Delegatee", &who));
+            if let Some(v) = &amount {
+                rows.push(row("Amount", amount_msg(v, 256)));
+            }
+        }
+        _ => {
+            rows.push(row("Owner", &owner));
+            rows.push(row("Delegate", &who));
+            rows.push(row(
+                "Granted",
+                if granted {
+                    msg!(GrantYes)
+                } else {
+                    msg!(GrantNoRevoked)
+                },
+            ));
+        }
+    }
+    rows.push(row("Signature usable until", time_msg(&until, 256)));
+    rows.push(row("Nonce", nonce));
+    s.grant(
+        AUTHORITY_GRANT_TITLE,
+        rows,
+        if granted {
+            msg!(GrantMeansAuthority,
+                at: value(at_slot),
+                function: ident(function),
+                who: addr(&who),
+                signer: flag(owner.is_empty()),
+                owner: addr(&owner),
+                scope: nested(scope)
+            )
+        } else {
+            msg!(GrantMeansAuthorityRevoked,
+                at: value(at_slot),
+                function: ident(function),
+                who: addr(&who),
+                signer: flag(owner.is_empty()),
+                owner: addr(&owner)
+            )
+        },
+        msg!(RestsPublishedSource),
+    );
+    if granted {
+        let mut it = GistItem::new(
+            GistKind::Control,
+            gist::weakest(basis, &Basis::Inference),
+            GistSection::SignatureGrants,
+            AUTHORITY_GRANT_TITLE,
+        )
+        .party(gist::party_at(&who, GistRole::Controller))
+        .usable_until(gist_time(&until, 256))
+        .account(whose_account(&owner, m));
+        it.scope = gist::party_at(&at, GistRole::Target);
+        it.control = Some(gist::ControlKind::Delegate);
+        if let Some(v) = &amount {
+            it.amount = Some(gist::amount(v.to_string()).raw(true));
+        }
+        s.gist.push(it);
+    }
+    if never(&until) {
+        s.signed_risk(
+            "No practical deadline",
+            if until == max_of(256) {
+                msg!(SigNoPracticalDeadline)
+            } else {
+                msg!(SigDeadlineFarOff, time: nested(time_msg(&until, 256)))
+            },
+        );
+    }
+    if format != Format::AaveDelegation {
+        not_signer_owner(&owner, m, "owner", msg!(TitleOwnerNotSigner), s);
+    }
+    chain_bound(domain, s);
+}
+
+/// A signed boolean as the message gives it (`true` / `false`).
+fn bool_msg(b: bool) -> super::msg::Msg {
+    if b { msg!(GrantTrue) } else { msg!(GrantFalse) }
+}
+
+/// The grant title of a Safe message.
+pub(crate) const SAFE_MESSAGE_TITLE: &str = "Safe message";
+
+/// EIP-3009 `cancelAuthorization`: the nonce is marked used, so the
+/// authorization with that nonce can no longer be submitted.
+fn eip3009_cancel(m: &Msg, domain: &Value, s: &mut Out) {
+    let token = contract_row(
+        domain,
+        "Token",
+        "the token that checks this cancellation",
+        s,
+    );
+    let (token_at, token_basis) = (token.value.clone(), token.basis.clone());
+    let authorizer = m.addr("authorizer");
+    let nonce = m.message["nonce"].as_str().unwrap_or_default().to_owned();
+    let rows = vec![token, row("Authorizer", &authorizer), row("Nonce", &nonce)];
+    s.grant(
+        "Cancelled authorization",
+        rows.clone(),
+        msg!(GrantMeansCancelAuth, authorizer: addr(&authorizer)),
+        msg!(RestsEip3009),
+    );
+    let mut item = GistItem::new(
+        GistKind::CancelAuthorization,
+        gist::weakest(token_basis, &Basis::Inference),
+        GistSection::SignatureGrants,
+        "Cancelled authorization",
+    )
+    .asset(gist::token_at(&token_at))
+    .account(whose_account(&authorizer, m));
+    item.fields = rows;
+    s.gist.push(item);
+    chain_bound(domain, s);
 }
 
 fn dai(m: &Msg, domain: &Value, s: &mut Out) {
@@ -1075,7 +1732,7 @@ fn dai(m: &Msg, domain: &Value, s: &mut Out) {
             "Token allowance (unlimited)",
         )
         .amount(gist::amount("unlimited").unlimited(true))
-        .until(gist::until("at any time", true))
+        .until(gist::until(msg!(UntilAnyTime), true))
     } else {
         GistItem::new(
             GistKind::Revoke,
@@ -1088,75 +1745,74 @@ fn dai(m: &Msg, domain: &Value, s: &mut Out) {
         item.asset(gist::token_at(&token_at))
             .party(gist::party_at(&spender, GistRole::Spender))
             .usable_until(if expiry == BigUint::default() {
-                gist::until("never: expiry 0 means no expiry", true)
+                gist::until(msg!(GrantExpiryZero), true)
             } else {
                 gist_time(&expiry, 256)
             })
             .account(whose_account(&holder, m)),
     );
     s.grant(
-        if allowed { "Token allowance (unlimited)" } else { "Token allowance revoked" },
+        if allowed {
+            "Token allowance (unlimited)"
+        } else {
+            "Token allowance revoked"
+        },
         vec![
             token,
             row("Holder", &holder),
             row("Spender", &spender),
-            row("Allowed", allowed.to_string()),
+            row("Allowed", bool_msg(allowed)),
             row(
                 "Signature usable until",
-                if expiry == BigUint::default() { "never: expiry 0 means no expiry".into() } else { time(&expiry, 256) },
+                if expiry == BigUint::default() {
+                    msg!(GrantExpiryZero)
+                } else {
+                    time_msg(&expiry, 256)
+                },
             ),
             row("Nonce", m.uint("nonce").to_string()),
         ],
         if allowed {
-            format!(
-                "Anyone holding this signature can submit it to the token. That sets {spender}'s allowance over \
-                 {holder}'s tokens to the largest uint256 (unlimited), which the spender can use at any time."
-            )
+            msg!(GrantMeansDaiAllowed, spender: addr(&spender), holder: addr(&holder))
         } else {
-            format!("Anyone holding this signature can submit it to set {spender}'s allowance over {holder}'s tokens to 0.")
+            msg!(GrantMeansDaiRevoked, spender: addr(&spender), holder: addr(&holder))
         },
-        "the token implements DAI's permit (allowed: the largest uint256, else 0; expiry 0: no expiry)",
+        msg!(RestsDaiPermit),
     );
     if allowed {
         s.signed_risk(
             "Unlimited allowance",
-            format!("{spender} could transfer all of the holder's tokens, now and later."),
+            msg!(SpenderCouldTakeAllHolders, spender: addr(&spender)),
         );
     }
     if expiry == BigUint::default() || never(&expiry) {
-        s.signed_risk(
-            "No deadline",
-            "Expiry 0: the signature can be submitted at any time until its nonce is used.",
-        );
+        s.signed_risk("No deadline", msg!(SigNoDeadline));
     }
-    not_signer_owner(&holder, m, "holder", s);
+    not_signer_owner(&holder, m, "holder", msg!(TitleHolderNotSigner), s);
     chain_bound(domain, s);
-    s.unknown(
-        "Which token this is",
-        "Its name and symbol are not read here.",
-    );
+    s.unknown("Which token this is", msg!(SigWhichTokenThisIs2));
     s.unknown(
         "Whether the nonce is current",
-        "The holder's nonce at the token is not read here.",
+        msg!(SigWhetherTheNonceIsCurrent2),
     );
 }
 
 fn permit2_details(details: &Value, sig_deadline: Option<&BigUint>) -> Vec<Fact> {
     let mut rows = vec![
         row("Token", addr(&details["token"])),
-        row("Amount", amount(&uint(&details["amount"]), 160)),
+        row("Amount", amount_msg(&uint(&details["amount"]), 160)),
         row("Allowance expires", {
             let e = uint(&details["expiration"]);
             if e == BigUint::default() {
-                "at the end of the block it is set in (expiration 0)".into()
+                msg!(GrantExpirationZero)
             } else {
-                time(&e, 48)
+                time_msg(&e, 48)
             }
         }),
         row("Nonce", uint(&details["nonce"]).to_string()),
     ];
     if let Some(d) = sig_deadline {
-        rows.push(row("Signature usable until", time(d, 256)));
+        rows.push(row("Signature usable until", time_msg(d, 256)));
     }
     rows
 }
@@ -1182,8 +1838,8 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
             rows.insert(at, r);
         }
         let (in_token, scaled) = s.units_amount(&token, &a, 160);
-        let title = if details.len() > 1 {
-            format!("Permit2 allowance {}", i + 1)
+        let title: Said = if details.len() > 1 {
+            msg!(TitlePermit2AllowanceN, n: count(i + 1)).into()
         } else {
             "Permit2 allowance".into()
         };
@@ -1193,18 +1849,18 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
                 GistKind::Revoke,
                 Basis::Inference,
                 GistSection::SignatureGrants,
-                &title,
+                &title.text,
             )
         } else {
             GistItem::new(
                 GistKind::Allow,
                 in_units(Basis::Inference, scaled),
                 GistSection::SignatureGrants,
-                &title,
+                &title.text,
             )
             .amount(in_token)
             .until(if e == BigUint::default() {
-                gist::until("at the end of the block it is set in (expiration 0)", false)
+                gist::until(msg!(GrantExpirationZero), false)
             } else {
                 gist_time(&e, 48)
             })
@@ -1217,31 +1873,29 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
         s.grant(
             title,
             rows,
-            format!(
-                "Anyone holding this signature can submit it to Permit2 until the signature's deadline. Permit2 then \
-                 lets {spender} transfer up to {} of token {} from the signer, through Permit2, until the allowance \
-                 expires; each transfer reduces it{}.",
-                how_much(&a),
-                addr(&d["token"]),
-                if a == max_of(160) { ", except that an unlimited one is never reduced" } else { "" }
+            msg!(GrantMeansPermit2Allowance,
+                spender: addr(&spender),
+                unlimited: flag(unlimited(&a)),
+                amount: big(&a),
+                token: addr(addr(&d["token"])),
+                largest: flag(a == max_of(160))
             ),
             if canonical {
-                "the verifying contract is Permit2, as published (AllowanceTransfer)"
+                msg!(RestsPermit2Allowance)
             } else {
-                "the verifying contract behaves as Permit2 does, which is not the case here (see the risks)"
+                msg!(RestsNotPermit2)
             },
         );
         if unlimited(&a) {
-            s.signed_risk("Unlimited Permit2 allowance", format!("{spender} could transfer all of token {} the signer holds, until the allowance expires.", addr(&d["token"])));
+            s.signed_risk("Unlimited Permit2 allowance", msg!(UnlimitedPermit2Allowance, spender: addr(&spender), token: addr(addr(&d["token"]))));
             s.note_last("Unlimited Permit2 allowance");
         }
         if never(&uint(&d["expiration"])) {
             s.signed_risk(
                 "The allowance never expires",
-                format!(
-                    "The allowance for token {} lasts until {}.",
-                    addr(&d["token"]),
-                    time(&uint(&d["expiration"]), 48)
+                msg!(AllowanceLastsUntil,
+                    token: addr(addr(&d["token"])),
+                    until: nested(time_msg(&uint(&d["expiration"]), 48))
                 ),
             );
             s.note_last("The allowance never expires");
@@ -1250,21 +1904,14 @@ fn permit2_allowance(m: &Msg, domain: &Value, s: &mut Out) {
     chain_bound(domain, s);
     s.unknown(
         "Whether Permit2 may move these tokens",
-        "Permit2 can transfer a token only if the signer has approved Permit2 on that token (an ERC-20 allowance); \
-         that is not read here.",
+        msg!(SigWhetherPermit2MayMoveTheseTokens),
     );
     s.unknown(
         "Whether the nonces are current",
-        "Each signed nonce must equal Permit2's current nonce for this owner, token and spender; not read here.",
+        msg!(SigWhetherTheNoncesAreCurrent),
     );
-    s.unknown(
-        "Which tokens these are",
-        "Names, symbols and decimals are not read here; amounts are in raw units.",
-    );
-    s.unknown(
-        "Who the spender is",
-        "Whether the spender is a known contract, or someone's account, is not checked here.",
-    );
+    s.unknown("Which tokens these are", msg!(SigWhichTokensTheseAre));
+    s.unknown("Who the spender is", msg!(SigWhoTheSpenderIs));
 }
 
 fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &mut Out) {
@@ -1277,8 +1924,8 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
     };
     for (i, p) in permitted.iter().enumerate() {
         let a = uint(&p["amount"]);
-        let title = if permitted.len() > 1 {
-            format!("One-time transfer {}", i + 1)
+        let title: Said = if permitted.len() > 1 {
+            msg!(TitleOneTimeTransferN, n: count(i + 1)).into()
         } else {
             "One-time transfer".into()
         };
@@ -1290,7 +1937,7 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
                     GistKind::AllowOnce,
                     in_units(Basis::Inference, scaled),
                     GistSection::SignatureGrants,
-                    &title,
+                    &title.text,
                 )
                 .asset(gist::token_at(&token))
                 .amount(in_token.at_most())
@@ -1301,24 +1948,24 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
         let mut rows = vec![
             row("Spender (the only caller allowed)", &spender),
             row("Token", &token),
-            row("Up to", amount(&a, 256)),
+            row("Up to", amount_msg(&a, 256)),
         ];
         rows.extend(s.units_row("Up to", &token, &a, 256));
-        rows.push(row("Signature usable until", time(&deadline, 256)));
+        rows.push(row("Signature usable until", time_msg(&deadline, 256)));
         rows.push(row("Nonce", m.uint("nonce").to_string()));
         s.grant(
             title,
             rows,
-            format!(
-                "Only {spender} can use this signature, once, until the deadline, to transfer up to {} of token {} \
-                 from the signer to an address it chooses: the recipient is not part of what is signed.",
-                how_much(&a),
-                addr(&p["token"])
+            msg!(GrantMeansPermit2Transfer,
+                spender: addr(&spender),
+                unlimited: flag(unlimited(&a)),
+                amount: big(&a),
+                token: addr(addr(&p["token"]))
             ),
             if canonical {
-                "the verifying contract is Permit2, as published (SignatureTransfer)"
+                msg!(RestsPermit2Signature)
             } else {
-                "the verifying contract behaves as Permit2 does, which is not the case here (see the risks)"
+                msg!(RestsNotPermit2)
             },
         );
         if unlimited(&a) {
@@ -1334,7 +1981,7 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
     }
     s.risk(
         "The recipient is not signed",
-        format!("The spender ({spender}) decides where the tokens go when it uses the signature."),
+        msg!(RecipientNotSigned, spender: addr(&spender)),
         Basis::Inference,
     );
     if format == Format::Permit2Witness {
@@ -1346,30 +1993,24 @@ fn permit2_transfer(m: &Msg, domain: &Value, format: Format, typed: &Value, s: &
             .to_owned();
         s.fact(
             "Also signed (witness)",
-            format!("a {witness_type}, shown in the message above"),
+            msg!(WitnessSigned, kind: quote(&witness_type, super::msg::QuoteBy::Request)),
             signed(),
         );
         s.unknown(
             "What the witness means",
-            format!(
-                "The witness ({witness_type}) is signed along with the transfer; what it commits to (an order, \
-                 its outputs, its recipients) is decided by the spender's code and is not interpreted here."
-            ),
+            msg!(WitnessNotInterpreted, kind: quote(&witness_type, super::msg::QuoteBy::Request)),
         );
     }
     chain_bound(domain, s);
     s.unknown(
         "Whether Permit2 may move these tokens",
-        "Permit2 can transfer a token only if the signer has approved Permit2 on that token; not read here.",
+        msg!(SigWhetherPermit2MayMoveTheseTokens2),
     );
     s.unknown(
         "Whether the nonce is unused",
-        "Permit2's nonces are single use, in any order; whether this one is used is not read here.",
+        msg!(SigWhetherTheNonceIsUnused),
     );
-    s.unknown(
-        "Which tokens these are",
-        "Names, symbols and decimals are not read here; amounts are in raw units.",
-    );
+    s.unknown("Which tokens these are", msg!(SigWhichTokensTheseAre));
 }
 
 /// One output of a UniswapX order: what its recipient is paid, at least.
@@ -1395,7 +2036,7 @@ struct UxOrder {
     input_max: BigUint,
     outputs: Vec<UxOutput>,
     /// Why the reactor, as published, rejects the order as signed.
-    rejected: Vec<String>,
+    rejected: Vec<super::msg::Msg>,
 }
 
 /// A UniswapX order's outputs to others than `signer`: (token, the least
@@ -1487,25 +2128,19 @@ fn ux_order(ux: Ux, w: &Value) -> UxOrder {
         let input_decays = input_start != input_max;
         let output_decays = outputs.iter().any(|o| o.start != o.min);
         if input_start > input_max {
-            rejected.push(
-                "its input's start amount is above its end amount (IncorrectAmounts)".to_owned(),
-            );
+            rejected.push(msg!(UxRejectInputAbove));
         }
         if outputs.iter().any(|o| o.start < o.min) {
-            rejected.push(
-                "an output's start amount is below its end amount (IncorrectAmounts)".to_owned(),
-            );
+            rejected.push(msg!(UxRejectOutputBelow));
         }
         if input_decays && output_decays {
-            rejected.push("both its input and an output decay (InputAndOutputDecay)".to_owned());
+            rejected.push(msg!(UxRejectBothDecay));
         }
         if end < start {
-            rejected
-                .push("its decay ends before it starts (OrderEndTimeBeforeStartTime)".to_owned());
+            rejected.push(msg!(UxRejectEndBeforeStart));
         }
         if uint(&info["deadline"]) < end {
-            rejected
-                .push("its deadline is before its decay ends (DeadlineBeforeEndTime)".to_owned());
+            rejected.push(msg!(UxRejectDeadlineBeforeEnd));
         }
     }
     if ux == Ux::V3 {
@@ -1521,7 +2156,7 @@ fn ux_order(ux: Ux, w: &Value) -> UxOrder {
                 .as_array()
                 .is_some_and(|a| a.len() > 16)
         }) {
-            rejected.push("a decay curve has more than 16 points (InvalidDecayCurve)".to_owned());
+            rejected.push(msg!(UxRejectCurve));
         }
     }
     UxOrder {
@@ -1553,11 +2188,11 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
     let Some(&(_, chain_id, _)) = listed else {
         permit2_transfer(m, domain, Format::Permit2Witness, typed, s);
         s.risk(
-            "UniswapX's order format, but not a reactor elume lists",
+            "UniswapX's order format, but not a reactor Elume lists",
             format!(
-                "The witness reads as a UniswapX {order}, but the spender, {spender}, is not in elume's list of \
+                "The witness reads as a UniswapX {order}, but the spender, {spender}, is not in Elume's list of \
                  UniswapX's {reactor} deployments for {on} (from UniswapX's published deployments; chains whose IDs \
-                 elume does not hold with certainty are left out, so it may still be one elume does not list). \
+                 Elume does not hold with certainty are left out, so it may still be one Elume does not list). \
                  Permit2 does not enforce the witness: unless the spender is that reactor, only its code decides \
                  what it does with this signature, so what the order says it pays binds nothing, and it can \
                  transfer up to the amount above, to an address it chooses.",
@@ -1565,7 +2200,7 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
                 reactor = ux.reactor(),
                 on = chain.map_or_else(|| "a chain the domain names".to_owned(), |c| format!("chain {c}")),
             ),
-            Basis::verified("the request's spender and chain, compared here with elume's list"),
+            Basis::verified(crate::msg!(BasisTheRequestSSpenderAndChainCompared)),
         );
         return;
     };
@@ -1577,97 +2212,96 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
     // signature verifies only if the signed transfer is exactly that.
     let mut rejected = o.rejected.clone();
     if o.reactor != spender {
-        rejected.push(format!(
-            "the order names {} as its reactor, not the spender (InvalidReactor)",
-            o.reactor
-        ));
+        rejected.push(msg!(UxRejectReactor, reactor: addr(&o.reactor)));
     }
     if m.addr("permitted.token") != o.input_token {
-        rejected.push(format!(
-            "the signed transfer is of token {}, not the order's input {}",
-            m.addr("permitted.token"),
-            o.input_token
-        ));
+        rejected.push(msg!(UxRejectToken, signed: addr(m.addr("permitted.token")), input: addr(&o.input_token)));
     }
     if m.uint("permitted.amount") != o.input_max {
-        rejected.push(format!(
-            "the signed transfer is up to {}, not the order's largest input {}",
-            m.uint("permitted.amount"),
-            o.input_max
-        ));
+        rejected.push(
+            msg!(UxRejectAmount, signed: big(m.uint("permitted.amount")), input: big(&o.input_max)),
+        );
     }
     if m.uint("nonce") != o.nonce {
-        rejected.push("the signed nonce is not the order's".to_owned());
+        rejected.push(msg!(UxRejectNonce));
     }
     if m.uint("deadline") != o.deadline {
-        rejected.push("the signed deadline is not the order's".to_owned());
+        rejected.push(msg!(UxRejectDeadline));
     }
-    let rests_on = format!(
-        "the spender is UniswapX's {} as published, at the address UniswapX lists for chain {chain_id} (elume's \
-         list; that the code there is this reactor is not checked here){}",
-        ux.reactor(),
-        if canonical {
-            ""
-        } else {
-            ", and the verifying contract behaves as Permit2 does, which is not the case here (see the risks)"
-        }
+    let rests_on = msg!(RestsUniswapX,
+        reactor: ident(ux.reactor()),
+        chain: ident(chain_id.to_string()),
+        canonical: flag(canonical)
     );
-    let to = |r: &str| {
+    // An address, and "(the signer)" where it is the signer's.
+    let to_msg = |r: &str| -> Said {
         if m.is_signer(r) {
-            format!("{r} (the signer)")
+            msg!(GrantAddressTheSigner, address: addr(r)).into()
         } else {
-            r.to_owned()
+            r.into()
+        }
+    };
+    let to_value = |r: &str| {
+        if m.is_signer(r) {
+            super::msg::slot::nested(msg!(GrantAddressTheSigner, address: addr(r)))
+        } else {
+            super::msg::slot::addr(r)
         }
     };
     let mut rows = vec![
-        row("Reactor (the only caller allowed)", &reactor),
-        row("Swapper (whose tokens are taken)", to(&o.swapper)),
+        row(
+            "Reactor (the only caller allowed)",
+            Said::checked(
+                msg!(GrantUniswapXReactor, address: addr(&spender), reactor: name(ux.reactor())),
+                &reactor,
+            ),
+        ),
+        row("Swapper (whose tokens are taken)", to_msg(&o.swapper)),
         row(
             "Gives at most",
-            format!("{} of token {}", amount(&o.input_max, 256), o.input_token),
+            msg!(GrantOfToken, amount: nested(amount_msg(&o.input_max, 256)), token: addr(&o.input_token)),
         ),
     ];
     rows.extend(s.units_row("Gives at most", &o.input_token, &o.input_max, 256));
     if o.input_start != o.input_max {
         rows.push(row(
             "Gives at first",
-            format!(
-                "{}, {}",
-                o.input_start,
-                match ux {
-                    Ux::V3 => "then moving along its decay curve and with the base fee, never above the most",
-                    _ => "rising to the most as the auction runs",
-                }
-            ),
+            match ux {
+                Ux::V3 => msg!(GrantGivesAtFirstDecay, n: big(&o.input_start)),
+                _ => msg!(GrantGivesAtFirstRising, n: big(&o.input_start)),
+            },
         ));
     }
     for (i, out) in o.outputs.iter().enumerate() {
-        let label = if o.outputs.len() > 1 {
-            format!("Output {}", i + 1)
+        let label: Said = if o.outputs.len() > 1 {
+            msg!(TitleOutputN, n: count(i + 1)).into()
         } else {
             "Output".into()
         };
-        let units = s.units_row(&label, &out.token, &out.min, 256);
+        let units = s.units_row(label.clone(), &out.token, &out.min, 256);
         rows.push(row(
             label,
-            format!(
-                "at least {} of token {} to {}{}",
-                amount(&out.min, 256),
-                out.token,
-                to(&out.recipient),
-                if out.start == out.min {
-                    String::new()
-                } else {
-                    format!(" (starting at {})", out.start)
-                }
-            ),
+            if out.start == out.min {
+                msg!(GrantOutput,
+                    amount: nested(amount_msg(&out.min, 256)),
+                    token: addr(&out.token),
+                    to: value(to_value(&out.recipient))
+                )
+            } else {
+                msg!(GrantOutputStarting,
+                    amount: nested(amount_msg(&out.min, 256)),
+                    token: addr(&out.token),
+                    to: value(to_value(&out.recipient)),
+                    start: big(&out.start)
+                )
+            },
         ));
         rows.extend(units);
     }
     if o.outputs.is_empty() {
-        rows.push(row("Outputs", "none"));
+        rows.push(row("Outputs", msg!(ValueNone)));
     }
-    rows.push(row("Order deadline", time(&o.deadline, 256)));
+    rows.push(row("Order deadline", time_msg(&o.deadline, 256)));
     rows.push(row("Nonce", o.nonce.to_string()));
     let w = &m.message["witness"];
     match ux {
@@ -1675,21 +2309,21 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
             let (start, end) = (uint(&w["decayStartTime"]), uint(&w["decayEndTime"]));
             rows.push(row(
                 "Auction",
-                format!("from {} to {}", time(&start, 256), time(&end, 256)),
+                msg!(GrantAuction, from: nested(time_msg(&start, 256)), to: nested(time_msg(&end, 256))),
             ));
             let filler = addr(&w["exclusiveFiller"]);
             let bps = uint(&w["exclusivityOverrideBps"]);
             rows.push(row(
                 "Exclusive filler",
                 if filler == zero {
-                    "none".to_owned()
+                    msg!(ValueNone)
                 } else if bps == BigUint::default() {
-                    format!("{filler}, alone, until {}", time(&start, 256))
+                    msg!(GrantExclusiveFillerAlone, filler: addr(&filler), until: nested(time_msg(&start, 256)))
                 } else {
-                    format!(
-                        "{filler} until {}; others may fill before then only paying every output {bps} basis points \
-                         more",
-                        time(&start, 256)
+                    msg!(GrantExclusiveFillerOverride,
+                        filler: addr(&filler),
+                        until: nested(time_msg(&start, 256)),
+                        bps: big(&bps)
                     )
                 },
             ));
@@ -1697,11 +2331,7 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
         Ux::V2 | Ux::V3 => {
             rows.push(row(
                 "Cosigner",
-                format!(
-                    "{}: when the order is filled, it sets when the auction runs and who may fill first, and may \
-                     improve the amounts; none of that is signed here",
-                    m.addr("witness.cosigner")
-                ),
+                msg!(GrantCosigner, cosigner: addr(m.addr("witness.cosigner"))),
             ));
         }
     }
@@ -1712,60 +2342,54 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
         if adjusts {
             rows.push(row(
                 "Gas adjustment",
-                format!(
-                    "amounts move with the base fee, from {} wei, within the bounds above",
-                    m.uint("witness.startingBaseFee")
-                ),
+                msg!(GrantGasAdjustment, wei: big(m.uint("witness.startingBaseFee"))),
             ));
         }
     }
     if o.validation != zero {
         rows.push(row(
             "Validation contract",
-            format!(
-                "{}, asked before each fill: it can refuse one, not move tokens",
-                o.validation
-            ),
+            msg!(GrantValidationContract, address: addr(&o.validation)),
         ));
     }
-    let pays = o
+    let pays: Vec<super::msg::MsgValue> = o
         .outputs
         .iter()
         .map(|x| {
-            format!(
-                "at least {} of token {} to {}",
-                how_much(&x.min),
-                x.token,
-                to(&x.recipient)
-            )
+            super::msg::slot::nested(msg!(UniswapXPays,
+                unlimited: flag(unlimited(&x.min)),
+                amount: big(&x.min),
+                token: addr(&x.token),
+                to: value(said_slot(to_msg(&x.recipient)))
+            ))
         })
-        .collect::<Vec<_>>();
-    let meaning = if !rejected.is_empty() {
-        format!(
-            "The reactor rejects this order as signed: {}. It cannot use this signature, so nothing is transferred \
-             with it.",
-            rejected.join("; ")
+        .collect();
+    let reasons = || {
+        super::msg::slot::list(
+            rejected
+                .iter()
+                .cloned()
+                .map(super::msg::slot::nested)
+                .collect(),
+            super::msg::MsgSep::Semicolon,
         )
+    };
+    let meaning: Said = if !rejected.is_empty() {
+        msg!(GrantMeansUniswapXRejected, reasons: value(reasons())).into()
     } else {
-        format!(
-            "Until the order's deadline, a filler can have the reactor fill it, once: the reactor takes up to {} of \
-             token {} from {} through Permit2 and gives it to the filler, who must, in the same transaction, pay {}; \
-             if any output falls short, the whole fill reverts. Within these bounds the amounts depend on when it is \
-             filled{}.",
-            how_much(&o.input_max),
-            o.input_token,
-            to(&o.swapper),
-            if pays.is_empty() {
-                "nothing (the order has no outputs)".to_owned()
+        msg!(GrantMeansUniswapX,
+            unlimited: flag(unlimited(&o.input_max)),
+            amount: big(&o.input_max),
+            token: addr(&o.input_token),
+            swapper: value(said_slot(to_msg(&o.swapper))),
+            pays: value(if pays.is_empty() {
+                super::msg::slot::nested(msg!(UniswapXPaysNothing))
             } else {
-                pays.join(", and ")
-            },
-            if ux == Ux::Exclusive {
-                ""
-            } else {
-                " and on the cosigner"
-            }
+                super::msg::slot::list(pays, super::msg::MsgSep::AndBare)
+            }),
+            cosigner: flag(ux != Ux::Exclusive)
         )
+        .into()
     };
     // An order the reactor rejects: what the signature literally is, the
     // signed Permit2 transfer, stated with the order.
@@ -1773,14 +2397,11 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
     if !rejected.is_empty() {
         rows.push(row(
             "Signed transfer",
-            format!(
-                "up to {} of token {signed_token}",
-                amount(&signed_amount, 256)
-            ),
+            msg!(GrantSignedTransfer, amount: nested(amount_msg(&signed_amount, 256)), token: addr(&signed_token)),
         ));
         rows.extend(s.units_row("Signed transfer", &signed_token, &signed_amount, 256));
     }
-    s.grant("UniswapX order", rows, meaning.clone(), &rests_on);
+    s.grant("UniswapX order", rows, meaning.clone(), rests_on);
     if !rejected.is_empty() {
         let (moved, scaled) = s.units_amount(&signed_token, &signed_amount, 256);
         s.gist.push(
@@ -1798,11 +2419,7 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
         );
         s.risk(
             "The reactor cannot fill this order as signed",
-            format!(
-                "{}. What the order shows is not what can execute: the reactor builds the transfer from the order and \
-                 checks it, so this signature cannot be used for it.",
-                capitalize(&rejected.join("; "))
-            ),
+            msg!(UxRejectedNotFillable, reasons: value(reasons())),
             Basis::Inference,
         );
         // Not an order that can execute: no item says it is one.
@@ -1829,16 +2446,32 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
             .iter()
             .filter(|x| m.is_signer(&x.recipient))
             .collect();
+        // None to the signer: the one output that is not a fee (round 31,
+        // F1: what comes back, and to whom), the others each at most 1% of
+        // it in the same token.
+        let main_other = o
+            .outputs
+            .iter()
+            .max_by(|a, b| a.min.cmp(&b.min))
+            .filter(|main| {
+                o.outputs.iter().all(|x| {
+                    std::ptr::eq(x, *main)
+                        || (x.token == main.token && !proceeds_share_is_material(&x.min, &main.min))
+                })
+            });
         let counter = match (to_signer.as_slice(), o.outputs.as_slice()) {
             ([one], _) => Some(leg(one)),
             ([], [one]) => Some(leg(one)),
+            ([], _) => main_other.map(&mut leg),
             _ => None,
         };
         let (given, given_scaled) = s.units_amount(&o.input_token, &o.input_max, 256);
         if counter.is_none() && !o.outputs.is_empty() {
             s.gist_gaps.push(Finding {
+                title_msg: None,
+                msg: None,
                 title: "What the order pays, address by address".into(),
-                detail: meaning,
+                detail: meaning.text,
                 basis: Basis::Inference,
                 typed: None,
             });
@@ -1898,57 +2531,94 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
         );
     } else if mine.is_empty() {
         s.signed_risk(
-            "Proceeds go to another address",
-            format!(
-                "Every output pays another address, none the signer: {}.",
-                others
-                    .iter()
-                    .map(|x| format!(
-                        "at least {} of token {} to {}",
-                        how_much(&x.min),
-                        x.token,
-                        x.recipient
-                    ))
-                    .collect::<Vec<_>>()
-                    .join("; ")
+            "Nothing comes back to the signer",
+            msg!(UxEveryOutputToOthers,
+                outputs: list(
+                    others
+                        .iter()
+                        .map(|x| super::msg::slot::nested(msg!(UxOutputTo,
+                            amount: nested(amount_msg(&x.min, 256)),
+                            token: addr(&x.token),
+                            to: addr(&x.recipient)
+                        )))
+                        .collect(),
+                    super::msg::MsgSep::Semicolon
+                )
             ),
         );
     } else {
         if mine.iter().all(|x| x.min == BigUint::default()) {
             s.signed_risk(
                 "Nothing guaranteed in return",
-                "Every output to the signer has a minimum of 0: a fill can pay the signer nothing.",
+                msg!(SigNothingGuaranteedInReturn),
             );
         }
         if !others.is_empty() {
-            s.signed_risk(
-                "Part of the proceeds go to another address",
-                format!(
-                    "Besides what the signer is paid, {}.",
-                    others
+            // Material or a fee (round 23): `proceeds_share_is_material`.
+            let shares: Vec<(&_, BigUint)> = others
+                .iter()
+                .map(|x| {
+                    let own: BigUint = mine
                         .iter()
-                        .map(|x| {
-                            let own: BigUint = mine
-                                .iter()
-                                .filter(|y| y.token == x.token)
-                                .map(|y| &y.min)
-                                .sum();
-                            format!(
-                                "at least {} of token {} goes to {}{}",
-                                how_much(&x.min),
-                                x.token,
-                                x.recipient,
-                                if mine.iter().any(|y| y.token == x.token) {
-                                    format!(" (the signer, at least {own} of it)")
-                                } else {
-                                    String::new()
-                                }
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                ),
-            );
+                        .filter(|y| y.token == x.token)
+                        .map(|y| &y.min)
+                        .sum();
+                    (x, own)
+                })
+                .collect();
+            let material = shares
+                .iter()
+                .any(|(x, own)| proceeds_share_is_material(&x.min, own));
+            let text = shares
+                .iter()
+                .map(|(x, own)| {
+                    format!(
+                        "at least {} of token {} goes to {}{}",
+                        how_much(&x.min),
+                        x.token,
+                        x.recipient,
+                        if mine.iter().any(|y| y.token == x.token) {
+                            format!(" (the signer, at least {own} of it)")
+                        } else {
+                            String::new()
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            let typed = super::StatementDetail::ProceedsShare {
+                outputs: shares
+                    .iter()
+                    .map(|(x, own)| super::ProceedsOutput {
+                        token: x.token.clone(),
+                        recipient: x.recipient.clone(),
+                        to_other_raw: x.min.to_string(),
+                        to_signer_raw: own.to_string(),
+                        basis_points: basis_points(&x.min, own),
+                    })
+                    .collect(),
+                material,
+            };
+            if material {
+                s.signed_risk(
+                    "Part of the proceeds goes to another address",
+                    format!("Besides what the signer is paid, {text}."),
+                );
+                if let Some(f) = s.risks.last_mut() {
+                    f.typed = Some(typed);
+                }
+            } else {
+                // A fee: a quiet typed line, never the card's point.
+                s.facts.push(Fact { label_msg: None, msg: None,
+                    label: "A fee output to another address".into(),
+                    value: format!(
+                        "{text}: at most 1% of what the order pays in that token, so a fee, not a share of the \
+                         proceeds"
+                    ),
+                    basis: signed(),
+                    typed: Some(typed),
+                });
+            }
         }
     }
     chain_bound(domain, s);
@@ -1964,16 +2634,13 @@ fn uniswapx(m: &Msg, domain: &Value, ux: Ux, typed: &Value, s: &mut Out) {
     }
     s.unknown(
         "Whether Permit2 may move these tokens",
-        "Permit2 can transfer a token only if the swapper has approved Permit2 on that token; not read here.",
+        msg!(SigWhetherPermit2MayMoveTheseTokens3),
     );
     s.unknown(
         "Whether the nonce is unused",
-        "Permit2's nonces are single use, in any order; whether this one is used is not read here.",
+        msg!(SigWhetherTheNonceIsUnused),
     );
-    s.unknown(
-        "Which tokens these are",
-        "Names, symbols and decimals are not read here; amounts are in raw units.",
-    );
+    s.unknown("Which tokens these are", msg!(SigWhichTokensTheseAre));
 }
 
 /// Token functions whose selectors read as harmless calls (selectors computed).
@@ -2025,17 +2692,17 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         row(
             "Data",
             match &selector {
-                Some(sel) => format!("{bytes} bytes, function selector {sel}"),
-                None if bytes == 0 => "none".into(),
-                None => format!("{bytes} bytes (shorter than a selector)"),
+                Some(sel) => msg!(SafeDataSelector, n: bytes(bytes), selector: sel(sel)),
+                None if bytes == 0 => msg!(ValueNone),
+                None => msg!(SafeDataShort, n: bytes(bytes)),
             },
         ),
         row(
             "Operation",
             match u8::try_from(&operation) {
-                Ok(0) => "CALL".to_owned(),
-                Ok(1) => "DELEGATECALL".to_owned(),
-                _ => format!("{operation}: not a valid operation (0 is CALL, 1 is DELEGATECALL)"),
+                Ok(0) => msg!(GrantIdent, ident: ident("CALL")),
+                Ok(1) => msg!(GrantIdent, ident: ident("DELEGATECALL")),
+                _ => msg!(SafeOperationInvalid, n: big(&operation)),
             },
         ),
         row("Nonce", m.uint("nonce").to_string()),
@@ -2057,15 +2724,29 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
              uses × gas price (not capped by the executor's gas price)"
         )
     };
+    let refund_msg = if gas_token == zero {
+        msg!(RefundAtLeastEth, wei: big(&at_least))
+    } else {
+        msg!(RefundAtLeastToken, n: big(&at_least), token: addr(&gas_token))
+    };
+    let receiver_value = || {
+        if refund_receiver == zero {
+            super::msg::slot::nested(msg!(WhoeverExecutesIt))
+        } else {
+            super::msg::slot::addr(&refund_receiver)
+        }
+    };
     let receiver = if refund_receiver == zero {
         "whoever executes it".to_owned()
     } else {
         refund_receiver.clone()
     };
     if gas_price > BigUint::default() {
+        let to = receiver_value();
+        let m = msg!(SafeRefundPaidTo, receiver: value(to), refund: nested(refund_msg.clone()));
         rows.push(row(
             "Gas refund",
-            format!("paid by the Safe to {receiver}: {refund}"),
+            Said::checked(m, &format!("paid by the Safe to {receiver}: {refund}")),
         ));
     }
     let safe_basis = rows[0].basis.clone();
@@ -2083,7 +2764,10 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
             at,
             row(
                 "Value",
-                format!("{coins} {}", super::report::native_coin(chain)),
+                Said::checked(
+                    msg!(GrantAmount, amount: amount(&value_wei, Some(18), Some(super::report::native_coin(chain).to_owned()))),
+                    &format!("{coins} {}", super::report::native_coin(chain)),
+                ),
             ),
         );
     }
@@ -2115,7 +2799,7 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         let safe_at = value::address(&safe);
         for (k, c) in calls.iter().enumerate() {
             rows.push(batch_row(k, c, safe_at, coin));
-            // A DELEGATECALL inside the batch to code elume's tables do not
+            // A DELEGATECALL inside the batch to code Elume's tables do not
             // list as a library: that code runs as the Safe.
             if c.0 == 1 && super::identity::known(chain, &c.1).is_none() {
                 nested_delegate.push(value::hex(&c.1));
@@ -2125,25 +2809,22 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
     s.grant(
         "Safe transaction approval",
         rows,
-        format!(
-            "This signature is one owner's approval of this exact transaction (this nonce). Once enough owners have \
-             approved it (the Safe's threshold), anyone can execute it, and the Safe {} {to}{}{}.",
-            if delegate { "delegatecalls" } else { "calls" },
-            if bytes > 0 { " with the data above" } else { "" },
-            if gas_price > BigUint::default() {
-                format!(", then pays {receiver} a gas refund: {refund}")
-            } else {
-                String::new()
-            }
+        msg!(GrantMeansSafeTx,
+            delegate: flag(delegate),
+            to: addr(&to),
+            data: flag(bytes > 0),
+            paid: flag(gas_price > BigUint::default()),
+            receiver: value(receiver_value()),
+            refund: nested(refund_msg.clone())
         ),
-        "the Safe at the verifying address is a Safe 1.1.1 or later, as published",
+        msg!(RestsSafeVersion),
     );
     if !nested_delegate.is_empty() {
         s.signed_risk(
             "A call in the batch is a DELEGATECALL",
             format!(
                 "The batch DELEGATECALLs {}: that code runs as the Safe itself, with full control of its storage and \
-                 assets; it is not a library elume's tables list.",
+                 assets; it is not a library Elume's tables list.",
                 nested_delegate.join(", ")
             ),
         );
@@ -2158,10 +2839,7 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         s.gist_gaps.extend(s.risks.last().cloned());
     }
     if delegate {
-        s.signed_risk(
-            "DELEGATECALL",
-            format!("The code at {to} would run as the Safe itself, with full control of its storage and assets."),
-        );
+        s.signed_risk("DELEGATECALL", msg!(DelegatecallRunsAsSafe, to: addr(&to)));
         // The Safe does not call the target: its code runs as the Safe.
         s.gist_gaps.extend(s.risks.last().cloned());
         // A token call's selector on a DELEGATECALL: what reads as a transfer
@@ -2174,11 +2852,7 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         {
             s.signed_risk(
                 "A DELEGATECALL that reads as a token call",
-                format!(
-                    "The data is {name}, which reads as an ordinary token call, but with DELEGATECALL it is {to}'s \
-                     own code that runs, as the Safe: whatever that code does with the name {name}, it can rewrite \
-                     the Safe's storage (its owners, its implementation) or move its assets."
-                ),
+                msg!(DelegatecallReadsAsTokenCall, name: func(name), to: addr(&to)),
             );
         }
     }
@@ -2190,8 +2864,41 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
     {
         s.signed_risk(
             "Changes the Safe itself",
-            format!("The transaction calls the Safe's own {name}: it changes who controls the Safe or what can act for it."),
+            msg!(ChangesTheSafeItself, name: func(name)),
         );
+        // A threshold of 1 after the call: any one owner acts alone.
+        let threshold = |at: usize| {
+            raw.get(4 + 32 * at..4 + 32 * (at + 1))
+                .map(BigUint::from_bytes_be)
+        };
+        let new_threshold = match *name {
+            "addOwnerWithThreshold(address,uint256)" => threshold(1),
+            "removeOwner(address,address,uint256)" => threshold(2),
+            "changeThreshold(uint256)" => threshold(0),
+            _ => None,
+        };
+        // A module enabled: Safe's execTransactionFromModule lets an
+        // enabled module execute without any owner (round 31, F14).
+        if *name == "enableModule(address)"
+            && let Some(module) = raw.get(16..36).map(value::hex)
+        {
+            s.signed_risk(
+                "A module can act for the Safe alone",
+                msg!(SafeModuleActsAlone, module: addr(module)),
+            );
+        }
+        if new_threshold == Some(BigUint::from(1u8)) {
+            let added = (*name == "addOwnerWithThreshold(address,uint256)")
+                .then(|| raw.get(16..36).map(value::hex))
+                .flatten();
+            s.signed_risk(
+                "One owner can act alone",
+                match added {
+                    Some(a) => msg!(OneOwnerAloneAdded, added: addr(a)),
+                    None => msg!(OneOwnerAlone),
+                },
+            );
+        }
     }
     // What the Safe's own call grants (an approval, an ownership change…).
     if !delegate && let Some(target) = value::address(&to) {
@@ -2202,32 +2909,32 @@ fn safe_tx(m: &Msg, domain: &Value, s: &mut Out) {
         s.effects.extend(scan.effects);
     }
     if gas_price > BigUint::default() {
-        s.signed_risk(
-            "The Safe pays a gas refund",
-            format!(
-                "Executing it pays {receiver} from the Safe's funds, {refund}; it is paid even if the call fails{}.",
-                if refund_receiver != zero && !m.is_signer(&refund_receiver) {
-                    ". The receiver is named in the transaction, so the payment goes there whoever executes it"
-                } else {
-                    ""
-                }
-            ),
+        let named = refund_receiver != zero && !m.is_signer(&refund_receiver);
+        let text = format!(
+            "Executing it pays {receiver} from the Safe's funds, {refund}; it is paid even if the call fails{}.",
+            if named {
+                ". The receiver is named in the transaction, so the payment goes there whoever executes it"
+            } else {
+                ""
+            }
         );
+        let typed = if named {
+            msg!(SafePaysRefundNamed, receiver: value(receiver_value()), refund: nested(refund_msg.clone()))
+        } else {
+            msg!(SafePaysRefund, receiver: value(receiver_value()), refund: nested(refund_msg.clone()))
+        };
+        s.signed_risk("The Safe pays a gas refund", Said::checked(typed, &text));
     }
     chain_bound(domain, s);
-    s.unknown(
-        "Who owns the Safe",
-        "Whether the signer is an owner, and the Safe's threshold, are not read here.",
-    );
+    s.unknown("Who owns the Safe", msg!(SigWhoOwnsTheSafe));
     s.unknown(
         "Whether the nonce is current",
-        "The Safe's current nonce is not read here; a future nonce stays usable later.",
+        msg!(SigWhetherTheNonceIsCurrent3),
     );
     if delegate {
         s.unknown(
             "What the delegatecall does beyond one run",
-            "Code run by DELEGATECALL acts as the Safe itself. The simulation runs it once, on one block's \
-             state; what that code does in other states, or later through what it changed, is not known.",
+            msg!(SigWhatTheDelegatecallDoesBeyondOneRun),
         );
     }
 }
@@ -2328,7 +3035,59 @@ pub(crate) fn safe_call_any(json: &str) -> Option<SafeCall> {
     })
 }
 
-fn seaport_item(item: &Value, consideration: bool) -> String {
+fn seaport_item(item: &Value, consideration: bool) -> Said {
+    Said::checked(
+        seaport_item_msg(item, consideration),
+        &seaport_item_text(item, consideration),
+    )
+}
+
+/// [`seaport_item`], as a message.
+fn seaport_item_msg(item: &Value, consideration: bool) -> super::msg::Msg {
+    let kind = match u8::try_from(&uint(&item["itemType"])) {
+        Ok(0) => msg!(SeaportItemNative),
+        Ok(1) => msg!(GrantIdent, ident: ident("ERC-20")),
+        Ok(2) => msg!(GrantIdent, ident: ident("ERC-721")),
+        Ok(3) => msg!(GrantIdent, ident: ident("ERC-1155")),
+        Ok(4) => msg!(SeaportItemCriteria, standard: ident("ERC-721")),
+        Ok(5) => msg!(SeaportItemCriteria, standard: ident("ERC-1155")),
+        _ => msg!(SeaportItemUnknown),
+    };
+    let (start, end) = (uint(&item["startAmount"]), uint(&item["endAmount"]));
+    let native = matches!(u8::try_from(&uint(&item["itemType"])), Ok(0));
+    let unit = |n: &BigUint| {
+        if native {
+            msg!(SeaportWei, n: big(n), eth: amount(n, Some(18), Some("ETH".to_owned())))
+        } else {
+            msg!(RawUnitsParen, n: big(n))
+        }
+    };
+    let amount = if start == end {
+        unit(&start)
+    } else {
+        msg!(SeaportAmountMoving, start: nested(unit(&start)), end: nested(unit(&end)))
+    };
+    let id = uint(&item["identifierOrCriteria"]);
+    let token = addr(&item["token"]);
+    let with_id = matches!(u8::try_from(&uint(&item["itemType"])), Ok(2..=5));
+    let recipient = addr(&item["recipient"]);
+    match (with_id, consideration) {
+        (false, false) => {
+            msg!(SeaportItem, kind: nested(kind), token: addr(&token), amount: nested(amount))
+        }
+        (true, false) => {
+            msg!(SeaportItemId, kind: nested(kind), token: addr(&token), id: big(&id), amount: nested(amount))
+        }
+        (false, true) => {
+            msg!(SeaportItemTo, kind: nested(kind), token: addr(&token), amount: nested(amount), to: addr(&recipient))
+        }
+        (true, true) => {
+            msg!(SeaportItemIdTo, kind: nested(kind), token: addr(&token), id: big(&id), amount: nested(amount), to: addr(&recipient))
+        }
+    }
+}
+
+fn seaport_item_text(item: &Value, consideration: bool) -> String {
     let kind = match u8::try_from(&uint(&item["itemType"])) {
         Ok(0) => "native coin (ETH on Ethereum)",
         Ok(1) => "ERC-20",
@@ -2441,46 +3200,77 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let order_type = match u8::try_from(&m.uint("orderType")) {
-        Ok(0) => "full fills only, anyone can fulfil",
-        Ok(1) => "partial fills, anyone can fulfil",
-        Ok(2) => {
-            "full fills only, restricted: fulfilled by the offerer, or with the zone's approval (a zone can approve anyone)"
-        }
-        Ok(3) => {
-            "partial fills, restricted: fulfilled by the offerer, or with the zone's approval (a zone can approve anyone)"
-        }
-        Ok(4) => "contract order",
-        _ => "unknown",
+    // Seaport 1.1 lets the offerer fulfil a restricted order without the
+    // zone; 1.4 and later ask the zone for every fulfilment it does not
+    // send itself (ZoneInteraction.sol, by version).
+    let v11 = domain
+        .get("verifyingContract")
+        .and_then(Value::as_str)
+        .is_some_and(|a| a.eq_ignore_ascii_case(SEAPORT_11));
+    let order_type = match (u8::try_from(&m.uint("orderType")), v11) {
+        (Ok(0), _) => msg!(SeaportFullOpen),
+        (Ok(1), _) => msg!(SeaportPartialOpen),
+        (Ok(2), true) => msg!(SeaportFullRestrictedOfferer),
+        (Ok(3), true) => msg!(SeaportPartialRestrictedOfferer),
+        (Ok(2), false) => msg!(SeaportFullRestrictedZone),
+        (Ok(3), false) => msg!(SeaportPartialRestrictedZone),
+        (Ok(4), _) => msg!(SeaportContractOrder),
+        _ => msg!(SeaportUnknownOrderType),
     };
     let mut rows = vec![
         row("Offerer", &offerer),
         row("Order type", order_type),
-        row("Valid from", time(&m.uint("startTime"), 256)),
-        row("Valid until", time(&m.uint("endTime"), 256)),
+        row("Valid from", time_msg(&m.uint("startTime"), 256)),
+        row("Valid until", time_msg(&m.uint("endTime"), 256)),
         row("Zone", m.addr("zone")),
         row(
             "Conduit key",
             if uint(&m.message["conduitKey"]) == BigUint::default() {
-                "none: Seaport transfers the items itself".to_owned()
+                msg!(SeaportNoConduit)
             } else {
-                format!(
-                    "{}: items move through that conduit",
-                    m.message["conduitKey"].as_str().unwrap_or("?")
-                )
+                msg!(SeaportThroughConduit, key: hash(m.message["conduitKey"].as_str().unwrap_or("?")))
             },
         ),
         row("Counter", m.uint("counter").to_string()),
     ];
     for (i, item) in offer.iter().enumerate() {
-        let label = format!("Gives {}", i + 1);
-        let units = seaport_units(item).and_then(|(t, n)| s.units_row(&label, &t, &n, 256));
+        let label = Said::from(msg!(TitleGivesN, n: count(i + 1)));
+        let units = seaport_units(item).and_then(|(t, n)| s.units_row(label.clone(), &t, &n, 256));
         rows.push(row(label, seaport_item(item, false)));
         rows.extend(units);
     }
+    // A consideration item whose amount falls to zero by the order's end
+    // (round 23, the expert's n09c): what comes back may be nothing.
     for (i, item) in consideration.iter().enumerate() {
-        let label = format!("Must be paid {}", i + 1);
-        let units = seaport_units(item).and_then(|(t, n)| s.units_row(&label, &t, &n, 256));
+        let (start, end) = (uint(&item["startAmount"]), uint(&item["endAmount"]));
+        if end == BigUint::default() && start != BigUint::default() {
+            s.signed_risk(
+                "A price falls to zero",
+                format!(
+                    "Consideration item {} falls from {start} to 0 raw units between the order's start and end \
+                     times: fulfilled near its end, it pays (almost) nothing.",
+                    i + 1
+                ),
+            );
+            if let Some(f) = s.risks.last_mut() {
+                f.typed = Some(super::StatementDetail::DutchAuction {
+                    item: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                    token: item["token"].as_str().unwrap_or_default().to_owned(),
+                    start_raw: start.to_string(),
+                    end_raw: "0".into(),
+                    start_unix: m.uint("startTime").to_string(),
+                    end_unix: m.uint("endTime").to_string(),
+                    falls_to_zero: true,
+                    at_block: None,
+                    block_unix: None,
+                    now_raw: None,
+                });
+            }
+        }
+    }
+    for (i, item) in consideration.iter().enumerate() {
+        let label = Said::from(msg!(TitleMustBePaidN, n: count(i + 1)));
+        let units = seaport_units(item).and_then(|(t, n)| s.units_row(label.clone(), &t, &n, 256));
         rows.push(row(label, seaport_item(item, true)));
         rows.extend(units);
     }
@@ -2488,19 +3278,15 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
         "Seaport order",
         rows,
         if matches!(u8::try_from(&m.uint("orderType")), Ok(2 | 3)) {
-            format!(
-                "The offerer, or whoever the zone {} approves, may fulfil the order while it is valid (a restricted \
-                 order, as Seaport defines FULL_RESTRICTED and PARTIAL_RESTRICTED) and receives every offered item \
-                 from the offerer, provided each consideration item is paid to its recipient in the same fulfilment.",
-                m.addr("zone")
-            )
+            msg!(GrantMeansSeaportRestricted, offerer: flag(v11), zone: addr(m.addr("zone")))
         } else {
-            "Whoever fulfils the order while it is valid (anyone: the order type does not restrict it) receives every \
-             offered item from the offerer, provided each consideration item is paid to its recipient in the same \
-             fulfilment."
-                .to_owned()
+            msg!(GrantMeansSeaportOpen)
         },
-        if canonical { "the verifying contract is Seaport, as published" } else { "the verifying contract behaves as Seaport does, which is not the case here (see the risks)" },
+        if canonical {
+            msg!(RestsSeaport)
+        } else {
+            msg!(RestsNotSeaport)
+        },
     );
     let mainnet = domain.get("chainId").and_then(value::chain_id) == Some(1);
     let returned: Vec<&Value> = consideration
@@ -2524,7 +3310,7 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
         _ => None,
     };
     if returned.len() > 1 {
-        s.gist_gaps.push(Finding {
+        s.gist_gaps.push(Finding { title_msg: None, msg: None,
             title: "What comes back for each item given".into(),
             detail: format!(
                 "The order gives {} item(s) together for {} item(s) paid to the offerer: what comes back is not \
@@ -2532,7 +3318,7 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
                 offer.len(),
                 returned.len()
             ),
-            basis: Basis::inconclusive("not reduced to the summary's items"),
+            basis: Basis::inconclusive(crate::msg!(BasisNotReducedToTheSummarySItems)),
             typed: None,
         });
     }
@@ -2564,65 +3350,62 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
     if !offer.is_empty() && !to_offerer {
         s.signed_risk(
             "Nothing comes back to the offerer",
-            "No consideration item is paid to the offerer: whoever fulfils the order takes the offered items, and \
-             any payment goes to others.",
+            msg!(SigNothingComesBackToTheOfferer),
         );
     }
-    // What comes back to the offerer: native coin can be weighed; anything
-    // else's worth is not known here.
+    // What comes back to the offerer, as signed (round 31, F3): every item
+    // paid to it, in its own asset, beside what the order gives; prices are
+    // not known here, so no threshold weighs it: the reader compares.
     let back: Vec<&Value> = consideration
         .iter()
         .filter(|c| addr(&c["recipient"]) == offerer)
         .collect();
-    let native_back = back
-        .iter()
-        .filter(|c| matches!(u8::try_from(&uint(&c["itemType"])), Ok(0)))
-        .map(|c| uint(&c["startAmount"]).max(uint(&c["endAmount"])))
-        .fold(BigUint::default(), |a, b| a + b);
-    let only_native = !back.is_empty()
-        && back
-            .iter()
-            .all(|c| matches!(u8::try_from(&uint(&c["itemType"])), Ok(0)));
-    if !offer.is_empty() && only_native && native_back < BigUint::from(1_000_000_000_000_000u64) {
+    if !offer.is_empty() && !back.is_empty() {
         s.signed_risk(
-            "Almost nothing comes back to the offerer",
-            format!(
-                "The offerer receives {native_back} wei ({} ETH) in all for what the order gives.",
-                scaled(&native_back, 18)
+            "What comes back to the offerer",
+            msg!(OrderPaysTheOfferer,
+                n: count(offer.len()),
+                back: list(
+                    back.iter()
+                        .map(|c| super::msg::slot::nested(seaport_item_msg(c, false)))
+                        .collect(),
+                    super::msg::MsgSep::AndBare
+                )
             ),
         );
     }
-    s.unknown(
-        "What the items are worth",
-        "Prices are not known here: compare what the order gives with what comes back to the offerer.",
-    );
+    s.unknown("What the items are worth", msg!(SigWhatTheItemsAreWorth));
     let others: Vec<String> = consideration
         .iter()
         .filter(|c| addr(&c["recipient"]) != offerer)
         .map(|c| addr(&c["recipient"]))
         .collect();
     if !others.is_empty() && to_offerer {
+        // Each recipient once, with how many items go to it.
+        let mut distinct: Vec<(String, usize)> = Vec::new();
+        for o in &others {
+            match distinct.iter_mut().find(|(a, _)| a == o) {
+                Some((_, n)) => *n += 1,
+                None => distinct.push((o.clone(), 1)),
+            }
+        }
         s.signed_risk(
             "Payments to others",
-            format!(
-                "{} consideration item(s) go to {} rather than the offerer (fees and royalties look like this; so \
-                 does a diversion).",
-                others.len(),
-                {
-                    // Each recipient once, with how many items go to it.
-                    let mut distinct: Vec<(String, usize)> = Vec::new();
-                    for o in &others {
-                        match distinct.iter_mut().find(|(a, _)| a == o) {
-                            Some((_, n)) => *n += 1,
-                            None => distinct.push((o.clone(), 1)),
-                        }
-                    }
+            msg!(PaymentsToOthers,
+                n: count(others.len()),
+                to: list(
                     distinct
                         .iter()
-                        .map(|(a, n)| if *n == 1 { a.clone() } else { format!("{a} ({n} items)") })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }
+                        .map(|(a, n)| {
+                            if *n == 1 {
+                                super::msg::slot::addr(a)
+                            } else {
+                                super::msg::slot::nested(msg!(RecipientOfItems, address: addr(a), n: count(*n)))
+                            }
+                        })
+                        .collect(),
+                    super::msg::MsgSep::Comma
+                )
             ),
         );
     }
@@ -2633,7 +3416,7 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
     {
         s.unknown(
             "Which token ids a criteria item covers",
-            "A criteria item matches any id under a Merkle root (or any id, for root 0); which ids is not determined here.",
+            msg!(SigWhichTokenIdsACriteriaItemCovers),
         );
     }
     if never(&m.uint("endTime")) {
@@ -2642,19 +3425,16 @@ fn seaport(m: &Msg, domain: &Value, s: &mut Out) {
             format!("Its end time is {}.", time(&m.uint("endTime"), 256)),
         );
     }
-    not_signer_owner(&offerer, m, "offerer", s);
+    not_signer_owner(&offerer, m, "offerer", msg!(TitleOffererNotSigner), s);
     s.unknown(
         "Whether the counter is current",
-        "The offerer's counter at Seaport is not read here; raising it cancels the order.",
+        msg!(SigWhetherTheCounterIsCurrent),
     );
     s.unknown(
         "Whether the items can move",
-        "Seaport (or the conduit) needs the offerer's approval for each offered token; not read here.",
+        msg!(SigWhetherTheItemsCanMove),
     );
-    s.unknown(
-        "Which tokens these are",
-        "Names, symbols and decimals are not read here; amounts are in raw units.",
-    );
+    s.unknown("Which tokens these are", msg!(SigWhichTokensTheseAre));
 }
 
 fn cow(m: &Msg, domain: &Value, s: &mut Out) {
@@ -2674,24 +3454,28 @@ fn cow(m: &Msg, domain: &Value, s: &mut Out) {
         m.uint("buyAmount"),
         m.uint("feeAmount"),
     );
-    let to = if receiver == zero {
-        "the owner"
-    } else {
-        &receiver
-    };
-    let meaning = match kind.as_str() {
-        "sell" => format!(
-            "Solvers can settle this order until it expires: up to {sell_amount} of {sell} (plus up to {fee} \
-             fee) is sold for at least {buy_amount} of {buy}, paid to {to}."
+    let meaning: Said = match kind.as_str() {
+        "sell" => msg!(GrantMeansCowSell,
+            sell_amount: big(&sell_amount),
+            sell: addr(&sell),
+            fee: big(&fee),
+            buy_amount: big(&buy_amount),
+            buy: addr(&buy),
+            owner: flag(receiver == zero),
+            to: addr(&receiver)
         ),
-        "buy" => format!(
-            "Solvers can settle this order until it expires: exactly {buy_amount} of {buy} is bought, paid to \
-             {to}, for at most {sell_amount} of {sell} (plus up to {fee} fee)."
+        "buy" => msg!(GrantMeansCowBuy,
+            buy_amount: big(&buy_amount),
+            buy: addr(&buy),
+            owner: flag(receiver == zero),
+            to: addr(&receiver),
+            sell_amount: big(&sell_amount),
+            sell: addr(&sell),
+            fee: big(&fee)
         ),
-        _ => format!(
-            "The order's kind is \"{kind}\", neither sell nor buy: the settlement contract rejects it."
-        ),
-    };
+        _ => msg!(GrantMeansCowKindUnknown, kind: quote(&kind, super::msg::QuoteBy::Request)),
+    }
+    .into();
     let (sold, sell_scaled) = s.units_amount(&sell, &sell_amount, 256);
     let (buy_leg, buy_scaled) = s.units_amount(&buy, &buy_amount, 256);
     if kind == "sell" || kind == "buy" {
@@ -2722,8 +3506,10 @@ fn cow(m: &Msg, domain: &Value, s: &mut Out) {
             it = it.amount(sold.at_most());
         } else {
             s.gist_gaps.push(Finding {
+                title_msg: None,
+                msg: None,
                 title: "How much the order sells, with its fee".into(),
-                detail: meaning.clone(),
+                detail: meaning.text.clone(),
                 basis: Basis::Inference,
                 typed: None,
             });
@@ -2731,51 +3517,51 @@ fn cow(m: &Msg, domain: &Value, s: &mut Out) {
         s.gist.push(it);
     }
     let mut rows = vec![
-        row("Kind", &kind),
+        row(
+            "Kind",
+            match kind.as_str() {
+                "sell" => msg!(CowSell).into(),
+                "buy" => msg!(CowBuy).into(),
+                _ => {
+                    Said::from(msg!(GrantQuoted, text: quote(&kind, super::msg::QuoteBy::Request)))
+                }
+            },
+        ),
         row("Sell token", &sell),
-        row("Sell amount", amount(&sell_amount, 256)),
+        row("Sell amount", amount_msg(&sell_amount, 256)),
     ];
     rows.extend(s.units_row("Sell amount", &sell, &sell_amount, 256));
     rows.push(row("Buy token", &buy));
-    rows.push(row("Buy amount", amount(&buy_amount, 256)));
+    rows.push(row("Buy amount", amount_msg(&buy_amount, 256)));
     rows.extend(s.units_row("Buy amount", &buy, &buy_amount, 256));
     s.grant(
         "CoW Protocol order",
         [rows, vec![
             row("Fee amount", fee.to_string()),
-            row("Proceeds to", if receiver == zero { "the order's owner (receiver 0)".to_owned() } else { receiver.clone() }),
-            row("Valid until", time(&m.uint("validTo"), 32)),
-            row("Partially fillable", m.message["partiallyFillable"].as_bool().unwrap_or(false).to_string()),
-            row("Sell from / buy into", format!(
-                "{} / {}",
-                m.message["sellTokenBalance"].as_str().unwrap_or("?"),
-                m.message["buyTokenBalance"].as_str().unwrap_or("?")
+            row("Proceeds to", if receiver == zero { msg!(CowProceedsOwner).into() } else { Said::from(&receiver) }),
+            row("Valid until", time_msg(&m.uint("validTo"), 32)),
+            row("Partially fillable", bool_msg(m.message["partiallyFillable"].as_bool().unwrap_or(false))),
+            row("Sell from / buy into", msg!(CowBalances,
+                sell: quote(m.message["sellTokenBalance"].as_str().unwrap_or("?"), super::msg::QuoteBy::Request),
+                buy: quote(m.message["buyTokenBalance"].as_str().unwrap_or("?"), super::msg::QuoteBy::Request)
             )),
             row("App data", m.message["appData"].as_str().unwrap_or("?")),
         ]].concat(),
         meaning,
-        if canonical { "the verifying contract is CoW Protocol's settlement contract, as published (GPv2Order)" } else { "the verifying contract behaves as CoW Protocol's does, which is not the case here (see the risks)" },
+        if canonical { msg!(RestsCow) } else { msg!(RestsNotCow) },
     );
     if receiver != zero && !m.is_signer(&receiver) {
         s.signed_risk(
-            "Proceeds go to another address",
-            format!("What the order buys is paid to {receiver}, not to the signer."),
+            "Nothing comes back to the signer",
+            msg!(OrderBuysPaidElsewhere, receiver: addr(&receiver)),
         );
     }
-    s.unknown(
-        "What the app data says",
-        "App data is the hash of a document kept off chain; it can carry hooks run around the settlement and a \
-         partner fee. What it says is read only from a document whose hash, computed here, is the signed one (see \
-         the app data section).",
-    );
+    s.unknown("What the app data says", msg!(SigWhatTheAppDataSays));
     s.unknown(
         "Whether the tokens can move",
-        "Settlement needs the owner's approval for the sell token (to CoW Protocol's vault relayer); not read here.",
+        msg!(SigWhetherTheTokensCanMove),
     );
-    s.unknown(
-        "Which tokens these are",
-        "Names, symbols and decimals are not read here; amounts are in raw units.",
-    );
+    s.unknown("Which tokens these are", msg!(SigWhichTokensTheseAre));
 }
 
 fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
@@ -2792,33 +3578,31 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
     let (maker, receiver) = (m.addr("maker"), m.addr("receiver"));
     let expiration = bits(80, 40);
     let sender = bits(0, 80);
-    let flags: Vec<&str> = [
-        (255, "no partial fills"),
-        (254, "multiple fills allowed"),
-        (252, "pre-interaction call"),
-        (251, "post-interaction call"),
-        (250, "epoch manager check"),
-        (249, "has an extension"),
-        (248, "uses Permit2"),
-        (247, "unwraps WETH"),
+    let flags: Vec<super::msg::Msg> = [
+        (255, msg!(OneInchNoPartialFills)),
+        (254, msg!(OneInchMultipleFills)),
+        (252, msg!(OneInchPreInteraction)),
+        (251, msg!(OneInchPostInteraction)),
+        (250, msg!(OneInchEpochManager)),
+        (249, msg!(OneInchHasExtension)),
+        (248, msg!(OneInchUsesPermit2)),
+        (247, msg!(OneInchUnwrapsWeth)),
     ]
     .into_iter()
     .filter(|(b, _)| flag(*b))
     .map(|(_, n)| n)
     .collect();
-    let rests_on = "the verifying contract is 1inch's router and its maker traits are laid out as the protocol's \
-                    published MakerTraitsLib says (read from its source, not checked against the deployed code)";
     let (making, taking) = (m.uint("makingAmount"), m.uint("takingAmount"));
     let (maker_asset, taker_asset) = (m.addr("makerAsset"), m.addr("takerAsset"));
     let mut legs = vec![row("Maker", &maker)];
     legs.push(row(
         "Gives",
-        format!("{} of {}", amount(&making, 256), maker_asset),
+        msg!(GrantOfAsset, amount: nested(amount_msg(&making, 256)), asset: addr(&maker_asset)),
     ));
     legs.extend(s.units_row("Gives", &maker_asset, &making, 256));
     legs.push(row(
         "For",
-        format!("{} of {}", amount(&taking, 256), taker_asset),
+        msg!(GrantOfAsset, amount: nested(amount_msg(&taking, 256)), asset: addr(&taker_asset)),
     ));
     legs.extend(s.units_row("For", &taker_asset, &taking, 256));
     let (gives, gives_scaled) = s.units_amount(&maker_asset, &making, 256);
@@ -2826,39 +3610,33 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
     s.grant(
         "1inch limit order",
         [legs, vec![
-            row("Proceeds to", if receiver == zero { "the maker (receiver 0)".to_owned() } else { receiver.clone() }),
-            Fact {
-                label: "Expires".into(),
-                value: if expiration == BigUint::default() { "never (expiration 0)".into() } else { time(&expiration, 40) },
-                basis: Basis::Inference,
-                typed: None,
-            },
-            Fact {
-                label: "Who can fill".into(),
-                value: if sender == BigUint::default() {
-                    "anyone".into()
+            row("Proceeds to", if receiver == zero { msg!(OneInchProceedsMaker).into() } else { Said::from(&receiver) }),
+            super::msg::fact_msg(
+                "Expires",
+                if expiration == BigUint::default() { msg!(OneInchNeverExpires) } else { time_msg(&expiration, 40) },
+                Basis::Inference,
+            ),
+            super::msg::fact_msg(
+                "Who can fill",
+                if sender == BigUint::default() {
+                    msg!(OneInchAnyoneFills)
                 } else {
-                    format!("only an address ending in {:020x}", sender)
+                    msg!(OneInchOnlySuffix, suffix: ident(format!("{:020x}", sender)))
                 },
-                basis: Basis::Inference,
-                typed: None,
-            },
-            Fact {
-                label: "Flags".into(),
-                value: if flags.is_empty() { "none".into() } else { flags.join(", ") },
-                basis: Basis::Inference,
-                typed: None,
-            },
+                Basis::Inference,
+            ),
+            super::msg::fact_msg(
+                "Flags",
+                if flags.is_empty() {
+                    msg!(ValueNone)
+                } else {
+                    msg!(GrantList, items: list(flags.iter().cloned().map(super::msg::slot::nested).collect(), super::msg::MsgSep::Comma))
+                },
+                Basis::Inference,
+            ),
         ]].concat(),
-        if flag(249) {
-            "Whoever may fill the order (see above) can, until it expires, take the maker's asset in exchange for the \
-             taker's; the order has an extension, which can change the amounts, so the signed rate is not a bound \
-             (see below)."
-        } else {
-            "Whoever may fill the order (see above) can, until it expires, take the maker's asset in exchange for the \
-             taker's, at the signed rate; partial fills take a proportional part unless the order forbids them."
-        },
-        if canonical { rests_on } else { "the verifying contract behaves as 1inch's router does, which is not the case here (see the risks)" },
+        if flag(249) { msg!(GrantMeansOneInchExtension) } else { msg!(GrantMeansOneInch) },
+        if canonical { msg!(RestsOneInch) } else { msg!(RestsNotOneInch) },
     );
     s.gist.push(
         GistItem::new(
@@ -2870,7 +3648,7 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
         .asset(gist::token_at(&maker_asset))
         .amount(gives)
         .until(if expiration == BigUint::default() {
-            gist::until("never (expiration 0)", true)
+            gist::until(msg!(OneInchNeverExpires), true)
         } else {
             gist_time(&expiration, 40)
         })
@@ -2887,35 +3665,31 @@ fn oneinch(m: &Msg, domain: &Value, s: &mut Out) {
     );
     if receiver != zero && !m.is_signer(&receiver) {
         s.signed_risk(
-            "Proceeds go to another address",
-            format!("What the order receives is paid to {receiver}, not to the signer."),
+            "Nothing comes back to the signer",
+            msg!(OrderReceivesPaidElsewhere, receiver: addr(&receiver)),
         );
     }
     if expiration == BigUint::default() {
         s.risk(
             "The order never expires",
-            "Its maker traits set no expiration.",
+            msg!(SigTheOrderNeverExpires),
             Basis::Inference,
         );
     }
     if flag(249) || flag(252) || flag(251) {
         s.unknown(
             "What the order's extension or interactions do",
-            "The order carries an extension or interaction calls (committed in its salt); what they do is not \
-             interpreted here.",
+            msg!(SigWhatTheOrderSExtensionOrInteractionsDo),
         );
         // The signed amounts are then not a bound: said with the order.
         s.gist_gaps.extend(s.unknowns.last().cloned());
     }
-    not_signer_owner(&maker, m, "maker", s);
+    not_signer_owner(&maker, m, "maker", msg!(TitleMakerNotSigner), s);
     s.unknown(
         "Whether the tokens can move",
-        "The router needs the maker's approval for the maker asset; not read here.",
+        msg!(SigWhetherTheTokensCanMove2),
     );
-    s.unknown(
-        "Which tokens these are",
-        "Names, symbols and decimals are not read here; amounts are in raw units.",
-    );
+    s.unknown("Which tokens these are", msg!(SigWhichTokensTheseAre));
 }
 
 // --- Reading the chain ---------------------------------------------------------------
@@ -2930,9 +3704,13 @@ pub(crate) struct ChainPlan {
     reads: Vec<Read>,
     /// Accounts to read whole, each with its role (to tell code from none).
     pub accounts: Vec<[u8; 20]>,
-    roles: Vec<String>,
+    roles: Vec<Said>,
     /// Signed times to compare with the latest block's: label, value, width.
-    deadlines: Vec<(String, BigUint, u32)>,
+    deadlines: Vec<(Said, BigUint, u32)>,
+    /// Round 23: a Seaport order's consideration items whose amount changes
+    /// over time (start ≠ end): (item from 1, token, start, end, startTime,
+    /// endTime), for the amount at the block read.
+    declines: Vec<(u32, String, BigUint, BigUint, BigUint, BigUint)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2953,7 +3731,7 @@ enum Read {
     /// ERC-20 `allowance(owner, spender)`.
     Allowance {
         token: [u8; 20],
-        spender_name: String,
+        spender: Spender,
     },
     /// Permit2 `allowance(owner, token, spender)`: (amount, expiration, nonce).
     Permit2Allowance {
@@ -2978,6 +3756,13 @@ enum Read {
     NftOperator {
         collection: [u8; 20],
         operator: String,
+    },
+    /// EIP-3009 `authorizationState(authorizer, nonce)`: is the nonce used.
+    AuthorizationState,
+    /// `balanceOf(payer)` at the token, against the signed amount.
+    PayerBalance {
+        token: [u8; 20],
+        signed: BigUint,
     },
     /// `ownerOf(id)` at an offered ERC-721 collection: does the offerer own
     /// the item it offers.
@@ -3041,7 +3826,7 @@ impl PlanBuilder {
         self.plan.calls.push(view(to, signature, args));
         self.plan.reads.push(read);
     }
-    fn account(&mut self, a: [u8; 20], role: impl Into<String>) {
+    fn account(&mut self, a: [u8; 20], role: impl Into<Said>) {
         if !self.plan.accounts.contains(&a) {
             self.plan.accounts.push(a);
             self.plan.roles.push(role.into());
@@ -3059,7 +3844,7 @@ impl PlanBuilder {
             self.call(t, "decimals()", &[], Read::Decimals(t));
         }
     }
-    fn deadline(&mut self, label: &str, n: BigUint, bits: u32) {
+    fn deadline(&mut self, label: impl Into<Said>, n: BigUint, bits: u32) {
         self.plan.deadlines.push((label.into(), n, bits));
     }
 }
@@ -3076,11 +3861,44 @@ fn permit2_name(at: [u8; 20]) -> &'static str {
     }
 }
 
-fn permit2_inline(at: [u8; 20]) -> &'static str {
-    if value::hex(&at) == PERMIT2 {
-        "Permit2"
-    } else {
-        "the verifying contract (not Permit2's canonical address)"
+/// Who an ERC-20 allowance read is for, as the chain view names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Spender {
+    /// The spender the message signs.
+    Signed,
+    Permit2,
+    /// A Permit2-format verifying contract not at Permit2's address.
+    NotCanonicalPermit2,
+    OneInchRouter,
+}
+
+impl Spender {
+    /// Permit2 only at its canonical address.
+    fn permit2_at(at: [u8; 20]) -> Self {
+        if value::hex(&at) == PERMIT2 {
+            Self::Permit2
+        } else {
+            Self::NotCanonicalPermit2
+        }
+    }
+    /// Its English, inside a sentence.
+    fn text(self) -> &'static str {
+        match self {
+            Self::Signed => "the spender",
+            Self::Permit2 => "Permit2",
+            Self::NotCanonicalPermit2 => "the verifying contract (not Permit2's canonical address)",
+            Self::OneInchRouter => "the 1inch router",
+        }
+    }
+    /// As a message's slot: a proper name, or a word.
+    fn slot(self) -> super::msg::MsgValue {
+        use super::msg::{MsgWord, slot};
+        match self {
+            Self::Signed => slot::word(MsgWord::SpenderTheSpender),
+            Self::Permit2 => slot::word(MsgWord::SpenderPermit2),
+            Self::NotCanonicalPermit2 => slot::word(MsgWord::SpenderNotCanonicalPermit2),
+            Self::OneInchRouter => slot::word(MsgWord::Spender1inchRouter),
+        }
     }
 }
 
@@ -3123,6 +3941,7 @@ pub(crate) fn parties_plan(
         accounts: Vec::new(),
         roles: Vec::new(),
         deadlines: Vec::new(),
+        declines: Vec::new(),
     };
     for (to, data, valued) in calls {
         let data = data.and_then(value::decode_hex).unwrap_or_default();
@@ -3132,12 +3951,14 @@ pub(crate) fn parties_plan(
         // ETH sent with no call: the recipient is the party.
         if *valued && data.is_empty() && !plan.accounts.contains(&to) && Some(to) != sender {
             plan.accounts.push(to);
-            plan.roles.push(format!("Party {}", value::hex(&to)));
+            plan.roles
+                .push(msg!(TitlePartyAt, address: addr(value::hex(&to))).into());
         }
         for t in super::permissions::scan(to, &data, sender).touches {
             if !plan.accounts.contains(&t.to) && Some(t.to) != sender && t.to != [0; 20] {
                 plan.accounts.push(t.to);
-                plan.roles.push(format!("Party {}", value::hex(&t.to)));
+                plan.roles
+                    .push(msg!(TitlePartyAt, address: addr(value::hex(&t.to))).into());
             }
         }
     }
@@ -3167,6 +3988,7 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
             accounts: Vec::new(),
             roles: Vec::new(),
             deadlines: Vec::new(),
+            declines: Vec::new(),
         },
     };
     let separator = |b: &mut PlanBuilder, contract: [u8; 20], getter: &'static str, word: usize| {
@@ -3207,7 +4029,7 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                     &[word_address(holder), word_address(spender)],
                     Read::Allowance {
                         token,
-                        spender_name: "the spender".into(),
+                        spender: Spender::Signed,
                     },
                 );
                 b.account(spender, "The spender");
@@ -3217,6 +4039,44 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
             if !(format == Format::Dai && d == BigUint::default()) {
                 b.deadline("The signature's deadline", d, 256);
             }
+        }
+        Format::TransferAuthorization
+        | Format::ReceiveAuthorization
+        | Format::CancelAuthorization => {
+            let token = verifying?;
+            let cancel = format == Format::CancelAuthorization;
+            let payer = address_of(&m[if cancel { "authorizer" } else { "from" }])?;
+            let nonce = m["nonce"]
+                .as_str()
+                .and_then(value::decode_hex)
+                .filter(|n| n.len() == 32)?;
+            let mut word = [0u8; 32];
+            word.copy_from_slice(&nonce);
+            b.token(token);
+            separator(&mut b, token, "DOMAIN_SEPARATOR()", 0);
+            b.call(
+                token,
+                "authorizationState(address,bytes32)",
+                &[word_address(payer), word],
+                Read::AuthorizationState,
+            );
+            if !cancel {
+                b.call(
+                    token,
+                    "balanceOf(address)",
+                    &[word_address(payer)],
+                    Read::PayerBalance {
+                        token,
+                        signed: uint(&m["value"]),
+                    },
+                );
+                if let Some(to) = address_of(&m["to"]) {
+                    b.account(to, "The payee");
+                }
+                let before = uint(&m["validBefore"]);
+                b.deadline("The authorization's validBefore", before, 256);
+            }
+            b.account(token, "The token");
         }
         Format::Permit2Single | Format::Permit2Batch => {
             let permit2 = verifying?;
@@ -3237,7 +4097,7 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                     &[word_address(owner), word_address(permit2)],
                     Read::Allowance {
                         token,
-                        spender_name: permit2_inline(permit2).into(),
+                        spender: Spender::permit2_at(permit2),
                     },
                 );
                 b.call(
@@ -3255,7 +4115,11 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                 );
                 let e = uint(&d["expiration"]);
                 if e != BigUint::default() {
-                    b.deadline(&format!("The allowance for {}", value::hex(&token)), e, 48);
+                    b.deadline(
+                        msg!(TitleAllowanceFor, token: addr(value::hex(&token))),
+                        e,
+                        48,
+                    );
                 }
             }
             b.deadline("The signature's deadline", uint(&m["sigDeadline"]), 256);
@@ -3283,7 +4147,7 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                     &[word_address(owner), word_address(permit2)],
                     Read::Allowance {
                         token,
-                        spender_name: permit2_inline(permit2).into(),
+                        spender: Spender::permit2_at(permit2),
                     },
                 );
             }
@@ -3310,6 +4174,24 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                 Read::Permit2Nonce { bit },
             );
             b.deadline("The signature's deadline", uint(&m["deadline"]), 256);
+        }
+        Format::CometAuthorization | Format::MorphoAuthorization | Format::AaveDelegation => {
+            let contract = verifying?;
+            b.account(contract, "The verifying contract");
+            let who = ["manager", "authorized", "delegatee"]
+                .iter()
+                .find_map(|k| address_of(&m[*k]));
+            if let Some(who) = who {
+                b.account(who, "The delegate");
+            }
+        }
+        Format::SafeMessage => {
+            let safe = verifying?;
+            b.account(safe, "The Safe");
+            b.call(safe, "getOwners()", &[], Read::SafeOwners);
+            b.call(safe, "getThreshold()", &[], Read::SafeThreshold);
+            b.call(safe, "VERSION()", &[], Read::SafeVersion);
+            separator(&mut b, safe, "domainSeparator()", 0);
         }
         Format::SafeTx => {
             let safe = verifying?;
@@ -3360,11 +4242,29 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                 }
             }
             for p in parties.into_iter().take(8) {
-                b.account(p, format!("Party {}", value::hex(&p)));
+                b.account(p, msg!(TitlePartyAt, address: addr(value::hex(&p))));
             }
         }
         Format::Seaport => {
             let seaport = verifying?;
+            for (k, item) in m["consideration"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let (start, end) = (uint(&item["startAmount"]), uint(&item["endAmount"]));
+                if start != end {
+                    b.plan.declines.push((
+                        u32::try_from(k + 1).unwrap_or(u32::MAX),
+                        item["token"].as_str().unwrap_or_default().to_owned(),
+                        start,
+                        end,
+                        uint(&m["startTime"]),
+                        uint(&m["endTime"]),
+                    ));
+                }
+            }
             separator(&mut b, seaport, "information()", 1);
             let offerer = address_of(&m["offerer"])?;
             b.call(
@@ -3390,7 +4290,7 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
             }
             for c in m["consideration"].as_array().into_iter().flatten() {
                 if let Some(r) = address_of(&c["recipient"]) {
-                    b.account(r, format!("Recipient {}", value::hex(&r)));
+                    b.account(r, msg!(TitleRecipientAt, address: addr(value::hex(&r))));
                 }
             }
             // Who moves the offered items: Seaport itself (no conduit key),
@@ -3476,7 +4376,7 @@ pub(crate) fn chain_plan(json: &str, signer: &str, fallback: Option<u64>) -> Opt
                 &[word_address(maker), word_address(router)],
                 Read::Allowance {
                     token: maker_asset,
-                    spender_name: "the 1inch router".into(),
+                    spender: Spender::OneInchRouter,
                 },
             );
             let expiration = (uint(&m["makerTraits"]) >> 80u32) & max_of(40);
@@ -3494,6 +4394,9 @@ pub struct ChainView {
     pub status: super::contracts::SectionStatus,
     /// Why nothing was read, when nothing was.
     pub skipped: Option<String>,
+    /// `skipped`, as a message.
+    #[serde(default)]
+    pub skipped_msg: Option<super::msg::Msg>,
     pub facts: Vec<Fact>,
     /// What the answers show about the signature (expired, already used,
     /// not approved, the spender has no code…).
@@ -3526,6 +4429,12 @@ fn addresses(answer: Option<&Vec<u8>>) -> Option<Vec<[u8; 20]>> {
 }
 
 /// A raw amount in the token's own units, when it reported its decimals.
+/// A number a sentence counts by: a `Count` where it fits 64 bits (a
+/// template picks its plural form), else its digits.
+pub(super) fn count_or_big(n: &BigUint) -> super::msg::MsgValue {
+    u64::try_from(n).map_or_else(|_| super::msg::slot::big(n), super::msg::slot::count)
+}
+
 pub(super) fn scaled(n: &BigUint, decimals: u32) -> String {
     let s = n.to_string();
     let d = decimals as usize;
@@ -3544,15 +4453,17 @@ pub(super) fn scaled(n: &BigUint, decimals: u32) -> String {
 
 /// Why nothing is read on chain for this signature.
 pub(crate) fn chain_skipped(section: &SignatureSection, signer_known: bool) -> ChainView {
+    let skipped = if section.grants.is_empty() {
+        msg!(ChainSkippedFormat)
+    } else if !signer_known {
+        msg!(ChainSkippedNoSigner)
+    } else {
+        msg!(ChainSkippedNoChain)
+    };
     ChainView {
         status: super::contracts::SectionStatus::Done,
-        skipped: Some(if section.grants.is_empty() {
-            "the format is not one elume interprets, or its digest could not be computed".into()
-        } else if !signer_known {
-            "the request does not name its signer, whose state these reads are about".into()
-        } else {
-            "the request names no chain: enter a chain ID above and inspect again".into()
-        }),
+        skipped: Some(skipped.text()),
+        skipped_msg: Some(skipped),
         facts: Vec::new(),
         findings: Vec::new(),
         answered: Vec::new(),
@@ -3566,10 +4477,13 @@ fn answers(r: &Read) -> &'static [&'static str] {
         Read::TokenNonce { .. } | Read::SafeNonce { .. } => &["Whether the nonce is current"],
         Read::Permit2Allowance { .. } => &["Whether the nonces are current"],
         Read::Permit2Nonce { .. } => &["Whether the nonce is unused"],
-        Read::Allowance { spender_name, .. } if spender_name == "Permit2" => {
-            &["Whether Permit2 may move these tokens"]
-        }
-        Read::Allowance { spender_name, .. } if spender_name == "the 1inch router" => {
+        // The verifying contract that is not Permit2's (round 31, F13): its
+        // allowance read answers the same question for it.
+        Read::Allowance {
+            spender: Spender::Permit2 | Spender::NotCanonicalPermit2,
+            ..
+        } => &["Whether Permit2 may move these tokens"],
+        Read::Allowance { spender, .. } if *spender == Spender::OneInchRouter => {
             &["Whether the tokens can move"]
         }
         Read::SafeOwners | Read::SafeThreshold => &["Who owns the Safe"],
@@ -3603,6 +4517,13 @@ fn read_tokens(plan: &ChainPlan, read: &simulate::StateRead) -> Vec<TokenRead> {
 /// A restricted Seaport order's zone (order type 2 or 3, a zone other than
 /// the zero address): the account whose code approves other fulfillers.
 pub(crate) fn restricted_zone(c: &super::Classified) -> Option<[u8; 20]> {
+    restricted_seaport_zone(c).map(|(z, _)| z)
+}
+
+/// A restricted order of Seaport's own (its `OrderComponents` type, its
+/// domain named "Seaport", its verifying contract a Seaport deployment
+/// Elume lists): the zone, and which Seaport (round 23, review 6 16).
+pub(crate) fn restricted_seaport_zone(c: &super::Classified) -> Option<([u8; 20], &'static str)> {
     let crate::sign_request::SignRequest::TypedData(td) = &c.request else {
         return None;
     };
@@ -3610,11 +4531,35 @@ pub(crate) fn restricted_zone(c: &super::Classified) -> Option<[u8; 20]> {
     if v.get("primaryType").and_then(Value::as_str) != Some("OrderComponents") {
         return None;
     }
+    let domain = v.get("domain")?;
+    if domain.get("name").and_then(Value::as_str) != Some("Seaport") {
+        return None;
+    }
+    let verifying = domain
+        .get("verifyingContract")
+        .and_then(Value::as_str)?
+        .to_ascii_lowercase();
+    let version = [
+        (SEAPORT_16, "1.6"),
+        (SEAPORT_15, "1.5"),
+        (SEAPORT_14, "1.4"),
+        (SEAPORT_11, "1.1"),
+    ]
+    .iter()
+    .find(|(a, _)| *a == verifying)
+    .map(|(_, v)| *v)?;
+    // Its own type: the order as Seaport encodes it.
+    let types = v.get("types")?;
+    if crate::clear_signing::encode_type("OrderComponents", types)? != SEAPORT {
+        return None;
+    }
     let m = v.get("message")?;
     if !matches!(u8::try_from(&uint(&m["orderType"])), Ok(2 | 3)) {
         return None;
     }
-    address_of(&m["zone"]).filter(|z| *z != [0u8; 20])
+    address_of(&m["zone"])
+        .filter(|z| *z != [0u8; 20])
+        .map(|z| (z, version))
 }
 
 /// The chain view's findings about one token (Permit2 not approved on it):
@@ -3625,7 +4570,7 @@ pub(crate) fn token_findings(
 ) -> Vec<([u8; 20], &'static str)> {
     let now = BigUint::from(read.timestamp);
     let expired = plan.deadlines.iter().filter_map(|(label, n, bits)| {
-        let token = label.strip_prefix(ALLOWANCE_FOR).and_then(value::address)?;
+        let token = allowance_for(label)?;
         (*n < now && *n != max_of(*bits) && !never(n)).then_some((token, ALLOWANCE_EXPIRED))
     });
     let mut out: Vec<([u8; 20], &'static str)> = expired.collect();
@@ -3634,11 +4579,9 @@ pub(crate) fn token_findings(
             .iter()
             .zip(&read.answers)
             .filter_map(|(r, a)| match r {
-                Read::Allowance {
-                    token,
-                    spender_name,
-                } if spender_name == "Permit2"
-                    && word(a.as_ref(), 0) == Some(BigUint::default()) =>
+                Read::Allowance { token, spender }
+                    if *spender == Spender::Permit2
+                        && word(a.as_ref(), 0) == Some(BigUint::default()) =>
                 {
                     Some((*token, "Permit2 cannot move this token yet"))
                 }
@@ -3649,9 +4592,39 @@ pub(crate) fn token_findings(
 }
 
 /// A Permit2 batch item's own expiration, as its deadline is labelled.
-const ALLOWANCE_FOR: &str = "The allowance for ";
 /// The finding for an item whose own allowance expiration is past.
 pub(crate) const ALLOWANCE_EXPIRED: &str = "An allowance has already expired";
+
+/// The token a deadline's label names, where it is one token's allowance
+/// (`The allowance for 0x…`): its message's slot.
+fn allowance_for(label: &Said) -> Option<[u8; 20]> {
+    let m = label
+        .msg
+        .as_ref()
+        .filter(|m| m.id == super::msg::MsgId::TitleAllowanceFor)?;
+    match &m.slots.iter().find(|s| s.name == "token")?.value {
+        super::msg::MsgValue::Address { address } => value::address(address),
+        _ => None,
+    }
+}
+
+/// A fact of the chain view, worded by its message.
+fn chain_fact(
+    v: &mut ChainView,
+    basis: &Basis,
+    label: impl Into<super::msg::Said>,
+    m: super::msg::Msg,
+) {
+    let label: super::msg::Said = label.into();
+    v.facts.push(Fact {
+        label_msg: label.msg,
+        value: m.text(),
+        msg: Some(m),
+        label: label.text,
+        basis: basis.clone(),
+        typed: None,
+    });
+}
 
 /// The tokens the chain view states ("Token 0x…: USDC, 6 decimals"): each
 /// token's own answers.
@@ -3662,12 +4635,13 @@ pub(crate) fn tokens(plan: &ChainPlan, read: &simulate::StateRead) -> Vec<TokenR
 /// The chain section for a plan and its read.
 pub(crate) fn chain_view(
     plan: &ChainPlan,
-    read: Option<&Result<simulate::StateRead, String>>,
+    read: Option<&Result<simulate::StateRead, simulate::Fail>>,
     step: Option<String>,
 ) -> ChainView {
     let mut v = ChainView {
         status: super::contracts::SectionStatus::Done,
         skipped: None,
+        skipped_msg: None,
         facts: Vec::new(),
         findings: Vec::new(),
         answered: Vec::new(),
@@ -3680,12 +4654,12 @@ pub(crate) fn chain_view(
             return v;
         }
         Some(Err(e)) => {
+            let m = msg!(ChainNotRead, reason: nested(e.clone()));
             v.findings.push(Finding {
+                title_msg: None,
+                detail: m.text(),
+                msg: Some(m),
                 title: "The chain could not be read".into(),
-                detail: format!(
-                    "{}. Nothing is shown rather than a partial answer.",
-                    capitalize(e)
-                ),
                 basis: Basis::inconclusive(e.clone()),
                 typed: None,
             });
@@ -3711,38 +4685,47 @@ pub(crate) fn chain_view(
     let rpc = read
         .rpc
         .as_ref()
-        .map_or_else(|| "an RPC".into(), crate::contract_source::rpc_name);
+        .map_or_else(|| msg!(AnRpc), crate::contract_source::rpc_msg);
+    let rpc_said = rpc;
     let basis = Basis::rpc(match read.position.as_deref() {
-        Some(pos) => format!(
-            "read on chain {} on {}, every read pinned to that hash; calls run in revm as eth_call would; not \
-             proven",
-            plan.chain_id,
-            pos.words(&rpc)
-        ),
-        None => format!(
-            "read on chain {} at block {} ({}) from {rpc}, every read pinned to that hash; calls run in revm as \
-             eth_call would; not proven",
-            plan.chain_id,
-            read.block,
-            value::hex(&read.hash)
+        Some(pos) => {
+            msg!(ChainReadOnState, chain: ident(plan.chain_id), on: nested(pos.words_msg(&rpc_said)))
+        }
+        None => msg!(ChainReadAtBlock,
+            chain: ident(plan.chain_id),
+            block: block(read.block),
+            hash: hash(value::hex(&read.hash)),
+            rpc: nested(rpc_said.clone())
         ),
     });
     match read.position.as_deref() {
         Some(pos) => {
             v.facts.push(Fact {
+                label_msg: None,
+                msg: None,
                 label: "Read at".into(),
-                value: pos.heading(&format!(" on chain {}", plan.chain_id)),
+                value: pos.heading(Some(plan.chain_id)),
                 basis: basis.clone(),
-                typed: None,
+                typed: Some(super::StatementDetail::ReadAt {
+                    block: pos.parent.number,
+                    hash: Some(value::hex(&pos.parent.hash)),
+                    chain: Some(plan.chain_id),
+                    latest: false,
+                    before_tx: Some(value::hex(&pos.tx)),
+                    tx_index: Some(pos.index),
+                    earlier_applied: Some(pos.index > 0 && pos.before.is_ok()),
+                }),
             });
             // The block's earlier transactions: applied from the trace, or not.
-            for (label, value, basis) in super::simulation::position_facts(pos, &rpc)
+            for (label, value, basis) in super::simulation::position_facts(pos, &rpc_said)
                 .into_iter()
                 .skip(1)
             {
                 v.facts.push(Fact {
+                    label_msg: None,
+                    msg: value.msg,
                     label: label.into(),
-                    value,
+                    value: value.text,
                     basis,
                     typed: (label == "Earlier in the block")
                         .then(|| super::simulation::earlier_in_block(pos))
@@ -3751,24 +4734,38 @@ pub(crate) fn chain_view(
             }
         }
         None => v.facts.push(Fact {
+            label_msg: None,
+            msg: None,
             label: "Read at".into(),
             value: format!("block {} on chain {}", read.block, plan.chain_id),
             basis: basis.clone(),
-            typed: None,
+            typed: Some(super::StatementDetail::ReadAt {
+                block: read.block,
+                hash: Some(value::hex(&read.hash)),
+                chain: Some(plan.chain_id),
+                latest: false,
+                before_tx: None,
+                tx_index: None,
+                earlier_applied: None,
+            }),
         }),
     }
     // Tokens first, so amounts can be shown in their units.
     let tokens = read_tokens(plan, read);
-    let token_basis = Basis::claim("the token's own symbol() and decimals(), read on chain");
+    let token_basis = Basis::claim(crate::msg!(BasisTheTokenSOwnSymbolAndDecimals));
     for (t, symbol, decimals) in &tokens {
+        let said = match (symbol, decimals) {
+            (Some(s), Some(d)) => msg!(TokenSymbolDecimals, symbol: name(s), decimals: count(*d)),
+            (Some(s), None) => msg!(TokenSymbolNoDecimals, symbol: name(s)),
+            (None, Some(d)) => msg!(TokenNoSymbolDecimals, decimals: count(*d)),
+            (None, None) => msg!(TokenAnswersNeither),
+        };
+        let label = msg!(TitleTokenAt, token: addr(value::hex(t)));
         v.facts.push(Fact {
-            label: format!("Token {}", value::hex(t)),
-            value: match (symbol, decimals) {
-                (Some(s), Some(d)) => format!("{s}, {d} decimals"),
-                (Some(s), None) => format!("{s} (no decimals reported)"),
-                (None, Some(d)) => format!("no symbol reported, {d} decimals"),
-                (None, None) => "answers neither symbol() nor decimals(): maybe not a token".into(),
-            },
+            label: label.text(),
+            label_msg: Some(label),
+            value: said.text(),
+            msg: Some(said),
             basis: token_basis.clone(),
             typed: None,
         });
@@ -3788,82 +4785,103 @@ pub(crate) fn chain_view(
             shown
         }
     };
-    let finding = |v: &mut ChainView, title: &str, detail: String| {
+    let finding = |v: &mut ChainView, title: &str, detail: super::msg::Said| {
         v.findings.push(Finding {
+            title_msg: None,
+            msg: detail.msg,
             title: title.into(),
-            detail,
+            detail: detail.text,
             basis: basis.clone(),
             typed: None,
         });
+    };
+    // An amount as the chain view says it, typed (its text is `units`').
+    let units_msg = |t: &[u8; 20], n: &BigUint, bits: u32| -> super::msg::Msg {
+        if *n == max_of(bits) {
+            return msg!(AmountUnlimited);
+        }
+        let shown = match tokens.iter().find(|(x, ..)| x == t) {
+            Some((_, Some(sym), Some(d))) => {
+                msg!(MoveAmount, amount: amount(n, Some(*d), Some(sym.clone())))
+            }
+            _ => msg!(RawUnitsParen, n: big(n)),
+        };
+        if unlimited(n) {
+            msg!(MoveUnlimitedInEffect, amount: nested(shown))
+        } else {
+            shown
+        }
     };
 
     for (r, a) in plan.reads.iter().zip(&read.answers) {
         let w0 = word(a.as_ref(), 0);
         match r {
             Read::Symbol(_) | Read::Decimals(_) => {}
+            Read::AuthorizationState => match a.as_ref().filter(|a| a.len() == 32).and(w0) {
+                Some(n) if n == BigUint::default() => {
+                    chain_fact(&mut v, &basis, AUTHORIZATION_UNUSED, msg!(AuthorizationStateUnused, block: block(read.block)));
+                }
+                Some(_) => finding(&mut v, AUTHORIZATION_USED, msg!(AuthorizationStateUsed, block: block(read.block)).into()),
+                None => finding(&mut v, "No authorization state answered", msg!(AuthorizationStateUnanswered).into()),
+            },
+            Read::PayerBalance { token, signed } => match a.as_ref().filter(|a| a.len() == 32).and(w0) {
+                Some(balance) => {
+                    chain_fact(&mut v, &basis, "The payer's balance", msg!(AmountAtBlock,
+                        amount: nested(units_msg(token, &balance, 256)),
+                        block: block(read.block)
+                    ));
+                    if balance == *signed && balance != BigUint::default() {
+                        chain_fact(&mut v, &basis, WHOLE_BALANCE, msg!(SignedIsWholeBalance, block: block(read.block)));
+                    }
+                }
+                None => chain_fact(&mut v, &basis, "The payer's balance", msg!(BalanceUndetermined)),
+            },
             Read::TokenNonce { signed } => match w0 {
-                Some(current) if current == *signed => v.facts.push(Fact {
-                    label: "Nonce".into(),
-                    value: format!("current: {current} is the next the token expects"),
-                    basis: basis.clone(),
-                    typed: None,
-                }),
-                Some(current) if current > *signed => finding(&mut v, "The nonce is already used", format!(
-                    "The token expects nonce {current}; this signature's nonce {signed} was used already, so it can no longer be submitted."
-                )),
-                Some(current) => finding(&mut v, "A later nonce", format!(
-                    "The token expects nonce {current}; this signature (nonce {signed}) becomes usable only after the earlier ones are used."
-                )),
-                None => finding(&mut v, "No nonce answered", "The contract does not answer nonces(owner): it may not implement this permit.".into()),
+                Some(current) if current == *signed => {
+                    chain_fact(&mut v, &basis, "Nonce", msg!(TokenNonceCurrent, nonce: big(&current)));
+                }
+                Some(current) if current > *signed => finding(&mut v, "The nonce is already used",
+                    msg!(TokenNonceUsed, nonce: big(&current), signed: big(signed)).into()),
+                Some(current) => finding(&mut v, "A later nonce",
+                    msg!(TokenNonceLater, nonce: big(&current), signed: big(signed)).into()),
+                None => finding(&mut v, "No nonce answered", msg!(TokenNonceUnanswered).into()),
             },
             Read::DomainSeparator { computed, getter, word: at } => match a
                 .as_ref()
                 .and_then(|a| a.get(32 * at..32 * (at + 1)))
                 .filter(|_| *at > 0 || a.as_ref().is_some_and(|a| a.len() == 32))
             {
-                Some(theirs) if theirs == computed => v.facts.push(Fact {
-                    label: "Domain".into(),
-                    value: format!(
-                        "matches the contract's own {getter}: the domain the request signs is the one this contract checks \
-                         (whether it binds a chain is the domain's own, stated above)"
-                    ),
-                    basis: basis.clone(),
-                    typed: None,
-                }),
-                Some(theirs) => finding(&mut v, "The contract's domain differs", format!(
-                    "The contract's {getter} is {}, not the {} computed from the request: a signature over this request \
-                     would not verify there (the name, version, chain or contract differ).",
-                    value::hex(theirs), value::hex(computed)
-                )),
-                None => finding(&mut v, "No domain separator answered", format!("The contract does not answer {getter}.")),
+                Some(theirs) if theirs == computed => {
+                    chain_fact(&mut v, &basis, "Domain", msg!(DomainMatches, getter: func(getter)));
+                }
+                Some(theirs) => finding(&mut v, "The contract's domain differs", msg!(DomainDiffers,
+                    getter: func(getter), theirs: hash(value::hex(theirs)), computed: hash(value::hex(computed))
+                ).into()),
+                None => finding(&mut v, "No domain separator answered", msg!(DomainUnanswered, getter: func(getter)).into()),
             },
             // No word answered (no code there, a call that returns
             // nothing): the allowance is undetermined, never 0.
-            Read::Allowance { token, spender_name } if w0.is_none() => {
-                v.facts.push(Fact {
-                    label: format!("Current allowance to {spender_name}"),
-                    value: format!(
-                        "not determined: {} answers no allowance (an empty return)",
-                        value::hex(token)
-                    ),
-                    basis: basis.clone(),
-                    typed: None,
-                });
+            Read::Allowance { token, spender } if w0.is_none() => {
+                chain_fact(
+                    &mut v,
+                    &basis,
+                    msg!(TitleCurrentAllowanceTo, spender: value(spender.slot())),
+                    msg!(AllowanceEmptyReturn, token: addr(value::hex(token))),
+                );
             }
-            Read::Allowance { token, spender_name } => {
+            Read::Allowance { token, spender } => {
                 let allowed = w0.unwrap_or_default();
-                if spender_name == "Permit2" && allowed == BigUint::default() {
-                    finding(&mut v, "Permit2 cannot move this token yet", format!(
-                        "The signer has not approved Permit2 on {}: the signature does nothing until an approval transaction is sent.",
-                        value::hex(token)
-                    ));
+                if *spender == Spender::Permit2 && allowed == BigUint::default() {
+                    finding(&mut v, "Permit2 cannot move this token yet",
+                        msg!(Permit2NotApproved, token: addr(value::hex(token))).into());
                 } else {
-                    v.facts.push(Fact {
-                        label: format!("Current allowance to {spender_name}"),
+                    let label = msg!(TitleCurrentAllowanceTo, spender: value(spender.slot()));
+                    v.facts.push(Fact { label: label.text(), label_msg: Some(label), msg: None,
                         value: format!("{} of {}", units(token, &allowed, 256), value::hex(token)),
                         basis: basis.clone(),
                         typed: Some(super::StatementDetail::AllowanceAtBlock {
-                            spender: spender_name.to_string(),
+                            spender: spender.text().to_owned(),
+                            spender_msg: Some(msg!(SpenderNamed, spender: value(spender.slot()))),
                             token: value::checksum(token),
                             amount_raw: allowed.to_string(),
                             expiration_unix: None,
@@ -3873,11 +4891,12 @@ pub(crate) fn chain_view(
                 }
             }
             Read::Permit2Allowance { token, signed } => {
-                let p2 = if plan.roles.iter().any(|r| r == IMPOSTOR) { "The verifying contract" } else { "Permit2" };
+                let p2 = if plan.roles.iter().any(|r| r.text == IMPOSTOR) { super::msg::MsgWord::SubjectVerifyingContract } else { super::msg::MsgWord::SubjectPermit2 };
                 let (amount, expiration, nonce) = (w0, word(a.as_ref(), 1), word(a.as_ref(), 2));
                 if let (Some(amount), Some(expiration), Some(nonce)) = (amount, expiration, nonce) {
-                    v.facts.push(Fact {
-                        label: format!("{p2} allowance now ({})", value::hex(token)),
+                    let label = msg!(TitleAllowanceNow,
+                        spender: word(p2), token: addr(value::hex(token)));
+                    v.facts.push(Fact { label: label.text(), label_msg: Some(label), msg: None,
                         value: if amount == BigUint::default() && expiration == BigUint::default() {
                             "none".into()
                         } else {
@@ -3885,7 +4904,8 @@ pub(crate) fn chain_view(
                         },
                         basis: basis.clone(),
                         typed: Some(super::StatementDetail::AllowanceAtBlock {
-                            spender: p2.to_owned(),
+                            spender: p2.en().to_owned(),
+                            spender_msg: Some(msg!(Permit2CheckerNamed, who: word(p2))),
                             token: value::checksum(token),
                             amount_raw: amount.to_string(),
                             expiration_unix: Some(expiration.to_string()),
@@ -3893,89 +4913,80 @@ pub(crate) fn chain_view(
                         }),
                     });
                     if nonce == *signed {
-                        v.facts.push(Fact { label: format!("{p2} nonce"), value: format!("current: {nonce}"), basis: basis.clone(), typed: None });
+                        chain_fact(&mut v, &basis, msg!(TitleNonceOf, spender: word(p2)), msg!(NonceCurrent, nonce: big(&nonce)));
                     } else if nonce > *signed {
-                        finding(&mut v, "The nonce is already used", format!("{p2} expects nonce {nonce} for this token and spender; the signed nonce {signed} can no longer be used."));
+                        finding(&mut v, "The nonce is already used", msg!(Permit2NonceUsed,
+                            who: word(p2), nonce: big(&nonce), signed: big(signed)).into());
                     } else {
-                        finding(&mut v, "A later nonce", format!("{p2} expects nonce {nonce}; the signed nonce {signed} is not usable yet."));
+                        finding(&mut v, "A later nonce", msg!(Permit2NonceLater,
+                            who: word(p2), nonce: big(&nonce), signed: big(signed)).into());
                     }
                 }
             }
             Read::Permit2Nonce { bit } => {
-                let p2 = if plan.roles.iter().any(|r| r == IMPOSTOR) { "The verifying contract" } else { "Permit2" };
+                let p2 = if plan.roles.iter().any(|r| r.text == IMPOSTOR) { super::msg::MsgWord::SubjectVerifyingContract } else { super::msg::MsgWord::SubjectPermit2 };
                 if let Some(bitmap) = w0 {
                     if (bitmap >> *bit) & BigUint::from(1u8) == BigUint::from(1u8) {
-                        finding(&mut v, "The nonce is already used", format!("{p2} has marked this signature's nonce as used: it can no longer be used."));
+                        finding(&mut v, "The nonce is already used", msg!(Permit2NonceMarkedUsed, who: word(p2)).into());
                     } else {
-                        v.facts.push(Fact { label: format!("{p2} nonce"), value: "unused".into(), basis: basis.clone(), typed: None });
+                        chain_fact(&mut v, &basis, msg!(TitleNonceOf, spender: word(p2)), msg!(NonceUnused));
                     }
                 }
             }
             Read::SafeOwners => match addresses(a.as_ref()) {
                 Some(owners) => {
-                    v.facts.push(Fact {
-                        label: "Safe owners".into(),
-                        value: owners.iter().map(|o| value::hex(o)).collect::<Vec<_>>().join(", "),
-                        basis: basis.clone(),
-                        typed: None,
-                    });
+                    chain_fact(&mut v, &basis, "Safe owners", msg!(ItemList, items: list(
+                        owners.iter().map(|o| super::msg::slot::addr(value::hex(o))).collect(),
+                        super::msg::MsgSep::Comma
+                    )));
                     if !owners.contains(&plan.signer) {
-                        finding(&mut v, "The signer is not an owner", format!(
-                            "{} is not among the Safe's owners: the Safe does not count this signature.",
-                            value::hex(&plan.signer)
-                        ));
+                        finding(&mut v, "The signer is not an owner",
+                            msg!(SignerNotSafeOwner, signer: addr(value::hex(&plan.signer))).into());
                     }
                 }
-                None => finding(&mut v, "Not a Safe, as far as it answers", "The verifying contract does not answer getOwners().".into()),
+                None => finding(&mut v, "Not a Safe, as far as it answers", msg!(NoGetOwners).into()),
             },
             Read::SafeThreshold => {
                 if let Some(t) = w0 {
-                    v.facts.push(Fact { label: "Safe threshold".into(), value: format!("{t} signature(s) needed"), basis: basis.clone(), typed: None });
+                    chain_fact(&mut v, &basis, "Safe threshold", msg!(SafeThresholdNeeded, n: value(count_or_big(&t))));
                 }
             }
             Read::SafeNonce { signed } => match w0 {
-                Some(n) if n == *signed => v.facts.push(Fact { label: "Safe nonce".into(), value: format!("current: {n}, the next transaction to execute"), basis: basis.clone(), typed: None }),
-                Some(n) if n > *signed => finding(&mut v, "The nonce is already used", format!("The Safe's nonce is {n}: a transaction with nonce {signed} was executed already, so this one can no longer be.")),
-                Some(n) => finding(&mut v, "A later nonce", format!("The Safe's nonce is {n}: this transaction (nonce {signed}) can execute only after the ones before it.")),
+                Some(n) if n == *signed => chain_fact(&mut v, &basis, "Safe nonce", msg!(SafeNonceCurrent, nonce: big(&n))),
+                Some(n) if n > *signed => finding(&mut v, "The nonce is already used",
+                    msg!(SafeNonceAlreadyUsed, nonce: big(&n), signed: big(signed)).into()),
+                Some(n) => finding(&mut v, "A later nonce", msg!(SafeNonceLater, nonce: big(&n), signed: big(signed)).into()),
                 None => {}
             },
             Read::SafeVersion => {
                 if let Some(version) = a.as_deref().and_then(simulate::abi_string) {
-                    v.facts.push(Fact { label: "Safe version".into(), value: version, basis: Basis::claim("the Safe's own VERSION(), read on chain"), typed: None });
+                    let m = msg!(RequestValue, text: quote(&version, super::msg::QuoteBy::Contract));
+                    v.facts.push(Fact { label_msg: None, msg: Some(m), label: "Safe version".into(), value: version, basis: Basis::claim(crate::msg!(BasisTheSafeSOwnVERSIONReadOn)), typed: None });
                 }
             }
             Read::NftOwner { collection, id, offerer } => {
                 match a.as_ref().filter(|a| a.len() == 32).map(|a| <[u8; 20]>::try_from(&a[12..]).unwrap_or_default()) {
                     Some(owner) if owner == *offerer => {}
-                    Some(owner) => finding(&mut v, "The offerer does not own an offered item", format!(
-                        "{} #{id} belongs to {}, not the offerer: the order cannot be filled while it does.",
-                        value::hex(collection),
-                        value::hex(&owner)
-                    )),
+                    Some(owner) => finding(&mut v, "The offerer does not own an offered item", msg!(NftNotOfferers,
+                        collection: addr(value::hex(collection)), id: big(id), owner: addr(value::hex(&owner))
+                    ).into()),
                     None => {}
                 }
             }
             Read::NftOperator { collection, operator } => match w0 {
-                Some(one) if one == BigUint::from(1u8) => v.facts.push(Fact {
-                    label: format!("Approval of {}", value::hex(collection)),
-                    value: format!("{operator} may move the offerer's items of this collection"),
-                    basis: basis.clone(),
-                    typed: None,
-                }),
-                Some(_) => finding(&mut v, "The order cannot be filled yet", format!(
-                    "The offerer has not approved {operator} on {}: the offered items cannot move until it does, so \
-                     the order cannot be filled as it stands.",
-                    value::hex(collection)
-                )),
-                None => finding(&mut v, "No approval answered", format!(
-                    "{} does not answer isApprovedForAll: whether the items can move is not known.",
-                    value::hex(collection)
-                )),
+                Some(one) if one == BigUint::from(1u8) => chain_fact(&mut v, &basis,
+                    msg!(TitleApprovalOf, collection: addr(value::hex(collection))),
+                    msg!(OperatorMayMoveItems, operator: name(operator))),
+                Some(_) => finding(&mut v, "The order cannot be filled yet", msg!(OperatorNotApproved,
+                    operator: name(operator), collection: addr(value::hex(collection))
+                ).into()),
+                None => finding(&mut v, "No approval answered",
+                    msg!(OperatorUnanswered, collection: addr(value::hex(collection))).into()),
             },
             Read::SeaportCounter { signed } => match w0 {
-                Some(c) if c == *signed => v.facts.push(Fact { label: "Seaport counter".into(), value: format!("current: {c}"), basis: basis.clone(), typed: None }),
-                Some(c) => finding(&mut v, "The order is cancelled", format!("The offerer's counter is {c}, not the signed {signed}: Seaport no longer accepts this order.")),
-                None => finding(&mut v, "No counter answered", "The verifying contract does not answer getCounter().".into()),
+                Some(c) if c == *signed => chain_fact(&mut v, &basis, "Seaport counter", msg!(NonceCurrent, nonce: big(&c))),
+                Some(c) => finding(&mut v, "The order is cancelled", msg!(SeaportCancelled, counter: big(&c), signed: big(signed)).into()),
+                None => finding(&mut v, "No counter answered", msg!(NoGetCounter).into()),
             },
         }
     }
@@ -3989,7 +5000,7 @@ pub(crate) fn chain_view(
         };
         let code = &account.code;
         if code.is_empty() {
-            let title = match role.as_str() {
+            let title = match role.text.as_str() {
                 "The spender" => Some("The spender has no code"),
                 "Permit2" | "The token" | "The Safe" | IMPOSTOR => {
                     Some("No contract at the verifying address")
@@ -4008,79 +5019,113 @@ pub(crate) fn chain_view(
                              and until then no contract's code runs for it.",
                             value::hex(a),
                             read.block
-                        ),
+                        )
+                        .into(),
                     );
                     if let Some(f) = v.findings.last_mut() {
                         f.typed = Some(super::StatementDetail::NoCodeAt {
-                            role: role.clone(),
+                            role: role.text.clone(),
+                            role_msg: super::msg::title_of(role),
                             address: value::checksum(a),
                             block: read.block,
                         });
                     }
                 }
-                None => v.facts.push(Fact {
-                    label: role.clone(),
-                    value: format!(
-                        "{}: no code at block {}{}",
-                        value::hex(a),
-                        read.block,
-                        if *a == plan.signer {
-                            " (the signer)"
-                        } else {
-                            ""
-                        }
-                    ),
-                    basis: basis.clone(),
-                    typed: None,
-                }),
+                None => chain_fact(
+                    &mut v,
+                    &basis,
+                    role,
+                    if *a == plan.signer {
+                        msg!(PartyNoCodeSigner, address: addr(value::hex(a)), block: block(read.block))
+                    } else {
+                        msg!(PartyNoCode, address: addr(value::hex(a)), block: block(read.block))
+                    },
+                ),
             }
         } else if code.len() == 23 && code.starts_with(&[0xef, 0x01, 0x00]) {
-            v.facts.push(Fact {
-                label: role.clone(),
-                value: format!(
-                    "{}: an account delegated (EIP-7702) to {}",
-                    value::hex(a),
-                    value::hex(&code[3..])
-                ),
-                basis: basis.clone(),
-                typed: None,
-            });
+            chain_fact(
+                &mut v,
+                &basis,
+                role,
+                msg!(PartyDelegated,
+                address: addr(value::hex(a)), delegate: addr(value::hex(&code[3..]))),
+            );
         } else {
-            v.facts.push(Fact {
-                label: role.clone(),
-                value: format!(
-                    "{}: a contract ({} bytes of code)",
-                    value::hex(a),
-                    code.len()
-                ),
-                basis: basis.clone(),
-                typed: None,
-            });
+            chain_fact(
+                &mut v,
+                &basis,
+                role,
+                msg!(PartyContract, address: addr(value::hex(a)), bytes: bytes(code.len())),
+            );
             // Safe's own contracts, by their code.
             if let Some(d) = super::safe_deployments::by_code(code) {
+                let said = msg!(
+                    id = if value::hex(a) == d.address {
+                        super::msg::MsgId::CodeIsPublishedHere
+                    } else {
+                        super::msg::MsgId::CodeIsPublishedElsewhere
+                    };
+                    name: name(d.describe()),
+                    kind: name(d.kind),
+                    address: addr(d.address)
+                );
+                let label = msg!(TitleByItsCode, role: value(super::msg::title_slot(role)));
                 v.facts.push(Fact {
-                    label: format!("{role}, by its code"),
-                    value: format!(
-                        "{}: its code is that of the published {} deployment ({}){}",
-                        d.describe(),
-                        d.kind,
-                        d.address,
-                        if value::hex(a) == d.address {
-                            ", and this is that address"
-                        } else {
-                            ", deployed again here"
-                        }
-                    ),
-                    basis: Basis::verified(
-                        "the code's keccak256, computed here, equals the hash safe-deployments publishes for that \
-                         deployment (each checked against its code on Ethereum mainnet, November 2026)",
-                    ),
+                    label: label.text(),
+                    label_msg: Some(label),
+                    msg: Some(said.clone()),
+                    value: said.text(),
+                    basis: Basis::verified(crate::msg!(BasisTheCodeSKeccak256ComputedHereEquals)),
                     typed: None,
                 });
             }
         }
     }
 
+    // A Seaport amount that changes over time: what it is at the block read,
+    // as Seaport computes it (_locateCurrentAmount: linear, a consideration
+    // item rounded up), and whether it falls to zero (round 23, n09c).
+    for (item, token, start, end, from, to) in &plan.declines {
+        let t = BigUint::from(read.timestamp);
+        let now = if to <= from || t >= *to {
+            end.clone()
+        } else if t <= *from {
+            start.clone()
+        } else {
+            let duration = to - from;
+            let elapsed = &t - from;
+            let remaining = &duration - &elapsed;
+            (start * &remaining + end * &elapsed + &duration - BigUint::from(1u8)) / &duration
+        };
+        let zero = *end == BigUint::default();
+        let label = msg!(TitlePriceOfItemAtBlock, n: count(*item), block: block(read.block));
+        v.facts.push(Fact { label: label.text(), label_msg: Some(label), msg: None,
+            value: format!(
+                "{now} raw units of {token} at the time of block {} ({}): it moves from {start} at {} to {end} at \
+                 {}{}",
+                read.block,
+                utc(read.timestamp),
+                time(from, 256),
+                time(to, 256),
+                if zero { ", where it is zero" } else { "" }
+            ),
+            basis: Basis::verified(
+                crate::msg!(BasisComputedHereFromTheSignedAmountsAnd),
+            ),
+            typed: Some(super::StatementDetail::DutchAuction {
+                item: *item,
+                token: token.clone(),
+                start_raw: start.to_string(),
+                end_raw: end.to_string(),
+                start_unix: from.to_string(),
+                end_unix: to.to_string(),
+                falls_to_zero: zero,
+                at_block: Some(read.block),
+                block_unix: Some(read.timestamp),
+                now_raw: Some(now.to_string()),
+            }),
+        });
+    }
     for (label, n, bits) in &plan.deadlines {
         // Never, or never in practice: the grant says so already.
         if *n == max_of(*bits) || never(n) {
@@ -4090,7 +5135,7 @@ pub(crate) fn chain_view(
         if *n < now {
             // One token's allowance expiring is that item's, not the
             // signature's: the signature stays usable for the others.
-            let title = if label.starts_with(ALLOWANCE_FOR) {
+            let title = if allowance_for(label).is_some() {
                 ALLOWANCE_EXPIRED
             } else {
                 "Already expired"
@@ -4103,15 +5148,14 @@ pub(crate) fn chain_view(
                     time(n, *bits),
                     read.block,
                     utc(read.timestamp)
-                ),
+                )
+                .into(),
             );
             if let Some(f) = v.findings.last_mut() {
                 f.typed = Some(super::StatementDetail::PastDeadline {
-                    label: label.clone(),
-                    token: label
-                        .strip_prefix(ALLOWANCE_FOR)
-                        .and_then(value::address)
-                        .map(|a| value::checksum(&a)),
+                    label: label.text.clone(),
+                    label_msg: super::msg::title_of(label),
+                    token: allowance_for(label).map(|a| value::checksum(&a)),
                     deadline_unix: n.to_string(),
                     block: read.block,
                     block_unix: read.timestamp,
@@ -4119,21 +5163,16 @@ pub(crate) fn chain_view(
             }
         } else {
             let days = (n - &now) / BigUint::from(86_400u32);
-            v.facts.push(Fact {
-                label: label.clone(),
-                value: format!(
-                    "{} from the time of block {} ({}), read on chain",
-                    if days == BigUint::default() {
-                        "less than a day".to_owned()
-                    } else {
-                        format!("about {days} day(s)")
-                    },
-                    read.block,
-                    utc(read.timestamp)
-                ),
-                basis: basis.clone(),
-                typed: None,
-            });
+            chain_fact(
+                &mut v,
+                &basis,
+                label,
+                if days == BigUint::default() {
+                    msg!(DeadlineUnderADay, block: block(read.block), time: time(read.timestamp))
+                } else {
+                    msg!(DeadlineInDays, days: value(count_or_big(&days)), block: block(read.block), time: time(read.timestamp))
+                },
+            );
         }
     }
     v
@@ -4218,7 +5257,7 @@ mod tests {
                 .roles
                 .iter()
                 .map(|r| simulate::AccountState {
-                    code: code(r),
+                    code: code(&r.text),
                     ..simulate::AccountState::default()
                 })
                 .collect(),
@@ -4448,7 +5487,9 @@ mod tests {
         let plan = plan_of("permit2_single");
         let v = chain_view(
             &plan,
-            Some(&Err("the latest block could not be read: down".into())),
+            Some(&Err(
+                crate::msg!(SimLatestBlockUnread, why: nested(crate::msg!(TransportSaid, reason: quote("down", crate::inspect::msg::QuoteBy::Transport)))),
+            )),
             None,
         );
         assert!(v.facts.is_empty());
@@ -4592,6 +5633,46 @@ fn library_role(name: &str) -> Option<&'static str> {
     })
 }
 
+/// The effect's title when a Safe marks a message as signed (round 23).
+pub(crate) const SAFE_SIGNS_MESSAGE: &str = "The Safe marks a message as signed";
+
+/// `signMessage(bytes)`'s message, where `data` is exactly that call.
+fn sign_message_data(data: &[u8]) -> Option<Vec<u8>> {
+    let f = crate::calldata::parse_signature("signMessage(bytes)").ok()?;
+    if data.get(..4)? != f.selector() {
+        return None;
+    }
+    match crate::calldata::decode(&f.params, &data[4..])
+        .ok()?
+        .values
+        .first()?
+    {
+        crate::calldata::Value::Bytes(b) => Some(b.clone()),
+        _ => None,
+    }
+}
+
+/// A Safe's SafeMessage hash of `message`, as SignMessageLib's
+/// getMessageHash and the CompatibilityFallbackHandler compute it (Safe
+/// 1.3.0 and later: the domain is chainId and the Safe).
+pub(crate) fn safe_message_hash(chain: u64, safe: [u8; 20], message: &[u8]) -> [u8; 32] {
+    let word = |b: &[u8]| {
+        let mut w = [0u8; 32];
+        w[32 - b.len()..].copy_from_slice(b);
+        w
+    };
+    let mut d = keccak(b"EIP712Domain(uint256 chainId,address verifyingContract)").to_vec();
+    d.extend(word(&chain.to_be_bytes()));
+    d.extend(word(&safe));
+    let separator = keccak(&d);
+    let mut m = keccak(b"SafeMessage(bytes message)").to_vec();
+    m.extend(keccak(message));
+    let mut out = vec![0x19, 0x01];
+    out.extend(separator);
+    out.extend(keccak(&m));
+    keccak(&out)
+}
+
 /// MultiSend's packed calls in `data` (a `multiSend(bytes)` call): each
 /// call's operation and target; `None` if it is not one.
 /// One MultiSend call: operation, target, selector.
@@ -4677,7 +5758,55 @@ fn batch_row(
             }
         }
     }
-    row(format!("Batch call {}", k + 1), text)
+    let said = match batch_row_msg((op, to, value_wei, data), safe, coin) {
+        Some(m) => Said::checked(m, &text),
+        None => text.into(),
+    };
+    row(msg!(TitleBatchCallN, n: count(k + 1)), said)
+}
+
+/// [`batch_row`]'s text, as a message (`None` where a finding it appends has none).
+fn batch_row_msg(
+    (op, to, value_wei, data): (&u8, &[u8; 20], &BigUint, &Vec<u8>),
+    safe: Option<[u8; 20]>,
+    coin: &str,
+) -> Option<super::msg::Msg> {
+    use super::msg::{MsgSep, slot};
+    let op_ident = if *op == 1 { "DELEGATECALL" } else { "CALL" };
+    let call = if *value_wei > BigUint::default() {
+        msg!(BatchCallWithValue,
+            op: ident(op_ident),
+            to: addr(value::hex(to)),
+            amount: amount(value_wei, Some(18), Some(coin.to_owned())),
+            wei: big(value_wei)
+        )
+    } else {
+        msg!(BatchCall, op: ident(op_ident), to: addr(value::hex(to)))
+    };
+    if data.is_empty() {
+        return Some(msg!(BatchCallNoData, call: nested(call)));
+    }
+    let n = data.len();
+    let selector = value::hex(&data[..data.len().min(4)]);
+    if *op == 1 {
+        return Some(
+            msg!(BatchCallDelegate, call: nested(call), n: bytes(n), selector: hex(&selector), to: addr(value::hex(to))),
+        );
+    }
+    let scan = super::permissions::scan(*to, data, safe);
+    let found: Vec<_> = scan.risks.iter().chain(&scan.effects).collect();
+    if found.is_empty() {
+        return Some(
+            msg!(BatchCallData, call: nested(call), n: bytes(n), selector: hex(&selector)),
+        );
+    }
+    let effects = found
+        .iter()
+        .map(|f| f.msg.clone().map(slot::nested))
+        .collect::<Option<Vec<_>>>()?;
+    Some(
+        msg!(BatchCallDataSays, call: nested(call), n: bytes(n), selector: hex(&selector), effects: list(effects, MsgSep::Colon)),
+    )
 }
 
 fn multisend_ops(data: &[u8]) -> Option<Vec<Packed>> {
@@ -4728,7 +5857,7 @@ pub(crate) fn explain_library(
     let Some(code) = plan
         .roles
         .iter()
-        .position(|r| r == "The call's target")
+        .position(|r| r.text == "The call's target")
         .and_then(|i| read.accounts.get(i))
         .map(|a| &a.code)
     else {
@@ -4745,6 +5874,18 @@ pub(crate) fn explain_library(
          DELEGATECALLed, which {role}. It runs as the Safe, so what it does is done by the Safe itself.",
         d.describe()
     );
+    // The same, typed: one sentence per library (a small closed set).
+    let library_id = match d.name {
+        "MultiSendCallOnly" => Some(super::msg::MsgId::LibraryMultiSendCallOnly),
+        "MultiSend" => Some(super::msg::MsgId::LibraryMultiSend),
+        "SignMessageLib" => Some(super::msg::MsgId::LibrarySignMessageLib),
+        "CreateCall" => Some(super::msg::MsgId::LibraryCreateCall),
+        "SafeMigration" => Some(super::msg::MsgId::LibrarySafeMigration),
+        "SafeToL2Migration" => Some(super::msg::MsgId::LibrarySafeToL2Migration),
+        _ => None,
+    };
+    let mut library_msg = library_id
+        .map(|id| super::msg::Msg::new(id, vec![("name", super::msg::slot::name(d.describe()))]));
     if d.name == "MultiSend" || d.name == "MultiSendCallOnly" {
         let Some(ops) = multisend_ops(&call.data) else {
             return;
@@ -4758,6 +5899,8 @@ pub(crate) fn explain_library(
             ops.len(),
             if ops.len() == 1 { "" } else { "s" }
         ));
+        library_msg =
+            library_msg.map(|m| msg!(LibraryWithBatch, library: nested(m), n: count(ops.len())));
         // Calls in the batch to the Safe's own management, as if direct.
         let mut names: Vec<&str> = Vec::new();
         for (_, target, selector) in &ops {
@@ -4779,19 +5922,48 @@ pub(crate) fn explain_library(
                 .iter()
                 .any(|r| r.title == "Changes the Safe itself")
         {
-            sig.risks.push(Finding {
-                title: "Changes the Safe itself".into(),
-                detail: format!(
-                    "{} in the batch {} to the Safe's own {}: {} who controls the Safe or what can act for it.",
-                    if names.len() == 1 { "A call" } else { "Calls" },
-                    if names.len() == 1 { "is" } else { "are" },
-                    names.join(", "),
-                    if names.len() == 1 { "it changes" } else { "they change" }
-                ),
-                basis: signed(),
-                typed: None,
-            });
+            let names_list = super::msg::slot::list(
+                names.iter().map(super::msg::slot::func).collect(),
+                super::msg::MsgSep::Comma,
+            );
+            let m = msg!(BatchChangesSafe, names: value(names_list), n: count(names.len()));
+            sig.risks.push(super::msg::finding_msg(
+                "Changes the Safe itself",
+                m,
+                signed(),
+            ));
         }
+    }
+    // SignMessageLib's signMessage(bytes): the Safe marks the message's
+    // SafeMessage hash as signed (round 23): any contract asking the Safe
+    // (ERC-1271) whether it signed that message is then told it did.
+    if d.name == "SignMessageLib"
+        && let Some(message) = sign_message_data(&call.data)
+    {
+        let chain = call.chain_id.unwrap_or(plan.chain_id);
+        let hash = safe_message_hash(chain, call.safe, &message);
+        let safe = value::checksum(&call.safe);
+        sig.effects.push(Finding { title_msg: None, msg: None,
+            title: SAFE_SIGNS_MESSAGE.into(),
+            detail: format!(
+                "Executed, the Safe {safe} marks the message's SafeMessage hash {} ({} bytes of message) as \
+                 signed in its own storage (SignMessageLib's signedMessages): any contract that then asks the \
+                 Safe (ERC-1271) whether it signed that message is told it did. What the message means is not \
+                 stated by it.",
+                value::hex(&hash),
+                message.len()
+            ),
+            basis: Basis::verified(
+                "the hash computed here as SignMessageLib's getMessageHash does (keccak(0x19 0x01 ‖ the Safe's \
+                 domain separator ‖ hashStruct(SafeMessage)))",
+            ),
+            typed: Some(super::StatementDetail::SafeSignsMessage {
+                safe,
+                message_bytes: u32::try_from(message.len()).unwrap_or(u32::MAX),
+                message_hash: value::hex(&hash),
+                may_be_hash: message.len() == 32,
+            }),
+        });
     }
     let before = sig.risks.len();
     sig.risks.retain(|r| r.title != "DELEGATECALL");
@@ -4799,12 +5971,11 @@ pub(crate) fn explain_library(
         return;
     }
     sig.effects.push(Finding {
+        msg: library_msg.filter(|m| m.text() == detail),
+        title_msg: Some(msg!(TitleDelegatecallTo, target: name(d.describe()))),
         title: format!("DELEGATECALL to {}", d.describe()),
         detail,
-        basis: Basis::verified(
-            "the target's code, read on chain, hashed here and found among Safe's published deployments \
-             (safe-deployments, each checked against mainnet); the call's operation read from the signed message",
-        ),
+        basis: Basis::verified(crate::msg!(BasisSafeTargetCode)),
         typed: None,
     });
 }

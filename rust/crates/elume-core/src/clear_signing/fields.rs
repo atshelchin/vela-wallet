@@ -645,7 +645,7 @@ fn coerce(resolved: Resolved, format: &str) -> Arg {
     }
 }
 
-/// elume cannot decrypt (no `resolveDecryptedValue`): a well-formed
+/// Elume cannot decrypt (no `resolveDecryptedValue`): a well-formed
 /// `encryption` is always "could not decrypt"; a malformed one is fatal.
 fn decrypt(encryption: &Value, ctx: &Ctx<'_>) -> Result<Warning, Warning> {
     let scheme = spec::text(encryption, "scheme");

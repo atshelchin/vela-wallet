@@ -333,11 +333,29 @@ fn more_value_than_the_balance_is_refused() {
 
 #[test]
 fn rules_follow_the_block() {
+    use super::chains::{Point, Rules};
     use revm::primitives::hardfork::SpecId;
-    assert_eq!(spec(1, 23_935_694), SpecId::OSAKA);
-    assert_eq!(spec(1, 23_935_693), SpecId::PRAGUE);
-    assert_eq!(spec(1, 19_426_587), SpecId::CANCUN);
-    assert_eq!(spec(8453, 1), SpecId::OSAKA);
+    let at = |chain, block, time| {
+        Rules::of(
+            chain,
+            Point {
+                block,
+                time,
+                arbos: None,
+            },
+        )
+        .spec
+    };
+    // Osaka from its time (block 23,935,694), Prague before it.
+    assert_eq!(at(1, 23_935_694, 1_764_798_551), SpecId::OSAKA);
+    assert_eq!(at(1, 23_935_693, 1_764_798_539), SpecId::PRAGUE);
+    assert_eq!(at(1, 19_426_587, 1_710_338_135), SpecId::CANCUN);
+    // Before Berlin, the forks of their time (no longer all Istanbul).
+    assert_eq!(at(1, 8_000_000, 1_560_000_000), SpecId::PETERSBURG);
+    assert_eq!(at(1, 4_000_000, 1_500_000_000), SpecId::SPURIOUS_DRAGON);
+    assert_eq!(at(1, 1_000_000, 1_450_000_000), SpecId::FRONTIER);
+    // Base's first block: Bedrock, Ethereum's Merge rules.
+    assert_eq!(at(8453, 0, 1_686_789_347), SpecId::MERGE);
 }
 
 #[test]
@@ -428,6 +446,76 @@ fn on_chain(chain_id: u64, pre: &Prestate, to: [u8; 20]) -> CallResult {
     outcome.calls[0].clone()
 }
 
+/// Calls `target` (any address) with no data and stops.
+fn caller_at(target: [u8; 20]) -> Vec<u8> {
+    let mut code = vec![0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x73];
+    code.extend(target);
+    code.extend([0x5a, 0xf1, 0x00]);
+    code
+}
+
+/// Off Ethereum, an account whose code is one byte other than STOP is one
+/// of the chain's built-ins (Arc's native-coin authority carries 0x01,
+/// Tempo's and Base's tokens 0xef, Arbitrum's precompiles 0xfe): a run that
+/// enters it is inconclusive, naming it; STOP alone is ordinary code, and
+/// on Ethereum nothing changes.
+#[test]
+fn a_one_byte_built_in_is_inconclusive_off_mainnet() {
+    let builtin = {
+        let mut a = [0u8; 20];
+        a[0] = 0x18;
+        a
+    };
+    let caller = [0x83; 20];
+    for byte in [0xfe, 0xef, 0x01, 0x00] {
+        let mut pre = full();
+        pre.accounts.insert(
+            builtin,
+            AccountState {
+                code: vec![byte],
+                ..AccountState::default()
+            },
+        );
+        pre.accounts.insert(
+            caller,
+            AccountState {
+                code: caller_at(builtin),
+                ..AccountState::default()
+            },
+        );
+        let off = on_chain(5_999_999, &pre, caller);
+        if byte == 0x00 {
+            assert!(
+                matches!(off, CallResult::Success { .. }),
+                "{byte:#04x}: {off:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    &off,
+                    CallResult::Inconclusive { reason, builtin: Some(b), .. }
+                        if *b == builtin && reason.contains("0x1800000000000000000000000000000000000000")
+                ),
+                "{byte:#04x}: {off:?}"
+            );
+            // Called directly too.
+            assert!(matches!(
+                on_chain(5_999_999, &pre, builtin),
+                CallResult::Inconclusive {
+                    builtin: Some(_),
+                    ..
+                }
+            ));
+        }
+        // On Ethereum, the code is run as code: never inconclusive.
+        let main = on_chain(1, &pre, caller);
+        assert!(
+            !matches!(main, CallResult::Inconclusive { .. }),
+            "{byte:#04x}: {main:?}"
+        );
+    }
+}
+
 #[test]
 fn a_chain_specific_precompile_is_inconclusive() {
     let mut pre = full();
@@ -470,7 +558,7 @@ fn a_chain_specific_precompile_is_inconclusive() {
     for to in [calls_arbsys, calls_marker] {
         let result = on_chain(42161, &pre, to);
         assert!(
-            matches!(&result, CallResult::Inconclusive { reason } if reason.contains("chain 42161")),
+            matches!(&result, CallResult::Inconclusive { reason, .. } if reason.contains("chain 42161")),
             "{result:?}"
         );
     }
@@ -888,7 +976,7 @@ pub enum Effect {
 enum Event {
     Progress(#[allow(dead_code)] Progress),
     Done(Box<Simulation>),
-    Read(Box<Result<StateRead, String>>),
+    Read(Box<Result<StateRead, Fail>>),
 }
 
 /// A node serving the latest block (STATE_NUMBER) and its parents, answering state
@@ -1064,7 +1152,7 @@ fn drive_with(node: &Node, calls: Vec<Call>, settings: Settings, assume: Premise
 }
 
 /// [`read`] against the scripted node.
-fn drive_read(node: &Node, calls: Vec<Call>, accounts: Vec<[u8; 20]>) -> Result<StateRead, String> {
+fn drive_read(node: &Node, calls: Vec<Call>, accounts: Vec<[u8; 20]>) -> Result<StateRead, Fail> {
     let settings = Settings {
         private_rpc: false,
         ..Settings::default()
@@ -1271,7 +1359,7 @@ fn an_access_list_reads_first_what_would_take_too_many_rounds() {
     assert_eq!(
         sim.listed_by,
         vec![RpcUsed::Private],
-        "named as elume's RPC"
+        "named as Elume's RPC"
     );
     // Asked of the node with the call itself, on the pinned block.
     let log = node.log.borrow();
@@ -1291,7 +1379,7 @@ fn an_access_list_reads_first_what_would_take_too_many_rounds() {
 
 #[test]
 fn an_access_list_is_never_asked_of_a_public_rpc() {
-    // It carries the call itself: only the user's RPC or elume's own see it.
+    // It carries the call itself: only the user's RPC or Elume's own see it.
     let mut node = Node::new();
     node.access_list = Some(chase_list());
     let sim = drive(&node, vec![call(CHASER, BigUint::default(), &[])]);
@@ -1768,6 +1856,12 @@ fn call_of(t: &Value) -> Call {
         data: hexbytes(&t["input"]),
         gas: u64::try_from(quantity_of(&t["gas"])).ok(),
         gas_price: u128::try_from(quantity_of(&t["gasPrice"])).ok(),
+        blob_hashes: t["blobVersionedHashes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|h| value::decode_hex(h.as_str()?)?.try_into().ok())
+            .collect(),
         access_list: t["accessList"]
             .as_array()
             .into_iter()
@@ -1817,6 +1911,7 @@ fn receipt_logs(receipt: &Value) -> Vec<Log> {
 /// Replays `calls` in block `block` on its parent's state, answering RPC from
 /// `recorded`; reads it lacks go to `needs`, answers it used to `used`.
 fn run_replay(
+    chain_id: u64,
     calls: Vec<Call>,
     block: [u8; 32],
     recorded: &Answers,
@@ -1828,7 +1923,7 @@ fn run_replay(
         ..Settings::default()
     };
     let mut cmd: Command<Effect, Event> = Command::new(|ctx| async move {
-        let sim = replay(&ctx, &settings, 1, &calls, block, Event::Progress).await;
+        let sim = replay(&ctx, &settings, chain_id, &calls, block, Event::Progress).await;
         ctx.send_event(Event::Done(Box::new(sim)));
     });
     let mut events = Vec::new();
@@ -1843,7 +1938,13 @@ fn run_replay(
                 Effect::Http(mut r) => r
                     .resolve(HttpResponse::Ok {
                         status: 200,
-                        body: json!({ "chainId": 1, "rpc": [] }).to_string(),
+                        // One endpoint, answered from the recording (keyed by
+                        // method and params, never by URL).
+                        body: json!({
+                            "chainId": chain_id,
+                            "rpc": if chain_id == 1 { json!([]) } else { json!(["https://recorded.invalid"]) }
+                        })
+                        .to_string(),
                     })
                     .unwrap(),
                 Effect::Rpc(mut r) => {
@@ -1900,7 +2001,7 @@ fn compare_tx(
         }
         CallResult::Invalid(e) => return Err(format!("refused: {e}")),
         CallResult::NotRun => return Err("not run".into()),
-        CallResult::Inconclusive { reason } => return Err(format!("inconclusive: {reason}")),
+        CallResult::Inconclusive { reason, .. } => return Err(format!("inconclusive: {reason}")),
     };
     let mut diffs = Vec::new();
     if ok != (receipt["status"] == "0x1") {
@@ -1976,6 +2077,7 @@ fn replay_case(
         .map_or(txs.len() - 1, |t| usize::try_from(t).unwrap());
     let block: [u8; 32] = hexbytes(&case["blockHash"]).try_into().unwrap();
     let sim = run_replay(
+        case["chainId"].as_u64().unwrap_or(1),
         txs.iter().map(call_of).collect(),
         block,
         recorded,
@@ -1984,7 +2086,7 @@ fn replay_case(
     );
     let report = match sim.result {
         Ok(report) => report,
-        Err(e) => return (Verdict::Incomplete(e), 0, 0),
+        Err(e) => return (Verdict::Incomplete(e.text()), 0, 0),
     };
     let receipts = case["receipts"].as_array().unwrap();
     let (mut context, mut context_matched) = (0, 0);
@@ -2009,9 +2111,9 @@ fn replay_case(
     (verdict, context, context_matched)
 }
 
-// --- ERC-4337: elume's approximation against what handleOps did ---------------
+// --- ERC-4337: Elume's approximation against what handleOps did ---------------
 
-/// One user operation: elume's approximation (the EntryPoint calling the
+/// One user operation: Elume's approximation (the EntryPoint calling the
 /// account with its callData) against the bundle's actual execution.
 #[derive(Debug, Default)]
 struct OpTally {
@@ -2183,7 +2285,7 @@ fn measure_4337(
     if approximated.is_empty() {
         return;
     }
-    let sim = run_replay(calls, block, recorded, needs, used);
+    let sim = run_replay(1, calls, block, recorded, needs, used);
     let Ok(report) = sim.result else {
         tally
             .notes
@@ -2349,6 +2451,20 @@ fn env_of(header: &Value) -> Env {
         coinbase: address_of(&header["miner"]).unwrap(),
         prevrandao: word32(&header["mixHash"]),
         basefee: u64::try_from(quantity_of(&header["baseFeePerGas"])).unwrap_or_default(),
+        difficulty: {
+            let d = quantity_of(&header["difficulty"]).to_bytes_be();
+            let mut out = [0u8; 32];
+            out[32 - d.len()..].copy_from_slice(&d);
+            out
+        },
+        blob: header["excessBlobGas"]
+            .as_str()
+            .map_or(super::BlobInput::None, |_| super::BlobInput::Own {
+                excess: u64::try_from(quantity_of(&header["excessBlobGas"])).unwrap(),
+            }),
+        l1_number: header["l1BlockNumber"]
+            .as_str()
+            .map(|_| u64::try_from(quantity_of(&header["l1BlockNumber"])).unwrap()),
         charge_fees: true,
         stop_on_failure: false,
         max_rounds: 0,
@@ -2467,7 +2583,9 @@ fn replay_trace(case: &Value) -> TraceVerdict {
         CallResult::Revert { gas_used, .. } | CallResult::Halt { gas_used, .. } => {
             (false, *gas_used, Vec::new())
         }
-        CallResult::Inconclusive { reason } => return TraceVerdict::Inconclusive(reason.clone()),
+        CallResult::Inconclusive { reason, .. } => {
+            return TraceVerdict::Inconclusive(reason.clone());
+        }
         CallResult::Invalid(e) => {
             // The chain included it; refusing it is a status mismatch.
             d.status = Some(format!("refused: {e}"));
@@ -2608,7 +2726,7 @@ fn compare_creations(ours: &[Creation], calls: &Value, receipt: &Value) -> Optio
     (!problems.is_empty()).then(|| problems.join("; "))
 }
 
-/// elume's ERC-4337 approximation for each op of a handleOps sample, on the
+/// Elume's ERC-4337 approximation for each op of a handleOps sample, on the
 /// bundle's own prestate, against the op's UserOperationEvent and logs.
 /// `assumed`: storage to add to the prestate (`account → slot → value`), for
 /// the exploratory pass of [`replay_corpus`]; empty for the strict one.
@@ -3098,7 +3216,7 @@ fn keep_fixture(case: &Value, recorded: &Answers, used: &BTreeSet<String>, outco
 /// Replays a recorded corpus (rust/tools/sim-replay: `corpus.mjs` then
 /// `record.mjs`) and reports, per category, how the target transactions
 /// compare with what the chain recorded (status, gas, logs, and the state
-/// diff where traced), plus elume's ERC-4337 approximation against each
+/// diff where traced), plus Elume's ERC-4337 approximation against each
 /// handleOps bundle. Reads the recording lacks go to `needs.jsonl`. With
 /// `ELUME_REPLAY_KEEP=1`, every mismatch and incomplete case is kept as a
 /// fixture in `simulate/fixtures/replay/`.
@@ -3291,7 +3409,7 @@ fn replay_regression_fixtures() {
     }
 }
 
-/// Ethereum's rules, as elume runs them, on Arbitrum One and BNB Chain:
+/// Ethereum's rules, as Elume runs them, on Arbitrum One and BNB Chain:
 /// 40 transactions sampled uniformly from each (rust/tools/sim-replay
 /// chains.mjs; `fixtures/chains/`), replayed on their traced prestate and
 /// compared with what each chain recorded, every dimension apart. Fees are
@@ -3322,7 +3440,7 @@ fn other_chains_replay_as_their_traces_record() {
                 TraceVerdict::Incomplete(_) => incomplete += 1,
                 TraceVerdict::Inconclusive(r) => {
                     // Only Arbitrum's precompiles, named.
-                    assert!(r.contains("chain-specific precompile"), "{name}: {r}");
+                    assert!(r.contains("(ArbitrumPrecompile)"), "{name}: {r}");
                     inconclusive += 1;
                 }
             }
@@ -3412,4 +3530,1089 @@ fn a_permit2_custom_error_is_named() {
 
 fn value_selector(sig: &str) -> [u8; 4] {
     keccak(sig.as_bytes())[..4].try_into().unwrap()
+}
+
+// --- Each network's rules (chains.rs) ----------------------------------------
+
+/// 2026-11-22 00:00 UTC.
+const NOW: u64 = 1_795_305_600;
+const PROBE: [u8; 20] = [0x91; 20];
+
+/// A block at `time` with this header's mixHash, difficulty, blob excess
+/// and (Arbitrum) Ethereum block number.
+fn env_on(
+    time: u64,
+    mix: [u8; 32],
+    difficulty: u64,
+    blob: super::BlobInput,
+    l1: Option<u64>,
+) -> Env {
+    Env {
+        // Block-keyed networks (Polygon, Gnosis, Kaia) are past their latest
+        // fork here; the others go by time.
+        number: 100_000_000,
+        timestamp: time,
+        prevrandao: mix,
+        difficulty: word(difficulty),
+        blob,
+        l1_number: l1,
+        gas_limit: 100_000_000,
+        ..env()
+    }
+}
+
+/// ArbOS `v` in a mixHash.
+fn arbos(v: u64) -> [u8; 32] {
+    let mut m = [0u8; 32];
+    m[16..24].copy_from_slice(&v.to_be_bytes());
+    m
+}
+
+/// Code that returns the word one opcode pushes.
+fn returns(op: u8) -> Vec<u8> {
+    vec![op, 0x60, 0, 0x52, 0x60, 0x20, 0x60, 0, 0xf3]
+}
+
+fn with_code(mut pre: Prestate, at: [u8; 20], code: Vec<u8>) -> Prestate {
+    pre.accounts.insert(
+        at,
+        AccountState {
+            code,
+            ..AccountState::default()
+        },
+    );
+    pre
+}
+
+fn run_on(chain: u64, env: &Env, pre: &Prestate, c: Call) -> CallResult {
+    // The engine credits the block's coinbase: Polygon's is its own.
+    let mut pre = pre.clone();
+    // Arc: NativeCoinControl and the sender's blocklist slot, read by the
+    // transaction's own checks (empty: not listed), where a test sets none.
+    let control = super::arc::CONTROL.into_array();
+    pre.accounts.entry(control).or_default();
+    let slot =
+        super::arc::blocklist_slot(revm::primitives::Address::from(c.from)).to_be_bytes::<32>();
+    pre.storage.entry((control, slot)).or_insert([0; 32]);
+    let polygon_coinbase = decode_hex("0x7ee41d8a25641000661b1ef5e6ae8a00400466b0").unwrap();
+    pre.accounts
+        .entry(polygon_coinbase.try_into().unwrap())
+        .or_default();
+    let (outcome, needs) = evm::run(&pre, env, chain, &[c], &[]);
+    assert!(needs.is_empty(), "{needs:?}");
+    outcome.calls[0].clone()
+}
+
+fn output(r: &CallResult) -> BigUint {
+    match r {
+        CallResult::Success { output, .. } => BigUint::from_bytes_be(output),
+        r => panic!("{r:?}"),
+    }
+}
+
+fn stop_of(r: &CallResult) -> super::Stop {
+    match r {
+        CallResult::Inconclusive { stop, .. } => *stop,
+        r => panic!("not inconclusive: {r:?}"),
+    }
+}
+
+/// PREVRANDAO is the header's difficulty where it is not zero (BNB Chain's
+/// 2, Polygon's and Avalanche's and Arbitrum's 1), else its mixHash; Arc's
+/// is always zero.
+#[test]
+fn prevrandao_follows_the_header() {
+    let pre = with_code(full(), PROBE, returns(0x44));
+    let mix = [0x5a; 32];
+    let none = super::BlobInput::None;
+    let on = |chain, difficulty| {
+        output(&run_on(
+            chain,
+            &env_on(NOW, mix, difficulty, none, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        ))
+    };
+    assert_eq!(on(56, 2), BigUint::from(2u8));
+    assert_eq!(on(137, 1), BigUint::from(1u8));
+    assert_eq!(on(1, 0), BigUint::from_bytes_be(&mix));
+    assert_eq!(on(5042, 0), BigUint::default());
+    // DIFFICULTY before the Merge: the header's.
+    let pow = Env {
+        number: 15_000_000,
+        ..env_on(1_650_000_000, mix, 11_055_787_484_078_698, none, None)
+    };
+    assert_eq!(
+        output(&run_on(1, &pow, &pre, call(PROBE, BigUint::default(), &[]))),
+        BigUint::from(11_055_787_484_078_698u64)
+    );
+    // Where Elume does not know what it reads: inconclusive.
+    let monad = run_on(
+        143,
+        &env_on(NOW, mix, 0, none, None),
+        &pre,
+        call(PROBE, BigUint::default(), &[]),
+    );
+    assert_eq!(
+        stop_of(&monad),
+        super::Stop::Opcode {
+            opcode: 0x44,
+            why: super::chains::OpWhy::Unknown
+        }
+    );
+}
+
+/// BLOBBASEFEE: from the block's own excess blob gas (mainnet block
+/// 24,200,000's on-chain value), or the next block's after the state's;
+/// 1 on the OP Stack; the gwei minimum on Gnosis; an opcode Polygon lacks;
+/// not known on a network Elume's table lacks.
+#[test]
+fn blob_base_fee_follows_the_header() {
+    use super::BlobInput;
+    let pre = with_code(full(), PROBE, returns(0x4a));
+    let at = |chain, time, blob| {
+        run_on(
+            chain,
+            &env_on(time, [0; 32], 0, blob, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        )
+    };
+    let own = BlobInput::Own {
+        excess: 170_475_583,
+    };
+    assert_eq!(output(&at(1, NOW, own)), BigUint::from(2_168_784u32));
+    // After the state's block: the next block's excess, then its fee.
+    let after = BlobInput::Parent {
+        excess: 170_475_583,
+        used: 0,
+        basefee: 1,
+    };
+    let next = super::chains::next_excess_blob_gas(
+        super::chains::Rules::of(
+            1,
+            super::chains::Point {
+                block: 24_200_000,
+                time: NOW,
+                arbos: None,
+            },
+        )
+        .blob
+        .eth()
+        .unwrap(),
+        170_475_583,
+        0,
+        1,
+    );
+    assert!(next < 170_475_583);
+    assert!(output(&at(1, NOW, after)) < BigUint::from(2_168_784u32));
+    assert_eq!(output(&at(10, NOW, own)), BigUint::from(1u8));
+    let gnosis = Env {
+        number: 46_000_000,
+        ..env_on(NOW, [0; 32], 0, BlobInput::Own { excess: 0 }, None)
+    };
+    assert_eq!(
+        output(&run_on(
+            100,
+            &gnosis,
+            &pre,
+            call(PROBE, BigUint::default(), &[])
+        )),
+        BigUint::from(1_000_000_000u32)
+    );
+    assert!(matches!(
+        stop_of(&at(137, NOW, own)),
+        super::Stop::Opcode {
+            opcode: 0x4a,
+            why: super::chains::OpWhy::Absent
+        }
+    ));
+    assert!(matches!(
+        stop_of(&at(999_999, NOW, own)),
+        super::Stop::Opcode {
+            opcode: 0x4a,
+            why: super::chains::OpWhy::Unknown
+        }
+    ));
+}
+
+/// Arbitrum: NUMBER is Ethereum's block number (the header's
+/// `l1BlockNumber`, else its mixHash bytes 8..16); BLOCKHASH answers from
+/// ArbOS's store, which Elume does not model.
+#[test]
+fn arbitrum_number_is_ethereums_block() {
+    let pre = with_code(full(), PROBE, returns(0x43));
+    let mut mix = arbos(61);
+    mix[8..16].copy_from_slice(&26_467_852u64.to_be_bytes());
+    let none = super::BlobInput::None;
+    let number = |l1| {
+        output(&run_on(
+            42_161,
+            &env_on(NOW, mix, 1, none, l1),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        ))
+    };
+    assert_eq!(number(Some(26_467_852)), BigUint::from(26_467_852u32));
+    assert_eq!(number(None), BigUint::from(26_467_852u32));
+    // Elsewhere, the block's own number.
+    assert_eq!(
+        output(&run_on(
+            1,
+            &env_on(NOW, mix, 0, none, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[])
+        )),
+        BigUint::from(100_000_000u32)
+    );
+    // BLOCKHASH(number - 1).
+    let pre = with_code(
+        full(),
+        PROBE,
+        vec![
+            0x60, 1, 0x43, 0x03, 0x40, 0x60, 0, 0x52, 0x60, 0x20, 0x60, 0, 0xf3,
+        ],
+    );
+    let (outcome, _) = evm::run(
+        &pre,
+        &env_on(NOW, mix, 1, none, Some(26_467_852)),
+        42_161,
+        &[call(PROBE, BigUint::default(), &[])],
+        &[],
+    );
+    assert!(matches!(
+        stop_of(&outcome.calls[0]),
+        super::Stop::Opcode {
+            opcode: 0x40,
+            why: super::chains::OpWhy::L1BlockHash
+        }
+    ));
+}
+
+/// The transaction gas cap is the network's: EIP-7825's 2^24 refused on
+/// Ethereum from Osaka (and none before), none on Avalanche, Arbitrum's
+/// 32,000,000 held back rather than refused, Tempo's 30,000,000.
+#[test]
+fn the_gas_cap_is_the_networks() {
+    let pre = full();
+    let none = super::BlobInput::None;
+    let with_gas = |gas| Call {
+        gas: Some(gas),
+        ..call(TO, BigUint::default(), &[])
+    };
+    let on = |chain, time, mix, gas| {
+        run_on(
+            chain,
+            &env_on(time, mix, 0, none, None),
+            &pre,
+            with_gas(gas),
+        )
+    };
+    assert!(matches!(
+        on(1, NOW, [0; 32], 20_000_000),
+        CallResult::Invalid(_)
+    ));
+    assert!(matches!(
+        on(1, NOW, [0; 32], 16_000_000),
+        CallResult::Success { .. }
+    ));
+    // Before Osaka (a Cancun-era block): no cap.
+    let cancun = Env {
+        number: 21_856_958,
+        ..env_on(1_739_000_000, [0; 32], 0, none, None)
+    };
+    assert!(matches!(
+        run_on(1, &cancun, &pre, with_gas(26_093_000)),
+        CallResult::Success { .. }
+    ));
+    assert!(matches!(
+        on(43_114, NOW, [0; 32], 60_000_000),
+        CallResult::Success { .. }
+    ));
+    assert!(matches!(
+        on(42_161, NOW, arbos(61), 60_000_000),
+        CallResult::Success { .. }
+    ));
+    // Tempo's 30,000,000 (from T1A, confirmed in its source): above it,
+    // refused; Mantle's cap is not confirmed: above 2^24 it runs.
+    assert!(matches!(
+        on(4217, NOW, [0; 32], 31_000_000),
+        CallResult::Invalid(_)
+    ));
+    assert!(matches!(
+        on(5000, NOW, [0; 32], 20_000_000),
+        CallResult::Success { .. }
+    ));
+    // Polygon's own cap, 2^25 (audit item 1).
+    assert!(matches!(
+        on(137, NOW, [0; 32], 30_000_000),
+        CallResult::Success { .. }
+    ));
+    assert!(matches!(
+        on(137, NOW, [0; 32], 34_000_000),
+        CallResult::Invalid(_)
+    ));
+    // Arbitrum before ArbOS 50: held at 32,000,000, never refused (item 13).
+    assert!(matches!(
+        on(42_161, NOW, arbos(20), 60_000_000),
+        CallResult::Success { .. }
+    ));
+    assert!(matches!(
+        on(4217, NOW, [0; 32], 29_000_000),
+        CallResult::Success { .. }
+    ));
+    assert!(matches!(
+        on(42_220, NOW, [0; 32], 20_000_000),
+        CallResult::Success { .. }
+    ));
+}
+
+/// Code-size limits: Polygon's 32,768 (from Ahmedabad), Celo's 65,536,
+/// Robinhood's 98,304; Ethereum's 24,576.
+#[test]
+fn code_size_limits_are_the_networks() {
+    let mut pre = full();
+    pre.accounts
+        .insert(super::create_address(FROM, 3), AccountState::default());
+    let none = super::BlobInput::None;
+    let deploy = |size: u32| Call {
+        from: FROM,
+        to: None,
+        // PUSH3 size PUSH1 0 RETURN: that many zero bytes of code.
+        data: [&[0x62][..], &size.to_be_bytes()[1..], &[0x60, 0, 0xf3]].concat(),
+        gas: Some(16_000_000),
+        ..Call::default()
+    };
+    let on = |chain, mix, size| run_on(chain, &env_on(NOW, mix, 0, none, None), &pre, deploy(size));
+    let ok = |r: CallResult| matches!(r, CallResult::Success { .. });
+    assert!(!ok(on(1, [0; 32], 30_000)));
+    assert!(ok(on(1, [0; 32], 24_576)));
+    assert!(ok(on(137, [0; 32], 30_000)));
+    assert!(!ok(on(137, [0; 32], 32_769)));
+    assert!(ok(on(42_220, [0; 32], 60_000)));
+    assert!(ok(on(4663, arbos(61), 70_000)));
+    assert!(!ok(on(42_161, arbos(61), 30_000)));
+}
+
+/// Each kind of entry in a network's list makes a run that reaches it
+/// inconclusive, naming what it is; the same run on Ethereum is code.
+#[test]
+fn a_networks_built_ins_make_the_run_inconclusive() {
+    use super::Stop;
+    use super::chains::Builtin;
+    let none = super::BlobInput::None;
+    let b20_factory = {
+        let mut a = [0u8; 20];
+        a[..2].copy_from_slice(&[0xb2, 0x0f]);
+        a
+    };
+    let b20_token = {
+        let mut a = [0u8; 20];
+        a[0] = 0xb2;
+        a[18..].copy_from_slice(&[0x12, 0x34]);
+        a
+    };
+    let stylus = [0x42; 20];
+    let warp = {
+        let mut a = [0u8; 20];
+        a[0] = 0x02;
+        a[19] = 0x05;
+        a
+    };
+    /// (chain, mixHash, target, its code, what it is).
+    type Case = (u64, [u8; 32], [u8; 20], Vec<u8>, Option<Builtin>);
+    let cases: [Case; 7] = [
+        // Base's factory has no code at all: a false success without the list.
+        (
+            8453,
+            [0; 32],
+            b20_factory,
+            vec![],
+            Some(Builtin::BaseSystem),
+        ),
+        (
+            8453,
+            [0; 32],
+            b20_token,
+            vec![0xef],
+            Some(Builtin::B20Token),
+        ),
+        (
+            42_161,
+            arbos(61),
+            low(0x64),
+            vec![0xfe],
+            Some(Builtin::ArbitrumPrecompile),
+        ),
+        (
+            42_161,
+            arbos(61),
+            stylus,
+            vec![0xef, 0xf0, 0x00, 0x00],
+            Some(Builtin::StylusProgram),
+        ),
+        (
+            42_220,
+            [0; 32],
+            low(0xfd),
+            vec![],
+            Some(Builtin::CeloTransfer),
+        ),
+        (
+            43_114,
+            [0; 32],
+            warp,
+            vec![0x01],
+            Some(Builtin::AvalancheWarp),
+        ),
+        (
+            143,
+            [0; 32],
+            low(0x1000),
+            vec![],
+            Some(Builtin::MonadStaking),
+        ),
+    ];
+    for (chain, mix, target, code, what) in cases {
+        let pre = with_code(
+            with_code(full(), target, code.clone()),
+            PROBE,
+            caller_at(target),
+        );
+        let r = run_on(
+            chain,
+            &env_on(NOW, mix, 0, none, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        );
+        assert_eq!(
+            stop_of(&r),
+            Stop::Builtin {
+                address: target,
+                what
+            },
+            "{chain}"
+        );
+        assert!(matches!(&r, CallResult::Inconclusive { builtin: Some(b), .. } if *b == target));
+        // Ethereum runs the account's code (or none) as code.
+        let main = run_on(
+            1,
+            &env_on(NOW, mix, 0, none, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        );
+        assert!(
+            !matches!(main, CallResult::Inconclusive { .. }),
+            "{chain}: {main:?}"
+        );
+    }
+    // A network the table lacks: an empty low address may be a built-in.
+    let pre = with_code(
+        with_code(full(), low(0x1234), vec![]),
+        PROBE,
+        caller_at(low(0x1234)),
+    );
+    let r = run_on(
+        999_999,
+        &env_on(NOW, [0; 32], 0, none, None),
+        &pre,
+        call(PROBE, BigUint::default(), &[]),
+    );
+    assert_eq!(
+        stop_of(&r),
+        Stop::Reserved {
+            address: low(0x1234)
+        }
+    );
+}
+
+fn low(n: u16) -> [u8; 20] {
+    let mut a = [0u8; 20];
+    a[18..].copy_from_slice(&n.to_be_bytes());
+    a
+}
+
+/// Addresses the old low-address rule flagged that are ordinary on chain:
+/// BNB Chain's system contracts and Polygon's 0x1001 / 0x1010 have real
+/// code, and `0x…dEaD` is a plain account. They run.
+#[test]
+fn system_contracts_and_the_burn_address_run() {
+    let none = super::BlobInput::None;
+    // A contract that returns 1.
+    let code = vec![0x60, 1, 0x60, 0, 0x52, 0x60, 0x20, 0x60, 0, 0xf3];
+    for (chain, mix, at) in [
+        (56, [0; 32], low(0x1000)),
+        (56, [0; 32], low(0x2002)),
+        (56, [0; 32], low(0x3000)),
+        (137, [0; 32], low(0x1001)),
+        (137, [0; 32], low(0x1010)),
+    ] {
+        let pre = with_code(with_code(full(), at, code.clone()), PROBE, caller_at(at));
+        let r = run_on(
+            chain,
+            &env_on(NOW, mix, 0, none, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        );
+        assert!(matches!(r, CallResult::Success { .. }), "{chain}: {r:?}");
+    }
+    for (chain, mix) in [
+        (42_161, arbos(61)),
+        (137, [0; 32]),
+        (56, [0; 32]),
+        (4663, arbos(61)),
+    ] {
+        let dead = low(0xdead);
+        let mut pre = full();
+        pre.accounts.insert(dead, AccountState::default());
+        let r = run_on(
+            chain,
+            &env_on(NOW, mix, 0, none, None),
+            &pre,
+            call(dead, eth(1), &[]),
+        );
+        assert!(matches!(r, CallResult::Success { .. }), "{chain}: {r:?}");
+    }
+}
+
+/// BNB Chain's CAS20 tokens become built-ins at Jenner (2026-12-08 02:30
+/// UTC): before it, the address is an empty account and a call to it runs.
+#[test]
+fn cas20_is_a_built_in_from_jenner_only() {
+    use super::chains::{BNB_JENNER, Builtin};
+    let none = super::BlobInput::None;
+    let token = {
+        let mut a = [0u8; 20];
+        a[..2].copy_from_slice(&[0xca, 0x52]);
+        a[10] = 0x01;
+        a[19] = 0x07;
+        a
+    };
+    let mut pre = with_code(full(), PROBE, caller_at(token));
+    pre.accounts.insert(token, AccountState::default());
+    let at = |time| {
+        run_on(
+            56,
+            &env_on(time, [0; 32], 2, none, None),
+            &pre,
+            call(PROBE, BigUint::default(), &[]),
+        )
+    };
+    assert!(matches!(at(BNB_JENNER - 1), CallResult::Success { .. }));
+    assert_eq!(
+        stop_of(&at(BNB_JENNER)),
+        super::Stop::Builtin {
+            address: token,
+            what: Some(Builtin::Cas20Token)
+        }
+    );
+}
+
+/// What the network does not have, or does its own way: an OP Stack
+/// precompile's input limit, Tempo's missing native coin, Arc's checks on
+/// value transfers, Monad's reserve balance.
+#[test]
+fn network_specific_limits_make_the_run_inconclusive() {
+    use super::Stop;
+    let none = super::BlobInput::None;
+    // bn254 pairing (0x08) with more input than Karst's 57,600 bytes: a
+    // call with the input from calldata.
+    let forward = vec![
+        0x36, 0x60, 0, 0x60, 0, 0x37, // CALLDATACOPY(0, 0, size)
+        0x60, 0, 0x60, 0, 0x36, 0x60, 0, 0x60, 0, 0x60, 0x08, 0x5a, 0xf1, 0x00,
+    ];
+    let mut pre = with_code(full(), PROBE, forward);
+    pre.accounts.insert(low(0x08), AccountState::default());
+    let big = vec![0u8; 57_792];
+    let r = run_on(
+        10,
+        &env_on(NOW, [0; 32], 0, none, None),
+        &pre,
+        call(PROBE, BigUint::default(), &big),
+    );
+    assert_eq!(
+        stop_of(&r),
+        Stop::InputTooLarge {
+            address: low(0x08),
+            len: 57_792,
+            max: 57_600
+        }
+    );
+    // Within the limit, and on Ethereum: run.
+    let r = run_on(
+        10,
+        &env_on(NOW, [0; 32], 0, none, None),
+        &pre,
+        call(PROBE, BigUint::default(), &[0u8; 192]),
+    );
+    assert!(matches!(r, CallResult::Success { .. }), "{r:?}");
+    let r = run_on(
+        1,
+        &env_on(NOW, [0; 32], 0, none, None),
+        &pre,
+        call(PROBE, BigUint::default(), &big),
+    );
+    assert!(!matches!(r, CallResult::Inconclusive { .. }), "{r:?}");
+
+    // Tempo has no native coin.
+    let r = run_on(
+        4217,
+        &env_on(NOW, [0; 32], 0, none, None),
+        &full(),
+        call(TO, eth(1), &[]),
+    );
+    assert_eq!(stop_of(&r), Stop::NoNativeCoin);
+
+    // Arc refuses value to a blocklisted account; checks both sides.
+    let blocked = [0x5e; 20];
+    let mut pre = full();
+    pre.accounts.insert(blocked, AccountState::default());
+    let control = {
+        let mut a = [0u8; 20];
+        a[0] = 0x18;
+        a[19] = 0x01;
+        a
+    };
+    let slot = |who: [u8; 20]| {
+        let mut input = [0u8; 64];
+        input[12..32].copy_from_slice(&who);
+        input[63] = 2;
+        keccak(&input)
+    };
+    pre.accounts.insert(
+        control,
+        AccountState {
+            code: vec![0xef],
+            ..AccountState::default()
+        },
+    );
+    pre.storage.insert((control, slot(FROM)), [0; 32]);
+    pre.storage.insert((control, slot(TO)), [0; 32]);
+    pre.storage.insert((control, slot(blocked)), word(1));
+    let env = env_on(NOW, [0; 32], 0, none, None);
+    assert!(matches!(
+        run_on(5042, &env, &pre, call(TO, eth(1), &[])),
+        CallResult::Success { .. }
+    ));
+    // From Zero8 Arc's checks are run as Arc runs them: a transaction
+    // sending value to a blocklisted account is invalid (`handler.rs`
+    // `check_blocklist`); before, the run says it cannot tell.
+    assert_eq!(
+        run_on(5042, &env, &pre, call(blocked, eth(1), &[])),
+        CallResult::Invalid("Blocked address".into())
+    );
+    let before_zero8 = env_on(1_789_052_399, [0; 32], 0, none, None);
+    assert_eq!(
+        stop_of(&run_on(
+            5042,
+            &before_zero8,
+            &pre,
+            call(blocked, eth(1), &[])
+        )),
+        Stop::ValueRefused { account: blocked }
+    );
+    // Inside a contract, a value CALL to a blocklisted account or to
+    // address zero is that frame's revert, all its gas returned: the
+    // transaction goes on (the CALL's failure is the caller's to handle).
+    for target in [blocked, [0u8; 20]] {
+        let sender = [0x93; 20];
+        let mut pre = with_code(pre.clone(), sender, {
+            // CALL(gas, target, value 1, 0, 0, 0, 0) and return its success flag.
+            let mut c = vec![0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x60, 1, 0x73];
+            c.extend(target);
+            c.extend([0x5a, 0xf1, 0x60, 0, 0x52, 0x60, 0x20, 0x60, 0, 0xf3]);
+            c
+        });
+        pre.accounts.get_mut(&sender).unwrap().balance = eth(1);
+        pre.accounts.entry(target).or_default();
+        pre.storage.insert((control, slot(sender)), [0; 32]);
+        pre.storage.insert((control, slot([0; 20])), [0; 32]);
+        let r = run_on(5042, &env, &pre, call(sender, BigUint::default(), &[]));
+        assert_eq!(
+            output(&r),
+            BigUint::default(),
+            "{target:?}: the inner CALL fails"
+        );
+    }
+    assert!(matches!(
+        run_on(1, &env, &pre, call(blocked, eth(1), &[])),
+        CallResult::Success { .. }
+    ));
+
+    // Monad: FROM (10 ETH-sized units) spends 1 and is left below 10 MON.
+    assert_eq!(
+        stop_of(&run_on(143, &env, &full(), call(TO, eth(1), &[]))),
+        Stop::BelowReserve { account: FROM }
+    );
+}
+
+// --- Arc: its built-ins, run here, against the chain's own receipts --------------
+
+/// What one Arc block's replay gave, every dimension apart.
+#[derive(Debug, Default)]
+struct ArcTally {
+    blocks: usize,
+    txs: usize,
+    status: usize,
+    gas: usize,
+    logs: usize,
+    /// Blocks whose every account's native (USDC) balance at the block's
+    /// end matches the chain's, the block's fee recipient aside.
+    balances: usize,
+    /// Accounts compared that way.
+    accounts: usize,
+    /// Transactions the run left inconclusive (a built-in not run here).
+    inconclusive: usize,
+    /// Transactions that reached one of Arc's built-ins.
+    builtin: usize,
+    notes: Vec<String>,
+}
+
+/// Replays a whole Arc block (every transaction, on its parent's state, with
+/// real fees) and compares each transaction's status, gas used and logs with
+/// its receipt, and every account's native balance at the block's end with
+/// the chain's (`eth_getBalance` at the block). The fee recipient is left
+/// out: Arc credits it the base fee too, which revm burns (fees are not
+/// modelled). Reads not recorded go to `needs`.
+fn arc_block(
+    case: &Value,
+    recorded: &Answers,
+    needs: &RefCell<BTreeSet<String>>,
+    used: &RefCell<BTreeSet<String>>,
+    t: &mut ArcTally,
+) {
+    let chain = case["chainId"].as_u64().unwrap();
+    let txs = case["txs"].as_array().unwrap();
+    let block: [u8; 32] = hexbytes(&case["blockHash"]).try_into().unwrap();
+    let sim = run_replay(
+        chain,
+        txs.iter().map(call_of).collect(),
+        block,
+        recorded,
+        needs,
+        used,
+    );
+    let Ok(report) = sim.result else {
+        t.notes.push(format!(
+            "block {}: not run: {:?}",
+            case["number"],
+            sim.result.err()
+        ));
+        return;
+    };
+    t.blocks += 1;
+    let receipts = case["receipts"].as_array().unwrap();
+    let mut moved: BTreeSet<[u8; 20]> = BTreeSet::new();
+    for (i, result) in report.outcome.calls.iter().enumerate() {
+        let receipt = &receipts[i];
+        let hash = txs[i]["hash"].as_str().unwrap_or_default();
+        t.txs += 1;
+        let want_logs = receipt_logs(receipt);
+        // A movement of USDC through its ERC-20 view runs the authority.
+        if want_logs
+            .iter()
+            .any(|l| l.address == super::arc::USDC.into_array())
+            && want_logs
+                .iter()
+                .any(|l| l.address == super::arc::SYSTEM.into_array())
+        {
+            t.builtin += 1;
+        }
+        for l in &want_logs {
+            if l.address == super::arc::SYSTEM.into_array() && l.topics.len() == 3 {
+                moved.insert(l.topics[1][12..].try_into().unwrap());
+                moved.insert(l.topics[2][12..].try_into().unwrap());
+            }
+        }
+        let (ok, gas, logs) = match result {
+            CallResult::Success { gas_used, logs, .. } => (true, *gas_used, logs.clone()),
+            CallResult::Revert { gas_used, .. } | CallResult::Halt { gas_used, .. } => {
+                (false, *gas_used, Vec::new())
+            }
+            CallResult::Inconclusive { reason, .. } => {
+                t.inconclusive += 1;
+                t.notes.push(format!("{hash}: inconclusive: {reason}"));
+                continue;
+            }
+            other => {
+                t.notes.push(format!("{hash}: {other:?}"));
+                continue;
+            }
+        };
+        let want_ok = receipt["status"] == "0x1";
+        let want_gas = u64::try_from(quantity_of(&receipt["gasUsed"])).unwrap();
+        t.status += usize::from(ok == want_ok);
+        t.gas += usize::from(gas == want_gas);
+        t.logs += usize::from(logs == want_logs);
+        if ok != want_ok || gas != want_gas || logs != want_logs {
+            t.notes.push(format!(
+                "{hash}: status {ok}/{want_ok}, gas {gas}/{want_gas}, logs {}/{}{}",
+                logs.len(),
+                want_logs.len(),
+                if logs == want_logs { "" } else { " (differ)" }
+            ));
+        }
+    }
+    // Balances at the block's end: each account's last balance in the run.
+    let mut after: BTreeMap<[u8; 20], BigUint> = BTreeMap::new();
+    for diff in &report.outcome.diffs {
+        for (a, d) in &diff.accounts {
+            if let Some((_, b)) = &d.balance {
+                after.insert(*a, b.clone());
+            }
+        }
+    }
+    let miner = address_of(&case["miner"]).unwrap();
+    let mut all = true;
+    for a in after.keys().copied().chain(moved).collect::<BTreeSet<_>>() {
+        if a == miner || a == [0; 20] {
+            continue;
+        }
+        let key = format!(
+            "eth_getBalance {}",
+            json!([crate::clear_signing::value::hex(&a), { "blockHash": case["blockHash"] }])
+        );
+        let Some(answer) = recorded.get(&key) else {
+            needs.borrow_mut().insert(key);
+            all = false;
+            continue;
+        };
+        used.borrow_mut().insert(key);
+        let chain_has = quantity_of(&answer["result"]);
+        // An account the run did not change ends as it began (its balance at
+        // the parent block, read by the run).
+        let ours = after.get(&a).cloned().or_else(|| {
+            let k = format!(
+                "eth_getBalance {}",
+                json!([crate::clear_signing::value::hex(&a), { "blockHash": case["parentHash"] }])
+            );
+            recorded.get(&k).map(|v| {
+                used.borrow_mut().insert(k.clone());
+                quantity_of(&v["result"])
+            })
+        });
+        t.accounts += 1;
+        if ours.as_ref() != Some(&chain_has) {
+            all = false;
+            t.notes.push(format!(
+                "block {}: balance of {} ours {ours:?}, chain {chain_has}",
+                case["number"],
+                crate::clear_signing::value::hex(&a)
+            ));
+        }
+    }
+    t.balances += usize::from(all);
+}
+
+fn arc_run(
+    cases: &[Value],
+    recorded: &Answers,
+    needs: &RefCell<BTreeSet<String>>,
+    used: &RefCell<BTreeSet<String>>,
+) -> ArcTally {
+    let mut t = ArcTally::default();
+    for case in cases {
+        arc_block(case, recorded, needs, used, &mut t);
+    }
+    t
+}
+
+/// Arc blocks sampled by rust/tools/sim-replay/arc.mjs on the testnet and
+/// on mainnet (other accounts' USDC transfers, approvals, contract pulls
+/// through transferFrom, reverts, native sends), replayed with Arc's
+/// built-ins run here and compared with the chain, every dimension apart.
+/// The counts are the ones the Arc network rules state (`chains.rs`
+/// `receipts_replayed`): a change to either must change both.
+#[test]
+fn arc_replays_as_its_receipts_record() {
+    use std::io::Read;
+    for (name, chain, min_builtin) in [("arc-testnet", 5_042_002, 40), ("arc-mainnet", 5042, 30)] {
+        let path = format!(
+            "{}/src/simulate/fixtures/chains/{name}.json.gz",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap())
+            .read_to_string(&mut text)
+            .unwrap();
+        let fixture: Value = serde_json::from_str(&text).unwrap();
+        let recorded: Answers = fixture["answers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| (v["key"].as_str().unwrap().to_owned(), v["answer"].clone()))
+            .collect();
+        let (needs, used) = (RefCell::new(BTreeSet::new()), RefCell::new(BTreeSet::new()));
+        let t = arc_run(
+            fixture["cases"].as_array().unwrap(),
+            &recorded,
+            &needs,
+            &used,
+        );
+        assert!(
+            needs.borrow().is_empty(),
+            "{name}: the fixture lacks {:?}",
+            needs.borrow()
+        );
+        println!("ARC {name} {t:?}");
+        assert_eq!(
+            (t.status, t.gas, t.logs, t.balances, t.inconclusive),
+            (t.txs, t.txs, t.txs, t.blocks, 0),
+            "{name}: {:#?}",
+            t.notes
+        );
+        let pinned = super::chains::network(chain).and_then(|n| n.receipts_replayed);
+        assert_eq!(Some(u32::try_from(t.txs).unwrap()), pinned, "{name}");
+        assert!(
+            t.builtin >= min_builtin,
+            "{name}: {} reach the built-ins",
+            t.builtin
+        );
+    }
+}
+
+/// By hand: replays the blocks `arc.mjs` sampled (ELUME_ARC_DIR, with
+/// `cases.json` and `rpc.jsonl`), writing the reads still missing to
+/// `needs.jsonl`; with nothing missing and ELUME_ARC_EXPORT set, writes the
+/// fixture `fixtures/chains/arc-testnet.json.gz` (the cases and only the
+/// answers they used).
+#[test]
+#[ignore = "by hand: ELUME_ARC_DIR=<dir>"]
+fn arc_replay_record() {
+    use std::io::Write;
+    let Ok(dir) = std::env::var("ELUME_ARC_DIR") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let cases: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("cases.json")).unwrap()).unwrap();
+    let recorded =
+        recorded_answers(&std::fs::read_to_string(dir.join("rpc.jsonl")).unwrap_or_default());
+    let (needs, used) = (RefCell::new(BTreeSet::new()), RefCell::new(BTreeSet::new()));
+    let t = arc_run(cases.as_array().unwrap(), &recorded, &needs, &used);
+    let needs = needs.into_inner();
+    std::fs::write(
+        dir.join("needs.jsonl"),
+        needs
+            .iter()
+            .map(|k| format!("{}\n", json!(k)))
+            .collect::<String>(),
+    )
+    .unwrap();
+    println!("ARC NEEDS {}", needs.len());
+    for n in &t.notes {
+        println!("ARC NOTE {n}");
+    }
+    println!(
+        "ARC blocks {} txs {} status {} gas {} logs {} balances {}/{} (accounts {}) inconclusive {} builtin {}",
+        t.blocks,
+        t.txs,
+        t.status,
+        t.gas,
+        t.logs,
+        t.balances,
+        t.blocks,
+        t.accounts,
+        t.inconclusive,
+        t.builtin
+    );
+    if needs.is_empty() && std::env::var_os("ELUME_ARC_EXPORT").is_some() {
+        let fixture = json!({
+            "cases": cases,
+            "answers": used.borrow().iter().map(|k| json!({ "key": k, "answer": recorded[k] })).collect::<Vec<_>>(),
+        });
+        let name = if cases[0]["chainId"] == 5042 {
+            "arc-mainnet"
+        } else {
+            "arc-testnet"
+        };
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("src/simulate/fixtures/chains/{name}.json.gz"));
+        let mut gz = flate2::write::GzEncoder::new(
+            std::fs::File::create(out).unwrap(),
+            flate2::Compression::best(),
+        );
+        gz.write_all(fixture.to_string().as_bytes()).unwrap();
+        gz.finish().unwrap();
+        println!("ARC EXPORTED {} answers", used.borrow().len());
+    }
+}
+
+/// Audit items 3, 10 and 12 in a run: Tempo's ZoneVerifier stops the run
+/// though it holds EVM code; Monad's P256 costs EIP-7951's 6,900 from
+/// MONAD_SIX; Kaia's 0x09–0x0b run as Ethereum's for an input of their exact
+/// shape, any other is inconclusive.
+#[test]
+fn audit_corrections_in_a_run() {
+    use super::Stop;
+    use super::chains::Builtin;
+    let none = super::BlobInput::None;
+    // Tempo: real EVM code (returns 1) at ZoneVerifier.
+    let verifier = {
+        let mut a = [0u8; 20];
+        a[..2].copy_from_slice(&[0x5a, 0x56]);
+        a
+    };
+    let code = vec![0x60, 1, 0x60, 0, 0x52, 0x60, 0x20, 0x60, 0, 0xf3];
+    let pre = with_code(
+        with_code(full(), verifier, code),
+        PROBE,
+        caller_at(verifier),
+    );
+    let r = run_on(
+        4217,
+        &env_on(NOW, [0; 32], 0, none, None),
+        &pre,
+        call(PROBE, BigUint::default(), &[]),
+    );
+    assert_eq!(
+        stop_of(&r),
+        Stop::Builtin {
+            address: verifier,
+            what: Some(Builtin::TempoSystem)
+        }
+    );
+    // Monad at MONAD_SIX: a call to P256VERIFY with 160 zero bytes.
+    let mut pre = full();
+    pre.accounts.insert(low(0x100), AccountState::default());
+    let r = run_on(
+        143,
+        &env_on(1_762_266_600, [0; 32], 0, none, None),
+        &pre,
+        call(low(0x100), BigUint::default(), &[0u8; 160]),
+    );
+    match r {
+        CallResult::Success { gas_used, .. } => assert_eq!(gas_used, 21_000 + 160 * 4 + 6_900),
+        other => panic!("{other:?}"),
+    }
+    // Kaia: blake2F's exact input (12 rounds, final flag 1) runs; another
+    // input to 0x09 is not decided.
+    let forward = vec![
+        0x36, 0x60, 0, 0x60, 0, 0x37, // CALLDATACOPY(0, 0, size)
+        0x60, 0, 0x60, 0, 0x36, 0x60, 0, 0x60, 0, 0x60, 0x09, 0x5a, 0xf1, 0x00,
+    ];
+    let mut pre = with_code(full(), PROBE, forward);
+    pre.accounts.insert(low(0x09), AccountState::default());
+    let mut blake = vec![0u8; 213];
+    blake[3] = 12;
+    blake[212] = 1;
+    let kaia = Env {
+        number: 213_333_001,
+        ..env_on(NOW, [0; 32], 0, none, None)
+    };
+    let r = run_on(8217, &kaia, &pre, call(PROBE, BigUint::default(), &blake));
+    assert!(matches!(r, CallResult::Success { .. }), "{r:?}");
+    let r = run_on(
+        8217,
+        &kaia,
+        &pre,
+        call(PROBE, BigUint::default(), b"a vmLog line"),
+    );
+    assert_eq!(
+        stop_of(&r),
+        Stop::Builtin {
+            address: low(0x09),
+            what: Some(Builtin::KaiaLegacyPrecompile)
+        }
+    );
 }

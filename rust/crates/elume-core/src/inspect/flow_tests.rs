@@ -101,6 +101,9 @@ fn rpc(method: &str, params: &Value) -> RpcResponse {
             "0x363d3d373d3d3d363d73{}5af43d82803e903d91602b57fd5bf3",
             &WCT[2..]
         )),
+        // The clone's implementation: code that runs only itself (a
+        // descriptor is bound through an implementation only then).
+        "eth_getCode" if params[0].as_str() == Some(WCT) => result("0x6080604052600080fd"),
         "eth_getCode" => result("0x"),
         "eth_getBlockByNumber" => RpcResponse::Result {
             json: json!({ "number": "0x1", "timestamp": "0x6a000000" }).to_string(),
@@ -355,7 +358,7 @@ fn nothing_in_a_report_reads_as_a_verdict() {
     for (facts, findings) in sections {
         assert!(!facts.is_empty());
         for f in findings.into_iter().flatten() {
-            assert!(!matches!(&f.basis, Basis::Verified { how } if how.is_empty()));
+            assert!(!matches!(&f.basis, Basis::Verified { how, .. } if how.is_empty()));
         }
     }
 }
@@ -366,7 +369,7 @@ fn the_erc20_template_is_an_inference_by_selector() {
     let section = &report.readable[0];
     let display = section.display.as_ref().expect("rendered");
     assert_eq!(display.standing, Standing::Template);
-    assert!(titles(&section.inferences).contains(&"Rendered with elume's ERC-20 template"));
+    assert!(titles(&section.inferences).contains(&"Rendered with Elume's ERC-20 template"));
     // No token metadata: the amount stays raw, with the warning on the row.
     assert!(display.rows.iter().any(|r| r.warning.is_some()));
 }
@@ -492,6 +495,7 @@ mod nested_calls {
                 signature: signature.into(),
                 in_implementation: false,
             },
+            implementation_delegates: None,
         })
     }
 
@@ -794,6 +798,8 @@ pub(super) mod simulation {
     const REVERTS: &str = "0x7272727272727272727272727272727272727272";
     /// Calls 0x64 (ArbSys on Arbitrum; an ordinary empty account on Ethereum).
     const CALLS_ARBSYS: &str = "0x8181818181818181818181818181818181818181";
+    /// Calls Base's B20Factory (0xB20f…, no code at all).
+    const CALLS_B20_FACTORY: &str = "0x8282828282828282828282828282828282828282";
     const ENTRY_POINT: &str = "0x0000000071727de22e5e9d8baf0edac6f37da032";
     /// A contract that overwrites slot 0 with its first argument.
     const OVERWRITES: &str = "0x9622942296229422962294229622942296229422";
@@ -903,6 +909,14 @@ pub(super) mod simulation {
                     ("0x0".into(), "0x6000600060006000600060645af100".into()),
                 ),
                 (
+                    CALLS_B20_FACTORY.into(),
+                    (
+                        "0x0".into(),
+                        "0x600060006000600060007 3b20f0000000000000000000000000000000000005af100"
+                            .replace(' ', ""),
+                    ),
+                ),
+                (
                     APPROVER.into(),
                     (
                         "0x0".into(),
@@ -945,7 +959,10 @@ pub(super) mod simulation {
             "eth_getBlockByNumber" => ok(json!({
                 "number": "0x100", "hash": hex(&[1u8; 32]), "parentHash": hex(&[2u8; 32]),
                 "timestamp": "0x6b49d200", "gasLimit": "0x2aea540",
-                "miner": hex(&[0u8; 20]), "mixHash": hex(&[0u8; 32]), "baseFeePerGas": "0x1"
+                "miner": hex(&[0u8; 20]),
+                // ArbOS 61 in bytes 16..24, as an Arbitrum header carries it.
+                "mixHash": format!("0x{}3d{}", "00".repeat(23), "00".repeat(8)),
+                "baseFeePerGas": "0x1"
             })),
             "eth_getBalance" => ok(json!(account(0).0)),
             "eth_getTransactionCount" => ok(json!("0x0")),
@@ -1088,7 +1105,7 @@ pub(super) mod simulation {
         assert_eq!(me.change.as_str(), "-10");
         // Observed: computed by the simulation, through the token's balanceOf.
         assert!(
-            matches!(&me.basis, Basis::Simulated { on } if on.starts_with("the token's balanceOf")),
+            matches!(&me.basis, Basis::Simulated { on, .. } if on.starts_with("the token's balanceOf")),
             "{:?}",
             me.basis
         );
@@ -1096,7 +1113,7 @@ pub(super) mod simulation {
         assert!(
             sim.movements
                 .iter()
-                .all(|m| m.basis == Basis::claim("the token's own event"))
+                .all(|m| m.basis.same(&Basis::claim("the token's own event")))
         );
         // Not modelled: inconclusive, never a fact.
         assert!(
@@ -1246,7 +1263,7 @@ pub(super) mod simulation {
         let outcome = sim.facts.iter().find(|f| f.label == "Outcome").unwrap();
         assert_eq!(outcome.value, "succeeds");
         assert!(
-            matches!(&outcome.basis, Basis::Simulated { on } if on.contains("validation was not run")),
+            matches!(&outcome.basis, Basis::Simulated { on, .. } if on.contains("validation was not run")),
             "{:?}",
             outcome.basis
         );
@@ -1295,7 +1312,7 @@ pub(super) mod simulation {
             .unwrap();
         assert_eq!(f.value, format!("{at} (at the sender's current nonce)"));
         assert!(
-            matches!(&f.basis, Basis::Simulated { on } if on.contains("the wallet sets the nonce")),
+            matches!(&f.basis, Basis::Simulated { on, .. } if on.contains("the wallet sets the nonce")),
             "{:?}",
             f.basis
         );
@@ -1358,7 +1375,7 @@ pub(super) mod simulation {
         assert_eq!(row.address.as_deref(), Some(sender.as_str()));
         assert!(row.kept && row.how.starts_with("CREATE2 by"));
         assert!(
-            matches!(&row.basis, Basis::Simulated { on } if on.contains("recomputed here")),
+            matches!(&row.basis, Basis::Simulated { on, .. } if on.contains("recomputed here")),
             "{:?}",
             row.basis
         );
@@ -1505,14 +1522,34 @@ pub(super) mod simulation {
             .iter()
             .find(|f| f.label == "Chain rules")
             .expect("chain rules fact");
-        // Arbitrum: checked by replay, its precompiles named as not modelled.
-        assert!(
-            rules.value.contains("Arbitrum One's own traces"),
+        // Arbitrum: its own rules (ArbOS 61), checked by replay, what is not
+        // modelled named; the precompile is named as Arbitrum's.
+        assert_eq!(
+            rules.msg.as_ref().map(|m| m.id),
+            Some(crate::inspect::msg::MsgId::NetworkRulesReplayed),
             "{}",
             rules.value
         );
-        assert!(rules.value.contains("ArbSys at 0x64"));
+        assert!(
+            rules.value.starts_with("Arbitrum One's own rules"),
+            "{}",
+            rules.value
+        );
+        assert!(
+            rules.value.contains("ArbOS 61, on Ethereum's Osaka rules"),
+            "{}",
+            rules.value
+        );
+        assert!(rules.value.contains("35 sampled transactions"));
+        assert!(rules.value.contains("the gas charged for L1 data"));
         assert!(matches!(rules.basis, Basis::Inference));
+        assert!(
+            sim.risks[0]
+                .detail
+                .contains("one of Arbitrum's precompiles"),
+            "{}",
+            sim.risks[0].detail
+        );
 
         // The same call on Ethereum: an ordinary account, a success.
         let mainnet = json!({ "method": "eth_sendTransaction", "params": [{
@@ -1521,6 +1558,92 @@ pub(super) mod simulation {
         let sim = run(&mainnet);
         assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
         assert!(fact(&sim, "Chain rules").is_none());
+    }
+
+    /// Chains phase 1: every run on a network other than Ethereum states the
+    /// rules it ran under, typed. A network Elume's table lacks runs under
+    /// Ethereum's current rules, said as that; a known one names its fork and
+    /// what is not modelled; a built-in the table lists is named.
+    #[test]
+    fn every_network_states_the_rules_it_ran_under() {
+        use crate::inspect::msg::MsgId;
+        let send = |chain: &str, to: &str| {
+            json!({ "method": "eth_sendTransaction", "params": [{
+                "from": SIGNER, "to": to, "value": "0x0", "data": "0x", "chainId": chain
+            }] })
+        };
+        let rules_of = |sim: &SimulationSection| {
+            sim.facts
+                .iter()
+                .find(|f| f.label == "Chain rules")
+                .cloned()
+                .expect("chain rules fact")
+        };
+        // Chain 12345: not in the table.
+        let sim = run(&send("0x3039", SWEPT_TO));
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
+        let rules = rules_of(&sim);
+        assert_eq!(
+            rules.msg.as_ref().map(|m| m.id),
+            Some(MsgId::NetworkRulesUnknown)
+        );
+        assert!(
+            rules.value.contains("the rules of chain 12345"),
+            "{}",
+            rules.value
+        );
+        assert!(matches!(rules.basis, Basis::Inconclusive { .. }));
+        let env = sim
+            .unsupported
+            .iter()
+            .find(|f| f.title == "Fees, nonce and block")
+            .unwrap();
+        assert!(
+            env.detail
+                .contains("(Ethereum's; chain 12345's own may differ)")
+        );
+
+        // Base: its own rules (Denim), the L1 data fee not modelled; its
+        // B20Factory, with no code at all, is named, never a success.
+        let sim = run(&send("0x2105", CALLS_B20_FACTORY));
+        let rules = rules_of(&sim);
+        assert_eq!(rules.msg.as_ref().map(|m| m.id), Some(MsgId::NetworkRules));
+        assert!(
+            rules.value.starts_with("Base's own rules at this block"),
+            "{}",
+            rules.value
+        );
+        assert!(
+            rules.value.contains("Denim, on Ethereum's Osaka rules"),
+            "{}",
+            rules.value
+        );
+        assert!(rules.value.contains("the L1 data fee"), "{}", rules.value);
+        assert_eq!(
+            fact(&sim, "Outcome"),
+            Some("inconclusive: neither a success nor a failure")
+        );
+        let risk = &sim.risks[0];
+        assert_eq!(
+            risk.msg.as_ref().map(|m| m.id),
+            Some(MsgId::RunStoppedInNamedBuiltin)
+        );
+        assert!(
+            risk.detail
+                .contains("0xB20f000000000000000000000000000000000000"),
+            "{}",
+            risk.detail
+        );
+        assert!(risk.detail.contains("one of Base's system precompiles"));
+        let env = sim
+            .unsupported
+            .iter()
+            .find(|f| f.title == "Fees, nonce and block")
+            .unwrap();
+        assert!(!env.detail.contains("Ethereum's;"), "{}", env.detail);
+        // On Ethereum the same call reaches an empty account: a success.
+        let sim = run(&send("0x1", CALLS_B20_FACTORY));
+        assert_eq!(fact(&sim, "Outcome"), Some("succeeds"));
     }
 
     fn delegating(delegate: &str) -> Value {
@@ -1568,7 +1691,8 @@ pub(super) mod simulation {
             backdoor.risks
         );
         assert!(
-            fact(&backdoor, "ETH sent to it afterwards").is_some_and(|f| f.starts_with("stays"))
+            fact(&backdoor, "ETH sent to the account afterwards")
+                .is_some_and(|f| f.starts_with("stays"))
         );
 
         // Obeys only the address its code names: strangers are refused, the
@@ -1607,7 +1731,7 @@ pub(super) mod simulation {
 
         let refuses = run(&delegating(REVERTS));
         assert!(
-            fact(&refuses, "ETH sent to it afterwards")
+            fact(&refuses, "ETH sent to the account afterwards")
                 .is_some_and(|f| f.starts_with("is refused"))
         );
         assert!(
@@ -1660,7 +1784,7 @@ pub(super) mod simulation {
                 .iter()
                 .any(|u| u.title == "Revocation assumed")
         );
-        assert!(fact(&sim, "ETH sent to it afterwards").is_none());
+        assert!(fact(&sim, "ETH sent to the account afterwards").is_none());
         let classified = crate::sign_request::classify(&request.to_string()).unwrap();
         let report = super::super::report::report(&classified, &[]);
         assert!(

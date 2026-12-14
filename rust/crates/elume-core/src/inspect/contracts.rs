@@ -1,6 +1,6 @@
 //! How a contract check is shown. Same three kinds as the rest of the report:
 //!
-//! - **facts**: what elume established itself, or saw literally: the bytes
+//! - **facts**: what Elume established itself, or saw literally: the bytes
 //!   and storage an RPC returned (named, and not proven), what each channel
 //!   answered, whether our compile reproduced the code, signatures hashed here;
 //! - **risks**: what leaves the call unverifiable, contradicts a claim, or
@@ -8,7 +8,7 @@
 //! - **inferences**: claims taken on a channel's word, partial matches,
 //!   database guesses: each says whose word it is.
 //!
-//! A proxy is shown as three parts: the proxy's own code, how elume read the
+//! A proxy is shown as three parts: the proxy's own code, how Elume read the
 //! implementation, and the implementation's code, checked like the first.
 
 use facet::Facet;
@@ -17,17 +17,24 @@ use serde::{Deserialize, Serialize};
 use super::arguments::{self, CallView};
 use super::evidence::Basis;
 use super::identity::{self, Identity, IdentityKind, Profile};
+use super::msg::{Msg, MsgSep, MsgWord, Said, slot};
 use super::report::{Fact, Finding};
 use super::{Slot, SlotState};
 use crate::contract_source::{
     AbiOrigin, ChannelOutcome, CodeView, CompileView, ContractCheck, FunctionView, Language,
     ProxyClaimView, ProxyKind, ProxyView, ReadAtView, SourceChannel, SourceCheck, Step,
-    bytecode::Match, rpc_name,
+    bytecode::Match, rpc_msg,
 };
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ContractSection {
     pub title: String,
+    /// `title`, as a message (`Called contract: 0x… on chain 1`).
+    #[serde(default)]
+    pub title_msg: Option<Msg>,
+    /// The batch's call it checks, 1-based (`None`: not a batch's call):
+    /// what finds a call's section, whatever its title says.
+    pub batch_call: Option<u32>,
     pub status: SectionStatus,
     pub facts: Vec<Fact>,
     pub risks: Vec<Finding>,
@@ -46,7 +53,7 @@ pub struct ContractSection {
 pub struct ContractCard {
     /// Checksummed.
     pub address: String,
-    /// Who it is: elume's own tables first, else its sources' contract name.
+    /// Who it is: Elume's own tables first, else its sources' contract name.
     pub name: Option<Identity>,
     /// The block its code and proxy were read at, when a position was
     /// given (`None`: the latest).
@@ -107,7 +114,12 @@ pub enum SourceStanding {
     /// No channel has its sources.
     NotFound,
     /// Not looked at, and why (no chain, no code, still checking).
-    NotChecked { why: String },
+    NotChecked {
+        why: String,
+        /// `why`, as a message.
+        #[serde(default)]
+        why_msg: Option<Msg>,
+    },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -143,16 +155,22 @@ enum Role {
 }
 
 impl Role {
-    fn label(self, label: &str) -> String {
+    fn label(self, label: &str) -> super::msg::Said {
         match self {
-            Self::Contract => label.to_owned(),
-            Self::Implementation => format!("Implementation · {label}"),
+            Self::Contract => label.into(),
+            Self::Implementation => msg!(TitleImplementationPart,
+                part: value(super::msg::title_slot(&label.into()))
+            )
+            .into(),
         }
     }
-    fn title(self, title: &str) -> String {
+    fn title(self, title: &str) -> super::msg::Said {
         match self {
-            Self::Contract => title.to_owned(),
-            Self::Implementation => format!("Implementation: {title}"),
+            Self::Contract => title.into(),
+            Self::Implementation => msg!(TitleImplementationIs,
+                title: value(super::msg::title_slot(&title.into()))
+            )
+            .into(),
         }
     }
 }
@@ -167,34 +185,50 @@ pub(super) struct Out {
 impl Out {
     pub(super) fn fact(
         &mut self,
-        label: impl Into<String>,
-        value: impl Into<String>,
+        label: impl Into<super::msg::Said>,
+        value: impl Into<super::msg::Said>,
         basis: Basis,
     ) {
+        let label: super::msg::Said = label.into();
+        let said = value.into();
         self.facts.push(Fact {
-            label: label.into(),
-            value: value.into(),
+            label_msg: label.msg,
+            msg: said.msg,
+            label: label.text,
+            value: said.text,
             basis,
             typed: None,
         });
     }
     pub(super) fn risk(
         &mut self,
-        title: impl Into<String>,
-        detail: impl Into<String>,
+        title: impl Into<super::msg::Said>,
+        detail: impl Into<super::msg::Said>,
         basis: Basis,
     ) {
+        let title: super::msg::Said = title.into();
+        let said = detail.into();
         self.risks.push(Finding {
-            title: title.into(),
-            detail: detail.into(),
+            title_msg: title.msg,
+            msg: said.msg,
+            title: title.text,
+            detail: said.text,
             basis,
             typed: None,
         });
     }
-    pub(super) fn inference(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+    pub(super) fn inference(
+        &mut self,
+        title: impl Into<super::msg::Said>,
+        detail: impl Into<super::msg::Said>,
+    ) {
+        let title: super::msg::Said = title.into();
+        let said = detail.into();
         self.inferences.push(Finding {
-            title: title.into(),
-            detail: detail.into(),
+            title_msg: title.msg,
+            msg: said.msg,
+            title: title.text,
+            detail: said.text,
             basis: Basis::Inference,
             typed: None,
         });
@@ -202,9 +236,22 @@ impl Out {
 }
 
 pub(super) fn section(slot: &Slot) -> ContractSection {
+    let part = || {
+        slot.label_msg
+            .clone()
+            .or_else(|| super::msg::title_msg(&slot.label))
+            .map_or_else(
+                || super::msg::slot::label(&slot.label),
+                super::msg::slot::nested,
+            )
+    };
     let title = match slot.chain_id {
-        Some(chain) => format!("{}: {} on chain {chain}", slot.label, slot.address),
-        None => format!("{}: {}", slot.label, slot.address),
+        Some(chain) => msg!(TitlePartOnChain,
+            part: value(part()),
+            address: addr(&slot.address),
+            chain: ident(chain)
+        ),
+        None => msg!(TitlePartAt, part: value(part()), address: addr(&slot.address)),
     };
     let (status, out) = match &slot.state {
         SlotState::NoChain => (SectionStatus::NoChain, Out::default()),
@@ -218,13 +265,21 @@ pub(super) fn section(slot: &Slot) -> ContractSection {
     };
     let mut out = out;
     let call = match &slot.state {
-        SlotState::Done(check) => {
-            arguments::call(slot.data.as_deref(), check, &slot.label, &mut out)
-        }
+        SlotState::Done(check) => arguments::call(
+            slot.data.as_deref(),
+            check,
+            &super::msg::Said {
+                text: slot.label.clone(),
+                msg: slot.label_msg.clone(),
+            },
+            &mut out,
+        ),
         _ => None,
     };
     ContractSection {
-        title,
+        title: title.text(),
+        title_msg: Some(title),
+        batch_call: slot.batch_call,
         status,
         facts: out.facts,
         risks: out.risks,
@@ -245,29 +300,31 @@ fn standing(check: &SourceCheck) -> (SourceStanding, Basis) {
                     .map_or("a source channel", |s| s.channel.name())
                     .to_owned(),
             },
-            Basis::verified("compiled here and compared with the code the RPC returned"),
+            Basis::verified(crate::msg!(BasisCompiledHereAndComparedWithTheCode)),
         ),
         (_, Some(source), _) => (
             SourceStanding::ChannelSays {
                 channel: source.channel.name().to_owned(),
             },
-            Basis::claim(source.channel.name()),
+            Basis::claim(crate::msg!(BasisChannel, channel: name(source.channel.name()))),
         ),
         (_, None, CodeView::NoCode { .. }) => (
             SourceStanding::NotChecked {
                 why: "no code at the address".into(),
+                why_msg: Some(msg!(NotCheckedNoCode)),
             },
             code_basis(check),
         ),
         (_, None, CodeView::Unreadable { .. }) => (
             SourceStanding::NotChecked {
                 why: "the code could not be read".into(),
+                why_msg: Some(msg!(NotCheckedUnreadable)),
             },
-            Basis::inconclusive("no RPC returned the code"),
+            Basis::inconclusive(crate::msg!(BasisNoRPCReturnedTheCode)),
         ),
         (_, None, _) => (
             SourceStanding::NotFound,
-            Basis::claim("each channel's own answer"),
+            Basis::claim(crate::msg!(BasisEachChannelSOwnAnswer)),
         ),
     }
 }
@@ -312,7 +369,7 @@ fn card_position(at: &ReadAtView) -> Option<super::simulation::StatePosition> {
     }
 }
 
-/// The slot's card: what is known before the check (elume's tables), then
+/// The slot's card: what is known before the check (Elume's tables), then
 /// what the check established.
 fn card(slot: &Slot) -> ContractCard {
     let address = crate::clear_signing::value::address(&slot.address);
@@ -321,7 +378,7 @@ fn card(slot: &Slot) -> ContractCard {
         || slot.address.clone(),
         |a| crate::clear_signing::value::checksum(&a),
     );
-    let pending = |why: String| ContractCard {
+    let pending = |why: super::msg::Said| ContractCard {
         address: shown.clone(),
         // The channel's name, once it answers; the check's when it ends.
         name: known.clone().or_else(|| slot.channel_name.clone()),
@@ -330,8 +387,11 @@ fn card(slot: &Slot) -> ContractCard {
         is_contract: None,
         delegated_to: None,
         code_basis: None,
-        source: SourceStanding::NotChecked { why },
-        source_basis: Basis::inconclusive("not checked yet"),
+        source: SourceStanding::NotChecked {
+            why: why.text,
+            why_msg: why.msg,
+        },
+        source_basis: Basis::inconclusive(crate::msg!(BasisNotCheckedYet)),
         proxy: None,
         delegatecall: None,
         profile: None,
@@ -340,15 +400,19 @@ fn card(slot: &Slot) -> ContractCard {
         proxy_name: None,
     };
     let check = match &slot.state {
-        SlotState::NoChain => return pending("no chain to look on".into()),
-        SlotState::Running(step) => return pending(step_text(step)),
+        SlotState::NoChain => return pending(msg!(NotCheckedNoChain).into()),
+        SlotState::Running(step) => return pending(step_msg(step).into()),
         SlotState::Done(check) => check,
     };
     let (is_contract, code) = match &check.contract.code {
-        CodeView::Contract { rpc, .. } | CodeView::Delegated { rpc, .. } => {
-            (Some(true), Some(Basis::rpc(rpc_name(rpc))))
-        }
-        CodeView::NoCode { rpc } => (Some(false), Some(Basis::rpc(rpc_name(rpc)))),
+        CodeView::Contract { rpc, .. } | CodeView::Delegated { rpc, .. } => (
+            Some(true),
+            Some(Basis::rpc(crate::contract_source::rpc_msg(rpc))),
+        ),
+        CodeView::NoCode { rpc } => (
+            Some(false),
+            Some(Basis::rpc(crate::contract_source::rpc_msg(rpc))),
+        ),
         CodeView::Unreadable { .. } => (None, None),
     };
     let (source, source_basis) = standing(&check.contract);
@@ -415,14 +479,15 @@ fn card(slot: &Slot) -> ContractCard {
                 || delegate.clone(),
                 |a| crate::clear_signing::value::checksum(&a),
             )),
-            code_basis: Some(Basis::rpc(rpc_name(rpc))),
-            source: SourceStanding::NotChecked {
-                why: format!(
-                    "an account delegated to {delegate} (its code is the delegation designator 0xef0100…): the \
-                     delegate's sources are on its own card"
-                ),
+            code_basis: Some(Basis::rpc(crate::contract_source::rpc_msg(rpc))),
+            source: {
+                let why = msg!(NotCheckedDelegated, delegate: addr(delegate));
+                SourceStanding::NotChecked {
+                    why: why.text(),
+                    why_msg: Some(why),
+                }
             },
-            source_basis: Basis::rpc(rpc_name(rpc)),
+            source_basis: Basis::rpc(crate::contract_source::rpc_msg(rpc)),
             proxy: None,
             delegatecall: None,
             profile: None,
@@ -432,7 +497,7 @@ fn card(slot: &Slot) -> ContractCard {
         };
     }
     // A proxy whose own sources give a generic proxy name is named by its
-    // implementation's claimed name (both kept; elume's table still wins).
+    // implementation's claimed name (both kept; Elume's table still wins).
     let own_name = identity::contract_name(&check.contract);
     let implementation_name = proxy.as_ref().and_then(|p| p.implementation_name.clone());
     let generic = own_name
@@ -443,14 +508,10 @@ fn card(slot: &Slot) -> ContractCard {
         (None, true, Some(i)) if i.kind == IdentityKind::ContractName => {
             let own = own_name.clone().expect("generic: named");
             let basis = match &i.basis {
-                Basis::Verified { .. } => Basis::verified(format!(
-                    "the implementation's contract name, in sources reproduced here; the proxy's own sources name it {}",
-                    own.name
-                )),
-                _ => Basis::claim(format!(
-                    "the implementation's contract name, in the sources a channel serves; the proxy's own sources name it {}",
-                    own.name
-                )),
+                Basis::Verified { .. } => {
+                    Basis::verified(msg!(ImplementationNameReproduced, proxy: name(&own.name)))
+                }
+                _ => Basis::claim(msg!(ImplementationNameChannel, proxy: name(&own.name))),
             };
             (Some(Identity { basis, ..i }), Some(own))
         }
@@ -485,36 +546,35 @@ fn card(slot: &Slot) -> ContractCard {
 }
 
 pub(super) fn step_text(step: &Step) -> String {
-    let whose = |implementation: bool| {
-        if implementation {
-            " for the implementation"
-        } else {
-            ""
-        }
-    };
+    step_msg(step).text()
+}
+
+/// A check's step while it runs, as a message.
+pub(super) fn step_msg(step: &Step) -> Msg {
     match step {
-        Step::ReadingCode => "Reading the code on chain…".into(),
+        Step::ReadingCode => msg!(StepReadingCode),
         Step::Asking {
             channel,
-            implementation,
-        } => format!(
-            "Asking {} for verified sources{}…",
-            channel.name(),
-            whose(*implementation)
-        ),
+            implementation: false,
+        } => msg!(StepAskingChannel, channel: name(channel.name())),
+        Step::Asking {
+            channel,
+            implementation: true,
+        } => msg!(StepAskingChannelImplementation, channel: name(channel.name())),
         Step::Compiling {
             version,
             implementation,
             contract,
             channel,
-        } => format!(
-            "Compiling {contract}, as {} serves its sources, with solc {version} in the browser{}…",
-            channel.name(),
-            whose(*implementation)
+        } => msg!(
+            id = if *implementation { super::msg::MsgId::StepCompilingImplementation } else { super::msg::MsgId::StepCompiling };
+            contract: ident(contract),
+            channel: name(channel.name()),
+            version: ident(version),
         ),
-        Step::ResolvingProxy => "Checking whether it is a proxy…".into(),
-        Step::ReadingImplementation => "Reading the implementation's code…".into(),
-        Step::LookingUpSignature => "Looking up the selector on 4byte.sourcify.dev…".into(),
+        Step::ResolvingProxy => msg!(StepResolvingProxy),
+        Step::ReadingImplementation => msg!(StepReadingImplementation),
+        Step::LookingUpSignature => msg!(StepLookingUpSignature),
     }
 }
 
@@ -535,6 +595,36 @@ fn describe(check: &ContractCheck, data: Option<&[u8]>) -> Out {
 
 /// Where the check read the chain: the block, as the chain identified it.
 fn read_at(check: &ContractCheck, out: &mut Out) {
+    let typed = match &check.read_at {
+        ReadAtView::Pinned(at) => Some(super::StatementDetail::ReadAt {
+            block: at.number,
+            hash: Some(at.hash.clone()),
+            chain: None,
+            latest: false,
+            before_tx: at.before.clone(),
+            tx_index: at.before_index,
+            earlier_applied: at.before.as_ref().map(|_| false),
+        }),
+        ReadAtView::Head(at) => Some(super::StatementDetail::ReadAt {
+            block: at.number,
+            hash: Some(at.hash.clone()),
+            chain: None,
+            latest: true,
+            before_tx: None,
+            tx_index: None,
+            earlier_applied: None,
+        }),
+        _ => None,
+    };
+    read_at_text(check, out);
+    if typed.is_some()
+        && let Some(f) = out.facts.iter_mut().rev().find(|f| f.label == "Read at")
+    {
+        f.typed = typed;
+    }
+}
+
+fn read_at_text(check: &ContractCheck, out: &mut Out) {
     match &check.read_at {
         ReadAtView::Latest => {}
         ReadAtView::Pinned(at) => out.fact(
@@ -553,22 +643,18 @@ fn read_at(check: &ContractCheck, out: &mut Out) {
                 ),
                 None => format!("block {} ({})", at.number, at.hash),
             },
-            Basis::rpc("the block the position names, as the node identified it; every read below is pinned to its hash"),
+            Basis::rpc(crate::msg!(BasisTheBlockThePositionNamesAsThe)),
         ),
         ReadAtView::Head(at) => out.fact(
             "Read at",
             format!("block {} ({}), the latest when the inspection started", at.number, at.hash),
             Basis::rpc(
-                "the latest block as the node identified it, the one the simulation runs on; every read below is \
-                 pinned to its hash",
+                crate::msg!(BasisTheLatestBlockAsTheNodeIdentified),
             ),
         ),
         ReadAtView::Unpinned { reason } => out.risk(
             "Read at the latest block, not the position asked for",
-            format!(
-                "The block of the position asked for could not be read ({reason}), so this contract's code, slots \
-                 and calls were read at the latest block: they may differ from the state the simulation runs on."
-            ),
+            msg!(ReadAtLatestNotPosition, reason: nested(reason.clone())),
             Basis::inconclusive(reason.clone()),
         ),
     }
@@ -578,10 +664,29 @@ fn describe_at(check: &ContractCheck, data: Option<&[u8]>) -> Out {
     let mut out = Out::default();
     out.fact(
         "Selector",
-        check.selector.as_deref().unwrap_or("none"),
+        check
+            .selector
+            .as_deref()
+            .map_or_else(|| Said::from(msg!(ValueNone)), Said::from),
         Basis::request(),
     );
     read_at(check, &mut out);
+    // A precompile: code runs there, though the RPC returns none.
+    if let Some(name) = precompile(Some(check.chain_id), &check.address) {
+        out.facts.push(Fact { label_msg: None, msg: None,
+            label: "Precompile".into(),
+            value: format!(
+                "{name}: the protocol runs this code at the address itself; it has no bytecode, nothing can be \
+                 deployed there, and value sent to it cannot be taken back out"
+            ),
+            basis: precompile_basis(),
+            typed: Some(super::StatementDetail::Precompile {
+                address: check.address.clone(),
+                name: name.to_owned(),
+            }),
+        });
+        return out;
+    }
     if !describe_source(&check.contract, Role::Contract, &mut out) {
         // An address a table lists for this chain, with no code here.
         if matches!(check.contract.code, CodeView::NoCode { .. })
@@ -591,10 +696,7 @@ fn describe_at(check: &ContractCheck, data: Option<&[u8]>) -> Out {
         {
             out.inference(
                 "No code at a listed address",
-                format!(
-                    "elume's table lists this address as {name}, but there is no code at it on this chain: it \
-                     is not that contract here, and no protocol name is given to it."
-                ),
+                msg!(NoCodeAtListedAddress, name: name(name)),
             );
         }
         return out;
@@ -611,16 +713,13 @@ fn describe_at(check: &ContractCheck, data: Option<&[u8]>) -> Out {
         if expected.eq_ignore_ascii_case(hash) {
             out.fact(
                 "Code on file",
-                format!("the code here is the published {name} code (its hash, {hash}, is the one on file)"),
+                msg!(CodeOnFile, name: name(name), hash: hash(hash)),
                 code_basis(&check.contract),
             );
         } else {
             out.risk(
                 "The code at a listed address is not the one on file",
-                format!(
-                    "elume's table lists this address as {name}, but the code here hashes to {hash}, not {expected}: \
-                     it is not the code elume has on file for that contract on this chain."
-                ),
+                msg!(CodeNotTheOneOnFile, name: name(name), hash: hash(hash), expected: hash(expected)),
                 code_basis(&check.contract),
             );
         }
@@ -631,10 +730,7 @@ fn describe_at(check: &ContractCheck, data: Option<&[u8]>) -> Out {
     {
         out.risk(
             "The implementation has no code",
-            format!(
-                "The proxy points to {}, where there is no code: calls to the proxy would do nothing, or revert.",
-                implementation.address
-            ),
+            msg!(ImplementationHasNoCode, implementation: addr(&implementation.address)),
             code_basis(implementation),
         );
     }
@@ -648,25 +744,17 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
     match &check.code {
         CodeView::Contract { bytes, rpc } => out.fact(
             label("Bytecode"),
-            format!(
-                "{bytes} bytes, as returned by {} (not proven)",
-                rpc_name(rpc)
-            ),
-            Basis::rpc(rpc_name(rpc)),
+            msg!(BytecodeRead, bytes: bytes(*bytes), rpc: nested(rpc_msg(rpc))),
+            Basis::rpc(crate::contract_source::rpc_msg(rpc)),
         ),
         CodeView::NoCode { rpc } => {
             out.fact(
                 label("Bytecode"),
-                format!("none, as returned by {} (not proven)", rpc_name(rpc)),
-                Basis::rpc(rpc_name(rpc)),
+                msg!(BytecodeNone, rpc: nested(rpc_msg(rpc))),
+                Basis::rpc(crate::contract_source::rpc_msg(rpc)),
             );
             if role == Role::Contract {
-                out.inference(
-                    "Not a contract",
-                    "The RPC returned no code at this address at the block read: no function runs \
-                     there now and the calldata is only data; code can still be deployed there later. \
-                     Nothing else was looked up.",
-                );
+                out.inference("Not a contract", msg!(NotAContract));
             }
             return false;
         }
@@ -677,26 +765,22 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
         } => {
             out.fact(
                 "Delegation (EIP-7702)",
-                format!(
-                    "the account runs the code of {delegate}: {bytes} bytes, as returned by {} (not proven)",
-                    rpc_name(rpc)
+                msg!(DelegationRunsCodeOf,
+                    delegate: addr(delegate),
+                    bytes: bytes(*bytes),
+                    rpc: nested(rpc_msg(rpc)),
                 ),
-                Basis::rpc(rpc_name(rpc)),
+                Basis::rpc(crate::contract_source::rpc_msg(rpc)),
             );
-            out.inference(
-                "Checked through the delegate",
-                "The sources and ABI below are the delegate's. The account can change its \
-                 delegation later; this describes it as it is now.",
-            );
+            out.inference("Checked through the delegate", msg!(CheckedThroughDelegate));
         }
         CodeView::Unreadable { attempts } => out.risk(
             role.title("Code on chain not read"),
-            format!(
-                "No RPC returned the code ({}), so nothing could be compared with it. \
-                 Add an RPC for this chain to check it.",
-                attempts.join("; ")
-            ),
-            Basis::inconclusive("no RPC returned the code"),
+            msg!(CodeNotReadByAnyRpc, attempts: list(
+                attempts.iter().cloned().map(slot::nested).collect(),
+                MsgSep::Semicolon
+            )),
+            Basis::inconclusive(crate::msg!(BasisNoRPCReturnedTheCode)),
         ),
     }
 
@@ -708,25 +792,64 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
             .map(|a| format!("{}: {}", a.channel.name(), outcome_text(&a.outcome)))
             .collect::<Vec<_>>()
             .join(" · "),
-        Basis::claim("each channel's own answer"),
+        Basis::claim(crate::msg!(BasisEachChannelSOwnAnswer)),
     );
+    if let Some(f) = out.facts.last_mut() {
+        f.typed = Some(super::StatementDetail::SourceChannels {
+            implementation: role != Role::Contract,
+            channels: check
+                .channels
+                .iter()
+                .map(|a| {
+                    use super::ChannelAnswerKind as K;
+                    let why_msg = match &a.outcome {
+                        ChannelOutcome::Unknown { reason } => Some(reason.clone()),
+                        _ => None,
+                    };
+                    let (kind, text) = match &a.outcome {
+                        ChannelOutcome::Verified { claim } => {
+                            (K::SaysVerified, Some(claim.clone()))
+                        }
+                        ChannelOutcome::NotVerified => (K::NotVerified, None),
+                        ChannelOutcome::Unknown { reason } => (K::NoAnswer, Some(reason.text())),
+                        ChannelOutcome::NoInstance => (K::NotForThisChain, None),
+                        ChannelOutcome::NotAsked => (K::NotAsked, None),
+                    };
+                    super::ChannelAnswer {
+                        why_msg,
+                        channel: a.channel.name().to_owned(),
+                        kind,
+                        text,
+                    }
+                })
+                .collect(),
+        });
+    }
 
-    let channel = check
-        .source
-        .as_ref()
-        .map_or("the channel", |s| s.channel.name());
+    let source_channel = check.source.as_ref().map(|s| s.channel.name());
     match &check.source {
-        Some(source) => out.fact(
-            label("Sources"),
-            format!(
-                "{} on {}, {}, compiler {}",
-                source.contract,
-                source.channel.name(),
-                language_name(source.language),
-                source.compiler_version
-            ),
-            Basis::claim(source.channel.name()),
-        ),
+        Some(source) => {
+            out.fact(
+                label("Sources"),
+                format!(
+                    "{} on {}, {}, compiler {}",
+                    source.contract,
+                    source.channel.name(),
+                    language_name(source.language),
+                    source.compiler_version
+                ),
+                Basis::claim(crate::msg!(BasisChannel, channel: name(source.channel.name()))),
+            );
+            if let Some(f) = out.facts.last_mut() {
+                f.typed = Some(super::StatementDetail::SourcesFound {
+                    implementation: role != Role::Contract,
+                    contract: source.contract.clone(),
+                    channel: source.channel.name().to_owned(),
+                    language: language_name(source.language).to_owned(),
+                    compiler: source.compiler_version.clone(),
+                });
+            }
+        }
         None => describe_missing_sources(check, role, out),
     }
 
@@ -740,61 +863,70 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
         } => {
             out.fact(
                 label("Local compile"),
-                format!(
-                    "solc {version} in the browser reproduced the code on chain: {}",
-                    match matched {
-                        Match::Perfect => "exact match, metadata included",
-                        Match::Partial => "match, except the metadata",
-                    }
+                msg!(
+                    id = match matched {
+                        Match::Perfect => super::msg::MsgId::LocalCompileExact,
+                        Match::Partial => super::msg::MsgId::LocalCompilePartial,
+                    };
+                    version: ident(version)
                 ),
-                Basis::verified("compiled here and compared with the code the RPC returned"),
+                Basis::verified(crate::msg!(BasisCompiledHereAndComparedWithTheCode)),
             );
             let mut taken = Vec::new();
             if !libraries.is_empty() {
-                taken.push(format!("library addresses {}", libraries.join(", ")));
+                taken.push(slot::nested(msg!(FilledLibraryAddresses, addresses: list(
+                    libraries.iter().map(slot::addr).collect(),
+                    MsgSep::Comma
+                ))));
             }
             if *immutables > 0 {
-                taken.push(format!("{immutables} immutable value(s)"));
+                taken.push(slot::nested(msg!(FilledImmutables, n: count(*immutables))));
             }
             if *matched == Match::Partial && *metadata_sections > 1 {
-                taken.push(format!(
-                    "{metadata_sections} metadata sections, located by a second compile (it embeds other contracts)"
+                taken.push(slot::nested(
+                    msg!(FilledMetadataSections, n: count(*metadata_sections)),
                 ));
             }
             if !taken.is_empty() {
                 out.fact(
                     label("Filled in from the chain"),
-                    taken.join("; "),
+                    msg!(ItemList, items: list(taken, MsgSep::Semicolon)),
                     code_basis(check),
                 );
             }
             if *matched == Match::Partial {
                 out.inference(
                     role.title("Partial match"),
-                    "The code is the same, but the sources may differ from the ones deployed in \
-                     parts that do not change it: comments, names, file layout.",
+                    msg!(PartialMatchSourcesMayDiffer),
                 );
             }
         }
         CompileView::NotReproduced { version, reason } => out.risk(
             role.title("The sources do not reproduce the code"),
-            format!(
-                "{channel} says these sources are verified, but solc {version} in the browser compiled \
-                 them into other code ({reason}). Its ABI is only a claim."
-            ),
-            Basis::verified("compiled here and compared with the code the RPC returned"),
+            match source_channel {
+                Some(c) => msg!(SourcesDoNotReproduce,
+                    channel: name(c), version: ident(version), reason: nested(reason.clone())),
+                None => msg!(SourcesDoNotReproduceNoChannel,
+                    version: ident(version), reason: nested(reason.clone())),
+            },
+            Basis::verified(crate::msg!(BasisCompiledHereAndComparedWithTheCode)),
         ),
         CompileView::Failed { reason } => out.risk(
             role.title("Not verified locally"),
-            format!("The sources could not be compiled here: {reason}. {channel}'s ABI is only a claim."),
-            Basis::inconclusive(format!("the sources could not be compiled here: {reason}")),
+            match source_channel {
+                Some(c) => {
+                    msg!(SourcesNotCompiled, reason: nested(reason.clone()), channel: name(c))
+                }
+                None => msg!(SourcesNotCompiledNoChannel, reason: nested(reason.clone())),
+            },
+            Basis::inconclusive(msg!(SourcesNotCompiledBasis, reason: nested(reason.clone()))),
         ),
-        CompileView::NotAttempted { reason } if check.source.is_some() => out.inference(
+        CompileView::NotAttempted { reason } if let Some(source) = &check.source => out.inference(
             role.title("Not compiled locally"),
-            format!(
-                "{}: {channel}'s verification ({}) and ABI are taken on its word, not reproduced here.",
-                capitalize(reason),
-                check.source.as_ref().map_or("", |s| s.claim.as_str())
+            msg!(NotCompiledTakenOnWord,
+                reason: nested(reason.clone()),
+                channel: name(source.channel.name()),
+                claim: quote(&source.claim, super::msg::QuoteBy::Channel),
             ),
         ),
         CompileView::NotAttempted { .. } => {}
@@ -802,16 +934,18 @@ fn describe_source(check: &SourceCheck, role: Role, out: &mut Out) -> bool {
 
     out.fact(
         label("ABI"),
-        match check.abi.origin {
-            AbiOrigin::LocalCompile => {
-                format!("from the local compile ({} functions)", check.abi.functions)
+        match (check.abi.origin, check.abi.channel) {
+            (AbiOrigin::LocalCompile, _) => {
+                msg!(AbiFromLocalCompile, n: count(check.abi.functions))
             }
-            AbiOrigin::ChannelClaim => format!(
-                "as {} serves it, not reproduced ({} functions)",
-                check.abi.channel.map_or("the channel", SourceChannel::name),
-                check.abi.functions
+            (AbiOrigin::ChannelClaim, Some(c)) => msg!(AbiAsChannelServes,
+                channel: name(c.name()),
+                n: count(check.abi.functions)
             ),
-            AbiOrigin::None => "none".into(),
+            (AbiOrigin::ChannelClaim, None) => {
+                msg!(AbiAsTheChannelServes, n: count(check.abi.functions))
+            }
+            (AbiOrigin::None, _) => msg!(ValueNone),
         },
         abi_basis(check),
     );
@@ -823,20 +957,13 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
         ProxyView::NotChecked => {}
         ProxyView::NoDelegation => out.fact(
             "Proxy",
-            "no: the code has no DELEGATECALL, so it runs only its own code",
-            Basis::verified("scanned here, in the code the RPC returned"),
+            msg!(ProxyNoDelegatecall),
+            Basis::verified(crate::msg!(BasisScannedHereInTheCodeTheRPC)),
         ),
-        ProxyView::Unrecognized => out.inference(
-            "Not a recognized proxy",
-            "The code can delegate calls, but none of the standard proxy layouts matched \
-             (EIP-1167, EIP-7511, EIP-1967, EIP-1967 beacon, EIP-1822, ZeppelinOS, EIP-2535, \
-             Safe, EIP-897). A custom proxy, or code that delegates to libraries, looks like \
-             this. Where its delegate calls lead is not followed here (a simulation shows the ones \
-             its run makes).",
-        ),
+        ProxyView::Unrecognized => out.inference("Not a recognized proxy", msg!(ProxyUnrecognized)),
         ProxyView::Unreadable { reason } => out.risk(
             "Proxy not checked",
-            format!("Whether this is a proxy could not be read: {reason}."),
+            msg!(ProxyNotRead, reason: nested(reason.clone())),
             Basis::inconclusive(reason.clone()),
         ),
         ProxyView::Proxy {
@@ -847,13 +974,18 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
         } => {
             out.fact(
                 "Proxy",
-                match kind {
-                    ProxyKind::Eip2535Diamond => format!(
-                        "{}: the facet for {} is {implementation}",
-                        kind_name(kind),
-                        check.selector.as_deref().unwrap_or("this call")
+                match (kind, check.selector.as_deref()) {
+                    (ProxyKind::Eip2535Diamond, Some(s)) => msg!(ProxyDiamondFacet,
+                        selector: sel(s),
+                        implementation: addr(implementation)
                     ),
-                    _ => format!("{}: runs the code of {implementation}", kind_name(kind)),
+                    (ProxyKind::Eip2535Diamond, None) => {
+                        msg!(ProxyDiamondFacetThisCall, implementation: addr(implementation))
+                    }
+                    _ => msg!(ProxyRunsCodeOf,
+                        kind: value(kind_value(kind)),
+                        implementation: addr(implementation)
+                    ),
                 },
                 Basis::rpc(evidence.clone()),
             );
@@ -865,8 +997,11 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
             if *upgradeable {
                 out.risk(
                     "Upgradeable proxy",
-                    "The code that runs is stored in the proxy, so whoever controls it can switch \
-                     it to other code at any time. What follows describes it as it is now.",
+                    if check_pinned(check) {
+                        msg!(UpgradeableProxyAtBlock)
+                    } else {
+                        msg!(UpgradeableProxyNow)
+                    },
                     Basis::rpc(evidence.clone()),
                 );
             }
@@ -875,9 +1010,9 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
     match &check.proxy_claim {
         ProxyClaimView::None => {}
         ProxyClaimView::Agrees { channel, kind } => out.fact(
-            format!("{}'s proxy detection", channel.name()),
-            format!("agrees ({kind})"),
-            Basis::claim(channel.name()),
+            msg!(TitleProxyDetectionBy, channel: name(channel.name())),
+            msg!(ProxyDetectionAgrees, kind: quote(kind, super::msg::QuoteBy::Channel)),
+            Basis::claim(crate::msg!(BasisChannel, channel: name(channel.name()))),
         ),
         ProxyClaimView::Differs {
             channel,
@@ -899,16 +1034,16 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
                 ReadAtView::Head(at) => (Some(at.number), super::ReadingsWhen::BothNow),
                 _ => (None, super::ReadingsWhen::Unknown),
             };
-            // Which reading is when: the channel's is today's; elume's is the
+            // Which reading is when: the channel's is today's; Elume's is the
             // block it read (a pinned one, for a past position).
             let when = match &check.read_at {
                 ReadAtView::Pinned(at) => format!(
-                    "The channel's reading is today's; elume's is at block {}, the block inspected: an \
+                    "The channel's reading is today's; Elume's is at block {}, the block inspected: an \
                      implementation changed since then reads this way.",
                     at.number
                 ),
                 ReadAtView::Head(at) => format!(
-                    "Both readings are of now (elume's at block {}): one of them is stale or wrong.",
+                    "Both readings are of now (Elume's at block {}): one of them is stale or wrong.",
                     at.number
                 ),
                 _ => "One of them is stale or wrong.".to_owned(),
@@ -916,15 +1051,15 @@ fn describe_proxy(check: &ContractCheck, out: &mut Out) {
             out.risk(
                 "Proxy readings disagree",
                 format!(
-                    "{} says this is a {kind} proxy of {}; elume read {ours}. {when}",
+                    "{} gives its proxy kind as {kind}, {}; Elume read {ours}. {when}",
                     channel.name(),
                     if implementations.is_empty() {
-                        "an unknown implementation".to_owned()
+                        "with an unknown implementation".to_owned()
                     } else {
-                        implementations.join(", ")
+                        format!("with implementation {}", implementations.join(", "))
                     }
                 ),
-                Basis::claim(channel.name()),
+                Basis::claim(crate::msg!(BasisChannel, channel: name(channel.name()))),
             );
             if let Some(f) = out.risks.last_mut() {
                 f.typed = Some(super::StatementDetail::ProxyReadingsDisagree {
@@ -945,37 +1080,35 @@ fn describe_missing_sources(check: &SourceCheck, role: Role, out: &mut Out) {
         .channels
         .iter()
         .any(|a| a.outcome == ChannelOutcome::NotVerified);
-    let unknown: Vec<String> = check
+    let unknown: Vec<super::msg::MsgValue> = check
         .channels
         .iter()
         .filter_map(|a| match &a.outcome {
-            ChannelOutcome::Unknown { reason } => Some(format!("{} ({reason})", a.channel.name())),
+            ChannelOutcome::Unknown { reason } => Some(slot::nested(msg!(ChannelNoAnswerBecause,
+                channel: name(a.channel.name()),
+                reason: nested(reason.clone())
+            ))),
             _ => None,
         })
         .collect();
+    let channels = || slot::list(unknown.clone(), MsgSep::Comma);
     if denied {
-        let rest = if unknown.is_empty() {
-            String::new()
-        } else {
-            format!(" Not every channel could be asked: {}.", unknown.join(", "))
-        };
         out.risk(
             role.title("No verified sources"),
-            format!(
-                "No channel that answered has sources for this code, so what it does cannot be read.{rest}"
-            ),
-            Basis::claim("each channel's own answer"),
+            if unknown.is_empty() {
+                msg!(NoVerifiedSourcesFound)
+            } else {
+                msg!(NoVerifiedSourcesSomeNotAsked, channels: value(channels()))
+            },
+            Basis::claim(crate::msg!(BasisEachChannelSOwnAnswer)),
         );
     } else {
         out.inference(
             role.title("Sources could not be looked up"),
             if unknown.is_empty() {
-                "No source channel covers this chain.".to_owned()
+                msg!(NoSourceChannelForChain)
             } else {
-                format!(
-                    "No channel gave a usable answer: {}. Whether verified sources exist is unknown.",
-                    unknown.join(", ")
-                )
+                msg!(NoChannelUsableAnswer, channels: value(channels()))
             },
         );
     }
@@ -985,10 +1118,7 @@ fn describe_function(check: &ContractCheck, data: Option<&[u8]>, out: &mut Out) 
     let lacks = |out: &mut Out, selector: &str| {
         out.risk(
             "Function not in the ABI",
-            format!(
-                "Selector {selector} is not in the ABI above. The call may reach code this check \
-                 did not identify (a custom proxy, or a fallback function)."
-            ),
+            msg!(SelectorNotInAbi, selector: sel(selector)),
             abi_basis(check.implementation.as_ref().unwrap_or(&check.contract)),
         );
     };
@@ -1009,21 +1139,41 @@ fn describe_function(check: &ContractCheck, data: Option<&[u8]>, out: &mut Out) 
             } else {
                 "the contract's"
             };
+            let typed = super::StatementDetail::CalledFunction {
+                signature: signature.to_string(),
+                selector: selector.to_string(),
+                channel: source
+                    .abi
+                    .channel
+                    .map(|c| SourceChannel::name(c).to_owned()),
+                in_implementation: *in_implementation,
+                reproduced: matches!(source.abi.origin, AbiOrigin::LocalCompile),
+            };
             match source.abi.origin {
-                AbiOrigin::LocalCompile => out.fact(
-                    "Called function",
-                    format!("{signature} (hashed here from {whose} reproduced ABI)"),
-                    Basis::verified("hashed here from the reproduced ABI"),
-                ),
-                _ => out.inference(
-                    format!(
-                        "Called function, per {}'s ABI",
-                        source.abi.channel.map_or("the channel", SourceChannel::name)
-                    ),
-                    format!(
-                        "{signature}, from {whose} ABI. The signature does hash to {selector}, but the ABI it comes from is a claim."
-                    ),
-                ),
+                AbiOrigin::LocalCompile => {
+                    out.fact(
+                        "Called function",
+                        format!("{signature} (hashed here from {whose} reproduced ABI)"),
+                        Basis::verified(crate::msg!(BasisHashedHereFromTheReproducedABI)),
+                    );
+                    if let Some(f) = out.facts.last_mut() {
+                        f.typed = Some(typed);
+                    }
+                }
+                _ => {
+                    out.inference(
+                        match source.abi.channel {
+                            Some(c) => msg!(TitleCalledFunctionPerAbi, channel: name(c.name())),
+                            None => msg!(TitleCalledFunctionPerTheChannelsAbi),
+                        },
+                        format!(
+                            "{signature}, from {whose} ABI. The signature does hash to {selector}, but the ABI it comes from is a claim."
+                        ),
+                    );
+                    if let Some(f) = out.inferences.last_mut() {
+                        f.typed = Some(typed);
+                    }
+                }
             }
         }
         FunctionView::FromDatabase {
@@ -1070,23 +1220,21 @@ fn describe_function(check: &ContractCheck, data: Option<&[u8]>, out: &mut Out) 
                 .iter()
                 .map(|c| {
                     if c.seen_verified {
-                        format!("{} (seen in verified contracts)", c.signature)
+                        slot::nested(msg!(SignatureSeenVerified, signature: func(&c.signature)))
                     } else {
-                        c.signature.clone()
+                        slot::func(&c.signature)
                     }
                 })
-                .collect::<Vec<_>>()
-                .join("; ");
+                .collect::<Vec<_>>();
             out.inference(
                 if candidates.len() == 1 {
-                    format!("Called function, probably {}", candidates[0].signature)
+                    msg!(TitleCalledFunctionProbably, function: func(&candidates[0].signature))
                 } else {
-                    format!("Called function: one of {} candidates", candidates.len())
+                    msg!(TitleCalledFunctionCandidates, n: count(candidates.len()))
                 },
-                format!(
-                    "From the 4byte.sourcify.dev signature database: {list}. Each hashes to {selector} \
-                     (checked here), but different functions can share a selector, and nothing ties \
-                     this contract to any of them."
+                msg!(CalledFunctionCandidates,
+                    list: list(list, MsgSep::Semicolon),
+                    selector: sel(selector)
                 ),
             );
         }
@@ -1099,8 +1247,11 @@ fn describe_function(check: &ContractCheck, data: Option<&[u8]>, out: &mut Out) 
             }
             out.fact(
                 "Called function",
-                "unknown",
-                Basis::inconclusive(capitalize(reason)),
+                msg!(ValueUnknown),
+                Basis::inconclusive(super::msg::Said::checked(
+                    msg!(Capitalized, text: nested(reason.clone())),
+                    &capitalize(&reason.text()),
+                )),
             );
         }
     }
@@ -1111,8 +1262,8 @@ fn code_basis(check: &SourceCheck) -> Basis {
     match &check.code {
         CodeView::Contract { rpc, .. }
         | CodeView::NoCode { rpc }
-        | CodeView::Delegated { rpc, .. } => Basis::rpc(rpc_name(rpc)),
-        CodeView::Unreadable { .. } => Basis::inconclusive("no RPC returned the code"),
+        | CodeView::Delegated { rpc, .. } => Basis::rpc(crate::contract_source::rpc_msg(rpc)),
+        CodeView::Unreadable { .. } => Basis::inconclusive(crate::msg!(BasisNoRPCReturnedTheCode)),
     }
 }
 
@@ -1120,15 +1271,36 @@ fn code_basis(check: &SourceCheck) -> Basis {
 fn abi_basis(check: &SourceCheck) -> Basis {
     match check.abi.origin {
         AbiOrigin::LocalCompile => {
-            Basis::verified("from sources compiled here that reproduce the code")
+            Basis::verified(crate::msg!(BasisFromSourcesCompiledHereThatReproduceThe))
         }
-        AbiOrigin::ChannelClaim => {
-            Basis::claim(check.abi.channel.map_or("the channel", SourceChannel::name))
-        }
-        AbiOrigin::None => Basis::inconclusive("no ABI was found"),
+        AbiOrigin::ChannelClaim => Basis::claim(match check.abi.channel {
+            Some(c) => crate::msg!(BasisChannel, channel: name(c.name())),
+            None => crate::msg!(BasisTheChannel),
+        }),
+        AbiOrigin::None => Basis::inconclusive(crate::msg!(BasisNoABIWasFound)),
     }
 }
 
+/// A proxy's kind as a message slot: a word, or the beacon's own message.
+fn kind_value(kind: &ProxyKind) -> super::msg::MsgValue {
+    let w = |w: MsgWord| slot::word(w);
+    match kind {
+        ProxyKind::Eip1167 => w(MsgWord::ProxyEip1167),
+        ProxyKind::Eip7511 => w(MsgWord::ProxyEip7511),
+        ProxyKind::Eip1967 => w(MsgWord::ProxyEip1967),
+        ProxyKind::Eip1967Beacon { beacon } => {
+            slot::nested(msg!(ProxyKindBeacon, beacon: addr(beacon)))
+        }
+        ProxyKind::Eip1822 => w(MsgWord::ProxyEip1822),
+        ProxyKind::ZeppelinOs => w(MsgWord::ProxyZeppelinOs),
+        ProxyKind::Eip2535Diamond => w(MsgWord::ProxyEip2535),
+        ProxyKind::Safe => w(MsgWord::ProxySafe),
+        ProxyKind::Eip897 => w(MsgWord::ProxyEip897),
+        ProxyKind::CompoundUnitroller => w(MsgWord::ProxyCompoundUnitroller),
+    }
+}
+
+#[allow(dead_code, reason = "the English kinds, as the tests name them")]
 fn kind_name(kind: &ProxyKind) -> String {
     match kind {
         ProxyKind::Eip1167 => "EIP-1167 minimal proxy".into(),
@@ -1150,7 +1322,7 @@ fn outcome_text(outcome: &ChannelOutcome) -> String {
     match outcome {
         ChannelOutcome::Verified { claim } => format!("says verified ({claim})"),
         ChannelOutcome::NotVerified => "not verified".into(),
-        ChannelOutcome::Unknown { reason } => format!("no answer ({reason})"),
+        ChannelOutcome::Unknown { reason } => format!("no answer ({})", reason.text()),
         ChannelOutcome::NoInstance => "not available for this chain".into(),
         ChannelOutcome::NotAsked => "not asked".into(),
     }
@@ -1172,9 +1344,117 @@ fn capitalize(text: &str) -> String {
     })
 }
 
+/// [`PRECOMPILE_BASIS`], as a basis with its message.
+pub(crate) fn precompile_basis() -> Basis {
+    Basis::verified(super::msg::Said::checked(
+        crate::msg!(BasisPrecompileTable),
+        PRECOMPILE_BASIS,
+    ))
+}
+
+/// Where the precompile table comes from.
+pub(crate) const PRECOMPILE_BASIS: &str = "Elume's table of each network's rules (simulate/chains.rs): the \
+    precompiles of the network's latest fork there, Ethereum's from the execution specs as that fork has them \
+    (0x01–0x0a, EIP-2537's BLS12-381 0x0b–0x11, P256VERIFY 0x100) with the network's own changes; on a network \
+    the table lacks, only the original nine";
+
+/// The precompile at `address` on `chain`, by the network's rules at its
+/// latest fork in Elume's table (None, or a network the table lacks: only
+/// the original nine are taken as given). An address the network keeps for
+/// a built-in of its own (Kaia's 0x09–0x0b) is not named as Ethereum's.
+pub(crate) fn precompile(chain: Option<u64>, address: &str) -> Option<&'static str> {
+    use crate::simulate::chains::{Point, Rules};
+    let a = crate::clear_signing::value::address(address)?;
+    if a[..18].iter().any(|b| *b != 0) {
+        return None;
+    }
+    let n = u16::from_be_bytes([a[18], a[19]]);
+    const NAMES: [&str; 17] = [
+        "ecrecover",
+        "SHA2-256",
+        "RIPEMD-160",
+        "identity",
+        "modexp",
+        "ecAdd (alt_bn128)",
+        "ecMul (alt_bn128)",
+        "ecPairing (alt_bn128)",
+        "blake2f",
+        "point evaluation (KZG)",
+        "BLS12_G1ADD",
+        "BLS12_G1MSM",
+        "BLS12_G2ADD",
+        "BLS12_G2MSM",
+        "BLS12_PAIRING_CHECK",
+        "BLS12_MAP_FP_TO_G1",
+        "BLS12_MAP_FP2_TO_G2",
+    ];
+    let name = |n: u16| match n {
+        1..=0x11 => NAMES.get(usize::from(n) - 1).copied(),
+        0x100 => Some("P256VERIFY"),
+        _ => None,
+    };
+    let latest = chain.map(|c| {
+        Rules::of(
+            c,
+            Point {
+                block: u64::MAX,
+                time: u64::MAX,
+                arbos: Some(u64::MAX),
+            },
+        )
+    });
+    match latest.filter(Rules::known) {
+        None => (1..=0x09).contains(&n).then(|| name(n)).flatten(),
+        Some(rules) => {
+            // Kaia's 0x09–0x0b are its own for old callers: not named.
+            if rules.native(&a, &[]).is_some()
+                || (rules.kaia_legacy() && (0x09..=0x0b).contains(&n))
+            {
+                return None;
+            }
+            rules
+                .precompiles()
+                .contains(&revm::primitives::Address::from(a))
+                .then(|| name(n))
+                .flatten()
+        }
+    }
+}
+
+/// The check read a block the inspection asked for (a past block), not
+/// the head.
+fn check_pinned(check: &ContractCheck) -> bool {
+    matches!(check.read_at, crate::contract_source::ReadAtView::Pinned(_))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Precompiles are named by the network's own rules (chains phase 3):
+    /// Polygon has no KZG, Celo has P256 at RIP-7212's price, Kaia's
+    /// 0x09–0x0b are its own for old contracts, Avalanche has no BLS.
+    #[test]
+    fn precompiles_are_named_by_the_networks_rules() {
+        let at = |n: u16| {
+            let mut a = [0u8; 20];
+            a[18..].copy_from_slice(&n.to_be_bytes());
+            crate::clear_signing::value::hex(&a)
+        };
+        assert_eq!(
+            precompile(Some(1), &at(0x0a)),
+            Some("point evaluation (KZG)")
+        );
+        assert_eq!(precompile(Some(137), &at(0x0a)), None);
+        assert_eq!(precompile(Some(42_220), &at(0x100)), Some("P256VERIFY"));
+        assert_eq!(precompile(Some(8217), &at(0x09)), None);
+        assert_eq!(precompile(Some(43_114), &at(0x0b)), None);
+        assert_eq!(precompile(Some(43_114), &at(0x100)), Some("P256VERIFY"));
+        // A network the table lacks, or none: the original nine only.
+        assert_eq!(precompile(Some(999_999), &at(0x09)), Some("blake2f"));
+        assert_eq!(precompile(Some(999_999), &at(0x0a)), None);
+        assert_eq!(precompile(None, &at(0x0a)), None);
+    }
     use crate::contract_source::{AbiView, ChannelAttempt, RpcUsed, SignatureView, SourceView};
 
     fn titles(findings: &[Finding]) -> Vec<&str> {
@@ -1251,6 +1531,7 @@ mod tests {
                     .into(),
                 in_implementation: false,
             },
+            implementation_delegates: None,
         }
     }
 
@@ -1280,7 +1561,7 @@ mod tests {
 
     fn decoded(check: &ContractCheck, data: &[u8]) -> (Option<arguments::CallView>, Out) {
         let mut out = Out::default();
-        let call = arguments::call(Some(data), check, "Called contract", &mut out);
+        let call = arguments::call(Some(data), check, &"Called contract".into(), &mut out);
         (call, out)
     }
 
@@ -1415,16 +1696,12 @@ mod tests {
     #[test]
     fn every_contract_fact_says_how_it_is_known() {
         let out = describe(&check(), None);
-        assert_eq!(basis(&out, "Selector"), &Basis::request());
-        assert_eq!(
-            basis(&out, "Bytecode"),
-            &Basis::rpc("public RPC (ethereum-rpc.publicnode.com)")
+        assert!(basis(&out, "Selector").same(&Basis::request()));
+        assert!(
+            basis(&out, "Bytecode").same(&Basis::rpc("public RPC (ethereum-rpc.publicnode.com)"))
         );
-        assert_eq!(
-            basis(&out, "Source channels"),
-            &Basis::claim("each channel's own answer")
-        );
-        assert_eq!(basis(&out, "Sources"), &Basis::claim("Sourcify"));
+        assert!(basis(&out, "Source channels").same(&Basis::claim("each channel's own answer")));
+        assert!(basis(&out, "Sources").same(&Basis::claim("Sourcify")));
         assert!(matches!(
             basis(&out, "Local compile"),
             Basis::Verified { .. }
@@ -1439,11 +1716,11 @@ mod tests {
         // A channel's ABI, not reproduced: a claim, never verified.
         let mut c = check();
         c.contract.abi.origin = AbiOrigin::ChannelClaim;
-        assert_eq!(basis(&describe(&c, None), "ABI"), &Basis::claim("Sourcify"));
+        assert!(basis(&describe(&c, None), "ABI").same(&Basis::claim("Sourcify")));
 
         // Nothing identifies the function: inconclusive, not a guess.
         c.function = FunctionView::Unidentified {
-            reason: "no ABI has it and 4byte knows no signature".into(),
+            reason: msg!(FourByteKnowsNone),
             abi_lacks_it: false,
         };
         let out = describe(&c, None);
@@ -1479,7 +1756,7 @@ mod tests {
     fn trusting_the_channel_is_an_inference_not_a_fact() {
         let mut c = check();
         c.contract.compile = CompileView::NotAttempted {
-            reason: "elume is set to trust the channel's verification instead of compiling".into(),
+            reason: msg!(NotAttemptedTrustChannel),
         };
         c.contract.abi.origin = AbiOrigin::ChannelClaim;
         let out = describe(&c, None);
@@ -1503,7 +1780,7 @@ mod tests {
         let mut c = check();
         c.contract.source = None;
         c.contract.compile = CompileView::NotAttempted {
-            reason: "no verified sources".into(),
+            reason: msg!(FunctionNoVerifiedSources),
         };
         c.contract.channels[0].outcome = ChannelOutcome::NotVerified;
         c.contract.channels[1].outcome = ChannelOutcome::NotVerified;
@@ -1516,7 +1793,7 @@ mod tests {
         c.proxy = ProxyView::Proxy {
             kind: ProxyKind::ZeppelinOs,
             implementation: ROUTER.into(),
-            evidence: "storage slot org.zeppelinos.proxy.implementation (0x7050c9e0…)".into(),
+            evidence: msg!(ProxyEvidenceSlot, name: ident("org.zeppelinos.proxy.implementation"), value: hex("0x7050c9e0"), rpc: nested(msg!(RpcNamePrivate))),
             upgradeable: true,
         };
         c.proxy_claim = ProxyClaimView::Differs {
@@ -1553,7 +1830,7 @@ mod tests {
         c.proxy = ProxyView::Proxy {
             kind: ProxyKind::Eip2535Diamond,
             implementation: ROUTER.into(),
-            evidence: "facetAddress(0x38ed1739) on the diamond".into(),
+            evidence: msg!(ProxyEvidenceFacet, selector: sel("0x38ed1739"), rpc: nested(msg!(RpcNamePrivate))),
             upgradeable: true,
         };
         let out = describe(&c, None);
@@ -1591,13 +1868,13 @@ mod tests {
             ChannelAttempt {
                 channel: SourceChannel::Blockscout,
                 outcome: ChannelOutcome::Unknown {
-                    reason: "rate limited".into(),
+                    reason: msg!(ChannelRateLimited),
                 },
             },
         ];
         c.contract.source = None;
         c.contract.compile = CompileView::NotAttempted {
-            reason: "no verified sources".into(),
+            reason: msg!(FunctionNoVerifiedSources),
         };
         c.contract.abi = AbiView {
             origin: AbiOrigin::None,
@@ -1631,9 +1908,14 @@ mod tests {
         let out = describe(&c, None);
         assert_eq!(
             value(&out, "Bytecode"),
-            "none, as returned by elume's RPC service (not proven)"
+            "none, as returned by Elume's RPC service (not proven)"
         );
-        assert_eq!(titles(&out.inferences), ["Not a contract"]);
+        // Round 23: the fixture's address (Uniswap's V2 router) is in Elume's
+        // table of well-known deployments: its missing code is said.
+        assert_eq!(
+            titles(&out.inferences),
+            ["Not a contract", "No code at a listed address"]
+        );
         assert!(out.facts.iter().all(|f| f.label != "ABI"));
     }
 

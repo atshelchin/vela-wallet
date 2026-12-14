@@ -446,123 +446,124 @@ pub(crate) fn read(
     })
 }
 
-/// The probes as facts and risks: (risk?, title, text).
-pub(crate) fn findings(p: &Probed, delegate: [u8; 20]) -> Vec<(bool, &'static str, String)> {
+/// The probes as facts and risks: (risk?, title, text, typed).
+pub(crate) fn findings(
+    p: &Probed,
+    delegate: [u8; 20],
+) -> Vec<(bool, &'static str, super::msg::Said)> {
+    use super::msg::{MsgSep, Said, slot};
     let d = value::hex(&delegate);
-    let mut out = Vec::new();
+    let mut out: Vec<(bool, &'static str, Said)> = Vec::new();
     match &p.received {
-        Received::Kept => out.push((
-            false,
-            "ETH sent to it afterwards",
-            "stays in the account: 1 ETH sent to it by another address is still there after the call (probed)"
-                .to_owned(),
-        )),
+        Received::Kept => out.push((false, "ETH sent to the account afterwards", crate::msg!(EthStaysInAccount).into())),
         Received::Forwarded(to) => out.push((
             true,
             "ETH sent to the account afterwards leaves it",
-            format!(
-                "1 ETH another address sends the account, once it runs {d}'s code, does not stay: {}. That is what \
-                 a sweeper does; whoever controls where it goes gets what the account receives (probed).",
-                if to.is_empty() {
-                    "it is gone from the account".to_owned()
-                } else {
-                    format!(
-                        "it goes to {}",
+            if to.is_empty() {
+                crate::msg!(EthForwardedGone, delegate: addr(&d)).into()
+            } else {
+                crate::msg!(EthForwardedTo,
+                    delegate: addr(&d),
+                    to: list(
                         to.iter()
-                            .map(|(a, g)| format!("{} (+{g} wei)", value::hex(a)))
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                            .map(|(a, g)| slot::nested(crate::msg!(AddressGainedWei, address: addr(value::hex(a)), wei: big(g))))
+                            .collect(),
+                        MsgSep::Comma
                     )
-                }
-            ),
+                )
+                .into()
+            },
         )),
-        Received::Refused => out.push((
-            false,
-            "ETH sent to it afterwards",
-            "is refused: a plain transfer of 1 ETH to the account fails once it runs the delegate's code (probed)"
-                .to_owned(),
-        )),
+        Received::Refused => out.push((false, "ETH sent to the account afterwards", crate::msg!(EthRefusedByAccount).into())),
     }
     if !p.tokens_left.is_empty() {
         let mut symbols: Vec<&str> = p.tokens_left.iter().map(|(s, _)| *s).collect();
         symbols.dedup();
-        let callers: Vec<String> = p
+        let callers: Vec<[u8; 20]> = p
             .tokens_left
             .iter()
-            .map(|(_, c)| {
-                if *c == STRANGER {
-                    "another address".to_owned()
-                } else {
-                    value::hex(c)
-                }
-            })
+            .map(|(_, c)| *c)
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
+        // Sorted as their texts were ("another address" after the hex ones).
+        let mut callers: Vec<(String, super::msg::MsgValue)> = callers
+            .iter()
+            .map(|c| {
+                if *c == STRANGER {
+                    (
+                        "another address".to_owned(),
+                        slot::nested(crate::msg!(AnotherAddress)),
+                    )
+                } else {
+                    (value::hex(c), slot::addr(value::hex(c)))
+                }
+            })
+            .collect();
+        callers.sort_by(|a, b| a.0.cmp(&b.0));
+        callers.dedup_by(|a, b| a.0 == b.0);
         out.push((
             true,
             "Tokens the account holds leave it when another address calls it",
-            format!(
-                "With the account holding some USDC, USDT and WETH (assumed), {} left it when {} called it, once it \
-                 runs {d}'s code: what it holds can be taken without its key (probed).",
-                symbols.join(", "),
-                callers.join(" and ")
-            ),
+            crate::msg!(TokensLeaveAccount,
+                symbols: list(symbols.iter().map(slot::name).collect(), MsgSep::Comma),
+                callers: list(callers.into_iter().map(|(_, v)| v).collect(), MsgSep::AndBare),
+                delegate: addr(&d)
+            )
+            .into(),
         ));
     }
     for (controller, origin, through) in &p.controlled {
+        let through = slot::list(through.iter().map(slot::func).collect(), MsgSep::Comma);
+        let m = if *origin == "its code names" {
+            crate::msg!(ControllerNamedByCode, controller: addr(value::hex(controller)), through: value(through), delegate: addr(&d))
+        } else {
+            crate::msg!(ControllerIsOwner, controller: addr(value::hex(controller)), through: value(through), delegate: addr(&d))
+        };
         out.push((
             true,
             "Another address can make the account send its assets",
-            format!(
-                "{}, which {}, made the account send ETH through {}, with no signature from the account: once it \
-                 runs {d}'s code, whoever controls that address controls what the account holds (probed).",
-                value::hex(controller),
-                if *origin == "its code names" { format!("{d}'s code names") } else { (*origin).to_owned() },
-                through.join(", ")
-            ),
+            m.into(),
         ));
     }
     if p.obeyed.is_empty() {
+        let tried = slot::list(p.tried.iter().map(slot::func).collect(), MsgSep::Comma);
         out.push((
             false,
             "Orders from another address",
-            format!(
-                "refused: asked by an address that is not the account to send it 1 wei, through {}, the account \
-                 does not{} (probed; other functions and callers are not tried)",
-                p.tried.join(", "),
-                if p.controllers.is_empty() {
-                    String::new()
-                } else if p.controlled.is_empty() {
-                    format!(
-                        "; nor for the {} address{} its delegate's code names",
-                        p.controllers.len(),
-                        if p.controllers.len() == 1 { "" } else { "es" }
-                    )
-                } else {
-                    String::new()
-                }
-            ),
+            if !p.controllers.is_empty() && p.controlled.is_empty() {
+                crate::msg!(OrdersRefusedNamed, tried: value(tried), n: count(p.controllers.len()))
+                    .into()
+            } else {
+                crate::msg!(OrdersRefused, tried: value(tried)).into()
+            },
         ));
     } else {
         out.push((
             true,
             "Anyone can make the account send its assets",
-            format!(
-                "An address that is not the account, with no key or signature, made it send ETH through {}: once \
-                 delegated to {d}, its assets are anyone's to take (probed).",
-                p.obeyed.join(", ")
-            ),
+            crate::msg!(AnyoneMakesSend,
+                through: list(p.obeyed.iter().map(slot::func).collect(), MsgSep::Comma),
+                delegate: addr(&d)
+            )
+            .into(),
         ));
     }
     out
 }
 
 /// The basis of a probe's answer.
-pub(crate) fn basis(on: &str) -> Basis {
-    Basis::simulated(format!(
+pub(crate) fn basis(on: &str, on_msg: Option<&super::msg::Msg>) -> Basis {
+    let text = format!(
         "probes run after the request, on {on}, with the delegation and the prober's ETH assumed"
-    ))
+    );
+    match on_msg {
+        Some(m) => Basis::simulated(super::msg::Said::checked(
+            crate::msg!(ProbesRunOn, on: nested(m.clone())),
+            &text,
+        )),
+        None => Basis::simulated(text),
+    }
 }
 
 #[cfg(test)]
@@ -594,14 +595,43 @@ pub(crate) enum Tuple {
     /// No signature in the request: not signed yet.
     Unsigned,
     /// The protocol skips it: why.
-    Skipped(String),
+    Skipped(super::msg::Msg),
     /// Not determined from the request: why.
-    Undetermined(String),
+    Undetermined(super::msg::Msg),
     /// Signed by `authority`; applied if its nonce and code allow at the block.
+    /// `form`: how the signature was given. `HighS`: the protocol refuses
+    /// the tuple as written (EIP-2), and `signed` is its standard s-flip
+    /// (s → n − s, parity flipped), which anyone holding it can make: the
+    /// same key's authorization, valid.
     Signed {
         authority: [u8; 20],
         signed: crate::simulate::Authorization,
+        form: super::SignatureForm,
     },
+}
+
+/// The secp256k1 group order.
+const N: [u8; 32] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+    0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+];
+
+/// `n − s` (s below n).
+fn flip_s(s: [u8; 32]) -> [u8; 32] {
+    let n = BigUint::from_bytes_be(&N);
+    let v = BigUint::from_bytes_be(&s);
+    let b = (n - v).to_bytes_be();
+    let mut out = [0u8; 32];
+    out[32 - b.len()..].copy_from_slice(&b);
+    out
+}
+
+impl Tuple {
+    /// Applied as written in a transaction: a signed tuple whose signature
+    /// is in the form the protocol accepts (a high-s one is skipped there).
+    pub(crate) fn applies_as_written(&self) -> bool {
+        matches!(self, Tuple::Signed { form, .. } if *form != super::SignatureForm::HighS)
+    }
 }
 
 /// The secp256k1 group order, halved: an `s` above it is refused (EIP-2).
@@ -649,23 +679,21 @@ pub(crate) fn authorization_hash(chain_id: &BigUint, address: [u8; 20], nonce: u
 }
 
 /// The address whose key signed `a`, as EIP-7702 recovers it; why not.
-pub(crate) fn authority(a: &crate::simulate::Authorization) -> Result<[u8; 20], String> {
+pub(crate) fn authority(a: &crate::simulate::Authorization) -> Result<[u8; 20], super::msg::Msg> {
     use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
     if a.y_parity > 1 {
-        return Err(format!("its y parity is {}, not 0 or 1", a.y_parity));
+        return Err(crate::msg!(TupleParityNot01, parity: count(a.y_parity)));
     }
     if a.s > HALF_N {
-        return Err(
-            "its s value is in the upper half of the curve order, which EIP-7702 refuses (EIP-2)"
-                .into(),
-        );
+        return Err(crate::msg!(TupleHighS));
     }
-    let signature = Signature::from_scalars(a.r, a.s)
-        .map_err(|_| "its r or s is zero or not below the curve order".to_owned())?;
-    let recovery = RecoveryId::from_byte(a.y_parity).ok_or("its y parity is not 0 or 1")?;
+    let signature =
+        Signature::from_scalars(a.r, a.s).map_err(|_| crate::msg!(TupleRsOutOfRange))?;
+    let recovery =
+        RecoveryId::from_byte(a.y_parity).ok_or_else(|| crate::msg!(TupleParityInvalid))?;
     let hash = authorization_hash(&a.chain_id, a.address, a.nonce);
     let key = VerifyingKey::recover_from_prehash(&hash, &signature, recovery)
-        .map_err(|_| "its signature does not recover to any key".to_owned())?;
+        .map_err(|_| crate::msg!(TupleNoKey))?;
     let point = key.to_encoded_point(false);
     let digest = keccak(&point.as_bytes()[1..]);
     let mut out = [0u8; 20];
@@ -704,39 +732,36 @@ pub(crate) fn judge(a: &crate::sign_request::Authorization, chain: Option<u64>) 
         return Tuple::Unsigned;
     }
     let (Some(r), Some(s), Some(y)) = (r, s, a.y_parity.as_deref()) else {
-        return Tuple::Skipped(
-            "its signature is incomplete (r, s and yParity are all needed)".into(),
-        );
+        return Tuple::Skipped(crate::msg!(TupleIncomplete));
     };
     let (Ok(r), Ok(s)) = (r, s) else {
-        return Tuple::Skipped("its r or s does not fit in 32 bytes".into());
+        return Tuple::Skipped(crate::msg!(TupleRsTooLong));
     };
     let Some(address) = value::address(&a.address) else {
-        return Tuple::Skipped("its address is not an address".into());
+        return Tuple::Skipped(crate::msg!(TupleAddressInvalid));
     };
     let Some(nonce) = a.nonce.as_deref() else {
-        return Tuple::Undetermined(
-            "the request does not state its nonce, which the signature covers: who signed it cannot be recovered"
-                .into(),
-        );
+        return Tuple::Undetermined(crate::msg!(TupleNoNonce));
     };
     let nonce =
         BigUint::parse_bytes(nonce.trim_start_matches("0x").as_bytes(), 16).unwrap_or_default();
     let Ok(nonce) = u64::try_from(&nonce) else {
-        return Tuple::Skipped("its nonce does not fit in 64 bits".into());
+        return Tuple::Skipped(crate::msg!(TupleNonceTooLarge));
     };
     if nonce == u64::MAX {
-        return Tuple::Skipped("its nonce is 2^64 − 1, which EIP-7702 refuses".into());
+        return Tuple::Skipped(crate::msg!(TupleNonceMax));
     }
     let Some(chain_id) = a.chain_id else {
-        return Tuple::Undetermined(
-            "the request does not state its chainId, which the signature covers: who signed it cannot be recovered"
-                .into(),
-        );
+        return Tuple::Undetermined(crate::msg!(TupleNoChainId));
     };
     let y = BigUint::parse_bytes(y.trim_start_matches("0x").as_bytes(), 16).unwrap_or_default();
     let y_parity = u8::try_from(&y).unwrap_or(u8::MAX);
-    let signed = crate::simulate::Authorization {
+    // The legacy `v` (27/28) some SDKs give: the parity it encodes.
+    let (y_parity, mut form) = match y_parity {
+        27 | 28 => (y_parity - 27, super::SignatureForm::LegacyV { v: y_parity }),
+        y => (y, super::SignatureForm::YParity),
+    };
+    let mut signed = crate::simulate::Authorization {
         chain_id: BigUint::from(chain_id),
         address,
         nonce,
@@ -744,6 +769,13 @@ pub(crate) fn judge(a: &crate::sign_request::Authorization, chain: Option<u64>) 
         r,
         s,
     };
+    // A high s (refused by EIP-2) recovers, with the parity flipped, the
+    // same key as its low-s twin n − s: anyone can make that twin.
+    if signed.s > HALF_N && signed.y_parity <= 1 && signed.s < N {
+        signed.s = flip_s(signed.s);
+        signed.y_parity ^= 1;
+        form = super::SignatureForm::HighS;
+    }
     let authority = match authority(&signed) {
         Ok(a) => a,
         Err(why) => return Tuple::Skipped(why),
@@ -752,17 +784,19 @@ pub(crate) fn judge(a: &crate::sign_request::Authorization, chain: Option<u64>) 
         _ if chain_id == 0 => {}
         Some(c) if c == chain_id => {}
         Some(c) => {
-            return Tuple::Skipped(format!(
-                "it is signed for chain {chain_id}, and the transaction is for chain {c}"
-            ));
+            return Tuple::Skipped(
+                crate::msg!(TupleOtherChain, signed: ident(chain_id), tx: ident(c)),
+            );
         }
         None => {
-            return Tuple::Undetermined(format!(
-                "it is signed for chain {chain_id}, and the transaction names no chain"
-            ));
+            return Tuple::Undetermined(crate::msg!(TupleChainUnnamed, signed: ident(chain_id)));
         }
     }
-    Tuple::Signed { authority, signed }
+    Tuple::Signed {
+        authority,
+        signed,
+        form,
+    }
 }
 
 /// Whether the run left `account` delegated to `delegate` (its code the

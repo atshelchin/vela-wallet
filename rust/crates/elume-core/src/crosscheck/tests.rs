@@ -233,6 +233,8 @@ fn typed_data_coverage() {
             ("value".into(), Arg::Bool(true)),
         ],
         hidden: vec!["nonce".into()],
+        text_cleaning: None,
+        interpolated_template: None,
     };
     let message =
         json!({ "owner": "0x1", "spender": "0x2", "value": "1", "nonce": "0", "deadline": "9" });

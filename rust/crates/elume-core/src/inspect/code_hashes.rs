@@ -1,5 +1,5 @@
-//! The runtime code hash of each address elume's tables list, on the chains it is listed for and
-//! elume's archive node serves (Ethereum, OP Mainnet, BNB Chain, Polygon, Base, Arbitrum One):
+//! The runtime code hash of each address Elume's tables list, on the chains it is listed for and
+//! Elume's archive node serves (Ethereum, OP Mainnet, BNB Chain, Polygon, Base, Arbitrum One):
 //! keccak256 of `eth_getCode` at the block noted, read by `record_code_hashes`. Safe's
 //! deployments carry the hash safe-deployments publishes instead (`safe_deployments.rs`).
 

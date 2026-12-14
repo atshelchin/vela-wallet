@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::contracts::Out;
 use super::evidence::Basis;
+use super::msg::{MsgSep, slot};
 use crate::calldata::{self, Decoded, Function, Kind, Param, Value};
 use crate::clear_signing::value;
 use crate::contract_source::{
@@ -42,6 +43,9 @@ pub struct CallView {
 pub struct NestedView {
     /// The schema the bytes were read with, in words.
     pub schema: String,
+    /// `schema`, as a message.
+    #[serde(default)]
+    pub schema_msg: Option<super::msg::Msg>,
     pub items: Vec<NestedItem>,
 }
 
@@ -50,9 +54,20 @@ pub struct NestedItem {
     /// `Call 2`, `3. V3_SWAP_EXACT_IN`, `2.1. SWEEP`.
     pub label: String,
     pub summary: String,
+    /// `summary`, as a message.
+    #[serde(default)]
+    pub summary_msg: Option<super::msg::Msg>,
     /// A command's decoded input.
     pub rows: Vec<ArgRow>,
     pub notes: Vec<String>,
+}
+
+impl NestedItem {
+    /// Its summary, from a message.
+    fn said(&mut self, m: super::msg::Msg) {
+        self.summary = m.text();
+        self.summary_msg = Some(m);
+    }
 }
 
 /// Where the parameter types the arguments were decoded with come from.
@@ -65,7 +80,7 @@ pub enum AbiStanding {
     Channel,
     /// A signature from a database (4byte), without names.
     Database,
-    /// The published signature of a contract elume lists for this chain,
+    /// The published signature of a contract Elume lists for this chain,
     /// whose code here hashes to the code on file for it.
     ListedCode,
 }
@@ -78,17 +93,25 @@ pub struct ArgRow {
     pub ty: String,
     /// Empty for a tuple; the item count for an array.
     pub value: String,
+    /// The value, as a message, where it is the core's words (an array's
+    /// count).
+    #[serde(default)]
+    pub value_msg: Option<super::msg::Msg>,
     pub note: Option<String>,
+    /// The note, as a message.
+    #[serde(default)]
+    pub note_msg: Option<super::msg::Msg>,
 }
 
 /// How many encoding anomalies are listed one by one.
 const LISTED: usize = 10;
 
-/// `label`: the slot's, which forwarded calls' sections extend.
+/// `label`: the slot's (its message too), which forwarded calls' sections
+/// extend.
 pub(super) fn call(
     data: Option<&[u8]>,
     check: &ContractCheck,
-    label: &str,
+    label: &super::msg::Said,
     out: &mut Out,
 ) -> Option<CallView> {
     let data = data.filter(|d| d.len() >= 4)?;
@@ -123,20 +146,37 @@ pub(super) fn call(
                     return None;
                 }
             };
+            let typed = super::StatementDetail::ArgumentsDecoded {
+                channel: source
+                    .abi
+                    .channel
+                    .map(|c| SourceChannel::name(c).to_owned()),
+                reproduced: standing == AbiStanding::Reproduced,
+            };
             match standing {
-                AbiStanding::Reproduced => out.fact(
-                    "Arguments",
-                    "decoded here with the ABI of the sources that reproduce the code on chain (names from those sources)",
-                    Basis::verified("decoded strictly here, with the reproduced ABI"),
-                ),
-                _ => out.inference(
-                    format!(
-                        "Arguments, per {}'s ABI",
-                        source.abi.channel.map_or("the channel", SourceChannel::name)
-                    ),
-                    "Decoded here with the ABI the channel serves, which was not reproduced here: \
-                     the parameter types and names are its claim.",
-                ),
+                AbiStanding::Reproduced => {
+                    out.fact(
+                        "Arguments",
+                        "decoded here with the ABI of the sources that reproduce the code on chain (names from those sources)",
+                        Basis::verified(crate::msg!(BasisDecodedStrictlyHereWithTheReproducedABI)),
+                    );
+                    if let Some(f) = out.facts.last_mut() {
+                        f.typed = Some(typed);
+                    }
+                }
+                _ => {
+                    out.inference(
+                        match source.abi.channel {
+                            Some(c) => msg!(TitleArgumentsPerAbi, channel: name(c.name())),
+                            None => msg!(TitleArgumentsPerTheChannelsAbi),
+                        },
+                        "Decoded here with the ABI the channel serves, which was not reproduced here: \
+                         the parameter types and names are its claim.",
+                    );
+                    if let Some(f) = out.inferences.last_mut() {
+                        f.typed = Some(typed);
+                    }
+                }
             }
             let mut call = view(&function, &decoded, standing, out);
             call.nested = interpret(&function, &decoded, source, label, out);
@@ -144,10 +184,16 @@ pub(super) fn call(
                 // The bytes are read below; "not decoded here" would be wrong.
                 for row in &mut call.rows {
                     if row.ty == "bytes"
-                        && let Some(note) = &mut row.note
-                        && let Some((size, _)) = note.split_once("; they begin")
+                        && let Some(m) = &row.note_msg
+                        && m.id == super::msg::MsgId::ArgBytesMaybeCall
+                        && let Some(n) = m.slots.first().map(|s| s.value.clone())
                     {
-                        *note = format!("{size}; read below");
+                        let m = super::msg::Msg::new(
+                            super::msg::MsgId::ArgBytesReadBelow,
+                            vec![("n", n)],
+                        );
+                        row.note = Some(m.text());
+                        row.note_msg = Some(m);
                     }
                 }
             }
@@ -214,7 +260,7 @@ fn database(candidates: &[SignatureView], args: &[u8], out: &mut Out) -> Option<
     if fits.is_empty() {
         out.inference(
             "No candidate signature fits the calldata",
-            "None of the database's signatures for this selector reads these bytes, so the arguments cannot be shown.",
+            msg!(NoCandidateSignatureFits),
         );
         return None;
     }
@@ -223,19 +269,16 @@ fn database(candidates: &[SignatureView], args: &[u8], out: &mut Out) -> Option<
     if fits.len() > 1 {
         out.risk(
             "More than one signature fits these bytes",
-            format!(
-                "{} each decode this calldata, differently. Which one the contract has is not known; \
-                 the first is shown.",
-                fits.iter().map(|(f, ..)| f.signature()).collect::<Vec<_>>().join(", ")
+            msg!(SeveralSignaturesFit,
+                signatures: list(fits.iter().map(|(f, ..)| slot::func(f.signature())).collect(), MsgSep::Comma)
             ),
-            Basis::verified("each candidate decoded strictly here"),
+            Basis::verified(crate::msg!(BasisEachCandidateDecodedStrictlyHere)),
         );
     }
     let (function, decoded, _) = &fits[0];
     out.inference(
-        format!("Arguments, if the function is {}", function.signature()),
-        "Decoded with a signature from 4byte.sourcify.dev, which has no parameter names. A 4-byte \
-         selector can belong to other signatures that read the same bytes differently.",
+        msg!(TitleArgumentsIfFunction, function: func(function.signature())),
+        msg!(DecodedWithDatabaseSignature),
     );
     Some(view(function, decoded, AbiStanding::Database, out))
 }
@@ -255,12 +298,8 @@ fn view(function: &Function, decoded: &Decoded, standing: AbiStanding, out: &mut
     if decoded.anomalies.iter().any(appended) {
         out.fact(
             "Bytes after the arguments",
-            format!(
-                "{} bytes follow the arguments: they change no decoded argument, and the called contract can read them \
-                 (interfaces commonly append a referral tag or an ERC-2771 sender)",
-                decoded.appended
-            ),
-            Basis::verified("read from the calldata here"),
+            msg!(BytesAfterArguments, n: bytes(decoded.appended)),
+            Basis::verified(crate::msg!(BasisReadFromTheCalldataHere)),
         );
     }
     let anomalies: Vec<&calldata::Anomaly> =
@@ -311,16 +350,15 @@ fn rows_of(name: String, kind: &Kind, value: &Value, depth: u32, rows: &mut Vec<
     let ty = kind.canonical();
     match (kind, value) {
         (Kind::Array(element, _), Value::Array(items)) => {
+            let count = crate::msg!(ArgArrayItems, n: count(items.len()));
             rows.push(ArgRow {
                 depth,
                 name,
                 ty,
-                value: match items.len() {
-                    0 => "empty".into(),
-                    1 => "1 item".into(),
-                    n => format!("{n} items"),
-                },
+                value: count.text(),
+                value_msg: Some(count),
                 note: None,
+                note_msg: None,
             });
             for (i, item) in items.iter().enumerate() {
                 rows_of(format!("[{i}]"), element, item, depth + 1, rows);
@@ -332,7 +370,9 @@ fn rows_of(name: String, kind: &Kind, value: &Value, depth: u32, rows: &mut Vec<
                 name,
                 ty,
                 value: String::new(),
+                value_msg: None,
                 note: None,
+                note_msg: None,
             });
             for (i, (param, item)) in params.iter().zip(items).enumerate() {
                 rows_of(param_name(param, i), &param.kind, item, depth + 1, rows);
@@ -345,13 +385,15 @@ fn rows_of(name: String, kind: &Kind, value: &Value, depth: u32, rows: &mut Vec<
                 name,
                 ty,
                 value: text,
-                note,
+                value_msg: None,
+                note: note.as_ref().map(super::msg::Msg::text),
+                note_msg: note,
             });
         }
     }
 }
 
-fn elementary(kind: &Kind, value: &Value) -> (String, Option<String>) {
+fn elementary(kind: &Kind, value: &Value) -> (String, Option<super::msg::Msg>) {
     match value {
         Value::Address(a) => (value::checksum(a), None),
         Value::Uint(n) => {
@@ -360,7 +402,7 @@ fn elementary(kind: &Kind, value: &Value) -> (String, Option<String>) {
                 _ => 256,
             };
             let max = (num_bigint::BigUint::from(1u8) << bits) - 1u8;
-            let note = (*n == max).then(|| format!("the largest uint{bits}"));
+            let note = (*n == max).then(|| crate::msg!(ArgLargestUint, bits: count(bits)));
             (n.to_string(), note)
         }
         Value::Int(n) => (n.to_string(), None),
@@ -377,13 +419,9 @@ fn elementary(kind: &Kind, value: &Value) -> (String, Option<String>) {
         Value::Bytes(b) => {
             // Shaped like calldata: a selector, then whole words.
             let note = if b.len() >= 4 && (b.len() - 4).is_multiple_of(32) {
-                format!(
-                    "{} bytes; they begin with {}, which may be a function selector: this may be a call, not decoded here",
-                    b.len(),
-                    value::hex(&b[..4])
-                )
+                crate::msg!(ArgBytesMaybeCall, n: bytes(b.len()), selector: sel(value::hex(&b[..4])))
             } else {
-                format!("{} bytes", b.len())
+                crate::msg!(ArgBytes, n: bytes(b.len()))
             };
             (value::hex(b), Some(note))
         }
@@ -412,7 +450,7 @@ fn interpret(
     function: &Function,
     decoded: &Decoded,
     source: &SourceCheck,
-    label: &str,
+    label: &super::msg::Said,
     out: &mut Out,
 ) -> Option<NestedView> {
     let name = contract_name(source);
@@ -432,37 +470,38 @@ fn interpret(
     if let Some(plan) = router::from_execute(function, &decoded.values, name, version) {
         out.inference(
             "Universal Router commands",
-            format!(
-                "Read with Uniswap's command table because the verified sources name the contract \
-                 UniversalRouter{}. Whether its code handles commands as Uniswap's does is not checked here.",
-                match version {
-                    router::Version::V2 => "; its ABI shows router v2 or later",
-                    router::Version::Unknown => {
-                        "; the router version is not established, so only the commands every version shares are read"
-                    }
-                }
-            ),
+            match version {
+                router::Version::V2 => msg!(RouterCommandsV2),
+                router::Version::Unknown => msg!(RouterCommandsUnknownVersion),
+            },
         );
         let mut items = Vec::new();
         plan_items(&plan, "", &mut items, out);
         return Some(NestedView {
-            schema: "Universal Router plan: commands run in order".into(),
+            schema: msg!(SchemaRouterPlan).text(),
+            schema_msg: Some(msg!(SchemaRouterPlan)),
             items,
         });
     }
     let forwarding = nested::forwarding(function, &decoded.values, name)?;
     out.inference(
         "What the call forwards, by its signature",
-        format!(
-            "{}. This rests on the contract doing what its signature says: its code decides what really runs.",
-            capitalize(forwarding.schema)
-        ),
+        {
+            let text = format!(
+                "{}. This rests on the contract doing what its signature says: its code decides what really runs.",
+                capitalize(forwarding.schema)
+            );
+            match schema_msg(forwarding.schema) {
+                Some(m) => super::msg::Said::checked(msg!(ForwardingRestsOnSignature, schema: nested(m)), &text),
+                None => text.into(),
+            }
+        },
     );
     for problem in &forwarding.problems {
         out.risk(
             "The forwarded calls do not fit their schema",
             format!("{}.", capitalize(problem)),
-            Basis::verified("read here from the decoded arguments, by the forwarding schema"),
+            Basis::verified(crate::msg!(BasisReadHereFromTheDecodedArgumentsBy)),
         );
     }
     let items = forwarding
@@ -473,55 +512,100 @@ fn interpret(
         .collect();
     Some(NestedView {
         schema: forwarding.schema.into(),
+        schema_msg: schema_msg(forwarding.schema).filter(|m| m.text() == forwarding.schema),
         items,
     })
 }
 
-fn forwarded_item(call: &nested::InnerCall, k: usize, label: &str, out: &mut Out) -> NestedItem {
+/// A forwarding schema (`nested::Forwarding::schema`), as a message.
+fn schema_msg(schema: &str) -> Option<super::msg::Msg> {
+    Some(match schema {
+        "multicall: each item is a call to the contract itself" => msg!(SchemaMulticall),
+        "multicall with a deadline: each item is a call to the contract itself" => {
+            msg!(SchemaMulticallDeadline)
+        }
+        "multicall with a block-hash check: each item is a call to the contract itself" => {
+            msg!(SchemaMulticallBlockHash)
+        }
+        "Multicall aggregate: each item is a call to its target" => msg!(SchemaAggregate),
+        "Multicall tryAggregate: each item is a call to its target" => msg!(SchemaTryAggregate),
+        "Multicall3 aggregate3: each item is a call to its target" => msg!(SchemaAggregate3),
+        "Multicall3 aggregate3Value: each item is a call to its target, with value" => {
+            msg!(SchemaAggregate3Value)
+        }
+        "smart-account execute: one call to the target, with value" => msg!(SchemaExecute),
+        "smart-account executeBatch: one call per target" => msg!(SchemaExecuteBatch),
+        "smart-account executeBatch: one call per target, with value" => {
+            msg!(SchemaExecuteBatchValue)
+        }
+        "smart-account executeBatch: one call per item, with value" => {
+            msg!(SchemaExecuteBatchItems)
+        }
+        "ERC-7579 / ERC-7821 execute: calls by execution mode" => msg!(SchemaErc7579),
+        "Safe module execution: one call by the Safe, on a module's authority" => {
+            msg!(SchemaSafeModule)
+        }
+        "Safe MultiSend: packed calls, run one after another" => msg!(SchemaMultiSend),
+        "Safe execTransaction: one call by the Safe, once its owners' signatures check out" => {
+            msg!(SchemaSafeExec)
+        }
+        _ => return None,
+    })
+}
+
+fn forwarded_item(
+    call: &nested::InnerCall,
+    k: usize,
+    label: &super::msg::Said,
+    out: &mut Out,
+) -> NestedItem {
     let target = match call.target {
-        Target::Itself => "the contract itself".to_owned(),
-        Target::Address(a) => value::checksum(&a),
+        Target::Itself => slot::nested(msg!(ItemTheContractItself)),
+        Target::Address(a) => slot::addr(value::checksum(&a)),
     };
     let how = match call.operation {
-        Operation::Call => "call",
-        Operation::DelegateCall => "delegatecall",
-        Operation::StaticCall => "staticcall",
+        Operation::Call => super::msg::MsgId::ItemCallTo,
+        Operation::DelegateCall => super::msg::MsgId::ItemDelegatecallTo,
+        Operation::StaticCall => super::msg::MsgId::ItemStaticcallTo,
     };
     if call.operation == Operation::DelegateCall {
         out.risk(
             "A forwarded call runs another contract's code as this one",
-            format!(
-                "Call {} delegatecalls {target}: that code runs with this contract's storage and funds, \
-                 so it can do anything this contract can.",
-                k + 1
-            ),
+            match call.target {
+                Target::Itself => msg!(ForwardedDelegatecallItself, n: count(k + 1)),
+                Target::Address(a) => {
+                    msg!(ForwardedDelegatecall, n: count(k + 1), target: addr(value::checksum(&a)))
+                }
+            },
             // The bytes say "operation 1"; that it is a delegatecall is the schema's reading.
             Basis::Inference,
         );
     }
     let data = match call.data.len() {
-        0 => "no calldata: a plain transfer".to_owned(),
-        1..=3 => format!(
-            "{} bytes of calldata, too short to name a function",
-            call.data.len()
-        ),
-        _ => format!(
-            "calls {}; see the section “{label} › call {}”",
-            value::hex(&call.data[..4]),
-            k + 1
+        0 => msg!(ItemNoCalldata),
+        n @ 1..=3 => msg!(ItemCalldataTooShort, n: bytes(n)),
+        _ => msg!(ItemCallsSeeSection,
+            selector: sel(value::hex(&call.data[..4])),
+            section: value(super::msg::title_slot(label)),
+            n: count(k + 1)
         ),
     };
-    let mut parts = vec![format!("{how} to {target}")];
+    let mut parts = vec![slot::nested(super::msg::Msg::new(
+        how,
+        vec![("target", target)],
+    ))];
     if let Some(v) = &call.value {
-        parts.push(format!("value {v} wei"));
+        parts.push(slot::nested(msg!(ItemValueWei, wei: big(v))));
     }
-    parts.push(data);
+    parts.push(slot::nested(data));
     if call.may_fail {
-        parts.push("allowed to fail without reverting the rest".into());
+        parts.push(slot::nested(msg!(ItemMayFail)));
     }
+    let summary = msg!(ItemParts, parts: value(slot::list(parts, super::msg::MsgSep::Dot)));
     NestedItem {
         label: format!("Call {}", k + 1),
-        summary: parts.join(" · "),
+        summary: summary.text(),
+        summary_msg: Some(summary),
         rows: Vec::new(),
         notes: Vec::new(),
     }
@@ -543,6 +627,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
         let mut item = NestedItem {
             label: format!("{number}. {name}"),
             summary: String::new(),
+            summary_msg: None,
             rows: Vec::new(),
             notes: command.notes.clone(),
         };
@@ -562,32 +647,36 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
                         strict(),
                     );
                 }
-                item.summary = "input decoded with the command's layout".into();
+                item.said(msg!(ItemInputDecoded));
             }
             Input::SubPlan(sub) => {
-                item.summary = format!(
-                    "a sub-plan of {} commands, listed as {number}.n",
-                    sub.commands.len()
-                );
+                item.said(msg!(ItemSubPlan, n: count(sub.commands.len()), number: ident(&number)));
                 items.push(item);
                 plan_items(sub, &format!("{number}."), items, out);
                 continue;
             }
             Input::Actions(actions) => {
-                item.summary = format!("V4 actions: {}", actions.join(", "));
+                item.said(msg!(ItemV4Actions,
+                    actions: value(slot::list(actions.iter().map(slot::ident).collect(), super::msg::MsgSep::Comma))
+                ));
                 out.inference(
                     "V4 swap actions are listed by name only",
-                    format!("{number}. {name}: the actions' parameters are not decoded here."),
+                    msg!(V4ActionsByNameOnly,
+                        number: ident(&number),
+                        name: value(match command.name {
+                            Some(n) => slot::ident(n),
+                            None => slot::nested(msg!(RouterCommandByte, byte: hex(format!("0x{:02x}", command.byte)))),
+                        })
+                    ),
                 );
             }
             Input::PositionManagerCall(data) => {
-                item.summary = match data.get(..4) {
-                    Some(selector) => format!(
-                        "calldata the router sends to its position manager, function {}",
-                        value::hex(selector)
-                    ),
-                    None => "calldata the router sends to its position manager".into(),
-                };
+                item.said(match data.get(..4) {
+                    Some(selector) => {
+                        msg!(ItemPositionManagerCall, selector: sel(value::hex(selector)))
+                    }
+                    None => msg!(ItemPositionManagerData),
+                });
                 out.inference(
                     "A router command calls the position manager",
                     format!(
@@ -597,7 +686,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
                 );
             }
             Input::NotInterpreted(reason) => {
-                item.summary = "not interpreted".into();
+                item.said(msg!(ItemNotInterpreted));
                 out.risk(
                     "A router command is not interpreted",
                     format!("{number}. {name} (byte 0x{:02x}): {reason}.", command.byte),
@@ -605,7 +694,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
                 );
             }
             Input::Malformed(reason) => {
-                item.summary = "the input does not decode".into();
+                item.said(msg!(ItemDoesNotDecode));
                 out.risk(
                     "A router command's input does not decode",
                     format!("{number}. {name}: {reason}. The router would revert, or read it differently."),
@@ -619,7 +708,7 @@ fn plan_items(plan: &Plan, prefix: &str, items: &mut Vec<NestedItem>, out: &mut 
 
 /// Established by decoding the request's own bytes strictly, here.
 fn strict() -> Basis {
-    Basis::verified("decoded strictly here, from the request's bytes")
+    Basis::verified(crate::msg!(BasisDecodedStrictlyHereFromTheRequestS))
 }
 
 fn capitalize(text: &str) -> String {
@@ -647,13 +736,13 @@ pub(super) fn reading_of(data: &[u8]) -> Option<CallView> {
     Some(view(&function, &decoded, AbiStanding::Database, &mut out))
 }
 
-/// A call to a Universal Router elume lists for the check's chain, whose
+/// A call to a Universal Router Elume lists for the check's chain, whose
 /// code here is the code on file (its hash matches): decoded with Uniswap's
 /// published `execute` signatures, its plan read with the command table.
 fn listed_router(
     data: &[u8],
     check: &ContractCheck,
-    label: &str,
+    label: &super::msg::Said,
     out: &mut Out,
 ) -> Option<CallView> {
     let address = crate::clear_signing::value::address(&check.address)?;
@@ -677,11 +766,8 @@ fn listed_router(
     let decoded = calldata::decode(&function.params, &data[4..]).ok()?;
     out.fact(
         "Arguments",
-        format!(
-            "decoded with Uniswap's published {signature}: the code here is the Universal Router {version} code elume has on \
-             file for this address"
-        ),
-        Basis::verified("the code's hash, read at the block, is the one on file; the signature is Uniswap's own"),
+        msg!(DecodedWithRouterSignature, signature: func(signature), version: name(version)),
+        Basis::verified(crate::msg!(BasisTheCodeSHashReadAtThe)),
     );
     let router_version = if version.starts_with("v2") {
         router::Version::V2
@@ -699,7 +785,8 @@ fn listed_router(
         let mut items = Vec::new();
         plan_items(&plan, "", &mut items, out);
         call.nested = Some(NestedView {
-            schema: "Universal Router plan: commands run in order".into(),
+            schema: msg!(SchemaRouterPlan).text(),
+            schema_msg: Some(msg!(SchemaRouterPlan)),
             items,
         });
     }

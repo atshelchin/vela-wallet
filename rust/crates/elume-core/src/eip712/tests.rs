@@ -286,11 +286,11 @@ fn eip712_fuzz() {
             "refused" => {
                 assert!(
                     ours.is_err(),
-                    "case {i}: both libraries refuse, elume hashes: {line}"
+                    "case {i}: both libraries refuse, Elume hashes: {line}"
                 );
                 refused += 1;
             }
-            // The libraries disagree with each other: elume must refuse or
+            // The libraries disagree with each other: Elume must refuse or
             // match one of them; counted for review.
             _ => {
                 if let Ok(h) = ours {
@@ -301,7 +301,7 @@ fn eip712_fuzz() {
                             .unwrap()
                             .iter()
                             .any(|x| x == &json!(d)),
-                        "case {i}: elume's digest matches neither library: {line}"
+                        "case {i}: Elume's digest matches neither library: {line}"
                     );
                     sided += 1;
                 }

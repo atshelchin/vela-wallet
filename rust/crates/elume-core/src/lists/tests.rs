@@ -218,12 +218,23 @@ fn not_on_any_list_only_when_every_list_loaded() {
     // A chain the per-chain list was not fetched for: not checked there.
     let a = lookup(&r, &loaded, 5_042_002, &addr(STRANGER));
     assert_eq!(a.coverage, ListCoverage::NotOnLoadedLists);
-    assert_eq!(a.not_loaded[0].why, "not fetched for chain 5042002");
+    assert!(
+        a.not_loaded
+            .iter()
+            .any(|n| n.why == "not fetched for chain 5042002")
+    );
 
-    // Fetched for it, and the publisher has no file (404): loaded, empty.
+    // Fetched for it, and the publisher has no file (404): loaded, empty
+    // for that chain, so nothing on it is checked there (round 31, F15).
     let loaded = all_loaded(&r, &[1, 5_042_002]);
     let a = lookup(&r, &loaded, 5_042_002, &addr(STRANGER));
-    assert_eq!(a.coverage, ListCoverage::OnNoList);
+    assert_eq!(a.coverage, ListCoverage::NotOnLoadedLists);
+    assert!(
+        a.not_loaded
+            .iter()
+            .any(|n| n.why == "no entries for chain 5042002")
+    );
+    assert!(a.asked.len() < 5);
     // Safe's canonical deployment on the same chain is named.
     assert_eq!(
         lookup(&r, &loaded, 5_042_002, &addr(SAFE_141)).hits.len(),
@@ -287,7 +298,7 @@ fn elume_and_a_list_disagreeing_both_stand() {
     let loaded = all_loaded(&r, &[1]);
     let a = lookup(&r, &loaded, 1, &addr(USDC));
     let ours = BuiltinClaim {
-        table: "elume's token list (Circle)".into(),
+        table: "Elume's token list (Circle)".into(),
         name: "USDC".into(),
         symbol: Some("USDC".into()),
         decimals: Some(6),

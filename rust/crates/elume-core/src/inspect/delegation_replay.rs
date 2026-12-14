@@ -107,7 +107,7 @@ fn delegations_by_what_their_code_does() {
             "DELEGATION {id:<14} {delegate} [{}] outcome {:?}; ETH sent afterwards: {:?}; orders: {:?}; raised: {:?}",
             label["kind"].as_str().unwrap_or("unlabelled"),
             fact("Outcome"),
-            fact("ETH sent to it afterwards"),
+            fact("ETH sent to the account afterwards"),
             fact("Orders from another address"),
             raised(&r.report)
                 .iter()

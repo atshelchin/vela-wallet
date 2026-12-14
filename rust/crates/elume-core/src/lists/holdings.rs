@@ -44,60 +44,174 @@ pub enum HoldingMarker {
     OnNoList { lists: Vec<String> },
 }
 
+/// A character that shows nothing or reorders text (the wide set of
+/// `untrusted::hidden`: zero-width, bidi controls such as U+202E, fillers
+/// such as U+3164, tag characters, variation selectors, soft hyphen).
 fn invisible(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{00AD}'
-        | '\u{FE00}'..='\u{FE0F}' | '\u{034F}' | '\u{180E}')
+    crate::untrusted::hidden(c)
 }
 
-/// A character read as the ASCII one it resembles, lower-cased.
-fn plain(c: char) -> char {
-    let c = match c {
-        // Full-width forms.
-        '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
-        // Cyrillic.
-        'а' | 'А' => 'a',
-        'в' | 'В' => 'b',
-        'е' | 'Е' | 'ё' | 'Ё' => 'e',
-        'к' | 'К' => 'k',
-        'м' | 'М' => 'm',
-        'н' | 'Н' => 'h',
-        'о' | 'О' => 'o',
-        'р' | 'Р' => 'p',
-        'с' | 'С' => 'c',
-        'т' | 'Т' => 't',
-        'у' | 'У' => 'y',
-        'х' | 'Х' => 'x',
-        'і' | 'І' => 'i',
-        'ѕ' | 'Ѕ' => 's',
-        'ј' | 'Ј' => 'j',
-        // Greek.
-        'α' | 'Α' => 'a',
-        'β' | 'Β' => 'b',
-        'ε' | 'Ε' => 'e',
-        'ζ' | 'Ζ' => 'z',
-        'η' | 'Η' => 'h',
-        'ι' | 'Ι' => 'i',
-        'κ' | 'Κ' => 'k',
-        'μ' | 'Μ' => 'm',
-        'ν' | 'Ν' => 'n',
-        'ο' | 'Ο' => 'o',
-        'ρ' | 'Ρ' => 'p',
-        'τ' | 'Τ' => 't',
-        'υ' | 'Υ' => 'y',
-        'χ' | 'Χ' => 'x',
-        // Other look-alikes.
-        'ℓ' => 'l',
-        c => c,
-    };
-    match c.to_ascii_lowercase() {
-        '0' => 'o',
-        '1' | 'i' => 'l',
+/// A combining mark (drawn over the letter before it).
+fn combining(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}'
+        | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}')
+}
+
+/// The compatibility form of `c` for the ranges symbols are dressed in
+/// (as NFKC folds them): full-width forms, mathematical alphanumerics,
+/// letter-like symbols, circled letters; and small capitals (no NFKC
+/// form, read as the letter they show).
+fn compat(c: char) -> char {
+    let u = c as u32;
+    let from = |base: u32, first: char| char::from_u32(first as u32 + (u - base)).unwrap_or(c);
+    match u {
+        0xFF01..=0xFF5E => char::from_u32(u - 0xFEE0).unwrap_or(c),
+        // 13 alphabets of 52 letters (A–Z, a–z), from U+1D400.
+        0x1D400..=0x1D6A3 => {
+            let k = (u - 0x1D400) % 52;
+            if k < 26 {
+                from(u - k, 'A')
+            } else {
+                char::from_u32('a' as u32 + k - 26).unwrap_or(c)
+            }
+        }
+        // 5 runs of digits 0–9, from U+1D7CE.
+        0x1D7CE..=0x1D7FF => char::from_u32('0' as u32 + (u - 0x1D7CE) % 10).unwrap_or(c),
+        0x24B6..=0x24CF => from(0x24B6, 'A'),
+        0x24D0..=0x24E9 => from(0x24D0, 'a'),
+        _ => match c {
+            'ℂ' => 'C',
+            'ℊ' => 'g',
+            'ℋ' | 'ℌ' | 'ℍ' => 'H',
+            'ℎ' => 'h',
+            'ℐ' | 'ℑ' => 'I',
+            'ℒ' => 'L',
+            'ℓ' => 'l',
+            'ℕ' => 'N',
+            'ℙ' => 'P',
+            'ℚ' => 'Q',
+            'ℛ' | 'ℜ' | 'ℝ' => 'R',
+            'ℤ' | 'ℨ' => 'Z',
+            'ℬ' => 'B',
+            'ℭ' => 'C',
+            'ℯ' => 'e',
+            'ℰ' => 'E',
+            'ℱ' => 'F',
+            'ℳ' => 'M',
+            'ℴ' => 'o',
+            // Small capitals.
+            'ᴀ' => 'A',
+            'ʙ' => 'B',
+            'ᴄ' => 'C',
+            'ᴅ' => 'D',
+            'ᴇ' => 'E',
+            'ꜰ' => 'F',
+            'ɢ' => 'G',
+            'ʜ' => 'H',
+            'ɪ' => 'I',
+            'ᴊ' => 'J',
+            'ᴋ' => 'K',
+            'ʟ' => 'L',
+            'ᴍ' => 'M',
+            'ɴ' => 'N',
+            'ᴏ' => 'O',
+            'ᴘ' => 'P',
+            'ǫ' => 'Q',
+            'ʀ' => 'R',
+            'ꜱ' => 'S',
+            'ᴛ' => 'T',
+            'ᴜ' => 'U',
+            'ᴠ' => 'V',
+            'ᴡ' => 'W',
+            'ʏ' => 'Y',
+            'ᴢ' => 'Z',
+            c => c,
+        },
+    }
+}
+
+/// A character read as the Latin one it resembles (Cyrillic, Greek), case
+/// kept: the mapping comes before any case folding, so that I (capital i)
+/// reads as l (small L) and never as L (review 6, finding 10: BIT is not
+/// BLT).
+fn confusable(c: char) -> char {
+    match c {
+        'а' => 'a',
+        'А' => 'A',
+        'в' => 'b',
+        'В' => 'B',
+        'е' | 'ё' => 'e',
+        'Е' | 'Ё' => 'E',
+        'к' => 'k',
+        'К' => 'K',
+        'м' => 'm',
+        'М' => 'M',
+        'н' => 'h',
+        'Н' => 'H',
+        'о' => 'o',
+        'О' => 'O',
+        'р' => 'p',
+        'Р' => 'P',
+        'с' => 'c',
+        'С' => 'C',
+        'т' => 't',
+        'Т' => 'T',
+        'у' => 'y',
+        'У' => 'Y',
+        'х' => 'x',
+        'Х' => 'X',
+        'і' => 'i',
+        'І' => 'I',
+        'ѕ' => 's',
+        'Ѕ' => 'S',
+        'ј' => 'j',
+        'Ј' => 'J',
+        'α' => 'a',
+        'Α' => 'A',
+        'β' => 'b',
+        'Β' => 'B',
+        'ε' => 'e',
+        'Ε' => 'E',
+        'ζ' => 'z',
+        'Ζ' => 'Z',
+        'η' => 'n',
+        'Η' => 'H',
+        'ι' => 'i',
+        'Ι' => 'I',
+        'κ' => 'k',
+        'Κ' => 'K',
+        'μ' => 'u',
+        'Μ' => 'M',
+        'ν' => 'v',
+        'Ν' => 'N',
+        'ο' => 'o',
+        'Ο' => 'O',
+        'ρ' => 'p',
+        'Ρ' => 'P',
+        'τ' => 't',
+        'Τ' => 'T',
+        'υ' => 'u',
+        'Υ' => 'Y',
+        'χ' => 'x',
+        'Χ' => 'X',
         c => c,
     }
 }
 
+/// The skeleton two look-alike symbols share: hidden characters and
+/// combining marks dropped, compatibility forms folded, confusables read as
+/// Latin, then the glyphs that look like one another (0 / O, and the
+/// vertical strokes I, l, 1, |) made one, and only then case folded.
 fn skeleton(s: &str) -> String {
-    s.chars().filter(|c| !invisible(*c)).map(plain).collect()
+    s.chars()
+        .filter(|c| !invisible(*c) && !combining(*c))
+        .map(|c| confusable(compat(c)))
+        .map(|c| match c {
+            '0' | 'O' | 'o' => 'o',
+            'I' | 'l' | '1' | '|' => '\u{01C0}',
+            c => c.to_lowercase().next().unwrap_or(c),
+        })
+        .collect()
 }
 
 /// How `held` compares with `listed`, if alike at all.
@@ -113,10 +227,21 @@ pub fn likeness(held: &str, listed: &str) -> Option<Likeness> {
         return Some(Likeness::CaseDiffers);
     }
     let visible: String = held.chars().filter(|c| !invisible(*c)).collect();
-    if visible == listed {
+    if !visible.is_empty() && visible == listed {
         return Some(Likeness::HiddenCharacters);
     }
-    (skeleton(held) == skeleton(listed)).then_some(Likeness::LookAlike)
+    let (a, b) = (skeleton(held), skeleton(listed));
+    (!a.is_empty() && a == b).then_some(Likeness::LookAlike)
+}
+
+/// Strongest first: the same, then case, then hidden characters, then look.
+fn rank(l: Likeness) -> u8 {
+    match l {
+        Likeness::Same => 0,
+        Likeness::CaseDiffers => 1,
+        Likeness::HiddenCharacters => 2,
+        Likeness::LookAlike => 3,
+    }
 }
 
 /// The markers for one held token on `chain`, from the token lists loaded.
@@ -147,6 +272,9 @@ pub fn markers(
             lists: token_lists.iter().map(|(l, _)| l.id.clone()).collect(),
         });
         if let Some(held) = symbol {
+            // The strongest likeness over every list, not the first met.
+            let mut best: Option<HoldingMarker> = None;
+            let mut best_rank = u8::MAX;
             'lists: for (l, spec) in &token_lists {
                 for e in l.entries().filter(|e| e.chain.is_none_or(|c| c == chain)) {
                     let Some(listed) = e.symbol.as_deref() else {
@@ -155,8 +283,11 @@ pub fn markers(
                     if e.address.eq_ignore_ascii_case(token) {
                         continue;
                     }
-                    if let Some(likeness) = likeness(held, listed) {
-                        out.push(HoldingMarker::LikeListed {
+                    if let Some(likeness) = likeness(held, listed)
+                        && rank(likeness) < best_rank
+                    {
+                        best_rank = rank(likeness);
+                        best = Some(HoldingMarker::LikeListed {
                             held_symbol: held.to_owned(),
                             listed_symbol: listed.to_owned(),
                             listed_token: crate::clear_signing::value::address(&e.address)
@@ -165,10 +296,13 @@ pub fn markers(
                             list: spec.title.clone(),
                             likeness,
                         });
-                        break 'lists;
+                        if best_rank == 0 {
+                            break 'lists;
+                        }
                     }
                 }
             }
+            out.extend(best);
         }
     }
     out
@@ -191,6 +325,27 @@ mod tests {
         assert_eq!(likeness("USDＣ", "USDC"), Some(Likeness::LookAlike));
         assert_eq!(likeness("WETH", "USDC"), None);
         assert_eq!(likeness("", "USDC"), None);
+        // Review 6, finding 10: confusables before case folding.
+        assert_eq!(likeness("BIT", "BLT"), None);
+        assert_eq!(likeness("UNI", "UNL"), None);
+        assert_eq!(
+            likeness("US\u{202E}DT", "USDT"),
+            Some(Likeness::HiddenCharacters)
+        );
+        assert_eq!(
+            likeness("USDT\u{3164}", "USDT"),
+            Some(Likeness::HiddenCharacters)
+        );
+        assert_eq!(
+            likeness("USDT\u{E0041}", "USDT"),
+            Some(Likeness::HiddenCharacters)
+        );
+        assert_eq!(likeness("U\u{0301}SDT", "USDT"), Some(Likeness::LookAlike));
+        assert_eq!(likeness("𝐔𝐒𝐃𝐂", "USDC"), Some(Likeness::LookAlike));
+        assert_eq!(likeness("ᴜsᴅᴄ", "USDC"), Some(Likeness::LookAlike));
+        assert_eq!(likeness("WBTC", "WBTC"), Some(Likeness::Same));
+        assert_eq!(likeness("SHIB", "SH1B"), Some(Likeness::LookAlike));
+        assert_eq!(likeness("SHlB", "SHIB"), Some(Likeness::LookAlike));
     }
 
     #[test]
@@ -238,6 +393,27 @@ mod tests {
             HoldingMarker::LikeListed { listed_token, list, likeness: Likeness::LookAlike, .. }
                 if listed_token == "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" && list == &spec.title
         ));
+        // The strongest likeness over the list, not the first met (review
+        // 6, finding 10): a look-alike entry first, the same symbol later.
+        let mut l2 = loaded[0].clone();
+        let look = "0x2222222222222222222222222222222222222222";
+        l2.by_address.insert(
+            look.into(),
+            vec![super::super::ListEntry {
+                chain: Some(1),
+                address: look.into(),
+                label: "Look".into(),
+                symbol: Some("USDС".into()),
+                decimals: Some(6),
+                logo: None,
+            }],
+        );
+        let m = markers(&registry, &[l2], 1, other, Some("USDC"));
+        assert!(
+            matches!(&m[1], HoldingMarker::LikeListed { likeness: Likeness::Same, listed_token, .. }
+                if listed_token == "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"),
+            "{m:?}"
+        );
         // The listed token itself: no marker.
         assert!(markers(&registry, &loaded, 1, usdc, Some("USDC")).is_empty());
         // Nothing loaded: nothing compared, no marker.

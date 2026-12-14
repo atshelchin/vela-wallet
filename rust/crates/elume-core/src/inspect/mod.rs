@@ -25,6 +25,12 @@
 //!
 //! Nothing in the view is, or may read as, a verdict that a request is safe.
 
+// First: its `msg!` is used by every module below.
+mod messages;
+#[macro_use]
+pub mod msg;
+mod agree;
+mod allowances;
 mod app_data;
 mod arguments;
 mod brief;
@@ -38,16 +44,18 @@ mod evidence;
 mod flow_tests;
 mod gist;
 mod identity;
+pub(crate) mod mined;
 mod overview;
 mod permissions;
-mod rendering;
+pub(crate) mod rendering;
 mod report;
 mod safe_deployments;
 mod safe_exec;
-mod signature;
+pub(crate) mod signature;
 mod simulation;
 mod token_list;
 mod uniswap_deployments;
+mod well_known;
 
 use std::sync::Arc;
 
@@ -83,8 +91,8 @@ pub use context::{ListStatus, ListsView, PartyContext, PartyTag};
 pub use contracts::{ContractCard, ProxyCard, SourceStanding};
 pub use contracts::{ContractSection, SectionStatus};
 pub use details::{
-    NonceStanding, ReadingsWhen, RefusalKind, RpcRefusal, StatementDetail, refusals_in,
-    rfc3339_unix,
+    ChannelAnswer, ChannelAnswerKind, NonceStanding, ProceedsOutput, ReadingsWhen, RefusalKind,
+    RpcRefusal, SignatureForm, StatementDetail, refusals_in, rfc3339_unix,
 };
 pub use evidence::Basis;
 pub use gist::{
@@ -94,6 +102,10 @@ pub use gist::{
 };
 pub use identity::{
     CodeIdentity, Identity, IdentityKind, Profile, ProfileStatus, ProtocolNote, ProtocolNoteId,
+};
+pub use mined::{
+    Agreement, GasCheck, Mined, MinedRole, MinedStatement, MinedStatus, Moment, Perspective,
+    TxLookup, TxLookupStatus,
 };
 pub use overview::{
     BalanceChange, ChangeSign, ControlSlot, ControlWrite, GiveItem, InnerCall, Payment, Proceed,
@@ -144,8 +156,28 @@ pub enum Event {
     /// "token_lists": [https URLs in Uniswap Token Lists format], "goplus":
     /// bool }` (empty: the defaults, GoPlus on).
     ListsChanged(String),
+    /// For a transaction entered by its hash: the state to re-run it on.
+    MomentChanged(Moment),
     Inspect,
     Clear,
+
+    /// Core-internal: Elume's relay answered a bare hash on one network.
+    #[serde(skip)]
+    #[facet(skip)]
+    TxProbed {
+        run: u64,
+        chain_id: u64,
+        #[facet(opaque)]
+        answer: Shared<contract_source::RpcResponse>,
+    },
+    /// Core-internal: a transaction entered by its hash, as read.
+    #[serde(skip)]
+    #[facet(skip)]
+    TxFetched {
+        run: u64,
+        #[facet(opaque)]
+        fetched: Shared<mined::Fetched>,
+    },
 
     /// Core-internal: a check moved on. `run` drops answers to an old Inspect.
     #[serde(skip)]
@@ -192,7 +224,7 @@ pub enum Event {
     PositionRead {
         run: u64,
         #[facet(opaque)]
-        position: Shared<Result<simulate::Position, String>>,
+        position: Shared<Result<simulate::Position, simulate::Fail>>,
     },
     #[serde(skip)]
     #[facet(skip)]
@@ -229,7 +261,7 @@ pub enum Event {
     SignatureReadDone {
         run: u64,
         #[facet(opaque)]
-        read: Shared<Result<simulate::StateRead, String>>,
+        read: Shared<Result<simulate::StateRead, simulate::Fail>>,
     },
     /// Core-internal: every read of an address's profile answered.
     #[serde(skip)]
@@ -306,13 +338,18 @@ pub struct ViewModel {
     pub at_block: String,
     /// The lists settings, as given (JSON; empty: the defaults).
     pub lists: String,
+    /// For a transaction entered by its hash: the state to re-run it on.
+    pub moment: Moment,
+    /// The input names a transaction (its hash, or a link to it): the
+    /// moment, not the "state at" field, sets the state; `None`: a request.
+    pub tx_input: Option<crate::tx_ref::TxRef>,
     /// Why the chain, RPC, auditors or lists field cannot be used, if it cannot.
     pub settings_error: Option<String>,
     pub can_inspect: bool,
     /// An input changed since the shown result was produced.
     pub stale: bool,
     pub result: ResultView,
-    /// The chains elume has built-in RPCs for, by id and name: what a chain
+    /// The chains Elume has built-in RPCs for, by id and name: what a chain
     /// picker can offer (any other id still works with an RPC of its own).
     pub chains: Vec<ChainOption>,
 }
@@ -321,12 +358,12 @@ pub struct ViewModel {
 pub struct ChainOption {
     pub id: u64,
     pub name: String,
-    /// The native coin's symbol, where elume names it.
+    /// The native coin's symbol, where Elume names it.
     pub native_symbol: Option<String>,
     /// Its decimals, where named with the symbol.
     pub native_decimals: Option<u8>,
     /// Name and symbol are per the chain directory (ethereum-data.getvela.app):
-    /// the chain of the last inspection, which elume lists none for.
+    /// the chain of the last inspection, which Elume lists none for.
     pub per_directory: bool,
 }
 
@@ -338,6 +375,8 @@ pub enum ResultView {
     Empty,
     Failed(ErrorView),
     Classified(Report),
+    /// A transaction entered by its hash: looked up, not (or not yet) a report.
+    Transaction(TxLookup),
 }
 
 #[derive(Default, Debug)]
@@ -347,10 +386,15 @@ pub struct Model {
     last: Option<Inspection>,
     /// The list files answered in this session.
     lists: context::ListsState,
+    /// A transaction entered by its hash, being looked up.
+    lookup: Option<mined::Lookup>,
+    /// Transactions read in this session, by network and hash (mined ones
+    /// do not change): switching the moment does not ask again.
+    fetched: Vec<Shared<mined::Fetched>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Inputs {
+pub(crate) struct Inputs {
     request: String,
     chain: String,
     rpc: String,
@@ -359,6 +403,7 @@ struct Inputs {
     app_data: String,
     at_block: String,
     lists: String,
+    moment: Moment,
     /// The inspection these inputs started (`0` before one): every read it
     /// makes carries it.
     inspection: u64,
@@ -375,6 +420,7 @@ impl Default for Inputs {
             app_data: String::new(),
             at_block: String::new(),
             lists: String::new(),
+            moment: Moment::BeforeMined,
             inspection: 0,
         }
     }
@@ -399,9 +445,13 @@ struct Inspection {
     profiles: Vec<ProfileFetch>,
     /// The parent block a "state at" transaction's position names, once read.
     position_block: Option<u64>,
-    /// For a chain elume lists no name for: the chain directory's file on it
+    /// For a chain Elume lists no name for: the chain directory's file on it
     /// (one request per inspection), and its answer once it comes.
     chain_info: Option<ChainInfoFetch>,
+    /// A transaction entered by its hash: the inputs as typed (`inputs`
+    /// holds the request rebuilt from it), and what it was rebuilt from.
+    typed: Option<Inputs>,
+    mined: Option<mined::MinedState>,
 }
 
 #[derive(Debug)]
@@ -442,7 +492,7 @@ enum AtInput {
 struct ChainReads {
     plan: signature::ChainPlan,
     step: Option<String>,
-    read: Option<Shared<Result<simulate::StateRead, String>>>,
+    read: Option<Shared<Result<simulate::StateRead, simulate::Fail>>>,
 }
 
 /// The stand-in bundler: sends handleOps, and is its beneficiary.
@@ -457,11 +507,12 @@ pub enum UserOpValidation {
     /// call succeeded, and why not (its UserOperationRevertReason).
     Ran {
         succeeded: bool,
-        reason: Option<String>,
+        /// The account's revert, typed (stage 2: no text assembled).
+        reason: Option<simulate::RevertReason>,
     },
-    /// The EntryPoint refused it (FailedOp): why; the run shown is the
-    /// account's call alone, approximated.
-    Failed(String),
+    /// The EntryPoint refused it (FailedOp): why, as a message; the run
+    /// shown is the account's call alone, approximated.
+    Failed(msg::Msg),
 }
 
 /// What a request is simulated as, and how far it is.
@@ -479,6 +530,8 @@ pub(crate) struct SimState {
     pub probe: Option<Shared<delegation::ProbeRun>>,
     /// For a user operation carrying its signature: its validation.
     pub validation: Option<UserOpValidation>,
+    /// A transaction entered by its hash: its words are about its sender.
+    pub observer: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -550,7 +603,8 @@ pub(crate) enum SimPhase {
 /// One call or typed message to render with its ERC-7730 descriptor.
 #[derive(Debug, Clone)]
 pub(crate) struct Reading {
-    pub label: String,
+    /// What it renders, as its section's title names it (`Transaction`, `Call 2`).
+    pub label: msg::Said,
     pub target: Target,
     pub state: ReadState,
 }
@@ -613,21 +667,21 @@ fn decoded_revert(section: &mut simulation::SimulationSection, sim: &SimState, s
                 .filter(|b| !matches!(b, Basis::Inconclusive { .. })),
         ) {
             let (address, code) = (value::checksum(&o.address), value::checksum(&o.code));
+            let said = if code == address {
+                msg!(RevertedIn, address: addr(&address), depth: count(o.depth))
+            } else {
+                msg!(RevertedInRunning, address: addr(&address), code: addr(&code), depth: count(o.depth))
+            };
+            let label: msg::Said = if many {
+                msg!(TitleCallNRevertedIn, n: count(k + 1)).into()
+            } else {
+                "Reverted in".into()
+            };
             section.facts.push(Fact {
-                label: if many {
-                    format!("Call {} reverted in", k + 1)
-                } else {
-                    "Reverted in".into()
-                },
-                value: format!(
-                    "{address}{}, at call depth {} (1: the called contract itself)",
-                    if code == address {
-                        String::new()
-                    } else {
-                        format!(" running the code of {code}")
-                    },
-                    o.depth
-                ),
+                label_msg: label.msg,
+                value: said.text(),
+                msg: Some(said),
+                label: label.text,
                 basis: basis.clone(),
                 typed: None,
             });
@@ -657,16 +711,20 @@ fn decoded_revert(section: &mut simulation::SimulationSection, sim: &SimState, s
             continue;
         };
         let basis = match standing {
-            arguments::AbiStanding::Reproduced => Basis::verified(
-                "the revert data, decoded with the error entries of the ABI of the reproduced sources",
-            ),
-            _ => Basis::claim(
-                "the revert data, decoded with the error entries of the ABI a source channel serves, not reproduced",
-            ),
+            arguments::AbiStanding::Reproduced => {
+                Basis::verified(crate::msg!(BasisTheRevertDataDecodedWithTheError))
+            }
+            _ => Basis::claim(crate::msg!(BasisTheRevertDataDecodedWithTheError2)),
         };
         let args_text: Vec<String> = args.iter().map(|(n, _, v)| format!("{n} = {v}")).collect();
-        let label = if many {
-            format!("Call {} revert, decoded", k + 1)
+        let args_msg = msg::slot::list(
+            args.iter()
+                .map(|(n, _, v)| msg::slot::nested(msg!(ArgIs, name: ident(n), value: ident(v))))
+                .collect(),
+            msg::MsgSep::Comma,
+        );
+        let label: msg::Said = if many {
+            msg!(TitleCallNRevertDecoded, n: count(k + 1)).into()
         } else {
             "Revert, decoded".into()
         };
@@ -687,11 +745,11 @@ fn decoded_revert(section: &mut simulation::SimulationSection, sim: &SimState, s
             contract: contract.clone(),
             abi: standing,
             basis: if standing == arguments::AbiStanding::Channel {
-                Basis::claim("the ABI a source channel serves, not reproduced here")
+                Basis::claim(crate::msg!(BasisTheABIASourceChannelServesNot))
             } else {
-                Basis::verified("the ABI of the code's reproduced or published sources")
+                Basis::verified(crate::msg!(BasisTheABIOfTheCodeSReproduced))
             },
-            label: label.clone(),
+            label: label.text.clone(),
         });
         // The run's own outcome row names the error too (its selector kept):
         // the reader of the run's layer sees what the decode found.
@@ -706,30 +764,40 @@ fn decoded_revert(section: &mut simulation::SimulationSection, sim: &SimState, s
             .iter_mut()
             .find(|f| f.label == outcome_label && f.value.starts_with("reverts"))
         {
-            o.value = format!(
-                "reverts: custom error {signature} ({selector}, as the ABI {} of {contract} defines it){}",
-                if standing == arguments::AbiStanding::Channel {
-                    "a source channel serves"
-                } else {
-                    "of the reproduced sources"
-                },
-                if args_text.is_empty() {
-                    String::new()
-                } else {
-                    format!(": {}", args_text.join(", "))
-                }
-            );
+            use msg::MsgId as I;
+            let channel = standing == arguments::AbiStanding::Channel;
+            let id = match (channel, args_text.is_empty()) {
+                (true, true) => I::RevertDecodedChannel,
+                (true, false) => I::RevertDecodedChannelArgs,
+                (false, true) => I::RevertDecodedReproduced,
+                (false, false) => I::RevertDecodedReproducedArgs,
+            };
+            let mut slots = vec![
+                ("signature", msg::slot::func(&signature)),
+                ("selector", msg::slot::sel(&selector)),
+                ("contract", msg::slot::addr(&contract)),
+            ];
+            if !args_text.is_empty() {
+                slots.push(("args", args_msg.clone()));
+            }
+            let said = msg::Msg::new(id, slots);
+            o.value = said.text();
+            o.msg = Some(said);
         }
+        let said = if args_text.is_empty() {
+            msg!(DecodedCustomError, signature: func(&signature), contract: addr(&contract))
+        } else {
+            msg!(DecodedCustomErrorArgs,
+                signature: func(&signature),
+                args: value(args_msg.clone()),
+                contract: addr(&contract)
+            )
+        };
         section.facts.push(Fact {
-            label,
-            value: format!(
-                "{signature}{}: a custom error of {contract}, as its ABI defines it",
-                if args_text.is_empty() {
-                    String::new()
-                } else {
-                    format!(" ({})", args_text.join(", "))
-                }
-            ),
+            label_msg: label.msg,
+            value: said.text(),
+            msg: Some(said),
+            label: label.text,
             basis,
             typed: None,
         });
@@ -747,23 +815,67 @@ fn typed_outcome(section: &mut simulation::SimulationSection, sim: &SimState) {
     };
     section.gas_used = Some(report.outcome.gas_used);
     // Events by which a contract states its control changed: the
-    // contract's own statement about itself, in this run.
+    // contract's own statement about itself, in this run. (A batch's
+    // outcomes are "Call 1", "Call 2"…: round 25.)
     let basis = section
         .facts
         .iter()
-        .find(|f| f.label == "Outcome" || f.label.ends_with(" call"))
+        .find(|f| {
+            f.label == "Outcome"
+                || f.label.ends_with(" call")
+                || (f.label.starts_with("Call ")
+                    && f.label[5..].bytes().all(|b| b.is_ascii_digit()))
+        })
         .map(|f| f.basis.clone())
         .filter(|b| matches!(b, Basis::Simulated { .. }))
         .map(|b| match b {
-            Basis::Simulated { on } => Basis::Simulated {
+            Basis::Simulated { on, on_msg } => Basis::Simulated {
                 on: format!(
                     "{on}; by the event the contract emitted (its own statement about itself)"
                 ),
+                on_msg: on_msg.map(|m| msg!(BasisByContractEvent, on: nested(m))),
             },
             b => b,
         });
+    // The run's own basis, before "by the event": what an Approval event's rests on.
+    let run_on = section
+        .facts
+        .iter()
+        .find(|f| {
+            f.label == "Outcome"
+                || f.label.ends_with(" call")
+                || (f.label.starts_with("Call ")
+                    && f.label[5..].bytes().all(|b| b.is_ascii_digit()))
+        })
+        .and_then(|f| match &f.basis {
+            Basis::Simulated { on_msg, .. } => on_msg.clone(),
+            _ => None,
+        });
+    // A batch of more than one call: each event names its call.
+    let batch = matches!(
+        &sim.plan,
+        SimPlan::Calls {
+            kind: SimKind::Batch { .. },
+            calls,
+            ..
+        } if calls.len() > 1
+    );
     if let Some(basis) = basis.as_ref() {
-        section.control_events = simulation::control_events(&report.outcome.logs, basis);
+        section.control_events = simulation::control_events(&report.outcome, batch, basis);
+        section.approval_events = simulation::approval_events(
+            &report.outcome,
+            batch,
+            &Basis::Simulated {
+                on: match basis {
+                    Basis::Simulated { on, .. } => on.replace(
+                        "by the event the contract emitted (its own statement about itself)",
+                        "by the token's own Approval event (its own account of a grant)",
+                    ),
+                    _ => String::new(),
+                },
+                on_msg: run_on.map(|m| msg!(BasisByApprovalEvent, on: nested(m))),
+            },
+        );
     }
     // What a failing call tried to move: its frames' token transfers.
     let run_basis = section
@@ -791,7 +903,7 @@ fn typed_outcome(section: &mut simulation::SimulationSection, sim: &SimState) {
                 transfer_completed: !a.reverted,
                 basis: run_basis
                     .clone()
-                    .unwrap_or_else(|| Basis::inconclusive("no outcome fact")),
+                    .unwrap_or_else(|| Basis::inconclusive(crate::msg!(BasisNoOutcomeFact))),
                 symbol: report.tokens.get(&a.token).and_then(|m| m.symbol.clone()),
                 decimals: report.tokens.get(&a.token).and_then(|m| m.decimals),
             });
@@ -827,10 +939,12 @@ fn typed_outcome(section: &mut simulation::SimulationSection, sim: &SimState) {
                 call: n,
                 reason: reason.clone(),
             },
-            simulate::CallResult::Inconclusive { reason } => simulation::RunOutcome::Inconclusive {
-                call: n,
-                reason: reason.clone(),
-            },
+            simulate::CallResult::Inconclusive { reason, .. } => {
+                simulation::RunOutcome::Inconclusive {
+                    call: n,
+                    reason: reason.clone(),
+                }
+            }
         };
         break;
     }
@@ -851,6 +965,8 @@ fn check_of_call<'a>(slots: &'a [Slot], tx: &cs::Tx) -> Option<&'a Slot> {
 #[derive(Debug, Clone)]
 pub(crate) struct Slot {
     pub label: String,
+    /// `label`, as a message (`Called contract`, `Call 2`, `… › call 1`).
+    pub label_msg: Option<msg::Msg>,
     pub chain_id: Option<u64>,
     pub address: String,
     pub selector: Option<String>,
@@ -860,6 +976,9 @@ pub(crate) struct Slot {
     pub depth: u32,
     /// Its forwarded calls have been added.
     pub expanded: bool,
+    /// A batch's call this slot checks, 1-based (`None`: not a batch's
+    /// top-level call).
+    pub batch_call: Option<u32>,
     pub state: SlotState,
     /// The contract name a source channel gave, before the check ends.
     pub channel_name: Option<identity::Identity>,
@@ -894,6 +1013,8 @@ impl App for Inspect {
                 | Event::SignatureReadDone { .. }
                 | Event::AppDataFetched { .. }
                 | Event::PositionRead { .. }
+                | Event::TxFetched { .. }
+                | Event::TxProbed { .. }
         );
         let command = self.handle(event, model);
         if !names {
@@ -908,7 +1029,19 @@ impl App for Inspect {
     }
 
     fn view(&self, model: &Model) -> ViewModel {
-        self.view_of(model)
+        let mut view = self.view_of(model);
+        // A transaction entered by its hash, not (or not yet) a report.
+        if let Some(l) = model
+            .lookup
+            .as_ref()
+            .filter(|l| !matches!(l.state, mined::LookupState::Started))
+        {
+            view.result = ResultView::Transaction(mined::lookup_view(
+                l,
+                parse_chain(&model.inputs.chain).ok().flatten(),
+            ));
+        }
+        view
     }
 }
 
@@ -923,7 +1056,14 @@ impl Inspect {
             Event::AppDataChanged(doc) => model.inputs.app_data = doc,
             Event::AtBlockChanged(block) => model.inputs.at_block = block,
             Event::ListsChanged(lists) => model.inputs.lists = lists,
+            Event::MomentChanged(moment) => model.inputs.moment = moment,
             Event::Inspect => return inspect(model),
+            Event::TxProbed {
+                run,
+                chain_id,
+                answer,
+            } => return tx_probed(model, run, chain_id, &answer.0),
+            Event::TxFetched { run, fetched } => return tx_fetched(model, run, fetched),
             Event::Clear => {
                 // Keep the settings; a new run number drops checks still in flight.
                 *model = Model {
@@ -934,6 +1074,8 @@ impl Inspect {
                     run: model.run + 1,
                     last: None,
                     lists: std::mem::take(&mut model.lists),
+                    lookup: None,
+                    fetched: std::mem::take(&mut model.fetched),
                 };
             }
             Event::CheckStep { run, index, step } => {
@@ -1021,6 +1163,31 @@ impl Inspect {
                 probe,
                 validation,
             } => {
+                // Entered by its hash, just before it was mined: the re-run
+                // against the receipt; one that does not reproduce its
+                // status is inconclusive.
+                let simulation = match model
+                    .last
+                    .as_mut()
+                    .filter(|_| run == model.run)
+                    .and_then(|l| l.mined.as_mut())
+                {
+                    Some(m) => match mined::mined_facts(&m.fetched.0, &m.tx, m.moment) {
+                        Some(facts) if facts.moment_run == Moment::BeforeMined => {
+                            m.agreement = mined::agreement(&simulation.0, &facts);
+                            match m
+                                .agreement
+                                .as_ref()
+                                .and_then(|a| mined::not_reproduced(&simulation.0, a))
+                            {
+                                Some(judged) => Shared(Arc::new(judged)),
+                                None => simulation,
+                            }
+                        }
+                        _ => simulation,
+                    },
+                    None => simulation,
+                };
                 if let Some(sim) = sim_of(model, run) {
                     sim.phase = SimPhase::Done(simulation);
                     sim.implementation = implementation;
@@ -1105,14 +1272,13 @@ impl Inspect {
             at_block: inputs.at_block.clone(),
             lists: inputs.lists.clone(),
             settings_error: settings_error(inputs),
-            chains: crate::contract_source::rpcs::BUILTIN_RPCS
+            // The chains Elume names itself (each has a built-in RPC; the
+            // others' names come from the chain directory).
+            chains: crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
                 .iter()
-                .map(|(id, _)| ChainOption {
+                .map(|(id, name)| ChainOption {
                     id: *id,
-                    name: crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
-                        .iter()
-                        .find(|(c, _)| c == id)
-                        .map_or_else(|| format!("chain {id}"), |(_, n)| (*n).to_owned()),
+                    name: (*name).to_owned(),
                     native_symbol: (*id == 1).then(|| "ETH".to_owned()),
                     native_decimals: (*id == 1).then_some(18),
                     per_directory: false,
@@ -1141,9 +1307,14 @@ impl Inspect {
             stale: model.last.as_ref().is_some_and(|last| {
                 Inputs {
                     inspection: 0,
-                    ..last.inputs.clone()
+                    ..last.typed.clone().unwrap_or_else(|| last.inputs.clone())
                 } != *inputs
             }),
+            moment: inputs.moment,
+            tx_input: match crate::tx_ref::parse(&inputs.request) {
+                Some(crate::tx_ref::Parsed::Tx(t)) => Some(t),
+                _ => None,
+            },
             result: match &model.last {
                 None => ResultView::Empty,
                 Some(Inspection {
@@ -1276,6 +1447,30 @@ impl Inspect {
                             .as_ref()
                             .and_then(|l| parse_chain(&l.inputs.chain).ok().flatten())
                     });
+                    // A network chosen in the form that the request's own
+                    // differs from: the request's is the one read and run.
+                    if let (Some(request), Some(chosen)) = (
+                        request_chain(classified),
+                        model
+                            .last
+                            .as_ref()
+                            .and_then(|l| parse_chain(&l.inputs.chain).ok().flatten()),
+                    ) && request != chosen
+                    {
+                        let m = msg!(
+                            ChosenChainDiffers,
+                            request: ident(request.to_string()),
+                            chosen: ident(chosen.to_string())
+                        );
+                        report.facts.push(Fact {
+                            label_msg: None,
+                            label: "Network chosen".into(),
+                            value: m.text(),
+                            basis: Basis::request(),
+                            typed: None,
+                            msg: Some(m),
+                        });
+                    }
                     // What the chain directory says the chain is.
                     let directory = model
                         .last
@@ -1289,7 +1484,7 @@ impl Inspect {
                             )
                         });
                     if let Some(d) = &directory {
-                        report.facts.push(Fact {
+                        report.facts.push(Fact { label_msg: None, msg: None,
                             label: "Chain".into(),
                             value: match &d.native {
                                 Some((symbol, decimals)) => format!(
@@ -1298,11 +1493,27 @@ impl Inspect {
                                 ),
                                 None => format!("{} (per ethereum-data.getvela.app)", d.name),
                             },
-                            basis: Basis::claim("the chain directory at ethereum-data.getvela.app"),
+                            basis: Basis::claim(crate::msg!(ChainDirectoryAt, host: ident("ethereum-data.getvela.app"))),
                             typed: None,
                         });
                     }
                     report.request = Some(overview::envelope(classified));
+                    // Entered by its hash: the receipt's facts, the moment,
+                    // and the re-run against the receipt; the report's
+                    // words address a reader, not the sender.
+                    if let Some((l, ms)) = model
+                        .last
+                        .as_ref()
+                        .and_then(|l| l.mined.as_ref().map(|m| (l, m)))
+                    {
+                        report.perspective = Perspective::Observer;
+                        report.mined = mined::report_part(ms, l.simulation.as_ref());
+                        if let Some(m) = &report.mined {
+                            report
+                                .facts
+                                .extend(m.statements.iter().map(|s| s.fact.clone()));
+                        }
+                    }
                     report.chain = chain.map(|id| {
                         let builtin = crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
                             .iter()
@@ -1351,9 +1562,9 @@ impl Inspect {
                                         (
                                             *a,
                                             value::hex(&value::keccak(&s.code)),
-                                            Basis::rpc(format!(
-                                                "its code, read on chain {} at block {}, hashed here",
-                                                r.plan.chain_id, read.block
+                                            Basis::rpc(msg!(CodeReadHashed,
+                                                chain: ident(r.plan.chain_id),
+                                                block: block(read.block)
                                             )),
                                         )
                                     })
@@ -1398,9 +1609,9 @@ impl Inspect {
                                         (
                                             *a,
                                             !s.code.is_empty() && delegate.is_none(),
-                                            Basis::rpc(format!(
-                                                "its code, read on chain {} at block {}",
-                                                r.plan.chain_id, read.block
+                                            Basis::rpc(msg!(CodeReadAt,
+                                                chain: ident(r.plan.chain_id),
+                                                block: block(read.block)
                                             )),
                                             delegate,
                                         )
@@ -1451,6 +1662,10 @@ impl Inspect {
                             &classified.request,
                             SignRequest::TypedData(td) if td.version == TypedDataVersion::V1
                         );
+                    report.gist.every_chain = matches!(
+                        &classified.request,
+                        SignRequest::Authorization(a) if a.authorization.chain_id == Some(0)
+                    );
                     gist::state_minimum(&mut report, run.as_ref());
                     gist::describe_parties(&mut report);
                     gist::listed_tokens(&mut report, chain);
@@ -1476,9 +1691,12 @@ impl Inspect {
                     for it in &mut report.gist.items {
                         it.grade = overview::grade_of(&it.basis);
                     }
+                    agree::expired_statements(&mut report);
                     report.brief = brief::build(&report, classified);
+                    report::word_titles(&mut report);
                     (report.overview, report.layers) = overview::build(&report, classified);
                     overview::settle_names(&mut report);
+                    agree::reconcile(&mut report);
                     ResultView::Classified(report)
                 }
                 Some(Inspection {
@@ -1499,9 +1717,11 @@ fn waiting(model: &Model, report: &Report) -> (Vec<Finding>, Vec<Finding>) {
         return (pending, refining);
     };
     let still = |title: &str, detail: String| Finding {
+        title_msg: None,
+        msg: None,
         title: title.into(),
         detail,
-        basis: Basis::inconclusive("still running"),
+        basis: Basis::inconclusive(crate::msg!(BasisStillRunning)),
         typed: None,
     };
     if let Some(sim) = &last.simulation
@@ -1626,11 +1846,22 @@ fn profiles(app: &Inspect, model: &mut Model) -> Vec<Command<Effect, Event>> {
         .find(|s| s.depth == 0)
         .and_then(|s| value::address(&s.address));
     // The signer: its own account gets its on-chain reads only.
+    // A sign-in's signer, where the request names no `from` (round 23: its
+    // expiry is measured from the block's time when it states no Issued At).
+    let sign_in = matches!(
+        last.outcome.as_ref().ok().map(|c| &c.request),
+        Some(SignRequest::Message(m)) if m.sign_in
+    );
     let signer: Option<[u8; 20]> = report
         .request
         .as_ref()
         .and_then(|r| r.from.as_deref())
-        .and_then(value::address);
+        .and_then(value::address)
+        .or_else(|| {
+            sign_in
+                .then(|| brief::signer(&report).and_then(|s| value::address(&s)))
+                .flatten()
+        });
     let mut commands = Vec::new();
     // The parties the gist names, and a restricted Seaport order's zone
     // (whose code, or none, decides who else may fulfil it).
@@ -1664,7 +1895,7 @@ fn profiles(app: &Inspect, model: &mut Model) -> Vec<Command<Effect, Event>> {
             subjects: vec![crate::profile::Subject {
                 address: a,
                 follow_deployer: Some(a) == called,
-                // In elume's own tables with a code hash on file (never a
+                // In Elume's own tables with a code hash on file (never a
                 // list's or a claimed name): the code read decides.
                 listed_code: identity::known(Some(chain), &a)
                     .filter(|i| i.kind == identity::IdentityKind::KnownProtocol)
@@ -1726,10 +1957,214 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         return Command::done();
     }
     model.run += 1;
-    // elume's relay is asked again in each new inspection; its reads carry
+    // Elume's relay is asked again in each new inspection; its reads carry
     // its number (inspections overlap in one instance).
     inputs.inspection = crate::contract_source::rpcs::inspection_started();
     let run = model.run;
+    model.lookup = None;
+    // A transaction's hash, or a link to one: looked up first.
+    if let Some(parsed) = crate::tx_ref::parse(&inputs.request) {
+        return start_lookup(model, inputs, run, parsed);
+    }
+    begin(model, inputs, run, None)
+}
+
+/// An inspection with no request to run: the input's error.
+fn failed_inspection(inputs: Inputs, error: ClassifyError) -> Inspection {
+    Inspection {
+        inputs,
+        outcome: Err(error),
+        slots: Vec::new(),
+        index: None,
+        readings: Vec::new(),
+        simulation: None,
+        chain_reads: None,
+        app_data: None,
+        profiles: Vec::new(),
+        position_block: None,
+        chain_info: None,
+        typed: None,
+        mined: None,
+    }
+}
+
+/// The reads a lookup on `chain_id` makes through: the user's RPC where
+/// it is for that chain.
+fn lookup_settings(inputs: &Inputs, chain_id: u64) -> Settings {
+    let chosen = parse_chain(&inputs.chain).ok().flatten();
+    Settings {
+        user_rpcs: user_rpc(&inputs.rpc)
+            .filter(|_| chosen.is_none_or(|c| c == chain_id))
+            .map(|url| (chain_id, url))
+            .into_iter()
+            .collect(),
+        inspection: inputs.inspection,
+        ..Settings::default()
+    }
+}
+
+/// A transaction named by hash or link: refused by name, read from the
+/// session's reads, looked up on its network, or (a bare hash with no
+/// network) asked of Elume's relay on each network it serves.
+fn start_lookup(
+    model: &mut Model,
+    inputs: Inputs,
+    run: u64,
+    parsed: crate::tx_ref::Parsed,
+) -> Command<Effect, Event> {
+    let tx = match parsed {
+        crate::tx_ref::Parsed::Refused(refusal) => {
+            model.last = Some(failed_inspection(
+                inputs,
+                ClassifyError::TransactionLink { refusal },
+            ));
+            return render();
+        }
+        crate::tx_ref::Parsed::Tx(tx) => tx,
+    };
+    model.last = None;
+    let Some(hash) = mined::hash_bytes(&tx.hash) else {
+        return render();
+    };
+    let chain = tx
+        .chain_id
+        .or_else(|| parse_chain(&inputs.chain).ok().flatten());
+    let Some(chain_id) = chain else {
+        model.lookup = Some(mined::Lookup {
+            run,
+            tx,
+            inputs,
+            state: mined::LookupState::Probing {
+                answers: Vec::new(),
+            },
+        });
+        return render().and(Command::all(mined::probe_commands(run, hash)));
+    };
+    let known = model
+        .fetched
+        .iter()
+        .find(|f| f.0.chain_id == chain_id && f.0.hash == hash)
+        .cloned();
+    let settings = lookup_settings(&inputs, chain_id);
+    model.lookup = Some(mined::Lookup {
+        run,
+        tx,
+        inputs,
+        state: mined::LookupState::Fetching { chain_id },
+    });
+    match known {
+        Some(f) => proceed(model, run, f),
+        None => render().and(mined::fetch_command(settings, run, chain_id, hash)),
+    }
+}
+
+/// Elume's relay answered a bare hash on one network; once all have, the
+/// one network it is on is read, or a network is to be chosen.
+fn tx_probed(
+    model: &mut Model,
+    run: u64,
+    chain_id: u64,
+    answer: &contract_source::RpcResponse,
+) -> Command<Effect, Event> {
+    let Some(l) = model.lookup.as_mut().filter(|l| l.run == run) else {
+        return Command::done();
+    };
+    let mined::LookupState::Probing { answers } = &mut l.state else {
+        return Command::done();
+    };
+    if !answers.iter().any(|(c, _)| *c == chain_id) {
+        answers.push((chain_id, mined::probe_of(answer)));
+    }
+    if answers.len() < mined::RELAY_CHAINS.len() {
+        return render();
+    }
+    let found: Vec<u64> = answers
+        .iter()
+        .filter(|(_, p)| *p == mined::Probe::Found)
+        .map(|(c, _)| *c)
+        .collect();
+    if let ([one], Some(hash)) = (found.as_slice(), mined::hash_bytes(&l.tx.hash)) {
+        let one = *one;
+        l.state = mined::LookupState::Fetching { chain_id: one };
+        let settings = lookup_settings(&l.inputs, one);
+        return render().and(mined::fetch_command(settings, run, one, hash));
+    }
+    render()
+}
+
+/// The transaction as read: kept for the session (a mined one does not
+/// change), then rebuilt and inspected, or shown as it is.
+fn tx_fetched(
+    model: &mut Model,
+    run: u64,
+    fetched: Shared<mined::Fetched>,
+) -> Command<Effect, Event> {
+    if !model.lookup.as_ref().is_some_and(|l| l.run == run) {
+        return Command::done();
+    }
+    if matches!(fetched.0.outcome, mined::FetchOutcome::Mined(_)) {
+        model
+            .fetched
+            .retain(|f| !(f.0.chain_id == fetched.0.chain_id && f.0.hash == fetched.0.hash));
+        model.fetched.push(fetched.clone());
+        if model.fetched.len() > 8 {
+            model.fetched.remove(0);
+        }
+    }
+    proceed(model, run, fetched)
+}
+
+/// A read transaction: rebuilt into its request and inspected at the
+/// moment asked (a pending one: now), or settled as what it is.
+fn proceed(model: &mut Model, run: u64, fetched: Shared<mined::Fetched>) -> Command<Effect, Event> {
+    let Some(l) = model.lookup.as_mut() else {
+        return Command::done();
+    };
+    let chain_id = fetched.0.chain_id;
+    let (rebuilt, pending) = match &fetched.0.outcome {
+        mined::FetchOutcome::Mined(m) => (
+            mined::rebuild(&m.tx, chain_id, m.receipt.as_ref().ok()).ok(),
+            false,
+        ),
+        mined::FetchOutcome::Pending { tx, .. } => (mined::rebuild(tx, chain_id, None).ok(), true),
+        _ => (None, false),
+    };
+    let Some(rebuilt) = rebuilt else {
+        l.state = mined::LookupState::Settled(fetched);
+        return render();
+    };
+    l.state = mined::LookupState::Started;
+    let typed = l.inputs.clone();
+    let tx = l.tx.clone();
+    let moment_run = if pending { Moment::Now } else { typed.moment };
+    let mut effective = typed.clone();
+    effective.request.clone_from(&rebuilt.text);
+    effective.chain = chain_id.to_string();
+    effective.at_block = match moment_run {
+        Moment::BeforeMined => tx.hash.clone(),
+        Moment::Now => String::new(),
+    };
+    let state = mined::MinedState {
+        fetched,
+        tx,
+        moment: typed.moment,
+        rebuilt,
+        agreement: None,
+    };
+    begin(model, effective, run, Some((typed, state)))
+}
+
+/// One inspection of a request: classified, its contracts checked, its
+/// renderings, simulation and chain reads started. `mined`: the inputs as
+/// typed and what the request was rebuilt from, for a transaction entered
+/// by its hash (`inputs` then holds the rebuilt request).
+fn begin(
+    model: &mut Model,
+    inputs: Inputs,
+    run: u64,
+    mined: Option<(Inputs, mined::MinedState)>,
+) -> Command<Effect, Event> {
+    let (typed, mined) = mined.unzip();
     let outcome = classify(&inputs.request);
     let fallback = parse_chain(&inputs.chain).ok().flatten();
     let outcome_chain = outcome.as_ref().ok().and_then(request_chain);
@@ -1772,6 +2207,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             implementation: None,
             probe: None,
             validation: None,
+            observer: mined.is_some(),
         });
     let chain_reads = match outcome.as_ref().map(|c| &c.request) {
         Ok(SignRequest::TypedData(td)) => signature::chain_plan(&td.json, &td.signer, fallback),
@@ -1829,7 +2265,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                     match chain {
                         None => Err("the request names no chain".to_owned()),
                         Some(c) => app_data::api_url(c, &signed)
-                            .ok_or_else(|| format!("elume does not know CoW's API for chain {c}")),
+                            .ok_or_else(|| format!("Elume does not know CoW's API for chain {c}")),
                     }
                 };
                 Some(AppDataFetch {
@@ -1864,6 +2300,8 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
         profiles: Vec::new(),
         position_block: None,
         chain_info: None,
+        typed,
+        mined,
     });
     // The address lists for the request's chain: each file once a session
     // (the shell caches them across sessions, a day at most).
@@ -1885,7 +2323,7 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
             }));
         }
     }
-    // A chain elume lists no name for: what the chain directory says it is.
+    // A chain Elume lists no name for: what the chain directory says it is.
     let chain = outcome_chain.or(fallback).filter(|id| {
         !crate::contract_source::rpcs::BUILTIN_CHAIN_NAMES
             .iter()
@@ -1921,8 +2359,18 @@ fn inspect(model: &mut Model) -> Command<Effect, Event> {
                 inspection: last.inputs.inspection,
                 ..Settings::default()
             };
+            // Entered by its hash: the transaction and its block as read.
+            let read = last
+                .mined
+                .as_ref()
+                .and_then(|m| match &m.fetched.0.outcome {
+                    mined::FetchOutcome::Mined(r) if m.fetched.0.hash == tx => {
+                        Some((r.tx.clone(), r.rpc.clone(), r.block.clone()))
+                    }
+                    _ => None,
+                });
             Command::new(move |ctx| async move {
-                let position = simulate::position(&ctx, &settings, chain_id, tx).await;
+                let position = simulate::position_from(&ctx, &settings, chain_id, tx, read).await;
                 ctx.send_event(Event::PositionRead {
                     run,
                     position: Shared(Arc::new(position)),
@@ -1956,16 +2404,16 @@ fn state_chain(last: &Inspection) -> Option<u64> {
 fn state_reads(
     last: &Inspection,
     run: u64,
-    at: Result<simulate::At, String>,
+    at: Result<simulate::At, simulate::Fail>,
 ) -> Vec<Command<Effect, Event>> {
     let mut commands = Vec::new();
     let inputs = &last.inputs;
     // A position is on one chain; on any other, it names nothing.
     let at_on = |chain_id: u64| match &at {
-        Ok(simulate::At::Before(p)) if p.chain_id != chain_id => Err(format!(
-            "transaction {} is on chain {}, not chain {chain_id}",
-            value::hex(&p.tx),
-            p.chain_id
+        Ok(simulate::At::Before(p)) if p.chain_id != chain_id => Err(msg!(PosTxOnOtherChain,
+            hash: hash(value::hex(&p.tx)),
+            chain: ident(p.chain_id),
+            asked: ident(chain_id)
         )),
         other => other.clone(),
     };
@@ -2287,14 +2735,23 @@ fn expand(model: &mut Model) -> Vec<Command<Effect, Event>> {
                     nested::Target::Address(a) => value::hex(&a),
                 };
                 let itself = address.eq_ignore_ascii_case(&parent.address);
+                let label = msg!(TitleSubCall,
+                    parent: value(parent.label_msg.clone().map_or_else(
+                        || msg::slot::label(&parent.label),
+                        msg::slot::nested
+                    )),
+                    n: count(k + 1)
+                );
                 let slot = Slot {
-                    label: format!("{} › call {}", parent.label, k + 1),
+                    label: label.text(),
+                    label_msg: Some(label),
                     chain_id: parent.chain_id,
                     address: address.clone(),
                     selector: Some(value::hex(&call.data[..4])),
                     data: Some(call.data.clone()),
                     depth: parent.depth + 1,
                     expanded: false,
+                    batch_call: None,
                     channel_name: None,
                     state: match parent.chain_id {
                         None => SlotState::NoChain,
@@ -2307,7 +2764,10 @@ fn expand(model: &mut Model) -> Vec<Command<Effect, Event>> {
                 }
                 if let Some(chain_id) = parent.chain_id {
                     last.readings.push(Reading {
-                        label: slot.label.clone(),
+                        label: msg::Said {
+                            text: slot.label.clone(),
+                            msg: slot.label_msg.clone(),
+                        },
                         target: Target::Call(cs::Tx {
                             chain_id,
                             to: address,
@@ -2341,8 +2801,24 @@ fn schedule(model: &mut Model) -> Vec<Command<Effect, Event>> {
         .slots
         .iter()
         .filter_map(|slot| match &slot.state {
+            // A descriptor is bound through an implementation only when
+            // Elume read the implementation's address itself (a storage
+            // slot, or the code of a minimal proxy), never from the
+            // contract's own getter (anyone can answer `implementation()`
+            // with a registered address), and only when the code there
+            // does not delegate in turn (a registered address that is
+            // itself a proxy describes its own storage, not the caller's).
             SlotState::Done(check) => match &check.proxy {
-                ProxyView::Proxy { implementation, .. } => Some((
+                ProxyView::Proxy {
+                    implementation,
+                    kind:
+                        crate::contract_source::ProxyKind::Eip1967
+                        | crate::contract_source::ProxyKind::Eip1822
+                        | crate::contract_source::ProxyKind::ZeppelinOs
+                        | crate::contract_source::ProxyKind::Eip1167
+                        | crate::contract_source::ProxyKind::Eip7511,
+                    ..
+                } if check.implementation_delegates == Some(false) => Some((
                     slot.chain_id?,
                     slot.address.to_ascii_lowercase(),
                     implementation.to_ascii_lowercase(),
@@ -2419,7 +2895,7 @@ fn schedule(model: &mut Model) -> Vec<Command<Effect, Event>> {
 /// What to render with ERC-7730: every call with calldata, a user
 /// operation's call data (to its account), and v3/v4 typed data.
 fn readings(classified: &Classified, fallback: Option<u64>) -> Vec<Reading> {
-    let call = |label: String,
+    let call = |label: msg::Said,
                 chain: Option<u64>,
                 to: &str,
                 data: Option<&str>,
@@ -2466,7 +2942,7 @@ fn readings(classified: &Classified, fallback: Option<u64>) -> Vec<Reading> {
             .enumerate()
             .filter_map(|(i, c)| {
                 call(
-                    format!("Call {}", i + 1),
+                    msg!(TitleCallN, n: count(i + 1)).into(),
                     batch.chain_id,
                     c.to.as_deref()?,
                     c.data.as_deref(),
@@ -2530,11 +3006,11 @@ fn execute_user_op_call(
 /// What handleOps did with the operation: refused it (FailedOp), or ran
 /// it, the account's call succeeding or not by the EntryPoint's own
 /// UserOperationEvent.
-fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidation, String> {
+fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidation, msg::Msg> {
     let report = run
         .result
         .as_ref()
-        .map_err(|e| format!("the run did not complete ({e})"))?;
+        .map_err(|e| msg!(HandleOpsRunIncomplete, why: nested(e.clone())))?;
     let topic = |s: &str| value::keccak(s.as_bytes());
     match report.outcome.calls.first() {
         Some(simulate::CallResult::Success { logs, .. }) => {
@@ -2544,7 +3020,7 @@ fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidat
                     l.topics.first() == Some(&topic("UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)"))
                         && l.topics.get(1) == Some(&hash)
                 })
-                .ok_or("handleOps emitted no UserOperationEvent for the operation")?;
+                .ok_or_else(|| msg!(HandleOpsNoUserOperationEvent))?;
             let succeeded = event.data.get(63).is_some_and(|b| *b == 1);
             let reason = logs
                 .iter()
@@ -2558,7 +3034,7 @@ fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidat
                 .and_then(|l| {
                     // (nonce, bytes revertReason): the bytes after their offset and length.
                     let n = usize::try_from(BigUint::from_bytes_be(l.data.get(64..96)?)).ok()?;
-                    Some(simulate::revert_reason(l.data.get(96..96 + n)?))
+                    Some(simulate::revert_of(l.data.get(96..96 + n)?, None))
                 });
             Ok(UserOpValidation::Ran { succeeded, reason })
         }
@@ -2574,32 +3050,36 @@ fn entry_point_outcome(run: &Simulation, hash: [u8; 32]) -> Result<UserOpValidat
                 let n = usize::try_from(BigUint::from_bytes_be(o.get(at..at + 32)?)).ok()?;
                 Some(o.get(at + 32..at + 32 + n)?.to_vec())
             };
-            let reason = field(output, 1).and_then(|b| String::from_utf8(b).ok());
+            // The EntryPoint's own words (its AA code and reason), quoted; its
+            // error's name where it gives none.
+            let said =
+                |fallback: &str| match field(output, 1).and_then(|b| String::from_utf8(b).ok()) {
+                    Some(r) => msg::slot::quote(r, msg::QuoteBy::Contract),
+                    None => msg::slot::ident(fallback),
+                };
             Err(match output.get(..4) {
                 Some([0x22, 0x02, 0x66, 0xb6]) => {
-                    format!("the EntryPoint refuses it: {}", reason.unwrap_or_else(|| "FailedOp".into()))
+                    msg!(EntryPointRefuses, reason: value(said("FailedOp")))
                 }
-                Some([0x65, 0xc8, 0xfd, 0x4d]) => format!(
-                    "the EntryPoint refuses it: {}{}",
-                    reason.unwrap_or_else(|| "FailedOpWithRevert".into()),
-                    field(output, 2)
-                        .map(|inner| match inner.get(..4) {
-                            // A paymaster that takes operations only from the
-                            // bundlers it allows: the stand-in is not one.
-                            Some([0x55, 0xd3, 0xab, 0x46]) => {
-                                " (BundlerNotAllowed: the paymaster takes operations only from bundlers it allows, \
-                                 and the stand-in bundler here is not one)"
-                                    .to_owned()
-                            }
-                            _ => format!(" ({})", simulate::revert_reason(&inner)),
-                        })
-                        .unwrap_or_default()
-                ),
-                _ => format!("handleOps reverts ({})", simulate::revert_reason(output)),
+                Some([0x65, 0xc8, 0xfd, 0x4d]) => match field(output, 2) {
+                    // A paymaster that takes operations only from the
+                    // bundlers it allows: the stand-in is not one.
+                    Some(inner) if inner.get(..4) == Some(&[0x55, 0xd3, 0xab, 0x46]) => {
+                        msg!(EntryPointRefusesBundlerNotAllowed, reason: value(said("FailedOpWithRevert")))
+                    }
+                    Some(inner) => msg!(EntryPointRefusesWithRevert,
+                        reason: value(said("FailedOpWithRevert")),
+                        inner: nested(simulate::revert_of(&inner, None).msg())
+                    ),
+                    None => msg!(EntryPointRefuses, reason: value(said("FailedOpWithRevert"))),
+                },
+                _ => {
+                    msg!(HandleOpsReverts, reason: nested(simulate::revert_of(output, None).msg()))
+                }
             })
         }
-        Some(other) => Err(format!("handleOps did not complete ({other:?})")),
-        None => Err("handleOps did not run".into()),
+        Some(other) => Err(msg!(HandleOpsDidNotComplete, outcome: ident(format!("{other:?}")))),
+        None => Err(msg!(HandleOpsDidNotRun)),
     }
 }
 
@@ -2754,7 +3234,9 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
             let signed: Vec<simulate::Authorization> = judged
                 .iter()
                 .filter_map(|j| match j {
-                    delegation::Tuple::Signed { signed, .. } => Some(signed.clone()),
+                    delegation::Tuple::Signed { signed, .. } if j.applies_as_written() => {
+                        Some(signed.clone())
+                    }
                     _ => None,
                 })
                 .collect();
@@ -2770,7 +3252,9 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     delegation::Tuple::Unsigned => {
                         a.chain_id == Some(0) || (a.chain_id.is_some() && a.chain_id == chain)
                     }
-                    delegation::Tuple::Signed { authority, .. } => *authority == from,
+                    delegation::Tuple::Signed { authority, .. } => {
+                        *authority == from && j.applies_as_written()
+                    }
                     _ => false,
                 });
             let delegate_signed = matches!(own, Some((_, delegation::Tuple::Signed { .. })));
@@ -2806,6 +3290,25 @@ fn simulation_plan(classified: &Classified, fallback: Option<u64>) -> Option<Sim
                     data: data(tx.data.as_deref()),
                     gas: gas(tx.gas.as_deref()),
                     authorizations: signed,
+                    // As stated: cold and warm access cost what they did.
+                    access_list: tx
+                        .access_list
+                        .iter()
+                        .filter_map(|e| {
+                            Some((
+                                address(&e.address)?,
+                                e.storage_keys
+                                    .iter()
+                                    .filter_map(|k| value::decode_hex(k)?.try_into().ok())
+                                    .collect(),
+                            ))
+                        })
+                        .collect(),
+                    blob_hashes: tx
+                        .blob_hashes
+                        .iter()
+                        .filter_map(|h| value::decode_hex(h)?.try_into().ok())
+                        .collect(),
                     ..simulate::Call::default()
                 }],
                 kind,
@@ -2983,20 +3486,22 @@ fn auditors(text: &str) -> Result<Vec<String>, String> {
 
 /// The contracts a request calls: what the analysis has to identify.
 fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
-    let slot = |label: String,
+    let slot = |label: msg::Said,
                 chain: Option<u64>,
                 address: &str,
                 selector: Option<String>,
                 data: Option<&str>| {
         let chain_id = chain.or(fallback);
         Slot {
-            label,
+            label_msg: msg::title_of(&label),
+            label: label.text,
             chain_id,
             address: address.to_owned(),
             selector,
             data: data.and_then(value::decode_hex),
             depth: 0,
             expanded: false,
+            batch_call: None,
             channel_name: None,
             state: match chain_id {
                 Some(_) => SlotState::Running(Step::ReadingCode),
@@ -3044,13 +3549,16 @@ fn targets(classified: &Classified, fallback: Option<u64>) -> Vec<Slot> {
             .iter()
             .enumerate()
             .filter_map(|(i, call)| match (&call.kind, &call.to) {
-                (CallKind::ContractCall { selector }, Some(to)) => Some(slot(
-                    format!("Call {}", i + 1),
-                    batch.chain_id,
-                    to,
-                    selector.clone(),
-                    call.data.as_deref(),
-                )),
+                (CallKind::ContractCall { selector }, Some(to)) => Some(Slot {
+                    batch_call: u32::try_from(i + 1).ok(),
+                    ..slot(
+                        msg!(TitleCallN, n: count(i + 1)).into(),
+                        batch.chain_id,
+                        to,
+                        selector.clone(),
+                        call.data.as_deref(),
+                    )
+                }),
                 _ => None,
             })
             .collect(),
@@ -3166,10 +3674,18 @@ fn parse_block(text: &str) -> Result<Option<AtInput>, String> {
 }
 
 fn settings_error(inputs: &Inputs) -> Option<String> {
+    // A transaction's hash or link: the moment sets the state, not the
+    // "state at" field.
+    let tx_input = matches!(
+        crate::tx_ref::parse(&inputs.request),
+        Some(crate::tx_ref::Parsed::Tx(_))
+    );
     if let Err(error) = parse_chain(&inputs.chain) {
         return Some(error);
     }
-    if let Err(error) = parse_block(&inputs.at_block) {
+    if let Err(error) = parse_block(&inputs.at_block)
+        && !tx_input
+    {
         return Some(error);
     }
     let rpc = inputs.rpc.trim();
@@ -3461,7 +3977,7 @@ mod tests {
             report.contracts[0].status,
             SectionStatus::Pending { .. }
         ));
-        // The check asks elume's RPC at once (for the latest block, its
+        // The check asks Elume's RPC at once (for the latest block, its
         // reads' pin), without waiting for the directory of public RPCs.
         let effects: Vec<Effect> = cmd.effects().collect();
         assert!(effects.iter().any(|e| matches!(
@@ -3474,13 +3990,13 @@ mod tests {
         ));
     }
 
-    /// elume's RPC failing, the public ones are read from the directory then,
+    /// Elume's RPC failing, the public ones are read from the directory then,
     /// and tried in the same order as before.
     #[test]
     fn the_public_rpcs_are_read_only_when_needed() {
         let (_, _, mut cmd) = inspect_input(ERC20_CALL);
         // The check's first read (the latest block, its pin) goes to
-        // elume's RPC: it fails.
+        // Elume's RPC: it fails.
         let mut failed = false;
         for e in cmd.effects().collect::<Vec<_>>() {
             if let Effect::Rpc(mut r) = e
@@ -3512,7 +4028,7 @@ mod tests {
                 .unwrap();
             }
         }
-        assert!(directory, "the directory, asked once elume's RPC failed");
+        assert!(directory, "the directory, asked once Elume's RPC failed");
         // Then the public endpoints, the directory's first one first.
         let public: Vec<String> = cmd
             .effects()
@@ -3638,7 +4154,7 @@ mod context_tests;
 #[cfg(test)]
 mod delegation_replay;
 #[cfg(test)]
-mod fuzz_tests;
+pub(crate) mod fuzz_tests;
 #[cfg(test)]
 mod golden_replay;
 #[cfg(test)]
@@ -3652,8 +4168,23 @@ mod review_probes;
 #[cfg(test)]
 pub(crate) mod review_replay;
 #[cfg(test)]
+mod round25_tests;
+#[cfg(test)]
 pub(crate) mod sets_replay;
 #[cfg(test)]
 mod signature_tests;
 #[cfg(test)]
 mod userop_replay;
+
+#[cfg(test)]
+mod agree_tests;
+#[cfg(test)]
+mod blind5_tests;
+#[cfg(test)]
+mod msg_tests;
+#[cfg(test)]
+mod review6_tests;
+#[cfg(test)]
+mod round23_tests;
+#[cfg(test)]
+mod round31_tests;

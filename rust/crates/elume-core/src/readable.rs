@@ -116,8 +116,17 @@ impl<'a, Eff: CheckEffects, Ev: Send + 'static> Live<'a, Eff, Ev> {
         i64::try_from(value::parse_bigint(header.get("timestamp")?.as_str()?)?).ok()
     }
 
+    /// A token's own `name()` / `symbol()`: capped and cleaned where it
+    /// enters (`untrusted::clean`).
     async fn read_string(&self, chain_id: u64, to: &str, selector: &str) -> Option<String> {
+        let cap = if selector == "0x95d89b41" {
+            crate::untrusted::SYMBOL_CAP
+        } else {
+            crate::untrusted::NAME_CAP
+        };
         decode_string(&self.call(chain_id, to, selector).await?)
+            .map(|s| crate::untrusted::cleaned(&s, cap))
+            .filter(|s| !s.is_empty())
     }
 
     /// Renders one call.
@@ -206,8 +215,10 @@ fn decode_string(bytes: &[u8]) -> Option<String> {
             .filter(|s| !s.is_empty());
     }
     let offset = usize::try_from(value::unsigned(bytes.get(..32)?)).ok()?;
-    let length = usize::try_from(value::unsigned(bytes.get(offset..offset + 32)?)).ok()?;
-    let text = bytes.get(offset + 32..offset + 32 + length)?;
+    let length =
+        usize::try_from(value::unsigned(bytes.get(offset..offset.checked_add(32)?)?)).ok()?;
+    let start = offset.checked_add(32)?;
+    let text = bytes.get(start..start.checked_add(length)?)?;
     String::from_utf8(text.to_vec())
         .ok()
         .filter(|s| !s.is_empty())
@@ -311,7 +322,9 @@ impl<Eff: CheckEffects, Ev: Send + 'static> External for Live<'_, Eff, Ev> {
                             native: TokenInfo {
                                 name: native.get("name")?.as_str()?.to_owned(),
                                 symbol: native.get("symbol")?.as_str()?.to_owned(),
-                                decimals: u32::try_from(native.get("decimals")?.as_u64()?).ok()?,
+                                decimals: crate::clear_signing::value::usable_decimals(
+                                    native.get("decimals")?.as_u64()?,
+                                )?,
                             },
                         })
                     })

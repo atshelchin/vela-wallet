@@ -3,7 +3,7 @@
 //! For a contract call `(chain, address, selector)`:
 //!
 //! ```text
-//! eth_getCode      user RPC → elume's private RPC (Alchemy) → public RPCs from
+//! eth_getCode      user RPC → Elume's private RPC (Alchemy) → public RPCs from
 //!                  the chain directory (rpcs.rs)
 //!   none        → not a contract; stop
 //!   0xef0100‥   → EIP-7702: the account runs another address's code
@@ -37,6 +37,8 @@ use crux_core::{Request, capability::Operation, command::CommandContext};
 use facet::Facet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::inspect::msg::{Msg, QuoteBy};
 
 use bytecode::{Match, Metadata, OnChainCode, compare, metadata_spans, read_code};
 use channels::{ChannelAnswer, FoundSource, ProxyClaim};
@@ -111,7 +113,7 @@ pub struct RpcCall {
 pub enum RpcEndpoint {
     /// An RPC the user gave for this chain.
     User { url: String },
-    /// elume's own RPC service (Alchemy, through the Worker).
+    /// Elume's own RPC service (Alchemy, through the Worker).
     Private,
     /// A public RPC built into elume.
     Public { url: String },
@@ -181,7 +183,7 @@ pub struct Settings {
     /// The state to read code, slots and calls at: the latest, or the
     /// position a simulation runs on.
     pub at: StateAt,
-    /// Ask elume's private RPC service before the public RPCs.
+    /// Ask Elume's private RPC service before the public RPCs.
     pub private_rpc: bool,
     pub compile: CompileMode,
     /// The inspection these reads belong to (`0`: none, a lone check):
@@ -211,7 +213,7 @@ pub enum ReadAtView {
     Pinned(ReadAt),
     /// The position asked for could not be read: read at the latest block
     /// instead, and said so.
-    Unpinned { reason: String },
+    Unpinned { reason: Msg },
     /// No position was asked for: the inspection's latest block, by number
     /// and hash (the one the simulation runs on), every read pinned to it.
     Head(ReadAt),
@@ -247,12 +249,17 @@ async fn head_at<Eff: CheckEffects, Ev: Send + 'static>(
     })
 }
 
+/// A node's answer that does not parse: the parser's own words, quoted.
+fn unreadable_answer(e: serde_json::Error) -> Msg {
+    crate::msg!(RpcAnswerUnreadable, error: quote(e, QuoteBy::Tool))
+}
+
 /// The block `at` names, by number and hash: what a check's reads pin to.
 async fn pin<Eff: CheckEffects, Ev: Send + 'static>(
     ctx: &CommandContext<Eff, Ev>,
     rpcs: &Rpcs,
     at: StateAt,
-) -> Result<Option<ReadAt>, String> {
+) -> Result<Option<ReadAt>, Msg> {
     let get = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
     let number = |h: &str| u64::from_str_radix(h.trim_start_matches("0x"), 16).ok();
     let mut before_index = None;
@@ -264,16 +271,16 @@ async fn pin<Eff: CheckEffects, Ev: Send + 'static>(
             let (json, _) = rpcs
                 .call(ctx, "eth_getTransactionByHash", &serde_json::json!([hash]))
                 .await
-                .map_err(|f| f.attempts.join("; "))?;
-            let v: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+                .map_err(|f| f.msg())?;
+            let v: Value = serde_json::from_str(&json).map_err(unreadable_answer)?;
             let block = get(&v, "blockNumber")
                 .and_then(|b| number(&b))
-                .ok_or("the transaction is not in a block")?;
+                .ok_or_else(|| crate::msg!(PinTxNotInBlock))?;
             before_index = get(&v, "transactionIndex").and_then(|i| number(&i));
             (
                 block
                     .checked_sub(1)
-                    .ok_or("the transaction is in the genesis block")?,
+                    .ok_or_else(|| crate::msg!(PinTxInGenesis))?,
                 Some(hash),
             )
         }
@@ -285,9 +292,9 @@ async fn pin<Eff: CheckEffects, Ev: Send + 'static>(
             &serde_json::json!([format!("0x{n:x}"), false]),
         )
         .await
-        .map_err(|f| f.attempts.join("; "))?;
-    let v: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    let hash = get(&v, "hash").ok_or("the node returned no block")?;
+        .map_err(|f| f.msg())?;
+    let v: Value = serde_json::from_str(&json).map_err(unreadable_answer)?;
+    let hash = get(&v, "hash").ok_or_else(|| crate::msg!(PinNoBlock))?;
     Ok(Some(ReadAt {
         number: n,
         hash,
@@ -351,11 +358,17 @@ pub struct ContractCheck {
     /// The code at the address itself (for a proxy: the proxy's).
     pub contract: SourceCheck,
     pub proxy: ProxyView,
-    /// The channel's own proxy claim, against what elume read.
+    /// The channel's own proxy claim, against what Elume read.
     pub proxy_claim: ProxyClaimView,
     /// The code a proxy runs, checked the same way.
     pub implementation: Option<SourceCheck>,
     pub function: FunctionView,
+    /// Whether the implementation's code, as read, can itself DELEGATECALL
+    /// or CALLCODE (it may be a proxy in turn); `None` when no
+    /// implementation code was read. A registry descriptor is bound
+    /// through an implementation only when this is `Some(false)`.
+    #[serde(default)]
+    pub implementation_delegates: Option<bool>,
 }
 
 /// Code, sources, compile and ABI for one address.
@@ -400,7 +413,7 @@ pub enum CodeView {
     },
     /// No RPC returned the code; each attempt's failure, in order.
     Unreadable {
-        attempts: Vec<String>,
+        attempts: Vec<Msg>,
     },
 }
 
@@ -420,9 +433,9 @@ pub enum ChannelOutcome {
     NotVerified,
     /// No usable answer: it neither confirms nor denies.
     Unknown {
-        reason: String,
+        reason: Msg,
     },
-    /// elume knows no instance of this channel for the chain.
+    /// Elume knows no instance of this channel for the chain.
     NoInstance,
     /// An earlier channel had the sources.
     NotAsked,
@@ -443,7 +456,7 @@ pub struct SourceView {
 #[repr(C)]
 pub enum CompileView {
     NotAttempted {
-        reason: String,
+        reason: Msg,
     },
     /// Our compile of the channel's sources gives the code on chain.
     Reproduced {
@@ -457,11 +470,11 @@ pub enum CompileView {
     },
     NotReproduced {
         version: String,
-        reason: String,
+        reason: Msg,
     },
     /// solc could not be run, or reported errors.
     Failed {
-        reason: String,
+        reason: Msg,
     },
 }
 
@@ -516,12 +529,12 @@ pub enum ProxyView {
         kind: ProxyKind,
         implementation: String,
         /// Where the address was read, and from which RPC.
-        evidence: String,
+        evidence: Msg,
         /// The implementation is stored, so whoever controls the proxy can change it.
         upgradeable: bool,
     },
     /// The reads needed to tell could not be made.
-    Unreadable { reason: String },
+    Unreadable { reason: Msg },
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -529,7 +542,7 @@ pub enum ProxyView {
 pub enum ProxyClaimView {
     /// The channel says nothing about a proxy.
     None,
-    /// The channel names the implementation elume read.
+    /// The channel names the implementation Elume read.
     Agrees {
         channel: SourceChannel,
         kind: String,
@@ -559,7 +572,7 @@ pub enum FunctionView {
         abi_lacks_it: bool,
     },
     Unidentified {
-        reason: String,
+        reason: Msg,
         abi_lacks_it: bool,
     },
 }
@@ -669,13 +682,14 @@ where
             proxy::resolve(ctx, &rpcs, &address, code, selector.as_deref()).await
         }
         (_, None) => ProxyView::Unreadable {
-            reason: "the code on chain could not be read".into(),
+            reason: crate::msg!(ProxyCodeNotRead),
         },
     };
     let proxy_claim = compare_claim(contract.source.as_ref(), claim.as_ref(), &proxy);
 
     let mut implementation = None;
     let mut implementation_abi = None;
+    let mut implementation_delegates = None;
     if let ProxyView::Proxy {
         implementation: target,
         ..
@@ -693,6 +707,9 @@ where
             ),
             Ok((_, rpc)) => (CodeView::NoCode { rpc }, None),
         };
+        implementation_delegates = bytes
+            .as_deref()
+            .map(|b| proxy::delegates(b) || proxy::minimal_proxy(b).is_some());
         let (check, abi, _) = source_check(
             ctx,
             settings,
@@ -746,6 +763,7 @@ where
         proxy_claim,
         implementation,
         function,
+        implementation_delegates,
     }
 }
 
@@ -761,7 +779,7 @@ async fn database<Eff: CheckEffects, Ev: Send + 'static>(
         .await;
     match channels::four_byte(&response, selector) {
         Ok(candidates) if candidates.is_empty() => FunctionView::Unidentified {
-            reason: "4byte.sourcify.dev knows no signature for this selector".into(),
+            reason: crate::msg!(FourByteKnowsNone),
             abi_lacks_it,
         },
         Ok(candidates) => FunctionView::FromDatabase {
@@ -775,7 +793,7 @@ async fn database<Eff: CheckEffects, Ev: Send + 'static>(
             abi_lacks_it,
         },
         Err(reason) => FunctionView::Unidentified {
-            reason: format!("4byte.sourcify.dev could not be asked: {reason}"),
+            reason: crate::msg!(FourByteNotAsked, reason: nested(reason)),
             abi_lacks_it,
         },
     }
@@ -831,7 +849,7 @@ async fn source_check<Eff: CheckEffects, Ev: Send + 'static>(
         channels: Vec::new(),
         source: None,
         compile: CompileView::NotAttempted {
-            reason: "no verified sources".into(),
+            reason: crate::msg!(FunctionNoVerifiedSources),
         },
         abi: AbiView {
             origin: AbiOrigin::None,
@@ -842,7 +860,7 @@ async fn source_check<Eff: CheckEffects, Ev: Send + 'static>(
     };
     if matches!(result.code, CodeView::NoCode { .. }) {
         result.compile = CompileView::NotAttempted {
-            reason: "there is no contract code at this address".into(),
+            reason: crate::msg!(FunctionNoCodeAtAddress),
         };
         return (result, None, None);
     }
@@ -959,7 +977,7 @@ async fn get_code<Eff: CheckEffects, Ev: Send + 'static>(
     ctx: &CommandContext<Eff, Ev>,
     rpcs: &Rpcs,
     address: &str,
-) -> Result<(OnChainCode, RpcUsed), Vec<String>> {
+) -> Result<(OnChainCode, RpcUsed), Vec<Msg>> {
     match rpcs
         // Lowercase, as the simulation asks: one account's code at one
         // block is then one read, answered once.
@@ -971,12 +989,16 @@ async fn get_code<Eff: CheckEffects, Ev: Send + 'static>(
         .await
     {
         Ok((json, used)) => match serde_json::from_str::<Value>(&json) {
-            Ok(Value::String(hex)) => read_code(&hex)
-                .map(|code| (code, used.clone()))
-                .map_err(|e| vec![format!("{}: {e}", rpc_name(&used))]),
-            _ => Err(vec![format!(
-                "{}: eth_getCode did not return a string",
-                rpc_name(&used)
+            Ok(Value::String(hex)) => {
+                read_code(&hex)
+                    .map(|code| (code, used.clone()))
+                    .map_err(|e| {
+                        vec![crate::msg!(RpcSaid, rpc: nested(rpc_msg(&used)), what: nested(e))]
+                    })
+            }
+            _ => Err(vec![crate::msg!(RpcSaid,
+                rpc: nested(rpc_msg(&used)),
+                what: nested(crate::msg!(GetCodeNotString))
             )]),
         },
         Err(failure) => Err(failure.attempts),
@@ -986,10 +1008,16 @@ async fn get_code<Eff: CheckEffects, Ev: Send + 'static>(
 /// How an RPC is named in reports.
 #[must_use]
 pub fn rpc_name(rpc: &RpcUsed) -> String {
+    rpc_msg(rpc).text()
+}
+
+/// How an RPC is named in reports, as a message.
+#[must_use]
+pub fn rpc_msg(rpc: &RpcUsed) -> crate::inspect::msg::Msg {
     match rpc {
-        RpcUsed::User { url } => format!("your RPC ({})", host_of(url)),
-        RpcUsed::Private => "elume's RPC service".into(),
-        RpcUsed::Public { url } => format!("public RPC ({})", host_of(url)),
+        RpcUsed::User { url } => crate::msg!(RpcNameUser, host: ident(host_of(url))),
+        RpcUsed::Private => crate::msg!(RpcNamePrivate),
+        RpcUsed::Public { url } => crate::msg!(RpcNamePublic, host: ident(host_of(url))),
     }
 }
 
@@ -1019,7 +1047,7 @@ async fn compile<Eff: CheckEffects, Ev: Send + 'static>(
     ctx: &CommandContext<Eff, Ev>,
     version: &str,
     input: String,
-) -> Result<CompileOutput, String> {
+) -> Result<CompileOutput, Msg> {
     match ctx
         .request_from_shell(CompileRequest {
             version: version.to_owned(),
@@ -1028,7 +1056,7 @@ async fn compile<Eff: CheckEffects, Ev: Send + 'static>(
         .await
     {
         CompileResponse::Unavailable { reason } => {
-            Err(format!("solc could not run in the browser: {reason}"))
+            Err(crate::msg!(CompileUnavailable, reason: quote(reason, QuoteBy::Tool)))
         }
         CompileResponse::Output { json } => CompileOutput::parse(&json),
     }
@@ -1044,38 +1072,31 @@ async fn reproduce<Eff: CheckEffects, Ev: Send + 'static>(
     implementation: bool,
     progress: &impl Fn(Step) -> Ev,
 ) -> (CompileView, Option<Value>) {
-    let not = |reason: &str| {
-        (
-            CompileView::NotAttempted {
-                reason: reason.to_owned(),
-            },
-            None,
-        )
-    };
+    let not = |reason: Msg| (CompileView::NotAttempted { reason }, None);
     if settings.compile == CompileMode::TrustChannel {
-        return not("elume is set to trust the channel's verification instead of compiling");
+        return not(crate::msg!(NotAttemptedTrustChannel));
     }
     if source.language != Language::Solidity {
-        return not("only Solidity sources are compiled locally");
+        return not(crate::msg!(NotAttemptedNotSolidity));
     }
     let (Some(version), Some(triple)) = (
         release_version(&source.compiler_version),
         version_triple(&source.compiler_version),
     ) else {
-        return not("the compiler is not a Solidity release build");
+        return not(crate::msg!(NotAttemptedNotRelease));
     };
     let Some(on_chain) = on_chain.filter(|c| !c.is_empty()) else {
-        return not("the code on chain could not be read, so there is nothing to compare with");
+        return not(crate::msg!(NotAttemptedNoCode));
     };
     let Some(sources) = source.input.clone() else {
         return (
             CompileView::Failed {
-                reason: "the channel's sources do not form a compiler input".into(),
+                reason: crate::msg!(CompileSourcesNotInput),
             },
             None,
         );
     };
-    let failed = |reason: String| (CompileView::Failed { reason }, None);
+    let failed = |reason: Msg| (CompileView::Failed { reason }, None);
     let input = match compile_input(sources.clone(), &source.target) {
         Ok(input) => input,
         Err(reason) => return failed(reason),
@@ -1128,9 +1149,7 @@ async fn reproduce<Eff: CheckEffects, Ev: Send + 'static>(
                 match located {
                     Ok(spans) => Metadata::At(spans),
                     Err(reason) => {
-                        return failed(format!(
-                            "the second compile, which locates embedded metadata, failed: {reason}"
-                        ));
+                        return failed(crate::msg!(CompileSecondFailed, reason: nested(reason)));
                     }
                 }
             }
@@ -1154,14 +1173,14 @@ async fn reproduce<Eff: CheckEffects, Ev: Send + 'static>(
                 );
             }
             Err(mismatch) => {
-                first_mismatch.get_or_insert(mismatch.to_string());
+                first_mismatch.get_or_insert(mismatch.msg());
             }
         }
     }
     (
         CompileView::NotReproduced {
             version,
-            reason: first_mismatch.unwrap_or_default(),
+            reason: first_mismatch.unwrap_or_else(|| crate::msg!(MismatchBytes)),
         },
         None,
     )

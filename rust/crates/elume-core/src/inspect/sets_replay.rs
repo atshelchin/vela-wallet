@@ -15,7 +15,12 @@ use crate::contract_source::{HttpResponse, RpcResponse};
 
 /// `replayed`: mined public transactions sent again; `showcase`: the
 /// showcase's requests no other corpus holds (mined transactions,
-/// constructed examples); `trial`: calls elume has no reading for.
+/// constructed examples); `trial`: calls Elume has no reading for.
+/// Every review set the invariants run over.
+pub(crate) const REVIEW_SETS: [&str; 6] = [
+    "trial", "blind4", "blind5", "blind6", "showcase", "replayed",
+];
+
 fn dir_of(set: &str) -> String {
     format!(
         "{}/src/inspect/fixtures/review/{set}",
@@ -143,6 +148,80 @@ fn record_blind4_replays() {
     record("blind4", new);
 }
 
+/// The round-5 blind test's requests that round 22 fixes, at the start of
+/// the block after the latest when recorded (`ELUME_RECORD_BLIND5=1`, one
+/// case with `ELUME_CASE`; a case already recorded keeps its recording).
+#[test]
+#[ignore = "records from the archive node and the channels (ELUME_RECORD_BLIND5=1)"]
+fn record_blind5_replays() {
+    if std::env::var_os("ELUME_RECORD_BLIND5").is_none() {
+        return;
+    }
+    record_latest(
+        "blind5",
+        "The round-5 expert blind test's requests (core) that round 22 fixes, recorded at the start of a recent block (the block recorded).",
+    );
+}
+
+/// The round-6 protocol-expert blind test's requests (blind3) that core
+/// round 31 fixes, at the start of the block after the latest when recorded
+/// (`ELUME_RECORD_BLIND6=1`, one case with `ELUME_CASE`).
+#[test]
+#[ignore = "records from the archive node and the channels (ELUME_RECORD_BLIND6=1)"]
+fn record_blind6_replays() {
+    if std::env::var_os("ELUME_RECORD_BLIND6").is_none() {
+        return;
+    }
+    record_latest(
+        "blind6",
+        "The round-6 protocol-expert blind test's requests (blind3, 2026-11-26) that core round 31 fixes, crafted from public data, recorded at the start of a recent block (the block recorded).",
+    );
+}
+
+/// Records a set's cases not yet recorded at the start of the block after
+/// the chain's latest (a case already at a block keeps it).
+fn record_latest(set: &str, about: &str) {
+    let only = std::env::var("ELUME_CASE").ok();
+    let mut cases = cases_of(set);
+    for case in &mut cases {
+        if case["block"].as_u64().unwrap_or(0) > 0
+            || only.as_deref().is_some_and(|o| case["id"] != o)
+        {
+            continue;
+        }
+        let chain = case["chainId"].as_u64().unwrap();
+        let RpcResponse::Result { json } = live(chain, "eth_blockNumber", "[]") else {
+            panic!("no block number")
+        };
+        let n = u64::from_str_radix(
+            serde_json::from_str::<String>(&json)
+                .unwrap()
+                .trim_start_matches("0x"),
+            16,
+        )
+        .unwrap();
+        case["block"] = json!(n + 1);
+    }
+    std::fs::write(
+        format!("{}/cases.json", dir_of(set)),
+        serde_json::to_string_pretty(&json!({ "about": about, "cases": cases })).unwrap() + "\n",
+    )
+    .unwrap();
+    let new: Vec<Value> = cases
+        .into_iter()
+        .filter(|c| {
+            only.as_deref().is_none_or(|o| c["id"] == o)
+                && !std::path::Path::new(&format!(
+                    "{}/replay/{}.json.gz",
+                    dir_of(set),
+                    c["id"].as_str().unwrap_or_default()
+                ))
+                .exists()
+        })
+        .collect();
+    record(set, new);
+}
+
 /// The showcase's own requests, at their recorded positions
 /// (`ELUME_RECORD_SHOWCASE=1`).
 #[test]
@@ -162,7 +241,7 @@ fn record_showcase_replays() {
     );
 }
 
-/// The trial's calls elume has no reading for: each request rebuilt from its
+/// The trial's calls Elume has no reading for: each request rebuilt from its
 /// mined transaction, then recorded (`ELUME_RECORD_TRIAL=1`).
 #[test]
 #[ignore = "records from the archive node and the channels (ELUME_RECORD_TRIAL=1)"]
@@ -194,7 +273,7 @@ fn record_trial_replays() {
     std::fs::write(
         format!("{}/cases.json", dir_of("trial")),
         serde_json::to_string_pretty(&json!({
-            "about": "The showcase agent's trial of real calls elume has no reading for (round 20): mined mainnet transactions, rebuilt as the eth_sendTransaction their senders sent, at their positions.",
+            "about": "The showcase agent's trial of real calls Elume has no reading for (round 20): mined mainnet transactions, rebuilt as the eth_sendTransaction their senders sent, at their positions.",
             "cases": cases
         }))
         .unwrap(),
@@ -422,6 +501,32 @@ fn print_set() {
     }
 }
 
+/// Writes every review set's report (overview, brief, gist) to a directory,
+/// one file per case, to compare two builds (by hand:
+/// `ELUME_SETS_DUMP=<dir> cargo test -p elume-core dump_sets -- --ignored`).
+#[test]
+#[ignore = "writes files"]
+fn dump_sets() {
+    let Ok(dir) = std::env::var("ELUME_SETS_DUMP") else {
+        return;
+    };
+    std::fs::create_dir_all(&dir).unwrap();
+    for set in REVIEW_SETS {
+        for (case, r) in runs_of(set) {
+            let v = json!({
+                "overview": r.overview,
+                "brief": r.brief,
+                "gist": r.gist,
+            });
+            std::fs::write(
+                format!("{dir}/{set}__{}.json", case["id"].as_str().unwrap()),
+                serde_json::to_string_pretty(&v).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}
+
 /// The RPC requests one inspection makes, by method, in a set's replays (by
 /// hand: `ELUME_SET=blind4 cargo test -p elume-core count_rpc_requests --
 /// --ignored --nocapture`).
@@ -529,7 +634,7 @@ fn print_replayed_context() {
     }
 }
 
-/// Round 16: a bare transaction to a contract elume has no reading for
+/// Round 16: a bare transaction to a contract Elume has no reading for
 /// reads as its call, decoded by a channel's ABI, failing with the custom
 /// error that ABI names.
 #[test]
@@ -581,7 +686,7 @@ fn a_replayed_claim_is_decoded_and_its_error_named() {
     assert!(!r.gist.gaps.iter().any(|g| g.title == "What this call does"));
 }
 
-/// A chain elume names none for: an id no chain uses, its directory file
+/// A chain Elume names none for: an id no chain uses, its directory file
 /// made up here. The replayed case is moved onto it (its RPC answers are
 /// the recorded ones; the channels, asked about that chain, answer
 /// nothing).
@@ -646,7 +751,7 @@ fn the_chain_file_is_read_once() {
     );
 }
 
-/// Core round 16 (lists): a chain elume names none for is named by the
+/// Core round 16 (lists): a chain Elume names none for is named by the
 /// directory, with its native coin, as the directory's claim.
 #[test]
 fn a_chain_elume_does_not_name_is_the_directorys() {
@@ -801,8 +906,8 @@ fn a_permit_batch_with_one_expired_item_is_not_expired() {
 }
 
 /// Blind test 4, S2-1: a permit whose domain names a chain where the token
-/// has no code: `later` says nothing can be taken unless code is deployed
-/// there; the empty allowance answer is undetermined, not 0; the wallet's
+/// has no code: `later` says nothing can be taken through that contract
+/// unless code is deployed there; the empty allowance answer is undetermined, not 0; the wallet's
 /// chain beside the typed data differing from the domain's is a finding.
 #[test]
 fn a_permit_on_a_chain_without_the_token_is_said_so() {
@@ -898,7 +1003,7 @@ fn the_blind_tests_other_findings_hold() {
     assert_eq!(r.overview.what.id, OverviewId::CallUnknown);
     assert!(r.views.iter().all(|v| matches!(
         &v.descriptor,
-        crate::views::DescriptorView::NoDescriptor { why, reason }
+        crate::views::DescriptorView::NoDescriptor { why, reason, .. }
             if why.contains("no code")
                 && *reason == Some(crate::views::NoDescriptorReason::NoCodeAtAddress)
     )));
@@ -917,10 +1022,15 @@ fn the_blind_tests_other_findings_hold() {
             .iter()
             .any(|f| f.title == "The sign-in domain is the message's claim")
     );
-    // S2-7: Comet's allow(manager, true): no token allowance read into it.
+    // S2-7: Comet's allow(manager, true): no token allowance read into it;
+    // since round 22 a manager at Comet (its own model), what it may do
+    // later, and the run's Approval as the token's own account on `now`.
     let r = get("r19-comet-allow-manager");
-    assert_eq!(r.overview.what.id, OverviewId::CallFunction);
-    assert!(r.overview.later.is_none(), "{:#?}", r.overview.later);
+    assert_eq!(r.overview.what.id, OverviewId::NameDelegate);
+    assert_eq!(
+        r.overview.later.as_ref().map(|l| l.id),
+        Some(OverviewId::MayActAsDelegate)
+    );
     assert_ne!(
         r.brief.lead.as_ref().map(|l| l.id),
         Some(BriefId::AllowUnlimited)
@@ -1241,4 +1351,65 @@ fn the_first_transaction_of_a_block_has_none_earlier() {
     assert_eq!(p.index, Some(0));
     assert!(!p.applied_earlier);
     assert!(!p.sentence.contains("earlier"));
+}
+
+/// Core round 26 (d): what the allowance and debt passes (round 25) add to
+/// an inspection, offline over the recorded answers: wall time with and
+/// without them, and the rounds of reads each run's "Run in" fact counts.
+/// By hand: `cargo test -p elume-core --release time_extra_passes -- --ignored --nocapture`.
+#[cfg(test)]
+mod timing {
+    use super::*;
+
+    fn rounds(r: &Report) -> Vec<u64> {
+        r.simulation
+            .iter()
+            .flat_map(|s| &s.facts)
+            .filter(|f| f.label == "Run in")
+            .filter_map(|f| {
+                let at = f.value.find("after ")? + 6;
+                f.value[at..].split(' ').next()?.parse().ok()
+            })
+            .collect()
+    }
+
+    #[test]
+    #[ignore = "prints timings"]
+    fn time_extra_passes() {
+        for set in ["trial", "showcase"] {
+            let mut times = [0u128; 2];
+            let mut with_rounds = Vec::new();
+            let mut without_rounds = Vec::new();
+            for rep in 0..3 {
+                for (k, skip) in [false, true].into_iter().enumerate() {
+                    crate::simulate::SKIP_EXTRA_PASSES.with(|c| c.set(skip));
+                    let t = std::time::Instant::now();
+                    let runs = runs_of(set);
+                    times[k] += t.elapsed().as_millis();
+                    if rep == 0 {
+                        for (c, r) in &runs {
+                            let line = (c["id"].as_str().unwrap_or_default().to_owned(), rounds(r));
+                            if skip {
+                                without_rounds.push(line);
+                            } else {
+                                with_rounds.push(line);
+                            }
+                        }
+                    }
+                }
+            }
+            crate::simulate::SKIP_EXTRA_PASSES.with(|c| c.set(false));
+            println!(
+                "{set}: with the passes {} ms, without {} ms (3 runs each): +{:.1}%",
+                times[0] / 3,
+                times[1] / 3,
+                (times[0] as f64 / times[1] as f64 - 1.0) * 100.0
+            );
+            for ((id, a), (_, b)) in with_rounds.iter().zip(&without_rounds) {
+                if a != b {
+                    println!("  {id}: rounds {a:?} with, {b:?} without");
+                }
+            }
+        }
+    }
 }

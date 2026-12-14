@@ -139,7 +139,7 @@ fn permit2_allowance_reads_expiration_zero_and_the_contract_it_is_for() {
     let checked = s.facts.iter().find(|f| f.label == "Checked by").unwrap();
     assert!(
         matches!(checked.basis, Basis::Claim { .. }),
-        "a canonical address is elume's list, a claim"
+        "a canonical address is Elume's list, a claim"
     );
     assert_eq!(
         row(&s, 0, "Allowance expires"),
@@ -251,7 +251,7 @@ fn a_seaport_order_that_returns_nothing_is_flagged() {
 #[test]
 fn a_cow_order_paying_someone_else_is_flagged() {
     let (s, _) = fixture("cow_receiver_other");
-    assert!(titles(&s.risks).contains(&"Proceeds go to another address"));
+    assert!(titles(&s.risks).contains(&"Nothing comes back to the signer"));
     assert!(s.grants[0].meaning.detail.contains("at least 3000000000"));
     assert_eq!(
         row(&s, 0, "Valid until"),
@@ -282,7 +282,7 @@ fn a_1inch_order_reads_its_maker_traits_as_inferences() {
 fn an_unknown_format_is_not_interpreted_and_unsigned_fields_are_listed() {
     let (s, _) = fixture("unknown_with_unsigned_field");
     assert!(fact(&s, "Format").is_none() && s.grants.is_empty());
-    assert!(titles(&s.unknowns).contains(&"Not a format elume recognizes"));
+    assert!(titles(&s.unknowns).contains(&"Not a format Elume recognizes"));
     let unsigned = s
         .risks
         .iter()
@@ -319,7 +319,7 @@ fn nothing_in_the_section_is_a_verdict_and_everything_has_a_basis() {
         }
         for f in s.facts.iter().chain(s.grants.iter().flat_map(|g| &g.rows)) {
             assert!(
-                !matches!(&f.basis, Basis::Verified { how } if how.is_empty()),
+                !matches!(&f.basis, Basis::Verified { how, .. } if how.is_empty()),
                 "{name}: {f:?}"
             );
         }
@@ -376,11 +376,11 @@ fn uniswapx_orders_filled_on_chain_read_as_their_reactor_fills_them() {
         )));
         let risks = titles(&s.risks);
         for t in [
-            "UniswapX's order format, but not a reactor elume lists",
+            "UniswapX's order format, but not a reactor Elume lists",
             "The reactor cannot fill this order as signed",
             "The order spends another address's tokens",
             "Nothing in return",
-            "Proceeds go to another address",
+            "Nothing comes back to the signer",
         ] {
             assert!(!risks.contains(&t), "{reactor} {}: {t}", c["tx"]);
         }
@@ -419,7 +419,7 @@ fn a_uniswapx_order_binds_only_its_own_reactor() {
     let not_the_reactor = |t: &Value| {
         let s = ux_section(t, &signer);
         assert!(
-            titles(&s.risks).contains(&"UniswapX's order format, but not a reactor elume lists"),
+            titles(&s.risks).contains(&"UniswapX's order format, but not a reactor Elume lists"),
             "{:?}",
             titles(&s.risks)
         );
@@ -576,7 +576,7 @@ fn a_uniswapx_order_says_who_is_paid() {
             o["recipient"] = ATTACKER.into();
         }
         assert!(
-            risks(&t).contains(&"Proceeds go to another address".to_owned()),
+            risks(&t).contains(&"Nothing comes back to the signer".to_owned()),
             "{reactor}"
         );
         // One more output, to the attacker, in the signer's token.
@@ -591,7 +591,7 @@ fn a_uniswapx_order_says_who_is_paid() {
         let part = s
             .risks
             .iter()
-            .find(|r| r.title == "Part of the proceeds go to another address")
+            .find(|r| r.title == "Part of the proceeds goes to another address")
             .unwrap_or_else(|| panic!("{reactor}: {:?}", titles(&s.risks)));
         assert!(part.detail.contains(ATTACKER) && part.detail.contains("(the signer, at least"));
         // The signer's minimum is 0.

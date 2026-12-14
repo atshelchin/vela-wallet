@@ -45,6 +45,12 @@ fn main() -> ExitCode {
             elume_core::inspect::brief_table_typescript(),
         )
         .map_err(|e| TypeGenError::Generation(e.to_string()))?;
+        // Each message id, its English template and its slots (core round 24).
+        std::fs::write(
+            titles.join("msg-table.ts"),
+            elume_core::inspect::msg::msg_table_typescript(),
+        )
+        .map_err(|e| TypeGenError::Generation(e.to_string()))?;
         Ok(())
     })();
 

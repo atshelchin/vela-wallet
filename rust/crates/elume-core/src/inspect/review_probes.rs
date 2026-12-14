@@ -1,6 +1,6 @@
 //! Adversarial probes of the EIP-712 explanation (review, not a spec).
 //!
-//! Each test prints what elume shows for a crafted request. They first
+//! Each test prints what Elume shows for a crafted request. They first
 //! asserted the misleading behaviour found at review time; each now asserts
 //! the fix, so a regression fails. `export_cases` writes every case to
 //! `$REVIEW_PROBES_OUT` for the library comparison script at the end of
@@ -438,7 +438,7 @@ fn near_max_values_raise_the_risks() {
 fn seaport_one_wei_listing_is_flagged() {
     let s = show("seaport_one_wei");
     assert!(
-        risks(&s).contains(&"Almost nothing comes back to the offerer"),
+        risks(&s).contains(&"What comes back to the offerer"),
         "{:?}",
         risks(&s)
     );

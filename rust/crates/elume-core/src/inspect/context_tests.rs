@@ -213,7 +213,7 @@ fn a_block_listed_recipient_is_the_overviews_point_as_a_fact_about_the_list() {
         .find(|s| s.key.title == "lists" && s.value.contains("OFAC"))
         .unwrap();
     assert_eq!(s.grade, Some(Grade::Interpretation));
-    // No word of judgement in elume's voice.
+    // No word of judgement in Elume's voice.
     let text = serde_json::to_string(&r.risks).unwrap().to_lowercase();
     for w in ["malicious", "unsafe", "dangerous", "scammer"] {
         assert!(!text.contains(w), "{w}");
@@ -384,6 +384,7 @@ fn a_listed_protocol_with_its_code_is_not_on_no_list() {
         role_note: None,
     };
     let lists = crate::lists::ListAnswer {
+        summary_msg: None,
         address: ME.into(),
         chain: 1,
         hits: Vec::new(),

@@ -48,6 +48,12 @@ pub(super) fn parse(
     notes: &mut Vec<Note>,
 ) -> Result<SignRequest, ClassifyError> {
     let (signer, data) = split_signer(params, SignerAt::First, notes)?;
+    if let Value::String(text) = data {
+        let keys = super::duplicate_keys(text);
+        if !keys.is_empty() {
+            notes.push(Note::DuplicateKeys { keys });
+        }
+    }
     let data = json_param(data)?;
     parse_object(signer, &data, version, notes)
 }
@@ -85,6 +91,36 @@ pub(super) fn parse_object(
 
     if domain.chain_id.is_none() {
         notes.push(Note::DomainWithoutChainId);
+    }
+    // Text a wallet shows (the domain's name, the message's strings) with
+    // characters that hide or reverse what is shown (round 31, F4).
+    let mut code_points: Vec<String> = Vec::new();
+    let mut strings = |v: &Value| {
+        fn walk(v: &Value, f: &mut dyn FnMut(&str)) {
+            match v {
+                Value::String(t) => f(t),
+                Value::Array(a) => a.iter().for_each(|x| walk(x, f)),
+                Value::Object(o) => o.iter().for_each(|(k, x)| {
+                    f(k);
+                    walk(x, f);
+                }),
+                _ => {}
+            }
+        }
+        walk(v, &mut |t| {
+            for c in super::hidden_characters(t) {
+                if !code_points.contains(&c) {
+                    code_points.push(c);
+                }
+            }
+        });
+    };
+    if let Some(d) = field(object, "domain") {
+        strings(d);
+    }
+    strings(&Value::Object(message.clone()));
+    if !code_points.is_empty() {
+        notes.push(Note::HiddenCharacters { code_points });
     }
 
     let typed = TypedData {

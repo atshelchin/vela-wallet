@@ -54,11 +54,11 @@ fn only_the_counts_are_normalised() {
     assert_eq!(
         counts_out(
             "block 5 (its time assumed 12 seconds after block 4), after 3 rounds of reads (57 state items, 40 of \
-             them read first because an access list for the calls named them (the calls sent for it to elume's \
+             them read first because an access list for the calls named them (the calls sent for it to Elume's \
              RPC only, never to a public RPC), 2 read ahead because the request names them)"
         ),
         "block 5 (its time assumed 12 seconds after block 4), after N rounds of reads (N state items, N of them \
-         read first because an access list for the calls named them (the calls sent for it to elume's RPC only, \
+         read first because an access list for the calls named them (the calls sent for it to Elume's RPC only, \
          never to a public RPC), N read ahead because the request names them)"
     );
 }
@@ -130,4 +130,54 @@ fn golden_reports() {
         differ.is_empty(),
         "reports differ from the golden: {differ:?}"
     );
+}
+
+/// By hand (round 23): each golden report's card and brief ids and grades,
+/// one line per report, written to `ELUME_IDS_OUT`, so two builds' lines can
+/// be compared (`diff`): what changed in `what` / `now` / `later` /
+/// `brief.lead` / `brief.when`, not only that a hash did.
+#[test]
+#[ignore = "by hand: ELUME_IDS_OUT=<file>"]
+fn print_golden_ids() {
+    let Ok(out) = std::env::var("ELUME_IDS_OUT") else {
+        return;
+    };
+    let mut rows: BTreeMap<String, String> = BTreeMap::new();
+    let line = |r: &Report| {
+        let o = &r.overview;
+        let l = |x: &super::OverviewLine| format!("{:?}/{:?}", x.id, x.grade);
+        format!(
+            "what={} now={} later={} lead={:?}/{:?} when={:?}",
+            l(&o.what),
+            l(&o.now),
+            o.later.as_ref().map_or("-".to_owned(), l),
+            r.brief.lead.as_ref().map(|x| x.id),
+            r.brief.lead.as_ref().map(|x| x.grade),
+            r.brief.when
+        )
+    };
+    for (incident, report, ..) in super::incident_replay::replayed() {
+        rows.insert(
+            format!("incidents/{}", incident["id"].as_str().unwrap()),
+            line(&report),
+        );
+    }
+    for corpus in ["benign", "permits", "delegations", "userops"] {
+        for r in super::benign_replay::runs_of(corpus) {
+            rows.insert(
+                format!("{corpus}/{}", r.case["id"].as_str().unwrap()),
+                line(&r.report),
+            );
+        }
+    }
+    for set in super::sets_replay::REVIEW_SETS {
+        for (c, r) in super::sets_replay::runs_of(set) {
+            rows.insert(
+                format!("{set}/{}", c["id"].as_str().unwrap_or("?")),
+                line(&r),
+            );
+        }
+    }
+    let text: String = rows.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
+    std::fs::write(out, text).unwrap();
 }

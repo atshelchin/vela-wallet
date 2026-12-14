@@ -18,6 +18,7 @@ use num_bigint::BigUint;
 
 use super::evidence::Basis;
 use super::gist::{self, GistItem, GistKind, GistRole, GistSection};
+use super::msg::{Msg, MsgId, MsgSep, MsgValue, slot};
 use super::report::Finding;
 use crate::calldata::{self, Value};
 use crate::clear_signing::value::hex;
@@ -33,6 +34,12 @@ enum Kind {
     Upgrade,
     Admin,
     Delegate,
+    /// Aave V3 credit delegation on a debt token (`approveDelegation`).
+    CreditDelegation,
+    /// A signed manager / authorization grant submitted by the caller for
+    /// its signer (`allowBySig`, `setAuthorizationWithSig`,
+    /// `delegationWithSig`): the signer's account, not the sender's.
+    DelegateBySig,
     Role,
     Send,
     SendFrom,
@@ -60,7 +67,7 @@ pub(super) fn signatures() -> impl Iterator<Item = &'static str> {
 /// Permit2's canonical address.
 const PERMIT2: [u8; 20] = crate::simulate::PERMIT2;
 
-const PERMISSIONS: [(&str, Kind); 30] = [
+const PERMISSIONS: [(&str, Kind); 36] = [
     ("approve(address,uint256)", Kind::Allowance),
     ("increaseAllowance(address,uint256)", Kind::RaiseAllowance),
     ("setApprovalForAll(address,bool)", Kind::ApprovalForAll),
@@ -70,6 +77,35 @@ const PERMISSIONS: [(&str, Kind); 30] = [
     ("upgradeToAndCall(address,bytes)", Kind::Upgrade),
     ("changeAdmin(address)", Kind::Admin),
     ("updateDelegate(address,bool)", Kind::Delegate),
+    // Compound III (Comet), CometExt.sol (github.com/compound-finance/comet,
+    // contracts/CometExt.sol `allow` / `allowBySig`; Comet.sol
+    // `hasPermission` gates `withdrawFrom`, `transferFrom`,
+    // `transferAssetFrom` and `supplyFrom`): a manager moves the account's
+    // base and collateral and borrows against it.
+    ("allow(address,bool)", Kind::Delegate),
+    (
+        "allowBySig(address,address,bool,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::DelegateBySig,
+    ),
+    // Morpho Blue, src/Morpho.sol (github.com/morpho-org/morpho-blue):
+    // `setAuthorization`; an authorized address passes
+    // `_isSenderAuthorized(onBehalf)` in `withdraw`, `borrow` and
+    // `withdrawCollateral`.
+    ("setAuthorization(address,bool)", Kind::Delegate),
+    (
+        "setAuthorizationWithSig((address,address,bool,uint256,uint256),(uint8,bytes32,bytes32))",
+        Kind::DelegateBySig,
+    ),
+    // Aave V3, src/contracts/protocol/tokenization/base/DebtTokenBase.sol
+    // (github.com/aave/aave-v3-core): `approveDelegation(delegatee,
+    // amount)` lets the delegatee borrow up to `amount` on the delegator's
+    // credit (the debt is the delegator's); `delegationWithSig` the same
+    // with the delegator's EIP-712 `DelegationWithSig` signature.
+    ("approveDelegation(address,uint256)", Kind::CreditDelegation),
+    (
+        "delegationWithSig(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+        Kind::DelegateBySig,
+    ),
     ("grantRole(bytes32,address)", Kind::Role),
     ("transfer(address,uint256)", Kind::Send),
     ("transferFrom(address,address,uint256)", Kind::SendFrom),
@@ -167,12 +203,12 @@ fn unlimited(n: &BigUint) -> bool {
     *n >= BigUint::from(1u8) << 128u32
 }
 
-fn amount(n: &BigUint) -> String {
-    if unlimited(n) {
-        format!("{n}, unlimited in effect (2^128 raw units or more)")
+fn amount(n: &BigUint) -> MsgValue {
+    slot::nested(if unlimited(n) {
+        msg!(RawUnitsUnlimitedInEffect, n: big(n))
     } else {
-        format!("{n} raw units")
-    }
+        msg!(RawUnits, n: big(n))
+    })
 }
 
 /// What a call grants and does, read from its data.
@@ -370,42 +406,70 @@ fn array(v: Option<&Value>) -> Option<&[Value]> {
     }
 }
 
-/// Whose tokens a permit's owner's are, beside the sender.
-fn whose(owner: [u8; 20], sender: Option<[u8; 20]>) -> String {
-    if Some(owner) == sender {
-        "the sender's".to_owned()
+/// Whether a permit's owner is the sender (the sentence words whose tokens
+/// they are).
+fn senders(owner: [u8; 20], sender: Option<[u8; 20]>) -> MsgValue {
+    slot::flag(Some(owner) == sender)
+}
+
+fn expiry_msg(e: &BigUint) -> Msg {
+    if *e == BigUint::default() {
+        msg!(ExpiresEndOfBlock)
     } else {
-        format!("{}'s (not the sender's)", hex(&owner))
+        super::signature::time_msg(e, 48)
     }
 }
 
-/// A Permit2 expiration (0: the end of the block it is set in).
-fn expiry(e: &BigUint) -> String {
-    if *e == BigUint::default() {
-        "the end of the block it is set in (expiration 0)".to_owned()
-    } else {
-        super::signature::time(e, 48)
+/// A path of inner calls (`inner call 1 (sig), inner call 2 (sig), `), as
+/// a list of messages.
+fn inner_calls(path: &str) -> MsgValue {
+    let mut items = Vec::new();
+    let mut rest = path;
+    while let Some(r) = rest.strip_prefix("inner call ") {
+        let digits: String = r.chars().take_while(char::is_ascii_digit).collect();
+        let Some(r) = r[digits.len()..].strip_prefix(" (") else {
+            break;
+        };
+        let mut depth = 1;
+        let mut end = r.len();
+        for (k, ch) in r.char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = k;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        items.push(slot::nested(msg!(
+            InnerCall,
+            n: count(digits.parse::<u64>().unwrap_or(0)),
+            signature: func(&r[..end])
+        )));
+        rest = r.get(end + 1..).unwrap_or("").trim_start_matches(", ");
     }
+    slot::list(items, MsgSep::Comma)
 }
 
 /// A Permit2 allowance's end, as [`expiry`] shows it.
 fn permit2_until(e: &BigUint) -> gist::GistUntil {
     gist::until(
-        expiry(e),
+        expiry_msg(e),
         *e != BigUint::default() && super::signature::never_time(e, 48),
     )
 }
 
 /// Permit2, or a contract called with Permit2's functions that is not it.
-fn permit2_at(to: [u8; 20]) -> String {
-    if to == PERMIT2 {
-        format!("Permit2 ({})", hex(&to))
+fn permit2_at(to: [u8; 20]) -> MsgValue {
+    slot::nested(if to == PERMIT2 {
+        msg!(Permit2At, address: addr(hex(&to)))
     } else {
-        format!(
-            "{} (with Permit2's functions, but not Permit2's canonical address)",
-            hex(&to)
-        )
-    }
+        msg!(NotPermit2At, address: addr(hex(&to)))
+    })
 }
 
 /// One token transfer through Permit2: (from, token, amount, to).
@@ -436,6 +500,23 @@ fn owned_by(owner: [u8; 20], sender: Option<[u8; 20]>) -> Option<String> {
 
 /// `who` gains control at `contract` (its owner, code, admin, a role): the
 /// contract's, unless it is the sender's own account.
+/// What a delegate may do, by the function that names it (each from its
+/// protocol's own source, cited at the table above); the selector alone
+/// names the function, so this is what that protocol's code does.
+fn delegate_scope(signature: &str) -> MsgValue {
+    slot::nested(match signature.split('(').next() {
+        Some("allow" | "allowBySig") => msg!(DelegateScopeComet),
+        Some("setAuthorization" | "setAuthorizationWithSig") => msg!(DelegateScopeMorpho),
+        Some("delegationWithSig") => msg!(DelegateScopeAave),
+        // Venus's vToken (BSC vUSDT's implementation 0xcdfea50f…941e, its
+        // verified source): borrowBehalf / redeemBehalf /
+        // redeemUnderlyingBehalf require comptroller.approvedDelegates and
+        // pay the delegate (round 31).
+        Some("updateDelegate") => msg!(DelegateScopeVenus),
+        _ => msg!(DelegateScopeUnknown),
+    })
+}
+
 fn controls(contract: &[u8; 20], who: [u8; 20], sender: Option<[u8; 20]>) -> GistItem {
     GistItem::new(GistKind::Control, Basis::Inference, GistSection::Risks, "")
         .party(gist::party(&who, GistRole::Controller))
@@ -455,7 +536,7 @@ fn moved(token: &[u8; 20], from: [u8; 20], to: [u8; 20], sender: Option<[u8; 20]
 
 /// An allowance lasts until spent or revoked, as the findings say.
 fn standing() -> gist::GistUntil {
-    gist::until("until the allowance is spent or revoked", true)
+    gist::until(msg!(UntilAllowanceSpentOrRevoked), true)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -495,22 +576,11 @@ fn finding(
                 } else {
                     "Grants a token allowance"
                 },
-                format!(
-                    "{} the allowance of {} over the sender's tokens at {contract} {} {}: it can then transfer them, \
-                     at any time, until the allowance is spent or revoked.",
-                    if matches!(kind, Kind::Allowance) {
-                        "Sets"
+                msg!(id = if matches!(kind, Kind::Allowance) {
+                        MsgId::SetsAllowance
                     } else {
-                        "Raises"
-                    },
-                    hex(&spender),
-                    if matches!(kind, Kind::Allowance) {
-                        "to"
-                    } else {
-                        "by"
-                    },
-                    amount(&n)
-                ),
+                        MsgId::RaisesAllowance
+                    }; spender: value(slot::addr(hex(&spender))), contract: value(slot::addr(&contract)), amount: value(amount(&n))),
             )
         }
         Kind::ApprovalForAll => {
@@ -522,14 +592,11 @@ fn finding(
             items.push(
                 item(GistKind::AllowAll, &to)
                     .party(gist::party(&operator, GistRole::Operator))
-                    .until(gist::until("until revoked", true)),
+                    .until(gist::until(msg!(UntilRevoked), true)),
             );
             (
                 "Approval for a whole collection",
-                format!(
-                    "Lets {} transfer every token the sender holds at {contract}, now and later, until revoked.",
-                    hex(&operator)
-                ),
+                msg!(ApprovesCollection, operator: addr(hex(&operator)), contract: addr(&contract)),
             )
         }
         Kind::Ownership => (
@@ -537,32 +604,74 @@ fn finding(
                 items.push(controls(&to, addr(v.first())?, sender));
                 "Transfers ownership"
             },
-            format!(
-                "Makes {} the owner of {contract}: whatever the owner may do there (upgrade it, set its parameters, \
-                 move what it holds) is up to its code.",
-                hex(&addr(v.first())?)
-            ),
+            msg!(MakesOwner, owner: addr(hex(&addr(v.first())?)), contract: addr(&contract)),
         ),
         Kind::Upgrade => (
             {
                 items.push(controls(&to, addr(v.first())?, sender));
                 "Upgrades a contract"
             },
-            format!(
-                "Points {contract} at new code, {}: from then on that code decides what {contract} does.",
-                hex(&addr(v.first())?)
-            ),
+            msg!(PointsAtNewCode, contract: addr(&contract), code: addr(hex(&addr(v.first())?))),
         ),
         Kind::Admin => (
             {
                 items.push(controls(&to, addr(v.first())?, sender));
                 "Changes a proxy's admin"
             },
-            format!(
-                "Makes {} the admin of {contract}, who can upgrade it.",
-                hex(&addr(v.first())?)
-            ),
+            msg!(MakesAdmin, admin: addr(hex(&addr(v.first())?)), contract: addr(&contract)),
         ),
+        Kind::CreditDelegation => {
+            let (delegatee, n) = (addr(v.first())?, uint(v.get(1))?);
+            if n == BigUint::default() {
+                return None; // a revocation
+            }
+            let mut it = controls(&to, delegatee, sender);
+            it.account = sender.map(|s| crate::clear_signing::value::checksum(&s));
+            it.scope = gist::party(&to, GistRole::Target);
+            it.control = Some(gist::ControlKind::Delegate);
+            it.amount = Some(raw(&n));
+            items.push(it);
+            (
+                "Grants a delegate",
+                msg!(id = MsgId::CreditDelegation; delegatee: value(slot::addr(hex(&delegatee))), amount: value(amount(&n)), contract: value(slot::addr(&contract))),
+            )
+        }
+        Kind::DelegateBySig => {
+            // (owner, manager, isAllowed …) / ((authorizer, authorized,
+            // isAuthorized …), sig) / (delegator, delegatee, value …).
+            let (owner, who, granted) = match signature.split('(').next() {
+                Some("setAuthorizationWithSig") => {
+                    let t = tuple(v.first())?;
+                    (
+                        addr(t.first())?,
+                        addr(t.get(1))?,
+                        matches!(t.get(2), Some(Value::Bool(true))),
+                    )
+                }
+                Some("delegationWithSig") => (
+                    addr(v.first())?,
+                    addr(v.get(1))?,
+                    uint(v.get(2)).is_some_and(|n| n != BigUint::default()),
+                ),
+                _ => (
+                    addr(v.first())?,
+                    addr(v.get(1))?,
+                    matches!(v.get(2), Some(Value::Bool(true))),
+                ),
+            };
+            if !granted {
+                return None;
+            }
+            let mut it = controls(&to, who, sender);
+            it.account = Some(crate::clear_signing::value::checksum(&owner));
+            it.scope = gist::party(&to, GistRole::Target);
+            it.control = Some(gist::ControlKind::Delegate);
+            items.push(it);
+            (
+                "Grants a delegate",
+                msg!(id = MsgId::SubmitsDelegateSignature; owner: value(slot::addr(hex(&owner))), who: value(slot::addr(hex(&who))), contract: value(slot::addr(&contract)), function: ident(signature.split('(').next().unwrap_or_default()), scope: value(delegate_scope(signature))),
+            )
+        }
         Kind::Delegate => {
             if !matches!(v.get(1), Some(Value::Bool(true))) {
                 return None;
@@ -577,11 +686,7 @@ fn finding(
             items.push(it);
             (
                 "Grants a delegate",
-                format!(
-                    "Lets {} act for the sender at {contract} (updateDelegate): what a delegate may do there (borrow, \
-                     redeem, move positions) is up to its code.",
-                    hex(&addr(v.first())?)
-                ),
+                msg!(id = MsgId::GrantsDelegate; who: value(slot::addr(hex(&addr(v.first())?))), contract: value(slot::addr(&contract)), function: ident(signature.split('(').next().unwrap_or_default()), scope: value(delegate_scope(signature))),
             )
         }
         Kind::Role => (
@@ -589,13 +694,14 @@ fn finding(
                 items.push(controls(&to, addr(v.get(1))?, sender));
                 "Grants a role"
             },
-            format!(
-                "Gives {} the role {} at {contract}: what the role allows is up to its code.",
-                hex(&addr(v.get(1))?),
-                match v.first() {
+            msg!(
+                GrantsRole,
+                who: addr(hex(&addr(v.get(1))?)),
+                role: hex(match v.first() {
                     Some(Value::FixedBytes(b)) => hex(b),
                     _ => "?".into(),
-                }
+                }),
+                contract: addr(&contract)
             ),
         ),
         Kind::Send => {
@@ -611,10 +717,7 @@ fn finding(
             );
             (
                 "Sends tokens",
-                format!(
-                    "Sends {n} raw units of the token at {contract} to {}.",
-                    hex(&recipient)
-                ),
+                msg!(SendsRawUnits, n: big(&n), contract: addr(&contract), recipient: addr(hex(&recipient))),
             )
         }
         Kind::Permit | Kind::DaiPermit => {
@@ -638,10 +741,10 @@ fn finding(
                     .until(standing())
                     .usable_until(
                         if matches!(kind, Kind::DaiPermit) && until == BigUint::default() {
-                            gist::until("usable at any time: DAI's expiry 0 never expires", true)
+                            gist::until(msg!(UsableAnyTimeDai), true)
                         } else {
                             gist::until(
-                                super::signature::time(&until, 256),
+                                super::signature::time_msg(&until, 256),
                                 super::signature::never_time(&until, 256),
                             )
                         },
@@ -654,25 +757,20 @@ fn finding(
                 } else {
                     "Grants a token allowance by permit"
                 },
-                format!(
-                    "Sets the allowance of {} over {} tokens at {contract} to {}, with a permit {} signed ({}{}): \
-                     it can then transfer them, at any time, until the allowance is spent or revoked.",
-                    hex(&spender),
-                    whose(owner, sender),
-                    amount(&n),
-                    hex(&owner),
-                    // DAI: expiry 0 means the permit never expires.
-                    if matches!(kind, Kind::DaiPermit) && until == BigUint::default() {
-                        "usable at any time: DAI's expiry 0 never expires".to_owned()
-                    } else {
-                        format!("usable until {}", super::signature::time(&until, 256))
-                    },
-                    if matches!(kind, Kind::DaiPermit) {
-                        "; DAI's allowed permit, unlimited"
-                    } else {
-                        ""
-                    }
-                ),
+                msg!(id = if matches!(kind, Kind::DaiPermit) {
+                    MsgId::SetsAllowanceByDaiPermit
+                } else {
+                    MsgId::SetsAllowanceByPermit
+                }; spender: value(slot::addr(hex(&spender))), senders: value(senders(owner, sender)), contract: value(slot::addr(&contract)), amount: value(amount(&n)), owner: value(slot::addr(hex(&owner))), usable: value(slot::nested(
+                            if matches!(kind, Kind::DaiPermit) && until == BigUint::default() {
+                                msg!(UsableAnyTimeDai)
+                            } else {
+                                msg!(
+                                    UsableUntil,
+                                    time: nested(super::signature::time_msg(&until, 256))
+                                )
+                            },
+                        ))),
             )
         }
         Kind::SelfPermit | Kind::SelfPermitAllowed => {
@@ -691,7 +789,7 @@ fn finding(
                 item(GistKind::Allow, &token)
                     .amount(raw(&n))
                     .party(gist::party(&to, GistRole::Spender))
-                    .until(gist::until("until spent or revoked", true)),
+                    .until(gist::until(msg!(UntilSpentOrRevoked), true)),
             );
             (
                 if unlimited(&n) {
@@ -699,18 +797,11 @@ fn finding(
                 } else {
                     "Grants a token allowance by permit"
                 },
-                format!(
-                    "Has {contract} submit the sender's signed permit (selfPermit) to the token at {}: {contract}'s \
-                     allowance over the sender's tokens there becomes {}, until spent or revoked{}.",
-                    hex(&token),
-                    amount(&n),
-                    if if_necessary {
-                        " (IfNecessary: only if the allowance is below that already; otherwise nothing is \
-                         submitted and the allowance stays as it is)"
+                msg!(id = if if_necessary {
+                        MsgId::SelfPermitIfNecessary
                     } else {
-                        ""
-                    }
-                ),
+                        MsgId::SelfPermit
+                    }; contract: value(slot::addr(&contract)), token: value(slot::addr(hex(&token))), amount: value(amount(&n))),
             )
         }
         Kind::Permit2Approve => {
@@ -736,15 +827,7 @@ fn finding(
                 } else {
                     "Grants a Permit2 allowance"
                 },
-                format!(
-                    "Lets {} move up to {} of the sender's tokens at {} through {}, until {}. Permit2 moves a token \
-                     only where the sender has approved Permit2 on it.",
-                    hex(&spender),
-                    amount(&n),
-                    hex(&token),
-                    permit2_at(to),
-                    expiry(&e)
-                ),
+                msg!(id = MsgId::Permit2Approves; spender: value(slot::addr(hex(&spender))), amount: value(amount(&n)), token: value(slot::addr(hex(&token))), permit2: value(permit2_at(to)), until: value(slot::nested(expiry_msg(&e)))),
             )
         }
         Kind::Permit2Permit | Kind::Permit2PermitBatch => {
@@ -775,7 +858,7 @@ fn finding(
                         .party(gist::party(&spender, GistRole::Spender))
                         .until(permit2_until(e))
                         .usable_until(gist::until(
-                            super::signature::time(&deadline, 256),
+                            super::signature::time_msg(&deadline, 256),
                             super::signature::never_time(&deadline, 256),
                         ))
                         .account(owned_by(owner, sender)),
@@ -787,24 +870,14 @@ fn finding(
                 } else {
                     "Grants a Permit2 allowance"
                 },
-                format!(
-                    "Submits a permit {} signed (usable until {}) to {}: {} may then move, of {} tokens, {}. Permit2 \
-                     moves a token only where its owner has approved Permit2 on it.",
-                    hex(&owner),
-                    super::signature::time(&deadline, 256),
-                    permit2_at(to),
-                    hex(&spender),
-                    whose(owner, sender),
+                msg!(id = MsgId::Permit2SubmitsPermit; owner: value(slot::addr(hex(&owner))), deadline: value(slot::nested(super::signature::time_msg(&deadline, 256))), permit2: value(permit2_at(to)), spender: value(slot::addr(hex(&spender))), senders: value(senders(owner, sender)), allowances: value(slot::list(
                     all.iter()
-                        .map(|(t, n, e)| format!(
-                            "up to {} at {} until {}",
-                            amount(n),
-                            hex(t),
-                            expiry(e)
-                        ))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                ),
+                        .map(|(t, n, e)| {
+                            slot::nested(msg!(id = MsgId::UpToAtUntil; amount: value(amount(n)), token: value(slot::addr(hex(t))), until: value(slot::nested(expiry_msg(e)))))
+                        })
+                        .collect(),
+                    MsgSep::Semicolon,
+                ))),
             )
         }
         Kind::Permit2Transfer | Kind::Permit2BatchTransfer => {
@@ -858,30 +931,34 @@ fn finding(
             }
             (
                 "Sends tokens",
-                format!(
-                    "Has {} move {}{}.",
-                    permit2_at(to),
-                    moves
-                        .iter()
-                        .map(|(from, t, n, r)| format!(
-                            "{} of the token at {} from {} to {}",
-                            amount(n),
-                            hex(t),
-                            if Some(*from) == sender {
-                                "the sender".to_owned()
-                            } else {
-                                hex(from)
-                            },
-                            hex(r)
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", and "),
-                    if signature.starts_with("transferFrom(") {
-                        ", under the allowances Permit2 holds for the caller"
-                    } else {
-                        ", with a signature its owner signed"
-                    }
-                ),
+                msg!(id = if signature.starts_with("transferFrom(") {
+                    MsgId::Permit2MovesUnderAllowances
+                } else {
+                    MsgId::Permit2MovesBySignature
+                }; permit2: value(permit2_at(to)), moves: value(slot::list(
+                            moves
+                                .iter()
+                                .map(|(from, t, n, r)| {
+                                    slot::nested(if Some(*from) == sender {
+                                        msg!(
+                                            MovesFromSender,
+                                            amount: value(amount(n)),
+                                            token: addr(hex(t)),
+                                            to: addr(hex(r))
+                                        )
+                                    } else {
+                                        msg!(
+                                            MovesFrom,
+                                            amount: value(amount(n)),
+                                            token: addr(hex(t)),
+                                            from: addr(hex(from)),
+                                            to: addr(hex(r))
+                                        )
+                                    })
+                                })
+                                .collect(),
+                            MsgSep::And,
+                        ))),
             )
         }
         Kind::SendFrom => {
@@ -910,36 +987,44 @@ fn finding(
             );
             (
                 "Sends tokens",
-                format!(
-                    "Moves {} from {} to {} at {contract}.",
-                    if signature.starts_with("safeTransferFrom(address,address,uint256,uint256") {
-                        format!("{} of token id {id}", uint(v.get(3))?)
-                    } else if signature.starts_with("safeTransferFrom") {
-                        format!("token id {id}")
-                    } else {
-                        format!("{id} raw units (or token id {id})")
-                    },
-                    hex(&from),
-                    hex(&recipient)
-                ),
+                msg!(id = MsgId::MovesAt; what: value(slot::nested(
+                                if signature
+                                    .starts_with("safeTransferFrom(address,address,uint256,uint256")
+                                {
+                                    msg!(AmountOfTokenId, n: big(uint(v.get(3))?), id: big(&id))
+                                } else if signature.starts_with("safeTransferFrom") {
+                                    msg!(TokenId, id: big(&id))
+                                } else {
+                                    msg!(RawUnitsOrTokenId, id: big(&id))
+                                },
+                            )), from: value(slot::addr(hex(&from))), to: value(slot::addr(hex(&recipient))), contract: value(slot::addr(&contract))),
             )
         }
     };
-    let detail = format!(
-        "{}{detail} The function is identified by its 4-byte selector as {signature}; another function could \
-         share it, and its contract's code decides what it does.",
-        if path.is_empty() {
-            String::new()
-        } else {
-            format!("In {}: ", path.trim_end_matches(", "))
+    let what = slot::nested(detail);
+    let m = if path.is_empty() {
+        msg!(id = MsgId::BySelector; what: value(what), signature: value(slot::func(signature)))
+    } else {
+        let text = format!(
+            "In {}: {} The function is identified by its 4-byte selector as {signature}; another function could \
+             share it, and its contract's code decides what it does.",
+            path.trim_end_matches(", "),
+            what.text()
+        );
+        let m = msg!(id = MsgId::InCallsBySelector; path: value(inner_calls(path)), what: value(what), signature: value(slot::func(signature)));
+        if m.text() != text {
+            return Some(Finding {
+                title_msg: None,
+                msg: None,
+                title: title.into(),
+                detail: text,
+                basis: Basis::Inference,
+                typed: None,
+            });
         }
-    );
-    Some(Finding {
-        title: title.into(),
-        detail,
-        basis: Basis::Inference,
-        typed: None,
-    })
+        m
+    };
+    Some(super::msg::finding_msg(title, m, Basis::Inference))
 }
 
 #[cfg(test)]

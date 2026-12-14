@@ -16,9 +16,10 @@ use crux_core::command::CommandContext;
 use num_bigint::BigUint;
 use serde_json::{Value, json};
 
-use super::{AccountState, Header, block, rpc_value, small};
+use super::{AccountState, Fail, Field, Header, block, rpc_value, small};
 use crate::clear_signing::value;
 use crate::contract_source::{CheckEffects, RpcUsed, Settings, rpcs::Rpcs};
+use crate::inspect::msg::QuoteBy;
 
 /// Where state is read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -48,7 +49,14 @@ pub struct Position {
     /// What the transactions before it changed, from the node's trace of the
     /// block; `Err`: why that is not known (the state is then the block's
     /// start, and every view says so).
-    pub before: Result<Overlay, String>,
+    pub before: Result<Overlay, Fail>,
+    /// Round 23: when `before` is `Err` because the endpoints refused the
+    /// block's trace, each refusal as it came (never parsed from prose).
+    pub before_refusals: Vec<crate::contract_source::rpcs::EndpointRefusal>,
+    /// The endpoint that served the block's trace, when one did (a public
+    /// RPC: Elume's relay serves no trace); `None`: none was needed or none
+    /// answered.
+    pub trace_rpc: Option<RpcUsed>,
 }
 
 /// State a block's first transactions left: accounts whole, storage by
@@ -64,30 +72,21 @@ pub struct Overlay {
 impl Position {
     /// The state, in words, for "… on {this}": `rpc` the RPC that answered.
     #[must_use]
-    pub fn words(&self, rpc: &str) -> String {
-        let tx = value::hex(&self.tx);
-        let base = format!(
-            "block {}'s state ({}) as {rpc} returned it",
-            self.parent.number,
-            value::hex(&self.parent.hash)
+    pub fn words_msg(&self, rpc: &crate::inspect::msg::Msg) -> super::Fail {
+        use crate::inspect::msg::slot;
+        let base = crate::msg!(StateOfBlockAsReturned,
+            block: block(self.parent.number),
+            hash: hash(value::hex(&self.parent.hash)),
+            rpc: nested(rpc.clone())
         );
+        let tx = slot::hash(value::hex(&self.tx));
         match (&self.before, self.index) {
-            (Ok(_), 0) => format!(
-                "the state just before transaction {tx}, the first in block {}: {base}",
-                self.block.number
-            ),
-            (Ok(_), n) => format!(
-                "the state just before transaction {tx} in block {}: {base}, with what the {n} transaction{} \
-                 before it changed, from the node's trace of the block",
-                self.block.number,
-                plural(n)
-            ),
-            (Err(_), n) => format!(
-                "the state at the start of block {}, not just before transaction {tx}: {base}, without the {n} \
-                 transaction{} before it",
-                self.block.number,
-                plural(n)
-            ),
+            (Ok(_), 0) => crate::msg!(StateJustBeforeFirst,
+                tx: value(tx), block: block(self.block.number), base: nested(base)),
+            (Ok(_), n) => crate::msg!(StateJustBeforeApplied,
+                tx: value(tx), block: block(self.block.number), base: nested(base), n: count(n)),
+            (Err(_), n) => crate::msg!(StateAtBlockStart,
+                tx: value(tx), block: block(self.block.number), base: nested(base), n: count(n)),
         }
     }
 }
@@ -97,7 +96,41 @@ impl Position {
     /// transaction only when what the ones before it changed is applied
     /// (or none came before); else the block's start, said as not that.
     #[must_use]
-    pub fn heading(&self, chain: &str) -> String {
+    pub fn heading(&self, chain: Option<u64>) -> String {
+        self.heading_msg(chain).text()
+    }
+
+    /// [`Position::heading`], as a message (`chain`: said where named).
+    #[must_use]
+    pub fn heading_msg(&self, chain: Option<u64>) -> super::Fail {
+        use crate::inspect::msg::MsgId as I;
+        let id = match (&self.before, chain) {
+            (Ok(_), None) => I::PositionJustBefore,
+            (Ok(_), Some(_)) => I::PositionJustBeforeOnChain,
+            (Err(_), None) => I::PositionBlockStart,
+            (Err(_), Some(_)) => I::PositionBlockStartOnChain,
+        };
+        let mut slots = vec![
+            ("tx", crate::inspect::msg::slot::hash(value::hex(&self.tx))),
+            ("nth", crate::inspect::msg::slot::nth(self.index + 1)),
+            ("index", crate::inspect::msg::slot::count(self.index)),
+            ("block", crate::inspect::msg::slot::block(self.block.number)),
+            (
+                "parent",
+                crate::inspect::msg::slot::block(self.block.number.saturating_sub(1)),
+            ),
+        ];
+        if let Some(c) = chain {
+            slots.push(("chain", crate::inspect::msg::slot::ident(c)));
+        }
+        crate::inspect::msg::Msg::new(id, slots)
+    }
+
+    #[allow(
+        dead_code,
+        reason = "the English the message renders, as it was written"
+    )]
+    fn heading_text(&self, chain: &str) -> String {
         let tx = value::hex(&self.tx);
         match &self.before {
             Ok(_) => format!(
@@ -138,16 +171,17 @@ fn plural(n: u64) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-fn address(key: &str) -> Result<[u8; 20], String> {
+fn address(key: &str) -> Result<[u8; 20], Fail> {
     value::decode_hex(key)
         .and_then(|b| b.try_into().ok())
-        .ok_or_else(|| format!("\"{key}\" in the trace is not an address"))
+        .ok_or_else(|| crate::msg!(TraceNotAddress, key: quote(key, QuoteBy::Node)))
 }
 
-fn word(v: &str) -> Result<[u8; 32], String> {
-    let bytes = value::decode_hex(v).ok_or_else(|| format!("\"{v}\" in the trace is not hex"))?;
+fn word(v: &str) -> Result<[u8; 32], Fail> {
+    let bytes =
+        value::decode_hex(v).ok_or_else(|| crate::msg!(TraceNotHex, v: quote(v, QuoteBy::Node)))?;
     if bytes.len() > 32 {
-        return Err(format!("\"{v}\" in the trace is longer than a word"));
+        return Err(crate::msg!(TraceLongerThanWord, v: quote(v, QuoteBy::Node)));
     }
     let mut out = [0u8; 32];
     out[32 - bytes.len()..].copy_from_slice(&bytes);
@@ -155,20 +189,18 @@ fn word(v: &str) -> Result<[u8; 32], String> {
 }
 
 /// A nonce as tracers give it: a JSON number (geth) or a hex quantity.
-fn nonce(v: &Value) -> Result<u64, String> {
+fn nonce(v: &Value) -> Result<u64, Fail> {
     match v {
-        Value::Number(n) => n
-            .as_u64()
-            .ok_or_else(|| "a nonce in the trace is not a count".into()),
-        _ => small(v, "a nonce in the trace"),
+        Value::Number(n) => n.as_u64().ok_or_else(|| crate::msg!(TraceNonceNotCount)),
+        _ => small(v, Field::FieldTraceNonce),
     }
 }
 
 /// An account as `pre` lists it: whole (an absent field is empty).
-fn whole(v: &Value) -> Result<AccountState, String> {
+fn whole(v: &Value) -> Result<AccountState, Fail> {
     Ok(AccountState {
         balance: match v.get("balance") {
-            Some(b) if !b.is_null() => super::quantity(b, "a balance in the trace")?,
+            Some(b) if !b.is_null() => super::quantity(b, Field::FieldTraceBalance)?,
             _ => BigUint::default(),
         },
         nonce: match v.get("nonce") {
@@ -176,7 +208,7 @@ fn whole(v: &Value) -> Result<AccountState, String> {
             _ => 0,
         },
         code: match v.get("code").and_then(Value::as_str) {
-            Some(c) => value::decode_hex(c).ok_or("code in the trace is not hex")?,
+            Some(c) => value::decode_hex(c).ok_or_else(|| crate::msg!(TraceCodeNotHex))?,
             None => Vec::new(),
         },
     })
@@ -185,7 +217,7 @@ fn whole(v: &Value) -> Result<AccountState, String> {
 /// Storage slots and their values.
 type Slots = Vec<([u8; 32], [u8; 32])>;
 
-fn slots(v: &Value) -> Result<Slots, String> {
+fn slots(v: &Value) -> Result<Slots, Fail> {
     v.get("storage")
         .and_then(Value::as_object)
         .into_iter()
@@ -195,7 +227,7 @@ fn slots(v: &Value) -> Result<Slots, String> {
                 word(k)?,
                 word(
                     x.as_str()
-                        .ok_or("a storage value in the trace is not a string")?,
+                        .ok_or_else(|| crate::msg!(TraceStorageNotString))?,
                 )?,
             ))
         })
@@ -211,22 +243,25 @@ fn slots(v: &Value) -> Result<Slots, String> {
 /// # Errors
 /// A transaction's trace failed, is not in this form, or its `pre` is not
 /// what the transactions before it left.
-pub fn fold(entries: &[Value]) -> Result<Overlay, String> {
+pub fn fold(entries: &[Value]) -> Result<Overlay, Fail> {
     let mut o = Overlay::default();
     for (k, e) in entries.iter().enumerate() {
         let which = || match e.get("txHash").and_then(Value::as_str) {
-            Some(h) => format!("transaction {k} ({h})"),
-            None => format!("transaction {k}"),
+            Some(h) => crate::msg!(TraceTxIndexHash, k: count(k), hash: quote(h, QuoteBy::Node)),
+            None => crate::msg!(TraceTxIndex, k: count(k)),
         };
         if let Some(err) = e.get("error") {
-            return Err(format!("the node could not trace {}: {err}", which()));
+            return Err(crate::msg!(TraceTxNotTraced,
+                tx: nested(which()),
+                err: quote(err, QuoteBy::Node)
+            ));
         }
         let r = e.get("result").unwrap_or(e);
         let empty = serde_json::Map::new();
         let pre = r.get("pre").and_then(Value::as_object).unwrap_or(&empty);
         let post = r.get("post").and_then(Value::as_object).unwrap_or(&empty);
         if r.get("pre").is_none() && r.get("post").is_none() {
-            return Err(format!("the trace of {} is not a prestate diff", which()));
+            return Err(crate::msg!(TraceNotPrestateDiff, tx: nested(which())));
         }
         // Each `pre` must be what the transactions before left.
         for (key, p) in pre {
@@ -235,10 +270,9 @@ pub fn fold(entries: &[Value]) -> Result<Overlay, String> {
             if let Some(known) = o.accounts.get(&a)
                 && *known != was
             {
-                return Err(format!(
-                    "the trace is not consistent: {} starts {key} from a different account than the transactions \
-                     before it left",
-                    which()
+                return Err(crate::msg!(TraceInconsistentAccount,
+                    tx: nested(which()),
+                    key: quote(key, QuoteBy::Node)
                 ));
             }
             for (slot, v) in slots(p)? {
@@ -248,11 +282,10 @@ pub fn fold(entries: &[Value]) -> Result<Overlay, String> {
                     .copied()
                     .or_else(|| o.cleared.contains(&a).then_some([0; 32]));
                 if known.is_some_and(|x| x != v) {
-                    return Err(format!(
-                        "the trace is not consistent: {} starts {key}'s slot {} from a different value than the \
-                         transactions before it left",
-                        which(),
-                        value::hex(&slot)
+                    return Err(crate::msg!(TraceInconsistentSlot,
+                        tx: nested(which()),
+                        key: quote(key, QuoteBy::Node),
+                        slot: hash(value::hex(&slot))
                     ));
                 }
             }
@@ -271,13 +304,13 @@ pub fn fold(entries: &[Value]) -> Result<Overlay, String> {
                 (None, None) => AccountState::default(),
             };
             if let Some(b) = q.get("balance").filter(|b| !b.is_null()) {
-                acc.balance = super::quantity(b, "a balance in the trace")?;
+                acc.balance = super::quantity(b, Field::FieldTraceBalance)?;
             }
             if let Some(n) = q.get("nonce").filter(|n| !n.is_null()) {
                 acc.nonce = nonce(n)?;
             }
             if let Some(c) = q.get("code").and_then(Value::as_str) {
-                acc.code = value::decode_hex(c).ok_or("code in the trace is not hex")?;
+                acc.code = value::decode_hex(c).ok_or_else(|| crate::msg!(TraceCodeNotHex))?;
             }
             o.accounts.insert(a, acc);
             if let Some(p) = pre.get(key) {
@@ -306,25 +339,57 @@ pub async fn position<Eff: CheckEffects, Ev: Send + 'static>(
     settings: &Settings,
     chain_id: u64,
     tx: [u8; 32],
-) -> Result<Position, String> {
+) -> Result<Position, Fail> {
+    position_from(ctx, settings, chain_id, tx, None).await
+}
+
+/// [`position`], from the transaction and its block as already read (a
+/// transaction entered by its hash: read once, not again here).
+///
+/// # Errors
+/// As [`position`].
+pub async fn position_from<Eff: CheckEffects, Ev: Send + 'static>(
+    ctx: &CommandContext<Eff, Ev>,
+    settings: &Settings,
+    chain_id: u64,
+    tx: [u8; 32],
+    read: Option<(Value, RpcUsed, Value)>,
+) -> Result<Position, Fail> {
     let rpcs = Rpcs::resolve(ctx, settings, chain_id).await;
     let hash = value::hex(&tx);
-    let (t, used) = rpc_value(ctx, &rpcs, "eth_getTransactionByHash", json!([hash]))
-        .await
-        .map_err(|e| format!("transaction {hash} could not be read on chain {chain_id}: {e}"))?;
+    let (t, used, known_block) = match read {
+        Some((t, used, block)) => (t, used, Some(block)),
+        None => {
+            let (t, used) = rpc_value(ctx, &rpcs, "eth_getTransactionByHash", json!([hash]))
+                .await
+                .map_err(|e| {
+                    crate::msg!(PosTxUnread, hash: hash(&hash), chain: ident(chain_id), why: nested(e))
+                })?;
+            (t, used, None)
+        }
+    };
     let block_hash: [u8; 32] = match t.get("blockHash").and_then(Value::as_str) {
         Some(h) => value::decode_hex(h)
             .and_then(|b| b.try_into().ok())
-            .ok_or("the transaction's block hash is not 32 bytes")?,
-        None => return Err(format!("transaction {hash} is not in a block yet")),
+            .ok_or_else(|| crate::msg!(PosTxBlockHashNot32))?,
+        None => return Err(crate::msg!(PosTxNotInBlockYet, hash: hash(&hash))),
     };
-    let index = small(&t["transactionIndex"], "the transaction's index")?;
+    let index = small(&t["transactionIndex"], Field::FieldTxIndex)?;
     let by_hash = |h: &[u8; 32]| json!([value::hex(h), false]);
-    let (block, _) = block(ctx, &rpcs, by_hash(&block_hash), "eth_getBlockByHash")
-        .await
-        .map_err(|e| format!("the transaction's block could not be read: {e}"))?;
-    if small(&t["blockNumber"], "the transaction's block number")? != block.number {
-        return Err("the transaction's block number is not its block's".into());
+    let block = match known_block {
+        Some(b) => super::header(&b).map_err(|e| crate::msg!(PosTxBlockUnread, why: nested(e)))?,
+        None => {
+            block(ctx, &rpcs, by_hash(&block_hash), "eth_getBlockByHash")
+                .await
+                .map_err(|e| crate::msg!(PosTxBlockUnread, why: nested(e)))?
+                .0
+        }
+    };
+    if block.hash != block_hash {
+        return Err(crate::msg!(PosTxBlockNotRead));
+    }
+    if small(&t["blockNumber"], Field::FieldTxBlockNumber)? != block.number {
+        return Err(crate::msg!(PosTxBlockNumberMismatch));
     }
     let (parent, _) = super::block(
         ctx,
@@ -333,9 +398,9 @@ pub async fn position<Eff: CheckEffects, Ev: Send + 'static>(
         "eth_getBlockByHash",
     )
     .await
-    .map_err(|e| format!("the parent block could not be read: {e}"))?;
-    let before = if index == 0 {
-        Ok(Overlay::default())
+    .map_err(|e| crate::msg!(SimParentBlockUnread, why: nested(e)))?;
+    let (before, before_refusals, trace_rpc) = if index == 0 {
+        (Ok(Overlay::default()), Vec::new(), None)
     } else {
         traced(ctx, &rpcs, &block, tx, index).await
     };
@@ -347,6 +412,8 @@ pub async fn position<Eff: CheckEffects, Ev: Send + 'static>(
         parent,
         rpc: Some(used),
         before,
+        before_refusals,
+        trace_rpc,
     })
 }
 
@@ -356,29 +423,46 @@ async fn traced<Eff: CheckEffects, Ev: Send + 'static>(
     block: &Header,
     tx: [u8; 32],
     index: u64,
-) -> Result<Overlay, String> {
+) -> (
+    Result<Overlay, Fail>,
+    Vec<crate::contract_source::rpcs::EndpointRefusal>,
+    Option<RpcUsed>,
+) {
     let params = json!([
         value::hex(&block.hash),
         { "tracer": "prestateTracer", "tracerConfig": { "diffMode": true } }
     ]);
-    let (trace, _) = rpc_value(ctx, rpcs, "debug_traceBlockByHash", params)
-        .await
-        .map_err(|e| format!("the node did not trace the block ({e})"))?;
-    let entries = trace.as_array().ok_or("the block's trace is not a list")?;
-    let i = usize::try_from(index).map_err(|_| "the index is too large")?;
+    // One call: the endpoints' refusals kept as they came, typed.
+    match rpcs.call(ctx, "debug_traceBlockByHash", &params).await {
+        Err(f) => {
+            let why = crate::msg!(TraceNodeDidNotTrace, why: nested(super::failure(&f)));
+            let refusals = if f.reverted { Vec::new() } else { f.refusals };
+            (Err(why), refusals, None)
+        }
+        Ok((json, used)) => (fold_traced(&json, tx, index), Vec::new(), Some(used)),
+    }
+}
+
+/// The block's trace (as JSON text) folded up to `index`.
+fn fold_traced(json: &str, tx: [u8; 32], index: u64) -> Result<Overlay, Fail> {
+    let method = "debug_traceBlockByHash";
+    let trace: Value = serde_json::from_str(json)
+        .map_err(|_| crate::msg!(RpcAnsweredNotJson, method: ident(method)))?;
+    if trace.is_null() {
+        return Err(crate::msg!(RpcAnsweredNull, method: ident(method)));
+    }
+    let entries = trace.as_array().ok_or_else(|| crate::msg!(TraceNotList))?;
+    let i = usize::try_from(index).map_err(|_| crate::msg!(TraceIndexTooLarge))?;
     let Some(own) = entries.get(i) else {
-        return Err(format!(
-            "the block's trace has {} transactions, not one at index {index}",
-            entries.len()
-        ));
+        return Err(crate::msg!(TraceTooShort, n: count(entries.len()), index: count(index)));
     };
     // Where the trace names its transactions, the one at the index is this one.
     if let Some(h) = own.get("txHash").and_then(Value::as_str)
         && !h.eq_ignore_ascii_case(&value::hex(&tx))
     {
-        return Err(format!(
-            "the block's trace has {h} at index {index}, not this transaction"
-        ));
+        return Err(
+            crate::msg!(TraceOtherTxAtIndex, hash: quote(h, QuoteBy::Node), index: count(index)),
+        );
     }
     fold(&entries[..i])
 }

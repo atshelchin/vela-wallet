@@ -2,7 +2,7 @@
 //! the registry's prebuilt indexes map `eip155:<chain>:<address>` to a file;
 //! a file may `includes` another, merged in. With no registry descriptor, an
 //! ERC-20 `transfer` / `approve` selector gets the bundled ERC-20 template
-//! (elume's rule; the reference applies it only to listed tokens), and the
+//! (Elume's rule; the reference applies it only to listed tokens), and the
 //! report says so.
 
 use std::collections::{HashMap, HashSet};

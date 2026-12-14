@@ -121,6 +121,12 @@ pub fn movements(logs: &[Log]) -> Vec<Movement> {
     );
     let mut out = Vec::new();
     for log in logs {
+        // The chain's own record of a native-coin movement (Arc's, and
+        // EIP-7708's): the movement is the state's balance change, never a
+        // token's.
+        if log.address == NATIVE_LOGGER {
+            continue;
+        }
         let token = log.address;
         let t = &log.topics;
         let Some(first) = t.first() else { continue };
@@ -238,9 +244,17 @@ pub fn movements(logs: &[Log]) -> Vec<Movement> {
 #[must_use]
 pub fn unrecognized(logs: &[Log]) -> usize {
     logs.iter()
-        .filter(|l| movements(std::slice::from_ref(l)).is_empty())
+        .filter(|l| l.address != NATIVE_LOGGER && movements(std::slice::from_ref(l)).is_empty())
         .count()
 }
+
+/// Where native-coin Transfer logs come from: revm's system address
+/// (0xffff…fffe), as Arc and EIP-7708 write them.
+pub const NATIVE_LOGGER: [u8; 20] = {
+    let mut a = [0xff; 20];
+    a[19] = 0xfe;
+    a
+};
 
 /// Tokens whose amounts are shown: those with ERC-20 movements or allowances.
 pub(super) fn tokens(movements: &[Movement]) -> BTreeSet<[u8; 20]> {
@@ -382,20 +396,30 @@ pub fn net_changes(
     out
 }
 
-/// An ABI `string` return (or a `bytes32` one, as old tokens return).
+/// An ABI `string` return (or a `bytes32` one, as old tokens return),
+/// cleaned and capped as a token's symbol (`untrusted::SYMBOL_CAP`).
 pub fn abi_string(output: &[u8]) -> Option<String> {
-    if output.len() == 32 {
+    abi_string_cleaned(output, crate::untrusted::SYMBOL_CAP).map(|(s, _)| s)
+}
+
+/// An ABI `string` return, as the contract's own text: capped at `cap`
+/// characters and cleaned (`untrusted::clean`), with what was taken out.
+pub fn abi_string_cleaned(
+    output: &[u8],
+    cap: usize,
+) -> Option<(String, Option<crate::untrusted::TextCleaning>)> {
+    let raw = if output.len() == 32 {
         let end = output.iter().position(|b| *b == 0).unwrap_or(32);
-        return std::str::from_utf8(&output[..end])
-            .ok()
-            .map(str::to_owned)
-            .filter(|s| !s.is_empty());
-    }
-    let f = calldata::parse_signature("s(string)").ok()?;
-    match calldata::decode(&f.params, output).ok()?.values.first()? {
-        Value::Str(s) if !s.is_empty() => Some(s.clone()),
-        _ => None,
-    }
+        std::str::from_utf8(&output[..end]).ok()?.to_owned()
+    } else {
+        let f = calldata::parse_signature("s(string)").ok()?;
+        match calldata::decode(&f.params, output).ok()?.values.first()? {
+            Value::Str(s) => s.clone(),
+            _ => return None,
+        }
+    };
+    let (s, cleaning) = crate::untrusted::clean(&raw, cap);
+    (!s.is_empty()).then_some((s, cleaning))
 }
 
 /// Custom errors of listed protocols, by their published sources:
@@ -414,6 +438,88 @@ const KNOWN_ERRORS: [(&str, &str); 9] = [
     ("InvalidAmount(uint256)", "Permit2"),
 ];
 
+/// What revert data says, typed (core round 26): no data, `Error(string)`
+/// (the contract's words), `Panic(uint256)` (its code), a custom error by
+/// its selector (named where a listed protocol's own code raised it), or
+/// bytes that are no error. [`RevertReason::msg`] is the sentence;
+/// [`RevertReason::text`] its English, as before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RevertReason {
+    /// The revert carries no data.
+    Empty,
+    /// `Error(string)`: the contract's own text, capped (`cut`: the cap cut it)
+    /// and with hidden characters escaped.
+    ErrorString { text: String, cut: bool },
+    /// `Panic(uint256)`: Solidity's code.
+    Panic { code: BigUint },
+    /// A custom error a listed protocol's published code defines, raised by
+    /// that protocol's code: its signature and whose it is.
+    KnownCustom {
+        name: &'static str,
+        whose: &'static str,
+        selector: [u8; 4],
+        bytes: usize,
+    },
+    /// A custom error, by its selector.
+    Custom { selector: [u8; 4], bytes: usize },
+    /// Fewer than 4 bytes: no error at all.
+    NotAnError { bytes: usize },
+}
+
+impl RevertReason {
+    /// The revert, as a message.
+    #[must_use]
+    pub fn msg(&self) -> crate::inspect::msg::Msg {
+        use crate::inspect::msg::{MsgWord as W, QuoteBy};
+        let hex = |b: &[u8]| crate::clear_signing::value::hex(b);
+        match self {
+            Self::Empty => crate::msg!(RevertNoReason),
+            Self::ErrorString { text, cut: false } => {
+                crate::msg!(RevertErrorString, text: quote(text, QuoteBy::Contract))
+            }
+            Self::ErrorString { text, cut: true } => {
+                crate::msg!(RevertErrorStringCut, text: quote(text, QuoteBy::Contract))
+            }
+            Self::Panic { code } => {
+                let what = match u64::try_from(code).unwrap_or(u64::MAX) {
+                    0x01 => W::PanicAssert,
+                    0x11 => W::PanicOverflow,
+                    0x12 => W::PanicDivisionByZero,
+                    0x21 => W::PanicInvalidEnum,
+                    0x22 => W::PanicCorruptStorage,
+                    0x31 => W::PanicPopEmpty,
+                    0x32 => W::PanicOutOfBounds,
+                    0x41 => W::PanicTooMuchMemory,
+                    0x51 => W::PanicUninitializedFunction,
+                    _ => W::PanicUnknown,
+                };
+                crate::msg!(RevertPanic, code: hex(format!("0x{code:x}")), what: word(what))
+            }
+            Self::KnownCustom {
+                name,
+                whose,
+                selector,
+                bytes,
+            } => crate::msg!(RevertKnownCustom,
+                error: func(*name),
+                selector: sel(hex(selector)),
+                whose: name(*whose),
+                bytes: bytes(*bytes),
+            ),
+            Self::Custom { selector, bytes } => {
+                crate::msg!(RevertCustom, selector: sel(hex(selector)), bytes: bytes(*bytes))
+            }
+            Self::NotAnError { bytes } => crate::msg!(RevertNotAnError, bytes: bytes(*bytes)),
+        }
+    }
+
+    /// The revert in the core's English.
+    #[must_use]
+    pub fn text(&self) -> String {
+        self.msg().text()
+    }
+}
+
 /// What revert data says: `Error(string)`, `Panic(uint256)`, or a custom error's selector.
 /// A listed protocol's custom error is never named here: which contract
 /// raised it is not known (see [`revert_reason_from`]).
@@ -427,8 +533,14 @@ pub fn revert_reason(output: &[u8]) -> String {
 /// protocol's own code raised it.
 #[must_use]
 pub fn revert_reason_from(output: &[u8], raised_by: Option<&[[u8; 20]]>) -> String {
+    revert_of(output, raised_by).text()
+}
+
+/// The revert data, typed ([`RevertReason`]).
+#[must_use]
+pub fn revert_of(output: &[u8], raised_by: Option<&[[u8; 20]]>) -> RevertReason {
     if output.is_empty() {
-        return "no reason given".into();
+        return RevertReason::Empty;
     }
     let decode = |sig: &str| {
         let f = calldata::parse_signature(sig).ok()?;
@@ -438,24 +550,18 @@ pub fn revert_reason_from(output: &[u8], raised_by: Option<&[[u8; 20]]>) -> Stri
     if let Some(d) = decode("Error(string)")
         && let Some(Value::Str(reason)) = d.values.first()
     {
-        return format!("Error(\"{}\")", reason.escape_debug());
+        // The contract's own text: capped (`…` marks the cut); its hidden
+        // characters stay visible as escapes (`\u{202e}`).
+        let capped: String = reason.chars().take(crate::untrusted::TEXT_CAP).collect();
+        return RevertReason::ErrorString {
+            cut: capped.len() < reason.len(),
+            text: capped.escape_debug().to_string(),
+        };
     }
     if let Some(d) = decode("Panic(uint256)")
         && let Some(Value::Uint(code)) = d.values.first()
     {
-        let what = match u64::try_from(code).unwrap_or(u64::MAX) {
-            0x01 => "an assertion failed",
-            0x11 => "arithmetic overflow or underflow",
-            0x12 => "division or modulo by zero",
-            0x21 => "an invalid enum value",
-            0x22 => "a corrupt storage byte array",
-            0x31 => "pop on an empty array",
-            0x32 => "an array index out of bounds",
-            0x41 => "too much memory allocated",
-            0x51 => "a call to an uninitialized function",
-            _ => "an unknown panic code",
-        };
-        return format!("Panic(0x{code:x}): {what}");
+        return RevertReason::Panic { code: code.clone() };
     }
     match output.get(..4) {
         // A custom error a listed protocol's published code defines.
@@ -466,17 +572,19 @@ pub fn revert_reason_from(output: &[u8], raised_by: Option<&[[u8; 20]]>) -> Stri
                     && raised_by.is_some_and(|r| r.contains(&super::PERMIT2))
             }) =>
         {
-            format!(
-                "custom error {name} ({}, {from}'s), {} bytes",
-                crate::clear_signing::value::hex(selector),
-                output.len()
-            )
+            RevertReason::KnownCustom {
+                name,
+                whose: from,
+                selector: selector.try_into().unwrap_or_default(),
+                bytes: output.len(),
+            }
         }
-        Some(selector) => format!(
-            "custom error {} ({} bytes)",
-            crate::clear_signing::value::hex(selector),
-            output.len()
-        ),
-        None => format!("{} bytes that are not an error", output.len()),
+        Some(selector) => RevertReason::Custom {
+            selector: selector.try_into().unwrap_or_default(),
+            bytes: output.len(),
+        },
+        None => RevertReason::NotAnError {
+            bytes: output.len(),
+        },
     }
 }

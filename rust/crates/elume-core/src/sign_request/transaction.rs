@@ -6,7 +6,10 @@ use super::hex::{
     as_object, chain_id, field, invalid, opt_address, opt_chain_id, opt_nonempty_bytes,
     opt_quantity, quantity, selector,
 };
-use super::{Authorization, Call, CallBatch, CallKind, ClassifyError, Note, Transaction, TxType};
+use super::{
+    AccessListEntry, Authorization, BatchRule, Call, CallBatch, CallKind, ClassifyError, Note,
+    RequestedCapability, Transaction, TxType,
+};
 
 pub(super) fn parse_transaction(
     params: &[Value],
@@ -48,7 +51,63 @@ pub(super) fn parse_transaction(
             None => opt_quantity(tx, "gasLimit")?,
         },
         authorizations,
+        access_list: access_list(tx)?,
+        blob_hashes: blob_hashes(tx)?,
     })
+}
+
+/// `accessList`: `[{address, storageKeys}]`.
+fn access_list(tx: &Map<String, Value>) -> Result<Vec<AccessListEntry>, ClassifyError> {
+    let Some(list) = field(tx, "accessList") else {
+        return Ok(Vec::new());
+    };
+    let list = list
+        .as_array()
+        .ok_or_else(|| invalid("`accessList` must be an array"))?;
+    list.iter()
+        .enumerate()
+        .map(|(i, item)| {
+            let item = as_object(item, &format!("accessList[{i}]"))?;
+            let address = opt_address(item, "address")?
+                .ok_or_else(|| invalid(format!("accessList[{i}] has no address")))?;
+            let keys = match field(item, "storageKeys") {
+                None => Vec::new(),
+                Some(k) => k
+                    .as_array()
+                    .ok_or_else(|| {
+                        invalid(format!("accessList[{i}].storageKeys must be an array"))
+                    })?
+                    .iter()
+                    .map(|k| word32(k, &format!("accessList[{i}].storageKeys")))
+                    .collect::<Result<_, _>>()?,
+            };
+            Ok(AccessListEntry {
+                address,
+                storage_keys: keys,
+            })
+        })
+        .collect()
+}
+
+/// `blobVersionedHashes`: 32-byte words.
+fn blob_hashes(tx: &Map<String, Value>) -> Result<Vec<String>, ClassifyError> {
+    let Some(list) = field(tx, "blobVersionedHashes") else {
+        return Ok(Vec::new());
+    };
+    list.as_array()
+        .ok_or_else(|| invalid("`blobVersionedHashes` must be an array"))?
+        .iter()
+        .map(|h| word32(h, "blobVersionedHashes"))
+        .collect()
+}
+
+/// A 32-byte word as `0x` and 64 lowercase hex digits.
+fn word32(v: &Value, what: &str) -> Result<String, ClassifyError> {
+    v.as_str()
+        .and_then(|s| s.strip_prefix("0x"))
+        .filter(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(|d| format!("0x{}", d.to_ascii_lowercase()))
+        .ok_or_else(|| invalid(format!("{what} holds a value that is not 32 bytes")))
 }
 
 pub(super) fn parse_calls(params: &[Value]) -> Result<CallBatch, ClassifyError> {
@@ -59,48 +118,93 @@ pub(super) fn parse_calls(params: &[Value]) -> Result<CallBatch, ClassifyError> 
         "the calls request",
     )?;
 
+    let rule = |rule: BatchRule| ClassifyError::InvalidBatch { rule };
     let calls = field(batch, "calls")
         .and_then(Value::as_array)
-        .ok_or_else(|| invalid("`calls` must be an array"))?;
+        .ok_or_else(|| rule(BatchRule::CallsNotList))?;
     if calls.is_empty() {
-        return Err(invalid("`calls` is empty"));
+        return Err(rule(BatchRule::NoCalls));
     }
-    let calls = calls
-        .iter()
-        .enumerate()
-        .map(|(i, call)| {
-            let call = as_object(call, &format!("calls[{i}]"))?;
-            let to = opt_to(call)?;
-            let data = calldata(call)?;
-            Ok(Call {
-                kind: call_kind(to.as_deref(), data.as_deref())?,
-                to,
-                value: opt_quantity(call, "value")?,
-                data,
-            })
-        })
-        .collect::<Result<Vec<_>, ClassifyError>>()?;
+    let mut requested = capabilities_of(batch, None);
+    // Version 1.0 names the chain on each call: one chain, or the request
+    // is not one request.
+    let mut chain_id = opt_chain_id(batch, "chainId")?;
+    let mut parsed = Vec::with_capacity(calls.len());
+    for (i, call) in calls.iter().enumerate() {
+        let n = u32::try_from(i + 1).unwrap_or(u32::MAX);
+        let call = call
+            .as_object()
+            .ok_or_else(|| rule(BatchRule::CallNotObject { call: n }))?;
+        let to = opt_to(call)?;
+        let data = calldata(call)?;
+        if to.is_none() && data.is_none() {
+            return Err(rule(BatchRule::CallEmpty { call: n }));
+        }
+        if let Some(c) = opt_chain_id(call, "chainId")? {
+            match chain_id {
+                Some(first) if first != c => {
+                    return Err(rule(BatchRule::ChainsDiffer { first, second: c }));
+                }
+                _ => chain_id = Some(c),
+            }
+        }
+        requested.extend(capabilities_of(call, Some(n)));
+        parsed.push(Call {
+            kind: call_kind(to.as_deref(), data.as_deref())?,
+            to,
+            value: opt_quantity(call, "value")?,
+            data,
+        });
+    }
 
-    let mut capabilities: Vec<String> = field(batch, "capabilities")
-        .and_then(Value::as_object)
-        .map(|caps| caps.keys().cloned().collect())
-        .unwrap_or_default();
+    let mut capabilities: Vec<String> = requested.iter().map(|c| c.name.clone()).collect();
     capabilities.sort();
+    capabilities.dedup();
 
     Ok(CallBatch {
         version: opt_string(batch, "version")?,
         id: opt_string(batch, "id")?,
         from: opt_address(batch, "from")?,
-        chain_id: opt_chain_id(batch, "chainId")?,
+        chain_id,
         atomic_required: field(batch, "atomicRequired")
-            .map(|v| {
-                v.as_bool()
-                    .ok_or_else(|| invalid("`atomicRequired` must be a boolean"))
-            })
+            .map(|v| v.as_bool().ok_or_else(|| rule(BatchRule::AtomicNotBool)))
             .transpose()?,
-        calls,
+        calls: parsed,
         capabilities,
+        requested,
     })
+}
+
+/// The capabilities an object (the batch, or call `call`) asks for, in the
+/// order it names them.
+fn capabilities_of(object: &Map<String, Value>, call: Option<u32>) -> Vec<RequestedCapability> {
+    let Some(caps) = field(object, "capabilities").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    caps.iter()
+        .map(|(name, v)| RequestedCapability {
+            name: name.clone(),
+            call,
+            optional: v.get("optional").and_then(Value::as_bool) == Some(true),
+            paymaster_host: (name == "paymasterService")
+                .then(|| v.get("url").and_then(Value::as_str).and_then(host_of))
+                .flatten(),
+        })
+        .collect()
+}
+
+/// The host of an `http(s)://` URL, lowercase; `None` for anything else.
+fn host_of(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let host = host.rsplit('@').next()?;
+    (!host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':')))
+    .then(|| host.to_ascii_lowercase())
 }
 
 pub(super) fn call_kind(to: Option<&str>, data: Option<&str>) -> Result<CallKind, ClassifyError> {

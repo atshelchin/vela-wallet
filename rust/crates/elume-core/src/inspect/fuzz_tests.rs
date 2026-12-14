@@ -134,7 +134,7 @@ fn corpus() -> Vec<(String, Value)> {
 /// The paths to every string and number in `v`, typed data serialised in a
 /// string included (`Some(i)`: inside the JSON held by the string at that
 /// depth).
-fn leaves(v: &Value, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+pub(crate) fn leaves(v: &Value, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
     match v {
         Value::Object(m) => {
             for (k, x) in m {
@@ -164,7 +164,7 @@ fn leaves(v: &Value, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
 }
 
 /// `v` with the leaf at `path` replaced by `f(leaf)`.
-fn replaced(v: &Value, path: &[String], f: &dyn Fn(&Value) -> Value) -> Value {
+pub(crate) fn replaced(v: &Value, path: &[String], f: &dyn Fn(&Value) -> Value) -> Value {
     let Some((head, rest)) = path.split_first() else {
         return f(v);
     };
@@ -209,7 +209,7 @@ fn text_of(v: &Value) -> String {
 }
 
 /// What each leaf becomes.
-fn mutations(leaf: &Value) -> Vec<Value> {
+pub(crate) fn mutations(leaf: &Value) -> Vec<Value> {
     let s = text_of(leaf);
     let mut out: Vec<String> = vec![
         // A non-ASCII character inside the first ten bytes, and at the end.
@@ -248,6 +248,7 @@ fn mutations(leaf: &Value) -> Vec<Value> {
     }
     let mut v: Vec<Value> = out.into_iter().map(Value::String).collect();
     v.push(json!(-1));
+    v.push(json!(70_000));
     v.push(json!(u64::MAX));
     v.push(json!(1.5));
     v

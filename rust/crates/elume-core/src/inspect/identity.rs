@@ -1,5 +1,5 @@
 //! Who an address is, as far as the report establishes it, and how that is
-//! known: an address in elume's own tables, the contract name of the
+//! known: an address in Elume's own tables, the contract name of the
 //! sources its check found (reproduced here, or the channel's word), a
 //! token's own name for itself. Never a name from a source that cannot be
 //! checked without saying so, and never a judgement of the name.
@@ -24,14 +24,14 @@ pub struct Identity {
     /// How the code was read, when it was.
     pub code_basis: Option<Basis>,
     /// For a listed protocol: what its published code does with what it is
-    /// granted, where elume states it with its source.
+    /// granted, where Elume states it with its source.
     pub role_note: Option<ProtocolNote>,
 }
 
 #[derive(Facet, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum IdentityKind {
-    /// An address in elume's own tables (Permit2, UniswapX's reactors,
+    /// An address in Elume's own tables (Permit2, UniswapX's reactors,
     /// CoW Protocol's contracts, the EntryPoints, Safe's deployments…).
     KnownProtocol,
     /// The contract name in the sources its check found.
@@ -40,9 +40,12 @@ pub enum IdentityKind {
     Ens,
     /// The token's own name for itself (its `symbol()`).
     SelfDeclared,
+    /// Round 23: the explorer's name for the address (Blockscout's label),
+    /// its claim.
+    ExplorerName,
 }
 
-/// What elume's own tables name `address`, and the chains each table
+/// What Elume's own tables name `address`, and the chains each table
 /// lists it on. Only UniswapX's reactors are listed per chain; CoW
 /// Protocol's contracts on the chains its API serves; every other table
 /// (Permit2, Seaport, 1inch, the EntryPoints, Safe's deployments) is
@@ -99,14 +102,17 @@ pub(crate) fn listed(address: &[u8; 20]) -> Option<(String, Vec<u64>)> {
             }
         ));
     }
-    super::safe_deployments::DEPLOYMENTS
+    if let Some(d) = super::safe_deployments::DEPLOYMENTS
         .iter()
         .find(|d| d.address == hex)
-        .map(super::safe_deployments::Deployment::describe)
-        .and_then(mainnet)
+    {
+        return mainnet(d.describe());
+    }
+    // Round 23: well-known deployments the lists miss.
+    super::well_known::entry(&hex).map(|(_, name, chains, _)| ((*name).to_owned(), chains.to_vec()))
 }
 
-/// Every address elume's tables list, with its name and chains (Safe's
+/// Every address Elume's tables list, with its name and chains (Safe's
 /// deployments apart: their code hashes are published with them).
 #[cfg(test)]
 pub(crate) fn table() -> Vec<([u8; 20], String, Vec<u64>)> {
@@ -136,7 +142,7 @@ pub(crate) fn table() -> Vec<([u8; 20], String, Vec<u64>)> {
     out
 }
 
-/// The name elume's own tables give `address` on `chain`: only on a chain
+/// The name Elume's own tables give `address` on `chain`: only on a chain
 /// the table lists it for.
 #[cfg(test)]
 pub(crate) fn known_name(chain: Option<u64>, address: &[u8; 20]) -> Option<String> {
@@ -144,16 +150,20 @@ pub(crate) fn known_name(chain: Option<u64>, address: &[u8; 20]) -> Option<Strin
     chain.filter(|c| chains.contains(c)).map(|_| name)
 }
 
-/// An address elume's own tables list, as an identity: only on a chain the
+/// An address Elume's own tables list, as an identity: only on a chain the
 /// table lists it for (elsewhere the same address may hold other code, and
 /// it is not named). `code` is `NotRead` until [`with_code`] compares the
 /// code read at the block with the hash on file.
 pub(crate) fn known(chain: Option<u64>, address: &[u8; 20]) -> Option<Identity> {
     let (name, chains) = listed(address)?;
     let chain = chain.filter(|c| chains.contains(c))?;
+    let well_known = super::well_known::entry(&value::hex(address));
     let mut id = Identity {
-        basis: Basis::verified(
-            "the address is one elume's own table lists under this name on this chain",
+        // A well-known deployment: the name is Elume's table's claim, after
+        // the protocol's own published deployments (round 23).
+        basis: well_known.map_or_else(
+            || Basis::verified(crate::msg!(BasisTheAddressIsOneElumeSOwn)),
+            |(.., url)| Basis::verified(crate::msg!(WellKnownDeployment, url: ident(url))),
         ),
         name,
         kind: IdentityKind::KnownProtocol,
@@ -234,7 +244,7 @@ pub(crate) fn with_code(
 }
 
 /// What a listed protocol's published code does with what it is granted:
-/// elume's own description, with the code it rests on.
+/// Elume's own description, with the code it rests on.
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProtocolNote {
     pub id: ProtocolNoteId,
@@ -244,9 +254,9 @@ pub struct ProtocolNote {
     pub source: String,
     /// The code at the address is that published code (its hash matched).
     pub code_matches: bool,
-    /// How the code was read, when it matched ("as elume's RPC returned it").
+    /// How the code was read, when it matched ("as Elume's RPC returned it").
     pub code_basis: Option<Basis>,
-    /// Claim: elume's own description of a listed contract.
+    /// Claim: Elume's own description of a listed contract.
     pub basis: Basis,
 }
 
@@ -271,9 +281,7 @@ fn note(address: &[u8; 20], name: &str) -> Option<ProtocolNote> {
         source: source.to_owned(),
         code_matches: false,
         code_basis: None,
-        basis: Basis::claim(
-            "elume's own description of a listed contract, from its published source",
-        ),
+        basis: Basis::claim(crate::msg!(BasisElumeSOwnDescriptionOfAListed)),
     };
     if *address == crate::simulate::PERMIT2 {
         return Some(make(
@@ -336,13 +344,10 @@ pub(crate) fn contract_name(check: &SourceCheck) -> Option<Identity> {
         return None;
     }
     let basis = match &check.compile {
-        CompileView::Reproduced { .. } => Basis::verified(
-            "the contract name in the sources a local compile reproduced the code on chain from",
-        ),
-        _ => Basis::claim(format!(
-            "{}: the contract name in the sources it serves, not reproduced here",
-            source.channel.name()
-        )),
+        CompileView::Reproduced { .. } => {
+            Basis::verified(crate::msg!(BasisTheContractNameInTheSourcesA))
+        }
+        _ => Basis::claim(crate::msg!(ChannelContractName, channel: name(source.channel.name()))),
     };
     Some(Identity {
         name,
@@ -359,10 +364,7 @@ pub(crate) fn channel_says(name: &str, channel: crate::contract_source::SourceCh
     Identity {
         name: name.to_owned(),
         kind: IdentityKind::ContractName,
-        basis: Basis::claim(format!(
-            "{}: the contract name in the sources it serves, not reproduced here",
-            channel.name()
-        )),
+        basis: Basis::claim(crate::msg!(ChannelContractName, channel: name(channel.name()))),
         code: None,
         code_basis: None,
         role_note: None,
@@ -374,7 +376,7 @@ pub(crate) fn self_declared(symbol: &str) -> Identity {
     Identity {
         name: symbol.to_owned(),
         kind: IdentityKind::SelfDeclared,
-        basis: Basis::claim("the token's own symbol()"),
+        basis: Basis::claim(crate::msg!(BasisTheTokenSOwnSymbol)),
         code: None,
         code_basis: None,
         role_note: None,
@@ -382,7 +384,7 @@ pub(crate) fn self_declared(symbol: &str) -> Identity {
 }
 
 /// What an explorer says of an address the gist names: only from the one
-/// request elume makes for it (Blockscout's address endpoint), every field
+/// request Elume makes for it (Blockscout's address endpoint), every field
 /// that explorer's claim, absent where it does not answer (not checked,
 /// never "none").
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -401,9 +403,12 @@ pub struct Profile {
 #[derive(Facet, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub enum ProfileStatus {
-    /// Not asked, and why (no explorer elume knows for the chain).
+    /// Not asked, and why (no explorer Elume knows for the chain).
     NotAsked {
         why: String,
+        /// `why`, as a message.
+        #[serde(default)]
+        why_msg: Option<super::msg::Msg>,
         /// The same, typed.
         reason: crate::profile::GapReason,
     },
@@ -425,11 +430,10 @@ pub enum ProfileStatus {
 /// Blockscout's address endpoint for `address` on `chain`, where elume
 /// knows an instance.
 pub(crate) fn profile_url(chain: Option<u64>, address: &[u8; 20]) -> Option<String> {
-    let chain = chain?;
-    crate::contract_source::channels::BLOCKSCOUT
-        .iter()
-        .find(|(id, _)| *id == chain)
-        .map(|(_, host)| format!("{host}/api/v2/addresses/{}", value::checksum(address)))
+    // The explorer the profile itself asks (the contract check's, and the
+    // profile's own extra ones): never "no explorer" beside its answer.
+    crate::profile::explorer(chain?)
+        .map(|host| format!("{host}/api/v2/addresses/{}", value::checksum(address)))
 }
 
 /// The profile, as far as the request and its answer go.
@@ -439,9 +443,8 @@ pub(crate) fn profile(
 ) -> Profile {
     use crate::contract_source::HttpResponse;
     let basis = |url: &str| {
-        Basis::claim(format!(
-            "Blockscout's answer for the address ({})",
-            url.split("/api/").next().unwrap_or(url)
+        Basis::claim(crate::msg!(BlockscoutAnswerFor,
+            url: ident(url.split("/api/").next().unwrap_or(url))
         ))
     };
     let empty = |status: ProfileStatus, basis: Basis| Profile {
@@ -457,10 +460,11 @@ pub(crate) fn profile(
     let Some(url) = url else {
         return empty(
             ProfileStatus::NotAsked {
-                why: "elume knows no explorer for this chain".into(),
+                why: crate::msg!(ExplorerNotKnown).text(),
+                why_msg: Some(crate::msg!(ExplorerNotKnown)),
                 reason: crate::profile::GapReason::ChainNotCovered,
             },
-            Basis::inconclusive("not asked"),
+            Basis::inconclusive(crate::msg!(BasisNotAsked)),
         );
     };
     let not = |why: String| {
@@ -470,7 +474,10 @@ pub(crate) fn profile(
                 reason: crate::profile::GapReason::of(&why),
                 why: why.clone(),
             },
-            Basis::inconclusive(why),
+            Basis::inconclusive(match super::msg::failure_msg(&why) {
+                Some(m) => super::msg::Said::checked(m, &why),
+                None => why.into(),
+            }),
         )
     };
     let body = match response {
@@ -479,7 +486,7 @@ pub(crate) fn profile(
                 ProfileStatus::Pending {
                     url: url.to_owned(),
                 },
-                Basis::inconclusive("not answered yet"),
+                Basis::inconclusive(crate::msg!(BasisNotAnsweredYet)),
             );
         }
         Some(HttpResponse::Ok { status: 200, body }) => body,

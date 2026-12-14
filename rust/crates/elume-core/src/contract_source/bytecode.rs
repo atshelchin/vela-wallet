@@ -47,9 +47,8 @@ pub enum OnChainCode {
 ///
 /// # Errors
 /// When the result is not a hex string.
-pub fn read_code(result: &str) -> Result<OnChainCode, String> {
-    let bytes =
-        decode_hex(result).ok_or_else(|| "eth_getCode did not return hex bytes".to_owned())?;
+pub fn read_code(result: &str) -> Result<OnChainCode, crate::inspect::msg::Msg> {
+    let bytes = decode_hex(result).ok_or_else(|| crate::msg!(GetCodeNotHex))?;
     Ok(match bytes.as_slice() {
         [] => OnChainCode::Empty,
         [0xef, 0x01, 0x00, rest @ ..] if rest.len() == 20 => OnChainCode::Delegated {
@@ -76,19 +75,29 @@ pub enum Mismatch {
     },
     Bytes,
     /// The compiler output is not usable (bad hex, references out of range).
-    BadOutput(String),
+    BadOutput(crate::inspect::msg::Msg),
+}
+
+impl Mismatch {
+    /// Why the code is not reproduced, as a message.
+    #[must_use]
+    pub fn msg(&self) -> crate::inspect::msg::Msg {
+        match self {
+            Self::Length { compiled, on_chain } => crate::msg!(MismatchLength,
+                compiled: bytes(*compiled),
+                on_chain: bytes(*on_chain),
+            ),
+            Self::Bytes => crate::msg!(MismatchBytes),
+            Self::BadOutput(reason) => {
+                crate::msg!(MismatchBadOutput, reason: nested(reason.clone()))
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for Mismatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Length { compiled, on_chain } => write!(
-                f,
-                "the recompiled code is {compiled} bytes, the code on chain {on_chain}"
-            ),
-            Self::Bytes => f.write_str("the recompiled code differs from the code on chain"),
-            Self::BadOutput(reason) => write!(f, "the compiler output is not usable: {reason}"),
-        }
+        f.write_str(&self.msg().text())
     }
 }
 
@@ -150,9 +159,7 @@ pub fn compare(compiled: &Compiled, on_chain: &[u8]) -> Result<(Match, Filled), 
     for span in &libraries {
         let range = range(*span, code.len())?;
         if span.length != 20 {
-            return Err(Mismatch::BadOutput(
-                "a library reference is not 20 bytes".into(),
-            ));
+            return Err(Mismatch::BadOutput(crate::msg!(BadOutputLibraryNot20)));
         }
         code[range.clone()].copy_from_slice(&on_chain[range.clone()]);
         let address = format!("0x{}", to_hex(&on_chain[range]));
@@ -248,9 +255,9 @@ pub fn metadata_spans(
     edited: &str,
     auxdatas: &[String],
     edited_auxdatas: &[String],
-) -> Result<Vec<Span>, String> {
+) -> Result<Vec<Span>, crate::inspect::msg::Msg> {
     if auxdatas.len() != edited_auxdatas.len() {
-        return Err("the edited compile has other metadata sections".into());
+        return Err(crate::msg!(CompileEditedOtherMetadata));
     }
     let original = original
         .strip_prefix("0x")
@@ -317,7 +324,7 @@ fn range(span: Span, len: usize) -> Result<std::ops::Range<usize>, Mismatch> {
         .start
         .checked_add(span.length)
         .filter(|end| *end <= len)
-        .ok_or_else(|| Mismatch::BadOutput("a reference points outside the code".into()))?;
+        .ok_or_else(|| Mismatch::BadOutput(crate::msg!(BadOutputOutsideCode)))?;
     Ok(span.start..end)
 }
 
@@ -329,15 +336,15 @@ fn decode_object(object: &str) -> Result<Vec<u8>, Mismatch> {
     while let Some(at) = rest.find("__") {
         cleaned.push_str(&rest[..at]);
         if rest.len() < at + 40 {
-            return Err(Mismatch::BadOutput(
-                "a truncated library placeholder".into(),
-            ));
+            return Err(Mismatch::BadOutput(crate::msg!(
+                BadOutputTruncatedPlaceholder
+            )));
         }
         cleaned.push_str(&"0".repeat(40));
         rest = &rest[at + 40..];
     }
     cleaned.push_str(rest);
-    decode_hex(&cleaned).ok_or_else(|| Mismatch::BadOutput("the bytecode is not hex".into()))
+    decode_hex(&cleaned).ok_or_else(|| Mismatch::BadOutput(crate::msg!(BadOutputNotHex)))
 }
 
 pub(crate) fn decode_hex(s: &str) -> Option<Vec<u8>> {

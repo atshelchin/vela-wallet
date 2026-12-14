@@ -1,6 +1,6 @@
 //! Address profiles: what is known about an address a request names, each
 //! value with how it is known, each unknown with why — what Onay shows as
-//! its Address Profile (`app/src/context/profile.ts`), in elume's terms.
+//! its Address Profile (`app/src/context/profile.ts`), in Elume's terms.
 //!
 //! For each subject: whether it has code (and an EIP-7702 delegate), its
 //! nonce and native balance (RPC, pinned to the report's block); for a
@@ -35,7 +35,7 @@ pub use answers::{FirstTransaction, GoPlusAnswer, GoPlusFlag, GoPlusKind, TokenH
 
 /// Blockscout instances a profile may ask, by chain: the contract check's
 /// (`contract_source::channels::BLOCKSCOUT`), and these.
-pub const EXTRA_EXPLORERS: [(u64, &str, &str); 2] = [
+pub const EXTRA_EXPLORERS: [(u64, &str, &str); 7] = [
     // Checked 2026-11-21: Arcscan (testnet.arcscan.app), which the chain
     // directory lists for Arc Testnet, redirects its API here, and this
     // host answers Blockscout's API v2.
@@ -43,6 +43,32 @@ pub const EXTRA_EXPLORERS: [(u64, &str, &str); 2] = [
         5_042_002,
         "https://explorer.testnet.arc.io",
         "Arc Testnet's Blockscout (Arcscan)",
+    ),
+    // Checked 2026-11-22 (chains phase 1): each answers Blockscout's API v2
+    // (`/api/v2/config/backend-version` v12.0.4, `/api/v2/addresses/<a>`)
+    // with CORS `*`. Not found then for Polygon (a Cloudflare challenge),
+    // Mantle and Robinhood (502), Arc mainnet (a challenge), Gnosis (moved to
+    // Gnosisscan), BNB Chain, Avalanche, Monad, X Layer, Kaia and Tempo.
+    (42_220, "https://celo.blockscout.com", "Celo's Blockscout"),
+    (
+        130,
+        "https://unichain.blockscout.com",
+        "Unichain's Blockscout",
+    ),
+    (
+        1868,
+        "https://soneium.blockscout.com",
+        "Soneium's Blockscout",
+    ),
+    (
+        57_073,
+        "https://explorer.inkonchain.com",
+        "Ink's Blockscout",
+    ),
+    (
+        480,
+        "https://worldchain-mainnet.explorer.alchemy.com",
+        "World Chain's Blockscout",
     ),
     // Onay's table: Linea's Blockscout serves its API on its own host.
     (
@@ -52,7 +78,7 @@ pub const EXTRA_EXPLORERS: [(u64, &str, &str); 2] = [
     ),
 ];
 
-/// The Blockscout API base for `chain`, where elume knows one.
+/// The Blockscout API base for `chain`, where Elume knows one.
 #[must_use]
 pub fn explorer(chain: u64) -> Option<String> {
     crate::contract_source::channels::BLOCKSCOUT
@@ -90,7 +116,7 @@ pub struct Subject {
     pub address: [u8; 20],
     /// Follow its deployer (the called contract): one shallow profile more.
     pub follow_deployer: bool,
-    /// Listed in elume's own tables with its code hash on file: its name
+    /// Listed in Elume's own tables with its code hash on file: its name
     /// and that hash. When the code read here has that hash, its creation
     /// and deployer are not asked: the address is identified by its code.
     /// Never set for a name from a list or a claim.
@@ -101,7 +127,7 @@ pub struct Subject {
 pub struct Plan {
     pub chain: u64,
     pub at: At,
-    /// The Blockscout API base, `None`: no instance elume knows covers the chain.
+    /// The Blockscout API base, `None`: no instance Elume knows covers the chain.
     pub explorer: Option<String>,
     pub goplus: bool,
     pub subjects: Vec<Subject>,
@@ -149,6 +175,8 @@ pub struct Reads {
     pub answers: BTreeMap<String, Answer>,
     /// The RPC's name for the basis (`a public RPC (https://…)`).
     pub rpc: String,
+    /// `rpc`, as a message.
+    pub rpc_msg: Option<crate::inspect::msg::Msg>,
 }
 
 impl Reads {
@@ -280,7 +308,7 @@ impl Plan {
         }
     }
 
-    /// A subject elume's tables list whose code read here is the code on
+    /// A subject Elume's tables list whose code read here is the code on
     /// file for it: the table's name for it.
     fn identified_by_code<'s>(&self, s: &'s Subject, reads: &Reads) -> Option<&'s str> {
         let (name, expected) = s.listed_code.as_ref()?;
@@ -411,6 +439,9 @@ pub enum ProfileField {
 pub struct ProfileRow {
     pub field: ProfileField,
     pub label: String,
+    /// `label`, as a message: its field's title.
+    #[serde(default)]
+    pub label_msg: Option<crate::inspect::msg::Msg>,
     pub text: String,
     pub basis: Basis,
 }
@@ -420,6 +451,9 @@ pub struct ProfileRow {
 pub struct ProfileGap {
     pub field: ProfileField,
     pub why: String,
+    /// `why`, as a message (`None` where it is not one yet).
+    #[serde(default)]
+    pub why_msg: Option<crate::inspect::msg::Msg>,
     /// The same, typed.
     pub reason: GapReason,
 }
@@ -499,6 +533,9 @@ pub struct AddressProfile {
     /// nonce, and how that is known.
     pub address_kind: Option<AddressKind>,
     pub address_kind_basis: Option<Basis>,
+    /// Round 23: the time (unix seconds) of the block state was read at,
+    /// from its header, where read.
+    pub at_time: Option<u64>,
 }
 
 /// What an address is at the block read.
@@ -530,7 +567,7 @@ pub enum GapReason {
     RpcNull,
     /// The provider knows nothing of it (no record, no name).
     NoRecord,
-    /// No provider elume knows covers the chain.
+    /// No provider Elume knows covers the chain.
     ChainNotCovered,
     /// Turned off in the settings.
     SwitchedOff,
@@ -538,7 +575,7 @@ pub enum GapReason {
     SkippedForBudget,
     /// The inputs it needs are not read.
     NotRead,
-    /// Not asked: the address is in elume's own tables and the code read
+    /// Not asked: the address is in Elume's own tables and the code read
     /// here is the code on file for it, so its creation and deployer are
     /// not looked up.
     IdentifiedByCodeHash,
@@ -630,32 +667,67 @@ fn header(reads: &Reads, tag: &Value) -> Option<Result<(u64, u64), String>> {
     })
 }
 
+/// A provider's failure (`who: why`), typed where the core words `why`.
+fn provider_failed(who: &str, why: &str) -> crate::inspect::msg::Said {
+    let text = format!("{who}: {why}");
+    match crate::inspect::msg::failure_msg(why) {
+        Some(m) => crate::inspect::msg::Said::checked(
+            crate::msg!(ProviderFailed, who: name(who), why: nested(m)),
+            &text,
+        ),
+        None => text.into(),
+    }
+}
+
 struct Builder {
     p: AddressProfile,
 }
 
 impl Builder {
     fn row(&mut self, field: ProfileField, label: &str, text: String, basis: Basis) {
+        let title = match field {
+            ProfileField::Code => crate::msg!(TitleProfileCode),
+            ProfileField::Nonce => crate::msg!(TitleNonce),
+            ProfileField::Balance => crate::msg!(TitleProfileNativeBalance),
+            ProfileField::Name => crate::msg!(TitleProfileName),
+            ProfileField::Creation => crate::msg!(TitleProfileCreated),
+            ProfileField::Age => crate::msg!(TitleProfileAge),
+            ProfileField::Deployer => crate::msg!(TitleProfileDeployer),
+            ProfileField::Transactions => crate::msg!(TitleProfileTransactions),
+            ProfileField::FirstTransaction => crate::msg!(TitleProfileFirstTransaction),
+            ProfileField::Tokens => crate::msg!(TitleProfileTokenHoldings),
+            ProfileField::ExplorerMark => crate::msg!(TitleProfileExplorerMark),
+            ProfileField::GoPlus => crate::msg!(TitleProfileGoPlus),
+        };
         self.p.rows.push(ProfileRow {
             field,
+            label_msg: Some(title).filter(|m| m.text() == label),
             label: label.into(),
             text,
             basis,
         });
     }
-    fn gap_as(&mut self, field: ProfileField, why: impl Into<String>, reason: GapReason) {
+    fn gap_as(
+        &mut self,
+        field: ProfileField,
+        why: impl Into<crate::inspect::msg::Said>,
+        reason: GapReason,
+    ) {
+        let why = why.into();
         self.p.gaps.push(ProfileGap {
             field,
             reason,
-            why: why.into(),
+            why: why.text,
+            why_msg: why.msg,
         });
     }
-    fn gap(&mut self, field: ProfileField, why: impl Into<String>) {
-        let why: String = why.into();
+    fn gap(&mut self, field: ProfileField, why: impl Into<crate::inspect::msg::Said>) {
+        let why = why.into();
         self.p.gaps.push(ProfileGap {
             field,
-            reason: GapReason::of(&why),
-            why,
+            reason: GapReason::of(&why.text),
+            why: why.text,
+            why_msg: why.msg,
         });
     }
 }
@@ -671,21 +743,37 @@ pub fn assemble(plan: &Plan, reads: &Reads) -> Vec<AddressProfile> {
         },
         |(n, _)| format!("block {n}"),
     );
-    let rpc_basis = |what: &str| {
-        Basis::rpc(format!(
-            "{what}, read on chain {} at {at_text} ({})",
+    // Where the reads were made, as a message: the block, the RPC.
+    let at_msg = match (at_block, plan.at) {
+        (Some((n, _)), _) | (None, At::Block(n)) => crate::msg!(AtBlockN, block: block(n)),
+        (None, At::Latest) => crate::msg!(AtLatestBlock),
+    };
+    let rpc_msg = reads.rpc_msg.clone().unwrap_or_else(|| crate::msg!(TheRpc));
+    // `what`: what was read (its own message, a noun phrase: "its code").
+    let rpc_basis = |what: crate::inspect::msg::Msg| {
+        let text = format!(
+            "{}, read on chain {} at {at_text} ({})",
+            what.text(),
             plan.chain,
             if reads.rpc.is_empty() {
                 "the RPC"
             } else {
                 &reads.rpc
             }
+        );
+        Basis::rpc(crate::inspect::msg::Said::checked(
+            crate::msg!(ReadOnChainAt,
+                what: nested(what),
+                chain: ident(plan.chain),
+                at: nested(at_msg.clone()),
+                rpc: nested(rpc_msg.clone())
+            ),
+            &text,
         ))
     };
     let explorer_basis = || {
-        Basis::claim(format!(
-            "Blockscout's answer for the address ({})",
-            plan.explorer.as_deref().unwrap_or("")
+        Basis::claim(crate::msg!(BlockscoutAnswerFor,
+            url: ident(plan.explorer.as_deref().unwrap_or(""))
         ))
     };
     let mut out = Vec::new();
@@ -734,7 +822,7 @@ fn one(
     deployer_of_contract: Option<[u8; 20]>,
     subject: Option<&Subject>,
     at_block: Option<(u64, u64)>,
-    rpc_basis: &dyn Fn(&str) -> Basis,
+    rpc_basis: &dyn Fn(crate::inspect::msg::Msg) -> Basis,
     explorer_basis: &dyn Fn() -> Basis,
 ) -> AddressProfile {
     let deep = role == ProfileRole::Named;
@@ -780,9 +868,10 @@ fn one(
             creator_difference: None,
             address_kind: None,
             address_kind_basis: None,
+            at_time: at_block.map(|(_, t)| t),
         },
     };
-    let not_read = "not answered yet";
+    let not_read = crate::msg!(BasisNotAnsweredYet);
 
     // Code, nonce, balance: RPC.
     let code = state.as_ref().and_then(|at| code_of(reads, a, at));
@@ -798,7 +887,7 @@ fn one(
                     "an account delegated under EIP-7702 to {}",
                     value::checksum(&to)
                 ),
-                rpc_basis("its code"),
+                rpc_basis(crate::msg!(ProfileReadCode)),
             );
         }
         Some(Ok(c)) if c.is_empty() => {
@@ -807,7 +896,7 @@ fn one(
                 ProfileField::Code,
                 "Code",
                 "no code at this block: an account".into(),
-                rpc_basis("its code"),
+                rpc_basis(crate::msg!(ProfileReadCode)),
             );
         }
         Some(Ok(c)) => {
@@ -817,11 +906,11 @@ fn one(
                 ProfileField::Code,
                 "Code",
                 format!("a contract ({} bytes of code)", c.len()),
-                rpc_basis("its code"),
+                rpc_basis(crate::msg!(ProfileReadCode)),
             );
         }
-        Some(Err(e)) => b.gap(ProfileField::Code, format!("eth_getCode: {e}")),
-        None => b.gap(ProfileField::Code, not_read),
+        Some(Err(e)) => b.gap(ProfileField::Code, crate::msg!(GapRpcFailed, method: ident("eth_getCode"), why: quote(&e.to_string(), crate::inspect::msg::QuoteBy::Transport))),
+        None => b.gap(ProfileField::Code, not_read.clone()),
     }
     let quantity = |r: &Read| {
         reads.rpc(r).map(|x| {
@@ -842,11 +931,11 @@ fn one(
                 ProfileField::Nonce,
                 "Nonce",
                 text,
-                rpc_basis("its nonce (eth_getTransactionCount)"),
+                rpc_basis(crate::msg!(ProfileReadNonce)),
             );
         }
-        Some(Err(e)) => b.gap(ProfileField::Nonce, format!("eth_getTransactionCount: {e}")),
-        None => b.gap(ProfileField::Nonce, not_read),
+        Some(Err(e)) => b.gap(ProfileField::Nonce, crate::msg!(GapRpcFailed, method: ident("eth_getTransactionCount"), why: quote(&e.to_string(), crate::inspect::msg::QuoteBy::Transport))),
+        None => b.gap(ProfileField::Nonce, not_read.clone()),
     }
     match state.as_ref().and_then(|at| quantity(&balance_read(a, at))) {
         Some(Ok(w)) => {
@@ -855,11 +944,11 @@ fn one(
                 ProfileField::Balance,
                 "Native balance",
                 format!("{w} wei"),
-                rpc_basis("its balance (eth_getBalance)"),
+                rpc_basis(crate::msg!(ProfileReadBalance)),
             );
         }
-        Some(Err(e)) => b.gap(ProfileField::Balance, format!("eth_getBalance: {e}")),
-        None => b.gap(ProfileField::Balance, not_read),
+        Some(Err(e)) => b.gap(ProfileField::Balance, crate::msg!(GapRpcFailed, method: ident("eth_getBalance"), why: quote(&e.to_string(), crate::inspect::msg::QuoteBy::Transport))),
+        None => b.gap(ProfileField::Balance, not_read.clone()),
     }
     // What kind of address: its code, and for no code its nonce.
     b.p.address_kind = match (b.p.delegated_to.is_some(), b.p.is_contract, b.p.nonce) {
@@ -871,15 +960,19 @@ fn one(
         (false, Some(false), None) | (false, None, _) => None,
     };
     if b.p.address_kind.is_some() {
-        b.p.address_kind_basis = Some(rpc_basis("its code and nonce"));
+        b.p.address_kind_basis = Some(rpc_basis(crate::msg!(ProfileReadCodeNonce)));
     }
 
     // Blockscout's claims.
     let no_explorer = format!(
-        "no Blockscout instance elume knows covers chain {}",
+        "no Blockscout instance Elume knows covers chain {}",
         plan.chain
     );
-    let not_asked_signer = "not asked: the signer's own account (only its on-chain state is read)";
+    let no_explorer_msg = crate::msg!(GapNoExplorerForChain, chain: ident(plan.chain));
+    // The message is the statement (round 31: its chain slot renders as an
+    // identifier, so the English text never compared equal).
+    let no_explorer_said = || crate::inspect::msg::Said::from(no_explorer_msg.clone());
+    let not_asked_signer = crate::msg!(GapSignersOwnAccount);
     if signer {
         for field in [
             ProfileField::Name,
@@ -887,7 +980,11 @@ fn one(
             ProfileField::FirstTransaction,
             ProfileField::Transactions,
         ] {
-            b.gap_as(field, not_asked_signer, GapReason::SignersOwnAccount);
+            b.gap_as(
+                field,
+                not_asked_signer.clone(),
+                GapReason::SignersOwnAccount,
+            );
         }
     }
     let urls = if signer {
@@ -902,18 +999,18 @@ fn one(
     // Blockscout's pages, for any address but the signer's own.
     if !signer {
         match (&urls, &explorer_address) {
-            (None, _) => b.gap(ProfileField::Name, no_explorer.clone()),
-            (Some(_), None) => b.gap(ProfileField::Name, not_read),
-            (Some(_), Some(Err(e))) => b.gap(ProfileField::Name, format!("Blockscout: {e}")),
+            (None, _) => b.gap(ProfileField::Name, no_explorer_said()),
+            (Some(_), None) => b.gap(ProfileField::Name, not_read.clone()),
+            (Some(_), Some(Err(e))) => b.gap(ProfileField::Name, provider_failed("Blockscout", e)),
             (Some(_), Some(Ok(None))) => {
-                b.gap(ProfileField::Name, "Blockscout does not know the address")
+                b.gap(ProfileField::Name, crate::msg!(GapBlockscoutUnknownAddress))
             }
             (Some(_), Some(Ok(Some(e)))) => {
                 if let Some(n) = &e.name {
                     b.p.name = Some(n.clone());
                     b.row(ProfileField::Name, "Name", n.clone(), explorer_basis());
                 } else {
-                    b.gap(ProfileField::Name, "Blockscout gives it no name");
+                    b.gap(ProfileField::Name, crate::msg!(GapBlockscoutNoName));
                 }
                 if e.is_scam || e.reputation.as_deref() == Some("scam") {
                     b.p.explorer_mark = Some("scam".into());
@@ -929,9 +1026,9 @@ fn one(
         let explorer_part = |i: usize| urls.as_ref().and_then(|u| reads.http(&u[i]));
         if deep {
             match (&urls, explorer_part(1).map(answers::explorer_tokens)) {
-                (None, _) => b.gap(ProfileField::Tokens, no_explorer.clone()),
-                (_, None) => b.gap(ProfileField::Tokens, not_read),
-                (_, Some(Err(e))) => b.gap(ProfileField::Tokens, format!("Blockscout: {e}")),
+                (None, _) => b.gap(ProfileField::Tokens, no_explorer_said()),
+                (_, None) => b.gap(ProfileField::Tokens, not_read.clone()),
+                (_, Some(Err(e))) => b.gap(ProfileField::Tokens, provider_failed("Blockscout", &e)),
                 (_, Some(Ok((tokens, more)))) => {
                     let text = if tokens.is_empty() {
                         "no ERC-20 tokens".into()
@@ -965,11 +1062,14 @@ fn one(
         }
         match (&urls, explorer_part(2).map(answers::explorer_first)) {
             (None, _) => {
-                b.gap(ProfileField::FirstTransaction, no_explorer.clone());
-                b.gap(ProfileField::Transactions, no_explorer.clone());
+                b.gap(ProfileField::FirstTransaction, no_explorer_said());
+                b.gap(ProfileField::Transactions, no_explorer_said());
             }
-            (_, None) => b.gap(ProfileField::FirstTransaction, not_read),
-            (_, Some(Err(e))) => b.gap(ProfileField::FirstTransaction, format!("Blockscout: {e}")),
+            (_, None) => b.gap(ProfileField::FirstTransaction, not_read.clone()),
+            (_, Some(Err(e))) => b.gap(
+                ProfileField::FirstTransaction,
+                provider_failed("Blockscout", &e),
+            ),
             (_, Some(Ok((first, seen, more)))) => {
                 b.p.transactions = Some(seen);
                 b.p.transactions_at_least = more;
@@ -1016,10 +1116,13 @@ fn one(
 
     // The creation (contracts only).
     if let (Some(true), Some(name)) = (b.p.is_contract, identified) {
-        // Its code is the code on elume's file for it: who created it, and
+        // Its code is the code on Elume's file for it: who created it, and
         // when, is not looked up.
-        let why = format!(
-            "not asked: identified by its code hash as {name} (the code read here is the code on elume's file for it)"
+        let why = crate::inspect::msg::Said::checked(
+            crate::msg!(GapIdentifiedByCodeHash, name: name(&name)),
+            &format!(
+                "not asked: identified by its code hash as {name} (the code read here is the code on Elume's file for it)"
+            ),
         );
         for field in [
             ProfileField::Creation,
@@ -1040,6 +1143,32 @@ fn one(
                     Some(Err(e)) => format!("Sourcify: {e}"),
                     Some(Ok(_)) => "Sourcify has no deployment record for it".to_owned(),
                 };
+                // A failure in the core's words, else the transport's, quoted.
+                let failed = |e: &str| {
+                    crate::inspect::msg::failure_msg(e).map_or_else(
+                        || {
+                            crate::inspect::msg::slot::quote(
+                                e,
+                                crate::inspect::msg::QuoteBy::Transport,
+                            )
+                        },
+                        crate::inspect::msg::slot::nested,
+                    )
+                };
+                let first = match &sourcify {
+                    None => Some(crate::msg!(GapSourcifyNotAnswered)),
+                    Some(Err(e)) => Some(crate::msg!(GapSourcifyFailed, why: value(failed(e)))),
+                    Some(Ok(_)) => Some(crate::msg!(GapSourcifyNoRecord)),
+                };
+                let second = match (&urls, &explorer_address) {
+                    (None, _) if signer => Some(crate::msg!(GapBlockscoutNotAskedSigner)),
+                    (None, _) => Some(no_explorer_msg.clone()),
+                    (_, Some(Ok(Some(_)))) => Some(crate::msg!(GapBlockscoutNoCreation)),
+                    (_, Some(Err(e))) => {
+                        Some(crate::msg!(GapBlockscoutFailed, why: value(failed(e))))
+                    }
+                    _ => Some(crate::msg!(GapBlockscoutUnknown)),
+                };
                 why.push_str(&match (&urls, &explorer_address) {
                     (None, _) if signer => {
                         "; Blockscout not asked (the signer's own account)".into()
@@ -1049,7 +1178,16 @@ fn one(
                     (_, Some(Err(e))) => format!("; Blockscout: {e}"),
                     _ => "; Blockscout does not know it".into(),
                 });
-                b.gap(ProfileField::Creation, why);
+                b.gap(
+                    ProfileField::Creation,
+                    match (first, second) {
+                        (Some(a), Some(c)) => crate::inspect::msg::Said::checked(
+                            crate::msg!(GapBoth, first: nested(a), second: nested(c)),
+                            &why,
+                        ),
+                        _ => why.into(),
+                    },
+                );
             }
             Some((hash, named_by)) => {
                 let tx = reads.rpc(&tx_read(&hash));
@@ -1062,10 +1200,10 @@ fn one(
                             .get("blockNumber")
                             .and_then(answers::quantity)
                             .and_then(|n| u64::try_from(n).ok());
-                        tx_basis = Some(rpc_basis("the creation transaction (eth_getTransactionByHash)"));
+                        tx_basis = Some(rpc_basis(crate::msg!(ProfileReadCreationTx)));
                     }
                     Some(Ok(_)) => b.gap(ProfileField::Creation, format!("the RPC answered null for the transaction {named_by} names (an RPC may not index older transactions): its block and sender are {named_by}'s word")),
-                    Some(Err(e)) => b.gap(ProfileField::Creation, format!("eth_getTransactionByHash: {e}")),
+                    Some(Err(e)) => b.gap(ProfileField::Creation, crate::msg!(GapRpcFailed, method: ident("eth_getTransactionByHash"), why: quote(&e.to_string(), crate::inspect::msg::QuoteBy::Transport))),
                     None => {}
                 }
                 let sourcify_record = sourcify.as_ref().and_then(|s| s.clone().ok().flatten());
@@ -1165,14 +1303,14 @@ fn one(
                             age.days, age.blocks
                         ),
                         if tx_basis.is_some() {
-                            rpc_basis("the creation block's and this block's times")
+                            rpc_basis(crate::msg!(ProfileReadTimes))
                         } else {
                             basis
                         },
                     );
                     b.p.age = Some(age);
                 } else if block.is_some() {
-                    b.gap(ProfileField::Age, "the block times are not read");
+                    b.gap(ProfileField::Age, crate::msg!(GapBlockTimesNotRead));
                 }
                 b.p.creation = Some(creation);
             }
@@ -1183,14 +1321,14 @@ fn one(
     if deep && signer {
         b.gap_as(
             ProfileField::GoPlus,
-            not_asked_signer,
+            not_asked_signer.clone(),
             GapReason::SignersOwnAccount,
         );
     } else if deep && plan.goplus {
         if let Some(r) = reads.http(&answers::goplus_url(plan.chain, a)) {
             b.p.goplus = answers::goplus(r);
         }
-        let basis = Basis::claim("GoPlus's address security API (a closed service)");
+        let basis = Basis::claim(crate::msg!(BasisGoPlusSAddressSecurityAPIAClosed));
         match b.p.goplus.clone() {
             GoPlusAnswer::Answered {
                 flags,
@@ -1223,15 +1361,14 @@ fn one(
                 basis,
             ),
             GoPlusAnswer::NotAnswered { why } => {
-                b.gap(ProfileField::GoPlus, format!("GoPlus: {why}"))
+                b.gap(ProfileField::GoPlus, provider_failed("GoPlus", &why))
             }
-            GoPlusAnswer::Pending => b.gap(ProfileField::GoPlus, not_read),
+            GoPlusAnswer::Pending => b.gap(ProfileField::GoPlus, not_read.clone()),
             // Off for this address: turned off in the settings (a deployer's
             // shallow profile never asks it).
-            GoPlusAnswer::Off if deep && !plan.goplus => b.gap(
-                ProfileField::GoPlus,
-                "GoPlus is switched off in the settings",
-            ),
+            GoPlusAnswer::Off if deep && !plan.goplus => {
+                b.gap(ProfileField::GoPlus, crate::msg!(GapGoPlusOff))
+            }
             GoPlusAnswer::Off | GoPlusAnswer::NotAsked { .. } => {}
         }
     }

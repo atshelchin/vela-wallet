@@ -23,20 +23,20 @@ export interface Config {
 	} | null;
 	/** Whether explanations are configured, and which models write and check them. */
 	ai: { enabled: boolean; provider: string; writer: string; verifier: string };
+	/** One unit, the point; one rule: one request = `perRequest` points. */
 	prices: {
-		inspect: number;
-		explain: number;
-		inspectExplain: number;
-		/** What each action costs in USD, as the server computes it (from the cheapest pack). */
-		usd?: { inspect?: string; explain?: string; inspectExplain?: string };
-		/** The credit pack: its price and how many credits it holds. */
-		pack?: { item?: string; price: string; credits: string };
-		subscription?: {
-			item?: string;
-			price: string;
-			period: string;
-			allowance?: Record<string, number>;
-		};
+		unit?: 'point';
+		/** Points one request costs (an explanation; an API call with a report). */
+		perRequest: number;
+		/** Points a plan gives per cycle. */
+		planPoints?: number;
+		/** The same request is charged once per account in this many hours. */
+		sameRequestHours?: number;
+		/** Dollars per point, as the server computes them: in the cheapest pack, and in the plan. */
+		usd?: { pack?: string | null; plan?: string | null } | null;
+		/** The point pack: its price and how many points it holds. */
+		pack?: { item?: string; price: string; points: string } | null;
+		subscription?: { item?: string; price: string; period: string; points?: number } | null;
 	};
 	engine?: string;
 }
@@ -49,9 +49,16 @@ export interface Membership {
 	end: number;
 }
 
-export interface Usage {
-	used: number;
-	limit: number;
+/** One balance and its parts (GET /api/v1/account `points`). */
+export interface Points {
+	/** What can be spent now: this cycle's plan points, plus pack points while a plan is active. */
+	left: number;
+	/** This cycle's plan points; they expire at `ends` (Unix seconds). */
+	plan: { left: number; used: number; quota: number; ends: number | null } | null;
+	/** Pack points held (they never expire). */
+	pack: number;
+	/** Pack points that cannot be spent now: no active plan. */
+	frozen: number;
 }
 
 export interface Plan {
@@ -66,32 +73,46 @@ export interface Pack {
 	item: string;
 	title: string;
 	price: string | number;
-	credits: number | string;
-	url: string;
+	points: number | string;
+	/** A pack tops up a plan: without an active one it cannot be bought here (no `url`). */
+	needsPlan?: boolean;
+	url: string | null;
 	x402: string | null;
 }
 
 export interface Account {
 	address: string;
 	membership: Membership | null;
-	allowance: { explain: Usage; inspect: Usage } | null;
-	credits: number;
+	/** null with billing off. */
+	points: Points | null;
 	purchase: { subscribe: Plan[]; packs: Pack[] };
 	billing: Billing;
 	/** A checkout still confirming. */
 	pending?: boolean;
 }
 
+/** What a run took: one point from the plan or a pack, or nothing (and why). */
 export interface Charged {
-	kind: 'credits' | 'allowance' | 'free';
-	amount: number;
-	remaining?: number;
+	kind: 'plan' | 'pack' | 'free';
+	points: number;
+	/** With `free`: the same request was already counted today, nothing was added, or billing is off. */
+	reason?: 'already_counted' | 'nothing_to_add' | 'nothing_produced' | 'billing_off';
+	countedAt?: number;
+	/** Points that can be spent now. */
+	left?: number | null;
+	frozen?: number;
 }
 
 export interface ExplainResult {
 	explanation: Explanation;
 	evidence: EvidenceItem[];
 	charged: Charged | null;
+	/** This account's stored result of this request (no model asked, no point used). */
+	cached?: boolean;
+	/** When the stored result was made (Unix ms). */
+	madeAt?: number;
+	/** Runs that made nothing reached the day's bound: no new run before the window ends. */
+	exhausted?: boolean;
 }
 
 /** sub3's hosted-page result: a sign-in, or a checkout. */

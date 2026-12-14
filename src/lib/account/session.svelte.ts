@@ -9,8 +9,16 @@
  */
 import { browser } from '$app/env';
 import type { Inspection } from '#lib/ui/deeplink.ts';
-import { getAccount, getConfig } from './api.ts';
-import { IGNORED, openPopup, PopupBlocked, readRedirect, redirectTo } from './sub3.ts';
+import { getAccount, getConfig, type ApiError } from './api.ts';
+import {
+	CANCELLED,
+	CLOSED,
+	IGNORED,
+	openPopup,
+	PopupBlocked,
+	readRedirect,
+	redirectTo
+} from './sub3.ts';
 import type { Account, Config, Sub3Result } from './types.ts';
 
 const SESSION = 'elume.sub3.session';
@@ -21,10 +29,20 @@ export type Notice =
 	/** A stored session that does not read as one (no token, no address, no expiry). */
 	| { key: 'invalid' }
 	| { key: 'confirmed' | 'confirming' | 'stillConfirming' | 'ignored' }
+	/** The sign-in or checkout window was closed, or cancelled with no reason given. */
+	| { key: 'closed' | 'cancelled' }
 	| { key: 'sub3'; arg: string }
 	/** The token is for another origin than this deployment's sign-in audience. */
 	| { key: 'audience'; expected: string; origin: string };
 const RESUME = 'elume.resume';
+
+/** sub3's reason as a notice: the shell's own two in the reader's words, sub3's own text quoted. */
+const sub3Notice = (reason: string): Notice =>
+	reason === CLOSED
+		? { key: 'closed' }
+		: reason === CANCELLED
+			? { key: 'cancelled' }
+			: { key: 'sub3', arg: reason };
 
 /** The notices about the session itself: said once, where the sign-in is offered. */
 export const SESSION_NOTICES: readonly Notice['key'][] = [
@@ -149,10 +167,11 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 class AccountState {
 	session: Session | null = $state(null);
 	config: Config | null = $state(null);
-	/** Why there is no config (the endpoint is missing or failing). */
-	configError: string | null = $state(null);
+	/** Why there is no config (the endpoint is missing or failing): worded by the page. */
+	configError: ApiError | null = $state(null);
 	account: Account | null = $state(null);
-	accountError: string | null = $state(null);
+	/** Why the account could not be read: worded by the page (`ApiErrorLine`). */
+	accountError: ApiError | null = $state(null);
 	loadingAccount = $state(false);
 	/** A short status line: a checkout confirming, a sign-in cancelled. */
 	notice: Notice | null = $state(null);
@@ -233,8 +252,7 @@ class AccountState {
 		void this.loadConfig().then(async () => {
 			if (back && 'result' in back) await this.#handle(back.result);
 			else if (back)
-				this.notice =
-					back.error === IGNORED ? { key: 'ignored' } : { key: 'sub3', arg: back.error };
+				this.notice = back.error === IGNORED ? { key: 'ignored' } : sub3Notice(back.error);
 			if (this.signedIn || this.config?.billing === 'off') void this.refresh();
 		});
 	}
@@ -246,7 +264,7 @@ class AccountState {
 				this.configError = null;
 			} else {
 				this.config = null;
-				this.configError = answer.message;
+				this.configError = answer;
 			}
 		});
 		return this.#config;
@@ -276,7 +294,7 @@ class AccountState {
 		} else if (answer.status === 401) {
 			this.signOut(unauthorized(answer.body));
 		} else {
-			this.accountError = answer.message;
+			this.accountError = answer;
 		}
 		return answer;
 	}
@@ -319,7 +337,7 @@ class AccountState {
 				redirectTo(url);
 				return false;
 			}
-			this.notice = { key: 'sub3', arg: error instanceof Error ? error.message : String(error) };
+			this.notice = sub3Notice(error instanceof Error ? error.message : String(error));
 			return false;
 		}
 	}

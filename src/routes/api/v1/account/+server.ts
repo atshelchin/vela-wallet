@@ -1,4 +1,4 @@
-// GET /api/v1/account: the signed-in caller's plan, usage, credits and buy links (docs/api.md).
+// GET /api/v1/account: the signed-in caller's plan, points and buy links (docs/api.md).
 import { dev } from '$app/env';
 import { env } from 'cloudflare:workers';
 import type { RequestHandler } from './$types';

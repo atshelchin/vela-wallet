@@ -5,12 +5,18 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import SandboxBadge from '#lib/ui/SandboxBadge.svelte';
 	import NoticeLine from '#lib/ui/NoticeLine.svelte';
+	import ApiErrorLine from '#lib/ui/ApiErrorLine.svelte';
 	import Rich from '#lib/ui/Rich.svelte';
 	import { i18n } from '#lib/ui/i18n/index.svelte.ts';
+	import Seo from '#lib/seo/Seo.svelte';
 	import { account } from '#lib/account/session.svelte.ts';
-	import type { Usage } from '#lib/account/types.ts';
+	import Clients from '#lib/account/Clients.svelte';
+	import { autoExplainSetting, setAutoExplain } from '#lib/ui/ai/explainer.svelte.ts';
 
+	/** "Explain automatically": moved here from the AI block (unanswered counts as on). */
+	let auto = $state(true);
 	onMount(() => {
+		auto = autoExplainSetting() !== '0';
 		account.start();
 		void account.loadConfig().then(() => {
 			if (account.signedIn || account.config?.billing === 'off')
@@ -25,14 +31,21 @@
 		!!account.configError || (config !== null && config.billing !== 'off' && !config.sub3)
 	);
 	const price = (p: string | number) => (String(p).startsWith('$') ? String(p) : `$${p}`);
-	const pct = (u: Usage) => (u.limit > 0 ? Math.min(100, Math.round((u.used / u.limit) * 100)) : 0);
+	/** Points one request costs, as the server publishes it. */
+	const perRequest = $derived(config?.prices.perRequest ?? 1);
+	/** Plan points left this cycle, said apart only when pack points can be spent beside them. */
+	const planPart = $derived(
+		a?.points?.plan && a.points.plan.left > 0 && a.points.left > a.points.plan.left
+			? a.points.plan
+			: null
+	);
+	/** An active plan: packs can be bought (they top it up). */
+	const member = $derived(!!a?.membership?.active);
 	/** Signed out (billing on): the sign-in button and one line; the rest comes after sign-in. */
 	const out = $derived(!!config && !unavailable && config.billing !== 'off' && !account.signedIn);
 </script>
 
-<svelte:head>
-	<title>{t.account.metaTitle}</title>
-</svelte:head>
+<Seo title={t.account.metaTitle} description={t.account.lede} />
 
 <main id="main" class="container account">
 	<header class="head">
@@ -54,7 +67,8 @@
 			{:else if unavailable}
 				<h2 id="who">{t.account.unavailableTitle}</h2>
 				<p class="muted">
-					{t.account.unavailable} <a href={resolve('/inspect')}>{t.account.inspectLink}</a>
+					{t.account.unavailable}
+					<a href={i18n.href(resolve('/inspect'))}>{t.account.inspectLink}</a>
 				</p>
 			{:else if config?.billing === 'off'}
 				<h2 id="who">{t.account.offTitle}</h2>
@@ -96,7 +110,9 @@
 				</div>
 			{/if}
 			{#if account.notice}<NoticeLine notice={account.notice} />{/if}
-			{#if account.accountError}<p class="notice" lang="en">{account.accountError}</p>{/if}
+			{#if account.accountError}<p class="notice" data-testid="account-error">
+					<ApiErrorLine error={account.accountError} />
+				</p>{/if}
 		</section>
 
 		{#if a && (account.signedIn || config?.billing === 'off')}
@@ -104,7 +120,7 @@
 				<h2 id="plan">{t.account.plan}</h2>
 				{#if a.membership}
 					<p>
-						<strong class="tier">{a.membership.tier}</strong>
+						<strong class="tier" lang="en">{a.membership.tier}</strong>
 						·
 						{a.membership.active
 							? t.account.activeUntil(a.membership.end)
@@ -113,30 +129,29 @@
 				{:else}
 					<p class="muted">{t.account.noPlan}</p>
 				{/if}
-				{#if a.allowance}
-					<dl class="usage">
-						{#each [[t.account.explanations, a.allowance.explain], [t.account.inspections, a.allowance.inspect]] as const as [label, u] (label)}
-							<div>
-								<dt>{label}</dt>
-								<dd>
-									<span class="num">{t.account.usage(u.used, u.limit)}</span>
-									<span class="meter" aria-hidden="true"><span style:width="{pct(u)}%"></span></span
-									>
-								</dd>
-							</div>
-						{/each}
-					</dl>
-				{/if}
-				<p class="credits"><span class="num big">{a.credits}</span> {t.account.credits}</p>
-				{#if config}
-					<p class="muted small">
-						{t.account.prices(
-							config.prices.explain,
-							config.prices.inspect,
-							config.prices.inspectExplain
-						)}
+				{#if a.points}
+					<p class="credits" data-testid="balance">
+						<span class="num big">{t.account.balance(a.points.left)}</span>
 					</p>
+					{#if planPart}<p class="muted small" data-testid="balance-plan">
+							{t.account.planPart(planPart.left, planPart.ends)}
+						</p>{/if}
+					{#if a.points.frozen > 0}<p class="muted small" data-testid="balance-frozen">
+							{t.account.frozen(a.points.frozen)}
+						</p>{/if}
 				{/if}
+				<p class="muted small" data-testid="rule">{t.account.rule(perRequest)}</p>
+				{#if config?.ai.enabled}<label class="auto small" data-testid="auto-explain"
+						><input
+							type="checkbox"
+							checked={auto}
+							onchange={(e) => {
+								auto = e.currentTarget.checked;
+								setAutoExplain(auto);
+							}}
+						/>
+						{t.account.autoExplain(perRequest)}</label
+					>{/if}
 				{#if a.pending}<p class="notice">{t.account.pending}</p>{/if}
 			</section>
 
@@ -156,6 +171,9 @@
 									<p class="price">
 										{price(plan.price)} <span class="muted">{t.account.perMonth}</span>
 									</p>
+									{#if config?.prices.planPoints}<p class="muted small">
+											{t.account.planPoints(config.prices.planPoints)}
+										</p>{/if}
 								</div>
 								<button type="button" class="btn primary" onclick={() => account.checkout(plan.url)}
 									>{a.membership?.active && a.membership.tier === plan.item
@@ -164,20 +182,25 @@
 								>
 							</li>
 						{/each}
-						{#each a.purchase.packs as pack (pack.url)}
-							<li>
+						{#each a.purchase.packs as pack (pack.item)}
+							{@const open = member && !pack.needsPlan && !!pack.url}
+							<li class:closed={!open} data-testid="pack">
 								<div>
 									<p class="eyebrow">{t.account.packEyebrow}</p>
-									<h3>{pack.title}</h3>
-									<p class="price">
-										{price(pack.price)}
-										{#if !String(pack.title).includes(String(pack.credits))}<span class="muted"
-												>{t.account.packCredits(String(pack.credits))}</span
-											>{/if}
-									</p>
+									<!-- The pack by its points, in this language (the provider's own title on hover). -->
+									<h3 title={pack.title}>
+										{pack.points != null ? t.account.packTitle(String(pack.points)) : pack.title}
+									</h3>
+									<p class="price">{price(pack.price)}</p>
+									{#if !open}<p class="muted small" data-testid="pack-needs-plan">
+											{t.account.packNeedsPlan}
+										</p>{/if}
 								</div>
-								<button type="button" class="btn" onclick={() => account.checkout(pack.url)}
-									>{t.account.buy}</button
+								<button
+									type="button"
+									class="btn"
+									disabled={!open}
+									onclick={() => pack.url && account.checkout(pack.url)}>{t.account.buy}</button
 								>
 							</li>
 						{/each}
@@ -186,11 +209,16 @@
 			{/if}
 		{/if}
 
+		{#if account.token && (config?.billing === 'live' || config?.billing === 'sandbox')}
+			<!-- The apps signed in with a client credential (docs/api.md "Client credentials"). -->
+			<Clients token={account.token} />
+		{/if}
+
 		{#if !out}<section class="card wide free" aria-labelledby="free">
 				<h2 id="free">{t.account.freeTitle}</h2>
 				<ul>
 					{#each t.account.free as line (line)}<li><Rich text={line} /></li>{/each}
-					<li><a href={resolve('/docs')}>{t.account.docsLink}</a></li>
+					<li><a href={i18n.href(resolve('/docs'))}>{t.account.docsLink}</a></li>
 				</ul>
 			</section>{/if}
 	</div>
@@ -267,6 +295,12 @@
 	.small {
 		font-size: var(--text-sm);
 	}
+	.auto {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		color: var(--ink-2);
+	}
 	.notice {
 		padding: var(--space-2) var(--space-3);
 		border-radius: var(--radius);
@@ -276,32 +310,6 @@
 	}
 	.tier {
 		text-transform: capitalize;
-	}
-	.usage {
-		display: grid;
-		gap: var(--space-3);
-		margin: 0;
-	}
-	.usage dt {
-		font-size: var(--text-sm);
-		color: var(--ink-3);
-	}
-	.usage dd {
-		margin: 0.2rem 0 0;
-		display: grid;
-		gap: 0.3rem;
-	}
-	.meter {
-		display: block;
-		height: 6px;
-		border-radius: 999px;
-		background: var(--surface-3);
-		overflow: hidden;
-	}
-	.meter span {
-		display: block;
-		height: 100%;
-		background: var(--accent);
 	}
 	.num {
 		font-variant-numeric: tabular-nums;
@@ -351,6 +359,11 @@
 	}
 	.offers .btn {
 		justify-self: start;
+	}
+	/* A pack without a plan: shown, not buyable; the plan beside it is the way forward. */
+	.offers .closed h3,
+	.offers .closed .price {
+		color: var(--ink-3);
 	}
 	.free ul {
 		margin: 0;

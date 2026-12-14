@@ -13,6 +13,10 @@ export class PopupBlocked extends Error {
 	}
 }
 
+/** The shell's own reasons a hosted page ended without a result (said in the reader's words). */
+export const CLOSED = 'The window was closed';
+export const CANCELLED = 'Cancelled';
+
 /** Opens a hosted page in a popup and resolves with its result. Call from a click. */
 export function openPopup(href: string): Promise<Sub3Result> {
 	const url = new URL(href);
@@ -20,7 +24,7 @@ export function openPopup(href: string): Promise<Sub3Result> {
 	return new Promise((resolve, reject) => {
 		const popup = window.open(url.href, 'sub3', 'popup,width=440,height=760');
 		if (!popup) return reject(new PopupBlocked());
-		const timer = setInterval(() => popup.closed && stop(new Error('The window was closed')), 500);
+		const timer = setInterval(() => popup.closed && stop(new Error(CLOSED)), 500);
 		function stop(error: Error | null, result?: Sub3Result) {
 			clearInterval(timer);
 			window.removeEventListener('message', receive);
@@ -32,7 +36,7 @@ export function openPopup(href: string): Promise<Sub3Result> {
 			const message = (event.data ?? {}) as { type?: string; result?: Sub3Result; reason?: string };
 			if (message.type === 'sub3:ready') popup!.postMessage({ type: 'sub3:hello' }, origin);
 			if (message.type === 'sub3:result') stop(null, message.result);
-			if (message.type === 'sub3:cancel') stop(new Error(message.reason || 'Cancelled'));
+			if (message.type === 'sub3:cancel') stop(new Error(message.reason || CANCELLED));
 		}
 		window.addEventListener('message', receive);
 	});
@@ -89,7 +93,7 @@ export function readRedirect(): { result: Sub3Result } | { error: string } | nul
 	if (!expected || returned !== expected) {
 		return { error: IGNORED };
 	}
-	if (hash.has('sub3_error')) return { error: hash.get('sub3_error') || 'Cancelled' };
+	if (hash.has('sub3_error')) return { error: hash.get('sub3_error') || CANCELLED };
 	try {
 		const base64 = hash.get('sub3')!.replace(/-/g, '+').replace(/_/g, '/');
 		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

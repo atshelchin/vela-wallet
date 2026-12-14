@@ -1,0 +1,26 @@
+{
+  "name": "vela-agent-acceptance",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The agent acceptance harness (spec 111 D16, part 2): local forks of Ethereum and Base, a local Vela relay, SignThis served at three local origins, and a person who signs with a virtual passkey. See README.md. Not part of any app.",
+  "type": "module",
+  "bin": {
+    "vela-agent-harness": "./harness.mjs"
+  },
+  "scripts": {
+    "up": "node harness.mjs up",
+    "down": "node harness.mjs down",
+    "status": "node harness.mjs status",
+    "self-test": "node harness.mjs self-test"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "playwright": "1.65.1",
+    "viem": "2.54.6"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
+  }
+}

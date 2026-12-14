@@ -66,13 +66,17 @@ page's address picks the channel (CHANNELS.md, *The fragment*):
 | Channel | Launch | Answer | Used by Vela |
 | --- | --- | --- | --- |
 | postMessage (CHANNELS §2) | `window.open("<page>#ch=post")`; then `{signthis:"request", request:"<JSON string>"}` after the page's `{signthis:"ready", v:1}` | `{signthis:"response", response:"<answer JSON string>"}` to the opener's origin | **yes**: the web wallet, with Vela's or the person's web deployment and with SignThis's extension (`chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#ch=post`) |
-| URL (CHANNELS §1) | `<page>#r=<base64url(request)>[&z=1][&a=<app>]` | a navigation to `signthis-<app>://sign-result?r=<base64url(answer)>` | no (it is for native apps on the same device; Vela has none since spec 111 D8/D9) |
+| URL (CHANNELS §1) | `<page>#r=<base64url(request)>[&z=1][&a=<app>]` | a navigation to `signthis-<app>://sign-result?r=<base64url(answer)>`; the page also shows the answer, for copying | not by the web wallet (it is for native apps on the same device; Vela has none since spec 111 D8/D9); **yes, without `a`, by a client with no browser of its own, such as an AI agent** (whitepaper A.13.2): the person copies the answer from the page |
 | Camera (CHANNELS §3.3) | the page films a Lumen Code of the request (a file named signthis-request.json) | the answer as a code on the screen | yes, for a request handed to another device |
-| Paste (CHANNELS §4) | the person pastes `-----BEGIN SIGNTHIS REQUEST-----` text | the answer as text to copy | yes, the last resort |
+| Paste (CHANNELS §4) | the person pastes `-----BEGIN SIGNTHIS REQUEST-----` text | the answer as text to copy | yes, the last resort (and an agent's, when a link cannot be used) |
 | Native messaging (CHANNELS §5) | `chrome-extension://<id>/sign.html#ch=native&a=<app>`; a desktop app's host `dev.signthis.<app>` | on the same connection | no (Vela's desktop app went in spec 111 D9) |
 
 Every channel carries the request bytes unchanged, and an answer returns only over the channel its
-request came on. On every channel the requester binds an answer to its request by `id` and
+request came on. In the URL channel's fragment the request is base64url (RFC 4648 §5) **without
+padding**: `=` is outside the fragment's alphabet, and the page answers such a fragment `malformed`.
+Whoever carries an answer by hand (a person copying it to an agent) may give it in any of the forms
+the page shows — its JSON, the `-----BEGIN SIGNTHIS ANSWER-----` block, or the
+`signthis://sign-result?r=…` address — and the requester decodes each to the same answer JSON. On every channel the requester binds an answer to its request by `id` and
 `requestHash` (SPEC §6).
 
 ## 3. Answer, versions and identities
@@ -116,7 +120,10 @@ A client that has a Vela account sign through SignThis MUST apply every rule of 
 make SPEC §6's five checks and DEPLOY §1.5 exact for Vela; where DEPLOY says SHOULD, this profile
 says MUST.
 
-**4.1 Choosing an endpoint.** An endpoint (a web deployment's `https` origin) can serve an account
+**4.1 Choosing an endpoint.** An endpoint is a web deployment's origin and nothing more:
+`https://<host>[:port]`, or `http://localhost[:port]` for a deployment on the person's own
+computer (browsers treat `localhost` as a secure context; its rpId is `localhost`; the Vela core's
+`signthis::endpoints::normalize` admits exactly these). An endpoint can serve an account
 only if the account's rpId is the endpoint's host, or the host is a name under the rpId label by
 label and the rpId is a domain of two labels or more (DEPLOY §2): `signthis.getvela.app` serves
 `getvela.app`; `evilgetvela.app` and `getvela.app.evil` do not. A requester MUST NOT open an
@@ -126,7 +133,8 @@ accepted); with none, it refuses before anything opens.
 **4.2 Before opening: fetch and hash.** Before every signature, for the version `H` it means to
 open, the requester MUST fetch `<origin>/b/<H>/sign.html` without cache, without credentials and
 without following a redirect, compute the SHA-256 of the body, and open
-`<origin>/b/<H>/sign.html#ch=post` only if it equals `H` and `H` is one of its pinned, unrevoked
+`<origin>/b/<H>/sign.html` — with the fragment of the channel it uses: `#ch=post` (postMessage),
+`#r=…` (URL), none (paste) — only if it equals `H` and `H` is one of its pinned, unrevoked
 versions. Any other outcome — a different hash, a redirect, no answer — MUST refuse and say so; it
 never falls back to opening the page unchecked. For SignThis's extension the requester MAY fetch
 `chrome-extension://<id>/sign.html` the same way; that proves the installed version, not where the

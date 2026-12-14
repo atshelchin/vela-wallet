@@ -1,7 +1,7 @@
 ---
 title: 白皮书
 description: 'Vela 白皮书：为什么需要 Vela、它是什么、为谁而存在、九条不可妥协的产品原则及其兑现机制、用户需要信任什么，以及附录 A：账户技术规范 VELA-ACCOUNT-001。'
-source: 4fd2c1ed5d04
+source: 1e50c0350a9f
 ---
 
 # Vela 白皮书
@@ -442,16 +442,16 @@ Vela 客户端的规则：
 
 **交易数据结构。** ERC-4337 v0.7 UserOperation：
 
-| 字段                                                         | 值                                                                                                                                                                                     |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sender`                                                     | 账户地址                                                                                                                                                                               |
-| `nonce`                                                      | `EntryPoint.getNonce(sender, 0)`（key 0）                                                                                                                                              |
-| `factory`、`factoryData`                                     | 未部署时为 initCode 的两部分，否则省略                                                                                                                                                 |
-| `callData`                                                   | 单笔：`executeUserOp(to, value, data, 0)`（`0x7bb37428`）；多笔：`executeUserOp(MultiSend, 0, multiSend(packed), 1)`，其中每笔子交易都是 CALL（operation 0）。不使用 MultiSendCallOnly |
-| `callGasLimit`、`verificationGasLimit`、`preVerificationGas` | 来自 bundler 的估算（Vela 的取值规则见 `user_op::in_band_gas_limits`）                                                                                                                 |
-| `maxFeePerGas`、`maxPriorityFeePerGas`                       | 通过 Vela Relay 时为 0（见下文 Gas 支付）                                                                                                                                              |
-| paymaster 字段                                               | 不使用                                                                                                                                                                                 |
-| `signature`                                                  | 见下文                                                                                                                                                                                 |
+| 字段                                                         | 值                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sender`                                                     | 账户地址                                                                                                                                                                                                                                                                                                     |
+| `nonce`                                                      | `EntryPoint.getNonce(sender, 0)`（key 0）                                                                                                                                                                                                                                                                    |
+| `factory`、`factoryData`                                     | 未部署时为 initCode 的两部分，否则省略                                                                                                                                                                                                                                                                       |
+| `callData`                                                   | 单笔：`executeUserOp(to, value, data, 0)`（`0x7bb37428`）；多笔：`executeUserOp(MultiSend, 0, multiSend(packed), 1)`，其中每笔子交易都是 CALL（operation 0）。经 Vela Relay 时一律采用 MultiSend 形式，即便只有一笔调用，因为手续费是批处理中的一笔调用（VELA-RELAY-API-001 §4.1）。不使用 MultiSendCallOnly |
+| `callGasLimit`、`verificationGasLimit`、`preVerificationGas` | 来自 bundler 的估算（Vela 的取值规则见 `user_op::in_band_gas_limits`）                                                                                                                                                                                                                                       |
+| `maxFeePerGas`、`maxPriorityFeePerGas`                       | 通过 Vela Relay 时为 0（见下文 Gas 支付）                                                                                                                                                                                                                                                                    |
+| paymaster 字段                                               | 不使用                                                                                                                                                                                                                                                                                                       |
+| `signature`                                                  | 见下文                                                                                                                                                                                                                                                                                                       |
 
 **交易哈希计算规则。** 被签名的 SafeOp 哈希是 EIP-712 哈希，domain 为 `EIP712Domain(uint256 chainId,address verifyingContract)`，`verifyingContract` = Safe4337Module，类型为：
 
@@ -480,7 +480,7 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 
 **交易提交与执行规则。** EntryPoint 调用账户（经 fallback 到 Safe4337Module）的 `validateUserOp`：模块从签名前 12 字节取出有效期，计算 SafeOp 哈希，调用 `Safe.checkSignatures`；通过后 EntryPoint 调用 `executeUserOp` 执行。超出有效期的操作被 EntryPoint 拒绝（AA22）。
 
-**Gas 支付机制。** 账户用自己的余额付费，Vela 不代付。经 Vela Relay 提交时采用“带内付费”：`maxFeePerGas = maxPriorityFeePerGas = 0`，批处理的最后一笔是付给 relay 报价中 `recipient` 的普通 CALL（原生币转账，或 USDC、USDT、DAI、PYUSD 等的 `transfer(recipient, amount)`；Tempo（用户可以自己添加的网络）用 pathUSD）。Relay 的定价规则（`services/vela-relay/docs/fees.md`）：要求的金额 = `max(加价 × settlementGas × 上限价格, 最低费用 $0.01)`；客户端支付 `settlementGas × inBandFeePerGas[速度档]`，并且不低于报价的 `minimumAmount`。Vela 客户端拒绝高于自身链上读数 3 倍的报价。不经 relay 时，任何外部账户都可以直接调用 `EntryPoint.handleOps`，此时可以不带付费子交易。
+**Gas 支付机制。** 账户用自己的余额付费，Vela 不代付。经 Vela Relay 提交时采用“带内付费”：`maxFeePerGas = maxPriorityFeePerGas = 0`，批处理的最后一笔是付给 relay 报价中 `recipient` 的普通 CALL（原生币转账，或 USDC、USDT、DAI、PYUSD 等的 `transfer(recipient, amount)`；Tempo（用户可以自己添加的网络）用 pathUSD）。Relay 的定价规则（`services/vela-relay/docs/fees.md`）：要求的金额 = `max(加价 × settlementGas × 上限价格, 最低费用 $0.01)`；客户端支付 `settlementGas × inBandFeePerGas[速度档]`；relay 未给出 `settlementGas` 时，支付 `3 × (verificationGasLimit + callGasLimit + preVerificationGas) × max(自己读到的 gas 价格, networkFeePerGas)`；两种情况都不低于报价的 `minimumAmount`。以稳定币付费时，按原生币一行的 `usdPrice` 换算原生币数额并向上取整（VELA-RELAY-API-001 §4.2；A.13.6）。Vela 客户端拒绝高于自身链上读数 3 倍的报价。不经 relay 时，任何外部账户都可以直接调用 `EntryPoint.handleOps`，此时可以不带付费子交易。
 
 ### A.8 服务与通信规范
 
@@ -497,8 +497,8 @@ validAfter、validUntil 为大端 6 字节，并已包含在 SafeOp 哈希中。
 | 方法                               | 参数                      | 回答                                                                                                                                           |
 | ---------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `vela_getInBandGasQuote`           | `[{safeAddress}]`         | 每种付费资产一行：`asset`（native/erc20）、`recipient`、`feeToken`、`balance`、`decimals`、`symbol`、`usdBalance`、`usdPrice`、`minimumAmount` |
-| `pimlico_getUserOperationGasPrice` | `[]`                      | 各速度档的 `maxFeePerGas`、`maxPriorityFeePerGas`、`inBandFeePerGas`                                                                           |
-| `eth_estimateUserOperationGas`     | `[op, entryPoint]`        | `verificationGasLimit`、`callGasLimit`、`preVerificationGas`、`settlementGas`                                                                  |
+| `pimlico_getUserOperationGasPrice` | `[]`                      | 各速度档的 `maxFeePerGas`、`maxPriorityFeePerGas`、`networkFeePerGas`，以及 relay 按 `settlementGas` 计费时的 `inBandFeePerGas`                |
+| `eth_estimateUserOperationGas`     | `[op, entryPoint]`        | `verificationGasLimit`、`callGasLimit`、`preVerificationGas`，以及 relay 按其计费时的 `settlementGas`                                          |
 | `eth_sendUserOperation`            | `[op, entryPoint, tier?]` | userOpHash                                                                                                                                     |
 | `eth_getUserOperationReceipt`      | `[userOpHash]`            | 回执                                                                                                                                           |
 
@@ -506,7 +506,7 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 **RPC 接口。** 读链使用公共 RPC（网络列表内置于客户端，见 `scripts/chain-rpcs.json`）或用户自己的节点：`eth_getCode`、`eth_call`（`getNonce`、`getOwners`、`getConfiguration`、余额）、`eth_getLogs`（UserOperationEvent，topic `0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`）。
 
-**必要的通信协议：SignThis**（规范：SIGNTHIS-PROTOCOL-001，其文本为 `services/signthis/SPEC.md`、`CHANNELS.md` 和 `DEPLOY.md`，协议 v1）。网页钱包的每个签名都在 SignThis 中确认。请求说明 challenge 由什么构成（配方），页面自己构建 challenge、与 `expect` 比较、逐项展示后签名。Vela 只打开经过核验的页面：获取 `<origin>/b/<H>/sign.html`（无缓存、无凭证、不跟随重定向），其 SHA-256 必须等于一个固定版本 H：`624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`（SignThis `25768ce`，当前打开的版本）或 `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895`（`d405c34`）。答复只有在以下五条全部成立时才被接受：`requestHash` 与 `id` 对应本次请求；`signer.version` 是固定版本且 `signer.rpId` 等于请求的 rpId；clientDataJSON 的 challenge 等于核心自己计算的值、`type` 正确、`origin` 正是请求交给的那个部署；authenticatorData 以 `sha256(rpId)` 开头并含 UV 位；签名能用账户的某把钥匙验证。SignThis 的 Chrome 扩展 ID 为 `akjipodoldpmankbgdefhiljmfjeemhl`。
+**必要的通信协议：SignThis**（规范：SIGNTHIS-PROTOCOL-001，其文本为 `services/signthis/SPEC.md`、`CHANNELS.md` 和 `DEPLOY.md`，协议 v1）。网页钱包的每个签名都在 SignThis 中确认；没有自己浏览器的客户端（例如 AI 智能体）以链接或待粘贴文本的形式把请求交给用户（A.13.2）。请求说明 challenge 由什么构成（配方），页面自己构建 challenge、与 `expect` 比较、逐项展示后签名。Vela 只打开经过核验的页面：获取 `<origin>/b/<H>/sign.html`（无缓存、无凭证、不跟随重定向），其 SHA-256 必须等于一个固定版本 H：`624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`（SignThis `25768ce`，当前打开的版本）或 `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895`（`d405c34`）。答复只有在以下五条全部成立时才被接受：`requestHash` 与 `id` 对应本次请求；`signer.version` 是固定版本且 `signer.rpId` 等于请求的 rpId；clientDataJSON 的 challenge 等于核心自己计算的值、`type` 正确、`origin` 正是请求交给的那个部署；authenticatorData 以 `sha256(rpId)` 开头并含 UV 位；签名能用账户的某把钥匙验证。SignThis 的 Chrome 扩展 ID 为 `akjipodoldpmankbgdefhiljmfjeemhl`。
 
 **解释（可选）。** SignThis 可以把请求交给解释器（默认 Elume），由用户在解释器自己的页面上打开；Elume 的 HTTP API 是 ELUME-API-001。Vela 钱包从不调用 Elume，账户的任何部分都不依赖它。
 
@@ -555,13 +555,13 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 
 ### A.11 验证规范
 
-**密码学测试向量、Signer 地址计算测试向量、账户地址计算测试向量、交易签名测试向量。** `docs/spec/VELA-ACCOUNT-001/vectors.json`：7 把测试钥匙（私钥公开，不得在真实网络上向其地址转账）；1、2、3、7 把钥匙的账户（含完整 setupData、saltNonce、CREATE2 salt、initCode、signer proxy 地址）；两组经链上 `getSigner` 核对的 signer proxy 地址；一笔完整的首次 UserOperation（3 钥匙账户 `0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a`、以太坊、带内 ETH 付费），含 SafeOp 哈希 `0x1ddc37b0f5f729b97b7e3e996517e90928e95c5d3822bca8150e042bf20751dc`、EntryPoint userOpHash `0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086`，以及钥匙 0（共享 Signer）与额外钥匙（signer proxy）各一个 WebAuthn 断言和签名编码；高 s 到低 s 的规范化；一个 SafeMessage 哈希；以及两个真实账户（以太坊 `0x88cCA0EeDbF2C4426110bbFc998F048689266894`，Gnosis `0x509eaA52ff83FCfa74148549EFb397B6B1dAe74a`）从链上读出的钥匙和由此推导出的地址。
+**密码学测试向量、Signer 地址计算测试向量、账户地址计算测试向量、交易签名测试向量。** `docs/spec/VELA-ACCOUNT-001/vectors.json`：7 把测试钥匙（私钥公开，不得在真实网络上向其地址转账）；1、2、3、7 把钥匙的账户（含完整 setupData、saltNonce、CREATE2 salt、initCode、signer proxy 地址）；两组经链上 `getSigner` 核对的 signer proxy 地址；一笔完整的首次 UserOperation（3 钥匙账户 `0x0eAfDd9B06F60bee238c3Aeaec02e9838237d92a`、以太坊、带内 ETH 付费），含 SafeOp 哈希 `0x1ddc37b0f5f729b97b7e3e996517e90928e95c5d3822bca8150e042bf20751dc`、EntryPoint userOpHash `0x8d2c584c352d7898cfe67250dda7adb9324534d1f1a7636c0371d8521f07d086`，以及钥匙 0（共享 Signer）与额外钥匙（signer proxy）各一个 WebAuthn 断言和签名编码；高 s 到低 s 的规范化；一个 SafeMessage 哈希；A.13 的完整示例（`walkthrough`：passkey 的创建、地址、以太坊上的第一笔操作和之后在 Base 上的一笔操作，含每个请求、答复和编码）；以及两个真实账户（以太坊 `0x88cCA0EeDbF2C4426110bbFc998F048689266894`，Gnosis `0x509eaA52ff83FCfa74148549EFb397B6B1dAe74a`）从链上读出的钥匙和由此推导出的地址。
 
 **规范与代码的一致性（持续集成）。**
 
 - `rust/crates/vela-core/tests/spec_account_001.rs`：parameters.json 中的每个地址、版本、选择器、类型字符串、有效期、rpId、服务默认值必须等于核心使用的值；vectors.json 必须由核心逐字节重新生成；向量中的签名必须能验证。
 - `app-web/vela-wallet/src/lib/services/spec-account-001.test.ts`：网页钱包使用的合约地址、它在 TypeScript 中组装的签名（含 12 字节有效期前缀）、SafeOp 与 SafeMessage 哈希、以及它向浏览器请求的 WebAuthn 参数必须等于规范。
-- `scripts/spec/independent-client.mjs`：一个只依据本规范编写的独立实现，离线重新计算全部向量，并对照 VELA-RELAY-API-001 检查它发给 relay 的请求（110 项）。
+- `scripts/spec/independent-client.mjs`：一个只依据本规范编写的独立实现，离线重新计算全部向量（包括 A.13 的示例），并对照 VELA-RELAY-API-001 检查它发给 relay 的请求（174 项）。
 - 接口规范：`scripts/spec/check-interface-specs.mjs`（它们的示例与 schema），以及每个接口两侧的测试：relay、SignThis、Elume 各自的测试和网页钱包的测试（`app-web/vela-wallet/src/lib/services/spec-relay-api-001.test.ts`、`app-web/vela-wallet/src/lib/signing/spec-signthis-protocol-001.test.ts`）。
 
 **合约部署及权限验证。** `scripts/spec/verify-account-001-onchain.mjs`（只读）。
@@ -591,9 +591,350 @@ REST：`GET /v1/treasury/{chainId}`、`GET /v1/account/{chainId}/{safe}`。op �
 - **接口规范：** VELA-RELAY-API-001（`docs/spec/VELA-RELAY-API-001/`）、SIGNTHIS-PROTOCOL-001（`docs/spec/SIGNTHIS-PROTOCOL-001/`）、ELUME-API-001（`docs/spec/ELUME-API-001/`）。
 - **构建及部署说明：** `services/vela-relay/README.md`、`services/signthis/DEPLOY.md`、`docs/RELEASING.md`。
 - **安全审计报告：** Safe 合约及其模块的审计报告见各自仓库；Vela 自己的代码没有第三方审计。
-- **公开测试结果：** 本附录 A.11；持续集成中的 `spec_account_001` 测试和独立客户端。
+- **公开测试结果：** 本附录 A.11；持续集成中的 `spec_account_001` 测试和独立客户端；在本地运行的智能体验收环境 `scripts/spec/agent-acceptance`（A.13）。
 - **外部标准的固定版本：** ERC-4337（EntryPoint v0.7）、EIP-712、EIP-1271、ERC-6492、EIP-1014（CREATE2）、W3C WebAuthn Level 2（2021-04-08 推荐标准）、RIP-7212 与 EIP-7951（P256VERIFY）、SEC 1 v2（点编码）、RFC 6979（仅用于让测试向量可重现）。
 - **独立保存：** 保存本页、`docs/spec/VELA-ACCOUNT-001/parameters.json`、`vectors.json`、上述接口规范（连同 SignThis 的 `SPEC.md`、`CHANNELS.md`、`DEPLOY.md`）以及上述合约源代码的对应版本，即可在没有 Vela 网站和仓库的情况下实现和验证本规范。
+
+### A.13 智能体操作流程
+
+_Agent walkthrough_
+
+本节写给代替用户操作的程序——ChatGPT、Claude Code 这样的 AI 智能体，脚本或机器人——也写给想一步一步看清一个 Vela 账户从创建到使用全过程的人。本节不对账户本身增加任何规则：所有数值都出自 A.1–A.12 和 A.8 列出的接口规范，措辞不一致时以它们为准。本节补充的是：顺序、确切的操作步骤、每一步要对用户说什么，以及智能体不得做的事。示例（A.13.13）中的每个值都是真实的，都在 `vectors.json` 的 `walkthrough` 中，由 Vela 核心生成和校验，并由 `scripts/spec/independent-client.mjs` 重新计算。MUST、MUST NOT 的含义同 RFC 2119。
+
+**智能体有什么，永远没有什么。** 它有一个 HTTP 客户端，所用每条链的一个 JSON-RPC 端点（任何服务商均可，最好是用户自己的），一个 Vela Relay（默认 `https://vela-relay-cf.getvela.app`，或用户自己运行的），以及一位能在存有 passkey 的浏览器里打开链接、再把文本复制回来的用户。它自己不需要浏览器。它永远没有私钥：passkey 留在用户的认证器中，智能体只会看到公钥和签名。
+
+**给程序用的文件。** getvela.app 以 Markdown 提供本页，`https://getvela.app/whitepaper.md`（中文：`/zh/whitepaper.md`），并在固定地址提供本页引用的每个文件，在 `https://getvela.app/llms.txt` 中逐个列出、各附一行说明：`/spec/VELA-ACCOUNT-001/parameters.json` 和 `vectors.json`；`/spec/VELA-RELAY-API-001/openrpc.json`；`/spec/SIGNTHIS-PROTOCOL-001/request.schema.json`、`answer.schema.json`、`normative.json` 以及 SignThis 的规范性文本（`SPEC.md`、`CHANNELS.md`、`DEPLOY.md`）；`/spec/ELUME-API-001/openapi.json`；以及各规范的 `README.md`。它们与仓库中的文件逐字节相同。
+
+**账户记录。** 对每个账户，智能体保存：地址；rpId；创建其 passkey 的 SignThis 端点；每把 passkey 的 Credential ID 和公钥 `04 ‖ x ‖ y`，以及哪一把是钥匙 0；是否已保存到以太坊。这些都不是秘密。用户也应保存地址和端点：账户保存到以太坊后，任何客户端凭地址和一把 passkey 就能重新找到它（A.9）。
+
+#### A.13.1 选择并检查 SignThis 端点
+
+每一次签名都在用户打开的 SignThis 页面上完成。智能体决定用哪个部署：Vela 自己的，或用户自己运行的。在给用户任何链接之前，它先下载该部署的页面，检查其哈希是本规范固定的某个版本。这样它永远不会把用户带到被人改过的页面；而且每次给链接前都重新检查。
+
+1. 端点就是一个 origin，别无其他：`https://<host>[:port]`，或用户本机上的部署 `http://localhost[:port]`（浏览器把 `localhost` 视为安全上下文）。Vela 的端点是 `https://signthis.getvela.app`。`https://signthis.dev` 是 SignThis 的演示，MUST NOT 用于 Vela 账户。
+2. **rpId。** 新账户的 rpId 是端点的主机名，或按标签逐级包含该主机名、且至少两个标签的域名：`signthis.getvela.app` → `getvela.app`；`sign.example.com` → `example.com` 或 `sign.example.com`；`localhost` → `localhost`（SIGNTHIS-PROTOCOL-001 §4.1）。Vela 自己的账户使用 `getvela.app`。已有账户只能在主机名等于其 rpId 或位于其下的端点上签名；一个都没有时，停下并如实说明：passkey 只能在它自己的 rpId 下使用。
+3. **固定版本**是 A.8 中的 `H`（`parameters.json` 的 `services.signThisWebVersions`）：打开 `624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`；在两个列出的版本上生成的答复都可接受。部署自己的 `releases.json` 只是它对自己的说法，不是固定版本。
+4. **每次给链接前**，获取 `<origin>/b/<H>/sign.html`：不用缓存，不带 Cookie 或其他凭据，不跟随重定向；计算响应体的 SHA-256。只有恰好等于 `H`，智能体才可以使用 `<origin>/b/<H>/sign.html`。哈希不同、重定向（任何 3xx）、出错或无响应：拒绝，并且绝不退回使用未经检查的页面（SIGNTHIS-PROTOCOL-001 §4.2）。
+
+对用户说：_"我已核对 https://signthis.getvela.app 提供的是未经改动的 SignThis 版本 624cc5a6。"_ 检查失败时：_"https://… 提供的不是我能核验的 SignThis 版本（其页面哈希为 …），我不会让你去那里。"_
+
+#### A.13.2 把请求交给用户，再取回答复
+
+SignThis 从链接本身的 `#` 之后读取请求，所以请求不会到达服务器。用户打开链接，阅读页面所示内容，确认，用 passkey 签名。页面随后以文本显示答复；用户复制并交还给智能体——粘贴到对话中，或用智能体能接收文本的任何方式。
+
+1. **请求**是一个 UTF-8 JSON 对象（SIGNTHIS-PROTOCOL-001 `request.schema.json`；SPEC §1）：`v: 1`；`id`，每次请求新取 16 个随机字节，写成 `0x` 加 32 个小写十六进制数字；`method`；`rpId`，即账户的 rpId；`params`；可选的 `claims`，是智能体自己的话，页面将其作为“声明”显示，例如 `{"requester": "<智能体名称>"}`。只序列化一次，并保存这串确切的字节：`requestHash` 是它们的 SHA-256，答复与之绑定。
+2. **链接**（URL 通道，CHANNELS §1，不带应用标识）为 `<origin>/b/<H>/sign.html#r=`，后接请求字节的 base64url（RFC 4648 §5），不加填充。链接 SHOULD 小于 8 KB；本节的每个请求都满足。（更长的请求加 `&z=1`，并以 raw DEFLATE 压缩字节。）
+3. **页面会显示什么**，以便智能体事先告诉用户：一行说明该链接没有指明应用、任何人都能做出这样的链接（这是预期的：页面无从知道链接是谁写的）；签名的内容，以页面自己计算出的事实显示；智能体的 `claims` 标为“未经核实”；8 位指纹（challenge 的前 4 个字节）；账户在某个网络上的第一笔操作，还有一个需要勾选的框。passkey 签名后，页面可能尝试打开一个 `signthis://` 地址，在没有此类应用的电脑上不会有任何反应；答复在标题为“Answer”（简体中文界面为“答复”）的框中，带“Copy”按钮。
+4. **答复**以下列三种形式之一返回，均先还原为答复的 JSON：JSON 本身（链接方式下 Copy 得到的内容）；`-----BEGIN SIGNTHIS ANSWER-----` 与 `-----END SIGNTHIS ANSWER-----` 之间的文本块（base64url 行，粘贴通道）；或地址 `signthis://sign-result?r=<base64url>`（页面按钮的链接）。其他任何文本都不是答复。答复须通过 A.13.7 的检查后才能使用。
+5. **无法使用链接时**（聊天工具截断长链接、浏览器拒绝打开），使用粘贴通道（CHANNELS §4）：用户打开不带任何后缀的 `<origin>/b/<H>/sign.html`，选择“Or paste a request as text”，粘贴智能体给出的文本块——`-----BEGIN SIGNTHIS REQUEST-----`，请求字节的 base64url（每行 64 个字符），`-----END SIGNTHIS REQUEST-----`；答复以 `SIGNTHIS ANSWER` 文本块返回，Copy 是主按钮。端点同样要先检查。
+
+对用户说：_"请在存有你 passkey 的浏览器中打开这个链接。核对页面显示的内容：[这笔操作做什么]，指纹 [8 位十六进制]。一致就确认并使用 passkey，然后点 Answer 下面的 Copy，把答复粘贴到这里。有任何不同，请选择 Do not sign 并告诉我。"_
+
+#### A.13.3 创建 passkey
+
+账户的 Owner 是一把 passkey。用户在 SignThis 上创建它；智能体收到的是公钥，永远收不到私钥。创建仪式的 challenge 不授权任何事，只让这次仪式独一无二。
+
+1. 请求：`method: "create"`；`params.name`，用户将在 passkey 列表中看到的名称（Vela 限制在 27 字节以内，A.2）；`params.algs: [-7]`；`params.challenge: {"op":"text","text":"vela-create-<unix 毫秒>-<16 位随机十六进制>"}`；`params.expect`，`0x` 加该文本 UTF-8 字节的十六进制。账户已有钥匙时，`params.exclude` 列出它们的 Credential ID。
+2. 给出链接、取回答复（A.13.2）；按创建的规则接受（A.13.7）。
+3. **公钥**从 attestation 中读取，绝不凭页面的说法（A.1）。`attestationObject` 是 CBOR，一个含 `fmt`、`attStmt`、`authData` 的映射。`authData` 为 `rpIdHash(32) ‖ flags(1) ‖ signCount(4) ‖ AAGUID(16) ‖ credentialIdLength(2，大端) ‖ credentialId ‖ COSE_Key`；flags MUST 包含 UV（`0x04`）和 AT（`0x40`）；`credentialId` MUST 等于 `result.credential.id`；COSE_Key MUST 为 `{1: 2, 3: -7, -1: 1, -2: x, -3: y}`，x、y 各 32 字节，且为 P-256 曲线上的点。`result.credential.publicKey`（SubjectPublicKeyInfo）MUST 等于 `0x3059301306072a8648ce3d020106082a8648ce3d030107034200` 后接 `04 ‖ x ‖ y`；不等则拒绝。不读取 attestation statement：Vela 账户不信任任何 attestation。
+4. 记录 Credential ID、公钥、rpId 和端点。
+
+对用户说：_"你的 passkey 已创建。我只有它的公钥；私钥从不离开你的认证器。"_
+
+#### A.13.4 计算地址
+
+地址只由公钥决定，在链上还没有任何东西之前就能算出，并且在所有网络上相同。
+
+只有一把钥匙时，它就是钥匙 0，地址是 A.5 的公式作用于 A.3 的 setupData，`saltNonce = keccak256(x ‖ y)`。有多把钥匙时（最多 7 把，每把都按 A.13.3 创建），钥匙 0 是第一把，其余按 A.5 的创始顺序排列。使用前先用 `vectors.json`（`addresses`）核对实现：单独的钥匙 1 得到 `0xFEF608d14C104eCC10E610cFF81759378338292E`。
+
+在账户保存之前，对用户这样说（意思不变即可）：_"你的 Vela 地址是 0x…，在所有网络上相同。它目前还不可恢复：在它在以太坊主网上的第一笔交易确认之前，它的设置只记录在我这里。请保存这个地址，以及你用的是哪个 SignThis。保存之前，只在以太坊上收款。"_
+
+#### A.13.5 资金与链上读取
+
+账户自己付手续费，从它在发送所在网络上的持有中支付。它的第一笔交易必须在以太坊上，所以它首先需要以太坊上的 ETH，或 relay 接受的稳定币。
+
+- **读取**，通过智能体自己的该链 JSON-RPC 端点：`eth_getCode(address)`（`0x`：在该链上未部署）；nonce，对 EntryPoint 调用 `eth_call`，数据为 `0x35567e1a ‖ 地址（32 字节）‖ 0（32 字节）`（`getNonce(address, 0)`）；余额，`eth_getBalance` 和 ERC-20 `balanceOf`（`0x70a08231`）。
+- **报价**，`vela_getInBandGasQuote [{"safeAddress": address}]`（`POST {relay}/{chainId}`，VELA-RELAY-API-001 §4.3）：relay 在该链上接受哪些资产付费、账户各持有多少，以及手续费的收款地址 `recipient`。
+- 向用户索要缺少的部分：手续费（A.13.6）留出余量，加上他们打算发送的金额。
+
+对用户说：_"要把账户保存到以太坊，请向以太坊主网上的 0x… 转入约 [金额] ETH（或 USDC、USDT、DAI、PYUSD）。第一笔交易会从中支付自己的手续费。"_
+
+#### A.13.6 构造交易
+
+一笔交易是一个 ERC-4337 UserOperation。它在自身内部向 relay 付费：批处理的最后一笔调用就是手续费。所以智能体先向 relay 询问 gas 数据，算出手续费，再构造要签名的操作。对链 `C` 上的一笔操作：
+
+1. **已部署？** 在 `C` 上调用 `eth_getCode(address)`。没有代码且 `C` 不是 1 时，先执行 A.13.10；其检查不通过就停止。
+2. **initCode**，仅当账户在 `C` 上没有代码时：`factory` = SafeProxyFactory，`factoryData` = `createProxyWithNonce(SafeL2, setupData, saltNonce)`（A.5）。`C` = 1 时由创始钥匙构造；其他链上由从以太坊读取的钥匙构造（A.13.10）。
+3. **nonce**：`C` 上的 `getNonce(address, 0)`。
+4. **调用**：用户要求的内容，每笔都是 CALL（operation 0）——币的转账（`to`、`value`、空数据），或合约调用，如 ERC-20 `transfer(to, amount)`（`0xa9059cbb`）。以太坊上的第一笔操作可以没有自己的调用；它照样部署账户。
+5. **用于估算的草稿**：先是调用，再是一条占位付费子交易，把一个单位的付费资产转给账户自己（原生币：向该地址转 `value` 1；代币：`transfer(address, 1)`）。`callData` = `executeUserOp(MultiSend, 0, multiSend(packed), 1)`，每条 operation 均为 0——经 Vela Relay 时一律采用这种形式，即便只有一笔调用（VELA-RELAY-API-001 §4.1）。限额：账户在 `C` 上没有代码时 `verificationGasLimit` 为 2,000,000，否则 300,000；`callGasLimit` 200,000；`preVerificationGas` 100,000；`maxFeePerGas` = `maxPriorityFeePerGas` = 0。`signature`：与真实签名等长、但验证不通过的占位签名——`validAfter(6) = 0 ‖ validUntil(6) = 0 ‖` A.7 的合约签名，verifier 为将要签名的钥匙的 verifier，`authenticatorData` = `SHA-256(rpId) ‖ 05 ‖ 00000000`，`clientDataFields` = `"origin":"<端点 origin>","crossOrigin":false`，r = s = 1。
+6. **估算**：`eth_estimateUserOperationGas [draft, EntryPoint]` → `verificationGasLimit`、`callGasLimit`、`preVerificationGas`，以及 relay 按其计费时的 `settlementGas`。
+7. **Gas 价格**：`pimlico_getUserOperationGasPrice []` → 各档的 `maxFeePerGas`、`networkFeePerGas`，以及 relay 按 `settlementGas` 计费时的 `inBandFeePerGas`。使用 `standard` 档，并在提交时指名。同时读取该链自己的 `eth_gasPrice`；`networkFeePerGas` 超过其三倍时拒绝。
+8. **签入的限额**（Vela 的规则，`user_op::in_band_gas_limits`）：relay 返回的三个数值原样使用；但账户在 `C` 上没有代码时，`callGasLimit` 至少 100,000；若 relay 还未给出 `settlementGas`，`verificationGasLimit` 至少 2,000,000。
+9. **手续费**，以原生币计：有 `settlementGas` 时为 `settlementGas × inBandFeePerGas[standard]`；没有时为 `3 × (verificationGasLimit + callGasLimit + preVerificationGas) × max(自己读到的 gas 价格, networkFeePerGas[standard])`，用第 8 步的限额；且不低于原生币一行的 `minimumAmount`。用报价中的稳定币付费时：原生币数额 × 原生币一行的 `usdPrice` ÷ 该稳定币一行的 `usdPrice`，换算到该代币的小数位，向上取整，且不低于该行的 `minimumAmount`。账户 MUST 持有手续费和要发送的金额。
+10. **操作**：先是调用，最后是付给报价中 `recipient` 的手续费子交易（原生币：`value` = 手续费；代币：在该行的 `feeToken` 上 `transfer(recipient, fee)`）；`callData` 同第 5 步；限额同第 8 步；两项费用均为 0；`validAfter` = 0，`validUntil` = 当前时间 + 1800 秒——绝不为 0，也绝不更晚。
+11. **SafeOp 哈希**（A.7）：EIP-712，域 `{chainId: C, verifyingContract: Safe4337Module}`，类型 `SafeOp`，`initCode` = `factory ‖ factoryData` 或为空，`paymasterAndData` 为空，`entryPoint` 为 EntryPoint v0.7。
+
+报价只是某一时刻的读数：用户几分钟内没有签名时，重新报价、重新构造（VELA-RELAY-API-001 §4.2）。`validUntil` 在提交前就已过去的操作会被 EntryPoint 拒绝（AA22）：重新构造，再请用户签名。
+
+#### A.13.7 请用户签名，并接受答复
+
+用户在 SignThis 上用 passkey 对 SafeOp 哈希签名。页面不会直接相信这个哈希：它用操作的各个字段重新计算，并显示这些字段做什么。同样，智能体也不直接相信答复。
+
+**请求**：`method: "get"`；`params.challenge`，把 SafeOp 写成每个值都逐一给出的 EIP-712 数据——`{"op": "eip712", "domain": {"chainId": C, "verifyingContract": "<Safe4337Module>"}, "types": {"SafeOp": [A.7 类型字符串中的 13 个字段，按顺序]}, "primaryType": "SafeOp", "message": {…}}`，地址和字节为小写 `0x` 十六进制，整数为十进制字符串，`chainId` 为 JSON 数字（SPEC §3.1）；`params.expect`，即 SafeOp 哈希；`params.credentials`，`[{"id": "<Credential ID>"}]`。页面自己计算哈希；与 `expect` 不同时答复 `mismatch`，什么也不签。
+
+**用户会看到什么**：账户在某个网络上的第一笔操作，最先显示“Create an account”，含其 Owner 和 passkey 的 x、y，以及一个需要勾选的框；然后是每笔调用（例如“Send tokens 25 USDC”，以及作为转给 relay 收款地址的手续费），账户、网络、“Valid until”，以及指纹，即 SafeOp 哈希的前 4 个字节。在用户打开链接前就告诉他们会看到什么。
+
+**接受答复**（SIGNTHIS-PROTOCOL-001 §4.3）。以下各项 MUST 全部成立；任何一项不成立，就丢弃答复，告诉用户哪项检查未通过，并且绝不使用它：
+
+1. 能解析为 JSON 并符合 `answer.schema.json`；`id` 是待处理请求的 id；`requestHash` 是该请求发出时确切字节的 SHA-256；
+2. 含 `result`，而不是 `error`（A.13.11）；
+3. `signer.version` 是固定版本（A.8），`signer.rpId` 是请求的 rpId；
+4. `clientDataJSON`（先十六进制解码，再按 UTF-8）能够解析；其 `type` 为 `webauthn.get`（创建时为 `webauthn.create`）；其 `challenge` 是智能体自己计算的 challenge 的 base64url（不加填充）——绝不取自 `result.challenge`；
+5. 其 `origin` 恰好是链接所在端点的 origin；
+6. `authenticatorData`（创建时为 attestation 中的）以 rpId 的 SHA-256 开头，flags 包含 `0x04`（用户已验证）；
+7. 签名在账户的公钥下验证通过：对 `SHA-256(authenticatorData ‖ SHA-256(clientDataJSON))` 的 ECDSA P-256 签名，即返回的 DER `signature`；创建时，公钥在曲线上（A.13.3）。
+
+#### A.13.8 编码签名
+
+这就是 A.7，写成步骤。严格解析 DER `signature` 得到 r、s；s > n/2 时以 n − s 代替。`clientDataFields` 是 `clientDataJSON` 中 `{"type":"webauthn.get","challenge":"<challenge>",` 之后、末尾 `}` 之前（不含）的文本（不是这种形式的 clientDataJSON 一律拒绝）。`data = abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)`。合约签名为 `verifier（32 字节，左补零）‖ 65（32 字节）‖ 00 ‖ data 长度（32 字节）‖ data`，钥匙 0 的 verifier 是 SafeWebAuthnSharedSigner，其他钥匙是各自的 signer proxy。`userOp.signature = validAfter（6 字节）‖ validUntil（6 字节）‖ 合约签名`，使用该操作自己的有效期。
+
+#### A.13.9 提交并跟踪
+
+Relay 把操作放入队列，稍后用它自己的交易发出；它立即返回操作的哈希。是否真的发生，只有链上说了算。
+
+1. `eth_sendUserOperation [op, EntryPoint, "standard"]` → userOpHash。自己也计算一遍（EntryPoint v0.7 的 `getUserOpHash`），并跟踪自己算出的那个。
+2. 每隔几秒调用 `eth_getUserOperationReceipt [userOpHash]`：待处理时为 `null`；之后得到含 `success`、`receipt.transactionHash`、`receipt.blockNumber` 的回执。`pimlico_getUserOperationStatus [userOpHash]` 说明当前状态（`queued`、`submitted`、`included`、`rejected`、`failed`）以及被拒绝的原因（`rejection_reason`，VELA-RELAY-API-001 §7）。Relay 只在一小时内记得一笔操作。
+3. 通过智能体自己的端点在链上确认：在回执所在区块，对 EntryPoint 用主题 `UserOperationEvent`（`0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f`）和 userOpHash 调用 `eth_getLogs`；事件的 `success`（其 data 的第二个字）MUST 为 1。部署账户的操作还会发出 `AccountDeployed`（主题 `0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d`，其后为 userOpHash 和账户地址）。
+4. 只有在此之后，才告诉用户发生了什么。
+
+**已保存。** 账户只有在其以太坊代码按 A.6 的方式得到确认后，才算已保存到以太坊——即可恢复（5.7）：两个独立服务商的 `eth_getCode`，或其自身部署操作的回执及链上读到的 `AccountDeployed` 事件。然后对用户说：_"你的账户已保存到以太坊（交易 0x…）。它现在可以恢复了：凭地址和你的 passkey，任何依据本规范编写的客户端都能重新找到它。现在可以在其他网络上使用它了。"_
+
+#### A.13.10 之后的交易，在任何网络上
+
+账户的配置现在记录在以太坊上，其他所有网络都从那里读取，而不是从智能体的记忆里读取。在另一个网络上的第一笔操作，会用相同的钥匙在那里部署账户，所以地址相同。
+
+1. **规则**（A.6）：账户在以太坊上没有代码时，带 initCode 的操作 MUST NOT 在任何其他链上提交——不经任何 relay，也不由任何人提交。按 A.13.9 的方式确认以太坊上的代码；无法确认时拒绝：_"你的账户还没有保存到以太坊。它的第一笔交易必须在以太坊主网上。"_ Vela 的 relay 也会拒绝这样的操作（`-32040`），但智能体 MUST NOT 依赖这一点。
+2. **在以太坊上读取钥匙**：对账户调用 `getOwners()`（`0xa0e67e2b`）；对 Owner SafeWebAuthnSharedSigner，调用它的 `getConfiguration(account)`（`0xc44b11f7`）；对其余每个 Owner，调用它自己的 `getConfiguration()`（`0x6bd50cef`）。共享 Signer 的钥匙为钥匙 0，其余按 `x ‖ y` 排序。它们 MUST 推导出账户的地址（A.5）；否则拒绝：_"以太坊上的钥匙推导不出这个地址，我不会为它构造任何交易。"_
+3. 用这些钥匙构造操作（A.13.6，使用 `C` 上的 nonce），请用户签名，提交并跟踪。账户在 `C` 上有代码之后，它在那里的操作不再带 initCode。
+
+#### A.13.11 出错时
+
+Relay 的错误（VELA-RELAY-API-001 §5、§7、§8）：
+
+| 答复                                                                              | 含义                                                                          | 智能体怎么做                                                                                                                          |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `-32040`，`not_saved_to_ethereum`                                                 | 账户在以太坊上没有代码，却在 1 以外的链上带了 initCode。什么都没有发出        | 先保存到以太坊（A.13.10）                                                                                                             |
+| `-32041`，`ethereum_unreadable`                                                   | Relay 无法读取以太坊进行检查。什么都没有发出                                  | 过一会儿，在有效期内再次发送同一笔已签名的操作。不要请用户重新签名                                                                    |
+| `-32602`，`nonce_in_flight`                                                       | 账户的另一笔操作占用了这个 nonce                                              | 跟踪 `data.existingHash` 直到它结束；然后读取 nonce，重新构造                                                                         |
+| `-32602`，其他                                                                    | 请求格式有误：智能体的错                                                      | 改正；重新构造，再请用户签名                                                                                                          |
+| `-32500`                                                                          | 估算会回滚（`data` 说明原因：常见的是余额不足），或缺少付费子交易、低于最低额 | 请用户补充资金，或重新报价、重新构造                                                                                                  |
+| `-32000`                                                                          | Relay 暂时无法答复                                                            | 稍后再试，遇“temporarily unavailable”至少等 30 秒。调用 `eth_sendUserOperation` 之后，先跟踪自己算出的 userOpHash，再下“未发出”的结论 |
+| `-32601`                                                                          | 不是 relay 的方法                                                             | 检查 relay 的地址                                                                                                                     |
+| `rejection_reason` `fee_below_market`、`fee_below_minimum`、`fee_payment_invalid` | 手续费不够网络费用或最低额                                                    | 重新报价、构造，再请用户签名                                                                                                          |
+| `rejection_reason` `nonce_used`                                                   | 另一笔操作先用掉了这个 nonce                                                  | 读取 nonce，重新构造，再请用户签名                                                                                                    |
+| `rejection_reason` `simulation_failed`、`reverted_onchain`                        | 会失败，或已在链上失败（此时手续费已付）                                      | 告诉用户哪里失败；不要原样重复                                                                                                        |
+| AA22                                                                              | 有效期已过                                                                    | 用新的有效期重新构造，再请用户签名                                                                                                    |
+
+SignThis 的拒绝（`error.code`，SPEC §6）：
+
+| 代码                         | 含义                                                          | 智能体怎么做                                             |
+| ---------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- |
+| `user_rejected`              | 用户拒绝了，或提示超时                                        | 问用户想怎么做；未经询问不再发送                         |
+| `mismatch`                   | 页面算出的 challenge 不是智能体的 `expect`                    | 智能体的错：停下并改正。绝不为了绕过它而请用户签别的东西 |
+| `refused`                    | 页面不肯签（`reason`：`delegatecall_target`、`no_expiry` 等） | 改正请求；绝不绕过规则                                   |
+| `malformed`、`unsupported`   | 请求无法读取，或用了该页面没有的功能                          | 改正请求                                                 |
+| `wrong_rp`                   | 这个端点不能为该 rpId 签名                                    | 换一个兼容的端点（A.13.1）                               |
+| `not_discoverable`、`failed` | 认证器做不到                                                  | 用户可以重试，或换一个认证器                             |
+
+#### A.13.12 智能体不得做的事（MUST NOT）
+
+- 索要、接受、生成或保存私钥、助记词或恢复码。Vela 账户没有这些东西可给；有人主动提供时，不要使用。
+- 把用户带到未通过 A.13.1 检查的端点，或因为之前检查通过就跳过这次检查。
+- 接受任何一项 A.13.7 检查未通过的答复，把答复用于它所属请求以外的请求，或重复使用请求 `id`。
+- 在账户于以太坊上没有代码时，自己或让任何人在以太坊以外的链上提交带 initCode 的操作。在以太坊部署得到确认（A.13.9）之前，称账户“可恢复”或“已保存”。
+- 请用户签署这样的操作：`validUntil` 为 0 或晚于当前时间 + 1800 秒；经 Vela Relay 时 `maxFeePerGas` 不为 0；手续费付给报价中 `recipient` 以外的任何人，或多于 A.13.6 的规则所给出的数额。
+- 在批处理中加入 MultiSend 外层以外的任何 DELEGATECALL，或任何改变账户 Owner、阈值、模块、guard、fallback handler 或 singleton 的调用（A.10）。
+- 向用户描述的操作与页面将显示的不一致；催促用户确认，或不读就勾选。
+- 在链上读到 `success` = 1 的 `UserOperationEvent` 之前，告诉用户钱已转出。
+- 未告诉用户，就把请求交给任何其他方，包括解释器。
+- 在真实网络上向 `vectors.json` 中测试钥匙的地址发送任何东西：它们的私钥是公开的。
+
+#### A.13.13 完整示例
+
+以下是真实数值，全部在 `vectors.json` → `walkthrough` 中。用户 Alice 让一个智能体（“Example agent”）在 Vela 的 SignThis 上创建 Vela 账户，保存到以太坊，然后在 Base 上发送 25 USDC。她的 passkey 是 A.11 的测试钥匙 1，以便每个签名都能复现；它的私钥是公开的，所以**绝不要向这个地址发送任何东西**。Gas 估算来自本地 Vela Relay（以太坊和 Base 的分叉）；gas 价格和报价来自 Vela 的 relay，自己读到的 gas 价格来自公共 RPC，对应 2026 年 12 月 14 日以太坊区块 26,628,599 和 Base 区块 70,309,555。`validUntil` 固定在 2100 年，使这些操作在分叉上仍可执行；智能体签名时用当前时间 + 1800。
+
+**1. 端点。** `GET https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html`；响应体的 SHA-256 为 `624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f`，是固定版本：检查通过。rpId 为 `getvela.app`。
+
+**2. passkey。** 请求，即发出的确切字节：
+
+```text
+{"claims":{"requester":"Example agent"},"id":"0xf482734ca181aa7aeecf2dbf9e90bfad","method":"create","params":{"algs":[-7],"challenge":{"op":"text","text":"vela-create-1797206400000-5a17c0ffee5a17c0"},"expect":"0x76656c612d6372656174652d313739373230363430303030302d35613137633066666565356131376330","name":"Alice"},"rpId":"getvela.app","v":1}
+```
+
+其 SHA-256，即 `requestHash`，为 `0xc28be939e52e02cccb4c6a9318ea44db979d47c325a7277ee14812908f34b234`。交给 Alice 的链接：
+
+```text
+https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html#r=eyJjbGFpbXMiOnsicmVxdWVzdGVyIjoiRXhhbXBsZSBhZ2VudCJ9LCJpZCI6IjB4ZjQ4MjczNGNhMTgxYWE3YWVlY2YyZGJmOWU5MGJmYWQiLCJtZXRob2QiOiJjcmVhdGUiLCJwYXJhbXMiOnsiYWxncyI6Wy03XSwiY2hhbGxlbmdlIjp7Im9wIjoidGV4dCIsInRleHQiOiJ2ZWxhLWNyZWF0ZS0xNzk3MjA2NDAwMDAwLTVhMTdjMGZmZWU1YTE3YzAifSwiZXhwZWN0IjoiMHg3NjY1NmM2MTJkNjM3MjY1NjE3NDY1MmQzMTM3MzkzNzMyMzAzNjM0MzAzMDMwMzAzMDJkMzU2MTMxMzc2MzMwNjY2NjY1NjUzNTYxMzEzNzYzMzAiLCJuYW1lIjoiQWxpY2UifSwicnBJZCI6ImdldHZlbGEuYXBwIiwidiI6MX0
+```
+
+她复制回来的内容：
+
+```text
+{"v":1,"id":"0xf482734ca181aa7aeecf2dbf9e90bfad","requestHash":"0xc28be939e52e02cccb4c6a9318ea44db979d47c325a7277ee14812908f34b234","signer":{"version":"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f","rpId":"getvela.app"},"result":{"credential":{"id":"0xd8f46c5821cad85dfdc49e44f71c3167","alg":-7,"publicKey":"0x3059301306072a8648ce3d020106082a8648ce3d03010703420004034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e","attestationObject":"0xa363666d74646e6f6e656761747453746d74a06861757468446174615894a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3494500000000000000000000000000000000000000000010d8f46c5821cad85dfdc49e44f71c3167a5010203262001215820034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7522258200a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e","clientDataJSON":"0x7b2274797065223a22776562617574686e2e637265617465222c226368616c6c656e6765223a22646d56735953316a636d5668644755744d5463354e7a49774e6a51774d4441774d43303159544533597a426d5a6d566c4e5745784e324d77222c226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d","transports":["internal","hybrid"],"attachment":"platform","discoverable":true}}}
+```
+
+A.13.7 的检查全部通过。attestation 的 `authData` 含 Credential ID `0xd8f46c5821cad85dfdc49e44f71c3167` 和 COSE 公钥，其点为
+
+```text
+0x04034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e
+```
+
+`publicKey` 为 SPKI 前缀后接同一个点。
+
+**3. 地址。** 一把钥匙，所以 `saltNonce` = keccak256(x ‖ y) = `0xe35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df51683`，地址为 `0xFEF608d14C104eCC10E610cFF81759378338292E`。智能体告诉 Alice 账户尚不可恢复，并请她在以太坊上转入 ETH。
+
+**4. 保存到以太坊。** 在链 1 上 `eth_getCode` 返回 `0x`，nonce 调用 `{"to":"0x0000000071727De22E5E9d8BAf0edAc6f37da032","data":"0x35567e1a000000000000000000000000fef608d14c104ecc10e610cff81759378338292e0000000000000000000000000000000000000000000000000000000000000000"}` 返回 0。这笔操作没有自己的调用：它部署账户并支付手续费。估算草稿带占位子交易（向账户自己转 1 wei）和占位签名：
+
+```text
+0x00000000000000000000000000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e0000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000
+```
+
+Relay 的估算、`standard` 档 gas 价格，以及报价中的原生币一行：
+
+```text
+{"callGasLimit":"0x14e02","paymasterPostOpGasLimit":"0x0","paymasterVerificationGasLimit":"0x0","preVerificationGas":"0x1ab01","settlementGas":"0x91c2e","verificationGasLimit":"0x96e8e"}
+```
+
+```text
+{"inBandFeePerGas":"0x7dcff2e","maxFeePerGas":"0x725ff41","maxPriorityFeePerGas":"0x179898c","networkFeePerGas":"0x489fdc2","relayerFeePerGas":"0x29c017f"}
+```
+
+```text
+[{"asset":"native","decimals":18,"feeToken":null,"minimumAmount":"0x64513527a11","recipient":"0x3e59292e18417f814112f731e7163534c6d2fe3c","symbol":"ETH","usdPrice":"1450.59000000"}]
+```
+
+自己读到的 gas 价格 `0x3d5c085`；`networkFeePerGas` 低于其三倍。账户在链 1 上没有代码，所以调用限额保持在 100,000；relay 给出了 `settlementGas`，所以其他限额照用：`{"callGasLimit":"100000","preVerificationGas":"109313","verificationGasLimit":"618126"}`。手续费：`max(settlementGas × inBandFeePerGas[standard], minimumAmount) = max(597038 × 131923758, 6893746682385) = 78763496628804 wei`。批处理只有付费子交易：
+
+```text
+[{"data":"0x","operation":0,"to":"0x3e59292e18417f814112f731e7163534c6d2fe3c","value":"0x47a28e3ce244"}]
+```
+
+`callData`：
+
+```text
+0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000a48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000055003e59292e18417f814112f731e7163534c6d2fe3c000000000000000000000000000000000000000000000000000047a28e3ce2440000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+```
+
+SafeOp 哈希 `0xf29a99b7c0c0667cd67d08e0e828a85acca6dcac797cec978c7c303d54370862`（指纹 `0xf29a99b7`）。请求：
+
+```text
+{"claims":{"requester":"Example agent"},"id":"0x4749333258da9dd03cf86e616cdc1259","method":"get","params":{"challenge":{"domain":{"chainId":1,"verifyingContract":"0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226"},"message":{"callData":"0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000a48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000055003e59292e18417f814112f731e7163534c6d2fe3c000000000000000000000000000000000000000000000000000047a28e3ce2440000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","callGasLimit":"100000","entryPoint":"0x0000000071727de22e5e9d8baf0edac6f37da032","initCode":"0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec671688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c7620000000000000000000000000000000000000000000000000000000000000060e35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df516830000000000000000000000000000000000000000000000000000000000000344b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000014000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c200000000000000000000000000000000000000000000000000000000000001c48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000172012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","maxFeePerGas":"0","maxPriorityFeePerGas":"0","nonce":"0","paymasterAndData":"0x","preVerificationGas":"109313","safe":"0xfef608d14c104ecc10e610cff81759378338292e","validAfter":"0","validUntil":"4102444800","verificationGasLimit":"618126"},"op":"eip712","primaryType":"SafeOp","types":{"SafeOp":[{"name":"safe","type":"address"},{"name":"nonce","type":"uint256"},{"name":"initCode","type":"bytes"},{"name":"callData","type":"bytes"},{"name":"verificationGasLimit","type":"uint128"},{"name":"callGasLimit","type":"uint128"},{"name":"preVerificationGas","type":"uint256"},{"name":"maxPriorityFeePerGas","type":"uint128"},{"name":"maxFeePerGas","type":"uint128"},{"name":"paymasterAndData","type":"bytes"},{"name":"validAfter","type":"uint48"},{"name":"validUntil","type":"uint48"},{"name":"entryPoint","type":"address"}]}},"credentials":[{"id":"0xd8f46c5821cad85dfdc49e44f71c3167"}],"expect":"0xf29a99b7c0c0667cd67d08e0e828a85acca6dcac797cec978c7c303d54370862"},"rpId":"getvela.app","v":1}
+```
+
+`requestHash` `0xb894485098cf5420d99109af2e7fa4a13e649d73d2a21fc8c25f00171e4bb0c8`。链接：
+
+```text
+https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html#r=eyJjbGFpbXMiOnsicmVxdWVzdGVyIjoiRXhhbXBsZSBhZ2VudCJ9LCJpZCI6IjB4NDc0OTMzMzI1OGRhOWRkMDNjZjg2ZTYxNmNkYzEyNTkiLCJtZXRob2QiOiJnZXQiLCJwYXJhbXMiOnsiY2hhbGxlbmdlIjp7ImRvbWFpbiI6eyJjaGFpbklkIjoxLCJ2ZXJpZnlpbmdDb250cmFjdCI6IjB4NzVjZjExNDY3OTM3Y2UzZjJmMzU3Y2UyNGZmYzNkYmY4ZmQ1YzIyNiJ9LCJtZXNzYWdlIjp7ImNhbGxEYXRhIjoiMHg3YmIzNzQyODAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDM4ODY5YmY2NmE2MWNmNmJkYjk5NmE2YWU0MGQ1ODUzZmQ0M2I1MjYwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMGE0OGQ4MGZmMGEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA1NTAwM2U1OTI5MmUxODQxN2Y4MTQxMTJmNzMxZTcxNjM1MzRjNmQyZmUzYzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA0N2EyOGUzY2UyNDQwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwiY2FsbEdhc0xpbWl0IjoiMTAwMDAwIiwiZW50cnlQb2ludCI6IjB4MDAwMDAwMDA3MTcyN2RlMjJlNWU5ZDhiYWYwZWRhYzZmMzdkYTAzMiIsImluaXRDb2RlIjoiMHg0ZTFkY2Y3YWQ0ZTQ2MGNmZDMwNzkxY2NjNGY5YzhhNGY4MjBlYzY3MTY4OGYwYjkwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyOWZjYjQzYjQ2NTMxYmNhMDAzZGRjOGZjYjY3ZmZlOTE5MDBjNzYyMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA2MGUzNWRjMjM4Nzg5NDgxZjhjMWFmZjExNDI5ZDUxMjk1YTkzMzBmNDI4MWY4ZDk0MWU3MTdiYjJkOWRmNTE2ODMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMzQ0YjYzZTgwMGQwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDM4ODY5YmY2NmE2MWNmNmJkYjk5NmE2YWU0MGQ1ODUzZmQ0M2I1MjYwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTQwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwNzVjZjExNDY3OTM3Y2UzZjJmMzU3Y2UyNGZmYzNkYmY4ZmQ1YzIyNjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA5NGE0ZjZhZmZiZDg5NzU5NTExNDJjMzk5OWFlYWI3ZWNlZTU1NWMyMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDFjNDhkODBmZjBhMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxNzIwMTJkZDY4YjAwN2I0NmZiZTkxYjlhN2MzZWRhNWE3YTEwNjNjYjViNDcwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA2NDhkMGRjNDlmMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA3NWNmMTE0Njc5MzdjZTNmMmYzNTdjZTI0ZmZjM2RiZjhmZDVjMjI2MDE5NGE0ZjZhZmZiZDg5NzU5NTExNDJjMzk5OWFlYWI3ZWNlZTU1NWMyMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwNjQwZGQ5NjkyZjAzNGY3YWZlMWU5ZjlmMmIzYmZlN2ZjYjlkYWU0OTRlOWQ0MTk1OTFiNTYxN2U4NDAyNDAyYmE0MDViMGY3NTIwYTBkYjZhOTFlMzMzNWVmMmVlZDNiNzc4NGQ3MjA5NjBkZGJlNjNmNjMwN2YxYzhhOGJiZTdlNDY5MDYyNTRlMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWF4RmVlUGVyR2FzIjoiMCIsIm1heFByaW9yaXR5RmVlUGVyR2FzIjoiMCIsIm5vbmNlIjoiMCIsInBheW1hc3RlckFuZERhdGEiOiIweCIsInByZVZlcmlmaWNhdGlvbkdhcyI6IjEwOTMxMyIsInNhZmUiOiIweGZlZjYwOGQxNGMxMDRlY2MxMGU2MTBjZmY4MTc1OTM3ODMzODI5MmUiLCJ2YWxpZEFmdGVyIjoiMCIsInZhbGlkVW50aWwiOiI0MTAyNDQ0ODAwIiwidmVyaWZpY2F0aW9uR2FzTGltaXQiOiI2MTgxMjYifSwib3AiOiJlaXA3MTIiLCJwcmltYXJ5VHlwZSI6IlNhZmVPcCIsInR5cGVzIjp7IlNhZmVPcCI6W3sibmFtZSI6InNhZmUiLCJ0eXBlIjoiYWRkcmVzcyJ9LHsibmFtZSI6Im5vbmNlIiwidHlwZSI6InVpbnQyNTYifSx7Im5hbWUiOiJpbml0Q29kZSIsInR5cGUiOiJieXRlcyJ9LHsibmFtZSI6ImNhbGxEYXRhIiwidHlwZSI6ImJ5dGVzIn0seyJuYW1lIjoidmVyaWZpY2F0aW9uR2FzTGltaXQiLCJ0eXBlIjoidWludDEyOCJ9LHsibmFtZSI6ImNhbGxHYXNMaW1pdCIsInR5cGUiOiJ1aW50MTI4In0seyJuYW1lIjoicHJlVmVyaWZpY2F0aW9uR2FzIiwidHlwZSI6InVpbnQyNTYifSx7Im5hbWUiOiJtYXhQcmlvcml0eUZlZVBlckdhcyIsInR5cGUiOiJ1aW50MTI4In0seyJuYW1lIjoibWF4RmVlUGVyR2FzIiwidHlwZSI6InVpbnQxMjgifSx7Im5hbWUiOiJwYXltYXN0ZXJBbmREYXRhIiwidHlwZSI6ImJ5dGVzIn0seyJuYW1lIjoidmFsaWRBZnRlciIsInR5cGUiOiJ1aW50NDgifSx7Im5hbWUiOiJ2YWxpZFVudGlsIiwidHlwZSI6InVpbnQ0OCJ9LHsibmFtZSI6ImVudHJ5UG9pbnQiLCJ0eXBlIjoiYWRkcmVzcyJ9XX19LCJjcmVkZW50aWFscyI6W3siaWQiOiIweGQ4ZjQ2YzU4MjFjYWQ4NWRmZGM0OWU0NGY3MWMzMTY3In1dLCJleHBlY3QiOiIweGYyOWE5OWI3YzBjMDY2N2NkNjdkMDhlMGU4MjhhODVhY2NhNmRjYWM3OTdjZWM5NzhjN2MzMDNkNTQzNzA4NjIifSwicnBJZCI6ImdldHZlbGEuYXBwIiwidiI6MX0
+```
+
+页面显示“Create an account”，含 passkey 的 x 和 y，然后是“Send the chain's coin 0.000078763496628804 ETH”转给 `0x3e59292e18417f814112f731e7163534c6d2fe3c`、Ethereum (1)，以及指纹。Alice 确认；答复：
+
+```text
+{"v":1,"id":"0x4749333258da9dd03cf86e616cdc1259","requestHash":"0xb894485098cf5420d99109af2e7fa4a13e649d73d2a21fc8c25f00171e4bb0c8","signer":{"version":"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f","rpId":"getvela.app"},"result":{"challenge":"0xf29a99b7c0c0667cd67d08e0e828a85acca6dcac797cec978c7c303d54370862","assertion":{"credentialId":"0xd8f46c5821cad85dfdc49e44f71c3167","authenticatorData":"0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000001","clientDataJSON":"0x7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a223870715a743844415a6e7a5766516a673643696f5773796d334b7835664f79586a48777750565133434749222c226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d","signature":"0x3044022005d150d1790a61cec3450113c5199e8eba6d964ed5fac0fc35faed0a5afc7718022015cfe8b328fbc5f221b01078ea49ed5a39404943a118c26e17fbb1fa69bfb93c","userHandle":"0x416c6963650033663163366239652d326434612d346338622d396137652d356236633764386539663031","attachment":"platform"}}}
+```
+
+检查通过。编码后的签名：`clientDataFields` `"origin":"https://signthis.getvela.app","crossOrigin":false`，r `0x05d150d1790a61cec3450113c5199e8eba6d964ed5fac0fc35faed0a5afc7718`，s `0x15cfe8b328fbc5f221b01078ea49ed5a39404943a118c26e17fbb1fa69bfb93c`（低 s），verifier 为 SafeWebAuthnSharedSigner；`userOp.signature`：
+
+```text
+0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e005d150d1790a61cec3450113c5199e8eba6d964ed5fac0fc35faed0a5afc771815cfe8b328fbc5f221b01078ea49ed5a39404943a118c26e17fbb1fa69bfb93c0000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000
+```
+
+提交，`POST https://vela-relay-cf.getvela.app/1`：
+
+```text
+{"id":2,"jsonrpc":"2.0","method":"eth_sendUserOperation","params":[{"callData":"0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000a48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000055003e59292e18417f814112f731e7163534c6d2fe3c000000000000000000000000000000000000000000000000000047a28e3ce2440000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","callGasLimit":"0x186a0","factory":"0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67","factoryData":"0x1688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c7620000000000000000000000000000000000000000000000000000000000000060e35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df516830000000000000000000000000000000000000000000000000000000000000344b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000014000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c200000000000000000000000000000000000000000000000000000000000001c48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000172012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","maxFeePerGas":"0x0","maxPriorityFeePerGas":"0x0","nonce":"0x0","preVerificationGas":"0x1ab01","sender":"0xfef608d14c104ecc10e610cff81759378338292e","signature":"0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e005d150d1790a61cec3450113c5199e8eba6d964ed5fac0fc35faed0a5afc771815cfe8b328fbc5f221b01078ea49ed5a39404943a118c26e17fbb1fa69bfb93c0000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000","verificationGasLimit":"0x96e8e"},"0x0000000071727De22E5E9d8BAf0edAc6f37da032","standard"]}
+```
+
+userOpHash 为 `0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908`。跟踪：
+
+```text
+{"id":3,"jsonrpc":"2.0","method":"eth_getUserOperationReceipt","params":["0x78d5cc92090fbee90ed28391ff938abcdb1bac68752f5c97a02c8cd217f4b908"]}
+```
+
+然后在回执所在区块，对 EntryPoint 用主题 `UserOperationEvent` 和该哈希（以及 `AccountDeployed`）调用 `eth_getLogs`。在链上读到成功之后，智能体告诉 Alice：账户已保存到以太坊，可以恢复。
+
+**5. 在 Base 上发送 25 USDC。** 账户现在在以太坊上有代码，在 Base（链 8453）上没有。在以太坊上读取：`getOwners()` 返回
+
+```text
+0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c2
+```
+
+（只有共享 Signer），共享 Signer 的 `getConfiguration(account)` 返回
+
+```text
+0x034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e0000000000000000000000000000000000000000000000000000000000000100
+```
+
+——x、y 和 `0x100`：这把钥匙推导出 `0xFEF608d14C104eCC10E610cFF81759378338292E`。所以这笔操作带同样的 initCode；它在 Base 上的 nonce 为 0。调用：USDC 上的 `transfer(0x2222…2222, 25000000)`，然后是以 USDC 支付的手续费。估算（草稿的占位子交易为 USDC 上的 `transfer(账户, 1)`）、`standard` 档 gas 价格，以及报价中的两行：
+
+```text
+{"callGasLimit":"0xc350","paymasterPostOpGasLimit":"0x0","paymasterVerificationGasLimit":"0x0","preVerificationGas":"0x1b2d3","verificationGasLimit":"0x97014"}
+```
+
+```text
+{"maxFeePerGas":"0x8484bf","maxPriorityFeePerGas":"0x11edd8","networkFeePerGas":"0x6ebebc","relayerFeePerGas":"0x15c603"}
+```
+
+```text
+[{"asset":"native","decimals":18,"feeToken":null,"minimumAmount":"0x64513527a11","recipient":"0x3e59292e18417f814112f731e7163534c6d2fe3c","symbol":"ETH","usdPrice":"1450.59000000"},{"asset":"erc20","decimals":6,"feeToken":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","minimumAmount":"0x2710","recipient":"0x3e59292e18417f814112f731e7163534c6d2fe3c","symbol":"USDC","usdPrice":"1"}]
+```
+
+自己读到的 gas 价格 `0x5b8d80`。没有 `settlementGas`：调用限额保持在 100,000，验证限额保持在 2,000,000：`{"callGasLimit":"100000","preVerificationGas":"111315","verificationGasLimit":"2000000"}`。手续费：`no settlementGas: 3 × (2000000 + 100000 + 111315) × max(6000000, 7257788) = 48147766413660 wei; in USDC at 1450.59 USD/ETH, rounded up, at least 10000: 69843`——即 0.069843 USDC。批处理：
+
+```text
+[{"data":"0xa9059cbb000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000017d7840","operation":0,"to":"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913","value":"0"},{"data":"0xa9059cbb0000000000000000000000003e59292e18417f814112f731e7163534c6d2fe3c00000000000000000000000000000000000000000000000000000000000110d3","operation":0,"to":"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913","value":"0"}]
+```
+
+SafeOp 哈希 `0xec046fd9dda9622b0aba0ff9bcbb70d8a7a79ddc50232a0771c99599c74c5e28`（指纹 `0xec046fd9`）。请求：
+
+```text
+{"claims":{"requester":"Example agent"},"id":"0xb7a993a5a9b910efeeec26f6acb82e50","method":"get","params":{"challenge":{"domain":{"chainId":8453,"verifyingContract":"0x75cf11467937ce3f2f357ce24ffc3dbf8fd5c226"},"message":{"callData":"0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000001848d80ff0a0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000013200833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000017d784000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb0000000000000000000000003e59292e18417f814112f731e7163534c6d2fe3c00000000000000000000000000000000000000000000000000000000000110d3000000000000000000000000000000000000000000000000000000000000000000000000000000000000","callGasLimit":"100000","entryPoint":"0x0000000071727de22e5e9d8baf0edac6f37da032","initCode":"0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec671688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c7620000000000000000000000000000000000000000000000000000000000000060e35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df516830000000000000000000000000000000000000000000000000000000000000344b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000014000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c200000000000000000000000000000000000000000000000000000000000001c48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000172012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","maxFeePerGas":"0","maxPriorityFeePerGas":"0","nonce":"0","paymasterAndData":"0x","preVerificationGas":"111315","safe":"0xfef608d14c104ecc10e610cff81759378338292e","validAfter":"0","validUntil":"4102444800","verificationGasLimit":"2000000"},"op":"eip712","primaryType":"SafeOp","types":{"SafeOp":[{"name":"safe","type":"address"},{"name":"nonce","type":"uint256"},{"name":"initCode","type":"bytes"},{"name":"callData","type":"bytes"},{"name":"verificationGasLimit","type":"uint128"},{"name":"callGasLimit","type":"uint128"},{"name":"preVerificationGas","type":"uint256"},{"name":"maxPriorityFeePerGas","type":"uint128"},{"name":"maxFeePerGas","type":"uint128"},{"name":"paymasterAndData","type":"bytes"},{"name":"validAfter","type":"uint48"},{"name":"validUntil","type":"uint48"},{"name":"entryPoint","type":"address"}]}},"credentials":[{"id":"0xd8f46c5821cad85dfdc49e44f71c3167"}],"expect":"0xec046fd9dda9622b0aba0ff9bcbb70d8a7a79ddc50232a0771c99599c74c5e28"},"rpId":"getvela.app","v":1}
+```
+
+`requestHash` `0x61feb8e9343dde3f1174ef884c01bc7331f09a3cd845579fc77afbf825db7742`。链接：
+
+```text
+https://signthis.getvela.app/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html#r=eyJjbGFpbXMiOnsicmVxdWVzdGVyIjoiRXhhbXBsZSBhZ2VudCJ9LCJpZCI6IjB4YjdhOTkzYTVhOWI5MTBlZmVlZWMyNmY2YWNiODJlNTAiLCJtZXRob2QiOiJnZXQiLCJwYXJhbXMiOnsiY2hhbGxlbmdlIjp7ImRvbWFpbiI6eyJjaGFpbklkIjo4NDUzLCJ2ZXJpZnlpbmdDb250cmFjdCI6IjB4NzVjZjExNDY3OTM3Y2UzZjJmMzU3Y2UyNGZmYzNkYmY4ZmQ1YzIyNiJ9LCJtZXNzYWdlIjp7ImNhbGxEYXRhIjoiMHg3YmIzNzQyODAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDM4ODY5YmY2NmE2MWNmNmJkYjk5NmE2YWU0MGQ1ODUzZmQ0M2I1MjYwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTg0OGQ4MGZmMGEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEzMjAwODMzNTg5ZmNkNmVkYjZlMDhmNGM3YzMyZDRmNzFiNTRiZGEwMjkxMzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQ0YTkwNTljYmIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTdkNzg0MDAwODMzNTg5ZmNkNmVkYjZlMDhmNGM3YzMyZDRmNzFiNTRiZGEwMjkxMzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQ0YTkwNTljYmIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAzZTU5MjkyZTE4NDE3ZjgxNDExMmY3MzFlNzE2MzUzNGM2ZDJmZTNjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxMTBkMzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImNhbGxHYXNMaW1pdCI6IjEwMDAwMCIsImVudHJ5UG9pbnQiOiIweDAwMDAwMDAwNzE3MjdkZTIyZTVlOWQ4YmFmMGVkYWM2ZjM3ZGEwMzIiLCJpbml0Q29kZSI6IjB4NGUxZGNmN2FkNGU0NjBjZmQzMDc5MWNjYzRmOWM4YTRmODIwZWM2NzE2ODhmMGI5MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMjlmY2I0M2I0NjUzMWJjYTAwM2RkYzhmY2I2N2ZmZTkxOTAwYzc2MjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwNjBlMzVkYzIzODc4OTQ4MWY4YzFhZmYxMTQyOWQ1MTI5NWE5MzMwZjQyODFmOGQ5NDFlNzE3YmIyZDlkZjUxNjgzMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDM0NGI2M2U4MDBkMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAzODg2OWJmNjZhNjFjZjZiZGI5OTZhNmFlNDBkNTg1M2ZkNDNiNTI2MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE0MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDc1Y2YxMTQ2NzkzN2NlM2YyZjM1N2NlMjRmZmMzZGJmOGZkNWMyMjYwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwOTRhNGY2YWZmYmQ4OTc1OTUxMTQyYzM5OTlhZWFiN2VjZWU1NTVjMjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxYzQ4ZDgwZmYwYTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTcyMDEyZGQ2OGIwMDdiNDZmYmU5MWI5YTdjM2VkYTVhN2ExMDYzY2I1YjQ3MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwNjQ4ZDBkYzQ5ZjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwNzVjZjExNDY3OTM3Y2UzZjJmMzU3Y2UyNGZmYzNkYmY4ZmQ1YzIyNjAxOTRhNGY2YWZmYmQ4OTc1OTUxMTQyYzM5OTlhZWFiN2VjZWU1NTVjMjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDY0MGRkOTY5MmYwMzRmN2FmZTFlOWY5ZjJiM2JmZTdmY2I5ZGFlNDk0ZTlkNDE5NTkxYjU2MTdlODQwMjQwMmJhNDA1YjBmNzUyMGEwZGI2YTkxZTMzMzVlZjJlZWQzYjc3ODRkNzIwOTYwZGRiZTYzZjYzMDdmMWM4YThiYmU3ZTQ2OTA2MjU0ZTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1heEZlZVBlckdhcyI6IjAiLCJtYXhQcmlvcml0eUZlZVBlckdhcyI6IjAiLCJub25jZSI6IjAiLCJwYXltYXN0ZXJBbmREYXRhIjoiMHgiLCJwcmVWZXJpZmljYXRpb25HYXMiOiIxMTEzMTUiLCJzYWZlIjoiMHhmZWY2MDhkMTRjMTA0ZWNjMTBlNjEwY2ZmODE3NTkzNzgzMzgyOTJlIiwidmFsaWRBZnRlciI6IjAiLCJ2YWxpZFVudGlsIjoiNDEwMjQ0NDgwMCIsInZlcmlmaWNhdGlvbkdhc0xpbWl0IjoiMjAwMDAwMCJ9LCJvcCI6ImVpcDcxMiIsInByaW1hcnlUeXBlIjoiU2FmZU9wIiwidHlwZXMiOnsiU2FmZU9wIjpbeyJuYW1lIjoic2FmZSIsInR5cGUiOiJhZGRyZXNzIn0seyJuYW1lIjoibm9uY2UiLCJ0eXBlIjoidWludDI1NiJ9LHsibmFtZSI6ImluaXRDb2RlIiwidHlwZSI6ImJ5dGVzIn0seyJuYW1lIjoiY2FsbERhdGEiLCJ0eXBlIjoiYnl0ZXMifSx7Im5hbWUiOiJ2ZXJpZmljYXRpb25HYXNMaW1pdCIsInR5cGUiOiJ1aW50MTI4In0seyJuYW1lIjoiY2FsbEdhc0xpbWl0IiwidHlwZSI6InVpbnQxMjgifSx7Im5hbWUiOiJwcmVWZXJpZmljYXRpb25HYXMiLCJ0eXBlIjoidWludDI1NiJ9LHsibmFtZSI6Im1heFByaW9yaXR5RmVlUGVyR2FzIiwidHlwZSI6InVpbnQxMjgifSx7Im5hbWUiOiJtYXhGZWVQZXJHYXMiLCJ0eXBlIjoidWludDEyOCJ9LHsibmFtZSI6InBheW1hc3RlckFuZERhdGEiLCJ0eXBlIjoiYnl0ZXMifSx7Im5hbWUiOiJ2YWxpZEFmdGVyIiwidHlwZSI6InVpbnQ0OCJ9LHsibmFtZSI6InZhbGlkVW50aWwiLCJ0eXBlIjoidWludDQ4In0seyJuYW1lIjoiZW50cnlQb2ludCIsInR5cGUiOiJhZGRyZXNzIn1dfX0sImNyZWRlbnRpYWxzIjpbeyJpZCI6IjB4ZDhmNDZjNTgyMWNhZDg1ZGZkYzQ5ZTQ0ZjcxYzMxNjcifV0sImV4cGVjdCI6IjB4ZWMwNDZmZDlkZGE5NjIyYjBhYmEwZmY5YmNiYjcwZDhhN2E3OWRkYzUwMjMyYTA3NzFjOTk1OTljNzRjNWUyOCJ9LCJycElkIjoiZ2V0dmVsYS5hcHAiLCJ2IjoxfQ
+```
+
+页面显示“Create an account”（这是该账户在 Base 上的第一笔操作），“Send tokens 25 USDC”转给 `0x2222…2222`，“Send tokens 0.069843 USDC”转给 relay 的收款地址，Base (8453)，以及指纹。答复：
+
+```text
+{"v":1,"id":"0xb7a993a5a9b910efeeec26f6acb82e50","requestHash":"0x61feb8e9343dde3f1174ef884c01bc7331f09a3cd845579fc77afbf825db7742","signer":{"version":"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f","rpId":"getvela.app"},"result":{"challenge":"0xec046fd9dda9622b0aba0ff9bcbb70d8a7a79ddc50232a0771c99599c74c5e28","assertion":{"credentialId":"0xd8f46c5821cad85dfdc49e44f71c3167","authenticatorData":"0xa69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000002","clientDataJSON":"0x7b2274797065223a22776562617574686e2e676574222c226368616c6c656e6765223a2237415276326432705969734b75675f35764c7477324b656e6e64785149796f4863636d566d63644d586967222c226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73657d","signature":"0x3045022100bd07b1ebe948dc28fc929a4b3bdd07ec7492930989850acdd0f6dff01e7820a002205d21b1841799599bb95a7c5f39712577e8b152bdb5f58d797c9ca0d59e6f50e6","userHandle":"0x416c6963650033663163366239652d326434612d346338622d396137652d356236633764386539663031","attachment":"platform"}}}
+```
+
+`userOp.signature`：
+
+```text
+0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e0bd07b1ebe948dc28fc929a4b3bdd07ec7492930989850acdd0f6dff01e7820a05d21b1841799599bb95a7c5f39712577e8b152bdb5f58d797c9ca0d59e6f50e60000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000
+```
+
+提交，`POST https://vela-relay-cf.getvela.app/8453`：
+
+```text
+{"id":2,"jsonrpc":"2.0","method":"eth_sendUserOperation","params":[{"callData":"0x7bb3742800000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b52600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000001848d80ff0a0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000013200833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000017d784000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb0000000000000000000000003e59292e18417f814112f731e7163534c6d2fe3c00000000000000000000000000000000000000000000000000000000000110d3000000000000000000000000000000000000000000000000000000000000000000000000000000000000","callGasLimit":"0x186a0","factory":"0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67","factoryData":"0x1688f0b900000000000000000000000029fcb43b46531bca003ddc8fcb67ffe91900c7620000000000000000000000000000000000000000000000000000000000000060e35dc238789481f8c1aff11429d51295a9330f4281f8d941e717bb2d9df516830000000000000000000000000000000000000000000000000000000000000344b63e800d0000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000100000000000000000000000038869bf66a61cf6bdb996a6ae40d5853fd43b526000000000000000000000000000000000000000000000000000000000000014000000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c226000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c200000000000000000000000000000000000000000000000000000000000001c48d80ff0a00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000172012dd68b007b46fbe91b9a7c3eda5a7a1063cb5b47000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000648d0dc49f0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000100000000000000000000000075cf11467937ce3f2f357ce24ffc3dbf8fd5c2260194a4f6affbd8975951142c3999aeab7ecee555c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000640dd9692f034f7afe1e9f9f2b3bfe7fcb9dae494e9d419591b5617e8402402ba405b0f7520a0db6a91e3335ef2eed3b7784d720960ddbe63f6307f1c8a8bbe7e46906254e000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","maxFeePerGas":"0x0","maxPriorityFeePerGas":"0x0","nonce":"0x0","preVerificationGas":"0x1b2d3","sender":"0xfef608d14c104ecc10e610cff81759378338292e","signature":"0x0000000000000000f486570000000000000000000000000094a4f6affbd8975951142c3999aeab7ecee555c20000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000e0bd07b1ebe948dc28fc929a4b3bdd07ec7492930989850acdd0f6dff01e7820a05d21b1841799599bb95a7c5f39712577e8b152bdb5f58d797c9ca0d59e6f50e60000000000000000000000000000000000000000000000000000000000000025a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df3490500000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003b226f726967696e223a2268747470733a2f2f7369676e746869732e67657476656c612e617070222c2263726f73734f726967696e223a66616c73650000000000","verificationGasLimit":"0x1e8480"},"0x0000000071727De22E5E9d8BAf0edAc6f37da032","standard"]}
+```
+
+userOpHash 为 `0x0b067b8694725e27050512913031dc5e58b20f61f1c14883b349e240db240b22`，用
+
+```text
+{"id":3,"jsonrpc":"2.0","method":"eth_getUserOperationReceipt","params":["0x0b067b8694725e27050512913031dc5e58b20f61f1c14883b349e240db240b22"]}
+```
+
+跟踪，并在 Base 上读到其 `UserOperationEvent` 确认之后，智能体才告诉 Alice 25 USDC 已发出。
+
+**动手试一试。** `scripts/spec/agent-acceptance` 在本地运行以上全部流程：以太坊和 Base 的分叉，一个 Vela Relay，在两个 origin 上以该版本的原始字节提供的 SignThis，在第三个 origin 上提供的改动过的页面，以及一位用虚拟 passkey 签名的用户（见其 `README.md`）。它的自检会原样执行本示例的两笔操作。
 
 ---
 

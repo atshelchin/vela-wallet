@@ -10,15 +10,10 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { packagedHref } from '#lib/extension/page-url.ts';
 	import { parallelActive, parallelFlagSet } from '#lib/dev/parallel-flag.svelte.ts';
 
 	const locale = $derived(page.params.locale ?? 'en');
 	const walletHref = $derived(resolve('/[locale]/wallet', { locale }));
-	/** The DOCUMENT that route is stored as — the two navigations below leave
-	 *  the page, and under the packaged extension a route path is not a file
-	 *  (spec 027 D42). Identity on the hosted site. */
-	const walletDocument = $derived(packagedHref(walletHref));
 
 	let addresses = $state<{ name: string; address: string }[]>([]);
 	let multi = $state('');
@@ -47,7 +42,7 @@
 		busy = false;
 		// A full navigation, not a client one: every resident store must
 		// re-hydrate from the swapped wallet rather than keep the real one.
-		window.location.assign(walletDocument);
+		window.location.assign(walletHref);
 	}
 
 	async function leave(): Promise<void> {
@@ -56,7 +51,7 @@
 		held = !(await mod.exitParallelSpace());
 		busy = false;
 		if (held) return;
-		window.location.assign(walletDocument);
+		window.location.assign(walletHref);
 	}
 </script>
 

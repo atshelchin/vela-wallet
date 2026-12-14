@@ -10,7 +10,6 @@
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import AddMethodPicker from './AddMethodPicker.svelte';
-	import OwnDomain from './OwnDomain.svelte';
 	import { keyBadge, providerLineFor } from '#lib/onboarding/core/copy.ts';
 	import PasskeyProviderMark from './PasskeyProviderMark.svelte';
 	import { providerLabel } from '#lib/onboarding/core/passkey-directory.svelte.ts';
@@ -48,17 +47,6 @@
 		 * no fold to tap. Otherwise they fold under the heading.
 		 */
 		methodsPinned: boolean;
-		/**
-		 * Spec 111 B18, Vela's Chrome extension only: the domain this wallet's
-		 * passkeys belong to (`CreateView.own_rp_id`, `null`: `getvela.app`),
-		 * whether it may still be chosen, and the choice. Absent on the web,
-		 * which makes `getvela.app` wallets only.
-		 */
-		ownDomain?: {
-			value: string | null;
-			canChoose: boolean;
-			onChoose: (rpId: string | null) => void;
-		};
 		/**
 		 * Spec 110 ("The other way to use AirKeys"): the core's
 		 * `CreateView.sole_key_note` — the corpus key of the one sentence the
@@ -98,7 +86,6 @@
 		addHeadingKey,
 		keyCountShown,
 		methodsPinned,
-		ownDomain,
 		soleKeyNote = null,
 		strings,
 		onAddKey,
@@ -163,15 +150,6 @@
 			<span class="dot" aria-hidden="true"></span>
 			<span>{strings(soleKeyNote, { provider: keys[0].provider_name })}</span>
 		</p>
-	{/if}
-
-	{#if ownDomain}
-		<OwnDomain
-			value={ownDomain.value}
-			canChoose={ownDomain.canChoose}
-			{strings}
-			onChoose={ownDomain.onChoose}
-		/>
 	{/if}
 
 	<!--

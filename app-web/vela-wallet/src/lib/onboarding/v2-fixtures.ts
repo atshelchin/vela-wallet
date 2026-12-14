@@ -128,7 +128,6 @@ function base(
 		// Spec 102: always the three places — a signing page is not one.
 		add_methods: ['platform', 'hybrid', 'security_key'],
 		signing_domain: 'getvela.app',
-		can_choose_rp_id: true,
 		// ob-7 / ob-12: no prompt waiting; the name's budget against its size.
 		can_cancel: false,
 		name_bytes: new TextEncoder().encode((over.name ?? '').trim()).length,

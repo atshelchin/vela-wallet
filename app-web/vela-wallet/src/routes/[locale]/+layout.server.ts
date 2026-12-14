@@ -4,7 +4,6 @@ import { SUPPORTED_LOCALES, textDirectionOf, type Locale } from '#lib/i18n/local
 import {
 	resolveAgentMessages,
 	resolveNetworkSpaceMessages,
-	resolveExtensionMessages,
 	resolveFlowMessages,
 	resolveSignThisMessages,
 	resolveIntroMessages,
@@ -34,8 +33,6 @@ export const load: LayoutServerLoad = ({ params }) => {
 		signthis: resolveSignThisMessages(locale),
 		/** First-run intro copy (spec 020), same raw-template contract. */
 		intro: resolveIntroMessages(locale),
-		/** The packaged extension's notices (spec 094); unused on the site. */
-		extension: resolveExtensionMessages(locale),
 		/** The AI agent's layer over every page (spec 103). */
 		agent: resolveAgentMessages(locale),
 		/** The spaces' words (spec 105): the header label, the testnet bar, the switch. */

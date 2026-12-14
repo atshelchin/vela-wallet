@@ -1,5 +1,5 @@
 /**
- * The request window asks the core the questions every in-app browser's sign
+ * Vela Connect's window asks the core the questions every in-app browser's sign
  * gate asks (spec 089), on the real core:
  *
  *   - the address a request names is read by the core (`requested_address`):
@@ -32,19 +32,17 @@ vi.mock('./grants', () => ({
 	getGrant: async (origin: string) => stored.get(origin) ?? null,
 	setGrant: async () => {}
 }));
-vi.mock('./transport', () => ({
-	answerRequest: async (rid: string, answer: unknown) => {
-		answers.push({ rid, answer });
-		return true;
-	}
-}));
 
 const { evaluate } = await import('./request');
 
 const ask = (origin: string, method: string, params: unknown[]) =>
 	evaluate(
-		{ rid: '7:1', id: '1', method, params, origin, tabId: 7, at: 0 },
-		{ activeAddress: ALICE, addresses: [ALICE] }
+		{ rid: '7:1', id: '1', method, params, origin },
+		{ activeAddress: ALICE, addresses: [ALICE] },
+		async (rid, answer) => {
+			answers.push({ rid, answer });
+			return true;
+		}
 	);
 
 beforeEach(() => {
@@ -133,11 +131,10 @@ describe('the connect consent names what it shares (spec 096 F11)', () => {
 				id: '2',
 				method: 'eth_requestAccounts',
 				params: [],
-				origin: 'https://pancakeswap.finance',
-				tabId: 7,
-				at: 0
+				origin: 'https://pancakeswap.finance'
 			},
-			{ activeAddress: '', addresses: [] }
+			{ activeAddress: '', addresses: [] },
+			async () => true
 		);
 		expect(stage).toMatchObject({ kind: 'consent', address: null });
 	});

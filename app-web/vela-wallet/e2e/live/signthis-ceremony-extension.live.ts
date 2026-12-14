@@ -43,7 +43,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { extensionBuilt, EXTENSION_DIST, extensionId } from '../extension-helpers';
 import { answerChain } from './chain-standin';
 
 const ID = 'akjipodoldpmankbgdefhiljmfjeemhl';
@@ -734,82 +733,5 @@ test('(g) the extension removed mid-flow: the card says so, and only the press o
 		} finally {
 			await context.close();
 		}
-	}
-});
-
-test('(h) Vela’s Chrome extension: the same card, and a create through the SignThis extension from its page', async () => {
-	test.skip(!extensionBuilt(), 'extension/dist is missing — run `bun run build:extension`');
-	const step = (l: string) => console.log(`[ceremony extension h] ${l}`);
-	const vela = extensionId();
-	const signthis = packageCopy('as-built');
-	const profileDir = mkdtempSync(join(tmpdir(), 'signthis-profile-'));
-	cleanup.push(profileDir);
-	const context = await chromium.launchPersistentContext(profileDir, {
-		headless: false,
-		viewport: PHONE,
-		args: [
-			'--headless=new',
-			`--disable-extensions-except=${EXTENSION_DIST},${signthis}`,
-			`--load-extension=${EXTENSION_DIST},${signthis}`
-		]
-	});
-	try {
-		const net = await network(context);
-		await context.addInitScript((id) => {
-			if (location.protocol !== 'chrome-extension:' || location.hostname !== id) return;
-			localStorage.setItem('vela.intro.seen', String(Date.now()));
-			localStorage.setItem('vela.launch.played', String(Date.now()));
-		}, vela);
-		const opened = windows(context);
-		const page = await context.newPage();
-		await page.goto(`chrome-extension://${vela}/en/create.html`);
-		await page.getByRole('textbox').first().fill('Vela Ext');
-		const boxes = page.getByRole('checkbox');
-		for (let i = 0; i < (await boxes.count()); i++) await boxes.nth(i).check({ force: true });
-		await page.getByRole('button', { name: WORDS.en.continue, exact: true }).click();
-		await page.getByRole('button', { name: WORDS.en.thisDevice }).first().click();
-		await expect(page.getByTestId('signthis-ceremony')).toBeVisible({ timeout: 60_000 });
-		await expect(page.getByTestId('signthis-ceremony-open')).toBeEnabled({ timeout: 60_000 });
-		const found = await page.evaluate(
-			(url) =>
-				fetch(url, { cache: 'no-store' }).then(
-					(r) => `served ${r.status}`,
-					(e: Error) => `not served (${e.message})`
-				),
-			`${EXT}/sign.html`
-		);
-		step(`from Vela's extension page, SignThis's sign.html is ${found}`);
-		const line = page.getByTestId('signthis-ceremony-extension');
-		await expect(line).toBeVisible({ timeout: 30_000 });
-		step(
-			`card in Vela's extension: ${JSON.stringify((await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '))}`
-		);
-		await shots(page, 'card-create-line-vela-extension-en', step);
-		const popupOpened = context.waitForEvent('page');
-		await line.click();
-		const popup = await popupOpened;
-		await authenticator(context, popup);
-		await popup.waitForLoadState('domcontentloaded');
-		expect(popup.url()).toBe(`${EXT}/sign.html#ch=post`);
-		await pressOnSignThis(popup, /^Create passkey$/, step);
-		await pressOnSignThis(popup, /^Sign$/, step);
-		await popup.waitForEvent('close', { timeout: 60_000 });
-		const createButton = page.getByRole('button', { name: WORDS.en.createWallet, exact: true });
-		await expect(createButton).toBeEnabled({ timeout: 60_000 });
-		await createButton.click();
-		const enter = page.getByRole('button', { name: WORDS.en.enterWallet });
-		await expect(enter).toBeVisible({ timeout: 120_000 });
-		await enter.click();
-		await page.waitForURL(/\/en\/wallet/);
-		const record = await stored(page);
-		step(`stored in Vela's extension: ${JSON.stringify(record)}`);
-		expect(record.accounts[0]?.venue).toEqual({ type: 'signthis', channel: 'extension' });
-		expect(opened.filter((u) => u.startsWith(SIGNTHIS))).toEqual([]);
-		step(
-			`SignThis windows opened: ${JSON.stringify(opened.filter((u) => u.includes('sign.html')))}`
-		);
-		step(`signthis.getvela.app requests: ${[...net.reached].join(', ') || 'none'}`);
-	} finally {
-		await context.close();
 	}
 });

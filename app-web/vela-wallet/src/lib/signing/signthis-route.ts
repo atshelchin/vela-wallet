@@ -1,18 +1,14 @@
 /**
- * Spec 111 B18: where THIS shell sends a signature — the one rule every
+ * Spec 111 B18: where the web wallet sends a signature — the one rule every
  * signing path here asks, and the sheets too (to draw the short sheet and
  * start the endpoint's check when they open).
  *
- * The core decides (`signingRoute`, `signing_venue::signing_route`):
- *
- * - **the web wallet confirms only in SignThis** — its code is served fresh
- *   on every load, so it is never the place a person confirms; every account
- *   goes to the SignThis endpoint that can sign for its domain (the person's
- *   default when it can, else the first that can), or the SignThis extension
- *   the person chose for a `getvela.app` account (spec 110 D13);
- * - **Vela's Chrome extension** honours the account's choice: its own
- *   built-in confirm (`in_vela`, its passkey call naming the account's
- *   domain), or SignThis as above.
+ * The core decides (`signingRoute`, `signing_venue::signing_route`): **the
+ * web wallet confirms only in SignThis** — its code is served fresh on every
+ * load, so it is never the place a person confirms; every account goes to the
+ * SignThis endpoint that can sign for its domain (the person's default when
+ * it can, else the first that can), or the SignThis extension the person
+ * chose for a `getvela.app` account (spec 110 D13).
  *
  * A development host or preview (the web wallet where its own passkeys are
  * not `getvela.app`'s) signs in the wallet for its own passkeys, as before; a
@@ -27,57 +23,30 @@
  * path.
  */
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
-import { ceremonyRoute, signingRoute, type Surface } from '#lib/core/kernels.ts';
+import { ceremonyRoute, signingRoute } from '#lib/core/kernels.ts';
 import { relyingPartyId } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 import { parallelActive } from '#lib/dev/parallel-flag.svelte.ts';
-import { isPackagedApp } from '#lib/extension/page-url.ts';
 import type { SignThisChannel } from '#lib/core/kernels.ts';
 import { prepareSignThis } from './signthis-handoff.svelte';
 import { signThisEndpointStore } from './signthis-endpoints.svelte';
 
-/** Which shell this is: Vela's Chrome extension, or the web wallet. */
-export function surfaceHere(): Surface {
-	return isPackagedApp() ? 'extension' : 'web';
-}
-
-/** Where a request of `method` by the stored `account` goes from this shell. */
+/** Where a request of `method` by the stored `account` goes from here. */
 export function routeHere(account: unknown, method: string): SigningRoute | null {
-	if (parallelActive()) {
-		return signingRoute(account, method, 'web', 'localhost', null);
-	}
-	return signingRoute(
-		account,
-		method,
-		surfaceHere(),
-		relyingPartyId(),
-		signThisEndpointStore.raw()
-	);
+	if (parallelActive()) return signingRoute(account, method, 'localhost', null);
+	return signingRoute(account, method, relyingPartyId(), signThisEndpointStore.raw());
 }
 
-/**
- * Where a key ceremony of this shell runs, for a flow whose person chose
- * `channel` and (in the extension) `ownRpId`, a domain of their own.
- */
-export function ceremonyRouteHere(
-	channel: SignThisChannel = 'web',
-	ownRpId: string | null = null
-): SigningRoute {
+/** Where a key ceremony runs here, for a flow whose person chose `channel`. */
+export function ceremonyRouteHere(channel: SignThisChannel = 'web'): SigningRoute {
 	if (parallelActive()) return { type: 'in_vela' };
-	return ceremonyRoute(
-		surfaceHere(),
-		relyingPartyId(),
-		signThisEndpointStore.raw(),
-		ownRpId,
-		channel
-	);
+	return ceremonyRoute(relyingPartyId(), signThisEndpointStore.raw(), channel);
 }
 
 /**
- * Whether this shell's own passkeys are `getvela.app`'s, so that its
- * ceremonies go to SignThis (the core's rule for this rpId) — Vela's hosts
- * and the Chrome extension, not a development host, a preview or the
- * parallel space.
+ * Whether this page's own passkeys are `getvela.app`'s, so that its
+ * ceremonies go to SignThis (the core's rule for this rpId) — Vela's hosts,
+ * not a development host, a preview or the parallel space.
  */
 export function signsForVelaHere(): boolean {
 	return ceremonyRouteHere().type === 'signthis';

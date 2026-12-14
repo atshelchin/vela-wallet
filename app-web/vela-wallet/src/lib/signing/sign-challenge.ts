@@ -15,19 +15,13 @@
  * WHERE it is confirmed is the core's one rule (`signingRoute`, spec 111
  * B18, through `routeHere`):
  *
- * - `signthis` — the web wallet always, the extension when the account
- *   chose it: the core's SignThis request over exactly the digest (the core
+ * - `signthis` — the core's SignThis request over exactly the digest (the core
  *   refuses one whose `expect` is not it), for the account's rpId, handed to
  *   the endpoint the route names (checked by its hash before it opened), and
  *   the answer the core accepts (`signThisAccept`: from that endpoint's
  *   origin only, at a pinned release). No fallback to the wallet's own
  *   passkey;
- * - `in_vela` with an `rp_id` — the extension's own confirm: its own full
- *   sheet showed it, its own passkey call names the account's domain, and
- *   the answer is taken only as the core takes it (`ownAccept`: that rpId's
- *   hash, this page's origin, the digest, the user verified, one of the
- *   account's keys);
- * - `in_vela` without one — a development host's own passkeys, as before;
+ * - `in_vela` — a development host's own passkeys, as before;
  * - `blocked` — no SignThis here can sign for the account's domain; the
  *   refusal carries the core's reason to the sign/send core
  *   (`venue_blocked`), which says it in the person's language.
@@ -39,7 +33,6 @@
  */
 
 import {
-	ownAccept,
 	signingPlan,
 	signThisAccept,
 	signThisSignatureRequest,
@@ -210,9 +203,9 @@ export async function signChallenge(
 		}
 		return signAsBefore(challenge, signer);
 	}
-	// Spec 111 B18: the core's rule for this shell (`signingRoute`) — SignThis
-	// on the web always; in the extension, SignThis or its own confirm, as
-	// the account chose. A method it routes nowhere is never signed.
+	// Spec 111 B18: the core's rule (`signingRoute`) — SignThis always, but
+	// on a development host's own passkeys. A method it routes nowhere is
+	// never signed.
 	const route = routeHere(record, signer.request.method);
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
 	if (route?.type === 'signthis') {
@@ -221,61 +214,13 @@ export async function signChallenge(
 		// them, and the core takes the answer from that one's origin only.
 		return signOnSignThis(challenge, signer, record.name, plan, operation);
 	}
-	if (route?.type === 'in_vela' && route.rp_id) {
-		// The extension's own confirm: its own full sheet showed it; its own
-		// passkey call signs for the account's domain, and the core takes the
-		// answer.
-		return signOwn(challenge, signer, record, plan, route.rp_id);
-	}
 	if (route === null || signsForVelaHere()) {
-		// A method nothing signs — or a `getvela.app` shell whose route is not
-		// its own confirm: refused here, never signed in the wallet.
+		// A method nothing signs — or a `getvela.app` page whose route is not
+		// SignThis: refused here, never signed in the wallet.
 		throw new PageSignFailedError('unsupported', route?.type ?? signer.request.method);
 	}
 	// What remains: a development host's own passkeys, the parallel space.
 	return signInVela(challenge, signer, record, plan);
-}
-
-/**
- * Spec 111 B18: the extension's own passkey call for `rpId`, and its answer
- * held by the core to that rpId, this page's origin, the digest and the
- * account's keys — refused (nothing signed) otherwise.
- */
-async function signOwn(
-	challenge: Uint8Array,
-	signer: ChallengeSigner,
-	record: object,
-	plan: NonNullable<ReturnType<typeof signingPlan>>,
-	rpId: string
-): Promise<Assertion> {
-	const assertion = await signInVela(challenge, signer, record, plan, rpId);
-	try {
-		ownAccept({
-			rpId,
-			origin: typeof location === 'undefined' ? '' : location.origin,
-			digestHex: toHex(challenge),
-			keys: signer.keys,
-			credentialId: assertion.credentialId,
-			authenticatorDataHex: assertion.authenticatorDataHex,
-			clientDataJSONHex: assertion.clientDataJSONHex,
-			signatureHex: assertion.signatureHex
-		});
-	} catch (error) {
-		throw new OwnAnswerError(error instanceof Error ? error.message : String(error));
-	}
-	return assertion;
-}
-
-/**
- * The extension's own answer did not check out (the core's code: another
- * rpId's passkey, another page, another challenge, another key…). Nothing is
- * used.
- */
-export class OwnAnswerError extends Error {
-	constructor(readonly code: string) {
-		super(`The passkey's answer did not check out (${code}) — nothing was signed`);
-		this.name = 'OwnAnswerError';
-	}
 }
 
 /** The wallet's own passkey call: the key the account signs with, over the route it reaches it by. */
@@ -283,11 +228,10 @@ function signInVela(
 	challenge: Uint8Array,
 	signer: ChallengeSigner,
 	record: object,
-	plan: NonNullable<ReturnType<typeof signingPlan>>,
-	rpId?: string
+	plan: NonNullable<ReturnType<typeof signingPlan>>
 ): Promise<Assertion> {
 	const key = plan.key ?? null;
-	if (key === null) return signWithAny(toHex(challenge), signer.credentials, rpId);
+	if (key === null) return signWithAny(toHex(challenge), signer.credentials);
 	// The one credential, over the transports the core names — where it was
 	// chosen to be and where the sign-in found it. The chosen method's hint
 	// only when that is the same place: a key the sign-in found somewhere else
@@ -297,8 +241,7 @@ function signInVela(
 		toHex(challenge),
 		key.credential_id,
 		key.transports,
-		foundWhereChosen(record, key) ? (key.method as KeyMethod) : undefined,
-		rpId
+		foundWhereChosen(record, key) ? (key.method as KeyMethod) : undefined
 	);
 }
 

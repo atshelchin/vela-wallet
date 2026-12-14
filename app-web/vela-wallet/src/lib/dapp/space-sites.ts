@@ -21,8 +21,8 @@
  * their shape — this lists keys and moves them; what a grant MEANS is
  * `dapp_permissions`'.
  *
- * Off the extension there is no `chrome.storage.local`, so there are no grants
- * and every function here does nothing.
+ * Where the browser refuses storage there is no dApp area, so there are no
+ * grants and every function here does nothing.
  */
 import { dappArea } from './area';
 import { CHAIN_PREFIX, PERM_PREFIX, SPACE_SITES_KEY } from './keys';

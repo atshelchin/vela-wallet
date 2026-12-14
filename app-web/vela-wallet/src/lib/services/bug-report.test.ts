@@ -18,9 +18,6 @@ import {
 	_resetPanelFailuresForTest,
 	countPanelFailure,
 	panelFailureLines,
-	workerFailureLines,
-	readWorkerFailureLines,
-	SW_COUNTS_KEY,
 	AREA_OTHER,
 	MAX_SCREENSHOTS,
 	SCREENSHOT_TIMEOUT_MS,
@@ -361,12 +358,7 @@ describe('the platform in the issue title', () => {
 		expect(payload.environment).toBe(environmentLines(LABELS, facts).join('\n'));
 	});
 
-	it('says "extension" inside the MV3 extension, the same test the preview uses', () => {
-		expect(webClient()).toBe('web');
-		vi.stubGlobal('chrome', { runtime: { id: 'abcdefghijklmnop' } });
-		expect(webClient()).toBe('extension');
-		// A page some extension can message has a runtime — but no id.
-		vi.stubGlobal('chrome', { runtime: {} });
+	it('is the web wallet', () => {
 		expect(webClient()).toBe('web');
 	});
 
@@ -385,30 +377,30 @@ describe('the platform in the issue title', () => {
 			what: 'x',
 			area: AREA_OTHER,
 			labels: LABELS,
-			facts: { ...FACTS, client: 'extension', version: '0.9.4' }
+			facts: { ...FACTS, client: 'web', version: '0.9.4' }
 		});
 		await sendBugReport(payload, 'https://example.test/api/bug-report');
 		expect(sent).toMatchObject({
-			client: 'extension',
+			client: 'web',
 			os: 'Chrome 151 on macOS',
 			appVersion: '0.9.4'
 		});
 	});
 
-	it.each([
-		['web', '[Web] '],
-		['extension', '[Extension] ']
-	] as const)('the fallback form is titled with the tag (%s)', (client, tag) => {
-		const payload = buildBugReport({
-			what: 'Send froze after Confirm\nthen nothing',
-			area: AREA_OTHER,
-			labels: LABELS,
-			facts: { ...FACTS, client }
-		});
-		const title = new URL(prefilledIssueURL(payload)).searchParams.get('title');
-		expect(title).toBe(`${tag}Send froze after Confirm`);
-		expect(title?.startsWith('[bug]')).toBe(false);
-	});
+	it.each([['web', '[Web] ']] as const)(
+		'the fallback form is titled with the tag (%s)',
+		(client, tag) => {
+			const payload = buildBugReport({
+				what: 'Send froze after Confirm\nthen nothing',
+				area: AREA_OTHER,
+				labels: LABELS,
+				facts: { ...FACTS, client }
+			});
+			const title = new URL(prefilledIssueURL(payload)).searchParams.get('title');
+			expect(title).toBe(`${tag}Send froze after Confirm`);
+			expect(title?.startsWith('[bug]')).toBe(false);
+		}
+	);
 
 	it('titles with the first line of what, at most 80 characters, cut at a space', () => {
 		expect(issueSummary('\n\n  Balance   shows 0  \nsecond')).toBe('Balance shows 0');
@@ -492,8 +484,6 @@ describe('the platform in the issue title', () => {
 			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.34 Safari/537.36';
 		vi.stubGlobal('navigator', { userAgent: agent, maxTouchPoints: 0 });
 		expect(webPlatform()).toBe('Web · Chrome 151 on macOS');
-		vi.stubGlobal('chrome', { runtime: { id: 'abcdefghijklmnop' } });
-		expect(webPlatform()).toBe('Web (extension) · Chrome 151 on macOS');
 		// And so the payload: the environment says it the same way, one line.
 		const payload = buildBugReport({
 			what: 'x',
@@ -501,7 +491,7 @@ describe('the platform in the issue title', () => {
 			labels: LABELS,
 			facts: { ...FACTS, platform: webPlatform() }
 		});
-		expect(payload.environment).toContain('Platform: Web (extension) · Chrome 151 on macOS');
+		expect(payload.environment).toContain('Platform: Web · Chrome 151 on macOS');
 		expect(payload.environment).not.toContain('Mozilla');
 		expect(payload.environment).not.toContain('AppleWebKit');
 		expect(payload.environment).not.toContain('7922');
@@ -579,95 +569,10 @@ describe('a relay stop’s report', () => {
 	});
 });
 
-describe('the extension worker’s counters (spec 082 RB14)', () => {
-	it('become `sw:<event>.<cause> ×N` lines, the failures only', () => {
-		expect(
-			workerFailureLines({
-				'req.settled.page_left': 2,
-				'read.fail.timeout': 3,
-				'read.exhausted': 1,
-				'req.claim.expired': 1,
-				'sw.start': 4,
-				'req.arrived': 9,
-				'req.answered': 5
-			})
-		).toEqual([
-			'sw:read.exhausted ×1',
-			'sw:read.fail.timeout ×3',
-			'sw:req.claim.expired ×1',
-			'sw:req.settled.page_left ×2'
-		]);
-	});
-
-	it('read the worker’s REAL counters: an arrival is not a failure', async () => {
-		// The worker logs every step through swlog, and swlog names a counter
-		// by its cause — or, failing that, its `kind`. `req.arrived` carries
-		// the request's kind (`sign`, `connect`), so its counter is
-		// `req.arrived.sign`: a closed word with a third segment, which the
-		// failures line must not read as a failure.
-		const { createSwLog, SW_COUNTS_KEY: WORKER_COUNTS_KEY } =
-			await import('../../../extension/lib/swlog.js');
-		const stored: Record<string, unknown> = {};
-		const storage = {
-			get: async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, stored[k]])),
-			set: async (items: Record<string, unknown>) => void Object.assign(stored, items)
-		};
-		const swlog = createSwLog({ storage, sink: { info: () => {} } });
-		// The calls background.js makes, field for field.
-		void swlog.log('req.arrived', { kind: 'sign', tab: 3, host: 'https://app.example' });
-		void swlog.log('req.arrived', { kind: 'connect', tab: 3, host: 'https://app.example' });
-		void swlog.log('req.surface', { surface: 'panel', tab: 3 });
-		void swlog.log('req.claim', { phase: 'sign', live: true, cause: undefined, tab: 3 });
-		void swlog.log('req.answered', { delivered: true, outcome: 'ok', tab: 3 });
-		void swlog.log('req.settled', { cause: 'page_left', tab: 3 });
-		void swlog.log('read.fail', { chain: 100, host: 'https://rpc.example/k', kind: 'timeout' });
-		await swlog.flush();
-
-		expect(workerFailureLines(stored[WORKER_COUNTS_KEY])).toEqual([
-			'sw:read.fail.timeout ×1',
-			'sw:req.settled.page_left ×1'
-		]);
-	});
-
-	it('carry no URL, no address and no value a counter name could smuggle', () => {
-		const lines = workerFailureLines({
-			'read.fail.https://rpc.example/key': 1,
-			[`req.settled.0x${'ab'.repeat(20)}`]: 1,
-			'req.settled.page_left': 'x',
-			'req.settled.surface_closed': -1,
-			'req.settled.expired': 1
-		});
-		expect(lines).toEqual(['sw:req.settled.expired ×1']);
-		expect(lines.join(' ')).not.toMatch(/https?:|0x/);
-	});
-
-	it('reach the preview’s failures line through the same list', () => {
-		const lines = environmentLines(LABELS, {
-			...FACTS,
-			failures: [...FACTS.failures, ...workerFailureLines({ 'req.settled.page_left': 1 })]
-		});
-		expect(lines.at(-1)).toContain('sw:req.settled.page_left ×1');
-	});
-
-	it('are read from the extension’s session store, and nowhere else', async () => {
-		expect(await readWorkerFailureLines()).toEqual([]);
-		vi.stubGlobal('chrome', {
-			runtime: { id: 'ext' },
-			storage: {
-				session: {
-					get: async (key: string) => ({ [key]: { 'req.settled.surface_closed': 2 } })
-				}
-			}
-		});
-		expect(await readWorkerFailureLines()).toEqual(['sw:req.settled.surface_closed ×2']);
-		expect(SW_COUNTS_KEY).toBe('vela.sw.counts');
-	});
-});
-
 /**
- * Spec 082 G61 (T234): what the page saw itself reaches the report beside the
- * worker's counters — a submit that may have been sent, one not sent, one the
- * relay refused, a fee quote that failed by cause. Classes, never values.
+ * Spec 082 G61 (T234): what the page saw itself reaches the report — a
+ * submit that may have been sent, one not sent, one the relay refused, a fee
+ * quote that failed by cause. Classes, never values.
  */
 describe('the page’s own failure counters (spec 082 G61)', () => {
 	afterEach(() => _resetPanelFailuresForTest());
@@ -684,8 +589,6 @@ describe('the page’s own failure counters (spec 082 G61)', () => {
 			'panel:submit.not_sent ×2',
 			'panel:submit.refused ×1'
 		]);
-		// Off the extension there is no worker; the page's lines still go.
-		await expect(readWorkerFailureLines()).resolves.toEqual(panelFailureLines());
 	});
 
 	it('a name that could carry a value is dropped — no hash, address or URL', () => {
@@ -694,7 +597,7 @@ describe('the page’s own failure counters (spec 082 G61)', () => {
 		expect(panelFailureLines()).toEqual([]);
 	});
 
-	it('the lines ride the preview and the payload like the worker’s', () => {
+	it('the lines ride the preview and the payload', () => {
 		countPanelFailure('submit.refused');
 		const lines = environmentLines(
 			{
@@ -707,10 +610,10 @@ describe('the page’s own failure counters (spec 082 G61)', () => {
 			},
 			{
 				version: '1.0.0',
-				client: 'extension',
+				client: 'web',
 				os: 'macOS',
 				commit: 'abc',
-				platform: 'Extension',
+				platform: 'Web',
 				language: 'en',
 				unreachable: [],
 				failures: panelFailureLines()

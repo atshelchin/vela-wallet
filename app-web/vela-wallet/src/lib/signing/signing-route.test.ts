@@ -1,9 +1,10 @@
 /**
  * Spec 111 B18 through the web's door: where each signature goes, answered
  * by the wasm this build ships (`signingRoute`, `ceremonyRoute`) — the web
- * confirms only in SignThis; the extension honours the account's choice; an
- * endpoint signs only for an rpId its host is under; and a record from before
- * (venue: the retired trusted page) reads as SignThis.
+ * confirms only in SignThis (D15: there is no other shell); an endpoint signs
+ * only for an rpId its host is under; and a record from before (venue: the
+ * retired trusted page, or the retired extension's own confirm) reads as
+ * SignThis.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { describe, expect, it } from 'vitest';
@@ -13,8 +14,7 @@ import {
 	signingRoute,
 	signThisAccountAfterFlow,
 	signThisEndpointAdd,
-	signThisEndpointDefault,
-	venueAllowed
+	signThisEndpointDefault
 } from '#lib/core/kernels.ts';
 
 const OFFICIAL = 'https://signthis.getvela.app';
@@ -59,26 +59,25 @@ describe('the web confirms only in SignThis', () => {
 		for (const venue of [IN_VELA, PAGE, { type: 'signthis', channel: 'web' }]) {
 			for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4']) {
 				expect(
-					signingRoute(account('getvela.app', venue), method, 'web', 'getvela.app', null),
+					signingRoute(account('getvela.app', venue), method, 'getvela.app', null),
 					`${JSON.stringify(venue)} ${method}`
 				).toEqual({ type: 'signthis', channel: 'web', endpoint: OFFICIAL });
 			}
 		}
 		// Nothing signs a bare digest.
-		expect(
-			signingRoute(account('getvela.app', IN_VELA), 'eth_sign', 'web', 'getvela.app', null)
-		).toBe(null);
-		expect(venueAllowed('getvela.app', { type: 'in_vela' }, 'web')).toBe(false);
+		expect(signingRoute(account('getvela.app', IN_VELA), 'eth_sign', 'getvela.app', null)).toBe(
+			null
+		);
 	});
 
 	it('a custom-domain account: an endpoint its domain is under, else refused with why', () => {
 		const raw = endpoints('https://sign.example.com');
-		expect(signingRoute(account('example.com', OWN_PAGE), '', 'web', 'getvela.app', raw)).toEqual({
+		expect(signingRoute(account('example.com', OWN_PAGE), '', 'getvela.app', raw)).toEqual({
 			type: 'signthis',
 			channel: 'web',
 			endpoint: 'https://sign.example.com'
 		});
-		expect(signingRoute(account('other.org', OWN_PAGE), '', 'web', 'getvela.app', raw)).toEqual({
+		expect(signingRoute(account('other.org', OWN_PAGE), '', 'getvela.app', raw)).toEqual({
 			type: 'blocked',
 			block: { type: 'no_sign_this', domain: 'other.org' }
 		});
@@ -89,12 +88,12 @@ describe('the web confirms only in SignThis', () => {
 			endpoints('https://a.example.com', 'https://b.example.com'),
 			'https://b.example.com'
 		);
-		expect(signingRoute(account('example.com', IN_VELA), '', 'web', 'getvela.app', raw)).toEqual({
+		expect(signingRoute(account('example.com', IN_VELA), '', 'getvela.app', raw)).toEqual({
 			type: 'signthis',
 			channel: 'web',
 			endpoint: 'https://b.example.com'
 		});
-		expect(signingRoute(account('getvela.app', IN_VELA), '', 'web', 'getvela.app', raw)).toEqual({
+		expect(signingRoute(account('getvela.app', IN_VELA), '', 'getvela.app', raw)).toEqual({
 			type: 'signthis',
 			channel: 'web',
 			endpoint: OFFICIAL
@@ -102,43 +101,18 @@ describe('the web confirms only in SignThis', () => {
 	});
 });
 
-describe('the extension honours the account’s choice', () => {
-	it('its own confirm names the account’s domain; SignThis as on the web', () => {
-		expect(
-			signingRoute(account('getvela.app', IN_VELA), '', 'extension', 'getvela.app', null)
-		).toEqual({ type: 'in_vela', rp_id: 'getvela.app' });
-		expect(
-			signingRoute(account('example.com', IN_VELA), '', 'extension', 'getvela.app', null)
-		).toEqual({ type: 'in_vela', rp_id: 'example.com' });
-		expect(
-			signingRoute(
-				account('getvela.app', { type: 'signthis', channel: 'web' }),
-				'',
-				'extension',
-				'getvela.app',
-				null
-			)
-		).toEqual({ type: 'signthis', channel: 'web', endpoint: OFFICIAL });
-		expect(venueAllowed('example.com', { type: 'in_vela' }, 'extension')).toBe(true);
-	});
-
-	it('its ceremonies under the person’s own domain run in the extension', () => {
-		expect(ceremonyRoute('extension', 'getvela.app', null, 'example.com', 'web')).toEqual({
-			type: 'in_vela',
-			rp_id: 'example.com'
-		});
-		expect(ceremonyRoute('extension', 'getvela.app', null, null, 'web')).toEqual({
+describe('a key ceremony', () => {
+	it('runs in SignThis for getvela.app, and in the wallet on a development host', () => {
+		expect(ceremonyRoute('getvela.app', null, 'web')).toEqual({
 			type: 'signthis',
 			channel: 'web',
 			endpoint: OFFICIAL
 		});
-		// The web never takes an own domain.
-		expect(ceremonyRoute('web', 'getvela.app', null, 'example.com', 'web')).toEqual({
+		expect(ceremonyRoute('getvela.app', null, 'extension')).toEqual({
 			type: 'signthis',
-			channel: 'web',
-			endpoint: OFFICIAL
+			channel: 'extension'
 		});
-		expect(ceremonyRoute('web', 'localhost', null, null, 'web')).toEqual({ type: 'in_vela' });
+		expect(ceremonyRoute('localhost', null, 'web')).toEqual({ type: 'in_vela' });
 	});
 });
 

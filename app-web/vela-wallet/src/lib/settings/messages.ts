@@ -43,11 +43,6 @@ export interface SettingsMessages {
 		switch: string;
 	};
 	feedback: { title: string; subtitle: string };
-	/**
-	 * dapp-11: Settings › Connected sites — the sites holding a grant, beside
-	 * the AI agent row (`listLabel` is the consequence of disconnecting one).
-	 */
-	sites: { title: string; subtitle: string; listLabel: string; empty: string };
 	/** "AI agent" — a remote agent using the wallet through a ClientMCP bridge (spec 103). */
 	agent: Record<
 		| 'title'
@@ -635,10 +630,6 @@ export const SIGNTHIS_SETTINGS_KEYS = [
 	'incompatible',
 	'inUse',
 	'noEndpoint',
-	'confirmIn',
-	'confirmInVela',
-	'confirmInSignThis',
-	'confirmedInVela',
 	'verifiedMark',
 	'unreachableMark',
 	'notReleaseMark',
@@ -757,10 +748,6 @@ export const SETTINGS_KEYS = [
 	...Object.values(DESCRIBE_NETWORK_KEYS),
 	...DESCRIBE_ISSUE_KEYS,
 	'settings.title',
-	'settings.sites.title',
-	'settings.sites.subtitle',
-	'settings.sites.listLabel',
-	'settings.sites.empty',
 	'componentsUi.mainNav.wallet',
 	'componentsUi.mainNav.settings',
 	'settings.sections.account',

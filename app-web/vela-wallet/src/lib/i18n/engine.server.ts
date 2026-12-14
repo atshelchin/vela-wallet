@@ -31,7 +31,6 @@ import type { RequestMessages } from '#lib/dapp/messages.ts';
 import { CONNECT_KEYS, type ConnectMessages } from '#lib/connect/messages.ts';
 import type { AgentMessages } from '#lib/agent/messages.ts';
 import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
-import type { ExtensionMessages } from '#lib/extension/messages.ts';
 import {
 	CERTAIN_KEYS,
 	SIM_SAID_KEYS,
@@ -336,12 +335,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			switch: k('settings.account.switch')
 		},
 		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
-		sites: {
-			title: k('settings.sites.title'),
-			subtitle: k('settings.sites.subtitle'),
-			listLabel: k('settings.sites.listLabel'),
-			empty: k('settings.sites.empty')
-		},
 		agent: {
 			title: k('settings.agent.title'),
 			subtitle: k('settings.agent.subtitle'),
@@ -797,44 +790,7 @@ export function resolveRequestMessages(locale: Locale): RequestMessages {
 		noWallet: k('connect.browser.signedOut'),
 		createWallet: k('onboarding.welcome.createWallet'),
 		haveWallet: k('onboarding.welcome.alreadyHaveWallet'),
-		signInTitle: k('connect.browser.signInTitle'),
-		spaceMoved: k('connect.browser.spaceMoved'),
-		addNetwork: {
-			title: k('settingsModals.addNetwork.modalTitle'),
-			lead: k('connect.browser.addLead'),
-			fromSite: k('connect.browser.addFromSite'),
-			name: k('addToken.labelName'),
-			chainIdLabel: k('addToken.labelChainId'),
-			nativeToken: k('addToken.labelNativeToken'),
-			rpcUrl: k('addToken.labelRpcUrl'),
-			explorer: k('addToken.labelExplorer'),
-			chainName: k('addToken.chainId'),
-			checking: k('settingsModals.addNetwork.checkingCompatibility'),
-			compatible: k('settingsModals.addNetwork.compatible'),
-			incompatible: k('settingsModals.addNetwork.incompatible'),
-			hints: Object.fromEntries(NET_HINT_KEYS.map((key) => [key, k(key)])) as Record<
-				NetHintKey,
-				string
-			>,
-			singleKeyOnly: k('settingsModals.addNetwork.singleKeyOnly'),
-			velaNetwork: k('settingsModals.addNetwork.velaNetwork'),
-			velaNetworkHint: k('settingsModals.addNetwork.velaNetworkHint'),
-			unableToVerify: k('settingsModals.addNetwork.unableToVerify'),
-			whyNoRpc: k('connect.browser.addWhyNoRpc'),
-			whyUnreachable: k('connect.browser.addWhyUnreachable'),
-			addUnverified: k('connect.browser.addUnverified'),
-			unverifiedWarning: k('connect.browser.addUnverifiedWarning'),
-			addUnverifiedConfirm: k('connect.browser.addUnverifiedConfirm'),
-			wrongRpc: k('assets.rpcFixWrongChain'),
-			noRpc: k('componentsUi.browserStatus.reason.badRpc'),
-			checksTitle: k('settingsModals.addNetwork.compatibilityCheck'),
-			checkSigner: k('settingsModals.addNetwork.checkSigner'),
-			add: k('settingsModals.addNetwork.addNetworkBtn'),
-			retry: k('settingsModals.addNetwork.retry'),
-			setupTool: k('settingsModals.addNetwork.openChainSetupTool'),
-			cancel: k('connect.browser.cancel'),
-			done: k('common.done')
-		}
+		signInTitle: k('connect.browser.signInTitle')
 	};
 }
 
@@ -865,7 +821,6 @@ export function resolveNetworkSpaceMessages(locale: Locale): NetworkSpaceMessage
 	};
 }
 
-/** The packaged extension's notices (spec 094), on every `[locale]` page. */
 /** The agent's layer over every page (spec 103). Keys by action `type`. */
 export function resolveAgentMessages(locale: Locale): AgentMessages {
 	activate(locale);
@@ -966,27 +921,6 @@ export function resolveAgentMessages(locale: Locale): AgentMessages {
 			reject_dapp_request: action('rejectDappRequest'),
 			ask_person_dapp_request: action('askPersonDappRequest')
 		}
-	};
-}
-
-export function resolveExtensionMessages(locale: Locale): ExtensionMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	return {
-		installedNote: k('connect.ext.installedNote'),
-		accessNote: k('connect.ext.accessNote'),
-		accessAllow: k('connect.ext.accessAllow'),
-		dismiss: k('common.gotIt'),
-		openInTabTitle: k('connect.ext.openInTabTitle'),
-		openInTabBody: k('connect.ext.openInTabBody'),
-		goToTab: k('connect.ext.goToTab'),
-		useHereInstead: k('connect.ext.useHereInstead'),
-		openInPanelTitle: k('connect.ext.openInPanelTitle'),
-		openInPanelBody: k('connect.ext.openInPanelBody'),
-		goToPanel: k('connect.ext.goToPanel'),
-		updateTitle: k('connect.ext.updateTitle'),
-		updateDownload: k('connect.ext.updateDownload'),
-		updateLater: k('connect.ext.updateLater')
 	};
 }
 

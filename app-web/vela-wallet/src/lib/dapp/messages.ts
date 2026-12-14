@@ -1,5 +1,5 @@
 /**
- * The request window's message manifest (spec 027 T322).
+ * Vela Connect's request window: its message manifest (spec 027 T322, spec 109).
  *
  * Client-safe: names keys and shapes only — resolution happens in
  * `engine.server.ts` at build time, exactly like `wallet/messages.ts`.
@@ -10,8 +10,6 @@
  * from — which is the point of keeping copy in one corpus rather than one per
  * surface.
  */
-import type { NetHintKey } from '#lib/settings/messages.ts';
-
 export interface RequestMessages {
 	/** Template — 'Connect to {{host}}'. */
 	title: string;
@@ -20,20 +18,14 @@ export interface RequestMessages {
 	cancel: string;
 	preparing: string;
 	/**
-	 * The request window with nobody signed in (spec 094 S5): the panel goes to
-	 * the welcome, the window cannot (it is the request), so it says this and
-	 * opens the welcome in a tab.
+	 * The request window with nobody signed in (spec 094 S5): it cannot go to
+	 * the welcome (it is the request), so it says this and offers the way in.
 	 */
 	noWallet: string;
 	createWallet: string;
 	haveWallet: string;
 	/** dapp-8: the window's title while a signature waits for somebody to sign in. */
 	signInTitle: string;
-	/**
-	 * r10 follow-up (template — '{{network}}'): a network-space switch moved
-	 * the site since its last request; the consent says so once.
-	 */
-	spaceMoved: string;
 	/**
 	 * Spec 096 F11: the consent names what a Connect shares — the account and
 	 * the network (`connect.browser.a11yAccount`,
@@ -42,58 +34,4 @@ export interface RequestMessages {
 	 */
 	accountLabel: string;
 	networkLabel: string;
-	/** Spec 100: a page asks to add a network — Settings' words wherever they fit. */
-	addNetwork: AddNetworkMessages;
-}
-
-/**
- * Spec 100: the add-network sheet's words. Three are new to the corpus
- * (`connect.browser.addLead` / `addFromSite`, `componentsUi.browserStatus.
- * reason.badRpc`); every other one is Settings' add-network wizard's own.
- */
-export interface AddNetworkMessages {
-	title: string;
-	/** Template — '{{host}} asks to add a network'. */
-	lead: string;
-	fromSite: string;
-	name: string;
-	chainIdLabel: string;
-	nativeToken: string;
-	rpcUrl: string;
-	explorer: string;
-	/** Template — 'Chain {{chainId}}', while the name is not known yet. */
-	chainName: string;
-	checking: string;
-	compatible: string;
-	incompatible: string;
-	/**
-	 * The line under a refusal, by corpus key — the core says which
-	 * (`NetCompatibility.hint_key`): no P-256 verifier, or missing contracts.
-	 */
-	hints: Record<NetHintKey, string>;
-	singleKeyOnly: string;
-	/** Owner decision 2026-10-29: a Vela network out of the list — the pill, and what Add does. */
-	velaNetwork: string;
-	velaNetworkHint: string;
-	unableToVerify: string;
-	/** Why it could not verify: no RPC Vela may use. */
-	whyNoRpc: string;
-	/** Template — why it could not verify: '{{host}}' did not answer. */
-	whyUnreachable: string;
-	/** The door to adding it unverified. */
-	addUnverified: string;
-	/** Template — what adding it unverified risks ('{{host}}', '{{chainId}}'). */
-	unverifiedWarning: string;
-	/** The explicit confirmation. */
-	addUnverifiedConfirm: string;
-	/** Template — '… (chain {{actual}}, expected {{expected}}).' */
-	wrongRpc: string;
-	noRpc: string;
-	checksTitle: string;
-	checkSigner: string;
-	add: string;
-	retry: string;
-	setupTool: string;
-	cancel: string;
-	done: string;
 }

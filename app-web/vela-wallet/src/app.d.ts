@@ -4,11 +4,8 @@ declare global {
 	/** Filled in by `vite.config.ts` — see `#lib/build/info.ts` (spec 064). */
 	const __VELA_VERSION__: string;
 	const __VELA_COMMIT__: string;
-	/** `true` in the browser extension's build (`VELA_TARGET=extension`). */
-	const __VELA_EXTENSION__: boolean;
 	/**
-	 * `VELA_ALLOW_PRODUCTION_WRITES` as the dev server or the package build
-	 * was started with (§28, `#lib/services/production-guard.ts`); `''` unset.
+	 * `VELA_ALLOW_PRODUCTION_WRITES` as the dev server was started with (§28, `#lib/services/production-guard.ts`); `''` unset.
 	 */
 	const __VELA_ALLOW_PRODUCTION_WRITES__: string;
 

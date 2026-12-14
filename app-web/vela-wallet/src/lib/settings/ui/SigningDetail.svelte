@@ -4,9 +4,8 @@
 	 *
 	 * - One line: transactions and messages are confirmed in SignThis, whose
 	 *   code is checked before every signature.
-	 * - **Confirm in** (Vela's extension only, above the list): this wallet
-	 *   confirms in the extension's own screen, or in SignThis. The web has no
-	 *   choice: it confirms only in SignThis.
+	 * - **Use the SignThis extension** (a `getvela.app` wallet, when SignThis's
+	 *   own Chrome extension is here): this wallet confirms there.
 	 * - **The SignThis endpoints**, compact: the domain, Official / Default,
 	 *   and a small mark of its check (a pinned release, by its hash — the
 	 *   person's own too; a page that is not one is refused, never opened).
@@ -26,22 +25,19 @@
 	} from '#lib/signing/signthis-endpoints.svelte.ts';
 	import type { SignThisSettingsWords } from '../messages';
 	import Callout from './Callout.svelte';
-	import SegmentedControl from './SegmentedControl.svelte';
 	import SwitchRow from './SwitchRow.svelte';
 
 	interface Props {
 		words: SignThisSettingsWords;
 		/** The current wallet: its passkeys' domain and where it confirms. */
 		account: { domain: string; venue: SigningVenue } | null;
-		/** Vela's Chrome extension (its own confirm may be chosen) or the web wallet. */
-		surface: 'web' | 'extension';
 		/** SignThis's extension is installed at a version Vela accepts. */
 		signThisExtension: boolean;
 		/** Choose where the current wallet confirms (the core rules on it). */
 		onvenue: (venue: SigningVenue) => void;
 	}
 
-	let { words, account, surface, signThisExtension, onvenue }: Props = $props();
+	let { words, account, signThisExtension, onvenue }: Props = $props();
 
 	$effect(() => {
 		void signThisEndpointStore.version;
@@ -49,13 +45,10 @@
 	});
 
 	const rows = $derived(signThisEndpointStore.rows(account?.domain ?? 'getvela.app'));
-	const confirmsInVela = $derived(account?.venue.type === 'in_vela');
 	const usesExtension = $derived(
 		account?.venue.type === 'signthis' && account.venue.channel === 'extension'
 	);
-	const noneCompatible = $derived(
-		account !== null && !confirmsInVela && !rows.some((row) => row.compatible)
-	);
+	const noneCompatible = $derived(account !== null && !rows.some((row) => row.compatible));
 
 	let opened = $state<string | null>(null);
 	let adding = $state(false);
@@ -105,24 +98,6 @@
 <section class="signing" data-testid="settings-signthis" aria-label={words.title}>
 	<p class="lead">{words.endpointsHint}</p>
 
-	{#if surface === 'extension' && account !== null}
-		<!-- The extension only: where THIS wallet confirms. -->
-		<div class="confirm-in" data-testid="settings-confirm-in">
-			<SegmentedControl
-				model={{
-					label: words.confirmIn,
-					segments: [
-						{ id: 'in_vela', label: words.confirmInVela },
-						{ id: 'signthis', label: words.confirmInSignThis }
-					],
-					selected: confirmsInVela ? 'in_vela' : 'signthis'
-				}}
-				onselect={(id) =>
-					onvenue(id === 'in_vela' ? { type: 'in_vela' } : { type: 'signthis', channel: 'web' })}
-			/>
-		</div>
-	{/if}
-
 	{#if noneCompatible && account !== null}
 		<div data-testid="signthis-no-endpoint">
 			<Callout
@@ -131,7 +106,7 @@
 		</div>
 	{/if}
 
-	{#if account !== null && account.domain === 'getvela.app' && !confirmsInVela && (signThisExtension || usesExtension)}
+	{#if account !== null && account.domain === 'getvela.app' && (signThisExtension || usesExtension)}
 		<SwitchRow
 			row={{ id: 'signthis-extension', title: words.useExtension, subtitle: '', on: usesExtension }}
 			divider={false}

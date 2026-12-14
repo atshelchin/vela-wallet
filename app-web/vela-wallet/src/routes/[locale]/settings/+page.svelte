@@ -53,7 +53,6 @@
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
 	import { i18nSystemLanguage } from '#lib/core/kernels.ts';
 	import { loadCore } from '#lib/core/client.ts';
-	import { surfaceHere } from '#lib/signing/signthis-route.ts';
 	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
 	import SigningDetail from '#lib/settings/ui/SigningDetail.svelte';
 	import {
@@ -71,14 +70,7 @@
 	import type { AgentMessages } from '#lib/agent/messages.ts';
 	import { page } from '$app/state';
 	import { fill } from '#lib/wallet/messages.ts';
-	import type {
-		AgentPanelModel,
-		ServiceRowModel,
-		SettingsRowModel,
-		SitesPanelModel,
-		StatusPillModel
-	} from '#lib/settings/model.ts';
-	import { hostLabel } from '#lib/dapp/host.ts';
+	import type { AgentPanelModel, ServiceRowModel, StatusPillModel } from '#lib/settings/model.ts';
 	import {
 		switcherBalances,
 		withLiveAccounts,
@@ -119,7 +111,7 @@
 	import {
 		AREA_OTHER,
 		buildBugReport,
-		readWorkerFailureLines,
+		panelFailureLines,
 		type DeviceFacts
 	} from '#lib/services/bug-report.ts';
 	import { reportSend } from '#lib/settings/report-send.svelte.ts';
@@ -244,13 +236,13 @@
 	 * raw `vela.*` value. The failure lines are the net counters' CLASSES
 	 * (`rpc:final_failure ×3`), which say what broke without saying where.
 	 */
-	/** The extension worker's failure counters (spec 082 RB14), read once per visit. */
-	let workerFailures = $state<string[]>([]);
+	/** The page's own failure counters (spec 082 G61), read once per visit. */
+	let pageFailures = $state<string[]>([]);
 	onMount(() => {
-		void readWorkerFailureLines().then((lines) => (workerFailures = lines));
+		pageFailures = panelFailureLines();
 	});
 	const deviceFacts = $derived.by<DeviceFacts>(() =>
-		currentDeviceFacts(data.locale, workerFailures, m.bugReport.chainFallback)
+		currentDeviceFacts(data.locale, pageFailures, m.bugReport.chainFallback)
 	);
 
 	/**
@@ -799,48 +791,6 @@
 	}
 
 	/**
-	 * dapp-11: Settings › Connected sites — every site holding a grant, each
-	 * with Disconnect, beside the AI agent row (the other "who may use this
-	 * wallet" row). The extension only: nowhere else holds a grant. The
-	 * device-storage page keeps listing them under its connections group.
-	 */
-	const sitesShown = typeof location !== 'undefined' && location.protocol === 'chrome-extension:';
-	const sitesRow = $derived<SettingsRowModel>({
-		id: 'sites',
-		icon: 'globe',
-		title: m.sites.title,
-		subtitle: m.sites.subtitle,
-		value: String(grants.length),
-		trailing: 'chevron'
-	});
-	const sitesPanel = $derived<SitesPanelModel | undefined>(
-		sitesShown
-			? {
-					title: m.sites.title,
-					subtitle: m.sites.subtitle,
-					empty: m.sites.empty,
-					group: {
-						label: m.sites.listLabel,
-						items: grants.map((grant) => ({
-							id: grant.origin,
-							label: hostLabel(grant.origin),
-							meta: shortenAddress(grant.address),
-							action: m.storage.disconnectOne,
-							destructive: true
-						}))
-					}
-				}
-			: undefined
-	);
-
-	/** Connected sites, in 高级 after the service endpoints (the AI agent is ON that page, B16). */
-	function withSitesRow(rows: SettingsRowModel[]): SettingsRowModel[] {
-		const at = rows.findIndex((row) => row.id === 'endpoints');
-		if (at < 0 || !sitesShown) return rows;
-		return [...rows.slice(0, at + 1), sitesRow, ...rows.slice(at + 1)];
-	}
-
-	/**
 	 * Spec 111 B18: the active account, from the SESSION's record (the core's
 	 * reader migrated it), never the raw store — for Service endpoints →
 	 * Signing (which SignThis can sign for it, where it confirms).
@@ -867,32 +817,27 @@
 	 */
 	const services = $derived.by((): ServiceRowModel[] => {
 		const s = m.signthis;
-		let signing: ServiceRowModel;
-		if (surfaceHere() === 'extension' && activeAccount?.signing_venue.type === 'in_vela') {
-			signing = { id: 'signing', title: s.title, value: s.confirmedInVela };
-		} else {
-			void signThisEndpointStore.version;
-			const domain = activeAccount?.signing_domain ?? 'getvela.app';
-			const rows = signThisEndpointStore.rows(domain);
-			const using = rows.find((row) => row.in_use) ?? rows.find((row) => row.default) ?? rows[0];
-			signing = {
-				id: 'signing',
-				title: s.title,
-				value: using === undefined ? 'SignThis' : `SignThis · ${using.host}`
-			};
-			if (activeAccount) {
-				const able = rows.filter((row) => row.compatible);
-				// Each able endpoint's check, in a word: pending until it lands.
-				const states = able.map((row) => {
-					const state = checks.byOrigin[row.origin];
-					return state === undefined || state === 'checking' ? 'pending' : state.state;
-				});
-				if (able.length === 0) {
-					signing = { ...signing, dot: 'warn', dotLabel: fill(s.noEndpoint, { domain }) };
-				} else if (!states.includes('pending') && !states.includes('verified')) {
-					const line = states[0] === 'not_release' ? s.notRelease : s.unreachable;
-					signing = { ...signing, dot: 'warn', dotLabel: line };
-				}
+		void signThisEndpointStore.version;
+		const domain = activeAccount?.signing_domain ?? 'getvela.app';
+		const rows = signThisEndpointStore.rows(domain);
+		const using = rows.find((row) => row.in_use) ?? rows.find((row) => row.default) ?? rows[0];
+		let signing: ServiceRowModel = {
+			id: 'signing',
+			title: s.title,
+			value: using === undefined ? 'SignThis' : `SignThis · ${using.host}`
+		};
+		if (activeAccount) {
+			const able = rows.filter((row) => row.compatible);
+			// Each able endpoint's check, in a word: pending until it lands.
+			const states = able.map((row) => {
+				const state = checks.byOrigin[row.origin];
+				return state === undefined || state === 'checking' ? 'pending' : state.state;
+			});
+			if (able.length === 0) {
+				signing = { ...signing, dot: 'warn', dotLabel: fill(s.noEndpoint, { domain }) };
+			} else if (!states.includes('pending') && !states.includes('verified')) {
+				const line = states[0] === 'not_release' ? s.notRelease : s.unreachable;
+				signing = { ...signing, dot: 'warn', dotLabel: line };
 			}
 		}
 		const connected =
@@ -965,12 +910,9 @@
 		// orders them so (2026-09-27).
 		return {
 			...model,
-			sections: model.sections
-				.map((section) => ({
-					...section,
-					rows: withSitesRow(section.rows)
-				}))
-				.filter((section) => section.rows.length > 0 || section.appearanceControls === true)
+			sections: model.sections.filter(
+				(section) => section.rows.length > 0 || section.appearanceControls === true
+			)
 		};
 	});
 	const liveDesktop = $derived.by(() => {
@@ -999,13 +941,7 @@
 			account: {
 				...model.account,
 				keys: walletKeysModel(walletKeys, m, customDomain)
-			},
-			nav: model.nav.flatMap((item) => {
-				if (item.id !== 'endpoints') return [item];
-				// The AI agent is a group on Service endpoints (spec 111 B16).
-				const sitesItem = { id: 'sites' as const, icon: 'globe' as const, label: m.sites.title };
-				return sitesShown ? [item, sitesItem] : [item];
-			})
+			}
 		};
 		// Spec 081: the wide layout's own two dead controls — the danger card
 		// with no handler, and a report panel that did not exist.
@@ -1204,7 +1140,6 @@
 				onnetevent={onNetEvent}
 				onprefevent={onPrefEvent}
 				agent={agentPanel}
-				sites={sitesPanel}
 				onaccountselect={selectAccount}
 				onaccountcreate={() => void goto(createHref)}
 				onaccountsignin={() => void goto(welcome)}
@@ -1235,7 +1170,6 @@
 				onstorageclear={clearRow}
 				onprefevent={onPrefEvent}
 				agent={agentPanel}
-				sites={sitesPanel}
 				onaccountselect={selectAccount}
 				onaccountcreate={() => void goto(createHref)}
 				onaccountsignin={() => void goto(welcome)}
@@ -1279,7 +1213,6 @@
 		account={activeAccount
 			? { domain: activeAccount.signing_domain, venue: activeAccount.signing_venue }
 			: null}
-		surface={surfaceHere()}
 		signThisExtension={signThisExtension.found === 'accepted'}
 		onvenue={(venue) => {
 			if (activeAccount) session.chooseVenue(activeAccount.address, venue);

@@ -9,16 +9,12 @@
  * won't write to the live service; point it at a local one."). Reads stay
  * allowed.
  *
- * The web's test builds (`BuildFacts`):
- *   - the dev server (`vite dev`: `import.meta.env.DEV`);
- *   - the extension's DEVELOPMENT package (`extension/dist`), which carries
- *     `vela-test-build.json` (`extension/build.mjs`; its release and store
- *     packages are derived without it).
- * The hosted wallet and the release packages are none of them, and install
- * nothing: `installProductionWriteGuard` returns before touching `fetch`.
+ * The web's test build is the dev server (`vite dev`: `import.meta.env.DEV`).
+ * The hosted wallet is not, and installs nothing:
+ * `installProductionWriteGuard` returns before touching `fetch`.
  *
  * The opt-in, off by default: `VELA_ALLOW_PRODUCTION_WRITES=1` when the dev
- * server starts or the package is built, or the dev setting
+ * server starts, or the dev setting
  * `localStorage['vela.dev.allowProductionWrites'] = '1'`.
  */
 import {
@@ -28,8 +24,6 @@ import {
 
 /** The dev setting that opts a test build in. */
 export const OPT_IN_KEY = 'vela.dev.allowProductionWrites';
-/** The development package's marker (`extension/build.mjs`). */
-export const TEST_BUILD_MARKER = 'vela-test-build.json';
 
 export interface GuardPolicy {
 	testBuild: boolean;
@@ -61,8 +55,8 @@ export class ProductionWriteRefused extends TypeError {
 
 /**
  * r18-8 (§28, §32): whether `error` is this test build's refusal — its own
- * kind, never the network's. By name too: the extension's request window and
- * its service worker hand errors across realms, where `instanceof` fails.
+ * kind, never the network's. By name too: an error handed across realms
+ * fails `instanceof`.
  */
 export function isProductionWriteRefused(error: unknown): error is ProductionWriteRefused {
 	return (
@@ -152,41 +146,14 @@ function devSetting(): boolean {
 	}
 }
 
-/** The extension's development package, read once from its marker. */
-let packageMarker: Promise<{ testBuild: boolean; allowProductionWrites: boolean } | null> | null =
-	null;
-function devPackage(inner: typeof fetch): Promise<{
-	testBuild: boolean;
-	allowProductionWrites: boolean;
-} | null> {
-	packageMarker ??= inner(new URL(`/${TEST_BUILD_MARKER}`, location.origin))
-		.then((r) => (r.ok ? (r.json() as Promise<Partial<GuardPolicy> | null>) : null))
-		.then((m) =>
-			m && m.testBuild === true
-				? { testBuild: true, allowProductionWrites: m.allowProductionWrites === true }
-				: null
-		)
-		.catch(() => null);
-	return packageMarker;
-}
-
-/** This page's policy: the dev server, or the development package. */
-export function thisBuild(inner: typeof fetch): () => Promise<GuardPolicy> {
+/** This page's policy: the dev server's, or none. */
+export function thisBuild(): () => Promise<GuardPolicy> {
 	return async () => {
 		if (import.meta.env.DEV) {
 			return {
 				testBuild: true,
 				allowProductionWrites: optedIn(__VELA_ALLOW_PRODUCTION_WRITES__) || devSetting()
 			};
-		}
-		if (__VELA_EXTENSION__) {
-			const marker = await devPackage(inner);
-			if (marker) {
-				return {
-					testBuild: true,
-					allowProductionWrites: marker.allowProductionWrites || devSetting()
-				};
-			}
 		}
 		return { testBuild: false, allowProductionWrites: false };
 	};
@@ -202,14 +169,13 @@ const coreDecide: Decide = async (ask) => {
 let installed = false;
 
 /**
- * Put the guard in front of `fetch` in a build that may be a test build —
- * the dev server or the extension (whose package says which it is). The
- * hosted wallet's build skips it at compile time.
+ * Put the guard in front of `fetch` on the dev server. The hosted wallet's
+ * build skips it at compile time.
  */
 export function installProductionWriteGuard(): void {
 	if (installed || typeof window === 'undefined') return;
-	if (!import.meta.env.DEV && !__VELA_EXTENSION__) return;
+	if (!import.meta.env.DEV) return;
 	installed = true;
 	const inner = window.fetch.bind(window);
-	window.fetch = guardFetch(inner, thisBuild(inner), coreDecide);
+	window.fetch = guardFetch(inner, thisBuild(), coreDecide);
 }

@@ -39,11 +39,4 @@ static/vela_core_bg.*.wasm
 # (spec 111 B3): one copy, in assets/.
 static/logos/
 
-# spec 027: the packaged extension is build output; spec 094: the release
-# package beside it (dist-store: the retired Chrome Web Store package an old
-# build may have left), and the zip `build.mjs --zip` writes
-extension/dist
-extension/dist-release
-extension/dist-store
-/vela-wallet-extension-*.zip
 .pw-out*

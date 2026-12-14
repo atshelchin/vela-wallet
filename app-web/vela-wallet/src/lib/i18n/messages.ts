@@ -132,15 +132,6 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.keysSubtitleFull',
 	'onboarding.create.keysLabel',
 	'onboarding.create.keysHint',
-	'onboarding.create.ownDomainTitle',
-	'onboarding.create.ownDomainDefault',
-	'onboarding.create.ownDomainUse',
-	'onboarding.create.ownDomainLabel',
-	'onboarding.create.ownDomainSave',
-	'onboarding.create.ownDomainReset',
-	'onboarding.create.ownDomainInvalid',
-	'onboarding.create.ownDomainBody',
-	'onboarding.create.ownDomainWhere',
 	'onboarding.create.keyCount',
 	'onboarding.create.keyLimitReached',
 	'onboarding.create.keySyncedBadge',
@@ -258,7 +249,6 @@ const FLOW_PROMPT_KEYS = [
 	// Spec 110 step 3: a sign-in on SignThis failed — no biometric advice.
 	'onboarding.login.alertSignInFailedSignThis',
 	'onboarding.login.alertSelectorUnresponsive',
-	'onboarding.common.siteAccessBody',
 	// Issue #446 / #450: the link to the other device, a security key this
 	// device could not use. `promptCopy` names them; without them here the
 	// sheet drew the bare key.

@@ -25,11 +25,7 @@
  *
  * The site answers CORS for `getvela.app`, any `*.getvela.app` subdomain and
  * localhost (`getvela.app/src/hooks.server.ts`), which covers the hosted
- * wallet and development. The EXTENSION build's origin is
- * `chrome-extension://…` and is not on that list — it gets through because
- * `https://getvela.app/*` is in its `host_permissions`, which is what lets an
- * MV3 page's `fetch` skip CORS entirely. Anywhere else, the request simply
- * fails and the fallback below carries the report, which is the same outcome
+ * wallet and development. Anywhere else, the request simply fails and the fallback below carries the report, which is the same outcome
  * as a 503 and needs no special case.
  *
  * ## The GitHub gotcha this module exists to encode
@@ -105,14 +101,13 @@ export const AREA_OTHER = 'Other (explain above)';
 
 /**
  * Which app sent the report — the endpoint puts it first in the issue title,
- * `[Web] …` / `[Extension] …` (078 §E, founder 2026-09-27, after the team's
- * own `[iOS · Function] …` in issue 318). The two a browser can be; the native
- * shells send `ios` / `android` / `desktop`.
+ * `[Web] …` (078 §E, founder 2026-09-27, after the team's own
+ * `[iOS · Function] …` in issue 318). Vela is the web wallet (spec 111 D15).
  */
-export type ReportClient = 'web' | 'extension';
+export type ReportClient = 'web';
 
-/** The title tag for each, spelled as the endpoint spells it (`CLIENT_TAGS` there). */
-export const CLIENT_TAGS: Record<ReportClient, string> = { web: 'Web', extension: 'Extension' };
+/** The title tag, spelled as the endpoint spells it (`CLIENT_TAGS` there). */
+export const CLIENT_TAGS: Record<ReportClient, string> = { web: 'Web' };
 
 /**
  * The text fields the endpoint accepts, and the images the person chose to
@@ -130,7 +125,7 @@ export interface BugReportPayload {
 	environment: string;
 	/** Dedup marker: stable for the same complaint, meaningless on its own. */
 	fingerprint: string;
-	/** `web`, or `extension` inside the MV3 extension — the issue title's tag. */
+	/** `web` — the issue title's tag. */
 	client: ReportClient;
 	/**
 	 * The browser and the OS, one short line — "Chrome 151 on macOS" — for the
@@ -175,53 +170,13 @@ export interface DeviceFacts {
 	failures: readonly string[];
 }
 
-/**
- * The extension worker's counters in `storage.session` — `extension/lib/
- * swlog.js`'s `SW_COUNTS_KEY`, declared here because the app bundle must not
- * import the worker's modules; `one-surface.test.ts` pins the two together.
- */
-export const SW_COUNTS_KEY = 'vela.sw.counts';
-
-/** A counter name the worker writes: `<area>.<event>[.<cause>]`, lower-case words only. */
-const SW_COUNTER = /^[a-z]+\.[a-z_]+(?:\.[a-z][a-z_]*\d{0,3})?$/;
+/** A counter name: `<area>.<event>[.<cause>]`, lower-case words only. */
+const COUNTER = /^[a-z]+\.[a-z_]+(?:\.[a-z][a-z_]*\d{0,3})?$/;
 
 /**
- * The worker's events that are a failure when they carry a cause: a request
- * that ended without a decision, a claim refused, an endpoint that failed.
- * Not every counter with a third segment is one — swlog names a counter by
- * its cause OR its `kind`, and `req.arrived.sign` is an arrival.
- */
-const SW_FAILURE_EVENTS = new Set(['req.settled', 'req.claim', 'read.fail']);
-
-/**
- * The worker's failure counters as report lines — `sw:req.settled.page_left
- * ×2` (spec 082 RB14): the failure events that carry a cause, plus a read
- * that reached no node at all. Counters and classes only: a counter's name is
- * a closed word list, and nothing the worker logs next to it (a host, a tab)
- * is read here.
- */
-export function workerFailureLines(counts: unknown): string[] {
-	if (!counts || typeof counts !== 'object') return [];
-	const lines: string[] = [];
-	for (const [key, value] of Object.entries(counts as Record<string, unknown>)) {
-		if (!SW_COUNTER.test(key)) continue;
-		if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) continue;
-		const [area, event, cause] = key.split('.');
-		const failure =
-			key === 'read.exhausted' ||
-			(cause !== undefined && SW_FAILURE_EVENTS.has(`${area}.${event}`));
-		if (!failure) continue;
-		lines.push(`sw:${key} ×${value}`);
-	}
-	return lines.sort();
-}
-
-/**
- * The failures the wallet PAGE saw itself (spec 082 G61) — a submit that may
+ * The failures the wallet page saw itself (spec 082 G61) — a submit that may
  * have been sent, one that was not sent, one the relay refused, a fee quote
- * that failed, by cause. The worker's counters only cover what the worker
- * does; a panel whose payment ended "not sent" left no trace a report could
- * carry. Closed names, like the worker's: `<area>.<event>[.<cause>]`.
+ * that failed, by cause. Closed names: `<area>.<event>[.<cause>]`.
  */
 export type PanelFailure =
 	'submit.maybe_sent' | 'submit.not_sent' | 'submit.refused' | `fee.quote_failed.${string}`;
@@ -249,7 +204,7 @@ function loadPanelCounts(): void {
 		const parsed: unknown = raw ? JSON.parse(raw) : null;
 		if (!parsed || typeof parsed !== 'object') return;
 		for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-			if (SW_COUNTER.test(key) && typeof value === 'number' && Number.isInteger(value)) {
+			if (COUNTER.test(key) && typeof value === 'number' && Number.isInteger(value)) {
 				panelCounts.set(key, Math.max(value, panelCounts.get(key) ?? 0));
 			}
 		}
@@ -263,7 +218,7 @@ function loadPanelCounts(): void {
  * a counter is a class, never a value (no hash, address or URL can ride on it).
  */
 export function countPanelFailure(event: PanelFailure): void {
-	if (!SW_COUNTER.test(event)) return;
+	if (!COUNTER.test(event)) return;
 	loadPanelCounts();
 	panelCounts.set(event, (panelCounts.get(event) ?? 0) + 1);
 	try {
@@ -294,28 +249,6 @@ export function _resetPanelFailuresForTest(): void {
 	}
 }
 
-/**
- * The failure lines a report carries beside the net counters: the page's own
- * ({@link panelFailureLines}, spec 082 G61) and — in the extension — the
- * worker's ({@link workerFailureLines}; `[]` on the hosted wallet, which has no
- * worker, and when the session store cannot be read).
- */
-export async function readWorkerFailureLines(): Promise<string[]> {
-	const panel = panelFailureLines();
-	const session = (
-		globalThis as {
-			chrome?: { storage?: { session?: { get(key: string): Promise<Record<string, unknown>> } } };
-		}
-	).chrome?.storage?.session;
-	if (!isExtensionPage() || typeof session?.get !== 'function') return panel;
-	try {
-		const all = await session.get(SW_COUNTS_KEY);
-		return [...panel, ...workerFailureLines(all?.[SW_COUNTS_KEY])];
-	} catch {
-		return panel;
-	}
-}
-
 /** The corpus labels the preview lines wear. */
 export interface EnvironmentLabels {
 	version: string;
@@ -341,20 +274,8 @@ export function redact(line: string): string {
 }
 
 /**
- * This page is one of the MV3 extension's own. `chrome.runtime.id` is set
- * only there: an ordinary page gets a `chrome.runtime` at most (when some
- * extension lets the site message it), never an id.
- */
-export function isExtensionPage(): boolean {
-	return (
-		(globalThis as { chrome?: { runtime?: { id?: string } } }).chrome?.runtime?.id !== undefined
-	);
-}
-
-/**
- * A coarse, honest platform line for a browser: "Web · Chrome 151 on macOS",
- * "Web (extension) · …" — the preview's line and the payload's, the same
- * string.
+ * A coarse, honest platform line for a browser: "Web · Chrome 151 on macOS"
+ * — the preview's line and the payload's, the same string.
  *
  * NOT the user agent (078 design review, DECIDED): the raw agent was four to
  * seven wrapped lines on the sheet and, worse, a device fingerprint posted in
@@ -363,12 +284,12 @@ export function isExtensionPage(): boolean {
  */
 export function webPlatform(): string {
 	const described = webOs();
-	return `Web${isExtensionPage() ? ' (extension)' : ''}${described === '' ? '' : ` · ${described}`}`;
+	return `Web${described === '' ? '' : ` · ${described}`}`;
 }
 
-/** Which app is sending: the same test {@link webPlatform} words for the preview. */
+/** Which app is sending. */
 export function webClient(): ReportClient {
-	return isExtensionPage() ? 'extension' : 'web';
+	return 'web';
 }
 
 /** What a browser says about itself — the inputs {@link describeBrowser} reads. */
@@ -581,8 +502,8 @@ export function reportTimeoutMs(payload: BugReportPayload): number {
  * ignore `body` entirely, so a URL built the obvious way opens a blank form
  * and the person's typing is gone.
  *
- * The title wears the platform tag the endpoint's issues wear — `[Web] …`,
- * `[Extension] …` — in place of bug.yml's default `[bug] ` (078 §E), so a
+ * The title wears the platform tag the endpoint's issues wear — `[Web] …` —
+ * in place of bug.yml's default `[bug] ` (078 §E), so a
  * report that took this road is triaged like one that did not.
  */
 export function prefilledIssueURL(payload: BugReportPayload): string {

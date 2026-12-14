@@ -63,7 +63,7 @@
 		return new Promise((settle) => {
 			// Spec 110 step 3: a key made on SignThis fails in SignThis's words.
 			pending = {
-				copy: promptCopy(kind, strings, ceremoniesOnSignThis(null)),
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis()),
 				resolve: settle
 			};
 		});

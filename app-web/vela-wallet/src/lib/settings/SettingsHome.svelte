@@ -20,7 +20,6 @@
 
 	import type {
 		AgentPanelModel,
-		SitesPanelModel,
 		ConfirmSheetModel,
 		FeedbackResult,
 		SettingsHomeModel,
@@ -54,7 +53,6 @@
 	import SelectSheetBody from './ui/SelectSheetBody.svelte';
 	import SettingsRow from './ui/SettingsRow.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
-	import SitesPanel from './ui/SitesPanel.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
@@ -91,8 +89,6 @@
 		 * endpoints (spec 111 B16). Absent in the gallery.
 		 */
 		agent?: AgentPanelModel;
-		/** dapp-11: Settings › Connected sites — the extension only (no grants elsewhere). */
-		sites?: SitesPanelModel;
 		/**
 		 * The account switcher (spec 028 Phase 8). A row is picked by its
 		 * POSITION in the sheet — the session's own order — and the two buttons
@@ -144,7 +140,6 @@
 		onstorageclear,
 		onprefevent,
 		agent,
-		sites,
 		onaccountselect,
 		onaccountcreate,
 		onaccountsignin,
@@ -186,8 +181,7 @@
 		agent: 'service-agent',
 		'service-relay': 'service-relay',
 		'service-signing': 'service-signing',
-		'service-agent': 'service-agent',
-		sites: 'sites'
+		'service-agent': 'service-agent'
 	};
 
 	const OVERLAY_OF: Partial<Record<string, SettingsOverlayId>> = {
@@ -317,8 +311,6 @@
 				return { title: model.storage.title, subtitle: model.storage.subtitle };
 			case 'about':
 				return { title: model.about.title, subtitle: undefined };
-			case 'sites':
-				return sites && { title: sites.title, subtitle: sites.subtitle };
 			default:
 				return undefined;
 		}
@@ -535,17 +527,6 @@
 				/>
 			{:else if page === 'about'}
 				<AboutPanel panel={model.about} />
-			{:else if page === 'sites' && sites !== undefined}
-				<SitesPanel
-					panel={sites}
-					ondisconnect={(id) =>
-						// Asked first, as every storage row is.
-						ask(
-							'clear-storage-item',
-							id,
-							storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
-						)}
-				/>
 			{/if}
 		{/if}
 	</div>

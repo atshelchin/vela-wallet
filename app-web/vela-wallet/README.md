@@ -30,7 +30,7 @@ tasks, and delivery report live there).
 ## Commands
 
 Use Bun 1.4.2 to install dependencies and run scripts; Node 22 continues to
-execute Vite, Vitest, Wrangler and the extension builder. Start a fresh checkout
+execute Vite, Vitest and Wrangler. Start a fresh checkout
 with `bun install --frozen-lockfile`. Dependency versions are recorded in
 `bun.lock`; the isolated linker is configured in `bunfig.toml`.
 

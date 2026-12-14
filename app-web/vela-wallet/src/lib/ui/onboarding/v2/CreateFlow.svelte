@@ -27,7 +27,6 @@
 	} from '#lib/onboarding/core/sessions.ts';
 	import { progressFor, statusKeyToI18n, submitLabelToI18n } from '#lib/onboarding/core/copy.ts';
 	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
-	import { isPackagedApp } from '#lib/extension/page-url.ts';
 	import type { CreateView } from '#lib/onboarding/generated/CreateView.ts';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
@@ -88,9 +87,7 @@
 						fatal = error instanceof Error ? error.message : String(error);
 					}
 				});
-				// Every wallet made on the web is a `getvela.app` wallet; in the
-				// extension the person may give its passkeys a domain of their
-				// own (spec 111 B18, `own_rp_id_chosen`, on the key list).
+				// Every wallet made here is a `getvela.app` wallet.
 				session.start({ type: 'start' });
 				// ob-9: a reload (or a return) mid-create finds the name and the
 				// agreements where they were — one step back from the key list,
@@ -161,8 +158,7 @@
 	 * "Confirm in the SignThis window", never the system prompt of the
 	 * wallet's own, which is not raised.
 	 */
-	// The flow's own domain (fixed at its first key).
-	const keysOnSignThis = $derived(ceremoniesOnSignThis(view?.own_rp_id ?? null));
+	const keysOnSignThis = $derived(ceremoniesOnSignThis());
 	const statusText = $derived(
 		view?.status && !progressFor(view.status)
 			? strings(statusKeyToI18n(view.status, keysOnSignThis))
@@ -237,9 +233,6 @@
 		event.preventDefault();
 	}
 
-	/** Spec 111 B18: the extension's own domain for this wallet's passkeys. */
-	const extension = isPackagedApp();
-
 	function send(event: Parameters<CreateWalletSession['dispatch']>[0]) {
 		session?.dispatch(event);
 	}
@@ -303,13 +296,6 @@
 			addHeadingKey={view.add_heading_key}
 			keyCountShown={view.key_count_shown}
 			methodsPinned={view.methods_pinned}
-			ownDomain={extension
-				? {
-						value: view.own_rp_id ?? null,
-						canChoose: view.can_choose_rp_id,
-						onChoose: (rpId) => send({ type: 'own_rp_id_chosen', rp_id: rpId })
-					}
-				: undefined}
 			soleKeyNote={view.sole_key_note ?? null}
 			{strings}
 			onAddKey={addKey}

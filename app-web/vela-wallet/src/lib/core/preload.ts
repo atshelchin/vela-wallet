@@ -24,7 +24,6 @@ export const CORE_ROUTES: ReadonlySet<string> = new Set([
 	'/[locale]/wallet',
 	'/[locale]/settings',
 	'/[locale]/create',
-	'/[locale]/request',
 	'/[locale]/parallel'
 ]);
 

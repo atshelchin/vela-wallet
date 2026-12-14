@@ -58,7 +58,6 @@
 	import type { FeeView } from '#lib/core/generated/FeeView.ts';
 	import type { HoldPhase } from '#lib/ui/hold-confirm.ts';
 	import { SpeedControl } from '#lib/flows/core/speed-control.svelte.ts';
-	import { panelSurface } from '#lib/dapp/panel-surface.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { adviceStanding, openReview, sheetBeside } from '#lib/agent/advice.svelte.ts';
 	import { adviceCard } from '#lib/agent/advisor.ts';
@@ -89,7 +88,7 @@
 		 */
 		receipt?: DappReceiptCopy;
 		/**
-		 * A transaction has been answered and is landing HERE. The request
+		 * A transaction has been answered and is landing HERE. Vela Connect's
 		 * window uses it to stop closing itself.
 		 */
 		onlanding?: () => void;
@@ -179,8 +178,6 @@
 	let shownRequest: { id: string; kind: SignMethodKind; origin: string } | null = null;
 	let answerSeen: unknown = null;
 	let signedTick = $state(false);
-	/** The request the tick is for — so a DIFFERENT one owed is told apart from it. */
-	let tickFor = $state<{ id: string; origin: string } | null>(null);
 	$effect(() => {
 		const request = signRequest.view.request;
 		if (request && signRequest.view.surface !== 'hidden') {
@@ -207,32 +204,12 @@
 		// One answer per shown request: an id a site reuses later is not the
 		// request this sheet drew.
 		if (shown?.id === answer.id) shownRequest = null;
-		if (endsOnSignedTick(answer, shown)) {
-			tickFor = shown ? { id: shown.id, origin: shown.origin } : null;
-			signedTick = true;
-		}
+		if (endsOnSignedTick(answer, shown)) signedTick = true;
 	});
 	$effect(() => {
 		if (!signedTick) return;
 		const timer = setTimeout(() => (signedTick = false), autoCloseAfterMs({ kind: 'signed' }) ?? 0);
 		return () => clearTimeout(timer);
-	});
-
-	/**
-	 * Spec 082 G65 (RJ20): the full-panel tick hid the NEXT request's card for
-	 * ≥ 1.4 s — A signed, B's Connect already queued behind it, and B looked
-	 * like it arrived late. When the panel already owes another request, the
-	 * tick is skipped and that card shows at once; the page has its signature
-	 * either way. `panelSurface.current` is what the worker says this window
-	 * owes next (null outside the side panel, where the tick is unchanged).
-	 */
-	const nextOwed = $derived.by(() => {
-		const owed = panelSurface.current;
-		if (!owed || !signedTick) return false;
-		return !(tickFor !== null && owed.id === tickFor.id && owed.origin === tickFor.origin);
-	});
-	$effect(() => {
-		if (nextOwed) signedTick = false;
 	});
 
 	/**
@@ -967,7 +944,7 @@
 			ondone={closeLanding}
 		/>
 	</div>
-{:else if signedTick && receipt && !model && !nextOwed}
+{:else if signedTick && receipt && !model}
 	<!--
 		Spec 079: the message is signed — the tick, the same landing layer and
 		disc, gone by itself (`autoCloseAfterMs`). A new request's sheet wins

@@ -30,7 +30,6 @@ import type { GateView } from '#lib/core/generated/GateView.ts';
 import type { SubmitGate } from '#lib/core/generated/SubmitGate.ts';
 import type { NetworkDescribeForm, NetworkDescribeIssue } from '#lib/core/network-describe.ts';
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
 import type { VenueBlock } from '#lib/core/generated/VenueBlock.ts';
 import type { FeeCall } from '#lib/core/generated/FeeCall.ts';
 import type { FeeFailure } from '#lib/core/generated/FeeFailure.ts';
@@ -48,8 +47,6 @@ import type { TrackView } from '#lib/core/generated/TrackView.ts';
 import type { InFlightOp } from '#lib/core/generated/InFlightOp.ts';
 import type { ConfirmState } from '#lib/core/generated/ConfirmState.ts';
 import type { LandingPace } from '#lib/core/generated/LandingPace.ts';
-import type { DappChainAsk } from '#lib/core/generated/DappChainAsk.ts';
-import type { DappAddOutcome } from '#lib/core/generated/DappAddOutcome.ts';
 import type { SignView } from '#lib/core/generated/SignView.ts';
 import type { GuardView } from '#lib/core/generated/GuardView.ts';
 import type { ClearSigningView } from '#lib/core/generated/ClearSigningView.ts';
@@ -667,8 +664,8 @@ export function userOpValidityWindow(nowMs: number): { validAfter: bigint; valid
  * `relyingPartyId` follows (it must answer before the core loads; the shared
  * vector `rp-id.json` holds the two together).
  */
-export function webRelyingPartyId(host: string, packagedExtension: boolean): string {
-	return wasm.webRelyingPartyId(host, packagedExtension);
+export function webRelyingPartyId(host: string): string {
+	return wasm.webRelyingPartyId(host);
 }
 
 /** §35: what a page is told when its operation expired before it was submitted. */
@@ -768,30 +765,25 @@ export function attestSafeMessageHash(
 // Where a signature goes (spec 102)
 // ---------------------------------------------------------------------------
 
-/** Which shell asks (`signing_venue::Surface`). */
-export type Surface = 'web' | 'extension';
-
 /**
  * Spec 111 B18 (`signing_venue::signing_route`) — where a request of `method`
- * by the stored `account` goes from this shell: the extension's own confirm
- * (`in_vela`, its passkey call naming `rp_id`; on a development host, its
- * own default), a SignThis endpoint (`signthis`, `channel`, `endpoint`), or
- * nowhere and why (`blocked`). The web wallet confirms only in SignThis.
- * `method` is the JSON-RPC method — `''` for the wallet's own send.
- * `endpointsRaw` is the stored SignThis endpoints. `null` for a record this
+ * by the stored `account` goes: a SignThis endpoint (`signthis`, `channel`,
+ * `endpoint`), nowhere and why (`blocked`), or — on a development host whose
+ * own passkeys are not `getvela.app`'s — the wallet's own confirm
+ * (`in_vela`). `method` is the JSON-RPC method — `''` for the wallet's own
+ * send. `shellRpId` is the relying party this page names by default;
+ * `endpointsRaw` the stored SignThis endpoints. `null` for a record this
  * build cannot read, or a method nothing signs (`eth_sign`).
  */
 export function signingRoute(
 	account: unknown,
 	method: string,
-	surface: Surface,
 	shellRpId: string,
 	endpointsRaw: string | null
 ): SigningRoute | null {
 	const route = wasm.signingRoute(
 		JSON.stringify(account),
 		method,
-		surface,
 		shellRpId,
 		endpointsRaw ?? undefined
 	);
@@ -799,54 +791,18 @@ export function signingRoute(
 }
 
 /**
- * Spec 111 B18 (`signing_venue::ceremony_route`) — where this shell runs a
- * key ceremony for a flow whose person chose `channel` (SignThis's extension
- * by its line on the first card, else the web) and, in the extension,
- * `ownRpId` (a domain they control for the wallet's passkeys).
+ * Spec 111 B18 (`signing_venue::ceremony_route`) — where a key ceremony runs
+ * for a flow whose person chose `channel` (SignThis's extension by its line
+ * on the first card, else the web).
  */
 export function ceremonyRoute(
-	surface: Surface,
 	shellRpId: string,
 	endpointsRaw: string | null,
-	ownRpId: string | null,
 	channel: SignThisChannel
 ): SigningRoute {
 	return JSON.parse(
-		wasm.ceremonyRoute(surface, shellRpId, endpointsRaw ?? undefined, ownRpId ?? undefined, channel)
+		wasm.ceremonyRoute(shellRpId, endpointsRaw ?? undefined, channel)
 	) as SigningRoute;
-}
-
-/** Can an account on `domain` confirm in `venue` from `surface`? The web: SignThis only. */
-export function venueAllowed(domain: string, venue: SigningVenue, surface: Surface): boolean {
-	return wasm.venueAllowed(domain, JSON.stringify(venue), surface);
-}
-
-/**
- * The extension's own passkey answer (its built-in confirm), taken only as
- * the core takes it (`signing_venue::accept_own`). Throws the refusal's code
- * (`wrong_rp_id_hash`, `wrong_origin`, `wrong_challenge`, `not_verified`,
- * `foreign_key`, `bad_signature`, `wrong_type`, `malformed`).
- */
-export function ownAccept(args: {
-	rpId: string;
-	origin: string;
-	digestHex: string;
-	keys: { credentialId: string; publicKeyHex: string }[];
-	credentialId: string;
-	authenticatorDataHex: string;
-	clientDataJSONHex: string;
-	signatureHex: string;
-}): void {
-	const { clientDataJSONHex, ...rest } = args;
-	wasm.ownAccept(JSON.stringify({ ...rest, clientDataJsonHex: clientDataJSONHex }));
-}
-
-/** A domain typed for a wallet's passkeys (the extension's own domain), or why it is not one. */
-export function rpIdDomain(
-	typed: string
-): { ok: string } | { error: 'empty' | 'not_a_domain' | 'not_public' } {
-	return JSON.parse(wasm.rpIdDomain(typed)) as
-		{ ok: string } | { error: 'empty' | 'not_a_domain' | 'not_public' };
 }
 
 /** The arguments of a signature request: what was asked, the operation, the account and its key. */
@@ -2033,15 +1989,6 @@ export function dappReceiptWaitMs(elapsedMs: number): number {
 }
 
 /**
- * The page's "not confirmed yet" for an operation that may still land —
- * `sign_request::not_confirmed_detail` (083). The extension's worker mirrors
- * it (`maybeSentPayload`); `protocol.test.ts` pins the mirror here.
- */
-export function signNotConfirmedDetail(userOpHash: string): string {
-	return wasm.signNotConfirmedDetail(userOpHash);
-}
-
-/**
  * The chain a site with no chain of its own starts on (dapp-17) — the core's
  * `network_space::site_start_chain`: the network last put a site on in this
  * space while it is one of `spaceChainIds`, else the space's first.
@@ -2079,11 +2026,6 @@ export function incomingScanPlan(facts: TrustScanFacts): IncomingScanPlan {
 	return JSON.parse(wasm.incomingScanPlan(JSON.stringify(facts))) as IncomingScanPlan;
 }
 
-/** The extension's request lifetime — the core's `EXTENSION_REQUEST_TTL_MS` (RB11). */
-export function signRequestTtlMs(): number {
-	return wasm.signRequestTtlMs();
-}
-
 /** The bound on one whole fee quote — the core's `QUOTE_DEADLINE_MS` (spec 094 S9). */
 export function feeQuoteDeadlineMs(): number {
 	return wasm.feeQuoteDeadlineMs();
@@ -2100,11 +2042,6 @@ export function balanceChainReadDeadlineMs(): number {
 /** One endpoint's read budget — the core's `RPC_READ_TIMEOUT_MS` (RF2). */
 export function rpcReadTimeoutMs(): number {
 	return wasm.rpcReadTimeoutMs();
-}
-
-/** An endpoint's cool-down after `consecutiveFailures` in a row (RF2). */
-export function rpcCooldownMs(consecutiveFailures: number): number {
-	return wasm.rpcCooldownMs(consecutiveFailures);
 }
 
 /**
@@ -2277,35 +2214,6 @@ export function confirmFeeRow(quoted: boolean): ConfirmFeeRow {
 /** THE short form of an address (`primitives::short_address`: EIP-55, 0x+6…6). */
 export function shortAddress(address: string): string {
 	return wasm.shortAddress(address);
-}
-
-/**
- * Spec 100: a page's `wallet_addEthereumChain` params, as the core reads them
- * (`dapp_rpc::add_chain_ask`) — the ask, or the words of a -32602. The
- * extension has no debug mode (spec 091 is the in-app browsers'), so a page's
- * http RPC is usable only on loopback.
- */
-export function dappAddChainAsk(
-	params: unknown,
-	debugMode = false
-): { ok: DappChainAsk } | { error: string } {
-	return JSON.parse(wasm.dappAddChainAsk(JSON.stringify(params ?? null), debugMode)) as
-		{ ok: DappChainAsk } | { error: string };
-}
-
-/**
- * Spec 100: how a page's add-network request is answered for `outcome` — the
- * core's one table (`dapp_rpc::add_outcome_error`): `null` when added, else
- * the error. The in-app browsers answer from the same table.
- */
-export function dappAddOutcomeError(
-	outcome: DappAddOutcome,
-	chainId: number
-): { code: number; message: string } | null {
-	return JSON.parse(wasm.dappAddOutcomeError(JSON.stringify(outcome), chainId)) as {
-		code: number;
-		message: string;
-	} | null;
 }
 
 /**

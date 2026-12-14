@@ -77,28 +77,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 
 			case 'register_passkey': {
 				walletName = operation.name;
-				// Spec 111 B18: in the extension, a wallet under the person's own
-				// domain — the key is made by its own call, for that domain.
-				const ownRp = ownRpIdFor(operation);
-				if (ownRp !== null) {
-					const registration = await Passkey.register(
-						operation.name,
-						operation.exclude_credential_ids,
-						operation.method,
-						ownRp
-					);
-					return {
-						type: 'passkey_registered',
-						registration: {
-							credential_id: registration.credentialId,
-							attestation_object_hex: registration.attestationObjectHex,
-							client_data_json_hex: registration.clientDataJSONHex,
-							authenticator_attachment: registration.authenticatorAttachment,
-							transports: registration.transports
-						},
-						now_iso: nowIso()
-					};
-				}
 				// Spec 110 step 3: a `getvela.app` key is made on SignThis.
 				if (onSignThis(operation, flow)) {
 					const made = await ceremonyOnSignThis(operation, {
@@ -132,18 +110,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'sign_proof': {
-				// B18: a proof under the extension's own domain — its own call.
-				const ownRp = ownRpIdFor(operation);
-				if (ownRp !== null) {
-					const assertion = await Passkey.sign(
-						challengeFor(operation.purpose),
-						operation.credential_id,
-						operation.transports,
-						operation.method,
-						ownRp
-					);
-					return { type: 'proof_signed', assertion: toAssertion(assertion), now_iso: nowIso() };
-				}
 				if (onSignThis(operation, flow)) {
 					return {
 						type: 'proof_signed',
@@ -164,18 +130,6 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'authenticate_passkey': {
-				// B18: finding an account under the extension's own domain — its
-				// own discovery call for it; the account is then looked up by its
-				// key as always.
-				const ownRp = ownRpIdFor(operation);
-				if (ownRp !== null) {
-					const assertion = await Passkey.authenticate(operation.method, ownRp);
-					return {
-						type: 'passkey_authenticated',
-						assertion: toAssertion(assertion),
-						now_iso: nowIso()
-					};
-				}
 				if (onSignThis(operation, flow)) {
 					return {
 						type: 'passkey_authenticated',
@@ -247,10 +201,9 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 }
 
 /**
- * Spec 110 step 3, spec 111 B18: does this ceremony run on SignThis from this
- * shell? The core's rule (`ceremonyRoute`): in the extension, a wallet under
- * the person's own domain runs in the extension; a `getvela.app` ceremony
- * goes to SignThis; a development host's own passkeys stay in the wallet.
+ * Spec 110 step 3, spec 111 B18: does this ceremony run on SignThis from
+ * here? The core's rule (`ceremonyRoute`): a `getvela.app` ceremony goes to
+ * SignThis; a development host's own passkeys stay in the wallet.
  * The developer parallel space's fixture signer (`hasPasskeyOverride`) is
  * not a passkey and stays as it is.
  */
@@ -268,35 +221,23 @@ function signThisChannelFor(operation: PageCeremony, flow: CeremonyFlow): SignTh
 }
 
 /**
- * Spec 111 B18: the domain the extension's own call names for this ceremony
- * — the one its flow started with, as the machine fixed it on the operation
- * (`rp_id`) — or `null` (SignThis, or the shell's own default).
+ * The core's route for a ceremony here, by the SignThis its person chose
+ * (`flow`, spec 110 D16; the web while undecided); `null` in the parallel
+ * space (its fixture signer is no passkey).
  */
-export function ownRpIdFor(operation: PageCeremony): string | null {
-	const route = routeOf(operation);
-	return route?.type === 'in_vela' ? (route.rp_id ?? null) : null;
-}
-
-/**
- * The core's route for `operation` here, by the domain its flow started with
- * (`operation.rp_id`) and the SignThis its person chose (`flow`, spec 110
- * D16; the web while undecided); `null` in the parallel space (its fixture
- * signer is no passkey).
- */
-function routeOf(operation: PageCeremony, flow?: CeremonyFlow) {
+function routeOf(_operation: PageCeremony, flow?: CeremonyFlow) {
 	if (Passkey.hasPasskeyOverride()) return null;
-	return ceremonyRouteHere(flow?.channel ?? 'web', operation.rp_id ?? null);
+	return ceremonyRouteHere(flow?.channel ?? 'web');
 }
 
 /**
- * Whether this shell's ceremonies run on SignThis for a flow about to start
- * under `ownRpId` (the extension's own domain; `null`: `getvela.app`) — the
- * same rule as {@link onSignThis}, for the words a screen says about a
- * ceremony ("Confirm in the SignThis window", not "the system prompt").
+ * Whether ceremonies here run on SignThis — the same rule as
+ * {@link onSignThis}, for the words a screen says about a ceremony ("Confirm
+ * in the SignThis window", not "the system prompt").
  */
-export function ceremoniesOnSignThis(ownRpId: string | null = null): boolean {
+export function ceremoniesOnSignThis(): boolean {
 	if (Passkey.hasPasskeyOverride()) return false;
-	return ceremonyRouteHere('web', ownRpId).type === 'signthis';
+	return ceremonyRouteHere('web').type === 'signthis';
 }
 
 /** A sign-in or a proof on SignThis, as the machine's `Assertion`. */

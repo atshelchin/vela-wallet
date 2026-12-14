@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import cloudflareAdapter from '@sveltejs/adapter-cloudflare';
-import staticAdapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { withBrotliCoreAdapter } from './scripts/wasm-brotli.mjs';
 import { createHash } from 'node:crypto';
@@ -19,51 +18,10 @@ import { CSP_DIRECTIVES } from './src/lib/security-headers.ts';
 const LAUNCH_SCENE = fileURLToPath(new URL('../../docs/design/onboarding/launch', import.meta.url));
 
 /**
- * Spec 027: the same application, built a second way.
- *
- * `VELA_TARGET=extension` builds the browser extension's shell instead of the
- * hosted site. Two kit options change and nothing else does:
- *
- * 1. the STATIC adapter, because a `chrome-extension://` page is a file, not a
- *    request — there is no Worker to run. Prerendering and pathname routing
- *    stay, and that is deliberate.
- * 2. `appDir`, away from its default `_app`. Chrome reserves every top-level
- *    name beginning with `_` inside an extension package, so it refuses the
- *    PACKAGE, not the file: "Cannot load extension with file or directory name
- *    _app. Filenames starting with `_` are reserved for use by the system."
- *    Nothing in the automated suite could have caught this — Playwright's
- *    `--load-extension` tolerates the reserved name, so the extension e2e ran
- *    green for weeks against a package no person could install by hand from
- *    chrome://extensions. The hosted site keeps `_app`: its asset URLs are
- *    public and cached, and no browser rule touches them.
- *
- * The obvious-looking alternative, `router.type: 'hash'` (which SvelteKit
- * documents for exactly this case), is NOT usable here: it forbids server files
- * anywhere in the route tree, and this app's entire i18n is build-time SSR —
- * every string in all 15 locales is resolved by the wasm engine inside
- * `+*.server.ts` load functions at prerender time, and only serialized strings
- * reach the client (CLAUDE.md hard rule 2). Hash routing would trade the
- * corpus for a router. So the extension packages the SAME prerendered pages the
- * site serves and enters them by file URL; the SPA router takes over from there
- * (spec 027 D35, corrected).
- *
- * What still has to be dealt with downstream: those prerendered pages carry
- * inline `<script>`, and MV3 extension pages refuse inline script outright —
- * with a `sha256-` hash making the extension fail to LOAD rather than helping.
- * `extension/build.mjs` externalises them.
- *
- * The hosted build reads none of this, so its output — and therefore its
- * budgets — cannot move because the extension exists.
- */
-const EXTENSION_TARGET = process.env.VELA_TARGET === 'extension';
-
-/**
  * §35 (review 1-1): the hosted wallet's CSP, hash-based. SvelteKit hashes its
  * own inline scripts; `app.html`'s one render-blocking script (theme, text
  * scale, the launch and intro gates) is hashed here, from the file itself, so
- * an edit to it can never ship unhashed — the page would refuse to run it. The
- * extension's pages have the manifest's own CSP (`extension/manifest.json`),
- * and `extension/build.mjs` moves every inline script out to a file.
+ * an edit to it can never ship unhashed — the page would refuse to run it.
  */
 function appHtmlScriptHash(): string {
 	const html = readFileSync(fileURLToPath(new URL('./src/app.html', import.meta.url)), 'utf8');
@@ -85,21 +43,10 @@ const WALLET_CSP: NonNullable<KitOptions['csp']> = {
 };
 
 /**
- * Where the extension build lands: `extension/dist` — the package Chrome
- * loads, the one a person or the device pass has open — unless
- * `VELA_EXTENSION_DIST` names another directory. The isolated e2e sets it
- * (`playwright.isolated.config.ts`), so a test run never rewrites the package
- * under a running browser (spec 082 RJ21, G66: the pre-opened side panel
- * failed its next navigation). `extension/build.mjs` reads the same variable.
- */
-const EXTENSION_OUT = process.env.VELA_EXTENSION_DIST || 'extension/dist';
-
-/**
  * The version and commit every page of this build reports (spec 064 §3).
  *
- * VERSION is `extension/manifest.json`'s — the one declared version this app
- * has, and the one the release gate checks against the release branch's name.
- * (`package.json` says 0.0.1 and always has; nothing reads it.)
+ * VERSION is `package.json`'s — the one declared version this app has, and
+ * the one the release gate checks against the release branch's name.
  *
  * COMMIT, first that answers: `VELA_GIT_COMMIT` (CI sets it from the commit it
  * checked out), `WORKERS_CI_COMMIT_SHA` (Cloudflare's build, which deploys the
@@ -108,8 +55,8 @@ const EXTENSION_OUT = process.env.VELA_EXTENSION_DIST || 'extension/dist';
  * like a commit.
  */
 function buildIdentity(): { version: string; commit: string } {
-	const manifest = JSON.parse(
-		readFileSync(fileURLToPath(new URL('./extension/manifest.json', import.meta.url)), 'utf8')
+	const pkg = JSON.parse(
+		readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')
 	) as { version: string };
 	const fromEnv = process.env.VELA_GIT_COMMIT || process.env.WORKERS_CI_COMMIT_SHA;
 	let commit = fromEnv?.trim();
@@ -122,7 +69,7 @@ function buildIdentity(): { version: string; commit: string } {
 			commit = '';
 		}
 	}
-	return { version: manifest.version, commit: commit ? commit.slice(0, 7) : 'unknown' };
+	return { version: pkg.version, commit: commit ? commit.slice(0, 7) : 'unknown' };
 }
 const BUILD = buildIdentity();
 
@@ -130,17 +77,9 @@ export default defineConfig({
 	define: {
 		__VELA_VERSION__: JSON.stringify(BUILD.version),
 		__VELA_COMMIT__: JSON.stringify(BUILD.commit),
-		// Which build this is: the hosted wallet or the extension's package
-		// (`#lib/services/production-guard.ts` tells them apart by it).
-		__VELA_EXTENSION__: JSON.stringify(EXTENSION_TARGET),
-		// §28: a TEST build's opt-in to production writes (the dev server's;
-		// a development package's comes from its marker, extension/build.mjs).
-		// Meaningless in any other build: only a test build installs the guard.
-		__VELA_ALLOW_PRODUCTION_WRITES__: JSON.stringify(
-			process.env.VELA_TARGET === 'extension'
-				? ''
-				: (process.env.VELA_ALLOW_PRODUCTION_WRITES ?? '')
-		)
+		// §28: the dev server's opt-in to production writes. Meaningless in a
+		// build: only the dev server installs the guard.
+		__VELA_ALLOW_PRODUCTION_WRITES__: JSON.stringify(process.env.VELA_ALLOW_PRODUCTION_WRITES ?? '')
 	},
 	server: {
 		fs: { allow: [LAUNCH_SCENE] },
@@ -158,28 +97,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// `_app` → `app` for the extension only; see (2) above. This has to be
-			// set here rather than fixed up in `extension/build.mjs`, because the
-			// name is baked into every prerendered page's asset references.
-			...(EXTENSION_TARGET ? { appDir: 'app' } : { csp: WALLET_CSP }),
-			adapter: EXTENSION_TARGET
-				? staticAdapter({
-						// The app is served from the extension's ROOT, not a
-						// subdirectory. Its absolute references — `/vela_core_bg.<hash>.wasm`
-						// above all — then resolve exactly as they do on the hosted
-						// site, instead of needing a base-aware rewrite the hosted
-						// build would have to carry too.
-						pages: EXTENSION_OUT,
-						assets: EXTENSION_OUT,
-						// `/` is the hosted site's Accept-Language negotiation endpoint —
-						// a dynamic route by nature, and meaningless inside an extension
-						// that opens its pages by file URL. `strict` would demand a
-						// fallback page for it; shipping a bogus shell the extension
-						// never opens is worse than saying so here.
-						strict: false
-					})
-				: // The core's wasm at brotli 11, and the Worker that serves it (perf-4).
-					withBrotliCoreAdapter(cloudflareAdapter())
+			csp: WALLET_CSP,
+			// The core's wasm at brotli 11, and the Worker that serves it (perf-4).
+			adapter: withBrotliCoreAdapter(cloudflareAdapter())
 		})
 	],
 	test: {

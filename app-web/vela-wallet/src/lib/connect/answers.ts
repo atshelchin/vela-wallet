@@ -1,12 +1,9 @@
 /**
- * What Vela Connect answers without asking anyone (spec 109) — the half the
- * extension's service worker answers there, and the in-app browsers'
- * `dapp_browser` machine answers on the phones and the desktop.
+ * What Vela Connect answers without asking anyone (spec 109).
  *
  * Every rule is the core's (`dapp_rpc::classify`, `dapp_permissions`'
  * `granted_to_signed_in`, `dapp_rpc::capabilities`, `dapp_rpc::calls_status`)
- * or the worker's twin of it that the shared vectors pin (`switchRefusal`,
- * `withLastChain`). This module reads and writes what they rule on and
+ * or a twin of it the shared vectors pin (`./chains`: `switchRefusal`). This module reads and writes what they rule on and
  * nothing more. **`loadCore()` must have resolved.**
  */
 import {
@@ -17,7 +14,7 @@ import {
 	chainKnown,
 	toHexChainId,
 	withLastChain
-} from '../../../extension/lib/protocol.js';
+} from './chains';
 import { dappArea } from '#lib/dapp/area.ts';
 import { decidePopupRequest, toWireGrant } from '#lib/dapp/core/dperm-popup.ts';
 import { readExtSnapshot } from '#lib/dapp/core/ext-cache.ts';

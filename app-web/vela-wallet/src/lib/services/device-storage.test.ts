@@ -58,7 +58,8 @@ describe('classification', () => {
 		// Spec 111: the registry backup's last check is retired — no row.
 		expect(itemOfKey('vela.backupCheck')).toBeNull();
 		expect(itemOfKey('vela.perm.https://app.example')).toBe('dapps');
-		expect(itemOfKey('vela.req.r1')).toBe('dapps');
+		// Spec 111 D15: the retired extension's request ledger — no row.
+		expect(itemOfKey('vela.req.r1')).toBeNull();
 		expect(itemOfKey('vela.ext.cache')).toBe('dapps');
 	});
 
@@ -104,11 +105,10 @@ describe('measure and clear', () => {
 		local.set('vela.balanceCache', JSON.stringify({ '0x1': 12 }));
 		local.set('vela.perm.https://a.example', '{}');
 		local.set('vela.perm.https://b.example', '{}');
-		local.set('vela.req.r1', '{}');
 		local.set('unrelated.key', 'not ours');
 
 		const report = await measureDeviceStorage();
-		expect(report.keyCount).toBe(7);
+		expect(report.keyCount).toBe(6);
 		expect(report.items.transactions.count).toBe(2);
 		expect(report.items.custom.count).toBe(1);
 		expect(report.items.dapps.count).toBe(2);

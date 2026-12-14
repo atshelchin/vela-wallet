@@ -7,14 +7,9 @@
  * ported for the same reason 026 left `clear-signing`'s twin behind. The core
  * is asked (`decidePopupRequest`), never re-implemented.
  *
- * The key shape `vela.perm.<origin>` is deliberately the one the Safari
- * extension already uses, so the two extensions describe a grant identically.
- *
- * It lives in `chrome.storage.local` rather than the app's IndexedDB because
- * BOTH sides need it: the wallet writes a grant, and the service worker reads
- * it to answer an already-connected origin without opening a window. It is the
- * one piece of wallet state the worker may see, and it is a fact the core
- * authored — never a decision the worker makes.
+ * The key shape is `vela.perm.<origin>`, kept in the dApp area
+ * (`./area`): Vela Connect's window writes a grant and answers an
+ * already-connected origin from it. A grant is a fact the core authored.
  */
 import { dappArea } from './area';
 import { siteStartChainFor } from '#lib/core/kernels.ts';
@@ -137,35 +132,6 @@ export async function originHasOwnChain(origin: string): Promise<boolean> {
 	} catch {
 		return false;
 	}
-}
-
-/** What a new site's start is read from (`getOriginChain`'s start half). */
-const START_INPUTS = [ACCOUNT_CHAINS_KEY, LAST_CHAIN_KEY, CHAINS_KEY, EXT_CACHE_KEY];
-
-interface StorageChangedLike {
-	addListener(fn: (changes: Record<string, unknown>, areaName: string) => void): void;
-	removeListener(fn: (changes: Record<string, unknown>, areaName: string) => void): void;
-}
-
-/**
- * r12: `onChange` each time something a new site's start is read from
- * changes — where an account lives (the wallet page writes it when its
- * holdings land), the network last used, the catalog, who is signed in —
- * until the returned function is called. The connect sheet's network follows
- * the account's holdings until Connect is pressed: money that arrived a
- * moment before the connect is where the site starts, never the space's
- * first network said with confidence. A no-op off the extension.
- */
-export function watchStartChain(onChange: () => void): () => void {
-	const changed = (globalThis as { chrome?: { storage?: { onChanged?: unknown } } }).chrome?.storage
-		?.onChanged as StorageChangedLike | undefined;
-	if (!changed) return () => {};
-	const listener = (changes: Record<string, unknown>, areaName: string) => {
-		if (areaName !== 'local') return;
-		if (START_INPUTS.some((key) => key in changes)) onChange();
-	};
-	changed.addListener(listener);
-	return () => changed.removeListener(listener);
 }
 
 /**

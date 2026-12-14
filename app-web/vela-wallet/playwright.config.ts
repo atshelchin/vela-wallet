@@ -36,12 +36,10 @@ const STORAGE_SUITES = [
 
 export default defineConfig({
 	webServer: {
-		// The extension suite reads the PACKAGED artifact, so building it is part
-		// of standing the suite up — not a step someone has to remember (spec 027).
 		// The server is `e2e/preview.mjs` — the deploy bundle on workerd — and not
 		// `npm run preview`: `wrangler dev` exits when one request it forwards is
 		// lost, and takes the rest of the run with it (the reasons are in that file).
-		command: `bun run build && bun run build:extension && node e2e/preview.mjs ${PORT}`,
+		command: `bun run build && node e2e/preview.mjs ${PORT}`,
 		port: PORT,
 		timeout: 180_000,
 		reuseExistingServer: true

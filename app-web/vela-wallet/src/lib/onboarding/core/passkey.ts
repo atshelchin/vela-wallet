@@ -11,7 +11,6 @@
  * owns what happens next.
  */
 
-import { isPackagedApp } from '#lib/extension/page-url.ts';
 import type { FailureKind } from '../generated/FailureKind';
 import type { KeyMethod } from '../generated/KeyMethod';
 import type { PasskeyErrorFacts } from '../generated/PasskeyErrorFacts';
@@ -134,21 +133,6 @@ export function relyingPartyId(): string {
 		}
 	}
 
-	// An extension page's origin is `chrome-extension://<id>`, which has NO
-	// registrable domain of its own — so the hostname below is the extension id,
-	// and taking it is the one mistake here that never announces itself: the
-	// ceremony succeeds, a perfectly valid passkey is minted under a relying
-	// party nothing else in the world shares, and since the address is derived
-	// from the keys (spec 019 invariant ②) the person lands in a DIFFERENT,
-	// empty wallet — no error, no warning, just somebody else's money missing.
-	// Chrome permits an extension to claim a relying party it holds host
-	// permission for and no other; `extension/manifest.json`'s
-	// `https://getvela.app/*` entry is what unlocks this line, and
-	// `#lib/extension/package.test.ts` guards that the entry stays. Measured in
-	// spec 027 D31, down to the assertion's rpIdHash being sha256("getvela.app")
-	// whatever origin called for it — one passkey, one address, two doorways.
-	if (isPackagedApp()) return RELYING_PARTY_NATIVE;
-
 	const host = window.location.hostname;
 	if (host === 'localhost' || host === '127.0.0.1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
 		return host;
@@ -157,8 +141,8 @@ export function relyingPartyId(): string {
 		return RELYING_PARTY_NATIVE;
 	}
 	// Preview deployments and self-hosted origins use their own hostname, which
-	// means their passkeys are their own. The proxy extension is how you reach
-	// getvela.app passkeys from elsewhere.
+	// means their passkeys are their own. SignThis is how a wallet served
+	// elsewhere reaches getvela.app passkeys.
 	return host;
 }
 
@@ -201,15 +185,11 @@ function hintsFor(method: KeyMethod | null | undefined): { hints?: string[] } {
 	return hints ? { hints } : {};
 }
 
-/**
- * `navigator.credentials.create()`, on the authenticator `method` names, for
- * `rpId` (spec 110 D15: Recovery mode's rpId) or the wallet's own.
- */
+/** `navigator.credentials.create()`, on the authenticator `method` names. */
 export async function register(
 	name: string,
 	excludeCredentialIds: string[],
-	method?: KeyMethod,
-	rpId?: string
+	method?: KeyMethod
 ): Promise<Registration> {
 	assertSupported();
 	const { attachment } = methodRouting(method);
@@ -220,7 +200,7 @@ export async function register(
 		const credential = (await navigator.credentials.create({
 			signal: controller.signal,
 			publicKey: {
-				rp: { id: rpId ?? relyingPartyId(), name: 'Vela Wallet' },
+				rp: { id: relyingPartyId(), name: 'Vela Wallet' },
 				user: {
 					id: new TextEncoder().encode(encodeUserHandle(name)),
 					name,
@@ -316,17 +296,6 @@ export function cancelCeremony(): void {
  */
 export const SELECTOR_UNRESPONSIVE = 'vela:selector-unresponsive';
 
-/**
- * The ceremony Chrome refused in the packaged extension because the person
- * limited Vela's site access (spec 094 S2). Under `chrome-extension://` the
- * relying party is always `getvela.app`, which an extension page may claim
- * only while it holds that host permission — withheld, Chrome answers a
- * `SecurityError` before any authenticator is asked. A detail, like
- * {@link SELECTOR_UNRESPONSIVE}, that the prompt copy turns into plain words
- * pointing at the one-click grant (`ExtensionNotices`), never Chrome's text.
- */
-export const SITE_ACCESS_WITHHELD = 'vela:site-access-withheld';
-
 /** How long the page may keep focus with a get pending before the sheet is declared dead. */
 const SELECTOR_WATCHDOG_MS = 10_000;
 const SELECTOR_POLL_MS = 250;
@@ -374,15 +343,7 @@ function watchForDeadSelector(controller: AbortController): () => void {
  * `navigator.credentials.get()` with no credential named — "who are you?" —
  * looking where `method` says.
  */
-export async function authenticate(
-	method?: KeyMethod,
-	/**
-	 * Spec 110 D15: the relying party to name in Recovery mode — the
-	 * setting's, which Vela's Chrome extension may name for any domain.
-	 * Absent: this shell's own ({@link relyingPartyId}).
-	 */
-	rpId?: string
-): Promise<Assertion> {
+export async function authenticate(method?: KeyMethod): Promise<Assertion> {
 	assertSupported();
 	const controller = new AbortController();
 	const stopWatching = watchForDeadSelector(controller);
@@ -390,7 +351,7 @@ export async function authenticate(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: crypto.getRandomValues(new Uint8Array(32)),
-				rpId: rpId ?? relyingPartyId(),
+				rpId: relyingPartyId(),
 				userVerification: 'required',
 				...hintsFor(method)
 			},
@@ -490,21 +451,14 @@ export function cancelSign(): void {
  */
 export function signWithAny(
 	challengeHex: string,
-	credentials: { id: string; transports?: string }[],
-	/**
-	 * Spec 110 D15: the relying party to name in Recovery mode — the
-	 * setting's, which Vela's Chrome extension may name for any domain.
-	 * Absent: this shell's own ({@link relyingPartyId}).
-	 */
-	rpId?: string
+	credentials: { id: string; transports?: string }[]
 ): Promise<Assertion> {
-	return ceremony(() => signWithAnyOnce(challengeHex, credentials, rpId));
+	return ceremony(() => signWithAnyOnce(challengeHex, credentials));
 }
 
 async function signWithAnyOnce(
 	challengeHex: string,
-	credentials: { id: string; transports?: string }[],
-	rpId: string | undefined
+	credentials: { id: string; transports?: string }[]
 ): Promise<Assertion> {
 	if (override)
 		return override.sign(
@@ -520,7 +474,7 @@ async function signWithAnyOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: rpId ?? relyingPartyId(),
+				rpId: relyingPartyId(),
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...(credentials.length > 0
@@ -567,23 +521,16 @@ export function sign(
 	 */
 	transports = '',
 	/** Where to look first: the method the key was minted, found or signed in over. */
-	method?: KeyMethod,
-	/**
-	 * Spec 110 D15: the relying party to name in Recovery mode — the
-	 * setting's, which Vela's Chrome extension may name for any domain.
-	 * Absent: this shell's own ({@link relyingPartyId}).
-	 */
-	rpId?: string
+	method?: KeyMethod
 ): Promise<Assertion> {
-	return ceremony(() => signOnce(challengeHex, credentialId, transports, method, rpId));
+	return ceremony(() => signOnce(challengeHex, credentialId, transports, method));
 }
 
 async function signOnce(
 	challengeHex: string,
 	credentialId: string,
 	transports: string,
-	method: KeyMethod | undefined,
-	rpId: string | undefined
+	method: KeyMethod | undefined
 ): Promise<Assertion> {
 	if (override) return override.sign(challengeHex, [credentialId]);
 	assertSupported();
@@ -600,7 +547,7 @@ async function signOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: rpId ?? relyingPartyId(),
+				rpId: relyingPartyId(),
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...hintsFor(method),
@@ -663,11 +610,6 @@ function classify(error: unknown): PasskeyError {
 			false,
 			webFacts(e)
 		);
-	}
-	if (e?.name === 'SecurityError' && isPackagedApp()) {
-		// Chrome refuses only while the person withholds Vela's site access
-		// (one click gives it back).
-		return new PasskeyError('other', SITE_ACCESS_WITHHELD);
 	}
 	if (e?.name === 'InvalidStateError') {
 		// With excludeCredentials set this means the chosen authenticator

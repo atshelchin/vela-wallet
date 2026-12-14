@@ -45,7 +45,6 @@ import { prepareSignThisFor, routeHere, signsOnSignThis } from './signthis-route
 import { ENDPOINTS_KEY } from './signthis-endpoints.svelte';
 import {
 	AccountNotHereError,
-	OwnAnswerError,
 	PageDeclinedError,
 	PageSignFailedError,
 	setSignThisDeps,
@@ -76,51 +75,8 @@ class MemoryStorage implements Storage {
 }
 
 let passkeyAsks = 0;
-/** What the wallet's own passkey call named (Recovery mode). */
-let passkeyRpIds: string[] = [];
-/**
- * The authenticator behind the wallet's own call, when a test gives it a key:
- * it signs what it is asked, for `hashRpId` (the rpId whose hash it writes;
- * the one asked for when absent). Without one, the call is refused.
- */
-let ownKey: { pair: CryptoKeyPair; credentialId: string; hashRpId?: string } | null = null;
-
-async function ownAssertion(options: { publicKey: { challenge: Uint8Array; rpId?: string } }) {
-	const key = ownKey!;
-	const rpId = key.hashRpId ?? options.publicKey.rpId ?? '';
-	const auth = Buffer.concat([
-		createHash('sha256').update(rpId).digest(),
-		Buffer.from([0x05, 0, 0, 0, 1])
-	]);
-	const client = Buffer.from(
-		JSON.stringify({
-			type: 'webauthn.get',
-			challenge: Buffer.from(options.publicKey.challenge).toString('base64url'),
-			origin: 'https://wallet.getvela.app',
-			crossOrigin: false
-		})
-	);
-	const signed = Buffer.concat([auth, createHash('sha256').update(client).digest()]);
-	const raw = new Uint8Array(
-		await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key.pair.privateKey, signed)
-	);
-	const bytes = (b: Uint8Array | Buffer) => new Uint8Array(b).buffer;
-	return {
-		rawId: bytes(Buffer.from(key.credentialId, 'hex')),
-		authenticatorAttachment: 'platform',
-		response: {
-			signature: bytes(der(raw)),
-			authenticatorData: bytes(auth),
-			clientDataJSON: bytes(client),
-			userHandle: null
-		}
-	};
-}
-
 beforeEach(() => {
 	passkeyAsks = 0;
-	passkeyRpIds = [];
-	ownKey = null;
 	const location = {
 		protocol: 'https:',
 		hostname: 'getvela.app',
@@ -132,10 +88,8 @@ beforeEach(() => {
 	vi.stubGlobal('PublicKeyCredential', function () {});
 	vi.stubGlobal('navigator', {
 		credentials: {
-			get: (options: { publicKey: { challenge: Uint8Array; rpId?: string } }) => {
+			get: () => {
 				passkeyAsks += 1;
-				passkeyRpIds.push(options.publicKey.rpId ?? '');
-				if (ownKey) return ownAssertion(options);
 				return Promise.reject(new DOMException('cancelled', 'NotAllowedError'));
 			}
 		}
@@ -1229,85 +1183,11 @@ describe('the extension (D13, S6): found by its hash, opened only when the core 
  * and the person's to take. Each rule, held here by a test that fails when
  * the core's check is taken away.
  */
-/**
- * Spec 111 B18: Vela's Chrome extension may confirm an account in its own
- * sheet (its code is installed, not served per load): its passkey call names
- * the account's domain, and the answer is taken only as the core takes it
- * (`ownAccept`). The web never does: a record that says Vela is confirmed on
- * SignThis there.
- */
-describe('the extension’s own confirm (B18)', () => {
-	function inExtension() {
-		const extension = {
-			protocol: 'chrome-extension:',
-			hostname: 'bjbdmnmpgcfkocfcfdocopkioacojkhl',
-			origin: 'https://wallet.getvela.app'
-		};
-		vi.stubGlobal('location', extension);
-		vi.stubGlobal('window', { location: extension, PublicKeyCredential: function () {} });
-	}
-
-	it('on the web, Vela as venue is SignThis: the wallet’s own passkey is never asked', async () => {
+/** Spec 111 B18, D15: a record that says Vela confirms on SignThis, like every other. */
+describe('a record whose venue is Vela', () => {
+	it('is SignThis: the wallet’s own passkey is never asked', async () => {
 		await account({ type: 'in_vela' });
 		expect(routeHere(storedRecord(), 'personal_sign')?.type).toBe('signthis');
-	});
-
-	it('in the extension, an account on Vela confirms there for getvela.app — and the core takes the answer', async () => {
-		inExtension();
-		const { keys, pair, credentialId } = await account({ type: 'in_vela' });
-		const b = browser();
-		setSignThisDeps(b.deps);
-		setSignThisDefaultDeps(b.deps);
-		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
-			type: 'in_vela',
-			rp_id: 'getvela.app'
-		});
-		ownKey = { pair, credentialId };
-		const asks = personalSign();
-		const assertion = await signChallenge(asks.challenge, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: asks.request
-		});
-		expect(passkeyRpIds).toEqual(['getvela.app']);
-		expect(assertion.credentialId).toBe(credentialId);
-		expect(b.deps.open).not.toHaveBeenCalled();
-		expect(b.fetched).toHaveLength(0);
-	});
-
-	it('a wallet under the person’s own domain signs for it; an answer for another rpId is refused', async () => {
-		inExtension();
-		const { keys, pair, credentialId } = await account({ type: 'in_vela' }, 'example.com');
-		ownKey = { pair, credentialId };
-		const asks = personalSign();
-		await signChallenge(asks.challenge, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: asks.request
-		});
-		expect(passkeyRpIds).toEqual(['example.com']);
-		ownKey = { pair, credentialId, hashRpId: 'getvela.app' };
-		const again = personalSign('again');
-		const error = await signChallenge(again.challenge, {
-			account: ADDRESS,
-			keys,
-			credentials: [],
-			request: again.request
-		}).catch((e: unknown) => e);
-		expect(error).toBeInstanceOf(OwnAnswerError);
-		expect((error as OwnAnswerError).code).toBe('wrong_rp_id_hash');
-	});
-
-	it('in the extension, an account that chose SignThis goes there', async () => {
-		inExtension();
-		await account({ type: 'signthis', channel: 'web' });
-		expect(routeHere(storedRecord(), 'personal_sign')).toEqual({
-			type: 'signthis',
-			channel: 'web',
-			endpoint: ORIGIN
-		});
 	});
 });
 

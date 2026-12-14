@@ -170,7 +170,7 @@ describe('an account that cannot sign on the web (P2b-W1)', () => {
 			expect(status?.actions?.retry, locale).toBeUndefined();
 		}
 		expect(resolveSigningMessages('zh').venueBlock['settings.signthis.noEndpoint']).toBe(
-			'这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis，或使用 Vela 扩展。'
+			'这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis。'
 		);
 		await run.close();
 		expect(run.faults).toEqual([]);

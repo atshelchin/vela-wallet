@@ -111,27 +111,16 @@ const DISPATCHED: Record<string, Place> = {
 	'networkAdmin.endpoints_opened': { step: 'set_service_endpoint' },
 	'networkAdmin.endpoint_edited': { step: 'set_service_endpoint' },
 	'networkAdmin.endpoint_blurred': { intent: 'set_service_endpoint' },
-	'networkAdmin.dapp_add_requested': { none: DAPP },
-	'networkAdmin.dapp_add_approved': { none: DAPP },
-	'networkAdmin.dapp_add_approved_unverified': { none: DAPP },
-	'networkAdmin.dapp_add_declined': { none: DAPP },
-	'networkAdmin.dapp_add_cancelled': { none: DAPP },
-	'networkAdmin.dapp_add_retried': { none: DAPP },
 	// A dApp's signing request: the person answers it, the passkey signs.
 	'signRequest.approve_tapped': { later: "answering a dApp's signing request" },
 	'signRequest.dismiss_tapped': { later: "answering a dApp's signing request" },
 	'signRequest.retry_tapped': { view: 'the request’s own retry' },
 	'signRequest.landing_closed': { view: 'the landing closed: never drawn again' },
 	'signRequest.request_arrived': { machine: 'a dApp’s request arriving' },
-	'signRequest.space_noted': { machine: 'a dApp’s request from a site the space switch moved' },
 	'signRequest.sim_started': { machine: 'the simulation' },
 	'signRequest.sim_settled': { machine: 'the simulation' },
 	'signRequest.transport_dropped': { machine: 'the dApp’s connection' },
 	'login.sign_in': { later: 'signing in or creating a wallet: the passkey’s own ceremony' },
-	'login.own_rp_id_chosen': {
-		later:
-			'signing in: the domain of the passkeys, beside the passkey’s own ceremony (spec 111 B18)'
-	},
 	// Spec 111 (D5): the address a new device asks for, and leaving that ask —
 	// both inside the sign-in's own ceremony, never an agent's.
 	'login.address_entered': { later: 'signing in: the address beside the passkey’s own ceremony' },
@@ -151,24 +140,8 @@ const FUNCTIONS: Record<string, Place> = {
 	'dapp/grants.getGrant': { machine: 'a read' },
 	'dapp/grants.getOriginChain': { machine: 'a read' },
 	'dapp/grants.originHasOwnChain': { machine: 'a read' },
-	'dapp/grants.watchStartChain': {
-		machine: 'a read: the new site’s network follows the stored inputs until Connect (r12)'
-	},
 	'dapp/request.approve': { none: DAPP },
 	'dapp/request.evaluate': { machine: 'a read' },
-	'dapp/transport.answerRequest': { machine: 'the answer, sent to the page that asked' },
-	'dapp/transport.answerNotShown': {
-		machine: 'the answer, sent to the page that asked: nothing was shown or signed (r11-2)'
-	},
-	'dapp/transport.readRequest': { machine: 'a read' },
-	'dapp/transport.rejectRequest': {
-		later:
-			"answering a dApp's request in the extension's window: the web wallet's agent has no browser (spec 107 E7)"
-	},
-	'dapp/add-network.addNetworkCard': { view: 'what the sheet draws' },
-	'dapp/panel-surface.isPanelDocument': { machine: 'a read' },
-	'dapp/panel-surface.panelNeedsWallet': { machine: 'a read' },
-	'dapp/transport.inExtension': { machine: 'a read' },
 	'dapp/connections.listGrants': { machine: 'a read' },
 	'dapp/connections.revokeAll': { step: 'clear_storage_item' },
 	'dapp/connections.revokeGrant': {
@@ -204,7 +177,6 @@ const FUNCTIONS: Record<string, Place> = {
 	'signing/signthis-route.signsOnSignThis': { machine: 'a read' },
 	'signing/signthis-route.routeHere': { machine: 'a read' },
 	'signing/signthis-route.prepareSignThisFor': { machine: 'a read: the signing page, checked' },
-	'signing/signthis-route.surfaceHere': { machine: 'a read: the web wallet or the extension' },
 	// Spec 111 B18: every SignThis endpoint checked by its hash, for Settings.
 	'signing/signthis-endpoints.checkAllEndpoints': {
 		machine: 'a read: every SignThis endpoint, checked by its hash'

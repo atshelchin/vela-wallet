@@ -18,7 +18,6 @@
 
 	import type {
 		AgentPanelModel,
-		SitesPanelModel,
 		ConfirmSheetModel,
 		FeedbackResult,
 		SettingsDesktopModel,
@@ -51,7 +50,6 @@
 	import SegmentedControl from './ui/SegmentedControl.svelte';
 	import SettingsNavList from './ui/SettingsNavList.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
-	import SitesPanel from './ui/SitesPanel.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
@@ -69,8 +67,6 @@
 		 * endpoints (spec 111 B16). Absent in the gallery.
 		 */
 		agent?: AgentPanelModel;
-		/** dapp-11: Settings › Connected sites — the extension only. */
-		sites?: SitesPanelModel;
 		/** The sidebar's network filter was used. Absent in the gallery. */
 		onchainselect?: (row: SidebarModel['networks'][number]) => void;
 		/**
@@ -115,7 +111,6 @@
 		onnetevent,
 		onprefevent,
 		agent,
-		sites,
 		onchainselect,
 		onaccountselect,
 		onaccountcreate,
@@ -183,8 +178,6 @@
 				};
 			case 'about':
 				return { title: model.about.title, description: undefined };
-			case 'sites':
-				return { title: sites?.title ?? model.title, description: sites?.subtitle };
 			default:
 				return { title: model.title, description: undefined };
 		}
@@ -224,8 +217,7 @@
 		'endpoints',
 		'storage',
 		'feedback',
-		'about',
-		'sites'
+		'about'
 	]);
 
 	const SERVICE_PAGES = new Set<string>(['service-relay', 'service-signing', 'service-agent']);
@@ -246,7 +238,6 @@
 		// Spec 111 B18: each service has its own page under Service endpoints.
 		const panel = id === 'agent' ? 'service-agent' : id;
 		if (!PANELS.has(panel) && !SERVICE_PAGES.has(panel)) return false;
-		if (panel === 'sites' && sites === undefined) return false;
 		closeOverlay();
 		openPage(panel as SettingsPageId);
 		return true;
@@ -489,16 +480,6 @@
 				/>
 			{:else if page === 'about'}
 				<AboutPanel panel={model.about} layout="inline" />
-			{:else if page === 'sites' && sites !== undefined}
-				<SitesPanel
-					panel={sites}
-					ondisconnect={(id) =>
-						ask(
-							'clear-storage-item',
-							id,
-							storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
-						)}
-				/>
 			{/if}
 		</div>
 	</main>

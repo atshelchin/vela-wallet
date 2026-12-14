@@ -70,7 +70,7 @@
 	import { relayReportSend } from '#lib/settings/report-send.svelte.ts';
 	import { deviceFacts } from '#lib/settings/device-facts.ts';
 	import { fileReport } from '#lib/settings/file-report.ts';
-	import { buildBugReport, readWorkerFailureLines } from '#lib/services/bug-report.ts';
+	import { buildBugReport, panelFailureLines } from '#lib/services/bug-report.ts';
 	import type { SendRelayReport } from '#lib/core/generated/SendRelayReport.ts';
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { BREAKPOINT_DESKTOP } from '#lib/tokens/tokens.ts';
@@ -81,11 +81,6 @@
 	import { takeKeptPay } from '#lib/pay/kept.ts';
 	import { takeConnectReturn } from '#lib/connect/channel.ts';
 	import { preferences } from '#lib/services/preferences.svelte.ts';
-	import {
-		accountLivesOn,
-		publishExtChains,
-		setExtAccountChains
-	} from '#lib/dapp/core/ext-chains.ts';
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import { showsFiat } from '#lib/network-space/fiat.ts';
 	import { chainName, subscribeNetworks } from '#lib/services/networks.ts';
@@ -99,10 +94,6 @@
 		staleNodeNotice,
 		writeNoticed
 	} from '#lib/wallet/node-notice.ts';
-	import { inExtension } from '#lib/dapp/transport.ts';
-	import { isPanelDocument } from '#lib/dapp/panel-surface.svelte.ts';
-	import DappRequestHost from '#lib/dapp/DappRequestHost.svelte';
-	import { oneSurface } from '#lib/extension/one-surface.svelte.ts';
 	import { amountFromInput } from '#lib/services/locale-format.ts';
 	import { identiconSvgForClient } from '#lib/wallet/identicon.ts';
 	import {
@@ -329,40 +320,12 @@
 	const feeQuote = new FeeQuote();
 
 	/**
-	 * One wallet per window (`one-surface.svelte.ts`): a surface with a send
-	 * or a signature in flight never steps aside for the other one — the
-	 * person is watching it go.
-	 */
-	const signingInFlight = $derived(
-		(sendView !== null &&
-			(sendView.sending ||
-				sendView.tx_status === 'preparing' ||
-				sendView.tx_status === 'signing' ||
-				sendView.tx_status === 'submitting')) ||
-			signRequest.view.phase !== 'idle'
-	);
-	$effect(() => {
-		if (!signingInFlight) return;
-		return oneSurface.hold();
-	});
-	/**
 	 * The signing sheet's OWN fee session. It used to be handed Send's, which was
 	 * harmless only while nothing priced a signing request; now the host asks for
 	 * the request's real quote, and doing that on Send's session would replace the
 	 * operation a half-filled send form is showing a fee for.
 	 */
 	const signingFee = new FeeQuote();
-	/**
-	 * Spec 077 FR-001: this page IS the extension's side panel when the panel's
-	 * doorway sent it here (`extension/panel.js` adds `?panel`). A wallet opened
-	 * in an ordinary tab answers nobody's dApp request, so the marker is what
-	 * decides — not merely "is this the extension", which a tab also is.
-	 */
-	// Spec 082 RB9: `?panel` OR the mark its first load left, because
-	// Wallet → Settings → Wallet drops the query (G23c).
-	const inPanel = typeof location !== 'undefined' && inExtension() && isPanelDocument();
-	/** The request host, so the ONE sheet can tell it a landing is on screen. */
-	let dappHost = $state<ReturnType<typeof DappRequestHost> | null>(null);
 	/** The fee-coin sheet is a shell surface: the core has no state for it. */
 	let feeSheetOpen = $state(false);
 
@@ -1710,41 +1673,6 @@
 	});
 
 	/**
-	 * The network catalog the worker answers reads and chain switches from —
-	 * built-in chains plus the custom networks a person added. Published once
-	 * the wallet is up, and again whenever the network list changes.
-	 */
-	onMount(() => {
-		if (!inExtension()) return;
-		void publishExtChains();
-		return subscribeNetworks(() => void publishExtChains());
-	});
-
-	// r9: a new site starts where the account lives — where it holds
-	// something (the holdings in their worth's order) — before the space's
-	// first (the core's `site_start_chain_for`, read by the worker).
-	//
-	// r10: stored for the ACCOUNT the holdings are (the balance view's own
-	// address — the one the worker's snapshot names), and only once this page
-	// knows them: a view with no round settled and nothing restored says
-	// nothing about where the account lives, and must not overwrite what an
-	// earlier page learned (the worker reads it long after this page closed).
-	$effect(() => {
-		if (!inExtension()) return;
-		const view = balance.view;
-		const address = view.address;
-		if (address === null) return;
-		const lives = accountLivesOn(view);
-		if (lives) void setExtAccountChains(address, lives);
-	});
-
-	// What an already-connected site may be told (the worker's snapshot), a
-	// connected site following the active account, and old grants getting the
-	// core's spelling — all from the ROOT LAYOUT (082 G58, 086 issue 315), so a
-	// switch made on any screen reaches the worker and the site
-	// (`#lib/dapp/follow.ts`).
-
-	/**
 	 * Spec 082 G62: the network filter reaches the feed's CORE, which narrows
 	 * its rows and picks the empty lines ("none on this network" under a
 	 * filter). The sidebar and the phone's sheet only set `chainFilter`; the
@@ -2078,10 +2006,8 @@
 
 	// --- The signing sheet (spec 026 Phase 5, hosted since 027 T340) ---------
 	//
-	// The wiring lives in `<SigningHost>` because 027 added a second place a
-	// request can reach a person — the extension's request window — and a second
-	// copy of the most dangerous screen in the product would be a second
-	// implementation of it.
+	// The wiring lives in `<SigningHost>`: one copy of the most dangerous
+	// screen in the product, wherever a request reaches a person.
 
 	/**
 	 * A wallet URL that opens a flow (`flow-handoff.ts`): `?to=` opens a send
@@ -2585,13 +2511,10 @@
 	let relayReport = $state<SendRelayReport | null>(null);
 	/** Which stop it was pressed on — where Done goes back to. */
 	let relayReportFrom = $state<'relayer' | 'relay-unreachable' | null>(null);
-	/** The extension worker's failure lines, read when a report opens. */
-	let relayWorkerFailures = $state<string[]>([]);
+	/** The page's own failure lines, read when a report opens. */
+	let relayFailures = $state<string[]>([]);
 	const relayReportModel = $derived(
-		liveRelayReport(
-			rm,
-			deviceFacts(data.locale ?? 'en', relayWorkerFailures, rm.bugReport.chainFallback)
-		)
+		liveRelayReport(rm, deviceFacts(data.locale ?? 'en', relayFailures, rm.bugReport.chainFallback))
 	);
 
 	function openRelayReport(from: 'relayer' | 'relay-unreachable'): void {
@@ -2606,7 +2529,7 @@
 			relayReportSend.done();
 			relayReportSend.draft.seed(report.what, report.steps);
 		}
-		void readWorkerFailureLines().then((lines) => (relayWorkerFailures = lines));
+		relayFailures = panelFailureLines();
 		rescue = 'relay-report';
 	}
 
@@ -2629,7 +2552,7 @@
 			area: report.area,
 			fingerprint: report.fingerprint,
 			labels: feedbackLabels(rm),
-			facts: deviceFacts(data.locale ?? 'en', relayWorkerFailures, rm.bugReport.chainFallback),
+			facts: deviceFacts(data.locale ?? 'en', relayFailures, rm.bugReport.chainFallback),
 			screenshots: typed.screenshots
 		});
 		await relayReportSend.send(() => fileReport(payload), copy);
@@ -2667,24 +2590,6 @@
 	dApp requests, a payment request — lands here rather than leaving the
 	person with a sheet that simply went away.
 -->
-<!--
-	Spec 077 FR-001: in the extension's SIDE PANEL, this page is the wallet a
-	dApp's request is answered over — the wallet stays, the request rises as a
-	sheet, and an answered request leaves the wallet standing. In a browser tab
-	there is no panel and nothing mounts.
-
-	It shares this page's ONE sheet and ONE fee session; the request is handed to
-	the same resident signing machine a send uses.
--->
-{#if inPanel}
-	<DappRequestHost
-		bind:this={dappHost}
-		mode="panel"
-		messages={data.requestMessages}
-		locale={data.locale ?? 'en'}
-	/>
-{/if}
-
 <!-- Spec 110 D13: SignThis's extension found in this browser — asked once per account. -->
 {#if data.signingMessages.signthis !== undefined}
 	<SignThisExtensionOffer
@@ -2698,8 +2603,6 @@
 	messages={data.signingMessages}
 	fee={signingFee}
 	receipt={data.signingMessages.receipt}
-	onlanding={() => dappHost?.noteLanding()}
-	onreceiptdone={() => dappHost?.noteReceiptDone()}
 />
 
 <!--

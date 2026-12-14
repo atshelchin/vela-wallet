@@ -1,15 +1,15 @@
 /**
  * Why a network is refused is the core's to say (`NetCompatibility.hint_key`,
  * `.setup_url`), and `netRefusal` is the one place the web reads it — for
- * Settings' wizard and for a dApp's add-network sheet alike.
+ * Settings' wizard.
  *
  * The manifest is held to the core's SOURCE: every hint key
- * `network_admin.rs` names has words in both bags, in all fifteen languages.
+ * `network_admin.rs` names has words, in every language.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { NetCompatibility } from '#lib/core/generated/NetCompatibility.ts';
-import { resolveRequestMessages, resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
+import { resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { SUPPORTED_LOCALES } from '#lib/i18n/locales.ts';
 import { NET_HINT_KEYS } from './messages';
 import { netRefusal } from './net-refusal';
@@ -102,13 +102,11 @@ describe('the hint manifest is the core’s', () => {
 		expect(source).toContain('format!("{CHAIN_SETUP_URL}?chain={chain_id}")');
 	});
 
-	it('every language has both lines, in Settings and on the dApp sheet', () => {
+	it('every language has both lines', () => {
 		for (const locale of SUPPORTED_LOCALES) {
 			const settings = resolveSettingsMessages(locale).addNetwork.hints;
-			const sheet = resolveRequestMessages(locale).addNetwork.hints;
 			for (const key of NET_HINT_KEYS) {
 				expect(settings[key], `${locale} ${key}`).toBeTruthy();
-				expect(sheet[key], `${locale} ${key}`).toBe(settings[key]);
 			}
 			// The two lines are different sentences in every language.
 			expect(new Set(Object.values(settings)).size).toBe(NET_HINT_KEYS.length);

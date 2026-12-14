@@ -11,11 +11,9 @@
  * always did: every founding key allowed with its own transports, no hint, the
  * browser left to pick.
  *
- * And where it is confirmed is the core's one rule (`signingRoute`, spec 111
- * B18): in Vela's Chrome extension, an account whose venue is Vela confirms
- * in the extension's own sheet, its passkey call naming the account's domain,
- * and the answer is taken only as the core takes it (`ownAccept`). SignThis's
- * path is `signthis-handoff.test.ts`'s.
+ * Where it is confirmed is the core's one rule (`signingRoute`, spec 111
+ * B18): SignThis's path is `signthis-handoff.test.ts`'s; these run where the
+ * wallet's own passkeys sign (a development host, the parallel space).
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +21,7 @@ import { bytesToHex } from '#lib/onboarding/core/passkey.ts';
 import { saveAccount } from '#lib/onboarding/core/storage.ts';
 import type { Account } from '#lib/onboarding/generated/Account.ts';
 import { setParallelActive } from '#lib/dev/parallel-flag.svelte.ts';
-import { OwnAnswerError, signChallenge, type ChallengeSigner } from './sign-challenge';
+import { signChallenge, type ChallengeSigner } from './sign-challenge';
 
 type Asked = {
 	hints?: string[];
@@ -220,49 +218,5 @@ describe('a record from before the sign-in key', () => {
 	it('with nothing stored for the address, the request is the path’s own', async () => {
 		const { asked: request } = await attempt();
 		expect(pinned(request).map((c) => c.id)).toEqual(['aa01', 'bb02']);
-	});
-});
-
-/**
- * Spec 111 B18: in Vela's Chrome extension an account may confirm in the
- * extension's own sheet — its passkey call names the account's domain (a
- * domain of the person's own too), and an answer that does not check out is
- * refused, nothing signed.
- */
-describe('the extension’s own confirm', () => {
-	beforeEach(() => {
-		setParallelActive(false);
-		const location = {
-			protocol: 'chrome-extension:',
-			hostname: 'velaextensionid',
-			origin: 'chrome-extension://velaextensionid'
-		};
-		vi.stubGlobal('location', location);
-		vi.stubGlobal('window', { location, PublicKeyCredential: function () {} });
-	});
-
-	it('names the account’s own domain, and refuses an answer the core will not take', async () => {
-		saveAccount({
-			...wallet(),
-			sign_in_key: { credential_id: 'bb02', method: 'security_key', transports: 'usb,nfc,ble' },
-			signing_domain: 'example.com',
-			signing_venue: { type: 'in_vela' }
-		});
-		const rpIds: (string | undefined)[] = [];
-		vi.stubGlobal('navigator', {
-			credentials: {
-				get: (options: { publicKey: Asked & { rpId?: string } }) => {
-					rpIds.push(options.publicKey.rpId);
-					asked.push(options.publicKey);
-					return Promise.reject(new DOMException('cancelled', 'NotAllowedError'));
-				}
-			}
-		});
-		const { error } = await attempt();
-		expect(rpIds).toEqual(['example.com']);
-		expect(pinned(asked.at(-1))).toEqual([{ id: 'bb02', transports: ['usb', 'nfc', 'ble'] }]);
-		// The person closed the prompt: nothing was signed, and no answer was taken.
-		expect(error).not.toBeInstanceOf(OwnAnswerError);
-		expect(error).toBeTruthy();
 	});
 });

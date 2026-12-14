@@ -65,6 +65,13 @@ export interface ComparedSaid {
 	short: string | null;
 	/** The asset's decimals are not known: the values are raw units. */
 	raw: boolean;
+	/** The argument's own number, grouped ("128,812,731"): the same value as `least`, unscaled (u23 D8). */
+	rawLeast: string;
+	/**
+	 * Core round 24: the call names no output token, so the comparison holds only if the argument
+	 * is in the token the run delivered (an inference, said with its condition).
+	 */
+	ifSameToken: boolean;
 }
 
 /** How a control change reads: a value replaced, a member added or removed, a role granted or revoked. */
@@ -101,6 +108,11 @@ export interface ControlWriteSaid {
 	account: string;
 	/** Which control ("implementation", "owner"), in the locale's words. */
 	slot: string;
+	/**
+	 * Which control, by the core's id (its slot's, else its event's; `Any` when neither): a
+	 * template selects on it for the word's gender and number (`{slot|Owners:ai proprietari|…}`).
+	 */
+	slotKind: string;
 	before: string | null;
 	after: string | null;
 	/** A role an event grants or revokes (its id, short). */
@@ -141,7 +153,13 @@ export const CONDITIONS = [
 	'FeesAside',
 	'PerChannelAbi',
 	'PerChainDirectory',
-	'DelegationStays'
+	'DelegationStays',
+	'AlreadyExpired',
+	'AmountIsWholeBalance',
+	'PerTokenEvent',
+	'SignInNoExpiration',
+	'SignInDomainNotChecked',
+	'SignInAccountNotSigner'
 ] as const satisfies readonly BriefCondition['kind'][];
 // And no condition is missing from the list.
 type Missing = Exclude<BriefCondition['kind'], (typeof CONDITIONS)[number]>;
@@ -164,6 +182,12 @@ export interface ConditionValues {
 	channel?: string;
 	/** An EIP-7702 delegate whose code the account runs (`DelegationStays`), short. */
 	delegate?: string;
+	/** When an allowance expired (`AlreadyExpired.at`), as the core states it. */
+	at?: string;
+	/** The token whose own event a line rests on (`PerTokenEvent`), short. */
+	token?: string;
+	/** The line's assets are the signer's own (its `Account.Owner` is the signer). */
+	you?: boolean;
 }
 
 /**
@@ -193,6 +217,10 @@ export interface AllowanceSaid {
  */
 export interface Bag {
 	has(key: SlotKey): boolean;
+	/** An EIP-3009 authorization's nonce state (`AuthorizationNonce.used`): undefined when none. */
+	nonceUsed(): boolean | null | undefined;
+	/** A time slot's unix seconds, when the core gives them (not taken: its text is said with `take`). */
+	unix(key: SlotKey): number | undefined;
 	/**
 	 * The slot's value, said (an asset with whose it is: "你的 USDC"; an amount
 	 * with its asset's symbol: "5 USDC", which says that asset too).
@@ -250,6 +278,18 @@ export interface Bag {
 	readonly asset: string | undefined;
 	/** `later`'s allowances are the ones listed above (`what`'s): how many; undefined otherwise. */
 	readonly above: number | undefined;
+	/**
+	 * The request leaves a standing power (an allowance, a delegate, control, code that runs as the
+	 * account, a signature usable later: `BriefFormat.power`): a run that moves nothing says so of
+	 * this transaction only, and points at what it permits afterwards.
+	 */
+	readonly power: boolean;
+	/**
+	 * The request is an off-chain signature (`BriefFormat.signature`): a standing power it grants
+	 * ends when the signature expires or its nonce is used up; revoking an allowance does not
+	 * cancel it before it is used (u23 F2).
+	 */
+	readonly signature: boolean;
 	/** A short caption line under the sentence (never brackets inside it). */
 	note(text: string): void;
 	/** What the line means, said when it is opened ("这意味着什么"). */
@@ -374,7 +414,8 @@ export interface BriefWords {
 	/** The members, listed. */
 	allowanceList: (list: string[]) => string;
 	/** Whose descriptor a described call's words are, and whether it is attested (a caption). */
-	describedBy: (owner: string | null, attested: boolean) => string;
+	/** `viaImplementation`: the descriptor is for the implementation the proxy runs, not for the address called. */
+	describedBy: (owner: string | null, attested: boolean, viaImplementation?: boolean) => string;
 	/** A descriptor field: its label (the publisher's words) and its value. */
 	field: (label: string, value: string) => string;
 	/** An amount whose units are not determined: its raw integer, said as raw. */
@@ -422,4 +463,10 @@ export interface BriefWords {
 	itemsAbove: string;
 	/** The signer, as a recipient ("你" / "you"). */
 	you: string;
+	/** A party's name that only an explorer gives it: that explorer's claim, said as such. */
+	explorerName: (name: string) => string;
+	/** A line's sentence as the locale starts one (English: its first letter capitalised). */
+	sentence: (text: string) => string;
+	/** How Elume knows a party, as its tag beside it in the headline ("〔已收录的协议〕", " [listed protocol]"). */
+	tagged: (tag: string) => string;
 }

@@ -10,13 +10,24 @@ const IMPL: Record<string, string> = {
 	'No verified sources':
 		'The code this proxy actually runs has no published, checkable source code.',
 	'Partial match':
-		'The code this proxy actually runs matches its published source code only in part.',
-	Verified: 'The code this proxy actually runs has published, checkable source code.'
+		'The code this proxy actually runs matches its published source code, though not word for word.',
+	Verified: 'The code this proxy actually runs has published, checkable source code.',
+	'Code on chain not read': 'The code this proxy actually runs was not read on chain this time.',
+	'The sources do not reproduce the code':
+		'The code this proxy actually runs does not match what its published source code compiles to.',
+	'Not verified locally':
+		'The code this proxy actually runs was not checked again in your browser.',
+	'Not compiled locally':
+		'The source code of this proxy’s implementation was not recompiled in your browser to check it.',
+	'Sources could not be looked up':
+		'The source code of this proxy’s implementation could not be looked up this time.'
 };
 
 export const plainEn: Catalogue = {
 	'What the signed authorization does': {
 		say: 'Signing this lets the delegate’s code run as your account, on any transaction that includes it.',
+		observer:
+			'Signing this lets the delegate’s code run as the sender’s account, on any transaction that includes it.',
 		means:
 			'Anyone holding the signed tuple can include it in an EIP-7702 transaction sent by any account; the account then runs the delegate’s code, which controls everything it holds, until another authorization replaces it.'
 	},
@@ -45,7 +56,11 @@ export const plainEn: Catalogue = {
 			'A restricted order is filled only by the offerer or with the zone’s approval; at this address there is no contract code to give it.'
 	},
 	"The signature may be checked as a contract's": {
+		observerMeans:
+			'A verifier that checks signatures with ERC-1271 asks the code the sender’s account runs (EIP-7702), and that code decides what it accepts.',
 		say: 'Your account runs delegated code, so this signature may be checked by that code.',
+		observer:
+			'The sender’s account runs delegated code, so this signature may be checked by that code.',
 		means:
 			'A verifier that checks signatures with ERC-1271 asks the code your account runs (EIP-7702), and that code decides what it accepts.'
 	},
@@ -64,6 +79,30 @@ export const plainEn: Catalogue = {
 		means:
 			'That code runs as the Safe itself, with control of its storage and assets; step ① names the address.'
 	},
+	'Data may be a hash': {
+		say: 'The message is 32 bytes: it may be the hash of anything.',
+		means:
+			'Signing a hash signs what it stands for (a transaction, a Safe transaction, a message), and the 32 bytes do not show what that is.'
+	},
+	'A key appears twice in the typed data': {
+		say: 'A key appears twice in the typed data.',
+		means:
+			'Different programs may read different values for it: what the wallet shows and what the contract checks may differ.'
+	},
+	'The message holds hidden or direction-changing characters': {
+		say: 'The message holds hidden or direction-changing characters.',
+		means:
+			'The text on screen may differ from what is signed; Elume shows those characters as escapes.'
+	},
+	'One owner can act alone': {
+		say: 'After this, one owner’s signature is enough to act for this Safe.',
+		means: 'The threshold is 1: any single owner can use everything the Safe holds.'
+	},
+	'What the inner message is': {
+		say: 'What the inner message is cannot be determined here.',
+		means:
+			'The data the Safe message wraps has no readable format: Elume gives its length and its bytes.'
+	},
 	'The sign-in URI is on another host than its domain': {
 		say: 'The sign-in message’s URI is on another host than the domain it names.',
 		means:
@@ -78,7 +117,7 @@ export const plainEn: Catalogue = {
 		means: 'The session it signs into has no end the message states.'
 	},
 	'The sign-in expires far in the future': {
-		say: 'The sign-in lasts a year or more.',
+		say: 'The sign-in can stay valid for a year or more.',
 		means: 'Its expiration time is a year or more after it was issued.'
 	},
 	"The sign-in domain is the message's claim": {
@@ -139,46 +178,69 @@ export const plainEn: Catalogue = {
 	},
 	'The rendering shows a value the bytes do not hold': {
 		say: 'The readable description shows a value that is not in the signed bytes.',
-		means: 'Trust the values Elume decoded here over that description.'
+		means:
+			'The values Elume decoded here are read from the request’s bytes; the description is its author’s claim.'
 	},
 	// Allowances and signatures
 	'Grants an allowance': {
+		observerMeans:
+			'After an allowance, they can move tokens within it without asking the sender again.',
 		say: 'This lets the other side spend your tokens until you take it back.',
+		observer: 'This lets the other side spend the sender’s tokens until the sender takes it back.',
 		means: 'After an allowance, they can move tokens within it without asking you again.'
 	},
 	'Grants a token allowance': {
+		observerMeans:
+			'Until it is used up or the sender takes it back, they can move those tokens at any time.',
 		say: 'This lets the other side spend a set amount of your tokens.',
+		observer: 'This lets the other side spend a set amount of the sender’s tokens.',
 		means: 'Until it is used up or you take it back, they can move those tokens at any time.'
 	},
 	'Grants an unlimited token allowance': {
+		observerMeans:
+			'An unlimited allowance also covers what the sender receives of this token later, until the sender takes it back.',
 		say: 'This lets the other side spend any amount of this token of yours.',
+		observer: 'This lets the other side spend any amount of this token of the sender’s.',
 		means:
 			'An unlimited allowance also covers what you receive of this token later, until you take it back.'
 	},
 	'Grants an unlimited token allowance by permit': {
 		say: 'This signature lets the other side spend any amount of this token, with no transaction from you.',
+		observer:
+			'This signature lets the other side spend any amount of this token, with no transaction from the sender.',
 		means: 'Anyone can submit such a permit; once submitted it works like an unlimited allowance.'
 	},
 	'Grants a Permit2 allowance': {
+		observerMeans:
+			'Within the amount and time it sets, they can move the sender’s tokens through Permit2 without asking again.',
 		say: 'This lets the other side move your tokens through Permit2.',
+		observer: 'This lets the other side move the sender’s tokens through Permit2.',
 		means:
 			'Within the amount and time it sets, they can move your tokens through Permit2 without asking again.'
 	},
 	'Grants an unlimited Permit2 allowance': {
+		observerMeans:
+			'Whatever the sender holds of it can be moved through Permit2 until the allowance expires or is taken back.',
 		say: 'This lets the other side move any amount of this token through Permit2.',
 		means:
 			'Whatever you hold of it can be moved through Permit2 until the allowance expires or is taken back.'
 	},
 	'Unlimited Permit2 allowance': {
+		observerMeans:
+			'There is no cap: whatever is in the sender’s wallet of this token can be moved until it expires.',
 		say: 'The other side can move all of this token you hold, through Permit2.',
+		observer: 'The other side can move all of this token the sender holds, through Permit2.',
 		means:
 			'There is no cap: whatever is in your wallet of this token can be moved until it expires.'
 	},
 	'Unlimited allowance': {
+		observerMeans: 'It stays in force until the sender takes it back.',
 		say: 'The other side can move all of this token of yours, now and later.',
+		observer: 'The other side can move all of this token of the sender’s, now and later.',
 		means: 'It stays in force until you take it back.'
 	},
 	'The allowance never expires': {
+		observerMeans: 'It lasts until the sender takes it back or it is used up.',
 		say: 'This allowance has no end date in practice.',
 		means: 'It lasts until you take it back or it is used up.'
 	},
@@ -196,11 +258,14 @@ export const plainEn: Catalogue = {
 		means: 'Each nonce works once; this one is spent, so the signature no longer takes effect.'
 	},
 	'Permit2 cannot move this token yet': {
-		say: 'You have not approved Permit2 for this token, so the signature does nothing yet.',
+		say: 'You have not approved Permit2 for this token, so the signature cannot move it yet.',
+		observer:
+			'The sender has not approved Permit2 for this token, so the signature cannot move it yet.',
 		means: 'Only after a separate approval of Permit2 could this signature be used.'
 	},
 	'The recipient is not signed': {
 		say: 'Where the tokens end up is not part of what you sign.',
+		observer: 'Where the tokens end up is not part of what the sender signs.',
 		means: 'Whoever uses the signature chooses where they go.'
 	},
 	'The spender has no code': {
@@ -213,10 +278,12 @@ export const plainEn: Catalogue = {
 	},
 	'What it lets someone do': {
 		say: 'Once you hand it over, someone can use this signature to do what it says.',
+		observer: 'Once the sender hands it over, someone can use this signature to do what it says.',
 		means: 'Whether and when it is used is up to whoever holds it.'
 	},
 	'Grants a delegate': {
 		say: 'This lets another address act for you inside a contract.',
+		observer: 'This lets another address act for the sender inside a contract.',
 		means:
 			"What a delegate may do there (borrow, redeem, move positions) is up to that contract's code."
 	},
@@ -227,20 +294,27 @@ export const plainEn: Catalogue = {
 	},
 	'Delegates the account (EIP-7702)': {
 		say: "This makes your account run another contract's code (EIP-7702).",
+		observer: "This makes the sender’s account run another contract's code (EIP-7702).",
 		means: 'Once set, that code can control everything the account holds.'
 	},
 	'Delegation assumed': {
+		observerMeans:
+			'The request carries no signed delegation, so Elume assumes one for this chain and the sender’s next nonce; a different one changes the outcome.',
 		say: 'This check assumes you sign the delegation.',
+		observer: 'This check assumes the sender signs the delegation.',
 		means:
 			'The request carries no signed delegation, so Elume assumes one for this chain and your next nonce; a different one changes the outcome.'
 	},
 	'ETH sent to the account afterwards leaves it': {
 		say: 'After the delegation, ETH sent to your account does not stay: it goes to another address.',
+		observer:
+			'After the delegation, ETH sent to the sender’s account does not stay: it goes to another address.',
 		means:
 			"That is what the simulation showed: the account's new code passes on the ETH it receives."
 	},
 	'Checked through the delegate': {
 		say: 'What is checked here is the code your account delegates to.',
+		observer: 'What is checked here is the code the sender’s account delegates to.',
 		means: 'The account can change its delegation later; this describes it as it is now.'
 	},
 	'Domain has no chain ID': {
@@ -258,24 +332,65 @@ export const plainEn: Catalogue = {
 	},
 	'Looks like Sign-In with Ethereum (EIP-4361)': {
 		say: 'This is a message to sign in to a site with your wallet.',
-		means: 'Elume did not check that the site it names is the one asking you to sign.'
+		observer: 'This is a message to sign in to a site with the sender’s wallet.',
+		means: 'Elume did not check that the site it names is the one asking you to sign.',
+		observerMeans:
+			'Elume did not check that the site it names is the one that asked the sender to sign.'
 	},
 
 	// Orders
-	'Part of the proceeds go to another address': {
+	'Part of the proceeds goes to another address': {
 		say: 'Part of what the order pays goes to another address.',
-		means: 'Besides what you are paid, the order names a payment to someone else.'
+		means: 'Besides what you are paid, the order names a payment to someone else.',
+		observerMeans: 'Besides what the sender is paid, the order names a payment to someone else.'
 	},
 	'Almost nothing comes back to the offerer': {
 		say: 'This order gives things away for almost nothing in return.',
-		means: 'What the order pays you in all is very small; whoever fills it takes what you give.'
+		means: 'What the order pays you in all is very small; whoever fills it takes what you give.',
+		observerMeans:
+			'What the order pays the sender in all is very small; whoever fills it takes what the sender gives.'
+	},
+	'What comes back to the offerer': {
+		say: 'This order states what you get back for what you give; prices are not known here.',
+		observer: 'This order states what the sender gets back for what it gives; prices are not known here.',
+		means: 'Elume reads the amounts, not what the items are worth: compare the two yourself.'
+	},
+	'Nothing comes back to the signer': {
+		say: 'You give, and everything this order pays goes to other addresses.',
+		observer: 'The sender gives, and everything this order pays goes to other addresses.',
+		means: 'Whoever fills it takes what you give; none of what it pays comes to you.',
+		observerMeans: 'Whoever fills it takes what the sender gives; none of what it pays comes to the sender.'
+	},
+	'Cancelling it before it is used': {
+		say: 'How this signature is cancelled before it is used: by its nonce, not by revoking an allowance.',
+		means: 'Revoking an allowance leaves the signature usable; only using up its nonce cancels it.'
+	},
+	'The sign-in account is not the signer': {
+		say: 'The message signs in an account other than the one asked to sign it.',
+		means: 'The signature would be yours, over a message that names another account.',
+		observerMeans: 'The signature would be the sender’s, over a message that names another account.'
+	},
+	'A module can act for the Safe alone': {
+		say: 'This enables a module: it can then move anything from the Safe without any owner signing.',
+		means: 'Until the module is disabled, the owners’ threshold does not apply to it.'
+	},
+	"Another account's assets move": {
+		say: 'In this run, another account’s assets move out.',
+		means: 'The re-run shows assets leaving an account other than the sender’s.'
+	},
+	'The data reads as a grant, but the address has no code': {
+		say: 'The data reads like an approval, but the address called has no code, so nothing runs there.',
+		means: 'At the block read, the call grants or moves nothing; code could still be deployed there later.'
 	},
 	'Nothing comes back to the offerer': {
 		say: 'This order gives things away and pays you nothing.',
-		means: 'Whoever fills it takes what you give; any payment goes to others.'
+		observer: 'This order gives things away and pays the sender nothing.',
+		means: 'Whoever fills it takes what you give; any payment goes to others.',
+		observerMeans: 'Whoever fills it takes what the sender gives; any payment goes to others.'
 	},
 	'Payments to others': {
 		say: 'Payments in this order go to addresses other than yours.',
+		observer: 'Payments in this order go to addresses other than the sender’s.',
 		means: 'Some of what the order pays is set to go to someone else.'
 	},
 	'What comes back for each item given': {
@@ -288,18 +403,23 @@ export const plainEn: Catalogue = {
 	},
 	'Whether the items can move': {
 		say: 'Elume did not check whether these items can be moved right now.',
-		means: 'Filling it needs your approval of Seaport (or its conduit); that was not read.'
+		means: 'Filling it needs your approval of Seaport (or its conduit); that was not read.',
+		observerMeans:
+			'Filling it needs the sender’s approval of Seaport (or its conduit); that was not read.'
 	},
 	'Whether the tokens can move': {
 		say: 'Elume did not check that the token you sell is approved for the settlement.',
-		means: 'A CoW trade needs your approval of its vault relayer; that was not read.'
+		observer: 'Elume did not check that the token the sender sells is approved for the settlement.',
+		means: 'A CoW trade needs your approval of its vault relayer; that was not read.',
+		observerMeans:
+			'A CoW trade needs the sender’s approval of its vault relayer; that was not read.'
 	},
 	'The reactor cannot fill this order as signed': {
 		say: 'The amount in the signature does not match the order, so it cannot be filled as signed.',
 		means:
 			'The reactor rebuilds the transfer from the order and checks the signature; a mismatch is refused.'
 	},
-	"UniswapX's order format, but not a reactor elume lists": {
+	"UniswapX's order format, but not a reactor Elume lists": {
 		say: "It reads as a UniswapX order, but the address taking the signature is not one of UniswapX's contracts Elume lists.",
 		means:
 			'UniswapX orders normally go to its published reactor contracts; this address is not on that list.'
@@ -310,12 +430,18 @@ export const plainEn: Catalogue = {
 	},
 	"A hook grants or sends the signer's tokens to another address than CoW's vault relayer": {
 		say: "A hook in this order gives or sends your tokens to an address other than CoW's relayer.",
+		observer:
+			"A hook in this order gives or sends the sender’s tokens to an address other than CoW's relayer.",
 		means:
-			'Hooks run automatically around the trade; this one uses your signature to hand out use of your tokens.'
+			'Hooks run automatically around the trade; this one uses your signature to hand out use of your tokens.',
+		observerMeans:
+			'Hooks run automatically around the trade; this one uses the sender’s signature to hand out use of the sender’s tokens.'
 	},
 
 	// Swaps
 	'Accepts less than this run returned': {
+		observerMeans:
+			'If the price moves or someone trades first, the sender may receive far less than shown now.',
 		say: (v) =>
 			v.min && v.got
 				? `The least this swap accepts is ${v.min}${v.assumed ? " (if it is in the received token's units)" : ''}; this simulation got ${v.got}.`
@@ -327,7 +453,7 @@ export const plainEn: Catalogue = {
 	'Upgradeable proxy': {
 		say: (v) => `${v.subject ?? 'This contract'}'s code can be replaced by whoever manages it.`,
 		means:
-			'What you see is its current code; whoever controls it can switch to other code at any time.'
+			'It stores the address of the code it runs: what you see is that code now, and whoever controls the proxy can point it at other code at any time.'
 	},
 	'Proxy readings disagree': {
 		say: (v) =>
@@ -383,7 +509,7 @@ export const plainEn: Catalogue = {
 		say: 'Names on this page are what tokens and addresses say about themselves.',
 		means: 'A contract can call itself anything, so the address is shown next to each name.'
 	},
-	"Rendered with elume's ERC-20 template": {
+	"Rendered with Elume's ERC-20 template": {
 		say: 'This is shown as a standard token action.',
 		means:
 			'No descriptor was found for this contract; its function number is a token one, so it is read as one. The contract may not behave like a standard token.'
@@ -407,36 +533,52 @@ export const plainEn: Catalogue = {
 		means: 'So what it shows is a preview only.'
 	},
 	'Arguments the descriptor hides on purpose': {
+		observerMeans: 'They are still in what the sender signed; a wallet just does not show them.',
 		say: 'The descriptor hides some arguments on purpose.',
 		means: 'They are still in what you sign; a wallet just does not show them.'
 	},
 	'Arguments this rendering does not show': {
 		say: 'Some arguments are in what you sign but this rendering does not show them.',
+		observer: 'Some arguments are in what the sender signs but this rendering does not show them.',
 		means: 'The descriptor neither shows them nor marks them hidden.'
 	},
 	'The rendering is incomplete': {
 		say: 'The wallet descriptor could not read all of this request.',
 		means: 'Part of it has no display format.'
 	},
-	'{}contract call': {
+	'contract call': {
 		say: 'This is a call to a contract.',
 		means: "The transaction calls a contract's function; what happens is up to the contract's code."
 	},
-	'{}plain transfer, by shape': {
+	'plain transfer, by shape': {
 		say: 'This looks like a plain transfer.',
 		means: 'It carries no call data; if the recipient is a contract, its code may still run.'
 	},
-	'Transaction type: {}': {
-		say: (v) =>
-			v.args[0] === 'not stated'
-				? 'The request does not state a transaction type; the wallet decides.'
-				: v.args[0].includes('7702')
-					? "This transaction changes an account's code (EIP-7702)."
-					: `Transaction type: ${v.args[0]}.`,
-		means: (v) =>
-			v.args[0].includes('7702')
-				? "Such a transaction can set your account's code to a contract's code."
-				: 'The type decides how fees and similar fields are filled in.'
+	'Transaction type: not stated': {
+		say: 'The request does not state a transaction type; the wallet decides.',
+		means: 'The type decides how fees and similar fields are filled in.'
+	},
+	'Transaction type: set code (EIP-7702)': {
+		observerMeans:
+			'Such a transaction can set the code of the sender’s account to a contract’s code.',
+		say: "This transaction changes an account's code (EIP-7702).",
+		means: "Such a transaction can set your account's code to a contract's code."
+	},
+	'Transaction type: legacy': {
+		say: 'Transaction type: legacy.',
+		means: 'The type decides how fees and similar fields are filled in.'
+	},
+	'Transaction type: access list (EIP-2930)': {
+		say: 'Transaction type: access list (EIP-2930).',
+		means: 'The type decides how fees and similar fields are filled in.'
+	},
+	'Transaction type: dynamic fee (EIP-1559)': {
+		say: 'Transaction type: dynamic fee (EIP-1559).',
+		means: 'The type decides how fees and similar fields are filled in.'
+	},
+	'Transaction type: blob (EIP-4844)': {
+		say: 'Transaction type: blob (EIP-4844).',
+		means: 'The type decides how fees and similar fields are filled in.'
 	},
 	"The account's own call is interpreted by its code": {
 		say: "What the smart account runs is interpreted by the account's own code.",
@@ -482,10 +624,12 @@ export const plainEn: Catalogue = {
 	},
 	DELEGATECALL: {
 		say: 'This runs other code as your Safe itself.',
+		observer: 'This runs other code as the sender’s Safe itself.',
 		means: "That code gets full control of the Safe's storage and assets."
 	},
 	'DELEGATECALL to {}': {
 		say: (v) => `This runs ${v.args[0]}'s code as your Safe itself.`,
+		observer: (v) => `This runs ${v.args[0]}'s code as the sender’s Safe itself.`,
 		means: 'A DELEGATECALL runs the target code inside the Safe, with the Safe’s own permissions.'
 	},
 	'DELEGATECALL, emulated': {
@@ -505,6 +649,7 @@ export const plainEn: Catalogue = {
 	},
 	"The Safe's implementation changes": {
 		say: 'This replaces the code your Safe runs.',
+		observer: 'This replaces the code the sender’s Safe runs.',
 		means: 'From then on, the new code decides everything the Safe does.'
 	},
 	"What the Safe's call does": {
@@ -517,6 +662,7 @@ export const plainEn: Catalogue = {
 	},
 	'Who owns the Safe': {
 		say: 'Elume did not check whether you own this Safe or how many owners must sign.',
+		observer: 'Elume did not check whether the sender owns this Safe or how many owners must sign.',
 		means: 'That was not read from the chain this time.'
 	},
 	'What the delegatecall does beyond one run': {
@@ -611,9 +757,11 @@ export const plainEn: Catalogue = {
 			'Signing a message moves nothing by itself; what the party holding the signature does with it is not known.'
 	},
 	'The order cannot be filled yet': {
-		say: 'What the order gives is not approved for the filling contract, so it cannot be filled yet.',
+		say: 'What the order gives is not approved for Seaport or its conduit, so it cannot be filled yet.',
 		means:
-			'Until you approve it, the items cannot move, so the order cannot be filled as things stand.'
+			'Until you approve it, the items cannot move, so the order cannot be filled as things stand.',
+		observerMeans:
+			'Until the sender approves it, the items cannot move, so the order cannot be filled as things stand.'
 	},
 	'What accepts this signature': {
 		say: 'Elume cannot tell what accepts this signature.',
@@ -640,6 +788,8 @@ export const plainEn: Catalogue = {
 			"A real transaction also pays gas; the block's time and such come from the block the state was read at."
 	},
 	'What a simulation cannot promise': {
+		observerMeans:
+			'Balances, prices, allowances and transactions ahead of this one can all change it.',
 		say: 'The chain can change before this is included, so the result can differ.',
 		means: 'Balances, prices, allowances and transactions ahead of yours can all change it.'
 	},
@@ -651,8 +801,19 @@ export const plainEn: Catalogue = {
 		say: 'The transaction also leaves records that are not standard token events.',
 		means: 'What they may report is not shown here.'
 	},
-	'Assets leave {} and nothing comes back': {
-		say: (v) => `Assets leave ${v.args[0]} and nothing comes back.`,
+	'Assets leave your account and nothing comes back': {
+		say: 'Assets leave your account and nothing comes back.',
+		observer: 'Assets leave the sender’s account and nothing comes back.',
+		means:
+			'A payment or a gift looks like this, and so does assets being taken; the difference is where they go.'
+	},
+	"Assets leave the sender's account and nothing comes back": {
+		say: "Assets leave the sender's account and nothing comes back.",
+		means:
+			'A payment or a gift looks like this, and so does assets being taken; the difference is where they go.'
+	},
+	'Assets leave the Safe and nothing comes back': {
+		say: 'Assets leave the Safe and nothing comes back.',
 		means:
 			'A payment or a gift looks like this, and so does assets being taken; the difference is where they go.'
 	},

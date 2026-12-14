@@ -13,6 +13,7 @@ import type {
 	GistParty
 } from '#lib/core/inspect.ts';
 import { displayName } from '#lib/identity/name.ts';
+import { langKeyOf } from '#lib/locale/registry.ts';
 import { shortAddress } from '../gist/render.ts';
 import { readable } from '../format/amount.ts';
 import type { SimpleMessages } from '../i18n/simple/types.ts';
@@ -55,7 +56,7 @@ const partyNode = (p: GistParty, code: string): FlowNode => {
 		look: tag(p.role) === 'Site' ? 'site' : p.address ? 'address' : 'you',
 		address: p.address,
 		label: name
-			? displayName(name, code, p.identity ? tag(p.identity.kind) : null)
+			? displayName(name, langKeyOf(code), p.identity ? tag(p.identity.kind) : null)
 			: p.address
 				? shortAddress(p.address)
 				: '',
@@ -126,7 +127,11 @@ export function flowOfBrief(brief: Brief, x: BriefFlowContext, m: SimpleMessages
 	const ownerText = owner?.address
 		? `${tag(owner.kind) === 'Safe' ? m.safe : ''}${shortAddress(owner.address)}`
 		: null;
-	const ownerLabel = ownerText ? ownerText.charAt(0).toUpperCase() + ownerText.slice(1) : null;
+	// Capitalised as a label starts: only its own first word (the Safe's word), the locale's way;
+	// an address alone is left as it is.
+	const ownerLabel = ownerText
+		? ownerText.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase(x.intl))
+		: null;
 	const you: FlowNode = owner?.address
 		? { look: 'address', address: owner.address, label: ownerLabel ?? '' }
 		: { look: x.signer ? 'address' : 'you', address: x.signer, label: f.you };
@@ -155,7 +160,8 @@ export function flowOfBrief(brief: Brief, x: BriefFlowContext, m: SimpleMessages
 						!p || p.unlimited
 							? f.unlimited
 							: f.upTo(
-									`${p.raw ? (p.value ?? p.text) : readable(p.value ?? p.text, x.intl).text} ${sym}`
+									// An amount's number and symbol: one no-break space, as everywhere.
+									`${p.raw ? (p.value ?? p.text) : readable(p.value ?? p.text, x.intl).text}\u00a0${sym}`
 								)
 					]
 						.filter(Boolean)

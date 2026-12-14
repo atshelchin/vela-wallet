@@ -22,20 +22,22 @@ import type {
 import { displayName } from '#lib/identity/name.ts';
 import { localTime } from '#lib/format/time.ts';
 import { plainOf } from './plain/index.ts';
+import type { PlainValues } from './plain/types.ts';
+import { OBSERVER_EN } from './titles/index.ts';
 import { short4, shortAddress } from '#lib/format/address.ts';
-import { readable } from '#lib/format/amount.ts';
+import { groupInteger, readable } from '#lib/format/amount.ts';
 import { integerArg, longInteger } from '#lib/format/integer.ts';
 import { amountShown } from '#lib/format/gist-amount.ts';
 
 /** An integer argument as a sentence says it: grouped, or a long one by its type and length. */
 const integerText = (v: string, ty: string, f: { intl: string; code: string }) => {
 	const n = integerArg(v, f.intl);
-	return n.kind === 'long' ? longInteger(ty, n.digits, f.code) : n.text;
+	return n.kind === 'long' ? longInteger(ty, n.digits, keyOf(f.code)) : n.text;
 };
 import { tidyZh } from './tidy.ts';
-import { briefEn } from './en.ts';
-import { briefZh } from './zh.ts';
+import { briefWords, type Perspective } from './variants.ts';
 import { unhandled } from './never.ts';
+import { langKeyOf, rowOfKey, type LangKey } from '#lib/locale/registry.ts';
 import {
 	CONDITIONS,
 	CONTROL_EVENT_SHAPE,
@@ -55,8 +57,31 @@ import {
 	type Template
 } from './types.ts';
 
-export const BRIEF_WORDS: Record<string, BriefWords> = { en: briefEn, zh: briefZh };
-export const wordsOf = (code: string) => BRIEF_WORDS[code] ?? briefEn;
+/** Every served locale's brief words, for the signer (`wordsOf` gives an observer's too). */
+export const BRIEF_WORDS: Record<LangKey, BriefWords> = {
+	en: briefWords('en'),
+	zh: briefWords('zh'),
+	vi: briefWords('vi'),
+	ko: briefWords('ko'),
+	ja: briefWords('ja'),
+	it: briefWords('it'),
+	tr: briefWords('tr'),
+	'es-MX': briefWords('es-MX'),
+	fr: briefWords('fr'),
+	de: briefWords('de'),
+	id: briefWords('id'),
+	'pt-BR': briefWords('pt-BR'),
+	'zh-HK': briefWords('zh-HK'),
+	ru: briefWords('ru'),
+	'zh-TW': briefWords('zh-TW')
+};
+/** A served locale's key, or an error: a locale without brief words is never shown another's. */
+const keyOf = langKeyOf;
+/** The brief's words in a served locale, said to the signer or of a sent transaction. */
+export const wordsOf = (code: string, perspective: Perspective = 'signer'): BriefWords =>
+	briefWords(keyOf(code), perspective);
+/** The locale's own typography for a finished line: Chinese spacing where its row has it. */
+const tidyFor = (code: string) => (rowOfKey(keyOf(code)).cjkSpacing ? tidyZh : (t: string) => t);
 export { CONDITIONS, type BriefIdName, type SlotKey };
 
 /** The ids that say what the request does (a permission, a transfer, control): never folded away. */
@@ -136,6 +161,8 @@ export interface BriefFormat {
 	said?: Set<string>;
 	/** No network is set: the chain's coin is "主币", explained in a caption. */
 	nativeUnset?: boolean;
+	/** The native coin named on its own when no network is set (no amount before it). */
+	nativeAlone?: string;
 	/** What an order gives was already listed above (the overview's `what`): said as "上述资产". */
 	givesAbove?: boolean;
 	/**
@@ -145,6 +172,20 @@ export interface BriefFormat {
 	allowancesAbove?: number;
 	/** The brief's own conditions (`Brief.conditions`): whose assets every line is about, when it says. */
 	shared?: readonly unknown[];
+	/**
+	 * Whom the words address (`Report.perspective`): the signer (default), or a reader of a
+	 * transaction entered by its hash, for whom each line is said of the transaction and its
+	 * sender (each template's `{@who|signer:…|observer:…}` selector).
+	 */
+	perspective?: 'signer' | 'observer';
+	/**
+	 * The request leaves a standing power over the signer's assets or account (`standingPower`,
+	 * ui/result/overview.ts): a run that moves nothing is said of this transaction only, never as
+	 * "no change to your balances" on its own.
+	 */
+	power?: boolean;
+	/** An off-chain signature (u23 F2): "until it is revoked" is not how its power ends. */
+	signature?: boolean;
 }
 
 /** Marks a party's tag in the headline, so it can move to the caption when the headline is too long. */
@@ -181,7 +222,12 @@ function nearDiff(
 
 /** Conditions an id's sentence already says, in both locales: not repeated as a caption. */
 const SAID_BY_SENTENCE: Partial<Record<string, string[]>> = {
-	NoCodeNow: ['NoCodeAtThisBlock']
+	NoCodeNow: ['NoCodeAtThisBlock'],
+	// An EIP-3009 authorization's sentence says until when it is usable.
+	MayTransferWithSignature: ['UsableUntil'],
+	AuthorizeTransfer: ['UsableUntil'],
+	// The token's own event: the sentence says whose account it is.
+	RunEmitsApproval: ['PerTokenEvent']
 };
 
 /** A condition's identity, for saying it once: its name and values. */
@@ -214,9 +260,16 @@ const accountText = (a: BriefAccount | null | undefined, w: BriefWords) => {
 	return tag(a.kind) === 'Safe' ? w.safe(short) : short;
 };
 
+/**
+ * A party's name as said: an explorer's name for it (`IdentityKind::ExplorerName`, core round 23)
+ * is that explorer's claim, said as such, never as the party's own name.
+ */
+export const nameOfParty = (name: string, code: string, kind: string | null) =>
+	kind === 'ExplorerName' ? wordsOf(code).explorerName(name) : displayName(name, keyOf(code), kind);
+
 const partyText = (p: GistParty, code: string) => {
 	const name = p.identity?.name ?? p.name;
-	if (name) return displayName(name, code, p.identity ? tag(p.identity.kind) : null);
+	if (name) return nameOfParty(name, code, p.identity ? tag(p.identity.kind) : null);
 	return p.address ? shortAddress(p.address) : '';
 };
 
@@ -277,6 +330,10 @@ const PAIR: Record<string, SlotKey[]> = {
 
 interface Entry {
 	key: SlotKey;
+	/** An authorization nonce's state (`AuthorizationNonce.used`). */
+	used?: boolean | null;
+	/** A time's unix seconds (`Bag.unix`). */
+	unix?: number;
 	/** Said as the role's phrase when no template took it. */
 	value: string;
 	said: boolean;
@@ -311,6 +368,24 @@ export function comparedText(
 	f: Pick<BriefFormat, 'code' | 'intl' | 'native' | 'checking'>
 ): string {
 	const w = wordsOf(f.code);
+	const say = comparedSay(c, f);
+	return w.compared({
+		argument: c.argument,
+		received: say(c.received_raw),
+		least: say(c.argument_raw),
+		short: c.short_by_raw ? say(c.short_by_raw, false) : null,
+		raw: c.asset.decimals == null,
+		rawLeast: /^\d+$/.test(c.argument_raw) ? groupInteger(BigInt(c.argument_raw), f.intl) : c.argument_raw,
+		ifSameToken: (c as { unit?: { kind?: string } }).unit?.kind === 'IfSameToken'
+	});
+}
+
+/** A compared value said in the asset's decimals ("127.937824 USDT"), else as raw units. */
+function comparedSay(
+	c: Extract<BriefSlot, { kind: 'Compared' }>['compared'],
+	f: Pick<BriefFormat, 'code' | 'intl' | 'native' | 'checking'>
+) {
+	const w = wordsOf(f.code);
 	const d = c.asset.decimals == null ? null : Number(c.asset.decimals);
 	const sym =
 		c.asset.symbol ??
@@ -319,18 +394,26 @@ export function comparedText(
 			: c.asset.address
 				? w.tokenAt(shortAddress(c.asset.address))
 				: undefined);
-	const say = (raw: string, withSymbol = true) => {
+	return (raw: string, withSymbol = true) => {
 		const v = d == null ? null : scaled(raw, d);
 		const s2 = withSymbol ? sym : undefined;
 		return v == null ? w.raw(raw, s2) : w.leg(readable(v, f.intl).full, s2);
 	};
-	return w.compared({
-		argument: c.argument,
-		received: say(c.received_raw),
-		least: say(c.argument_raw),
-		short: c.short_by_raw ? say(c.short_by_raw, false) : null,
-		raw: d == null
-	});
+}
+
+/** The values a finding's plain gloss fills in from its line (a swap's least return and its run's). */
+function plainValues(line: BriefLine, f: BriefFormat, bag: Bag): Omit<PlainValues, 'args'> {
+	const c = (line.slots ?? []).find((s) => tag(s) === 'Compared') as
+		Extract<BriefSlot, { kind: 'Compared' }> | undefined;
+	if (!c) return {};
+	// Said in the sentence now: not again as a caption.
+	bag.take('Compared');
+	const say = comparedSay(c.compared, f);
+	return {
+		min: say(c.compared.argument_raw),
+		got: say(c.compared.received_raw),
+		assumed: (c.compared as { unit?: { kind?: string } }).unit?.kind === 'IfSameToken'
+	};
 }
 
 /** A raw integer in `decimals` (exact, no rounding): "127937824", 6 → "127.937824". */
@@ -340,6 +423,43 @@ export function scaled(raw: string, decimals: number): string | null {
 	const int = s.slice(0, s.length - decimals);
 	const frac = s.slice(s.length - decimals).replace(/0+$/, '');
 	return frac ? `${int}.${frac}` : int;
+}
+
+type DescribedCallSlot = Extract<BriefSlot, { kind: 'Described' }>['call'];
+type FieldValue = Extract<BriefSlot, { kind: 'Fields' }>['fields'][number]['value'];
+
+/** A descriptor field's value as said: amounts typed (never raw unless unresolved), addresses short. */
+function fieldValueText(
+	v: FieldValue,
+	symbol: (a: GistAsset) => string,
+	amountText: (a: GistAmount, sym?: string) => string,
+	w: BriefWords
+): string {
+	switch (v.kind) {
+		case 'Amount':
+			return amountText(v.amount, symbol(v.asset));
+		case 'AmountUnresolved':
+			return w.unresolved(v.raw);
+		case 'Address':
+			return tag(v.note) === 'TheSender' ? w.you : shortAddress(v.address);
+		case 'Rendered':
+			return v.text;
+		default:
+			return unhandled(v, '');
+	}
+}
+
+/**
+ * A descriptor's sentence (`DescribedCall`): its parts where the core splits it (round 23), the
+ * publisher's words as they wrote them and each value in this interface's formatting; else the
+ * core's joined sentence, else the intent.
+ */
+export function interpolatedTitle(c: DescribedCallSlot, value: (v: FieldValue) => string): string {
+	const parts = (c as { interpolated_parts?: DescribedCallSlot['interpolated_parts'] })
+		.interpolated_parts;
+	if (parts?.length)
+		return parts.map((p) => (p.kind === 'Literal' ? p.text.text : value(p.field.value))).join('');
+	return (c.interpolated ?? c.intent).text;
 }
 
 /** The values of a line's slots, for its template. */
@@ -370,7 +490,7 @@ export function bagOf(
 		!a.is_signer &&
 		a.address.toLowerCase() === sharedAccount?.address?.toLowerCase();
 	const means = { text: null as string | null };
-	const w = wordsOf(f.code);
+	const w = wordsOf(f.code, f.perspective);
 	const entries: Entry[] = [];
 	// The source channel whose ABI the line's decoding rests on, when it says.
 	const abiChannel = (
@@ -402,7 +522,7 @@ export function bagOf(
 		const key = ('role' in s ? `${s.kind}.${tag(s.role)}` : s.kind) as SlotKey;
 		switch (s.kind) {
 			case 'Asset': {
-				const sym = `${symbol(s.asset)}${s.asset.token_id ? ` #${s.asset.token_id.length > 8 ? `${s.asset.token_id.slice(0, 6)}…` : s.asset.token_id}` : ''}`;
+				const sym = `${s.asset.native && f.nativeUnset && f.nativeAlone ? f.nativeAlone : symbol(s.asset)}${s.asset.token_id ? ` #${s.asset.token_id.length > 8 ? `${s.asset.token_id.slice(0, 6)}…` : s.asset.token_id}` : ''}`;
 				const owner = isShared(s.owner)
 					? w.thisAccount(tag(s.owner.kind) || null)
 					: accountText(s.owner, w);
@@ -474,7 +594,8 @@ export function bagOf(
 				entries.push({
 					key,
 					value: unix !== null ? localTime(unix, f.intl) : s.text_utc,
-					said: false
+					said: false,
+					...(unix !== null && Number.isFinite(unix) ? { unix } : {})
 				});
 				break;
 			}
@@ -724,6 +845,7 @@ export function bagOf(
 						: event
 							? (w.controlEvent[event] ?? event)
 							: w.controlAny,
+					slotKind: slot ?? event ?? 'Any',
 					before: value(cw.before),
 					after: value(cw.after),
 					role: value(cw.role),
@@ -738,7 +860,7 @@ export function bagOf(
 				const c = s.change;
 				const sym = `${symbol(c.asset)}${c.token_id != null ? ` #${c.token_id}` : ''}`;
 				const sign = tag(c.sign) === 'Out' ? '−' : '+';
-				const amount = c.amount ? amountShown(c.amount, f.intl, f.code) : null;
+				const amount = c.amount ? amountShown(c.amount, f.intl, keyOf(f.code)) : null;
 				if (c.asset.address && !c.asset.symbol && !c.asset.identity?.name)
 					addresses[shortAddress(c.asset.address)] = c.asset.address;
 				entries.push({ key, value: `${sign}${amount ? `${amount} ` : ''}${sym}`, said: false });
@@ -806,12 +928,14 @@ export function bagOf(
 			// A call one registry ERC-7730 descriptor renders (core round 21): the publisher's words.
 			case 'Described': {
 				const c = s.call;
+				// The publisher's sentence with its values in this locale's formatting (core round 23).
+				const title = interpolatedTitle(c, (v) => fieldValueText(v, symbol, amountText, w));
 				entries.push({
 					key,
-					value: (c.interpolated ?? c.intent).text,
+					value: title,
 					said: false,
 					described: {
-						title: (c.interpolated ?? c.intent).text,
+						title,
 						owner: c.provenance.owner ?? c.intent.author.owner ?? null,
 						attested: c.provenance.attested,
 						functionName: c.function_name
@@ -823,19 +947,9 @@ export function bagOf(
 			case 'Fields': {
 				const list = s.fields.map((x) => {
 					const v = x.value;
-					const text =
-						v.kind === 'Amount'
-							? amountText(v.amount, symbol(v.asset))
-							: v.kind === 'AmountUnresolved'
-								? w.unresolved(v.raw)
-								: v.kind === 'Address'
-									? tag(v.note) === 'TheSender'
-										? w.you
-										: ((addresses[shortAddress(v.address)] = v.address), shortAddress(v.address))
-									: v.kind === 'Rendered'
-										? v.text
-										: unhandled(v, '');
-					return w.field(x.label, text);
+					if (v.kind === 'Address' && tag(v.note) !== 'TheSender')
+						addresses[shortAddress(v.address)] = v.address;
+					return w.field(x.label, fieldValueText(v, symbol, amountText, w));
 				});
 				entries.push({ key, value: w.args(list), said: !list.length });
 				break;
@@ -863,6 +977,21 @@ export function bagOf(
 				entries.push({ key, value: shown, said: false });
 				break;
 			}
+			// A precompile (new in the core): its name and short address.
+			case 'Precompile':
+				entries.push({ key, value: `${s.name} ${shortAddress(s.address)}`, said: false });
+				break;
+			// An EIP-3009 authorization's nonce (new in the core: said as its value, and whether used).
+			case 'AuthorizationNonce':
+				entries.push({
+					key,
+					value: /^0x[0-9a-fA-F]{20,}$/.test(s.nonce)
+						? `${s.nonce.slice(0, 6)}…${s.nonce.slice(-4)}`
+						: s.nonce,
+					said: false,
+					used: s.used ?? null
+				});
+				break;
 			// A Safe's current nonce at the block read, beside a nonce already used.
 			case 'CurrentNonce':
 				entries.push({
@@ -903,6 +1032,8 @@ export function bagOf(
 				: undefined));
 	const bag: Bag = {
 		has: (key) => (read(key), entries.some((e) => e.key === key)),
+		nonceUsed: () => entries.find((e) => e.key === 'AuthorizationNonce')?.used,
+		unix: (key) => (read(key), first(key)?.unix),
 		take: (key) => {
 			read(key);
 			const e = first(key);
@@ -979,7 +1110,7 @@ export function bagOf(
 					const t = w.tag(k);
 					const note = w.tagNote(k);
 					if (note) tags.push(note);
-					return t ? `${shown}${TAG_OPEN}${f.code === 'zh' ? '' : ' '}${t}${TAG_CLOSE}` : shown;
+					return t ? `${shown}${TAG_OPEN}${w.tagged(t)}${TAG_CLOSE}` : shown;
 				}
 			}
 			return undefined;
@@ -1019,6 +1150,8 @@ export function bagOf(
 		},
 		asset: f.asset,
 		above: f.allowancesAbove,
+		power: !!f.power,
+		signature: !!f.signature,
 		account: lineOwner
 	};
 	return {
@@ -1047,9 +1180,7 @@ function conditionValues(
 			? (w.notYet[tag(c.reason) as keyof BriefWords['notYet']] ?? undefined)
 			: undefined,
 		block:
-			c.block !== undefined && c.block !== null
-				? Number(c.block).toLocaleString(f.intl)
-				: undefined,
+			c.block !== undefined && c.block !== null ? groupInteger(Number(c.block), f.intl) : undefined,
 		zone:
 			typeof c.zone === 'string'
 				? /^0x[0-9a-fA-F]{40}$/.test(c.zone)
@@ -1058,6 +1189,13 @@ function conditionValues(
 				: undefined,
 		time: typeof c.text_utc === 'string' ? timeOf(c.text_utc, f.intl) : undefined,
 		channel: typeof c.channel === 'string' ? c.channel : undefined,
+		at: typeof c.at === 'string' ? c.at : undefined,
+		token:
+			typeof c.token === 'string' && /^0x[0-9a-fA-F]{40}$/.test(c.token)
+				? shortAddress(c.token)
+				: typeof c.token === 'string'
+					? c.token
+					: undefined,
 		delegate:
 			typeof c.delegate === 'string' && /^0x[0-9a-fA-F]{40}$/.test(c.delegate)
 				? shortAddress(c.delegate)
@@ -1086,16 +1224,17 @@ const isCondition = (c: string): c is ConditionName =>
 
 /** One line in this locale. */
 export function renderLine(line: BriefLine, f: BriefFormat, kind: LineKind = 'line'): Rendered {
-	const w = wordsOf(f.code);
+	const w = wordsOf(f.code, f.perspective);
 	const id = tag(line.id);
 	const own = (line.sources ?? []).map((s) => s.title).join(' · ');
-	const finish = (t: string) =>
-		f.code === 'zh' ? tidyZh(t) : t.charAt(0).toUpperCase() + t.slice(1);
+	// Each template says its line to the signer or of a sent transaction (its perspective
+	// selector), capitalised where it starts a sentence; the locale's typography is all that is left.
+	const tidy = tidyFor(f.code);
 	const out = (text: string, extra: Partial<Rendered> = {}): Rendered => ({
 		id,
-		// A sentence starts with a capital ("the Safe 0x… runs" begins one too); tags inline.
-		text: finish(text.replace(/[\ue000\ue001]/g, '')),
-		plain: finish(text.replace(/\ue000[^\ue001]*\ue001/g, '')),
+		// Tags inline (the headline's party tags), or out (the plain text).
+		text: tidy(text.replace(/[\ue000\ue001]/g, '')),
+		plain: tidy(text.replace(/\ue000[^\ue001]*\ue001/g, '')),
 		tags: [],
 		addresses: {},
 		notes: [],
@@ -1107,15 +1246,18 @@ export function renderLine(line: BriefLine, f: BriefFormat, kind: LineKind = 'li
 	});
 	const templates = templatesOf(w, kind);
 	// Only an id newer than this build: every id of the three tables has a template (brief.spec.ts).
-	if (!(id in templates)) return out(w.verbatim(own || id), { verbatim: true });
+	if (!(id in templates)) return out(w.sentence(w.verbatim(own || id)), { verbatim: true });
 	const { bag, rest, notes, means, tags, addresses, channelSaid } = bagOf(line, f);
 	let text: string;
 	if (TITLED.has(id)) {
 		const title = bag.take('Text.Title') ?? own;
-		const plain = plainOf(title, f.code, f.intl);
+		const plain = plainOf(title, f.code, f.intl, plainValues(line, f, bag), f.perspective);
 		// Without a gloss the title is the core's; what else the line carries (its proceeds) is still said.
+		// Without a gloss the title is the core's own English (in the third person for an
+		// observer: the English observer table).
+		const shown = f.perspective === 'observer' ? (OBSERVER_EN[title] ?? title) : title;
 		if (!plain.glossed)
-			return out(title, {
+			return out(w.sentence(shown), {
 				verbatim: true,
 				unglossed: true,
 				notes: rest().map((e) => w.role[e.key]?.(e.value) ?? e.value),
@@ -1126,15 +1268,20 @@ export function renderLine(line: BriefLine, f: BriefFormat, kind: LineKind = 'li
 	} else text = templates[id](bag);
 	// What the sentence leaves out, and what it holds under: caption lines, never brackets in it.
 	for (const e of rest()) notes.push(w.role[e.key]?.(e.value) ?? e.value);
+	// Whose assets the line is about is the signer's own (the payer of an EIP-3009 transfer).
+	const ownerIsSigner = (
+		(line.slots ?? []) as { kind?: string; role?: unknown; account?: { is_signer?: boolean } }[]
+	).some((s) => s.kind === 'Account' && tag(s.role) === 'Owner' && s.account?.is_signer === true);
 	for (const c of line.conditions ?? []) {
 		if (f.said?.has(conditionKey(c))) continue;
 		// The sentence itself says it (NoCodeNow: code can still be deployed there later).
 		if (SAID_BY_SENTENCE[id]?.includes(conditionName(c))) continue;
 		// The sentence already named whose ABI it reads with.
 		if (channelSaid.value && conditionName(c) === 'PerChannelAbi') continue;
-		notes.push(conditionText(c, f));
+		// "Unlimited" has no decimals to apply: the raw-units caption would only confuse (u23 F18).
+		if (conditionName(c) === 'RawUnits' && unlimitedOnly(line)) continue;
+		notes.push(conditionText(c, f, ownerIsSigner));
 	}
-	const tidy = (t: string) => (f.code === 'zh' ? tidyZh(t) : t);
 	const said = [text, ...notes].join(' ');
 	return out(text, {
 		means: means.text,
@@ -1143,6 +1290,14 @@ export function renderLine(line: BriefLine, f: BriefFormat, kind: LineKind = 'li
 		// Only the addresses the sentence or its captions actually show.
 		addresses: Object.fromEntries(Object.entries(addresses).filter(([k]) => said.includes(k)))
 	});
+}
+
+/** Every amount the line states is unlimited (the largest value): no unit applies to it. */
+function unlimitedOnly(line: BriefLine): boolean {
+	const amounts = ((line.slots ?? []) as { kind?: string; amount?: { unlimited?: boolean } }[]).filter(
+		(s) => s.kind === 'Amount'
+	);
+	return amounts.length > 0 && amounts.every((s) => s.amount?.unlimited === true);
 }
 
 /**
@@ -1154,15 +1309,15 @@ export function renderOverview(line: OverviewLine, f: BriefFormat): Rendered {
 	const r = renderLine(line as unknown as BriefLine, f, 'overview');
 	const said = conditionText({ kind: 'NotOnThisState' }, f);
 	if (line.happens !== false || tag(line.id) === 'NotSimulated' || r.notes.includes(said)) return r;
-	return { ...r, notes: [wordsOf(f.code).notHappening, ...r.notes] };
+	return { ...r, notes: [wordsOf(f.code, f.perspective).notHappening, ...r.notes] };
 }
 
 /** One condition as a caption phrase. */
-export function conditionText(c: unknown, f: BriefFormat): string {
-	const w = wordsOf(f.code);
+export function conditionText(c: unknown, f: BriefFormat, you = false): string {
+	const w = wordsOf(f.code, f.perspective);
 	const name = conditionName(c);
 	return isCondition(name)
-		? w.condition[name](conditionValues(c as Record<string, unknown>, f, w))
+		? w.condition[name]({ ...conditionValues(c as Record<string, unknown>, f, w), you })
 		: w.verbatim(name);
 }
 

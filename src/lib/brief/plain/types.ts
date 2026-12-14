@@ -22,5 +22,12 @@ export type PlainText = string | ((v: PlainValues) => string);
 export interface Gloss {
 	say: PlainText;
 	means: PlainText;
+	/**
+	 * The sentence said of a transaction already sent, where `say` speaks to the one about to sign
+	 * ("your Safe" → "the sender’s Safe"); absent where `say` has no second person.
+	 */
+	observer?: PlainText;
+	/** "What this means" said of a transaction already sent, where `means` speaks to the signer. */
+	observerMeans?: PlainText;
 }
 export type Catalogue = Record<string, Gloss>;

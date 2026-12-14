@@ -6,7 +6,7 @@ const AFTER_MARK = /([\u3000-\u303f\uff00-\uffef])[ \u00a0]+/g;
 
 /**
  * Chinese text as Chinese writes it: no space between two Chinese words or
- * a full-width bracket and a word ("（北京时间）之前", "动用你的 USDC").
+ * a full-width bracket and a word ("（UTC+8）之前", "动用你的 USDC").
  * Spaces beside Latin and numbers stay.
  */
 export const tidyZh = (text: string) => text.replace(GAP, '$1').replace(AFTER_MARK, '$1');

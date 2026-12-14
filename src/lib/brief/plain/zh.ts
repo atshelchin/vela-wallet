@@ -7,27 +7,34 @@ import type { Catalogue } from './types.ts';
 
 const IMPL: Record<string, string> = {
 	'No verified sources': '代理背后实际运行的代码没有公开、可核对的源代码。',
-	'Partial match': '代理背后实际运行的代码，公开的源代码只是部分对得上。',
-	Verified: '代理背后实际运行的代码有公开、可核对的源代码。'
+	'Partial match': '代理背后实际运行的代码和公开的源代码对得上，但不是逐字一致。',
+	Verified: '代理背后实际运行的代码有公开、可核对的源代码。',
+	'Code on chain not read': '代理背后实际运行的代码，这次没有从链上读取。',
+	'The sources do not reproduce the code':
+		'代理背后实际运行的代码，和公开的源代码编译出来的结果对不上。',
+	'Not verified locally': '代理背后实际运行的代码，没有在你的浏览器里重新核对。',
+	'Not compiled locally': '代理背后实际运行的代码，它的源代码没有在你的浏览器里重新编译核对。',
+	'Sources could not be looked up': '代理背后实际运行的代码，这次查不到它的源代码。'
 };
 
 export const plainZh: Catalogue = {
 	'What the signed authorization does': {
 		say: '签了它，委托合约的代码就可以以你的账户身份运行，任何带上它的交易都行。',
+		observer: '签了它，委托合约的代码就可以以发送方的账户身份运行，任何带上它的交易都行。',
 		means:
 			'任何拿到这份已签授权的人，都能把它放进一笔 EIP-7702 交易，由任何账户发送；之后账户运行委托合约的代码，那段代码掌控账户的一切，直到另一份授权替换它。'
 	},
 	"The authorization's nonce is already used": {
-		say: '这份授权的序号已经用过：它不会生效。',
-		means: '账户的序号已经超过所签的那个；序号对不上的授权会被协议跳过。'
+		say: '这份授权的 nonce（序号）已经用过：它不会生效。',
+		means: '账户的 nonce 已经超过所签的那个；nonce 对不上的授权会被协议跳过。'
 	},
 	'The authorization is for a later nonce': {
-		say: '这份授权签的序号比账户当前的更靠后。',
-		means: '要等账户用掉之前的序号，它才可能生效。'
+		say: '这份授权签的 nonce（序号）比账户当前的更靠后。',
+		means: '要等账户用掉之前的 nonce，它才可能生效。'
 	},
 	"Whether the authorization's nonce is current is not determined": {
-		say: '这份授权的序号是否当前，未能确定。',
-		means: '没有写明账户（未签名的授权不含账户），读不到它的序号，所以不知道协议会不会应用它。'
+		say: '这份授权的 nonce（序号）是否当前，未能确定。',
+		means: '没有写明账户（未签名的授权不含账户），读不到它的 nonce，所以不知道协议会不会应用它。'
 	},
 	"The signature is another account's": {
 		say: '这份签名恢复出来的是另一个账户，不是被要求签名的那个。',
@@ -38,7 +45,10 @@ export const plainZh: Catalogue = {
 		means: '受限订单只能由下单人自己成交，或经 zone 批准成交；这个地址上没有可以批准的合约代码。'
 	},
 	"The signature may be checked as a contract's": {
+		observerMeans:
+			'按 ERC-1271 核对签名的一方会去问发送方账户运行的代码（EIP-7702），由那段代码决定接受什么。',
 		say: '你的账户运行着委托的代码，这份签名可能由那段代码来核对。',
+		observer: '发送方的账户运行着委托的代码，这份签名可能由那段代码来核对。',
 		means:
 			'按 ERC-1271 核对签名的一方会去问你的账户运行的代码（EIP-7702），由那段代码决定接受什么。'
 	},
@@ -56,9 +66,30 @@ export const plainZh: Catalogue = {
 		say: '批量里有一个调用是 DELEGATECALL。',
 		means: '那段代码会以 Safe 自身的身份运行，能动它的存储和资产；第 ① 步写明是哪个地址。'
 	},
+	'Data may be a hash': {
+		say: '消息内容是 32 字节，可能是任何东西的哈希。',
+		means:
+			'签一个哈希就是签下它代表的东西（一笔交易、一笔 Safe 交易、一条消息），而从这 32 字节看不出那是什么。'
+	},
+	'A key appears twice in the typed data': {
+		say: '结构化数据里同一个键出现了两次。',
+		means: '不同的程序可能读到不同的那一个值：钱包显示的和合约核对的可能不是同一个。'
+	},
+	'The message holds hidden or direction-changing characters': {
+		say: '消息里有隐藏字符或会改变文字方向的字符。',
+		means: '屏幕上看到的文字可能和实际签下的不同；Elume 把这些字符显示成转义。'
+	},
+	'One owner can act alone': {
+		say: '执行后这个 Safe 只要一个所有者签名就能操作。',
+		means: '门槛是 1：任何一个所有者都能单独动用这个 Safe 的一切。'
+	},
+	'What the inner message is': {
+		say: '内层消息是什么，这里确定不了。',
+		means: 'Safe 消息里包着的数据没有可读的格式，Elume 只能给出它的长度和内容。'
+	},
 	'The sign-in URI is on another host than its domain': {
 		say: '登录消息的 URI 与它写的域名不在同一主机上。',
-		means: '签进去的会话属于 URI 所在的主机，而不是消息写的那个域名。'
+		means: '登录后的会话属于 URI 所在的主机，而不是消息写的那个域名。'
 	},
 	'Sign-in resources on other hosts': {
 		say: '登录消息还授予了其他主机上的资源。',
@@ -66,10 +97,10 @@ export const plainZh: Catalogue = {
 	},
 	'The sign-in has no expiration time': {
 		say: '登录消息没有写过期时间。',
-		means: '签进去的会话，消息里没有写它什么时候结束。'
+		means: '登录后的会话，消息里没有写它什么时候结束。'
 	},
 	'The sign-in expires far in the future': {
-		say: '这次登录会持续一年或更久。',
+		say: '这次登录最长可以有效一年或更久。',
 		means: '它的过期时间在签发之后一年或更久。'
 	},
 	"The sign-in domain is the message's claim": {
@@ -81,7 +112,7 @@ export const plainZh: Catalogue = {
 		means: '签名库里有这个函数编号的名字，但没有一个的参数与调用数据的长度对得上：函数没有被识别。'
 	},
 	'On a block list': {
-		say: '对方在一份屏蔽名单上。',
+		say: '对方在一份黑名单上。',
 		means:
 			'名单的发布方把这个地址列为应当拒绝往来的地址；这是关于名单的事实，不是 Elume 的判断。第 ① 步写明是哪份名单。'
 	},
@@ -127,42 +158,57 @@ export const plainZh: Catalogue = {
 	},
 	'The rendering shows a value the bytes do not hold': {
 		say: '这段可读说明显示了一个签名字节里并没有的值。',
-		means: '以 Elume 在这里解码出的数值为准，而不是那段说明。'
+		means: '这里 Elume 解码出的数值读自请求的字节；那段说明只是它的作者的说法。'
 	},
 	// 授权与签名
 	'Grants an allowance': {
+		observerMeans: '授权之后，对方不需要发送方再签名，就能在授权范围内把发送方的代币转走。',
 		say: '这会让对方可以动用你的代币，直到你收回授权。',
+		observer: '这会让对方可以动用发送方的代币，直到发送方收回授权。',
 		means: '授权之后，对方不需要你再签名，就能在授权范围内把你的代币转走。'
 	},
 	'Grants a token allowance': {
+		observerMeans: '在额度用完或发送方收回授权之前，对方随时可以把这些代币转走。',
 		say: '这会让对方可以动用你一定数量的代币。',
+		observer: '这会让对方可以动用发送方一定数量的代币。',
 		means: '在额度用完或你收回授权之前，对方随时可以把这些代币转走。'
 	},
 	'Grants an unlimited token allowance': {
+		observerMeans: '无上限的授权也包括发送方以后收到的同种代币，直到发送方主动收回。',
 		say: '这会让对方可以动用你这种代币的任意数量。',
+		observer: '这会让对方可以动用发送方这种代币的任意数量。',
 		means: '无上限的授权也包括你以后收到的同种代币，直到你主动收回。'
 	},
 	'Grants an unlimited token allowance by permit': {
 		say: '这个签名会让对方可以动用你这种代币的任意数量，不需要你另发交易。',
+		observer: '这个签名会让对方可以动用发送方这种代币的任意数量，不需要发送方另发交易。',
 		means: '这种 permit 签名任何人都可以提交上链，提交后的效果和一笔无上限授权一样。'
 	},
 	'Grants a Permit2 allowance': {
+		observerMeans: '在额度和期限之内，对方可以通过 Permit2 把发送方的代币转走，不用再问发送方。',
 		say: '这会让对方通过 Permit2 动用你的代币。',
+		observer: '这会让对方通过 Permit2 动用发送方的代币。',
 		means: '在额度和期限之内，对方可以通过 Permit2 把你的代币转走，不用再问你。'
 	},
 	'Grants an unlimited Permit2 allowance': {
+		observerMeans: '发送方持有多少这种代币，对方就能通过 Permit2 转走多少，直到授权到期或被收回。',
 		say: '这会让对方通过 Permit2 动用你这种代币的任意数量。',
+		observer: '这会让对方通过 Permit2 动用发送方这种代币的任意数量。',
 		means: '你持有多少这种代币，对方就能通过 Permit2 转走多少，直到授权到期或被收回。'
 	},
 	'Unlimited Permit2 allowance': {
 		say: '对方可以通过 Permit2 转走你持有的全部这种代币。',
+		observer: '对方可以通过 Permit2 转走发送方持有的全部这种代币。',
 		means: '额度没有上限：钱包里这种代币有多少，对方在到期前就能转走多少。'
 	},
 	'Unlimited allowance': {
+		observerMeans: '这个授权一直有效，直到发送方主动收回。',
 		say: '对方可以转走你这种代币的全部，现在的和以后收到的都算。',
+		observer: '对方可以转走发送方这种代币的全部，现在的和以后收到的都算。',
 		means: '这个授权一直有效，直到你主动收回。'
 	},
 	'The allowance never expires': {
+		observerMeans: '除非发送方主动收回或额度用完，它会一直有效。',
 		say: '这个授权实际上没有到期时间。',
 		means: '除非你主动收回或额度用完，它会一直有效。'
 	},
@@ -175,15 +221,17 @@ export const plainZh: Catalogue = {
 		means: '截止时间早于链上最新区块的时间，链上会拒绝它，它不能再被使用。'
 	},
 	'The nonce is already used': {
-		say: '这个签名的序号已经被用掉了。',
-		means: '每个序号只能用一次；它已被用过，这个签名不会再生效。'
+		say: '这个签名的 nonce（序号）已经被用掉了。',
+		means: '每个 nonce 只能用一次；它已被用过，这个签名不会再生效。'
 	},
 	'Permit2 cannot move this token yet': {
-		say: '你还没有授权 Permit2 动用这种代币，这个签名暂时不起作用。',
+		say: '你还没有授权 Permit2 动用这种代币，这个签名暂时转不走它。',
+		observer: '发送方还没有授权 Permit2 动用这种代币，这个签名暂时转不走它。',
 		means: '要等你另发一笔授权 Permit2 的交易之后，这个签名才可能被用上。'
 	},
 	'The recipient is not signed': {
 		say: '代币最后转到哪里，不在你签的内容里。',
+		observer: '代币最后转到哪里，不在发送方签的内容里。',
 		means: '对方使用这个签名时，可以自己决定收款地址。'
 	},
 	'The spender has no code': {
@@ -200,6 +248,7 @@ export const plainZh: Catalogue = {
 	},
 	'Grants a delegate': {
 		say: '这会让另一个地址替你在某个合约里操作。',
+		observer: '这会让另一个地址替发送方在某个合约里操作。',
 		means: '被委托的地址能做什么（借款、赎回、转移仓位等）取决于那个合约的代码。'
 	},
 	'Transfers ownership': {
@@ -208,18 +257,25 @@ export const plainZh: Catalogue = {
 	},
 	'Delegates the account (EIP-7702)': {
 		say: '这会让你的账户改用另一个合约的代码（EIP-7702）。',
+		observer: '这会让发送方的账户改用另一个合约的代码（EIP-7702）。',
 		means: '设好之后，那段代码可以控制你账户里的全部资产。'
 	},
 	'Delegation assumed': {
+		observerMeans:
+			'请求里没有带委托签名，Elume 假定发送方按这条链和下一个 nonce（序号）来签；实际不同时结果会不同。',
 		say: '这次检查假定你会为这次委托签名。',
-		means: '请求里没有带委托签名，Elume 假定你按这条链和下一个序号来签；实际不同时结果会不同。'
+		observer: '这次检查假定发送方会为这次委托签名。',
+		means:
+			'请求里没有带委托签名，Elume 假定你按这条链和下一个 nonce（序号）来签；实际不同时结果会不同。'
 	},
 	'ETH sent to the account afterwards leaves it': {
 		say: '委托之后，别人转进你账户的 ETH 没有留下，而是被转到了另一个地址。',
+		observer: '委托之后，别人转进发送方账户的 ETH 没有留下，而是被转到了另一个地址。',
 		means: '这是在模拟里看到的：账户的新代码会把收到的 ETH 转走。'
 	},
 	'Checked through the delegate': {
 		say: '这里检查的是你的账户委托给的那段代码。',
+		observer: '这里检查的是发送方的账户委托给的那段代码。',
 		means: '账户以后可以换委托对象；这里说的是它现在的样子。'
 	},
 	'Domain has no chain ID': {
@@ -237,24 +293,62 @@ export const plainZh: Catalogue = {
 	},
 	'Looks like Sign-In with Ethereum (EIP-4361)': {
 		say: '这是一条用钱包登录网站的消息。',
-		means: 'Elume 没有核对消息里写的网站，是不是正在请你签名的那个网站。'
+		means: 'Elume 没有核对消息里写的网站，是不是正在请你签名的那个网站。',
+		observerMeans: 'Elume 没有核对消息里写的网站，是不是请发送方签名的那个网站。'
 	},
 
 	// 订单
-	'Part of the proceeds go to another address': {
+	'Part of the proceeds goes to another address': {
 		say: '成交所得有一部分会转到另一个地址。',
-		means: '除了付给你的部分，订单还写明了一笔付给其他地址的款项。'
+		means: '除了付给你的部分，订单还写明了一笔付给其他地址的款项。',
+		observerMeans: '除了付给发送方的部分，订单还写明了一笔付给其他地址的款项。'
 	},
 	'Almost nothing comes back to the offerer': {
 		say: '这张单给出东西，换回的却几乎没有。',
-		means: '订单写明付给你的总量非常少；谁来成交，谁就能拿走你给出的东西。'
+		means: '订单写明付给你的总量非常少；谁来成交，谁就能拿走你给出的东西。',
+		observerMeans: '订单写明付给发送方的总量非常少；谁来成交，谁就能拿走发送方给出的东西。'
+	},
+	'What comes back to the offerer': {
+		say: '这张单写明了你给出东西后能拿回什么；这里不知道价格。',
+		observer: '这张单写明了发送方给出东西后能拿回什么；这里不知道价格。',
+		means: 'Elume 读的是数额，不是这些东西值多少钱：请自己比一比。'
+	},
+	'Nothing comes back to the signer': {
+		say: '你给出东西，而这张单付出的一切都给了别的地址。',
+		observer: '发送方给出东西，而这张单付出的一切都给了别的地址。',
+		means: '谁来成交，谁就拿走你给出的东西；它付出的没有一样到你手里。',
+		observerMeans: '谁来成交，谁就拿走发送方给出的东西；它付出的没有一样到发送方手里。'
+	},
+	'Cancelling it before it is used': {
+		say: '这个签名在被使用前怎样取消：靠它的 nonce，而不是撤销授权。',
+		means: '撤销授权后这个签名仍然可以使用；只有用掉它的 nonce 才能取消。'
+	},
+	'The sign-in account is not the signer': {
+		say: '消息登录的账户，不是被要求签名的那个账户。',
+		means: '签名会是你的，签的却是一条写着另一个账户的消息。',
+		observerMeans: '签名会是发送方的，签的却是一条写着另一个账户的消息。'
+	},
+	'A module can act for the Safe alone': {
+		say: '这会启用一个模块：此后它无需任何所有者签名就能从 Safe 转走任何东西。',
+		means: '在这个模块被停用之前，所有者的签名门槛对它不起作用。'
+	},
+	"Another account's assets move": {
+		say: '在这次运行中，另一个账户的资产被转出。',
+		means: '重新运行显示，资产离开了发送方以外的某个账户。'
+	},
+	'The data reads as a grant, but the address has no code': {
+		say: '数据读起来像一项授权，但被调用的地址上没有代码，所以那里什么都不会执行。',
+		means: '在读取的区块上，这个调用不会授权也不会转走任何东西；以后仍可能在那里部署代码。'
 	},
 	'Nothing comes back to the offerer': {
 		say: '这张单给出东西，却不付给你任何东西。',
-		means: '谁来成交这张单，谁就能拿走你给出的东西，付款都给了别人。'
+		observer: '这张单给出东西，却不付给发送方任何东西。',
+		means: '谁来成交这张单，谁就能拿走你给出的东西，付款都给了别人。',
+		observerMeans: '谁来成交这张单，谁就能拿走发送方给出的东西，付款都给了别人。'
 	},
 	'Payments to others': {
 		say: '这张单的付款去了你以外的地址。',
+		observer: '这张单的付款去了发送方以外的地址。',
 		means: '订单里有付款项指定付给别的地址。'
 	},
 	'What comes back for each item given': {
@@ -267,17 +361,19 @@ export const plainZh: Catalogue = {
 	},
 	'Whether the items can move': {
 		say: 'Elume 没有查这些东西现在能不能被转走。',
-		means: '成交需要你事先授权 Seaport（或它的通道合约）；这次没有读取。'
+		means: '成交需要你事先授权 Seaport（或它的通道合约）；这次没有读取。',
+		observerMeans: '成交需要发送方事先授权 Seaport（或它的通道合约）；这次没有读取。'
 	},
 	'Whether the tokens can move': {
 		say: 'Elume 没有查卖出的代币是否已授权给结算合约。',
-		means: 'CoW 成交需要你事先授权它的中转合约；这次没有读取。'
+		means: 'CoW 成交需要你事先授权它的中转合约；这次没有读取。',
+		observerMeans: 'CoW 成交需要发送方事先授权它的中转合约；这次没有读取。'
 	},
 	'The reactor cannot fill this order as signed': {
 		say: '签名里的转账数量和订单写的不一致，这张单按现在的签名成交不了。',
 		means: '撮合合约会按订单重新算出转账并核对签名，两者对不上就会拒绝。'
 	},
-	"UniswapX's order format, but not a reactor elume lists": {
+	"UniswapX's order format, but not a reactor Elume lists": {
 		say: '看起来是 UniswapX 订单，但接收签名的地址不是 Elume 已知的 UniswapX 合约。',
 		means: 'UniswapX 的订单通常交给它公开部署的撮合合约；这个地址不在那份名单里。'
 	},
@@ -287,7 +383,9 @@ export const plainZh: Catalogue = {
 	},
 	"A hook grants or sends the signer's tokens to another address than CoW's vault relayer": {
 		say: '订单附带的钩子会把你的代币授权或转给 CoW 中转合约以外的地址。',
-		means: '钩子会在成交前后自动执行；这里它用你的签名把代币的使用权交了出去。'
+		observer: '订单附带的钩子会把发送方的代币授权或转给 CoW 中转合约以外的地址。',
+		means: '钩子会在成交前后自动执行；这里它用你的签名把代币的使用权交了出去。',
+		observerMeans: '钩子会在成交前后自动执行；这里它用发送方的签名把代币的使用权交了出去。'
 	},
 
 	// 兑换
@@ -302,7 +400,8 @@ export const plainZh: Catalogue = {
 	// 合约
 	'Upgradeable proxy': {
 		say: (v) => `${v.subject ?? '这个合约'}的代码可以被它的管理者换掉。`,
-		means: '现在看到的是它当前的代码；控制它的人可以随时换成别的代码。'
+		means:
+			'它存着所运行代码的地址：现在看到的是当前那段代码，控制代理的人可以随时把它指向别的代码。'
 	},
 	'Proxy readings disagree': {
 		say: (v) => `${v.subject ?? '这个合约'}背后实际运行的代码，两个来源说法不一致。`,
@@ -317,7 +416,7 @@ export const plainZh: Catalogue = {
 		means: '看不到源代码，就没法读懂它会做什么。'
 	},
 	'Implementation: {}': {
-		say: (v) => IMPL[v.args[0]] ?? `代理背后实际运行的代码：${v.args[0]}（原文）`,
+		say: (v) => IMPL[v.args[0]] ?? `代理背后实际运行的代码：${v.args[0]}。`,
 		means: '代理合约每次调用都交给这段代码运行，所以它才决定合约做什么。'
 	},
 	'Partial match': {
@@ -352,7 +451,7 @@ export const plainZh: Catalogue = {
 		say: '页面上显示的名字，来自代币和地址自己的说法。',
 		means: '合约可以给自己起任何名字，所以每个名字旁边都附上了地址。'
 	},
-	"Rendered with elume's ERC-20 template": {
+	"Rendered with Elume's ERC-20 template": {
 		say: '这里按标准代币操作来展示。',
 		means:
 			'没有找到这个合约专门的展示文件；函数编号是标准代币的，就按代币操作解读，合约实际行为不一定标准。'
@@ -374,36 +473,51 @@ export const plainZh: Catalogue = {
 		means: '所以它的展示内容只能当作参考。'
 	},
 	'Arguments the descriptor hides on purpose': {
+		observerMeans: '这些参数仍在发送方签的内容里，只是钱包界面上看不到。',
 		say: '展示文件有意不显示一些参数。',
 		means: '这些参数仍在你签的内容里，只是钱包界面上看不到。'
 	},
 	'Arguments this rendering does not show': {
 		say: '有些参数在你签的内容里，但这个展示没有显示。',
+		observer: '有些参数在发送方签的内容里，但这个展示没有显示。',
 		means: '展示文件既没显示它们，也没把它们标为隐藏。'
 	},
 	'The rendering is incomplete': {
 		say: '钱包展示文件没能完整解读这个请求。',
 		means: '有一部分内容没有对应的展示格式。'
 	},
-	'{}contract call': {
-		say: (v) => (v.args[0] ? `这是一次合约调用（${v.args[0].trim()}）。` : '这是一次合约调用。'),
+	'contract call': {
+		say: '这是一次合约调用。',
 		means: '交易会调用某个合约的函数，具体做什么由合约的代码决定。'
 	},
-	'{}plain transfer, by shape': {
+	'plain transfer, by shape': {
 		say: '这看起来是一笔普通转账。',
 		means: '交易没有附带调用数据；如果收款方是合约，它的代码仍然可能运行。'
 	},
-	'Transaction type: {}': {
-		say: (v) =>
-			v.args[0] === 'not stated'
-				? '请求没有写明交易类型，由钱包决定。'
-				: v.args[0].includes('7702')
-					? '这是一笔会改变账户代码的交易（EIP-7702）。'
-					: `交易类型：${v.args[0]}。`,
-		means: (v) =>
-			v.args[0].includes('7702')
-				? '这类交易可以把你账户的代码设成某个合约的代码。'
-				: '交易类型决定手续费等字段怎么填写。'
+	'Transaction type: not stated': {
+		say: '请求没有写明交易类型，由钱包决定。',
+		means: '交易类型决定手续费等字段怎么填写。'
+	},
+	'Transaction type: set code (EIP-7702)': {
+		observerMeans: '这类交易可以把发送方账户的代码设成某个合约的代码。',
+		say: '这是一笔会改变账户代码的交易（EIP-7702）。',
+		means: '这类交易可以把你账户的代码设成某个合约的代码。'
+	},
+	'Transaction type: legacy': {
+		say: '交易类型：传统交易。',
+		means: '交易类型决定手续费等字段怎么填写。'
+	},
+	'Transaction type: access list (EIP-2930)': {
+		say: '交易类型：访问列表（EIP-2930）。',
+		means: '交易类型决定手续费等字段怎么填写。'
+	},
+	'Transaction type: dynamic fee (EIP-1559)': {
+		say: '交易类型：动态手续费（EIP-1559）。',
+		means: '交易类型决定手续费等字段怎么填写。'
+	},
+	'Transaction type: blob (EIP-4844)': {
+		say: '交易类型：blob（EIP-4844）。',
+		means: '交易类型决定手续费等字段怎么填写。'
 	},
 	"The account's own call is interpreted by its code": {
 		say: '智能账户要执行的内容，由账户自己的代码来解释。',
@@ -436,19 +550,21 @@ export const plainZh: Catalogue = {
 		means: '就像链上真正执行时那样，由 Safe 发起调用。'
 	},
 	'Approvals assumed': {
-		say: '模拟时假定其他签名人都已经批准。',
-		means: 'Safe 需要足够多的签名人批准；这里假定已经凑齐，没有核对真实签名。'
+		say: '模拟时假定其他签名者都已经批准。',
+		means: 'Safe 需要足够多的签名者批准；这里假定已经凑齐，没有核对真实签名。'
 	},
 	'Approvals given as approved hashes': {
-		say: '模拟里用另一种形式提供了签名人的批准。',
+		say: '模拟里用另一种形式提供了签名者的批准。',
 		means: '对 Safe 来说效果相同；但如果有检查签名格式的守卫合约，结果可能不同。'
 	},
 	DELEGATECALL: {
 		say: '这会让另一段代码以你的 Safe 的身份运行。',
+		observer: '这会让另一段代码以发送方的 Safe 的身份运行。',
 		means: '那段代码可以完全控制 Safe 的存储和资产。'
 	},
 	'DELEGATECALL to {}': {
 		say: (v) => `这会以你的 Safe 的身份运行 ${v.args[0]} 的代码。`,
+		observer: (v) => `这会以发送方的 Safe 的身份运行 ${v.args[0]} 的代码。`,
 		means: 'DELEGATECALL 让目标代码直接在 Safe 内部运行，拥有和 Safe 一样的权限。'
 	},
 	'DELEGATECALL, emulated': {
@@ -462,10 +578,11 @@ export const plainZh: Catalogue = {
 	},
 	'The Safe would not execute it as signed': {
 		say: '按现在签的内容，这笔 Safe 交易不会被执行。',
-		means: '例如它的序号已经被用过；所以没有模拟，也没有显示效果。'
+		means: '例如它的 nonce（序号）已经被用过；所以没有模拟，也没有显示效果。'
 	},
 	"The Safe's implementation changes": {
 		say: '这会替换你的 Safe 背后运行的代码。',
+		observer: '这会替换发送方的 Safe 背后运行的代码。',
 		means: '替换之后，Safe 的一切行为都由新代码决定。'
 	},
 	"What the Safe's call does": {
@@ -473,11 +590,12 @@ export const plainZh: Catalogue = {
 		means: '专业模式的完整报告里列出了已知的部分。'
 	},
 	'Whether the nonce is current': {
-		say: 'Elume 没有查这笔 Safe 交易的序号是不是当前的。',
-		means: '如果序号是将来的，这个签名以后仍可能被用上。'
+		say: 'Elume 没有查这笔 Safe 交易的 nonce（序号）是不是当前的。',
+		means: '如果 nonce 是将来的，这个签名以后仍可能被用上。'
 	},
 	'Who owns the Safe': {
-		say: 'Elume 没有查你是不是这个 Safe 的签名人，以及需要几个人签。',
+		say: 'Elume 没有查你是不是这个 Safe 的签名者，以及需要几个人签。',
+		observer: 'Elume 没有查发送方是不是这个 Safe 的签名者，以及需要几个人签。',
 		means: '这些信息这次没有从链上读取。'
 	},
 	'What the delegatecall does beyond one run': {
@@ -486,7 +604,7 @@ export const plainZh: Catalogue = {
 	},
 	'Who signs it': {
 		say: '请求没有写明由谁签名。',
-		means: '所以"签名人是不是资产的主人、收益是否归签名人"这类问题，这次无法判断。'
+		means: '所以"签名者是不是资产的主人、收益是否归签名者"这类问题，这次无法判断。'
 	},
 	"The verifying contract (not Permit2's canonical address)": {
 		say: '核对这个签名的合约，不在 Permit2 的标准地址上。',
@@ -494,7 +612,7 @@ export const plainZh: Catalogue = {
 	},
 	'What is signed': {
 		say: 'Elume 没能确定签的到底是哪一份内容。',
-		means: '导出的数据没有写明是哪条链上的哪个 Safe，而签名人签的摘要要用到这两项。'
+		means: '导出的数据没有写明是哪条链上的哪个 Safe，而签名者签的摘要要用到这两项。'
 	},
 	'Not compiled locally': {
 		say: '合约的源代码没有在你的浏览器里重新编译核对。',
@@ -521,8 +639,8 @@ export const plainZh: Catalogue = {
 		means: '所以 EntryPoint 的验证（签名、手续费）也一起被检查了。'
 	},
 	'An authorization would be skipped': {
-		say: '这份委托授权的签名、序号或链对不上，网络会跳过它，不会发生委托。',
-		means: '网络只接受签名正确、序号和链都对得上的授权；对不上的那一份会被直接跳过。'
+		say: '这份委托授权的签名、nonce（序号）或链对不上，网络会跳过它，不会发生委托。',
+		means: '网络只接受签名正确、nonce 和链都对得上的授权；对不上的那一份会被直接跳过。'
 	},
 	'An authorization is skipped': {
 		say: '模拟里，网络跳过了这份委托授权，账户没有被委托。',
@@ -530,11 +648,12 @@ export const plainZh: Catalogue = {
 	},
 	'Whether an authorization applies is not determined': {
 		say: 'Elume 没能确定这份委托授权会不会生效。',
-		means: '它是否生效取决于签名、账户当时的序号和链，这里没能全部核对。'
+		means: '它是否生效取决于签名、账户当时的 nonce（序号）和链，这里没能全部核对。'
 	},
 	'An authorization valid on every chain': {
 		say: '这份委托授权对所有链都有效。',
-		means: '它的链 ID 是 0：只要账户序号对得上，同一份签名在任何 EVM 链上都会委托这个账户。'
+		means:
+			'它的链 ID 是 0：只要账户 nonce（序号）对得上，同一份签名在任何 EVM 链上都会委托这个账户。'
 	},
 	'An address fails its checksum': {
 		say: '请求里有地址的大小写校验对不上。',
@@ -555,6 +674,7 @@ export const plainZh: Catalogue = {
 	},
 	'Read at the latest block, not the position asked for': {
 		say: '这个合约是按最新区块读取的，不是按你要求的位置。',
+		observer: '这个合约是按最新区块读取的，不是按这笔交易求的位置。',
 		means: '所要求的区块读不到，所以合约的代码和状态可能和模拟用的不一样。'
 	},
 	'The message mentions what a transaction would': {
@@ -562,8 +682,9 @@ export const plainZh: Catalogue = {
 		means: '签消息本身不会转走资产；拿到签名的一方会拿它做什么，从请求里看不出来。'
 	},
 	'The order cannot be filled yet': {
-		say: '卖出的东西还没有授权给成交合约，这张单现在还成交不了。',
-		means: '在你授权之前，这些东西转不走，所以按现在的状态订单无法成交。'
+		say: '卖出的东西还没有授权给 Seaport（或它的 conduit），这张单现在还成交不了。',
+		means: '在你授权之前，这些东西转不走，所以按现在的状态订单无法成交。',
+		observerMeans: '在发送方授权之前，这些东西转不走，所以按现在的状态订单无法成交。'
 	},
 	'What accepts this signature': {
 		say: 'Elume 无法确定谁会接受这个签名。',
@@ -583,10 +704,11 @@ export const plainZh: Catalogue = {
 	},
 	// 模拟
 	'Fees, nonce and block': {
-		say: '模拟没有算手续费，也没有核对交易序号。',
+		say: '模拟没有算手续费，也没有核对交易 nonce（序号）。',
 		means: '真实交易还要付 gas；区块时间等也取自读取状态时的那个区块。'
 	},
 	'What a simulation cannot promise': {
+		observerMeans: '余额、价格、授权，以及排在这笔交易前面的交易，都可能让结果变化。',
 		say: '上链前链上情况可能变化，结果可能和模拟不同。',
 		means: '余额、价格、授权，以及排在你前面的交易，都可能让结果变化。'
 	},
@@ -598,11 +720,17 @@ export const plainZh: Catalogue = {
 		say: '交易还产生了一些不是标准代币事件的记录。',
 		means: '它们可能说明了什么，这里没有展示。'
 	},
-	'Assets leave {} and nothing comes back': {
-		say: (v) =>
-			v.args[0] === 'your account'
-				? '资产会离开你的账户，并且没有任何东西转回来。'
-				: `资产会离开 ${v.args[0]}，并且没有任何东西转回来。`,
+	'Assets leave your account and nothing comes back': {
+		say: '资产会离开你的账户，并且没有任何东西转回来。',
+		observer: '资产会离开发送方的账户，并且没有任何东西转回来。',
+		means: '付款、送礼是这样，资产被转走时看起来也一样；区别在于资产去了哪里。'
+	},
+	"Assets leave the sender's account and nothing comes back": {
+		say: '资产会离开发送方的账户，并且没有任何东西转回来。',
+		means: '付款、送礼是这样，资产被转走时看起来也一样；区别在于资产去了哪里。'
+	},
+	'Assets leave the Safe and nothing comes back': {
+		say: '资产会离开这个 Safe，并且没有任何东西转回来。',
 		means: '付款、送礼是这样，资产被转走时看起来也一样；区别在于资产去了哪里。'
 	},
 	'The simulation is incomplete': {

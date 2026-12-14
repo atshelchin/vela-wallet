@@ -10,7 +10,16 @@
 import { describe, expect, it } from 'vitest';
 import { BRIEF_TABLE, HEAD_TABLE, OVERVIEW_TABLE } from '#lib/core/inspect.ts';
 import type { BriefLine } from '#lib/core/inspect.ts';
-import { BRIEF_WORDS, CONDITIONS, TITLED, renderLine, type LineKind } from './index.ts';
+import { intlOfKey, rowOfKey, type LangKey } from '#lib/locale/registry.ts';
+import { groupInteger } from '#lib/format/amount.ts';
+import {
+	BRIEF_WORDS,
+	CONDITIONS,
+	TITLED,
+	conditionText,
+	renderLine,
+	type LineKind
+} from './index.ts';
 
 const SIGNER = {
 	address: '0x1111111111111111111111111111111111111111',
@@ -54,9 +63,252 @@ const party = (name: string, role: string, known: unknown = null, identity: unkn
 	profile: null
 });
 
+/**
+ * The words each locale's line says for a slot given as data (a reason, an account), found in
+ * its rendered block: each locale's own phrase.
+ */
+/** The second person in each locale (an observer's line never addresses the reader as the sender). */
+const SECOND: Record<string, RegExp> = {
+	en: /\b(you|your|yours|yourself)\b/i,
+	zh: /[你您]/,
+	'zh-TW': /[你您]/,
+	'zh-HK': /[你您]/,
+	'pt-BR': /(?<!\p{L})(você|vocês|seu|sua|seus|suas)(?!\p{L})/iu,
+	ru: /(?<!\p{L})(вы|вас|вам|вами|ваш|ваша|ваше|ваши|вашего|вашей|вашему|вашим|вашими|ваших|вашу)(?!\p{L})/iu,
+	// ja drops the subject; the signer's own account is 「このアカウント」, never あなた.
+	ja: /あなた|君|お客様/,
+	ko: /(?<![\p{L}])(당신|내|나의|저의|제|귀하)(?=[\s의가는을를에도]|$)/u,
+	vi: /(?<!\p{L})(bạn|của bạn)(?!\p{L})/iu,
+	id: /(?<!\p{L})(anda|kamu|-mu)(?!\p{L})/iu,
+	// de: the formal second person is capitalised (Sie, Ihr…), the informal is not used.
+	de: /(?<!\p{L})(Sie|Ihnen|Ihr|Ihre|Ihrem|Ihren|Ihrer|Ihres|du|dich|dir|dein\p{L}*)(?!\p{L})/u,
+	fr: /(?<!\p{L})(vous|votre|vos|tu|toi|ton|tes)(?!\p{L})/iu,
+	'es-MX': /(?<!\p{L})(tú|tu|tus|ti|te|contigo|usted|ustedes)(?!\p{L})/iu,
+	// tr: the second person is mostly a suffix (hesabınız, verdiniz, veriyorsunuz).
+	tr: /(?<!\p{L})(sen|senin|sana|seni|siz|sizin|size|sizi|sizden|sizde)(?!\p{L})|\p{L}(ınız|iniz|unuz|ünüz)/iu,
+	it: /(?<!\p{L})(tu|tuo|tua|tuoi|tue|te|ti|voi|vostr\p{L}*|hai)(?!\p{L})/iu
+};
+
+const MARK: Record<string, Record<string, string>> = {
+	en: {
+		account: 'your account',
+		skip: 'recovers to no key',
+		notYet: 'not approved Permit2',
+		note: 'only for an app you also approve inside Permit2',
+		abi: 'Elume’s table',
+		notRun: 'no network chosen',
+		you: 'you',
+		nonce: 'nonce is already used',
+		expired: 'expired',
+		never: 'never expires',
+		owners: 'its owners',
+		impl: 'implementation'
+	},
+	zh: {
+		account: '你的账户',
+		skip: '签名对应不到任何密钥',
+		notYet: '你还没有授权 Permit2',
+		note: '只有你在 Permit2 里另外授权某个应用',
+		abi: 'Elume 的函数表',
+		notRun: '未选择网络',
+		you: '你',
+		nonce: 'nonce 已经用过',
+		expired: '已过期',
+		never: '永不过期',
+		owners: '所有者名单',
+		impl: '实现合约'
+	},
+	'zh-TW': {
+		account: '你的帳戶',
+		skip: '對應不到任何金鑰',
+		notYet: '你還沒有授權 Permit2',
+		note: '只有你另外在 Permit2 裡授權某個應用程式',
+		abi: 'Elume 的函式表',
+		notRun: '沒有選擇網路',
+		you: '你',
+		nonce: '序號已經用過',
+		expired: '已過期',
+		never: '永不到期',
+		owners: '擁有者名單',
+		impl: '實作合約'
+	},
+	'zh-HK': {
+		account: '你的帳戶',
+		skip: '無法從簽名還原出簽署地址',
+		notYet: '你尚未授權 Permit2',
+		note: '只有你另外在 Permit2 內授權某個應用程式',
+		abi: 'Elume 的函數表',
+		notRun: '未選擇網絡',
+		you: '你',
+		nonce: '序號',
+		expired: '已過期',
+		never: '永不到期',
+		owners: '擁有人名單',
+		impl: '實現合約'
+	},
+	'pt-BR': {
+		account: 'conta',
+		skip: 'não corresponde a nenhuma chave',
+		notYet: 'ainda não aprovou o Permit2',
+		note: 'só os movimenta para um app',
+		abi: 'tabela do Elume',
+		notRun: 'nenhuma rede escolhida',
+		you: 'você',
+		nonce: 'nonce',
+		expired: 'expirou',
+		never: 'nunca expira',
+		owners: 'proprietários',
+		impl: 'implementação'
+	},
+	ru: {
+		account: 'аккаунт',
+		skip: 'не восстанавливается ни один ключ',
+		notYet: 'вы ещё не разрешили контракту Permit2',
+		note: 'только для приложения',
+		abi: 'по таблице Elume',
+		notRun: 'сеть не выбрана',
+		you: 'получатель: вы',
+		nonce: 'nonce уже использован',
+		expired: 'срок истёк',
+		never: 'без срока действия',
+		owners: 'состав владельцев',
+		impl: 'реализации'
+	},
+	ja: {
+		account: 'このアカウント',
+		skip: '署名者のアドレスを復元できない',
+		notYet: 'まだ承認していない',
+		note: 'Permit2の中で別途承認したアプリ',
+		abi: 'Elumeの関数表',
+		notRun: 'ネットワーク未選択',
+		you: 'このアカウントへ',
+		nonce: 'ナンスがすでに使われている',
+		expired: '期限切れ',
+		never: '有効期限なし',
+		owners: '所有者の一覧',
+		impl: '実装コントラクト',
+		al1: '«al1»・5'
+	},
+	ko: {
+		account: '내 계정',
+		skip: '서명한 주소를 복원하지 못함',
+		notYet: 'Permit2에 승인하지 않음',
+		note: 'Permit2 안에서 따로 승인한 앱',
+		abi: 'Elume의 함수 표',
+		notRun: '네트워크를 선택하지 않음',
+		you: '내 주소',
+		nonce: '논스가 이미 사용됨',
+		expired: '만료',
+		never: '만료 없음',
+		owners: '소유자 목록',
+		impl: '구현 컨트랙트'
+	},
+	vi: {
+		account: 'tài khoản của bạn',
+		skip: 'không khôi phục được người ký',
+		notYet: 'chưa cấp quyền cho Permit2',
+		note: 'bên trong Permit2',
+		abi: 'bảng hàm của Elume',
+		notRun: 'chưa chọn mạng',
+		you: 'cho bạn',
+		nonce: 'nonce đã được dùng',
+		expired: 'hết hạn',
+		never: 'không bao giờ hết hạn',
+		owners: 'danh sách chủ sở hữu',
+		impl: 'mplementation'
+	},
+	id: {
+		account: 'akun Anda',
+		skip: 'tidak ada kunci yang dapat dipulihkan',
+		notYet: 'belum memberi izin kepada Permit2',
+		note: 'di dalam Permit2',
+		abi: 'tabel Elume',
+		notRun: 'jaringan belum dipilih',
+		you: 'Anda',
+		nonce: 'nonce-nya sudah terpakai',
+		expired: 'kedaluwarsa',
+		never: 'tidak pernah kedaluwarsa',
+		owners: 'para pemiliknya',
+		impl: 'mplementasi'
+	},
+	de: {
+		account: 'Konto',
+		skip: 'kein Schlüssel ableiten',
+		notYet: 'Permit2 für diesen Token noch nicht genehmigt',
+		note: 'zusätzlich in Permit2 genehmigen',
+		abi: 'Tabelle von Elume',
+		notRun: 'Netzwerk gewählt',
+		you: 'Sie',
+		nonce: 'Nonce ist bereits verwendet',
+		expired: 'abgelaufen',
+		never: 'läuft nie ab',
+		owners: 'Inhaber',
+		impl: 'Implementierung'
+	},
+	fr: {
+		account: 'votre compte',
+		skip: 'ne correspond à aucune clé',
+		notYet: 'pas encore autorisé Permit2',
+		note: 'que vous autorisez aussi dans Permit2',
+		abi: 'table d’Elume',
+		notRun: 'aucun réseau choisi',
+		you: 'vous',
+		nonce: 'nonce a déjà été utilisé',
+		expired: 'expirée',
+		never: 'n’expire jamais',
+		owners: 'propriétaires',
+		impl: 'mplémentation'
+	},
+	'es-MX': {
+		account: 'tu cuenta',
+		skip: 'no se recupera ninguna clave',
+		notYet: 'aún no has aprobado Permit2',
+		note: 'que también apruebes dentro de Permit2',
+		abi: 'tabla de Elume',
+		notRun: 'no se eligió ninguna red',
+		you: 'tu cuenta',
+		nonce: 'nonce ya se usó',
+		expired: 'venció',
+		never: 'nunca vence',
+		owners: 'propietarios',
+		impl: 'implementación'
+	},
+	tr: {
+		// The signer's own account is said by the possessive suffix (hesabınız, adınıza, İmzanız).
+		account: 'nız',
+		skip: 'imzalayan adres çıkarılamıyor',
+		notYet: 'henüz Permit2 sözleşmesine harcama izni vermediniz',
+		note: 'Permit2 içinde ayrıca izin verdiğiniz',
+		abi: 'Elume fonksiyon tablosuyla',
+		notRun: 'ağ seçilmedi',
+		you: 'siz',
+		nonce: 'nonce’u zaten kullanıldı',
+		expired: 'süresi doldu',
+		never: 'süresi dolmaz',
+		owners: 'sahipler',
+		impl: 'uygulama sözleşmesi'
+	},
+	it: {
+		account: 'tuo account',
+		skip: 'non si ricava nessuna chiave',
+		notYet: 'non hai ancora autorizzato Permit2',
+		note: 'che autorizzi anche dentro Permit2',
+		abi: 'tabella di Elume',
+		notRun: 'nessuna rete scelta',
+		you: 'tu',
+		nonce: 'nonce è già stato usato',
+		expired: 'scaduta',
+		never: 'non scade mai',
+		owners: 'proprietari',
+		impl: 'implementazione'
+	}
+};
+
 /** A marker per declared slot (its value names its key), and every declared condition. */
 function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') {
-	const en = code === 'en';
+	const k = MARK[code];
+	// A decimal in the locale's mark ("0,874907" in Russian).
+	const dec = (t: string) => t.replace('.', rowOfKey(code as LangKey).numbers.decimal);
 	let n = 7000;
 	const markers: string[] = [];
 	const slots = roles.map((key) => {
@@ -79,38 +331,38 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 			case 'Count': {
 				const c = ++n;
 				// A count of blocks is grouped like every number on the card.
-				markers.push(role === 'FirstSeenBlocks' ? c.toLocaleString('en') : String(c));
+				markers.push(
+					role === 'FirstSeenBlocks' ? groupInteger(c, intlOfKey(code as LangKey)) : String(c)
+				);
 				return { kind, role: r, count: c };
 			}
 			// Reasons as data: their words come from the variant (the raw text, where there is one, is the marker).
 			case 'Account':
-				markers.push(en ? 'your account' : '你的账户');
+				markers.push(k.account);
 				return { kind, role: r, account: { address: null, kind: null, is_signer: true } };
 			case 'Revert':
 				markers.push(mark);
 				return { kind, revert: { kind: 'ErrorString' }, text: mark };
 			case 'Skip':
-				markers.push(en ? 'recovers to no key' : '签名对应不到任何密钥');
+				markers.push(k.skip);
 				return { kind, skip: { kind: 'BadSignature' } };
 			case 'NotYet':
-				markers.push(en ? 'not approved Permit2' : '你还没有授权 Permit2');
+				markers.push(k.notYet);
 				return { kind, not_yet: { kind: 'NoApprovalToPermit2' } };
 			case 'Note':
-				markers.push(
-					en ? 'only within an allowance or permit' : '只按你给某个应用的授权或签名许可'
-				);
+				markers.push(k.note);
 				return { kind, note: { kind: 'Permit2MovesOnlyWhatOwnersGrant' } };
 			case 'Args':
 				markers.push('«arg»');
 				return { kind, args: [{ name: 'deadline', ty: 'uint256', value: '«arg»' }] };
 			case 'Abi':
-				markers.push(en ? 'Elume’s table' : 'Elume 的函数表');
+				markers.push(k.abi);
 				return { kind, by: { kind: 'ElumeTable' } };
 			case 'NotRun':
-				markers.push(en ? 'no network chosen' : '未选择网络');
+				markers.push(k.notRun);
 				return { kind, why: { kind: 'NoNetwork' } };
 			case 'Source':
-				markers.push(en ? '«channel»' : '«channel»');
+				markers.push('«channel»');
 				return { kind, standing: { kind: 'ChannelSays', channel: '«channel»' } };
 			// A headline's conclusions: the value each carries is the marker.
 			case 'Declared':
@@ -127,7 +379,7 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 				};
 			// Round 17: groups and control, as data (their values are the markers).
 			case 'Payments':
-				markers.push('«pay»', '«payee»', '«pay2»', en ? 'you' : '你');
+				markers.push('«pay»', '«payee»', '«pay2»', k.you);
 				return {
 					kind,
 					payments: [
@@ -184,7 +436,7 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 				};
 			// Round 19: where an order's proceeds go (amount, asset, recipient, share).
 			case 'Proceeds':
-				markers.push('«proceed»', '«fee»', '0.01%');
+				markers.push('«proceed»', '«fee»', dec('0.01%'));
 				return {
 					kind,
 					items: [
@@ -249,7 +501,7 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 					]
 				};
 			case 'Compared':
-				markers.push('127.937824 USDT', '128.812731 USDT', '0.874907');
+				markers.push(dec('127.937824 USDT'), dec('128.812731 USDT'), dec('0.874907'));
 				return {
 					kind,
 					compared: {
@@ -263,23 +515,27 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 					}
 				};
 			case 'Outcome':
-				markers.push(en ? 'nonce is already used' : '序号已经用过');
+				markers.push(k.nonce);
 				return { kind, now: { kind: 'NonceUsed' } };
 			case 'NoCode':
 				markers.push('0x777777…777777');
 				return { kind, address: `0x${'77'.repeat(20)}` };
+			// A precompile, by its name and address.
+			case 'Precompile':
+				markers.push('«precompile»');
+				return { kind, address: `0x${'00'.repeat(19)}01`, name: '«precompile»' };
+			// An EIP-3009 authorization's nonce.
+			case 'AuthorizationNonce':
+				markers.push('«authNonce»');
+				return { kind, nonce: '«authNonce»', used: null };
 			// A Safe's current nonce (beside one already used).
 			case 'CurrentNonce':
-				markers.push('1,697');
+				markers.push(groupInteger(1697, intlOfKey(code as LangKey)));
 				return { kind, nonce: '1697' };
 			// A batch of allowances: each member with its own amount and its own expiry.
 			case 'Allowances':
-				markers.push(
-					'«al1» · 5',
-					en ? 'expired' : '已过期',
-					'«al2»',
-					en ? 'never expires' : '永不过期'
-				);
+				// An allowance item and its amount, joined by the locale's Dot separator (ja: 「・」).
+				markers.push(k.al1 ?? '«al1» · 5', k.expired, '«al2»', k.never);
 				return {
 					kind,
 					members: [
@@ -298,10 +554,10 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 					]
 				};
 			case 'Control':
-				markers.push(en ? 'its owners' : '所有者名单');
+				markers.push(k.owners);
 				return { kind, control: { kind: 'Owners' } };
 			case 'ControlWrite':
-				markers.push('0x444444…444444', '0x555555…555555', en ? 'implementation' : '实现合约');
+				markers.push('0x444444…444444', '0x555555…555555', k.impl);
 				return {
 					kind,
 					write: {
@@ -348,7 +604,7 @@ function lineOf(id: string, roles: string[], conditions: string[], code = 'zh') 
 
 const CONDITION_MARK: Record<string, RegExp> = {
 	AssetsBelongTo: /0x3333…3333|0x333333…333333/,
-	AsOfBlock: /24[,.]?000[,.]?000/,
+	AsOfBlock: /24[,.\u00a0\u202f]?000[,.\u00a0\u202f]?000/,
 	OnlyWithZoneApproval: /«zone»/,
 	UsableUntil: /«until»/,
 	OnlyOnceExecuted: /Safe/,
@@ -381,7 +637,21 @@ describe('the brief, rendered', () => {
 		for (const id of TITLED) {
 			// A finding's title, and (round 19) where an order's proceeds go.
 			expect(BRIEF_TABLE[id]?.slots[0], id).toBe('Text.Title');
-			for (const s of BRIEF_TABLE[id]?.slots.slice(1) ?? []) expect(['Proceeds'], id).toContain(s);
+			// (core, in progress) a finding may also name its target (`Party.Target`).
+			for (const s of BRIEF_TABLE[id]?.slots.slice(1) ?? [])
+				// (core round 31) another account's movements in a run: whose, which, to whom.
+				expect(
+					[
+						'Proceeds',
+						'Party.Target',
+						'Count.Contracts',
+						'Account.Owner',
+						'Balance',
+						'Count.Others',
+						'Party.Recipient'
+					],
+					id
+				).toContain(s);
 			expect(OVERVIEW_TABLE, id).not.toHaveProperty(id);
 			expect(HEAD_TABLE, id).not.toHaveProperty(id);
 		}
@@ -409,7 +679,7 @@ describe('the brief, rendered', () => {
 	});
 
 	for (const code of Object.keys(BRIEF_WORDS)) {
-		const f = { code, intl: code === 'zh' ? 'zh-CN' : 'en', native: 'ETH', checking: false };
+		const f = { code, intl: intlOfKey(code as LangKey), native: 'ETH', checking: false };
 		for (const [kind, table] of TABLES)
 			for (const [id, { slots, conditions }] of Object.entries(table)) {
 				it(`${code} ${kind === 'line' ? '' : `${kind} `}${id}: every declared slot and condition is said`, () => {
@@ -444,12 +714,43 @@ describe('the brief, rendered', () => {
 					// The sentence itself carries no bracketed condition.
 					expect(r.text).not.toMatch(/（按|（签名|\(in this|\(signature/);
 					for (const c of conditions) {
-						const said = BRIEF_WORDS[code].condition[c as (typeof CONDITIONS)[number]];
+						const said =
+							BRIEF_WORDS[code as keyof typeof BRIEF_WORDS].condition[
+								c as (typeof CONDITIONS)[number]
+							];
 						expect(said, c).toBeTypeOf('function');
 						if (CONDITION_MARK[c]) expect(block, c).toMatch(CONDITION_MARK[c]);
 					}
 				});
 			}
+	}
+
+	// A transaction entered by its hash (`perspective: 'observer'`): every template, every locale,
+	// said of the transaction and its sender, never to "you" (the templates' `{@who|…}` selectors).
+	for (const code of Object.keys(BRIEF_WORDS)) {
+		const f = {
+			code,
+			intl: intlOfKey(code as LangKey),
+			native: 'ETH',
+			checking: false,
+			perspective: 'observer' as const
+		};
+		it(`${code}: every template, for an observer, holds no second person`, () => {
+			const second = SECOND[code];
+			const bad: string[] = [];
+			for (const [kind, table] of TABLES)
+				for (const [id, { slots, conditions }] of Object.entries(table)) {
+					const { line } = lineOf(id, slots, conditions, code);
+					const r = renderLine(line, f, kind);
+					for (const t of [r.text, r.plain, ...r.notes])
+						if (second.test(t)) bad.push(`${kind} ${id}: ${t}`);
+					for (const c of conditions) {
+						const t = conditionText({ kind: c }, f);
+						if (second.test(t)) bad.push(`condition ${c}: ${t}`);
+					}
+				}
+			expect(bad).toEqual([]);
+		});
 	}
 
 	it('an id or a condition without words says the core’s own, marked', () => {
@@ -524,7 +825,7 @@ describe('everyday approvals do not read like thefts', () => {
 	it('says where an order’s proceeds go: amount, share, recipient', () => {
 		for (const code of ['zh', 'en']) {
 			const { line } = lineOf('Finding', ['Text.Title', 'Proceeds'], [], code);
-			const f = { code, intl: code === 'zh' ? 'zh-CN' : 'en', native: 'ETH', checking: false };
+			const f = { code, intl: intlOfKey(code as LangKey), native: 'ETH', checking: false };
 			const said = [renderLine(line, f).text, ...renderLine(line, f).notes].join(' | ');
 			expect(said).toContain('«proceed» «fee»');
 			expect(said).toContain('0.01%');
@@ -554,7 +855,7 @@ describe('everyday approvals do not read like thefts', () => {
 			slots: [{ kind: 'Revert', revert: { kind: 'ErrorString' }, text: 'TF' }]
 		} as unknown as BriefLine;
 		const r = renderLine(line, f);
-		expect(r.text).toBe('按当前链上状态模拟，这笔交易会失败：合约给出的原因 “TF”。');
+		expect(r.text).toBe('按当前链上状态模拟，这笔交易会失败：合约给出的原因“TF”。');
 		expect(r.notes).toEqual(['按这次模拟']);
 	});
 
@@ -595,7 +896,7 @@ describe('a token with no name or symbol', () => {
 			'0x7A3B…7a8b can take all of your tokens at 0xA0b869…06eB48 at any time, until it is revoked.'
 		);
 		expect(renderLine(line, zh).text).toBe(
-			'0x7A3B…7a8b 以后随时可以转走你在 0xA0b869…06eB48 这个代币里的全部余额，直到撤销。'
+			'0x7A3B…7a8b 随时可以转走你在 0xA0b869…06eB48 这个代币里的全部余额，直到撤销。'
 		);
 		for (const id of ['CanTakeAllUntilRevoked', 'RevokedCannotMove', 'AllowUnlimited']) {
 			const said = renderLine(lineWith(id), en).text;
@@ -638,7 +939,7 @@ describe('a token with no name or symbol', () => {
 			]
 		} as unknown as BriefLine;
 		expect(renderLine(run, en, 'overview').text).toBe(
-			'Grant in effect: no limit on the token at 0xA0b869…06eB48.'
+			'Grant in effect: an unlimited amount of the token at 0xA0b869…06eB48.'
 		);
 	});
 
@@ -669,7 +970,9 @@ describe('a listed protocol whose code matches: what it can move, as its role sa
 			checking: false,
 			asset: 'USDT'
 		});
-		expect(r.text).toBe('Permit2 只按你给某个应用的授权或签名许可，替那个应用动用你的 USDT。');
+		expect(r.text).toBe(
+			'Permit2 不会自行拿走你的 USDT：只有你在 Permit2 里另外授权某个应用（授权额度或签名许可），它才替那个应用转出，且不超过你在那里给的额度。'
+		);
 		expect(r.text).not.toMatch(/转走你全部/);
 		expect(r.means).toContain('多个应用共用的授权合约');
 	});
@@ -722,7 +1025,7 @@ describe('③ and ④ headlines state conclusions', () => {
 	const count = (role: string, n: number) => ({ kind: 'Count', role: { kind: role }, count: n });
 	const f = (code: string) => ({
 		code,
-		intl: code === 'zh' ? 'zh-CN' : 'en',
+		intl: intlOfKey(code as LangKey),
 		native: 'ETH',
 		checking: false
 	});
@@ -750,14 +1053,14 @@ describe('③ and ④ headlines state conclusions', () => {
 		expect(en.text).not.toMatch(/26|ERC-7730/);
 		const zh = renderLine(usdt, f('zh'), 'head');
 		expect(zh.text).toBe(
-			'Sourcify 提供了它的源码，合约名 TetherToken；列表 Uniswap Labs Default 收录了它'
+			'Sourcify 提供了它的源码，合约名 TetherToken；Uniswap Labs Default 收录了它'
 		);
 	});
 
 	it('③ says how many third-party claims there are; "nothing declared" only for an empty layer', () => {
 		const line = head('Declared', [declared({ kind: 'Claims', count: 3 }), count('Statements', 3)]);
-		expect(renderLine(line, f('en'), 'head').text).toBe('Third parties state 3 things about it');
-		expect(renderLine(line, f('zh'), 'head').text).toBe('第三方对它有 3 条说法');
+		expect(renderLine(line, f('en'), 'head').text).toBe('3 claims from third parties');
+		expect(renderLine(line, f('zh'), 'head').text).toBe('有 3 条来自第三方的说法');
 		expect(renderLine(head('NothingDeclared', []), f('zh'), 'head').text).toBe(
 			'没有第三方对它作出声明'
 		);
@@ -769,7 +1072,7 @@ describe('③ and ④ headlines state conclusions', () => {
 			declared({ kind: 'Lists', coverage: { kind: 'Listed' }, on: [], blocked: ['OFAC SDN'] })
 		]);
 		expect(renderLine(line, f('en'), 'head').text).toMatch(/^The list OFAC SDN \(block lists\)/);
-		expect(renderLine(line, f('zh'), 'head').text).toMatch(/^屏蔽列表 OFAC SDN 列有它/);
+		expect(renderLine(line, f('zh'), 'head').text).toMatch(/^它在黑名单上：OFAC SDN；/);
 	});
 
 	it('④ says what is inferred, and from whose ABI', () => {
@@ -847,7 +1150,7 @@ describe('③ and ④ headlines state conclusions', () => {
 			for (const i of kinds) expect(w.inference(i as never, 'Sourcify')).not.toMatch(/undefined/);
 		}
 		expect(BRIEF_WORDS.en.declaration({ kind: 'TokensNameThemselves', count: 1 })).toBe(
-			'a token names itself'
+			'one token’s name comes only from the token itself'
 		);
 		expect(BRIEF_WORDS.en.inference({ kind: 'Other', count: 1 }, undefined)).toBe(
 			'1 other inference'
@@ -882,9 +1185,7 @@ describe('a party a list names: its publisher’s claim', () => {
 			'The other side is MultiSendCallOnly 1.4.1 · named by the list Safe deployments, Safe’s claim'
 		);
 		const zh = renderLine(line, { ...f, code: 'zh', intl: 'zh-CN' });
-		expect(zh.text).toBe(
-			'对方是 MultiSendCallOnly 1.4.1 · 名字来自列表 Safe deployments，是 Safe 的说法'
-		);
+		expect(zh.text).toBe('对方是 MultiSendCallOnly 1.4.1 · 名字来自 Safe 部署列表，是 Safe 的说法');
 		expect(renderLine(line, { ...f, tag: true }, 'line').verbatim).toBe(false);
 	});
 });
@@ -893,8 +1194,8 @@ describe('English as a native reader writes it', () => {
 	const f = { code: 'en', intl: 'en', native: 'ETH', checking: false, asset: 'USDT' };
 	it('one of a thing is singular', () => {
 		const w = BRIEF_WORDS.en.role;
-		expect(w['Count.Others']('1')).toBe('1 other action, in the layers below');
-		expect(w['Count.Others']('2')).toBe('2 other actions, in the layers below');
+		expect(w['Count.Others']('1')).toBe('1 other action, in the steps below');
+		expect(w['Count.Others']('2')).toBe('2 other actions, in the steps below');
 		expect(w['Count.Statements']('1')).toBe('1 statement');
 		expect(w['Count.Args']('1')).toBe('1 argument');
 	});
@@ -911,7 +1212,7 @@ describe('English as a native reader writes it', () => {
 		} as unknown as BriefLine;
 		const r = renderLine(line, f, 'overview');
 		expect(r.text).toBe(
-			'Permit2 moves your USDT for an app only within an allowance or permit you gave that app.'
+			'Permit2 does not take your USDT on its own: it moves it only for an app you also approve inside Permit2 (an allowance or a signed permit), up to what you approve there.'
 		);
 		expect(r.means).toContain('only within an allowance or a signed permit you gave that app');
 	});

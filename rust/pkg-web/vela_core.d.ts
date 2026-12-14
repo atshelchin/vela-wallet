@@ -738,12 +738,16 @@ export function activationFromAnswer(answer_json: string): string;
 /**
  * THE activation rule (`activation::activation_from_answers`): every
  * endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
- * host, and the wallet's own receipts on chain 1 the shell holds —
- * `{address, answers: [{host, answer: ChainAnswer}], own_node_only, receipts?}`
+ * host, and the wallet's own deploying operation read back through its own
+ * RPC pool — `{address, answers: [{host, answer: ChainAnswer}],
+ * own_node_only, deployments?: [{user_op_hash, logs, code: ChainAnswer}]}`
  * as JSON — answered `{activation, basis}`. Active needs two independent
- * providers (the same provider twice counts once), the wallet's own
- * deploying receipt, or the person's own node alone by their choice; code
- * against no code is `unknown` (`basis: "disagreed"`), never a pick.
+ * providers (the same provider twice counts once), the deploying
+ * operation's `UserOperationEvent` (success = 1) and `AccountDeployed` with
+ * the SafeProxy's code (`own_deployment`), or the person's own node alone
+ * by their choice; code against no code is `unknown` (`basis:
+ * "disagreed"`), never a pick. A bundler's receipt is not an input: it is
+ * the relay's word, and a `receipts` member is ignored.
  */
 export function activationFromAnswers(answers_json: string): string;
 

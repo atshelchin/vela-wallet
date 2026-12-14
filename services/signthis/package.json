@@ -3,11 +3,13 @@
   "module": "index.ts",
   "type": "module",
   "private": true,
+  "license": "MIT",
   "packageManager": "bun@1.4.4",
   "scripts": {
     "build": "bun run build.ts",
     "build:extension": "bun run build-extension.ts",
     "test": "bun test",
-    "dev": "bun run build.ts && bun run dev/server.ts"
+    "dev": "bun run build.ts && bun run dev/server.ts",
+    "reproduce": "bun run dev/reproduce-releases.ts"
   }
 }

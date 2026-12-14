@@ -84,7 +84,7 @@ sign.<sha256>.css
 | 一个文件夹，manifest 里有 `key` | 那个公钥 |
 | 一个文件夹，没有 `key` | 文件夹的路径：每台机器都不同 |
 
-所以一个发布版必须带上公钥。本仓库的公钥是根目录下的 `extension.pub`（DER SubjectPublicKeyInfo 的 base64，一行，RSA 2048），它的发布版 ID 是 **`akjipodoldpmankbgdefhiljmfjeemhl`**。仓库里只有公钥；私钥由所有者另行保管。从文件夹加载只需要公钥；私钥只在签 `.crx` 时才用得到。要以自己的 ID 部署一个分支，用 `openssl`（Mac 自带）生成一对密钥，并替换 `extension.pub`：
+所以一个发布版必须带上公钥。SignThis 的公钥是本文件旁边的 `extension.pub`（DER SubjectPublicKeyInfo 的 base64，一行，RSA 2048），它的发布版 ID 是 **`akjipodoldpmankbgdefhiljmfjeemhl`**。仓库里只有公钥；私钥由所有者另行保管。从文件夹加载只需要公钥；私钥只在签 `.crx` 时才用得到。要以自己的 ID 部署一个分支，用 `openssl`（Mac 自带）生成一对密钥，并替换 `extension.pub`：
 
 ```sh
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out extension-key.pem   # 私钥：永远不进仓库
@@ -145,7 +145,7 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 换一个解释器（`--explainer`）构建，`H` 就不同。那是另一个版本，不是某个发布的副本。
 
-**Vela 的副本。** `deployments/getvela.wrangler.jsonc` 在 `https://signthis.getvela.app` 提供普通的构建。在仓库根目录下：
+**Vela 的副本。** `deployments/getvela.wrangler.jsonc` 在 `https://signthis.getvela.app` 提供普通的构建。在本目录（`services/signthis`）下：
 
 ```sh
 bun run build.ts --outdir out

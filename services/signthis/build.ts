@@ -114,13 +114,18 @@ function git(...args: string[]): string | null {
   }
 }
 
-/** The source commit of this build, read from git when there is one. */
+/**
+ * The source commit of this build, read from git when there is one. SignThis lives in a folder of
+ * the Vela Wallet repository (`services/signthis`): the commit is that repository's, and "dirty"
+ * looks only at this folder ("." from ROOT), so a change elsewhere in the repository does not mark
+ * a SignThis build dirty.
+ */
 function sourceInfo(): { commit: string | null; dirty: boolean; date: string | null } {
   const commit = git("rev-parse", "HEAD");
   if (commit === null) {
     return { commit: null, dirty: true, date: null };
   }
-  return { commit, dirty: (git("status", "--porcelain") ?? "x") !== "", date: git("log", "-1", "--format=%cI", "HEAD") };
+  return { commit, dirty: (git("status", "--porcelain", "--", ".") ?? "x") !== "", date: git("log", "-1", "--format=%cI", "HEAD") };
 }
 
 /**

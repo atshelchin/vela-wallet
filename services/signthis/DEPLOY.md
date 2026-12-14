@@ -82,7 +82,7 @@ Its `manifest.json` (Manifest V3) asks for as little as it can:
 | A folder, with `key` in the manifest | That key |
 | A folder, without `key` | The folder's path: it differs on every machine |
 
-A release MUST therefore carry the public key. This repository's is `extension.pub` at its root (base64 of the DER SubjectPublicKeyInfo, one line, RSA 2048), and its releases have the id **`akjipodoldpmankbgdefhiljmfjeemhl`**. Only the public key is in the repository; the owner keeps the private key elsewhere. Loading a folder needs only the public key; the private key would only sign a `.crx`. To deploy a fork under an id of your own, make a key pair with `openssl` (on a Mac as it comes) and replace `extension.pub`:
+A release MUST therefore carry the public key. SignThis's is `extension.pub`, beside this document (base64 of the DER SubjectPublicKeyInfo, one line, RSA 2048), and its releases have the id **`akjipodoldpmankbgdefhiljmfjeemhl`**. Only the public key is in the repository; the owner keeps the private key elsewhere. Loading a folder needs only the public key; the private key would only sign a `.crx`. To deploy a fork under an id of your own, make a key pair with `openssl` (on a Mac as it comes) and replace `extension.pub`:
 
 ```sh
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out extension-key.pem   # private: never in the repository
@@ -143,7 +143,7 @@ Anyone can compare one deployment with another, or with a release they built the
 
 A build with another explainer (`--explainer`) has another `H`. It is a different version, not a copy of a release.
 
-**Vela's copy.** `deployments/getvela.wrangler.jsonc` serves the ordinary build at `https://signthis.getvela.app`. From the repository's root:
+**Vela's copy.** `deployments/getvela.wrangler.jsonc` serves the ordinary build at `https://signthis.getvela.app`. From this folder (`services/signthis`):
 
 ```sh
 bun run build.ts --outdir out

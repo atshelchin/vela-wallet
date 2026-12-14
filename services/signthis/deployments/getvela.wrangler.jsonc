@@ -1,10 +1,10 @@
 // Vela Wallet's copy of SignThis, https://signthis.getvela.app, on Cloudflare Workers: static files
 // only, no Worker code (DEPLOY.md §1.2, §1.6). It serves the same files as any other deployment,
-// signthis.dev's included: the ordinary build, with the same H. From the repository's root:
+// signthis.dev's included: the ordinary build, with the same H. From services/signthis:
 //   bun run build.ts --outdir out
 //   wrangler deploy --config deployments/getvela.wrangler.jsonc
 // Wrangler resolves "assets.directory" from this file's own folder, not from where it is run:
-// "../out" is the repository's out/, the directory wrangler.jsonc deploys to signthis.dev.
+// "../out" is services/signthis/out/, the directory wrangler.jsonc deploys to signthis.dev.
 // Every file is served at its exact path (html_handling "none"): …/b/<H>/sign.html must answer
 // itself, with no redirect, so that a requester on another origin can fetch it and check its hash.
 // The response headers come from out/_headers, written by the build; "/" shows the site's homepage

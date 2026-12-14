@@ -2,8 +2,9 @@
 # docs/project-takeover/02-local-development.md.
 #
 # Shape of the repository (spec 111, 2026-12-06): one shared Rust core
-# (`rust/`) and one shell — app-web: the web wallet and the browser extension
-# built from it — with the marketing site and the signing page beside it. The
+# (`rust/`) and one shell — app-web: the web wallet (D15: no browser
+# extension of its own) — with the marketing site and the signing page
+# (SignThis, web and its own Chrome extension) beside it. The
 # iOS and Android apps went in spec 111 (D8), the desktop app in D9, and the
 # React Native / Expo app that used to live under `src/` in spec 039; nothing
 # in this file runs Expo, Metro, Jest, Gradle, Xcode or gpui any more.
@@ -28,8 +29,8 @@
 # with `gh workflow run nightly.yml` — non-blocking until each has a
 # proven-stable record on a runner; see docs/ci/test-loops.md):
 #   - app-web's Playwright e2e (`bun run test:e2e`) on chromium, firefox, webkit
-#     — all but one spec: `e2e/extension-site-start.e2e.ts` runs in `web`
-#     (r12, a regression three rounds running).
+#     — all but two specs, which run in `web`: `e2e/security-headers.e2e.ts`
+#     and `e2e/signthis-extension-domain.e2e.ts` (principle 4.5).
 # Elsewhere:
 #   - app-web/getvela.app: separate bun/SvelteKit project, own job below.
 name: CI
@@ -225,11 +226,6 @@ jobs:
         run: bun run lint
       - name: Build (tokens drift + worker types + prerender all locales)
         run: bun run build
-      # The extension package (spec 027). The vitest suites below read it —
-      # `src/lib/extension/package.test.ts` asserts on the built manifest and
-      # pages — so it is built before the tests, not after.
-      - name: Build the Chrome extension
-        run: bun run build:extension
       # vitest's `client` project runs in a real Chromium (vitest-browser-playwright).
       - name: Install Chromium for the browser tests
         run: bun run playwright install --with-deps chromium
@@ -243,26 +239,24 @@ jobs:
         run: |
           npm ci --prefix scripts --no-audit --no-fund
           node scripts/ci/assert-test-results.mjs --platform web --junit "$RUNNER_TEMP/vitest-junit.xml"
-      # r12: a new site starts where the account lives — regressed three
-      # rounds running (r9, r10, r12), so its e2e gates every PR instead of
-      # waiting for the nightly. The real Chrome extension (built above),
-      # headless (`--headless=new`, no display): an account funded on Arc
-      # Testnet after the wallet last read it, a slow node, the side panel;
-      # it reproduces r12's "Network Sepolia" without the fix. The site is
-      # the extension's own pages plus a local dApp, so the preview here is
-      # only the config's web server, started from the bundle built above
-      # rather than built a second time.
-      #
-      # §35 (review 1-1), moved here from the nightly (final review): the
-      # served wallet's security headers — on a prerendered page and on a
-      # Worker response, a hash-based page CSP, and the wallet booting its
-      # core under that CSP with no violation (`e2e/security-headers.e2e.ts`,
-      # three tests, a few seconds) — against the same preview.
-      - name: The extension starts a new site where the account lives, and the served headers (e2e, required)
+      # VELA-ACCOUNT-001 principle 4.5 (D15): an account signs with its
+      # passkey while `getvela.app` answers nothing — through SignThis's own
+      # Chrome extension, built here from services/signthis (its H a release
+      # the core accepts), in headless Chromium with a virtual authenticator;
+      # the signature is checked against the account's key. Beside it, §35
+      # (review 1-1): the served wallet's security headers — a prerendered
+      # page and a Worker response, a hash-based page CSP, and the wallet
+      # booting its core under that CSP with no violation. Both against the
+      # bundle built above.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # SignThis's pinned Bun: its extension's H is reproducible only with it.
+          bun-version: 1.4.4
+      - name: Domain independence through the SignThis extension, and the served headers (e2e, required)
         run: |
           node e2e/preview.mjs 4173 > "$RUNNER_TEMP/preview.log" 2>&1 &
           for _ in $(seq 1 90); do curl -sf -o /dev/null http://localhost:4173/ && break; sleep 1; done
-          bun run playwright test --project=chromium e2e/extension-site-start.e2e.ts e2e/security-headers.e2e.ts --reporter=list
+          bun run playwright test --project=chromium e2e/signthis-extension-domain.e2e.ts e2e/security-headers.e2e.ts --reporter=list
       - name: Keep the preview's log
         if: failure()
         run: cat "$RUNNER_TEMP/preview.log" || true

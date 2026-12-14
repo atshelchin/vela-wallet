@@ -34,10 +34,10 @@ concurrency:
 jobs:
   # ---------------------------------------------------------------------------
   # app-web's Playwright suite on the three engines (playwright.config.ts):
-  # chromium runs everything (the extension suites included — they load the
-  # unpacked package with --headless=new), firefox and webkit run the storage
-  # suites. The config's webServer builds the site and the extension and
-  # serves the deploy bundle on workerd.
+  # chromium runs everything (the SignThis-extension suite included — it loads
+  # SignThis's unpacked package with --headless=new), firefox and webkit run
+  # the storage suites. The config's webServer builds the site and serves the
+  # deploy bundle on workerd.
   web-e2e:
     if: ${{ !inputs.only || contains(format(',{0},', inputs.only), ',web-e2e,') }}
     name: web e2e (${{ matrix.project }})
@@ -59,8 +59,9 @@ jobs:
         with:
           node-version: 22
       - run: bun install --frozen-lockfile
-      # The chromium project drives the extension too, which needs chromium
-      # itself (not the headless shell); the other two need only their engine.
+      # The chromium project drives SignThis's extension too, which needs
+      # chromium itself (not the headless shell); the other two need only
+      # their engine.
       - name: Install ${{ matrix.project }}
         run: bun run playwright install --with-deps ${{ matrix.project }}
       - name: Playwright (${{ matrix.project }})

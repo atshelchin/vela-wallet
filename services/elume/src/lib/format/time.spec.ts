@@ -23,8 +23,10 @@ describe('times and days', () => {
 		expect(localTime(AT, 'zh-CN')).toBe('2026年11月22日 04:25（UTC+8）');
 		expect(localTime(AT, 'en')).toBe('Nov 22, 2026, 04:25 UTC+8');
 		expect(localTime(AT, 'zh-CN')).not.toContain('北京');
-		// A Chinese reader in Vancouver: their zone, not Beijing's.
-		setReaderZone('America/Vancouver');
+		// A Chinese reader in Los Angeles: their zone, not Beijing's. (Not
+		// Vancouver: British Columbia's permanent daylight time makes its
+		// November offset depend on the runner's tzdata.)
+		setReaderZone('America/Los_Angeles');
 		expect(localTime(AT, 'zh-CN')).toBe('2026年11月21日 12:25（UTC-8）');
 		// Half-hour offsets keep their minutes.
 		setReaderZone('Asia/Kolkata');

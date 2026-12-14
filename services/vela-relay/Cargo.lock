@@ -5731,6 +5731,7 @@ dependencies = [
  "k256",
  "num-bigint",
  "redis",
+ "regex-automata",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

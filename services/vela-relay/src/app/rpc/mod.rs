@@ -9,6 +9,10 @@ use serde_json::Value;
 use crate::app::AppState;
 
 #[cfg(test)]
+pub(crate) mod conformance;
+#[cfg(test)]
+mod conformance_tests;
+#[cfg(test)]
 mod ethereum_record_tests;
 mod handlers;
 pub mod types;

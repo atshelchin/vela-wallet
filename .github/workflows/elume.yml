@@ -11,6 +11,11 @@
 # services/signthis (src/lib/signthis/SIGNTHIS.md), so a change there runs
 # this workflow too.
 #
+# ELUME-API-001 (spec 111 D16): vitest holds the served OpenAPI document and
+# the route handlers' answers to docs/spec/ELUME-API-001/openapi.json
+# (src/lib/server/openapi-conformance.spec.ts), so a change to it runs this
+# workflow too.
+#
 # No deploy job: deploying needs the Worker's Cloudflare account and secrets
 # (wrangler.jsonc, .dev.vars.example), which this repository does not hold.
 name: Elume
@@ -22,12 +27,16 @@ on:
       - services/elume/**
       - services/signthis/src/**
       - services/signthis/vectors/**
+      - docs/spec/ELUME-API-001/**
+      - scripts/spec/json-schema.mjs
       - .github/workflows/elume.yml
   pull_request:
     paths:
       - services/elume/**
       - services/signthis/src/**
       - services/signthis/vectors/**
+      - docs/spec/ELUME-API-001/**
+      - scripts/spec/json-schema.mjs
       - .github/workflows/elume.yml
   workflow_dispatch:
 

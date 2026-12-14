@@ -9,6 +9,11 @@
 # Clippy is not -D warnings: the relay's code carries warnings it carried in
 # its own repository; tightening that is the relay's own change to make.
 #
+# VELA-RELAY-API-001 (spec 111 D16): the test step also holds the relay to its
+# interface specification, docs/spec/VELA-RELAY-API-001/openrpc.json
+# (src/app/rpc/conformance_tests.rs), so a change to the specification runs this
+# workflow too.
+#
 # Releases: vela-relay-release.yml (tags vela-relay-v*).
 name: Vela Relay
 
@@ -17,10 +22,12 @@ on:
     branches: [main]
     paths:
       - services/vela-relay/**
+      - docs/spec/VELA-RELAY-API-001/**
       - .github/workflows/vela-relay.yml
   pull_request:
     paths:
       - services/vela-relay/**
+      - docs/spec/VELA-RELAY-API-001/**
       - .github/workflows/vela-relay.yml
   workflow_dispatch:
 

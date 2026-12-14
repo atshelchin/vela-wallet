@@ -217,5 +217,7 @@ mod tests {
 
         assert_eq!(response["onchainBalance"], json!("0x2a"));
         assert_eq!(response["spendableBalance"], json!("0x2a"));
+        // VELA-RELAY-API-001 §6: the answer is the specification's AccountInfo.
+        crate::app::rpc::conformance::assert_conforms("AccountInfo", &response);
     }
 }

@@ -188,6 +188,17 @@ jobs:
       # job); this proves the published rules are enough to reproduce them.
       - name: Account specification reproduced by an independent client
         run: node scripts/spec/independent-client.mjs vectors
+      # The interface specifications (spec 111 D16): VELA-RELAY-API-001,
+      # SIGNTHIS-PROTOCOL-001, ELUME-API-001 under docs/spec/. Their worked
+      # examples validate against their own schemas, the schemas use only what
+      # the shared validator implements, and SignThis's normative text is the
+      # revision its record names. Each implementation is held to its
+      # specification beside it (vela-relay.yml, signthis.yml, elume.yml), and
+      # the wallet's requests in the web job's vitest
+      # (spec-relay-api-001.test.ts, spec-signthis-protocol-001.test.ts); the
+      # step above checks the independent client's relay requests.
+      - name: Interface specifications are well formed
+        run: node scripts/spec/check-interface-specs.mjs
 
   # The web wallet: app-web/vela-wallet (SvelteKit → Cloudflare Workers).
   #

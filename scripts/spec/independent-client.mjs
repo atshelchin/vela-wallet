@@ -6,7 +6,9 @@
  * only: the normative rules of VELA-ACCOUNT-001 (prose), its machine-readable
  * half (docs/spec/VELA-ACCOUNT-001/parameters.json, vectors.json), and public
  * standards and contract sources (Safe 1.4.1, safe-modules Safe4337Module
- * 0.3.0 and passkey 0.2.1, ERC-4337 EntryPoint v0.7, WebAuthn). It does not
+ * 0.3.0 and passkey 0.2.1, ERC-4337 EntryPoint v0.7, WebAuthn); for the relay,
+ * VELA-RELAY-API-001 (docs/spec/VELA-RELAY-API-001/openrpc.json, read with
+ * ./json-schema.mjs: vectors mode checks the requests relay mode sends). It does not
  * import or read any Vela implementation code. It exists to test the
  * "client independence" principle: anyone can derive a Vela account, build a
  * UserOperation for it, sign it with a passkey, and submit it, with nothing
@@ -91,10 +93,32 @@ import {
 	toHex
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { validate as validateSchema } from './json-schema.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SPEC_DIR = resolve(ROOT, 'docs/spec/VELA-ACCOUNT-001');
 const params = JSON.parse(readFileSync(resolve(SPEC_DIR, 'parameters.json'), 'utf8'));
+// VELA-RELAY-API-001: the relay's interface, which relay mode speaks and vectors mode checks the
+// requests of (its OpenRPC document, read with the shared schema validator).
+const RELAY_API = JSON.parse(readFileSync(resolve(ROOT, 'docs/spec/VELA-RELAY-API-001/openrpc.json'), 'utf8'));
+
+/** A UserOperation on the relay's wire: v0.7's unpacked JSON, numbers as QUANTITY (VELA-RELAY-API-001 §3). */
+const relayWire = (op) => ({
+	sender: op.sender, nonce: toHex(op.nonce), factory: op.factory, factoryData: op.factoryData, callData: op.callData,
+	callGasLimit: toHex(op.callGasLimit), verificationGasLimit: toHex(op.verificationGasLimit),
+	preVerificationGas: toHex(op.preVerificationGas), maxFeePerGas: toHex(op.maxFeePerGas),
+	maxPriorityFeePerGas: toHex(op.maxPriorityFeePerGas), signature: op.signature
+});
+
+/** The problems of `params` as `method`'s params in VELA-RELAY-API-001 ([] when they conform). */
+function relayParamsProblems(method, params) {
+	const m = RELAY_API.methods.find((x) => x.name === method);
+	if (!m) return [`${method} is not a VELA-RELAY-API-001 method`];
+	if (params.length > m.params.length) return [`${method}: ${params.length} params, ${m.params.length} declared`];
+	return m.params.flatMap((p, i) => i < params.length
+		? validateSchema(p.schema, params[i], { root: RELAY_API, path: `${method}.${p.name}` })
+		: p.required ? [`${method}: ${p.name} missing`] : []);
+}
 
 // ---------------------------------------------------------------------------
 // Constants from the specification
@@ -466,6 +490,28 @@ function runVectors() {
 			hexToBytes(got.signedMessage), hexToBytes(pub), { prehash: false, lowS: true }), true);
 	});
 
+	// VELA-RELAY-API-001: the requests relay mode sends, built for the vector operation (signed by
+	// key 0), conform to the relay's OpenRPC document; and the document's worked example is this
+	// operation, hashing to the userOpHash computed here.
+	const signed = { ...op, signature: u.signatures[0].userOpSignature };
+	const EP = C.EntryPoint;
+	for (const [method, p] of [
+		['eth_estimateUserOperationGas', [relayWire(signed), EP]],
+		['vela_getInBandGasQuote', [{ safeAddress: u.sender }]],
+		['pimlico_getUserOperationGasPrice', []],
+		['eth_sendUserOperation', [relayWire(signed), EP, 'standard']],
+		['eth_getUserOperationReceipt', [u.userOpHash]],
+		['pimlico_getUserOperationStatus', [u.userOpHash]]
+	]) {
+		const problems = relayParamsProblems(method, p);
+		check(`VELA-RELAY-API-001 ${method} request conforms${problems.length ? ` (${problems.join('; ')})` : ''}`, problems.length, 0);
+	}
+	const example = RELAY_API.methods.find((m) => m.name === 'eth_sendUserOperation').examples[0];
+	check('VELA-RELAY-API-001 example operation is this operation', JSON.stringify(Object.fromEntries(
+		Object.entries(example.params[0].value).map(([k, x]) => [k, lower(x)]))),
+		JSON.stringify(Object.fromEntries(Object.entries(relayWire(signed)).map(([k, x]) => [k, lower(x)]))));
+	check('VELA-RELAY-API-001 example userOpHash', userOpHash(op, 1), example.result.value);
+
 	// safeMessage
 	const sm = v.safeMessage;
 	check('safeMessage safeMessageHash', safeMessageHash(sm.safe, sm.chainId, sm.originalHash), sm.safeMessageHash);
@@ -727,12 +773,7 @@ async function runRelay() {
 		verificationGasLimit: gas.verificationGasLimit, callGasLimit: gas.callGasLimit, preVerificationGas: gas.preVerificationGas,
 		maxPriorityFeePerGas: 0n, maxFeePerGas: 0n, paymasterAndData: '0x', validAfter: 0, validUntil
 	});
-	const wire = (op) => ({
-		sender: op.sender, nonce: toHex(op.nonce), factory: op.factory, factoryData: op.factoryData, callData: op.callData,
-		callGasLimit: toHex(op.callGasLimit), verificationGasLimit: toHex(op.verificationGasLimit),
-		preVerificationGas: toHex(op.preVerificationGas), maxFeePerGas: toHex(op.maxFeePerGas),
-		maxPriorityFeePerGas: toHex(op.maxPriorityFeePerGas), signature: op.signature
-	});
+	const wire = relayWire;
 	// Estimate with a placeholder fee and a real signature over the placeholder (a correct-length signature).
 	let op = build(minimum, { verificationGasLimit: 1_000_000n, callGasLimit: 200_000n, preVerificationGas: 100_000n });
 	op.signature = signOp(op, chainId, acct, k0.privateKey);

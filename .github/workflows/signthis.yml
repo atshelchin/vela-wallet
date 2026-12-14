@@ -11,6 +11,12 @@
 #     so this is the check that each pinned page can still be rebuilt from
 #     this repository. It needs the full history: fetch-depth 0.
 #
+#   - SIGNTHIS-PROTOCOL-001 (spec 111 D16): bun test holds what the page
+#     accepts and answers to the specification's JSON Schemas
+#     (dev/protocol-schemas.test.ts), and the interface specifications'
+#     check holds SPEC.md, CHANNELS.md and DEPLOY.md to the revision
+#     docs/spec/SIGNTHIS-PROTOCOL-001/normative.json records (append-only).
+#
 # Bun is the version package.json pins ("packageManager"), DEPLOY.md §1.4.
 name: SignThis
 
@@ -19,10 +25,16 @@ on:
     branches: [main]
     paths:
       - services/signthis/**
+      - docs/spec/SIGNTHIS-PROTOCOL-001/**
+      - scripts/spec/json-schema.mjs
+      - scripts/spec/check-interface-specs.mjs
       - .github/workflows/signthis.yml
   pull_request:
     paths:
       - services/signthis/**
+      - docs/spec/SIGNTHIS-PROTOCOL-001/**
+      - scripts/spec/json-schema.mjs
+      - scripts/spec/check-interface-specs.mjs
       - .github/workflows/signthis.yml
   workflow_dispatch:
 
@@ -50,6 +62,8 @@ jobs:
           bun-version: 1.4.4
       - name: Tests
         run: bun test
+      - name: The interface specifications are well formed (SIGNTHIS-PROTOCOL-001's text as recorded)
+        run: node ../../scripts/spec/check-interface-specs.mjs
       - name: Build
         run: |
           set -euo pipefail

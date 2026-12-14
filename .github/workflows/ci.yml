@@ -170,7 +170,8 @@ jobs:
           node scripts/ci/check-scenarios.mjs --summary "$GITHUB_STEP_SUMMARY"
       # R23: every code path, symbol, advisory id and KNOWN-BUGS id cited in
       # docs/SECURITY-MODEL.md, docs/security/hardening.md,
-      # docs/security/review-pack.md and docs/security/verify.md names
+      # docs/security/review-pack.md, docs/security/verify.md and the
+      # whitepaper (en, zh; its Appendix A is VELA-ACCOUNT-001) names
       # something in this tree. A rename
       # that orphans a citation fails here, so the security docs cannot drift
       # from the code without someone noticing. It proves a citation exists,
@@ -179,6 +180,13 @@ jobs:
         run: |
           node scripts/ci/check-doc-claims.mjs --self-test
           node scripts/ci/check-doc-claims.mjs
+      # VELA-ACCOUNT-001 (the whitepaper's Appendix A): a client written from
+      # the specification alone, with no Vela code, recomputes every test
+      # vector in docs/spec/VELA-ACCOUNT-001/vectors.json offline. The core
+      # makes the vectors (vela-core's spec_account_001 test, in the Rust
+      # job); this proves the published rules are enough to reproduce them.
+      - name: Account specification reproduced by an independent client
+        run: node scripts/spec/independent-client.mjs vectors
 
   # The web wallet: app-web/vela-wallet (SvelteKit → Cloudflare Workers).
   #

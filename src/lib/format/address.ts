@@ -55,3 +55,65 @@ export function distinctShorts(addresses: Iterable<string>): Map<string, string>
 	}
 	return out;
 }
+
+/**
+ * The card's short form of each address its answers name (`what`, `now`, `later`, the calls of a
+ * batch, as the core's overview gives them): `distinctShorts` over exactly those addresses, so
+ * that two lookalike addresses are widened and marked on the card and wherever it is said again.
+ * The one form an address takes beside the card: the card itself (ui/result/overview.ts), the AI
+ * sentence's facts and card words (explain/plain-facts.ts, server/ai/brief.ts) and so its checks.
+ * Any other address: four and four.
+ */
+export function cardShortsOf(overview: unknown): (address: string) => string {
+	const o = (overview ?? {}) as Record<string, unknown>;
+	const all: string[] = [];
+	JSON.stringify([o.what, o.now, o.later, o.calls ?? null], (_, v) => {
+		if (typeof v === 'string' && ADDRESS.test(v)) all.push(v);
+		return typeof v === 'bigint' ? String(v) : v;
+	});
+	const shorts = distinctShorts(all);
+	return (address: string) =>
+		ADDRESS.test(address) ? (shorts.get(address.toLowerCase()) ?? short4(address)) : address;
+}
+
+/**
+ * `text` with every short address written in another form of one of `addresses` (the same first
+ * and last digits: "0x8c7934…89b9A9", "0x8c79...b9A9") put in the form `shortOf` gives it: the
+ * card's (`cardShortsOf`). A short form that fits none, or two, of them is left as it is (the
+ * checks refuse a short form that names no account of the card).
+ */
+export function recastShorts(
+	text: string,
+	addresses: Iterable<string>,
+	shortOf: (address: string) => string
+): string {
+	// One entry per address, whatever its case (a report writes some checksummed, some not).
+	const byKey = new Map<string, string>();
+	for (const a of addresses) {
+		if (!ADDRESS.test(a)) continue;
+		const known = byKey.get(a.toLowerCase());
+		// The checksummed spelling, where the report has one.
+		if (!known || known === known.toLowerCase()) byKey.set(a.toLowerCase(), a);
+	}
+	const fulls = [...byKey.values()];
+	return text.replace(/0x([0-9a-fA-F]{4,})(?:…|\.\.\.)([0-9a-fA-F]{4,})(≠?)/g, (whole, h, t) => {
+		const [head, tail] = [String(h).toLowerCase(), String(t).toLowerCase()];
+		// Zeros only at either end read as the zero address: never taken for another one.
+		if (/^0+$/.test(head) || /^0+$/.test(tail)) return whole;
+		const fits = fulls.filter((a) => {
+			const hex = a.slice(2).toLowerCase();
+			return hex.startsWith(head) && hex.endsWith(tail) && head.length + tail.length < 40;
+		});
+		return fits.length === 1 ? shortOf(fits[0]) : whole;
+	});
+}
+
+/** Every full address written anywhere in `value` (a report, a view), each once. */
+export function addressesIn(value: unknown): string[] {
+	const all = new Set<string>();
+	JSON.stringify(value ?? null, (_, v) => {
+		if (typeof v === 'string' && ADDRESS.test(v)) all.add(v);
+		return typeof v === 'bigint' ? String(v) : v;
+	});
+	return [...all];
+}

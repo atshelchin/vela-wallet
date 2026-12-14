@@ -4,7 +4,7 @@ import { displayName, zhProtocol } from './name.ts';
 describe('displayName (shared with the explain layer)', () => {
 	it('a listed protocol off its chain is said as a claim, never as the protocol', () => {
 		expect(displayName('same address as Permit2 on chain 1', 'zh')).toBe(
-			'与以太坊主网上的 Permit2 地址相同（未确认是同一合约）'
+			'与以太坊上的 Permit2 地址相同（未确认是同一合约）'
 		);
 		expect(displayName('same address as Permit2 on chain 8453', 'en')).toBe(
 			'same address as Permit2 on Base (not confirmed to be the same contract)'

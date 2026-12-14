@@ -5,6 +5,11 @@
  * its whole value (decimal and hex, copyable) in the step's argument table. Never decimals
  * guessed, never read as an address.
  */
+import type { LangKey } from '#lib/locale/registry.ts';
+import { say } from '#lib/locale/text/say.ts';
+import { FORMAT_WORDS } from './words.ts';
+import { groupInteger } from './amount.ts';
+
 export const INTEGER_DIGITS = 24;
 
 export type IntegerShown =
@@ -17,10 +22,10 @@ export function integerArg(value: string, intl = 'en'): IntegerShown {
 	const n = BigInt(value);
 	const digits = n.toString();
 	return digits.length <= INTEGER_DIGITS
-		? { kind: 'grouped', text: n.toLocaleString(intl) }
+		? { kind: 'grouped', text: groupInteger(n, intl) }
 		: { kind: 'long', digits: digits.length };
 }
 
 /** A long integer by its type and length ("uint256 · 78 位数" / "uint256 · 78 digits"). */
-export const longInteger = (ty: string, digits: number, code: string) =>
-	code === 'zh' ? `${ty || 'uint'} · ${digits} 位数` : `${ty || 'uint'} · ${digits} digits`;
+export const longInteger = (ty: string, digits: number, code: LangKey) =>
+	say(code, FORMAT_WORDS[code].longInteger, { ty: ty || 'uint', n: digits });

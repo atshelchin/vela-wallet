@@ -24,13 +24,29 @@ export interface Shown {
 
 const DECIMAL = /^([+\-−]?)(\d+)(?:\.(\d+))?$/;
 
-/** Groups the integer digits the locale's way (BigInt, so any size). */
+/**
+ * Groups the integer digits the locale's way (BigInt, so any size), always: Italian (and
+ * peninsular Spanish) `Intl` leaves a four-digit number ungrouped ("1234,5"); an amount is
+ * grouped whatever its size, so digits line up and read the same way across a page.
+ */
 function group(int: string, intl: string): string {
 	try {
-		return BigInt(int).toLocaleString(intl);
+		return new Intl.NumberFormat(intl, { useGrouping: 'always' }).format(BigInt(int));
 	} catch {
 		return int;
 	}
+}
+
+const GROUPED = new Map<string, Intl.NumberFormat>();
+
+/**
+ * An integer (a count, a nonce, a block) grouped as amounts are, always: Italian `Intl` leaves a
+ * four-digit number ungrouped ("1234") where an amount beside it reads "1.234"; one rule on a page.
+ */
+export function groupInteger(n: number | bigint, intl: string): string {
+	let f = GROUPED.get(intl);
+	if (!f) GROUPED.set(intl, (f = new Intl.NumberFormat(intl, { useGrouping: 'always' })));
+	return f.format(n);
 }
 
 function decimalSeparator(intl: string): string {

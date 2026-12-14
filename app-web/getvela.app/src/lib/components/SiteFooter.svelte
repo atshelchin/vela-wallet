@@ -46,8 +46,10 @@
 			<div class="col">
 				<h3>{m.chrome.footer.columns.infrastructure}</h3>
 				<a href={L('/docs/self-hosting')}>{m.chrome.footer.links.selfHosting}</a>
-				<a href="https://github.com/mondaylabsltd/vela-relay" target="_blank" rel="noopener"
-					>Vela Relay</a
+				<a
+					href="https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay"
+					target="_blank"
+					rel="noopener">Vela Relay</a
 				>
 				<a href={L('/chain-setup')}>{m.chrome.footer.links.chainSetup}</a>
 			</div>

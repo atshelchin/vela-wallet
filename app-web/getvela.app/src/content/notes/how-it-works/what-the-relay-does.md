@@ -22,8 +22,8 @@ sources:
   - rust/crates/vela-core/i18n/locales/en/send.json#L70
   - rust/crates/vela-core/i18n/locales/en.json#L28
   - rust/crates/vela-core/i18n/locales/en.json#L81
-  - https://github.com/mondaylabsltd/vela-relay
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/docs/fees.md
+  - https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay
+  - https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/docs/fees.md
 docs: networks-and-fees
 related:
   - how-it-works/how-the-fee-is-paid
@@ -38,7 +38,7 @@ key and pays the network's gas. Your wallet is a Safe, a smart contract, so it c
 transaction. The relay runs such accounts. It takes the operation you signed, places it in a
 transaction to the EntryPoint, the ERC-4337 contract that runs operations, and pays the gas.
 ERC-4337 calls this role a bundler. Vela's relay is
-[vela-relay](https://github.com/mondaylabsltd/vela-relay), and it's open source.
+[vela-relay](https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay), and it's open source.
 
 ## How it gets paid
 

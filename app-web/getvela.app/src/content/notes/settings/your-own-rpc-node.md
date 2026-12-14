@@ -20,7 +20,7 @@ sources:
   - rust/crates/vela-core/i18n/locales/en/assets.json#L19-L22
   - specs/098-relay-reaches-your-network/spec.md#L23-L32
   - specs/098-relay-reaches-your-network/spec.md#L153-L181
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/docs/rpc.md
+  - https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/docs/rpc.md
   - app-web/getvela.app/src/routes/privacy/+page.svelte#L109-L122
 docs: networks-and-fees
 draft: true

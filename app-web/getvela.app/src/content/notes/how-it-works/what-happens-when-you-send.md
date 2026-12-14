@@ -18,7 +18,7 @@ sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L14
   - specs/080-site-content-accuracy/claim-ledger.md#L17-L21
   - https://github.com/safe-global/safe-modules/blob/4337/v0.3.0/modules/4337/contracts/Safe4337Module.sol
-  - https://github.com/mondaylabsltd/vela-relay
+  - https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay
 docs: send-and-receive
 related:
   - how-it-works/what-your-passkey-signs

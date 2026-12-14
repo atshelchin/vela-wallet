@@ -114,7 +114,7 @@ services are gone, and nothing replaced them but the chain.
 
 <span id="relay"></span>
 
-The relay is [vela-relay](https://github.com/mondaylabsltd/vela-relay) (Rust,
+The relay is [vela-relay](https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay) (Rust,
 MIT). One deployment serves every chain: the wallet calls
 `https://your-relay/<chainId>`. It must be vela-relay — the wallet asks for a
 fee quote with a Vela-specific method that generic ERC-4337 bundlers don't
@@ -134,8 +134,8 @@ implement.
 **Docker**
 
 ```sh
-git clone https://github.com/mondaylabsltd/vela-relay
-cd vela-relay
+git clone https://github.com/mondaylabsltd/vela-wallet
+cd vela-wallet/services/vela-relay
 cp .env.example .env
 # in .env: VELA_RELAY_IGGY_URL, VELA_RELAY_REDIS_URL, OPERATOR_SECRET,
 # and VELA_RELAY_IMAGE set to a release image you trust (see docs/docker.md)
@@ -181,7 +181,7 @@ Then enter `https://your-relay` under **Service endpoints → Relay**.
 - A network on your own machine or local network (`localhost`, `192.168.…`) can
   only be served by a relay that can reach it. On a relay that only you can
   reach, set `VELA_RELAY_ALLOW_PRIVATE_RPC=true` and put the node's address in
-  `VELA_RELAY_EXECUTOR_RPC_URLS`; the relay's [RPC notes](https://github.com/mondaylabsltd/vela-relay/blob/main/docs/rpc.md) explain both.
+  `VELA_RELAY_EXECUTOR_RPC_URLS`; the relay's [RPC notes](https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/docs/rpc.md) explain both.
   Vela's own relay never calls a private address.
 
 ## What needs no service

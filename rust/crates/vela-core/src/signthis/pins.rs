@@ -86,7 +86,7 @@ pub fn web_has_paste() -> bool {
 }
 
 /// SignThis's Chrome extension: the id Chrome derives from `extension.pub`
-/// at the root of the SignThis repository (`DEPLOY.md` §1.3).
+/// in SignThis's folder, `services/signthis/extension.pub` (`DEPLOY.md` §1.3).
 pub const EXTENSION_ID: &str = "akjipodoldpmankbgdefhiljmfjeemhl";
 
 /// The origin the browser writes into the extension page's `clientDataJSON`.

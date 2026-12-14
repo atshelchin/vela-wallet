@@ -67,7 +67,7 @@ source: f864bc96c45f
 
 <span id="relay"></span>
 
-中继就是 [vela-relay](https://github.com/mondaylabsltd/vela-relay)（Rust，MIT 许可）。一个部署服务所有链：钱包调用 `https://your-relay/<chainId>`。它必须是 vela-relay——钱包用一个 Vela 专用的方法请求手续费报价，通用的 ERC-4337 bundler 没有实现这个方法。
+中继就是 [vela-relay](https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay)（Rust，MIT 许可）。一个部署服务所有链：钱包调用 `https://your-relay/<chainId>`。它必须是 vela-relay——钱包用一个 Vela 专用的方法请求手续费报价，通用的 ERC-4337 bundler 没有实现这个方法。
 
 **你需要**
 
@@ -78,8 +78,8 @@ source: f864bc96c45f
 **Docker**
 
 ```sh
-git clone https://github.com/mondaylabsltd/vela-relay
-cd vela-relay
+git clone https://github.com/mondaylabsltd/vela-wallet
+cd vela-wallet/services/vela-relay
 cp .env.example .env
 # in .env: VELA_RELAY_IGGY_URL, VELA_RELAY_REDIS_URL, OPERATOR_SECRET,
 # and VELA_RELAY_IMAGE set to a release image you trust (see docs/docker.md)
@@ -114,7 +114,7 @@ curl https://your-relay/v1/treasury/100   # your treasury address on Gnosis, and
 - 钱包支付的手续费会进入你的金库。无论你用哪个中继，钱包计算手续费的方式都一样（见[网络与费用](/zh/docs/networks-and-fees)）。
 - 在更改中继之前添加的自定义网络，会保留它添加时的中继地址。
 - 对你的钱包来说，中继只是一个普通的 bundler：它不代付任何费用。你的钱包在以太坊上的第一笔交易——也就是把它保存到以太坊的那笔——和其他交易一样，从钱包自己的余额里支付（在以太坊上：ETH，或一种支持的稳定币——USDC、USDT、DAI 或 PYUSD）。中继的 README 列出了你所运行版本的各项设置，包括它从哪里读取每条链的信息。
-- 运行在你自己机器或局域网上的网络（`localhost`、`192.168.…`）只能由能访问到它的中继来服务。在只有你能访问的中继上，设置 `VELA_RELAY_ALLOW_PRIVATE_RPC=true`，并把节点地址填进 `VELA_RELAY_EXECUTOR_RPC_URLS`；中继的 [RPC 说明](https://github.com/mondaylabsltd/vela-relay/blob/main/docs/rpc.md)解释了这两项。Vela 自己的中继从不调用私有地址。
+- 运行在你自己机器或局域网上的网络（`localhost`、`192.168.…`）只能由能访问到它的中继来服务。在只有你能访问的中继上，设置 `VELA_RELAY_ALLOW_PRIVATE_RPC=true`，并把节点地址填进 `VELA_RELAY_EXECUTOR_RPC_URLS`；中继的 [RPC 说明](https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/docs/rpc.md)解释了这两项。Vela 自己的中继从不调用私有地址。
 
 ## 哪些不需要服务
 

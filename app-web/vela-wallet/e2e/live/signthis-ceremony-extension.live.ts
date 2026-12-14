@@ -14,7 +14,7 @@
  *     bunx playwright test -c playwright.live.config.ts e2e/live/signthis-ceremony-extension.live.ts
  *
  * `SIGNTHIS_EXTENSION` is a SignThis extension package as built (`dist/extension`
- * of the SignThis repository), or one assembled from a release's three files
+ * of `services/signthis`), or one assembled from a release's three files
  * and the same manifest — the run says which `H` it loaded. Each browser gets
  * its own copy, changed in one line of its manifest only: `getvela.app`'s host
  * permission granted at install instead of asked on a click (a headless

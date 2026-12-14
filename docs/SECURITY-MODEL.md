@@ -710,9 +710,11 @@ below with that condition.
   the job, so today no module served by wallet.getvela.app has an attestation and
   `gh attestation verify` on it fails. It can succeed only after this branch is merged to `main`
   and that run's container build matches (G5).
-- **SignThis**: not built here; the wallet opens only the release versions it pins, checked by
-  hash before every signature (§6.7), and SignThis's own repository documents its reproducible
-  build.
+- **SignThis**: its source is `services/signthis`, but the wallet's build does not build it; the
+  wallet opens only the release versions it pins, checked by hash before every signature (§6.7).
+  `services/signthis/DEPLOY.md` documents its reproducible build, and CI
+  (`.github/workflows/signthis.yml`) rebuilds every release in `services/signthis/releases.json`
+  from its source commit and checks its hash.
 - **The rest of the web wallet's JavaScript** is built by Vite on Cloudflare and is **not**
   compared byte for byte.
 - **Release files** (the extension zip and `SHA256SUMS`) carry GitHub build-provenance

@@ -82,6 +82,8 @@ and shipped: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 | [`app-web/vela-wallet`](app-web/vela-wallet/README.md) | Web wallet and the Chrome extension (distributed from Releases and loaded unpacked — not on any store) | `bun install && bun run dev` |
 | [`app-web/getvela.app`](app-web/getvela.app) | The website and the user docs | `bun install && bun run dev` |
 | [`scripts/`](scripts/package.json) | Generators and CI gates the apps share | [Tooling](docs/ARCHITECTURE.md#tooling) |
+| [`services/signthis`](services/signthis/DEPLOY.md) | SignThis: the page where a signature is confirmed, and its Chrome extension | `bun test` in `services/signthis` |
+| [`services/vela-relay`](services/vela-relay/README.md) | Vela Relay: the ERC-4337 bundler that sends your transactions and collects the fee you signed | `cargo test --workspace --exclude vela-relay-cf` in `services/vela-relay` |
 | [`specs/`](specs/) | Every feature's spec, plan and delivery report, numbered in order | the latest one |
 
 The quickest look at the whole thing is the web wallet; its README lists the
@@ -89,9 +91,9 @@ prerequisites.
 
 ## Run the whole stack
 
-| Service | Repository | Does |
+| Service | Where | Does |
 | --- | --- | --- |
-| Relay | [vela-relay](https://github.com/mondaylabsltd/vela-relay) | Submits your UserOperations and collects the fee you signed |
+| Relay | [`services/vela-relay`](services/vela-relay/README.md) | Submits your UserOperations and collects the fee you signed |
 
 MIT, on Docker or Cloudflare Workers. Point an app at it in **Settings →
 Service Endpoints**. Run your own relay and the fee your wallet signs goes to
@@ -102,6 +104,24 @@ Ethereum (wallets made before that change are read from the Gnosis registry
 contract, read only). The one thing you can't replace is the passkeys' domain,
 `getvela.app`: the [self-hosting guide](https://getvela.app/docs/self-hosting)
 walks through every service and the ways around that.
+
+## Recovering Vela from this repository
+
+Everything needed to reach your assets builds from this one repository. The
+services that used to live in their own repositories moved here with their full
+history; this is their only source now. Each is MIT and builds on its own from
+its folder.
+
+| Service | Folder | What it is | Build and deploy it yourself |
+| --- | --- | --- | --- |
+| SignThis | [`services/signthis`](services/signthis) | The page where each signature is confirmed (the web wallet confirms only there), its site, and its Chrome extension. Static files, no server code. | `bun run build.ts --outdir out` prints the page's hash `H`; `wrangler deploy` (or `--config deployments/getvela.wrangler.jsonc` for `signthis.getvela.app`). `bun run reproduce` rebuilds every release in `releases.json` from its source commit and checks its `H`. See [DEPLOY.md](services/signthis/DEPLOY.md). |
+| Vela Relay | [`services/vela-relay`](services/vela-relay) | The ERC-4337 bundler: sends your transactions and collects the fee you signed. | Docker ([docs/docker.md](services/vela-relay/docs/docker.md)) or Cloudflare Workers ([docs/cloudflare.md](services/vela-relay/docs/cloudflare.md)); configuration in its [README](services/vela-relay/README.md). |
+
+The wallet opens a SignThis page only if its `H` is one the wallet pins
+(`rust/crates/vela-core/src/signthis/pins.rs`). The same source commit gives the
+same `H` on any machine, so a page you build and host yourself is accepted, and
+DEPLOY.md §2 says which passkeys a page on your own host can use. A relay you
+run is entered in **Settings → Service endpoints**.
 
 ## Security
 
@@ -173,7 +193,7 @@ Configure custom endpoints in **Settings > Advanced > Service Endpoints**.
 
 | Service             | Description                               | Repository                                                              |
 | ------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| **Bundler Service** | ERC-4337 transaction bundler, gas quotes  | [mondaylabsltd/vela-relay](https://github.com/mondaylabsltd/vela-relay) |
+| **Bundler Service** | ERC-4337 transaction bundler, gas quotes  | [`services/vela-relay`](services/vela-relay/README.md) |
 
 It exposes a `/api/health` endpoint. The wallet validates three checks before accepting a custom endpoint:
 
@@ -244,4 +264,5 @@ a star helps other developers find it.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Each service under `services/` carries its own
+MIT `LICENSE`.

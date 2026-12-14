@@ -6,7 +6,7 @@
  * extension whose rpId setting is not `getvela.app`.
  *
  *   bun run dev --port 5173
- *   (SignThis repo) bun run build-extension.ts --outdir <dir>
+ *   (services/signthis) bun run build-extension.ts --outdir <dir>
  *   SIGNTHIS_EXTENSION=<dir>/extension bunx playwright test -c playwright.live.config.ts \
  *     e2e/live/signthis-extension-offer.live.ts
  *

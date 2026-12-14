@@ -12,7 +12,11 @@
 //! eth_getCode(address) on chain 1, asked of two independent providers
 //! (activation_from_answers):
 //!   both code (two providers) ─► Active    (cached on the account, for good)
-//!   own deploying receipt     ─► Active    (cached; no second node needed)
+//!   own deploying operation   ─► Active    (cached; no second node needed —
+//!     read back through the wallet's own RPC pool: UserOperationEvent with
+//!     success = 1 and AccountDeployed for its userOpHash and the account,
+//!     and the SafeProxy's code. The relay's receipt only names the
+//!     transaction to read; it is never proof.)
 //!   empty (any one)           ─► NotActive (read again next time; only refuses)
 //!   code + empty              ─► Unknown   (disagreed: logged, never picked)
 //!   code + no second answer   ─► Unknown   (read again; never cached)
@@ -178,12 +182,43 @@ pub struct EndpointAnswer {
     pub answer: ChainAnswer,
 }
 
+/// keccak256 of a Safe v1.4.1 SafeProxy's runtime code — what
+/// `eth_getCode(account)` hashes to once the account is deployed
+/// (VELA-ACCOUNT-001 `parameters.json` → `account.proxyRuntimeCodeKeccak`;
+/// pinned to [`crate::safe::safe_proxy_runtime_code`] by a test).
+pub const SAFE_PROXY_RUNTIME_KECCAK: &str =
+    "0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c";
+
+fn no_answer() -> ChainAnswer {
+    ChainAnswer::Unreachable
+}
+
+/// The account's own deploying operation on chain 1, read back through the
+/// wallet's OWN RPC pool — never the relay. The relay's receipt may tell the
+/// shell which transaction to read (its hash); what that transaction holds,
+/// and the account's code, are what a pool endpoint answered.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct DeployingOperation {
+    /// The userOpHash the wallet submitted the operation under.
+    #[serde(default)]
+    pub user_op_hash: String,
+    /// That transaction's logs as a pool endpoint returned them
+    /// (`eth_getTransactionReceipt`'s `logs`, or `eth_getLogs`' result).
+    #[serde(default)]
+    #[cfg_attr(feature = "bindings", ts(type = "Array<unknown>"))]
+    pub logs: Vec<serde_json::Value>,
+    /// `eth_getCode(address, "latest")` on chain 1, through the pool.
+    #[serde(default = "no_answer")]
+    pub code: ChainAnswer,
+}
+
 /// Everything a shell knows, at one moment, about whether `address` is active
 /// on Ethereum — what [`activation_from_answers`] judges.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct ActivationAnswers {
-    /// The wallet's address (the receipt must be its own).
+    /// The wallet's address (the deploying operation must be its own).
     #[serde(default)]
     pub address: String,
     /// Each endpoint's `eth_getCode(address, "latest")` answer on chain 1.
@@ -194,12 +229,16 @@ pub struct ActivationAnswers {
     /// read (`corroborate::Standing::OwnNode`).
     #[serde(default)]
     pub own_node_only: bool,
-    /// The wallet's own user operation receipts on chain 1 the shell holds, as
-    /// the bundler gave them (`eth_getUserOperationReceipt`'s `result`); one
-    /// that proves the deploy ([`receipt_proves_active`]) is enough.
+    /// The wallet's own operations on chain 1, each read back through the
+    /// RPC pool ([`DeployingOperation`]); one whose events and code prove the
+    /// deploy ([`deployment_proves_active`]) is enough. A bundler's receipt is
+    /// not an input: it is the relay's word (A.6, A.13.9).
     #[serde(default)]
-    #[cfg_attr(feature = "bindings", ts(optional, type = "Array<unknown>"))]
-    pub receipts: Vec<serde_json::Value>,
+    #[cfg_attr(
+        feature = "bindings",
+        ts(optional, as = "Option<Vec<DeployingOperation>>")
+    )]
+    pub deployments: Vec<DeployingOperation>,
 }
 
 /// What an activation stands on.
@@ -207,15 +246,16 @@ pub struct ActivationAnswers {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum ActivationBasis {
-    /// The wallet's own successful deploying user operation on chain 1.
-    Receipt,
+    /// The wallet's own deploying operation on chain 1, read through its own
+    /// RPC pool: the events and the SafeProxy's code ([`DeployingOperation`]).
+    OwnDeployment,
     /// Two (or more) independent providers said the same.
     Corroborated,
     /// The person's own node, alone, by their choice.
     OwnNode,
-    /// One provider said it; nobody independent confirmed.
+    /// One source said it; nobody independent confirmed.
     Single,
-    /// Independent providers said different things — logged, never picked.
+    /// Independent answers said different things — logged, never picked.
     Disagreed,
     /// Nobody answered.
     Unanswered,
@@ -233,54 +273,95 @@ fn hex_eq(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
-/// Does `receipt` — a user operation receipt from chain 1 — prove that
-/// `address` was deployed there: the operation succeeded, its sender is
-/// `address`, and the EntryPoint logged `AccountDeployed` for that sender?
+/// `text` is `0x` and `bytes` bytes of hex.
+fn is_hex_of(text: &str, bytes: usize) -> bool {
+    text.trim()
+        .strip_prefix("0x")
+        .is_some_and(|body| body.len() == bytes * 2 && body.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// Does `code` — an `eth_getCode` result — hash to the SafeProxy's runtime
+/// code ([`SAFE_PROXY_RUNTIME_KECCAK`])?
 #[must_use]
-pub fn receipt_proves_active(address: &str, receipt: &serde_json::Value) -> bool {
+pub fn is_safe_proxy_code(code: &str) -> bool {
+    is_code(code)
+        && crate::primitives::from_hex(code.trim()).is_ok_and(|bytes| {
+            hex_eq(
+                &crate::primitives::to_hex(&crate::primitives::keccak256(&bytes), true),
+                SAFE_PROXY_RUNTIME_KECCAK,
+            )
+        })
+}
+
+/// Do `read`'s logs show `address`'s own deploying operation succeed on
+/// chain 1: the EntryPoint's `UserOperationEvent` for `read.user_op_hash` and
+/// `address` with `success` = 1, and its `AccountDeployed` for the same hash
+/// and account, in one transaction, neither log removed by a reorg?
+#[must_use]
+pub fn deployment_events_prove(address: &str, read: &DeployingOperation) -> bool {
     let address = address.trim();
-    let body = address.strip_prefix("0x").unwrap_or(address);
-    if body.len() != 40 || !body.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !is_hex_of(address, 20) || !is_hex_of(&read.user_op_hash, 32) {
         return false;
     }
-    if receipt.get("success").and_then(serde_json::Value::as_bool) != Some(true) {
-        return false;
-    }
-    if !receipt
-        .get("sender")
-        .and_then(serde_json::Value::as_str)
-        .is_some_and(|sender| hex_eq(sender, address))
-    {
-        return false;
-    }
-    let padded = format!("0x{:0>64}", body.to_ascii_lowercase());
-    let deployed = |log: &serde_json::Value| {
-        let from_entry_point = log
-            .get("address")
+    let padded = format!("0x{:0>64}", address[2..].to_ascii_lowercase());
+    let field = |log: &serde_json::Value, key: &str| {
+        log.get(key)
             .and_then(serde_json::Value::as_str)
-            .is_some_and(|a| hex_eq(a, crate::safe::ENTRY_POINT));
-        let topics = log.get("topics").and_then(serde_json::Value::as_array);
-        let topic = |i: usize| {
-            topics
-                .and_then(|t| t.get(i))
-                .and_then(serde_json::Value::as_str)
-        };
-        from_entry_point
-            && topic(0).is_some_and(|t| hex_eq(t, ACCOUNT_DEPLOYED_TOPIC))
-            && topic(2).is_some_and(|t| hex_eq(t, &padded))
+            .map(str::to_owned)
     };
-    let logs = |v: Option<&serde_json::Value>| {
-        v.and_then(serde_json::Value::as_array)
-            .is_some_and(|logs| logs.iter().any(deployed))
+    // The EntryPoint's log `topic0` for this operation and account, with the
+    // transaction it is in.
+    let event = |log: &serde_json::Value, topic0: &str| -> Option<String> {
+        let topics = log.get("topics").and_then(serde_json::Value::as_array)?;
+        let topic = |i: usize| topics.get(i).and_then(serde_json::Value::as_str);
+        let ours = field(log, "address").is_some_and(|a| hex_eq(&a, crate::safe::ENTRY_POINT))
+            && log.get("removed").and_then(serde_json::Value::as_bool) != Some(true)
+            && topic(0).is_some_and(|t| hex_eq(t, topic0))
+            && topic(1).is_some_and(|t| hex_eq(t, &read.user_op_hash))
+            && topic(2).is_some_and(|t| hex_eq(t, &padded));
+        ours.then(|| field(log, "transactionHash"))
+            .flatten()
+            .filter(|tx| is_hex_of(tx, 32))
     };
-    logs(receipt.get("logs")) || logs(receipt.get("receipt").and_then(|r| r.get("logs")))
+    // `UserOperationEvent`'s data: nonce, success, actualGasCost,
+    // actualGasUsed — `success` is the second word.
+    let succeeded = |log: &serde_json::Value| {
+        field(log, "data").is_some_and(|data| {
+            data.trim()
+                .strip_prefix("0x")
+                .and_then(|body| body.get(64..128))
+                .is_some_and(|word| {
+                    word.len() == 64 && word[..63].chars().all(|c| c == '0') && word.ends_with('1')
+                })
+        })
+    };
+    let operations: Vec<String> = read
+        .logs
+        .iter()
+        .filter(|log| succeeded(log))
+        .filter_map(|log| event(log, crate::user_op::USER_OPERATION_EVENT_TOPIC))
+        .collect();
+    read.logs
+        .iter()
+        .filter_map(|log| event(log, ACCOUNT_DEPLOYED_TOPIC))
+        .any(|tx| operations.iter().any(|op| hex_eq(op, &tx)))
+}
+
+/// Does `read` prove `address` deployed on Ethereum: its events
+/// ([`deployment_events_prove`]) and the SafeProxy's code at the address
+/// ([`is_safe_proxy_code`]), both as the wallet's own RPC pool answered?
+#[must_use]
+pub fn deployment_proves_active(address: &str, read: &DeployingOperation) -> bool {
+    deployment_events_prove(address, read) && read.code.result().is_some_and(is_safe_proxy_code)
 }
 
 /// THE activation rule: may the wallet be called active on Ethereum, from
 /// what the shell holds now?
 ///
 /// ```text
-/// own deploying receipt on chain 1 (success, sender, AccountDeployed) ─► Active    (receipt)
+/// own deploying operation, read through the wallet's own RPC pool (never the relay):
+///   UserOperationEvent success = 1 + AccountDeployed (its userOpHash, the account,
+///   one transaction) + the SafeProxy's code      ─► Active    (own_deployment)
 /// providers (by registrable domain; the same one twice counts once):
 ///   code from one AND empty from another ─► Unknown   (disagreed — logged, never picked)
 ///   code from ≥ 2                        ─► Active    (corroborated)
@@ -288,6 +369,9 @@ pub fn receipt_proves_active(address: &str, receipt: &serde_json::Value) -> bool
 ///   code from 1, nobody else answered    ─► Unknown   (single — retry; never cached)
 ///   empty from ≥ 1                       ─► NotActive (it is never cached and only refuses)
 ///   nobody answered                      ─► Unknown   (unanswered)
+/// the events, but not the SafeProxy's code, and the providers short of Active:
+///                                        ─► Unknown   (disagreed when some read
+///                                                      says no or other code; else single)
 /// ```
 #[must_use]
 pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading {
@@ -296,11 +380,11 @@ pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading
 
     let reading = |activation, basis| ActivationReading { activation, basis };
     if answers
-        .receipts
+        .deployments
         .iter()
-        .any(|receipt| receipt_proves_active(&answers.address, receipt))
+        .any(|read| deployment_proves_active(&answers.address, read))
     {
-        return reading(Activation::Active, ActivationBasis::Receipt);
+        return reading(Activation::Active, ActivationBasis::OwnDeployment);
     }
     let mut code = BTreeSet::new();
     let mut empty = BTreeSet::new();
@@ -311,7 +395,7 @@ pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading
             Activation::Unknown => false,
         };
     }
-    match (code.len(), empty.len()) {
+    let providers = match (code.len(), empty.len()) {
         (c, e) if c > 0 && e > 0 => reading(Activation::Unknown, ActivationBasis::Disagreed),
         (c, _) if c >= 2 => reading(Activation::Active, ActivationBasis::Corroborated),
         (1, _) if answers.own_node_only => reading(Activation::Active, ActivationBasis::OwnNode),
@@ -319,7 +403,33 @@ pub fn activation_from_answers(answers: &ActivationAnswers) -> ActivationReading
         (_, 1) => reading(Activation::NotActive, ActivationBasis::Single),
         (_, e) if e >= 2 => reading(Activation::NotActive, ActivationBasis::Corroborated),
         _ => reading(Activation::Unknown, ActivationBasis::Unanswered),
+    };
+    if providers.activation == Activation::Active {
+        return providers;
     }
+    // The events say deployed, the code does not (yet): never Active, and
+    // never "not active" either — the chain's own events stand against it.
+    let evented: Vec<&DeployingOperation> = answers
+        .deployments
+        .iter()
+        .filter(|read| deployment_events_prove(&answers.address, read))
+        .collect();
+    if evented.is_empty() {
+        return providers;
+    }
+    let contradicted = providers.activation == Activation::NotActive
+        || providers.basis == ActivationBasis::Disagreed
+        || evented
+            .iter()
+            .any(|read| read.code.result().is_some_and(|c| !is_safe_proxy_code(c)));
+    reading(
+        Activation::Unknown,
+        if contradicted {
+            ActivationBasis::Disagreed
+        } else {
+            ActivationBasis::Single
+        },
+    )
 }
 
 /// [`activation_from_answers`] over the JSON a shell hands across
@@ -964,35 +1074,175 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_own_deploying_receipt_is_enough() {
-        let topic2 = format!("0x{:0>64}", ADDR[2..].to_ascii_lowercase());
-        let receipt = serde_json::json!({
-            "success": true,
-            "sender": ADDR.to_lowercase(),
-            "logs": [{
+    const OP: &str = "0xabababababababababababababababababababababababababababababababab";
+    const TX: &str = "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+
+    /// The deploying transaction's two EntryPoint logs, as a node returns them.
+    fn deploy_logs(success: bool) -> Vec<serde_json::Value> {
+        let sender = format!("0x{:0>64}", ADDR[2..].to_ascii_lowercase());
+        let word = |n: u8| format!("{n:064x}");
+        vec![
+            serde_json::json!({
                 "address": crate::safe::ENTRY_POINT,
-                "topics": [ACCOUNT_DEPLOYED_TOPIC, format!("0x{}", "ab".repeat(32)), topic2],
-            }],
-        });
-        assert!(receipt_proves_active(ADDR, &receipt));
-        let mut failed = receipt.clone();
-        failed["success"] = serde_json::Value::Bool(false);
-        assert!(!receipt_proves_active(ADDR, &failed));
-        let mut stranger = receipt.clone();
-        stranger["sender"] = "0x0000000000000000000000000000000000000001".into();
-        assert!(!receipt_proves_active(ADDR, &stranger));
-        let mut elsewhere = receipt.clone();
-        elsewhere["logs"][0]["address"] = "0x0000000000000000000000000000000000000002".into();
-        assert!(!receipt_proves_active(ADDR, &elsewhere));
+                "topics": [ACCOUNT_DEPLOYED_TOPIC, OP, sender],
+                "data": format!("0x{:0>64}{:0>64}", "4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67", "0"),
+                "transactionHash": TX,
+                "removed": false,
+            }),
+            serde_json::json!({
+                "address": crate::safe::ENTRY_POINT,
+                "topics": [crate::user_op::USER_OPERATION_EVENT_TOPIC, OP, sender, format!("0x{}", "0".repeat(64))],
+                "data": format!("0x{}{}{}{}", word(0), word(u8::from(success)), word(0), word(9)),
+                "transactionHash": TX,
+                "removed": false,
+            }),
+        ]
+    }
+
+    fn proxy_code() -> ChainAnswer {
+        ChainAnswer::Ok {
+            result: crate::safe::safe_proxy_runtime_code().unwrap_or_default(),
+        }
+    }
+
+    fn deployment(logs: Vec<serde_json::Value>, code: ChainAnswer) -> DeployingOperation {
+        DeployingOperation {
+            user_op_hash: OP.to_owned(),
+            logs,
+            code,
+        }
+    }
+
+    #[test]
+    fn the_proxy_hash_is_the_safe_proxys() {
+        let code = crate::safe::safe_proxy_runtime_code().unwrap_or_default();
+        assert!(is_safe_proxy_code(&code));
+        assert!(!is_safe_proxy_code("0x6080604052"));
+        assert!(!is_safe_proxy_code("0x"));
+        assert!(!is_safe_proxy_code("nonsense"));
+    }
+
+    #[test]
+    fn the_own_deploying_operation_read_through_the_pool_is_enough() {
+        let proven = deployment(deploy_logs(true), proxy_code());
+        assert!(deployment_events_prove(ADDR, &proven));
+        assert!(deployment_proves_active(ADDR, &proven));
         let mut with = answers(&[]);
-        with.receipts = vec![failed, receipt];
+        with.deployments = vec![proven.clone()];
         assert_eq!(
             activation_from_answers(&with),
             ActivationReading {
                 activation: Activation::Active,
-                basis: ActivationBasis::Receipt
+                basis: ActivationBasis::OwnDeployment
             }
+        );
+
+        // The operation failed: no proof.
+        let failed = deployment(deploy_logs(false), proxy_code());
+        assert!(!deployment_events_prove(ADDR, &failed));
+        // Another operation's hash, another account, another contract, a
+        // reorged log, two transactions: no proof.
+        let mut other_op = proven.clone();
+        other_op.user_op_hash = format!("0x{}", "ef".repeat(32));
+        assert!(!deployment_events_prove(ADDR, &other_op));
+        assert!(!deployment_events_prove(
+            "0x0000000000000000000000000000000000000001",
+            &proven
+        ));
+        let mut elsewhere = proven.clone();
+        elsewhere.logs[0]["address"] = "0x0000000000000000000000000000000000000002".into();
+        assert!(!deployment_events_prove(ADDR, &elsewhere));
+        let mut reorged = proven.clone();
+        reorged.logs[1]["removed"] = true.into();
+        assert!(!deployment_events_prove(ADDR, &reorged));
+        let mut split = proven.clone();
+        split.logs[1]["transactionHash"] = format!("0x{}", "12".repeat(32)).into();
+        assert!(!deployment_events_prove(ADDR, &split));
+        // One event alone is no proof.
+        let mut half = proven.clone();
+        half.logs.truncate(1);
+        assert!(!deployment_events_prove(ADDR, &half));
+        // Nothing read: no proof.
+        assert!(!deployment_events_prove(
+            ADDR,
+            &deployment(vec![], proxy_code())
+        ));
+
+        // The events, but no code (or another code, or no answer): never
+        // Active, never "not active".
+        for (code, basis) in [
+            (
+                ChainAnswer::Ok {
+                    result: "0x".into(),
+                },
+                ActivationBasis::Disagreed,
+            ),
+            (
+                ChainAnswer::Ok {
+                    result: "0x6080604052".into(),
+                },
+                ActivationBasis::Disagreed,
+            ),
+            (ChainAnswer::Unreachable, ActivationBasis::Single),
+        ] {
+            let mut no_code = answers(&[]);
+            no_code.deployments = vec![deployment(deploy_logs(true), code)];
+            assert_eq!(
+                activation_from_answers(&no_code),
+                ActivationReading {
+                    activation: Activation::Unknown,
+                    basis
+                }
+            );
+        }
+        // …even when the providers read no code.
+        let mut lagging = answers(&[
+            (
+                "rpc.alpha.example",
+                ChainAnswer::Ok {
+                    result: "0x".into(),
+                },
+            ),
+            (
+                "node.beta.example",
+                ChainAnswer::Ok {
+                    result: "0x".into(),
+                },
+            ),
+        ]);
+        lagging.deployments = vec![deployment(deploy_logs(true), ChainAnswer::Unreachable)];
+        assert_eq!(
+            activation_from_answers(&lagging),
+            ActivationReading {
+                activation: Activation::Unknown,
+                basis: ActivationBasis::Disagreed
+            }
+        );
+        // A deployment that proves nothing leaves the providers' word.
+        let mut nothing = answers(&[(
+            "rpc.alpha.example",
+            ChainAnswer::Ok {
+                result: "0x".into(),
+            },
+        )]);
+        nothing.deployments = vec![failed, other_op];
+        assert_eq!(
+            activation_from_answers(&nothing).activation,
+            Activation::NotActive
+        );
+    }
+
+    #[test]
+    fn a_relay_receipt_is_no_input() {
+        // The bundler's receipt is the relay's word: the shape that once
+        // stood alone is no longer read at all.
+        let relay_says = format!(
+            r#"{{"address":"{ADDR}","answers":[],"receipts":[{{"success":true,"sender":"{ADDR}","logs":{logs}}}]}}"#,
+            logs = serde_json::Value::from(deploy_logs(true))
+        );
+        assert_eq!(
+            activation_from_answers_json(&relay_says),
+            r#"{"activation":"unknown","basis":"unanswered"}"#
         );
         assert_eq!(
             activation_from_answers_json("nope"),

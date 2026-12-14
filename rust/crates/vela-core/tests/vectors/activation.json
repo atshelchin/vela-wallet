@@ -1,5 +1,5 @@
 {
- "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own receipts on chain 1 when held: Active needs two independent providers (or the own deploying receipt, or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\"). `activate_card` (rewritten 2026-12-07) takes the activation quote's FeeView (`fee_view`, null before a quote) and answers each coin's fee and whether Save to Ethereum is shown (some coin's balance covers its fee) — no fee or amount is drawn on the card.",
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own deploying operation read back through its own RPC pool when it has one (`deployments`): Active needs two independent providers (or that operation's `UserOperationEvent` with success = 1 and `AccountDeployed` for its userOpHash and the account, in one transaction, with the SafeProxy's code at the address — basis `own_deployment` — or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\"). `activate_card` (rewritten 2026-12-07) takes the activation quote's FeeView (`fee_view`, null before a quote) and answers each coin's fee and whether Save to Ethereum is shown (some coin's balance covers its fee) — no fee or amount is drawn on the card. Rewritten 2026-12-14: a bundler's receipt (`receipts`, the relay's word) is no longer an input and proves nothing — the client reads its deploying operation's events and code through its own RPC, as A.13.9 requires of agents; events without the SafeProxy's code are `unknown`.",
  "cases": [
   {
    "name": "code-present",
@@ -516,7 +516,7 @@
    }
   },
   {
-   "name": "answers-own-receipt",
+   "name": "answers-relay-receipt-alone-is-no-proof",
    "fn": "activation_from_answers",
    "input": {
     "answers": {
@@ -536,20 +536,62 @@
           "0xabababababababababababababababababababababababababababababababab",
           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
          ],
-         "data": "0x"
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
         }
-       ]
+       ],
+       "receipt": {
+        "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "logs": [
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+          ],
+          "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         },
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+           "0x0000000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         }
+        ]
+       }
       }
      ]
     }
    },
    "expect": {
-    "activation": "active",
-    "basis": "receipt"
+    "activation": "unknown",
+    "basis": "unanswered"
    }
   },
   {
-   "name": "answers-failed-receipt-is-no-proof",
+   "name": "answers-relay-receipt-and-one-provider-is-no-proof",
    "fn": "activation_from_answers",
    "input": {
     "answers": {
@@ -568,7 +610,7 @@
        "userOpHash": "0xabababababababababababababababababababababababababababababababab",
        "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
        "sender": "0x762EdA60D3B68755c271D608644650278f88329F",
-       "success": false,
+       "success": true,
        "logs": [
         {
          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
@@ -577,9 +619,51 @@
           "0xabababababababababababababababababababababababababababababababab",
           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
          ],
-         "data": "0x"
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
         }
-       ]
+       ],
+       "receipt": {
+        "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "logs": [
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+          ],
+          "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         },
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+           "0x0000000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         }
+        ]
+       }
       }
      ]
     }
@@ -590,7 +674,317 @@
    }
   },
   {
-   "name": "answers-someone-elses-receipt-is-no-proof",
+   "name": "answers-own-deployment-read-through-the-pool",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "own_deployment"
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-but-no-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed"
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-but-other-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed"
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-code-unanswered",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-but-providers-read-no-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed"
+   }
+  },
+  {
+   "name": "answers-own-deployment-other-user-op-hash-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-own-deployment-other-user-op-hash-no-code",
    "fn": "activation_from_answers",
    "input": {
     "answers": {
@@ -604,12 +998,9 @@
        }
       }
      ],
-     "receipts": [
+     "deployments": [
       {
-       "userOpHash": "0xabababababababababababababababababababababababababababababababab",
-       "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
-       "sender": "0x0000000000000000000000000000000000000001",
-       "success": true,
+       "user_op_hash": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
        "logs": [
         {
          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
@@ -618,9 +1009,139 @@
           "0xabababababababababababababababababababababababababababababababab",
           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
          ],
-         "data": "0x"
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
         }
-       ]
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-own-deployment-failed-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single"
+   }
+  },
+  {
+   "name": "answers-someone-elses-deployment-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x52908400098527886E0F7030069857D2E4169EE7",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
       }
      ]
     }

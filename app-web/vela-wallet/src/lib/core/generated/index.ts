@@ -81,6 +81,7 @@ export * from './DappChainAsk';
 export * from './DappReading';
 export * from './DappSummary';
 export * from './DappToken';
+export * from './DeployingOperation';
 export * from './DeploymentRead';
 export * from './DepositEntry';
 export * from './DepositItem';

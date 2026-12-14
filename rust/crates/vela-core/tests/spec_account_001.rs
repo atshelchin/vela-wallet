@@ -160,6 +160,11 @@ fn the_code_uses_the_specified_parameters() {
             &primitives::from_hex(&safe::safe_proxy_runtime_code().unwrap()).unwrap()
         ))
     );
+    // A.6: what the client's activation reads the deployed code against.
+    assert_eq!(
+        str_of(&p, "account.proxyRuntimeCodeKeccak"),
+        vela_core::app::activation::SAFE_PROXY_RUNTIME_KECCAK
+    );
     assert_eq!(
         p["account"]["maxKeys"].as_u64(),
         Some(safe::MAX_MULTI_KEYS as u64)
@@ -215,7 +220,7 @@ fn the_code_uses_the_specified_parameters() {
         user_op::USER_OPERATION_EVENT_TOPIC
     );
     // A.13.9: the deploying operation's second event, which "saved" stands on with
-    // `UserOperationEvent` (`activation::receipt_proves_active` reads the same topic).
+    // `UserOperationEvent` (`activation::deployment_events_prove` reads both, through the wallet's own RPC).
     assert_eq!(
         str_of(&p, "userOperation.accountDeployedTopic"),
         ACCOUNT_DEPLOYED_TOPIC

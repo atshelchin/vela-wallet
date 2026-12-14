@@ -14,12 +14,12 @@ with more certainty than its evidence. "Undetermined" is never rendered as
 
 ## Audiences
 
-| Who                                         | How                                                                                                 | Where it runs                                | Price                                           |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------- |
-| A person                                    | the web app (`/`, `/inspect`)                                                                       | their own browser (wasm core + revm)         | free, no login                                  |
-| A person wanting plain-language explanation | "Explain" in the web app                                                                            | report from their browser, LLM on our server | sub3 login + subscription                       |
-| An agent                                    | `POST /api/v1/inspect`                                                                              | our Worker (same wasm core)                  | x402 via sub3 (credit packs), or a subscription |
-| Another app (wallet, dapp)                  | the same HTTP API from its backend; or `/embed` in an iframe (runs in the end user's browser, free) | Worker / user's browser                      | as above / free                                 |
+| Who                                         | How                                                                                                 | Where it runs                                | Price                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------ |
+| A person                                    | the web app (`/`, `/inspect`)                                                                       | their own browser (wasm core + revm)         | free, no login                             |
+| A person wanting plain-language explanation | "Explain" in the web app                                                                            | report from their browser, LLM on our server | sub3 login + a plan: 1 point a request     |
+| An agent                                    | `POST /api/v1/inspect`                                                                              | our Worker (same wasm core)                  | 1 point a call; a plan, topped up by packs |
+| Another app (wallet, dapp)                  | the same HTTP API from its backend; or `/embed` in an iframe (runs in the end user's browser, free) | Worker / user's browser                      | as above / free                            |
 
 ## Parts and owners (disjoint files)
 
@@ -31,6 +31,10 @@ with more certainty than its evidence. "Undetermined" is never rendered as
   `src/routes/inspect/**`, `src/routes/embed/**`, `src/routes/docs/**`,
   `src/routes/account/**`, `src/lib/components/**`, `src/lib/ui/**`,
   `src/lib/account/**`, `src/app.css`/`src/app.html`, `static/**`).
+- **SignThis requests** (`src/lib/signthis/**`, `src/lib/vendor/signthis/**`): a
+  SignThis signing request (signthis.dev) read, its challenge built and its engine
+  request derived; the hooks it needs in others' files are listed, line by line, in
+  "SignThis requests" at the end of this file.
 - Nobody edits `rust/**` or `src/lib/core/**` (generated types and the shell)
   without writing it down here first.
   - Engine + API (2026-11-20, second review, at the coordinator's request):
@@ -467,7 +471,7 @@ reasoning off, routed to the lowest-latency endpoint, usage accounting on):
   writer fills each with at most one line (`{topic, text, cites}`, temperature 0) or leaves
   it empty ("not supported by the source"); a line on anything else is dropped; order T1,
   T2, T3. No topic: no model is asked (`nothing_to_add`). `AiUsage.topics` records each
-  topic, filled or not, with the reason. `CLAIMS_VERSION` = claims-v7-exact-inputs (renderings: zh glossary, one re-render with the reason before an English fallback; T1 never names internal functions).
+  topic, filled or not, with the reason. `CLAIMS_VERSION` = claims-v9-whose-assets (T3 says whose assets move when the code runs as the account; T1 also for descriptor-titled calls and through a fallback's extension, T3 from the named party's source, T4 typed data, the verifier's cardConflict; renderings: zh glossary, one re-render with the reason before an English fallback; T1 never names internal functions).
 - Round 21 (one set per report, structurally): the claims are made once per report and
   every locale renders that set. Without a caller's store the isolate keeps one (bounded
   memory), and a report whose claims are being made is awaited, never made again, so one
@@ -553,6 +557,96 @@ env, fetcher?, { store? })` takes the server's `SourceStore` (D1-backed).
   in the caller's region) is `upstream`. Errors carry `usage`.
 - Charge `accepted` and `degraded`; never `nothing_to_add`, `unfaithful`, `upstream`, `too_large`.
   Persist `usage` for every run, failed ones included.
+- Typed reasons (22 Nov): every failure and every empty answer carries `ExplainReason`
+  (`provider_refused_region`, `provider_refused`, `provider_rate_limited`, `provider_error`,
+  `provider_timeout`, `provider_unreachable`, `model_declined`, `verifier_no_verdict`,
+  `writer_rejected:<rule>`, `verifier_rejected`, `deadline`, `cancelled`, `deterministic_skip`,
+  `no_topic`, `nothing_new`, …): in `ExplainError.reason`, `AiUsage.reason`, the API error body
+  (`reason`, also `meta.explanationError.reason`), `ai_runs.reason` (migration 0007, written by
+  a separate UPDATE so an unmigrated database still records the run) and one `ai_failed` log
+  line. A region refusal, a 5xx or a dropped connection is asked again up to twice (300 ms,
+  900 ms) while a call still fits in the deadline; each failed attempt is in `usage`, none is
+  charged. Under a card, no line because lines were refused is `nothing_to_add` with
+  `Explanation.unverified` (the reason): shown as "nothing passed the check" with a retry, never
+  as "nothing to add". The deterministic skip and the topic preconditions live in
+  `explain/skip.ts` (`certainSkipOf`): the server decides them before any source fetch, the
+  browser before asking at all; `Explanation.skipKind` says which (`said`, `no_code` for a
+  sign-in, `no_topic`), each worded differently on screen.
+- Beyond the called contract (22 Nov, round 2), one source path for all of it
+  (`source/context.ts`, sections carry a `role`):
+  - **T1** also for `DescribedCall`: the descriptor's title is its publisher's claim, the source
+    the independent reading.
+  - **A fallback's extension:** a called function the fetched code does not define, which the
+    fallback hands by delegatecall to code the contract names (a public immutable such as
+    Compound III's `extensionDelegate()`, read by one `eth_call` through the server's RPC and
+    said as an Rpc item, or a constant): one hop, read for T1.
+  - **T3:** the one party the card's `later` answer names (spender, operator, delegate,
+    controller, target), fetched from Sourcify when it is no listed protocol, has code and is
+    not already read. Its public functions that move assets or make calls, with their modifiers;
+    the line says who may call them.
+  - **T4:** typed data the core has no model for (`what` SignMessage or Unclear) whose
+    verifying contract's source names the struct's typehash, found by keccak of the type string
+    in the source. It slices the functions using it, and the line says who can submit the
+    signature and what the contract then does. Any recipient or amount must be the message's
+    (`topic_message`).
+  - **Card conflicts:** the verifier names a screen line its cited items falsify
+    (`cardConflict`). Against a Fact or a test run's answer the line is refused
+    (`contradicts_fact`); against an interpretation it is kept with `Statement.conflict`, and the
+    UI shows "AI 读到的源码与卡片的判读不一致" with both.
+  - **Card duties:** under a card, `point_unsaid` (the control change) is the card's duty, not
+    a line's.
+  - **Reader:** reads only the code the call runs (called, extension).
+  - **T3 for code that runs AS an account** (a delegatecall target, a new implementation, a
+    7702 delegate: `what` RunCodeAs / DelegateAccount, `later` MayRunAsAccount, or a Delegate
+    party): the line says whose assets move ("the Safe's ETH and tokens"), never "its" or "it
+    holds" (`topic_whose`). A caller check against a stored owner reads the account's own
+    storage, said as "whoever the Safe's storage holds as owner, not determined here". One
+    fixed in the code (a constant, an immutable) is "one address fixed in the code", never
+    "its owner".
+  - **Round 22 ids:** T4 is for `SignForContract` and `DescribedMessage` (and the older
+    `SignMessage` / `Unclear`), never for typed data the core models (`AuthorizeTransfer`,
+    `CancelAuthorization`, `ApproveSafeMessage`): those are a certain `no_topic` skip.
+  - **Fallback hop:** followed only when T1 can use it (a call the core has no reading for).
+- Round 23 (22 Nov, evening): batches, the widened reach, the skip's reasons, the plain paragraph.
+  - **Batches:** topics apply per call (`overview.calls`): T1 for each call with no reading whose
+    code is read, T3 for the first call that grants or hands over (its own answer names the
+    party), T2 for the failing call (the core's `CallIndex` on `now`). Source sections carry
+    their `calls`; a batch reads the calls with no reading first, standard token calls last (the
+    3-contract cap). At most 3 topics per request (T2, T1 without reading, T3, T4, T1 widened):
+    the 1–3 line ceiling stays per request. Each line is said with its call by code ("Call 2: …",
+    "调用 2：…"), from its topic key (`T1.2`). The card text the writer and verifier see includes
+    each call (`overviewSaid`).
+  - **Widened T1:** any called function whose source a channel has may be asked what it does per
+    its source (`known: true`), unless the card reads it with the token template (an ERC-20 /
+    ERC-721 approve, transfer, transferFrom, setApprovalForAll with the matching reading): those
+    are a certain `said` skip, so the owner pays for no empty run on them. The verifier's `adds`
+    rule is unchanged.
+  - **Skip kinds** (`skip.ts`, shared by browser and server): `said` (the card says everything
+    there is), `no_code` (a plain send to an account without code, a sign-in), `no_source` (the
+    called code's source is not available: `skipContract` names it); a recording's older
+    `no_topic` is worded as `said`. Never a list of what the AI explains.
+  - **The plain paragraph** (`plain-facts.ts`, `server/ai/plain.ts`; "大白话" / "In plain words",
+    graded 推断 / Inference, above the supplement lines): made for every classified request, in
+    parallel with the lines, written natively per locale, one sentence (two at most; 60
+    characters / 45 words each, targets 40 / 30). Every name, number, count, concept and
+    connective must rest on the card's typed facts (`plainSheetOf`), relations only where typed
+    evidence licenses them (`order`, `same_party`, `same_amount`, `destination`, `remains`,
+    `fails_with`; never purpose or "used up"), no verdict, opener, metaphor, filler or lecture,
+    the action's term kept, one gloss from the curated glossary (`plain-glossary.ts`), then a
+    support check by the verifier (fail closed; `padded` fails too). Cached per sheet and locale.
+  - **Round 2 of the paragraph:** written by `DEFAULT_PLAIN_MODEL` (Claude Haiku 5.5;
+    `ELUME_AI_PLAIN_MODEL`, check `ELUME_AI_PLAIN_CHECK_MODEL`), shown the two or three nearest
+    gold examples of its request shape (`plain-gold.ts`). The sheet names each party once, gives
+    who gives and gets what from the typed flow, hides the run when it adds nothing
+    (`runAdds`), and the code fails: mechanics as the subject, a token by its contract's name, an
+    asset by its address, one party under two names, "sent back", an order's assets "to" its
+    settlement contract, an asset "to" an account no typed move sends it to, more than three
+    symbols listed, "it succeeds", a raw argument. Labelled regression set:
+    `server/ai/fixtures/plain-regression.json`.
+  - **One outcome:** `usage.outcome` is `nothing_to_add` (not charged) only when neither the
+    paragraph nor a line survived; otherwise `accepted`. The browser no longer answers a certain
+    skip itself: asked, the server always writes the paragraph; it runs by itself only where a
+    supplement line may come.
 
 ## Contract 2: HTTP API (`/api/v1`)
 
@@ -570,7 +664,7 @@ JSON in, JSON out, CORS open (`*`), bigint as decimal strings.
   "rpc": "https://…",      // optional, https only
   "appData": "…",          // optional CoW document, exact bytes
   "auditors": "0x…,0x…",   // optional ERC-8176 auditors
-  "explain": false,        // optional: also run the AI layer (costs more)
+  "explain": false,        // optional: also run the AI layer (same 1 point, more time)
   "locale": "en" }
 // 200
 { "report": ReportJson,
@@ -578,7 +672,7 @@ JSON in, JSON out, CORS open (`*`), bigint as decimal strings.
   "explanation": Explanation | null,
   "meta": { "complete": true, "pending": [], "elapsedMs": 0, "engine": "elume-core <version>",
             "ranOn": "server", "sources": "trusted-channel",   // never compiled on the server: say so
-            "charged": { "kind": "credits|allowance|free", "amount": 1, "remaining": 41 } } }
+            "charged": { "kind": "plan|pack|free", "points": 1, "left": 41, "frozen": 0 } } }
 ```
 
 A deadline that cuts the run returns 200 with `complete:false` and the pending
@@ -592,12 +686,12 @@ sections named; pending is never reported as absent. Errors:
 The server recomputes `evidence` from the posted report; it never trusts ids from the client.
 
 `GET /api/v1/account` (Bearer) → `{ "address", "membership": {active, tier, level, end} | null,
-"allowance": { "explain": {used, limit}, "inspect": {used, limit} } | null, "credits": number,
-"purchase": { "subscribe": [{item, title, price, url}], "packs": [{item, title, price, credits, url, x402}] },
+"points": { left, plan: {left, used, quota, ends} | null, pack, frozen } | null,
+"purchase": { "subscribe": [{item, title, price, url}], "packs": [{item, title, price, points, needsPlan, url | null, x402}] },
 "billing": "live" | "sandbox" | "off" }`.
 
 `GET /api/v1/config` (public) → `{ "billing": "live"|"sandbox"|"off", "sub3": { "site", "product",
-"loginUrl" } | null, "ai": boolean, "prices": { "inspect": 1, "explain": 2, "inspectExplain": 3 } }`.
+"loginUrl" } | null, "ai": boolean, "prices": { "unit": "point", "perRequest": 1, "planPoints": 300, … } }`.
 
 `GET /api/v1/openapi.json`, `GET /llms.txt` — machine-readable docs for agents.
 
@@ -606,12 +700,19 @@ The server recomputes `evidence` from the posted report; it never trusts ids fro
 - Identity: sub3 session token (EdDSA JWT, `aud` = our origin) as
   `Authorization: Bearer`. Verified with `jose` against sub3's JWKS.
 - Entitlement: `GET {site}/v1/access?product=…&user=…`, cached ≤60 s.
-- Product (env `SUB3_PRODUCT`, e.g. `elume/app`): tier `pro` → a per-cycle
-  allowance (keyed by `cycle.id`): 300 explanations, 1000 server inspections
-  (constants in one config file); pack `credits` → credits kept in our ledger
-  (D1, binding `DB`), credited idempotently per order.
-- Cost: inspect 1, explain 2, inspect+explain 3. Allowance is spent first,
-  then credits. Charged only for a run that returns a report (not for 4xx/5xx).
+- Product (env `SUB3_PRODUCT`, e.g. `elume/app`): tier `pro` → plan points
+  per cycle (keyed by `cycle.id`; `PLAN_POINTS`, 300, in `pricing.ts`), which
+  expire with the cycle; pack `credits` → pack points kept in our ledger (D1,
+  binding `DB`), credited idempotently per order, never expiring, spendable
+  only while a plan is active (a pack tops up a plan; frozen, never lost,
+  without one).
+- One unit, one rule (2026-11-22, the owner's decision): **one request = 1
+  point**. In the browser, inspecting is free; only the AI explanation of a
+  request costs a point. Through the API, every call that returns a report
+  costs 1 point, with or without `explain`. Plan points are spent first, then
+  pack points. Not charged: a failed run, a request that cannot be read, an
+  explanation with nothing to add or nothing passing the checks (`/explain`),
+  and the same request asked again by the same account within 24 hours.
 - No entitlement → 402 in the x402 shape sub3 documents, with links to buy.
 - Env: `SUB3_SITE` (`https://sub3.dev` or `https://sub3.dev/sandbox`),
   `SUB3_PRODUCT`, `APP_ORIGIN`, `ELUME_BILLING` (`off` only for local dev: API
@@ -632,25 +733,25 @@ disagreed, sub3 was followed:
    `PAYMENT-REQUIRED` header and settles the payment. A `PAYMENT-REQUIRED`
    header on our 402 would make a stock x402 client sign a payment and send it
    to us, which we cannot settle. So: no `PAYMENT-REQUIRED` header; body
-   `{ error, code: "payment_required", needed, credits, pending, purchase: [{item,
-name, price, credits, url (x402), checkout}], checkout: [...], subscribe: [...] }`,
+   `{ error, code: "payment_required", reason: "no_points" | "no_plan", needed, left,
+frozen, pending, purchase: [{item, name, price, points, url (x402), checkout}], checkout: [...],
+subscribe: [...] }` (packs only with an active plan, the plan only without one),
    exactly sub3's `purchaseLinks` shape plus elume's fields. `pending > 0` means
    "a payment is confirming: wait, do not pay again". Before every 402 the
    caller's sub3 orders are synced, so a just-paid agent is served on retry.
-2. **Allowance by tier level, not by the key `pro`.** sub3's guidance is never
-   to hard-code item keys; any active tier of level >= 1 gets the allowance
+2. **Plan points by tier level, not by the key `pro`.** sub3's guidance is never
+   to hard-code item keys; any active tier of level >= 1 gets the plan points
    (`src/lib/server/pricing.ts`). The sandbox product has one tier, `pro`.
 3. **`billing` has a fourth value, `"unconfigured"`** in `/api/v1/config` (with
    `sub3: null`), so the UI can tell "paid API not set up" from "billing off".
    `sub3` also carries `api` and `origin` (the token audience an agent signs in
    to). `ai` is `openrouter_key` present.
-4. **`charged`** is `{ kind: "allowance"|"credits"|"mixed"|"free", amount, credits,
-allowance, remaining, allowanceRemaining }`: `amount` is the run's price (1, 2,
-   3), `credits`/`allowance` what was taken from each; `mixed` when both were
-   used. Free: `{ kind: "free", amount: 0, remaining: null }`.
+4. **`charged`** is `{ kind: "plan"|"pack", points: 1, left, frozen }` (where
+   the point came from, what can still be spent), or `{ kind: "free", points: 0,
+reason: "already_counted"|"nothing_to_add"|"billing_off", left }`.
 5. **`inspect` with `explain: true` whose explanation fails** returns 200 with
    the report, `explanation: null` and `meta.explanationError: {code, error}`;
-   only the inspection is charged. (`/api/v1/explain` maps ExplainError to
+   the call costs its one point as without `explain`. (`/api/v1/explain` maps ExplainError to
    HTTP as specified: unfaithful 502, upstream/not_configured 503, too_large 413,
    invalid_request 400; never charged.)
 6. **A request the core cannot classify** (`report.kind: "Failed"`) is a 400
@@ -1311,7 +1412,7 @@ the four layers of `docs/draft.md` §4 cannot be felt anywhere. Decision:
    ("Safe 向 3 个地址付款，共 0.000199 ETH"), never listed one by one. At most
    one request-specific line under it (the single most consequential finding,
    chosen by the core). The AI explanation (1–3 lines) appears here by itself
-   when the visitor is signed in and has allowance or credits; otherwise a
+   when the visitor is signed in and has points to spend; otherwise a
    quiet link. Nothing else: no watch list, no unknown list, no conditions
    block, no tags.
 2. **The four layers — for whoever wants to dig**, each a row with a one-line
@@ -2125,6 +2226,185 @@ StatePruned | AnswerTooLarge | Timeout | Other), message }`, classified by
 refusals` (the trace of the block's earlier transactions refused).
 - Showcase approve-permit2: a new source, index 0 in its block, recorded.
 
+### Core round 22 (the round-5 blind test and review 6; additions only)
+
+- Review 6, finding 1: a registry descriptor is bound through a proxy's
+  implementation only when elume read the implementation itself (an
+  EIP-1967 / EIP-1822 / ZeppelinOS slot, or a minimal proxy's code), never
+  from the contract's own `implementation()` / `masterCopy()` getter, and
+  only when the implementation's code does not DELEGATECALL in turn
+  (`ContractCheck.implementation_delegates: Option<bool>`, new). Otherwise
+  no descriptor is bound and `what` stays `CallFunction` / `CallUnknown`.
+  Regression tests `review6_tests.rs`.
+- Review 6, finding 2: `value::MAX_DECIMALS` (77) and `usable_decimals`;
+  descriptor `metadata.token.decimals`, a `unit` format's `decimals` and a
+  chain directory's `nativeCurrency.decimals` above 77 are refused where
+  they enter; `with_decimals` is total (`12345e-70000`). Fuzz:
+  `clear_signing::tests::hostile_descriptors_and_directories_never_panic`.
+- One source of truth (`inspect/agree.rs`, run after the overview):
+  `brief.when` is `Never` only when `overview.now` fails, graded; a
+  reverted EIP-7702 transaction whose authorization applies is
+  `OnInclusion`, its `DelegateAccount` line without `NotOnThisState`,
+  `what.happens` true and the `Controls` flow edge happening; a run the
+  EntryPoint refused (then ran without it) is `NotDetermined`, its line an
+  ungraded unknown, `now = Refused` ungraded; `When::IfSubmittedTo {
+contract }` (new) for typed data with a verifying contract and for a
+  32-byte `personal_sign` payload; an expired allowance carries
+  `BriefCondition::AlreadyExpired { at }` (new) on its grant and
+  consequence lines, never leads, never feeds `later`, and Permit2's
+  "Unlimited Permit2 allowance" statement says it expired; graded lines
+  leave `brief.unknown` (to `watch`, or into the lead they restate), "Broadcast"
+  is ungraded; one watch line per finding, its contracts as `Party.Target`
+  slots and `Count.Contracts` (new). Invariant over every review set and
+  replay corpus: `agree_tests::the_summaries_agree_with_the_overview_everywhere`.
+- EIP-3009: `GistKind::AuthorizeTransfer` / `CancelAuthorization`,
+  `BriefId` and `OverviewId` of the same names, `later =
+MayTransferWithSignature`; slots `Asset.Give`, `Amount.Give`,
+  `Party.Recipient`, `Party.Caller` (new; ReceiveWithAuthorization),
+  `Account.Owner`, `Time.UsableFrom` (new) / `Time.UsableUntil`,
+  `BriefSlot::AuthorizationNonce { nonce, used: Option<bool> }` (new; from
+  `authorizationState` at the block), `BriefCondition::AmountIsWholeBalance
+{ block }` (new; from `balanceOf(from)`); the domain against the token's
+  `DOMAIN_SEPARATOR()`. Typehashes checked in USDC's FiatTokenV2_2 code.
+  `GistItem.usable_from`, `GistItem.caller` (new, optional).
+- Typed data elume has no model for: `OverviewId::DescribedMessage` (the
+  registry EIP-712 descriptor's reading, `Described` / `Fields` slots,
+  graded as the publisher's), else `OverviewId::SignForContract` when the
+  domain names a verifying contract (never "moves nothing"); Safe's
+  `SafeMessage` is `OverviewId::ApproveSafeMessage` with `Count.Threshold`
+  and `Count.Owners` (new) read at the block; its 32-byte inner message
+  "Data may be a hash" is the point.
+- Authority grants: `SimulationSection.approval_events: [ApprovalEvent {
+token, owner, spender, amount_raw, for_all, basis }]` (new); a run that
+  moved none of the signer's assets and whose last approval from the
+  signer stands is `now = RunEmitsApproval` (new, graded Simulation,
+  `BriefCondition::PerTokenEvent { token }`, new), with `later`
+  `MaySpendAllUntilRevoked` / `MaySpendUpTo` as an inference when nothing
+  else follows; no `NoMovement` item for a non-standard call whose token
+  emitted the signer's approval. Models (`permissions.rs`, sources cited):
+  Comet `allow` / `allowBySig` (CometExt), Morpho Blue `setAuthorization` /
+  `setAuthorizationWithSig`, Aave V3 `approveDelegation` /
+  `delegationWithSig`, each `NameDelegate` (`later = MayActAsDelegate`).
+- D: a sign-in's fields are read by position (`report::siwe_fields`), hosts
+  only for http(s)/ws(s) URIs (`report::uri_host`: backslash, user info,
+  IPv6); a long expiry is 365 days of RFC 3339 time; the URI's other host is
+  `Text.UriHost` (new) on `what` and the point; the "not parsed" wording
+  only when it was not. A proxy created in the run whose implementation slot
+  is set from zero is the fact "Account created with its implementation",
+  not a control change. Precompiles (`contracts::precompile`: 0x01–0x0a,
+  BLS12-381 0x0b–0x11 on Ethereum, P256VERIFY 0x100 on 1 / 10 / 8453 /
+  42161 / 137): the card's fact "Precompile" (`StatementDetail::Precompile
+{ address, name }`, new) and `BriefId::Precompile` with
+  `BriefSlot::Precompile { address, name }` (new), never "no code".
+- E: chain-0 authorizations say a zero address clears the delegation
+  everywhere and that the delegate was looked up on the request's chain
+  only; a uint32 time's largest value (CoW `validTo`) is a date (2106),
+  not never; "One owner can act alone" when a Safe call leaves threshold
+  1; `Note::DuplicateKeys { keys }` and `Note::HiddenCharacters {
+code_points }` (new) as findings; a proxy read at a past block is
+  described "as it was at the block read".
+- Recorded: `fixtures/review/blind5/` (20 cases, `record_blind5_replays`,
+  `ELUME_RECORD_BLIND5=1`, `ELUME_CASE`); joins `REVIEW_SETS`. Helper
+  `dump_sets` (`ELUME_SETS_DUMP=<dir>`).
+
+### Core round 23 (review 6's rest, round 22's gaps, naming; additions only)
+
+- Review 6, 3: an EIP-7702 tuple given with the legacy `v` (27/28) is read
+  as parity `v − 27`; one with a high s is refused as written but its
+  standard s-flip (anyone can make it) is the signer's valid authorization:
+  the signer is named, the delegation can follow (`what = DelegateAccount`),
+  in a transaction that tuple is skipped as written. `Tuple::Signed.form`,
+  `StatementDetail::AuthorizationSigner { index, signer, is_sender, form:
+SignatureForm (YParity | LegacyV { v } | HighS) }` (the "signed by" fact),
+  `StatementDetail::AuthorizationHighS { index, signer, in_transaction }`
+  (finding "An authorization is signed with a high s").
+- Review 6, 6 / 11: a chain-0 tuple's nonce stands "on chain N" (the chain
+  read), never everywhere (`AuthorizationNonce.on_chain`); "not signed"
+  only for an unsigned tuple.
+- Review 6, 15: `untrusted::clean` caps and cleans third-party text where it
+  enters (`abi_string` / `readable::read_string` for `symbol()` / `name()`,
+  descriptor intent, labels, metadata and rendered values, explorer and
+  channel text, sign-in fields; revert reasons capped, hidden characters
+  escaped): `untrusted::TextCleaning { removed: ["U+202E"], cut_from }` on
+  `RunToken.symbol_cleaning` and `DisplayView.text_cleaning`. Caps: symbol
+  32, name 96, label 160, text 600 characters. Invariant: no overview or
+  brief string over the sets carries a hidden character.
+- Review 6, 9: refusals are carried typed from the RPC layer
+  (`RpcFailure.refusals: [EndpointRefusal { endpoint, message, code }]`,
+  `Position.before_refusals`), never parsed from prose; `RpcRefusal.code`
+  (new); "429" only as a word; -32601 / -32005 by code.
+- Review 6, 13 / 14: "run moved exactly" compares raw deltas
+  (`ChangeRow.change_raw`, new); `Compared` / `LeastReturnCompared` only in
+  the call's decoded output token (`overview::output_token`): OKX's
+  `uniswapV3SwapTo` names none, so nothing is compared there now.
+- Review 6, 16: `ZoneWithoutCode` only for Seaport's own order types
+  (`restricted_seaport_zone`), worded per version (1.1 exempts the offerer;
+  1.4 and later only the zone, per ZoneInteraction.sol / seaport-core),
+  `ZoneWithoutCode.seaport`; a sign-in with no Issued At is measured from
+  the block read (`SignInLongExpiry.from_block / from_block_unix`, the
+  signer of a sign-in now profiled); `$.metadata.token` without an address
+  is never the native coin; the probe retry has its own rounds and reads;
+  profiles (and holdings markers) are assembled once per report.
+- Review 6, 10: look-alike symbols: confusables mapped before case folding
+  (BIT ≠ BLT), compatibility forms (full-width, mathematical alphanumerics,
+  circled, letter-like), small capitals, the wide hidden set, combining
+  marks; the strongest likeness over the lists.
+- Review 6, 8: `DescribedCall.interpolated_parts: [InterpolatedPart (Literal
+{ text: AuthoredText } | Value { field: DescribedField })]`; empty when the
+  template cannot be split; `DisplayView.interpolated_template`.
+- Brief ids `SignForContract`, `ApproveSafeMessage`, `DescribedMessage` lead
+  their readings (`agree::message_lead`, invariant); `ValueToPrecompile`
+  (slots `Precompile`, `Asset.Give`, `Amount.Give`) is the card's point for
+  value sent to a precompile.
+- The EIP-712 authority grants (Comet `Authorization`, Morpho Blue
+  `Authorization`, Aave V3 `DelegationWithSig`, typehashes as their
+  published sources define them) read as their transaction forms:
+  `what = NameDelegate` (`NameDelegate` may carry `Account.Owner`,
+  `Amount.Give`, `UsableUntil`, `RawUnits`).
+- Safe's `signMessage`: a SafeTx DELEGATECALLing SignMessageLib's
+  `signMessage(bytes)` has the effect "The Safe marks a message as signed"
+  (`StatementDetail::SafeSignsMessage { safe, message_bytes, message_hash,
+may_be_hash }`, the hash computed as getMessageHash does).
+- Expert S3: bytes after every argument are never "every argument shown"
+  (`StatementDetail::TrailingBytes { bytes }`); a Seaport price falling to
+  zero is the risk "A price falls to zero" and the chain view's price at the
+  block (`StatementDetail::DutchAuction`); an approve to a no-code target's
+  grant line is shown last, never the point; a 7702 delegation replacing the
+  signer's current one carries `Party.PreviousDelegate`.
+- Naming: `symbol_is_claim` is settled per address per report (a listed
+  token never only its own claim; invariant); elume's table of well-known
+  deployments (`inspect/well_known.rs`, each with its source URL) names
+  counterparties the lists miss (identities `KnownProtocol`, named, not
+  modelled); "it has no name" is not said while a name source is pending,
+  and an explorer's name is the party's `IdentityKind::ExplorerName` claim.
+- `Overview.signer_delegation: Option<SignerDelegation { account, delegate,
+block, basis }>` (and `StatementDetail::SignerDelegated`); UniswapX
+  proceeds to others are the point only when material
+  (`signature::proceeds_share_is_material`: more than 1% of the token's
+  outputs, or the signer paid none of it), else the fact "A fee output to
+  another address" (`StatementDetail::ProceedsShare { outputs:
+[ProceedsOutput], material }`); a first-seen age in blocks carries
+  `Time.FirstSeen` and `Time.BlockRead` (`AddressProfile.at_time`, new).
+- English, typed: profile rows `StatementDetail::ProfileRow { address,
+field, deployer }` / `ProfileGap`, "Read at" `ReadAt { block, hash, chain,
+latest, before_tx, tx_index, earlier_applied }`, "Source channels"
+  `SourceChannels { implementation, channels: [ChannelAnswer { channel, kind:
+ChannelAnswerKind, text }] }`, "Sources" `SourcesFound`, "Called function"
+  `CalledFunction`, "Arguments" `ArgumentsDecoded`.
+- Helper: `golden_replay::print_golden_ids` (`ELUME_IDS_OUT`) writes each
+  corpus report's card and brief ids, for diffs between builds.
+
+### Core round 24: messages
+
+The core's own sentences become data, so the zh page reads Chinese and the en page English (the rule: other-language text only for technical terms and identifiers, or a third party's words shown as a quote with its source; never the product's own sentences; the end state is zero, enforced structurally).
+
+- **Mechanism.** A statement's prose is built from a `Msg { id: MsgId, slots }` (`rust/crates/elume-core/src/inspect/msg.rs`). `MsgId` is one enum, one variant per sentence pattern, each with its English template in one line of `messages!` (`inspect/messages.rs`, grouped by area); slots are named and typed (`MsgValue`: address, amount as raw + decimals + symbol, count, big number, hash, selector, function, block, time, duration, bytes, hex, identifier, a third party's quote with who said it, a nested message, a list, a closed-set word `MsgWord`). `Msg::text()` renders the API's English from the template, so the English is what it was; the message travels beside it: `Fact.msg`, `Finding.msg`, `StatementRef.msg`, `DigestRow.covers_msg`. Helpers that take a text take `impl Into<Said>` (a `String`, or a `Msg` and its English), so a conversion replaces `format!(…)` with `msg!(Id, slot: kind(value), …)`; `Said::checked(m, text)` keeps the old text where a message does not reproduce it byte for byte.
+- **Shell.** `src/lib/ui/msg/`: `en.ts` and `zh.ts` hold a template per id (`satisfies Record<MsgId, …>`: a missing one fails the type-check), `words.ts` the closed-set words, `render.ts` renders slots by type (short address chips, exact grouped amounts, local times, `2^256 − 1` for a type's largest value, quotes isolated in their marks, identifiers as code, the zh spacing convention between Chinese and Latin text applied at every slot), `Msg.svelte` is the component the statement log uses (`Layers.svelte`, ahead of the older wordings). `elume-typegen` writes `src/lib/core/generated/titles/msg-table.ts` (id → English template → slot names); `msg.spec.ts` holds en, zh and the core's template to the same slots.
+- **Gates.** Core: `msg_tests::every_message_has_its_slots_and_renders_its_text` and `no_statement_is_prose` over every offline corpus (no statement may be the core's English: each is worded by a typed detail, a message or a bare value; stage 2 took the former pinned count to zero, and `print_prose` lists any that appear); `every_field_message_renders_its_field` (each `<field>_msg` renders its field); `string_fields_are_only_where_pinned`, the second gate, over every string field of a serialised report (allowed: bare values, fields beside their message, and the keys and fields listed with a reason in `QUOTED_KEYS` / `QUOTED_FIELDS`), pinned and lowered as it goes; `showcase_snapshots_are_in_step` (the recorded snapshots carry the current messages: `node scripts/showcase/refresh-offline.mjs`). Shell: `msg/gate.spec.ts` over the recorded snapshots and the replayed review sets: zh rows with a run of four Latin-letter words outside quotes and identifiers, en rows with Chinese, pinned per case and lowered as it goes.
+- **Adding a sentence** (e.g. EIP-5792's): (1) a line in `messages!` (`Id = "English with {slot}",`); (2) build it with `msg!(Id, slot: addr(x), …)` where the text was; (3) the id in `src/lib/ui/msg/en.ts` and `zh.ts` with the same `{slot}` names; (4) `node scripts/build-core.mjs`, `cargo test -p elume-core msg_tests`, `npx vitest --run src/lib/ui/msg`. The doc comment of `msg.rs` says the same.
+- **Proof of purity.** `ELUME_TEXTS_OUT=<dir> cargo test -p elume-core print_texts -- --ignored` writes every report's statement texts and its JSON without its messages; two runs compared with `diff -r` show a conversion changed no English.
+- **OKX "why it fails".** `ComparedAmounts.unit`: `NamedOutput` (the call names the token as its output, as before) or `IfSameToken` (it names none; exactly one token reached the signer or the call's receiver and the signer did not give it): said as a conditional inference ("if minReturn is in that token, it asks for at least …"), never typing the argument's unit and never the title; none with two candidate tokens, a token the signer gave, or no argument a minimum by name.
+
 ### Rounding of share-based tokens
 
 - A token's events and its balance that differ by at most 3 base units and
@@ -2278,3 +2558,158 @@ until, expired_at }] }` on AllowMany. Invariant: every member's amount is
   may be checked as a contract's" (ERC-1271).
 - r12's MultiSend inside a raw `execTransaction` reads as the signed one
   (`what`, its target, `now`).
+
+## Analytics (owner: "elume.dev needs global statistics", 22 Nov)
+
+**What is loaded.** The owner's Rybbit tracker, `https://tj.appsdata.org/api/script.js`,
+site id `24ae5b823698`, as a `<script>` the root layout appends to `<head>`
+(`src/lib/analytics/analytics.ts`, called from `src/routes/+layout.svelte`). Vetted copy:
+`last-modified: Mon, 27 Jul 2026`, 32 875 bytes, kept as
+`src/lib/analytics/rybbit-script.vetted.txt` for the e2e test. The script is remote and
+mutable (4-hour cache, no version in its URL): re-read it when it changes.
+
+**Settings.** `PUBLIC_ANALYTICS_SCRIPT`, `PUBLIC_ANALYTICS_SITE_ID` and
+`PUBLIC_ANALYTICS_ORIGIN` in the `vars` of `wrangler.jsonc`, read at build time by
+`vite.config.ts` (the CSP and the prerendered pages are built, not served by the Worker).
+Any of them empty or malformed: no analytics.
+
+**Where.** Only when all hold: the page's origin is exactly `PUBLIC_ANALYTICS_ORIGIN`
+(`https://elume.dev`: never localhost, `vite dev`, the e2e suite, a preview URL or another
+deployment); not `/embed`; no Global Privacy Control, no Do Not Track, no
+`localStorage['disable-rybbit']`; the path is a counted page (`/`, `/inspect`, `/scan`,
+`/cases`, `/cases/<id>`, `/privacy`, `/docs`, `/account`); every query parameter is one of
+`lang view mode shelf settings utm_*` (so a URL still carrying `sub3state` waits); the
+referrer does not carry `sub3state`; and the dashboard's public tracking configuration has
+every feature below explicitly `false` (Elume GETs it first; otherwise the tracker is not
+loaded at all).
+
+**The tag.** `src`, `data-site-id`, `data-skip-patterns` (one `re:` pattern skipping every
+path not counted, so a fragment beginning `#/`, which the tracker would use as the path, is
+never sent), `data-replay-sample-rate="0"` (the tracker loads no recorder). The CSP's
+`script-src` allows exactly the script's URL (a path source: exact match in CSP3, Chrome,
+Firefox and WebKit), so its separate `replay.js` cannot load either. `connect-src` stays
+`https:` (user-chosen RPCs): it cannot stop what an allowed script posts.
+
+**What is sent** (browser only, every page load on elume.dev, before anything is pasted):
+`GET /api/script.js`; `GET /api/site/tracking-config/<site>` (twice: Elume's check, then the
+tracker's); `POST /api/track` per page view (`site_id`, `hostname`, `pathname` (never the
+fragment), `querystring` (only the safe parameters above), `page_title` (static per page),
+`referrer` (empty from Elume's own pages: `Referrer-Policy: no-referrer`; never a
+fragment), `language`, `screenWidth`, `screenHeight`, `_bs`/`_bsm` (a bot score and its
+bitmask, computed in the page), `type: "pageview"`, `event_name: ""`), again after each
+`pushState`/`replaceState`/`popstate`/`hashchange` (debounced 500 ms). No cookies are sent
+with these requests (`credentials` omitted or same-origin); the script request itself is a
+plain no-cors fetch. The tracker stores `rybbit-visitor-id` in localStorage; page views do
+not carry it.
+
+**Dashboard settings the privacy page depends on** (each must stay off; Elume refuses to
+load the tracker otherwise): Session replay (records the DOM and the full URL, fragment
+included); Track outbound links (on today: posts each external link's URL and text, which
+can carry an address); Track errors (messages and stacks can quote pasted text); Track
+button clicks (button text); Track copy (the copied text); Track form interactions (field
+names, form actions); Web vitals (not a page view); Feature flags (posts the visitor id and
+the whole query string). URL parameters may stay on: every parameter that can be sent is
+listed above. Residual: the tracker reads the configuration again a moment after Elume's
+check, and if that read fails it falls back to its defaults, where outbound links are on.
+
+## SignThis requests (signthis.dev SPEC §4.1, 26 Nov)
+
+SignThis is a passkey signing page (same owner). Its "Understand this request" hands Elume the
+request, byte for byte: a link `https://elume.dev/inspect#r=<base64url(request bytes)>`, or a
+Lumen Code of the file `signthis-request.json`. Elume must build the challenge from the recipe
+itself and show its **fingerprint** (SPEC §4, defined by the core: the challenge's first 4 bytes,
+or those of its SHA-256 for a `text` or top-level `packed` challenge); the person compares
+fingerprints. Elume's rule
+holds: it explains, never gives a verdict, and a derived statement never carries more certainty
+than its basis.
+
+**One meaning of "the challenge".** SignThis's `src/core/` (and `src/page/reading.ts`) is
+vendored unmodified at a pinned commit in `src/lib/vendor/signthis/` (VENDORED.md: commit,
+per-file sha256); every vector of its `recipes.json` and `policy.json` runs in Elume's runner
+(`src/lib/signthis/vectors.spec.ts`). Elume re-implements no rule of SPEC §3 or §5.
+
+**The link.** Elume's own `#r=` carries base64url of `{ "request": … }`; SignThis's carries
+base64url of the request itself, `{ "v", "id", "method", "params": { "challenge", "expect" }, … }`.
+They cannot be confused: SignThis refuses an unknown field (so never has `request`), and a
+JSON-RPC request's `params` is an array. `/inspect` tries SignThis first (`signThisInFragment`:
+strict unpadded base64url, the shape above), so the signing page's link works as it is: nothing
+for SignThis to change. The URL keeps the signing page's link (it is not rewritten into Elume's
+form) and "Copy link" copies it.
+
+**What is shown** (`SignThis.svelte`, above the usual report): the fingerprint, large, the
+instruction to compare it (and, for a SHA-256 one, that it is the start of the challenge's
+SHA-256), the full challenge built here beneath it, whether it equals `expect` (a differing one
+is still built and shown: the signing page answers `mismatch`); a request the page would not
+show (malformed, unsupported, refused) with SignThis's reason token and what the rule is; the
+reading (the vendored `readingOf`), every name tagged signed / worked out / requester's claim; the
+SafeOp's fee, validity and initCode; the claims and rpId as the requester's; all values. The rpId
+is not checked (only the signing page has one).
+
+**What the engine is given** (`derive.ts`), each derivation checked by building the challenge
+again from the engine request alone (`checks`; a failing one is not explained):
+
+| Recipe                              | Engine request                                                       |
+| ----------------------------------- | -------------------------------------------------------------------- |
+| SafeOp, `executeUserOp`… a call     | `eth_sendTransaction` from the Safe                                  |
+| SafeOp, delegatecall to MultiSend   | `wallet_sendCalls` from the Safe, `atomicRequired`                   |
+| SafeOp, other callData (or offered) | `eth_signTypedData_v4` [safe, the SafeOp]                            |
+| SafeTx                              | `eth_signTypedData_v4` [the Safe, the SafeTx]                        |
+| SafeMessage over `eip191`           | `personal_sign` [message, the Safe]                                  |
+| SafeMessage over `eip712`           | `eth_signTypedData_v4` [the Safe, the typed data]                    |
+| SafeMessage over a SafeTx preimage  | `eth_signTypedData_v4` [member, the SafeTx]                          |
+| `text`, `create`, anything else     | nothing: "can show what is signed, not what a contract does with it" |
+
+**Grades** (`statements.ts`, tested): the challenge, its comparison, "these calls are what the
+signed callData encodes" and the highest fee are Verified; claims, names SignThis cannot check
+and the rpId are Claims; "the Safe executes these calls" (Safe4337Module's code), "the Safe
+counts this as its ERC-1271 signature" (its fallback handler), "this is the member's
+confirmation", the assumed signer of a SafeTx, MultiSend's atomicity and "the account pays the
+fee" (ERC-4337) are Inferences; that the run does not go through the EntryPoint, the module or
+validation, does not apply the validity window, does not deploy an `initCode` account, and who
+pays when a paymaster is named are Inconclusive. Nothing here is Simulated: only the engine's
+report below says what a run did.
+
+**Privacy.** The request in a link sits in the fragment and is never sent to Elume's server;
+reading and the challenge are computed in the page; the explanation reads the chain as for any
+request (the panel says so and links to /privacy). The HTTP API is not extended (a SignThis
+request posted to `/api/v1/inspect` is refused as no request the core reads).
+
+**Strings.** `src/lib/signthis/i18n/<key>.ts`, one per served locale (all 15 written; en and zh
+by the author's own reading, the 13 preview locales need a native reader's review before
+`live`), a plain-text table (`locale-files.ts` PLAIN_TEXT), held by the gates.
+
+**Lines in others' files** (each a hook; nothing else changed):
+
+- `src/routes/inspect/+page.svelte`: imports (4 lines); `signthis` state and `loadSignThis()`
+  (14 lines after `explainer`); `submit()`: a SignThis text in the paste box is read as one
+  (3 lines); `keepInUrl()`: the signing page's link is not rewritten (2 lines); the result
+  scroll opens at the SignThis panel (2 lines changed); `fromFragment()`: SignThis first
+  (6 lines); `copyLink()`: copies the signing page's link (4 lines); `class:blank` and
+  `class:has-result` each gain `signthis.alone`; the panel above `<Result>` and alone when
+  nothing is derived (15 lines).
+- `src/routes/scan/+page.svelte`: one import; `inspect()` sends a received SignThis request as
+  the signing page's link (5 lines).
+- `src/lib/lumen/validate.ts`: one import; `ReceivedRequest.signthis` (2 lines);
+  `readReceived()` tries `signThisReceived()` first (2 lines).
+- `src/lib/locale/locale-files.ts`: `'signthis/i18n/'` added to `PLAIN_TEXT`.
+- `docs/locales.md`: one bullet naming the table.
+
+**Round 2 (27 Nov): SignThis core re-vendored**, now pinned to SignThis commit `c2c15a5`
+(per-file sha256 in `VENDORED.md`). New there and
+followed here: the fingerprint above; a top-level `packed` challenge; Safe 1.5.0 MultiSend as a
+listed delegatecall target; a SafeOp's `initCode` read as an account creation; executions in
+`execute(address,uint256,bytes)`, three `executeBatch` forms and ERC-7579 `execute(bytes32,bytes)`;
+more calls marked as changing control. All four vector files (`recipes`, `policy`, `policy2`,
+`accounts`) run in Elume. What Elume adds (`user-op.ts`, `typed.ts`):
+
+| Recipe                                                                                                                   | Engine request                                                                                                                          | Grades                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| SafeOp creating the account                                                                                              | as before (its calls); the creation shown first                                                                                         | what initCode encodes Verified; the address it lands at, what setup's delegatecall does Inconclusive |
+| SafeMessage over a SafeTx hash (Safe 1.5.0)                                                                              | `eth_signTypedData_v4` [member, the SafeTx]                                                                                             | as the 1.4.1 approval                                                                                |
+| EntryPoint v0.6/v0.7 `getUserOpHash`, by structure and ABI types (never by `names`), chain not 0, every preimage present | the account's calls (`execute`, `executeBatch`, ERC-7579 single/batch, default exec type) from the sender; else `eth_sendUserOperation` | attribution and execution Inference; run, fee payer, deployment as for a SafeOp                      |
+| v0.8+ `PackedUserOperation` typed data (domain "ERC4337")                                                                | the same, or the typed data                                                                                                             | as above                                                                                             |
+| Calls found inside a hash nothing attributes (no wrapper, chain 0, a packed challenge)                                   | nothing                                                                                                                                 | Inconclusive: "does not attribute these calls to an account"                                         |
+
+Every derivation still rebuilds the challenge from the engine request alone. The owner files'
+hooks are unchanged by round 2; the panel's new words are in all 15 locale files, with the
+signing page's own term for the fingerprint in each.

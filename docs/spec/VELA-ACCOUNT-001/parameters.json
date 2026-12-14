@@ -1,0 +1,483 @@
+{
+	"$comment": "VELA-ACCOUNT-001, machine-readable. The whitepaper's Appendix A states these values in prose; rust/crates/vela-core/tests/spec_account_001.rs and app-web/vela-wallet/src/lib/services/spec-account-001.test.ts fail when the code uses any other value; scripts/spec/verify-account-001-onchain.mjs re-reads the chain-side values from public RPCs.",
+	"spec": "VELA-ACCOUNT-001",
+	"safeVersion": "1.4.1",
+	"entryPointVersion": "0.7",
+	"cryptography": {
+		"curve": "secp256r1 (NIST P-256)",
+		"coseAlgorithm": -7,
+		"publicKeyEncoding": "uncompressed SEC1 04||x||y, x and y 32-byte big-endian",
+		"signatureEncoding": "DER from the authenticator, converted by the client to r||s (32+32 bytes) with s normalised to s <= n/2",
+		"curveOrderN": "0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+		"p256Verifiers": "0x100",
+		"p256VerifierAddress": "0x0000000000000000000000000000000000000100",
+		"clientNormalisesLowS": true,
+		"contractAcceptsHighS": true,
+		"onchainVerification": "WebAuthn.verifySignature (safe-modules passkey v0.2.1): rebuild clientDataJSON from the challenge and clientDataFields, require the UV flag (0x04), STATICCALL 0x100 with sha256(authenticatorData || sha256(clientDataJSON)) || r || s || x || y via P256.verifySignatureAllowMalleability; rpIdHash, origin and signCount are not checked"
+	},
+	"webauthn": {
+		"rpIdDefault": "getvela.app",
+		"userVerification": "required",
+		"residentKey": "required",
+		"requireResidentKey": true,
+		"attestation": "direct",
+		"pubKeyCredParams": [
+			{
+				"type": "public-key",
+				"alg": -7
+			}
+		],
+		"userIdFormat": "UTF8(name) || 0x00 || UTF8(uuid-v4)",
+		"userIdMaxBytes": 64,
+		"maxNameBytes": 27,
+		"clientDataGetPrefix": "{\"type\":\"webauthn.get\",\"challenge\":\"",
+		"authenticatorDataFlagsRequired": "0x04 (UV)",
+		"signedMessage": "sha256(authenticatorData || sha256(clientDataJSON))",
+		"challengeEncoding": "base64url without padding of the 32-byte hash"
+	},
+	"account": {
+		"minKeys": 1,
+		"maxKeys": 7,
+		"threshold": 1,
+		"fallbackHandler": "Safe4337Module",
+		"modules": [
+			"Safe4337Module"
+		],
+		"guard": "0x0000000000000000000000000000000000000000",
+		"paymentToken": "0x0000000000000000000000000000000000000000",
+		"payment": 0,
+		"paymentReceiver": "0x0000000000000000000000000000000000000000",
+		"saltNonce": "keccak256(x0||y0||x1||y1||...) over the founding order",
+		"foundingOrder": "key 0 as created first; keys 1..n-1 sorted ascending by x||y (32-byte big-endian each); duplicates refused",
+		"proxyCreationCodeKeccak": "0x1856e0ee08399d74e0ea0b03adca210aeade6f748969ac023cdcb4dd62dcaf5f",
+		"signerProxyCreationCodeKeccak": "0x0d5fd9a924d7d85f619f05d25772216efaf637e818a5ac0dfea06c4373eabbcc",
+		"signerProxySalt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+		"configChainId": 1
+	},
+	"selectors": {
+		"setup(address[],uint256,address,bytes,address,address,uint256,address)": "0xb63e800d",
+		"createProxyWithNonce(address,bytes,uint256)": "0x1688f0b9",
+		"enableModules(address[])": "0x8d0dc49f",
+		"configure((uint256,uint256,uint176))": "0x0dd9692f",
+		"createSigner(uint256,uint256,uint176)": "0x0d2f0489",
+		"multiSend(bytes)": "0x8d80ff0a",
+		"executeUserOp(address,uint256,bytes,uint8)": "0x7bb37428",
+		"getOwners()": "0xa0e67e2b",
+		"getConfiguration(address)": "0xc44b11f7",
+		"getConfiguration()": "0x6bd50cef",
+		"getNonce(address,uint192)": "0x35567e1a",
+		"transfer(address,uint256)": "0xa9059cbb"
+	},
+	"userOperation": {
+		"safeOpType": "SafeOp(address safe,uint256 nonce,bytes initCode,bytes callData,uint128 verificationGasLimit,uint128 callGasLimit,uint256 preVerificationGas,uint128 maxPriorityFeePerGas,uint128 maxFeePerGas,bytes paymasterAndData,uint48 validAfter,uint48 validUntil,address entryPoint)",
+		"domainType": "EIP712Domain(uint256 chainId,address verifyingContract)",
+		"domainVerifyingContract": "Safe4337Module",
+		"safeMessageType": "SafeMessage(bytes message)",
+		"nonceKey": 0,
+		"validAfter": 0,
+		"lifetimeSeconds": 1800,
+		"signatureLayout": "validAfter(6) || validUntil(6) || r(32)=verifier || s(32)=65 || v(1)=0 || len(32) || abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)",
+		"userOperationEventTopic": "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+		"inBandFee": "maxFeePerGas = maxPriorityFeePerGas = 0; the fee is one CALL leg of the MultiSend batch to the relay quote recipient (native value, or ERC-20 transfer)"
+	},
+	"services": {
+		"relayDefault": "https://vela-relay-cf.getvela.app",
+		"relayJsonRpcPath": "/{chainId}",
+		"relayRpcUrlHeader": "x-vela-rpc-url",
+		"relayMethods": [
+			"eth_estimateUserOperationGas",
+			"eth_sendUserOperation",
+			"eth_getUserOperationReceipt",
+			"pimlico_getUserOperationGasPrice",
+			"vela_getInBandGasQuote"
+		],
+		"relayRest": [
+			"GET /v1/treasury/{chainId}",
+			"GET /v1/account/{chainId}/{safe}"
+		],
+		"signThisOrigin": "https://signthis.getvela.app",
+		"signThisWebVersions": [
+			"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
+			"0x3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
+		],
+		"signThisExtensionId": "akjipodoldpmankbgdefhiljmfjeemhl"
+	},
+	"contracts": {
+		"SafeProxyFactory": {
+			"address": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+			"version": "1.4.1",
+			"codehash": "0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317",
+			"officialName": "SafeProxyFactory"
+		},
+		"SafeL2": {
+			"address": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+			"version": "1.4.1",
+			"codehash": "0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff",
+			"officialName": "SafeL2"
+		},
+		"MultiSend": {
+			"address": "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526",
+			"version": "1.4.1",
+			"codehash": "0x0e4f7fc66550a322d1e7688e181b75e217e662a4f3f4d6a29b22bc61217c4b77",
+			"officialName": "MultiSend"
+		},
+		"Safe4337Module": {
+			"address": "0x75cf11467937ce3F2f357CE24ffc3DBF8fD5c226",
+			"version": "0.3.0",
+			"codehash": "0x2aea997c4e3cf0e2f333025372e219abcfde81c21fc2f8fb066414a5685dd3e0",
+			"officialName": "Safe4337Module"
+		},
+		"SafeModuleSetup": {
+			"address": "0x2dd68b007B46fBe91B9A7c3EDa5A7a1063cB5b47",
+			"version": "0.3.0",
+			"codehash": "0xaf2d170bb766d2773c3fa88717f5b3599827478074d3767d1dee55e5c2f3fbcb",
+			"officialName": "SafeModuleSetup"
+		},
+		"EntryPoint": {
+			"address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+			"version": "0.7.0",
+			"codehash": "0x8db5ff695839d655407cc8490bb7a5d82337a86a6b39c3f0258aa6c3b582fc58",
+			"officialName": "EntryPoint"
+		},
+		"SafeWebAuthnSharedSigner": {
+			"address": "0x94a4F6affBd8975951142c3999aEAB7ecee555c2",
+			"version": "0.2.1",
+			"codehash": "0xeaa32d0280053e2feea48a7c3fa15a535cd07c23ff60c9469cfa1999533e9332",
+			"officialName": "SafeWebAuthnSharedSigner"
+		},
+		"SafeWebAuthnSignerFactory": {
+			"address": "0x1d31F259eE307358a26dFb23EB365939E8641195",
+			"version": "0.2.1",
+			"codehash": "0x655b1f71eedf5aa223c8a7f5fc70f140a6475259a030829bc731642e181e4853",
+			"officialName": "SafeWebAuthnSignerFactory"
+		},
+		"SafeWebAuthnSignerSingleton": {
+			"address": "0x4E27b51350e6c2083EE19011120F50DAfEc5CA50",
+			"version": "0.2.1",
+			"codehash": "0x2f10c1deb6dc4c1756da418188d9a5c46ebb9c63080bc7906512f5e8539b2aff",
+			"officialName": "SafeWebAuthnSignerSingleton"
+		}
+	},
+	"legacyRegistry": {
+		"name": "WebAuthnP256PublicKeyRegistry",
+		"address": "0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9",
+		"chainId": 100
+	},
+	"networks": [
+		{
+			"chainId": 1,
+			"name": "Ethereum",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 56,
+			"name": "BNB Chain",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 8453,
+			"name": "Base",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 137,
+			"name": "Polygon",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 42161,
+			"name": "Arbitrum",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 43114,
+			"name": "Avalanche",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 10,
+			"name": "Optimism",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 143,
+			"name": "Monad",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 4663,
+			"name": "Robinhood Chain",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 5042,
+			"name": "Arc",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 196,
+			"name": "X Layer",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 5000,
+			"name": "Mantle",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 100,
+			"name": "Gnosis",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 4217,
+			"name": "Tempo",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 480,
+			"name": "World Chain",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 42220,
+			"name": "Celo",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 130,
+			"name": "Unichain",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 57073,
+			"name": "Ink",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 1868,
+			"name": "Soneium",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 8217,
+			"name": "Kaia",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 988,
+			"name": "Stable",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 4326,
+			"name": "MegaETH",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 98866,
+			"name": "Plume",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 1440000,
+			"name": "XRPL EVM",
+			"testnet": false,
+			"contracts": {
+				"absent": [
+					"SafeWebAuthnSignerFactory",
+					"SafeWebAuthnSignerSingleton"
+				]
+			},
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 11155111,
+			"name": "Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 84532,
+			"name": "Base Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 421614,
+			"name": "Arbitrum Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 11155420,
+			"name": "OP Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 80002,
+			"name": "Polygon Amoy",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 97,
+			"name": "BNB Chain Testnet",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 43113,
+			"name": "Avalanche Fuji",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 5042002,
+			"name": "Arc Testnet",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 42431,
+			"name": "Tempo Moderato",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		}
+	],
+	"networksVerifiedAt": "2026-12-14"
+}

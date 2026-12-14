@@ -1,0 +1,784 @@
+#!/usr/bin/env node
+/**
+ * VELA-ACCOUNT-001 independent client.
+ *
+ * A third-party client for Vela accounts, written from the specification
+ * only: the normative rules of VELA-ACCOUNT-001 (prose), its machine-readable
+ * half (docs/spec/VELA-ACCOUNT-001/parameters.json, vectors.json), and public
+ * standards and contract sources (Safe 1.4.1, safe-modules Safe4337Module
+ * 0.3.0 and passkey 0.2.1, ERC-4337 EntryPoint v0.7, WebAuthn). It does not
+ * import or read any Vela implementation code. It exists to test the
+ * "client independence" principle: anyone can derive a Vela account, build a
+ * UserOperation for it, sign it with a passkey, and submit it, with nothing
+ * but the specification and a public RPC (and optionally a self-hosted relay).
+ *
+ * Run from the repository root:
+ *
+ *   node scripts/spec/independent-client.mjs [vectors]
+ *     Offline, no network, a few seconds: recompute every value in vectors.json
+ *     from the rules alone and print OK/FAIL per item. Exit 1 on any mismatch.
+ *     Suitable for CI.
+ *
+ *   node scripts/spec/independent-client.mjs anvil
+ *     Starts `anvil --fork-url <Ethereum public RPC>` (scripts/chain-rpcs.json
+ *     "1"), or uses ANVIL_RPC=http://… if set, then self-bundles through
+ *     EntryPoint.handleOps from an anvil account (no relay):
+ *       1. a fresh random 2-key account: deploy + send 0.01 ETH, signed by key 0
+ *          (the shared signer), with real EntryPoint fees paid by the Safe;
+ *       2. its second operation, signed by key 1 (its signer proxy), zero fees
+ *          and an in-band fee leg to the bundler;
+ *       3. the vectors.json userOperation verbatim, once with each of its two
+ *          signatures (state reverted in between).
+ *     Writes only to the local anvil fork.
+ *
+ *   node scripts/spec/independent-client.mjs relay
+ *     Submits a fresh account's first operation through a SELF-HOSTED Vela
+ *     relay (services/vela-relay): eth_estimateUserOperationGas →
+ *     vela_getInBandGasQuote → pimlico_getUserOperationGasPrice →
+ *     eth_sendUserOperation (maxFee = 0, one in-band fee leg) →
+ *     eth_getUserOperationReceipt.
+ *     RELAY_URL (default http://127.0.0.1:4599) and CHAIN_RPC (default
+ *     http://127.0.0.1:8545, sent as x-vela-rpc-url and used to fund the Safe
+ *     with anvil_setBalance) must point at LOCAL services; the script refuses
+ *     anything else. A setup that works (no Vela-operated service involved;
+ *     only Binance is read, for the ETH price):
+ *       anvil --fork-url <Ethereum RPC> --port 8546 --hardfork osaka
+ *       a directory: http://127.0.0.1:8547/chains/eip155-1.json =
+ *         {"chainId":1,"rpc":["http://127.0.0.1:8546"],
+ *          "nativeCurrency":{"symbol":"ETH","decimals":18},"stables":[]}
+ *       Redis + Iggy containers as in services/vela-relay/README.md, then the
+ *       relay with VELA_RELAY_CHAIN_DIRECTORY_URL=http://127.0.0.1:8547,
+ *       VELA_RELAY_ALLOW_PRIVATE_RPC=true,
+ *       VELA_RELAY_EXECUTOR_RPC_URLS={"1":"http://127.0.0.1:8546"},
+ *       OPERATOR_SECRET=<random>, VELA_RELAY_LISTEN_ADDR=127.0.0.1:4599, and
+ *       its treasury (GET /v1/treasury/1 → address) funded with
+ *       anvil_setBalance.
+ *
+ * Embedded constants: the two CREATE2 creation codes (SafeProxyFactory's
+ * proxyCreationCode() and SafeWebAuthnSignerProxy's creation code, the latter
+ * copied out of SafeWebAuthnSignerFactory's runtime code on Ethereum). Both
+ * are checked against the keccak256 values in parameters.json at start-up.
+ */
+
+import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { p256 } from '@noble/curves/nist.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import {
+	bytesToHex,
+	concat,
+	createPublicClient,
+	createWalletClient,
+	decodeEventLog,
+	decodeFunctionData,
+	encodeAbiParameters,
+	encodeFunctionData,
+	encodePacked,
+	getAddress,
+	getContractAddress,
+	hashTypedData,
+	hexToBigInt,
+	hexToBytes,
+	http,
+	keccak256,
+	pad,
+	parseAbi,
+	parseAbiParameters,
+	parseEther,
+	size,
+	toHex
+} from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const SPEC_DIR = resolve(ROOT, 'docs/spec/VELA-ACCOUNT-001');
+const params = JSON.parse(readFileSync(resolve(SPEC_DIR, 'parameters.json'), 'utf8'));
+
+// ---------------------------------------------------------------------------
+// Constants from the specification
+// ---------------------------------------------------------------------------
+
+const C = Object.fromEntries(
+	Object.entries(params.contracts).map(([name, c]) => [name, getAddress(c.address)])
+);
+const VERIFIERS = BigInt(params.cryptography.p256Verifiers); // 0x100: the EIP-7951 / RIP-7212 precompile
+const N = BigInt(params.cryptography.curveOrderN);
+const ZERO = '0x0000000000000000000000000000000000000000';
+
+// SafeProxyFactory 1.4.1 proxyCreationCode() (eth_call on Ethereum).
+const SAFE_PROXY_CREATION_CODE =
+	'0x608060405234801561001057600080fd5b506040516101e63803806101e68339818101604052602081101561003357600080fd5b8101908080519060200190929190505050600073ffffffffffffffffffffffffffffffffffffffff168173ffffffffffffffffffffffffffffffffffffffff1614156100ca576040517f08c379a00000000000000000000000000000000000000000000000000000000081526004018080602001828103825260228152602001806101c46022913960400191505060405180910390fd5b806000806101000a81548173ffffffffffffffffffffffffffffffffffffffff021916908373ffffffffffffffffffffffffffffffffffffffff1602179055505060ab806101196000396000f3fe608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033496e76616c69642073696e676c65746f6e20616464726573732070726f7669646564';
+
+// SafeWebAuthnSignerProxy 0.2.1 creation code: SafeWebAuthnSignerFactory's
+// runtime code bytes [0x675, 0x675 + 0x1b5) on Ethereum (the factory CODECOPYs
+// exactly this range for `new SafeWebAuthnSignerProxy{salt: 0}(...)`).
+const SIGNER_PROXY_CREATION_CODE =
+	'0x610100346100ad57601f6101b538819003918201601f19168301916001600160401b038311848410176100b2578084926080946040528339810103126100ad578051906001600160a01b03821682036100ad5760208101516040820151606090920151926001600160b01b03841684036100ad5760805260a05260c05260e05260405160ec90816100c98239608051816082015260a05181604d015260c051816027015260e0518160010152f35b600080fd5b634e487b7160e01b600052604160045260246000fdfe7f000000000000000000000000000000000000000000000000000000000000000060b63601527f000000000000000000000000000000000000000000000000000000000000000060a03601527f000000000000000000000000000000000000000000000000000000000000000036608001523660006080376000806056360160807f00000000000000000000000000000000000000000000000000000000000000005af43d600060803e60b1573d6080fd5b3d6080f3fea26469706673582212201660515548d15702d720bbc046b457ca85e941a4559ab9f9518488e4c82e5ee964736f6c634300081a0033';
+
+if (keccak256(SAFE_PROXY_CREATION_CODE) !== params.account.proxyCreationCodeKeccak)
+	throw new Error('embedded Safe proxy creation code does not match parameters.json');
+if (keccak256(SIGNER_PROXY_CREATION_CODE) !== params.account.signerProxyCreationCodeKeccak)
+	throw new Error('embedded signer proxy creation code does not match parameters.json');
+
+const ABI = parseAbi([
+	'function setup(address[] _owners, uint256 _threshold, address to, bytes data, address fallbackHandler, address paymentToken, uint256 payment, address paymentReceiver)',
+	'function createProxyWithNonce(address _singleton, bytes initializer, uint256 saltNonce) returns (address)',
+	'function enableModules(address[] modules)',
+	'function configure((uint256 x, uint256 y, uint176 verifiers) signer)',
+	'function createSigner(uint256 x, uint256 y, uint176 verifiers) returns (address)',
+	'function getSigner(uint256 x, uint256 y, uint176 verifiers) view returns (address)',
+	'function multiSend(bytes transactions)',
+	'function executeUserOp(address to, uint256 value, bytes data, uint8 operation)',
+	'function getOwners() view returns (address[])',
+	'function getThreshold() view returns (uint256)',
+	'function isModuleEnabled(address module) view returns (bool)',
+	'function getConfiguration(address account) view returns ((uint256 x, uint256 y, uint176 verifiers) signer)',
+	'function getNonce(address sender, uint192 key) view returns (uint256)',
+	'function getUserOpHash((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature) userOp) view returns (bytes32)',
+	'function handleOps((address sender, uint256 nonce, bytes initCode, bytes callData, bytes32 accountGasLimits, uint256 preVerificationGas, bytes32 gasFees, bytes paymasterAndData, bytes signature)[] ops, address beneficiary)',
+	'event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)',
+	'event UserOperationRevertReason(bytes32 indexed userOpHash, address indexed sender, uint256 nonce, bytes revertReason)',
+	'error FailedOp(uint256 opIndex, string reason)',
+	'error FailedOpWithRevert(uint256 opIndex, string reason, bytes inner)'
+]);
+
+// ---------------------------------------------------------------------------
+// The specification, as functions
+// ---------------------------------------------------------------------------
+
+const lower = (h) => h.toLowerCase();
+const b64url = (bytes) => Buffer.from(bytes).toString('base64url');
+
+/** 0x04‖x‖y → { x, y } as 0x-hex 32-byte words. */
+function splitKey(pub) {
+	const b = hexToBytes(pub);
+	if (b.length !== 65 || b[0] !== 4) throw new Error(`not an uncompressed P-256 key: ${pub}`);
+	return { x: bytesToHex(b.slice(1, 33)), y: bytesToHex(b.slice(33, 65)) };
+}
+
+/** Founding order: key 0 pinned, keys 1..n-1 ascending by x‖y (32-byte big-endian each). */
+function foundingOrder(keys) {
+	if (keys.length < params.account.minKeys || keys.length > params.account.maxKeys)
+		throw new Error(`a Vela account has ${params.account.minKeys}..${params.account.maxKeys} keys`);
+	const norm = keys.map((k) => lower(k));
+	if (new Set(norm).size !== norm.length) throw new Error('duplicate key');
+	const [k0, ...rest] = norm;
+	// Same-length lowercase hex of 0x04‖x‖y: string order is x‖y byte order.
+	rest.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+	return [k0, ...rest];
+}
+
+const saltNonce = (order) =>
+	keccak256(concat(order.flatMap((k) => { const { x, y } = splitKey(k); return [x, y]; })));
+
+/** Packed MultiSend: operation(1) ‖ to(20) ‖ value(32) ‖ dataLen(32) ‖ data, per transaction. */
+const packMultiSend = (txs) =>
+	concat(txs.map((t) => encodePacked(
+		['uint8', 'address', 'uint256', 'uint256', 'bytes'],
+		[t.operation, t.to, t.value ?? 0n, BigInt(size(t.data ?? '0x')), t.data ?? '0x']
+	)));
+const multiSendCall = (txs) => encodeFunctionData({ abi: ABI, functionName: 'multiSend', args: [packMultiSend(txs)] });
+
+/** factory.getSigner(x, y, 0x100), computed offline. */
+function signerProxy(pub) {
+	const { x, y } = splitKey(pub);
+	const initCodeHash = keccak256(concat([
+		SIGNER_PROXY_CREATION_CODE,
+		encodeAbiParameters(parseAbiParameters('address, uint256, uint256, uint256'),
+			[C.SafeWebAuthnSignerSingleton, hexToBigInt(x), hexToBigInt(y), VERIFIERS])
+	]));
+	return getContractAddress({
+		opcode: 'CREATE2', from: C.SafeWebAuthnSignerFactory,
+		salt: params.account.signerProxySalt, bytecodeHash: initCodeHash
+	});
+}
+
+function setupData(order) {
+	const [k0, ...extra] = order;
+	const { x: x0, y: y0 } = splitKey(k0);
+	const txs = [
+		{ operation: 1, to: C.SafeModuleSetup,
+			data: encodeFunctionData({ abi: ABI, functionName: 'enableModules', args: [[C.Safe4337Module]] }) },
+		{ operation: 1, to: C.SafeWebAuthnSharedSigner,
+			data: encodeFunctionData({ abi: ABI, functionName: 'configure',
+				args: [{ x: hexToBigInt(x0), y: hexToBigInt(y0), verifiers: VERIFIERS }] }) },
+		...extra.map((k) => {
+			const { x, y } = splitKey(k);
+			return { operation: 0, to: C.SafeWebAuthnSignerFactory,
+				data: encodeFunctionData({ abi: ABI, functionName: 'createSigner',
+					args: [hexToBigInt(x), hexToBigInt(y), VERIFIERS] }) };
+		})
+	];
+	return encodeFunctionData({
+		abi: ABI, functionName: 'setup',
+		args: [[C.SafeWebAuthnSharedSigner, ...extra.map(signerProxy)], 1n, C.MultiSend, multiSendCall(txs),
+			C.Safe4337Module, ZERO, 0n, ZERO]
+	});
+}
+
+const PROXY_INIT_CODE_HASH = keccak256(concat([
+	SAFE_PROXY_CREATION_CODE, encodeAbiParameters(parseAbiParameters('address'), [C.SafeL2])
+]));
+
+/** Everything about an account, from its keys (key 0 first). */
+function deriveAccount(keys) {
+	const order = foundingOrder(keys);
+	const nonce = saltNonce(order);
+	const setup = setupData(order);
+	const create2Salt = keccak256(concat([keccak256(setup), nonce]));
+	const address = getContractAddress({
+		opcode: 'CREATE2', from: C.SafeProxyFactory, salt: create2Salt, bytecodeHash: PROXY_INIT_CODE_HASH
+	});
+	const factoryData = encodeFunctionData({
+		abi: ABI, functionName: 'createProxyWithNonce', args: [C.SafeL2, setup, hexToBigInt(nonce)]
+	});
+	return {
+		order, saltNonce: nonce, setupData: setup, setupDataKeccak: keccak256(setup), create2Salt, address,
+		factory: C.SafeProxyFactory, factoryData, initCode: concat([C.SafeProxyFactory, factoryData]),
+		extraOwners: order.slice(1).map((k) => ({ publicKey: k, signerProxy: signerProxy(k) })),
+		verifierOf: (pub) => (lower(pub) === order[0] ? C.SafeWebAuthnSharedSigner : signerProxy(pub))
+	};
+}
+
+/** callData: one call → executeUserOp(to, value, data, 0); several → MultiSend batch, DELEGATECALL. */
+function callData(calls) {
+	if (calls.length === 1) {
+		const [c] = calls;
+		return encodeFunctionData({ abi: ABI, functionName: 'executeUserOp', args: [c.to, c.value ?? 0n, c.data ?? '0x', 0] });
+	}
+	return encodeFunctionData({
+		abi: ABI, functionName: 'executeUserOp',
+		args: [C.MultiSend, 0n, multiSendCall(calls.map((c) => ({ ...c, operation: 0 }))), 1]
+	});
+}
+
+/** EIP-712 type list from a type string such as params.userOperation.safeOpType. */
+function typeFields(typeString) {
+	const inner = typeString.slice(typeString.indexOf('(') + 1, -1);
+	return inner.split(',').map((f) => { const [type, name] = f.trim().split(/\s+/); return { name, type }; });
+}
+
+function safeOpHash(op, chainId) {
+	const initCode = op.factory ? concat([op.factory, op.factoryData]) : '0x';
+	return hashTypedData({
+		domain: { chainId, verifyingContract: C[params.userOperation.domainVerifyingContract] },
+		types: { SafeOp: typeFields(params.userOperation.safeOpType) },
+		primaryType: 'SafeOp',
+		message: {
+			safe: op.sender, nonce: op.nonce, initCode, callData: op.callData,
+			verificationGasLimit: op.verificationGasLimit, callGasLimit: op.callGasLimit,
+			preVerificationGas: op.preVerificationGas, maxPriorityFeePerGas: op.maxPriorityFeePerGas,
+			maxFeePerGas: op.maxFeePerGas, paymasterAndData: op.paymasterAndData ?? '0x',
+			validAfter: op.validAfter, validUntil: op.validUntil, entryPoint: C.EntryPoint
+		}
+	});
+}
+
+/** ERC-4337 v0.7 PackedUserOperation. */
+function packOp(op) {
+	return {
+		sender: op.sender, nonce: op.nonce,
+		initCode: op.factory ? concat([op.factory, op.factoryData]) : '0x',
+		callData: op.callData,
+		accountGasLimits: concat([pad(toHex(op.verificationGasLimit), { size: 16 }), pad(toHex(op.callGasLimit), { size: 16 })]),
+		preVerificationGas: op.preVerificationGas,
+		gasFees: concat([pad(toHex(op.maxPriorityFeePerGas), { size: 16 }), pad(toHex(op.maxFeePerGas), { size: 16 })]),
+		paymasterAndData: op.paymasterAndData ?? '0x',
+		signature: op.signature ?? '0x'
+	};
+}
+
+/** EntryPoint v0.7 getUserOpHash, offline. */
+function userOpHash(op, chainId) {
+	const p = packOp(op);
+	const inner = keccak256(encodeAbiParameters(
+		parseAbiParameters('address, uint256, bytes32, bytes32, bytes32, uint256, bytes32, bytes32'),
+		[p.sender, p.nonce, keccak256(p.initCode), keccak256(p.callData), p.accountGasLimits,
+			p.preVerificationGas, p.gasFees, keccak256(p.paymasterAndData)]
+	));
+	return keccak256(encodeAbiParameters(parseAbiParameters('bytes32, address, uint256'), [inner, C.EntryPoint, BigInt(chainId)]));
+}
+
+/** A software WebAuthn assertion (what a passkey returns for navigator.credentials.get). */
+function webauthnAssert(privateKey, challenge, {
+	rpId = params.webauthn.rpIdDefault, flags = 0x05, signCount = 0,
+	clientDataFields = '"origin":"https://getvela.app","crossOrigin":false'
+} = {}) {
+	const authenticatorData = concat([bytesToHex(sha256(new TextEncoder().encode(rpId))),
+		toHex(flags, { size: 1 }), toHex(signCount, { size: 4 })]);
+	const challengeBase64url = b64url(hexToBytes(challenge));
+	const clientDataJSON = `${params.webauthn.clientDataGetPrefix}${challengeBase64url}",${clientDataFields}}`;
+	const signedMessage = bytesToHex(sha256(concat([
+		hexToBytes(authenticatorData), sha256(new TextEncoder().encode(clientDataJSON))
+	])));
+	// The authenticator signs sha256(authData ‖ sha256(clientDataJSON)): ECDSA over that 32-byte
+	// digest (no second hash), RFC 6979 nonces, either s; low-s is applied after.
+	const der = p256.sign(hexToBytes(signedMessage), hexToBytes(privateKey), { prehash: false, lowS: false, format: 'der' });
+	const sig = p256.Signature.fromBytes(der, 'der');
+	const s = sig.s > N / 2n ? N - sig.s : sig.s;
+	return { authenticatorData, challengeBase64url, clientDataJSON, clientDataFields, signedMessage,
+		signatureDer: bytesToHex(der), r: pad(toHex(sig.r)), s: pad(toHex(s)) };
+}
+
+/** clientDataFields from a full clientDataJSON (what a real browser returns). */
+function clientDataFieldsOf(clientDataJSON, challengeBase64url) {
+	const head = `${params.webauthn.clientDataGetPrefix}${challengeBase64url}",`;
+	if (!clientDataJSON.startsWith(head) || !clientDataJSON.endsWith('}')) throw new Error('clientDataJSON not in the required form');
+	return clientDataJSON.slice(head.length, -1);
+}
+
+/** Safe contract signature (v = 0) carrying a WebAuthn assertion for `verifier`. */
+function contractSignature(verifier, a) {
+	const data = encodeAbiParameters(parseAbiParameters('bytes, string, uint256, uint256'),
+		[a.authenticatorData, a.clientDataFields, hexToBigInt(a.r), hexToBigInt(a.s)]);
+	return concat([pad(verifier), pad(toHex(65)), '0x00', pad(toHex(size(data))), data]);
+}
+
+const userOpSignature = (validAfter, validUntil, contractSig) =>
+	concat([pad(toHex(validAfter), { size: 6 }), pad(toHex(validUntil), { size: 6 }), contractSig]);
+
+function safeMessageHash(safe, chainId, originalHash) {
+	return hashTypedData({
+		domain: { chainId, verifyingContract: safe },
+		types: { SafeMessage: typeFields(params.userOperation.safeMessageType) },
+		primaryType: 'SafeMessage',
+		message: { message: encodeAbiParameters(parseAbiParameters('bytes32'), [originalHash]) }
+	});
+}
+
+/** Sign a UserOperation with one key of the account: returns op.signature. */
+function signOp(op, chainId, account, privateKey, opts) {
+	const pub = bytesToHex(p256.getPublicKey(hexToBytes(privateKey), false));
+	const a = webauthnAssert(privateKey, safeOpHash(op, chainId), opts);
+	return userOpSignature(op.validAfter, op.validUntil, contractSignature(account.verifierOf(pub), a));
+}
+
+const newKey = () => {
+	const sk = p256.utils.randomSecretKey();
+	return { privateKey: bytesToHex(sk), publicKey: bytesToHex(p256.getPublicKey(sk, false)) };
+};
+
+// ---------------------------------------------------------------------------
+// Mode: vectors (offline)
+// ---------------------------------------------------------------------------
+
+function runVectors() {
+	const v = JSON.parse(readFileSync(resolve(SPEC_DIR, 'vectors.json'), 'utf8'));
+	let fails = 0, oks = 0;
+	const check = (label, got, want) => {
+		const g = typeof got === 'string' ? lower(got) : JSON.stringify(got);
+		const w = typeof want === 'string' ? lower(want) : JSON.stringify(want);
+		if (g === w) { oks++; console.log(`OK    ${label}`); }
+		else { fails++; console.log(`FAIL  ${label}\n        expected ${w}\n        computed ${g}`); }
+	};
+
+	// Test keys: private key = SHA-256("VELA-ACCOUNT-001 test key i").
+	v.testKeys.forEach((k, i) => {
+		check(`testKeys[${i}] privateKey`, bytesToHex(sha256(new TextEncoder().encode(`VELA-ACCOUNT-001 test key ${i + 1}`))), k.privateKey);
+		check(`testKeys[${i}] publicKey`, bytesToHex(p256.getPublicKey(hexToBytes(k.privateKey), false)), k.publicKey);
+	});
+	const privOf = Object.fromEntries(v.testKeys.map((k) => [lower(k.publicKey), k.privateKey]));
+
+	check('proxyInitCodeHash (SafeL2 proxy)', PROXY_INIT_CODE_HASH, v.addresses[0].proxyInitCodeHash);
+	for (const e of v.addresses) {
+		const a = deriveAccount(e.keysAsGiven);
+		const L = `addresses["${e.label}"]`;
+		check(`${L} foundingOrder`, a.order, e.foundingOrder.map(lower));
+		check(`${L} saltNonce`, a.saltNonce, e.saltNonce);
+		check(`${L} setupData`, a.setupData, e.setupData);
+		check(`${L} setupDataKeccak`, a.setupDataKeccak, e.setupDataKeccak);
+		check(`${L} proxyInitCodeHash`, PROXY_INIT_CODE_HASH, e.proxyInitCodeHash);
+		check(`${L} create2Salt`, a.create2Salt, e.create2Salt);
+		check(`${L} initCode`, a.initCode, e.initCode);
+		check(`${L} extraOwners`, a.extraOwners.map((o) => [o.publicKey, lower(o.signerProxy)]),
+			e.extraOwners.map((o) => [lower(o.publicKey), lower(o.signerProxy)]));
+		check(`${L} address`, a.address, e.address);
+	}
+
+	for (const sp of v.signerProxies) {
+		const pub = concat(['0x04', pad(sp.x), pad(sp.y)]);
+		check(`signerProxies[x=${sp.x.slice(0, 10)}…] (verifiers ${sp.verifiers})`, signerProxy(pub), sp.address);
+	}
+
+	// lowS
+	const lowSig = p256.Signature.fromBytes(hexToBytes(v.lowS.signatureDerHighS), 'der');
+	check('lowS curveOrderN', pad(toHex(N)), v.lowS.curveOrderN);
+	check('lowS r (from DER)', pad(toHex(lowSig.r)), v.lowS.r);
+	check('lowS sHigh (from DER)', pad(toHex(lowSig.s)), v.lowS.sHigh);
+	check('lowS sLow = n - sHigh', pad(toHex(N - hexToBigInt(v.lowS.sHigh))), v.lowS.sLow);
+
+	// userOperation
+	const u = v.userOperation;
+	const owner = v.addresses.find((e) => lower(e.address) === lower(u.sender));
+	const acct = deriveAccount(owner.keysAsGiven);
+	check('userOperation sender is the derived account', acct.address, u.sender);
+	check('userOperation initCode = factory ‖ factoryData', concat([u.factory, u.factoryData]), u.initCode);
+	check('userOperation factory', acct.factory, u.factory);
+	check('userOperation factoryData', acct.factoryData, u.factoryData);
+	// callData: decode and rebuild with this client's encoder.
+	const ex = decodeFunctionData({ abi: ABI, data: u.callData });
+	let calls;
+	if (ex.args[3] === 1) {
+		const packed = decodeFunctionData({ abi: ABI, data: ex.args[2] }).args[0];
+		calls = []; let i = 2;
+		const hex = packed.slice(2);
+		while (i < hex.length + 2) {
+			const at = (n) => { const s = '0x' + hex.slice(i - 2, i - 2 + 2 * n); i += 2 * n; return s; };
+			const operation = Number(at(1)); const to = getAddress(at(20)); const value = hexToBigInt(at(32));
+			const len = Number(hexToBigInt(at(32))); const data = len ? at(len) : '0x';
+			calls.push({ operation, to, value, data });
+		}
+		console.log(`      callData: batch of ${calls.length}: ${calls.map((c) => `op${c.operation} ${c.to} value ${c.value} data ${size(c.data)}B`).join('; ')}`);
+	} else {
+		calls = [{ to: ex.args[0], value: ex.args[1], data: ex.args[2] }];
+	}
+	check('userOperation callData (rebuilt)', callData(calls), u.callData);
+	const op = {
+		sender: u.sender, nonce: BigInt(u.nonce), factory: u.factory, factoryData: u.factoryData, callData: u.callData,
+		verificationGasLimit: BigInt(u.verificationGasLimit), callGasLimit: BigInt(u.callGasLimit),
+		preVerificationGas: BigInt(u.preVerificationGas), maxPriorityFeePerGas: BigInt(u.maxPriorityFeePerGas),
+		maxFeePerGas: BigInt(u.maxFeePerGas), paymasterAndData: u.paymasterAndData, validAfter: u.validAfter, validUntil: u.validUntil
+	};
+	const h = safeOpHash(op, u.chainId);
+	check('userOperation safeOpHash', h, u.safeOpHash);
+	check('userOperation userOpHash', userOpHash(op, u.chainId), u.userOpHash);
+	u.assertions.forEach((as, i) => {
+		const L = `userOperation.assertions[${i}] (${as.label})`;
+		const pub = acct.order.find((k) => lower(acct.verifierOf(k)) === lower(as.verifier));
+		check(`${L} verifier is one of the account's keys`, !!pub, true);
+		if (!pub) return;
+		const got = webauthnAssert(privOf[pub], h, { rpId: as.rpId, clientDataFields: as.clientDataFields });
+		check(`${L} authenticatorData`, got.authenticatorData, as.authenticatorData);
+		check(`${L} challengeBase64url`, got.challengeBase64url, as.challengeBase64url);
+		check(`${L} clientDataJSON`, got.clientDataJSON, as.clientDataJSON);
+		check(`${L} clientDataFields (cut from clientDataJSON)`, clientDataFieldsOf(as.clientDataJSON, as.challengeBase64url), as.clientDataFields);
+		check(`${L} signedMessage`, got.signedMessage, as.signedMessage);
+		check(`${L} signatureDer (RFC 6979)`, got.signatureDer, as.signatureDer);
+		check(`${L} r`, got.r, as.r);
+		check(`${L} s (low-s)`, got.s, as.s);
+		const sg = u.signatures.find((s) => lower(s.verifier) === lower(as.verifier));
+		const cs = contractSignature(acct.verifierOf(pub), got);
+		check(`${L} contractSignature`, cs, sg.contractSignature);
+		check(`${L} userOpSignature`, userOpSignature(op.validAfter, op.validUntil, cs), sg.userOpSignature);
+		check(`${L} (r, s) verifies under the key`, p256.verify(hexToBytes(concat([got.r, got.s])),
+			hexToBytes(got.signedMessage), hexToBytes(pub), { prehash: false, lowS: true }), true);
+	});
+
+	// safeMessage
+	const sm = v.safeMessage;
+	check('safeMessage safeMessageHash', safeMessageHash(sm.safe, sm.chainId, sm.originalHash), sm.safeMessageHash);
+
+	// onchainSafes: key 0 is not marked in the vector; try each key as key 0.
+	for (const s of v.onchainSafes) {
+		let hit = null;
+		for (let i = 0; i < s.keysReadOnChain.length && !hit; i++) {
+			const keys = [s.keysReadOnChain[i], ...s.keysReadOnChain.filter((_, j) => j !== i)];
+			if (lower(deriveAccount(keys).address) === lower(s.address)) hit = i;
+		}
+		check(`onchainSafes[${s.chainId}:${s.address}] derived from its keys`, hit !== null, true);
+		if (hit !== null) console.log(`      (key 0 is keysReadOnChain[${hit}])`);
+		check(`onchainSafes[${s.chainId}:${s.address}] derivedAddress field`, s.derivedAddress, s.address);
+	}
+
+	console.log(`\n${oks} OK, ${fails} FAIL`);
+	return fails === 0;
+}
+
+// ---------------------------------------------------------------------------
+// Chain helpers (anvil and relay modes)
+// ---------------------------------------------------------------------------
+
+const ANVIL_DEV_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'; // anvil account 0
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function rpc(url, method, params, headers = {}) {
+	const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+	const text = await res.text();
+	let j; try { j = JSON.parse(text); } catch { throw new Error(`${method}: HTTP ${res.status} ${text.slice(0, 300)}`); }
+	if (j.error) { const e = new Error(`${method}: ${JSON.stringify(j.error)}`); e.rpc = j.error; throw e; }
+	return j.result;
+}
+
+function assertLocal(url) {
+	const h = new URL(url).hostname;
+	if (!['127.0.0.1', 'localhost', '::1', '[::1]', 'host.docker.internal'].includes(h))
+		throw new Error(`refusing to write to a non-local endpoint: ${url}`);
+}
+
+async function startAnvil(port) {
+	const rpcs = JSON.parse(readFileSync(resolve(ROOT, 'scripts/chain-rpcs.json'), 'utf8'))['1'];
+	for (const fork of rpcs) {
+		const proc = spawn('anvil', ['--fork-url', fork, '--port', String(port), '--hardfork', 'osaka', '--silent'],
+			{ stdio: ['ignore', 'ignore', 'pipe'] });
+		let err = ''; proc.stderr.on('data', (d) => { err += d; });
+		const url = `http://127.0.0.1:${port}`;
+		for (let i = 0; i < 60; i++) {
+			await sleep(500);
+			if (proc.exitCode !== null) break;
+			try { await rpc(url, 'eth_blockNumber', []); console.log(`anvil forking ${fork} on ${url}`); return { url, proc }; } catch {}
+		}
+		proc.kill(); console.log(`anvil could not fork ${fork}: ${err.slice(0, 200)}`);
+	}
+	throw new Error('no fork RPC worked');
+}
+
+/** The P-256 verifier precompile at 0x…0100 must return 1 for a valid input. */
+async function checkP256Precompile(client) {
+	const { privateKey, publicKey } = newKey();
+	const msg = sha256(new TextEncoder().encode('p256 precompile probe'));
+	const sig = p256.Signature.fromBytes(p256.sign(msg, hexToBytes(privateKey), { prehash: false }), 'compact');
+	const { x, y } = splitKey(publicKey);
+	const input = concat([bytesToHex(msg), pad(toHex(sig.r)), pad(toHex(sig.s)), x, y]);
+	const { data } = await client.call({ to: params.cryptography.p256VerifierAddress, data: input });
+	return data !== undefined && hexToBigInt(data) === 1n;
+}
+
+/** Submit ops with EntryPoint.handleOps from an anvil account; returns per-op results. */
+async function selfBundle(client, wallet, ops, chainId) {
+	const packed = ops.map(packOp);
+	try {
+		await client.simulateContract({ account: wallet.account, address: C.EntryPoint, abi: ABI, functionName: 'handleOps',
+			args: [packed, wallet.account.address] });
+	} catch (e) {
+		throw new Error(`handleOps simulation reverted: ${e.shortMessage ?? e.message}\n${e.cause?.data ? JSON.stringify(e.cause.data, (k, v) => typeof v === 'bigint' ? v.toString() : v) : ''}`);
+	}
+	const hash = await wallet.writeContract({ address: C.EntryPoint, abi: ABI, functionName: 'handleOps',
+		args: [packed, wallet.account.address], chain: null });
+	const receipt = await client.waitForTransactionReceipt({ hash });
+	const events = [];
+	for (const log of receipt.logs) {
+		if (lower(log.address) !== lower(C.EntryPoint)) continue;
+		try {
+			const ev = decodeEventLog({ abi: ABI, data: log.data, topics: log.topics });
+			events.push(ev);
+		} catch {}
+	}
+	for (const [i, op] of ops.entries()) {
+		const want = userOpHash(op, chainId);
+		const onchain = await client.readContract({ address: C.EntryPoint, abi: ABI, functionName: 'getUserOpHash', args: [packed[i]] });
+		if (lower(onchain) !== lower(want)) throw new Error(`userOpHash mismatch: EntryPoint ${onchain}, client ${want}`);
+	}
+	return { hash, receipt, events };
+}
+
+function describeBundle(label, r) {
+	const ev = r.events.find((e) => e.eventName === 'UserOperationEvent');
+	const why = r.events.find((e) => e.eventName === 'UserOperationRevertReason');
+	console.log(`${ev?.args.success ? 'OK  ' : 'FAIL'}  ${label}\n      tx ${r.hash} block ${r.receipt.blockNumber} status ${r.receipt.status} gasUsed ${r.receipt.gasUsed}` +
+		(ev ? `\n      userOpHash ${ev.args.userOpHash} success ${ev.args.success} actualGasUsed ${ev.args.actualGasUsed} actualGasCost ${ev.args.actualGasCost}` : '\n      no UserOperationEvent') +
+		(why ? `\n      revertReason ${why.args.revertReason}` : ''));
+	return !!ev?.args.success;
+}
+
+// ---------------------------------------------------------------------------
+// Mode: anvil (self-bundling on a local fork of Ethereum)
+// ---------------------------------------------------------------------------
+
+async function runAnvil() {
+	let url = process.env.ANVIL_RPC, proc = null;
+	if (!url) ({ url, proc } = await startAnvil(Number(process.env.ANVIL_PORT ?? 8545)));
+	assertLocal(url);
+	let ok = true;
+	const must = (cond, label) => { console.log(`${cond ? 'OK  ' : 'FAIL'}  ${label}`); ok &&= !!cond; };
+	try {
+		const chainId = Number(await rpc(url, 'eth_chainId', []));
+		const chain = { id: chainId, name: 'fork', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [url] } } };
+		const client = createPublicClient({ chain, transport: http(url) });
+		const wallet = createWalletClient({ chain, transport: http(url), account: privateKeyToAccount(ANVIL_DEV_KEY) });
+		console.log(`chainId ${chainId}, block ${await client.getBlockNumber()}`);
+		must(await checkP256Precompile(client), 'P-256 verifier precompile at 0x…0100 returns 1 for a valid input');
+		for (const name of Object.keys(C)) must((await client.getCode({ address: C[name] }))?.length > 2, `${name} has code at ${C[name]}`);
+
+		// --- a fresh 2-key account -------------------------------------------------
+		const k0 = newKey(), k1 = newKey();
+		const acct = deriveAccount([k0.publicKey, k1.publicKey]);
+		console.log(`fresh keys: key0 ${k0.publicKey.slice(0, 18)}…, key1 ${k1.publicKey.slice(0, 18)}…\naccount ${acct.address}`);
+		must(lower(signerProxy(acct.order[1])) === lower(await client.readContract({ address: C.SafeWebAuthnSignerFactory, abi: ABI,
+			functionName: 'getSigner', args: [...Object.values(splitKey(acct.order[1])).map(hexToBigInt), VERIFIERS] })),
+			'offline signer proxy address = SafeWebAuthnSignerFactory.getSigner');
+		await rpc(url, 'anvil_setBalance', [acct.address, toHex(parseEther('1'))]);
+		const recipient = privateKeyToAccount(bytesToHex(p256.utils.randomSecretKey())).address;
+		const now = async () => { const b = await client.getBlock(); return Math.max(Number(b.timestamp), Math.floor(Date.now() / 1000)); };
+
+		// Operation 1: deploy + 0.01 ETH, signed by key 0, real EntryPoint fees paid by the Safe.
+		const nonce0 = await client.readContract({ address: C.EntryPoint, abi: ABI, functionName: 'getNonce', args: [acct.address, 0n] });
+		const base = (await client.getBlock()).baseFeePerGas ?? 1n;
+		const op1 = {
+			sender: acct.address, nonce: nonce0, factory: acct.factory, factoryData: acct.factoryData,
+			callData: callData([{ to: recipient, value: parseEther('0.01'), data: '0x' }]),
+			verificationGasLimit: 1_000_000n, callGasLimit: 100_000n, preVerificationGas: 60_000n,
+			maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: 2n * base + 1_000_000_000n, paymasterAndData: '0x',
+			validAfter: 0, validUntil: (await now()) + params.userOperation.lifetimeSeconds
+		};
+		op1.signature = signOp(op1, chainId, acct, k0.privateKey);
+		const r1 = await selfBundle(client, wallet, [op1], chainId);
+		ok &&= describeBundle('op 1: deploy + send 0.01 ETH, key 0 (shared signer), EntryPoint fees paid by the Safe', r1);
+		must((await client.getCode({ address: acct.address }))?.length > 2, 'the Safe has code');
+		must(await client.getBalance({ address: recipient }) === parseEther('0.01'), 'recipient received 0.01 ETH');
+		const owners = await client.readContract({ address: acct.address, abi: ABI, functionName: 'getOwners' });
+		must(JSON.stringify(owners.map(lower)) === JSON.stringify([C.SafeWebAuthnSharedSigner, signerProxy(acct.order[1])].map(lower)),
+			`getOwners() = [SafeWebAuthnSharedSigner, signerProxy(key1)]: ${owners.join(', ')}`);
+		must(await client.readContract({ address: acct.address, abi: ABI, functionName: 'getThreshold' }) === 1n, 'threshold 1');
+		must(await client.readContract({ address: acct.address, abi: ABI, functionName: 'isModuleEnabled', args: [C.Safe4337Module] }), 'Safe4337Module enabled');
+		const cfg = await client.readContract({ address: C.SafeWebAuthnSharedSigner, abi: ABI, functionName: 'getConfiguration', args: [acct.address] });
+		const { x: x0, y: y0 } = splitKey(acct.order[0]);
+		must(cfg.x === hexToBigInt(x0) && cfg.y === hexToBigInt(y0) && cfg.verifiers === VERIFIERS,
+			'SafeWebAuthnSharedSigner.getConfiguration(safe) = (x0, y0, 0x100)');
+		must((await client.getCode({ address: signerProxy(acct.order[1]) }))?.length > 2, 'key 1 signer proxy deployed');
+
+		// Operation 2: key 1 (its signer proxy), zero EntryPoint fees, in-band fee leg to the bundler.
+		const op2 = {
+			sender: acct.address, nonce: await client.readContract({ address: C.EntryPoint, abi: ABI, functionName: 'getNonce', args: [acct.address, 0n] }),
+			callData: callData([
+				{ to: recipient, value: parseEther('0.002'), data: '0x' },
+				{ to: wallet.account.address, value: parseEther('0.0001'), data: '0x' }
+			]),
+			verificationGasLimit: 300_000n, callGasLimit: 100_000n, preVerificationGas: 60_000n,
+			maxPriorityFeePerGas: 0n, maxFeePerGas: 0n, paymasterAndData: '0x',
+			validAfter: 0, validUntil: (await now()) + params.userOperation.lifetimeSeconds
+		};
+		op2.signature = signOp(op2, chainId, acct, k1.privateKey);
+		const r2 = await selfBundle(client, wallet, [op2], chainId);
+		ok &&= describeBundle('op 2: batch (0.002 ETH + 0.0001 ETH fee leg), key 1 (signer proxy), maxFee 0', r2);
+		must(await client.getBalance({ address: recipient }) === parseEther('0.012'), 'recipient now holds 0.012 ETH');
+
+		// --- the vectors.json userOperation, verbatim --------------------------------
+		const v = JSON.parse(readFileSync(resolve(SPEC_DIR, 'vectors.json'), 'utf8')).userOperation;
+		if (chainId !== v.chainId) { console.log(`skip vector op: it is for chain ${v.chainId}`); }
+		else {
+			const head = await now();
+			if (head >= v.validUntil) console.log(`NOTE  the vector's validUntil ${v.validUntil} is past (${head}); it can no longer be accepted`);
+			await rpc(url, 'anvil_setBalance', [v.sender, toHex(parseEther('1'))]);
+			for (const sg of v.signatures) {
+				const snap = await rpc(url, 'evm_snapshot', []);
+				const op = {
+					sender: v.sender, nonce: BigInt(v.nonce), factory: v.factory, factoryData: v.factoryData, callData: v.callData,
+					verificationGasLimit: BigInt(v.verificationGasLimit), callGasLimit: BigInt(v.callGasLimit),
+					preVerificationGas: BigInt(v.preVerificationGas), maxPriorityFeePerGas: BigInt(v.maxPriorityFeePerGas),
+					maxFeePerGas: BigInt(v.maxFeePerGas), paymasterAndData: v.paymasterAndData, signature: sg.userOpSignature,
+					validAfter: v.validAfter, validUntil: v.validUntil
+				};
+				const r = await selfBundle(client, wallet, [op], chainId);
+				const ev = r.events.find((e) => e.eventName === 'UserOperationEvent');
+				must(lower(ev?.args.userOpHash ?? '') === lower(v.userOpHash), `vector op userOpHash on chain = ${v.userOpHash}`);
+				ok &&= describeBundle(`vectors.json userOperation verbatim, signature "${sg.label}"`, r);
+				await rpc(url, 'evm_revert', [snap]);
+			}
+		}
+	} finally {
+		if (proc) proc.kill();
+	}
+	console.log(ok ? '\nall anvil checks passed' : '\nSOME ANVIL CHECKS FAILED');
+	return ok;
+}
+
+// ---------------------------------------------------------------------------
+// Mode: relay (a self-hosted Vela relay beside a local chain)
+// ---------------------------------------------------------------------------
+
+async function runRelay() {
+	const relay = process.env.RELAY_URL ?? 'http://127.0.0.1:4599';
+	const chainRpc = process.env.CHAIN_RPC ?? 'http://127.0.0.1:8545';
+	assertLocal(relay); assertLocal(chainRpc);
+	const chainId = Number(await rpc(chainRpc, 'eth_chainId', []));
+	// The relay answers -32000 "… temporarily unavailable" when its read of the chain failed (a forked
+	// anvil fetching cold state can outlast the relay's 1 s RPC timeout); it then cools that RPC for
+	// 30 s. Retry such answers a few times.
+	const R = async (method, p) => {
+		for (let attempt = 1; ; attempt++) {
+			try { return await rpc(`${relay}/${chainId}`, method, p, { 'x-vela-rpc-url': chainRpc }); }
+			catch (e) {
+				if (attempt >= 4 || !/temporarily unavailable/.test(e.message)) throw e;
+				console.log(`${method}: ${e.rpc?.message}; retrying in 35 s`);
+				await sleep(35_000);
+			}
+		}
+	};
+	const chain = { id: chainId, name: 'local', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [chainRpc] } } };
+	const client = createPublicClient({ chain, transport: http(chainRpc) });
+	const now = async () => { const b = await client.getBlock(); return Math.max(Number(b.timestamp), Math.floor(Date.now() / 1000)); };
+	const show = (label, x) => console.log(`${label}: ${JSON.stringify(x, (k, v) => typeof v === 'bigint' ? toHex(v) : v)}`);
+
+	const k0 = newKey();
+	const acct = deriveAccount([k0.publicKey]);
+	console.log(`chain ${chainId}; fresh account ${acct.address}`);
+	await rpc(chainRpc, 'anvil_setBalance', [acct.address, toHex(parseEther('1'))]);
+	const recipient = privateKeyToAccount(bytesToHex(p256.utils.randomSecretKey())).address;
+
+	const quote = await R('vela_getInBandGasQuote', [{ safeAddress: acct.address }]);
+	show('vela_getInBandGasQuote', quote);
+	// The quote is an array of rows, one per fee asset: { asset: "native" | "erc20", recipient, minimumAmount, … }.
+	const nativeRow = quote.find((q) => q.asset === 'native');
+	if (!nativeRow) throw new Error('the relay quoted no native fee asset');
+	const feeRecipient = getAddress(nativeRow.recipient);
+	const minimum = hexToBigInt(nativeRow.minimumAmount);
+
+	const nonce = await client.readContract({ address: C.EntryPoint, abi: ABI, functionName: 'getNonce', args: [acct.address, 0n] });
+	const validUntil = (await now()) + params.userOperation.lifetimeSeconds;
+	const build = (fee, gas) => ({
+		sender: acct.address, nonce, factory: acct.factory, factoryData: acct.factoryData,
+		callData: callData([
+			{ to: recipient, value: parseEther('0.01'), data: '0x' },
+			{ to: feeRecipient, value: fee, data: '0x' }
+		]),
+		verificationGasLimit: gas.verificationGasLimit, callGasLimit: gas.callGasLimit, preVerificationGas: gas.preVerificationGas,
+		maxPriorityFeePerGas: 0n, maxFeePerGas: 0n, paymasterAndData: '0x', validAfter: 0, validUntil
+	});
+	const wire = (op) => ({
+		sender: op.sender, nonce: toHex(op.nonce), factory: op.factory, factoryData: op.factoryData, callData: op.callData,
+		callGasLimit: toHex(op.callGasLimit), verificationGasLimit: toHex(op.verificationGasLimit),
+		preVerificationGas: toHex(op.preVerificationGas), maxFeePerGas: toHex(op.maxFeePerGas),
+		maxPriorityFeePerGas: toHex(op.maxPriorityFeePerGas), signature: op.signature
+	});
+	// Estimate with a placeholder fee and a real signature over the placeholder (a correct-length signature).
+	let op = build(minimum, { verificationGasLimit: 1_000_000n, callGasLimit: 200_000n, preVerificationGas: 100_000n });
+	op.signature = signOp(op, chainId, acct, k0.privateKey);
+	// A forked anvil fetches cold state from its upstream on first touch, which can outlast the
+	// relay's 1 s per-request RPC timeout: warm it by simulating the same handleOps locally first.
+	await client.call({ account: C.EntryPoint, to: C.EntryPoint,
+		data: encodeFunctionData({ abi: ABI, functionName: 'handleOps', args: [[packOp(op)], C.EntryPoint] }) }).catch(() => {});
+	const est = await R('eth_estimateUserOperationGas', [wire(op), C.EntryPoint]);
+	show('eth_estimateUserOperationGas', est);
+	const prices = await R('pimlico_getUserOperationGasPrice', []);
+	show('pimlico_getUserOperationGasPrice', prices);
+	const tier = 'standard';
+	const gas = { verificationGasLimit: hexToBigInt(est.verificationGasLimit), callGasLimit: hexToBigInt(est.callGasLimit), preVerificationGas: hexToBigInt(est.preVerificationGas) };
+	// services/vela-relay/docs/fees.md §3: pay settlementGas × inBandFeePerGas[tier] where the relay
+	// publishes them; on a chain without settlementGas, 3 × the returned limits × max(cap, networkFeePerGas).
+	let fee;
+	if (est.settlementGas && prices[tier]?.inBandFeePerGas) {
+		fee = hexToBigInt(est.settlementGas) * hexToBigInt(prices[tier].inBandFeePerGas);
+	} else {
+		const limits = gas.verificationGasLimit + gas.callGasLimit + gas.preVerificationGas;
+		const cap = hexToBigInt(prices[tier].maxFeePerGas), r = hexToBigInt(prices[tier].networkFeePerGas ?? '0x0');
+		fee = 3n * limits * (cap > r ? cap : r);
+	}
+	if (fee < minimum) fee = minimum;
+	console.log(`in-band fee: ${fee} wei to ${feeRecipient}`);
+	op = build(fee, gas);
+	op.signature = signOp(op, chainId, acct, k0.privateKey);
+	const hash = await R('eth_sendUserOperation', [wire(op), C.EntryPoint, tier]);
+	console.log(`eth_sendUserOperation → ${hash} (client computed ${userOpHash(op, chainId)})`);
+	for (let i = 0; i < 90; i++) {
+		const rc = await R('eth_getUserOperationReceipt', [hash]).catch((e) => ({ error: e.message }));
+		if (rc && !rc.error) {
+			show('eth_getUserOperationReceipt', { success: rc.success, actualGasUsed: rc.actualGasUsed, actualGasCost: rc.actualGasCost, tx: rc.receipt?.transactionHash ?? rc.transactionHash });
+			const okDone = rc.success === true && (await client.getBalance({ address: recipient })) === parseEther('0.01');
+			console.log(okDone ? 'OK    relayed operation mined; recipient received 0.01 ETH' : 'FAIL  relayed operation did not do what it should');
+			return okDone;
+		}
+		await sleep(2000);
+	}
+	console.log('FAIL  no receipt after 180 s');
+	return false;
+}
+
+// ---------------------------------------------------------------------------
+
+const mode = process.argv[2] ?? 'vectors';
+const run = { vectors: runVectors, anvil: runAnvil, relay: runRelay }[mode];
+if (!run) { console.error(`unknown mode ${mode}: vectors | anvil | relay`); process.exit(2); }
+Promise.resolve(run()).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(e); process.exit(1); });

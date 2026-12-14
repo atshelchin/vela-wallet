@@ -84,6 +84,8 @@ and shipped: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 | [`scripts/`](scripts/package.json) | Generators and CI gates the apps share | [Tooling](docs/ARCHITECTURE.md#tooling) |
 | [`services/signthis`](services/signthis/DEPLOY.md) | SignThis: the page where a signature is confirmed, and its Chrome extension | `bun test` in `services/signthis` |
 | [`services/vela-relay`](services/vela-relay/README.md) | Vela Relay: the ERC-4337 bundler that sends your transactions and collects the fee you signed | `cargo test --workspace --exclude vela-relay-cf` in `services/vela-relay` |
+| [`services/elume`](services/elume) | Elume: explains a transaction or signing request before you sign it; SignThis links out to it | `bun install && bun run dev` in `services/elume` |
+| [`services/sub3`](services/sub3/README.md) | sub3: on-chain subscriptions and checkout on Arc (contracts, server, website); a Vela Connect integrator | [Running everything locally](services/sub3/README.md#running-everything-locally) |
 | [`specs/`](specs/) | Every feature's spec, plan and delivery report, numbered in order | the latest one |
 
 The quickest look at the whole thing is the web wallet; its README lists the
@@ -116,6 +118,8 @@ its folder.
 | --- | --- | --- | --- |
 | SignThis | [`services/signthis`](services/signthis) | The page where each signature is confirmed (the web wallet confirms only there), its site, and its Chrome extension. Static files, no server code. | `bun run build.ts --outdir out` prints the page's hash `H`; `wrangler deploy` (or `--config deployments/getvela.wrangler.jsonc` for `signthis.getvela.app`). `bun run reproduce` rebuilds every release in `releases.json` from its source commit and checks its `H`. See [DEPLOY.md](services/signthis/DEPLOY.md). |
 | Vela Relay | [`services/vela-relay`](services/vela-relay) | The ERC-4337 bundler: sends your transactions and collects the fee you signed. | Docker ([docs/docker.md](services/vela-relay/docs/docker.md)) or Cloudflare Workers ([docs/cloudflare.md](services/vela-relay/docs/cloudflare.md)); configuration in its [README](services/vela-relay/README.md). |
+| Elume | [`services/elume`](services/elume) | Explains a transaction or a SignThis request before you sign it (SignThis links out to it; the wallet never calls it, spec 111 D11). A SvelteKit Worker over a Rust core; it reads the SignThis core from `services/signthis`. | `bun install && bun run build` (needs Rust and `wasm-pack`), then `wrangler deploy`; secrets and settings in `wrangler.jsonc` and [`.dev.vars.example`](services/elume/.dev.vars.example). |
+| sub3 | [`services/sub3`](services/sub3/README.md) | On-chain subscriptions and checkout on Arc: contracts, a Rust Worker, the website. Its first integrator is Vela Connect. | Contracts: `forge build` in `contracts/` (forge-std and OpenZeppelin are vendored, [VENDORED.md](services/sub3/contracts/lib/VENDORED.md)); site and Worker: `npm run deploy` in `website/`; secrets in `server/wrangler.toml`. See its [README](services/sub3/README.md#environments-and-deployment). |
 
 The wallet opens a SignThis page only if its `H` is one the wallet pins
 (`rust/crates/vela-core/src/signthis/pins.rs`). The same source commit gives the
@@ -265,4 +269,5 @@ a star helps other developers find it.
 ## License
 
 MIT — see [LICENSE](LICENSE). Each service under `services/` carries its own
-MIT `LICENSE`.
+MIT `LICENSE`; code vendored or ported into a service keeps its authors' licence
+(sub3's `contracts/lib/` and `server/pair/`).

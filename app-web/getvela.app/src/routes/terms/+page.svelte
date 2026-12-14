@@ -16,15 +16,14 @@
 
 <main class="container">
 	<h1>Terms of Service</h1>
-	<p class="updated">Last updated: 6 December 2026</p>
+	<p class="updated">Last updated: 14 December 2026</p>
 
 	<section>
 		<h2>1. Who we are, and acceptance</h2>
 		<p>
-			Vela Wallet ("Vela") is made by MONDAY LABS LTD ("we"), a company registered in England and
-			Wales (company number 16988118), 61 Bridge Street, Kington, HR5 3DJ, United Kingdom. These
-			terms cover the website, the Vela apps and browser extension, and the backend services we run.
-			By using any of them you agree to these terms; if you do not agree, do not use them.
+			Vela Wallet ("Vela") is made and run by Shelchin ("we"), an individual developer. These terms
+			cover the website, the Vela apps and browser extension, and the backend services we run. By
+			using any of them you agree to these terms; if you do not agree, do not use them.
 		</p>
 	</section>
 
@@ -138,7 +137,7 @@
 		<p>
 			Vela's source code is published under the licences in its repositories (for the wallet, the
 			<a
-				href="https://github.com/mondaylabsltd/vela-wallet/blob/main/LICENSE"
+				href="https://github.com/atshelchin/vela-wallet/blob/main/LICENSE"
 				target="_blank"
 				rel="noopener">MIT License</a
 			>). The software is provided "as is", without warranty of any kind, to the extent the law
@@ -149,8 +148,8 @@
 	<section>
 		<h2>9. Limitation of liability</h2>
 		<p>
-			To the maximum extent permitted by law, MONDAY LABS LTD is not liable for any loss of funds,
-			data or profits arising from your use of Vela, including losses caused by software defects,
+			To the maximum extent permitted by law, Shelchin is not liable for any loss of funds, data or
+			profits arising from your use of Vela, including losses caused by software defects,
 			smart-contract exploits, compromise of your keys or the accounts that hold them, or
 			unavailability of any service. Nothing in these terms limits or excludes liability that cannot
 			be limited or excluded by law, including liability for death or personal injury caused by
@@ -167,19 +166,24 @@
 	</section>
 
 	<section>
-		<h2>11. Governing law</h2>
+		<h2>11. Where you live</h2>
 		<p>
-			These terms are governed by the laws of England and Wales, and the courts of England and Wales
-			have jurisdiction, without affecting any mandatory consumer protections where you live.
+			Nothing in these terms takes away a protection that the law where you live gives you and does
+			not let anyone waive.
 		</p>
 	</section>
 
 	<section>
 		<h2>12. Contact</h2>
 		<p>
-			Email <a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>, or open an issue on
-			<a href="https://github.com/mondaylabsltd/vela-wallet/issues" target="_blank" rel="noopener"
-				>GitHub</a
+			Open an issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			>. Issues are public. To report a security problem privately, follow the
+			<a
+				href="https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md"
+				target="_blank"
+				rel="noopener">security policy</a
 			>.
 		</p>
 	</section>

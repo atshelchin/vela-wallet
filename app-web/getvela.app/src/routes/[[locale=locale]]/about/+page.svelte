@@ -40,11 +40,11 @@
 			'@context': 'https://schema.org',
 			'@type': 'Organization',
 			name: seoConfig.siteName,
-			legalName: 'MONDAY LABS LTD',
+			founder: { '@type': 'Person', name: 'Shelchin', url: 'https://github.com/atshelchin' },
 			url: seoConfig.domain,
 			logo: `${seoConfig.domain}/vela-logo.png`,
 			sameAs: [
-				'https://github.com/mondaylabsltd/vela-wallet',
+				'https://github.com/atshelchin/vela-wallet',
 				'https://x.com/realvelawallet',
 				'https://t.me/velawallet'
 			]

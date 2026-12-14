@@ -17,7 +17,7 @@ source: a3006c9dddc9
 <code>fa6083c87</code>，涉及删减内容的部分另对照了 spec 111（2026 年 12 月：移除多签、地址簿、dApp 浏览器、
 手机和桌面应用以及 Vela 的数据服务）；关于网页核心可复现构建和证明（attestation）的说法，已对照
 <code>dff291256</code> 更正。作为参考的威胁模型为每一条说法都引用了代码和测试，并列出了已知缺口，见
-<a href="https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>。
+<a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>。
 </Callout>
 
 ## 概要
@@ -26,8 +26,8 @@ Vela 是一个面向以太坊和其他 EVM 网络的**自托管智能合约钱�
 **Safe v1.4.1** 账户，通过 **ERC-4337** 操作，由最多七把**通行密钥**控制——通行密钥是由你的设备、
 密码管理器或硬件安全密钥保管的 WebAuthn P-256 钥匙。没有助记词。
 
-Vela 这家公司从不持有你的钥匙，在你的 Safe 上也没有任何角色，所以它**无法凭自己移动、冻结或没收你的
-资金**。但它编写并提供请你的钥匙签名的软件——这正是下面的威胁模型之所以重要的原因。钱包、提交交易的
+Vela 的开发者从不持有你的钥匙，在你的 Safe 上也没有任何角色，所以 Vela **无法凭自己移动、冻结或没收你的
+资金**。但开发者编写并提供请你的钥匙签名的软件——这正是下面的威胁模型之所以重要的原因。钱包、提交交易的
 中继以及配套服务都是开源的，每一样你都可以自己运行一份。简而言之，你需要信任的是：合约、保管你钥匙的
 认证器、你用来签名的那个钱包的代码、你的通行密钥所属的域名，以及你让钱包连接的服务。
 
@@ -260,7 +260,7 @@ XRPL EVM 仍然受支持，默认隐藏，可以在“设置 → 添加网络”
 ## 开源
 
 所有内容都采用 MIT 许可证：钱包（网页钱包、扩展和核心）以及中继。代码：
-[github.com/mondaylabsltd](https://github.com/orgs/mondaylabsltd/repositories)。
+[github.com/atshelchin/vela-wallet](https://github.com/atshelchin/vela-wallet)。
 
 ## 没有代币
 

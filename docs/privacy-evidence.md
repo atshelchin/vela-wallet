@@ -17,7 +17,7 @@ facts about the relay (§2) and the bug report (§3) were audited on 2026-09-23/
 `vela-relay` @ `a2f255f` and the site's bug-report route; re-read the line numbers before citing
 them in anything legal.
 
-**Operator / data controller** for every first-party service below: **MONDAY LABS LTD** (UK).
+**Operator / data controller** for every first-party service below: **Shelchin**, an individual developer.
 
 ---
 
@@ -173,7 +173,7 @@ is set, tried before the public fallbacks; the chain's public RPCs; any URL the 
 - `screenshots` — up to 5 JPEGs, each decoded, redrawn, scaled to ≤ 1920 px and **re-encoded on the
   device**, which drops EXIF/GPS (`app-web/vela-wallet/src/lib/services/screenshot-prep.ts`).
 
-**Where it goes.** The site's Worker files a **public** issue in `mondaylabsltd/vela-wallet` (or a +1
+**Where it goes.** The site's Worker files a **public** issue in `atshelchin/vela-wallet` (or a +1
 comment on an open issue with the same fingerprint). Screenshots are stored in Cloudflare R2 and
 embedded in the issue; **no automatic deletion**. The client IP is used only by an isolate-local
 in-memory rate limiter (5 per 10 minutes), never stored, logged or forwarded. If the POST fails, the

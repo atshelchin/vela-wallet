@@ -16,16 +16,17 @@
 
 <main class="container">
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 7 December 2026</p>
+	<p class="updated">Last updated: 14 December 2026</p>
 
 	<section>
 		<h2>Who we are</h2>
 		<p>
-			Vela Wallet is made by MONDAY LABS LTD, a company registered in England and Wales (company
-			number 16988118), 61 Bridge Street, Kington, HR5 3DJ, United Kingdom. We are the data
+			Vela Wallet is made and run by Shelchin ("we"), an individual developer. We are the data
 			controller for this website, the Vela apps and browser extension, and the backend services we
-			run for them. For privacy questions or requests, email
-			<a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>.
+			run for them. For privacy questions or requests, open an issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			>. Issues are public, so put in one only what the request needs.
 		</p>
 		<p>
 			Vela is a self-custodial wallet: we never hold your keys or your funds. This policy says what
@@ -98,7 +99,7 @@
 			The apps talk to the services below by default. You can point the apps at your own copies
 			instead (see the <a href={resolve('docs/self-hosting')}>self-hosting guide</a>); then these
 			servers receive nothing from you. All of them run on Cloudflare, which processes your IP
-			address and may do so outside the United Kingdom.
+			address and may do so in other countries.
 		</p>
 		<ul>
 			<li>
@@ -193,7 +194,7 @@
 			<strong>Screenshots are public.</strong> The app re-encodes each one on your device first, which
 			removes location and other photo metadata; our service then stores it on Cloudflare R2 and shows
 			it in the issue, where anyone can see it — crop out anything you'd rather keep private. We keep
-			reports and screenshots until we delete them; email us and we will.
+			reports and screenshots until we delete them; ask in an issue and we will.
 		</p>
 		<p>
 			The service uses your IP address, held only in memory, to limit how many reports can be sent;
@@ -299,11 +300,14 @@
 	<section>
 		<h2>Your rights</h2>
 		<p>
-			You can ask what personal data our services hold about you, and ask us to delete it, at
-			<a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>;
+			You can ask what personal data our services hold about you, and ask us to delete it, in an
+			issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			>;
 			<a href={resolve('delete')}>Delete your data</a> says what to include. We keep very little, and
-			we cannot delete data written on-chain. You can also complain to the UK Information Commissioner's
-			Office.
+			we cannot delete data written on-chain. You can also complain to the data protection authority where
+			you live.
 		</p>
 	</section>
 
@@ -311,9 +315,8 @@
 		<h2>Open source</h2>
 		<p>
 			The apps and services are public on
-			<a href="https://github.com/orgs/mondaylabsltd/repositories" target="_blank" rel="noopener"
-				>GitHub</a
-			>, so you can check what they do. When this policy changes, the date at the top changes too.
+			<a href="https://github.com/atshelchin/vela-wallet" target="_blank" rel="noopener">GitHub</a>,
+			so you can check what they do. When this policy changes, the date at the top changes too.
 		</p>
 	</section>
 </main>

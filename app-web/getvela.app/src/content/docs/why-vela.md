@@ -68,7 +68,7 @@ decide is <em>what</em> your key is asked to sign — which is why the
 </Callout>
 
 We made Vela **open source** so you can check that for yourself, and
-**self-hostable** so that an existing wallet keeps working without our company's
+**self-hostable** so that an existing wallet keeps working without our own
 servers — with one limit, the domain your passkeys belong to, which the
 [self-hosting guide](/docs/self-hosting) explains along with the ways around it.
 And we built on unmodified
@@ -114,6 +114,6 @@ If you want to check the claims rather than take them: the
 [whitepaper](/docs/whitepaper) has the architecture,
 [Audits & known issues](/docs/security-audits) has every contract we depend on
 and what has and hasn't been audited, and all of the code is
-[on GitHub](https://github.com/mondaylabsltd/vela-wallet).
+[on GitHub](https://github.com/atshelchin/vela-wallet).
 
 Next: [install Vela](/docs/install).

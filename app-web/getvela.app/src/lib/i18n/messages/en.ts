@@ -356,7 +356,7 @@ export const en = {
 				},
 				{
 					feature: 'Source code',
-					vela: '<a href="https://github.com/orgs/mondaylabsltd/repositories" target="_blank" rel="noopener">Apps and services public</a>, all MIT',
+					vela: '<a href="https://github.com/atshelchin/vela-wallet" target="_blank" rel="noopener">Apps and services public</a>, all MIT',
 					metamask: 'Public, under a licence that allows non-commercial use only',
 					base: 'Contracts and SDK open; the signing service is not'
 				},
@@ -508,13 +508,13 @@ export const en = {
 		meta: {
 			title: 'About',
 			description:
-				'Who builds Vela Wallet: a small UK company and its founder, working in public on an open-source, self-custodial wallet with no seed phrase.',
+				'Who builds Vela Wallet: one developer, working in public on an open-source, self-custodial wallet with no seed phrase.',
 			/** schema.org AboutPage name. */
 			pageName: 'About Vela Wallet'
 		},
 		eyebrow: 'About',
 		heading: 'Who builds Vela.',
-		lede: 'Vela is made by MONDAY LABS LTD, a small company in the United Kingdom, and built in public: the apps, the backend services and this site are all on GitHub, and the person who wrote them answers issues there.',
+		lede: 'Vela is made by Shelchin, an individual developer, and built in public: the apps, the backend services and this site are all on GitHub, and the person who wrote them answers issues there.',
 		team: {
 			/** The person's name is a proper noun and stays in the component. */
 			role: 'Founder & Engineer',
@@ -548,7 +548,7 @@ export const en = {
 				"What Vela has shipped since April 2026 and what's coming next — built in the open. Directions, not deadlines."
 		},
 		heading: 'Roadmap',
-		lede: 'Vela has shipped continuously since April 2026, in the open. Here\'s the trail so far and where it\'s headed — directions, not deadlines. Want something on it? <a href="https://github.com/mondaylabsltd/vela-wallet/issues" target="_blank" rel="noopener">Open an issue</a>.',
+		lede: 'Vela has shipped continuously since April 2026, in the open. Here\'s the trail so far and where it\'s headed — directions, not deadlines. Want something on it? <a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener">Open an issue</a>.',
 		upcomingHeading: 'Up next',
 		shippedHeading: 'Shipped',
 		statusLabels: {

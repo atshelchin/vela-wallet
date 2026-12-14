@@ -1,7 +1,7 @@
 # sub3 Privacy Policy — DRAFT
 
 > **Draft for legal review. Not legal advice and not in force.** It describes what sub3 actually processes today;
-> confirm with a lawyer for the operating entity's jurisdiction (e.g. GDPR) before publishing at sub3.dev/privacy.
+> confirm with a lawyer for the operator's (Shelchin, individual developer) jurisdiction (e.g. GDPR) before publishing at sub3.dev/privacy.
 
 Last updated: [TODO]
 

@@ -8,7 +8,7 @@
 	<title>Delete Your Data — Vela Wallet</title>
 	<meta
 		name="description"
-		content="How to delete what Vela Wallet keeps on your device and on MONDAY LABS LTD's servers, how long anything is kept, and what is permanent on-chain."
+		content="How to delete what Vela Wallet keeps on your device and on the servers its developer runs, how long anything is kept, and what is permanent on-chain."
 	/>
 </svelte:head>
 
@@ -20,9 +20,8 @@
 
 	<section>
 		<p>
-			This page is for <strong>Vela Wallet</strong>, made by <strong>MONDAY LABS LTD</strong>, a
-			company registered in England and Wales (company number 16988118), 61 Bridge Street, Kington,
-			HR5 3DJ, United Kingdom. It covers both ways Vela comes — the web wallet and the browser
+			This page is for <strong>Vela Wallet</strong>, made and run by <strong>Shelchin</strong>, an
+			individual developer. It covers both ways Vela comes — the web wallet and the browser
 			extension — and says how to delete what Vela keeps, what is kept and for how long, and what is
 			public on-chain for good.
 		</p>
@@ -110,8 +109,8 @@
 	<section>
 		<h2>What stays public</h2>
 		<p>
-			Two things live on public blockchains, by design. They are permanent, and nobody — MONDAY LABS
-			LTD included — can edit or delete them:
+			Two things live on public blockchains, by design. They are permanent, and nobody — Vela's
+			developer included — can edit or delete them:
 		</p>
 		<ul>
 			<li>
@@ -137,8 +136,10 @@
 		<h2>Ask us to delete it sooner</h2>
 		<p>
 			To have our servers delete what they still hold before it expires — or anything you find kept
-			longer than this page says — email
-			<a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a> with:
+			longer than this page says — open an issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			> with:
 		</p>
 		<ul>
 			<li>your <strong>wallet address</strong>, for relay records;</li>
@@ -148,7 +149,8 @@
 			</li>
 		</ul>
 		<p>
-			Nothing else is needed, and we will delete it. The <a href={resolve('privacy')}
+			Nothing else is needed, and we will delete it. Issues are public: an issue that names your
+			wallet address links it to your GitHub account. The <a href={resolve('privacy')}
 				>Privacy Policy</a
 			>
 			covers everything Vela handles and your rights; for anything else, see

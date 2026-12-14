@@ -188,7 +188,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 11 | Why the site keeps a claim ledger, and fixes gaps instead of rewording them | 14 product gaps disclosed by 080 were fixed by 081 so the disclosures could be deleted, not softened | S/080 claim-ledger; S/081 FR-020 | ✅ |
 | 12 | The wallet counter would rather show nothing than a low number | Live chain read; counts getvela.app wallets only (273 vs 269 before the filter) | site `+page.svelte` 141–222; commit 0ff9432b9 | ✅ |
 | 13 | Why we publish known issues we can't fix | Certora M-01, EntryPoint < v0.9 griefing; the relay absorbs it | site docs/security-audits.md | ✅ |
-| 14 | Who builds Vela, and why in public | One founder, MONDAY LABS LTD; "you earn it by showing your work" | about page; blog hello-world | ✅ |
+| 14 | Who builds Vela, and why in public | One developer, Shelchin (no company); "you earn it by showing your work" | about page; blog hello-world | ✅ |
 | 15 | Why the phone apps cost money and everything else is free | "You pay for convenience, not for access"; the free web wallet is the full trial | en.ts home.pricing; S/063; S/095 | 🗣 price; Mac App Store copy vs ledger C-plat-1 |
 | 16 | Why there's no subscription | A wallet that downgrades when you stop paying doesn't fit self-custody | docs/marketing/pricing-analysis.md §四 | 🗣 |
 | 17 | Why Vela doesn't buy ads or pay influencers | No tracking means no way to measure; paid promotion of a trust product spends the trust | docs/marketing/distribution-plan.md §四 | 🗣🔒 |

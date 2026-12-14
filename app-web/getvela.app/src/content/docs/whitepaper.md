@@ -20,7 +20,7 @@ services removed) where it describes what was cut; what it says
 about the web core's reproducible build and attestation was corrected against
 <code>dff291256</code>. The reference threat model, which cites the code and tests
 for each claim and lists the known gaps, is
-<a href="https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>.
+<a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>.
 </Callout>
 
 ## Summary
@@ -31,8 +31,8 @@ networks. Each wallet is an unmodified **Safe v1.4.1** account, operated through
 held by your devices, your password manager, or hardware security keys. There is
 no seed phrase.
 
-Vela, the company, never holds your keys and has no role on your Safe, so it
-**cannot move, freeze or seize your funds** by itself. It does write and serve the
+Vela's developer never holds your keys and has no role on your Safe, so Vela
+**cannot move, freeze or seize your funds** by itself. Its developer does write and serve the
 software that asks your keys to sign — which is why the threat model below
 matters. The apps, the relay that submits transactions, and the supporting
 services are open source, and you can run your own copy of each. What you
@@ -372,7 +372,7 @@ is the authoritative list.
 
 Everything is MIT-licensed: the wallet (the web wallet, the extension and the core) and the relay.
 Code:
-[github.com/mondaylabsltd](https://github.com/orgs/mondaylabsltd/repositories).
+[github.com/atshelchin/vela-wallet](https://github.com/atshelchin/vela-wallet).
 
 ## No token
 

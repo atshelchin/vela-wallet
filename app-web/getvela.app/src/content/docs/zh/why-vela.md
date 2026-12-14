@@ -59,7 +59,7 @@ Vela 是**一个你可以完全拥有的通行密钥钱包。**
 </Callout>
 
 我们把 Vela **开源**，是为了让你能自己核实这一点；把它做成**可自托管**，
-是为了让已有的钱包在没有我们公司服务器的情况下也能继续用——只有一个限制，就是你的通行密钥
+是为了让已有的钱包在没有我们的服务器的情况下也能继续用——只有一个限制，就是你的通行密钥
 所属的域名，[自托管指南](/zh/docs/self-hosting)讲了它以及绕过它的办法。我们建立在未经改动的
 [Safe 合约](https://github.com/safe-fndn/safe-smart-account/tree/release/v1.4.1)
 之上，因为当涉及别人的钱时，走那条无聊却久经检验的路才是对的——正是这些合约，
@@ -94,6 +94,6 @@ Vela 是**一个你可以完全拥有的通行密钥钱包。**
 
 如果你想核实这些说法而不是照单全收：[白皮书](/zh/docs/whitepaper)里有完整架构，
 [审计与已知问题](/zh/docs/security-audits)列出了我们依赖的每一个合约、以及什么审计过、
-什么没有，而全部代码都在 [GitHub 上](https://github.com/mondaylabsltd/vela-wallet)。
+什么没有，而全部代码都在 [GitHub 上](https://github.com/atshelchin/vela-wallet)。
 
 下一步：[安装 Vela](/zh/docs/install)。

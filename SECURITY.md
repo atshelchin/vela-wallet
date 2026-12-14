@@ -2,7 +2,7 @@
 
 Vela Wallet is a self-custodial Ethereum wallet. An account is an unmodified Safe v1.4.1 on
 ERC-4337, and its owners are passkeys. This page covers how to report a vulnerability to us and
-what to expect when you do. It is maintained by MONDAY LABS LTD, the company that makes Vela.
+what to expect when you do. It is maintained by Shelchin, the individual developer who makes Vela.
 
 ## Reporting a vulnerability
 
@@ -10,7 +10,7 @@ Please do **not** open a public issue, discussion or pull request for a security
 not use the in-app bug report. In-app bug reports can become public issues.
 
 1. **Preferred: GitHub private vulnerability reporting.** Open
-   <https://github.com/mondaylabsltd/vela-wallet/security/advisories/new>. Only you and the
+   <https://github.com/atshelchin/vela-wallet/security/advisories/new>. Only you and the
    maintainers can see the report, and we can work on the advisory and fix there together. Use
    this channel for findings in any repository listed under [Scope](#scope), including the
    service repositories.
@@ -97,7 +97,7 @@ In scope: code in these repositories, as released, and these services as Vela ru
 
 **Supported versions.** We fix the latest release only. The web wallet always runs the latest
 release. With the extension, update to the newest
-[release](https://github.com/mondaylabsltd/vela-wallet/releases). A report against `main` or a
+[release](https://github.com/atshelchin/vela-wallet/releases). A report against `main` or a
 feature branch is welcome; tell us the commit.
 
 ## Out of scope
@@ -138,7 +138,7 @@ credit each of them. We do not credit reports that break the rules under
 
 ## Advisories
 
-- Published: <https://github.com/mondaylabsltd/vela-wallet/security/advisories>
+- Published: <https://github.com/atshelchin/vela-wallet/security/advisories>
 - In this repository: [`docs/security/advisories/`](docs/security/advisories/), one file per
   issue, with the affected versions, the fix commit, a timeline and workarounds. Internal
   incidents that affected no user's funds or keys are in

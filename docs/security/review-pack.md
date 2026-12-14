@@ -135,14 +135,14 @@ already known. Bugs in the tracker: [`docs/KNOWN-BUGS.md`](../KNOWN-BUGS.md). Pa
 ## 7. Contact
 
 - **Report privately:** GitHub private vulnerability reporting,
-  <https://github.com/mondaylabsltd/vela-wallet/security/advisories/new>.
+  <https://github.com/atshelchin/vela-wallet/security/advisories/new>.
 - **Email:** `security@getvela.app` is listed in `security.txt` but **not yet confirmed**; use
   GitHub until it is.
 - No PGP key yet; ask through either channel if you need encryption.
 - Response targets, coordinated disclosure (90 days by default) and safe harbour:
   [`SECURITY.md`](../../SECURITY.md). There is **no bug bounty** at present.
 - For a scoped engagement (an audit), open a private advisory asking for a contact; it reaches
-  the maintainers (MONDAY LABS LTD).
+  the maintainer (Shelchin).
 
 ---
 
@@ -170,7 +170,9 @@ procedure is [`verify.md`](verify.md).
    lists. *Does not prove:* that the host serves the window the bytes it served the check
    ([SECURITY-MODEL §6.7](../SECURITY-MODEL.md#67-where-a-signature-is-confirmed-signthis)).
 4. **The release you downloaded came from CI.** `gh attestation verify <file> --repo
-   mondaylabsltd/vela-wallet` for every release file (today the extension zip and `SHA256SUMS`).
+   atshelchin/vela-wallet` for every release file (today the extension zip and `SHA256SUMS`;
+   releases up to v0.9.12 were attested as `mondaylabsltd/vela-wallet`, the repository's name
+   before it moved, spec 111 D13).
    *Proves:* provenance. *Does not prove:* reproducibility; the extension zip is attested, and only
    its web core is rebuilt byte for byte.
 5. **Who may use your passkeys.** Vela has no phone apps since spec 111, so

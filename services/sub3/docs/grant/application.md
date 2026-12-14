@@ -18,7 +18,7 @@
 | Specification | https://sub3.dev/spec (frozen at v2.0.0) · agent guide: https://sub3.dev/llms.txt |
 | Stage | Live on Arc Mainnet since 2026-11-12 |
 | Team | [TODO: names or handles, roles, links (GitHub / X), location] |
-| Entity | [TODO: individual or company, jurisdiction] |
+| Entity | Shelchin (individual developer) |
 | Contact | [TODO: email] |
 
 ---

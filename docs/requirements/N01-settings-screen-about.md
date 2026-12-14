@@ -18,7 +18,7 @@ A02/O04). No scary banners; trust is conveyed through candor.
 ## 2. Background & context
 
 Settings is where the product's honesty stance becomes tangible: advanced self-host options are
-available but unobtrusive, and About states the real story (solo founder, MONDAY LABS LTD, MIT license)
+available but unobtrusive, and About states the real story (one developer, Shelchin, MIT license)
 rather than marketing gloss.
 
 ## 3. Users & stories

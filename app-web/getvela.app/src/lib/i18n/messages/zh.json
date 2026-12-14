@@ -174,7 +174,7 @@
 				},
 				{
 					"feature": "源代码",
-					"vela": "<a href=\"https://github.com/orgs/mondaylabsltd/repositories\" target=\"_blank\" rel=\"noopener\">应用和服务全部公开</a>，全部采用 MIT 许可",
+					"vela": "<a href=\"https://github.com/atshelchin/vela-wallet\" target=\"_blank\" rel=\"noopener\">应用和服务全部公开</a>，全部采用 MIT 许可",
 					"metamask": "公开，但许可证只允许非商业使用",
 					"base": "合约和 SDK 开源；签名服务不开源"
 				},
@@ -296,12 +296,12 @@
 	"about": {
 		"meta": {
 			"title": "关于",
-			"description": "谁在做 Vela 钱包：一家英国小公司和它的创始人，公开开发一款开源、自托管、不用助记词的钱包。",
+			"description": "谁在做 Vela 钱包：一位独立开发者，公开开发一款开源、自托管、不用助记词的钱包。",
 			"pageName": "关于 Vela 钱包"
 		},
 		"eyebrow": "关于",
 		"heading": "是谁在做 Vela。",
-		"lede": "Vela 由英国的一家小公司 MONDAY LABS LTD 制作，全程公开开发：应用、后端服务和这个网站都在 GitHub 上，写下这些代码的人也会在那里回复 issue。",
+		"lede": "Vela 由独立开发者 Shelchin 制作，全程公开开发：应用、后端服务和这个网站都在 GitHub 上，写下这些代码的人也会在那里回复 issue。",
 		"team": {
 			"role": "创始人 & 工程师",
 			"bio": "负责 Vela 的整体开发——应用、服务和这个网站——并在博客上边做边写。"
@@ -332,7 +332,7 @@
 			"description": "Vela 自 2026 年 4 月以来发布了什么、接下来要做什么——全程公开。是方向，不是截止日期。"
 		},
 		"heading": "路线图",
-		"lede": "自 2026 年 4 月起，Vela 一直在公开地持续发布。这里是走过的路，以及接下来的方向——是方向，不是截止日期。有想看到的功能？<a href=\"https://github.com/mondaylabsltd/vela-wallet/issues\" target=\"_blank\" rel=\"noopener\">提个 issue</a>。",
+		"lede": "自 2026 年 4 月起，Vela 一直在公开地持续发布。这里是走过的路，以及接下来的方向——是方向，不是截止日期。有想看到的功能？<a href=\"https://github.com/atshelchin/vela-wallet/issues\" target=\"_blank\" rel=\"noopener\">提个 issue</a>。",
 		"upcomingHeading": "接下来",
 		"shippedHeading": "已发布",
 		"statusLabels": {

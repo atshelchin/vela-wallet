@@ -7,7 +7,7 @@ Last updated: [TODO]
 
 ## 1. Who we are
 
-sub3 ("sub3", "we") is operated by [TODO: entity name, jurisdiction, address]. sub3 provides software: a smart
+sub3 ("sub3", "we") is operated by Shelchin (individual developer). sub3 provides software: a smart
 contract on the Arc blockchain, hosted web pages for wallet sign-in and checkout, a public read-only API, a merchant
 dashboard, and documentation (together, the "Service").
 

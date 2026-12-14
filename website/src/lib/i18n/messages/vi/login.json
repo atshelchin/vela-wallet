@@ -10,5 +10,7 @@
 	"foot": "Khóa của bạn luôn nằm trong ví. sub3 chỉ thấy địa chỉ ví của bạn.",
 	"keyTitle": "Trang này còn xin cấp quyền cho một khóa",
 	"keyDetail": "Khi ký, khóa mà {origin} lưu trong trình duyệt này được thay bạn thao tác trên trang đó đến {date}. Chỉ ký nếu bạn tin trang này.",
-	"keyInvalid": "Trang này yêu cầu một khóa ở định dạng sub3 không chấp nhận."
+	"keyInvalid": "Trang này yêu cầu một khóa ở định dạng sub3 không chấp nhận.",
+	"keyUseDetail": "Khi ký, một khóa thuộc loại mà {origin} gọi là <code>{use}</code> được thay bạn thao tác trên trang đó đến {date}. Khóa này không được lưu trong trình duyệt này và có thể được dùng bên ngoài, ví dụ bởi một chương trình. Bất kỳ ai giữ khóa đều có thể thao tác với tư cách là bạn trên trang đó đến lúc ấy. Chỉ ký nếu bạn tin trang này và chính bạn đã yêu cầu việc này.",
+	"keyUseInvalid": "Trang này yêu cầu một khóa với mục đích hoặc thời hạn mà sub3 không chấp nhận."
 }

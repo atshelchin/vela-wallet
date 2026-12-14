@@ -10,5 +10,7 @@
 	"foot": "Anahtarlarınız cüzdanınızda kalır. sub3 yalnızca adresinizi görür.",
 	"keyTitle": "Bu site bir anahtar için de izin istiyor",
 	"keyDetail": "İmzaladığınızda, {origin} sitesinin bu tarayıcıda sakladığı anahtar {date} tarihine kadar o sitede sizin adınıza işlem yapabilir. Yalnızca bu siteye güveniyorsanız imzalayın.",
-	"keyInvalid": "Bu site, sub3'ün kabul etmediği biçimde bir anahtar istedi."
+	"keyInvalid": "Bu site, sub3'ün kabul etmediği biçimde bir anahtar istedi.",
+	"keyUseDetail": "İmzaladığınızda, {origin} sitesinin <code>{use}</code> adını verdiği türden bir anahtar {date} tarihine kadar o sitede sizin adınıza işlem yapabilir. Bu anahtar bu tarayıcıda saklanmaz ve tarayıcı dışında, örneğin bir program tarafından kullanılabilir. Anahtarı elinde bulunduran herkes o tarihe kadar o sitede siz olarak işlem yapabilir. Yalnızca bu siteye güveniyorsanız ve bunu kendiniz istediyseniz imzalayın.",
+	"keyUseInvalid": "Bu site, sub3’ün kabul etmediği bir kullanım veya süreyle anahtar istedi."
 }

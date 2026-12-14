@@ -10,5 +10,7 @@
 	"foot": "Tus claves no salen de la billetera. sub3 solo ve tu dirección.",
 	"keyTitle": "Este sitio también pide autorizar una clave",
 	"keyDetail": "Al firmar, la clave que {origin} guarda en este navegador podrá actuar por ti en ese sitio hasta el {date}. Firma solo si confías en este sitio.",
-	"keyInvalid": "Este sitio pidió una clave en un formato que sub3 no acepta."
+	"keyInvalid": "Este sitio pidió una clave en un formato que sub3 no acepta.",
+	"keyUseDetail": "Al firmar, una clave del tipo que {origin} llama <code>{use}</code> podrá actuar por ti en ese sitio hasta el {date}. Esta clave no se guarda en este navegador y se puede usar fuera de él, por ejemplo, desde un programa: quien la tenga podrá actuar como tú en ese sitio hasta esa fecha. Firma solo si confías en este sitio y lo pediste tú.",
+	"keyUseInvalid": "Este sitio pidió una clave con un uso o una duración que sub3 no acepta."
 }

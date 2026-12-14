@@ -10,5 +10,7 @@
 	"foot": "Ihre Schlüssel bleiben in Ihrer Wallet. sub3 sieht nur Ihre Adresse.",
 	"keyTitle": "Diese Website bittet auch um Freigabe eines Schlüssels",
 	"keyDetail": "Mit der Signatur darf der Schlüssel, den {origin} in diesem Browser speichert, dort bis {date} in Ihrem Namen handeln. Signieren Sie nur, wenn Sie dieser Website vertrauen.",
-	"keyInvalid": "Diese Website hat einen Schlüssel in einem Format angefragt, das sub3 nicht annimmt."
+	"keyInvalid": "Diese Website hat einen Schlüssel in einem Format angefragt, das sub3 nicht annimmt.",
+	"keyUseDetail": "Mit der Signatur darf ein Schlüssel der Art, die {origin} als <code>{use}</code> bezeichnet, dort bis {date} in Ihrem Namen handeln. Dieser Schlüssel wird nicht in diesem Browser gespeichert und kann auch außerhalb davon verwendet werden, etwa von einem Programm. Wer ihn besitzt, kann bis dahin auf dieser Website als Sie handeln. Signieren Sie nur, wenn Sie dieser Website vertrauen und dies selbst veranlasst haben.",
+	"keyUseInvalid": "Diese Website fragt einen Schlüssel mit einer Verwendung oder Dauer an, die sub3 nicht annimmt."
 }

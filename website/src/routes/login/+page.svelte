@@ -1,7 +1,8 @@
 <script lang="ts">
-	// sub3.dev/login?return=…[&merchant=acme][&key=ed25519:…]: signs the user in to the site that opened it, with their
-	// wallet, and hands back a session token (INTERFACES.md §3.2). With `key`, the same signature lets a key the site
-	// keeps in this browser act for the user there for KEY_LIFETIME, and the page says so before the wallet asks. The site's logo is shown when its own /.well-known/sub3.json names
+	// sub3.dev/login?return=…[&merchant=acme][&key=ed25519:…[&use=…[&days=…]]]: signs the user in to the site that
+	// opened it, with their wallet, and hands back a session token (INTERFACES.md §3.2). With `key`, the same signature
+	// lets a key the site keeps in this browser act for the user there for KEY_LIFETIME; with `use` too, a key the site
+	// calls by that label, which may be used outside the browser, for `days`. The page says so before the wallet asks. The site's logo is shown when its own /.well-known/sub3.json names
 	// the merchant; otherwise only its origin.
 	import { onMount } from 'svelte';
 	import ConnectWallet from '#lib/components/ConnectWallet.svelte';
@@ -18,10 +19,10 @@
 		type SiteDeclaration
 	} from '#lib/api.ts';
 	import { ensureChain } from '#lib/dapp/pay.ts';
-	import { signInMessage, messageHex, isKey, later, KEY_LIFETIME } from '#lib/siwe.ts';
+	import { signInMessage, messageHex, keyRequest, later, type KeyRequest } from '#lib/siwe.ts';
 	import { shortAddress } from '#lib/format.ts';
 	import { friendly } from '#lib/errors.ts';
-	import { t, date } from '#lib/i18n/index.ts';
+	import { t, rich, date } from '#lib/i18n/index.ts';
 
 	let site: SiteContext | undefined = $state();
 	let error = $state('');
@@ -29,7 +30,8 @@
 	let address = $state('');
 	let current: WalletLink | undefined = $state();
 	let declaration: SiteDeclaration | undefined = $state();
-	let key: string | null = $state(null);
+	let request: KeyRequest | null = $state(null);
+	let refused = $state(false);
 
 	onMount(async () => {
 		try {
@@ -38,12 +40,14 @@
 			error = friendly(e);
 			return;
 		}
-		key = site.params.get('key');
-		if (key !== null && !isKey(key)) {
+		const asked = keyRequest(site.params);
+		if (asked && 'refused' in asked) {
 			// Nothing to sign: the site may only be sent back (Cancel).
-			error = t('login.keyInvalid');
+			error = t(`login.${asked.refused}`);
+			refused = true;
 			return;
 		}
+		request = asked;
 		const handle = site.params.get('merchant');
 		if (handle) {
 			// Any failure (unknown handle, no sub3.json, API down) just leaves the plain origin.
@@ -61,7 +65,13 @@
 			await ensureChain(link, await network());
 			const { nonce, issuedAt, domain, uri } = await authNonce();
 			const chainId = Number(link.chain.split(':')[1]);
-			const grant = key ? { key, expiresAt: later(issuedAt, KEY_LIFETIME) } : undefined;
+			const grant = request
+				? {
+						key: request.key,
+						use: request.use,
+						expiresAt: later(issuedAt, request.lifetime)
+					}
+				: undefined;
 			const message = signInMessage(
 				{ domain, uri },
 				address,
@@ -84,7 +94,8 @@
 				token: session.token,
 				expiresAt: session.expiresAt,
 				siwe: { message, signature },
-				...(grant ? { keyExpiresAt: Date.parse(grant.expiresAt) / 1000 } : {})
+				...(grant ? { keyExpiresAt: Date.parse(grant.expiresAt) / 1000 } : {}),
+				...(grant?.use ? { keyUse: grant.use } : {})
 			};
 			setTimeout(() => site?.deliver(result), 900);
 		} catch (e) {
@@ -106,18 +117,26 @@
 				merchant={site.params.get('merchant') ?? ''}
 				site={declaration?.verified ? declaration : undefined}
 			/>
-			{#if key && isKey(key) && step !== 'done'}
+			{#if request && step !== 'done'}
+				{@const until = date(Math.floor(Date.now() / 1000) + request.lifetime)}
 				<div class="grant">
 					<strong>{t('login.keyTitle')}</strong>
 					<p class="small">
-						{t('login.keyDetail', {
-							origin: site.origin,
-							date: date(Math.floor(Date.now() / 1000) + KEY_LIFETIME)
-						})}
+						{#if request.use}
+							<!-- The label is the site's own word, shown as it is. -->
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own message; parameters are escaped (rich) -->
+							{@html rich('login.keyUseDetail', {
+								origin: site.origin,
+								use: request.use,
+								date: until
+							})}
+						{:else}
+							{t('login.keyDetail', { origin: site.origin, date: until })}
+						{/if}
 					</p>
 				</div>
 			{/if}
-			{#if key !== null && !isKey(key)}
+			{#if refused}
 				<!-- the error below says why -->
 			{:else if step === 'connect'}
 				<h2>{t('login.title')}</h2>

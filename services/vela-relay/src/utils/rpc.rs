@@ -130,6 +130,45 @@ pub async fn call(
     .ok_or(())
 }
 
+/// `eth_getCode(address, "latest")` on Ethereum for the Ethereum record guard
+/// (`vela_relay_core::ethereum_record`): `Ok(true)` code, `Ok(false)` none,
+/// `Err(())` when no source gave a readable answer. The operator's explicit
+/// Ethereum endpoints are asked first; then, when `public_fallback` is on, the
+/// relay's ordinary sources for chain 1 (Alchemy, the chain directory), never
+/// a caller's header. An answer that is not a hex byte string is skipped, not
+/// read as "no code".
+pub async fn ethereum_code(
+    trusted_urls: &[String],
+    public_fallback: bool,
+    address: &str,
+) -> Result<bool, ()> {
+    use vela_relay_core::ethereum_record::{ETHEREUM_CHAIN_ID, code_present};
+
+    let params = json!([address, "latest"]);
+    // One endpoint at a time, so that an unreadable answer moves on to the
+    // next endpoint instead of ending the walk.
+    for url in trusted_urls {
+        if let Some(result) = first_result(
+            http_client(),
+            ETHEREUM_CHAIN_ID,
+            "ethereum-record",
+            std::slice::from_ref(url),
+            "eth_getCode",
+            &params,
+        )
+        .await
+            && let Some(present) = code_present(&result.value)
+        {
+            return Ok(present);
+        }
+    }
+    if !public_fallback {
+        return Err(());
+    }
+    let result = call(ETHEREUM_CHAIN_ID, None, "eth_getCode", params).await?;
+    code_present(&result.value).ok_or(())
+}
+
 /// Return the vetted public RPC endpoints from Vela's controlled chain directory.
 ///
 /// This is deliberately separate from request-header RPC selection: background execution may

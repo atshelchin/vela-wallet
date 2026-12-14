@@ -71,6 +71,20 @@ async fn execute(
     operation: &AdmissionOperation,
 ) -> AdmissionResult {
     match operation {
+        AdmissionOperation::ReadEthereumCode { sender } => {
+            let source = state.ethereum_record();
+            match rpc::ethereum_code(&source.trusted_urls, source.public_fallback, sender).await {
+                Ok(has_code) => AdmissionResult::EthereumCode { has_code },
+                Err(()) => {
+                    tracing::warn!(
+                        chain_id,
+                        sender = %sender,
+                        "could not read the sender's code on Ethereum for the record guard"
+                    );
+                    AdmissionResult::EthereumUnreadable
+                }
+            }
+        }
         AdmissionOperation::LoadSettlementAssets => match rpc::settlement_assets(chain_id).await {
             Ok(assets) => AdmissionResult::Assets {
                 native_decimals: assets.native_decimals,
@@ -306,6 +320,17 @@ fn render(id: Value, chain_id: u64, outcome: AdmissionOutcome) -> RpcResponse<Va
         }
         AdmissionOutcome::Rejected { message } => {
             RpcResponse::error(id, RpcError::user_operation_rejected(message))
+        }
+        AdmissionOutcome::NotSavedToEthereum { sender_hex } => {
+            tracing::info!(
+                chain_id,
+                sender = %sender_hex,
+                "UserOperation refused: it deploys its account off Ethereum while the sender has no code on Ethereum"
+            );
+            RpcResponse::error(id, RpcError::not_saved_to_ethereum(&sender_hex, chain_id))
+        }
+        AdmissionOutcome::EthereumUnreadable { sender_hex } => {
+            RpcResponse::error(id, RpcError::ethereum_unreadable(&sender_hex, chain_id))
         }
         AdmissionOutcome::EstimationUnavailable => {
             RpcResponse::error(id, RpcError::estimation_unavailable())

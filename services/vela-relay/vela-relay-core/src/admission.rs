@@ -11,6 +11,11 @@
 //! record was created keeps the unadmitted record for recovery — no operation
 //! exists to delete an admission.
 //!
+//! An operation that deploys its account (`initCode` present) on any chain
+//! but Ethereum is admitted only once the sender has code on Ethereum
+//! ([`crate::ethereum_record`]): the shell reads chain 1 for it, and an
+//! unreadable chain 1 refuses too, retryably — never an admission on a guess.
+//!
 //! Before any record is written the operation claims its nonce slot
 //! ([`crate::nonce_slot`]): a different operation of the same sender at a
 //! nonce whose holder is still in flight is refused with the
@@ -44,6 +49,12 @@ pub const CONFLICT_MESSAGE: &str = "this UserOperation hash is already queued wi
 
 #[derive(Debug, PartialEq)]
 pub enum AdmissionOperation {
+    /// `eth_getCode(sender, "latest")` on Ethereum (chain 1), through the
+    /// relay's own Ethereum RPC, never the caller's
+    /// ([`crate::ethereum_record`]). `sender` is lowercase `0x` hex.
+    ReadEthereumCode {
+        sender: String,
+    },
     /// Chain-directory settlement assets (native decimals + stablecoin list).
     LoadSettlementAssets,
     FetchTokenDecimals {
@@ -89,6 +100,12 @@ pub enum AdmissionOperation {
     reason = "Shell results are constructed once and consumed immediately in-process; boxing the record-bearing variant would add noise at each decision site."
 )]
 pub enum AdmissionResult {
+    /// Chain 1 answered `eth_getCode` readably ([`crate::ethereum_record::code_present`]).
+    EthereumCode {
+        has_code: bool,
+    },
+    /// No readable `eth_getCode` answer from chain 1.
+    EthereumUnreadable,
     Assets {
         native_decimals: u32,
         stablecoins: Vec<String>,
@@ -156,6 +173,15 @@ pub enum AdmissionOutcome {
     },
     Rejected {
         message: String,
+    },
+    /// The operation deploys its account off Ethereum while the sender has
+    /// no code on Ethereum ([`crate::ethereum_record`]).
+    NotSavedToEthereum {
+        sender_hex: String,
+    },
+    /// Chain 1 could not be read for the guard above: refused, retryable.
+    EthereumUnreadable {
+        sender_hex: String,
     },
     EstimationUnavailable,
     BackendUnavailable,
@@ -256,6 +282,7 @@ async fn drive_admission(ctx: &Ctx, submit: SubmitRequest) -> Flow<AdmissionOutc
     }
     let prepared = PreparedUserOperation::try_from(user_operation)
         .map_err(|message| AdmissionOutcome::Invalid { message })?;
+    require_ethereum_record(ctx, chain_id, &prepared).await?;
     validate_in_band_submission(ctx, chain_id, settlement_recipient, &prepared.operation).await?;
 
     let entry_point_address = parse_address_field(&entry_point, "entryPoint")
@@ -374,6 +401,37 @@ async fn drive_admission(ctx: &Ctx, submit: SubmitRequest) -> Flow<AdmissionOutc
             entry_point,
         }),
         _ => Err(AdmissionOutcome::StoreUnavailable),
+    }
+}
+
+/// The Ethereum record guard ([`crate::ethereum_record`]): an operation that
+/// deploys its account on a chain other than Ethereum is admitted only when
+/// the sender already has code on Ethereum. Runs before anything is read for
+/// the fee or written anywhere; an operation on Ethereum, or one that carries
+/// no `initCode`, asks nothing.
+async fn require_ethereum_record(
+    ctx: &Ctx,
+    chain_id: u64,
+    prepared: &PreparedUserOperation,
+) -> Flow<()> {
+    if !crate::ethereum_record::needs_ethereum_record(chain_id, !prepared.init_code.is_empty()) {
+        return Ok(());
+    }
+    let sender_hex = prepared.sender_hex();
+    match request(
+        ctx,
+        AdmissionOperation::ReadEthereumCode {
+            sender: sender_hex.clone(),
+        },
+    )
+    .await
+    {
+        AdmissionResult::EthereumCode { has_code: true } => Ok(()),
+        AdmissionResult::EthereumCode { has_code: false } => {
+            Err(AdmissionOutcome::NotSavedToEthereum { sender_hex })
+        }
+        // Unreadable, or any answer that is not a reading: never a guess.
+        _ => Err(AdmissionOutcome::EthereumUnreadable { sender_hex }),
     }
 }
 
@@ -1531,6 +1589,104 @@ mod tests {
                 .into(),
         });
     }
+    // ----- The Ethereum record guard (`ethereum_record`) -----
+
+    /// A paying operation that deploys its account (`factory` present).
+    fn deploying_operation() -> UserOperation {
+        let UserOperation::V0_7(mut operation) = paying_operation(10_000_000_000_000) else {
+            unreachable!()
+        };
+        operation.factory = Some("0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67".into());
+        operation.factory_data = Some("0x1688f0b9".into());
+        UserOperation::V0_7(operation)
+    }
+
+    fn on_chain(operation: UserOperation, chain_id: u64) -> SubmitRequest {
+        SubmitRequest {
+            chain_id,
+            ..submit(operation)
+        }
+    }
+
+    const SENDER: &str = "0x1111111111111111111111111111111111111111";
+    const BASE: u64 = 8453;
+
+    fn reads_ethereum(driver: &mut Driver, result: AdmissionResult) {
+        driver.step(
+            AdmissionOperation::ReadEthereumCode {
+                sender: SENDER.into(),
+            },
+            result,
+        );
+    }
+
+    #[test]
+    fn a_deployment_off_ethereum_is_refused_while_the_sender_has_no_code_there() {
+        let mut driver = Driver::submit(on_chain(deploying_operation(), BASE));
+        reads_ethereum(
+            &mut driver,
+            AdmissionResult::EthereumCode { has_code: false },
+        );
+        // Refused before the fee is read or anything is written.
+        driver.assert_settled(AdmissionOutcome::NotSavedToEthereum {
+            sender_hex: SENDER.into(),
+        });
+    }
+
+    #[test]
+    fn an_unreadable_ethereum_refuses_retryably_and_never_admits_on_a_guess() {
+        let mut driver = Driver::submit(on_chain(deploying_operation(), BASE));
+        reads_ethereum(&mut driver, AdmissionResult::EthereumUnreadable);
+        driver.assert_settled(AdmissionOutcome::EthereumUnreadable {
+            sender_hex: SENDER.into(),
+        });
+
+        // An answer that is not a reading at all is no reading either.
+        let mut driver = Driver::submit(on_chain(deploying_operation(), BASE));
+        reads_ethereum(&mut driver, AdmissionResult::AssetsUnavailable);
+        driver.assert_settled(AdmissionOutcome::EthereumUnreadable {
+            sender_hex: SENDER.into(),
+        });
+    }
+
+    #[test]
+    fn a_deployment_off_ethereum_goes_on_once_the_sender_has_code_there() {
+        let mut driver = Driver::submit(on_chain(deploying_operation(), BASE));
+        reads_ethereum(
+            &mut driver,
+            AdmissionResult::EthereumCode { has_code: true },
+        );
+        // The ordinary admission follows: the fee's assets next.
+        driver.step(
+            AdmissionOperation::LoadSettlementAssets,
+            AdmissionResult::AssetsUnavailable,
+        );
+        assert!(driver.queue.is_empty());
+        assert!(!matches!(
+            driver.core.view().outcome,
+            Some(
+                AdmissionOutcome::NotSavedToEthereum { .. }
+                    | AdmissionOutcome::EthereumUnreadable { .. }
+            )
+        ));
+    }
+
+    #[test]
+    fn ethereum_itself_and_a_deployed_sender_ask_nothing_of_ethereum() {
+        // On chain 1 a deployment is the record being made: no read.
+        let driver = Driver::submit(on_chain(deploying_operation(), 1));
+        assert_eq!(
+            driver.queue.front().map(|request| &request.operation),
+            Some(&AdmissionOperation::LoadSettlementAssets)
+        );
+        // Off chain 1, an operation without initCode: no read.
+        let driver = Driver::submit(on_chain(paying_operation(10_000_000_000_000), BASE));
+        assert_eq!(
+            driver.queue.front().map(|request| &request.operation),
+            Some(&AdmissionOperation::LoadSettlementAssets)
+        );
+    }
+
     // ----- One live operation per nonce (`nonce_slot`) -----
 
     /// The same account, the same nonce, a different payment: another hash.

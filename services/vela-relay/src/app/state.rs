@@ -17,6 +17,28 @@ pub struct AppState {
     settlement_recipient: Option<String>,
     user_operation_queue: Option<UserOperationQueue>,
     user_operation_status_store: Option<UserOperationStatusStore>,
+    ethereum_record: EthereumRecordSource,
+}
+
+/// Where the Ethereum record guard (`vela_relay_core::ethereum_record`) reads
+/// chain 1: the operator's explicit Ethereum endpoints first
+/// (`VELA_RELAY_EXECUTOR_RPC_URLS["1"]`), then, unless turned off, the relay's
+/// ordinary sources for chain 1 (Alchemy, the chain directory). Never the
+/// caller's `x-vela-rpc-url`: that header names the operation's chain, and the
+/// guard does not take the caller's word for Ethereum.
+#[derive(Clone, Debug)]
+pub struct EthereumRecordSource {
+    pub trusted_urls: Arc<[String]>,
+    pub public_fallback: bool,
+}
+
+impl Default for EthereumRecordSource {
+    fn default() -> Self {
+        Self {
+            trusted_urls: Arc::from(Vec::new()),
+            public_fallback: true,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -40,7 +62,18 @@ impl AppState {
             settlement_recipient,
             user_operation_queue: None,
             user_operation_status_store: None,
+            ethereum_record: EthereumRecordSource::default(),
         }
+    }
+
+    /// Where the Ethereum record guard reads chain 1 ([`EthereumRecordSource`]).
+    pub fn with_ethereum_record(mut self, ethereum_record: EthereumRecordSource) -> Self {
+        self.ethereum_record = ethereum_record;
+        self
+    }
+
+    pub fn ethereum_record(&self) -> &EthereumRecordSource {
+        &self.ethereum_record
     }
 
     /// The executor's billing terms, published by the RPC exactly as the

@@ -71,6 +71,30 @@ async fn execute(
     operation: &AdmissionOperation,
 ) -> AdmissionResult {
     match operation {
+        AdmissionOperation::ReadEthereumCode { sender } => {
+            // The executor's trusted reader for chain 1 (explicit endpoints,
+            // Alchemy, the chain directory), never the caller's header
+            // (docker `rpc::ethereum_code`).
+            let answer = crate::arms::trusted::TrustedRpcClient::new(config, env)
+                .call(
+                    vela_relay_core::ethereum_record::ETHEREUM_CHAIN_ID,
+                    "eth_getCode",
+                    serde_json::json!([sender, "latest"]),
+                )
+                .await;
+            match answer
+                .ok()
+                .and_then(|value| vela_relay_core::ethereum_record::code_present(&value))
+            {
+                Some(has_code) => AdmissionResult::EthereumCode { has_code },
+                None => {
+                    worker::console_warn!(
+                        "could not read the sender's code on Ethereum for the record guard: chain_id={chain_id} sender={sender}"
+                    );
+                    AdmissionResult::EthereumUnreadable
+                }
+            }
+        }
         AdmissionOperation::LoadSettlementAssets => {
             match market::settlement_assets(env, chain_id).await {
                 Ok(assets) => AdmissionResult::Assets {
@@ -333,6 +357,15 @@ fn render(id: Value, chain_id: u64, outcome: AdmissionOutcome) -> RpcResponse<Va
         }
         AdmissionOutcome::Rejected { message } => {
             RpcResponse::error(id, RpcError::user_operation_rejected(message))
+        }
+        AdmissionOutcome::NotSavedToEthereum { sender_hex } => {
+            worker::console_log!(
+                "UserOperation refused: it deploys its account off Ethereum while the sender has no code on Ethereum: chain_id={chain_id} sender={sender_hex}"
+            );
+            RpcResponse::error(id, RpcError::not_saved_to_ethereum(&sender_hex, chain_id))
+        }
+        AdmissionOutcome::EthereumUnreadable { sender_hex } => {
+            RpcResponse::error(id, RpcError::ethereum_unreadable(&sender_hex, chain_id))
         }
         AdmissionOutcome::EstimationUnavailable => {
             RpcResponse::error(id, RpcError::estimation_unavailable())

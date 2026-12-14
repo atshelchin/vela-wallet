@@ -155,6 +155,35 @@ impl RpcError {
         )
     }
 
+    /// `eth_sendUserOperation` refused by the Ethereum record guard
+    /// ([`crate::ethereum_record`]): the operation deploys its account on
+    /// `chain_id` (not 1) while the sender has no code on Ethereum.
+    pub fn not_saved_to_ethereum(sender: &str, chain_id: u64) -> Self {
+        Self::new(
+            crate::ethereum_record::NOT_SAVED_TO_ETHEREUM_CODE,
+            crate::ethereum_record::NOT_SAVED_TO_ETHEREUM_MESSAGE,
+            Some(serde_json::json!({
+                "reason": crate::ethereum_record::NOT_SAVED_TO_ETHEREUM_REASON,
+                "sender": sender,
+                "chainId": chain_id,
+            })),
+        )
+    }
+
+    /// The Ethereum record guard could not read chain 1: refused, and the
+    /// caller may retry the same operation.
+    pub fn ethereum_unreadable(sender: &str, chain_id: u64) -> Self {
+        Self::new(
+            crate::ethereum_record::ETHEREUM_UNREADABLE_CODE,
+            crate::ethereum_record::ETHEREUM_UNREADABLE_MESSAGE,
+            Some(serde_json::json!({
+                "reason": crate::ethereum_record::ETHEREUM_UNREADABLE_REASON,
+                "sender": sender,
+                "chainId": chain_id,
+            })),
+        )
+    }
+
     pub fn estimation_unavailable() -> Self {
         Self::new(
             -32000,

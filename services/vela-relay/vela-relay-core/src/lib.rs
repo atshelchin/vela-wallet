@@ -16,6 +16,8 @@
 //!   through.
 //! - [`nonce_slot`] — one live operation per account nonce: the slot an
 //!   admission claims, and when its holder stops holding it.
+//! - [`ethereum_record`] — the Ethereum record guard: a deployment off chain 1
+//!   is admitted only when the sender already has code on Ethereum.
 //! - [`rejection`] — the machine reason every terminal rejection carries.
 //! - [`vault`] — deterministic HKDF key derivation for the treasury and the
 //!   relayer pool, and sender→lane routing.
@@ -59,6 +61,7 @@ pub mod broadcast;
 pub mod chain_directory;
 pub mod cost;
 pub mod estimate;
+pub mod ethereum_record;
 pub mod execution;
 #[cfg(test)]
 mod fee_contract;

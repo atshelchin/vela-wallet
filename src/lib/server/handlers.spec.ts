@@ -106,7 +106,8 @@ async function paid(overrides: Partial<HandlerDeps> = {}) {
 		{ site: SITE, api: SITE, origin: ORIGIN, product: PRODUCT, environment: 'sandbox' },
 		{ fetch: fake.fetch, keys: fake.keys }
 	);
-	const ledger = new Ledger(db, `${SITE} ${PRODUCT}`);
+	// The ledger keeps the handlers' clock (the 24-hour rule compares its times with it).
+	const ledger = new Ledger(db, `${SITE} ${PRODUCT}`, overrides.now ?? (() => Date.now()));
 	const env: ElumeEnv = {
 		SUB3_SITE: SITE,
 		SUB3_PRODUCT: PRODUCT,
@@ -117,6 +118,13 @@ async function paid(overrides: Partial<HandlerDeps> = {}) {
 	const aiLog = new AiUsageLog(db);
 	const deps: HandlerDeps = { dev: false, sub3, ledger, fetch: offline, aiLog, ...overrides };
 	const auth = { authorization: `Bearer ${await fake.token(ALICE)}` };
+	// An active plan whose cycle gives no plan points: pack points are spendable (a pack
+	// tops up a plan), and every point a test sees comes from packs. Tests of the plan's
+	// own points, and of no plan, set the access themselves.
+	fake.state.access[ALICE] = {
+		membership: { ...fake.membership('pro', 1), cycle: null },
+		lifetime: []
+	};
 	const call = (handler: typeof handleInspect, request: Request, e: ElumeEnv = env) =>
 		answer(() => handler(request, e, deps));
 	return { fake, db, sub3, ledger, env, deps, auth, call };
@@ -129,7 +137,9 @@ describe('fail closed', () => {
 			[handleExplain, '/api/v1/explain', { report: { kind: 'Classified', value: {} } }]
 		] as const) {
 			const response = await answer(() => handler(post(path, body), {}, { dev: false }));
-			expect(response.status).toBe(path.endsWith('explain') ? 400 : 503);
+			// Who asks is settled before the body is read (u23 F18): explain too answers 503 here,
+			// as it answers 401 without a valid token, whatever the body.
+			expect(response.status).toBe(503);
 		}
 		const account = await answer(() =>
 			handleAccount(new Request('https://elume.test/api/v1/account'), {}, { dev: false })
@@ -225,8 +235,13 @@ describe('fail closed', () => {
 				verifier: DEFAULT_VERIFIER_MODEL,
 				reader: DEFAULT_READER_MODEL
 			},
-			prices: { inspect: 1, explain: 2, inspectExplain: 3 }
+			// One unit, one rule: the single price, the plan's points, the repeat window.
+			prices: { unit: 'point', perRequest: 1, planPoints: 300, sameRequestHours: 24 }
 		});
+		const prices = configOf(new Request('https://elume.test/api/v1/config'), {}, { dev: false })
+			.prices as Record<string, unknown>;
+		for (const gone of ['inspect', 'explain', 'inspectExplain'])
+			expect(prices).not.toHaveProperty(gone);
 	});
 });
 
@@ -249,7 +264,7 @@ describe('ELUME_BILLING=off (local development)', () => {
 			pending: [],
 			ranOn: 'server',
 			sources: 'trusted-channel',
-			charged: { kind: 'free', amount: 0 }
+			charged: { kind: 'free', points: 0, reason: 'billing_off', left: null }
 		});
 		const account = await answer(() =>
 			handleAccount(
@@ -258,7 +273,7 @@ describe('ELUME_BILLING=off (local development)', () => {
 				{ dev: false }
 			)
 		);
-		expect(await read(account)).toMatchObject({ address: DEV_USER, billing: 'off', credits: 0 });
+		expect(await read(account)).toMatchObject({ address: DEV_USER, billing: 'off', points: null });
 	});
 });
 
@@ -278,6 +293,49 @@ describe('validation', () => {
 			expect(response.status, JSON.stringify(body).slice(0, 60)).toBe(status);
 		}
 	});
+
+	it('takes every shape the paste box takes, as an object as well as its text: a bare EIP-7702 authorization too', async () => {
+		const tuple = {
+			chainId: '0x1',
+			address: '0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B',
+			nonce: '0x5a3'
+		};
+		const bareTx = {
+			from: ALICE,
+			to: '0x000000000000000000000000000000000000dEaD',
+			value: '0x0',
+			data: '0x',
+			chainId: '0x1'
+		};
+		const shapes: [string, unknown][] = [
+			['an authorization tuple', tuple],
+			['an authorization list of one', { authorizationList: [tuple] }],
+			['wallet_signAuthorization', { method: 'wallet_signAuthorization', params: [tuple] }],
+			['a bare transaction', bareTx],
+			['a request in a one-item array', [personalSign]]
+		];
+		const inspect = (request: unknown) =>
+			answer(() =>
+				handleInspect(
+					post('/api/v1/inspect', { request }, {}, 'http://localhost:5198'),
+					{ ELUME_BILLING: 'off' },
+					{ dev: false, fetch: offline }
+				)
+			);
+		for (const [name, request] of shapes) {
+			const asObject = await inspect(request);
+			expect(asObject.status, name).toBe(200);
+			const asText = await inspect(JSON.stringify(request));
+			expect(asText.status, name).toBe(200);
+			const [a, b] = [await read(asObject), await read(asText)];
+			expect(a.report.kind, name).toBe('Classified');
+			expect(a.report.value.kind, name).toBe(b.report.value.kind);
+		}
+		// Shapes no request has stay refused before the core: a number, an empty object, two items.
+		for (const request of [42, {}, [personalSign, personalSign], { method: 7 }]) {
+			expect((await inspect(request)).status, JSON.stringify(request)).toBe(400);
+		}
+	}, 60_000);
 
 	it('401s without a token or with a token for another origin', async () => {
 		const { call, fake } = await paid();
@@ -305,20 +363,25 @@ describe('paying', () => {
 		);
 		expect(first.status).toBe(402);
 		const body = await read(first);
+		// A plan is active and no points are left: a point pack, never the plan again.
 		expect(body).toMatchObject({
 			code: 'payment_required',
+			reason: 'no_points',
+			error: expect.stringMatching(/^No points left: buy a point pack/),
 			needed: 1,
-			credits: 0,
+			left: 0,
+			frozen: 0,
 			pending: 0,
 			purchase: [
 				{
 					item: 'credits',
 					price: '1.00',
-					credits: '100',
+					points: '100',
 					url: `${SITE}/v1/x402/${PRODUCT}/credits?user=${ALICE}`
 				}
 			],
-			subscribe: [{ item: 'pro', url: expect.stringContaining('/checkout?') }]
+			checkout: [{ item: 'credits', points: '100', url: expect.stringContaining('/checkout?') }],
+			subscribe: []
 		});
 		// Only active packs are offered.
 		expect(body.purchase.map((p: { item: string }) => p.item)).toEqual(['credits']);
@@ -341,30 +404,236 @@ describe('paying', () => {
 			post('/api/v1/inspect', { request: personalSign }, auth)
 		);
 		expect(paidRun.status).toBe(200);
-		expect((await read(paidRun)).meta.charged).toMatchObject({
-			kind: 'credits',
-			amount: 1,
-			credits: 1,
-			remaining: 99
+		expect((await read(paidRun)).meta.charged).toEqual({
+			kind: 'pack',
+			points: 1,
+			left: 99,
+			frozen: 0
 		});
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(99);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(99);
 	}, 15_000);
 
-	it('uses the tier allowance before credits', async () => {
+	it('spends the plan’s points before pack points, one point a request', async () => {
 		const { call, auth, fake, ledger } = await paid();
-		fake.state.access[ALICE] = { membership: fake.membership('pro', 1), lifetime: [] };
+		// One membership: made twice, its times could fall on two sides of a second.
+		const membership = fake.membership('pro', 1);
+		fake.state.access[ALICE] = { membership, lifetime: [] };
 		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
 		const response = await call(
 			handleInspect,
 			post('/api/v1/inspect', { request: personalSign }, auth)
 		);
-		expect((await read(response)).meta.charged).toMatchObject({
-			kind: 'allowance',
-			amount: 1,
-			allowance: 1,
-			credits: 0,
-			remaining: 5,
-			allowanceRemaining: { inspect: 999, explain: 300 }
+		expect((await read(response)).meta.charged).toEqual({
+			kind: 'plan',
+			points: 1,
+			left: 299 + 5,
+			frozen: 0
+		});
+		const account = await read(
+			await call(handleAccount, new Request('https://elume.test/api/v1/account', { headers: auth }))
+		);
+		expect(account.points).toEqual({
+			left: 304,
+			plan: { left: 299, used: 1, quota: 300, ends: membership.cycle!.end },
+			pack: 5,
+			frozen: 0
+		});
+		expect(account).not.toHaveProperty('allowance');
+		expect(account).not.toHaveProperty('credits');
+	});
+
+	it('charges the same one point with or without explain', async () => {
+		const explain = vi.fn<Explain>(async () => ({
+			explanation: EXPLANATION,
+			usage: usage('accepted')
+		}));
+		const { call, auth, fake, ledger } = await paid({ explain });
+		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+		const plain = await read(
+			await call(handleInspect, post('/api/v1/inspect', { request: personalSign }, auth))
+		);
+		const other = { method: 'personal_sign', params: ['0x4f74686572', ALICE] };
+		const explained = await read(
+			await call(handleInspect, post('/api/v1/inspect', { request: other, explain: true }, auth))
+		);
+		expect(plain.meta.charged).toMatchObject({ kind: 'pack', points: 1, left: 4 });
+		expect(explained.meta.charged).toMatchObject({ kind: 'pack', points: 1, left: 3 });
+		expect(explain).toHaveBeenCalledTimes(1);
+	});
+
+	describe('a pack tops up a plan', () => {
+		it('without a plan: 402 no_plan offers the plan only, and says how many pack points wait for it', async () => {
+			const { call, auth, fake, ledger } = await paid();
+			fake.state.access[ALICE] = { membership: null, lifetime: [] };
+			await ledger.creditReceipt({ ...fake.order(ALICE), credits: '7' });
+			const response = await call(
+				handleInspect,
+				post('/api/v1/inspect', { request: personalSign }, auth)
+			);
+			expect(response.status).toBe(402);
+			const body = await read(response);
+			expect(body).toMatchObject({
+				code: 'payment_required',
+				reason: 'no_plan',
+				error: expect.stringMatching(/^No active plan: .*subscribe first.*your 7 pack points/),
+				left: 0,
+				frozen: 7,
+				purchase: [],
+				checkout: [],
+				subscribe: [{ item: 'pro', url: expect.stringContaining('/checkout?') }]
+			});
+			// Frozen, never taken.
+			expect((await ledger.balances(ALICE, null, 0, false)).pack).toBe(7);
+		});
+
+		it('the account offers no pack link without a plan; a pack paid anyway is credited, frozen', async () => {
+			const { call, auth, fake } = await paid();
+			fake.state.access[ALICE] = { membership: null, lifetime: [] };
+			const accountOf = async () =>
+				read(
+					await call(
+						handleAccount,
+						new Request('https://elume.test/api/v1/account?fresh=1', { headers: auth })
+					)
+				);
+			const before = await accountOf();
+			expect(before.purchase.packs).toEqual([
+				expect.objectContaining({ item: 'credits', needsPlan: true, url: null, x402: null })
+			]);
+			expect(before.purchase.subscribe[0]).toMatchObject({ item: 'pro' });
+			// Bought anyway (a stale page, a direct link, a plan that lapsed meanwhile): sub3 confirms it.
+			fake.state.orders.push(fake.order(ALICE, { credits: '100' }));
+			const after = await accountOf();
+			expect(after.points).toEqual({ left: 0, plan: null, pack: 100, frozen: 100 });
+			const refused = await call(
+				handleInspect,
+				post('/api/v1/inspect', { request: personalSign }, auth)
+			);
+			expect(refused.status).toBe(402);
+			expect(await read(refused)).toMatchObject({ reason: 'no_plan', frozen: 100 });
+
+			// A plan again: the frozen points spend (after the plan's own points).
+			fake.state.access[ALICE] = {
+				membership: { ...fake.membership('pro', 1), cycle: null },
+				lifetime: []
+			};
+			const served = await call(
+				handleInspect,
+				post('/api/v1/inspect', { request: personalSign }, auth)
+			);
+			expect(served.status).toBe(200);
+			expect((await read(served)).meta.charged).toEqual({
+				kind: 'pack',
+				points: 1,
+				left: 99,
+				frozen: 0
+			});
+			const member = await accountOf();
+			expect(member.purchase.packs[0]).toMatchObject({
+				needsPlan: false,
+				url: expect.stringContaining('/checkout?')
+			});
+		});
+
+		it('a plan bought meanwhile is read fresh before a 402', async () => {
+			const { call, auth, fake, ledger } = await paid();
+			fake.state.access[ALICE] = { membership: null, lifetime: [] };
+			await ledger.creditReceipt({ ...fake.order(ALICE), credits: '3' });
+			// The access answer is cached; the plan arrives right after.
+			await call(handleInspect, post('/api/v1/inspect', { request: personalSign }, auth));
+			fake.state.access[ALICE] = { membership: fake.membership('pro', 1), lifetime: [] };
+			const response = await call(
+				handleInspect,
+				post('/api/v1/inspect', { request: personalSign }, auth)
+			);
+			expect(response.status).toBe(200);
+			expect((await read(response)).meta.charged).toMatchObject({ kind: 'plan', points: 1 });
+		});
+	});
+
+	describe('the same request, once per account and 24 hours', () => {
+		const BOB = `0x${'bb'.repeat(20)}`;
+		const accepted = vi.fn<Explain>(async () => ({
+			explanation: EXPLANATION,
+			usage: usage('accepted')
+		}));
+
+		it('inspect: asking again is free and says so; another request is charged', async () => {
+			let now = Date.now();
+			const { call, auth, fake, ledger } = await paid({ now: () => now });
+			await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+			const ask = async (request: unknown, body: Record<string, unknown> = {}) =>
+				read(await call(handleInspect, post('/api/v1/inspect', { request, ...body }, auth)));
+			expect((await ask(personalSign)).meta.charged).toMatchObject({ kind: 'pack', points: 1 });
+			// The same request as text, the other shape: the same normalised request.
+			const again = await ask(JSON.stringify(personalSign), { fields: 'gist' });
+			expect(again.meta.charged).toMatchObject({
+				kind: 'free',
+				points: 0,
+				reason: 'already_counted',
+				left: 4
+			});
+			// Another state moment is another request.
+			expect((await ask(personalSign, { at: 123 })).meta.charged).toMatchObject({ points: 1 });
+			// Another request.
+			const other = { method: 'personal_sign', params: ['0x4f74686572', ALICE] };
+			expect((await ask(other)).meta.charged).toMatchObject({ points: 1 });
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(2);
+			// After 24 hours it is charged again.
+			now += 24 * 3_600_000 + 1;
+			expect((await ask(personalSign)).meta.charged).toMatchObject({ points: 1 });
+		});
+
+		it('another account’s charge never makes a run free', async () => {
+			const { call, auth, fake, ledger, deps, env } = await paid();
+			await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+			await ledger.creditReceipt({ ...fake.order(BOB), credits: '5' });
+			fake.state.access[BOB] = {
+				membership: { ...fake.membership('pro', 1), cycle: null },
+				lifetime: []
+			};
+			await call(handleInspect, post('/api/v1/inspect', { request: personalSign }, auth));
+			const bob = { authorization: `Bearer ${await fake.token(BOB)}` };
+			const response = await answer(() =>
+				handleInspect(post('/api/v1/inspect', { request: personalSign }, bob), env, deps)
+			);
+			expect((await read(response)).meta.charged).toMatchObject({ kind: 'pack', points: 1 });
+			expect((await ledger.balances(BOB, null, 0, true)).pack).toBe(4);
+		});
+
+		it('explain: the other language and a reload are free, after inspect too; a request that cannot be pinned is charged', async () => {
+			const { call, auth, fake, ledger } = await paid({ explain: accepted });
+			await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+			const report = await offlineReport();
+			const explainOf = async (body: Record<string, unknown>) =>
+				read(await call(handleExplain, post('/api/v1/explain', { report, ...body }, auth)));
+			expect((await explainOf({ locale: 'en' })).charged).toMatchObject({
+				kind: 'pack',
+				points: 1,
+				left: 4
+			});
+			for (const body of [{ locale: 'zh' }, { locale: 'en', at: 'latest' }]) {
+				expect((await explainOf(body)).charged).toMatchObject({
+					kind: 'free',
+					points: 0,
+					reason: 'already_counted'
+				});
+			}
+			// The same request through inspect: counted already.
+			const inspected = await read(
+				await call(handleInspect, post('/api/v1/inspect', { request: personalSign }, auth))
+			);
+			expect(inspected.meta.charged).toMatchObject({ reason: 'already_counted' });
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
+			// A report with nothing that pins its request down is a new request each time.
+			const bare = {
+				...report,
+				value: { ...report.value, digests: { rows: [], gaps: [] }, request: null }
+			};
+			const first = await read(
+				await call(handleExplain, post('/api/v1/explain', { report: bare }, auth))
+			);
+			expect(first.charged).toMatchObject({ points: 1 });
 		});
 	});
 
@@ -377,7 +646,7 @@ describe('paying', () => {
 		);
 		expect(response.status).toBe(400);
 		expect((await read(response)).report.kind).toBe('Failed');
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 	});
 
 	it('an unexpected exception in the AI layer is an unfaithful explanation, never a failed inspection', async () => {
@@ -397,7 +666,7 @@ describe('paying', () => {
 		expect(body.explanation).toBeNull();
 		expect(body.meta.explanationError).toMatchObject({ code: 'unfaithful' });
 		// Only the inspection is charged.
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 		expect(db.raw.prepare('SELECT outcome, charged_kind FROM ai_runs').get()).toMatchObject({
 			outcome: 'unfaithful',
 			charged_kind: 'none'
@@ -412,12 +681,21 @@ describe('paying', () => {
 			(await call(handleInspect, post('/api/v1/inspect', { request: personalSign }, headers)))
 				.status
 		).toBe(200);
+		// The same call again (same key, same body) is this account's stored response: the same
+		// answer, charged once. (It was a 409 before responses were stored.)
 		const again = await call(
 			handleInspect,
 			post('/api/v1/inspect', { request: personalSign }, headers)
 		);
-		expect(again.status).toBe(409);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
+		expect(again.status).toBe(200);
+		expect((await read(again)).meta.stored).toMatchObject({ madeAt: expect.any(Number) });
+		// The key with another body is still refused.
+		const other = await call(
+			handleInspect,
+			post('/api/v1/inspect', { request: personalSign, fields: 'gist' }, headers)
+		);
+		expect(other.status).toBe(409);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 	});
 
 	it('treats a sub3 outage as unknown (503), never as unpaid (402)', async () => {
@@ -454,7 +732,8 @@ describe('explanations and their cost', () => {
 		);
 		expect(response.status).toBe(200);
 		const body = await read(response);
-		expect(body.charged).toMatchObject({ kind: 'credits', amount: 2, credits: 2, remaining: 3 });
+		// One point for the explanation made, whatever the language.
+		expect(body.charged).toEqual({ kind: 'pack', points: 1, left: 4, frozen: 0 });
 		expect(body.evidence.length).toBeGreaterThan(0);
 		const run = db.raw.prepare('SELECT * FROM ai_runs').get() as Record<string, unknown>;
 		expect(run).toMatchObject({
@@ -466,8 +745,8 @@ describe('explanations and their cost', () => {
 			completion_tokens: 200,
 			reasoning_tokens: 50,
 			cost_usd: 0.0012,
-			charged_kind: 'credits',
-			charged_amount: 2
+			charged_kind: 'pack',
+			charged_amount: 1
 		});
 		const calls = db.raw.prepare('SELECT * FROM ai_calls').all() as Record<string, unknown>[];
 		expect(calls).toHaveLength(1);
@@ -497,7 +776,7 @@ describe('explanations and their cost', () => {
 				post('/api/v1/explain', { report: await report() }, auth)
 			);
 			expect(response.status).toBe(status);
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 			expect(
 				db.raw.prepare('SELECT outcome, cost_usd, charged_kind FROM ai_runs').get()
 			).toMatchObject({
@@ -507,6 +786,79 @@ describe('explanations and their cost', () => {
 			});
 		}
 	);
+
+	it('a provider refusal is a 503 whose body, usage record and log carry the typed reason; nothing charged', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const refused = {
+			...usage('upstream', 0.004),
+			calls: [
+				{ ...usage('upstream', 0.004).calls[0], step: 'writer' as const },
+				{
+					...usage('upstream', 0.004).calls[0],
+					step: 'verifier' as const,
+					ok: false,
+					costUsd: null,
+					error: 'HTTP 403: This model is not available in your region.'
+				}
+			]
+		};
+		const explain = vi.fn(async () => {
+			throw new ExplainError('upstream', 'the model provider refused the request (403)', {
+				usage: refused,
+				reason: 'provider_refused_region'
+			});
+		});
+		const { call, auth, fake, ledger, db } = await paid({ explain: explain as never });
+		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+		const response = await call(
+			handleExplain,
+			post('/api/v1/explain', { report: await report() }, auth)
+		);
+		expect(response.status).toBe(503);
+		const body = await read(response);
+		expect(body).toMatchObject({ code: 'upstream', reason: 'provider_refused_region' });
+		expect(body.error).toMatch(/region/);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
+		expect(
+			db.raw.prepare('SELECT outcome, reason, charged_kind, charged_amount FROM ai_runs').get()
+		).toMatchObject({
+			outcome: 'upstream',
+			reason: 'provider_refused_region',
+			charged_kind: 'none',
+			charged_amount: 0
+		});
+		const line = JSON.parse(String(warn.mock.calls.at(-1)?.[0]));
+		expect(line).toMatchObject({
+			event: 'ai_failed',
+			code: 'upstream',
+			reason: 'provider_refused_region',
+			calls: ['writer:ok', 'verifier:HTTP 403: This model is not available in your region.']
+		});
+		// No secret in it: the line names steps and status words only.
+		expect(JSON.stringify(line)).not.toMatch(/Bearer|sk-|key/i);
+		warn.mockRestore();
+	});
+
+	it('a deadline cut is recorded and answered as `deadline`', async () => {
+		const explain = vi.fn(() => new Promise<never>(() => {}));
+		const { call, auth, fake, ledger, db } = await paid({
+			explain: explain as never,
+			explainDeadlineMs: 50
+		});
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+		const response = await call(
+			handleExplain,
+			post('/api/v1/explain', { report: await report() }, auth)
+		);
+		expect(response.status).toBe(503);
+		expect(await read(response)).toMatchObject({ code: 'upstream', reason: 'deadline' });
+		expect(db.raw.prepare('SELECT outcome, reason FROM ai_runs').get()).toMatchObject({
+			outcome: 'timeout',
+			reason: 'deadline'
+		});
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
+	});
 
 	it('inspect + explain: a failed explanation keeps the report and charges only the inspection', async () => {
 		const explain = vi.fn(async () => {
@@ -522,7 +874,7 @@ describe('explanations and their cost', () => {
 		const body = await read(response);
 		expect(body.explanation).toBeNull();
 		expect(body.meta.explanationError).toMatchObject({ code: 'unfaithful' });
-		expect(body.meta.charged).toMatchObject({ amount: 1, credits: 1, remaining: 4 });
+		expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1, left: 4 });
 	});
 
 	it('logs to memory (and a structured line) when billing is off and D1 has no tables', async () => {
@@ -617,7 +969,7 @@ describe('review fixes', () => {
 			post('/api/v1/inspect', { request: personalSign }, auth)
 		);
 		expect(response.status).toBe(500);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 		error.mockRestore();
 	});
 
@@ -632,11 +984,11 @@ describe('review fixes', () => {
 			user: ALICE,
 			id: 'agent-run-lost1',
 			fingerprint: await sha256Hex(body),
-			meters: ['inspect'],
+			member: true,
 			cycle: null,
-			quota: {}
+			quota: 0
 		});
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const retry = await call(
 			handleInspect,
@@ -644,7 +996,7 @@ describe('review fixes', () => {
 		);
 		warn.mockRestore();
 		expect(retry.status).toBe(200);
-		expect((await read(retry)).meta.charged).toMatchObject({ credits: 1, remaining: 4 });
+		expect((await read(retry)).meta.charged).toMatchObject({ points: 1, left: 4 });
 	});
 
 	it('stops explaining for free after 10 failed verifications in an hour (429, truthful Retry-After)', async () => {
@@ -669,7 +1021,7 @@ describe('review fixes', () => {
 		expect(Number(limited.headers.get('retry-after'))).toBe(expected);
 		expect(await read(limited)).toMatchObject({ code: 'rate_limited', retryAfter: expected });
 		expect(explain).toHaveBeenCalledTimes(10);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(50);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(50);
 		now = first + 3_600_000;
 		expect((await call(handleExplain, post('/api/v1/explain', { report }, auth))).status).toBe(502);
 	});
@@ -691,7 +1043,7 @@ describe('review fixes', () => {
 		failing = false;
 		const ok = await call(handleExplain, post('/api/v1/explain', { report }, auth));
 		expect(ok.status).toBe(200);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(48);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(49);
 		// No lock is left behind by the failures.
 		expect(db.raw.prepare('SELECT COUNT(*) AS n FROM locks').get()).toMatchObject({ n: 0 });
 	});
@@ -713,7 +1065,7 @@ describe('review fixes', () => {
 		// When the other one's lock runs out at the latest: never longer than the lock.
 		expect(body.meta.explanationError.retryAfter).toBeGreaterThan(0);
 		expect(body.meta.explanationError.retryAfter).toBeLessThanOrEqual(60);
-		expect(body.meta.charged).toMatchObject({ amount: 1, credits: 1, remaining: 49 });
+		expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1, left: 49 });
 		expect(explain).not.toHaveBeenCalled();
 		const refused = await call(
 			handleExplain,
@@ -721,16 +1073,53 @@ describe('review fixes', () => {
 		);
 		expect(refused.status).toBe(429);
 		expect(Number(refused.headers.get('retry-after'))).toBeLessThanOrEqual(60);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(49);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(49);
 		await ledger.release(ALICE, 'explain', 'another-request');
 		const ok = await call(
 			handleInspect,
 			post('/api/v1/inspect', { request: personalSign, explain: true }, auth)
 		);
 		expect(ok.status).toBe(200);
-		expect((await read(ok)).explanation).not.toBeNull();
+		// The stored response's explanation was withheld: retried on the stored report (no
+		// engine run), not charged again.
+		const okBody = await read(ok);
+		expect(okBody.explanation).not.toBeNull();
+		expect(okBody.meta.explanationError).toBeUndefined();
+		expect(okBody.meta.stored).toBeTruthy();
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(49);
 		// The lock was released after the run.
 		expect(await ledger.acquire(ALICE, 'explain', 'next', 60_000)).toBe(true);
+	});
+
+	it('a run slowed past its lock is not charged when another run took the lock over: one point for one request', async () => {
+		// The clock the handlers and the ledger read: the first run is slowed past `lockMs` (a slow
+		// sub3, D1 or stream), and meanwhile a second run of the same request takes the lock over.
+		let now = Date.now();
+		const statuses: number[] = [];
+		let runs = 0;
+		const explain = vi.fn(async () => {
+			if (runs++ === 0) {
+				now += 61_000;
+				statuses.push(
+					(await call(handleExplain, post('/api/v1/explain', { report }, auth))).status
+				);
+			}
+			return { explanation: EXPLANATION, usage: usage('accepted') };
+		});
+		const { call, auth, fake, ledger } = await paid({ explain: explain as never, now: () => now });
+		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '50' });
+		const report = await offlineReport();
+		const first = await call(handleExplain, post('/api/v1/explain', { report }, auth));
+		expect(statuses).toEqual([200]);
+		expect(explain).toHaveBeenCalledTimes(2);
+		// The slowed run lost its lock: refunded, answered as another one running.
+		expect(first.status).toBe(429);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(49);
+		// The run that took over stored its explanation: the retry is free.
+		const again = await call(handleExplain, post('/api/v1/explain', { report }, auth));
+		expect(again.status).toBe(200);
+		expect((await read(again)).charged).toMatchObject({ kind: 'free', reason: 'already_counted' });
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(49);
 	});
 
 	it('inspect + explain past the hourly limit: the report, with the explanation marked unavailable', async () => {
@@ -751,8 +1140,8 @@ describe('review fixes', () => {
 		expect(body.report.kind).toBe('Classified');
 		expect(body.meta.explanationError).toMatchObject({ code: 'rate_limited' });
 		expect(body.meta.explanationError.retryAfter).toBeGreaterThan(3500);
-		expect(body.meta.charged).toMatchObject({ amount: 1, credits: 1 });
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(49);
+		expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1 });
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(49);
 	});
 
 	describe('every outcome that is not charged gives back what it reserved, exactly once', () => {
@@ -802,11 +1191,10 @@ describe('review fixes', () => {
 		];
 
 		const rows = (db: ReturnType<typeof memoryDb>) =>
-			db.raw
-				.prepare(
-					'SELECT state, inspect_allowance, explain_allowance, inspect_credits, explain_credits FROM operations'
-				)
-				.all() as Record<string, unknown>[];
+			db.raw.prepare('SELECT state, from_plan, from_pack FROM operations').all() as Record<
+				string,
+				unknown
+			>[];
 
 		it.each(cases)('%s via /explain', async (_name, explain, recorded, status) => {
 			const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -818,22 +1206,14 @@ describe('review fixes', () => {
 			const report = await offlineReport();
 			const response = await call(handleExplain, post('/api/v1/explain', { report }, auth));
 			expect(response.status).toBe(status);
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
-			expect(rows(db)).toEqual([
-				{
-					state: 'refunded',
-					inspect_allowance: 0,
-					explain_allowance: 0,
-					inspect_credits: 0,
-					explain_credits: 0
-				}
-			]);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
+			expect(rows(db)).toEqual([{ state: 'refunded', from_plan: 0, from_pack: 0 }]);
 			expect(db.raw.prepare('SELECT outcome, charged_kind FROM ai_runs').all()).toEqual([
 				{ outcome: recorded, charged_kind: 'none' }
 			]);
 			// Settled once: a second settlement of the same operation changes nothing.
 			await ledger.sweepStale(ALICE, Date.now() + 3_600_000);
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 			expect(db.raw.prepare('SELECT COUNT(*) AS n FROM locks').get()).toMatchObject({ n: 0 });
 			error.mockRestore();
 		});
@@ -851,23 +1231,15 @@ describe('review fixes', () => {
 			);
 			expect(response.status).toBe(200);
 			const body = await read(response);
-			// Only the inspection is paid for.
-			expect(body.meta.charged).toMatchObject({ amount: 1, credits: 1, remaining: 4 });
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
-			expect(rows(db)).toEqual([
-				{
-					state: 'done',
-					inspect_allowance: 0,
-					explain_allowance: 0,
-					inspect_credits: 1,
-					explain_credits: 0
-				}
-			]);
+			// The call's one point, as without explain: the report was returned.
+			expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1, left: 4 });
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
+			expect(rows(db)).toEqual([{ state: 'done', from_plan: 0, from_pack: 1 }]);
 			expect(db.raw.prepare('SELECT outcome, charged_kind FROM ai_runs').all()).toEqual([
 				{ outcome: recorded, charged_kind: 'none' }
 			]);
 			await ledger.sweepStale(ALICE, Date.now() + 3_600_000);
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 			expect(db.raw.prepare('SELECT COUNT(*) AS n FROM locks').get()).toMatchObject({ n: 0 });
 			error.mockRestore();
 		});
@@ -898,7 +1270,7 @@ describe('review fixes', () => {
 			const response = await call(handleExplain, request);
 			expect(response.status).toBe(503);
 			expect(seen[0]?.aborted).toBe(true);
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 			expect(rows(db)).toMatchObject([{ state: 'refunded' }]);
 			expect(db.raw.prepare('SELECT outcome, charged_kind FROM ai_runs').all()).toEqual([
 				{ outcome: 'aborted', charged_kind: 'none' }
@@ -919,11 +1291,11 @@ describe('review fixes', () => {
 		expect(busy.status).toBe(503);
 		expect(busy.headers.get('retry-after')).toBe('15');
 		expect(await read(busy)).toMatchObject({ code: 'busy', retryAfter: 15 });
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 		hold();
 		const ok = await call(handleInspect, post('/api/v1/inspect', { request: personalSign }, keyed));
 		expect(ok.status).toBe(200);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 		expect(inspections.busy).toBe(0);
 	});
 
@@ -939,13 +1311,15 @@ describe('review fixes', () => {
 		expect((await call(handleInspect, from('192.0.2.8'))).status).toBe(401);
 	});
 
-	it('refuses locales other than en and zh', async () => {
+	it('refuses locales other than en and zh (served preview locales too: they do not explain)', async () => {
 		const { call, auth } = await paid();
-		const response = await call(
-			handleInspect,
-			post('/api/v1/inspect', { request: personalSign, explain: true, locale: 'fr' }, auth)
-		);
-		expect(response.status).toBe(400);
+		for (const locale of ['fr', 'tr', 'it']) {
+			const response = await call(
+				handleInspect,
+				post('/api/v1/inspect', { request: personalSign, explain: true, locale }, auth)
+			);
+			expect(response.status, locale).toBe(400);
+		}
 	});
 
 	it('one explanation makes at most one sub3 read (access), none when cached, no order sync', async () => {
@@ -957,6 +1331,10 @@ describe('review fixes', () => {
 		);
 		const { call, ledger, env } = await paid({ explain: explain as never, sub3 });
 		const auth = { authorization: `Bearer ${await fake.token(ALICE)}` };
+		fake.state.access[ALICE] = {
+			membership: { ...fake.membership('pro', 1), cycle: null },
+			lifetime: []
+		};
 		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
 		const report = {
 			kind: 'Classified',
@@ -983,6 +1361,26 @@ describe('review fixes', () => {
 		expect(hits()).toEqual({ '/.well-known/jwks.json': 1, '/v1/access': 1 });
 	});
 
+	it('/explain charges only an outcome that produced something: a 200 where nothing passed the checks is free', async () => {
+		const explain = vi.fn(async () => ({
+			explanation: { ...EXPLANATION, lines: [], unverified: 'verifier_rejected' },
+			usage: usage('unfaithful')
+		}));
+		const { call, auth, fake, ledger } = await paid({ explain: explain as never });
+		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
+		const report = await offlineReport();
+		const response = await call(handleExplain, post('/api/v1/explain', { report }, auth));
+		expect(response.status).toBe(200);
+		expect((await read(response)).charged).toEqual({
+			kind: 'free',
+			points: 0,
+			reason: 'nothing_produced',
+			left: 5,
+			frozen: 0
+		});
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
+	});
+
 	it('charges a degraded explanation (template line), and counts it apart in the report', async () => {
 		const explain = vi.fn(async () => ({
 			explanation: EXPLANATION,
@@ -1006,7 +1404,7 @@ describe('review fixes', () => {
 		};
 		const response = await call(handleExplain, post('/api/v1/explain', { report }, auth));
 		expect(response.status).toBe(200);
-		expect((await read(response)).charged).toMatchObject({ kind: 'credits', amount: 2 });
+		expect((await read(response)).charged).toMatchObject({ kind: 'pack', points: 1 });
 		const admin = { ...env, ELUME_ADMINS: ALICE } as ElumeEnv;
 		const get = new Request('https://elume.test/api/v1/admin/ai-usage', { headers: auth });
 		expect((await read(await call(handleAiUsage, get, admin))).totals).toMatchObject({
@@ -1053,7 +1451,7 @@ describe('review fixes', () => {
 		for (const layer of Object.values(body.layers) as { headline: unknown }[]) {
 			expect(Object.keys(layer)).toEqual(['headline']);
 		}
-		expect(body.meta.charged).toMatchObject({ amount: 1, credits: 1 });
+		expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1 });
 		const bad = await call(
 			handleInspect,
 			post('/api/v1/inspect', { request: personalSign, fields: 'some' }, auth)
@@ -1106,8 +1504,11 @@ describe('review fixes', () => {
 		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '5' });
 		const key = { ...auth, 'idempotency-key': 'gist-run-0001' };
 		expect((await call(handleInspect, post('/api/v1/inspect', gist, key))).status).toBe(200);
-		expect((await call(handleInspect, post('/api/v1/inspect', gist, key))).status).toBe(409);
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(4);
+		// The same call again: the stored response (it was a 409 before responses were stored).
+		const again = await call(handleInspect, post('/api/v1/inspect', gist, key));
+		expect(again.status).toBe(200);
+		expect((await read(again)).meta.stored).toBeTruthy();
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 	});
 
 	it('fields:"gist" with explain takes the same explain lock and limits', async () => {
@@ -1125,7 +1526,8 @@ describe('review fixes', () => {
 		await ledger.release(ALICE, 'explain', 'other');
 		const ok = await call(handleInspect, post('/api/v1/inspect', body, auth));
 		expect(ok.status).toBe(200);
-		expect(Object.keys(await read(ok)).sort()).toEqual([
+		const full = await read(ok);
+		expect(Object.keys(full).sort()).toEqual([
 			'accounts',
 			'brief',
 			'explanation',
@@ -1134,8 +1536,10 @@ describe('review fixes', () => {
 			'meta',
 			'overview'
 		]);
-		// 1 for the inspection whose explanation was withheld, 3 for the full one.
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(1);
+		// 1 point for the call whose explanation was withheld; asking again (the same request,
+		// to get the explanation) is already counted.
+		expect(full.meta.charged).toMatchObject({ reason: 'already_counted' });
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(4);
 	});
 
 	describe('nothing_to_add', () => {
@@ -1168,11 +1572,12 @@ describe('review fixes', () => {
 			expect(body.explanation.lines).toEqual([]);
 			expect(body.charged).toEqual({
 				kind: 'free',
-				amount: 0,
-				remaining: null,
-				reason: 'nothing_to_add'
+				points: 0,
+				reason: 'nothing_to_add',
+				left: 5,
+				frozen: 0
 			});
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 			expect(
 				db.raw.prepare('SELECT outcome, cost_usd, charged_kind FROM ai_runs').get()
 			).toMatchObject({
@@ -1201,7 +1606,7 @@ describe('review fixes', () => {
 			const body = await read(response);
 			expect(response.status).toBe(200);
 			expect(body.explanation.lines).toEqual([]);
-			expect(body.meta.charged).toMatchObject({ amount: 1, credits: 1, remaining: 4 });
+			expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1, left: 4 });
 		});
 
 		it('is not a failure for the hourly failure limit, but has its own cap (30/h)', async () => {
@@ -1217,7 +1622,7 @@ describe('review fixes', () => {
 			expect(capped.status).toBe(429);
 			expect(capped.headers.get('retry-after')).toBeTruthy();
 			expect(explain).toHaveBeenCalledTimes(30);
-			expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+			expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 		});
 	});
 
@@ -1324,11 +1729,12 @@ describe('review fixes', () => {
 		expect(body.explanation).toMatchObject({ lines: [], skipped: expect.any(String) });
 		expect(body.charged).toEqual({
 			kind: 'free',
-			amount: 0,
-			remaining: null,
-			reason: 'nothing_to_add'
+			points: 0,
+			reason: 'nothing_to_add',
+			left: 5,
+			frozen: 0
 		});
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(5);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(5);
 		expect(
 			db.raw.prepare('SELECT outcome, cost_usd, charged_kind FROM ai_runs').get()
 		).toMatchObject({
@@ -1343,13 +1749,15 @@ describe('review fixes', () => {
 		const { sub3, env } = await paid();
 		const req = new Request('https://elume.test/api/v1/config');
 		const priced = await configWithPrices(req, env, { dev: false, sub3 });
-		// The fake product sells 100 credits for $1.00: a credit is $0.01.
-		expect(priced.prices).toMatchObject({
-			inspect: 1,
-			explain: 2,
-			usd: { inspect: '0.01', explain: '0.02', inspectExplain: '0.03' },
-			pack: { item: 'credits', price: '1.00', credits: '100' },
-			subscription: { item: 'pro', period: 'month', allowance: { explain: 300, inspect: 1000 } }
+		// The fake product sells 100 points for $1.00 ($0.01 a point) and Pro at $9.00 for 300.
+		expect(priced.prices).toEqual({
+			unit: 'point',
+			perRequest: 1,
+			planPoints: 300,
+			sameRequestHours: 24,
+			usd: { pack: '0.01', plan: '0.03' },
+			pack: { item: 'credits', price: '1.00', points: '100' },
+			subscription: { item: 'pro', price: '9.00', period: 'month', points: 300 }
 		});
 		const hanging = { items: () => new Promise(() => {}) } as unknown as typeof sub3;
 		const started = Date.now();
@@ -1429,12 +1837,12 @@ describe('review fixes', () => {
 				}
 			) => {
 				trusted.push(options?.trusted);
-				const key = `claims:claims-v7-exact-inputs:0x${'cd'.repeat(32)}`;
+				const key = `claims:claims-v9-whose-assets:0x${'cd'.repeat(32)}`;
 				if (!options?.trusted) {
 					// Even if the AI layer used the shared store for a posted report, the
 					// server's store neither serves nor keeps its claims.
 					leaked.push(await options!.store!.get(key));
-					await options!.store!.put(`claims:claims-v7-exact-inputs:0x${'ef'.repeat(32)}`, {});
+					await options!.store!.put(`claims:claims-v9-whose-assets:0x${'ef'.repeat(32)}`, {});
 					claimsStores.push(Boolean(options?.claimsStore));
 				}
 				hit = options?.trusted === true && (await options.store!.get(key)) !== undefined;
@@ -1451,12 +1859,19 @@ describe('review fixes', () => {
 		const { call, auth, fake, ledger, env, db } = await paid({ explain: explain as never });
 		await ledger.creditReceipt({ ...fake.order(ALICE), credits: '20' });
 		for (let i = 0; i < 2; i++) {
+			// The second is `fresh`: a plain repeat is now the stored response (no model asked),
+			// so a new run is what reaches the claims cache, and it is charged like the first.
 			const r = await call(
 				handleInspect,
-				post('/api/v1/inspect', { request: personalSign, explain: true }, auth)
+				post(
+					'/api/v1/inspect',
+					{ request: personalSign, explain: true, ...(i === 1 && { fresh: true }) },
+					auth
+				)
 			);
 			const body = await read(r);
-			expect(body.meta.charged).toMatchObject({ amount: 3, credits: 3 });
+			// A hit is no cheaper than a miss: both runs are charged.
+			expect(body.meta.charged).toMatchObject({ kind: 'pack', points: 1 });
 			expect(body.meta).not.toHaveProperty('explanationCache');
 			expect(JSON.stringify(body)).not.toMatch(/"cache"/);
 		}

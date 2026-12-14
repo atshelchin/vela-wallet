@@ -1,33 +1,44 @@
 /**
- * What the API costs and what a subscription includes: the one place these
- * numbers live. Item keys, names and dollar prices are never here: they are
- * read from sub3 (`GET /v1/products/<handle>/<key>`) at runtime.
+ * What Elume charges: the one place these numbers live. One unit, the point;
+ * one rule: one request explained = POINTS_PER_REQUEST points.
+ *
+ * - In the browser, inspecting is free (it runs on the visitor's machine); a
+ *   point is spent only when the visitor asks for the AI explanation.
+ * - Through the API, every call that returns a report costs the same points,
+ *   with or without `explain` (the API caller gets the AI on request at no extra price).
+ * - Not charged: a run that fails, an explanation where nothing passes the
+ *   checks or nothing is added, a request that cannot be read, and the same
+ *   request asked again by the same account within SAME_REQUEST_MS.
+ *
+ * A plan (sub3 tier, any level ≥ 1) gives PLAN_POINTS per cycle; they expire
+ * with the cycle and are spent first. Pack points never expire, but a pack is
+ * a plan's top-up: pack points are spendable only while a plan is active
+ * (frozen, never forfeited, otherwise). Item keys, names, pack sizes and dollar
+ * prices are never here: they are sub3's, read at runtime.
  */
 
-/** Meters: what a run consumes. An inspection with an explanation uses both. */
-export type Meter = 'inspect' | 'explain';
-export const METERS: readonly Meter[] = ['inspect', 'explain'];
+/** Points one request costs (an explanation in the browser, or one API call with a report). */
+export const POINTS_PER_REQUEST = 1;
 
-/** Price of each meter in credits (one pack credit = one unit). */
-export const PRICE: Readonly<Record<Meter, number>> = { inspect: 1, explain: 2 };
+/** Plan points per sub3 allowance cycle (30 days). The owner's number to set. */
+export const PLAN_POINTS = 300;
 
-/** The prices as `/api/v1/config` publishes them. */
-export const PRICES = {
-	inspect: PRICE.inspect,
-	explain: PRICE.explain,
-	inspectExplain: PRICE.inspect + PRICE.explain
-} as const;
+/** The same request asked again by the same account within this window is not charged again. */
+export const SAME_REQUEST_MS = 24 * 3_600_000;
 
 /**
- * Per 30-day allowance cycle (sub3's `cycle.id`), for a member with an
- * active tier. sub3's guidance is to grant by tier level, never by item key;
- * every level ≥ 1 gets this allowance (the product is expected to sell one
- * tier). Counted in runs, not credits.
+ * sub3's guidance is to grant by tier level, never by item key: every level ≥ 1
+ * gets PLAN_POINTS (the product sells one tier). 0: no plan points.
  */
-export const ALLOWANCE: Readonly<Record<Meter, number>> = { inspect: 1000, explain: 300 };
+export const planPointsFor = (level: number): number => (level >= 1 ? PLAN_POINTS : 0);
 
-export const allowanceFor = (level: number): Readonly<Record<Meter, number>> | null =>
-	level >= 1 ? ALLOWANCE : null;
+/** The single price, as `/api/v1/config` publishes it (dollars are added from sub3's product). */
+export const PRICE = {
+	unit: 'point',
+	perRequest: POINTS_PER_REQUEST,
+	planPoints: PLAN_POINTS,
+	sameRequestHours: SAME_REQUEST_MS / 3_600_000
+} as const;
 
 /** The identity every call has when billing is off (local development only). */
 export const DEV_USER = '0x000000000000000000000000000000000000d3e7';
@@ -61,7 +72,7 @@ export const AI_LIMITS = {
  */
 export const EXPLAIN_DEADLINE_MS = 40_000;
 
-/** Explanation outcomes the caller pays for (a template-only line is `degraded`, still a valid explanation). */
+/** Explanation outcomes that spend a point on /api/v1/explain (a template-only line is `degraded`, still a valid explanation). */
 export const CHARGED_OUTCOMES: readonly string[] = ['accepted', 'degraded'];
 
 /**

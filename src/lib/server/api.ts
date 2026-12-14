@@ -28,6 +28,17 @@ export function json(body: unknown, status = 200, headers: Record<string, string
 
 export const preflight = (): Response => new Response(null, { status: 204, headers: CORS });
 
+/**
+ * Any other method on a POST endpoint (u23 F18): the documented `{ error, code }` with 405 and
+ * `Allow`, never the framework's plain text.
+ */
+export const onlyPost = (): Response =>
+	problemResponse(
+		new Problem(405, 'invalid_request', 'This endpoint takes POST (and OPTIONS) only', {}, {
+			allow: 'POST, OPTIONS'
+		})
+	);
+
 export function problemResponse(problem: Problem): Response {
 	return json(problem.body(), problem.status, problem.headers);
 }

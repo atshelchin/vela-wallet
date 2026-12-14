@@ -21,7 +21,9 @@ export const RPC_METHODS: ReadonlySet<string> = new Set([
 	// reads the core makes. Refused here, each was asked of public RPCs instead.
 	'eth_getBlockByHash',
 	'eth_blockNumber',
-	'eth_getTransactionByHash'
+	'eth_getTransactionByHash',
+	// A transaction entered by its hash: its receipt (status, gas, fee).
+	'eth_getTransactionReceipt'
 	// Never a debug_* or trace_* method: those stay off this relay.
 ]);
 

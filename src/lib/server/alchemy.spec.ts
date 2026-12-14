@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+	ALCHEMY_NETWORKS,
 	MAX_BATCH,
 	PRIVATE_RPC_BATCH,
 	PRIVATE_RPC_METHOD,
@@ -36,9 +38,51 @@ describe('the private RPC’s batches', () => {
 			expect(isAllowedMethod(method), method).toBe(false);
 		}
 		// The plain reads the core makes are allowed.
-		for (const method of ['eth_getBlockByHash', 'eth_blockNumber', 'eth_getTransactionByHash']) {
+		for (const method of [
+			'eth_getBlockByHash',
+			'eth_blockNumber',
+			'eth_getTransactionByHash',
+			'eth_getTransactionReceipt'
+		]) {
 			expect(isAllowedMethod(method), method).toBe(true);
 		}
+	});
+
+	it('serves the networks the core probes a bare transaction hash on', () => {
+		// elume_core::inspect::mined::RELAY_CHAINS: the 20 networks' that this relay serves.
+		const core = readFileSync('rust/crates/elume-core/src/inspect/mined.rs', 'utf8');
+		const list = core.match(/RELAY_CHAINS: \[u64; \d+\] = \[([^\]]+)\]/)?.[1] ?? '';
+		const ids = list
+			.split(',')
+			.map((x) => x.trim().replace(/_/g, ''))
+			.filter(Boolean);
+		expect(ids.length).toBeGreaterThan(0);
+		for (const id of ids) expect(Object.hasOwn(ALCHEMY_NETWORKS, id), id).toBe(true);
+		const twenty = [
+			'1',
+			'56',
+			'8453',
+			'137',
+			'42161',
+			'43114',
+			'10',
+			'143',
+			'4663',
+			'5042',
+			'196',
+			'5000',
+			'100',
+			'4217',
+			'480',
+			'42220',
+			'130',
+			'57073',
+			'1868',
+			'8217'
+		];
+		expect(twenty.filter((c) => Object.hasOwn(ALCHEMY_NETWORKS, c)).sort()).toEqual(
+			[...ids].sort()
+		);
 	});
 
 	it('takes 1 to 100 calls', () => {

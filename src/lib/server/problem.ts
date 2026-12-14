@@ -10,6 +10,8 @@ export type ProblemCode =
 	| 'payment_required'
 	| 'forbidden'
 	| 'not_found'
+	/** A transaction entered by its hash that is no one's request (a deposit): its receipt only. */
+	| 'not_a_request'
 	| 'conflict'
 	| 'rate_limited'
 	| 'busy'

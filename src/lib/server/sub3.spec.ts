@@ -150,7 +150,7 @@ describe('access and entitlements', () => {
 		await expect(sub3.access(ALICE)).rejects.toMatchObject({ status: 503, code: 'upstream' });
 	});
 
-	it('grants the allowance per cycle.id for an active tier only', async () => {
+	it('grants plan points per cycle.id for an active tier only, expiring with the cycle', async () => {
 		const fake = await fakeSub3();
 		const now = Math.floor(Date.now() / 1000);
 		const m = fake.membership('pro', 1);
@@ -159,7 +159,8 @@ describe('access and entitlements', () => {
 		).toMatchObject({
 			member: true,
 			cycle: m.cycle!.id,
-			quota: { inspect: 1000, explain: 300 }
+			cycleEnd: m.cycle!.end,
+			quota: 300
 		});
 		const ended = { ...m, end: now - 1 };
 		expect(
@@ -167,7 +168,8 @@ describe('access and entitlements', () => {
 		).toMatchObject({
 			member: false,
 			cycle: null,
-			quota: {}
+			cycleEnd: null,
+			quota: 0
 		});
 	});
 });
@@ -183,7 +185,7 @@ describe('packs', () => {
 		);
 		expect(await sub3.syncPacks(ledger, ALICE, { force: true })).toEqual({ pending: 1 });
 		expect(await sub3.syncPacks(ledger, ALICE, { force: true })).toEqual({ pending: 1 });
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(100);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(100);
 		await expect(
 			sub3.creditPack(ledger, ALICE, fake.order(ALICE, { contract: `0x${'99'.repeat(20)}` }))
 		).rejects.toMatchObject({ status: 403 });
@@ -204,11 +206,11 @@ describe('packs', () => {
 		);
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		expect(await sub3.syncPacks(ledger, ALICE, { force: true })).toEqual({ pending: 0 });
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(100);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(100);
 		expect(await ledger.ordersSeen(ALICE)).toBe(3);
 		fake.state.orders.push(fake.order(ALICE));
 		await sub3.syncPacks(ledger, ALICE, { force: true });
-		expect((await ledger.balances(ALICE, null, {})).credits).toBe(200);
+		expect((await ledger.balances(ALICE, null, 0, true)).pack).toBe(200);
 		warn.mockRestore();
 	});
 

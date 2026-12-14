@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMMON_HEADERS, NO_FRAMING_CSP, withSecurityHeaders } from './headers.ts';
 import { cspDirectives, inlineScriptHashes } from './security.ts';
+import { readWorkerVars } from './worker-vars.ts';
+import { analyticsConfig } from '#lib/analytics/analytics.ts';
 
 const root = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
 
@@ -65,6 +67,26 @@ describe('the CSP', () => {
 		expect(directives['object-src']).toEqual(['none']);
 		expect(directives['form-action']).toEqual(['self']);
 		expect(directives['img-src']).toEqual(['self', 'data:', 'https://ethereum-data.getvela.app']);
+	});
+
+	it('allows the analytics tracker as exactly its file, never its whole host', () => {
+		const script = analyticsConfig(readWorkerVars(root('wrangler.jsonc')))?.script;
+		expect(script).toBe('https://tj.appsdata.org/api/script.js');
+		const withIt = cspDirectives([], script)['script-src'];
+		expect(withIt).toEqual(['self', 'wasm-unsafe-eval', 'https://tj.appsdata.org/api/script.js']);
+		// No host-wide, directory or scheme source: replay.js (or anything else there) cannot run.
+		for (const loose of [
+			'https://tj.appsdata.org',
+			'tj.appsdata.org',
+			'https://tj.appsdata.org/api/',
+			'https:'
+		])
+			expect(withIt).not.toContain(loose);
+		expect(withIt.filter((s) => !s.endsWith('/script.js') && /\/\//.test(s))).toEqual([]);
+		expect(withIt).not.toContain('strict-dynamic');
+		// Without the setting: nothing added.
+		expect(cspDirectives([])['script-src']).toEqual(['self', 'wasm-unsafe-eval']);
+		expect(cspDirectives([], null)['script-src']).toEqual(['self', 'wasm-unsafe-eval']);
 	});
 
 	it('allows app.html’s inline scripts by their exact hash', () => {

@@ -14,12 +14,25 @@ type Source = string;
  * Content-Security-Policy, without `frame-ancestors` (a `<meta>` CSP on a
  * prerendered page cannot carry it; it is sent as its own header instead).
  * `extraScripts`: hashes of the inline scripts in src/app.html.
+ * `analyticsScript`: the analytics tracker's URL (#lib/analytics/analytics.ts),
+ * allowed as exactly that file: a source with a path not ending in "/" matches
+ * only that path (CSP3 path-part matching, as Chrome, Firefox and Safari
+ * implement it), so nothing else from its host can run, the tracker's
+ * separately loaded session-replay recorder (`replay.js`) included.
  */
-export function cspDirectives(extraScripts: Source[] = []): Record<string, Source[]> {
+export function cspDirectives(
+	extraScripts: Source[] = [],
+	analyticsScript?: string | null
+): Record<string, Source[]> {
 	return {
 		'default-src': ['self'],
 		// The core and revm are WebAssembly; solc runs as wasm in a blob worker.
-		'script-src': ['self', 'wasm-unsafe-eval', ...extraScripts],
+		'script-src': [
+			'self',
+			'wasm-unsafe-eval',
+			...extraScripts,
+			...(analyticsScript ? [analyticsScript] : [])
+		],
 		// Svelte sets style attributes and transitions insert style rules.
 		'style-src': ['self', 'unsafe-inline'],
 		// The owner's data service for network and token logos: exactly that origin.
@@ -30,7 +43,9 @@ export function cspDirectives(extraScripts: Source[] = []): Record<string, Sourc
 		// Broadly https: by design. The browser core talks to RPC URLs the user
 		// chooses, the public RPC lists, Sourcify, Blockscout, 4byte, the ERC-7730
 		// registry, CoW's API, solc's binaries and sub3: a fixed host list would
-		// break the user's own RPC. Everything else stays tight.
+		// break the user's own RPC. Everything else stays tight. (So it cannot
+		// stop what a script that is allowed to run posts: the analytics
+		// tracker's limits are its tag, its config check and script-src.)
 		'connect-src': ['self', 'https:'],
 		// The QR scanner's module worker (self) and solc's worker (a blob URL).
 		'worker-src': ['self', 'blob:'],

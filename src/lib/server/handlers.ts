@@ -4,14 +4,20 @@
  */
 import { evidenceOf } from '#lib/explain/evidence.ts';
 import type { ReportJson as ExplainReport } from '#lib/explain/types.ts';
-import { ExplainError, aiModels, explain as explainReport } from '#lib/server/ai/index.ts';
-import type { Explanation } from '#lib/explain/types.ts';
+import {
+	ExplainError,
+	aiModels,
+	explain as explainReport,
+	explanationVersion
+} from '#lib/server/ai/index.ts';
+import { NOTHING_ATTEMPTS, ResultCache, type StoredExplain } from './result-cache.ts';
+import type { Explanation, PlainParagraph } from '#lib/explain/types.ts';
 import type { SourceStore } from '#lib/server/ai/index.ts';
 import { ISOLATE_STORE, MemoryStore } from '#lib/server/ai/source/store.ts';
 import { D1ClaimsStore, WithoutClaims } from './claims-store.ts';
 import { D1ReadingStore } from './reading-store.ts';
 import { AiUsageLog, recentAttempts, reportRange, usageReport, type AiRoute } from './ai-usage.ts';
-import { KIB, bearer, idempotencyKey, json, readJsonObject, sha256Hex } from './api.ts';
+import { CORS, KIB, bearer, idempotencyKey, json, readJsonObject, sha256Hex } from './api.ts';
 import { callerOf, reserve, type Caller, type Charged, type Ticket } from './billing.ts';
 import {
 	DEFAULT_DEADLINE_MS,
@@ -22,19 +28,24 @@ import {
 	type Turnstile
 } from './engine.ts';
 import { parseExplain, parseInspect } from './inputs.ts';
+import { requestKeyOf } from './request-key.ts';
 import {
 	AI_LIMITS,
 	ANONYMOUS_PER_MINUTE,
+	CHARGED_OUTCOMES,
 	EXPLAIN_DEADLINE_MS,
-	PRICES,
-	type Meter
+	PRICE,
+	SAME_REQUEST_MS
 } from './pricing.ts';
 import { HOSTS } from '#lib/hosts.ts';
+import { alchemyUrl } from './alchemy.ts';
 import { NO_PRICES, usdPrices } from './prices.ts';
 import { Problem } from './problem.ts';
 import { billingOf, entitlements, sub3For, type ElumeEnv, type Sub3 } from './sub3.ts';
 import type { Ledger, SqlDb } from './ledger.ts';
 import type { Fetch } from './transport.ts';
+import { clientCallerOf, isClientToken } from './clients.ts';
+import { HANDED_MAX_BODY, handedRequest } from './handed-requests.ts';
 
 export const INSPECT_MAX_BODY = 256 * KIB;
 export const EXPLAIN_MAX_BODY = 1024 * KIB;
@@ -97,7 +108,10 @@ const tooMany = (message: string, retryAfterMs: number) => {
  */
 async function authenticate(request: Request, env: ElumeEnv, deps: HandlerDeps): Promise<Caller> {
 	try {
-		return await callerOf(request, env, bearer(request), deps);
+		// A client credential (clients.ts) reads as its address here, and is accepted nowhere else.
+		const token = bearer(request);
+		if (isClientToken(token)) return await clientCallerOf(request, env, token, deps);
+		return await callerOf(request, env, token, deps);
 	} catch (error) {
 		if (!(error instanceof Problem && error.status === 401)) throw error;
 		// Only refused callers are counted and slowed; a valid token is never blocked here.
@@ -127,7 +141,7 @@ async function authenticate(request: Request, env: ElumeEnv, deps: HandlerDeps):
  * counts only toward the overall hourly limit.
  */
 async function explainGate(caller: Caller, env: ElumeEnv, deps: HandlerDeps, holder: string) {
-	if (!caller.ledger) return async () => {};
+	if (!caller.ledger) return Object.assign(async () => {}, { held: async () => {} });
 	const now = (deps.now ?? Date.now)();
 	const hour = 3_600_000;
 	const db = env.DB as SqlDb;
@@ -152,13 +166,28 @@ async function explainGate(caller: Caller, env: ElumeEnv, deps: HandlerDeps, hol
 		throw tooMany(last.message, last.frees - now);
 	}
 	const ledger = caller.ledger;
-	if (!(await ledger.acquire(caller.user, 'explain', holder, AI_LIMITS.lockMs))) {
+	if (!(await ledger.acquire(caller.user, 'explain', holder, AI_LIMITS.lockMs))) throw await busy();
+	const release = () => ledger.release(caller.user, 'explain', holder).catch(() => {});
+	return Object.assign(release, {
+		/**
+		 * Before a point is taken: the lock is still this run's, held `lockMs` again from now. A run
+		 * slowed past `lockMs` (sub3, D1, a stalled stream) whose lock another run of this account
+		 * took over is refunded and refused here (429, as the other one runs): two runs of one
+		 * request would otherwise both be charged (`counted` sees only settled ones).
+		 */
+		async held(): Promise<void> {
+			if (await ledger.renew(caller.user, 'explain', holder, AI_LIMITS.lockMs)) return;
+			throw await busy();
+		}
+	});
+
+	async function busy() {
 		// Free by then at the latest: released when the running one ends, taken
 		// over once it expires (`lockMs` outlasts the explanation's deadline).
-		const until = (await ledger.lockedUntil(caller.user, 'explain')) ?? now;
-		throw tooMany('An explanation for this account is already running', until - now);
+		const at = (deps.now ?? Date.now)();
+		const until = (await ledger.lockedUntil(caller.user, 'explain')) ?? at;
+		return tooMany('An explanation for this account is already running', until - at);
 	}
-	return () => ledger.release(caller.user, 'explain', holder).catch(() => {});
 }
 
 const aiConfigured = (env: ElumeEnv) => Boolean(env.openrouter_key?.trim());
@@ -173,25 +202,56 @@ export function aiOf(env: ElumeEnv) {
 	return { enabled: aiConfigured(env), provider: 'openrouter' as const, ...aiModels(env) };
 }
 
-/** ExplainError → the API's answer (no charge in every case). */
+/** What an upstream failure was, in the API's words (never the provider's text, never a key). */
+const UPSTREAM_SAYS: Partial<Record<string, string>> = {
+	provider_refused_region:
+		'The AI provider refused the request for this server’s region; try again later',
+	provider_refused: 'The AI provider refused the request',
+	provider_rate_limited: 'The AI provider is rate limiting; try again shortly',
+	provider_timeout: 'The AI provider did not answer in time; try again',
+	provider_unreachable: 'The AI provider could not be reached; try again',
+	provider_error: 'The AI provider failed; try again',
+	model_declined: 'The model declined to answer',
+	verifier_no_verdict: 'The checking model gave no verdict; try again',
+	deadline: 'The explanation ran out of time; try again',
+	cancelled: 'The request was cancelled'
+};
+
+/**
+ * ExplainError → the API's answer, with the typed `reason` (what was charged is the
+ * route's to say: /explain spends no point on it; /inspect's point is for the report)
+ * (`ExplainReason`: `provider_refused_region`, `writer_rejected:<rule>`, `deadline`, …).
+ */
 export function explainProblem(error: ExplainError): Problem {
+	const reason = { reason: error.reason };
 	switch (error.code) {
 		case 'not_configured':
-			return new Problem(503, 'not_configured', 'Explanations are not configured on this server');
+			return new Problem(
+				503,
+				'not_configured',
+				'Explanations are not configured on this server',
+				reason
+			);
 		case 'upstream':
-			return new Problem(503, 'upstream', 'The model could not explain this report; try again');
+			return new Problem(
+				503,
+				'upstream',
+				UPSTREAM_SAYS[error.reason] ?? 'The model could not explain this report; try again',
+				reason
+			);
 		case 'unfaithful':
 			return new Problem(
 				502,
 				'unfaithful',
-				'No explanation survived the check against the evidence; nothing was charged'
+				'No explanation survived the check against the evidence',
+				reason
 			);
 		case 'too_large':
-			return new Problem(413, 'too_large', 'The report is too large to explain');
+			return new Problem(413, 'too_large', 'The report is too large to explain', reason);
 		case 'invalid_request':
-			return new Problem(400, 'invalid_request', error.message);
+			return new Problem(400, 'invalid_request', error.message, reason);
 		default:
-			return new Problem(503, 'upstream', 'The explanation failed');
+			return new Problem(503, 'upstream', 'The explanation failed', reason);
 	}
 }
 
@@ -205,6 +265,34 @@ function headlinesOf(layers: unknown) {
 	return Object.fromEntries(
 		LAYERS.map((name) => [name, { headline: all[name]?.headline ?? null }])
 	);
+}
+
+/**
+ * One `eth_call` at the latest block through the server's private RPC, for the AI layer's
+ * source reading (where a contract's fallback hands a call on). The URL holds the key: never
+ * logged; any failure is null.
+ */
+function aiRpc(key: string, send: Fetch) {
+	return async (chainId: string, call: { to: string; data: string }): Promise<string | null> => {
+		const url = alchemyUrl(chainId, key);
+		if (!url) return null;
+		try {
+			const response = await send(url, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					jsonrpc: '2.0',
+					id: 1,
+					method: 'eth_call',
+					params: [{ to: call.to, data: call.data }, 'latest']
+				})
+			});
+			const body = (await response.json()) as { result?: unknown };
+			return typeof body.result === 'string' ? body.result : null;
+		} catch {
+			return null;
+		}
+	};
 }
 
 /** The explanation outcome that is a valid answer and never charged. */
@@ -234,6 +322,8 @@ async function explainRecorded(
 		log: AiUsageLog;
 		/** The caller's request: when it goes away, the model calls stop. */
 		signal?: AbortSignal;
+		/** Progressive: the first sentence, as soon as it passed the checks. */
+		onFirst?: (first: PlainParagraph) => Promise<void>;
 	}
 ): Promise<{ explanation: Explanation; runId: string; outcome: string }> {
 	const runId = crypto.randomUUID();
@@ -281,7 +371,11 @@ async function explainRecorded(
 		const { explanation, usage } = await Promise.race([
 			(deps.explain ?? explainReport)(asReport(report), locale, env, bounded, {
 				store,
-				...(trusted ? { trusted: true } : { claimsStore: new MemoryStore(16, POSTED_CLAIMS_BYTES) })
+				...(env.alchemy_key?.trim() && { rpc: aiRpc(env.alchemy_key.trim(), bounded) }),
+				...(trusted
+					? { trusted: true }
+					: { claimsStore: new MemoryStore(16, POSTED_CLAIMS_BYTES) }),
+				...(ctx.onFirst && { onFirst: ctx.onFirst })
 			}),
 			stopped
 		]);
@@ -291,7 +385,8 @@ async function explainRecorded(
 			...base,
 			outcome,
 			usage: usage ?? null,
-			sourceFetches: usage?.sourceFetches ?? 0
+			sourceFetches: usage?.sourceFetches ?? 0,
+			reason: usage?.reason ?? null
 		});
 		// usage.cache stays in the ledger row; it is never sent to the caller.
 		return { explanation, runId, outcome };
@@ -311,9 +406,16 @@ async function explainRecorded(
 					? new ExplainError(
 							'upstream',
 							cut === 'timeout' ? 'the explanation ran out of time' : 'the request was cancelled',
-							{ cause: error, ...(error instanceof ExplainError && { usage: error.usage }) }
+							{
+								cause: error,
+								reason: cut === 'timeout' ? 'deadline' : 'cancelled',
+								...(error instanceof ExplainError && { usage: error.usage })
+							}
 						)
-					: new ExplainError('unfaithful', 'the explanation failed', { cause: error });
+					: new ExplainError('unfaithful', 'the explanation failed', {
+							cause: error,
+							reason: 'internal'
+						});
 		const code = failure.code;
 		const usage = failure.usage ?? null;
 		// Failed runs are never charged, and still cost what the model calls cost.
@@ -322,8 +424,22 @@ async function explainRecorded(
 			outcome: cut ?? usage?.outcome ?? code,
 			usage,
 			sourceFetches: usage?.sourceFetches ?? 0,
-			charged: { kind: 'none', amount: 0 }
+			charged: { kind: 'none', amount: 0 },
+			reason: failure.reason
 		});
+		// One line per failed run: the typed reason and the calls' own errors (status words only).
+		console.warn(
+			JSON.stringify({
+				event: 'ai_failed',
+				id: runId,
+				route: ctx.route,
+				code,
+				reason: failure.reason,
+				calls: (usage?.calls ?? []).map(
+					(c) => `${c.step}:${c.ok ? 'ok' : (c.error ?? 'failed').slice(0, 80)}`
+				)
+			})
+		);
 		throw failure;
 	} finally {
 		unhook();
@@ -333,9 +449,13 @@ async function explainRecorded(
 /** A posted report's claims, kept for its own request only (as the AI layer's default). */
 export const POSTED_CLAIMS_BYTES = 1024 * 1024;
 
-/** What the caller paid for the explanation, for the cost log: none when it was given back. */
+/** What the caller paid, for the cost log: where the point came from, `repeat`, `free`, or `none` when given back. */
 const explainCharge = (ticket: Ticket, kept: boolean) =>
-	!kept ? { kind: 'none', amount: 0 } : (ticket.sourceOf('explain') ?? { kind: 'free', amount: 0 });
+	!kept
+		? { kind: 'none', amount: 0 }
+		: ticket.source
+			? { kind: ticket.source, amount: PRICE.perRequest }
+			: { kind: ticket.repeat !== null ? 'repeat' : 'free', amount: 0 };
 
 // ---------------------------------------------------------------------------
 // POST /api/v1/inspect
@@ -346,12 +466,87 @@ export async function handleInspect(
 	env: ElumeEnv,
 	deps: HandlerDeps
 ): Promise<Response> {
-	const { raw, body } = await readJsonObject(request, INSPECT_MAX_BODY);
+	// A SignThis or AirKeys request (handed-requests.ts) may be up to 1 MiB; any other body 256 KiB.
+	const { raw, body: received } = await readJsonObject(request, HANDED_MAX_BODY);
+	const handed = handedRequest(received);
+	if (!handed && new TextEncoder().encode(raw).length > INSPECT_MAX_BODY) {
+		throw new Problem(413, 'too_large', `The body is larger than ${INSPECT_MAX_BODY / KIB} KiB`, {
+			limit: INSPECT_MAX_BODY
+		});
+	}
+	const body = handed?.body ?? received;
 	const parsed = parseInspect(body);
 	const key = idempotencyKey(request);
 	const caller = await authenticate(request, env, deps);
 	if (parsed.explain && !aiConfigured(env)) {
 		throw new Problem(503, 'not_configured', 'Explanations are not configured on this server');
+	}
+
+	// This account's stored response of this same call within 24 hours: answered from D1 as it
+	// was made (its report states its own block), with no engine run, no model call and no
+	// point, even at 0 points. `fresh: true` runs it again, for a point.
+	const results = env.DB ? new ResultCache(env.DB as SqlDb, { now: deps.now }) : null;
+	const { fresh, ...asked } = parsed;
+	const resultKey = {
+		user: caller.user,
+		requestKey: `inspect:${await sha256Hex(JSON.stringify(asked))}`,
+		locale: parsed.locale,
+		version: parsed.explain ? `${ENGINE}|${explanationVersion(env)}` : ENGINE
+	};
+	if (!fresh && results) {
+		const stored = await results.get<StoredInspect>(resultKey);
+		if (stored) {
+			const charged: Charged = !caller.ledger
+				? { kind: 'free', points: 0, reason: 'billing_off', left: null }
+				: {
+						kind: 'free',
+						points: 0,
+						reason: 'already_counted',
+						countedAt: stored.madeAt,
+						left: null
+					};
+			const response = stored.response as Record<string, unknown> & {
+				meta: Record<string, unknown>;
+			};
+			if (parsed.explain && response.meta.explanationError && stored.report) {
+				// The explanation was withheld or failed: retried on the stored report (no engine
+				// run, not charged again: the point was for the report), within the hourly limits.
+				const retried = await inspectExplanation(
+					stored.report,
+					parsed.locale,
+					evidenceOf(asReport(stored.report)).length,
+					{
+						caller,
+						env,
+						deps,
+						key,
+						signal: request.signal,
+						requestId: key ?? crypto.randomUUID()
+					}
+				);
+				if (retried.aiRun)
+					await retried.aiRun.log.setCharged(retried.aiRun.id, { kind: 'none', amount: 0 });
+				const meta = { ...response.meta };
+				delete meta.explanationError;
+				response.explanation = retried.explanation;
+				response.meta = {
+					...meta,
+					...(retried.explanationError && { explanationError: retried.explanationError })
+				};
+				// Within the window it was made in, not a new one.
+				await results.put<StoredInspect>(
+					resultKey,
+					{ ...stored, response, ...(!retried.explanationError && { report: undefined }) },
+					{ expiresAt: stored.madeAt + SAME_REQUEST_MS }
+				);
+			}
+			const { meta, ...rest } = response;
+			return json({
+				...rest,
+				...handed?.block,
+				meta: { ...meta, charged, stored: { madeAt: stored.madeAt, block: stored.block } }
+			});
+		}
 	}
 
 	const engineDeps: EngineDeps = {
@@ -364,24 +559,34 @@ export async function handleInspect(
 		inspectionWaitMs: deps.inspectionWaitMs
 	};
 	const inspection = await ServerInspection.prepare(parsed.input, engineDeps);
-	let release = async () => {};
 	try {
 		if (inspection.settingsError) {
 			throw new Problem(400, 'invalid_request', inspection.settingsError);
 		}
 		if (!inspection.canInspect) throw new Problem(400, 'invalid_request', 'Nothing to inspect');
+		if (inspection.needsChain) {
+			throw new Problem(
+				400,
+				'invalid_request',
+				'chain is required with a transaction hash (or a link that names no network): the API does not look for it on every network',
+				{ field: 'chain' }
+			);
+		}
 
-		const meters: Meter[] = parsed.explain ? ['inspect', 'explain'] : ['inspect'];
+		// One point for a call that returns a report, explained or not (pricing.ts); `fresh`
+		// is a deliberate new run, charged even when the request was counted today.
 		const ticket = await reserve(caller, {
-			meters,
 			key,
 			fingerprint: await sha256Hex(raw),
+			again: fresh,
 			now: deps.now,
 			waitUntil: deps.waitUntil
 		});
 
 		let charged: Charged;
 		let result;
+		let block: string | null = null;
+		let withoutExplanation: unknown = null;
 		try {
 			const run = await inspection.run().catch((error: unknown) => {
 				if (!(error instanceof EngineBusy)) throw error;
@@ -395,6 +600,19 @@ export async function handleInspect(
 				);
 			});
 			inspection.dispose();
+			if (run.report.kind === 'Transaction') {
+				// A transaction entered by its hash that is no report: not found there, a block's
+				// hash, or no one's request (a deposit, a system transaction: its receipt only).
+				await ticket.refund();
+				const status = String((run.report.value.status as { kind?: string } | null)?.kind ?? '');
+				const said = (run.report.value.statements as { value?: string }[] | undefined) ?? [];
+				throw new Problem(
+					status === 'NotFound' || status === 'IsBlock' ? 404 : 422,
+					status === 'NotFound' || status === 'IsBlock' ? 'not_found' : 'not_a_request',
+					said.map((s) => s.value ?? '').join(' ') || status,
+					{ report: run.report }
+				);
+			}
 			if (run.report.kind !== 'Classified') {
 				await ticket.refund();
 				const error = run.report.kind === 'Failed' ? run.report.value : null;
@@ -407,49 +625,28 @@ export async function handleInspect(
 			}
 			const evidence = evidenceOf(asReport(run.report));
 			let explanation: Explanation | null = null;
-			let explanationError: { code: string; error: string; retryAfter?: number } | null = null;
-			let aiRun: { id: string; log: AiUsageLog } | null = null;
-			const giveBack: Meter[] = [];
+			let explanationError: ExplanationError | null = null;
+			let aiRun: { id: string; log: AiUsageLog; outcome: string } | null = null;
 			if (parsed.explain) {
-				// Gated only now, after the inspection: a limit (or another
-				// explanation running) withholds the explanation, never the report.
-				try {
-					release = await explainGate(caller, env, deps, key ?? crypto.randomUUID());
-				} catch (error) {
-					if (!(error instanceof Problem && error.status === 429)) throw error;
-					explanationError = {
-						code: error.code,
-						error: error.message,
-						retryAfter: Number(error.details.retryAfter)
-					};
-				}
+				({ explanation, explanationError, aiRun } = await inspectExplanation(
+					run.report,
+					parsed.locale,
+					evidence.length,
+					{ caller, env, deps, key, signal: request.signal, requestId: ticket.id }
+				));
 			}
-			if (parsed.explain && !explanationError) {
-				const log = aiLogOf(caller, env, deps);
-				try {
-					const done = await explainRecorded(run.report, parsed.locale, env, deps, {
-						caller,
-						route: 'inspect',
-						signal: request.signal,
-						requestId: ticket.id,
-						evidenceItems: evidence.length,
-						log
-					});
-					explanation = done.explanation;
-					aiRun = { id: done.runId, log };
-					// Nothing to add (the brief says it all): not charged, the inspection is.
-					if (done.outcome === NOTHING_TO_ADD) giveBack.push('explain');
-				} catch (error) {
-					if (!(error instanceof ExplainError)) throw error;
-					// The report stands; only the explanation is missing, and not charged.
-					const problem = explainProblem(error);
-					explanationError = { code: problem.code, error: problem.message };
-				}
-			}
-			if (explanationError) giveBack.push('explain');
-			charged = await ticket.keep(giveBack);
+			// The same request charged to this account within 24 hours: this call is free.
+			charged = await ticket.keep({
+				// The moment is part of which report it is (a mined input at "now" is another run).
+				requestKey: await requestKeyOf(
+					run.report.value,
+					parsed.input.moment === 'now' ? `${parsed.input.at}|now` : parsed.input.at
+				)
+			});
+			// The cost log ties the call's point to the explanation only when one was made.
 			if (aiRun) {
-				await aiRun.log.setCharged(aiRun.id, explainCharge(ticket, !giveBack.includes('explain')));
+				const made = charged.points > 0 && aiRun.outcome !== NOTHING_TO_ADD;
+				await aiRun.log.setCharged(aiRun.id, explainCharge(ticket, made));
 			}
 			const meta = {
 				complete: run.complete,
@@ -465,6 +662,8 @@ export async function handleInspect(
 			// The short answer: the core's brief (what to show a person), the gist
 			// behind it, and the cards of the parties it names.
 			const value = run.report.value;
+			block = simulatedBlock(value);
+			if (explanationError) withoutExplanation = run.report;
 			result =
 				parsed.fields === 'gist'
 					? {
@@ -482,11 +681,109 @@ export async function handleInspect(
 				await ticket.refund().catch(logRefund);
 			throw error;
 		}
-		return json(result);
+		// Kept as answered (incomplete or with an explanation error too: a repeat is that
+		// answer; `fresh` pays for another). Compressed; too large to keep: not kept.
+		await results?.put<StoredInspect>(resultKey, {
+			response: result,
+			madeAt: (deps.now ?? Date.now)(),
+			block,
+			// Kept only while the explanation is missing, to retry it without the engine.
+			...(withoutExplanation !== null && { report: withoutExplanation })
+		});
+		// What was computed from a SignThis or AirKeys request, beside the report (never stored).
+		return json(handed ? { ...result, ...handed.block } : result);
 	} finally {
 		inspection.dispose();
+	}
+}
+
+type ExplanationError = { code: string; error: string; retryAfter?: number; reason?: string };
+
+/**
+ * The explanation inside an inspect call: gated only after the inspection (a limit, or another
+ * explanation running, withholds the explanation, never the report); its failure is said in
+ * `meta.explanationError`, never the call's.
+ */
+async function inspectExplanation(
+	report: unknown,
+	locale: string,
+	evidenceItems: number,
+	ctx: {
+		caller: Caller;
+		env: ElumeEnv;
+		deps: HandlerDeps;
+		key: string | null;
+		signal: AbortSignal;
+		requestId: string;
+	}
+): Promise<{
+	explanation: Explanation | null;
+	explanationError: ExplanationError | null;
+	aiRun: { id: string; log: AiUsageLog; outcome: string } | null;
+}> {
+	const { caller, env, deps } = ctx;
+	let release: () => Promise<void>;
+	try {
+		release = await explainGate(caller, env, deps, ctx.key ?? crypto.randomUUID());
+	} catch (error) {
+		if (!(error instanceof Problem && error.status === 429)) throw error;
+		return {
+			explanation: null,
+			explanationError: {
+				code: error.code,
+				error: error.message,
+				retryAfter: Number(error.details.retryAfter)
+			},
+			aiRun: null
+		};
+	}
+	try {
+		const log = aiLogOf(caller, env, deps);
+		try {
+			const done = await explainRecorded(report, locale, env, deps, {
+				caller,
+				route: 'inspect',
+				signal: ctx.signal,
+				requestId: ctx.requestId,
+				evidenceItems,
+				log
+			});
+			return {
+				explanation: done.explanation,
+				explanationError: null,
+				aiRun: { id: done.runId, log, outcome: done.outcome }
+			};
+		} catch (error) {
+			if (!(error instanceof ExplainError)) throw error;
+			// The report stands; only the explanation is missing (the point is for the report).
+			const problem = explainProblem(error);
+			return {
+				explanation: null,
+				explanationError: { code: problem.code, error: problem.message, reason: error.reason },
+				aiRun: null
+			};
+		}
+	} finally {
 		await release();
 	}
+}
+
+/** A stored inspect response (`ai_results`, under a key of its own). */
+interface StoredInspect {
+	response: unknown;
+	madeAt: number;
+	/** The block the simulation ran at, as the report states it (null: none said). */
+	block: string | null;
+	/** The report, kept only while its explanation is missing (withheld or failed). */
+	report?: unknown;
+}
+
+/** The block the report's simulation ran at, when it says one. */
+function simulatedBlock(value: Record<string, unknown>): string | null {
+	const layers = value.layers as
+		{ simulation?: { headline?: { conditions?: { block?: unknown }[] } } } | undefined;
+	const block = layers?.simulation?.headline?.conditions?.find((c) => c?.block != null)?.block;
+	return typeof block === 'string' || typeof block === 'number' ? String(block) : null;
 }
 
 /**
@@ -507,10 +804,11 @@ export async function handleExplain(
 	env: ElumeEnv,
 	deps: HandlerDeps
 ): Promise<Response> {
-	const { raw, body } = await readJsonObject(request, EXPLAIN_MAX_BODY);
-	const { report, locale } = parseExplain(body);
-	const key = idempotencyKey(request);
+	// Who asks first (u23 F18): a caller without a valid token gets 401, whatever the body.
 	const caller = await authenticate(request, env, deps);
+	const { raw, body } = await readJsonObject(request, EXPLAIN_MAX_BODY);
+	const { report, locale, at, fresh } = parseExplain(body);
+	const key = idempotencyKey(request);
 	if (!aiConfigured(env)) {
 		throw new Problem(503, 'not_configured', 'Explanations are not configured on this server');
 	}
@@ -518,16 +816,95 @@ export async function handleExplain(
 	// An explanation attests only to the report it was given: a client can post
 	// any report. The evidence is recomputed from it, never taken from the client.
 	const evidence = evidenceOf(asReport(report));
+	const requestKey = await requestKeyOf(report.value, at);
+	// The invariant: every model run is paid by a point, except these bounded cases. This
+	// account's own stored outcome of this request in this locale within 24 hours answers at
+	// once (one D1 read: no model, no source fetch, no point, no hourly slot), even at 0
+	// points: an accepted explanation unless `fresh` asks for a new one, or "nothing
+	// produced" once NOTHING_ATTEMPTS runs made nothing (fresh does not lift that bound).
+	const results = env.DB ? new ResultCache(env.DB as SqlDb, { now: deps.now }) : null;
+	const resultKey = { user: caller.user, requestKey, locale, version: explanationVersion(env) };
+	const stored = results ? await results.get<StoredExplain>(resultKey) : undefined;
+	const storedCharge = (reason: 'already_counted' | 'nothing_produced', at: number): Charged =>
+		!caller.ledger
+			? { kind: 'free', points: 0, reason: 'billing_off', left: null }
+			: reason === 'already_counted'
+				? { kind: 'free', points: 0, reason, countedAt: at, left: null }
+				: { kind: 'free', points: 0, reason, left: null };
+	if (stored?.kind === 'explained' && !fresh) {
+		return json({
+			explanation: stored.explanation,
+			evidence,
+			charged: storedCharge('already_counted', stored.madeAt),
+			cached: true,
+			madeAt: stored.madeAt
+		});
+	}
+	if (stored?.kind === 'nothing' && stored.attempts >= NOTHING_ATTEMPTS) {
+		return json({
+			explanation: stored.explanation,
+			evidence,
+			charged: storedCharge('nothing_produced', stored.madeAt),
+			cached: true,
+			madeAt: stored.madeAt,
+			exhausted: true
+		});
+	}
 	const release = await explainGate(caller, env, deps, key ?? crypto.randomUUID());
+	// One point for an explanation made. Free: this request already counted for this account
+	// within 24 hours and not yet explained in this locale (the other language), or nothing
+	// made. Re-explain (`fresh` over a stored explanation) is a new run, charged like a first.
+	let ticket: Ticket;
 	try {
-		const ticket = await reserve(caller, {
-			meters: ['explain'],
+		ticket = await reserve(caller, {
 			key,
 			fingerprint: await sha256Hex(raw),
+			requestKey,
+			again: fresh && stored?.kind === 'explained',
 			now: deps.now,
 			waitUntil: deps.waitUntil
 		});
+		// Still this run's lock after the reservation (sub3 and D1 were asked): else refunded.
+		await release.held().catch(async (error: unknown) => {
+			await ticket.refund().catch(logRefund);
+			throw error;
+		});
+	} catch (error) {
+		await release();
+		throw error;
+	}
+	/**
+	 * The run, to its final answer (thrown as a Problem when it fails). `emit`: progressive, the
+	 * first sentence is sent (and its point taken, once) as soon as it passed the checks.
+	 */
+	const finish = async (
+		emit?: (body: Record<string, unknown>) => Promise<void>
+	): Promise<Record<string, unknown>> => {
 		const log = aiLogOf(caller, env, deps);
+		let first: { explanation: Explanation; charged: Charged } | null = null;
+		const onFirst = emit
+			? async (plain: PlainParagraph) => {
+					let charged: Charged;
+					try {
+						await release.held();
+						charged = await ticket.keep();
+					} catch {
+						return; // settled at the end instead
+					}
+					const explanation = {
+						locale,
+						lines: [],
+						more: { risks: 0, unknowns: 0 },
+						verified: true,
+						degraded: false,
+						turns: 0,
+						model: 'plain',
+						plain
+					} as unknown as Explanation;
+					first = { explanation, charged };
+					await emit({ explanation, evidence, charged, partial: true });
+				}
+			: undefined;
 		let done: Awaited<ReturnType<typeof explainRecorded>>;
 		try {
 			done = await explainRecorded(report, locale, env, deps, {
@@ -536,33 +913,117 @@ export async function handleExplain(
 				signal: request.signal,
 				requestId: ticket.id,
 				evidenceItems: evidence.length,
-				log
+				log,
+				...(onFirst && { onFirst })
 			});
 		} catch (error) {
-			// Recorded with its full cost above; the caller is not charged.
+			const shown = first as { explanation: Explanation; charged: Charged } | null;
+			if (shown) {
+				// The first sentence was shown and paid for: it is the answer (the rest ran out).
+				await results?.put<StoredExplain>(resultKey, {
+					kind: 'explained',
+					explanation: shown.explanation,
+					madeAt: (deps.now ?? Date.now)()
+				});
+				return { explanation: shown.explanation, evidence, charged: shown.charged };
+			}
+			// Recorded with its full cost above; the caller is not charged. Not counted as an
+			// attempt (an outage is not this request's outcome); the hourly failure limit bounds it.
 			await ticket.refund().catch(logRefund);
-			if (error instanceof ExplainError) throw explainProblem(error);
+			if (error instanceof ExplainError) {
+				const problem = explainProblem(error);
+				problem.message = `${problem.message}; no point was used`;
+				throw problem;
+			}
 			throw error;
 		}
-		if (done.outcome === NOTHING_TO_ADD) {
-			// The brief already says everything: a valid answer, and not charged.
-			await ticket.refund();
+		const now = (deps.now ?? Date.now)();
+		const shown = first as { explanation: Explanation; charged: Charged } | null;
+		if (!CHARGED_OUTCOMES.includes(done.outcome) && !shown) {
+			// Nothing produced (the brief already says everything, or nothing passed the
+			// checks): a valid answer, and not charged. The AI layer's outcome says which.
+			const charged = await ticket.free(
+				done.outcome === NOTHING_TO_ADD ? NOTHING_TO_ADD : 'nothing_produced'
+			);
 			await log.setCharged(done.runId, { kind: 'none', amount: 0 });
-			const charged: Charged = { kind: 'free', amount: 0, remaining: null, reason: NOTHING_TO_ADD };
-			return json({ explanation: done.explanation, evidence, charged });
+			// A re-explain that made nothing changes nothing: the stored explanation stays the answer.
+			if (stored?.kind === 'explained') {
+				return {
+					explanation: stored.explanation,
+					evidence,
+					charged,
+					cached: true,
+					madeAt: stored.madeAt
+				};
+			}
+			const attempts = (stored?.kind === 'nothing' ? stored.attempts : 0) + 1;
+			await results?.put<StoredExplain>(resultKey, {
+				kind: 'nothing',
+				attempts,
+				explanation: done.explanation,
+				madeAt: now
+			});
+			return {
+				explanation: done.explanation,
+				evidence,
+				charged,
+				...(attempts >= NOTHING_ATTEMPTS && { exhausted: true })
+			};
 		}
 		let charged: Charged;
-		try {
-			charged = await ticket.keep();
-		} catch (error) {
-			await ticket.refund().catch(logRefund);
-			throw error;
+		if (shown) charged = shown.charged;
+		else {
+			try {
+				await release.held();
+				charged = await ticket.keep();
+			} catch (error) {
+				await ticket.refund().catch(logRefund);
+				throw error;
+			}
 		}
+		// The whole (both sentences); the first alone only if the whole lost its sentence.
+		const explanation = shown && !done.explanation.plain ? shown.explanation : done.explanation;
 		await log.setCharged(done.runId, explainCharge(ticket, true));
-		return json({ explanation: done.explanation, evidence, charged });
-	} finally {
-		await release();
+		await results?.put<StoredExplain>(resultKey, { kind: 'explained', explanation, madeAt: now });
+		return { explanation, evidence, charged };
+	};
+	if (!(request.headers.get('accept') ?? '').includes('application/x-ndjson')) {
+		try {
+			return json(await finish());
+		} finally {
+			await release();
+		}
 	}
+	// Progressive (NDJSON, one object a line): `{"event":"first", …}` when the first sentence
+	// passed the checks, then `{"event":"done", …}` (the whole answer) or `{"event":"error", …}`.
+	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+	const writer = writable.getWriter();
+	const encoder = new TextEncoder();
+	const send = (o: Record<string, unknown>) =>
+		writer.write(encoder.encode(`${JSON.stringify(o)}\n`)).catch(() => {});
+	const task = finish((body) => send({ event: 'first', ...body }))
+		.then((body) => send({ event: 'done', ...body }))
+		.catch((error: unknown) => {
+			const problem =
+				error instanceof Problem
+					? error
+					: new Problem(500, 'internal', 'Something went wrong on this server');
+			if (!(error instanceof Problem)) console.error('[api] unexpected error', error);
+			return send({ event: 'error', status: problem.status, ...problem.body() });
+		})
+		.finally(async () => {
+			await release();
+			await writer.close().catch(() => {});
+		});
+	deps.waitUntil?.(task);
+	return new Response(readable, {
+		status: 200,
+		headers: {
+			'content-type': 'application/x-ndjson; charset=utf-8',
+			'cache-control': 'no-store',
+			...CORS
+		}
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -580,8 +1041,7 @@ export async function handleAccount(
 		return json({
 			address: caller.user,
 			membership: null,
-			allowance: null,
-			credits: 0,
+			points: null,
 			purchase: { subscribe: [], packs: [] },
 			billing: 'off',
 			pending: false
@@ -607,7 +1067,7 @@ async function accountOf(caller: Caller, sub3: Sub3, ledger: Ledger, url: URL, d
 	const now = (deps.now ?? Date.now)();
 	const can = entitlements(access, Math.floor(now / 1000));
 	const [balances, items, network] = await Promise.all([
-		ledger.balances(caller.user, can.cycle, can.quota),
+		ledger.balances(caller.user, can.cycle, can.quota, can.member),
 		sub3.items(),
 		sub3.network()
 	]);
@@ -615,14 +1075,16 @@ async function accountOf(caller: Caller, sub3: Sub3, ledger: Ledger, url: URL, d
 	return {
 		address: caller.user,
 		membership: m ? { active: can.member, tier: m.tier, level: m.level, end: m.end } : null,
-		allowance:
-			can.cycle && balances.used
-				? {
-						explain: { used: balances.used.explain, limit: can.quota.explain ?? 0 },
-						inspect: { used: balances.used.inspect, limit: can.quota.inspect ?? 0 }
-					}
-				: null,
-		credits: balances.credits,
+		/** One balance: what can be spent now, and its parts. */
+		points: {
+			left: balances.left,
+			/** This cycle's plan points: they expire at `ends` (Unix s). */
+			plan: balances.plan ? { ...balances.plan, ends: can.cycleEnd } : null,
+			/** Pack points held (never expire); spendable only while a plan is active. */
+			pack: balances.pack,
+			/** Pack points that cannot be spent now: no active plan. */
+			frozen: balances.frozen
+		},
 		purchase: {
 			subscribe: items
 				.filter((item) => item.kind === 'tier')
@@ -635,13 +1097,16 @@ async function accountOf(caller: Caller, sub3: Sub3, ledger: Ledger, url: URL, d
 				})),
 			packs: items
 				.filter((item) => item.kind === 'pack')
+				// A pack tops up a plan: without an active one no link is given (a payment
+				// that arrives anyway is credited, frozen until a plan is active).
 				.map((item) => ({
 					item: item.key,
 					title: item.name,
 					price: item.price,
-					credits: item.credits,
-					url: sub3.checkoutUrl(item.key, caller.user),
-					x402: network.router ? sub3.x402Url(item.key, caller.user) : null
+					points: item.credits,
+					needsPlan: !can.member,
+					url: can.member ? sub3.checkoutUrl(item.key, caller.user) : null,
+					x402: can.member && network.router ? sub3.x402Url(item.key, caller.user) : null
 				}))
 		},
 		billing: caller.billing.mode,
@@ -683,8 +1148,8 @@ export function configOf(request: Request, env: ElumeEnv, deps: Pick<HandlerDeps
 		ai: aiOf(env),
 		/** Every host an inspection, an explanation or sign-in can contact (#lib/hosts.ts). */
 		hosts: HOSTS,
-		/** Credits per action; the dollar prices are added by `configWithPrices` (they need sub3's product). */
-		prices: { ...PRICES, ...NO_PRICES },
+		/** The single price in points; the dollar figures are added by `configWithPrices` (they need sub3's product). */
+		prices: { ...PRICE, ...NO_PRICES },
 		engine: ENGINE,
 		deadlineMs: DEFAULT_DEADLINE_MS,
 		limits: { inspectBody: INSPECT_MAX_BODY, explainBody: EXPLAIN_MAX_BODY }

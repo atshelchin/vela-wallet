@@ -161,6 +161,8 @@ export interface InspectInput {
 	auditors?: string;
 	/** The address lists and GoPlus, as JSON (`{ disabled, token_lists, goplus }`); '' for the defaults. */
 	lists?: string;
+	/** A transaction entered by its hash: re-run just before it was mined (default) or as if sent now. */
+	moment?: 'before' | 'now';
 }
 
 export interface EngineDeps {
@@ -192,7 +194,8 @@ export interface EngineDeps {
 /** A plain-JSON `ViewModel`, the shape the browser's `InspectView` has. */
 export type ViewJson = { [key: string]: Plain };
 /** `ViewModel.result` as plain JSON: `{ kind: 'Classified', value: Report }` etc. */
-export type ReportJson = { kind: 'Empty' } | { kind: 'Failed' | 'Classified'; value: ViewJson };
+export type ReportJson =
+	{ kind: 'Empty' } | { kind: 'Failed' | 'Classified' | 'Transaction'; value: ViewJson };
 
 export interface EngineRun {
 	view: ViewJson;
@@ -361,6 +364,9 @@ export class ServerInspection {
 			shell.dispatch(I.eventAppDataChanged(input.appData ?? ''));
 			shell.dispatch(I.eventAuditorsChanged(input.auditors ?? ''));
 			shell.dispatch(I.eventListsChanged(input.lists ?? ''));
+			shell.dispatch(
+				I.eventMomentChanged({ kind: input.moment === 'now' ? 'Now' : 'BeforeMined' })
+			);
 		} catch (error) {
 			self.dispose();
 			throw error;
@@ -375,6 +381,15 @@ export class ServerInspection {
 
 	get canInspect(): boolean {
 		return this.#shell.view.can_inspect;
+	}
+
+	/**
+	 * The input names a transaction (its hash, or a link to it) whose network neither the link nor
+	 * `chain` gives: the API asks for `chain` rather than probe networks for a key's caller.
+	 */
+	get needsChain(): boolean {
+		const tx = this.#shell.view.tx_input;
+		return !!tx && tx.chain_id == null && !this.#shell.view.chain.trim();
 	}
 
 	/**

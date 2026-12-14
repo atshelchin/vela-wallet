@@ -9,10 +9,13 @@ import {
 	ETHEREUM_DATA,
 	HOSTS,
 	chainDataUrl,
+	chainIndexUrl,
 	chainLogoUrl,
 	tokenInfoUrl,
 	tokenLogoUrl
 } from '#lib/hosts.ts';
+import { analyticsConfig, trackingConfigUrl } from '#lib/analytics/analytics.ts';
+import { readWorkerVars } from './worker-vars.ts';
 
 const root = (file: string) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
 
@@ -61,6 +64,24 @@ describe('HOSTS', () => {
 		expect([...named].filter((h) => !listed(h))).toEqual([]);
 	});
 
+	it('names the analytics host the site loads (wrangler.jsonc), with each request it is sent', () => {
+		const analytics = analyticsConfig(readWorkerVars(root('wrangler.jsonc')));
+		expect(analytics).not.toBeNull();
+		const host = new URL(analytics!.script).host;
+		expect(listed(host)).toBe(true);
+		const entry = HOSTS.find((h) => h.host === host)!;
+		expect(entry.side).toBe('browser');
+		const path = (url: string) => new URL(url).pathname.replace(analytics!.siteId, '<site>');
+		for (const request of [
+			`GET ${path(analytics!.script)}`,
+			`GET ${path(trackingConfigUrl(analytics!))}`,
+			`POST ${new URL(analytics!.script).pathname.replace(/\/script\.js$/, '/track')}`
+		])
+			expect(entry.sends).toContain(request);
+		expect(entry.sends).toMatch(/never the request you paste, your addresses or the report/);
+		expect(entry.when).toMatch(/^every page load on elume\.dev, before anything is pasted/);
+	});
+
 	it('says for each use who contacts the host, when, and exactly what is sent', () => {
 		for (const h of HOSTS) {
 			expect(h.sends.length, h.host).toBeGreaterThan(10);
@@ -91,14 +112,28 @@ describe('HOSTS', () => {
 		expect(chainLogoUrl(8453)).toBe(`${ETHEREUM_DATA}/chainlogos/eip155-8453.png`);
 		expect(tokenLogoUrl(1, '0xA0b8')).toBe(`${ETHEREUM_DATA}/assets/eip155-1/0xA0b8/logo.png`);
 		expect(tokenInfoUrl(1, '0xA0b8')).toBe(`${ETHEREUM_DATA}/assets/eip155-1/0xA0b8/info.json`);
+		expect(chainIndexUrl).toBe(`${ETHEREUM_DATA}/index/fuse-chains.json`);
 		const uses = HOSTS.filter((h) => h.host === new URL(ETHEREUM_DATA).host);
-		for (const p of ['/chains/eip155-', '/chainlogos/eip155-', '/logo.png', '/info.json']) {
+		for (const p of [
+			'/chains/eip155-',
+			'/chainlogos/eip155-',
+			'/logo.png',
+			'/info.json',
+			'/index/fuse-chains.json'
+		]) {
 			expect(
 				uses.some((h) => h.purpose.includes(p) || h.sends.includes(p)),
 				p
 			).toBe(true);
 		}
 		expect(uses.find((h) => /logo/.test(h.purpose))?.side).toBe('browser');
+		// The picker's list of every chain: the whole file, never what is typed.
+		const index = uses.find((h) => h.id === 'ethereum-data-chain-index')!;
+		expect(index.side).toBe('browser');
+		expect(index.sends).toMatch(/^nothing about you or the request: the whole list file/);
+		expect(index.sends).toMatch(
+			/what you type in the picker is searched in the page and never sent/
+		);
 		expect(uses.every((h) => !/ERC-7730/.test(h.purpose) || /never ERC-7730/.test(h.purpose))).toBe(
 			true
 		);
@@ -121,7 +156,8 @@ describe('HOSTS', () => {
 			if (file.endsWith(path.join('lib', 'hosts.ts'))) return false;
 			const text = readFileSync(file, 'utf8');
 			return (
-				text.includes('ethereum-data.getvela.app') || /\/chainlogos\/|\/assets\/eip155-/.test(text)
+				text.includes('ethereum-data.getvela.app') ||
+				/\/chainlogos\/|\/assets\/eip155-|\/index\/fuse-/.test(text)
 			);
 		});
 		expect(offenders.map((f) => path.relative(srcDir, f))).toEqual([]);

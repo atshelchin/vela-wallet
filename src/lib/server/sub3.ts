@@ -10,7 +10,7 @@
  */
 import { createRemoteJWKSet, customFetch, decodeJwt, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import type { Ledger } from './ledger.ts';
-import { allowanceFor, type Meter } from './pricing.ts';
+import { planPointsFor } from './pricing.ts';
 import { Problem } from './problem.ts';
 import type { Fetch } from './transport.ts';
 
@@ -151,27 +151,32 @@ export interface Order {
 
 /** What a user may use now, from `GET /v1/access` and pricing.ts. */
 export interface Entitlements {
+	/** An active plan: pack points can be spent (they are frozen without one). */
 	member: boolean;
 	tier: string | null;
 	level: number;
 	end: number | null;
-	/** The allowance cycle's id, or null. */
+	/** The plan-point cycle's id, or null. */
 	cycle: string | null;
-	quota: Partial<Record<Meter, number>>;
+	/** When that cycle ends (Unix seconds): its plan points expire then. */
+	cycleEnd: number | null;
+	/** The cycle's plan points (0 without a cycle). */
+	quota: number;
 }
 
 export function entitlements(access: Access, nowSeconds: number): Entitlements {
 	const m = access.membership;
 	const member = m?.active && m.start <= nowSeconds && m.end > nowSeconds ? m : null;
 	const cycle = member?.cycle && member.cycle.end > nowSeconds ? member.cycle : null;
-	const quota = cycle && member ? (allowanceFor(member.level) ?? {}) : {};
+	const quota = cycle && member ? planPointsFor(member.level) : 0;
 	return {
 		member: Boolean(member),
 		tier: member?.tier ?? null,
 		level: member?.level ?? 0,
 		end: member?.end ?? null,
-		cycle: cycle && Object.keys(quota).length ? cycle.id : null,
-		quota
+		cycle: cycle && quota > 0 ? cycle.id : null,
+		cycleEnd: cycle && quota > 0 ? cycle.end : null,
+		quota: cycle ? quota : 0
 	};
 }
 

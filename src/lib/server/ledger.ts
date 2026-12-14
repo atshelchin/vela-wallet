@@ -1,7 +1,7 @@
 /**
- * elume's billing ledger on D1 (migrations/0001_ledger.sql): purchased
- * credits, receipts credited once, allowance per sub3 cycle, and the charge
- * of each run.
+ * elume's billing ledger on D1 (migrations/0001_ledger.sql, 0008_points.sql):
+ * pack points (table `credits`), receipts credited once, plan points per sub3
+ * cycle, and the charge of each run, in one unit: the point.
  *
  * D1 has no interactive transactions; a `batch` is one. Every change here is
  * one batch whose statements are guarded in SQL (CHECK constraints, `WHERE
@@ -9,7 +9,7 @@
  * double-credit or double-refund. The pattern is sub3's (examples/node/
  * ledger.mjs: `creditOrder`, `reserve`, `finish`), rewritten for batches.
  */
-import { METERS, PRICE, type Meter } from './pricing.ts';
+import { POINTS_PER_REQUEST } from './pricing.ts';
 import { Problem } from './problem.ts';
 
 /** The part of D1's API the ledger uses (a `D1Database` satisfies it). */
@@ -35,45 +35,57 @@ export interface PackReceipt {
 	credits: string;
 }
 
-/** What a run needs: which meters, and the member's cycle and quota if any. */
+/** What a run needs: the account's plan and cycle, and which request it is. */
 export interface ChargeRequest {
 	user: string;
 	/** Idempotency key: one charge per (user, id). */
 	id: string;
-	/** Identifies the request, so a reused key for another request is refused. */
+	/** Identifies the request body, so a reused key for another request is refused. */
 	fingerprint: string;
-	meters: Meter[];
-	/** sub3 `cycle.id` of an active tier, or null. */
+	/** An active plan: pack points may be spent (frozen otherwise). */
+	member: boolean;
+	/** sub3 `cycle.id` of an active plan with plan points, or null. */
 	cycle: string | null;
-	/** The cycle's quota per meter (0 or absent: none). */
-	quota: Partial<Record<Meter, number>>;
+	/** The cycle's plan points (0 without a cycle). */
+	quota: number;
+	/**
+	 * The normalised request (`requestKeyOf`), when known before the run: a run of
+	 * a request this account was charged for within `since` is free.
+	 */
+	requestKey?: string | null;
+	/** Unix ms: a charge of the same request after this counts (now − SAME_REQUEST_MS). */
+	since?: number;
+	/** Points the run costs (default POINTS_PER_REQUEST). */
+	points?: number;
 }
 
+/** Where a run's points came from. */
 export interface Charge {
-	allowance: Record<Meter, number>;
-	credits: Record<Meter, number>;
+	plan: number;
+	pack: number;
 }
 
 export type Reservation =
-	| { fresh: true; charge: Charge }
-	| { fresh: false; state: 'reserved' | 'done' | 'refunded'; finishedAt: number | null };
+	| { kind: 'charged'; charge: Charge }
+	/** The same request was charged to this account within the window: nothing is taken. */
+	| { kind: 'repeat'; countedAt: number }
+	/** This Idempotency-Key was used before: its first state. */
+	| { kind: 'seen'; state: 'reserved' | 'done' | 'refunded'; finishedAt: number | null };
 
 export interface Balances {
-	credits: number;
-	/** Allowance left in the cycle per meter, or null without a cycle. */
-	allowance: Record<Meter, number> | null;
-	used: Record<Meter, number> | null;
+	/** Points that can be spent now: the cycle's plan points, plus pack points while a plan is active. */
+	left: number;
+	/** This cycle's plan points (they expire with the cycle), or null without one. */
+	plan: { left: number; used: number; quota: number } | null;
+	/** Pack points held (they never expire). */
+	pack: number;
+	/** Pack points that cannot be spent now: no active plan. Spendable again with one. */
+	frozen: number;
 }
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const isConstraint = (error: unknown) =>
 	error instanceof Error && /constraint/i.test(`${error.message} ${String(error.cause ?? '')}`);
-
-/** The column names of one meter, from a fixed list (never from input). */
-const COLUMNS: Record<Meter, { allowance: string; credits: string }> = {
-	inspect: { allowance: 'inspect_allowance', credits: 'inspect_credits' },
-	explain: { allowance: 'explain_allowance', credits: 'explain_credits' }
-};
 
 type OperationRow = {
 	fingerprint: string;
@@ -173,111 +185,132 @@ export class Ledger {
 			.run();
 	}
 
+	/** What `user` can spend now; `member`: an active plan (pack points are frozen without one). */
 	async balances(
 		user: string,
 		cycle: string | null,
-		quota: Partial<Record<Meter, number>>
+		quota: number,
+		member: boolean
 	): Promise<Balances> {
 		await this.ready();
 		const credit = await this.#db
 			.prepare('SELECT balance FROM credits WHERE user = ?')
 			.bind(user)
 			.first<{ balance: number }>();
-		if (!cycle) return { credits: credit?.balance ?? 0, allowance: null, used: null };
-		const { results } = await this.#db
-			.prepare('SELECT meter, used, quota FROM usage WHERE user = ? AND cycle = ?')
-			.bind(user, cycle)
-			.all<{ meter: Meter; used: number; quota: number }>();
-		const used = { inspect: 0, explain: 0 };
-		// A cycle keeps the quota it started with.
-		const limit = { inspect: quota.inspect ?? 0, explain: quota.explain ?? 0 };
-		for (const row of results) {
-			if (!(row.meter in used)) continue;
-			used[row.meter] = row.used;
-			limit[row.meter] = row.quota;
+		const pack = credit?.balance ?? 0;
+		let plan: Balances['plan'] = null;
+		if (cycle) {
+			const row = await this.#db
+				.prepare('SELECT used, quota FROM plan_points WHERE user = ? AND cycle = ?')
+				.bind(user, cycle)
+				.first<{ used: number; quota: number }>();
+			// A cycle keeps the quota it started with.
+			const limit = row?.quota ?? quota;
+			const used = row?.used ?? 0;
+			plan = { left: Math.max(0, limit - used), used, quota: limit };
 		}
-		const allowance = {
-			inspect: Math.max(0, limit.inspect - used.inspect),
-			explain: Math.max(0, limit.explain - used.explain)
-		};
-		return { credits: credit?.balance ?? 0, allowance, used };
+		const spendable = member ? pack : 0;
+		return { left: (plan?.left ?? 0) + spendable, plan, pack, frozen: pack - spendable };
 	}
 
 	/**
-	 * Takes what a run costs, in one batch: this cycle's allowance first, then
-	 * purchased credits. A key already used returns its first state instead of
-	 * charging again. Throws a 402 `Problem` when the balance is short.
+	 * When `user` was last charged for `requestKey` after `since` (Unix ms), or
+	 * null. Only a kept charge counts: a refunded run was never charged.
+	 */
+	async counted(user: string, requestKey: string, since: number): Promise<number | null> {
+		await this.ready();
+		const row = await this.#db
+			.prepare(
+				`SELECT created_at FROM operations WHERE user = ? AND request_key = ? AND state = 'done'
+				AND from_plan + from_pack > 0 AND created_at > ? ORDER BY created_at DESC LIMIT 1`
+			)
+			.bind(user, requestKey, since)
+			.first<{ created_at: number }>();
+		return row?.created_at ?? null;
+	}
+
+	/**
+	 * Takes what a run costs, in one batch: this cycle's plan points first, then
+	 * pack points (only with an active plan). A key already used returns its
+	 * first state; a request already charged within the window takes nothing.
+	 * Throws a 402 `Problem` (`reason`: `no_points` or `no_plan`) when short.
 	 */
 	async reserve(request: ChargeRequest): Promise<Reservation> {
 		await this.ready();
+		const price = request.points ?? POINTS_PER_REQUEST;
 		for (let attempt = 0; ; attempt++) {
 			const old = await this.#operation(request.user, request.id);
 			if (old) {
 				if (old.fingerprint !== request.fingerprint) {
 					throw new Problem(409, 'conflict', 'This Idempotency-Key was used for another request');
 				}
-				return { fresh: false, state: old.state, finishedAt: old.finished_at };
+				return { kind: 'seen', state: old.state, finishedAt: old.finished_at };
 			}
-			const have = await this.balances(request.user, request.cycle, request.quota);
-			const charge: Charge = {
-				allowance: { inspect: 0, explain: 0 },
-				credits: { inspect: 0, explain: 0 }
-			};
-			for (const meter of request.meters) {
-				if (request.cycle && have.allowance && have.allowance[meter] >= 1)
-					charge.allowance[meter] = 1;
-				else charge.credits[meter] = PRICE[meter];
+			if (request.requestKey) {
+				const at = await this.counted(request.user, request.requestKey, request.since ?? 0);
+				if (at !== null) return { kind: 'repeat', countedAt: at };
 			}
-			const needed = charge.credits.inspect + charge.credits.explain;
-			if (needed > have.credits) {
-				throw new Problem(402, 'payment_required', 'Not enough credits: buy a pack to continue', {
-					needed,
-					credits: have.credits
-				});
+			const have = await this.balances(request.user, request.cycle, request.quota, request.member);
+			const charge: Charge =
+				have.plan && have.plan.left >= price
+					? { plan: price, pack: 0 }
+					: request.member && have.pack >= price
+						? { plan: 0, pack: price }
+						: { plan: 0, pack: 0 };
+			if (!charge.plan && !charge.pack) {
+				throw new Problem(
+					402,
+					'payment_required',
+					request.member ? 'No points left' : 'No active plan',
+					{
+						reason: request.member ? 'no_points' : 'no_plan',
+						needed: price,
+						left: have.left,
+						frozen: have.frozen
+					}
+				);
 			}
 			const statements: SqlStatement[] = [
 				this.#db
 					.prepare(
-						`INSERT INTO operations (user, id, fingerprint, cycle, inspect_allowance, inspect_credits,
-						explain_allowance, explain_credits, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?)`
+						`INSERT INTO operations (user, id, fingerprint, cycle, from_plan, from_pack, request_key, state, created_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, 'reserved', ?)`
 					)
 					.bind(
 						request.user,
 						request.id,
 						request.fingerprint,
 						request.cycle,
-						charge.allowance.inspect,
-						charge.credits.inspect,
-						charge.allowance.explain,
-						charge.credits.explain,
+						charge.plan,
+						charge.pack,
+						request.requestKey ?? null,
 						this.#now()
 					)
 			];
-			for (const meter of METERS) {
-				if (!charge.allowance[meter]) continue;
+			if (charge.plan) {
 				statements.push(
 					this.#db
 						.prepare(
-							'INSERT OR IGNORE INTO usage (user, cycle, meter, used, quota) VALUES (?, ?, ?, 0, ?)'
+							'INSERT OR IGNORE INTO plan_points (user, cycle, used, quota) VALUES (?, ?, 0, ?)'
 						)
-						.bind(request.user, request.cycle, meter, request.quota[meter] ?? 0),
+						.bind(request.user, request.cycle, request.quota),
 					this.#db
-						.prepare('UPDATE usage SET used = used + 1 WHERE user = ? AND cycle = ? AND meter = ?')
-						.bind(request.user, request.cycle, meter)
+						.prepare('UPDATE plan_points SET used = used + ? WHERE user = ? AND cycle = ?')
+						.bind(charge.plan, request.user, request.cycle)
 				);
 			}
-			if (needed > 0) {
+			if (charge.pack) {
 				statements.push(
 					this.#db
 						.prepare('UPDATE credits SET balance = balance - ? WHERE user = ?')
-						.bind(needed, request.user)
+						.bind(charge.pack, request.user)
 				);
 			}
 			try {
 				await this.#db.batch(statements);
-				return { fresh: true, charge };
+				return { kind: 'charged', charge };
 			} catch (error) {
-				// Another run took the last unit, or used this key, meanwhile: read again.
+				// Another run took the last point, or used this key, meanwhile: read again.
 				if (isConstraint(error) && attempt < 3) continue;
 				throw error;
 			}
@@ -285,46 +318,48 @@ export class Ledger {
 	}
 
 	/**
-	 * Records the outcome of a reserved run. `refund` lists the meters to give
-	 * back (all of them for a failed run, `explain` alone when only the
-	 * explanation failed); the rest is kept. Idempotent: only a `reserved` run
-	 * changes, once.
+	 * Records the outcome of a reserved run: kept (`done`, with the request it
+	 * was, when known) or given back whole (`refunded`). Idempotent: only a
+	 * `reserved` run changes, once.
 	 */
-	async finish(user: string, id: string, refund: Meter[] = []): Promise<boolean> {
+	async finish(
+		user: string,
+		id: string,
+		{ refund = false, requestKey = null }: { refund?: boolean; requestKey?: string | null } = {}
+	): Promise<boolean> {
 		await this.ready();
 		const key = [user, id];
-		const reserved = 'SELECT 1 FROM operations WHERE user = ? AND id = ? AND state = ?';
+		const reserved = `EXISTS (SELECT 1 FROM operations WHERE user = ? AND id = ? AND state = 'reserved'`;
 		const statements: SqlStatement[] = [];
-		for (const meter of new Set(refund)) {
-			const { allowance, credits } = COLUMNS[meter];
+		if (refund) {
 			statements.push(
 				this.#db
 					.prepare(
-						`UPDATE credits SET balance = balance + (SELECT ${credits} FROM operations WHERE user = ? AND id = ?)
-						WHERE user = ? AND EXISTS (${reserved} AND ${credits} > 0)`
+						`UPDATE credits SET balance = balance + (SELECT from_pack FROM operations WHERE user = ? AND id = ?)
+						WHERE user = ? AND ${reserved} AND from_pack > 0)`
 					)
-					.bind(...key, user, ...key, 'reserved'),
+					.bind(...key, user, ...key),
 				this.#db
 					.prepare(
-						`UPDATE usage SET used = used - (SELECT ${allowance} FROM operations WHERE user = ? AND id = ?)
-						WHERE user = ? AND meter = ? AND cycle = (SELECT cycle FROM operations WHERE user = ? AND id = ?)
-						AND EXISTS (${reserved} AND ${allowance} > 0)`
+						`UPDATE plan_points SET used = used - (SELECT from_plan FROM operations WHERE user = ? AND id = ?)
+						WHERE user = ? AND cycle = (SELECT cycle FROM operations WHERE user = ? AND id = ?)
+						AND ${reserved} AND from_plan > 0)`
 					)
-					.bind(...key, user, meter, ...key, ...key, 'reserved'),
+					.bind(...key, user, ...key, ...key),
 				this.#db
 					.prepare(
-						`UPDATE operations SET ${allowance} = 0, ${credits} = 0 WHERE user = ? AND id = ? AND state = 'reserved'`
+						`UPDATE operations SET from_plan = 0, from_pack = 0 WHERE user = ? AND id = ? AND state = 'reserved'`
 					)
 					.bind(...key)
 			);
 		}
-		const all = METERS.every((meter) => refund.includes(meter));
 		statements.push(
 			this.#db
 				.prepare(
-					`UPDATE operations SET state = ?, finished_at = ? WHERE user = ? AND id = ? AND state = 'reserved'`
+					`UPDATE operations SET state = ?, finished_at = ?, request_key = COALESCE(?, request_key)
+					WHERE user = ? AND id = ? AND state = 'reserved'`
 				)
-				.bind(all ? 'refunded' : 'done', this.#now(), ...key)
+				.bind(refund ? 'refunded' : 'done', this.#now(), refund ? null : requestKey, ...key)
 		);
 		const results = (await this.#db.batch(statements)) as { meta?: { changes?: number } }[];
 		return (results.at(-1)?.meta?.changes ?? 0) > 0;
@@ -345,7 +380,7 @@ export class Ledger {
 			.bind(user, before)
 			.all<{ id: string }>();
 		let refunded = 0;
-		for (const { id } of results) if (await this.finish(user, id, [...METERS])) refunded++;
+		for (const { id } of results) if (await this.finish(user, id, { refund: true })) refunded++;
 		if (refunded) console.warn(`[ledger] refunded ${refunded} stale reservation(s)`);
 		return refunded;
 	}
@@ -380,6 +415,20 @@ export class Ledger {
 		return row?.until ?? null;
 	}
 
+	/**
+	 * The lock `name` is still `holder`'s: nobody took it over and released or kept it since, even
+	 * if it ran out meanwhile (then nobody asked for it). Extended to `ttlMs` from now when it is;
+	 * false when it is not (another holder runs, or ran, in its place).
+	 */
+	async renew(user: string, name: string, holder: string, ttlMs: number): Promise<boolean> {
+		await this.ready();
+		const { meta } = await this.#db
+			.prepare('UPDATE locks SET until = ? WHERE user = ? AND name = ? AND holder = ?')
+			.bind(this.#now() + ttlMs, user, name, holder)
+			.run();
+		return (meta?.changes ?? 0) > 0;
+	}
+
 	async release(user: string, name: string, holder: string): Promise<void> {
 		await this.ready();
 		await this.#db
@@ -405,27 +454,16 @@ export class Ledger {
 	}
 }
 
-/** What a charge took, as the API reports it. */
+/** What a kept charge took, as the API reports it (`charged`). */
 export function chargedOf(charge: Charge, after: Balances) {
-	const credits = charge.credits.inspect + charge.credits.explain;
-	const allowance = charge.allowance.inspect + charge.allowance.explain;
-	const metered = METERS.filter((m) => charge.credits[m] || charge.allowance[m]);
 	return {
-		/** Where it was paid from: the cycle's allowance, credits, or both (`mixed`). */
-		kind:
-			credits > 0 && allowance > 0
-				? ('mixed' as const)
-				: credits > 0
-					? ('credits' as const)
-					: ('allowance' as const),
-		/** The run's price in credits (1, 2 or 3), wherever it was paid from. */
-		amount: metered.reduce((sum, m) => sum + PRICE[m], 0),
-		/** Credits taken from the balance. */
-		credits,
-		/** Allowance units taken from this cycle. */
-		allowance,
-		/** Credits left. */
-		remaining: after.credits,
-		allowanceRemaining: after.allowance
+		/** Where the point came from: this cycle's plan points, or pack points. */
+		kind: charge.plan > 0 ? ('plan' as const) : ('pack' as const),
+		/** Points this run took (POINTS_PER_REQUEST). */
+		points: charge.plan + charge.pack,
+		/** Points that can be spent now, after it. */
+		left: after.left,
+		/** Pack points that cannot be spent now (no active plan). */
+		frozen: after.frozen
 	};
 }

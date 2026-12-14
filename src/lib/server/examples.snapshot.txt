@@ -124,7 +124,13 @@
 			"conditions": [],
 			"basis": {
 				"kind": "Inconclusive",
-				"reason": "not run"
+				"reason": "not run",
+				"reason_msg": {
+					"id": {
+						"kind": "SimNotRun"
+					},
+					"slots": []
+				}
 			},
 			"grade": null,
 			"as_rpc_returned": false,
@@ -301,7 +307,18 @@
 			"unknown": 34
 		},
 		"complete": false,
-		"changes": []
+		"changes": [],
+		"signer_delegation": null,
+		"signer_delegation_state": {
+			"kind": "NotRead"
+		},
+		"later_state": {
+			"kind": "Stated"
+		},
+		"changes_state": {
+			"kind": "NotRun"
+		},
+		"calls": []
 	},
 	"layerFacts": {
 		"headline": {
@@ -355,11 +372,23 @@
 							"nth": 0
 						},
 						"label": "From",
+						"label_msg": {
+							"id": {
+								"kind": "TitleFrom"
+							},
+							"slots": []
+						},
 						"value": "0x72b29e75ff34751c9c5e50e0090ef2065b2675e2",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -375,7 +404,8 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": null
 					},
 					{
 						"key": {
@@ -387,11 +417,23 @@
 							"nth": 0
 						},
 						"label": "To",
+						"label_msg": {
+							"id": {
+								"kind": "TitleTo"
+							},
+							"slots": []
+						},
 						"value": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -407,7 +449,8 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": null
 					},
 					{
 						"key": {
@@ -419,11 +462,23 @@
 							"nth": 0
 						},
 						"label": "Chain ID",
+						"label_msg": {
+							"id": {
+								"kind": "TitleChainID"
+							},
+							"slots": []
+						},
 						"value": "1",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -439,7 +494,8 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": null
 					}
 				],
 				"more": [
@@ -453,11 +509,23 @@
 							"nth": 0
 						},
 						"label": "Method",
+						"label_msg": {
+							"id": {
+								"kind": "TitleMethod"
+							},
+							"slots": []
+						},
 						"value": "eth_sendTransaction",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -473,7 +541,21 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "AsIdent"
+							},
+							"slots": [
+								{
+									"name": "ident",
+									"value": {
+										"kind": "Ident",
+										"ident": "eth_sendTransaction"
+									}
+								}
+							]
+						}
 					},
 					{
 						"key": {
@@ -485,11 +567,23 @@
 							"nth": 0
 						},
 						"label": "Broadcast",
+						"label_msg": {
+							"id": {
+								"kind": "TitleBroadcast"
+							},
+							"slots": []
+						},
 						"value": "yes: signed and sent to the network",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -505,7 +599,13 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "BroadcastYes"
+							},
+							"slots": []
+						}
 					},
 					{
 						"key": {
@@ -517,11 +617,23 @@
 							"nth": 0
 						},
 						"label": "Value (wei, hex)",
+						"label_msg": {
+							"id": {
+								"kind": "TitleValueWeiHex"
+							},
+							"slots": []
+						},
 						"value": "0x0",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -537,7 +649,8 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": null
 					},
 					{
 						"key": {
@@ -549,11 +662,23 @@
 							"nth": 0
 						},
 						"label": "Value",
+						"label_msg": {
+							"id": {
+								"kind": "TitleValue"
+							},
+							"slots": []
+						},
 						"value": "0 ETH",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -569,7 +694,23 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "NativeAmountEth"
+							},
+							"slots": [
+								{
+									"name": "amount",
+									"value": {
+										"kind": "Amount",
+										"raw": "0",
+										"decimals": 18,
+										"symbol": null
+									}
+								}
+							]
+						}
 					},
 					{
 						"key": {
@@ -581,11 +722,23 @@
 							"nth": 0
 						},
 						"label": "Calldata",
+						"label_msg": {
+							"id": {
+								"kind": "TitleCalldata"
+							},
+							"slots": []
+						},
 						"value": "68 bytes",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -601,7 +754,21 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "ByteCount"
+							},
+							"slots": [
+								{
+									"name": "n",
+									"value": {
+										"kind": "Count",
+										"n": "68"
+									}
+								}
+							]
+						}
 					},
 					{
 						"key": {
@@ -613,11 +780,23 @@
 							"nth": 0
 						},
 						"label": "Function selector",
+						"label_msg": {
+							"id": {
+								"kind": "TitleFunctionSelector"
+							},
+							"slots": []
+						},
 						"value": "0x095ea7b3",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -633,7 +812,8 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": null
 					},
 					{
 						"key": {
@@ -645,11 +825,23 @@
 							"nth": 0
 						},
 						"label": "Calldata Digest",
+						"label_msg": {
+							"id": {
+								"kind": "TitleCalldataDigest"
+							},
+							"slots": []
+						},
 						"value": "0x8f2692c33c54a3b69ee5f8d79dc7fdb180f10df82cbe5c1b94e32235b185a12f (the calldata (to 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48), 68 bytes)",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "computed here from the request's own bytes, as ERC-8213 defines it"
+							"how": "computed here from the request's own bytes, as ERC-8213 defines it",
+							"how_msg": {
+								"id": {
+									"kind": "BasisComputedHereFromTheRequestSOwn"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -665,14 +857,88 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "DigestOf"
+							},
+							"slots": [
+								{
+									"name": "digest",
+									"value": {
+										"kind": "Hash",
+										"hash": "0x8f2692c33c54a3b69ee5f8d79dc7fdb180f10df82cbe5c1b94e32235b185a12f"
+									}
+								},
+								{
+									"name": "covers",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "CoversCalldataTo"
+											},
+											"slots": [
+												{
+													"name": "to",
+													"value": {
+														"kind": "Address",
+														"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+													}
+												},
+												{
+													"name": "bytes",
+													"value": {
+														"kind": "Bytes",
+														"n": "68"
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
 					}
 				]
 			},
 			{
 				"subject": {
 					"kind": "Call",
-					"title": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1"
+					"title": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+					"title_msg": {
+						"id": {
+							"kind": "TitlePartOnChain"
+						},
+						"slots": [
+							{
+								"name": "part",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "TitleCalledContract"
+										},
+										"slots": []
+									}
+								}
+							},
+							{
+								"name": "address",
+								"value": {
+									"kind": "Address",
+									"address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+								}
+							},
+							{
+								"name": "chain",
+								"value": {
+									"kind": "Ident",
+									"ident": "1"
+								}
+							}
+						]
+					}
 				},
 				"essential": [],
 				"more": [
@@ -686,11 +952,23 @@
 							"nth": 0
 						},
 						"label": "Selector",
+						"label_msg": {
+							"id": {
+								"kind": "TitleSelector"
+							},
+							"slots": []
+						},
 						"value": "0x095ea7b3",
 						"parts": [],
 						"basis": {
 							"kind": "Verified",
-							"how": "read from the request"
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
 						},
 						"grade": {
 							"kind": "Fact"
@@ -706,7 +984,8 @@
 						"answered_after_block": null,
 						"provenance": null,
 						"descriptor": null,
-						"typed": null
+						"typed": null,
+						"msg": null
 					}
 				]
 			}
@@ -944,7 +1223,8 @@
 			"restates_lead": false,
 			"grade": {
 				"kind": "Interpretation"
-			}
+			},
+			"call": null
 		},
 		"also": [],
 		"watch": [
@@ -1016,7 +1296,8 @@
 				"restates_lead": false,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			},
 			{
 				"id": {
@@ -1063,7 +1344,8 @@
 				"restates_lead": false,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			},
 			{
 				"id": {
@@ -1096,7 +1378,8 @@
 				"restates_lead": false,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			},
 			{
 				"id": {
@@ -1114,7 +1397,48 @@
 				"conditions": [],
 				"basis": {
 					"kind": "Claim",
-					"source": "elume's token list (Circle) naming this address as USDC, and the ERC-20 standard's meaning of approve(address,uint256)"
+					"source": "Elume's token list (Circle) naming this address as USDC, and the ERC-20 standard's meaning of approve(address,uint256)",
+					"source_msg": {
+						"id": {
+							"kind": "TemplateBasis"
+						},
+						"slots": [
+							{
+								"name": "named",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "ElumeListNamesAddressAs"
+										},
+										"slots": [
+											{
+												"name": "issuer",
+												"value": {
+													"kind": "Name",
+													"name": "Circle"
+												}
+											},
+											{
+												"name": "symbol",
+												"value": {
+													"kind": "Name",
+													"name": "USDC"
+												}
+											}
+										]
+									}
+								}
+							},
+							{
+								"name": "signature",
+								"value": {
+									"kind": "Function",
+									"signature": "approve(address,uint256)"
+								}
+							}
+						]
+					}
 				},
 				"sources": [
 					{
@@ -1130,7 +1454,8 @@
 				"restates_lead": false,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			},
 			{
 				"id": {
@@ -1163,7 +1488,8 @@
 				"restates_lead": true,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			},
 			{
 				"id": {
@@ -1196,7 +1522,8 @@
 				"restates_lead": false,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			},
 			{
 				"id": {
@@ -1229,7 +1556,8 @@
 				"restates_lead": false,
 				"grade": {
 					"kind": "Interpretation"
-				}
+				},
+				"call": null
 			}
 		],
 		"unknown": [
@@ -1249,7 +1577,13 @@
 				"conditions": [],
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "no RPC returned the code"
+					"reason": "no RPC returned the code",
+					"reason_msg": {
+						"id": {
+							"kind": "BasisNoRPCReturnedTheCode"
+						},
+						"slots": []
+					}
 				},
 				"sources": [
 					{
@@ -1263,7 +1597,8 @@
 				],
 				"generic": false,
 				"restates_lead": false,
-				"grade": null
+				"grade": null,
+				"call": null
 			},
 			{
 				"id": {
@@ -1281,7 +1616,13 @@
 				"conditions": [],
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "the code on chain could not be read"
+					"reason": "the code on chain could not be read",
+					"reason_msg": {
+						"id": {
+							"kind": "ProxyCodeNotRead"
+						},
+						"slots": []
+					}
 				},
 				"sources": [
 					{
@@ -1295,7 +1636,8 @@
 				],
 				"generic": false,
 				"restates_lead": false,
-				"grade": null
+				"grade": null,
+				"call": null
 			},
 			{
 				"id": {
@@ -1313,7 +1655,8 @@
 				"conditions": [],
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "index.calldata.json: offline"
+					"reason": "index.calldata.json: offline",
+					"reason_msg": null
 				},
 				"sources": [
 					{
@@ -1327,7 +1670,8 @@
 				],
 				"generic": false,
 				"restates_lead": false,
-				"grade": null
+				"grade": null,
+				"call": null
 			},
 			{
 				"id": {
@@ -1345,7 +1689,110 @@
 				"conditions": [],
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "the latest block could not be read: elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline"
+					"reason": "the latest block could not be read: Elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline",
+					"reason_msg": {
+						"id": {
+							"kind": "SimLatestBlockUnread"
+						},
+						"slots": [
+							{
+								"name": "why",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "RpcAttempts"
+										},
+										"slots": [
+											{
+												"name": "attempts",
+												"value": {
+													"kind": "List",
+													"items": [
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "the private RPC is not configured on this server",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														},
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePublic"
+																				},
+																				"slots": [
+																					{
+																						"name": "host",
+																						"value": {
+																							"kind": "Ident",
+																							"ident": "ethereum-rpc.publicnode.com"
+																						}
+																					}
+																				]
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													],
+													"sep": {
+														"kind": "Semicolon"
+													}
+												}
+											}
+										]
+									}
+								}
+							}
+						]
+					}
 				},
 				"sources": [
 					{
@@ -1355,31 +1802,7 @@
 						"title": "The simulation is incomplete",
 						"within": null,
 						"nth": null
-					}
-				],
-				"generic": false,
-				"restates_lead": false,
-				"grade": null
-			},
-			{
-				"id": {
-					"kind": "Unknown"
-				},
-				"slots": [
-					{
-						"kind": "Text",
-						"role": {
-							"kind": "Title"
-						},
-						"text": "The simulation is incomplete"
-					}
-				],
-				"conditions": [],
-				"basis": {
-					"kind": "Inconclusive",
-					"reason": "the latest block could not be read: elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline"
-				},
-				"sources": [
+					},
 					{
 						"section": {
 							"kind": "Gaps"
@@ -1391,7 +1814,8 @@
 				],
 				"generic": false,
 				"restates_lead": false,
-				"grade": null
+				"grade": null,
+				"call": null
 			},
 			{
 				"id": {
@@ -1409,7 +1833,13 @@
 				"conditions": [],
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "the simulation does not show the request's effects"
+					"reason": "the simulation does not show the request's effects",
+					"reason_msg": {
+						"id": {
+							"kind": "BasisTheSimulationDoesNotShowTheRequest"
+						},
+						"slots": []
+					}
 				},
 				"sources": [
 					{
@@ -1423,7 +1853,8 @@
 				],
 				"generic": false,
 				"restates_lead": false,
-				"grade": null
+				"grade": null,
+				"call": null
 			}
 		],
 		"when": {
@@ -1523,7 +1954,8 @@
 		"restates_lead": false,
 		"grade": {
 			"kind": "Interpretation"
-		}
+		},
+		"call": null
 	},
 	"gist": {
 		"items": [
@@ -1574,6 +2006,12 @@
 				},
 				"until": {
 					"text": "until the allowance is spent or revoked",
+					"text_msg": {
+						"id": {
+							"kind": "UntilAllowanceSpentOrRevoked"
+						},
+						"slots": []
+					},
 					"never": true
 				},
 				"usable_until": null,
@@ -1616,6 +2054,10 @@
 				"fields": [],
 				"account": null,
 				"via": null,
+				"usable_from": null,
+				"caller": null,
+				"call": null,
+				"cancel": null,
 				"basis": {
 					"kind": "Inference"
 				},
@@ -1632,31 +2074,278 @@
 		"gaps": [
 			{
 				"title": "The simulation is incomplete",
-				"detail": "The latest block could not be read: elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline. Nothing is shown rather than a partial result.",
+				"title_msg": {
+					"id": {
+						"kind": "TitleTheSimulationIsIncomplete"
+					},
+					"slots": []
+				},
+				"detail": "The latest block could not be read: Elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline. Nothing is shown rather than a partial result.",
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "the latest block could not be read: elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline"
+					"reason": "the latest block could not be read: Elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline",
+					"reason_msg": {
+						"id": {
+							"kind": "SimLatestBlockUnread"
+						},
+						"slots": [
+							{
+								"name": "why",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "RpcAttempts"
+										},
+										"slots": [
+											{
+												"name": "attempts",
+												"value": {
+													"kind": "List",
+													"items": [
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "the private RPC is not configured on this server",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														},
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePublic"
+																				},
+																				"slots": [
+																					{
+																						"name": "host",
+																						"value": {
+																							"kind": "Ident",
+																							"ident": "ethereum-rpc.publicnode.com"
+																						}
+																					}
+																				]
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													],
+													"sep": {
+														"kind": "Semicolon"
+													}
+												}
+											}
+										]
+									}
+								}
+							}
+						]
+					}
 				},
-				"typed": null
+				"typed": null,
+				"msg": {
+					"id": {
+						"kind": "SimulationIncomplete"
+					},
+					"slots": [
+						{
+							"name": "reason",
+							"value": {
+								"kind": "Nested",
+								"msg": {
+									"id": {
+										"kind": "SimLatestBlockUnread"
+									},
+									"slots": [
+										{
+											"name": "why",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "RpcAttempts"
+													},
+													"slots": [
+														{
+															"name": "attempts",
+															"value": {
+																"kind": "List",
+																"items": [
+																	{
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "RpcAttemptFailed"
+																			},
+																			"slots": [
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				},
+																				{
+																					"name": "reason",
+																					"value": {
+																						"kind": "Quote",
+																						"text": "the private RPC is not configured on this server",
+																						"by": {
+																							"kind": "Transport"
+																						}
+																					}
+																				}
+																			]
+																		}
+																	},
+																	{
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "RpcAttemptFailed"
+																			},
+																			"slots": [
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePublic"
+																							},
+																							"slots": [
+																								{
+																									"name": "host",
+																									"value": {
+																										"kind": "Ident",
+																										"ident": "ethereum-rpc.publicnode.com"
+																									}
+																								}
+																							]
+																						}
+																					}
+																				},
+																				{
+																					"name": "reason",
+																					"value": {
+																						"kind": "Quote",
+																						"text": "offline",
+																						"by": {
+																							"kind": "Transport"
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																],
+																"sep": {
+																	"kind": "Semicolon"
+																}
+															}
+														}
+													]
+												}
+											}
+										}
+									]
+								}
+							}
+						}
+					]
+				}
 			},
 			{
 				"title": "What the request moves when it runs",
+				"title_msg": {
+					"id": {
+						"kind": "TitleWhatTheRequestMovesWhenItRuns"
+					},
+					"slots": []
+				},
 				"detail": "The simulation does not show it, so the items here are what the request's data names, not what running it shows.",
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "the simulation does not show the request's effects"
+					"reason": "the simulation does not show the request's effects",
+					"reason_msg": {
+						"id": {
+							"kind": "BasisTheSimulationDoesNotShowTheRequest"
+						},
+						"slots": []
+					}
 				},
-				"typed": null
+				"typed": null,
+				"msg": {
+					"id": {
+						"kind": "ItemsFromRequestData"
+					},
+					"slots": []
+				}
 			}
 		],
 		"pending": [],
 		"refining": [],
 		"needs_chain": false,
+		"every_chain": false,
+		"signer_code_read_at": null,
+		"signer_code_read": false,
 		"order": null,
 		"plain_transfer": false,
 		"when": {
 			"kind": "OnInclusion"
-		}
+		},
+		"calls": []
 	},
 	"gistItem": {
 		"grade": {
@@ -1705,6 +2394,12 @@
 		},
 		"until": {
 			"text": "until the allowance is spent or revoked",
+			"text_msg": {
+				"id": {
+					"kind": "UntilAllowanceSpentOrRevoked"
+				},
+				"slots": []
+			},
 			"never": true
 		},
 		"usable_until": null,
@@ -1747,6 +2442,10 @@
 		"fields": [],
 		"account": null,
 		"via": null,
+		"usable_from": null,
+		"caller": null,
+		"call": null,
+		"cancel": null,
 		"basis": {
 			"kind": "Inference"
 		},
@@ -1782,7 +2481,8 @@
 				"transactions": null,
 				"basis": {
 					"kind": "Inconclusive",
-					"reason": "offline"
+					"reason": "offline",
+					"reason_msg": null
 				}
 			},
 			"delegated_to": null,
@@ -1820,7 +2520,31 @@
 							"field": {
 								"kind": "Code"
 							},
-							"why": "eth_getCode: elume's RPC service: the private RPC is not configured on this server",
+							"why": "eth_getCode: Elume's RPC service: the private RPC is not configured on this server",
+							"why_msg": {
+								"id": {
+									"kind": "GapRpcFailed"
+								},
+								"slots": [
+									{
+										"name": "method",
+										"value": {
+											"kind": "Ident",
+											"ident": "eth_getCode"
+										}
+									},
+									{
+										"name": "why",
+										"value": {
+											"kind": "Quote",
+											"text": "Elume's RPC service: the private RPC is not configured on this server",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							},
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1829,7 +2553,31 @@
 							"field": {
 								"kind": "Nonce"
 							},
-							"why": "eth_getTransactionCount: elume's RPC service: the private RPC is not configured on this server",
+							"why": "eth_getTransactionCount: Elume's RPC service: the private RPC is not configured on this server",
+							"why_msg": {
+								"id": {
+									"kind": "GapRpcFailed"
+								},
+								"slots": [
+									{
+										"name": "method",
+										"value": {
+											"kind": "Ident",
+											"ident": "eth_getTransactionCount"
+										}
+									},
+									{
+										"name": "why",
+										"value": {
+											"kind": "Quote",
+											"text": "Elume's RPC service: the private RPC is not configured on this server",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							},
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1838,7 +2586,31 @@
 							"field": {
 								"kind": "Balance"
 							},
-							"why": "eth_getBalance: elume's RPC service: the private RPC is not configured on this server",
+							"why": "eth_getBalance: Elume's RPC service: the private RPC is not configured on this server",
+							"why_msg": {
+								"id": {
+									"kind": "GapRpcFailed"
+								},
+								"slots": [
+									{
+										"name": "method",
+										"value": {
+											"kind": "Ident",
+											"ident": "eth_getBalance"
+										}
+									},
+									{
+										"name": "why",
+										"value": {
+											"kind": "Quote",
+											"text": "Elume's RPC service: the private RPC is not configured on this server",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							},
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1848,6 +2620,7 @@
 								"kind": "Name"
 							},
 							"why": "Blockscout: offline",
+							"why_msg": null,
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1857,6 +2630,7 @@
 								"kind": "Tokens"
 							},
 							"why": "Blockscout: offline",
+							"why_msg": null,
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1866,6 +2640,7 @@
 								"kind": "FirstTransaction"
 							},
 							"why": "Blockscout: offline",
+							"why_msg": null,
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1875,6 +2650,7 @@
 								"kind": "GoPlus"
 							},
 							"why": "GoPlus: offline",
+							"why_msg": null,
 							"reason": {
 								"kind": "NoAnswer"
 							}
@@ -1883,7 +2659,8 @@
 					"differences": [],
 					"creator_difference": null,
 					"address_kind": null,
-					"address_kind_basis": null
+					"address_kind_basis": null,
+					"at_time": null
 				},
 				"deployer": null,
 				"lists": {
@@ -1897,7 +2674,31 @@
 							"kind": {
 								"kind": "TokenList"
 							},
-							"why": "/tokens.uniswap.org: offline"
+							"why": "/tokens.uniswap.org: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "/tokens.uniswap.org"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
 						},
 						{
 							"list": "safe-deployments",
@@ -1905,7 +2706,31 @@
 							"kind": {
 								"kind": "AllowList"
 							},
-							"why": "v1.3.0/gnosis_safe.json: offline"
+							"why": "v1.3.0/gnosis_safe.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "v1.3.0/gnosis_safe.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
 						},
 						{
 							"list": "uniswap-deployments",
@@ -1913,7 +2738,31 @@
 							"kind": {
 								"kind": "AllowList"
 							},
-							"why": "json/1.json: offline"
+							"why": "json/1.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "json/1.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
 						},
 						{
 							"list": "ofac",
@@ -1921,7 +2770,31 @@
 							"kind": {
 								"kind": "BlockList"
 							},
-							"why": "lists/sanctioned_addresses_ETH.json: offline"
+							"why": "lists/sanctioned_addresses_ETH.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "lists/sanctioned_addresses_ETH.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
 						},
 						{
 							"list": "scamsniffer",
@@ -1929,14 +2802,306 @@
 							"kind": {
 								"kind": "BlockList"
 							},
-							"why": "blacklist/address.json: offline"
+							"why": "blacklist/address.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "blacklist/address.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
 						}
 					],
 					"asked": [],
 					"coverage": {
 						"kind": "NotOnLoadedLists"
 					},
-					"summary": "on none of the loaded lists; not checked: Uniswap Labs Default could not be loaded (/tokens.uniswap.org: offline); Safe deployments could not be loaded (v1.3.0/gnosis_safe.json: offline); Uniswap deployments could not be loaded (json/1.json: offline); OFAC sanctions could not be loaded (lists/sanctioned_addresses_ETH.json: offline); ScamSniffer could not be loaded (blacklist/address.json: offline)"
+					"summary": "on none of the loaded lists; not checked: Uniswap Labs Default could not be loaded (/tokens.uniswap.org: offline); Safe deployments could not be loaded (v1.3.0/gnosis_safe.json: offline); Uniswap deployments could not be loaded (json/1.json: offline); OFAC sanctions could not be loaded (lists/sanctioned_addresses_ETH.json: offline); ScamSniffer could not be loaded (blacklist/address.json: offline)",
+					"summary_msg": {
+						"id": {
+							"kind": "ListsNoneOfLoaded"
+						},
+						"slots": [
+							{
+								"name": "missing",
+								"value": {
+									"kind": "List",
+									"items": [
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "Uniswap Labs Default",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "/tokens.uniswap.org"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "Safe deployments",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "v1.3.0/gnosis_safe.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "Uniswap deployments",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "json/1.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "OFAC sanctions",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "lists/sanctioned_addresses_ETH.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "ScamSniffer",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "blacklist/address.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										}
+									],
+									"sep": {
+										"kind": "Semicolon"
+									}
+								}
+							}
+						]
+					}
 				},
 				"list_differences": [],
 				"tags": []

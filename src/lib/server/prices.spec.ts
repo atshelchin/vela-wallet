@@ -1,5 +1,5 @@
-// Dollar prices are computed here, never by the UI: price per credit of the
-// cheapest pack × each action's credit cost, exact.
+// Dollar figures are computed here, never by the UI: what one point costs in
+// the cheapest pack and in the plan, exact.
 import { describe, expect, it } from 'vitest';
 import { dollars, microDollars, usdPrices } from './prices.ts';
 import type { Item } from './sub3.ts';
@@ -7,7 +7,7 @@ import type { Item } from './sub3.ts';
 const pack = (key: string, price: string, credits: string, active = true): Item => ({
 	key,
 	kind: 'pack',
-	name: `${credits} credits`,
+	name: `${credits} points`,
 	active,
 	level: 0,
 	price,
@@ -24,38 +24,33 @@ const tier: Item = {
 };
 
 describe('usdPrices', () => {
-	it('$2 for 100 credits: inspect $0.02, explain $0.04, both $0.06 (never the pack price)', () => {
+	it('$2 for 100 points: $0.02 a point; Pro $9 for 300 points: $0.03 a point', () => {
 		expect(usdPrices([tier, pack('credits', '2.00', '100')])).toEqual({
-			usd: { inspect: '0.02', explain: '0.04', inspectExplain: '0.06' },
-			pack: { item: 'credits', price: '2.00', credits: '100' },
-			subscription: {
-				item: 'pro',
-				price: '9.00',
-				period: 'month',
-				allowance: { explain: 300, inspect: 1000 }
-			}
+			usd: { pack: '0.02', plan: '0.03' },
+			pack: { item: 'credits', price: '2.00', points: '100' },
+			subscription: { item: 'pro', price: '9.00', period: 'month', points: 300 }
 		});
 	});
 
-	it('takes the cheapest active pack per credit, and ignores unusable ones', () => {
+	it('takes the cheapest active pack per point, and ignores unusable ones', () => {
 		const items = [
 			pack('small', '2.00', '100'),
-			pack('big', '15.00', '1000'), // $0.015 a credit
+			pack('big', '15.00', '1000'), // $0.015 a point
 			pack('off', '0.10', '1000', false),
 			pack('bad', 'free', '1000'),
 			pack('none', '1.00', '0')
 		];
 		expect(usdPrices(items)).toMatchObject({
-			usd: { inspect: '0.015', explain: '0.03', inspectExplain: '0.045' },
+			usd: { pack: '0.015', plan: null },
 			pack: { item: 'big' }
 		});
 	});
 
-	it('has no dollar prices without a usable pack, and no subscription without a tier', () => {
+	it('has a plan figure without a pack, and nothing without either', () => {
 		expect(usdPrices([tier])).toMatchObject({
-			usd: null,
+			usd: { pack: null, plan: '0.03' },
 			pack: null,
-			subscription: { item: 'pro' }
+			subscription: { item: 'pro', points: 300 }
 		});
 		expect(usdPrices([])).toEqual({ usd: null, pack: null, subscription: null });
 	});

@@ -543,7 +543,17 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   (`services/activation-receipts.ts` keeps, from `requestUserOpReceipt`, the one receipt
   chokepoint, the hash the wallet submitted and the transaction hash the relay named for it); a
   relay that names a transaction that does not exist, or that holds another operation, names
-  nothing the core accepts. The second is the person's own node alone, by their choice, which
+  nothing the core accepts. While that operation is on its way — the wallet submitted it (the
+  tracker's hand-off of an operation the relay took, `tracker-resident.ts`) less than ten minutes
+  ago by its own clock, and the pool shows no transaction for it — the reading is unknown
+  (`basis: "deployment_pending"`), never not active: the pool lagging behind a Save that landed
+  does not bring Save to Ethereum back, so the person is not asked to pay for it twice. The gate
+  keeps refusing other networks (unknown refuses). The window runs from the wallet's own submit
+  and no receipt moves it (`activation::deployment_pending`, `DEPLOYMENT_PENDING_MS`); a mined
+  transaction proves the deploy or ends it at once (failed, reverted, another operation). So a
+  relay that lies — accepts and never sends, or names a transaction that does not exist — holds
+  the button back ten minutes at most and never makes the wallet active; past that, not active
+  carries `deployment_lapsed` and the card says the last save was not confirmed. The second is the person's own node alone, by their choice, which
   stands as it does for every corroborated read (§6.4). The single-answer door
   (`activation_from_answer`, export `activationFromAnswer`) still judges one answer, and is no
   longer what the web reads activation through. Only active is cached on the account record, for
@@ -599,7 +609,9 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   the same provider twice, a disagreement, errors, garbage and silence are unknown; no code is not
   active; the wallet's own deploying operation read back through the pool — its events and the
   SafeProxy's code — is active with no second provider asked, the events without the code are
-  unknown, and a relay that lies about inclusion moves nothing);
+  unknown, and a relay that lies about inclusion moves nothing; the wallet's own Save on its way
+  with a lagging pool is unknown, not "not active", until the pool proves it or ten minutes pass,
+  and a lying relay holds it no longer);
   `app-web/vela-wallet/src/lib/services/safe-transaction.test.ts` (a key set that derives another
   address is refused before any prompt).
 
@@ -835,4 +847,5 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-12-07 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.12: a passkey no account here knows is first looked up by key in the Gnosis registry (`legacy_by_key_step`), its address derived from the unit's members and still read on Ethereum; several wallets are picked from a list; the registry unanswered offers Try again or the address; a not-yet-saved multi-key wallet can be added with every one of its passkeys (B14). §6.16: the activation is paid in ETH or a supported stablecoin (USDC, USDT, DAI, PYUSD), the card's button follows the live quote. Then D10: the web wallet's and extension's opt-in usage statistics removed entirely (§4, §11); their stored choice (`vela.analytics`) is a retired key, deleted on start. Then D11: the wallet never calls Elume (§6.7, §11) — its Elume client, the signing sheet's explanation block and the "Request explanations" endpoint are removed, and a stored Elume credential is a retired key, deleted on start. |
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | D16: §6.16 — *recoverable* defined (whitepaper 5.7) and the rule for every client (A.6); Vela's relay refuses a deployment off Ethereum while the sender has no code there (`-32040`, `-32041` when Ethereum cannot be read), as a guard, not a trust premise. The interface specifications VELA-RELAY-API-001, SIGNTHIS-PROTOCOL-001 and ELUME-API-001 (`docs/spec/`). |
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.16 (and §2, §4): the client's rule now matches whitepaper A.13.9 — the relay's receipt is never proof of activation. The wallet's own deploying operation counts only as read through its own RPC pool: `UserOperationEvent` (success = 1) and `AccountDeployed` for its userOpHash and address, in one transaction, and the SafeProxy's code at the address (`activation::deployment_proves_active`); the events without the code are unknown. The "relay receipt" exception is removed. |
+| 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.16: the wallet's own Save on its way is unknown (`deployment_pending`), never not active — submitted less than ten minutes ago by the wallet's clock, its transaction not yet on the pool; the window is the wallet's own, so a relay that lies holds Save back ten minutes at most and never makes the wallet active. |
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | D15: Vela's Chrome extension removed. §1, §2, §4, §5: one shell, the web wallet; SignThis's own extension is a trust row of its own. §6.7: no shell confirms on its own; `in_vela` reads as SignThis and can no longer be chosen; the extension's own-confirm and own-domain paths are gone from the core. §6.15: no development package. §8: domain loss is answered by SignThis's extension, verified on every PR with the domain blocked. §12: the release attaches SignThis's extension, its `H` pinned. |

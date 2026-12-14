@@ -1174,18 +1174,21 @@ export function activationGateView(chainId: number, activation: Activation): Gat
 }
 
 /**
- * The home's "Activate on Ethereum" card — `null` when there is none (the
- * wallet is active, or its activation is not known). `feeView` is the
- * activation quote's live `FeeView` (`null` before one): the core weighs each
- * coin's fee against its balance and says whether Activate is shown.
+ * The home's "Save to Ethereum" card — `null` when there is none (the wallet
+ * is active, or its activation is not known). `reading` is
+ * `activationFromAnswers`' ruling: the wallet's own Save on its way
+ * (`deployment_pending`) is drawn as confirming, with no button; an earlier
+ * one not confirmed (`deployment_lapsed`) is said as `lapsed`. `feeView` is
+ * the activation quote's live `FeeView` (`null` before one): the core weighs
+ * each coin's fee against its balance and says whether Save is shown.
  */
 export function activateCard(
-	activation: Activation,
+	reading: ActivationReading,
 	address: string,
 	feeView: FeeView | null
 ): ActivateCard | null {
 	const card = wasm.activateCard(
-		activation,
+		JSON.stringify(reading),
 		address,
 		feeView === null ? undefined : JSON.stringify(feeView)
 	);

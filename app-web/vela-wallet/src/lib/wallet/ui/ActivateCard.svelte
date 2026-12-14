@@ -16,6 +16,13 @@
 	 * ordinary send as the activation (`activate: true`), where the fee is
 	 * shown at confirm like any send's, paid in a coin that covers it (the fee
 	 * machine's own choice, D4).
+	 *
+	 * Once Save was sent and its transaction is not on the RPC pool yet
+	 * (`card.confirming`, the core's `deployment_pending`), the card says it
+	 * is confirming on Ethereum in place of the button — pressing Save again
+	 * would only pay twice. If the pool then shows it failed, or never shows
+	 * it within ten minutes, the button comes back with one line saying the
+	 * last save was not confirmed (`card.lapsed`).
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
@@ -48,7 +55,12 @@
 			{/if}
 		</div>
 	</div>
-	{#if card.enabled}
+	{#if card.confirming}
+		<p class="status" data-testid="activate-confirming" role="status">{copy.confirming}</p>
+	{:else if card.lapsed}
+		<p class="body" data-testid="activate-lapsed">{copy.lapsed}</p>
+	{/if}
+	{#if card.enabled && !card.confirming}
 		<!-- Neutral, not the accent: this opens the send that signs (rule 4). -->
 		<Button variant="primary" shape="rounded" testid="activate-button" onclick={onactivate}>
 			{copy.action}
@@ -93,6 +105,14 @@
 		margin: 0;
 		font-size: calc(var(--text-lg) * var(--text-scale, 1));
 		font-weight: var(--weight-semibold);
+	}
+
+	.status {
+		margin: 0;
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		font-weight: var(--weight-medium);
+		line-height: var(--leading-normal);
+		color: var(--color-fg-base);
 	}
 
 	.body {

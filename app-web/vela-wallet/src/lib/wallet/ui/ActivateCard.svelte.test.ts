@@ -5,13 +5,16 @@
  * one body for every wallet, the browser line only when the browser refused
  * to keep this site's data, no address and no amounts, and the button only
  * once some coin the relay takes on Ethereum already covers the activation's
- * live quote (ETH or a supported stablecoin). Active or unknown: no card.
+ * live quote (ETH or a supported stablecoin). Active or unknown: no card —
+ * except the wallet's own Save on its way (`deployment_pending`): confirming,
+ * no button; and a last save not confirmed (`deployment_lapsed`) is said.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { activateCard, preActivation } from '#lib/core/kernels.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
 import { IDLE_FEE_VIEW } from '#lib/flows/core/fee-quote.svelte.ts';
@@ -25,7 +28,19 @@ const COPY: WalletMessages['activation'] = {
 	title: 'Save this wallet to Ethereum',
 	body: "This wallet's address setup is stored only in this browser.",
 	storageAtRisk: 'This browser may clear its data on its own.',
-	action: 'Save to Ethereum'
+	action: 'Save to Ethereum',
+	confirming: 'Confirming on Ethereum…',
+	lapsed: "The last save wasn't confirmed on Ethereum."
+};
+const NOT_ACTIVE: ActivationReading = {
+	activation: 'not_active',
+	basis: 'corroborated',
+	deployment_lapsed: false
+};
+const PENDING: ActivationReading = {
+	activation: 'unknown',
+	basis: 'deployment_pending',
+	deployment_lapsed: false
 };
 const FEE = '567610990932010';
 
@@ -71,8 +86,12 @@ function quoted(eth: string): FeeView {
 	};
 }
 
-function drawn(view: FeeView | null, pre: PreActivation | null = null) {
-	const card = activateCard('not_active', ADDRESS, view);
+function drawn(
+	view: FeeView | null,
+	pre: PreActivation | null = null,
+	reading: ActivationReading = NOT_ACTIVE
+) {
+	const card = activateCard(reading, ADDRESS, view);
 	if (card === null) throw new Error('the core drew no card for a wallet not active');
 	const onactivate = vi.fn();
 	const screen = render(ActivateCard, { props: { card, pre, copy: COPY, onactivate } });
@@ -115,7 +134,29 @@ describe('the save-to-Ethereum card (spec 111 B14)', () => {
 	});
 
 	it('active, or not known: the core draws no card', () => {
-		expect(activateCard('active', ADDRESS, quoted(FEE))).toBeNull();
-		expect(activateCard('unknown', ADDRESS, quoted(FEE))).toBeNull();
+		expect(activateCard({ ...NOT_ACTIVE, activation: 'active' }, ADDRESS, quoted(FEE))).toBeNull();
+		expect(
+			activateCard({ ...NOT_ACTIVE, activation: 'unknown', basis: 'single' }, ADDRESS, quoted(FEE))
+		).toBeNull();
+	});
+
+	it('the own Save on its way: confirming in place of the button, whatever the balance', () => {
+		const { q, text } = drawn(quoted(FEE), null, PENDING);
+		expect(q('activate-button')).toBeNull();
+		const status = q('activate-confirming');
+		expect(status?.textContent).toBe(COPY.confirming);
+		expect(status?.getAttribute('role')).toBe('status');
+		expect(q('activate-body')?.textContent).toBe(COPY.body);
+		expect(text()).not.toContain(COPY.lapsed);
+	});
+
+	it('the last save not confirmed: said once, and Save to Ethereum again', () => {
+		const { q, onactivate } = drawn(quoted(FEE), null, { ...NOT_ACTIVE, deployment_lapsed: true });
+		expect(q('activate-lapsed')?.textContent).toBe(COPY.lapsed);
+		expect(q('activate-confirming')).toBeNull();
+		(q('activate-button') as HTMLButtonElement).click();
+		expect(onactivate).toHaveBeenCalledOnce();
+		document.body.innerHTML = '';
+		expect(drawn(quoted(FEE)).q('activate-lapsed')).toBeNull();
 	});
 });

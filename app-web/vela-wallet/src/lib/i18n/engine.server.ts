@@ -203,7 +203,9 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			title: k('activation.card.title'),
 			body: k('activation.card.body'),
 			storageAtRisk: k('activation.storageAtRisk'),
-			action: k('activation.card.action')
+			action: k('activation.card.action'),
+			confirming: k('activation.card.confirming'),
+			lapsed: k('activation.card.lapsed')
 		},
 		sections: {
 			activity: k('home.tabActivity'),

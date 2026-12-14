@@ -4,14 +4,21 @@
  * card over them. A wallet the device knows as active is not read; a newer
  * follow wins over an older one; the quote is asked as the send asks it (the
  * coin left to the machine, the person's speed), and the card follows the
- * quote as it is priced again.
+ * quote as it is priced again. While the wallet's own Save is on its way
+ * (`deployment_pending`) the card is confirming, nothing is priced, and the
+ * watch reads again once a block until the pool proves it or it lapses.
  */
 import '#lib/i18n/wasm-init.server.ts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import { IDLE_FEE_VIEW } from '#lib/flows/core/fee-quote.svelte.ts';
-import { ActivationWatch, type ActivationReads } from './activation-watch.svelte';
+import {
+	ActivationWatch,
+	CONFIRMING_READ_MS,
+	type ActivationReads
+} from './activation-watch.svelte';
 
 const ADDRESS = '0x88cCA0EeDbF2C4426110bbFc998F048689266894';
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
@@ -66,16 +73,25 @@ function quoted(eth: string, usdc: string, ethFee = ETH_FEE): FeeView {
 	};
 }
 
-function reads(activation: Activation, view: FeeView | null) {
-	const state = { view };
+const ruling = (activation: Activation, basis: ActivationReading['basis'] = 'corroborated') => ({
+	activation,
+	basis,
+	deployment_lapsed: false
+});
+
+function reads(activation: Activation | ActivationReading, view: FeeView | null) {
+	const state = {
+		view,
+		reading: typeof activation === 'string' ? ruling(activation) : activation
+	};
 	return {
 		state,
-		activation: vi.fn(async (_address: string, known: boolean) =>
-			known ? ('active' as const) : activation
+		reading: vi.fn(async (_address: string, known: boolean) =>
+			known ? ruling('active') : state.reading
 		),
 		quote: vi.fn(async () => {}),
 		feeView: () => state.view
-	} satisfies ActivationReads & { state: { view: FeeView | null } };
+	} satisfies ActivationReads & { state: { view: FeeView | null; reading: ActivationReading } };
 }
 
 describe('ActivationWatch', () => {
@@ -131,7 +147,7 @@ describe('ActivationWatch', () => {
 	});
 
 	it('unknown (Ethereum did not answer): no card — never drawn as either', async () => {
-		const watch = new ActivationWatch(reads('unknown', quoted(ETH_FEE, '0')));
+		const watch = new ActivationWatch(reads(ruling('unknown', 'single'), quoted(ETH_FEE, '0')));
 		await watch.follow(ADDRESS, undefined, false);
 		expect(watch.activation).toBe('unknown');
 		expect(watch.card).toBeNull();
@@ -141,7 +157,60 @@ describe('ActivationWatch', () => {
 		const r = reads('not_active', quoted(ETH_FEE, '0'));
 		const watch = new ActivationWatch(r);
 		await watch.follow(ADDRESS, undefined, true);
-		expect(r.activation).toHaveBeenCalledWith(ADDRESS, true);
+		expect(r.reading).toHaveBeenCalledWith(ADDRESS, true);
 		expect(watch.card).toBeNull();
+	});
+
+	describe("the wallet's own Save on its way", () => {
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('confirming, no Save, nothing priced — then read again a block later until it lands', async () => {
+			vi.useFakeTimers();
+			const r = reads(ruling('unknown', 'deployment_pending'), quoted(ETH_FEE, '0'));
+			const watch = new ActivationWatch(r);
+			await watch.follow(ADDRESS, undefined, false);
+			expect(watch.activation).toBe('unknown');
+			expect(watch.card).toMatchObject({ confirming: true, enabled: false, coins: [] });
+			expect(r.quote).not.toHaveBeenCalled();
+			// Still on its way a block later.
+			await vi.advanceTimersByTimeAsync(CONFIRMING_READ_MS);
+			expect(r.reading).toHaveBeenCalledTimes(2);
+			expect(watch.card?.confirming).toBe(true);
+			// The pool proves it: no card, and the reading stops.
+			r.state.reading = ruling('active', 'own_deployment');
+			await vi.advanceTimersByTimeAsync(CONFIRMING_READ_MS);
+			expect(watch.card).toBeNull();
+			await vi.advanceTimersByTimeAsync(CONFIRMING_READ_MS * 5);
+			expect(r.reading).toHaveBeenCalledTimes(3);
+		});
+
+		it('it lapses: Save to Ethereum again, with the line, priced as before', async () => {
+			vi.useFakeTimers();
+			const r = reads(ruling('unknown', 'deployment_pending'), quoted(ETH_FEE, '0'));
+			const watch = new ActivationWatch(r);
+			await watch.follow(ADDRESS, undefined, false);
+			r.state.reading = { ...ruling('not_active'), deployment_lapsed: true };
+			await vi.advanceTimersByTimeAsync(CONFIRMING_READ_MS);
+			expect(watch.card).toMatchObject({ confirming: false, lapsed: true, enabled: true });
+			expect(r.quote).toHaveBeenCalledOnce();
+		});
+
+		it('another account, or dispose, stops the reading again', async () => {
+			vi.useFakeTimers();
+			const r = reads(ruling('unknown', 'deployment_pending'), quoted(ETH_FEE, '0'));
+			const watch = new ActivationWatch(r);
+			await watch.follow(ADDRESS, undefined, false);
+			r.state.reading = ruling('not_active');
+			await watch.follow('0x0000000000000000000000000000000000000001', undefined, false);
+			await vi.advanceTimersByTimeAsync(CONFIRMING_READ_MS * 3);
+			expect(r.reading).toHaveBeenCalledTimes(2);
+			r.state.reading = ruling('unknown', 'deployment_pending');
+			await watch.follow(ADDRESS, undefined, false);
+			watch.dispose();
+			await vi.advanceTimersByTimeAsync(CONFIRMING_READ_MS * 3);
+			expect(r.reading).toHaveBeenCalledTimes(3);
+		});
 	});
 });

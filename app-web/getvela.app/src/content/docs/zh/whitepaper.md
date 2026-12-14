@@ -1,7 +1,7 @@
 ---
 title: 白皮书
 description: 'Vela 白皮书：为什么需要 Vela、它是什么、为谁而存在、九条不可妥协的产品原则及其兑现机制、用户需要信任什么，以及附录 A：账户技术规范 VELA-ACCOUNT-001。'
-source: 8bd8c5546f59
+source: aa9baed558c6
 ---
 
 # Vela 白皮书
@@ -433,7 +433,7 @@ address           = keccak256(0xff ‖ SafeProxyFactory ‖ salt ‖ proxyInitCo
 Vela 客户端的规则：
 
 - 以太坊上尚无代码时，只允许在以太坊上发送；其他网络的发送一律拒绝，并说明原因（`activation::submit_gate`）。消息签名不受此限（未部署账户以 ERC-6492 签名）。
-- 以太坊上的部署状态由两个独立提供方（两个运营方，按可注册域名区分）的 `eth_getCode` 共同确认，或由用户自行选择单独使用的自己的节点确认，或由客户端通过自己的 RPC 读到的账户本身的部署操作确认，与 A.13.9 对智能体的要求相同：EntryPoint 针对客户端所提交 userOpHash 的 `UserOperationEvent`，`success` = 1，以及它针对该哈希和本账户的 `AccountDeployed`，二者在同一笔交易中（对该交易调用 `eth_getTransactionReceipt`），并且账户地址上 `eth_getCode` 的哈希等于 SafeProxy 运行时代码的哈希（`account.proxyRuntimeCodeKeccak`）。单一提供方的 `eth_getCode` 只算“未知”，说法不一致也算“未知”，有事件而没有该代码同样算“未知”，未知不算已部署（`activation::activation_from_answers`）。Relay 的回执是 relay 的说法，证明不了什么：它可以告诉客户端去读哪一笔交易，但不能代替那笔交易的内容。
+- 以太坊上的部署状态由两个独立提供方（两个运营方，按可注册域名区分）的 `eth_getCode` 共同确认，或由用户自行选择单独使用的自己的节点确认，或由客户端通过自己的 RPC 读到的账户本身的部署操作确认，与 A.13.9 对智能体的要求相同：EntryPoint 针对客户端所提交 userOpHash 的 `UserOperationEvent`，`success` = 1，以及它针对该哈希和本账户的 `AccountDeployed`，二者在同一笔交易中（对该交易调用 `eth_getTransactionReceipt`），并且账户地址上 `eth_getCode` 的哈希等于 SafeProxy 运行时代码的哈希（`account.proxyRuntimeCodeKeccak`）。单一提供方的 `eth_getCode` 只算“未知”，说法不一致也算“未知”，有事件而没有该代码同样算“未知”，未知不算已部署（`activation::activation_from_answers`）。Relay 的回执是 relay 的说法，证明不了什么：它可以告诉客户端去读哪一笔交易，但不能代替那笔交易的内容。客户端自己的部署操作还在途中时——提交不到十分钟，且它的 RPC 还看不到对应的交易——状态是“未知”，而不是“未部署”，因此客户端不会提示再发一次；一旦它的 RPC 看到这笔交易，要么证明已部署，要么立即结束等待（执行失败，或其中是另一笔操作）；十分钟从客户端自己提交时起算，任何回执都不能推后（`activation::deployment_pending`）。
 - 在其他网络上部署时，initCode 用从以太坊读出的钥匙集合构造——每个配置的 verifiers 字都是 `0x100`（A.4）——并检查它推导出的地址等于该账户；不相等即拒绝（`safe_config::key_set_step`、`user_op::init_code_for_account`）。
 
 **账户部署交易格式。** 带 initCode 的 UserOperation（A.7），由 bundler 通过 `EntryPoint.handleOps` 提交，或由任何外部账户直接调用 `handleOps` 提交。

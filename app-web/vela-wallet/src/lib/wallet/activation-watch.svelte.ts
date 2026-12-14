@@ -15,19 +15,27 @@
  * screen. Whether Activate is shown — some coin's balance covers its fee —
  * is the core's (`activateCard`). A wallet the device knows as active is not
  * read again (Active is permanent); `unknown` draws no card and is read again
- * on the next `follow`.
+ * on the next `follow` — except the wallet's own Save on its way
+ * (`deployment_pending`): the card says it is confirming on Ethereum, with no
+ * Save button, nothing is priced, and the watch reads again once a block
+ * until the pool proves it (no card) or it lapses (Save again, said so).
  */
 import { activateCard, activationCall } from '#lib/core/kernels.ts';
 import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 import type { FeeTier } from '#lib/core/generated/FeeTier.ts';
 import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import { FeeQuote } from '#lib/flows/core/fee-quote.svelte.ts';
-import { ACTIVATION_CHAIN_ID, readActivation } from '#lib/services/activation.ts';
+import { ACTIVATION_CHAIN_ID, readActivationReading } from '#lib/services/activation.ts';
+
+/** While the wallet's own Save is confirming, read again this often: one Ethereum block. */
+export const CONFIRMING_READ_MS = 12_000;
 
 /** The reads, so a test can stand in for the chain. */
 export interface ActivationReads {
-	activation(address: string, known: boolean): Promise<Activation>;
+	/** The core's ruling on the activation (`readActivationReading`). */
+	reading(address: string, known: boolean): Promise<ActivationReading>;
 	/** Price the activation of `address` (again). Resolves when the first quote settles. */
 	quote(address: string, publicKeyHex: string | undefined, tier: FeeTier): Promise<void>;
 	/** The quote's view as it stands now — reactive; `null` before one was asked. */
@@ -39,7 +47,7 @@ function liveReads(): ActivationReads {
 	const quote = new FeeQuote();
 	let asked = false;
 	return {
-		activation: (address, known) => readActivation(address, known),
+		reading: (address, known) => readActivationReading(address, known),
 		async quote(address, publicKeyHex, tier) {
 			asked = true;
 			const call = activationCall(address);
@@ -59,22 +67,32 @@ function liveReads(): ActivationReads {
 }
 
 export class ActivationWatch {
-	activation = $state<Activation | null>(null);
+	/** The core's last ruling for the account on screen; `null` before one. */
+	reading = $state<ActivationReading | null>(null);
 	address = $state('');
 	/** The quote was asked for the account on screen. */
 	#quoted = $state(false);
 	#reads: ActivationReads | null;
 	#seq = 0;
+	#again: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(reads?: ActivationReads) {
 		this.#reads = reads ?? null;
 	}
 
-	/** The card the core says to draw, or `null` (active, unknown, not read yet). */
+	/** The activation the last read learned; `null` before one. */
+	get activation(): Activation | null {
+		return this.reading?.activation ?? null;
+	}
+
+	/**
+	 * The card the core says to draw, or `null` (active, unknown, not read
+	 * yet) — confirming while the wallet's own Save is on its way.
+	 */
 	get card(): ActivateCard | null {
-		if (this.activation === null || this.address === '') return null;
+		if (this.reading === null || this.address === '') return null;
 		const view = this.#quoted ? (this.#reads?.feeView() ?? null) : null;
-		return activateCard(this.activation, this.address, view);
+		return activateCard(this.reading, this.address, view);
 	}
 
 	/**
@@ -89,24 +107,40 @@ export class ActivationWatch {
 		tier: FeeTier = 'standard'
 	): Promise<void> {
 		const seq = ++this.#seq;
+		this.#stopAgain();
 		if (address !== this.address) {
 			this.address = address;
-			this.activation = null;
+			this.reading = null;
 			this.#quoted = false;
 		}
 		if (address === '') return;
 		this.#reads ??= liveReads();
 		const reads = this.#reads;
-		const activation = await reads.activation(address, known);
+		const reading = await reads.reading(address, known);
 		if (seq !== this.#seq) return;
-		this.activation = activation;
-		if (activation !== 'not_active') return;
+		this.reading = reading;
+		if (reading.basis === 'deployment_pending') {
+			// The Save is on its way: read again a block later, until the pool
+			// proves it or it lapses. A newer `follow` (or dispose) stops this.
+			this.#again = setTimeout(() => {
+				this.#again = null;
+				if (seq === this.#seq) void this.follow(address, publicKeyHex, known, tier);
+			}, CONFIRMING_READ_MS);
+			return;
+		}
+		if (reading.activation !== 'not_active') return;
 		this.#quoted = true;
 		await reads.quote(address, publicKeyHex, tier);
 	}
 
+	#stopAgain(): void {
+		if (this.#again !== null) clearTimeout(this.#again);
+		this.#again = null;
+	}
+
 	dispose(): void {
 		this.#seq += 1;
+		this.#stopAgain();
 		this.#reads?.dispose?.();
 		this.#reads = null;
 	}

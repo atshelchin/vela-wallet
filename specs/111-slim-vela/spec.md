@@ -163,10 +163,16 @@ provider under two names, counts once). Services are never a trust premise, so `
   runtime code — no second node needed (`activation::deployment_proves_active`); or, with "Only use my node", the
   person's node alone (their choice, as for every corroborated read). The relay's receipt is never proof: it may
   only name the transaction to read (2026-12-14).
-- `NotActive`: no code, from one answer or more (fail-safe: it is never cached and only refuses).
+- `NotActive`: no code, from one answer or more (fail-safe: it is never cached and only refuses). With the
+  wallet's own Save behind it — the pool showed its transaction failed or holding another operation, or showed none
+  within ten minutes — `deployment_lapsed`: the card offers Save again with "The last save wasn't confirmed on
+  Ethereum."
 - `Unknown`: code from one provider with no second answer (unreachable, error, garbage); code from one provider
   against no code from another (logged, never a silent pick); the own operation's events without the SafeProxy's
-  code; no RPC answered.
+  code; no RPC answered; the wallet's own Save on its way (`deployment_pending`, 2026-12-14): submitted less than ten
+  minutes ago by the wallet's clock and its transaction not yet on the pool — never `NotActive`, so the card shows
+  "Confirming on Ethereum…" in place of Save and reads again once a block; the window runs from the wallet's own
+  submit, so a relay that lies holds it back ten minutes at most.
 
 `Active` is permanent and cached on the account record; the other two are re-read, never cached. `Unknown` never
 counts as `Active`.

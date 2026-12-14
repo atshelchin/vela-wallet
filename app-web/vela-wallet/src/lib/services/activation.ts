@@ -17,7 +17,11 @@
  * userOpHash and the account, and the SafeProxy's code — then no second
  * provider is asked), or the person's own node alone by their choice. The
  * relay's receipt itself is never handed over: it is the relay's word
- * (whitepaper A.6, A.13.9). Code from one provider with no
+ * (whitepaper A.6, A.13.9). The wallet's own Save on its way — submitted
+ * less than ten minutes ago, its transaction not on the pool yet — is
+ * `unknown` (`basis: 'deployment_pending'`), never `not_active`: the home
+ * card says it is confirming instead of offering Save again, and the gate
+ * keeps refusing other networks. Code from one provider with no
  * second answer is `unknown` (the gate refuses, retry); code against no code
  * is `unknown` and logged (`basis: 'disagreed'`), never a pick; no code is
  * `not_active`, which is never cached and only refuses. Only `active` is
@@ -36,8 +40,9 @@ import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts
 import type { ChainAnswer } from '#lib/core/generated/ChainAnswer.ts';
 import type { DeployingOperation } from '#lib/core/generated/DeployingOperation.ts';
 import type { EndpointAnswer } from '#lib/core/generated/EndpointAnswer.ts';
+import type { PoolTransaction } from '#lib/core/generated/PoolTransaction.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
-import { chainOneInclusionsOf } from './activation-receipts';
+import { chainOneOperationsOf } from './activation-receipts';
 import { rpcCall, rpcCorroboratedCall } from './rpc-adapter';
 import type { RPCResponse } from './rpc-pool-endpoints';
 
@@ -105,29 +110,46 @@ export async function readActivation(
 	address: string,
 	known = knownActive(address)
 ): Promise<Activation> {
-	if (known) return 'active';
-	const activation = (await judge(address)).activation;
+	return (await readActivationReading(address, known)).activation;
+}
+
+/**
+ * {@link readActivation} with what the core's ruling stands on — the home
+ * card draws the wallet's own Save on its way (`deployment_pending`) and an
+ * earlier one that was not confirmed (`deployment_lapsed`). `known`: the
+ * account record's cached `activated` — answered at once, as the cache was
+ * written: from an `active` ruling. Never throws.
+ */
+export async function readActivationReading(
+	address: string,
+	known = knownActive(address)
+): Promise<ActivationReading> {
+	if (known) return { activation: 'active', basis: 'corroborated', deployment_lapsed: false };
+	const reading = await judge(address);
 	for (const listener of listeners) {
 		try {
-			listener(address, activation);
+			listener(address, reading.activation);
 		} catch {
 			// A listener's trouble is its own.
 		}
 	}
-	return activation;
+	return reading;
 }
 
 /**
  * The wallet's own operations on Ethereum, read back through its RPC pool:
- * for each transaction a relay's receipt named, that transaction's logs as a
- * pool endpoint returns them (`eth_getTransactionReceipt`), and the account's
- * code (`eth_getCode`, asked once). The relay is never asked: `rpcCall`
- * sends these methods to the RPC pool, not the bundler. A transaction the
- * pool does not know has no logs; a read that failed is unreachable.
+ * for each transaction a relay's receipt named, that transaction's receipt
+ * as a pool endpoint returns it (`eth_getTransactionReceipt`: mined with its
+ * logs, unknown to the pool, or no answer), and the account's code
+ * (`eth_getCode`, asked once, only when some transaction was named). An
+ * operation no receipt has named yet is `unseen`: there is nothing to look
+ * at. Each carries when the wallet submitted it — the core's ten-minute
+ * window for one on its way. The relay is never asked: `rpcCall` sends these
+ * methods to the RPC pool, not the bundler.
  */
 async function deploymentsOf(address: string): Promise<DeployingOperation[]> {
-	const inclusions = chainOneInclusionsOf(address);
-	if (inclusions.length === 0) return [];
+	const operations = chainOneOperationsOf(address);
+	if (operations.length === 0) return [];
 	const read = async (method: string, params: unknown[]): Promise<RPCResponse | null> => {
 		try {
 			return (await rpcCall(method, params, ACTIVATION_CHAIN_ID)) as RPCResponse;
@@ -135,17 +157,39 @@ async function deploymentsOf(address: string): Promise<DeployingOperation[]> {
 			return null;
 		}
 	};
+	const named = operations.some((operation) => operation.transactionHash !== null);
 	const [code, ...receipts] = await Promise.all([
-		read('eth_getCode', [address, 'latest']),
-		...inclusions.map((inclusion) => read('eth_getTransactionReceipt', [inclusion.transactionHash]))
+		named ? read('eth_getCode', [address, 'latest']) : Promise.resolve(null),
+		...operations.map((operation) =>
+			operation.transactionHash === null
+				? Promise.resolve(undefined)
+				: read('eth_getTransactionReceipt', [operation.transactionHash])
+		)
 	]);
 	const codeAnswer = chainAnswerOf(code);
-	return inclusions.map((inclusion, i) => {
-		const result = receipts[i]?.result as { logs?: unknown } | null | undefined;
+	return operations.map((operation, i) => {
+		const body = receipts[i];
+		let transaction: PoolTransaction;
+		let logs: unknown[] = [];
+		if (body === undefined) {
+			transaction = 'unseen';
+		} else if (body === null || body.error) {
+			transaction = 'unanswered';
+		} else if (body.result === null) {
+			transaction = 'unseen';
+		} else if (typeof body.result === 'object') {
+			transaction = 'mined';
+			const found = (body.result as { logs?: unknown }).logs;
+			logs = Array.isArray(found) ? found : [];
+		} else {
+			transaction = 'unanswered';
+		}
 		return {
-			user_op_hash: inclusion.userOpHash,
-			logs: Array.isArray(result?.logs) ? result.logs : [],
-			code: codeAnswer
+			user_op_hash: operation.userOpHash,
+			logs,
+			code: codeAnswer,
+			transaction,
+			submitted_at_ms: operation.submittedAtMs
 		};
 	});
 }
@@ -156,12 +200,14 @@ async function judge(address: string): Promise<ActivationReading> {
 		// transaction, read back through the pool: proof enough when its
 		// events and the code say so — no second provider is asked.
 		const deployments = await deploymentsOf(address);
+		const nowMs = Date.now();
 		if (deployments.length > 0) {
 			const reading = activationFromAnswers({
 				address,
 				answers: [],
 				own_node_only: false,
-				deployments
+				deployments,
+				now_ms: nowMs
 			});
 			if (reading.activation === 'active') return reading;
 		}
@@ -188,7 +234,8 @@ async function judge(address: string): Promise<ActivationReading> {
 			address,
 			answers,
 			own_node_only: ownNodeOnly,
-			deployments
+			deployments,
+			now_ms: nowMs
 		});
 		if (reading.basis === 'disagreed') {
 			// Never a silent pick: the read is `unknown`, and why is said.
@@ -208,6 +255,6 @@ async function judge(address: string): Promise<ActivationReading> {
 		return reading;
 	} catch {
 		// The core could not be asked: nothing was read.
-		return { activation: 'unknown', basis: 'unanswered' };
+		return { activation: 'unknown', basis: 'unanswered', deployment_lapsed: false };
 	}
 }

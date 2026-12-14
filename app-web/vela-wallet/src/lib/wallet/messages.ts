@@ -67,13 +67,17 @@ export interface WalletMessages {
 	 * wallet is not active there (`activation.card.*`; the copy never says
 	 * "activate"): one body for every wallet, `storageAtRisk` when the browser
 	 * refused to keep this site's data, and the button. No address and no
-	 * amounts on it (owner, 2026-12-07).
+	 * amounts on it (owner, 2026-12-07). `confirming` stands in place of the
+	 * button while the wallet's own Save is on its way; `lapsed` says, above
+	 * it, that the last one was not confirmed.
 	 */
 	activation: {
 		title: string;
 		body: string;
 		storageAtRisk: string;
 		action: string;
+		confirming: string;
+		lapsed: string;
 	};
 	sections: { activity: string; assets: string; all: string; add: string };
 	activity: {
@@ -273,6 +277,8 @@ export const WALLET_KEYS = [
 	'activation.card.body',
 	'activation.storageAtRisk',
 	'activation.card.action',
+	'activation.card.confirming',
+	'activation.card.lapsed',
 	'componentsUi.mainNav.wallet',
 	'componentsUi.mainNav.settings',
 	'home.totalBalance',

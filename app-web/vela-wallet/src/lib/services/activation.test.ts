@@ -14,11 +14,16 @@
  *   RPC pool (the transaction's logs and the account's code), is `active` with
  *   no second provider asked — and the relay's receipt is never proof: a relay
  *   that lies about inclusion moves nothing.
+ * - The wallet's own Save on its way, with a lagging pool: `unknown`
+ *   (`deployment_pending`), never `not_active`, from the submit until the
+ *   pool proves it (`active`) or ten minutes pass / the pool shows it failed
+ *   (`not_active`, `deployment_lapsed`) — and a relay that lies holds it back
+ *   ten minutes at most, never makes it `active`.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => ({
 	answer: null as ((method: string, params: unknown[], chainId: number) => Promise<unknown>) | null,
@@ -51,9 +56,15 @@ import {
 import type { FeeView } from '#lib/core/generated/FeeView.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
-import { onActivationLearned, readActivation } from './activation';
-import { _resetChainOneInclusions } from './activation-receipts';
+import { onActivationLearned, readActivation, readActivationReading } from './activation';
+import {
+	_resetChainOneOperations,
+	chainOneOperationsOf,
+	noteChainOneInclusion,
+	noteChainOneSubmission
+} from './activation-receipts';
 import { _resetUserOpReceiptPollCache, requestUserOpReceipt } from './tx-reconciler';
 
 interface Case {
@@ -105,7 +116,7 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 					break;
 				case 'activate_card':
 					got = activateCard(
-						activation,
+						input.reading as ActivationReading,
 						input.address as string,
 						(input.fee_view as FeeView | null) ?? null
 					);
@@ -136,7 +147,7 @@ describe("readActivation (spec 111): Active is never one node's word", () => {
 		rpc.answer = null;
 		rpc.corroborated = null;
 		rpc.calls = [];
-		_resetChainOneInclusions();
+		_resetChainOneOperations();
 		_resetUserOpReceiptPollCache();
 	});
 
@@ -288,15 +299,19 @@ describe("readActivation (spec 111): Active is never one node's word", () => {
 
 	it('a relay that lies about inclusion is no proof: the providers decide', async () => {
 		// The relay says included and hands over a perfect-looking receipt;
-		// the pool knows no such transaction and reads no code.
+		// the pool knows no such transaction and reads no code. Ten minutes
+		// on (the pending window is the core's): the providers' word.
+		vi.useFakeTimers({ toFake: ['Date'] });
 		rpc.answer = chain({ receipt: relayReceipt() }, { tx: null, code: '0x' });
 		await included();
+		vi.setSystemTime(Date.now() + 10 * 60_000);
 		rpc.corroborated = pool(EMPTY, EMPTY);
 		expect(await readActivation(OWNER, false)).toBe('not_active');
 		rpc.corroborated = pool(CODE, null);
 		expect(await readActivation(OWNER, false)).toBe('unknown');
 		// Never the relay's logs, whatever it put in them.
 		expect(rpc.calls.some((c) => BUNDLER.has(c.method))).toBe(false);
+		vi.useRealTimers();
 	});
 
 	it("a transaction that holds another operation's events is no proof", async () => {
@@ -339,7 +354,7 @@ describe("readActivation (spec 111): Active is never one node's word", () => {
 		rpc.corroborated = pool(CODE, null);
 		expect(await readActivation(OWNER, false)).toBe('unknown');
 		expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getCode']);
-		_resetChainOneInclusions();
+		_resetChainOneOperations();
 		_resetUserOpReceiptPollCache();
 		rpc.answer = chain(
 			{ receipt: relayReceipt() },
@@ -349,6 +364,169 @@ describe("readActivation (spec 111): Active is never one node's word", () => {
 		rpc.calls = [];
 		expect(await readActivation(OWNER, false)).toBe('unknown');
 		expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getCode']);
+	});
+
+	describe("the wallet's own Save on its way (the pool lags)", () => {
+		const T0 = Date.UTC(2026, 11, 14, 12);
+		const PENDING = {
+			activation: 'unknown',
+			basis: 'deployment_pending',
+			deployment_lapsed: false
+		};
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['Date'] });
+			vi.setSystemTime(T0);
+			// This origin's storage, as a browser has it.
+			const items = new Map<string, string>();
+			vi.stubGlobal('localStorage', {
+				getItem: (key: string) => items.get(key) ?? null,
+				setItem: (key: string, value: string) => void items.set(key, String(value)),
+				removeItem: (key: string) => void items.delete(key)
+			});
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		});
+
+		it('submitted, no receipt yet, two providers read no code: pending — never "not active"', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			rpc.answer = chain({ receipt: null }, { tx: null, code: '0x' });
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			vi.setSystemTime(T0 + 20_000);
+			expect(await readActivationReading(OWNER, false)).toEqual(PENDING);
+			// Nothing was named, so nothing but the providers was asked.
+			expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getCode']);
+			expect(rpc.calls[0].params).toEqual([OWNER, 'latest']);
+		});
+
+		it('the relay named the transaction, the pool has not seen it: pending; then the pool proves it', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			vi.setSystemTime(T0 + 15_000);
+			const seen = { tx: null as unknown, code: '0x' };
+			rpc.answer = async (method, params) =>
+				chain({ receipt: relayReceipt() }, { tx: seen.tx, code: seen.code })(method, params);
+			await included();
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			expect(await readActivationReading(OWNER, false)).toEqual(PENDING);
+			// A block later the pool has it: active, through the pool alone.
+			seen.tx = { status: '0x1', transactionHash: TX, logs: LOGS };
+			seen.code = PROXY_CODE;
+			vi.setSystemTime(T0 + 27_000);
+			expect(await readActivationReading(OWNER, false)).toEqual({
+				activation: 'active',
+				basis: 'own_deployment',
+				deployment_lapsed: false
+			});
+		});
+
+		it('the window is the submit plus ten minutes — a later receipt does not move it', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			rpc.answer = chain({ receipt: relayReceipt() }, { tx: null, code: '0x' });
+			vi.setSystemTime(T0 + 9 * 60_000);
+			await included();
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			vi.setSystemTime(T0 + 10 * 60_000 - 1);
+			expect((await readActivationReading(OWNER, false)).basis).toBe('deployment_pending');
+			vi.setSystemTime(T0 + 10 * 60_000);
+			expect(await readActivationReading(OWNER, false)).toEqual({
+				activation: 'not_active',
+				basis: 'corroborated',
+				deployment_lapsed: true
+			});
+			expect(chainOneOperationsOf(OWNER)[0]).toMatchObject({ submittedAtMs: T0 });
+		});
+
+		it('the pool shows the transaction failed: lapsed at once, Save again', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			const failed = JSON.parse(JSON.stringify(LOGS)) as { data: string }[];
+			// UserOperationEvent's `success` word to zero.
+			failed[1].data = failed[1].data.slice(0, 66 + 63) + '0' + failed[1].data.slice(66 + 64);
+			rpc.answer = chain(
+				{ receipt: relayReceipt() },
+				{ tx: { status: '0x1', transactionHash: TX, logs: failed }, code: '0x' }
+			);
+			await included();
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			vi.setSystemTime(T0 + 30_000);
+			expect(await readActivationReading(OWNER, false)).toEqual({
+				activation: 'not_active',
+				basis: 'corroborated',
+				deployment_lapsed: true
+			});
+		});
+
+		it('a relay that lies — a transaction that does not exist — holds it pending ten minutes at most, never active', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			// A perfect-looking receipt for a transaction the pool never sees.
+			rpc.answer = chain({ receipt: relayReceipt() }, { tx: null, code: '0x' });
+			await included();
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			for (const at of [1_000, 120_000, 599_999]) {
+				vi.setSystemTime(T0 + at);
+				expect(await readActivationReading(OWNER, false), String(at)).toEqual(PENDING);
+			}
+			vi.setSystemTime(T0 + 600_000);
+			expect(await readActivation(OWNER, false)).toBe('not_active');
+			// And it receipts again with yet another transaction: the window
+			// does not restart.
+			noteChainOneInclusion(OP, {
+				sender: OWNER,
+				receipt: { transactionHash: `0x${'77'.repeat(32)}` }
+			});
+			expect(await readActivation(OWNER, false)).toBe('not_active');
+			expect(rpc.calls.some((c) => BUNDLER.has(c.method))).toBe(false);
+		});
+
+		it('a relay that names a transaction holding another operation: lapsed at once', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			const otherOp = JSON.parse(JSON.stringify(LOGS).replaceAll(OP.slice(2), 'ef'.repeat(32)));
+			rpc.answer = chain(
+				{ receipt: relayReceipt() },
+				{ tx: { status: '0x1', transactionHash: TX, logs: otherOp }, code: '0x' }
+			);
+			await included();
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			expect((await readActivationReading(OWNER, false)).deployment_lapsed).toBe(true);
+		});
+
+		it('pending is never active, and two providers reading code still are', async () => {
+			noteChainOneSubmission(OP, OWNER);
+			rpc.answer = chain({ receipt: null }, { tx: null, code: '0x' });
+			rpc.corroborated = pool(CODE, null);
+			expect(await readActivation(OWNER, false)).toBe('unknown');
+			rpc.corroborated = pool(CODE, CODE);
+			expect(await readActivation(OWNER, false)).toBe('active');
+		});
+
+		it("another account's submit is not this wallet's Save", async () => {
+			noteChainOneSubmission(OP, '0x0000000000000000000000000000000000000001');
+			rpc.corroborated = pool(EMPTY, EMPTY);
+			expect(await readActivationReading(OWNER, false)).toEqual({
+				activation: 'not_active',
+				basis: 'corroborated',
+				deployment_lapsed: false
+			});
+		});
+
+		it("kept in this origin's storage, read back from it (a reload, another tab)", async () => {
+			noteChainOneSubmission(OP, OWNER);
+			const kept = localStorage.getItem('vela.chainOneOperations');
+			expect(JSON.parse(kept ?? '[]')).toEqual([
+				{
+					sender: OWNER.toLowerCase(),
+					userOpHash: OP.toLowerCase(),
+					transactionHash: null,
+					submittedAtMs: T0
+				}
+			]);
+			// Garbage in storage is no operation.
+			localStorage.setItem('vela.chainOneOperations', '[{"sender":"x"}, 3, null]');
+			expect(chainOneOperationsOf(OWNER)).toEqual([]);
+			localStorage.setItem('vela.chainOneOperations', 'nope');
+			noteChainOneSubmission(OP, OWNER);
+			expect(chainOneOperationsOf(OWNER)).toHaveLength(1);
+		});
 	});
 
 	it('an account already known active is not read again', async () => {

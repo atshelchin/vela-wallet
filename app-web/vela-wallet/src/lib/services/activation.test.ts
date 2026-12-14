@@ -110,7 +110,11 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 					);
 					break;
 				case 'submit_gate':
-					got = activationSubmitGate(chainId, activation, input.basis as ActivationBasis | undefined);
+					got = activationSubmitGate(
+						chainId,
+						activation,
+						input.basis as ActivationBasis | undefined
+					);
 					break;
 				case 'gate_view':
 					got = activationGateView(chainId, activation, input.basis as ActivationBasis | undefined);

@@ -7,5 +7,8 @@ export default defineConfig({
 		command: 'PUBLIC_ELUME_LEGACY_VIEW=1 npm run build && npm run preview',
 		port: 4173
 	},
-	testMatch: '**/*.e2e.{ts,js}'
+	testMatch: '**/*.e2e.{ts,js}',
+	// Pages show times in the reader's own zone (#lib/locale/zone.svelte.ts): the browser's is
+	// fixed so the suite reads the same on every machine (a test sets another to check the rule).
+	use: { timezoneId: 'UTC' }
 });

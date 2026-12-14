@@ -1,7 +1,5 @@
 /**
  * The recorder's checks that need no network (unit-tested in quality.spec.ts):
- * - `localeMismatch`: en and zh must be one claim set rendered twice (same
- *   lines, same cites per line), or the case fails.
  * - `degradations`: what a re-recorded report lost to the RPCs and providers
  *   it read from (against the snapshot it replaces: a position it could not
  *   stand at, the block's earlier transactions untraced, a profile not
@@ -10,7 +8,7 @@
  * - `leaks`: a secret or a private RPC URL inside what is about to be written.
  * - `costOf`: the AI cost of a case's explanations.
  */
-import type { RecordedExplanation, Snapshot } from '#lib/ui/showcase/snapshot.ts';
+import type { Snapshot } from '#lib/ui/showcase/snapshot.ts';
 
 type Explanations = Snapshot['explanations'];
 
@@ -23,33 +21,6 @@ export const stringsOf = (value: unknown): string[] =>
 			: value && typeof value === 'object'
 				? Object.values(value).flatMap(stringsOf)
 				: [];
-
-const shapeOf = (e: RecordedExplanation | undefined) =>
-	e?.explanation ? e.explanation.lines.map((l) => [...l.cites]) : null;
-
-/**
- * Why en and zh are not the same claims rendered twice, or null when they are:
- * both explained (or both refused alike), the same number of lines, the same
- * cites line by line. A locale missing or refused beside an explained one is
- * a mismatch too: the page would show one locale an explanation the other lacks.
- */
-export function localeMismatch(explanations: Explanations): string | null {
-	const en = explanations?.en;
-	const zh = explanations?.zh;
-	if (!en || !zh) return `a locale is missing (${en ? 'zh' : 'en'})`;
-	if (en.error || zh.error) {
-		if (en.error && zh.error) return null;
-		return `one locale was refused: en ${en.error ?? 'explained'}, zh ${zh.error ?? 'explained'}`;
-	}
-	const a = shapeOf(en)!;
-	const b = shapeOf(zh)!;
-	if (a.length !== b.length) return `en has ${a.length} lines, zh ${b.length}`;
-	for (let i = 0; i < a.length; i++) {
-		if (a[i].join(',') !== b[i].join(','))
-			return `line ${i + 1} cites ${a[i].join(',') || 'nothing'} in en, ${b[i].join(',') || 'nothing'} in zh`;
-	}
-	return null;
-}
 
 /** The block's earlier transactions could not be laid over its start (the core's words). */
 const UNTRACED = /missing from this state|earlier transactions .*not (?:applied|traced)/i;

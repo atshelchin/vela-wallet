@@ -10,8 +10,10 @@
  * says so in `at.note` (the UI shows it) instead of claiming that block.
  *
  * Guards (scripts/showcase/quality.ts, unit-tested without the network):
- * - en and zh are one claim set rendered twice (one claims store per case,
- *   as the server does): same lines, same cites, or the case fails loudly.
+ * - Each language's explanation is written and checked on its own: each has its sentence,
+ *   nothing in it is in another language, every figure is the card's
+ *   (src/lib/server/ai/recorded-checks.ts), or the case is retried, then fails loudly: a case
+ *   never ships with an empty sentence.
  * - A re-recording that lost something to its RPCs or providers (against the
  *   file it would replace: its position, the block's earlier transactions, a
  *   profile not answered; always: a provider's limit text in a statement) is
@@ -31,8 +33,10 @@ import { it } from 'vitest';
 import { ENGINE, inspectOnServer, type EngineRun } from '#lib/server/engine.ts';
 import { explain, ExplainError, MemoryStore } from '#lib/server/ai/index.ts';
 import { EXAMPLES } from '#lib/ui/examples/index.ts';
-import { costOf, degradations, leaks, localeMismatch } from './quality.ts';
+import { costOf, degradations, leaks } from './quality.ts';
+import { recordedProblems } from '#lib/server/ai/recorded-checks.ts';
 import { CASES, type ShowcaseCase } from '#lib/ui/showcase/cases.ts';
+import { AI_TABLE_KEYS, EXPLAIN_KEYS, type ExplainKey } from '#lib/locale/registry.ts';
 import {
 	SNAPSHOT_VERSION,
 	type RecordedExplanation,
@@ -57,7 +61,19 @@ const only = (process.env.SHOWCASE_IDS ?? '').split(',').filter(Boolean);
 const EXPLAIN = process.env.SHOWCASE_EXPLAIN ?? '';
 /** '1': only refresh each recorded file's `meta` from its source (a fixture's corrected wording). */
 const META_ONLY = process.env.SHOWCASE_META === '1';
-const EXPLAIN_LOCALES = ['en', 'zh'] as const;
+/**
+ * The languages explained: SHOWCASE_LOCALES (comma-separated) or every explaining locale. With
+ * --explain-only, the recordings of the other languages stay as they are (byte for byte).
+ */
+const EXPLAIN_LOCALES: readonly ExplainKey[] = (() => {
+	const asked = (process.env.SHOWCASE_LOCALES ?? '').split(',').filter(Boolean);
+	// (A locale whose AI tables are written but not shown yet, registry `aiTables`, may be asked.)
+	const unknown = asked.filter((l) => !(AI_TABLE_KEYS as readonly string[]).includes(l));
+	if (unknown.length) throw new Error(`SHOWCASE_LOCALES: no AI tables for: ${unknown.join(', ')}`);
+	return asked.length ? (asked as ExplainKey[]) : EXPLAIN_KEYS;
+})();
+/** --measure: each case this many times (cold each time). */
+const MEASURE_REPEAT = Math.max(1, Number(process.env.SHOWCASE_MEASURE_REPEAT ?? 1) || 1);
 
 const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(FIXTURES, file), 'utf8'));
 
@@ -484,21 +500,21 @@ function summary(snapshot: Snapshot, started: number, aiSpentUsd: number) {
 	);
 }
 
-/** en and zh never rendered from one claim set, after every attempt. */
-class LocaleMismatch extends Error {}
+/** A language without its sentence (or with one that may not ship), after every attempt. */
+class ExplanationRejected extends Error {}
 
 const EXPLAIN_ATTEMPTS = 3;
 const EXPLAIN_PAUSE_MS = Number(process.env.SHOWCASE_EXPLAIN_PAUSE_MS ?? 20_000);
 
 /**
  * The real explain layer (src/lib/server/ai, in process, billing off) on the
- * recorded report: ONE claim set per report, rendered into en and zh, as the
- * server does for a live request (one claims store for the case, shared by
- * both locale calls: zh renders the claims en made). Only an explanation the
+ * recorded report, in en and zh, each language's sentence written and checked on
+ * its own (one claims store for the case, so zh may reuse the supplement lines
+ * en verified: a cache, not a rule). Only an explanation the
  * layer accepted is kept, with its own flags (`verified`, `degraded`) and
  * model; a refusal is kept as its error code, so the page never pretends
- * there is one. en and zh must have the same lines and cites (else retried,
- * then `LocaleMismatch`). Returns what the AI cost, every attempt included.
+ * there is one. Each language must have its own shippable sentence (else retried,
+ * then `ExplanationRejected`). Returns what the AI cost, every attempt included.
  */
 async function explainInto(snapshot: Snapshot): Promise<number> {
 	const keyAi = process.env.openrouter_key?.trim();
@@ -525,7 +541,7 @@ async function explainInto(snapshot: Snapshot): Promise<number> {
 						ELUME_AI_VERIFIER_MODEL: process.env.ELUME_AI_VERIFIER_MODEL
 					},
 					undefined,
-					{ claimsStore }
+					{ claimsStore, unshown: true }
 				);
 				cost += usage.costUsd ?? 0;
 				const recorded: RecordedExplanation = {
@@ -537,6 +553,12 @@ async function explainInto(snapshot: Snapshot): Promise<number> {
 				console.log(
 					`  ${snapshot.id} [${locale}]: explained by ${explanation.model}${explanation.degraded ? ' (degraded: fixed sentences)' : ''}${usage.cache?.claims ? ' (the same claims)' : ''}, ${explanation.lines.length} lines, $${(usage.costUsd ?? 0).toFixed(6)}, ${Math.round((Date.now() - started) / 100) / 10} s`
 				);
+				// No sentence: why, and each draft refused on the way (usage.plain, round 11).
+				if (!explanation.plain && usage.plain) {
+					const tried = [...(usage.plain.firstDropped?.tried ?? []), ...(usage.plain.tried ?? [])];
+					console.log(`    no sentence: ${usage.plain.reason ?? ''}`);
+					for (const t of tried) console.log(`    - ${t.draft}\n      => ${t.refused}`);
+				}
 			} catch (error) {
 				const code = error instanceof ExplainError ? error.code : 'upstream';
 				const usage = error instanceof ExplainError ? error.usage : undefined;
@@ -545,20 +567,21 @@ async function explainInto(snapshot: Snapshot): Promise<number> {
 				console.log(`  ${snapshot.id} [${locale}]: no explanation (${code})`);
 			}
 		}
-		why = localeMismatch(out) ?? '';
+		why = EXPLAIN_LOCALES.flatMap((l) =>
+			recordedProblems(snapshot.report, l, out[l] as Parameters<typeof recordedProblems>[2])
+		).join('; ');
 		if (!why) {
-			snapshot.explanations = out;
+			// Only the languages asked are replaced (--explain-only); a new report has only its own.
+			snapshot.explanations = EXPLAIN === 'only' ? { ...snapshot.explanations, ...out } : out;
 			spent.usd += cost;
 			return cost;
 		}
-		console.log(
-			`  ${snapshot.id}: LOCALE MISMATCH (attempt ${attempt}/${EXPLAIN_ATTEMPTS}): ${why}`
-		);
+		console.log(`  ${snapshot.id}: NOT SHIPPABLE (attempt ${attempt}/${EXPLAIN_ATTEMPTS}): ${why}`);
 		if (attempt < EXPLAIN_ATTEMPTS) await sleep(EXPLAIN_PAUSE_MS * attempt);
 	}
 	spent.usd += cost;
-	throw new LocaleMismatch(
-		`en and zh are not one claim set after ${EXPLAIN_ATTEMPTS} attempts (${why}); $${cost.toFixed(6)} spent`
+	throw new ExplanationRejected(
+		`no shippable explanation after ${EXPLAIN_ATTEMPTS} attempts (${why}); $${cost.toFixed(6)} spent`
 	);
 }
 
@@ -571,7 +594,7 @@ const RETRY_PAUSE_MS = Number(process.env.SHOWCASE_RETRY_PAUSE_MS ?? 60_000);
 const PACE_MS = Number(process.env.SHOWCASE_PACE_MS ?? 5_000);
 
 /**
- * Explains (with --explain) and writes a recorded case. A locale mismatch
+ * Explains (with --explain) and writes a recorded case. An explanation that may not ship
  * writes the fresh report without explanations, then fails the case: an old
  * explanation never stays beside a new report, and nothing is kept silently.
  */
@@ -593,88 +616,227 @@ async function finish(snapshot: Snapshot, started: number) {
 	summary(snapshot, started, ai);
 }
 
-it('records the showcase', { timeout: 120 * 60_000 }, async ({ expect }) => {
-	const unknown = only.filter((id) => !CASES.some((c) => c.id === id));
-	expect(unknown, 'unknown case ids').toEqual([]);
-	const cases = CASES.filter((c) => only.length === 0 || only.includes(c.id));
-	expect(cases.length).toBeGreaterThan(0);
-	const failed: string[] = [];
-	const fail = (id: string, error: unknown) => {
-		failed.push(id);
-		console.log(`  ${id}: NOT recorded: ${error instanceof Error ? error.message : String(error)}`);
-	};
-	const deferred: { c: ShowcaseCase; prev: Snapshot | null; lost: string[] }[] = [];
-	for (const c of cases) {
-		const started = Date.now();
-		try {
-			if (META_ONLY) {
-				const snapshot = previousOf(c.id);
-				if (!snapshot) throw new Error('no recorded file');
-				snapshot.meta = (await prepare(c.source as Record<string, string | undefined>)).meta;
-				write(snapshot);
-				console.log(`  ${c.id}: meta refreshed`);
-				continue;
-			}
-			if (EXPLAIN === 'only') {
-				const snapshot = previousOf(c.id);
-				if (!snapshot) throw new Error('no recorded file');
-				// A mismatch leaves the file as it was (its report with its own explanations, if any).
-				const ai = await explainInto(snapshot);
-				write(snapshot);
-				summary(snapshot, started, ai);
-				continue;
-			}
-			// What a re-recording is held to: the file it replaces, or SHOWCASE_BASELINE_DIR's copy
-			// (a known-good earlier recording, when the file in place is itself degraded).
-			const prev = BASELINE ? previousOf(c.id, BASELINE) : previousOf(c.id);
-			const snapshot = await record(c);
-			const lost = degradations(prev, snapshot);
-			if (lost.length) {
-				for (const l of lost) console.log(`  ${c.id}: DEGRADED: ${l}`);
-				console.log(`  ${c.id}: not kept yet; retried after the other cases`);
-				deferred.push({ c, prev, lost });
-				continue;
-			}
-			await finish(snapshot, started);
-		} catch (error) {
-			fail(c.id, error);
-		}
-	}
-	// The degraded ones again, later and spaced: a public node's limits pass.
-	const accepted: string[] = [];
-	for (let round = 1; round <= RETRIES && deferred.length; round++) {
-		const wait = RETRY_PAUSE_MS * round;
-		console.log(
-			`retry ${round}/${RETRIES} of ${deferred.map((d) => d.c.id).join(', ')} in ${wait / 1000} s`
-		);
-		await sleep(wait);
-		for (const d of [...deferred]) {
-			await sleep(PACE_MS);
+it.skipIf(process.env.SHOWCASE_MEASURE === '1')(
+	'records the showcase',
+	{ timeout: 120 * 60_000 },
+	async ({ expect }) => {
+		const unknown = only.filter((id) => !CASES.some((c) => c.id === id));
+		expect(unknown, 'unknown case ids').toEqual([]);
+		const cases = CASES.filter((c) => only.length === 0 || only.includes(c.id));
+		expect(cases.length).toBeGreaterThan(0);
+		const failed: string[] = [];
+		const fail = (id: string, error: unknown) => {
+			failed.push(id);
+			console.log(
+				`  ${id}: NOT recorded: ${error instanceof Error ? error.message : String(error)}`
+			);
+		};
+		const deferred: { c: ShowcaseCase; prev: Snapshot | null; lost: string[] }[] = [];
+		for (const c of cases) {
 			const started = Date.now();
 			try {
-				const snapshot = await record(d.c);
-				const lost = degradations(d.prev, snapshot);
-				if (lost.length && round < RETRIES) {
-					for (const l of lost) console.log(`  ${d.c.id}: still DEGRADED: ${l}`);
+				if (META_ONLY) {
+					const snapshot = previousOf(c.id);
+					if (!snapshot) throw new Error('no recorded file');
+					snapshot.meta = (await prepare(c.source as Record<string, string | undefined>)).meta;
+					write(snapshot);
+					console.log(`  ${c.id}: meta refreshed`);
 					continue;
 				}
-				deferred.splice(deferred.indexOf(d), 1);
+				if (EXPLAIN === 'only') {
+					const snapshot = previousOf(c.id);
+					if (!snapshot) throw new Error('no recorded file');
+					// One that may not ship leaves the file as it was (its report with its own explanations).
+					const ai = await explainInto(snapshot);
+					write(snapshot);
+					summary(snapshot, started, ai);
+					continue;
+				}
+				// What a re-recording is held to: the file it replaces, or SHOWCASE_BASELINE_DIR's copy
+				// (a known-good earlier recording, when the file in place is itself degraded).
+				const prev = BASELINE ? previousOf(c.id, BASELINE) : previousOf(c.id);
+				const snapshot = await record(c);
+				const lost = degradations(prev, snapshot);
 				if (lost.length) {
-					for (const l of lost)
-						console.log(`  ${d.c.id}: ACCEPTED DEGRADED after ${RETRIES} retries: ${l}`);
-					accepted.push(d.c.id);
-				} else console.log(`  ${d.c.id}: recovered on retry ${round}`);
+					for (const l of lost) console.log(`  ${c.id}: DEGRADED: ${l}`);
+					console.log(`  ${c.id}: not kept yet; retried after the other cases`);
+					deferred.push({ c, prev, lost });
+					continue;
+				}
 				await finish(snapshot, started);
 			} catch (error) {
-				deferred.splice(deferred.indexOf(d), 1);
-				fail(d.c.id, error);
+				fail(c.id, error);
 			}
 		}
+		// The degraded ones again, later and spaced: a public node's limits pass.
+		const accepted: string[] = [];
+		for (let round = 1; round <= RETRIES && deferred.length; round++) {
+			const wait = RETRY_PAUSE_MS * round;
+			console.log(
+				`retry ${round}/${RETRIES} of ${deferred.map((d) => d.c.id).join(', ')} in ${wait / 1000} s`
+			);
+			await sleep(wait);
+			for (const d of [...deferred]) {
+				await sleep(PACE_MS);
+				const started = Date.now();
+				try {
+					const snapshot = await record(d.c);
+					const lost = degradations(d.prev, snapshot);
+					if (lost.length && round < RETRIES) {
+						for (const l of lost) console.log(`  ${d.c.id}: still DEGRADED: ${l}`);
+						continue;
+					}
+					deferred.splice(deferred.indexOf(d), 1);
+					if (lost.length) {
+						for (const l of lost)
+							console.log(`  ${d.c.id}: ACCEPTED DEGRADED after ${RETRIES} retries: ${l}`);
+						accepted.push(d.c.id);
+					} else console.log(`  ${d.c.id}: recovered on retry ${round}`);
+					await finish(snapshot, started);
+				} catch (error) {
+					deferred.splice(deferred.indexOf(d), 1);
+					fail(d.c.id, error);
+				}
+			}
+		}
+		console.log(
+			`AI TOTAL ${JSON.stringify({ keptUsd: Math.round(spent.kept * 1e6) / 1e6, spentUsd: Math.round(spent.usd * 1e6) / 1e6 })}`
+		);
+		if (accepted.length) console.log(`KEPT WITH RPC DEGRADATION: ${accepted.join(', ')}`);
+		if (failed.length) console.log(`FAILED: ${failed.join(', ')}`);
+		expect(failed).toEqual([]);
 	}
-	console.log(
-		`AI TOTAL ${JSON.stringify({ keptUsd: Math.round(spent.kept * 1e6) / 1e6, spentUsd: Math.round(spent.usd * 1e6) / 1e6 })}`
-	);
-	if (accepted.length) console.log(`KEPT WITH RPC DEGRADATION: ${accepted.join(', ')}`);
-	if (failed.length) console.log(`FAILED: ${failed.join(', ')}`);
-	expect(failed).toEqual([]);
+);
+
+/**
+ * `--measure`: what an explanation costs COLD, stage by stage, written nowhere in the repository.
+ * Each case's recorded report (or, from SHOWCASE_EXTRA, a request run through the engine first)
+ * is explained in en with empty stores (no reading, no claims: as for a contract nobody asked
+ * about), then in zh with the readings en verified kept and the claims not (as the server keeps
+ * them for a posted report: readings in D1 for everyone, claims per request). One JSON line a
+ * run to SHOWCASE_MEASURE_OUT. Model calls are paid; nothing else is written.
+ */
+const MEASURE = process.env.SHOWCASE_MEASURE === '1';
+const MEASURE_OUT = process.env.SHOWCASE_MEASURE_OUT ?? '';
+const EXTRA = process.env.SHOWCASE_EXTRA ?? '';
+const EXTRA_REPORTS = process.env.SHOWCASE_EXTRA_REPORTS?.trim() ?? '';
+it.runIf(MEASURE)('measures cold explanations', { timeout: 180 * 60_000 }, async () => {
+	const keyAi = process.env.openrouter_key?.trim();
+	if (!keyAi) throw new Error('openrouter_key is not set');
+	const env = {
+		openrouter_key: keyAi,
+		ELUME_AI_MODEL: process.env.ELUME_AI_MODEL,
+		ELUME_AI_VERIFIER_MODEL: process.env.ELUME_AI_VERIFIER_MODEL
+	};
+	const jobs: { id: string; report: () => Promise<unknown> }[] = [
+		...CASES.filter((c) => only.includes(c.id)).map((c) => ({
+			id: c.id,
+			report: async () => previousOf(c.id)?.report
+		})),
+		...(EXTRA
+			? (
+					JSON.parse(fs.readFileSync(EXTRA, 'utf8')) as {
+						id: string;
+						chain: string;
+						request: unknown;
+					}[]
+				)
+					.filter((x) => !only.length || only.includes(x.id) || only.includes('extra'))
+					.map((x) => ({
+						id: x.id,
+						report: async () => {
+							// SHOWCASE_EXTRA_REPORTS: a folder of these reports, kept from an earlier run (the
+							// same report measured before and after a change); one missing is made and kept.
+							const kept = EXTRA_REPORTS ? path.join(EXTRA_REPORTS, `${x.id}.json`) : '';
+							if (kept && fs.existsSync(kept)) return JSON.parse(fs.readFileSync(kept, 'utf8'));
+							const run = await inspectOnServer(
+								{ request: JSON.stringify(x.request), chain: x.chain, at: '', appData: null },
+								{ alchemyKey: key, deadlineMs: DEADLINE_MS, subrequestBudget: BUDGET }
+							);
+							const report = (run as unknown as { report?: unknown }).report;
+							if (kept && report) {
+								fs.mkdirSync(EXTRA_REPORTS, { recursive: true });
+								fs.writeFileSync(kept, JSON.stringify(report));
+							}
+							return report;
+						}
+					}))
+			: [])
+	];
+	for (const job of jobs.flatMap((j) => Array.from({ length: MEASURE_REPEAT }, () => j))) {
+		const report = await job.report().catch((e) => {
+			console.log(`  ${job.id}: no report (${e instanceof Error ? e.message : e})`);
+			return null;
+		});
+		if (!report) continue;
+		const store = new MemoryStore(512, 64 * 1024 * 1024);
+		// SHOWCASE_MEASURE_WARM=1: en again after en, its readings kept (a second user's run).
+		const runs =
+			process.env.SHOWCASE_MEASURE_WARM === '1'
+				? (['en', 'en-warm', 'zh'] as const)
+				: EXPLAIN_LOCALES;
+		for (const label of runs) {
+			const locale = label === 'en-warm' ? 'en' : label;
+			const started = Date.now();
+			let usage: Partial<import('#lib/explain/types.ts').AiUsage> | undefined;
+			let explanation: unknown = null;
+			let error = '';
+			try {
+				({ usage, explanation } = await explain(
+					report as Parameters<typeof explain>[0],
+					locale,
+					env,
+					undefined,
+					{
+						store,
+						claimsStore: new MemoryStore(64, 8 * 1024 * 1024),
+						unshown: true
+					}
+				));
+			} catch (e) {
+				error = e instanceof ExplainError ? e.code : String(e);
+				usage = e instanceof ExplainError ? e.usage : undefined;
+			}
+			const steps: Record<
+				string,
+				{ calls: number; in: number; out: number; cached: number; usd: number }
+			> = {};
+			for (const c of usage?.calls ?? []) {
+				const s = (steps[c.step] ??= { calls: 0, in: 0, out: 0, cached: 0, usd: 0 });
+				s.calls++;
+				s.in += c.promptTokens;
+				s.out += c.completionTokens + c.reasoningTokens;
+				s.cached += c.cachedTokens;
+				s.usd += c.costUsd ?? 0;
+			}
+			const e = explanation as { plain?: { text?: string }; lines?: unknown[] } | null;
+			const line = {
+				id: job.id,
+				locale: label,
+				ms: Date.now() - started,
+				usd: usage?.costUsd ?? 0,
+				steps,
+				plain: e?.plain?.text ?? null,
+				lines: e?.lines?.length ?? 0,
+				reason: (usage as { reason?: string } | undefined)?.reason ?? null,
+				error,
+				outcome: (usage as { outcome?: string } | undefined)?.outcome ?? null,
+				stopped: usage?.stopped ?? null,
+				plainUsage: usage?.plain ?? null,
+				topics: usage?.topics ?? null,
+				// Each call as charged (the price table's check: budget.ts MODEL_PRICES).
+				calls: (usage?.calls ?? []).map((c) => [
+					c.step,
+					c.model,
+					c.provider,
+					c.promptTokens,
+					c.cachedTokens,
+					c.completionTokens + c.reasoningTokens,
+					c.costUsd
+				])
+			};
+			console.log(`MEASURE ${JSON.stringify(line)}`);
+			if (MEASURE_OUT) fs.appendFileSync(MEASURE_OUT, `${JSON.stringify(line)}\n`);
+		}
+	}
 });

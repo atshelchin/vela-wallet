@@ -8,6 +8,9 @@
 //   … --explain        also record an AI explanation per locale (en, zh)
 //   … --explain-only   add AI explanations to the files already recorded
 //   … --meta-only      refresh only each file's source metadata (a fixture's wording)
+//   … --measure        explain cold, stage by stage, and print what each stage cost: writes no
+//                      file of the repository (SHOWCASE_MEASURE_OUT: a JSON line a run;
+//                      SHOWCASE_EXTRA: a JSON file of other requests to run first)
 //
 // Pacing of the retries of a re-recording that lost something to its RPCs
 // (record.task.ts): SHOWCASE_RETRY_PAUSE_MS (60000 × round), SHOWCASE_PACE_MS
@@ -63,6 +66,8 @@ const result = spawnSync(
 			openrouter_key: process.env.openrouter_key || dotenv.openrouter_key || '',
 			SHOWCASE_EXPLAIN: explain,
 			SHOWCASE_META: flags.includes('--meta-only') ? '1' : '',
+			// --measure: cold explanations, stage by stage, printed (record.task.ts); writes nothing.
+			SHOWCASE_MEASURE: flags.includes('--measure') ? '1' : '',
 			NODE_USE_ENV_PROXY: '1',
 			ELUME_BILLING: 'off',
 			SHOWCASE_IDS: ids.join(',')

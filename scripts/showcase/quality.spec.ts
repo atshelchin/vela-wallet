@@ -1,14 +1,13 @@
-// The recorder's guards, without the network: one claim set for both locales,
-// RPC-caused losses against the previous recording, nothing secret written.
+// The recorder's guards, without the network: RPC-caused losses against the previous recording, nothing secret written.
 //   npx vitest --run -c scripts/showcase/vitest.unit.config.ts
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { RecordedExplanation, Snapshot } from '#lib/ui/showcase/snapshot.ts';
-import { costOf, degradations, leaks, localeMismatch } from './quality.ts';
+import { costOf, degradations, leaks } from './quality.ts';
 
-const line = (cites: string[], text = 'a line') => ({ text, cites, basis: 'Inference' });
-const explained = (lines: ReturnType<typeof line>[], costUsd = 0.01) =>
+type Line = { text: string; cites: string[]; basis: string };
+const explained = (lines: Line[], costUsd = 0.01) =>
 	({
 		recordedAt: '2026-11-22T00:00:00Z',
 		costUsd,
@@ -16,39 +15,6 @@ const explained = (lines: ReturnType<typeof line>[], costUsd = 0.01) =>
 	}) as unknown as RecordedExplanation;
 const refused = (error: string) =>
 	({ recordedAt: '2026-11-22T00:00:00Z', error }) as RecordedExplanation;
-
-describe('localeMismatch', () => {
-	it('accepts one claim set rendered twice', () => {
-		const en = explained([line(['S1', 'E2'], 'The source shows…'), line(['S10'])]);
-		const zh = explained([line(['S1', 'E2'], '按合约源码…'), line(['S10'])]);
-		expect(localeMismatch({ en, zh })).toBeNull();
-		expect(localeMismatch({ en: explained([]), zh: explained([]) })).toBeNull();
-	});
-
-	it('refuses different line counts (en 0, zh 1: the recorded userop)', () => {
-		expect(localeMismatch({ en: explained([]), zh: explained([line(['S1'])]) })).toMatch(
-			/en has 0 lines, zh 1/
-		);
-	});
-
-	it('refuses different cites on a line (the recorded utb-swap-fails)', () => {
-		const en = explained([line(['S2', 'S6', 'S17'])]);
-		const zh = explained([line(['S2', 'S4', 'S6', 'S17'])]);
-		expect(localeMismatch({ en, zh })).toMatch(/line 1 cites S2,S6,S17 in en, S2,S4,S6,S17 in zh/);
-	});
-
-	it('refuses one locale refused beside one explained, and a missing locale', () => {
-		expect(localeMismatch({ en: explained([line(['S1'])]), zh: refused('upstream') })).toMatch(
-			/one locale was refused/
-		);
-		expect(localeMismatch({ en: explained([]) })).toMatch(/missing \(zh\)/);
-		expect(localeMismatch(undefined)).toMatch(/missing/);
-	});
-
-	it('accepts both refused alike (kept as their error codes)', () => {
-		expect(localeMismatch({ en: refused('upstream'), zh: refused('upstream') })).toBeNull();
-	});
-});
 
 const at = (position: 'tx' | 'block' | 'latest', note: string | null = null) => ({
 	position,

@@ -2,6 +2,12 @@
 // End-to-end proof of elume's paid API against the sub3 SANDBOX (Arc Testnet,
 // test USDC), as an agent with only a wallet key would use it:
 //
+// NOT YET UPDATED to the points model (migrations/0008_points.sql, docs/api.md
+// "Prices and billing"): one request = 1 point, and a pack tops up a plan, so
+// without a plan the 402 is `reason: "no_plan"` with no pack links, and steps
+// b–d below no longer hold in this order (the tier must come first; `charged`
+// is `{ kind: "plan" | "pack", points, left, frozen }`). Rewrite before running.
+//
 //   a. headless sign-in (sub3 /v1/auth/nonce + /v1/auth/verify) → GET /api/v1/account
 //   b. POST /api/v1/inspect with no credits → 402 with sub3's x402 purchase links
 //   c. buy one pack through sub3's x402 link with the stock @x402 client;

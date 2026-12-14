@@ -16,8 +16,9 @@
 //                      its checked source; default ~/.cache/elume-sub3-tools. See tools.mjs
 //
 // Items (keys are permanent; prices can change later with `item set`):
-//   tier  pro      level 1, $9 / month        (elume: 1000 inspections, 300 explanations per cycle)
-//   pack  credits  $2 for 100 credits         (inspect 1, explain 2, inspect+explain 3)
+//   tier  pro      level 1, $9 / month        (elume: PLAN_POINTS, 300 points per cycle)
+//   pack  credits  $2 for 100 credits         (elume: 100 points; a top-up, usable with a plan)
+// elume charges 1 point per request (src/lib/server/pricing.ts).
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';

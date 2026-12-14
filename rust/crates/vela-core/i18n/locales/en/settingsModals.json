@@ -39,7 +39,7 @@
     "addNetwork": {
       "modalTitle": "Add Network",
       "description": "Search by network name, token symbol, or Chain ID.",
-      "searchPlaceholder": "e.g. Gnosis, ACE, 648...",
+      "searchPlaceholder": "Name or chain ID",
       "searching": "Searching...",
       "checkingCompatibility": "Checking compatibility...",
       "customRpcTitle": "Custom RPC (optional)",

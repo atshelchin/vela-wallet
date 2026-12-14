@@ -4,7 +4,7 @@
     "tabErc20": "ERC-20 代币",
     "tabNative": "原生代币",
     "netSearchLabel": "搜索网络",
-    "netSearchPlaceholder": "名称或链 ID（如 Avalanche、43114）",
+    "netSearchPlaceholder": "名称或链 ID",
     "chainId": "链 {{chainId}}",
     "netPickerSearchPlaceholder": "搜索网络...",
     "netPickerEmpty": "没有匹配「{{query}}」的网络",

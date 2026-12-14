@@ -4,7 +4,7 @@
     "tabErc20": "ERC-20 Token",
     "tabNative": "Native Token",
     "netSearchLabel": "Search Network",
-    "netSearchPlaceholder": "Name or chain ID (e.g. Avalanche, 43114)",
+    "netSearchPlaceholder": "Name or chain ID",
     "chainId": "Chain {{chainId}}",
     "netPickerSearchPlaceholder": "Search network...",
     "netPickerEmpty": "No networks match \"{{query}}\"",

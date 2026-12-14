@@ -39,7 +39,7 @@
     "addNetwork": {
       "modalTitle": "添加网络",
       "description": "按网络名称、代币符号或 Chain ID 搜索。",
-      "searchPlaceholder": "例：Gnosis、ACE、648...",
+      "searchPlaceholder": "名称或链 ID",
       "searching": "搜索中...",
       "checkingCompatibility": "兼容性检查中...",
       "customRpcTitle": "自定义 RPC（可选）",

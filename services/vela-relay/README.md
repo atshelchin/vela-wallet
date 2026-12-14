@@ -268,10 +268,20 @@ environment.
 
 ## Releases
 
-Pushing a `v*` tag creates native GitHub Release assets for Linux, macOS, and Windows across
-Intel/AMD64 and ARM64 where the platform supports it. The same workflow publishes multi-platform
-Linux Docker images (`linux/amd64` and `linux/arm64`) to
-`${DOCKERHUB_USERNAME}/vela-relay`.
+The relay lives in `services/vela-relay` of the
+[Vela Wallet repository](https://github.com/mondaylabsltd/vela-wallet), its only source since
+it moved there with its full history; its workflows are that repository's
+`.github/workflows/vela-relay.yml` (CI) and `vela-relay-release.yml`.
+
+Pushing a `vela-relay-v*` tag (for example `vela-relay-v0.9.15`; plain `v*` tags are the
+wallet's) creates native GitHub Release assets for Linux, macOS, and Windows across
+Intel/AMD64 and ARM64 where the platform supports it. The build reports the version without
+the prefix (`v0.9.15`). The relay's tags from before the move are there as `vela-relay-v0.1.0` …
+`vela-relay-v0.9.14`.
+
+Publishing the multi-platform Linux Docker images (`linux/amd64` and `linux/arm64`) to
+`${DOCKERHUB_USERNAME}/vela-relay` is not wired in that repository yet: it needs the variable
+and secret below.
 
 Each Docker image packages the exact matching Linux executable produced for the GitHub Release;
 the workflow does not compile Rust a second time inside Docker.
@@ -321,5 +331,5 @@ signs and broadcasts real transactions with `OPERATOR_SECRET` — so a developme
 production Iggy and Redis competes with the deployed relay for live work.
 
 Note that the process loads `.env` from its working directory, so a `cargo run` from the
-repository root picks up whatever is configured there. Explicit environment variables win over
+relay's folder (`services/vela-relay`) picks up whatever is configured there. Explicit environment variables win over
 `.env` values, but any key you do not override still applies.

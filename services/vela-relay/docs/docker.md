@@ -39,8 +39,9 @@ docker compose up -d --no-build
 
 ## Docker Hub publishing
 
-When a `v*` tag is pushed, the release workflow publishes `linux/amd64` and `linux/arm64`
-images to Docker Hub. It packages the native Linux release artifacts instead of recompiling Rust
+When a `vela-relay-v*` tag is pushed, the release workflow is to publish `linux/amd64` and
+`linux/arm64` images to Docker Hub (in the Vela Wallet repository those jobs are not wired yet:
+they wait for the settings below). It packages the native Linux release artifacts instead of recompiling Rust
 inside Docker. Configure these repository settings before creating the tag:
 
 - Actions variable: `DOCKERHUB_USERNAME` — the Docker Hub namespace.

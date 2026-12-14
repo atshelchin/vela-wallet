@@ -1,0 +1,59 @@
+# SignThis (services/signthis): the signing page, its site and its Chrome
+# extension, built with Bun and nothing else (no dependencies). SignThis had no
+# CI of its own before it moved into this repository (spec 111 D12).
+#
+#   - bun test: the core, the page, Lumen, the site, the extension, and the
+#     build's own reproducibility tests.
+#   - The build: its H (the SHA-256 of sign.html) goes to the job summary.
+#   - Every release in releases.json is rebuilt from its own source commit and
+#     must give the same H and the same files (dev/reproduce-releases.ts). The
+#     wallet pins these H values (rust/crates/vela-core/src/signthis/pins.rs),
+#     so this is the check that each pinned page can still be rebuilt from
+#     this repository. It needs the full history: fetch-depth 0.
+#
+# Bun is the version package.json pins ("packageManager"), DEPLOY.md §1.4.
+name: SignThis
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - services/signthis/**
+      - .github/workflows/signthis.yml
+  pull_request:
+    paths:
+      - services/signthis/**
+      - .github/workflows/signthis.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signthis-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/signthis
+
+jobs:
+  signthis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Tests
+        run: bun test
+      - name: Build
+        run: |
+          set -euo pipefail
+          bun run build.ts --outdir "$RUNNER_TEMP/signthis-out" | tee "$RUNNER_TEMP/build.log"
+          grep '^H = ' "$RUNNER_TEMP/build.log" | sed 's/^/SignThis build: /' >> "$GITHUB_STEP_SUMMARY"
+      - name: Every release rebuilds from its source commit with the same H
+        run: bun run dev/reproduce-releases.ts

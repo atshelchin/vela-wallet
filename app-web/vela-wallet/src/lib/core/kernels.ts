@@ -1213,15 +1213,18 @@ export function activateCard(
 /**
  * Spec 111 B14: what a wallet not known to be active ("not saved to
  * Ethereum" in the copy) may receive where, and the corpus keys every place
- * says it in — `null` once it is active. `storageDurable`: the browser's
+ * says it in — `null` once it is active. `basis`: the reading's, when held
+ * (`deployment_pending`: the wallet's own Save is on its way — Receive says
+ * "still confirming", not "can't confirm"). `storageDurable`: the browser's
  * answer to `navigator.storage.persist()` (`false` refused or unavailable,
  * `null` not asked yet).
  */
 export function preActivation(
 	activation: Activation,
+	basis: ActivationBasis | null,
 	storageDurable: boolean | null
 ): PreActivation | null {
-	const view = wasm.preActivation(activation, storageDurable ?? undefined);
+	const view = wasm.preActivation(activation, basis ?? undefined, storageDurable ?? undefined);
 	return view === undefined ? null : (JSON.parse(view) as PreActivation);
 }
 

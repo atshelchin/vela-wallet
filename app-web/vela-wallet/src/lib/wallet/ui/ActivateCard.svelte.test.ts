@@ -124,13 +124,13 @@ describe('the save-to-Ethereum card (spec 111 B14)', () => {
 	});
 
 	it('the browser line only when the browser refused to keep this site’s data', () => {
-		expect(drawn(null, preActivation('not_active', null)).q('activate-storage')).toBeNull();
+		expect(drawn(null, preActivation('not_active', null, null)).q('activate-storage')).toBeNull();
 		document.body.innerHTML = '';
-		expect(drawn(null, preActivation('not_active', true)).q('activate-storage')).toBeNull();
+		expect(drawn(null, preActivation('not_active', null, true)).q('activate-storage')).toBeNull();
 		document.body.innerHTML = '';
-		expect(drawn(null, preActivation('not_active', false)).q('activate-storage')?.textContent).toBe(
-			COPY.storageAtRisk
-		);
+		expect(
+			drawn(null, preActivation('not_active', null, false)).q('activate-storage')?.textContent
+		).toBe(COPY.storageAtRisk);
 	});
 
 	it('active, or not known: the core draws no card', () => {

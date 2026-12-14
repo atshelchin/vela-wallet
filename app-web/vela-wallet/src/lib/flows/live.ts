@@ -172,7 +172,8 @@ export interface FlowsLiveInputs {
 /**
  * Spec 111 B14: the warning Receive draws before activation — the core's
  * title ("Until this wallet is saved to Ethereum, receive on Ethereum only.",
- * or the gate's "can't confirm" with that sentence under it), and the storage
+ * or the gate's "can't confirm" — "still confirming" while the wallet's own
+ * Save is on its way — with that sentence under it), and the storage
  * line when the core names it. No amounts (owner, 2026-12-07). `undefined`
  * when the account is active (or the words are not here).
  */

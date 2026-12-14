@@ -385,7 +385,8 @@
 	/**
 	 * Spec 111 B14: while the account is not known to be active, the core's
 	 * `pre_activation` — Receive offers Ethereum only (unconfirmed said as
-	 * such), the home card says the address setup lives only in this browser
+	 * such; the wallet's own Save on its way said as still confirming, from
+	 * the reading's basis), the home card says the address setup lives only in this browser
 	 * until it is saved to Ethereum, and the header's copy opens Receive
 	 * instead. Not read yet and not known active: treated as not
 	 * confirmed (`unknown`), never as active.
@@ -394,7 +395,11 @@
 		if (activationAddress === '' || activationKnown) return null;
 		const activation: Activation = activationWatch.activation ?? 'unknown';
 		try {
-			return preActivationOf(activation, durableStorage.durable);
+			return preActivationOf(
+				activation,
+				activationWatch.reading?.basis ?? null,
+				durableStorage.durable
+			);
 		} catch {
 			return null;
 		}

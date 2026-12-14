@@ -130,7 +130,11 @@ describe('the activation vectors, through the wasm (spec 111 B8)', () => {
 					got = activationCall(input.address as string);
 					break;
 				case 'pre_activation':
-					got = preActivation(activation, (input.storage_durable as boolean | null) ?? null);
+					got = preActivation(
+						activation,
+						(input.basis as ActivationBasis | undefined) ?? null,
+						(input.storage_durable as boolean | null) ?? null
+					);
 					break;
 				default:
 					throw new Error(`${c.name}: no arm for ${c.fn}`);

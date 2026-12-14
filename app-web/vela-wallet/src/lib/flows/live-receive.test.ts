@@ -15,6 +15,7 @@ import type { PaymentRequestView } from '#lib/core/generated/PaymentRequestView.
 import { parseEIP681 } from '#lib/services/eip681.ts';
 import { encodeQr, encodeShareQr } from '#lib/wallet/qr.ts';
 import { preActivation, type ReceiveStanding } from '#lib/core/kernels.ts';
+import type { ActivationBasis } from '#lib/core/generated/ActivationBasis.ts';
 import { buildDesktopFlowState, buildFlowState } from './fixtures';
 import {
 	receiveAssetPicked,
@@ -441,9 +442,10 @@ describe('§37: Receive with no address', () => {
 describe('B14: Receive before the wallet is saved to Ethereum', () => {
 	const scoped = (
 		activation: 'not_active' | 'unknown',
-		durable: boolean | null = null
+		durable: boolean | null = null,
+		basis: ActivationBasis | null = null
 	): FlowsLiveInputs => {
-		const pre = preActivation(activation, durable);
+		const pre = preActivation(activation, basis, durable);
 		if (pre === null) throw new Error('the core said nothing for a wallet not active');
 		return { ...inputs, pay: undefined, receiveScope: { pre } };
 	};
@@ -482,6 +484,30 @@ describe('B14: Receive before the wallet is saved to Ethereum', () => {
 		expect(live.base.model.rows.some((row) => row.locked !== undefined)).toBe(true);
 	});
 
+	it('the wallet’s own Save still confirming: said so, never "can’t confirm"; Ethereum only', () => {
+		const live = withLiveFlow(
+			buildFlowState('r1', fm, identicon),
+			scoped('unknown', null, 'deployment_pending')
+		);
+		if (live.base.kind !== 'receive-list') throw new Error('r1 is the list');
+		const model = live.base.model;
+		expect(model.notice?.title).toBe(fm['activation.gate.deploymentPendingReason']);
+		expect(model.notice?.title).not.toBe(fm['activation.gate.unknownReason']);
+		expect(model.notice?.lines).toEqual([fm['receive.beforeActivation.notActive']]);
+		const others = model.rows.filter((row) => row.chainId !== 1);
+		expect(others.length).toBeGreaterThan(0);
+		for (const row of others) expect(row.locked).toBe(fm['receive.beforeActivation.othersLocked']);
+		expect(model.rows.find((row) => row.chainId === 1)?.locked).toBeUndefined();
+		// Another network's code: the same words in its place, no code.
+		const sheet = withLiveFlow(buildFlowState('r3', fm, identicon), {
+			...scoped('unknown', null, 'deployment_pending'),
+			selectedToken: USDC_BNB
+		});
+		if (sheet.sheet?.kind !== 'receive-qr') throw new Error('r3 shows the code');
+		expect(sheet.sheet.model.held?.title).toBe(fm['activation.gate.deploymentPendingReason']);
+		expect(sheet.sheet.model.code).toBeUndefined();
+	});
+
 	it('the Ethereum code: drawn, with the warning above it', () => {
 		const live = withLiveFlow(buildFlowState('r2', fm, identicon), {
 			...scoped('not_active'),
@@ -507,7 +533,7 @@ describe('B14: Receive before the wallet is saved to Ethereum', () => {
 	});
 
 	it('active: no scope, no notice, every network open', () => {
-		expect(preActivation('active', false)).toBeNull();
+		expect(preActivation('active', null, false)).toBeNull();
 		const live = withLiveFlow(buildFlowState('r1', fm, identicon), { ...inputs, pay: undefined });
 		if (live.base.kind !== 'receive-list') throw new Error('r1 is the list');
 		expect(live.base.model.notice).toBeUndefined();

@@ -63,7 +63,7 @@
 	/** B14: the not-yet-active line(s) — the core picks the words. */
 	const notActive = $derived.by(() => {
 		try {
-			return preActivation('not_active', durableStorage.durable);
+			return preActivation('not_active', null, durableStorage.durable);
 		} catch {
 			return null;
 		}

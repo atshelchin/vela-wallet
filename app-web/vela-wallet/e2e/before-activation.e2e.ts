@@ -9,6 +9,10 @@
  * - **Receive, Ethereum only**: once in, Receive warns and offers Ethereum
  *   only; every other network says it opens after activation, with no copy
  *   and no code.
+ * - **Its own Save still confirming**: with a chain-1 submit of its own just
+ *   noted and nothing on the pool yet, the home card says it is confirming
+ *   and Receive says the save is still confirming — never "can't confirm" —
+ *   and still offers Ethereum only.
  *
  * Nothing leaves the machine. The passkeys are Chrome's virtual
  * authenticator, one credential at a time (the first is taken out before the
@@ -182,6 +186,39 @@ test('a two-passkey wallet not yet active is added with both passkeys; Receive i
 	await expect(notice).toBeVisible({ timeout: 30_000 });
 	await expect(notice).toContainText(en('receive.beforeActivation.notActive'));
 	await expect(page.getByTestId('receive-row-locked').first()).toBeVisible();
+	await expect(page.getByTestId('receive-row-locked').first()).toHaveText(
+		en('receive.beforeActivation.othersLocked')
+	);
+	await expect(page.getByRole('button', { name: en('componentsUi.funding.showQr') })).toHaveCount(
+		1
+	);
+
+	// Its own Save, just submitted, not on the pool yet (no code, no
+	// transaction named): still confirming — said so, not "can't confirm".
+	await page.evaluate(
+		([sender, userOpHash]) => {
+			localStorage.setItem(
+				'vela.chainOneOperations',
+				JSON.stringify([{ sender, userOpHash, transactionHash: null, submittedAtMs: Date.now() }])
+			);
+		},
+		[address.toLowerCase(), '0x' + randomBytes(32).toString('hex')]
+	);
+	await page.reload();
+	await expect(page.getByTestId('activate-confirming')).toHaveText(
+		en('activation.card.confirming'),
+		{ timeout: 30_000 }
+	);
+	await page
+		.getByRole('button', { name: en('componentsUi.dock.receive') })
+		.first()
+		.click();
+	const confirming = page.getByTestId('receive-before-activation').first();
+	await expect(confirming).toContainText(en('activation.gate.deploymentPendingReason'), {
+		timeout: 30_000
+	});
+	await expect(confirming).not.toContainText(en('activation.gate.unknownReason'));
+	await expect(confirming).toContainText(en('receive.beforeActivation.notActive'));
 	await expect(page.getByTestId('receive-row-locked').first()).toHaveText(
 		en('receive.beforeActivation.othersLocked')
 	);

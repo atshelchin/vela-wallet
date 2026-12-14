@@ -117,8 +117,17 @@ The releases a Vela build accepts today (`rust/crates/vela-core/src/signthis/pin
 ## 4. What a requester checks (normative)
 
 A client that has a Vela account sign through SignThis MUST apply every rule of this section. They
-make SPEC §6's five checks and DEPLOY §1.5 exact for Vela; where DEPLOY says SHOULD, this profile
-says MUST.
+make SPEC §6's checks and DEPLOY §1.5 exact for Vela; where DEPLOY says SHOULD, this profile says
+MUST. §4.3 is the one numbered list of answer checks: VELA-ACCOUNT-001 (A.8, A.13.7) and SPEC §6
+refer to it, and restate none of it.
+
+**The pinned versions** are one list per kind of deployment, the same for every requester of Vela
+accounts (`docs/spec/VELA-ACCOUNT-001/parameters.json`, `services`): **the web list**
+(`signThisWebVersions`) for every web deployment — Vela's, a person's own, anyone's, since every
+web deployment serves the same release builds, and its own `releases.json` is what it says about
+itself, not a pin — and **the extension list** (`signThisExtensionVersions`) for SignThis's Chrome
+extension. The first entry of the web list is the **launch version**, the one a requester opens
+(§3's table: `624cc5a6…131f`).
 
 **4.1 Choosing an endpoint.** An endpoint is a web deployment's origin and nothing more:
 `https://<host>[:port]`, or `http://localhost[:port]` for a deployment on the person's own
@@ -130,13 +139,16 @@ label and the rpId is a domain of two labels or more (DEPLOY §2): `signthis.get
 endpoint that cannot serve the account (WebAuthn would refuse it, and an answer from it could not be
 accepted); with none, it refuses before anything opens.
 
-**4.2 Before opening: fetch and hash.** Before every signature, for the version `H` it means to
-open, the requester MUST fetch `<origin>/b/<H>/sign.html` without cache, without credentials and
-without following a redirect, compute the SHA-256 of the body, and open
-`<origin>/b/<H>/sign.html` — with the fragment of the channel it uses: `#ch=post` (postMessage),
-`#r=…` (URL), none (paste) — only if it equals `H` and `H` is one of its pinned, unrevoked
-versions. Any other outcome — a different hash, a redirect, no answer — MUST refuse and say so; it
-never falls back to opening the page unchecked. For SignThis's extension the requester MAY fetch
+**4.2 Before opening: fetch and hash.** Before every signature the requester MUST fetch
+`<origin>/b/<H>/sign.html` without cache, without credentials and without following a redirect,
+for the launch version first. An address that has no page — a status other than 200, a redirect,
+an error, no answer — sends it to the next version of the web list, in the list's order. **The
+first address that answers 200 decides**: when the SHA-256 of its body equals its `H`, the
+requester opens `<origin>/b/<H>/sign.html` — with the fragment of the channel it uses: `#ch=post`
+(postMessage), `#r=…` (URL), none (paste; only from the launch version on) — and when it does not,
+it MUST refuse the endpoint, try no other version, and say so. When no address answers 200, it
+MUST refuse. It never falls back to opening a page unchecked. (This is the Vela core's
+`signthis::endpoints::check_urls` and `signthis::endpoints::admit`.) For SignThis's extension the requester MAY fetch
 `chrome-extension://<id>/sign.html` the same way; that proves the installed version, not where the
 package came from (DEPLOY §1.3, §1.5).
 
@@ -145,8 +157,10 @@ package came from (DEPLOY §1.3, §1.5).
 1. it is a JSON object that validates against `answer.schema.json`, its `id` names a request still
    pending, and its `requestHash` is the SHA-256 of the bytes that request was sent as;
 2. it carries `result`, not `error` (an error answer is a refusal, shown with its `code`);
-3. `signer.version` is a pinned version **of the deployment the answer's origin names** (rule 5), and
-   `signer.rpId` is the request's rpId;
+3. `signer.version` is a pinned version **of the deployment the answer's origin names** (rule 5):
+   in the web list for an `https://` or `http://localhost` origin, whoever runs it; in the extension
+   list for `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`. And `signer.rpId` is the
+   request's rpId;
 4. `clientDataJSON` parses, its `type` is `webauthn.get` (or `webauthn.create` for `create`), and its
    `challenge` is the base64url of the challenge the requester computed itself — never one read from
    the answer;
@@ -155,8 +169,11 @@ package came from (DEPLOY §1.3, §1.5).
    for the extension. Another page on the same domain is not that deployment;
 6. `authenticatorData` begins with SHA-256(rpId) of the request's rpId, and its flags include user
    verification (`0x04`);
-7. for a signature by an account's key, the signature verifies under one of the account's keys
-   (VELA-ACCOUNT-001 A.1); for `create`, the attested key is a P-256 key on the curve.
+7. for a signature by an account's key, the signature verifies under the key of rule 8's
+   credential (VELA-ACCOUNT-001 A.1); for `create`, the attested key is a P-256 key on the curve;
+8. for a signature by an account's key, `result.assertion.credentialId` is the credential id of
+   one of the account's keys (the ones the request listed in `params.credentials`, when it listed
+   any); the signature is verified under that key, never searched for among the others.
 
 The origin is the proof: the browser writes it and the authenticator signs over it, so a page that
 was swapped after rule 4.2's check (DEPLOY §3, "Files replaced on the server") still signs as that
@@ -264,3 +281,11 @@ v1 accepts, is protocol v2 and a new identifier (SIGNTHIS-PROTOCOL-002). Within 
 of the normative text or an erratum appends an entry to
 `normative.json` with the new hashes and why; the check in §6 fails on any edit of the normative
 files that has no such entry. Nothing published is rewritten.
+
+### Amendments and errata
+
+- **2026-12-14, amendment 1** (spec 111 D16, from the first agent acceptance run). §4.3 is named
+  the one list of answer checks, and gains rule 8 (the assertion's credential is one of the
+  account's; the Vela core already applied it, `signthis::answer::accept`); §4 defines the pinned
+  lists per deployment and the launch version; §4.2 states the order in which versions are fetched
+  and that the first page found decides. SPEC §6 refers to §4.3 (`normative.json`, revision 2).

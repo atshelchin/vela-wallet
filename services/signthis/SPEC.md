@@ -329,7 +329,9 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 2. `clientDataJSON.challenge` is the challenge it computed itself, and `type` is `webauthn.create` or `webauthn.get`.
 3. `signer.rpId` is the rpId it expects; `authenticatorData` starts with `SHA-256(rpId)` of that rpId and has the UV flag.
 4. `clientDataJSON.origin` is a signing page it accepts.
-5. The signature verifies for a key of the account.
+5. For `get`, `assertion.credentialId` is one of the account's credentials, and the signature verifies under that credential's key.
+
+A requester of Vela accounts applies these as the one numbered list of [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md), which makes each exact (which versions, which origin, which credential).
 
 ## 7. Conformance
 

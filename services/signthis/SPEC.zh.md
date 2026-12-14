@@ -331,7 +331,9 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 2. `clientDataJSON.challenge` 是自己算出的挑战码，`type` 是 `webauthn.create` 或 `webauthn.get`。
 3. `signer.rpId` 是它期望的 rpId；`authenticatorData` 以这个 rpId 的 `SHA-256(rpId)` 开头，且 UV 位已置。
 4. `clientDataJSON.origin` 是自己接受的签名页。
-5. 签名对该账户的某把钥匙验证通过。
+5. 对 `get`，`assertion.credentialId` 是该账户的某个凭据，且签名在该凭据的钥匙下验证通过。
+
+Vela 账户的请求方按 [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md) 那一份编号清单逐条检查，它把以上每条落实到确切的值（哪些版本、哪个 origin、哪个凭据）。
 
 ## 7. 一致性
 

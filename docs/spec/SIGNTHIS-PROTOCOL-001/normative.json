@@ -16,6 +16,16 @@
 				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
 				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
 			}
+		},
+		{
+			"date": "2026-12-14",
+			"kind": "clarification",
+			"note": "SPEC \u00a76: check 5 names the credential (an assertion's credentialId is one of the account's, and the signature verifies under that credential's key), and the list refers a requester of Vela accounts to SIGNTHIS-PROTOCOL-001 \u00a74.3, the one numbered list (amendment 1). No request or answer changes meaning.",
+			"sha256": {
+				"services/signthis/SPEC.md": "8073a0cdc9c5904f663e6fc51d4ad145148d4f4231a822d1b54b9ed0d63671eb",
+				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
+				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
+			}
 		}
 	]
 }

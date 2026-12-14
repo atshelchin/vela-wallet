@@ -208,7 +208,7 @@ test('Report this opens the in-app report in the same sheet, prefilled, and file
 			contentType: 'application/json',
 			body: JSON.stringify({
 				number: 4242,
-				url: 'https://github.com/mondaylabsltd/vela-wallet/issues/4242',
+				url: 'https://github.com/atshelchin/vela-wallet/issues/4242',
 				deduped: true
 			})
 		});
@@ -308,7 +308,7 @@ test('Report this on the can’t-reach stop files the core’s report under its 
 			contentType: 'application/json',
 			body: JSON.stringify({
 				number: 4243,
-				url: 'https://github.com/mondaylabsltd/vela-wallet/issues/4243',
+				url: 'https://github.com/atshelchin/vela-wallet/issues/4243',
 				deduped: false
 			})
 		});

@@ -53,7 +53,7 @@ describe('Settings → About', () => {
 				'https://getvela.app/support',
 				'https://getvela.app/privacy',
 				'https://getvela.app/terms',
-				'https://github.com/mondaylabsltd/vela-wallet'
+				'https://github.com/atshelchin/vela-wallet'
 			]);
 			for (const link of about.links) {
 				expect(link.label, locale).not.toMatch(/^about\./);

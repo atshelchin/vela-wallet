@@ -313,7 +313,7 @@
 
 **93. whitepaper 是稀缺的"诚实"传播资产。** 含"你信什么/不信什么""审计现状""如果我们消失"。→ 做成可分享的长图/线程，吸引技术 KOL 转发背书。
 
-**94. GitHub 开源 = 社会证明 + 开发者获客。** 仓库公开、MIT、可自托管（github.com/mondaylabsltd/vela-wallet）。→ 把 star/PR/issue 做成增长指标；写"自己搭一套 Vela 后端"的教程引流开发者。
+**94. GitHub 开源 = 社会证明 + 开发者获客。** 仓库公开、MIT、可自托管（github.com/atshelchin/vela-wallet）。→ 把 star/PR/issue 做成增长指标；写"自己搭一套 Vela 后端"的教程引流开发者。
 
 **95. 社群渠道现成：X `@realvelawallet` + Telegram `t.me/velawallet`。** （FAQ 底部）→ 所有内容统一引流到这两处，做 build-in-public 日更与社区运营。
 

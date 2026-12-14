@@ -76,7 +76,7 @@ is listed on [create your wallet](/docs/create-wallet#what-is-public). The
 ## Is Vela open source?
 
 Yes, all of it, under the MIT licence: the web wallet, the browser extension and
-the core they share, and the relay, on [GitHub](https://github.com/orgs/mondaylabsltd/repositories). You can
+the core they share, and the relay, on [GitHub](https://github.com/atshelchin/vela-wallet). You can
 run your own relay — see the
 [self-hosting guide](/docs/self-hosting).
 
@@ -96,5 +96,5 @@ paths and their limits.
 
 ## I have a question that's not here.
 
-Open an issue on [GitHub](https://github.com/mondaylabsltd/vela-wallet/issues), or
+Open an issue on [GitHub](https://github.com/atshelchin/vela-wallet/issues), or
 reach us on [X](https://x.com/realvelawallet) or [Telegram](https://t.me/velawallet).

@@ -33,7 +33,7 @@
 	const alternates = $derived(translatedLocales('getStarted'));
 	const d = $derived(m.getStarted.downloads);
 
-	const RELEASES = 'https://github.com/mondaylabsltd/vela-wallet/releases';
+	const RELEASES = 'https://github.com/atshelchin/vela-wallet/releases';
 	// The website's own click count names the button (the wallet counts nothing).
 	const WEB_WALLET_LOCATION = 'get-started-web';
 	const fill = (s: string, vars: Record<string, string | number>) =>

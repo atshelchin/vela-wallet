@@ -634,10 +634,10 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 			},
 			{
 				label: m.about.linkGitHub,
-				value: 'github.com/mondaylabsltd/vela-wallet',
+				value: 'github.com/atshelchin/vela-wallet',
 				mono: true,
 				external: true,
-				href: 'https://github.com/mondaylabsltd/vela-wallet'
+				href: 'https://github.com/atshelchin/vela-wallet'
 			}
 		],
 		// The official accounts (owner, 2026-12-07: Community moved into About).

@@ -71,7 +71,7 @@ import { fetchWithTimeout, NET_TIMEOUTS, isTimeoutError } from './net';
 export const BUG_REPORT_ENDPOINT = SERVICE_DEFAULTS.bugReportUrl;
 
 /** The repository's issue form, for the fallback road. */
-export const GITHUB_ISSUE_FORM = 'https://github.com/mondaylabsltd/vela-wallet/issues/new';
+export const GITHUB_ISSUE_FORM = 'https://github.com/atshelchin/vela-wallet/issues/new';
 
 /**
  * The endpoint's own cap (`MAX_BODY_CHARS`), honoured before the request. It

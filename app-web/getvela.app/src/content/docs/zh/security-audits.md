@@ -6,7 +6,7 @@ source: fb837976fa96
 
 “已审计”是针对特定版本的特定代码的说法，所以本页引用了审计报告、提交和已部署的地址——同时也列出了哪些**没有**审计，这一点同样重要。
 
-最后核实于 2026 年 11 月 8 日，基于提交 `eebc246f4` 和 v0.9.8 版本；那个分支带有的多签功能在发布前已被移除（spec 111，2026 年 12 月），只有它用到的合约也随之移除。下面每个审计日期和发现都对照所引报告核实过。如果你发现错误，告诉我们，我们会修正。报告漏洞请见[安全政策](https://github.com/mondaylabsltd/vela-wallet/blob/main/SECURITY.md)。“Vela 自身防护的不足”一节和安全公告表于 2026 年 11 月 12 日基于提交 `dff291256` 重新核查。威胁模型为每条论断引用了代码和测试，并列出所有已知的不足，见 [SECURITY-MODEL.md](https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md)。
+最后核实于 2026 年 11 月 8 日，基于提交 `eebc246f4` 和 v0.9.8 版本；那个分支带有的多签功能在发布前已被移除（spec 111，2026 年 12 月），只有它用到的合约也随之移除。下面每个审计日期和发现都对照所引报告核实过。如果你发现错误，告诉我们，我们会修正。报告漏洞请见[安全政策](https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md)。“Vela 自身防护的不足”一节和安全公告表于 2026 年 11 月 12 日基于提交 `dff291256` 重新核查。威胁模型为每条论断引用了代码和测试，并列出所有已知的不足，见 [SECURITY-MODEL.md](https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md)。
 
 ## 资金路径
 
@@ -84,7 +84,7 @@ Vela 的中继直接提交操作，而不经过共享 mempool，但一笔待处�
 
 ## 过去的安全问题
 
-曾经影响或可能影响 Vela 用户的漏洞。每份安全公告都给出受影响的版本、修复提交、时间线和临时应对办法。全文：[docs/security/advisories](https://github.com/mondaylabsltd/vela-wallet/tree/main/docs/security/advisories)。公告发布后，也会出现在仓库的[安全公告](https://github.com/mondaylabsltd/vela-wallet/security/advisories)中。
+曾经影响或可能影响 Vela 用户的漏洞。每份安全公告都给出受影响的版本、修复提交、时间线和临时应对办法。全文：[docs/security/advisories](https://github.com/atshelchin/vela-wallet/tree/main/docs/security/advisories)。公告发布后，也会出现在仓库的[安全公告](https://github.com/atshelchin/vela-wallet/security/advisories)中。
 
 | 编号          | 问题                                                                                                                 | 严重度 | 状态                                                                                                                                                                                                                                                     |
 | ------------- | -------------------------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +92,7 @@ Vela 的中继直接提交操作，而不经过共享 mempool，但一笔待处�
 | VELA-2026-002 | 连接到某个 Vela 账户的网站，可以让它为该账户所拥有的 Safe（“父” Safe）批准或执行操作。2026 年 9 月 29 日由外部报告。 | 高     | 发布前已修复：多签功能从未带着这个问题发布。v0.9.8 及之前的已发布版本，只有当你的 Vela 账户是某个在别处创建的 Safe 的所有者时才受影响；修复会随下一个版本到达这些版本。自 2026 年 11 月 12 日（`f09326124`）起，修复也覆盖以非常规写法书写的 Safe 地址。 |
 | VELA-2026-003 | getvela.app 的应用关联文件让开发版和演示版的 Android、iOS 应用能够请求 getvela.app 的通行密钥。由内部审查发现。      | 中     | 已于 2026 年 11 月 7 日修复并部署；没有已知的利用                                                                                                                                                                                                        |
 
-没有让任何用户的钥匙或资金面临风险的内部事件，记录在 [docs/security/incidents.md](https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/security/incidents.md) 中。
+没有让任何用户的钥匙或资金面临风险的内部事件，记录在 [docs/security/incidents.md](https://github.com/atshelchin/vela-wallet/blob/main/docs/security/incidents.md) 中。
 
 ## 自己核实
 

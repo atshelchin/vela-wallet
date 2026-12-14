@@ -124,7 +124,7 @@ reach the browser.
 | Variable           | Used by           | When it is not set                                                     |
 | ------------------ | ----------------- | ---------------------------------------------------------------------- |
 | `GITHUB_BUG_TOKEN` | `/api/bug-report` | Answers `not_configured`. The apps then open a prefilled GitHub issue. |
-| `GITHUB_BUG_REPO`  | `/api/bug-report` | `mondaylabsltd/vela-wallet`.                                           |
+| `GITHUB_BUG_REPO`  | `/api/bug-report` | `atshelchin/vela-wallet`.                                              |
 
 Where to put them:
 

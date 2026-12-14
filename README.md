@@ -1,6 +1,6 @@
 # Vela Wallet
 
-[![CI](https://github.com/mondaylabsltd/vela-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/mondaylabsltd/vela-wallet/actions/workflows/ci.yml)
+[![CI](https://github.com/atshelchin/vela-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/atshelchin/vela-wallet/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **An Ethereum wallet you actually own.** Every piece of it — the apps and the
@@ -15,7 +15,7 @@ and runs on your own machines.
   Chrome extension, with `vela-core` compiled to wasm making every decision. No
   app store stands between you and your wallet: the web wallet needs none, on a
   computer or in a phone's browser, and the extension is downloaded from
-  [Releases](https://github.com/mondaylabsltd/vela-wallet/releases).
+  [Releases](https://github.com/atshelchin/vela-wallet/releases).
 - **Self-hostable end to end**: the one service in the funds path is the relay
   (a separate repository), and the apps can be pointed at yours. Networks and
   the built-in stablecoins ship in the build; prices are read from Chainlink
@@ -25,7 +25,7 @@ and runs on your own machines.
 [Self-hosting guide](https://getvela.app/docs/self-hosting) ·
 [Whitepaper](https://getvela.app/docs/whitepaper) ·
 [Architecture](docs/ARCHITECTURE.md) ·
-[Releases](https://github.com/mondaylabsltd/vela-wallet/releases)
+[Releases](https://github.com/atshelchin/vela-wallet/releases)
 
 ## What's worth reading here
 
@@ -157,7 +157,7 @@ one-page "how to verify Vela yourself", is
 Alpha, holding real funds on 24 mainnets — start with small amounts.
 The web wallet runs at [wallet.getvela.app](https://wallet.getvela.app),
 including in a phone's browser; the Chrome extension ships from
-[Releases](https://github.com/mondaylabsltd/vela-wallet/releases). There are no
+[Releases](https://github.com/atshelchin/vela-wallet/releases). There are no
 iOS, Android or desktop apps and no store listings (spec 111, D8/D9): an app
 store must never be a condition for reaching your assets. A new wallet is activated
 by its first transaction on Ethereum, paid from its own ETH there; until then it
@@ -167,19 +167,24 @@ can receive on every network and send only that activation.
 
 A checksum only says that two files are the same file. Ask instead where the
 file came from: every file attached to a
-[Release](https://github.com/mondaylabsltd/vela-wallet/releases) carries a build
+[Release](https://github.com/atshelchin/vela-wallet/releases) carries a build
 provenance attestation — signed by the workflow run that produced it, recording
 the commit it was built from — which GitHub keeps and anyone can check with the
 [GitHub CLI](https://cli.github.com) (`gh auth login` once; the check is free for
 a public repository):
 
 ```bash
-gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo mondaylabsltd/vela-wallet
+gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet
 
 # Stricter: also insist it came from the release workflow and nowhere else.
-gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo mondaylabsltd/vela-wallet \
-  --signer-workflow mondaylabsltd/vela-wallet/.github/workflows/release.yml
+gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet \
+  --signer-workflow atshelchin/vela-wallet/.github/workflows/release.yml
 ```
+
+Releases up to v0.9.12 were built while the repository was
+`github.com/mondaylabsltd/vela-wallet`, before it moved to `atshelchin/vela-wallet`
+(spec 111, D13); their attestations name the old repository, so check those with
+`--repo mondaylabsltd/vela-wallet` (and the matching `--signer-workflow`).
 
 The `SHA256SUMS` file stays on each release for anyone without `gh`
 (`sha256sum -c`); it is attested along with the files it lists.
@@ -262,7 +267,7 @@ The registry is `NAME_SERVICES` in the web shell's `recipient-identity.ts` (`app
 
 Every change lands as a numbered spec in [`specs/`](specs/) (spec, plan, tasks,
 results); read a recent one before proposing something larger than a fix.
-[Bug reports](https://github.com/mondaylabsltd/vela-wallet/issues/new?template=bug.yml)
+[Bug reports](https://github.com/atshelchin/vela-wallet/issues/new?template=bug.yml)
 and translation fixes are welcome. If this is the wallet you'd want to exist,
 a star helps other developers find it.
 

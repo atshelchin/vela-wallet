@@ -96,7 +96,7 @@ describe('About', () => {
 				'https://getvela.app/support',
 				'https://getvela.app/privacy',
 				'https://getvela.app/terms',
-				'https://github.com/mondaylabsltd/vela-wallet'
+				'https://github.com/atshelchin/vela-wallet'
 			]);
 			expect(about.links.at(-1)?.label).toBe(m.about.linkGitHub);
 			expect(about.name).toBe('Vela');

@@ -13,9 +13,9 @@ sources:
   - rust/crates/vela-core/src/app/fee_policy.rs#L923-L935
   - rust/crates/vela-core/src/app/fee_policy.rs#L1016-L1035
   - rust/crates/vela-core/src/app/fee_policy.rs#L2827-L2883
-  - https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/docs/fees.md
-  - https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/vela-relay-core/src/quote.rs#L122-L135
-  - https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/vela-relay-core/src/settlement.rs#L443-L471
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/docs/fees.md
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/vela-relay-core/src/quote.rs#L122-L135
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/vela-relay-core/src/settlement.rs#L443-L471
 docs: networks-and-fees
 related:
   - paying-less/pay-many-people-one-fee

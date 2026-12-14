@@ -110,7 +110,7 @@ If it fails **after** the tag exists, the version is spent. Fix it in a new vers
 
 ```bash
 gh release view vX.Y.Z    # the extension zip and SHA256SUMS
-gh attestation verify <a downloaded file> --repo mondaylabsltd/vela-wallet
+gh attestation verify <a downloaded file> --repo atshelchin/vela-wallet
 git ls-remote origin refs/heads/released    # = the release commit
 ```
 

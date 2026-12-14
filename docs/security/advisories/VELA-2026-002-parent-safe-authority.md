@@ -3,7 +3,7 @@
 | GHSA form field | Value |
 | --- | --- |
 | Title | A connected site could make a Vela account approve or execute for a Safe it owns |
-| Ecosystem / package | Other / `mondaylabsltd/vela-wallet` |
+| Ecosystem / package | Other / `atshelchin/vela-wallet` |
 | Affected versions | `<= 0.9.9` when the Vela account is an owner of another Safe (0.9.9 only for a non-canonical address spelling, or a `SafeMessage`/`SafeOp` on a Safe v1.5.0 parent; see "Affected versions"). The multisig feature never shipped with it. |
 | Patched versions | 0.9.9 for targets written `0x` + 40 hex digits; completed in **0.9.10** |
 | Severity | High (Vela's assessment); CVSS 3.1 base 6.1 |

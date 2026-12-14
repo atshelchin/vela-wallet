@@ -48,7 +48,7 @@
 	{#if panel.report !== undefined}
 		<a
 			class="report"
-			href="https://github.com/mondaylabsltd/vela-wallet/issues/new"
+			href="https://github.com/atshelchin/vela-wallet/issues/new"
 			target="_blank"
 			rel="noreferrer noopener">{panel.report}</a
 		>

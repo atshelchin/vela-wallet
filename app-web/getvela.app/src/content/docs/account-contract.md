@@ -33,7 +33,7 @@ The wallet repository contains no Solidity at all — you can check that in one
 command:
 
 ```bash
-git clone https://github.com/mondaylabsltd/vela-wallet
+git clone https://github.com/atshelchin/vela-wallet
 find vela-wallet -name '*.sol'   # prints nothing
 ```
 

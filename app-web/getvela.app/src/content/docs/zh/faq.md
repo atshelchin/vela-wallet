@@ -60,7 +60,7 @@ signthis.getvela.app 加载（除非你添加了自己部署的 SignThis），�
 ## Vela 开源吗？
 
 是的，全部开源，都采用 MIT 许可：网页钱包、浏览器扩展和它们共用的核心，以及中继，代码都在
-[GitHub](https://github.com/orgs/mondaylabsltd/repositories) 上。你可以运行自己的中继——
+[GitHub](https://github.com/atshelchin/vela-wallet) 上。你可以运行自己的中继——
 见[自托管指南](/zh/docs/self-hosting)。
 
 ## Vela 经过审计吗？
@@ -76,5 +76,5 @@ getvela.app 也能继续用，每一项服务都是开源的、别人也能运�
 
 ## 我的问题这里没有。
 
-在 [GitHub](https://github.com/mondaylabsltd/vela-wallet/issues) 上提 issue，或者通过
+在 [GitHub](https://github.com/atshelchin/vela-wallet/issues) 上提 issue，或者通过
 [X](https://x.com/realvelawallet)、[Telegram](https://t.me/velawallet) 联系我们。

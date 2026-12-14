@@ -34,7 +34,7 @@ that the project is built in the open by a solo founder (clue 93).
 - **FR-1** — Publish a roadmap (shipped / in-progress / next / exploring) as "directions, not deadlines."
 - **FR-2** — Show alpha status openly ("alpha · v0.1"); no fear banners (A02).
 - **FR-3** — Display a **live on-chain "wallets created" counter** read from the Passkey Index on Gnosis (`0xdd93420B…E9c3`) via an auto-failover public-RPC pool (F03; the index, former B08, is gone).
-- **FR-4** — Link to the open-source repo (`github.com/mondaylabsltd/vela-wallet`) and the on-chain data so claims are checkable.
+- **FR-4** — Link to the open-source repo (`github.com/atshelchin/vela-wallet`) and the on-chain data so claims are checkable.
 - **FR-5** — Keep roadmap items mapped to forward-requirements in the PRD set (see this index's roadmap section).
 
 ## 5. Non-functional requirements

@@ -70,9 +70,9 @@ or to run the whole stack yourself from scratch.
 
 **For an existing wallet, these still work if getvela.app is offline or gone:**
 
-| Way in                                                                  | Keys it can use                                                                                                              | Where to get it                                                                                             |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| The **Vela browser extension** (Chromium browsers: Chrome, Edge, Brave) | Any key the browser can reach: this device's passkey, a USB security key (NFC where the computer supports it), a phone by QR | A release zip from [GitHub](https://github.com/mondaylabsltd/vela-wallet/releases), or [build it](#web-app) |
+| Way in                                                                  | Keys it can use                                                                                                              | Where to get it                                                                                          |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| The **Vela browser extension** (Chromium browsers: Chrome, Edge, Brave) | Any key the browser can reach: this device's passkey, a USB security key (NFC where the computer supports it), a phone by QR | A release zip from [GitHub](https://github.com/atshelchin/vela-wallet/releases), or [build it](#web-app) |
 
 The extension can use `getvela.app` keys because Chrome lets an extension with
 permission for a site use that site's passkeys. The browser checks that
@@ -114,7 +114,7 @@ services are gone, and nothing replaced them but the chain.
 
 <span id="relay"></span>
 
-The relay is [vela-relay](https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay) (Rust,
+The relay is [vela-relay](https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay) (Rust,
 MIT). One deployment serves every chain: the wallet calls
 `https://your-relay/<chainId>`. It must be vela-relay — the wallet asks for a
 fee quote with a Vela-specific method that generic ERC-4337 bundlers don't
@@ -134,7 +134,7 @@ implement.
 **Docker**
 
 ```sh
-git clone https://github.com/mondaylabsltd/vela-wallet
+git clone https://github.com/atshelchin/vela-wallet
 cd vela-wallet/services/vela-relay
 cp .env.example .env
 # in .env: VELA_RELAY_IGGY_URL, VELA_RELAY_REDIS_URL, OPERATOR_SECRET,
@@ -181,7 +181,7 @@ Then enter `https://your-relay` under **Service endpoints → Relay**.
 - A network on your own machine or local network (`localhost`, `192.168.…`) can
   only be served by a relay that can reach it. On a relay that only you can
   reach, set `VELA_RELAY_ALLOW_PRIVATE_RPC=true` and put the node's address in
-  `VELA_RELAY_EXECUTOR_RPC_URLS`; the relay's [RPC notes](https://github.com/mondaylabsltd/vela-wallet/blob/main/services/vela-relay/docs/rpc.md) explain both.
+  `VELA_RELAY_EXECUTOR_RPC_URLS`; the relay's [RPC notes](https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/docs/rpc.md) explain both.
   Vela's own relay never calls a private address.
 
 ## What needs no service
@@ -213,7 +213,7 @@ their place:
 
 <span id="web-app"></span>
 
-All the apps are in [one repository](https://github.com/mondaylabsltd/vela-wallet)
+All the apps are in [one repository](https://github.com/atshelchin/vela-wallet)
 (MIT). The README lists each app's build steps; the short version:
 
 | App               | Build                                                                                                                            | Signs for your existing getvela.app wallet?              |

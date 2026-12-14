@@ -31,7 +31,7 @@ Nothing here needs an account, a key or a Vela service.
 ### Rebuild it and compare
 
 ```sh
-git clone https://github.com/mondaylabsltd/vela-wallet && cd vela-wallet
+git clone https://github.com/atshelchin/vela-wallet && cd vela-wallet
 git checkout <commit or tag>
 rust/scripts/reproduce-web.sh            # or: rust/scripts/reproduce-web.sh <commit>
 ```
@@ -116,8 +116,11 @@ container (GitHub build provenance, Sigstore-signed, bound to the workflow run a
 compare, so a run whose container build differs attests nothing.
 
 ```sh
-gh attestation verify "assets/wasm/$name" --repo mondaylabsltd/vela-wallet
+gh attestation verify "assets/wasm/$name" --repo atshelchin/vela-wallet
 ```
+
+A module attested before the repository moved (spec 111, D13) names its old name: use
+`--repo mondaylabsltd/vela-wallet` for it.
 
 **This does not work yet.** `main` is v0.9.8, which predates the job, so no module served by
 wallet.getvela.app has an attestation, and the command above fails for it. It can succeed only
@@ -189,7 +192,9 @@ the way out.
 ## 5. Releases
 
 Release files (the extension zip and `SHA256SUMS`) carry GitHub build provenance:
-`gh attestation verify <file> --repo mondaylabsltd/vela-wallet` (see
+`gh attestation verify <file> --repo atshelchin/vela-wallet` (see
 [`docs/RELEASING.md`](../RELEASING.md)). The zip is attested, not reproducible byte for byte as a
-whole; its web core is (§1). (Vela has no iOS, Android or desktop apps since spec 111, D8 and D9;
+whole; its web core is (§1). Releases up to v0.9.12 were attested as
+`mondaylabsltd/vela-wallet`, the repository's name before it moved (spec 111, D13): check those
+with that `--repo`. (Vela has no iOS, Android or desktop apps since spec 111, D8 and D9;
 earlier releases also carried desktop packages.)

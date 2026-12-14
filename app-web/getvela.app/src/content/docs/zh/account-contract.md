@@ -29,7 +29,7 @@ WebAuthn 签名器（见[恢复](/zh/docs/recovery)）。2026 年 12 月之前�
 钱包代码仓库里一行 Solidity 都没有——一条命令就能验证：
 
 ```bash
-git clone https://github.com/mondaylabsltd/vela-wallet
+git clone https://github.com/atshelchin/vela-wallet
 find vela-wallet -name '*.sol'   # 什么也不会输出
 ```
 

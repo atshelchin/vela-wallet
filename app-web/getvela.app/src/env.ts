@@ -16,6 +16,6 @@ export const variables = defineEnvVars({
 	},
 	GITHUB_BUG_REPO: {
 		description: 'owner/name of the repository bug reports are filed in.',
-		schema: (value) => value ?? 'mondaylabsltd/vela-wallet'
+		schema: (value) => value ?? 'atshelchin/vela-wallet'
 	}
 });

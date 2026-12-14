@@ -143,7 +143,7 @@ describe('rows that go somewhere, go there', () => {
 			'https://getvela.app/support',
 			'https://getvela.app/privacy',
 			'https://getvela.app/terms',
-			'https://github.com/mondaylabsltd/vela-wallet'
+			'https://github.com/atshelchin/vela-wallet'
 		]);
 		// Spec 111 D10: no usage-statistics switch anywhere.
 		expect(view.root.querySelector('[role="switch"]')).toBe(null);

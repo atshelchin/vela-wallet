@@ -20,7 +20,7 @@ showed. Its bytes are checked before every signature.
 
 <Callout type="info" title="Last verified December 2026">
 Spec 111 B18. The older Trusted Signer page (sign.getvela.app) is retired; the
-full threat model is <a href="https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>.
+full threat model is <a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>.
 </Callout>
 
 ## Where you confirm

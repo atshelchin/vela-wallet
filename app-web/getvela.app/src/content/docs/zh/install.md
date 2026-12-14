@@ -59,15 +59,18 @@ Chrome 都会这样提示，可以直接关掉。请确认你加载的文件夹�
 
 ## 核对你下载到的东西
 
-[GitHub 发布页](https://github.com/mondaylabsltd/vela-wallet/releases)上的每个版本都带有一个 `SHA256SUMS`
+[GitHub 发布页](https://github.com/atshelchin/vela-wallet/releases)上的每个版本都带有一个 `SHA256SUMS`
 文件。校验值只能告诉你两个文件一模一样，却不能告诉你这个文件是谁做的——
 何况那份校验值清单，就挂在下载链接的同一个页面上。所以我们附在每个版本上的每个文件（包括扩展的 zip）还带一份**构建证明**：
 发布工作流会签署一份声明，写明文件、提交和这次运行，由 GitHub 保存。
 用 [GitHub CLI](https://cli.github.com) 一条命令就能核对（先用 `gh auth login` 登录一次；核对本身免费）：
 
 ```bash
-gh attestation verify vela-wallet-extension-0.9.4.zip --repo mondaylabsltd/vela-wallet
+gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet
 ```
+
+0.9.12 及更早的版本发布时，仓库名还是 `mondaylabsltd/vela-wallet`，构建证明里记的是这个名字，
+核对它们时用 `--repo mondaylabsltd/vela-wallet`。
 
 它会告诉你这个文件由谁、从哪个提交构建，核不上就报错。
 这个答案不需要你的电脑先信任我们：签名是 GitHub 在发布时做的，别人把文件重新传到某个地方，是签不出来的。
@@ -106,7 +109,7 @@ Vela 用**通行密钥**签名，近几年的设备几乎都支持：
 
 - **getvela.app**——本站，以及浏览器扩展的下载
 - **wallet.getvela.app**——网页钱包
-- **github.com/mondaylabsltd**——代码和发布包
+- **github.com/atshelchin/vela-wallet**——代码和发布包
 
 <Callout type="warning" title="安装前先核对">
 如果有任何东西把你引到别处去“安装 Vela”或“验证钱包”，请停下——应用商店也一样：Vela 没有在任何商店上架，

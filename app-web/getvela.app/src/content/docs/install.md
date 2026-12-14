@@ -71,7 +71,7 @@ passkeys, so the same keys open the same address.
 ## Verify what you downloaded
 
 Every release on the
-[GitHub releases page](https://github.com/mondaylabsltd/vela-wallet/releases)
+[GitHub releases page](https://github.com/atshelchin/vela-wallet/releases)
 carries a `SHA256SUMS` file. A checksum tells you that two files are identical. It cannot tell you who made
 the file — and the list of checksums sits on the same page as the download. So
 every file we attach to a release, the extension's zip included, is also
@@ -82,8 +82,12 @@ Checking it takes one command with the
 check is free):
 
 ```bash
-gh attestation verify vela-wallet-extension-0.9.4.zip --repo mondaylabsltd/vela-wallet
+gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet
 ```
+
+Releases up to 0.9.12 were published while the repository was named
+`mondaylabsltd/vela-wallet`; their attestations carry that name, so check them with
+`--repo mondaylabsltd/vela-wallet`.
 
 It prints who built the file and from which commit, or it fails. Nothing on your
 machine has to trust us for that answer: the signature is GitHub's, made when the
@@ -127,7 +131,7 @@ the web wallet and the extension support.
 
 - **getvela.app** — this site, and the extension's download
 - **wallet.getvela.app** — the web wallet
-- **github.com/mondaylabsltd** — the code and release packages
+- **github.com/atshelchin/vela-wallet** — the code and release packages
 
 <Callout type="warning" title="Check before you install">
 If anything sends you elsewhere to "install Vela" or to "verify your wallet",

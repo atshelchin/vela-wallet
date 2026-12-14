@@ -11,11 +11,11 @@ Last verified on 8 November 2026, against commit `eebc246f4` and release v0.9.8;
 feature that branch carried was removed before release (spec 111, December 2026), and with it
 the contracts only it used. Each audit date and finding below
 was checked against the cited report. If you find an error, tell us and we will fix it. To
-report a vulnerability, see the [security policy](https://github.com/mondaylabsltd/vela-wallet/blob/main/SECURITY.md).
+report a vulnerability, see the [security policy](https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md).
 The "Gaps in Vela's own defences" list and the advisories table were re-checked on 12 November
 2026 against commit `dff291256`. The threat model, which cites the code and tests for each claim
 and lists every known gap, is
-[SECURITY-MODEL.md](https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md).
+[SECURITY-MODEL.md](https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md).
 
 ## The funds path
 
@@ -217,9 +217,9 @@ trade-off:
 
 Vulnerabilities that affected, or could have affected, Vela users. Each advisory
 gives the affected versions, the fix commit, a timeline and workarounds. Full
-text: [docs/security/advisories](https://github.com/mondaylabsltd/vela-wallet/tree/main/docs/security/advisories).
+text: [docs/security/advisories](https://github.com/atshelchin/vela-wallet/tree/main/docs/security/advisories).
 Once published, they also appear under the repository's
-[security advisories](https://github.com/mondaylabsltd/vela-wallet/security/advisories).
+[security advisories](https://github.com/atshelchin/vela-wallet/security/advisories).
 
 | ID            | Issue                                                                                                                                                         | Severity | Status                                                                                                                                                                                                                                                                                                                              |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -228,7 +228,7 @@ Once published, they also appear under the repository's
 | VELA-2026-003 | getvela.app's app-association files let development and demo Android and iOS apps request getvela.app passkeys. Found by an internal review.                  | Medium   | Fixed and deployed on 7 November 2026; no known exploitation                                                                                                                                                                                                                                                                        |
 
 Internal incidents that put no user's keys or funds at risk are recorded in
-[docs/security/incidents.md](https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/security/incidents.md).
+[docs/security/incidents.md](https://github.com/atshelchin/vela-wallet/blob/main/docs/security/incidents.md).
 
 ## Check it yourself
 

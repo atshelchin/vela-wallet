@@ -813,7 +813,7 @@
 
 - **测什么**：验证 bug 上报通过后台 getvela.app/api/bug-report endpoint 成功提交时，显示 GitHub issue URL 和号码（不丢失用户输入），且用户可点击查看 issue。
 - **怎么测**：1) Settings > Feedback 打开对话框。2) 输入描述（如"Test report from wallet"）和可选步骤。3) 点击 "Send report"。4) 等待 submitting 状态完成。5) 观察弹窗：如果成功（后台可达），应显示 "Report sent!" 和 issue 号（如 #42）以及 "View issue" 按钮。6) 点击按钮验证是否跳转到 GitHub issue。7) 如果多次提交相同描述，验证是否 dedup 到同一 issue（预期 API 返回 deduped=true）。
-- **预期结果**：弹窗显示成功状态，包含 GitHub issue URL（https://github.com/mondaylabsltd/vela-wallet/issues/NN）和号码；用户输入的描述仍保留在模态框内（如果用户想重新提交）。点击 "View issue" 可在浏览器打开链接。
+- **预期结果**：弹窗显示成功状态，包含 GitHub issue URL（https://github.com/atshelchin/vela-wallet/issues/NN）和号码；用户输入的描述仍保留在模态框内（如果用户想重新提交）。点击 "View issue" 可在浏览器打开链接。
 - **边界/异常**：测试网络超时时的降级（见后续用例）；尝试提交空描述（"   "），验证 "Send" 按钮保持禁用，不会调用 API。
 - **源码参考**：`src/services/bug-report.ts:110-152, src/components/ui/BugReportModal.tsx:42-49,52-68`
 

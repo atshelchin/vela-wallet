@@ -158,7 +158,7 @@ fee.
 By default every network uses **Vela's relay**, and the fee goes to Vela. You can
 point the wallet at a different relay under **Settings → Service endpoints**; one address serves every built-in network, and a custom network
 keeps the relay address it was added with. The relay must be
-[vela-relay](https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay) — Vela's or one you
+[vela-relay](https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay) — Vela's or one you
 run — because the wallet asks for its fee quote with a Vela-specific method that
 generic bundlers such as Pimlico or Alchemy don't implement. Whoever runs the
 relay you use receives the fee; the [self-hosting guide](/docs/self-hosting#relay)

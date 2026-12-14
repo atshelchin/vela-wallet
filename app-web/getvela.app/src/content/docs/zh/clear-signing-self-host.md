@@ -15,7 +15,7 @@ Vela 会在你批准前解码每一笔交易，但解码和构建交易的是同
 所以 Vela 让你在 **SignThis** 中确认：一个独立的单页签名器，它自己读取请求、展示每一部分，只签它展示过的内容。每次签名前都会逐字节校验这个页面。
 
 <Callout type="info" title="最后核实于 2026 年 12 月">
-Spec 111 B18。旧的可信签名页（sign.getvela.app）已停用；完整的威胁模型见 <a href="https://github.com/mondaylabsltd/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>。
+Spec 111 B18。旧的可信签名页（sign.getvela.app）已停用；完整的威胁模型见 <a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>。
 </Callout>
 
 ## 在哪里确认

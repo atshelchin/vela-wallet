@@ -64,13 +64,13 @@ function github(
 		if (url.endsWith('/releases/latest')) {
 			return new Response(null, {
 				status: 302,
-				headers: { Location: 'https://github.com/mondaylabsltd/vela-wallet/releases' }
+				headers: { Location: 'https://github.com/atshelchin/vela-wallet/releases' }
 			});
 		}
 		if (url.endsWith('/releases.atom')) {
 			return new Response(
-				`<feed><entry><link href="https://github.com/mondaylabsltd/vela-wallet/releases/tag/v0.9.3"/></entry>` +
-					`<entry><link href="https://github.com/mondaylabsltd/vela-wallet/releases/tag/v0.9.2"/></entry></feed>`
+				`<feed><entry><link href="https://github.com/atshelchin/vela-wallet/releases/tag/v0.9.3"/></entry>` +
+					`<entry><link href="https://github.com/atshelchin/vela-wallet/releases/tag/v0.9.2"/></entry></feed>`
 			);
 		}
 		if (url.endsWith('/SHA256SUMS')) return new Response(sums);
@@ -363,9 +363,7 @@ describe('serveDownload', () => {
 		gh.state.down = true;
 		const res = await serveDownload('extension', get(), depsWith({ fetch: gh.fetcher }));
 		expect(res.status).toBe(302);
-		expect(res.headers.get('Location')).toBe(
-			'https://github.com/mondaylabsltd/vela-wallet/releases'
-		);
+		expect(res.headers.get('Location')).toBe('https://github.com/atshelchin/vela-wallet/releases');
 	});
 });
 

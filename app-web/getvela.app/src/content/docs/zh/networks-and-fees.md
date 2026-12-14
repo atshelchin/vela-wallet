@@ -123,7 +123,7 @@ vela-relay 部署都能用，包括[你自己运行的](/zh/docs/self-hosting#re
 ## 中继由谁运营，手续费归谁
 
 默认情况下每条网络都使用 **Vela 的中继**，手续费归 Vela。你可以在 **设置 → 服务节点** 里让钱包指向别的中继；一个地址服务所有内置网络，自定义网络则沿用添加时记录
-的中继地址。中继必须是 [vela-relay](https://github.com/mondaylabsltd/vela-wallet/tree/main/services/vela-relay)——
+的中继地址。中继必须是 [vela-relay](https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay)——
 Vela 的或你自己运行的——因为钱包用一个 Vela 专有的方法获取手续费报价，Pimlico、Alchemy
 等通用打包器没有实现它。你用谁的中继，手续费就归谁；[自托管指南](/zh/docs/self-hosting#relay)
 讲了如何自己运行一个。

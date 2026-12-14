@@ -3,7 +3,7 @@
 | GHSA form field | Value |
 | --- | --- |
 | Title | Typed-data signing request could preview one EIP-712 message and sign another |
-| Ecosystem / package | Other / `mondaylabsltd/vela-wallet` (web wallet, Chrome extension, desktop, Trusted Signer page; iOS and Android source) |
+| Ecosystem / package | Other / `atshelchin/vela-wallet` (web wallet, Chrome extension, desktop, Trusted Signer page; iOS and Android source) |
 | Affected versions | `<= 0.9.5` (verified at v0.9.3, v0.9.4, v0.9.5; see "Affected versions") |
 | Patched versions | `0.9.6` |
 | Severity | High (Vela's assessment, explained below); CVSS 3.1 base 5.3 |

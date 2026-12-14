@@ -104,7 +104,7 @@ npm --prefix scripts run check:expo-residue   # the Expo tree stays retired (fai
 | | Packages | Stores | Build it yourself |
 | --- | --- | --- | --- |
 | **Web** | nothing to install — [wallet.getvela.app](https://wallet.getvela.app/) | — | [Build for Web](#build-for-web-cloudflare-workers) |
-| **Browser extension** (Chrome) | [GitHub Releases](https://github.com/mondaylabsltd/vela-wallet/releases), free, loaded unpacked; the release package keeps the manifest's fixed `key`, so the extension id is the same on every install | none — not on the Chrome Web Store (owner, 2026-12-06) | [extension/](../app-web/vela-wallet/extension/README.md) |
+| **Browser extension** (Chrome) | [GitHub Releases](https://github.com/atshelchin/vela-wallet/releases), free, loaded unpacked; the release package keeps the manifest's fixed `key`, so the extension id is the same on every install | none — not on the Chrome Web Store (owner, 2026-12-06) | [extension/](../app-web/vela-wallet/extension/README.md) |
 
 There are no iOS, Android or desktop apps (spec 111, D8, D9). A phone or a computer reaches the wallet in its browser at wallet.getvela.app.
 
@@ -115,8 +115,8 @@ Why no stores: an app store must never be a precondition for a person to reach t
 A `SHA256SUMS` file says two files are identical; it cannot say who made either of them, and it sits on the same page as the download. So every file `release.yml` attaches is also **attested** ([spec 081](../specs/081-audit-product-gaps/spec.md), FR-012) in the `publish` job — the one place in the whole release where every artifact exists together. The job asks for `id-token: write` and `attestations: write`, and `actions/attest-build-provenance@v2` signs a statement naming the commit, the workflow and the run. It is deliberately not in the packaging workflow: a reusable workflow cannot exceed its caller's permissions, and that workflow also runs on pull requests, where there is nothing to attest.
 
 ```bash
-gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo mondaylabsltd/vela-wallet \
-  --signer-workflow mondaylabsltd/vela-wallet/.github/workflows/release.yml
+gh attestation verify vela-wallet-extension-X.Y.Z.zip --repo atshelchin/vela-wallet \
+  --signer-workflow atshelchin/vela-wallet/.github/workflows/release.yml
 ```
 
 **Attestation is not code signing.** It says the file is the one this repository published; it is not a certificate the browser or operating system knows.

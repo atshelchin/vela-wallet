@@ -58,7 +58,7 @@
 {#if sheet.footerLink !== undefined}
 	<a
 		class="footer-link"
-		href="https://github.com/mondaylabsltd/vela-wallet/issues"
+		href="https://github.com/atshelchin/vela-wallet/issues"
 		target="_blank"
 		rel="noreferrer noopener"
 	>

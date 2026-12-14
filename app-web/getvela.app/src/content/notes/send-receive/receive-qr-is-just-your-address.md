@@ -18,7 +18,7 @@ sources:
   - specs/090-receive-network-qr/spec.md#L34-L56
   - rust/crates/vela-core/i18n/locales/en/receive.json#L77-L78
   - app-web/vela-wallet/src/lib/flows/screens/ReceiveQr.svelte#L92-L121
-  - https://github.com/mondaylabsltd/vela-wallet/issues/208
+  - https://github.com/atshelchin/vela-wallet/issues/208
 docs: send-and-receive
 draft: true
 ---

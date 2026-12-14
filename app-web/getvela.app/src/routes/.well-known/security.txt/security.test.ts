@@ -7,13 +7,13 @@ import { GET } from './+server';
 
 const EXPECTED = `# Vela Wallet: how to report a security vulnerability (RFC 9116).
 # Please do not open public issues for security problems.
-Contact: https://github.com/mondaylabsltd/vela-wallet/security/advisories/new
+Contact: https://github.com/atshelchin/vela-wallet/security/advisories/new
 # The address below is being set up and is not confirmed yet. Until it is, use the link above.
 Contact: mailto:security@getvela.app
 Expires: 2027-11-01T00:00:00.000Z
 Preferred-Languages: en, zh
 Canonical: https://getvela.app/.well-known/security.txt
-Policy: https://github.com/mondaylabsltd/vela-wallet/blob/main/SECURITY.md
+Policy: https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md
 `;
 
 /** The `Name: value` lines, comments dropped (RFC 9116 §2.3). */
@@ -43,7 +43,7 @@ describe('/.well-known/security.txt (getvela.app)', () => {
 			.filter(([name]) => name === 'Contact')
 			.map(([, value]) => value);
 		expect(contacts).toEqual([
-			'https://github.com/mondaylabsltd/vela-wallet/security/advisories/new',
+			'https://github.com/atshelchin/vela-wallet/security/advisories/new',
 			'mailto:security@getvela.app'
 		]);
 	});

@@ -269,7 +269,7 @@ environment.
 ## Releases
 
 The relay lives in `services/vela-relay` of the
-[Vela Wallet repository](https://github.com/mondaylabsltd/vela-wallet), its only source since
+[Vela Wallet repository](https://github.com/atshelchin/vela-wallet), its only source since
 it moved there with its full history; its workflows are that repository's
 `.github/workflows/vela-relay.yml` (CI) and `vela-relay-release.yml`.
 

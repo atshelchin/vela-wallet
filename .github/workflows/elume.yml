@@ -87,6 +87,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      # crux's TypeScript generator (elume-typegen) shells out to `pnpm install && tsc`.
+      - run: corepack enable pnpm
       - run: bun install --frozen-lockfile
       - name: Check (worker types, the core built to wasm, svelte-check)
         run: bun run check

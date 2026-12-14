@@ -350,7 +350,7 @@ fn rpc_router() -> Router {
         .route("/v1/treasury", get(crate::app::handlers::treasury::address))
         .with_state(AppState::with_settlement_recipient(
             &[],
-            Some("0xee2cca98ecbff34663591a925968fa4db5a1f0dd".into()),
+            Some("0x3e59292e18417f814112f731e7163534c6d2fe3c".into()),
         ))
 }
 
@@ -421,7 +421,7 @@ async fn the_router_answers_conform() {
 
 #[test]
 fn the_rest_answers_conform() {
-    let treasury = "0xee2cca98ecbff34663591a925968fa4db5a1f0dd";
+    let treasury = "0x3e59292e18417f814112f731e7163534c6d2fe3c";
     for (chain_id, balance) in [
         (1, json!("0x2386f26fc10000")),
         (4217, json!(format!("0x{:064x}", 0))),

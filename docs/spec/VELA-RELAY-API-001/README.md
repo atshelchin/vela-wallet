@@ -70,8 +70,12 @@ these definitions.
   operator's own, Alchemy, or its chain directory) — the six networks VELA-ACCOUNT-001 A.6 lists
   and their testnets among them. `GET /v1/treasury/{chainId}` answers `404` with a `reason` for a
   chain it cannot serve (§6); a client SHOULD ask before it has the person sign.
-- Each upstream RPC call the relay makes in a request has a 1 s deadline; the gas price has a
-  2.8 s budget in all.
+- Each upstream RPC call the relay makes in a request has a deadline: 5 s by default,
+  `VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS` (1 to 60,000 ms; both deployments). The gas price has a
+  2.8 s budget in all. A node that has to fetch cold state — the first read of a chain or an
+  account after a relay or a node starts, a test fork's first touch of an account — can outlast
+  it; the relay then answers `-32000 … temporarily unavailable` and rests that endpoint for 30 s.
+  A client retries (§8): after a cold start this is the normal path, not a fault.
 
 ## 3. Methods
 
@@ -96,9 +100,22 @@ method can answer, are in `openrpc.json`. Rules that a schema cannot say are her
   refused (`-32602`). `factory` and `factoryData` are the account's initCode; a client sends them
   only while the account has no code on the operation's chain (VELA-ACCOUNT-001 A.6).
 - **entryPoint** MUST be EntryPoint v0.7, `0x0000000071727De22E5E9d8BAf0edAc6f37da032` (any case).
-- **The estimate's signature** MUST have the real signature's length (VELA-ACCOUNT-001 A.8: a
-  37-byte authenticatorData with flags `0x05`, dummy r and s), or the gas of the signature check is
-  under-estimated.
+- **The estimate's signature** MUST have the real signature's length (VELA-ACCOUNT-001 A.8,
+  A.13.6: a 37-byte authenticatorData with flags `0x05`, the endpoint's own `clientDataFields`
+  `"origin":"<origin>","crossOrigin":false`, dummy r and s), or the gas of the signature check is
+  under-estimated. The real `clientDataFields` may be longer than that dummy's — Chromium sometimes
+  appends `,"other_keys_can_be_added_here":"…"`, 109 bytes — and the estimate covers up to
+  **256 bytes** more without any margin from the client: its `preVerificationGas` carries 10 % of
+  itself and at least 5,000 gas over the calldata it measured, and 256 bytes of calldata cost at
+  most 4,096 gas; its `verificationGasLimit` is 1.5 × the validation it measured, where 256 bytes
+  more hashing costs a few hundred gas. A client MUST NOT submit a signature more than 256 bytes
+  longer than its estimate's dummy: it estimates again with a dummy of that length.
+- **The estimate's state.** The relay simulates with the sender's native balance set to a large
+  value, whatever the client sends, so an amount of the coin never makes an estimate fail; an
+  amount of a token the sender does not hold does (`-32500`, its revert reason in `data`). The
+  optional `stateOverrides` (geth's format: per address `balance`, `nonce`, `code`, `state`,
+  `stateDiff`) are passed to the node with the relay's own; a client that knows a token's storage
+  layout MAY set its balance slot there. §4.5 is the rule that needs no such knowledge.
 - **submissionTier** is a speed by **name**, `slow`, `standard` or `fast`; never a wei figure. An
   unknown name is refused (`-32602`) before anything else. Absent or null: the relay's own pace.
   The relay resolves the name against the base fee it reads when it signs, clamped to what the
@@ -129,33 +146,58 @@ the account signed: the relay cannot change it, and a client cannot claim a diff
 
 ### 4.2 The price
 
-What the relay requires of each operation, judged when it signs the bundle (services/vela-relay
-`docs/fees.md` §1):
+This section is the one place the fee a client pays is defined; VELA-ACCOUNT-001 (A.7, A.13.6)
+refers to it.
+
+**What the relay requires** of each operation, judged when it signs the bundle:
 
 ```text
 required = max( markup × settlementGas × cap , floor )
 ```
 
 `markup` is the operator's settlement markup (default 1.1×), `cap` the `maxFeePerGas` of the outer
-transaction (the named tier's), and `floor` the minimum of §4.4. A client SHOULD pay
+transaction (the named tier's), `floor` the minimum of §4.4, and `settlementGas` the gas the relay
+bills the operation for: on a chain whose fee it can measure in a simulation (Ethereum and its
+testnets, BNB Chain, Polygon, Gnosis), the gas the bundle uses plus the relay's buffer; on every
+other chain the operation's share of the gas limit of the transaction the relay signs. The second
+kind are chains that charge for gas in a way a simulation does not report — the OP Stack's separate
+L1 data fee (Base), an L1 cost inside the gas units (Arbitrum) — and every chain the relay has not
+measured (Arc among them). There the relay publishes no `settlementGas` and no `inBandFeePerGas`,
+since a figure from a simulation would under-charge, and the client's formula below pays on the
+limits instead.
+
+**What a client pays** — the fee leg's amount, `F`, for the tier `t` it names on
+`eth_sendUserOperation`, in the asset of one row of the quote (§4.3):
 
 ```text
-fee = max( settlementGas × inBandFeePerGas[tier] , its own reading of the same formula , minimumAmount )
+With settlementGas (eth_estimateUserOperationGas) and inBandFeePerGas[t] (pimlico_getUserOperationGasPrice):
+  N = settlementGas × inBandFeePerGas[t]
+Without them:
+  N = 3 × (verificationGasLimit + callGasLimit + preVerificationGas) × max(G, networkFeePerGas[t])
+      over the limits the operation is signed with
+
+In the native coin:        F = max(N, minimumAmount of the native row)
+In a stablecoin row S:     F = max(⌈N × usdPrice(native) × 10^decimals(S) ÷ (10^decimals(native) × usdPrice(S))⌉,
+                                   minimumAmount of S)
 ```
 
-with `settlementGas` from `eth_estimateUserOperationGas`, `inBandFeePerGas[tier]` from
-`pimlico_getUserOperationGasPrice` for the tier it then names on `eth_sendUserOperation`, and
-`minimumAmount` from the quote row of the asset it pays in. Where the relay publishes no
-`settlementGas` (a chain billed on the outer gas limit, or an execution it could not measure), the
-client pays `3 × (verificationGasLimit + callGasLimit + preVerificationGas) × max(its own gas
-price, networkFeePerGas)`, at least `minimumAmount`. A stablecoin fee is the native figure at the
-quote's `usdPrice`, rounded up, at least the stablecoin row's `minimumAmount`.
-
-A client SHOULD refuse a relay figure far above its own reading of the chain (the Vela wallet
-refuses `networkFeePerGas` above three times its own gas price) and SHOULD re-quote a quote older
-than a block before the person signs. An operation whose fee no longer funds its tier is repriced
-down to what it funds, then held, and finally rejected with `rejection_reason` `fee_below_market`:
-never sent at a loss, never sent above what was signed.
+- `G` is the client's **own gas price**: `eth_gasPrice` of the operation's chain, read through the
+  client's own RPC, not the relay's. It is the only reading of the client's own the formula uses.
+- `usdPrice(native)` and `usdPrice(S)` are the `usdPrice` of the native row and of the row `S` of
+  the same quote (today `"1"` on every stablecoin row). A stablecoin fee is floored at its own row's
+  `minimumAmount`, never at the native one converted. With no native price (`usdPrice` null) the
+  quote has no stablecoin rows and the fee is paid in the coin.
+- A client MUST NOT pay less than `F`, and MAY pay more (the Vela wallet adds headroom of its own);
+  the relay keeps the whole amount signed, whatever the operation uses.
+- **The bound.** A client MUST refuse to sign when the relay's `networkFeePerGas[t]` is above
+  `3 × G`: a relay figure that far above the chain's own is not paid.
+- **Freshness.** A client reads the gas price, the estimate and the quote again for each
+  operation, and builds the operation it has signed from readings less than one block old (12 s on
+  Ethereum). Once signed the fee is fixed. Each tier's cap leaves headroom over the base fee — it
+  still funds the whole tier after the base fee rises 20 % (`slow`, `standard`) or 40 % (`fast`) —
+  so a signed fee survives a market that moves while the person confirms; when the market outruns it, the operation is repriced down to what it funds,
+  held, and finally rejected `fee_below_market` (§7) — never sent at a loss, never above what was
+  signed — and the client quotes, builds and asks again.
 
 ### 4.3 The assets accepted, per chain
 
@@ -170,9 +212,13 @@ relay accepts a fee in, each with the account's balance:
   at `"1"` — on Vela's networks USDC, USDT (USDT0), DAI and PYUSD where the directory lists them;
 - on **Tempo**, pathUSD only, and the operation names it as `feeToken`.
 
-`recipient` is the same on every row and every chain: the relay's settlement recipient. Rows are
-ordered by `usdBalance`, largest first. A client MUST pay to that `recipient`, in an asset of the
-list.
+`recipient` is the same on every row and every chain: the relay's settlement recipient, which
+comes from the deployment's configuration (the address of its `OPERATOR_SECRET`, which
+`VELA_RELAY_SETTLEMENT_RECIPIENT` may state), so each deployment has its own; `GET /v1/treasury`
+answers it too. Rows are ordered by `usdBalance`, largest first. A client MUST pay to the
+`recipient` of the quote it priced with, in an asset of that quote's rows — never to an address
+from a document — and offers the person only the assets of those rows, which differ by chain and
+by relay.
 
 ### 4.4 The minimum
 
@@ -181,6 +227,29 @@ native coin at `usdPrice`, rounded up and never under `0.000001` of the coin; `0
 when there is no price; `0.01` of a stablecoin or of pathUSD. Admission (§5) already refuses less
 than `0.000001` native coin or `0.01` of an accepted stablecoin (`-32500`); the executor then
 requires `$0.01` at its own price, accepting down to 90 % of it.
+
+### 4.5 Pricing before the account is funded
+
+A person often has to fund an account before its operation can be built: a first operation on
+Ethereum, a transfer of a token the account does not hold yet. The fee is still priced first, so
+that the client can say how much to send:
+
+1. **The draft.** As for any estimate (§3), with one difference: every token amount the account
+   does not hold yet is 0 — `transfer(to, 0)` for a token the operation sends, and the
+   placeholder fee leg `transfer(sender, 0)` when the fee is paid in a token. EIP-20 transfers of
+   0 succeed, and the relay already holds the sender's coin balance high (§3), so the estimate
+   does not revert for want of funds. (A token whose `transfer` of 0 reverts is priced with
+   `stateOverrides` on its balance slot, or after funding.)
+2. **The price**: §4.2's formula over that estimate.
+3. **What to ask for**: `2 × F`, plus what the operation sends, in the asset of the row the fee
+   will be paid in. The factor covers the two ways the real fee exceeds this one: the gas price
+   can rise before the person signs, and the real operation uses more gas than the zero-amount
+   draft (a transfer to a new holder writes a balance from zero, about 25,000 gas, which the draft
+   does not; on a chain billed on limits, the fee follows the signed limits). What the fee does
+   not use stays in the account.
+4. **Once funded**, the client MUST estimate and price again with the real amounts, and build the
+   operation it has signed only from that. If the account then holds less than the fee plus what
+   it sends, it asks for the difference, with the same factor.
 
 ## 5. Admission (`eth_sendUserOperation`)
 
@@ -299,7 +368,7 @@ operation is `queued`, `not_submitted` or `rejected` it may carry `last_executor
 | `-32500` | `UserOperation simulation failed` | the estimate reverts (`data`: the decoded reason), or the fee leg is missing or below the admission minimum (`data`: which) |
 | `-32040` | see §5.4 | the sender has no code on Ethereum |
 | `-32041` | see §5.4 | Ethereum could not be read for §5.4 |
-| `-32000` | `bundler backend is not configured`, `all gas price RPC sources failed`, `gas price RPC request timed out`, `in-band gas quote is temporarily unavailable`, `UserOperation queue is temporarily unavailable`, `UserOperation status store is temporarily unavailable`, `UserOperation simulation is temporarily unavailable`, `bundler mempool is full` | the relay cannot answer now; retry |
+| `-32000` | `bundler backend is not configured`, `all gas price RPC sources failed`, `gas price RPC request timed out`, `in-band gas quote is temporarily unavailable`, `UserOperation queue is temporarily unavailable`, `UserOperation status store is temporarily unavailable`, `UserOperation simulation is temporarily unavailable`, `bundler mempool is full` | the relay cannot answer now; retry — after a cold start (§2) the first read often answers this: retry after 5 s, then after 30 s |
 
 A `-32000` answer to `eth_sendUserOperation` means nothing was admitted, except that a lost queue
 acknowledgement may still admit the operation: a client follows the operation by its own computed
@@ -334,11 +403,14 @@ operation on Ethereum, fee in ETH); the gas prices are Ethereum at block 26,149,
 ```
 
 ```json
-{"jsonrpc":"2.0","id":2,"result":[{"recipient":"0xee2cca98ecbff34663591a925968fa4db5a1f0dd","asset":"native","feeToken":null,
+{"jsonrpc":"2.0","id":2,"result":[{"recipient":"0x3e59292e18417f814112f731e7163534c6d2fe3c","asset":"native","feeToken":null,
   "decimals":18,"symbol":"ETH","balance":"0x0","usdPrice":"3000.12","usdBalance":"0","minimumAmount":"0x3081233c8d6"}]}
 ```
 
-`minimumAmount` is `$0.01` at $3000.12, rounded up: 3,333,200,005,334 wei.
+`minimumAmount` is `$0.01` at $3000.12, rounded up: 3,333,200,005,334 wei. The `recipient` is the
+answering deployment's own (§4.3: from its configuration); this one is what Vela's relay at
+`https://vela-relay-cf.getvela.app` answered on 14 December 2026, the same as in VELA-ACCOUNT-001
+A.13.14. It is an example, not a value to pay to: a client pays the recipient its own quote names.
 
 **The submission** — `eth_sendUserOperation [op, entryPoint, "standard"]` with the vector operation
 (`openrpc.json`, example `first-operation-on-ethereum`) is answered with its userOpHash,
@@ -410,4 +482,16 @@ amendments; errors in this text are corrected by errata, below. Neither rewrites
 
 ### Amendments and errata
 
-None.
+- **2026-12-14, amendment 1** (spec 111 D16, from the first agent acceptance run). Clarifications;
+  no request or answer changes meaning:
+  - §4.2 is now the one statement of the fee a client pays: one formula, `G` (the client's own gas
+    price) defined, the stablecoin conversion over both rows' `usdPrice`, one freshness rule, and
+    why some chains carry no `settlementGas`. The former "its own reading of the same formula"
+    is dropped from the payment; a client's own reading bounds the relay's figure instead.
+  - §4.5 (new): pricing before the account is funded, and the funding factor.
+  - §3: the estimate's state (the sender's coin balance, `stateOverrides`) and the headroom for a
+    longer `clientDataFields` (256 bytes).
+  - §2: the upstream deadline is configurable (`VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`, default
+    5 s; it was a fixed 1 s, 2 s on Workers), and a `-32000` after a cold start is retried.
+  - §4.3, §9: the fee recipient is each deployment's configuration; the example's is Vela's
+    relay's of 14 December 2026 (it showed a test configuration's before).

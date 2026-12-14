@@ -141,7 +141,7 @@
 		{
 			"name": "eth_estimateUserOperationGas",
 			"summary": "Estimate an in-band UserOperation's gas limits, and the gas its fee is billed against.",
-			"description": "Simulates the operation with EntryPoint v0.7 simulation code injected by state override; the fee fields must be zero. Does not require or check the fee leg. The answer's settlementGas is the Vela extension §4.2 prices the fee with.",
+			"description": "Simulates the operation with EntryPoint v0.7 simulation code injected by state override; the fee fields must be zero. Does not require or check the fee leg. The sender's native balance is set high for the simulation, whatever the client sends, so a coin amount never makes it fail; a token amount the sender does not hold does (SimulationFailed). The answer's settlementGas is the Vela extension §4.2 prices the fee with; the signature must have the real one's length (§3: up to 256 bytes more is covered). Before the account is funded, see §4.5.",
 			"paramStructure": "by-position",
 			"params": [
 				{
@@ -170,7 +170,8 @@
 								"type": "null"
 							}
 						]
-					}
+					},
+					"description": "Geth's state override set, passed to the node beside the relay's own overrides (the sender's balance and the EntryPoint's simulation code always win)."
 				}
 			],
 			"result": {
@@ -363,7 +364,7 @@
 						"name": "quotes",
 						"value": [
 							{
-								"recipient": "0xee2cca98ecbff34663591a925968fa4db5a1f0dd",
+								"recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
 								"asset": "native",
 								"feeToken": null,
 								"decimals": 18,
@@ -1177,7 +1178,7 @@
 								"$ref": "#/components/schemas/Address"
 							}
 						],
-						"description": "Where the fee leg pays: the relay's settlement recipient."
+						"description": "Where the fee leg pays: the relay's settlement recipient, the same on every row and chain. It comes from the deployment's configuration (the address of OPERATOR_SECRET, which VELA_RELAY_SETTLEMENT_RECIPIENT may state): each deployment has its own."
 					},
 					"asset": {
 						"enum": [

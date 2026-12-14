@@ -32,8 +32,8 @@ to the token's storage, so the operation uses a little more gas.
 
 A stablecoin fee is still useful when you hold none of the network's coin, because you can send
 without buying any. It needs a price, though. If the relay has no price for the network's coin,
-there is nothing to convert at, so a stablecoin can't pay the fee on that network. On Tempo, which
-has no native coin, every fee is paid in pathUSD.
+there is nothing to convert at, so a stablecoin can't pay the fee on that network. On Tempo (a network you
+add yourself), which has no native coin, every fee is paid in pathUSD.
 
 ## Which coin Vela picks
 

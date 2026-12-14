@@ -33,5 +33,9 @@ describe('search', () => {
 		expect(search(BUILTIN_HITS, 'Ethereum')[0]?.chainId).toBe(1);
 		// A chain Vela does not ship has no entry to suggest; its RPC URL is the way in.
 		expect(search(BUILTIN_HITS, '777777')).toEqual([]);
+		// Spec 111 D14: nor one it no longer ships.
+		expect(search(BUILTIN_HITS, 'gnosis')).toEqual([]);
+		expect(search(BUILTIN_HITS, '43114')).toEqual([]);
+		expect(BUILTIN_HITS).toHaveLength(12);
 	});
 });

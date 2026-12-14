@@ -65,42 +65,6 @@ export const BUILTIN_CHAINS: readonly BuiltinChain[] = [
 		shownByDefault: true
 	},
 	{
-		name: 'Avalanche',
-		chainId: 43114,
-		nativeSymbol: 'AVAX',
-		rpcUrl: 'https://api.avax.network/ext/bc/C/rpc',
-		explorerUrl: 'https://snowtrace.io',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Optimism',
-		chainId: 10,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://mainnet.optimism.io',
-		explorerUrl: 'https://optimistic.etherscan.io',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Monad',
-		chainId: 143,
-		nativeSymbol: 'MON',
-		rpcUrl: 'https://rpc.monad.xyz',
-		explorerUrl: 'https://monadscan.com',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Robinhood Chain',
-		chainId: 4663,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://rpc.mainnet.chain.robinhood.com',
-		explorerUrl: 'https://robinhoodchain.blockscout.com',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
 		name: 'Arc',
 		chainId: 5042,
 		nativeSymbol: 'USDC',
@@ -108,132 +72,6 @@ export const BUILTIN_CHAINS: readonly BuiltinChain[] = [
 		explorerUrl: 'https://explorer.arc.io',
 		testnet: false,
 		shownByDefault: true
-	},
-	{
-		name: 'X Layer',
-		chainId: 196,
-		nativeSymbol: 'OKB',
-		rpcUrl: 'https://rpc.xlayer.tech',
-		explorerUrl: 'https://www.oklink.com/xlayer',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Mantle',
-		chainId: 5000,
-		nativeSymbol: 'MNT',
-		rpcUrl: 'https://rpc.mantle.xyz',
-		explorerUrl: 'https://mantlescan.xyz',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Gnosis',
-		chainId: 100,
-		nativeSymbol: 'xDAI',
-		rpcUrl: 'https://rpc.gnosischain.com',
-		explorerUrl: 'https://gnosisscan.io',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Tempo',
-		chainId: 4217,
-		nativeSymbol: 'USD',
-		rpcUrl: 'https://rpc.mainnet.tempo.xyz',
-		explorerUrl: 'https://explore.tempo.xyz',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'World Chain',
-		chainId: 480,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://worldchain.drpc.org',
-		explorerUrl: 'https://worldscan.org',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Celo',
-		chainId: 42220,
-		nativeSymbol: 'CELO',
-		rpcUrl: 'https://forno.celo.org',
-		explorerUrl: 'https://celoscan.io',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Unichain',
-		chainId: 130,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://mainnet.unichain.org',
-		explorerUrl: 'https://uniscan.xyz',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Ink',
-		chainId: 57073,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://rpc-gel.inkonchain.com',
-		explorerUrl: 'https://explorer.inkonchain.com',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Soneium',
-		chainId: 1868,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://rpc.soneium.org',
-		explorerUrl: 'https://soneium.blockscout.com',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Kaia',
-		chainId: 8217,
-		nativeSymbol: 'KAIA',
-		rpcUrl: 'https://public-en.node.kaia.io',
-		explorerUrl: 'https://kaiascope.com',
-		testnet: false,
-		shownByDefault: true
-	},
-	{
-		name: 'Stable',
-		chainId: 988,
-		nativeSymbol: 'USDT0',
-		rpcUrl: 'https://rpc.stable.xyz',
-		explorerUrl: 'https://stablescan.xyz',
-		testnet: false,
-		shownByDefault: false
-	},
-	{
-		name: 'MegaETH',
-		chainId: 4326,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://megaeth.drpc.org',
-		explorerUrl: 'https://megaeth.blockscout.com',
-		testnet: false,
-		shownByDefault: false
-	},
-	{
-		name: 'Plume',
-		chainId: 98866,
-		nativeSymbol: 'PLUME',
-		rpcUrl: 'https://rpc.plume.org',
-		explorerUrl: 'https://explorer.plume.org',
-		testnet: false,
-		shownByDefault: false
-	},
-	{
-		name: 'XRPL EVM',
-		chainId: 1440000,
-		nativeSymbol: 'XRP',
-		rpcUrl: 'https://rpc.xrplevm.org',
-		explorerUrl: 'https://explorer.xrplevm.org',
-		testnet: false,
-		shownByDefault: false
 	},
 	{
 		name: 'Sepolia',
@@ -263,15 +101,6 @@ export const BUILTIN_CHAINS: readonly BuiltinChain[] = [
 		shownByDefault: true
 	},
 	{
-		name: 'OP Sepolia',
-		chainId: 11155420,
-		nativeSymbol: 'ETH',
-		rpcUrl: 'https://sepolia.optimism.io',
-		explorerUrl: 'https://sepolia-optimism.etherscan.io',
-		testnet: true,
-		shownByDefault: true
-	},
-	{
 		name: 'Polygon Amoy',
 		chainId: 80002,
 		nativeSymbol: 'POL',
@@ -290,29 +119,11 @@ export const BUILTIN_CHAINS: readonly BuiltinChain[] = [
 		shownByDefault: true
 	},
 	{
-		name: 'Avalanche Fuji',
-		chainId: 43113,
-		nativeSymbol: 'AVAX',
-		rpcUrl: 'https://api.avax-test.network/ext/bc/C/rpc',
-		explorerUrl: 'https://testnet.snowscan.xyz',
-		testnet: true,
-		shownByDefault: true
-	},
-	{
 		name: 'Arc Testnet',
 		chainId: 5042002,
 		nativeSymbol: 'USDC',
 		rpcUrl: 'https://rpc.testnet.arc.network',
 		explorerUrl: 'https://explorer.testnet.arc.io',
-		testnet: true,
-		shownByDefault: true
-	},
-	{
-		name: 'Tempo Moderato',
-		chainId: 42431,
-		nativeSymbol: 'USD',
-		rpcUrl: 'https://rpc.moderato.tempo.xyz',
-		explorerUrl: 'https://explore.testnet.tempo.xyz',
 		testnet: true,
 		shownByDefault: true
 	}
@@ -323,10 +134,9 @@ export const builtinChain = (chainId: number): BuiltinChain | undefined =>
 	BUILTIN_CHAINS.find((chain) => chain.chainId === chainId);
 
 /**
- * The built-in mainnets, as the landing page lists them. Twenty are in every
- * person's lists from the start (`shownByDefault`, the core's
- * `shown_by_default`); the last four are Vela networks all the same, added
- * back in Settings → Add network. `networks.test.ts` also fails on a
+ * The built-in mainnets, as the landing page lists them: the six of spec 111
+ * D14, every one in every person's lists from the start (`shownByDefault`,
+ * the core's `shown_by_default`). `networks.test.ts` also fails on a
  * `home.networks.heading` whose number no longer matches the shown ones. The
  * site said "12 networks" for a week after the wallet shipped 24 (spec 080);
  * this is the check that would have said so.

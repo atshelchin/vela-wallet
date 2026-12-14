@@ -40,7 +40,7 @@ change it afterwards.
    that puts your signed transaction on chain.
 
 2. Vela adds the fee as the last call in your transaction: a transfer of the network's coin to the
-   relay, or a stablecoin `transfer` to it. On Tempo the fee is paid in pathUSD.
+   relay, or a stablecoin `transfer` to it. On Tempo, a network you can add yourself, the fee is paid in pathUSD.
 
 3. You sign the whole transaction with one of your keys.
 

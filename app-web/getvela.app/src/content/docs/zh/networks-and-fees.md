@@ -1,7 +1,7 @@
 ---
 title: 网络与手续费
-description: 'Vela 默认显示的 20 条网络、如何添加其他网络、一笔交易的手续费到底怎么算、交给了谁，以及中继的 gas 用完时会发生什么。'
-source: 1ef83c9f2769
+description: 'Vela 内置的六条网络、如何添加其他网络、一笔交易的手续费到底怎么算、交给了谁，以及中继的 gas 用完时会发生什么。'
+source: 4e405d9b1a6d
 ---
 
 <script>
@@ -17,23 +17,24 @@ source: 1ef83c9f2769
 
 ## 内置网络
 
-Vela 默认显示 **20 条网络**，全部是主网：
+Vela 内置 **六条网络**，全部是主网：
 
-| 网络            | gas 用什么付   | 网络        | gas 用什么付          |
-| --------------- | -------------- | ----------- | --------------------- |
-| Ethereum        | ETH            | X Layer     | OKB                   |
-| BNB Chain       | BNB            | Mantle      | MNT                   |
-| Base            | ETH            | Gnosis      | xDAI                  |
-| Polygon         | POL            | Tempo       | pathUSD（没有原生币） |
-| Arbitrum        | ETH            | World Chain | ETH                   |
-| Avalanche       | AVAX           | Celo        | CELO                  |
-| Optimism        | ETH            | Unichain    | ETH                   |
-| Monad           | MON            | Ink         | ETH                   |
-| Robinhood Chain | ETH            | Soneium     | ETH                   |
-| Arc             | USDC（原生币） | Kaia        | KAIA                  |
+| 网络      | gas 用什么付   |
+| --------- | -------------- |
+| Ethereum  | ETH            |
+| BNB Chain | BNB            |
+| Base      | ETH            |
+| Polygon   | POL            |
+| Arbitrum  | ETH            |
+| Arc       | USDC（原生币） |
 
-Stable、MegaETH、Plume 和 XRPL EVM 仍然支持，只是默认隐藏：可以在 **设置 → 添加网络**
-里加回来。
+每条网络在测试网空间里都有它的公共测试网：Sepolia、BNB Chain Testnet、Base Sepolia、
+Arbitrum Sepolia、Polygon Amoy 和 Arc Testnet。
+
+其他 EVM 网络都由你自己添加（见下文）。2026 年 12 月之前，Vela 内置的网络更多。如果你在这台设备上
+用过其中一条——有余额、有交易、在上面添加过代币，或设置了自己的节点——它会作为你添加的网络留在列表里，
+Vela 在它上面的稳定币也会作为你添加的代币保留。你可以像编辑、删除任何自己添加的网络一样处理它。它不显示
+价格，因为 Vela 的价格喂价只覆盖内置网络。
 
 在大多数网络上，你也可以用中继在该网络上接受的美元稳定币付手续费（见下文）。
 
@@ -70,7 +71,7 @@ bundler）。中继的报酬**就在你的操作里**：从你的钱包转给中
 
 确认页只显示一个金额，同时以手续费币种和你的显示货币标出。它怎么算，取决于中继公布了什么。
 
-**中继按实际用掉的 gas 计费的网络**（以太坊、Gnosis、Polygon、BNB Chain 及其测试网，使用 Vela 的中继时）：
+**中继按实际用掉的 gas 计费的网络**（以太坊、Polygon、BNB Chain 及其测试网，使用 Vela 的中继时）：
 
 - **计费 gas（`settlementGas`）。** 中继在报价时说明这笔操作将按多少 gas 计费：它模拟测得的
   用量加 15% 再加 30,000，并且永远不超过操作本身的 gas 上限。
@@ -86,7 +87,7 @@ bundler）。中继的报酬**就在你的操作里**：从你的钱包转给中
 所得结果的三倍，钱包就拒绝这个报价。被拒绝的报价，什么都不会签。
 
 **中继两个数字都不公布时**（其他网络，或较旧的中继），手续费是 **3 × 操作的 gas 上限 × 钱包自己读到的
-gas 价格与中继对所选速度报价中较高的那个**，最低额相同。在 Tempo 上倍数是 2，用 pathUSD 支付。
+gas 价格与中继对所选速度报价中较高的那个**，最低额相同。在 Tempo（一条可以自己添加的网络）上倍数是 2，用 pathUSD 支付。
 
 无论哪种方式，手续费都高于这笔交易的链上实际成本；你在某条网络上的第一笔交易还要顺带部署钱包，会更高。
 中继支付真实成本，其余归中继，不会退还。在便宜的网络上这只是几美分；在以太坊主网上可能是一笔不小的钱。
@@ -108,7 +109,7 @@ vela-relay 部署都能用，包括[你自己运行的](/zh/docs/self-hosting#re
 - 该网络的**原生币**，始终可以。
 - 中继能给原生币定价时，也可以用中继在该网络上列出的**美元稳定币**。你没有持有的稳定币
   不会显示。
-- **Tempo** 没有原生币，只能用 **pathUSD**。
+- **Tempo**（自己添加的网络）没有原生币，只能用 **pathUSD**。
 
 手续费币种和速度（慢、标准、快）在确认页上选择。你在那里选的速度会被记住，用于之后的交易；没有单独的设置项。
 

@@ -202,12 +202,12 @@ trade-off:
   factory) — ecosystem-standard and stateless, without formal audits. Vela's
   network check fails closed if they are missing; it checks that code exists at
   the address, not that it matches byte for byte.
-- **Tempo.** One of the 20 networks Vela shows by default, with no native coin;
-  Vela pays gas there in the pathUSD stablecoin. As of September 2026, Tempo's
+- **Tempo.** No longer built in since December 2026, but a network you can add
+  (or kept, if you used it); it has no native coin, and Vela pays gas there in the
+  pathUSD stablecoin. As of September 2026, Tempo's
   [security policy](https://github.com/tempoxyz/.github/blob/main/SECURITY.md)
   says the protocol is still undergoing audit and has no active bug bounty. Funds
-  held on Tempo, and gas paid there, carry that chain-level risk; treat it as the
-  newest and least-proven chain on the list.
+  held on Tempo, and gas paid there, carry that chain-level risk.
 - **Vela itself.** The apps, the backend services and the contracts above have not
   had a third-party audit, and none is scheduled. That is the largest caveat on
   this page. The details are in [Vela is in alpha](/blog/vela-is-in-alpha). Start

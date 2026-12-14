@@ -1,7 +1,7 @@
 ---
 title: 'How long a send usually takes on each network'
 nav: 'How long a send takes'
-description: "The receipt shows each network's usual time to land, from 2 seconds on Arc, Stable, Robinhood Chain and Plume to 24 seconds on Ethereum."
+description: "The receipt shows each network's usual time to land, from 2 seconds on Arc to 24 seconds on Ethereum."
 facts:
   - 'Fastest | 2 s'
   - 'Ethereum | 24 s'
@@ -32,17 +32,15 @@ sending it to the network…", and nothing is counted.
 Each built-in network has one fixed figure: its block time multiplied by the number of blocks the
 relay usually needs to get a transaction in. The figure is the same whichever speed you choose.
 
-| Usual time | Networks                                           |
-| ---------- | -------------------------------------------------- |
-| 2 s        | Arc, Stable, Robinhood Chain, Plume                |
-| 3 s        | Unichain, Monad, X Layer, MegaETH, Kaia, Celo, Ink |
-| 4 s        | Arbitrum, Optimism, Base, Avalanche, World Chain   |
-| 5 s        | Tempo                                              |
-| 6 s        | Polygon, Soneium, Mantle                           |
-| 9 s        | BNB Chain                                          |
-| 15 s       | Gnosis                                             |
-| 18 s       | XRPL EVM                                           |
-| 24 s       | Ethereum                                           |
+| Usual time | Networks       |
+| ---------- | -------------- |
+| 2 s        | Arc            |
+| 4 s        | Arbitrum, Base |
+| 6 s        | Polygon        |
+| 9 s        | BNB Chain      |
+| 24 s       | Ethereum       |
+
+Each built-in testnet has its mainnet's figure, except Arc Testnet (4 s).
 
 ## When it takes longer
 
@@ -53,6 +51,6 @@ it as failed.
 
 ## Networks you add
 
-A network you add yourself has no figure, because Vela has one only for the 24 networks it ships.
+A network you add yourself has no figure, because Vela has one only for the networks it ships.
 Its receipt says only "Waiting for blockchain confirmation...", with no countdown, and the progress
 ring spins instead of filling until the transaction lands.

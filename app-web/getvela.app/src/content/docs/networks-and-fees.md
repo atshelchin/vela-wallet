@@ -1,6 +1,6 @@
 ---
 title: Networks & fees
-description: "The 20 networks Vela shows by default, how to add another, exactly how a transaction's fee is calculated and who receives it, and what happens when a relay runs out of gas."
+description: "The six networks built into Vela, how to add another, exactly how a transaction's fee is calculated and who receives it, and what happens when a relay runs out of gas."
 ---
 
 <script>
@@ -17,23 +17,26 @@ disagree, the code is right.
 
 ## Built-in networks
 
-Vela shows **20 networks** by default, all mainnets:
+Vela has **six networks** built in, all mainnets:
 
-| Network         | Gas paid in            | Network     | Gas paid in              |
-| --------------- | ---------------------- | ----------- | ------------------------ |
-| Ethereum        | ETH                    | X Layer     | OKB                      |
-| BNB Chain       | BNB                    | Mantle      | MNT                      |
-| Base            | ETH                    | Gnosis      | xDAI                     |
-| Polygon         | POL                    | Tempo       | pathUSD (no native coin) |
-| Arbitrum        | ETH                    | World Chain | ETH                      |
-| Avalanche       | AVAX                   | Celo        | CELO                     |
-| Optimism        | ETH                    | Unichain    | ETH                      |
-| Monad           | MON                    | Ink         | ETH                      |
-| Robinhood Chain | ETH                    | Soneium     | ETH                      |
-| Arc             | USDC (the native coin) | Kaia        | KAIA                     |
+| Network   | Gas paid in            |
+| --------- | ---------------------- |
+| Ethereum  | ETH                    |
+| BNB Chain | BNB                    |
+| Base      | ETH                    |
+| Polygon   | POL                    |
+| Arbitrum  | ETH                    |
+| Arc       | USDC (the native coin) |
 
-Stable, MegaETH, Plume and XRPL EVM are still supported, hidden by default:
-add them back in **Settings → Add network**.
+Each has its public testnet in the testnet space: Sepolia, BNB Chain Testnet,
+Base Sepolia, Arbitrum Sepolia, Polygon Amoy and Arc Testnet.
+
+Any other EVM network is one you add (below). Vela shipped more networks before
+December 2026. If you used one of them on this device — a balance, a
+transaction, a token you added, a node of your own — it stays in your list as a
+network you added, with Vela's stablecoins on it as tokens you added. You can
+edit or remove it like any network you add. It has no price, because Vela's
+price feeds cover only the built-in networks.
 
 On most of them you can also pay the fee in a USD stablecoin the relay accepts
 on that network (see below).
@@ -81,8 +84,8 @@ sponsorship policy.
 The confirm screen shows one amount, in the fee coin and in your display
 currency. How it is calculated depends on what the relay publishes.
 
-**Where the relay bills the gas used** (Ethereum, Gnosis, Polygon, BNB Chain and
-their testnets, with Vela's relay):
+**Where the relay bills the gas used** (Ethereum, Polygon, BNB Chain and their
+testnets, with Vela's relay):
 
 - **Gas billed (`settlementGas`).** With its quote the relay says how much gas it
   will bill for this operation: what its simulation measured plus 15% and
@@ -106,7 +109,8 @@ network. Nothing is signed on a refused quote.
 **Against a relay that publishes neither figure** (other networks, or an older
 relay), the fee is **3 × the operation's gas limits × the higher of the wallet's
 own gas-price reading and the relay's price for the chosen speed**, with the same
-minimum. On Tempo the multiple is 2 and the fee is paid in pathUSD.
+minimum. On Tempo, a network you can add yourself, the multiple is 2 and the fee
+is paid in pathUSD.
 
 Either way the fee is more than the transaction costs on-chain — more again for
 your first transaction on a network, which also deploys your wallet. The relay
@@ -135,7 +139,8 @@ is a bill for more gas than the operation can use.
 - The network's **native coin**, always.
 - A **USD stablecoin** from the relay's list for that network, when the relay can
   price the native coin. Stablecoins you hold none of are hidden.
-- On **Tempo**, which has no native coin, **pathUSD** only.
+- On **Tempo** (a network you add yourself), which has no native coin, **pathUSD**
+  only.
 
 You choose the fee coin, and the speed (_slow_, _standard_ or _fast_), on the
 confirm screen. The speed you pick there is remembered for your next

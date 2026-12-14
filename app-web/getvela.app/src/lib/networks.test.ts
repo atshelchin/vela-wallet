@@ -42,15 +42,16 @@ function coreMainnets(): { chainId: number; shownByDefault: boolean }[] {
 describe('built-in networks', () => {
 	it('mirror every row and field of vela-core BUILTIN_CHAINS, in order', () => {
 		const core = coreChains();
-		expect(core.length).toBeGreaterThan(20);
+		// Spec 111 D14: six mainnets and their six public testnets.
+		expect(core.length).toBe(12);
 		expect(BUILTIN_CHAINS).toEqual(core);
 	});
 
 	it('draw a bundled logo where the wallet ships one, and nothing fetched', () => {
 		expect(chainLogo(1)).toMatch(/eip155-1\.png/);
 		expect(chainLogo(1)).not.toMatch(/^https?:/);
-		// Gnosis has no bundled logo: drawn with its initial, not a remote picture.
-		expect(chainLogo(100)).toBeNull();
+		// Sepolia has no bundled logo: drawn with its initial, not a remote picture.
+		expect(chainLogo(11155111)).toBeNull();
 	});
 
 	it('match vela-core BUILTIN_CHAINS mainnets, in order', () => {
@@ -61,7 +62,7 @@ describe('built-in networks', () => {
 		expect(BUILT_IN_NETWORKS.map((n) => n.shownByDefault)).toEqual(
 			coreMainnets().map((n) => n.shownByDefault)
 		);
-		expect(SHOWN_NETWORKS.length).toBe(20);
+		expect(SHOWN_NETWORKS.length).toBe(6);
 	});
 
 	it('are counted correctly in the English heading', () => {

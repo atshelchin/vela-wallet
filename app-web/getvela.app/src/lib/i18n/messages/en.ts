@@ -449,8 +449,8 @@ export const en = {
 		},
 
 		networks: {
-			heading: '20 networks built in. Add your own',
-			body: 'Your wallet has the same address on every network. Stable, MegaETH, Plume and XRPL EVM are supported too, hidden by default: add them back in Settings → Add network. When you add another EVM chain, Vela checks that it has the EIP-7951 / RIP-7212 precompile and the Safe and ERC-4337 contracts it needs. If some contracts are missing, <a href="/chain-setup">chain setup</a> shows which, and deploys the ones anyone can deploy.',
+			heading: '6 networks built in. Add your own',
+			body: 'Your wallet has the same address on every network. Built in: Ethereum, BNB Chain, Base, Arbitrum, Polygon and Arc, with their testnets. When you add another EVM chain, Vela checks that it has the EIP-7951 / RIP-7212 precompile and the Safe and ERC-4337 contracts it needs. If some contracts are missing, <a href="/chain-setup">chain setup</a> shows which, and deploys the ones anyone can deploy.',
 			link: 'Networks & fees, in detail'
 		},
 
@@ -569,7 +569,7 @@ export const en = {
 		shipped: [
 			{
 				title: 'One wallet, fewer services',
-				body: 'A new wallet’s keys are recorded by its own Safe on Ethereum, and you add it on another device by its address. Networks and stablecoins are built in, and prices come from Chainlink feeds on Ethereum. Multisig, the address book and the built-in dApp browser are gone; the wallet speaks English and Simplified Chinese. Vela is the web wallet and a browser extension Vela distributes itself — no phone or desktop apps, no app stores.'
+				body: 'A new wallet’s keys are recorded by its own Safe on Ethereum, and you add it on another device by its address. Six networks are built in — Ethereum, BNB Chain, Base, Arbitrum, Polygon and Arc — and any other is one you add; a network you used that is no longer built in stays in your list as one you added. Stablecoins are built in, and prices come from Chainlink feeds on Ethereum. Multisig, the address book and the built-in dApp browser are gone; the wallet speaks English and Simplified Chinese. Vela is the web wallet and a browser extension Vela distributes itself — no phone or desktop apps, no app stores.'
 			},
 			{
 				title: 'SignThis',

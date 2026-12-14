@@ -162,7 +162,7 @@ npx wrangler deploy
 
 ```sh
 curl https://your-relay/api/health        # {"service":"vela-relay","status":"ok",…}
-curl https://your-relay/v1/treasury/100   # your treasury address on Gnosis, and whether it needs gas
+curl https://your-relay/v1/treasury/1     # your treasury address on Ethereum, and whether it needs gas
 ```
 
 Then enter `https://your-relay` under **Service endpoints → Relay**.

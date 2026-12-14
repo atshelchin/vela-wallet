@@ -255,8 +255,8 @@
 			]
 		},
 		"networks": {
-			"heading": "内置 20 条网络，也可以自己添加",
-			"body": "所有网络使用同一个钱包地址。Stable、MegaETH、Plume 和 XRPL EVM 同样支持，只是默认隐藏：可以在“设置 → 添加网络”里加回来。添加其他 EVM 链时，Vela 会检查它是否有 EIP-7951 / RIP-7212 预编译，以及所需的 Safe 和 ERC-4337 合约。如果缺少部分合约，<a href=\"/chain-setup\">链设置</a>会列出缺哪些，并部署任何人都能部署的那部分。",
+			"heading": "内置 6 条网络，也可以自己添加",
+			"body": "所有网络使用同一个钱包地址。内置以太坊、BNB Chain、Base、Arbitrum、Polygon 和 Arc，以及它们的测试网。添加其他 EVM 链时，Vela 会检查它是否有 EIP-7951 / RIP-7212 预编译，以及所需的 Safe 和 ERC-4337 合约。如果缺少部分合约，<a href=\"/chain-setup\">链设置</a>会列出缺哪些，并部署任何人都能部署的那部分。",
 			"link": "网络与费用，完整说明"
 		},
 		"faq": {
@@ -353,7 +353,7 @@
 		"shipped": [
 			{
 				"title": "一个钱包，更少的服务",
-				"body": "新钱包的钥匙由它在以太坊上的 Safe 自己记录，在另一台设备上凭地址添加。网络和稳定币都内置在钱包里，价格来自以太坊上的 Chainlink 喂价。多签、地址簿和内置的 dApp 浏览器都已移除；钱包只支持英文和简体中文。Vela 就是网页钱包和由 Vela 自己分发的浏览器扩展——没有手机或桌面应用，也不上架任何应用商店。"
+				"body": "新钱包的钥匙由它在以太坊上的 Safe 自己记录，在另一台设备上凭地址添加。内置六条网络——以太坊、BNB Chain、Base、Arbitrum、Polygon 和 Arc——其他网络由你自己添加；用过但不再内置的网络会作为你添加的网络留在列表里。稳定币内置在钱包里，价格来自以太坊上的 Chainlink 喂价。多签、地址簿和内置的 dApp 浏览器都已移除；钱包只支持英文和简体中文。Vela 就是网页钱包和由 Vela 自己分发的浏览器扩展——没有手机或桌面应用，也不上架任何应用商店。"
 			},
 			{
 				"title": "SignThis",
@@ -591,9 +591,9 @@
 		}
 	},
 	"_fingerprints": {
-		"home": "82059f7f169d",
+		"home": "b47e4722d9fd",
 		"about": "d86f0fd1af5c",
-		"roadmap": "ece215e1d503",
+		"roadmap": "4cfbea504bc6",
 		"getStarted": "fe331866602b",
 		"chainSetup": "ab1be2c6c960"
 	}

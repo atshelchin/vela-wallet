@@ -34,12 +34,10 @@ recovered. See [recovery & sign-in](/docs/recovery).
 
 ## Which networks and tokens are supported?
 
-20 EVM networks shown by default — Ethereum, BNB Chain, Base, Polygon, Arbitrum,
-Avalanche, Optimism, Monad, Robinhood Chain, Arc, X Layer, Mantle, Gnosis, Tempo,
-World Chain, Celo, Unichain, Ink, Soneium and Kaia — plus any EVM network you add
-that meets the requirements. Stable, MegaETH, Plume and XRPL EVM are still
-supported and can be added back in Settings → Add network. Native coins and
-ERC-20 tokens. The address is the same on every
+Six EVM networks are built in — Ethereum, BNB Chain, Base, Polygon, Arbitrum and
+Arc, with their testnets — plus any EVM network you add that meets the
+requirements. A network Vela no longer ships that you used stays in your list as
+one you added. Native coins and ERC-20 tokens. The address is the same on every
 network. See [networks & fees](/docs/networks-and-fees).
 
 ## What does it cost?

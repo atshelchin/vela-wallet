@@ -1,7 +1,7 @@
 ---
 title: 审计与已知问题
 description: 'Vela 依赖的每一个合约、谁审计了哪个版本、被审计的版本是否就是部署的版本、我们正在关注的未解决问题，以及哪些根本没有审计过。'
-source: c5076ffa64b3
+source: aeae8d0bc09b
 ---
 
 “已审计”是针对特定版本的特定代码的说法，所以本页引用了审计报告、提交和已部署的地址——同时也列出了哪些**没有**审计，这一点同样重要。
@@ -79,7 +79,7 @@ Vela 的中继直接提交操作，而不经过共享 mempool，但一笔待处�
 - **Vela 自己的合约。**位于 `0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9` 的[公钥注册表](https://github.com/mondaylabsltd/p256-index/tree/main/contracts)（Gnosis；在以太坊和 Base 上地址相同）、位于 `0x5266DfF591B9F9EecfEdb8E7EfEf6c687854edaf` 的最初注册表部署（它的地址是每条注册记录签名域的一部分），以及被它们取代的更早的索引（`0xdd93420BD49baaBdFF4A363DdD300622Ae87E9c3`，只读的历史记录）。它们都没有经过审计。它们不持有资金、没有所有者、不能升级；它们是发现层，不是授权层，而且 Vela 已不再向它们写入：只有 2026 年 12 月之前创建的钱包才通过它们找到。花钱的权力只来自你的 Safe 中配置的钥匙。现实中最坏的情况是钱包在新设备上更难找到，而不是钱被转走。
 - **Multicall3。**它的 README [写明](https://github.com/mds1/multicall3)“This contract is unaudited.”（此合约未经审计。）Vela 只用它做批量读取——余额、代币信息、价格报价——从不用于授权或资金操作。
 - **确定性部署合约**（Arachnid 的 CREATE2 代理和 Safe 的单例工厂）——生态标准、无状态，没有正式审计。如果缺少它们，Vela 的网络检查会以失败告终；它检查的是该地址上有代码，而不是逐字节一致。
-- **Tempo。**Vela 默认显示的 20 个网络之一，没有原生币；Vela 在那里用 pathUSD 稳定币支付 gas。截至 2026 年 9 月，Tempo 的[安全政策](https://github.com/tempoxyz/.github/blob/main/SECURITY.md)称该协议仍在审计中，也没有正在进行的漏洞赏金。存放在 Tempo 上的资金和在那里支付的 gas 都承担这种链层面的风险；请把它当作列表中最新、最未经检验的链。
+- **Tempo。**自 2026 年 12 月起不再内置，但可以自己添加（用过的会保留下来）；它没有原生币，Vela 在那里用 pathUSD 稳定币支付 gas。截至 2026 年 9 月，Tempo 的[安全政策](https://github.com/tempoxyz/.github/blob/main/SECURITY.md)称该协议仍在审计中，也没有正在进行的漏洞赏金。存放在 Tempo 上的资金和在那里支付的 gas 都承担这种链层面的风险。
 - **Vela 本身。**钱包、后端服务以及上面这些合约都没有经过第三方审计，也没有安排审计。这是本页最大的保留意见。详情见 [Vela is in alpha](/blog/vela-is-in-alpha)。请从小额开始，并阅读代码。
 
 ## 过去的安全问题

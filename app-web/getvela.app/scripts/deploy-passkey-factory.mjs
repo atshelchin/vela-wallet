@@ -9,10 +9,12 @@
  *
  * A Vela wallet's address is derived from ALL of its passkeys, so keys two
  * through seven are signer contracts that `SafeWebAuthnSignerFactory` creates.
- * Eleven of the twenty-four built-in networks do not have that factory, which
- * means a wallet made from more than one key **cannot be deployed there at
- * all** — and the readiness check that would have said so only runs in the
- * add-network wizard, never for a built-in chain.
+ * When this was written, eleven of the twenty-four built-in networks did not
+ * have that factory, which meant a wallet made from more than one key **could
+ * not be deployed there at all**. Since spec 111 D14 every built-in network
+ * has it (checked on chain 2026-12-14); the chains below are networks a person
+ * may add, or kept from before D14; the add-network check says when the
+ * factory is missing.
  *
  * The fix is one transaction per chain. It is permissionless: the factory is
  * deployed through Safe's singleton factory with salt 0, so the address is a

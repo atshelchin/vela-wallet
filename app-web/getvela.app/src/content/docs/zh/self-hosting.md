@@ -1,7 +1,7 @@
 ---
 title: 自托管指南
 description: 'Vela 替你运行的每一样东西、各自的作用，以及怎样换成你自己的——中继和钱包本身——哪些根本不需要服务，还有那一样无法替换的东西，以及没有 getvela.app 时怎么办。'
-source: 13f7067298a7
+source: 7a7566869e15
 ---
 
 <script>
@@ -104,7 +104,7 @@ npx wrangler deploy
 
 ```sh
 curl https://your-relay/api/health        # {"service":"vela-relay","status":"ok",…}
-curl https://your-relay/v1/treasury/100   # your treasury address on Gnosis, and whether it needs gas
+curl https://your-relay/v1/treasury/1     # your treasury address on Ethereum, and whether it needs gas
 ```
 
 然后在 **服务节点 → 中继** 中填入 `https://your-relay`。

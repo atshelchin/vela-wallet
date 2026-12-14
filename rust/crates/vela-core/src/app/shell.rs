@@ -86,12 +86,6 @@ pub enum ShellOperation {
         /// by this.
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 111 B18: the domain the person gave this wallet's passkeys in
-        /// the extension, fixed for the flow this ceremony belongs to — the
-        /// shell makes the call itself, for this rpId. `None`: the shell's
-        /// own default (`getvela.app`), through SignThis.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        rp_id: Option<String>,
     },
     /// `navigator.credentials.get()` against a known credential.
     SignProof {
@@ -116,12 +110,6 @@ pub enum ShellOperation {
         #[serde(default)]
         method: KeyMethod,
         purpose: ProofPurpose,
-        /// Spec 111 B18: the domain the person gave this wallet's passkeys in
-        /// the extension, fixed for the flow this ceremony belongs to — the
-        /// shell makes the call itself, for this rpId. `None`: the shell's
-        /// own default (`getvela.app`), through SignThis.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        rp_id: Option<String>,
     },
     /// `navigator.credentials.get()` with no credential hint — "who are you?".
     /// `method` is the person's choice on the sign-in screen: `Platform` lets
@@ -132,12 +120,6 @@ pub enum ShellOperation {
     AuthenticatePasskey {
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 111 B18: the domain the person gave this wallet's passkeys in
-        /// the extension, fixed for the flow this ceremony belongs to — the
-        /// shell makes the call itself, for this rpId. `None`: the shell's
-        /// own default (`getvela.app`), through SignThis.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        rp_id: Option<String>,
     },
     /// Read every locally stored account.
     LoadAccounts,

@@ -1263,8 +1263,8 @@ pub const RETIRED_ACTIONS: [(&str, &str); 20] = [
     ("set_contact_favorite", ADDRESS_BOOK_GONE),
     // Spec 111 (B7): the in-app dApp browser is gone, and with it the
     // connected sites and pending requests that only it reported. dApps reach
-    // the wallet through the browser extension, WalletPair and Vela Connect,
-    // each on the wallet's own sheet.
+    // the wallet through WalletPair and Vela Connect, each on the wallet's own
+    // sheet (D15: Vela has no browser extension).
     ("open_site", BROWSER_GONE),
     ("browse", BROWSER_GONE),
     ("close_tab", BROWSER_GONE),
@@ -1289,7 +1289,7 @@ const ADDRESS_BOOK_GONE: &str =
     "The wallet no longer keeps an address book: give the recipient's address (or an ENS name the person confirms) when you prepare a transfer.";
 
 const BROWSER_GONE: &str =
-    "The wallet no longer has a browser of its own: dApps reach it through the browser extension, WalletPair or Vela Connect, and the person answers their requests on the wallet's own sheet.";
+    "The wallet no longer has a browser of its own: dApps reach it through WalletPair or Vela Connect, and the person answers their requests on the wallet's own sheet.";
 
 /// Why `kind` is no longer an action, when it is a retired one
 /// ([`RETIRED_ACTIONS`]) — what every shell answers an agent that asks for it.

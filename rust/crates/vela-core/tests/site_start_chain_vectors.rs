@@ -1,8 +1,8 @@
 //! dapp-17, r9, r10 — where a new site starts. The shared vectors
 //! (`tests/vectors/site-start-chain.json`) are answered by the core's rule
-//! here and by the extension worker's twin (`extension/lib/protocol.js`,
-//! replayed in `src/lib/dapp/protocol.test.ts`): the worker cannot run the
-//! core, so the two are held to one file and cannot drift.
+//! here, and their `switches` by Vela Connect's twin of the refusal
+//! (`app-web/vela-wallet/src/lib/connect/chains.ts`, replayed in
+//! `chains.test.ts`), so the two are held to one file and cannot drift.
 
 #![cfg(feature = "crux")]
 

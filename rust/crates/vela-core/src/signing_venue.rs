@@ -1,40 +1,34 @@
-//! Where a person confirms a signature, per surface (spec 111 B18; before it,
+//! Where a person confirms a signature (spec 111 B18 and D15; before them,
 //! spec 102 and spec 110).
 //!
 //! An account has two independent things, and one property:
 //!
 //! - **where its key lives** — this device, a phone or tablet, a USB key
 //!   ([`crate::app::KeyMethod`]);
-//! - **where it confirms** ([`SigningVenue`]) — SignThis, or (in Vela's
-//!   Chrome extension only) the extension's own built-in confirm;
+//! - **where it confirms** ([`SigningVenue`]) — SignThis: a web endpoint, or
+//!   SignThis's own Chrome extension;
 //! - **its signing domain** — the RP ID its passkeys live under:
-//!   `getvela.app` for every account made on Vela's hosts, a domain the
-//!   person controls for one made in the extension with its own RP ID.
+//!   `getvela.app` for every account made on Vela's hosts; another domain
+//!   for one made before D15 in Vela's retired extension, or on a
+//!   self-hosted signing page before B18.
 //!
 //! **The web wallet confirms only in SignThis** (owner, 2026-12-07). Its code
 //! is served fresh on every load, so a compromised server, CDN or deploy
 //! could show one thing and sign another; SignThis is an independent
 //! single-page signer whose bytes are checked before every signature
-//! ([`crate::signthis::endpoints`]). So on the web every transaction and
-//! message goes to SignThis, whatever the record says — there is no "in
-//! Vela" on the web.
+//! ([`crate::signthis::endpoints`]). So every transaction and message goes
+//! to SignThis, whatever the record says. Vela is the web wallet (D15): there
+//! is no other shell with a confirm of its own.
 //!
-//! **The extension may confirm in Vela** — per account, the person's choice
-//! ([`SigningVenue::InVela`]): its code is installed locally as a fixed,
-//! signed version, not served per load. Its own passkey call names the
-//! account's domain, and the answer is taken only as [`accept_own`] takes it.
+//! The rules below decide; the shell draws.
 //!
-//! The rules below decide; the shells draw.
-//!
-//! - [`signing_route`] — the ONE rule every shell follows to send a
-//!   signature somewhere: the extension's built-in confirm, a SignThis
-//!   endpoint (the person's default when it can sign for the account, else
-//!   the first that can — [`crate::signthis::endpoints::for_account`]), the
-//!   SignThis Chrome extension (spec 110 D13, as before), or nowhere and why
-//!   ([`VenueBlock`]).
+//! - [`signing_route`] — the ONE rule the shell follows to send a signature
+//!   somewhere: a SignThis endpoint (the person's default when it can sign
+//!   for the account, else the first that can —
+//!   [`crate::signthis::endpoints::for_account`]), the SignThis Chrome
+//!   extension (spec 110 D13), or nowhere and why ([`VenueBlock`]).
 //! - [`ceremony_route`] — where a key ceremony (create, sign in, a proof)
-//!   runs: SignThis for `getvela.app`; in the extension, for a wallet whose
-//!   passkeys are under the person's own domain, its own passkey call.
+//!   runs: SignThis for `getvela.app`.
 //! - [`KeyRoute`] — the signer is told which key to use and where it lives,
 //!   so the browser goes straight to it; [`KeyLabel`] names it for the person.
 //!
@@ -53,7 +47,7 @@ use ts_rs::TS;
 use crate::signthis::endpoints::{self, Endpoints};
 
 /// The signing domain of every account made on Vela's hosts: the RP ID the
-/// web wallet and the extension name by default.
+/// web wallet names by default.
 pub const APP_DOMAIN: &str = "getvela.app";
 
 /// Where an account's transactions and messages are confirmed on this
@@ -67,8 +61,10 @@ pub const APP_DOMAIN: &str = "getvela.app";
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum SigningVenue {
-    /// The extension's own built-in confirm. Honoured only in Vela's Chrome
-    /// extension; on the web it reads as SignThis ([`signing_route`]).
+    /// No SignThis channel chosen: the record's default, and the choice of
+    /// Vela's retired Chrome extension's built-in confirm (D15). It reads as
+    /// SignThis's web endpoint ([`signing_route`]); a development host signs
+    /// its own passkeys in the wallet whatever the record says.
     #[default]
     InVela,
     /// SignThis: a web endpoint (the person's list) or, when the person chose
@@ -119,47 +115,23 @@ pub enum SignThisChannel {
     Extension,
 }
 
-/// Which shell asks: the web wallet, or Vela's Chrome extension.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Surface {
-    #[default]
-    Web,
-    Extension,
-}
-
-impl Surface {
-    /// The surface a shell names (`"web"` | `"extension"`); anything else is
-    /// the web — the stricter one.
-    #[must_use]
-    pub fn of_name(name: &str) -> Self {
-        if name.trim() == "extension" {
-            Self::Extension
-        } else {
-            Self::Web
-        }
-    }
-}
-
 /// What the routes need to know about the shell that asks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Here {
-    pub surface: Surface,
-    /// The relying party this shell's own WebAuthn call names by default:
-    /// `getvela.app` on Vela's hosts and in the extension; a development
-    /// host's or a preview's own host otherwise.
+    /// The relying party the wallet's own WebAuthn call names by default:
+    /// `getvela.app` on Vela's hosts; a development host's or a preview's
+    /// own host otherwise.
     pub shell_rp_id: String,
     /// The person's SignThis endpoints.
     pub endpoints: Endpoints,
 }
 
 impl Here {
-    /// `surface`, `shell_rp_id`, and the endpoints read from their stored
-    /// value (`None`: nothing stored).
+    /// `shell_rp_id`, and the endpoints read from their stored value
+    /// (`None`: nothing stored).
     #[must_use]
-    pub fn new(surface: Surface, shell_rp_id: &str, endpoints_raw: Option<&str>) -> Self {
+    pub fn new(shell_rp_id: &str, endpoints_raw: Option<&str>) -> Self {
         Self {
-            surface,
             shell_rp_id: shell_rp_id.trim().to_ascii_lowercase(),
             endpoints: endpoints::read(endpoints_raw),
         }
@@ -167,7 +139,7 @@ impl Here {
 
     /// A web wallet served where its own passkeys are not `getvela.app`'s.
     fn is_development_web(&self) -> bool {
-        self.surface == Surface::Web && !is_app_domain(&self.shell_rp_id)
+        !is_app_domain(&self.shell_rp_id)
     }
 }
 
@@ -178,8 +150,8 @@ pub fn is_app_domain(domain: &str) -> bool {
 }
 
 /// Is an account on this domain one whose passkeys are not `getvela.app`'s —
-/// a wallet made under the person's own domain (or, before B18, on a
-/// self-hosted signing page)?
+/// a wallet made under the person's own domain (before D15, in Vela's
+/// retired extension; before B18, on a self-hosted signing page)?
 #[must_use]
 pub fn is_custom_domain(domain: &str) -> bool {
     !is_app_domain(domain)
@@ -198,7 +170,7 @@ pub fn is_custom_domain(domain: &str) -> bool {
 pub enum VenueBlock {
     /// No SignThis endpoint here can sign for `domain`: a SignThis signs only
     /// for an rpId its host is under. The way forward: add a SignThis
-    /// deployment on `domain`, or use Vela's extension.
+    /// deployment on `domain`.
     NoSignThis { domain: String },
 }
 
@@ -262,26 +234,20 @@ impl SignatureKind {
     }
 }
 
-/// Where one signature goes. Its JSON is `{type: 'in_vela', rp_id?}` |
+/// Where one signature goes. Its JSON is `{type: 'in_vela'}` |
 /// `{type: 'signthis', channel, endpoint?}` | `{type: 'blocked', block}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum SigningRoute {
-    /// The shell's own confirm and its own passkey call. `rp_id`: the relying
-    /// party that call names — the account's domain in the extension (its
-    /// answer is then taken only as [`accept_own`] takes it); `None` on a
-    /// development host, whose own default it is.
-    InVela {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(feature = "bindings", ts(optional))]
-        rp_id: Option<String>,
-    },
+    /// A development host's own confirm and its own passkey call, for the
+    /// relying party it names by default ([`Here::shell_rp_id`]).
+    InVela,
     /// Nothing on this device can sign for the account, and why.
     Blocked { block: VenueBlock },
     /// SignThis. The shell checks the deployment first (a web endpoint by
-    /// fetch-and-hash, [`crate::signthis::endpoints::admit`]; the extension
-    /// by its page's hash), hands it the request the core built
+    /// fetch-and-hash, [`crate::signthis::endpoints::admit`]; SignThis's
+    /// extension by its page's hash), hands it the request the core built
     /// ([`crate::signthis::request`]) and accepts only an answer the core
     /// accepts ([`crate::signthis::answer`]). `endpoint`: the web endpoint's
     /// origin, for the web channel.
@@ -313,24 +279,19 @@ fn signthis_web(here: &Here, domain: &str) -> SigningRoute {
 ///
 /// - a development web host (its own passkeys are not `getvela.app`'s) → in
 ///   the wallet, as before;
-/// - the extension, for an account whose venue is Vela → its built-in
-///   confirm, its passkey call naming the account's domain;
 /// - an account that chose SignThis's Chrome extension (`getvela.app` only,
 ///   as spec 110 D13 has it) → that extension;
 /// - otherwise → the SignThis endpoint that can sign for the account's
 ///   domain (the default, else the first that can), or blocked with why.
 ///
-/// On the web there is no built-in confirm: a record that says Vela is
-/// confirmed in SignThis like every other.
+/// There is no built-in confirm: a record that says Vela is confirmed in
+/// SignThis like every other.
 #[must_use]
 pub fn signing_route(plan: &SigningPlan, _kind: SignatureKind, here: &Here) -> SigningRoute {
     if here.is_development_web() {
-        return SigningRoute::InVela { rp_id: None };
+        return SigningRoute::InVela;
     }
     match plan.venue {
-        SigningVenue::InVela if here.surface == Surface::Extension => SigningRoute::InVela {
-            rp_id: Some(plan.domain.trim().to_ascii_lowercase()),
-        },
         SigningVenue::SignThis {
             channel: SignThisChannel::Extension,
         } if is_app_domain(&plan.domain) => SigningRoute::SignThis {
@@ -355,28 +316,16 @@ pub fn signing_route_for_method(
 
 /// Where a key ceremony runs — creating a passkey, signing in, a proof —
 /// for a flow whose person chose `channel` on its first card (SignThis's
-/// extension, or its web page) and, in the extension, `own_rp_id`: a domain
-/// they control for the wallet's passkeys (B18).
+/// extension, or its web page).
 ///
-/// - the extension, with an own domain → its own passkey call for that
-///   domain;
 /// - a development web host → in the wallet, as before;
 /// - otherwise → SignThis for `getvela.app`: the extension when chosen, else
 ///   the endpoint that signs for `getvela.app` (the default, else Vela's own,
 ///   which always can).
 #[must_use]
-pub fn ceremony_route(
-    here: &Here,
-    own_rp_id: Option<&str>,
-    channel: SignThisChannel,
-) -> SigningRoute {
-    if here.surface == Surface::Extension {
-        if let Some(rp_id) = own_rp_id.and_then(|rp| crate::prefs::rp_id_domain(rp).ok()) {
-            return SigningRoute::InVela { rp_id: Some(rp_id) };
-        }
-    }
+pub fn ceremony_route(here: &Here, channel: SignThisChannel) -> SigningRoute {
     if here.is_development_web() {
-        return SigningRoute::InVela { rp_id: None };
+        return SigningRoute::InVela;
     }
     if channel == SignThisChannel::Extension {
         return SigningRoute::SignThis {
@@ -387,13 +336,13 @@ pub fn ceremony_route(
     signthis_web(here, APP_DOMAIN)
 }
 
-/// Can an account on `domain` confirm in `venue` from `surface`? The web
-/// confirms only in SignThis; the SignThis Chrome extension signs for
-/// `getvela.app` only (spec 110 D13).
+/// May an account on `domain` choose to confirm in `venue`? Only in SignThis
+/// (D15: no shell has a confirm of its own); the SignThis Chrome extension
+/// signs for `getvela.app` only (spec 110 D13).
 #[must_use]
-pub fn venue_allowed(domain: &str, venue: &SigningVenue, surface: Surface) -> bool {
+pub fn venue_allowed(domain: &str, venue: &SigningVenue) -> bool {
     match venue {
-        SigningVenue::InVela => surface == Surface::Extension,
+        SigningVenue::InVela => false,
         SigningVenue::SignThis {
             channel: SignThisChannel::Extension,
         } => is_app_domain(domain),
@@ -562,7 +511,7 @@ pub struct SigningPlan {
     /// The RP ID the account's keys live under.
     pub domain: String,
     /// Where transactions and messages are confirmed (as stored; the route
-    /// decides per surface, [`signing_route`]).
+    /// decides, [`signing_route`]).
     pub venue: SigningVenue,
     /// The key this device signs with, and where it lives. `None` for a record
     /// written before the sign-in key was kept, which signs as it always did.
@@ -573,124 +522,6 @@ pub struct SigningPlan {
     /// name, else its place.
     #[serde(default)]
     pub key_label: KeyLabel,
-}
-
-// ---------------------------------------------------------------------------
-// The extension's own confirm: its answer
-// ---------------------------------------------------------------------------
-
-/// Why the extension's own passkey answer is not taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum OwnAnswerError {
-    #[error("the answer is malformed")]
-    Malformed,
-    #[error("the answer is not a webauthn.get")]
-    WrongType,
-    #[error("the answer signs another challenge")]
-    WrongChallenge,
-    #[error("the answer comes from another page")]
-    WrongOrigin,
-    #[error("the passkey belongs to another relying party")]
-    WrongRpIdHash,
-    #[error("the passkey did not verify the user")]
-    NotVerified,
-    #[error("the key is not the account's")]
-    ForeignKey,
-    #[error("the signature does not verify")]
-    BadSignature,
-}
-
-impl OwnAnswerError {
-    /// The wire code a shell reads.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Malformed => "malformed",
-            Self::WrongType => "wrong_type",
-            Self::WrongChallenge => "wrong_challenge",
-            Self::WrongOrigin => "wrong_origin",
-            Self::WrongRpIdHash => "wrong_rp_id_hash",
-            Self::NotVerified => "not_verified",
-            Self::ForeignKey => "foreign_key",
-            Self::BadSignature => "bad_signature",
-        }
-    }
-}
-
-/// The shell's own passkey answer, as the browser returned it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OwnAnswer<'a> {
-    pub credential_id_hex: &'a str,
-    pub authenticator_data: &'a [u8],
-    pub client_data_json: &'a [u8],
-    pub signature_der: &'a [u8],
-}
-
-/// The extension's own signature ([`SigningRoute::InVela`] with an `rp_id`)
-/// is taken only when its `authenticatorData` is for `rp_id` (its SHA-256)
-/// with the user verified, its `clientDataJSON` is a `webauthn.get` over
-/// exactly `digest` from `origin` (the shell's own page: the call was its
-/// own), and the signature verifies under one of the account's `keys`.
-///
-/// # Errors
-/// [`OwnAnswerError`].
-pub fn accept_own(
-    rp_id: &str,
-    origin: &str,
-    digest: &[u8],
-    keys: &[crate::user_op::WalletKey],
-    answer: &OwnAnswer<'_>,
-) -> Result<crate::trusted_signer::Verified, OwnAnswerError> {
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use base64::Engine as _;
-    use p256::ecdsa::signature::hazmat::PrehashVerifier;
-    use p256::ecdsa::{Signature, VerifyingKey};
-    let auth = answer.authenticator_data;
-    let flags = *auth.get(32).ok_or(OwnAnswerError::Malformed)?;
-    if auth[..32] != crate::primitives::sha256(rp_id.as_bytes())[..] {
-        return Err(OwnAnswerError::WrongRpIdHash);
-    }
-    if flags & 0x04 == 0 {
-        return Err(OwnAnswerError::NotVerified);
-    }
-    let client: serde_json::Value =
-        serde_json::from_slice(answer.client_data_json).map_err(|_| OwnAnswerError::Malformed)?;
-    if client.get("type").and_then(serde_json::Value::as_str) != Some("webauthn.get") {
-        return Err(OwnAnswerError::WrongType);
-    }
-    if client.get("challenge").and_then(serde_json::Value::as_str)
-        != Some(URL_SAFE_NO_PAD.encode(digest).as_str())
-    {
-        return Err(OwnAnswerError::WrongChallenge);
-    }
-    if client.get("origin").and_then(serde_json::Value::as_str) != Some(origin) {
-        return Err(OwnAnswerError::WrongOrigin);
-    }
-    let id = answer.credential_id_hex.trim_start_matches("0x");
-    let key = keys
-        .iter()
-        .find(|key| {
-            key.credential_id
-                .trim_start_matches("0x")
-                .eq_ignore_ascii_case(id)
-        })
-        .ok_or(OwnAnswerError::ForeignKey)?;
-    let point =
-        crate::primitives::from_hex(&key.public_key_hex).map_err(|_| OwnAnswerError::Malformed)?;
-    let verifying = VerifyingKey::from_sec1_bytes(&point).map_err(|_| OwnAnswerError::Malformed)?;
-    let signature = Signature::from_der(answer.signature_der)
-        .map_err(|_| OwnAnswerError::BadSignature)?
-        .normalize_s();
-    let prehash = crate::webauthn::webauthn_signing_hash(auth, answer.client_data_json);
-    verifying
-        .verify_prehash(&prehash, &signature)
-        .map_err(|_| OwnAnswerError::BadSignature)?;
-    Ok(crate::trusted_signer::Verified {
-        credential_id_hex: id.to_ascii_lowercase(),
-        signature_der: signature.to_der().as_bytes().to_vec(),
-        authenticator_data: auth.to_vec(),
-        client_data_json: answer.client_data_json.to_vec(),
-    })
 }
 
 #[cfg(test)]
@@ -710,11 +541,7 @@ mod tests {
     }
 
     fn web() -> Here {
-        Here::new(Surface::Web, APP_DOMAIN, Some(ENDPOINTS))
-    }
-
-    fn extension() -> Here {
-        Here::new(Surface::Extension, APP_DOMAIN, Some(ENDPOINTS))
+        Here::new(APP_DOMAIN, Some(ENDPOINTS))
     }
 
     fn signthis(endpoint: &str) -> SigningRoute {
@@ -764,74 +591,42 @@ mod tests {
     }
 
     #[test]
-    fn the_extension_honours_the_accounts_choice() {
-        let kind = SignatureKind::Batch;
-        assert_eq!(
-            signing_route(&plan(APP_DOMAIN, SigningVenue::InVela), kind, &extension()),
-            SigningRoute::InVela {
-                rp_id: Some(APP_DOMAIN.to_owned())
-            }
-        );
-        // A wallet under the person's own domain confirms in Vela for it.
-        assert_eq!(
-            signing_route(&plan("Other.ORG", SigningVenue::InVela), kind, &extension()),
-            SigningRoute::InVela {
-                rp_id: Some("other.org".to_owned())
-            }
-        );
-        let st = SigningVenue::SignThis {
-            channel: SignThisChannel::Web,
-        };
-        assert_eq!(
-            signing_route(&plan(APP_DOMAIN, st.clone()), kind, &extension()),
-            signthis(OFFICIAL)
-        );
-        assert!(matches!(
-            signing_route(&plan("other.org", st), kind, &extension()),
-            SigningRoute::Blocked { .. }
-        ));
-    }
-
-    #[test]
     fn the_signthis_extension_is_kept_for_getvela_app_accounts() {
         let ext = SigningVenue::SignThis {
             channel: SignThisChannel::Extension,
         };
-        for here in [web(), extension()] {
-            assert_eq!(
-                signing_route(&plan(APP_DOMAIN, ext.clone()), SignatureKind::Batch, &here),
-                SigningRoute::SignThis {
-                    channel: SignThisChannel::Extension,
-                    endpoint: None
-                }
-            );
-            assert_eq!(
-                signing_route(
-                    &plan("example.com", ext.clone()),
-                    SignatureKind::Batch,
-                    &here
-                ),
-                signthis("https://sign.example.com")
-            );
-        }
-        assert!(venue_allowed(APP_DOMAIN, &ext, Surface::Web));
-        assert!(!venue_allowed("example.com", &ext, Surface::Web));
-        assert!(!venue_allowed(
-            APP_DOMAIN,
-            &SigningVenue::InVela,
-            Surface::Web
-        ));
+        assert_eq!(
+            signing_route(&plan(APP_DOMAIN, ext.clone()), SignatureKind::Batch, &web()),
+            SigningRoute::SignThis {
+                channel: SignThisChannel::Extension,
+                endpoint: None
+            }
+        );
+        assert_eq!(
+            signing_route(
+                &plan("example.com", ext.clone()),
+                SignatureKind::Batch,
+                &web()
+            ),
+            signthis("https://sign.example.com")
+        );
+        assert!(venue_allowed(APP_DOMAIN, &ext));
+        assert!(!venue_allowed("example.com", &ext));
+        // D15: nothing confirms outside SignThis, so nothing may choose to.
+        assert!(!venue_allowed(APP_DOMAIN, &SigningVenue::InVela));
+        assert!(!venue_allowed("example.com", &SigningVenue::InVela));
         assert!(venue_allowed(
             "example.com",
-            &SigningVenue::InVela,
-            Surface::Extension
+            &SigningVenue::SignThis {
+                channel: SignThisChannel::Web
+            }
         ));
     }
 
     #[test]
     fn the_default_endpoint_wins_when_it_can_sign() {
         let raw = r#"{"list":["https://a.example.com","https://b.example.com"],"default":"https://b.example.com"}"#;
-        let here = Here::new(Surface::Web, APP_DOMAIN, Some(raw));
+        let here = Here::new(APP_DOMAIN, Some(raw));
         assert_eq!(
             signing_route(
                 &plan("example.com", SigningVenue::InVela),
@@ -852,45 +647,29 @@ mod tests {
 
     #[test]
     fn a_development_host_signs_its_own_passkeys_in_the_wallet() {
-        let here = Here::new(Surface::Web, "localhost", None);
+        let here = Here::new("localhost", None);
         assert_eq!(
             signing_route(
                 &plan("localhost", SigningVenue::InVela),
                 SignatureKind::Batch,
                 &here
             ),
-            SigningRoute::InVela { rp_id: None }
+            SigningRoute::InVela
         );
         assert_eq!(
-            ceremony_route(&here, None, SignThisChannel::Web),
-            SigningRoute::InVela { rp_id: None }
+            ceremony_route(&here, SignThisChannel::Web),
+            SigningRoute::InVela
         );
     }
 
     #[test]
-    fn a_ceremony_goes_to_signthis_or_to_the_extensions_own_domain() {
+    fn a_ceremony_goes_to_signthis() {
         assert_eq!(
-            ceremony_route(&web(), None, SignThisChannel::Web),
-            signthis(OFFICIAL)
-        );
-        // The web never takes an own domain.
-        assert_eq!(
-            ceremony_route(&web(), Some("example.com"), SignThisChannel::Web),
+            ceremony_route(&web(), SignThisChannel::Web),
             signthis(OFFICIAL)
         );
         assert_eq!(
-            ceremony_route(&extension(), Some(" Example.com "), SignThisChannel::Web),
-            SigningRoute::InVela {
-                rp_id: Some("example.com".to_owned())
-            }
-        );
-        // Not a domain: ignored.
-        assert_eq!(
-            ceremony_route(&extension(), Some("localhost"), SignThisChannel::Web),
-            signthis(OFFICIAL)
-        );
-        assert_eq!(
-            ceremony_route(&extension(), None, SignThisChannel::Extension),
+            ceremony_route(&web(), SignThisChannel::Extension),
             SigningRoute::SignThis {
                 channel: SignThisChannel::Extension,
                 endpoint: None
@@ -926,7 +705,7 @@ mod tests {
             );
         }
         assert_eq!(
-            serde_json::to_value(SigningRoute::InVela { rp_id: None }).unwrap_or_default(),
+            serde_json::to_value(SigningRoute::InVela).unwrap_or_default(),
             serde_json::json!({"type": "in_vela"})
         );
         assert_eq!(

@@ -207,11 +207,11 @@ fn the_code_uses_the_specified_parameters() {
     );
     assert_eq!(str_of(&p, "webauthn.rpIdDefault"), signthis::pins::RP_ID);
     assert_eq!(
-        service_defaults::web_relying_party_id("getvela.app", false),
+        service_defaults::web_relying_party_id("getvela.app"),
         "getvela.app"
     );
     assert_eq!(
-        service_defaults::web_relying_party_id("abcdefghijklmnop", true),
+        service_defaults::web_relying_party_id("wallet.getvela.app"),
         "getvela.app"
     );
     assert_eq!(
@@ -237,6 +237,19 @@ fn the_code_uses_the_specified_parameters() {
         str_of(&p, "services.signThisExtensionId"),
         signthis::pins::EXTENSION_ID
     );
+    // 4.5 (D15): SignThis's own Chrome extension is the signing path that
+    // does not need `getvela.app` to answer; the versions it is accepted at.
+    let extension: Vec<String> = p["services"]["signThisExtensionVersions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| bare(v.as_str().unwrap()))
+        .collect();
+    let pinned: Vec<String> = signthis::pins::EXTENSION_VERSIONS
+        .iter()
+        .map(|v| bare(v))
+        .collect();
+    assert_eq!(extension, pinned);
 }
 
 /// The type strings in parameters.json, hashed here independently, give the
@@ -605,7 +618,7 @@ fn generate() -> Value {
         (
             "key 2 (a signer proxy)",
             1usize,
-            "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+            "chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl",
         ),
     ] {
         let a = assertion(&keys[index].0, &safe_op_hash, "getvela.app", origin, 0);

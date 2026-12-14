@@ -487,8 +487,7 @@
       "reason": {
         "signerUnavailable": "这里无法使用通行密钥",
         "signerNotDiscoverable": "这个通行密钥无法在这里签名",
-        "signerFailed": "通行密钥验证失败",
-        "badRpc": "网站未提供此网络可用的 RPC"
+        "signerFailed": "通行密钥验证失败"
       }
     }
   }

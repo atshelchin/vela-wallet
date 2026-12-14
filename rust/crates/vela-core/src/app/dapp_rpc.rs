@@ -1,16 +1,13 @@
 //! Pure — what a page may ask a Vela wallet, and the wire it asks over
 //! (spec 070).
 //!
-//! Before this module the routing table existed four times — the extension's
-//! `lib/protocol.js`, the desktop's `executor/dapp_rpc.rs`, iOS
-//! `DappRpc.swift`, Android `DappRpc.kt` — each pinned to the JS by its own
-//! parity test and each answering the edges differently (`eth_sign` 4200 in
-//! the extension, 4900 "disconnected" on native; `wallet_addEthereumChain`
-//! switching in one and silently not switching in three). The extension's
-//! service worker keeps its JS table (it cannot run the core on every page
-//! load) and a web unit test replays it against this one over wasm. The
-//! page-side provider itself is `provider/inpage.js`, which the extension
-//! bundles (the in-app browsers that injected it went with spec 111 B7).
+//! Before this module the routing table existed four times — the retired
+//! extension's `lib/protocol.js`, the desktop's `executor/dapp_rpc.rs`, iOS
+//! `DappRpc.swift`, Android `DappRpc.kt` — each answering the edges
+//! differently. Vela Connect (spec 109) asks this one over wasm. The
+//! page-side provider the in-app browsers (spec 111 B7) and Vela's Chrome
+//! extension (D15) injected went with them: a site reaches Vela through Vela
+//! Connect, with no code of Vela's in its page.
 //!
 //! Also here: [`sign_error_message`] — the words a page reads for a signing
 //! refusal, formerly a table in every shell's signing executor.
@@ -24,7 +21,7 @@ use super::sign_request::SignErrorKind;
 use ts_rs::TS;
 
 // ---------------------------------------------------------------------------
-// The table — byte-equal to `extension/lib/protocol.js`
+// The table
 // ---------------------------------------------------------------------------
 
 /// The node reads the app itself advertises (`READ_ONLY_RPC_METHODS`).
@@ -819,15 +816,6 @@ mod tests {
         ] {
             assert_eq!(external_page_host(url), None, "{url}");
         }
-    }
-
-    /// Spec 094: the provider says nothing in the console of every page.
-    #[test]
-    fn the_provider_logs_nothing_into_a_page() {
-        // The page-side provider the extension bundles.
-        const PROVIDER_JS: &str = include_str!("../../provider/inpage.js");
-        assert!(!PROVIDER_JS.contains("console.log"));
-        assert!(!PROVIDER_JS.contains("console.info"));
     }
 
     // ---- EIP-5792 (spec 094 S6) ------------------------------------------

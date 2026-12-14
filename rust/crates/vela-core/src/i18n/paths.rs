@@ -3,12 +3,12 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1478 paths = 1382 leaf + 96 branch. Repeated per locale these key bytes
-//! would cost 82986 bytes; interned once they cost 43221.
+//! 1437 paths = 1343 leaf + 94 branch. Repeated per locale these key bytes
+//! would cost 80790 bytes; interned once they cost 42098.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1478] = [
+pub(crate) static PATHS: [&str; 1437] = [
     "about",
     "about.footer",
     "about.linkGitHub",
@@ -140,7 +140,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "componentsUi",
     "componentsUi.browserStatus",
     "componentsUi.browserStatus.reason",
-    "componentsUi.browserStatus.reason.badRpc",
     "componentsUi.browserStatus.reason.signerFailed",
     "componentsUi.browserStatus.reason.signerNotDiscoverable",
     "componentsUi.browserStatus.reason.signerUnavailable",
@@ -609,13 +608,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "connect",
     "connect.browser",
     "connect.browser.a11yAccount",
-    "connect.browser.addFromSite",
-    "connect.browser.addLead",
-    "connect.browser.addUnverified",
-    "connect.browser.addUnverifiedConfirm",
-    "connect.browser.addUnverifiedWarning",
-    "connect.browser.addWhyNoRpc",
-    "connect.browser.addWhyUnreachable",
     "connect.browser.body",
     "connect.browser.cancel",
     "connect.browser.connect",
@@ -632,20 +624,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "connect.detail.contentTypedData",
     "connect.detail.labelApp",
     "connect.detail.offChainNote",
-    "connect.ext",
-    "connect.ext.accessAllow",
-    "connect.ext.accessNote",
-    "connect.ext.goToPanel",
-    "connect.ext.goToTab",
-    "connect.ext.installedNote",
-    "connect.ext.openInPanelBody",
-    "connect.ext.openInPanelTitle",
-    "connect.ext.openInTabBody",
-    "connect.ext.openInTabTitle",
-    "connect.ext.updateDownload",
-    "connect.ext.updateLater",
-    "connect.ext.updateTitle",
-    "connect.ext.useHereInstead",
     "connect.velaConnect",
     "connect.velaConnect.badLinkBody",
     "connect.velaConnect.badLinkTitle",
@@ -768,7 +746,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "onboarding.common.phoneLinkFailed",
     "onboarding.common.recreateWallet",
     "onboarding.common.retry",
-    "onboarding.common.siteAccessBody",
     "onboarding.common.stepCounter",
     "onboarding.common.waitedSeconds",
     "onboarding.create",
@@ -818,15 +795,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "onboarding.create.nameTooLong",
     "onboarding.create.needSecondKeyHint",
     "onboarding.create.nextBtn",
-    "onboarding.create.ownDomainBody",
-    "onboarding.create.ownDomainDefault",
-    "onboarding.create.ownDomainInvalid",
-    "onboarding.create.ownDomainLabel",
-    "onboarding.create.ownDomainReset",
-    "onboarding.create.ownDomainSave",
-    "onboarding.create.ownDomainTitle",
-    "onboarding.create.ownDomainUse",
-    "onboarding.create.ownDomainWhere",
     "onboarding.create.progressSubtitle",
     "onboarding.create.progressSubtitle_one",
     "onboarding.create.progressSubtitle_other",
@@ -1322,10 +1290,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "settings.signthis.addSave",
     "settings.signthis.checking",
     "settings.signthis.compatible",
-    "settings.signthis.confirmIn",
-    "settings.signthis.confirmInSignThis",
-    "settings.signthis.confirmInVela",
-    "settings.signthis.confirmedInVela",
     "settings.signthis.default",
     "settings.signthis.endpointsHint",
     "settings.signthis.endpointsTitle",
@@ -1344,11 +1308,6 @@ pub(crate) static PATHS: [&str; 1478] = [
     "settings.signthis.useExtension",
     "settings.signthis.verified",
     "settings.signthis.verifiedMark",
-    "settings.sites",
-    "settings.sites.empty",
-    "settings.sites.listLabel",
-    "settings.sites.subtitle",
-    "settings.sites.title",
     "settings.storage",
     "settings.storage.caches",
     "settings.storage.clear",
@@ -1493,23 +1452,23 @@ pub(crate) static PATHS: [&str; 1478] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 185] = [
+pub(crate) static IS_BRANCH: [u8; 180] = [
     0x01, 0x23, 0x44, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x40, 0x81, 0x0c, 0x00, 0x02, 0x00,
-    0x87, 0x00, 0x00, 0x00, 0x00, 0x90, 0x44, 0x02, 0x00, 0x80, 0x40, 0x42, 0x01, 0x01, 0x40, 0x01,
-    0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x40, 0x00, 0x60, 0x00, 0x00, 0x81, 0x00, 0x20,
-    0x00, 0x20, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x04, 0x02, 0x00, 0x30, 0x00, 0x04, 0x00, 0x04,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x02, 0x00, 0x90, 0x00, 0x02,
-    0x00, 0x00, 0x42, 0x60, 0x24, 0x40, 0x00, 0x12, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x84,
-    0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x80, 0x20, 0x21, 0x40,
-    0x20, 0x04, 0x01, 0x02, 0x00, 0x00, 0x80, 0x10, 0x00, 0x00, 0x60, 0x10, 0x80, 0x00, 0x00, 0x00,
-    0x40, 0x00, 0x21, 0x00, 0x01, 0x00, 0x82, 0x00, 0x00,
+    0x47, 0x00, 0x00, 0x00, 0x00, 0x48, 0x22, 0x01, 0x00, 0x40, 0x20, 0xa1, 0x80, 0x00, 0xa0, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x20, 0x00, 0x30, 0x00, 0x81, 0x00, 0x80, 0x00,
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x10, 0x08, 0x00, 0xc0, 0x00, 0x10, 0x00, 0x08, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x02, 0x00, 0x90, 0x00, 0x02, 0x00, 0x00, 0x42, 0x60,
+    0x24, 0x40, 0x00, 0x12, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+    0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x84, 0xc0, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x80, 0x20, 0x21, 0x40, 0x20, 0x04, 0x01, 0x02,
+    0x00, 0x00, 0x08, 0x00, 0x00, 0x30, 0x08, 0x40, 0x00, 0x00, 0x00, 0x20, 0x80, 0x10, 0x80, 0x00,
+    0x00, 0x41, 0x00, 0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1478;
+pub(crate) const N_PATHS: usize = 1437;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

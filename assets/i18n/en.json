@@ -70,13 +70,9 @@
    "compatible": "Can sign for this wallet",
    "incompatible": "Can't sign for {{domain}}",
    "inUse": "This wallet signs here",
-   "noEndpoint": "No SignThis here can sign for {{domain}}. Add a SignThis deployment on {{domain}}, or use the Vela extension.",
-   "confirmIn": "Confirm in",
-   "confirmInVela": "Vela",
-   "confirmInSignThis": "SignThis",
+   "noEndpoint": "No SignThis here can sign for {{domain}}. Add a SignThis deployment on {{domain}}.",
    "useExtension": "Use the SignThis extension for this wallet",
    "keysOn": "Passkeys for {{domain}}",
-   "confirmedInVela": "Confirm in Vela",
    "verifiedMark": "Verified",
    "unreachableMark": "Unreachable",
    "notReleaseMark": "Not official"
@@ -199,12 +195,6 @@
     "explorer": "Explorer",
     "bundlerService": "Vela Relay"
    }
-  },
-  "sites": {
-   "title": "Connected sites",
-   "subtitle": "Sites that can see your address",
-   "listLabel": "Disconnecting a site takes back what it may see; it asks you again next time.",
-   "empty": "No site is connected."
   },
   "about": {
    "title": "About",
@@ -705,7 +695,6 @@
    "copyAddress": "Copy address",
    "copied": "Copied",
    "close": "Close",
-   "siteAccessBody": "Vela's site access is limited. Choose Allow access at the top, then try again.",
    "phoneLinkFailed": "Your other device didn't connect, or the link dropped. Keep both devices online and nearby, then scan again.",
    "keyUnavailableTitle": "Security key unavailable",
    "keyUnavailableBody": "This device couldn't use the security key. Try another FIDO2 key, or another way to continue.",
@@ -796,16 +785,7 @@
    "taskVerifyKey": "Verifying the passkey's public key",
    "technicalDetails": "Technical details",
    "nameCounter": "{{used}}/{{limit}}",
-   "nameDuplicate": "You already have a wallet named “{{name}}” on this device.",
-   "ownDomainTitle": "Passkey domain",
-   "ownDomainDefault": "getvela.app",
-   "ownDomainUse": "Use a domain I control",
-   "ownDomainLabel": "Your domain",
-   "ownDomainSave": "Use this domain",
-   "ownDomainReset": "Back to getvela.app",
-   "ownDomainInvalid": "Type a domain name, like example.com.",
-   "ownDomainBody": "A passkey belongs to one domain, for good. Whoever controls that domain can ask it to sign, now and after the domain changes hands. Use one you own and will keep.",
-   "ownDomainWhere": "These passkeys sign in this extension, or in a SignThis deployment on {{domain}}."
+   "nameDuplicate": "You already have a wallet named “{{name}}” on this device."
   },
   "login": {
    "alertNotSupportedTitle": "Not Supported",
@@ -889,33 +869,11 @@
    "body": "This site wants to see your address and ask you to sign. It can’t move funds without your approval.",
    "cancel": "Cancel",
    "connect": "Connect",
-   "addLead": "{{host}} asks to add a network",
-   "addFromSite": "Not in Vela’s network list — the name and coin are the site’s.",
-   "addWhyNoRpc": "Vela found no RPC it can use to check this network: it checks only over https, and the site gave none it can use.",
-   "addWhyUnreachable": "Vela couldn’t reach {{host}} to check it. The node may be down or slow, or may not let Vela in — local nodes often don’t.",
-   "addUnverified": "Add without verifying",
-   "addUnverifiedWarning": "Vela couldn’t check this network. If {{host}} isn’t chain {{chainId}}, or Vela’s contracts aren’t on it, money sent to your Vela address there could be stuck. Add it only if you run it or trust it.",
-   "addUnverifiedConfirm": "Add unverified network",
    "disconnect": "Disconnect",
    "a11yAccount": "Account",
    "signedOut": "You’re not signed in to Vela. Sign in with your passkey, or create a wallet, to continue.",
    "signInTitle": "Sign in to continue",
    "spaceMoved": "The network changed with the space: this site is now on {{network}}."
-  },
-  "ext": {
-   "installedNote": "Reload tabs that were already open so their sites can find Vela.",
-   "accessNote": "Site access is limited, so sites can't find Vela and passkeys won't work.",
-   "accessAllow": "Allow access",
-   "openInTabTitle": "Vela is open in a tab",
-   "openInTabBody": "One wallet per window: the side panel steps aside while that tab is open. Everything here stays as you left it.",
-   "goToTab": "Go to tab",
-   "useHereInstead": "Use here instead",
-   "openInPanelTitle": "Vela is open in the side panel",
-   "openInPanelBody": "One wallet per window: this tab steps aside while the side panel is in use. Everything here stays as you left it.",
-   "goToPanel": "Go to side panel",
-   "updateTitle": "A new version of the extension is available",
-   "updateDownload": "Get the update",
-   "updateLater": "Later"
   },
   "velaConnect": {
    "doneTitle": "Back to {{host}}",
@@ -1468,8 +1426,7 @@
    "reason": {
     "signerUnavailable": "Passkeys can't be used here",
     "signerNotDiscoverable": "This passkey can't sign here",
-    "signerFailed": "The passkey prompt failed",
-    "badRpc": "The site gave no usable RPC for this network"
+    "signerFailed": "The passkey prompt failed"
    }
   }
  },

@@ -9,7 +9,7 @@
 //! `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget: the
 //! round that pointed one service at a local stand-in left the copy of
 //! another on production. Now the constants below are the only spelling; the
-//! web wallet and its extension read [`service_defaults`] (the wasm crate's
+//! web wallet reads [`service_defaults`] (the wasm crate's
 //! `serviceDefaults` and the generated `serviceDefaults.ts`), and the older
 //! names in `app::network_admin` and friends are aliases of these.
 //!
@@ -20,8 +20,7 @@
 //! the production key index. A tester's checklist did not stop either. The
 //! build does now: [`write_verdict`] is asked by every shell's transport
 //! before a request leaves the device, and in a TEST build
-//! (dev-fixtures, any debug build, the web's dev server or the extension's
-//! development package) it refuses a
+//! (dev-fixtures, any debug build, the web's dev server) it refuses a
 //! WRITE ([`is_write`]) to a production host ([`is_production_host`]).
 //! Reads stay allowed, so a pass that needs production reads keeps working.
 //! [`ALLOW_PRODUCTION_WRITES`] set to `1` — an environment variable, a launch
@@ -306,9 +305,10 @@ pub fn write_verdict_json(ask_json: &str) -> String {
 // ---------------------------------------------------------------------------
 
 /// The relying party every Vela account's passkeys are bound to. The web
-/// wallet on `wallet.getvela.app` and the packaged extension (whose
-/// `https://getvela.app/*` host permission lets it claim it) use it
-/// ([`web_relying_party_id`]). Since spec 111 (D8, D9) no native app does,
+/// wallet on `wallet.getvela.app` uses it ([`web_relying_party_id`]), and
+/// SignThis signs for it — its web page on `signthis.getvela.app`, or its
+/// own Chrome extension, which holds `https://getvela.app/*`. Since spec 111
+/// (D8, D9) no native app does,
 /// and `getvela.app` serves no app-association files: only browsers on
 /// `getvela.app` and its subdomains are offered these passkeys.
 pub const RELEASE_RP_ID: &str = "getvela.app";
@@ -407,18 +407,12 @@ pub fn relying_party_id(
 /// the rule `passkey.ts` `relyingPartyId` follows, replayed against the
 /// shared vector:
 ///
-/// - a packaged extension (`chrome-extension://…`, `safari-web-extension://…`)
-///   → [`RELEASE_RP_ID`] (the manifest's `https://getvela.app/*` host
-///   permission is what lets it claim it);
 /// - `localhost`, `127.0.0.1` or any IPv4 address → itself (the dev server);
 /// - `getvela.app` or any host under it → [`RELEASE_RP_ID`];
 /// - anything else (a preview deployment, a self-hosted copy) → its own host,
 ///   so a test deployment's passkeys are its own.
 #[must_use]
-pub fn web_relying_party_id(host: &str, packaged_extension: bool) -> String {
-    if packaged_extension {
-        return RELEASE_RP_ID.to_owned();
-    }
+pub fn web_relying_party_id(host: &str) -> String {
     let host = host.trim().to_ascii_lowercase();
     let ipv4 = host.split('.').count() == 4
         && host

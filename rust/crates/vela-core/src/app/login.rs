@@ -140,15 +140,6 @@ pub enum Event {
     /// B14: stop collecting — refused, with what it means (the passkeys used
     /// don't make this address). Nothing is saved.
     StopCollecting,
-    /// Spec 111 B18: in Vela's Chrome extension, the domain the wallet's
-    /// passkeys are under when it is not `getvela.app` (`None`:
-    /// `getvela.app`) — said before signing in; the extension's own passkey
-    /// call then names it, and the wallet is filed under it. Anything but a
-    /// domain is ignored, and so is a change while a sign-in is under way.
-    OwnRpIdChosen {
-        #[serde(default)]
-        rp_id: Option<String>,
-    },
     /// Internal: a sign-in effect resolved, tagged with the attempt that asked.
     #[serde(skip)]
     ShellCompleted { attempt: u64, result: ShellResult },
@@ -247,9 +238,6 @@ pub struct Model {
     asking: Vec<LookupRequest>,
     /// The authenticator the person chose on the sign-in screen.
     method: KeyMethod,
-    /// Spec 111 B18: the extension's own domain the account is being found
-    /// under ([`Event::OwnRpIdChosen`]); `None`: `getvela.app`.
-    own_rp_id: Option<String>,
     /// Entering as the stored account at this index, whose record is being
     /// re-saved to name the key that just signed in ([`enter_known`]).
     entering: Option<usize>,
@@ -399,17 +387,6 @@ impl App for Login {
                     model,
                     PromptKind::sign_in_refused(SignInRefusal::MultiKeyNotActive, None),
                 )
-            }
-            Event::OwnRpIdChosen { rp_id } => {
-                if model.stage == Stage::Idle {
-                    model.own_rp_id = rp_id
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|rp| !rp.is_empty())
-                        .and_then(|rp| crate::prefs::rp_id_domain(rp).ok())
-                        .filter(|rp| !crate::signing_venue::is_app_domain(rp));
-                }
-                Command::done()
             }
             Event::ShellCompleted { attempt, result } => {
                 if attempt != model.attempt {
@@ -595,8 +572,6 @@ fn authenticate(model: &mut Model) -> Command<Effect, Event> {
         model,
         ShellOperation::AuthenticatePasskey {
             method: model.method,
-            // B18: the sign-in's own domain, fixed when it started.
-            rp_id: model.own_rp_id.clone(),
         },
     )
 }
@@ -1284,8 +1259,7 @@ fn begin_save(model: &mut Model, mut account: Account) -> Command<Effect, Event>
         return enter_known(model, active_index);
     }
     account.sign_in_key = sign_in_key(model);
-    // B18: found under the extension's own domain, its keys are under it.
-    let (domain, venue) = super::new_signing(model.own_rp_id.as_deref());
+    let (domain, venue) = super::new_signing();
     account.signing_domain = domain;
     account.signing_venue = venue;
     model.pending = Some(account.clone());

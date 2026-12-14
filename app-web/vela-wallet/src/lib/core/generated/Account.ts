@@ -45,7 +45,8 @@ sign_in_key?: SignInKey | null,
 /**
  * Spec 102: the RP ID this account's keys live under — `getvela.app` for
  * every account made in the apps or on the official page, the person's
- * own domain for one made on a self-hosted page.
+ * own domain for one made on a self-hosted page (before B18) or in
+ * Vela's retired extension (before D15).
  */
 signing_domain: string, 
 /**

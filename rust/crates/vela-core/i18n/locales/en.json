@@ -70,13 +70,9 @@
       "compatible": "Can sign for this wallet",
       "incompatible": "Can't sign for {{domain}}",
       "inUse": "This wallet signs here",
-      "noEndpoint": "No SignThis here can sign for {{domain}}. Add a SignThis deployment on {{domain}}, or use the Vela extension.",
-      "confirmIn": "Confirm in",
-      "confirmInVela": "Vela",
-      "confirmInSignThis": "SignThis",
+      "noEndpoint": "No SignThis here can sign for {{domain}}. Add a SignThis deployment on {{domain}}.",
       "useExtension": "Use the SignThis extension for this wallet",
       "keysOn": "Passkeys for {{domain}}",
-      "confirmedInVela": "Confirm in Vela",
       "verifiedMark": "Verified",
       "unreachableMark": "Unreachable",
       "notReleaseMark": "Not official"
@@ -199,12 +195,6 @@
         "explorer": "Explorer",
         "bundlerService": "Vela Relay"
       }
-    },
-    "sites": {
-      "title": "Connected sites",
-      "subtitle": "Sites that can see your address",
-      "listLabel": "Disconnecting a site takes back what it may see; it asks you again next time.",
-      "empty": "No site is connected."
     },
     "about": {
       "title": "About",

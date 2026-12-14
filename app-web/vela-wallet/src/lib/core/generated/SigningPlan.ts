@@ -15,7 +15,7 @@ export type SigningPlan = {
 domain: string, 
 /**
  * Where transactions and messages are confirmed (as stored; the route
- * decides per surface, [`signing_route`]).
+ * decides, [`signing_route`]).
  */
 venue: SigningVenue, 
 /**

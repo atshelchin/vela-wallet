@@ -711,12 +711,10 @@ pub fn dapp_spelling(address: &str) -> String {
 /// for any HELD account then handed a site the previous account (issue 315). Asking
 /// "is this the signed-in account?" holds whatever was missed.
 ///
-/// There is no cold read here: the worker reads a snapshot the wallet keeps
-/// in persistent storage (absent = nobody is signed in, `ext_cache`'s own
-/// RemoveSnapshot on logout), and the surface asks once its session has
-/// settled. The service worker's twin (`resolveGrantedAccounts` in
-/// `extension/lib/protocol.js`) is pinned to this function by
-/// `instant.test.ts`.
+/// There is no cold read here: Vela Connect reads a snapshot the wallet
+/// keeps in persistent storage (absent = nobody is signed in, `ext_cache`'s
+/// own RemoveSnapshot on logout), and the surface asks once its session has
+/// settled.
 pub fn granted_to_signed_in(grant: Option<&DpermGrant>, signed_in: Option<&str>) -> Vec<String> {
     match (grant, signed_in) {
         (Some(grant), Some(active))

@@ -85,11 +85,8 @@ pub const ADD_HEADING_ANOTHER: &str = "onboarding.create.addMethodLabel";
 pub const ADD_HEADING_FULL: &str = "onboarding.create.keyLimitReached";
 
 /// Which methods may mint a key for this set: the three places a key can
-/// live, always (spec 102).
-///
-/// The domain is chosen BEFORE the first key (in the extension,
-/// [`Event::OwnRpIdChosen`]) and every key of the set is minted for it, so no
-/// place is ever the wrong one.
+/// live, always (spec 102). Every key of the set is minted for `getvela.app`,
+/// so no place is ever the wrong one.
 fn methods_for() -> Vec<KeyMethod> {
     KeyMethod::ALL.to_vec()
 }
@@ -119,17 +116,6 @@ pub enum Event {
         name: String,
         #[serde(default)]
         method: KeyMethod,
-    },
-    /// Spec 111 B18: in Vela's Chrome extension, a domain the person
-    /// controls for this wallet's passkeys (`None`: `getvela.app`). Every key
-    /// is then made, and confirmed, by the extension's own passkey call for
-    /// it, and the wallet is filed under it and confirms in the extension.
-    /// Anything but a domain [`crate::prefs::rp_id_domain`] writes is
-    /// ignored; so is a choice once a key exists (the set's keys all live
-    /// under one rpId).
-    OwnRpIdChosen {
-        #[serde(default)]
-        rp_id: Option<String>,
     },
     /// Drop a not-yet-frozen draft key. Index 0 (the wallet's pinned first
     /// key) is only removable via `StartOver`.
@@ -309,9 +295,6 @@ impl Stage {
 pub struct Model {
     name: String,
     acks: [bool; ACK_COUNT],
-    /// Spec 111 B18: the domain the person gave this wallet's passkeys in
-    /// the extension ([`Event::OwnRpIdChosen`]); `None`: `getvela.app`.
-    own_rp_id: Option<String>,
     /// Founding-order draft keys; `drafts[0]` is the pinned first key.
     drafts: Vec<Draft>,
     /// The label of the registration currently in flight, claimed by the
@@ -437,18 +420,9 @@ pub struct CreateView {
     pub keys: Vec<CreateKeyRow>,
     /// May one more key be added (below the cap, nothing in flight)?
     pub can_add_key: bool,
-    /// The domain this wallet's keys are minted for — `getvela.app`, or (in
-    /// the extension) the domain the person gave them. Shown, so a person
-    /// sees which site their keys will belong to.
+    /// The domain this wallet's keys are minted for — `getvela.app`. Shown,
+    /// so a person sees which site their keys will belong to.
     pub signing_domain: String,
-    /// May the domain still be chosen (the extension's own domain)? Only
-    /// before the first key: the first key commits the set to one domain.
-    pub can_choose_rp_id: bool,
-    /// Spec 111 B18: this flow's keys are made for this domain, by the
-    /// extension's own passkey call (fixed at its first key); `None`:
-    /// `getvela.app`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub own_rp_id: Option<String>,
     /// The places a key may be minted in — always the three.
     pub add_methods: Vec<KeyMethod>,
     /// The corpus key of the heading over them (issue 475):
@@ -530,18 +504,6 @@ impl App for CreateWallet {
             }
             Event::Submit => submit(model),
             Event::AddKey { name, method } => add_key(model, name, method),
-            Event::OwnRpIdChosen { rp_id } => {
-                if model.stage.is_busy() || !model.drafts.is_empty() {
-                    return Command::done();
-                }
-                model.own_rp_id = rp_id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|rp| !rp.is_empty())
-                    .and_then(|rp| crate::prefs::rp_id_domain(rp).ok())
-                    .filter(|rp| !crate::signing_venue::is_app_domain(rp));
-                render()
-            }
             Event::RemoveKey { index } => remove_key(model, index),
             Event::KeyNameChanged { index, name } => key_name_changed(model, index, name),
             Event::ConfirmKey { index } => confirm_key(model, index),
@@ -670,9 +632,7 @@ impl App for CreateWallet {
                 })
                 .collect(),
             can_add_key,
-            signing_domain: new_signing(model).0,
-            can_choose_rp_id: !busy && !has_draft,
-            own_rp_id: model.own_rp_id.clone(),
+            signing_domain: super::new_signing().0,
             add_methods: methods_for(),
             add_heading_key: add_heading_key(model.drafts.len()).to_owned(),
             // Still drawn while the first key's prompt is up (ob-7): the
@@ -796,8 +756,6 @@ fn add_key(model: &mut Model, label: String, method: KeyMethod) -> Command<Effec
             name,
             exclude_credential_ids,
             method,
-            // B18: the flow's own domain, fixed at its first key.
-            rp_id: model.own_rp_id.clone(),
         },
     )
 }
@@ -885,7 +843,6 @@ fn begin_verify(model: &mut Model, index: usize) -> Command<Effect, Event> {
             // return to the same authenticator.
             method: draft.method,
             purpose: ProofPurpose::Verify,
-            rp_id: model.own_rp_id.clone(),
         },
     )
 }
@@ -903,12 +860,6 @@ fn signed_by(assertion: &Assertion, public_key_hex: &str) -> bool {
         .iter()
         .any(|candidate| crate::safe_config::normalized_key(candidate) == want)
         && assertion.is_safe_compatible()
-}
-
-/// The domain this wallet is filed under and how it starts to confirm: the
-/// extension's own domain and its built-in confirm (B18), else `getvela.app`.
-fn new_signing(model: &Model) -> (String, crate::signing_venue::SigningVenue) {
-    super::new_signing(model.own_rp_id.as_deref())
 }
 
 /// Retry a drafted key's verification (its row's own recovery).
@@ -965,7 +916,7 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     // The wallet's creation moment is the first key's mint time — no clock
     // lives in the core.
     let created_at_iso = model.drafts[0].registered_at_iso.clone();
-    let (signing_domain, signing_venue) = new_signing(model);
+    let (signing_domain, signing_venue) = super::new_signing();
     model.prepared = Some(Prepared {
         keys,
         address,

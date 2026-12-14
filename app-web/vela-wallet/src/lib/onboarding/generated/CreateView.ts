@@ -21,22 +21,10 @@ keys: Array<CreateKeyRow>,
  */
 can_add_key: boolean, 
 /**
- * The domain this wallet's keys are minted for — `getvela.app`, or (in
- * the extension) the domain the person gave them. Shown, so a person
- * sees which site their keys will belong to.
+ * The domain this wallet's keys are minted for — `getvela.app`. Shown,
+ * so a person sees which site their keys will belong to.
  */
 signing_domain: string, 
-/**
- * May the domain still be chosen (the extension's own domain)? Only
- * before the first key: the first key commits the set to one domain.
- */
-can_choose_rp_id: boolean, 
-/**
- * Spec 111 B18: this flow's keys are made for this domain, by the
- * extension's own passkey call (fixed at its first key); `None`:
- * `getvela.app`.
- */
-own_rp_id?: string | null, 
 /**
  * The places a key may be minted in — always the three.
  */

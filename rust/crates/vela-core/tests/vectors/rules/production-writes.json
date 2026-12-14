@@ -33,13 +33,6 @@
         "devServer": true
       },
       "testBuild": true
-    },
-    {
-      "about": "a development package (the web extension's extension/dist)",
-      "facts": {
-        "devPackage": true
-      },
-      "testBuild": true
     }
   ],
   "optIn": [

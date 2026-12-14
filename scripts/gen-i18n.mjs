@@ -1673,10 +1673,22 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `settings.advanced.endpointsSubtitle` and `settingsModals.endpoints.
 //   resetBody` no longer name it (values only): 1478 paths, 1382 leaves, 96
 //   branches.
-if (PATHS.length !== 1478) fail(`expected 1478 paths (1382 leaf + 96 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1382) fail(`expected 1382 leaf paths, got ${leafSet.size}`);
+// Spec 111 D15 (2026-12-14, no Vela browser extension): − the `connect.ext`
+//   branch and its 14 leaves (the extension's own notices, its "one wallet
+//   per window" and its update notice), − the `settings.sites` branch and
+//   its 4 leaves (Connected sites, extension only), − `settings.signthis.
+//   {confirmIn, confirmInVela, confirmInSignThis, confirmedInVela}` (B18's
+//   "Confirm in Vela"), − `onboarding.create.ownDomain*` (9, a domain of
+//   one's own for a wallet made in the extension), − `onboarding.common.
+//   siteAccessBody`, − the page add-network sheet's own words
+//   (`connect.browser.add{Lead, FromSite, WhyNoRpc, WhyUnreachable,
+//   Unverified, UnverifiedWarning, UnverifiedConfirm}`, `componentsUi.
+//   browserStatus.reason.badRpc`); `settings.signthis.noEndpoint` no longer
+//   names the extension (value only): 1437 paths, 1343 leaves, 94 branches.
+if (PATHS.length !== 1437) fail(`expected 1437 paths (1343 leaf + 94 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1343) fail(`expected 1343 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 96) fail(`expected 96 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

@@ -252,7 +252,8 @@ pub struct Account {
     pub sign_in_key: Option<SignInKey>,
     /// Spec 102: the RP ID this account's keys live under — `getvela.app` for
     /// every account made in the apps or on the official page, the person's
-    /// own domain for one made on a self-hosted page.
+    /// own domain for one made on a self-hosted page (before B18) or in
+    /// Vela's retired extension (before D15).
     pub signing_domain: String,
     /// Spec 102 (D1): where this account's transactions and messages are
     /// previewed and signed on THIS device. Always one that can reach the
@@ -487,18 +488,16 @@ impl Account {
     }
 
     /// Choose where this account confirms — refused, and nothing changed,
-    /// when no surface could honour it for the account's keys: SignThis's
-    /// Chrome extension signs for `getvela.app` only (spec 110 D13). The
-    /// extension's built-in confirm is stored for any account; the web reads
-    /// it as SignThis ([`crate::signing_venue::signing_route`]).
+    /// when it is not a SignThis that can reach the account's keys: SignThis's
+    /// Chrome extension signs for `getvela.app` only (spec 110 D13), and no
+    /// shell confirms outside SignThis (D15).
     ///
     /// # Errors
     ///
     /// `Err(())` when that venue cannot be used for this account.
     #[allow(clippy::result_unit_err)]
     pub fn choose_venue(&mut self, venue: crate::signing_venue::SigningVenue) -> Result<(), ()> {
-        use crate::signing_venue::{venue_allowed, Surface};
-        if !venue_allowed(&self.signing_domain, &venue, Surface::Extension) {
+        if !crate::signing_venue::venue_allowed(&self.signing_domain, &venue) {
             return Err(());
         }
         self.signing_venue = venue;
@@ -537,16 +536,12 @@ impl Account {
 }
 
 /// How a new account signs, settled by the machine that makes it: the domain
-/// its keys live under and the venue it starts with. `own_rp_id`: the domain
-/// the person gave its passkeys in the extension (spec 111 B18) — the account
-/// is filed under it and confirms in the extension; otherwise `getvela.app`,
-/// with the default venue.
-pub(crate) fn new_signing(own_rp_id: Option<&str>) -> (String, crate::signing_venue::SigningVenue) {
-    use crate::signing_venue::{SigningVenue, APP_DOMAIN};
-    match own_rp_id {
-        Some(rp_id) => (rp_id.to_owned(), SigningVenue::InVela),
-        None => (APP_DOMAIN.to_owned(), SigningVenue::InVela),
-    }
+/// its keys live under — `getvela.app` — and the default venue.
+pub(crate) fn new_signing() -> (String, crate::signing_venue::SigningVenue) {
+    (
+        crate::signing_venue::APP_DOMAIN.to_owned(),
+        crate::signing_venue::SigningVenue::default(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -845,14 +840,14 @@ fn settle_venue(
     stored: Option<crate::signing_venue::SigningVenue>,
     migrated: crate::signing_venue::SigningVenue,
 ) -> crate::signing_venue::SigningVenue {
-    use crate::signing_venue::{venue_allowed, SignThisChannel, SigningVenue, Surface};
-    let venue = stored.unwrap_or(migrated);
-    if venue_allowed(&account.signing_domain, &venue, Surface::Extension) {
-        venue
-    } else {
+    use crate::signing_venue::{is_app_domain, SignThisChannel, SigningVenue};
+    match stored.unwrap_or(migrated) {
         SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
+        } if !is_app_domain(&account.signing_domain) => SigningVenue::SignThis {
             channel: SignThisChannel::Web,
-        }
+        },
+        venue => venue,
     }
 }
 
@@ -1515,6 +1510,9 @@ mod tests {
         account.signing_venue = SigningVenue::InVela;
         assert_eq!(account.choose_venue(ext), Err(()));
         assert_eq!(account.signing_venue, SigningVenue::InVela);
+        // D15: no shell confirms outside SignThis, so none may be chosen.
+        account.signing_domain = "getvela.app".to_owned();
+        assert_eq!(account.choose_venue(SigningVenue::InVela), Err(()));
     }
 
     /// A record this build wrote reads back as it was — and carries, beside
@@ -1619,15 +1617,11 @@ mod tests {
     }
 
     #[test]
-    fn a_new_record_is_on_getvela_app_or_the_extensions_own_domain() {
+    fn a_new_record_is_on_getvela_app() {
         use crate::signing_venue::SigningVenue;
         assert_eq!(
-            new_signing(None),
+            new_signing(),
             ("getvela.app".to_owned(), SigningVenue::InVela)
-        );
-        assert_eq!(
-            new_signing(Some("example.com")),
-            ("example.com".to_owned(), SigningVenue::InVela)
         );
     }
 

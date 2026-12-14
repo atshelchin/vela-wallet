@@ -1267,7 +1267,7 @@ pub fn stored_accounts_remove(raw: Option<String>, by_json: &str) -> String {
 /// The chain a site with no chain of its own starts on (dapp-17):
 /// `network_space::site_start_chain` — the space's chain ids in the list's
 /// order, and the chain the person last put a site on there (`undefined`:
-/// none). The extension worker's twin is pinned to this.
+/// none).
 #[wasm_bindgen(js_name = siteStartChain)]
 #[must_use]
 pub fn site_start_chain(space_chain_ids: Vec<u32>, last_used: Option<u32>) -> u32 {
@@ -1277,7 +1277,7 @@ pub fn site_start_chain(space_chain_ids: Vec<u32>, last_used: Option<u32>) -> u3
 /// [`site_start_chain`] for an account (r9): `network_space::
 /// site_start_chain_for` — after the network last used, the first of
 /// `account_chains` (where the account holds something, or used) the space
-/// offers. The extension worker's twin is pinned to this.
+/// offers.
 #[wasm_bindgen(js_name = siteStartChainFor)]
 #[must_use]
 pub fn site_start_chain_for(
@@ -2502,9 +2502,7 @@ pub fn parse_user_op_status(json: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// dapp_rpc — the routing table the extension's service worker mirrors (spec
-// 070). The worker cannot run the core on every page load; a web unit test
-// replays its JS table against this one so the two cannot drift.
+// dapp_rpc — the routing table Vela Connect asks (spec 070, spec 109).
 // ---------------------------------------------------------------------------
 
 /// How a request still pending when the request window goes away is settled,
@@ -2561,18 +2559,6 @@ pub fn dapp_add_outcome_error(outcome_json: &str, chain_id: u32) -> String {
 pub fn dapp_rpc_calls_status_id(params_json: &str) -> Option<String> {
     let params: serde_json::Value = serde_json::from_str(params_json).ok()?;
     vela_core::app::dapp_rpc::calls_status_id(&params)
-}
-
-/// EIP-5792 `wallet_sendCalls`'s answer for batch `id`, in the shape the
-/// request (`params_json`) declared — `{ "id": … }` for 2.0.0, the bare id
-/// for 1.0 or none (spec 097 G) — as JSON. The extension's worker mirrors it
-/// for the answer it forms itself (a batch that may have been sent).
-#[wasm_bindgen(js_name = dappRpcSendCallsResult)]
-pub fn dapp_rpc_send_calls_result(params_json: &str, id: &str) -> String {
-    use vela_core::app::dapp_rpc::{send_calls_answers_object, send_calls_result};
-    let params: serde_json::Value =
-        serde_json::from_str(params_json).unwrap_or(serde_json::Value::Null);
-    send_calls_result(id, send_calls_answers_object(&params)).to_string()
 }
 
 /// EIP-5792 `wallet_getCallsStatus`'s answer for batch `id` on `chain_id`,
@@ -2714,24 +2700,6 @@ pub fn dapp_receipt_wait_ms(elapsed_ms: f64) -> f64 {
     vela_core::app::sign_request::dapp_receipt_wait_ms(elapsed_ms)
 }
 
-/// The page's "not confirmed yet" for an operation that may still land —
-/// `sign_request::not_confirmed_detail` (083). The extension's worker, which
-/// cannot run the core, mirrors it; `protocol.test.ts` pins the mirror here.
-#[wasm_bindgen(js_name = signNotConfirmedDetail)]
-#[must_use]
-pub fn sign_not_confirmed_detail(user_op_hash: &str) -> String {
-    vela_core::app::sign_request::not_confirmed_detail(user_op_hash)
-}
-
-/// A sign request older than this (ms) is never signed —
-/// `sign_request::EXTENSION_REQUEST_TTL_MS`. The extension worker pins its
-/// `REQUEST_TTL_MS` to it (RB2).
-#[wasm_bindgen(js_name = signRequestTtlMs)]
-#[must_use]
-pub fn sign_request_ttl_ms() -> f64 {
-    vela_core::app::sign_request::EXTENSION_REQUEST_TTL_MS
-}
-
 /// The bound on one whole fee quote, ms — `fee_policy::QUOTE_DEADLINE_MS`
 /// (spec 094 S9). The web shell bounds the deployment read it makes before a
 /// quote by the same figure.
@@ -2742,8 +2710,7 @@ pub fn fee_quote_deadline_ms() -> u32 {
 }
 
 // ---------------------------------------------------------------------------
-// rpc_pool — the two clocks the extension worker keeps in JavaScript (RF2).
-// The worker cannot load the core; its tests pin its copies to these.
+// rpc_pool — its clocks and rules, for the shell's own reads (RF2).
 // ---------------------------------------------------------------------------
 
 /// How long one chain's balance read may take before the round gives up on
@@ -2760,15 +2727,6 @@ pub fn balance_chain_read_deadline_ms() -> u32 {
 #[must_use]
 pub fn rpc_read_timeout_ms() -> u32 {
     vela_core::app::rpc_pool::RPC_READ_TIMEOUT_MS
-}
-
-/// How long an endpoint rests after `consecutive_failures` failures in a
-/// row, ms: `30 s · 2^(n−1)`, capped at 300 s, `0` for none —
-/// `rpc_pool::cooldown_ms`.
-#[wasm_bindgen(js_name = rpcCooldownMs)]
-#[must_use]
-pub fn rpc_cooldown_ms(consecutive_failures: u32) -> f64 {
-    vela_core::app::rpc_pool::cooldown_ms(consecutive_failures)
 }
 
 /// How long a read waits on one endpoint before the shell also asks the one
@@ -2795,9 +2753,9 @@ pub fn rpc_is_hedged_read(kind: &str, method: &str) -> bool {
 
 /// "Only use my node" applied to a collected endpoint list —
 /// `rpc_pool::own_only_pool`: `seeds_json` is `[{url, source}]`, the answer
-/// `{"endpoints": [...], "own_only": bool}`. For the extension's chain
-/// catalog, which is built before the wasm is up and is held to this by its
-/// test; `""` for a list the core cannot read.
+/// `{"endpoints": [...], "own_only": bool}`. For the chain catalog Vela
+/// Connect reads, held to this by its test; `""` for a list the core cannot
+/// read.
 #[wasm_bindgen(js_name = rpcOwnOnlyPool)]
 #[must_use]
 pub fn rpc_own_only_pool(seeds_json: &str, own_only: bool) -> String {
@@ -3335,14 +3293,8 @@ mod core_082_exports {
         assert!((dapp_receipt_wait_ms(0.0) - 120_000.0).abs() < f64::EPSILON);
         assert!((dapp_receipt_wait_ms(46_000.0) - 74_000.0).abs() < f64::EPSILON);
         assert!((dapp_receipt_wait_ms(115_000.0) - 10_000.0).abs() < f64::EPSILON);
-        assert!((sign_request_ttl_ms() - 300_000.0).abs() < f64::EPSILON);
         assert_eq!(rpc_read_timeout_ms(), 8_000);
         assert_eq!(balance_chain_read_deadline_ms(), 18_000);
-        let cooldowns: Vec<f64> = (0..=6).map(rpc_cooldown_ms).collect();
-        assert_eq!(
-            cooldowns,
-            vec![0.0, 30_000.0, 60_000.0, 120_000.0, 240_000.0, 300_000.0, 300_000.0]
-        );
     }
 
     #[test]

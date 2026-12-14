@@ -41,7 +41,6 @@
       "copyAddress": "Copy address",
       "copied": "Copied",
       "close": "Close",
-      "siteAccessBody": "Vela's site access is limited. Choose Allow access at the top, then try again.",
       "phoneLinkFailed": "Your other device didn't connect, or the link dropped. Keep both devices online and nearby, then scan again.",
       "keyUnavailableTitle": "Security key unavailable",
       "keyUnavailableBody": "This device couldn't use the security key. Try another FIDO2 key, or another way to continue.",
@@ -132,16 +131,7 @@
       "taskVerifyKey": "Verifying the passkey's public key",
       "technicalDetails": "Technical details",
       "nameCounter": "{{used}}/{{limit}}",
-      "nameDuplicate": "You already have a wallet named “{{name}}” on this device.",
-      "ownDomainTitle": "Passkey domain",
-      "ownDomainDefault": "getvela.app",
-      "ownDomainUse": "Use a domain I control",
-      "ownDomainLabel": "Your domain",
-      "ownDomainSave": "Use this domain",
-      "ownDomainReset": "Back to getvela.app",
-      "ownDomainInvalid": "Type a domain name, like example.com.",
-      "ownDomainBody": "A passkey belongs to one domain, for good. Whoever controls that domain can ask it to sign, now and after the domain changes hands. Use one you own and will keep.",
-      "ownDomainWhere": "These passkeys sign in this extension, or in a SignThis deployment on {{domain}}."
+      "nameDuplicate": "You already have a wallet named “{{name}}” on this device."
     },
     "login": {
       "alertNotSupportedTitle": "Not Supported",

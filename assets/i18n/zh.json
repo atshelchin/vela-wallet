@@ -70,13 +70,9 @@
    "compatible": "可为这个钱包签名",
    "incompatible": "不能为 {{domain}} 签名",
    "inUse": "这个钱包在这里签名",
-   "noEndpoint": "这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis，或使用 Vela 扩展。",
-   "confirmIn": "在哪里确认",
-   "confirmInVela": "Vela",
-   "confirmInSignThis": "SignThis",
+   "noEndpoint": "这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis。",
    "useExtension": "这个钱包使用 SignThis 扩展",
    "keysOn": "通行密钥属于 {{domain}}",
-   "confirmedInVela": "在 Vela 中确认",
    "verifiedMark": "已校验",
    "unreachableMark": "无法访问",
    "notReleaseMark": "非官方版本"
@@ -199,12 +195,6 @@
     "explorer": "区块浏览器",
     "bundlerService": "Vela Relay"
    }
-  },
-  "sites": {
-   "title": "已连接的网站",
-   "subtitle": "能看到你地址的网站",
-   "listLabel": "断开后，网站将不能再看到这些；下次它会再次征求你的同意。",
-   "empty": "没有已连接的网站。"
   },
   "about": {
    "title": "关于",
@@ -705,7 +695,6 @@
    "copyAddress": "复制地址",
    "copied": "已复制",
    "close": "关闭",
-   "siteAccessBody": "网站访问权限受限。请点按顶部的“允许访问”，然后重试。",
    "phoneLinkFailed": "另一台设备没有连上，或连接在完成前中断了。请让两台设备保持联网并彼此靠近，然后重新扫码。",
    "keyUnavailableTitle": "无法使用安全密钥",
    "keyUnavailableBody": "这台设备无法使用这把安全密钥。请换一把 FIDO2 安全密钥，或换一种方式继续。",
@@ -796,16 +785,7 @@
    "taskVerifyKey": "校验通行密钥公钥",
    "technicalDetails": "技术详情",
    "nameCounter": "{{used}}/{{limit}}",
-   "nameDuplicate": "这台设备上已有名为“{{name}}”的钱包。",
-   "ownDomainTitle": "通行密钥域名",
-   "ownDomainDefault": "getvela.app",
-   "ownDomainUse": "使用我掌控的域名",
-   "ownDomainLabel": "你的域名",
-   "ownDomainSave": "使用这个域名",
-   "ownDomainReset": "改回 getvela.app",
-   "ownDomainInvalid": "请输入域名，例如 example.com。",
-   "ownDomainBody": "通行密钥永远属于一个域名。谁掌控这个域名，谁就能请求它签名，现在如此，域名易手后也一样。请使用你拥有并会一直持有的域名。",
-   "ownDomainWhere": "这些通行密钥可在本扩展中签名，或在部署于 {{domain}} 的 SignThis 中签名。"
+   "nameDuplicate": "这台设备上已有名为“{{name}}”的钱包。"
   },
   "login": {
    "alertNotSupportedTitle": "不支持",
@@ -889,33 +869,11 @@
    "body": "该网站想查看你的地址并请求你签名。未经你批准，它无法转移任何资金。",
    "cancel": "取消",
    "connect": "连接",
-   "addLead": "{{host}} 请求添加网络",
-   "addFromSite": "不在 Vela 的网络列表中——名称和币种由网站提供。",
-   "addWhyNoRpc": "Vela 找不到可用来检查这个网络的 RPC：它只通过 https 检查，而网站也没有给出可用的 RPC。",
-   "addWhyUnreachable": "Vela 无法连接 {{host}} 来检查它。节点可能已停止或很慢，也可能不允许 Vela 访问——本地节点常常如此。",
-   "addUnverified": "不验证直接添加",
-   "addUnverifiedWarning": "Vela 没能检查这个网络。如果 {{host}} 不是链 {{chainId}}，或上面没有 Vela 的合约，转到你在这个网络上的 Vela 地址的钱可能会被卡住。只有在你自己运行或信任它时才添加。",
-   "addUnverifiedConfirm": "添加未验证的网络",
    "disconnect": "断开连接",
    "a11yAccount": "账户",
    "signedOut": "你还没有登录 Vela。请用通行密钥登录，或创建钱包后继续。",
    "signInTitle": "登录后继续",
    "spaceMoved": "网络已随空间切换：此网站现在使用 {{network}}。"
-  },
-  "ext": {
-   "installedNote": "重新加载之前已打开的标签页，网站才能找到 Vela。",
-   "accessNote": "网站访问权限受限：网站找不到 Vela，通行密钥也无法使用。",
-   "accessAllow": "允许访问",
-   "openInTabTitle": "Vela 已在标签页中打开",
-   "openInTabBody": "一个窗口只开一个钱包：该标签页开着时，侧边栏会让位。这里的内容会原样保留。",
-   "goToTab": "前往标签页",
-   "useHereInstead": "改在这里使用",
-   "openInPanelTitle": "Vela 已在侧边栏中打开",
-   "openInPanelBody": "一个窗口只开一个钱包：使用侧边栏期间，此标签页会让位。这里的内容会原样保留。",
-   "goToPanel": "前往侧边栏",
-   "updateTitle": "扩展有新版本可用",
-   "updateDownload": "获取更新",
-   "updateLater": "稍后"
   },
   "velaConnect": {
    "doneTitle": "返回 {{host}}",
@@ -1468,8 +1426,7 @@
    "reason": {
     "signerUnavailable": "这里无法使用通行密钥",
     "signerNotDiscoverable": "这个通行密钥无法在这里签名",
-    "signerFailed": "通行密钥验证失败",
-    "badRpc": "网站未提供此网络可用的 RPC"
+    "signerFailed": "通行密钥验证失败"
    }
   }
  },

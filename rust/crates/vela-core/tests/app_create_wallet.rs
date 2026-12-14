@@ -844,8 +844,7 @@ fn the_heading_keys_are_in_the_corpus() {
     }
 }
 
-/// Spec 102: three places, always. Before the first key the domain is the
-/// app's and the extension's own domain may still be chosen.
+/// Spec 102: three places, always, and the app's domain.
 #[test]
 fn a_new_wallet_offers_three_places_and_the_apps_domain() {
     let mut sut = filled("Ann");
@@ -854,8 +853,6 @@ fn a_new_wallet_offers_three_places_and_the_apps_domain() {
     let view = sut.view();
     assert_eq!(view.add_methods, KeyMethod::ALL.to_vec());
     assert_eq!(view.signing_domain, "getvela.app");
-    assert_eq!(view.own_rp_id, None);
-    assert!(view.can_choose_rp_id);
 }
 
 /// The creation-time verification must run on the route that MINTED the key.
@@ -1466,114 +1463,4 @@ fn a_security_key_that_cannot_register_is_not_blamed_on_biometrics() {
             security_key: false
         }
     );
-}
-
-/// Spec 111 B18: a wallet made in the extension under the person's own
-/// domain — every key made, and verified, by the extension's own call for
-/// it, the account saved under it and confirming in the extension.
-#[test]
-fn a_wallet_made_under_its_own_domain_is_made_and_filed_under_it() {
-    const RP: &str = "vela-own-rp-e2e.example";
-    let mut sut = filled("Ann");
-    sut.dispatch(Event::OwnRpIdChosen {
-        rp_id: Some(format!(" {} ", RP.to_ascii_uppercase())),
-    });
-    let view = sut.view();
-    assert_eq!(view.signing_domain, RP);
-    assert_eq!(view.own_rp_id.as_deref(), Some(RP));
-    sut.dispatch(Event::Submit);
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    let mut asked = sut.dispatch(Event::AddKey {
-        name: String::new(),
-        method: KeyMethod::Platform,
-    });
-    asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
-        registration: support::registration(CRED),
-        now_iso: NOW.to_owned(),
-    }));
-    match asked.as_slice() {
-        [ShellOperation::RegisterPasskey { rp_id: made, .. }, ShellOperation::SignProof {
-            rp_id: verified_under,
-            ..
-        }] => {
-            assert_eq!(made.as_deref(), Some(RP));
-            assert_eq!(verified_under.as_deref(), Some(RP));
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(!sut.view().can_choose_rp_id);
-    sut.resolve(verified(CRED));
-    let account = finish(&mut sut);
-    assert_eq!(account.signing_domain, RP);
-    assert_eq!(
-        account.signing_venue,
-        vela_core::signing_venue::SigningVenue::InVela
-    );
-}
-
-/// Anything but a domain — and `getvela.app` itself — is no own domain.
-#[test]
-fn an_own_domain_must_be_a_domain() {
-    for raw in [
-        "https://evil.example",
-        "",
-        "localhost",
-        "getvela.app",
-        "1.2.3.4",
-    ] {
-        let mut sut = filled("Ann");
-        sut.dispatch(Event::OwnRpIdChosen {
-            rp_id: Some(raw.to_owned()),
-        });
-        assert_eq!(sut.view().signing_domain, "getvela.app", "{raw}");
-        assert_eq!(sut.view().own_rp_id, None, "{raw}");
-    }
-}
-
-/// The domain is fixed for a create flow at its first key: a change after
-/// it is ignored, and every key and verification goes where the first went.
-#[test]
-fn every_key_and_proof_of_one_create_goes_where_its_first_key_went() {
-    const RP: &str = "vela-own-rp-e2e.example";
-    for (first, later) in [(Some(RP), None), (None, Some(RP))] {
-        let mut sut = filled("Ann");
-        sut.dispatch(Event::OwnRpIdChosen {
-            rp_id: first.map(str::to_owned),
-        });
-        sut.dispatch(Event::Submit);
-        sut.resolve(ShellResult::PasskeySupport { supported: true });
-        let mut asked = sut.dispatch(Event::AddKey {
-            name: String::new(),
-            method: KeyMethod::Platform,
-        });
-        asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
-            registration: support::registration(CRED),
-            now_iso: NOW.to_owned(),
-        }));
-        sut.resolve(verified(CRED));
-        sut.dispatch(Event::OwnRpIdChosen {
-            rp_id: later.map(str::to_owned),
-        });
-        asked.extend(sut.dispatch(Event::AddKey {
-            name: "Second".to_owned(),
-            method: KeyMethod::Platform,
-        }));
-        asked.extend(sut.resolve(ShellResult::PasskeyRegistered {
-            registration: registration2(CRED2),
-            now_iso: NOW.to_owned(),
-        }));
-        let places: Vec<Option<&str>> = asked
-            .iter()
-            .filter_map(|op| match op {
-                ShellOperation::RegisterPasskey { rp_id, .. }
-                | ShellOperation::SignProof { rp_id, .. } => Some(rp_id.as_deref()),
-                _ => None,
-            })
-            .collect();
-        assert!(places.len() >= 3, "{asked:?}");
-        assert!(
-            places.iter().all(|place| *place == first),
-            "first {first:?}, later {later:?}: {places:?}"
-        );
-    }
 }

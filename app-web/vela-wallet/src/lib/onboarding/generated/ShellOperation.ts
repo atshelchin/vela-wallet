@@ -24,14 +24,7 @@ exclude_credential_ids: Array<string>,
  * about itself comes back on the registration and is not constrained
  * by this.
  */
-method: KeyMethod, 
-/**
- * Spec 111 B18: the domain the person gave this wallet's passkeys in
- * the extension, fixed for the flow this ceremony belongs to — the
- * shell makes the call itself, for this rpId. `None`: the shell's
- * own default (`getvela.app`), through SignThis.
- */
-rp_id?: string | null, } | { "type": "sign_proof", credential_id: string, 
+method: KeyMethod, } | { "type": "sign_proof", credential_id: string, 
 /**
  * What the authenticator reported about ITSELF at registration, comma
  * joined (`hybrid,internal`, `usb,nfc`, …), or empty when unknown.
@@ -52,18 +45,4 @@ transports: string,
  * different credential. Defaults to the platform authenticator, the
  * value a shell that never sets it would expect.
  */
-method: KeyMethod, purpose: ProofPurpose, 
-/**
- * Spec 111 B18: the domain the person gave this wallet's passkeys in
- * the extension, fixed for the flow this ceremony belongs to — the
- * shell makes the call itself, for this rpId. `None`: the shell's
- * own default (`getvela.app`), through SignThis.
- */
-rp_id?: string | null, } | { "type": "authenticate_passkey", method: KeyMethod, 
-/**
- * Spec 111 B18: the domain the person gave this wallet's passkeys in
- * the extension, fixed for the flow this ceremony belongs to — the
- * shell makes the call itself, for this rpId. `None`: the shell's
- * own default (`getvela.app`), through SignThis.
- */
-rp_id?: string | null, } | { "type": "load_accounts" } | { "type": "save_account", account: Account, } | { "type": "read_chain", chain_id: number, read: ChainRead, } | { "type": "wait", ms: number, } | { "type": "prompt", kind: PromptKind, confirmable: boolean, } | { "type": "complete_onboarding", mode: CompletionMode, };
+method: KeyMethod, purpose: ProofPurpose, } | { "type": "authenticate_passkey", method: KeyMethod, } | { "type": "load_accounts" } | { "type": "save_account", account: Account, } | { "type": "read_chain", chain_id: number, read: ChainRead, } | { "type": "wait", ms: number, } | { "type": "prompt", kind: PromptKind, confirmable: boolean, } | { "type": "complete_onboarding", mode: CompletionMode, };

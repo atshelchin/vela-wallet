@@ -432,8 +432,8 @@ fn a_retired_action_is_refused_by_name() {
     for (name, instead) in [
         ("save_contact", "address book"),
         ("delete_group", "address book"),
-        ("open_site", "browser extension"),
-        ("disconnect_site", "browser extension"),
+        ("open_site", "Vela Connect"),
+        ("disconnect_site", "Vela Connect"),
         ("ask_person_dapp_request", "wallet's own sheet"),
     ] {
         let checked = check_json(Actor::Agent, &format!(r#"{{"type":"{name}"}}"#), &on());

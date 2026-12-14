@@ -1695,7 +1695,6 @@ fn late_result_after_supersede_cannot_overwrite() {
         next,
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::Platform,
-            rp_id: None,
         }]
     );
 }
@@ -1709,7 +1708,6 @@ fn the_sign_in_method_choice_reaches_the_ceremony_and_one_runs_at_a_time() {
         next,
         vec![ShellOperation::AuthenticatePasskey {
             method: KeyMethod::SecurityKey,
-            rp_id: None,
         }]
     );
     let again = sut.dispatch(Event::SignIn {
@@ -1857,67 +1855,6 @@ fn a_new_wallet_is_saved_naming_its_sign_in_key() {
         account.signing_venue,
         vela_core::signing_venue::SigningVenue::InVela
     );
-}
-
-/// Spec 111 B18: found in the extension under the person's own domain, it is
-/// filed under it; a value that is not a domain is no own domain.
-#[test]
-fn an_account_found_under_its_own_domain_is_saved_under_it() {
-    let a = support::test_key(3);
-    let address = support::address_of_keys(&[pk(&a)]);
-    for (said, saved_on) in [
-        (Some("sign.example.com"), "sign.example.com"),
-        (Some("https://sign.example.com"), "getvela.app"),
-        (Some("on"), "getvela.app"),
-        (None, "getvela.app"),
-    ] {
-        let mut chain = Chain::default();
-        let mut sut = Sut::new();
-        sut.dispatch(Event::OwnRpIdChosen {
-            rp_id: said.map(str::to_owned),
-        });
-        let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
-        let next = drive(&mut sut, &mut chain, next);
-        match next.as_slice() {
-            [ShellOperation::AuthenticatePasskey { rp_id, .. }] => {
-                assert_eq!(
-                    rp_id.as_deref(),
-                    (saved_on != "getvela.app").then_some(saved_on),
-                    "{said:?}"
-                );
-            }
-            other => panic!("expected the passkey, got {other:?}"),
-        }
-        authenticate(&mut sut, signed(&a, CRED, "Ann"));
-        let account = saved(&sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] }));
-        assert_eq!(account.signing_domain, saved_on, "{said:?}");
-    }
-}
-
-/// A sign-in keeps the domain it started with.
-#[test]
-fn a_sign_in_keeps_the_domain_it_started_with() {
-    const RP: &str = "vela-own-rp-e2e.example";
-    for (start, later) in [(Some(RP), None), (None, Some(RP))] {
-        let mut sut = Sut::new();
-        sut.dispatch(Event::OwnRpIdChosen {
-            rp_id: start.map(str::to_owned),
-        });
-        sut.dispatch(Event::SignIn {
-            method: KeyMethod::Platform,
-            address: None,
-        });
-        sut.dispatch(Event::OwnRpIdChosen {
-            rp_id: later.map(str::to_owned),
-        });
-        let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-        match next.as_slice() {
-            [ShellOperation::AuthenticatePasskey { rp_id, .. }] => {
-                assert_eq!(rp_id.as_deref(), start);
-            }
-            other => panic!("expected the passkey, got {other:?}"),
-        }
-    }
 }
 
 /// The refusal travels with its corpus keys; the retry prompt is a bare tag.

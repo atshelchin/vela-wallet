@@ -60,10 +60,7 @@ fn every_native_case_is_the_cores_answer() {
 fn every_web_case_is_the_cores_answer() {
     for case in vector()["web"].as_array().unwrap() {
         assert_eq!(
-            web_relying_party_id(
-                case["host"].as_str().unwrap(),
-                case["packaged"].as_bool().unwrap()
-            ),
+            web_relying_party_id(case["host"].as_str().unwrap()),
             case["rpId"].as_str().unwrap(),
             "{}",
             case["name"]

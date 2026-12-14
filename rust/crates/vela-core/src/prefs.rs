@@ -39,8 +39,7 @@ pub mod keys {
     /// The spelling that shipped before the 2026-09-23 relay → tunnel rename.
     pub const RETIRED_CLEAR_SIGNER_RELAY: &str = "vela.clearSignerRelay";
     /// RETIRED (spec 111 B18): spec 110's "Recovery mode". The web wallet
-    /// confirms only in SignThis, and the extension chooses per account
-    /// where it confirms, so the setting has no purpose left;
+    /// confirms only in SignThis, so the setting has no purpose left;
     /// [`migrations`](super::migrations) removes what was stored.
     pub const RETIRED_RECOVERY_MODE: &str = "vela.recoveryMode";
     /// RETIRED (spec 111 B18): the trusted signing pages a device saved
@@ -223,8 +222,8 @@ pub enum RpIdRefusal {
     NotPublic,
 }
 
-/// Spec 111 B18: an rpId a person typed (the extension's own domain for a
-/// wallet's passkeys) — trimmed and lower-cased; refused unless it is a domain name and nothing
+/// Spec 111 B18: an rpId as a person would type it (a SignThis endpoint's
+/// domain) — trimmed and lower-cased; refused unless it is a domain name and nothing
 /// else (labels of `a-z`, `0-9` and inner `-`, 1–63 characters each, 253 in
 /// all, at least two, the last not all digits).
 ///

@@ -3,7 +3,7 @@ import type { SignThisChannel } from "./SignThisChannel";
 import type { VenueBlock } from "./VenueBlock";
 
 /**
- * Where one signature goes. Its JSON is `{type: 'in_vela', rp_id?}` |
+ * Where one signature goes. Its JSON is `{type: 'in_vela'}` |
  * `{type: 'signthis', channel, endpoint?}` | `{type: 'blocked', block}`.
  */
-export type SigningRoute = { "type": "in_vela", rp_id?: string, } | { "type": "blocked", block: VenueBlock, } | { "type": "signthis", channel: SignThisChannel, endpoint?: string, };
+export type SigningRoute = { "type": "in_vela" } | { "type": "blocked", block: VenueBlock, } | { "type": "signthis", channel: SignThisChannel, endpoint?: string, };

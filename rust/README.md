@@ -3,8 +3,8 @@
 Pure, deterministic, correctness-critical computation for Vela Wallet: parsing,
 encoding, hashing, big-integer math, data assembly and validation. No I/O, no
 network, no UI, no randomness. One implementation, reached by the web wallet
-and the browser extension built from it (spec 111 D8/D9: the iOS, Android and
-desktop apps that also linked it are gone).
+(spec 111 D8/D9/D15: the iOS, Android and desktop apps that also linked it,
+and the browser extension built from the web wallet, are gone).
 
 Feature spec and design docs: [`specs/001-rust-core-bindings/`](../specs/001-rust-core-bindings/).
 [`contracts/core-api.md`](../specs/001-rust-core-bindings/contracts/core-api.md)
@@ -31,7 +31,7 @@ crates/vela-core          pure logic, zero FFI dependencies
   webauthn                COSE extract, DER→low-s, client data, 2-assertion recovery
   identicon               account avatars — exact port of identicons-esm@1.0.1
   identicon_features      GENERATED artwork table (84 SVG fragments)
-crates/vela-core-wasm     wasm-bindgen shell → the web app and the extension
+crates/vela-core-wasm     wasm-bindgen shell → the web app
 pkg-web/                  GENERATED, committed — the shipped web artifact
 scripts/                  build, verify, bench, cross-checks
 ```
@@ -122,8 +122,7 @@ because the old output was garbage. **An un-enumerated behavior change is a bug.
 - **The build remaps `$CARGO_HOME`.** Registry panic-location strings otherwise
   embed the builder's home directory, which both leaks into production and makes
   the artifact impossible to reproduce on another machine.
-- **The web shell links this crate** through the wasm artifact — the web
-  wallet and the browser extension alike. The TypeScript
+- **The web shell links this crate** through the wasm artifact. The TypeScript
   implementations the corpus was extracted from were deleted in PR #168, and
   the React Native / Expo app that hosted them in spec 039 — there is no
   second implementation anywhere.
@@ -178,7 +177,7 @@ Two rules make it worth having, and both are enforceable:
    machine pays for none. `crux_core`, `futures` and their trees stay out of its
    dependency graph entirely.
 
-   The web and the browser extension run the machines through
+   The web wallet runs the machines through
    `vela-core-wasm`. (From spec 019 to spec 111 the iOS and Android apps ran
    them through a uniffi bridge and the desktop by linking `vela-core`
    directly; those apps are gone, D8/D9.) What is an invariant:

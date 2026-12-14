@@ -28,8 +28,7 @@ export function nativeParityDispatch(wasm) {
   return {
     // --- where a signature goes (spec 111 B18) ---
     signing_route: (i) =>
-      json(wasm.signingRoute(i.account_json, i.method, i.surface, i.shell_rp_id, opt(i.endpoints_raw) ?? undefined)),
-    venue_allowed: (i) => wasm.venueAllowed(i.domain, i.venue_json, i.surface),
+      json(wasm.signingRoute(i.account_json, i.method, i.shell_rp_id, opt(i.endpoints_raw) ?? undefined)),
 
     // --- the person's SignThis endpoints ---
     signthis_endpoint_rows: (i) => json(wasm.signThisEndpointRows(opt(i.raw) ?? undefined, i.rp_id)),
@@ -38,9 +37,7 @@ export function nativeParityDispatch(wasm) {
 
     // --- how a dApp request is answered ---
     sign_error_words: (i) => opt(wasm.signErrorWords(i.kind, opt(i.detail))),
-    sign_not_confirmed_detail: (i) => wasm.signNotConfirmedDetail(i.user_op_hash),
     sign_answered: (i) => opt(wasm.signAnswered(i.payload_json)),
-    sign_request_ttl_ms: () => wasm.signRequestTtlMs(),
 
     // --- the agent ---
     intent_agent_reads: (i) => json(wasm.intentAgentReads(i.world_json, opt(i.operation))),

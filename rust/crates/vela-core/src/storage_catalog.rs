@@ -97,7 +97,7 @@ pub const ITEMS: [StorageItem; 5] = [
         id: "dapps",
         group: StorageGroup::Sessions,
         keys: &["vela.ext.cache"],
-        prefixes: &["vela.perm.", "vela.chain.", "vela.req."],
+        prefixes: &["vela.perm.", "vela.chain."],
     },
 ];
 
@@ -112,11 +112,14 @@ pub const ITEMS: [StorageItem; 5] = [
 /// and named, and always the person's to make); and D11's — the wallet never
 /// calls Elume, so the Elume credentials it kept (one per account, under
 /// `vela.elume.clients`), the installation id it made for Elume alone and
-/// the Elume address a person had typed go, a credential first of all.
+/// the Elume address a person had typed go, a credential first of all; and
+/// D15's — what only Vela's retired Chrome extension wrote: its update
+/// check, the surface it answered requests in, its read endpoints, its
+/// service worker's counters and its request ledger (`vela.req.`).
 /// Nothing reads or writes them now, and no row draws them; a shell deletes
 /// one when it finds it ([`is_retired_key`]), so a device that had them does
 /// not keep counting data nobody can open.
-pub const RETIRED_KEYS: [&str; 16] = [
+pub const RETIRED_KEYS: [&str; 23] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
@@ -133,16 +136,26 @@ pub const RETIRED_KEYS: [&str; 16] = [
     "vela.elume.clients",
     "vela.elume.installation",
     "vela.elume.site",
+    "vela.ext.updateChecked",
+    "vela.ext.updateDismissed",
+    "vela.ext.surface",
+    "vela.ext.endpoints",
+    "vela.surface.claimed",
+    "vela.surface.panel",
+    "vela.sw.counts",
 ];
 
 /// Prefixes of retired stores that wrote one key per subject or version — a
 /// key under one is retired too (`vela.fiatRates.v2`, `vela.fxRates`), and
-/// so is anything an older build kept for Elume (D11, `vela.elume.`).
-pub const RETIRED_PREFIXES: [&str; 4] = [
+/// so is anything an older build kept for Elume (D11, `vela.elume.`), and
+/// the retired extension's request ledger and space notes (D15).
+pub const RETIRED_PREFIXES: [&str; 6] = [
     "vela.fiatRates",
     "vela.fxRates",
     "vela.fiatFeedAddrs",
     "vela.elume.",
+    "vela.req.",
+    "vela.ext.spaceMoved.",
 ];
 
 /// Is this a key of a retired feature ([`RETIRED_KEYS`], [`RETIRED_PREFIXES`]),
@@ -253,6 +266,16 @@ mod tests {
             "vela.elume.installation",
             "vela.elume.site",
             "vela.elume.anything",
+            // Spec 111 D15: what only Vela's retired extension wrote.
+            "vela.ext.updateChecked",
+            "vela.ext.updateDismissed",
+            "vela.ext.surface",
+            "vela.ext.endpoints",
+            "vela.ext.spaceMoved.https://app.example",
+            "vela.surface.claimed",
+            "vela.surface.panel",
+            "vela.sw.counts",
+            "vela.req.7:1",
         ] {
             assert_eq!(row(key), None, "{key}");
             assert!(is_retired_key(key), "{key}");
@@ -263,6 +286,10 @@ mod tests {
         assert_eq!(row("vela.trust"), Some("scan"));
         assert_eq!(row("vela.perm.https://app.uniswap.org"), Some("dapps"));
         assert_eq!(row("vela.chain.https://app.uniswap.org"), Some("dapps"));
+        // Vela Connect's keys stay: the catalog, the grants, the snapshot.
+        for key in ["vela.ext.cache", "vela.ext.chains", "vela.ext.lastChain"] {
+            assert!(!is_retired_key(key), "{key}");
+        }
     }
 
     #[test]

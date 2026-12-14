@@ -29,7 +29,7 @@ const S = JSON.stringify;
 const cases = [];
 const add = (name, fn, input) => cases.push({ name, fn, input });
 
-// --- signing_route / venue_allowed (spec 111 B18) --------------------------------
+// --- signing_route (spec 111 B18, D15) ------------------------------------------
 const accounts = {
   official: fx('official-page-account.json'),
   app_only: fx('app-only-account.json'),
@@ -39,30 +39,17 @@ const accounts = {
 const ownEndpoint = JSON.parse(wasm.signThisEndpointAdd(undefined, 'https://sign.example.com')).ok;
 for (const [label, account] of Object.entries(accounts)) {
   for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_sendCalls', 'eth_sign']) {
-    for (const surface of ['web', 'extension']) {
-      add(`signing_route/${label}/${surface}/${method || 'own_send'}`, 'signing_route', {
-        account_json: account, method, surface, shell_rp_id: 'getvela.app', endpoints_raw: ownEndpoint,
-      });
-    }
+    add(`signing_route/${label}/${method || 'own_send'}`, 'signing_route', {
+      account_json: account, method, shell_rp_id: 'getvela.app', endpoints_raw: ownEndpoint,
+    });
   }
 }
 add('signing_route/development_host', 'signing_route', {
-  account_json: accounts.app_only, method: '', surface: 'web', shell_rp_id: 'localhost', endpoints_raw: null,
+  account_json: accounts.app_only, method: '', shell_rp_id: 'localhost', endpoints_raw: null,
 });
 add('signing_route/unreadable', 'signing_route', {
-  account_json: '{"id":1}', method: 'personal_sign', surface: 'web', shell_rp_id: 'getvela.app', endpoints_raw: null,
+  account_json: '{"id":1}', method: 'personal_sign', shell_rp_id: 'getvela.app', endpoints_raw: null,
 });
-for (const [domain, venue, surface] of [
-  ['getvela.app', { type: 'in_vela' }, 'web'],
-  ['getvela.app', { type: 'in_vela' }, 'extension'],
-  ['example.com', { type: 'in_vela' }, 'extension'],
-  ['getvela.app', { type: 'signthis', channel: 'extension' }, 'web'],
-  ['example.com', { type: 'signthis', channel: 'extension' }, 'web'],
-  ['example.com', { type: 'signthis', channel: 'web' }, 'web'],
-]) {
-  add(`venue_allowed/${domain}/${venue.type}/${venue.channel ?? ''}/${surface}`, 'venue_allowed', { domain, venue_json: S(venue), surface });
-}
-add('venue_allowed/unreadable', 'venue_allowed', { domain: 'getvela.app', venue_json: '{"type":"elsewhere"}', surface: 'extension' });
 
 // --- the person's SignThis endpoints (spec 111 B18) -------------------------------
 for (const rp of ['getvela.app', 'example.com', 'other.org']) {
@@ -88,7 +75,6 @@ for (const kind of ['user_rejected', 'wallet_switched_chains', 'unsupported_chai
 }
 add('sign_error_words/submit_failed_detail', 'sign_error_words', { kind: 'submit_failed', detail: 'bundler said no' });
 add('sign_error_words/invalid_params_detail', 'sign_error_words', { kind: 'invalid_params', detail: 'missing to' });
-add('sign_not_confirmed_detail', 'sign_not_confirmed_detail', { user_op_hash: '0x' + '12'.repeat(32) });
 for (const [label, payload] of [
   ['hash', { type: 'ok', result: '0x' + '34'.repeat(32) }],
   ['batch_object', { type: 'ok', result: { id: '0x' + '56'.repeat(32) } }],
@@ -96,7 +82,6 @@ for (const [label, payload] of [
   ['error', { type: 'err', code: 4001, kind: 'user_rejected', message: 'User rejected the request.' }],
 ]) add(`sign_answered/${label}`, 'sign_answered', { payload_json: S(payload) });
 add('sign_answered/unreadable', 'sign_answered', { payload_json: '{' });
-add('sign_request_ttl_ms', 'sign_request_ttl_ms', {});
 
 // --- the agent ------------------------------------------------------------------
 const ME = '0x1111111111111111111111111111111111111111';

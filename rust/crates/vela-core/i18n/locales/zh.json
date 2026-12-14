@@ -70,13 +70,9 @@
       "compatible": "可为这个钱包签名",
       "incompatible": "不能为 {{domain}} 签名",
       "inUse": "这个钱包在这里签名",
-      "noEndpoint": "这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis，或使用 Vela 扩展。",
-      "confirmIn": "在哪里确认",
-      "confirmInVela": "Vela",
-      "confirmInSignThis": "SignThis",
+      "noEndpoint": "这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis。",
       "useExtension": "这个钱包使用 SignThis 扩展",
       "keysOn": "通行密钥属于 {{domain}}",
-      "confirmedInVela": "在 Vela 中确认",
       "verifiedMark": "已校验",
       "unreachableMark": "无法访问",
       "notReleaseMark": "非官方版本"
@@ -199,12 +195,6 @@
         "explorer": "区块浏览器",
         "bundlerService": "Vela Relay"
       }
-    },
-    "sites": {
-      "title": "已连接的网站",
-      "subtitle": "能看到你地址的网站",
-      "listLabel": "断开后，网站将不能再看到这些；下次它会再次征求你的同意。",
-      "empty": "没有已连接的网站。"
     },
     "about": {
       "title": "关于",

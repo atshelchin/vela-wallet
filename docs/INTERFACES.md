@@ -412,7 +412,7 @@ Merchant registration fees are not included in `revenue` or `fees`; the global a
 | Endpoint | Description |
 |---|---|
 | `POST /v1/auth/nonce` | → `{nonce, issuedAt, expiresAt, domain, uri}`. A nonce is valid for 5 minutes |
-| `POST /v1/auth/verify` | Body `{message, signature}` → `{address, audience, token, expiresAt, key, keyExpiresAt}`. `key` and `keyExpiresAt` are `null` unless the message lets a key act for the user (below) |
+| `POST /v1/auth/verify` | Body `{message, signature}` → `{address, audience, token, expiresAt, key, keyExpiresAt, keyUse}`. `key` and `keyExpiresAt` are `null` unless the message lets a key act for the user (below); `keyUse` is the site's label for that key when the message names one, `null` otherwise |
 | `GET /.well-known/jwks.json` | The public keys that sign this environment's session tokens (`/sandbox/.well-known/jwks.json` in the sandbox) |
 | `POST /v1/rpc/{chainId}` | Read-only JSON-RPC proxy for this environment's chain only (`5042` or `eip155:5042`); see below |
 | `/relay/v1/<room>` | PeerConnect v1 relay (§6) |
@@ -477,6 +477,63 @@ a key resource whose statement is not exactly this one, that has no `Expiration 
 after `Issued At`, or that names more than one key. What the key may do at the site is the site's to decide; sub3 only
 carries the user's consent. Whoever relies on the key checks the signed message themselves: the signature, that the
 statement is this one, the site, and that it has not expired.
+
+**With a key and its use 🧊** (`/login?key=…&use=…`, §3.2; `message_with_key_use` in `server/src/api/auth.rs`): the
+same signature also lets a key that the site names with a label of its own (its use) act for the user at that site,
+until the message expires. Such a key may be used outside the browser, for example by a program the site runs. The
+statement says so and names the label, the message expires `days` days after `Issued At` (30 unless the site asks; at
+most 366; `Expiration Time`, whole seconds, UTC, as `Issued At` is written), the key is the second resource and the
+label the third:
+
+```text
+{domain} wants you to sign in with your Ethereum account:
+{checksummed address}
+
+Sign in to {integrator origin} with sub3, and let its "{use}" key, which may be used outside this browser, act for you there until {expirationTime}.
+
+URI: {uri}
+Version: 1
+Chain ID: {chainId}
+Nonce: {nonce}
+Issued At: {issuedAt}
+Expiration Time: {expirationTime}
+Resources:
+- {integrator origin}
+- urn:sub3:key:ed25519:{key}
+- urn:sub3:key-use:{use}
+```
+
+`{use}` is the site's label: 1 to 32 characters matching `^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$`. sub3 attaches no
+meaning to it. `{expirationTime}` is the same text in the statement and in `Expiration Time`: whole seconds, UTC,
+written `YYYY-MM-DDTHH:MM:SSZ` as `Issued At` is (no offset, no fractions). `/v1/auth/verify` accepts a message with a
+`urn:sub3:key-use:` resource only if it has exactly three resources, the site, one key and one use with a valid label,
+in this order; an `Expiration Time` written that way, at most 366 days after `Issued At`; and exactly this statement. It refuses a use without a key, a second use, the resources in another order, this
+statement with only a key, and the statement of a key the site keeps with a use. A message with a key and no use is
+checked as above (30 days, that statement). The answer's `keyUse` is the label. What such a key may do at the site is
+the site's to decide; sub3 only carries the user's consent. Whoever relies on the key checks the signed message
+themselves: the signature, that the statement is this one, the site, that the third resource is the label they need
+(the same label the statement names), and that it has not expired. A key with a use is not a key the site keeps in the
+browser, and the other way round: each is accepted only for what its own statement says.
+
+Example (365 days; the text the tests of `server/src/api/auth.rs` and `website/src/lib/siwe.test.ts` both pin):
+
+```text
+sub3.dev wants you to sign in with your Ethereum account:
+0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A
+
+Sign in to https://app.example with sub3, and let its "acp-agent" key, which may be used outside this browser, act for you there until 2027-10-27T15:06:40Z.
+
+URI: https://sub3.dev/login
+Version: 1
+Chain ID: 5042
+Nonce: 000000006ae0be00060606060606060606060606380064e553afa72878030c39
+Issued At: 2026-10-27T15:06:40Z
+Expiration Time: 2027-10-27T15:06:40Z
+Resources:
+- https://app.example
+- urn:sub3:key:ed25519:6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw
+- urn:sub3:key-use:acp-agent
+```
 
 **RPC proxy**: the body is a JSON-RPC request or a batch of at most 32, at most 64 KB. Allowed methods:
 `eth_chainId`, `eth_blockNumber`, `eth_call`, `eth_estimateGas`, `eth_getBalance`, `eth_gasPrice`,
@@ -666,7 +723,8 @@ item). Integrators must accept reasons they do not know.
 
 ### 3.2 `/login`
 
-Parameters: `?[return=…][&merchant=acme][&key=ed25519:…][&lang=ja]` (`return` is needed for redirects only)
+Parameters: `?[return=…][&merchant=acme][&key=ed25519:…[&use=…[&days=…]]][&lang=ja]` (`return` is needed for redirects
+only)
 
 - If `merchant` is given and the opening site's `/.well-known/sub3.json` names that merchant (§4), the page shows the
   site's logo; otherwise only its origin.
@@ -677,6 +735,15 @@ Parameters: `?[return=…][&merchant=acme][&key=ed25519:…][&lang=ja]` (`return
   page tells the user that signing lets that key act for them at the site for 30 days, and signs the message of §2.8
   "With a key the site keeps". The result also carries `keyExpiresAt` (Unix seconds). A malformed `key` is refused on
   the page before anything is signed; only Cancel remains.
+- `use` (optional, only with `key`): the site's label for a key that is not kept in the browser and may be used
+  outside it, for example by a program: 1 to 32 lowercase letters, digits and hyphens, neither first nor last a hyphen.
+  `days` (optional, only with `use`): how many days the key may act, a whole number from 1 to 366 in plain digits; 30
+  when absent. The page tells the user that signing lets a key of the kind the site calls by that label act for them at
+  the site until then, that it can be used outside this browser, and that whoever holds it can act as them there; it
+  shows the label as the site wrote it, and signs the message of §2.8 "With a key and its use". The result also carries
+  `keyExpiresAt` and `keyUse` (the label); without `use` it has no `keyUse`, and `key` works exactly as above. `days`
+  without `use`, `use` without `key`, and a malformed `use` or `days` are refused on the page before anything is
+  signed; only Cancel remains.
 
 ### 3.3 `/checkout`
 
@@ -868,6 +935,7 @@ migrate the old data.
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | Additive (§2.8, §3.2): with `key`, `/login` takes an optional `use`, the site's label for a key that may be used outside the browser (for example by a program), and an optional `days` (1 to 366, 30 when absent). The user's one signature then lets that key act for them at the site until then: a sign-in message with its own statement naming the label, an `Expiration Time` at most 366 days after `Issued At`, the key as the second resource and `urn:sub3:key-use:<label>` as the third. sub3 attaches no meaning to the label; whoever relies on the key checks for the one it needs. `/v1/auth/verify` checks such messages strictly and answers `keyUse` (`null` otherwise); the login result carries `keyUse`. Messages without a use, with a key or without, are unchanged |
 | 2026-12-11 | Additive (§3.4): the hosted page `/account[?product=…]`, where a user sees what they bought for the wallet they connect (memberships, lifetime items, packs, payments) and goes to `/checkout` to renew, upgrade or buy. It returns nothing to the opening site |
 | 2026-12-10 | Additive (§2.8, §3.2): `/login` takes an optional `key`, a public key the site keeps in the browser. The user's one signature then also lets that key act for them at the site for 30 days: a sign-in message with its own statement, an `Expiration Time` and the key as a second resource. `/v1/auth/verify` checks such messages strictly and answers `key` and `keyExpiresAt` (`null` otherwise); the login result carries `keyExpiresAt`. Messages without a key are unchanged |
 | 2026-11-22 | Additive (§3.1): every hosted page takes an optional `lang` (15 languages, matched loosely; `auto` for the browser's). Without it the pages are English, as before |

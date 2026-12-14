@@ -9,9 +9,15 @@
  * the person's node alone, said as such). Each answer goes to the core as the
  * node gave it, with the endpoint's host, and what they MEAN is the core's
  * (`activationFromAnswers`): `active` needs code from two providers (the same
- * provider twice counts once), or the wallet's own successful deploying
- * receipt on Ethereum (`chainOneReceiptsOf` — then no node is asked), or the
- * person's own node alone by their choice. Code from one provider with no
+ * provider twice counts once), or the wallet's own deploying operation read
+ * back through its own RPC pool (`deploymentsOf`: the transaction the relay's
+ * receipt named, its logs from `eth_getTransactionReceipt` and the account's
+ * `eth_getCode`, both asked of the pool — never the relay; the core wants
+ * `UserOperationEvent` with success = 1, `AccountDeployed` for that
+ * userOpHash and the account, and the SafeProxy's code — then no second
+ * provider is asked), or the person's own node alone by their choice. The
+ * relay's receipt itself is never handed over: it is the relay's word
+ * (whitepaper A.6, A.13.9). Code from one provider with no
  * second answer is `unknown` (the gate refuses, retry); code against no code
  * is `unknown` and logged (`basis: 'disagreed'`), never a pick; no code is
  * `not_active`, which is never cached and only refuses. Only `active` is
@@ -28,10 +34,11 @@ import { activationFromAnswers } from '#lib/core/kernels.ts';
 import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
 import type { ChainAnswer } from '#lib/core/generated/ChainAnswer.ts';
+import type { DeployingOperation } from '#lib/core/generated/DeployingOperation.ts';
 import type { EndpointAnswer } from '#lib/core/generated/EndpointAnswer.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
-import { chainOneReceiptsOf } from './activation-receipts';
-import { rpcCorroboratedCall } from './rpc-adapter';
+import { chainOneInclusionsOf } from './activation-receipts';
+import { rpcCall, rpcCorroboratedCall } from './rpc-adapter';
 import type { RPCResponse } from './rpc-pool-endpoints';
 
 /** Ethereum mainnet — where every wallet's configuration lives (D3). */
@@ -110,17 +117,51 @@ export async function readActivation(
 	return activation;
 }
 
+/**
+ * The wallet's own operations on Ethereum, read back through its RPC pool:
+ * for each transaction a relay's receipt named, that transaction's logs as a
+ * pool endpoint returns them (`eth_getTransactionReceipt`), and the account's
+ * code (`eth_getCode`, asked once). The relay is never asked: `rpcCall`
+ * sends these methods to the RPC pool, not the bundler. A transaction the
+ * pool does not know has no logs; a read that failed is unreachable.
+ */
+async function deploymentsOf(address: string): Promise<DeployingOperation[]> {
+	const inclusions = chainOneInclusionsOf(address);
+	if (inclusions.length === 0) return [];
+	const read = async (method: string, params: unknown[]): Promise<RPCResponse | null> => {
+		try {
+			return (await rpcCall(method, params, ACTIVATION_CHAIN_ID)) as RPCResponse;
+		} catch {
+			return null;
+		}
+	};
+	const [code, ...receipts] = await Promise.all([
+		read('eth_getCode', [address, 'latest']),
+		...inclusions.map((inclusion) => read('eth_getTransactionReceipt', [inclusion.transactionHash]))
+	]);
+	const codeAnswer = chainAnswerOf(code);
+	return inclusions.map((inclusion, i) => {
+		const result = receipts[i]?.result as { logs?: unknown } | null | undefined;
+		return {
+			user_op_hash: inclusion.userOpHash,
+			logs: Array.isArray(result?.logs) ? result.logs : [],
+			code: codeAnswer
+		};
+	});
+}
+
 async function judge(address: string): Promise<ActivationReading> {
 	try {
-		// The wallet's own deploying receipt, when this device holds it, is
-		// proof enough: no node is asked.
-		const receipts = chainOneReceiptsOf(address);
-		if (receipts.length > 0) {
+		// The wallet's own deploying operation, when a receipt named its
+		// transaction, read back through the pool: proof enough when its
+		// events and the code say so — no second provider is asked.
+		const deployments = await deploymentsOf(address);
+		if (deployments.length > 0) {
 			const reading = activationFromAnswers({
 				address,
 				answers: [],
 				own_node_only: false,
-				receipts
+				deployments
 			});
 			if (reading.activation === 'active') return reading;
 		}
@@ -147,18 +188,21 @@ async function judge(address: string): Promise<ActivationReading> {
 			address,
 			answers,
 			own_node_only: ownNodeOnly,
-			receipts
+			deployments
 		});
 		if (reading.basis === 'disagreed') {
 			// Never a silent pick: the read is `unknown`, and why is said.
 			console.warn(
-				`[activation] providers disagree on code at ${address} on Ethereum:`,
+				`[activation] Ethereum's answers disagree on code at ${address}:`,
 				answers
 					.map(
 						(a) =>
 							`${a.host || '?'}=${a.answer.type === 'ok' ? a.answer.result.slice(0, 10) : a.answer.type}`
 					)
-					.join(', ')
+					.join(', '),
+				deployments.length > 0
+					? `; own operation ${deployments.map((d) => `${d.user_op_hash.slice(0, 10)} code=${d.code.type === 'ok' ? d.code.result.slice(0, 10) : d.code.type}`).join(', ')}`
+					: ''
 			);
 		}
 		return reading;

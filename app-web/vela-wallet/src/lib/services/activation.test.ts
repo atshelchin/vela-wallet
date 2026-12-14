@@ -10,8 +10,10 @@
  * - `readActivation` over a stubbed corroborated pool: code from two providers
  *   is `active`; code with no second answer, code against no code, the same
  *   provider twice, a node's error, garbage or silence is `unknown`; no code is
- *   `not_active`; the wallet's own deploying receipt on Ethereum is `active`
- *   with no node asked.
+ *   `not_active`; the wallet's own deploying operation, read back through the
+ *   RPC pool (the transaction's logs and the account's code), is `active` with
+ *   no second provider asked — and the relay's receipt is never proof: a relay
+ *   that lies about inclusion moves nothing.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { readFileSync } from 'node:fs';
@@ -19,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => ({
-	answer: null as ((method: string) => Promise<unknown>) | null,
+	answer: null as ((method: string, params: unknown[], chainId: number) => Promise<unknown>) | null,
 	corroborated: null as (() => Promise<unknown>) | null,
 	calls: [] as { method: string; params: unknown[]; chainId: number }[]
 }));
@@ -27,7 +29,7 @@ vi.mock('#lib/services/rpc-adapter.ts', () => ({
 	rpcCall: async (method: string, params: unknown[], chainId: number) => {
 		rpc.calls.push({ method, params, chainId });
 		if (!rpc.answer) throw new Error('no stub');
-		return rpc.answer(method);
+		return rpc.answer(method, params, chainId);
 	},
 	rpcCorroboratedCall: async (method: string, params: unknown[], chainId: number) => {
 		rpc.calls.push({ method, params, chainId });
@@ -51,7 +53,7 @@ import type { Activation } from '#lib/core/generated/Activation.ts';
 import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
 import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
 import { onActivationLearned, readActivation } from './activation';
-import { _resetChainOneReceipts, noteChainOneReceipt } from './activation-receipts';
+import { _resetChainOneInclusions } from './activation-receipts';
 import { _resetUserOpReceiptPollCache, requestUserOpReceipt } from './tx-reconciler';
 
 interface Case {
@@ -134,7 +136,7 @@ describe("readActivation (spec 111): Active is never one node's word", () => {
 		rpc.answer = null;
 		rpc.corroborated = null;
 		rpc.calls = [];
-		_resetChainOneReceipts();
+		_resetChainOneInclusions();
 		_resetUserOpReceiptPollCache();
 	});
 
@@ -225,42 +227,128 @@ describe("readActivation (spec 111): Active is never one node's word", () => {
 		}
 	});
 
-	const deployReceipt = (success = true) => ({
-		userOpHash: `0x${'ab'.repeat(32)}`,
-		sender: ADDRESS.toLowerCase(),
-		success,
-		logs: [
-			{
-				address: '0x0000000071727De22E5E9d8BAf0edAc6f37da032',
-				topics: [
-					'0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d',
-					`0x${'ab'.repeat(32)}`,
-					`0x${'0'.repeat(24)}${ADDRESS.slice(2).toLowerCase()}`
-				],
-				data: '0x'
+	// The vectors' own deploying operation: its two EntryPoint logs and the
+	// SafeProxy's runtime code, as a pool endpoint returns them.
+	const DEPLOYED = VECTORS.cases.find(
+		(c) => c.name === 'answers-own-deployment-read-through-the-pool'
+	)!.input.answers as {
+		address: string;
+		deployments: { user_op_hash: string; logs: unknown[]; code: { result: string } }[];
+	};
+	const OWNER = DEPLOYED.address;
+	const OP = DEPLOYED.deployments[0].user_op_hash;
+	const LOGS = DEPLOYED.deployments[0].logs;
+	const PROXY_CODE = DEPLOYED.deployments[0].code.result;
+	const TX = `0x${'cd'.repeat(32)}`;
+	const BUNDLER = new Set(['eth_getUserOperationReceipt', 'pimlico_getUserOperationStatus']);
+
+	/** What the relay says (bundler methods) and what the pool says (the rest). */
+	const chain =
+		(relay: { receipt: unknown }, pool: { tx: unknown; code: string | null }) =>
+		async (method: string, params: unknown[]) => {
+			if (method === 'eth_getUserOperationReceipt') return body({ result: relay.receipt });
+			if (method === 'eth_getTransactionReceipt') {
+				return body({ result: params[0] === TX ? pool.tx : null });
 			}
-		],
-		receipt: { transactionHash: `0x${'cd'.repeat(32)}`, logs: [] }
+			if (method === 'eth_getCode') {
+				if (pool.code === null) throw new Error('every endpoint failed');
+				return body({ result: pool.code });
+			}
+			throw new Error(`unexpected ${method}`);
+		};
+	/** The relay's receipt: it says included, in `TX`, and carries logs of its own. */
+	const relayReceipt = (sender = OWNER) => ({
+		userOpHash: OP,
+		sender,
+		success: true,
+		logs: LOGS,
+		receipt: { transactionHash: TX, blockNumber: '0x1', logs: LOGS }
 	});
-
-	it("the wallet's own deploying receipt on Ethereum is active — no node asked", async () => {
-		// Through the one receipt chokepoint, as the send's waiter gets it.
-		rpc.answer = async () => body({ result: deployReceipt() });
-		await requestUserOpReceipt(`0x${'ab'.repeat(32)}`, 1);
+	/** The relay reports inclusion through the one receipt chokepoint. */
+	const included = async () => {
+		await requestUserOpReceipt(OP, 1);
 		rpc.calls = [];
-		expect(await readActivation(ADDRESS, false)).toBe('active');
-		expect(rpc.calls).toEqual([]);
+	};
+
+	it("the wallet's own deploying operation, read back through the pool, is active — no second provider", async () => {
+		rpc.answer = chain(
+			{ receipt: relayReceipt() },
+			{ tx: { status: '0x1', transactionHash: TX, logs: LOGS }, code: PROXY_CODE }
+		);
+		await included();
+		expect(await readActivation(OWNER, false)).toBe('active');
+		// Only the pool was asked — the transaction the relay named, and the
+		// code — and never the relay, never a corroborated read.
+		expect(rpc.calls).toEqual([
+			{ method: 'eth_getCode', params: [OWNER, 'latest'], chainId: 1 },
+			{ method: 'eth_getTransactionReceipt', params: [TX], chainId: 1 }
+		]);
+		expect(rpc.calls.some((c) => BUNDLER.has(c.method))).toBe(false);
 	});
 
-	it('a receipt that proves nothing is no proof: the nodes decide', async () => {
-		noteChainOneReceipt(deployReceipt(false));
+	it('a relay that lies about inclusion is no proof: the providers decide', async () => {
+		// The relay says included and hands over a perfect-looking receipt;
+		// the pool knows no such transaction and reads no code.
+		rpc.answer = chain({ receipt: relayReceipt() }, { tx: null, code: '0x' });
+		await included();
+		rpc.corroborated = pool(EMPTY, EMPTY);
+		expect(await readActivation(OWNER, false)).toBe('not_active');
 		rpc.corroborated = pool(CODE, null);
-		expect(await readActivation(ADDRESS, false)).toBe('unknown');
-		// Another network's receipt is never kept.
-		_resetChainOneReceipts();
-		rpc.answer = async () => body({ result: deployReceipt() });
-		await requestUserOpReceipt(`0x${'ef'.repeat(32)}`, 8453);
-		expect(await readActivation(ADDRESS, false)).toBe('unknown');
+		expect(await readActivation(OWNER, false)).toBe('unknown');
+		// Never the relay's logs, whatever it put in them.
+		expect(rpc.calls.some((c) => BUNDLER.has(c.method))).toBe(false);
+	});
+
+	it("a transaction that holds another operation's events is no proof", async () => {
+		const otherOp = JSON.parse(JSON.stringify(LOGS).replaceAll(OP.slice(2), 'ef'.repeat(32)));
+		rpc.answer = chain(
+			{ receipt: relayReceipt() },
+			{ tx: { status: '0x1', transactionHash: TX, logs: otherOp }, code: PROXY_CODE }
+		);
+		await included();
+		rpc.corroborated = pool(CODE, null);
+		expect(await readActivation(OWNER, false)).toBe('unknown');
+	});
+
+	it('the events without the code are unknown — never active, never "not active"', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		rpc.answer = chain(
+			{ receipt: relayReceipt() },
+			{ tx: { status: '0x1', transactionHash: TX, logs: LOGS }, code: '0x' }
+		);
+		await included();
+		rpc.corroborated = pool(EMPTY, EMPTY);
+		expect(await readActivation(OWNER, false)).toBe('unknown');
+		expect(warn).toHaveBeenCalledTimes(1);
+		// The code read failed: unknown too.
+		rpc.answer = chain(
+			{ receipt: relayReceipt() },
+			{ tx: { status: '0x1', transactionHash: TX, logs: LOGS }, code: null }
+		);
+		rpc.corroborated = null;
+		expect(await readActivation(OWNER, false)).toBe('unknown');
+		warn.mockRestore();
+	});
+
+	it("another account's or another network's receipt is never read", async () => {
+		rpc.answer = chain(
+			{ receipt: relayReceipt('0x0000000000000000000000000000000000000001') },
+			{ tx: { status: '0x1', transactionHash: TX, logs: LOGS }, code: PROXY_CODE }
+		);
+		await included();
+		rpc.corroborated = pool(CODE, null);
+		expect(await readActivation(OWNER, false)).toBe('unknown');
+		expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getCode']);
+		_resetChainOneInclusions();
+		_resetUserOpReceiptPollCache();
+		rpc.answer = chain(
+			{ receipt: relayReceipt() },
+			{ tx: { status: '0x1', transactionHash: TX, logs: LOGS }, code: PROXY_CODE }
+		);
+		await requestUserOpReceipt(OP, 8453);
+		rpc.calls = [];
+		expect(await readActivation(OWNER, false)).toBe('unknown');
+		expect(rpc.calls.map((c) => c.method)).toEqual(['eth_getCode']);
 	});
 
 	it('an account already known active is not read again', async () => {

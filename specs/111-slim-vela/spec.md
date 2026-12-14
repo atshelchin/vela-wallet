@@ -156,12 +156,17 @@ the web asks the browser to keep this site's data (`navigator.storage.persist()`
 from `eth_getCode(address)` on chain 1 asked of two **independent** endpoints through the RPC pool (two providers
 from the chain's built-in set and/or the person's own node, told apart by registrable domain — the same host, or one
 provider under two names, counts once). Services are never a trust premise, so `Active` is never one node's word:
-- `Active`: code from two independent providers; or the wallet's **own** activation UserOp receipt on chain 1 when
-  the device holds it (success, sender = the wallet, the EntryPoint's `AccountDeployed` for it) — no second node
-  needed; or, with "Only use my node", the person's node alone (their choice, as for every corroborated read).
+- `Active`: code from two independent providers; or the wallet's **own** deploying UserOp on chain 1, read through
+  the wallet's own RPC pool (never the relay; whitepaper A.6 = A.13.9): the EntryPoint's `UserOperationEvent` for
+  the userOpHash it submitted with success = 1 and `AccountDeployed` for that hash and the wallet, in one
+  transaction (`eth_getTransactionReceipt` from the pool), and `eth_getCode` from the pool hashing to the SafeProxy's
+  runtime code — no second node needed (`activation::deployment_proves_active`); or, with "Only use my node", the
+  person's node alone (their choice, as for every corroborated read). The relay's receipt is never proof: it may
+  only name the transaction to read (2026-12-14).
 - `NotActive`: no code, from one answer or more (fail-safe: it is never cached and only refuses).
 - `Unknown`: code from one provider with no second answer (unreachable, error, garbage); code from one provider
-  against no code from another (logged, never a silent pick); no RPC answered.
+  against no code from another (logged, never a silent pick); the own operation's events without the SafeProxy's
+  code; no RPC answered.
 
 `Active` is permanent and cached on the account record; the other two are re-read, never cached. `Unknown` never
 counts as `Active`.

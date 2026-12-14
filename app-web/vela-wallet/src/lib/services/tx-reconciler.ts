@@ -27,7 +27,7 @@ import { loadTransactions, updateTransaction } from './records';
 import { rpcCall, USER_OP_STATUS_METHOD } from './rpc-adapter';
 import { parseUserOpStatus } from '#lib/core/kernels.ts';
 import { autoAddReceivedTokens, type ReceiptLog } from './token-autoadd';
-import { noteChainOneReceipt } from './activation-receipts';
+import { noteChainOneInclusion } from './activation-receipts';
 
 /** Stop re-polling a pending submission after this age (it stays pending = unknown). */
 const RECONCILE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -179,9 +179,10 @@ export async function requestUserOpReceipt(
 			if (res.error) return { resolution: null, reachedBundler: false };
 			if (!res.result) return { resolution: null, reachedBundler: true };
 			const r = res.result as UserOpReceipt;
-			// Spec 111: the wallet's own receipt on Ethereum — what proves its
-			// activation without a second node is the core's to say.
-			if (chainId === 1) noteChainOneReceipt(res.result);
+			// Spec 111: on Ethereum the receipt names the transaction the
+			// activation read then asks the wallet's own RPC about — the
+			// relay's word is where to look, never proof.
+			if (chainId === 1) noteChainOneInclusion(userOpHash, res.result);
 			const txHash = r.receipt?.transactionHash;
 			if (!txHash) return { resolution: null, reachedBundler: true };
 			return {

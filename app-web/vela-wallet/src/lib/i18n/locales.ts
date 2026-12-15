@@ -13,7 +13,7 @@
  * Worker's `/`, `/pay`, `/dapp` redirects and `hooks.server.ts` (wasm-free by
  * design, see `engine.server.ts`), the inline script in `app.html` and the
  * extension's doorway pages, all before any module could load the core.
- * Wherever the core IS up (Settings, the agent), callers ask the core
+ * Wherever the core IS up (Settings), callers ask the core
  * (`i18nSystemLanguage` in `#lib/core/kernels.ts`). `locales.test.ts` runs
  * this copy against the core's own functions over a corpus of tags, so the
  * two cannot drift.

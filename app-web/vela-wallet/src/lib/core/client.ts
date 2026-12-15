@@ -26,11 +26,6 @@ import init, {
 	// (src/onboarding.rs + src/wallet_state.rs).
 	ActivityFeedCore,
 	checksumAddress,
-	clientmcpInstallationId,
-	clientmcpLinkAccept,
-	clientmcpLinkBegin,
-	clientmcpLinkExchange,
-	clientmcpLinkReturned,
 	ApprovalGuardCore,
 	BalanceDashboardCore,
 	BatchImportCore,
@@ -68,19 +63,9 @@ import init, {
 	passkeyFallbackIconDataUri,
 	passkeyProviderIconDataUri,
 	PaymentRequestCore,
-	intentAdvice,
-	intentAdviceStanding,
-	intentAgentReads,
-	intentAgentState,
-	intentApprovalDetail,
-	intentApprovalDetailIn,
 	intentBaseline,
-	intentCatalog,
 	intentCheck,
 	intentExamine,
-	intentOperationProgress,
-	intentReview,
-	intentShows,
 	intentVerdict,
 	intentWorldNeeds,
 	prefsMigrations,
@@ -175,16 +160,6 @@ export { fiatSymbol };
 // zero-decimal currencies. Synchronous, callable once `loadCore()` has resolved.
 export { currencyFractionDigits };
 export { identiconNormalizeSeed, identiconSvgCircular };
-// Spec 106: connecting the agent with clientmcp.dev — the exchange's every
-// decision (`vela_core::clientmcp_link`), JSON in and out. Callable once
-// `loadCore()` has resolved.
-export {
-	clientmcpInstallationId,
-	clientmcpLinkAccept,
-	clientmcpLinkBegin,
-	clientmcpLinkExchange,
-	clientmcpLinkReturned
-};
 // Which plural form a count takes in a language (CLDR, issue 409): flow copy
 // ships every form, and the screen asks this rather than `count === 1`.
 export { i18nPluralSuffix };
@@ -212,26 +187,12 @@ export { registryResolveConfirmStep };
 // read, and what each stored key IS — its storage row, whether "clear all
 // caches" takes it. JSON in and out, like the machines.
 export { prefsMigrations, prefsRead };
-// The wallet's intents (spec 103): the catalog, and the check every request
-// passes — who may ask, and whether the input is well formed. JSON in and out.
-export { intentCatalog, intentCheck };
-// Their judgements over the wallet's state (spec 104): examine, verdict, a
-// transfer's progress, and what an agent reads. JSON in and out.
-export {
-	intentAdvice,
-	intentAdviceStanding,
-	intentAgentReads,
-	intentAgentState,
-	intentApprovalDetail,
-	intentApprovalDetailIn,
-	intentBaseline,
-	intentExamine,
-	intentOperationProgress,
-	intentReview,
-	intentShows,
-	intentVerdict,
-	intentWorldNeeds
-};
+// The wallet's intents (spec 103): the check every request passes — whether
+// the input is well formed. JSON in and out.
+export { intentCheck };
+// Their judgements over the wallet's state (spec 104): examine, baseline,
+// verdict. JSON in and out.
+export { intentBaseline, intentExamine, intentVerdict, intentWorldNeeds };
 export { storageIsCacheKey, storageIsOurs, storageItemOfKey, storageItems, storageRecordsIn };
 
 /**

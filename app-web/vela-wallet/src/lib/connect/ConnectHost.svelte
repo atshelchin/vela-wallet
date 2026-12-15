@@ -589,7 +589,7 @@
 		let answer: WireAnswer = { error: ask.refusal };
 		try {
 			const { intents } = await import('#lib/intents/index.svelte.ts');
-			await intents.invoke('person', { type: 'set_network_space', space: ask.space });
+			await intents.invoke({ type: 'set_network_space', space: ask.space });
 			// The catalog sites are served from follows the space now in front.
 			await publishExtChains();
 			const handling = await handle(

@@ -10,12 +10,7 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildDesktopState } from './fixtures';
-import type {
-	SettingsDesktopModel,
-	WalletKeysModel,
-	AgentPanelModel,
-	ServiceRowModel
-} from './model';
+import type { SettingsDesktopModel, WalletKeysModel, ServiceRowModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
 import SettingsDesktop from './SettingsDesktop.svelte';
@@ -266,28 +261,10 @@ describe('closing the add-network dialog', () => {
 
 // Spec 111 B18 (owner, 2026-12-07): Service endpoints is a calm summary — one
 // row per service, no inputs — and each service has its own page, a
-// sub-panel with a way back. The AI agent has no nav entry of its own.
+// sub-panel with a way back.
 describe('Service endpoints, a summary with a page per service (desktop)', () => {
-	const AGENT: AgentPanelModel = {
-		title: 'AI agent',
-		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
-		bridge: { id: 'agent-bridge', label: 'Bridge address', value: '' },
-		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },
-		status: { tone: 'neutral', label: 'Off', dot: true },
-		link: {
-			connect: 'Connect with clientmcp.dev',
-			connectHint: 'Sign in with GitHub.',
-			reconnect: 'Reconnect',
-			disconnect: 'Disconnect',
-			ownBridge: 'Use your own bridge',
-			ownOpen: false
-		},
-		wallets: { title: 'Wallets the agent may use', hint: '', rows: [] }
-	};
-
 	const SERVICES: ServiceRowModel[] = [
-		{ id: 'signing', title: 'Signing', value: 'SignThis · signthis.getvela.app' },
-		{ id: 'agent', title: 'AI agent', value: 'Not connected' }
+		{ id: 'signing', title: 'Signing', value: 'SignThis · signthis.getvela.app' }
 	];
 	const signingDetail = createRawSnippet(() => ({
 		render: () => '<p data-testid="signing-page">the signing page</p>'
@@ -297,7 +274,6 @@ describe('Service endpoints, a summary with a page per service (desktop)', () =>
 		return render(SettingsDesktop, {
 			props: {
 				model: buildDesktopState('dst1', m, IDENTICON),
-				agent: AGENT,
 				services: SERVICES,
 				signingDetail
 			}
@@ -311,11 +287,7 @@ describe('Service endpoints, a summary with a page per service (desktop)', () =>
 		expect(screen.component.open('endpoints')).toBe(true);
 		await tick();
 		const rows = [...screen.container.querySelectorAll('[data-testid="service-row"]')];
-		expect(rows.map((row) => row.getAttribute('data-service'))).toEqual([
-			'relay',
-			'signing',
-			'agent'
-		]);
+		expect(rows.map((row) => row.getAttribute('data-service'))).toEqual(['relay', 'signing']);
 		expect(rows[1]?.textContent).toContain('SignThis · signthis.getvela.app');
 		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(0);
 		expect(screen.container.textContent).toContain(String(m.endpoints.description));
@@ -357,17 +329,11 @@ describe('Service endpoints, a summary with a page per service (desktop)', () =>
 		await screen.unmount();
 	});
 
-	it('opens the AI agent’s own page for "agent"', async () => {
+	it('has no AI-agent page (spec 111 D17)', async () => {
 		const screen = show();
 		await tick();
-		const labels = [...screen.container.querySelectorAll('nav.settings-nav button')].map((b) =>
-			b.textContent?.trim()
-		);
-		expect(labels).not.toContain('AI agent');
-		expect(screen.component.open('agent')).toBe(true);
-		await tick();
-		expect(heading(screen.container)).toBe('AI agent');
-		expect(screen.container.textContent).toContain('Allow an AI agent');
+		expect(screen.component.open('agent')).toBe(false);
+		expect(screen.component.open('service-agent')).toBe(false);
 		await screen.unmount();
 	});
 });

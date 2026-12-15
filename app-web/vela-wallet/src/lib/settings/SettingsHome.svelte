@@ -19,7 +19,6 @@
 	import { removeNetworkQuestion, storageClearQuestion } from './questions';
 
 	import type {
-		AgentPanelModel,
 		ConfirmSheetModel,
 		FeedbackResult,
 		SettingsHomeModel,
@@ -65,8 +64,8 @@
 		onsignout?: () => void;
 		/** The Ethereum backup (spec 062): the keys block's one button. */
 		/**
-		 * Spec 111 B18: Service endpoints' rows for signing and the AI agent,
-		 * and the signing page — live only, so the route draws them.
+		 * Spec 111 B18: Service endpoints' row for signing, and the signing
+		 * page — live only, so the route draws them.
 		 */
 		services?: ServiceRowModel[];
 		signingDetail?: import('svelte').Snippet;
@@ -84,11 +83,6 @@
 		 * where these controls are pictures of themselves.
 		 */
 		onprefevent?: (event: SettingsPrefEvent) => void;
-		/**
-		 * Spec 103: the AI agent, with its live state — a group on Service
-		 * endpoints (spec 111 B16). Absent in the gallery.
-		 */
-		agent?: AgentPanelModel;
 		/**
 		 * The account switcher (spec 028 Phase 8). A row is picked by its
 		 * POSITION in the sheet — the session's own order — and the two buttons
@@ -139,7 +133,6 @@
 		oncurrencyselect,
 		onstorageclear,
 		onprefevent,
-		agent,
 		onaccountselect,
 		onaccountcreate,
 		onaccountsignin,
@@ -178,10 +171,8 @@
 		storage: 'storage',
 		about: 'about',
 		// Spec 111 B18: each service has its own page under Service endpoints.
-		agent: 'service-agent',
 		'service-relay': 'service-relay',
-		'service-signing': 'service-signing',
-		'service-agent': 'service-agent'
+		'service-signing': 'service-signing'
 	};
 
 	const OVERLAY_OF: Partial<Record<string, SettingsOverlayId>> = {
@@ -210,7 +201,7 @@
 	const SECTIONS_OF_HOME = new Set(['account', 'appearance']);
 
 	/**
-	 * Open a settings page by name (spec 103's `show`): the row the person taps
+	 * Open a settings page by name (a link's `?service=`): the row the person taps
 	 * for it. A page the phone draws as a section of this list opens the list.
 	 * `false` when the phone has no such page.
 	 */
@@ -271,7 +262,6 @@
 	/** A service page's title: its row's name on the summary. */
 	function serviceTitle(id: ServiceId): string {
 		if (id === 'relay') return model.endpoints.fields[0]?.label ?? model.endpoints.title;
-		if (id === 'agent' && agent !== undefined) return agent.title;
 		return services?.find((row) => row.id === id)?.title ?? model.endpoints.title;
 	}
 
@@ -302,7 +292,6 @@
 				return { title: model.endpoints.title, subtitle: model.endpoints.description };
 			case 'service-relay':
 			case 'service-signing':
-			case 'service-agent':
 				return {
 					title: serviceTitle(page.slice('service-'.length) as ServiceId),
 					subtitle: undefined
@@ -506,12 +495,10 @@
 					page={page as 'endpoints' | ServicePageId}
 					endpoints={model.endpoints}
 					{services}
-					{agent}
 					{signingDetail}
 					onopen={openService}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 					{onnetevent}
-					{onprefevent}
 				/>
 			{:else if page === 'storage'}
 				<StoragePanel

@@ -35,10 +35,6 @@
 	import { intents } from '#lib/intents/index.svelte.ts';
 	import { wizardNetwork } from '#lib/intents/networks.ts';
 	import type { NetworkDescribed } from '#lib/settings/net-events.ts';
-	import { transfers } from '#lib/intents/transfers.svelte.ts';
-	import { sendDesk } from '#lib/flows/send-desk.svelte.ts';
-	import { screenDesk } from '#lib/flows/screen-desk.svelte.ts';
-	import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { STAY_QUERY } from '#lib/intro/gate.ts';
@@ -682,8 +678,7 @@
 							// Through the intents (spec 103): the wizard checked this
 							// chain already, so only the add is sent, as before.
 							const network = wizardNetwork();
-							if (network !== null)
-								void intents.invoke('person', { type: 'add_network', ...network });
+							if (network !== null) void intents.invoke({ type: 'add_network', ...network });
 							return;
 						}
 						const first = addTokenChoice(addTokenView?.found ?? [], addTokenChain).found;
@@ -820,12 +815,8 @@
 		sendSession.dispatch({ type: 'display_changed', display });
 	});
 
-	/** Which send is open — a new number per open (`sendDesk`'s operations key on it). */
-	let sendGeneration = 0;
-
 	async function openSend(prefill?: Partial<SendOpenParams>): Promise<void> {
 		if (sendSession || !identity) return;
-		sendGeneration = sendDesk.begin();
 		await loadCore();
 		if (!identity) return;
 		// The tracker owns the receipt from the moment the op is accepted; the
@@ -1195,11 +1186,8 @@
 					},
 					continueDisabled: !sendView.can_continue,
 					continueBusy: sendView.estimating_gas,
-					// An agent's review is held a moment before the person's tap counts.
 					confirmDisabled:
-						!sendView.can_confirm ||
-						transfers.settling ||
-						(sendSignsOnSignThis() && signThisDoor.phase !== 'ready'),
+						!sendView.can_confirm || (sendSignsOnSignThis() && signThisDoor.phase !== 'ready'),
 					// Spec 110 step 3: the signing page's check, asked again.
 					signThisRetry: () => checkSendPage(true),
 					confirmBusy:
@@ -1456,7 +1444,6 @@
 					productionWriteRefused: sendView.tx_error === 'generic' && sendRefusedByThisBuild(),
 					fee: feeInForce,
 					m: data.flowMessages,
-					draftedByAgent: transfers.agentReview(),
 					currency: currency.view,
 					identity,
 					identicon: identiconSvgForClient,
@@ -1874,13 +1861,13 @@
 		if (balance.view.refreshing || refreshHold.held) return;
 		refreshHold.press();
 		activationAsked += 1;
-		// Through the intents (spec 103): the same refresh an agent asks for.
-		void intents.invoke('person', { type: 'refresh_balances' });
+		// Through the intents (spec 103).
+		void intents.invoke({ type: 'refresh_balances' });
 	}
 
-	/** The eye: through the intents (spec 103), as an agent's would. */
+	/** The eye: through the intents (spec 103). */
 	function toggleBalances(): void {
-		void intents.invoke('person', { type: 'set_balance_privacy', hidden: !balance.view.hidden });
+		void intents.invoke({ type: 'set_balance_privacy', hidden: !balance.view.hidden });
 	}
 
 	/** Fixture base → identity overlay → live balance/holdings (research D10). */
@@ -2093,9 +2080,8 @@
 	}
 
 	/**
-	 * The person's confirm, through the intents (spec 103): the very intent an
-	 * agent's goes through, for the transfer this review is. The review is the
-	 * only place the button is drawn, so there is always one.
+	 * The person's confirm, for the review the button is drawn on — the only
+	 * place it is drawn, so there is always one.
 	 */
 	function confirmSend(): void {
 		// Spec 110 step 3: the signing page opens IN this press, its check
@@ -2105,99 +2091,8 @@
 		// The review the button is drawn on: the view the page shows now — a
 		// click handled after another review took its place confirms nothing.
 		const review = sendView?.review_digest ?? undefined;
-		const operation = transfers.current();
-		if (operation === null) {
-			sendSession?.dispatch({ type: 'slide_confirm', review });
-			return;
-		}
-		void intents.invoke('person', { type: 'submit_transfer', operation: operation.id, review });
+		sendSession?.dispatch({ type: 'slide_confirm', review });
 	}
-
-	/** The asset a held token is, as its row names it — spam is not drawn, so not named. */
-	function heldAssetId(chainId: number, token: string | null): string | null {
-		const held = balance.view.tokens.find(
-			(t) =>
-				!t.spam &&
-				t.chain_id === chainId &&
-				(t.token_address ?? null)?.toLowerCase() === (token ?? null)?.toLowerCase()
-		);
-		return held === undefined ? null : balanceTokenId(held);
-	}
-
-	/** The feed row a record is drawn in: its own, or its batch's folded one. */
-	function feedRowOf(recordId: string): string | null {
-		if (findFeedItem(feed.view, recordId)) return recordId;
-		const record = feed.view?.transactions.find((tx) => tx.id === recordId);
-		const folded = record?.user_op_hash ?? '';
-		return folded !== '' && findFeedItem(feed.view, folded) ? folded : null;
-	}
-
-	/**
-	 * The screens this page draws, for the intents (spec 103): what each one's
-	 * row runs when tapped — the asset's sheet or column, the record's detail,
-	 * a network's code.
-	 */
-	async function present(screen: IntentScreen): Promise<string | null> {
-		switch (screen.type) {
-			case 'asset': {
-				const id = heldAssetId(screen.chain_id, screen.token);
-				if (id === null) return 'the wallet does not hold that token';
-				if (wide.current) {
-					// The desktop's row: the column is the asset's now.
-					if (sendSession) closeSend();
-					closeAddToken();
-					nav.close();
-					selectedAssetId = id;
-				} else {
-					selectedAssetId = id;
-					enter('token-detail');
-				}
-				return null;
-			}
-			case 'activity': {
-				// History lists the narrowed feed: a record on another network is
-				// shown with the filter lifted, as the person would lift it.
-				if (feedRowOf(screen.id) === null && chainFilter.chainId !== null) chainFilter.select(null);
-				const deadline = Date.now() + 5_000;
-				let row = feedRowOf(screen.id);
-				while (row === null && Date.now() < deadline) {
-					await new Promise((done) => setTimeout(done, 50));
-					row = feedRowOf(screen.id);
-				}
-				if (row === null) return 'no activity record has that id';
-				selectedTxId = row;
-				enter('tx-detail');
-				return null;
-			}
-			case 'receive':
-				if (
-					screen.chain_id !== null &&
-					!receiveNetworks().some((network) => network.chainId === screen.chain_id)
-				)
-					return 'the wallet has no network with that chain id';
-				enter('receive', screen.chain_id === null ? undefined : { chainId: screen.chain_id });
-				return null;
-			default:
-				return 'this page does not draw that screen';
-		}
-	}
-	onMount(() => screenDesk.attach(['asset', 'activity', 'receive'], present));
-
-	// The send, for the intents (spec 103): the page's own functions, nothing new.
-	onMount(() =>
-		sendDesk.attach({
-			view: () => sendView,
-			alert: () => sendAlert,
-			session: () => sendGeneration,
-			open: (prefill) => {
-				if (sendSession) closeSend();
-				nav.enter('send');
-				void openSend(prefill);
-			},
-			dispatch: (event) => sendSession?.dispatch(event),
-			close: closeSend
-		})
-	);
 
 	/**
 	 * Open a flow from the home, the asset column or the token sheet. `detail`
@@ -2293,7 +2188,7 @@
 		if (selectedTxId === null) return;
 		// Through the intents (spec 103). The row's id is its record's, or a
 		// folded batch's operation hash: every record of the batch goes.
-		void intents.invoke('person', { type: 'delete_activity', id: selectedTxId });
+		void intents.invoke({ type: 'delete_activity', id: selectedTxId });
 		selectedTxId = null;
 		nav.back();
 	}

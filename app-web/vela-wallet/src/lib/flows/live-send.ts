@@ -92,8 +92,6 @@ export interface SendLiveInputs {
 	send: SendView;
 	fee: FeeView;
 	m: WalletFlowMessages;
-	/** The review on screen is one the person's AI agent drafted (spec 103). */
-	draftedByAgent?: boolean;
 	/**
 	 * Spec 110 step 3: the account signs on SignThis, and where the page's
 	 * check stands (`signThisDoor`) — the confirm screen then opens the page
@@ -1666,11 +1664,7 @@ function confirmHolds(
 
 /** SD3 — the confirm screen. */
 export function liveSendConfirm(model: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
-	const drafted = inputs.draftedByAgent ? inputs.m['send.draftedByAgent'] : undefined;
-	return withOwnFailures(
-		onSignThis({ ...liveSendConfirmPage(model, inputs), drafted }, inputs),
-		inputs
-	);
+	return withOwnFailures(onSignThis(liveSendConfirmPage(model, inputs), inputs), inputs);
 }
 
 /**

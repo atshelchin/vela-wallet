@@ -2,21 +2,13 @@
 	/**
 	 * Spec 111 B18 — Service endpoints and each service's own page, one body
 	 * for the phone and the desktop (each lays out its own header and its way
-	 * back): the calm summary (`EndpointsPanel`), then Relay, Signing and AI
-	 * agent, one primary action per page.
+	 * back): the calm summary (`EndpointsPanel`), then Relay and Signing, one
+	 * primary action per page.
 	 */
 	import type { Snippet } from 'svelte';
 	import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 	import type { OnNetEvent } from '../net-events';
-	import type { SettingsPrefEvent } from '../pref-events';
-	import type {
-		AgentPanelModel,
-		EndpointsModel,
-		ServiceId,
-		ServicePageId,
-		ServiceRowModel
-	} from '../model';
-	import AgentPanel from './AgentPanel.svelte';
+	import type { EndpointsModel, ServiceId, ServicePageId, ServiceRowModel } from '../model';
 	import EndpointsPanel from './EndpointsPanel.svelte';
 	import RelayDetail from './RelayDetail.svelte';
 
@@ -24,25 +16,13 @@
 		page: 'endpoints' | ServicePageId;
 		endpoints: EndpointsModel;
 		services?: ServiceRowModel[];
-		agent?: AgentPanelModel;
 		signingDetail?: Snippet;
 		onopen?: (id: ServiceId) => void;
 		onreset?: () => void;
 		onnetevent?: OnNetEvent;
-		onprefevent?: (event: SettingsPrefEvent) => void;
 	}
 
-	let {
-		page,
-		endpoints,
-		services,
-		agent,
-		signingDetail,
-		onopen,
-		onreset,
-		onnetevent,
-		onprefevent
-	}: Props = $props();
+	let { page, endpoints, services, signingDetail, onopen, onreset, onnetevent }: Props = $props();
 
 	const relay = $derived(endpoints.fields[0]);
 </script>
@@ -66,15 +46,4 @@
 	/>
 {:else if page === 'service-signing'}
 	{@render signingDetail?.()}
-{:else if page === 'service-agent' && agent !== undefined}
-	<AgentPanel
-		panel={agent}
-		onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-		onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-		ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-		onlink={() => onprefevent?.({ kind: 'agent-link' })}
-		onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-		onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-		onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
-	/>
 {/if}

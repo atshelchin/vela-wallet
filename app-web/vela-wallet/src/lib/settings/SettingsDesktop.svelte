@@ -17,7 +17,6 @@
 	import { removeNetworkQuestion, storageClearQuestion } from './questions';
 
 	import type {
-		AgentPanelModel,
 		ConfirmSheetModel,
 		FeedbackResult,
 		SettingsDesktopModel,
@@ -62,11 +61,6 @@
 		onnetevent?: OnNetEvent;
 		/** A preference control was used (spec 028 T433). Absent = gallery. */
 		onprefevent?: (event: SettingsPrefEvent) => void;
-		/**
-		 * Spec 103: the AI agent, with its live state — a group on Service
-		 * endpoints (spec 111 B16). Absent in the gallery.
-		 */
-		agent?: AgentPanelModel;
 		/** The sidebar's network filter was used. Absent in the gallery. */
 		onchainselect?: (row: SidebarModel['networks'][number]) => void;
 		/**
@@ -82,8 +76,8 @@
 		/** The account page is showing: the balance core refreshes its rows while it is. */
 		onaccountsopen?: (open: boolean) => void;
 		/**
-		 * Spec 111 B18: Service endpoints' rows for signing and the AI agent,
-		 * and the signing page — live only, so the route draws them.
+		 * Spec 111 B18: Service endpoints' row for signing, and the signing
+		 * page — live only, so the route draws them.
 		 */
 		services?: ServiceRowModel[];
 		signingDetail?: import('svelte').Snippet;
@@ -110,7 +104,6 @@
 		onsignout,
 		onnetevent,
 		onprefevent,
-		agent,
 		onchainselect,
 		onaccountselect,
 		onaccountcreate,
@@ -163,7 +156,6 @@
 				return { title: model.endpoints.title, description: model.endpoints.description };
 			case 'service-relay':
 			case 'service-signing':
-			case 'service-agent':
 				return {
 					title: serviceTitle(page.slice('service-'.length) as ServiceId),
 					description: undefined
@@ -202,7 +194,6 @@
 	/** A service page's title: its row's name on the summary. */
 	function serviceTitle(id: ServiceId): string {
 		if (id === 'relay') return model.endpoints.fields[0]?.label ?? model.endpoints.title;
-		if (id === 'agent' && agent !== undefined) return agent.title;
 		return services?.find((row) => row.id === id)?.title ?? model.endpoints.title;
 	}
 
@@ -220,10 +211,10 @@
 		'about'
 	]);
 
-	const SERVICE_PAGES = new Set<string>(['service-relay', 'service-signing', 'service-agent']);
+	const SERVICE_PAGES = new Set<string>(['service-relay', 'service-signing']);
 
 	/**
-	 * Open a settings page by name (spec 103's `show`): its nav entry.
+	 * Open a settings page by name (a link's `?service=`): its nav entry.
 	 * `false` when the desktop has no such panel.
 	 */
 	export function open(id: string): boolean {
@@ -236,10 +227,9 @@
 			return true;
 		}
 		// Spec 111 B18: each service has its own page under Service endpoints.
-		const panel = id === 'agent' ? 'service-agent' : id;
-		if (!PANELS.has(panel) && !SERVICE_PAGES.has(panel)) return false;
+		if (!PANELS.has(id) && !SERVICE_PAGES.has(id)) return false;
 		closeOverlay();
-		openPage(panel as SettingsPageId);
+		openPage(id as SettingsPageId);
 		return true;
 	}
 
@@ -446,12 +436,10 @@
 					page={page as 'endpoints' | ServicePageId}
 					endpoints={model.endpoints}
 					{services}
-					{agent}
 					{signingDetail}
 					onopen={(id: ServiceId) => openPage(`service-${id}`)}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
 					{onnetevent}
-					{onprefevent}
 				/>
 			{:else if page === 'storage'}
 				<!-- A row's Clear asks first, as on the phone: here it cleared the

@@ -7,7 +7,6 @@ import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
 import type { FeedView } from '#lib/core/generated/FeedView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
-import type { IntentOperation } from '#lib/core/generated/IntentOperation.ts';
 import type { NetView } from '#lib/core/generated/NetView.ts';
 import type { SessionView } from '#lib/session/generated/SessionView.ts';
 
@@ -24,10 +23,6 @@ export type World = {
 		dateFormat: string;
 		timeFormat: string;
 	};
-	/** `wallets`: the ones the person lets the agent use (spec 107 E8). */
-	agent: { enabled: boolean; wallets: string[] };
-	/** The transfers the wallet is following (`transfers.svelte.ts`), up to date. */
-	operations: IntentOperation[];
 	balance: BalanceView | null;
 	feed: FeedView | null;
 	/** The network ledger, once it has read its stores. */
@@ -45,7 +40,6 @@ function coreWorld(world: World): Record<string, unknown> {
 		networks: world.networks,
 		currency: world.currency,
 		fee_tier: world.feeTier,
-		operations: world.operations,
 		preferences: {
 			theme: world.preferences.theme,
 			language: world.preferences.language,
@@ -54,8 +48,6 @@ function coreWorld(world: World): Record<string, unknown> {
 			date_format: world.preferences.dateFormat,
 			time_format: world.preferences.timeFormat
 		},
-		agent_enabled: world.agent.enabled,
-		agent_wallets: world.agent.wallets,
 		network_space: world.networkSpace
 	};
 }

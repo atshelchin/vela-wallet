@@ -10,7 +10,6 @@
  * speed a person picks at confirm is remembered here
  * (`SpeedControl.pick` → `choose`), under the same key as before
  * (`vela.feeTier`), so a choice made in the old Settings row carries over.
- * An agent's `set_preference fee_speed` writes the same preference.
  */
 
 import { FeeTierPrefCore, loadCore } from '#lib/core/client.ts';
@@ -66,7 +65,7 @@ class FeeTierPreference {
 		return this.#booted;
 	}
 
-	/** The person picked a speed at confirm (or an agent set it). The core persists and commits. */
+	/** The person picked a speed at confirm. The core persists and commits. */
 	choose(tier: FeeTier): void {
 		this.#loop?.dispatch({ type: 'user_chose', tier });
 	}

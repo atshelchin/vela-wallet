@@ -32,7 +32,7 @@ describe('old locale URLs', () => {
 	});
 
 	it('every other path is rendered as before', async () => {
-		for (const path of ['/en/wallet', '/zh', '/pay', '/clientmcp']) {
+		for (const path of ['/en/wallet', '/zh', '/pay', '/dapp']) {
 			const { response, resolve } = run(path);
 			expect((await response).status).toBe(200);
 			expect(resolve).toHaveBeenCalledOnce();

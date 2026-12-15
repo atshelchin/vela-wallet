@@ -1741,8 +1741,7 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 
 	/*
 	 * Owner, 2026-10-28: a verdict that lands (or changes) on the open sheet
-	 * holds its confirm a moment (`ARM_MS`, the AI agent approval sheet's
-	 * 700 ms), so a tap already on its way does not confirm a request whose
+	 * holds its confirm a moment (`ARM_MS`, 700 ms), so a tap already on its way does not confirm a request whose
 	 * verdict the person has not yet seen. The core's gate stays the authority.
 	 */
 	it('a verdict that lands over an open confirm holds it a moment: a tap then confirms nothing', async () => {

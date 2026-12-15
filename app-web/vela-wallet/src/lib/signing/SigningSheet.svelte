@@ -197,10 +197,7 @@
 			for (let nth = said - 1; nth >= 0; nth--) sheet?.reveal(VERDICT, { nth, under: HEADER });
 		});
 	});
-	/**
-	 * How long the confirm stays held once a verdict lands — the AI agent's
-	 * approval sheet's `ARM_MS` (`AgentLayer`).
-	 */
+	/** How long the confirm stays held once a verdict lands. */
 	const ARM_MS = 700;
 	/**
 	 * A verdict that lands (or changes) on the open sheet holds the confirm
@@ -208,8 +205,7 @@
 	 * not confirm a request whose verdict the person has not yet seen. The
 	 * core's gate (`model.confirm.enabled`, its `sign_confirm_state`) stays
 	 * the authority — this only ever holds a confirm it opened, never opens
-	 * one it shut, as `transfers.settling` does for an agent's draft. Drawn
-	 * shut (visibly), and a tap during it does nothing.
+	 * one it shut. Drawn shut (visibly), and a tap during it does nothing.
 	 */
 	let held = $state(false);
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;

@@ -7,8 +7,7 @@
 	 *   down rather than covering its header.
 	 * - The switch prompt, opened by the header's space label or Settings →
 	 *   Networks: it says what the other space is, and the person's answer
-	 *   goes through the same intent an agent's request takes
-	 *   (`set_network_space`). The intents — and the dApp channel they
+	 *   goes through the intents (`set_network_space`). The intents — and the dApp channel they
 	 *   reach — are imported when the person answers yes, not with the layer:
 	 *   it is over every page, and Welcome carries neither (`budgets.e2e.ts`).
 	 */
@@ -68,7 +67,7 @@
 			if (!switching) return;
 			const space = to;
 			void import('#lib/intents/index.svelte.ts').then(({ intents }) =>
-				intents.invoke('person', { type: 'set_network_space', space })
+				intents.invoke({ type: 'set_network_space', space })
 			);
 		}}
 	/>

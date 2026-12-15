@@ -15,7 +15,11 @@
  * (`RETIRED_PREFIXES`: `vela.fiatRates.v2` is as retired as `.v1`). And
  * D11's: the wallet never calls Elume, so the Elume credential, the
  * installation id made for it and the Elume address an older build kept go
- * too (`vela.elume.*`).
+ * too (`vela.elume.*`). And D17's: the wallet has no AI-agent connection of
+ * its own, so the agent's settings (`vela.agent`: its switch, bridge address
+ * and client token), its installation id and the pending bridge
+ * sign-in (`vela.agent.*`, that one in `sessionStorage`) go as well — which
+ * is why `sessionStorage` is swept beside `localStorage`.
  */
 import { storageIsRetiredKey } from '#lib/core/kernels.ts';
 import { getAllKeys, removeItem } from './storage';
@@ -44,20 +48,22 @@ export async function purgeRetiredStorage(): Promise<string[]> {
 	} catch {
 		// No store to read: nothing to delete from it.
 	}
-	try {
-		if (typeof localStorage !== 'undefined') {
+	for (const name of ['localStorage', 'sessionStorage'] as const) {
+		try {
+			const store = (globalThis as Partial<Record<typeof name, Storage>>)[name];
+			if (store === undefined) continue;
 			const keys: string[] = [];
-			for (let i = 0; i < localStorage.length; i++) {
-				const key = localStorage.key(i);
+			for (let i = 0; i < store.length; i++) {
+				const key = store.key(i);
 				if (key !== null && retired(key)) keys.push(key);
 			}
 			for (const key of keys) {
-				localStorage.removeItem(key);
+				store.removeItem(key);
 				deleted.push(key);
 			}
+		} catch {
+			// A storage the page may not touch holds nothing of ours to delete.
 		}
-	} catch {
-		// A storage the page may not touch holds nothing of ours to delete.
 	}
 	return deleted;
 }

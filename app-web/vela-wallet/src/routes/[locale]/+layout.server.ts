@@ -2,7 +2,6 @@ import { error } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { SUPPORTED_LOCALES, textDirectionOf, type Locale } from '#lib/i18n/locales.ts';
 import {
-	resolveAgentMessages,
 	resolveNetworkSpaceMessages,
 	resolveFlowMessages,
 	resolveSignThisMessages,
@@ -33,8 +32,6 @@ export const load: LayoutServerLoad = ({ params }) => {
 		signthis: resolveSignThisMessages(locale),
 		/** First-run intro copy (spec 020), same raw-template contract. */
 		intro: resolveIntroMessages(locale),
-		/** The AI agent's layer over every page (spec 103). */
-		agent: resolveAgentMessages(locale),
 		/** The spaces' words (spec 105): the header label, the testnet bar, the switch. */
 		space: resolveNetworkSpaceMessages(locale)
 	};

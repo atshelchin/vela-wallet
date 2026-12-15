@@ -224,8 +224,8 @@ class Feed {
 	/**
 	 * Settings' Device storage cleared the transaction history (agent-23): the
 	 * core reads its store again — the store is the source of truth even
-	 * about emptiness — so neither Activity nor the agent's
-	 * `recent_transactions` go on showing what was just removed.
+	 * about emptiness — so Activity does not go on showing what was just
+	 * removed.
 	 */
 	historyCleared(): void {
 		if (!this.#booted) return;

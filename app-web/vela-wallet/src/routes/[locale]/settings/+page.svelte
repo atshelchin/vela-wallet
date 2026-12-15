@@ -60,17 +60,8 @@
 		checks,
 		signThisEndpointStore
 	} from '#lib/signing/signthis-endpoints.svelte.ts';
-	import {
-		agentSetUp,
-		agentSettings,
-		bridgeUrlProblem,
-		mcpEndpoint
-	} from '#lib/agent/settings.svelte.ts';
-	import { agentLink, type LinkProblem } from '#lib/agent/link.svelte.ts';
-	import type { AgentMessages } from '#lib/agent/messages.ts';
-	import { page } from '$app/state';
 	import { fill } from '#lib/wallet/messages.ts';
-	import type { AgentPanelModel, ServiceRowModel, StatusPillModel } from '#lib/settings/model.ts';
+	import type { ServiceRowModel } from '#lib/settings/model.ts';
 	import {
 		switcherBalances,
 		withLiveAccounts,
@@ -103,8 +94,6 @@
 	import { preferences, TEXT_SCALE_LEVELS } from '#lib/services/preferences.svelte.ts';
 	import { intents } from '#lib/intents/index.svelte.ts';
 	import { wizardNetwork } from '#lib/intents/networks.ts';
-	import { screenDesk } from '#lib/flows/screen-desk.svelte.ts';
-	import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 	import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 	import { loadCurrencyCodes } from '#lib/settings/core/currency-catalog.ts';
 	import type { Locale } from '#lib/i18n/locales.ts';
@@ -198,9 +187,6 @@
 		void currency.boot();
 		void balance.boot();
 		preferences.boot();
-		agentSettings.boot();
-		// The root layout dialled already when it was on; this only learns of the connection.
-		if (agentSettings.enabled) syncAgent();
 		void refreshGrants();
 		void refreshStorage();
 		void loadCurrencyCodes().then((codes) => (currencyCodes = codes));
@@ -331,18 +317,14 @@
 	let desktopSettings = $state<SettingsDesktop | undefined>();
 	let phoneSettings = $state<SettingsHome | undefined>();
 
-	/** A settings page by name, for the intents (spec 103): the layout's own nav. */
-	async function present(screen: IntentScreen): Promise<string | null> {
-		if (screen.type !== 'settings' || screen.page === null) return null;
+	/** A settings page by name, as a link names it: the layout's own nav. */
+	async function present(page: string): Promise<void> {
 		const layout = () => (wide.current ? desktopSettings : phoneSettings);
 		const deadline = Date.now() + 5_000;
 		while (layout() === undefined && Date.now() < deadline)
 			await new Promise((done) => setTimeout(done, 50));
-		const shown = layout();
-		if (shown === undefined) return 'settings did not open';
-		return shown.open(screen.page) ? null : 'this layout has no such settings page';
+		layout()?.open(page);
 	}
-	onMount(() => screenDesk.attach(['settings'], present));
 
 	// R22: `?network=<chainId>` (the signing sheet's hint under a simulation
 	// nobody independent confirmed): that network's editor, where its RPC and
@@ -368,46 +350,21 @@
 		})();
 	});
 
-	// Spec 106: back from clientmcp.dev — finish the sign-in where it began
-	// (its language), then show the AI agent page with the result.
-	onMount(() => {
-		const back = agentLink.returned();
-		if (!back.here) return;
-		if (back.elsewhere !== null) {
-			location.replace(back.elsewhere);
-			return;
-		}
-		void agentLink
-			.finish(async (linked) => {
-				// E8: the first connection offers the wallet in front; a list the
-				// person already chose is kept.
-				const active = session.view.address;
-				await intents.invoke('person', {
-					type: 'configure_agent',
-					enabled: true,
-					bridge_url: linked.bridge_url,
-					client_token: linked.client_token,
-					...(agentSettings.wallets.length === 0 && active !== '' && { wallets: [active] })
-				});
-				syncAgent();
-			})
-			.then(() => present({ type: 'settings', page: 'service-agent' }));
-	});
-
-	// Spec 111 B18: `?service=<relay|signing|agent>` opens that service's
-	// page under Service endpoints (a refusal's way forward links here).
-	// `elume` (D11: the wallet no longer asks Elume anything) opens the
-	// summary, so an old link still lands somewhere true.
+	// Spec 111 B18: `?service=<relay|signing>` opens that service's page
+	// under Service endpoints (a refusal's way forward links here). `elume`
+	// (D11: the wallet no longer asks Elume anything) and `agent` (D17: nor
+	// has it an AI-agent connection) open the summary, so an old link still
+	// lands somewhere true.
 	onMount(() => {
 		const asked = new URLSearchParams(location.search).get('service') ?? '';
-		const page = ['relay', 'signing', 'agent'].includes(asked)
+		const page = ['relay', 'signing'].includes(asked)
 			? (`service-${asked}` as const)
-			: asked === 'elume'
+			: asked === 'elume' || asked === 'agent'
 				? ('endpoints' as const)
 				: null;
 		if (page === null) return;
 		replaceUrl(location.pathname + location.hash);
-		void present({ type: 'settings', page });
+		void present(page);
 	});
 
 	/**
@@ -471,54 +428,12 @@
 				// pair reaches every money surface through `display_currency`.
 				chooseCurrency(event.id);
 				return;
-			case 'agent':
-				configureAgent({ enabled: event.on, bridge_url: null, client_token: null });
-				return;
-			case 'agent-url':
-				configureAgent({ enabled: null, bridge_url: event.value, client_token: null });
-				return;
-			case 'agent-token':
-				configureAgent({ enabled: null, bridge_url: null, client_token: event.value });
-				return;
-			case 'agent-link':
-				void agentLink.start(location.pathname, 'Web browser');
-				return;
-			case 'agent-wallet': {
-				// The list whole, as the person now wants it (spec 107 E8).
-				const others = agentSettings.wallets.filter(
-					(w) => w.toLowerCase() !== event.address.toLowerCase()
-				);
-				configureAgent({
-					enabled: null,
-					bridge_url: null,
-					client_token: null,
-					wallets: event.on ? [...others, event.address] : others
-				});
-				return;
-			}
-			case 'agent-use-here':
-				agentBridge?.useHere();
-				return;
-			case 'agent-unlink':
-				// Forgotten here; the client stays on clientmcp.dev until deleted there.
-				configureAgent({ enabled: false, bridge_url: '', client_token: '' });
-				return;
 		}
 	}
 
-	/** A preference, through the intents (spec 103) — the road an agent's takes too. */
+	/** A preference, through the intents (spec 103). */
 	function prefer(preference: IntentPreference): void {
-		void intents.invoke('person', { type: 'set_preference', preference });
-	}
-
-	/** The agent's own connection: the person's alone (spec 103). */
-	function configureAgent(change: {
-		enabled: boolean | null;
-		bridge_url: string | null;
-		client_token: string | null;
-		wallets?: string[];
-	}): void {
-		void intents.invoke('person', { type: 'configure_agent', ...change }).then(syncAgent);
+		void intents.invoke({ type: 'set_preference', preference });
 	}
 
 	/** Both layouts' currency pick (the phone's sheet reports it on its own callback). */
@@ -559,13 +474,13 @@
 		}
 		// The intent clears it — the dApp grants too — and has the resident
 		// address book read the cleared stores again.
-		await intents.invoke('person', { type: 'clear_storage_item', item: id });
+		await intents.invoke({ type: 'clear_storage_item', item: id });
 		if (id === 'dapps') await refreshGrants();
 		await refreshStorage();
 	}
 
 	async function clearCaches(): Promise<void> {
-		await intents.invoke('person', { type: 'clear_caches' });
+		await intents.invoke({ type: 'clear_caches' });
 		await refreshStorage();
 	}
 
@@ -598,7 +513,7 @@
 	function selectAccount(position: number): void {
 		const row = view.accounts[position];
 		if (row !== undefined)
-			void intents.invoke('person', { type: 'switch_account', address: row.account.address });
+			void intents.invoke({ type: 'switch_account', address: row.account.address });
 	}
 
 	/**
@@ -608,7 +523,7 @@
 	function removeAccount(position: number): void {
 		const row = view.accounts[position];
 		if (row !== undefined)
-			void intents.invoke('person', { type: 'remove_wallet', address: row.account.address });
+			void intents.invoke({ type: 'remove_wallet', address: row.account.address });
 	}
 
 	/** The switcher is on screen: the balance core refreshes every row's total. */
@@ -622,173 +537,6 @@
 
 	const net = $derived(networkAdmin.view);
 	const m = $derived(data.settingsMessages);
-
-	// --- The AI agent (spec 103) ----------------------------------------------
-	//
-	// Web only: its row and nav entry are added here, not drawn by the shared
-	// fixtures. The connection lives in `#lib/agent/bridge.svelte.ts`, loaded on
-	// first use so a wallet that never turns the agent on never carries it.
-
-	let agentBridge = $state<(typeof import('#lib/agent/bridge.svelte.ts'))['agentBridge'] | null>(
-		null
-	);
-
-	/** Dial, redial or hang up to match what Settings now says. */
-	function syncAgent(): void {
-		void import('#lib/agent/bridge.svelte.ts').then((bridge) => {
-			agentBridge = bridge.agentBridge;
-			bridge.agentBridge.sync();
-		});
-	}
-
-	const agentStatus = $derived.by((): StatusPillModel => {
-		const a = m.agent;
-		if (!agentSettings.ready) return { tone: 'neutral', label: a.statusOff, dot: true };
-		switch (agentBridge?.status ?? 'connecting') {
-			case 'online':
-				return { tone: 'ok', label: a.statusOnline, dot: true };
-			case 'offline':
-				return { tone: 'warn', label: a.statusOffline, dot: true };
-			case 'closed':
-				return { tone: 'error', label: a.statusRefused, dot: true };
-			// Another tab of this wallet answers the agent (the bridge keeps one).
-			case 'elsewhere':
-				return { tone: 'neutral', label: a.statusElsewhere, dot: true };
-			default:
-				return { tone: 'accent', label: a.statusConnecting, dot: true };
-		}
-	});
-
-	const agentPanel = $derived.by((): AgentPanelModel => {
-		const a = m.agent;
-		const url = agentSettings.url;
-		const invalid = url.trim() !== '' && bridgeUrlProblem(url) !== null;
-		const endpoint = mcpEndpoint(url);
-		// The agent's latest call, by its action's name and how it ended — in
-		// words, as the bar and the approval name it.
-		const latest = intents.activity[0];
-		const names = (page.data as { agent?: AgentMessages } | undefined)?.agent?.actions;
-		const ended =
-			latest?.outcome == null
-				? a.lastWaiting
-				: latest.outcome.status === 'rejected'
-					? a.lastRefused
-					: a.lastDone;
-		const last =
-			latest === undefined ? null : `${names?.[latest.action] ?? latest.action} · ${ended}`;
-		return {
-			title: a.title,
-			enable: {
-				id: 'settings-agent',
-				title: a.enable,
-				subtitle: a.subtitle,
-				on: agentSettings.enabled
-			},
-			bridge: {
-				id: 'agent-bridge',
-				label: a.bridge,
-				value: url,
-				placeholder: 'wss://bridge.example.com/connect',
-				hint: invalid ? a.bridgeInvalid : a.bridgeHint,
-				tone: invalid ? 'error' : 'default'
-			},
-			token: {
-				id: 'agent-token',
-				label: a.token,
-				value: agentSettings.token,
-				hint: a.tokenHint,
-				secret: true
-			},
-			status: agentStatus,
-			useHere: agentBridge?.status === 'elsewhere' ? a.useHere : undefined,
-			endpoint:
-				endpoint === null
-					? undefined
-					: { label: a.endpoint, value: endpoint, hint: a.endpointHint },
-			lastAction: last === null ? undefined : { label: a.lastAction, value: last },
-			link: {
-				connectedAs:
-					agentSettings.linked === null
-						? undefined
-						: fill(a.connectedAs, { login: agentSettings.linked.login }),
-				clientId:
-					agentSettings.linked === null
-						? undefined
-						: fill(a.clientId, { id: agentSettings.linked.clientId }),
-				connect: a.connect,
-				connectHint: a.connectHint,
-				busy: agentLink.phase === 'idle' ? undefined : a.connecting,
-				problem: agentLink.problem === null ? undefined : linkProblem(agentLink.problem),
-				agent:
-					agentSettings.linked === null
-						? undefined
-						: {
-								label: a.connectAgent,
-								hint: a.connectAgentHint,
-								href: `${agentSettings.linked.site}/account`
-							},
-				agentAddress:
-					agentSettings.linked === null || agentSettings.agentUrl === ''
-						? undefined
-						: {
-								label: a.agentAddress,
-								hint: a.agentAddressHint,
-								value: agentSettings.agentUrl,
-								show: a.show,
-								hide: a.hide,
-								copy: a.copy,
-								copied: a.copied,
-								share: a.share
-							},
-				reconnect: a.reconnect,
-				disconnect: a.disconnect,
-				ownBridge: a.ownBridge,
-				// Open while one is configured — an address alone counts (set-10).
-				ownOpen: agentSettings.token.trim() !== '' || agentSettings.url.trim() !== ''
-			},
-			wallets: {
-				title: a.wallets,
-				hint: a.walletsHint,
-				// The red "turn one on" only once there is an agent to turn one on
-				// for: never on a panel the person has not set up.
-				none:
-					agentSettings.wallets.length === 0 && agentSetUp(agentSettings)
-						? a.walletsNone
-						: undefined,
-				// Every account here.
-				rows: session.view.accounts
-					.map((row) => ({
-						address: row.account.address,
-						name: row.account.name
-					}))
-					.map((row) => ({
-						id: `agent-wallet-${row.address}`,
-						title: row.name,
-						subtitle: `${row.address.slice(0, 6)}…${row.address.slice(-4)}`,
-						on: agentSettings.wallets.some((w) => w.toLowerCase() === row.address.toLowerCase())
-					}))
-			}
-		};
-	});
-
-	/** Why connecting with clientmcp.dev did not work, in the person's words. */
-	function linkProblem(problem: LinkProblem): string {
-		const a = m.agent;
-		switch (problem.kind) {
-			case 'refused':
-				return fill(a.linkRefused, { reason: problem.detail });
-			case 'unavailable':
-				return a.linkUnavailable;
-			case 'expired':
-				return a.linkExpired;
-			case 'not_ours':
-				return a.linkNotOurs;
-			case 'network':
-				return a.linkNetwork;
-			default:
-				return a.linkFailed;
-		}
-	}
 
 	/**
 	 * Spec 111 B18: the active account, from the SESSION's record (the core's
@@ -810,8 +558,8 @@
 	});
 
 	/**
-	 * Spec 111 B18: Service endpoints' rows for signing and the AI agent (the
-	 * relay's is drawn from its field). One line each; a dot only when the
+	 * Spec 111 B18: Service endpoints' row for signing (the relay's is drawn
+	 * from its field). One line; a dot only when the
 	 * current wallet has no SignThis that is both able to sign for it and
 	 * verified.
 	 */
@@ -840,19 +588,7 @@
 				signing = { ...signing, dot: 'warn', dotLabel: line };
 			}
 		}
-		const connected =
-			agentSettings.linked !== null || (agentSettings.enabled && agentSettings.url.trim() !== '');
-		const count = agentSettings.wallets.length;
-		const agent: ServiceRowModel = {
-			id: 'agent',
-			title: m.agent.title,
-			value: !connected
-				? m.services.notConnected
-				: count === 1
-					? m.services.agentConnectedOne
-					: fill(m.services.agentConnected, { n: count })
-		};
-		return [signing, agent];
+		return [signing];
 	});
 
 	/** P2-10: the signing domain, for an account whose passkeys are not `getvela.app`'s. */
@@ -986,8 +722,7 @@
 			case 'delete-network': {
 				const chain = chainOf(event.id);
 				// Through the intents (spec 103), by the chain the row is.
-				if (chain !== undefined)
-					void intents.invoke('person', { type: 'remove_network', chain_id: chain });
+				if (chain !== undefined) void intents.invoke({ type: 'remove_network', chain_id: chain });
 				else networkAdmin.dispatch({ type: 'delete_confirmed', id: event.id });
 				return;
 			}
@@ -1078,7 +813,7 @@
 				// already, so only the add is sent, as the button always did.
 				{
 					const network = wizardNetwork();
-					if (network !== null) void intents.invoke('person', { type: 'add_network', ...network });
+					if (network !== null) void intents.invoke({ type: 'add_network', ...network });
 				}
 				return;
 			case 'recheck':
@@ -1095,9 +830,8 @@
 				return;
 			case 'endpoints-reset':
 				// "Reset all" (spec 111 B18): the relay and the SignThis list
-				// back to Vela's own. The AI agent is a connection, not an
-				// address: it is ended on its own page, never by a reset.
-				void intents.invoke('person', { type: 'reset_service_endpoints' });
+				// back to Vela's own.
+				void intents.invoke({ type: 'reset_service_endpoints' });
 				signThisEndpointStore.reset();
 				return;
 		}
@@ -1116,7 +850,7 @@
 	}
 
 	function signOut() {
-		void intents.invoke('person', { type: 'sign_out' });
+		void intents.invoke({ type: 'sign_out' });
 	}
 </script>
 
@@ -1139,7 +873,6 @@
 				onsignout={signOut}
 				onnetevent={onNetEvent}
 				onprefevent={onPrefEvent}
-				agent={agentPanel}
 				onaccountselect={selectAccount}
 				onaccountcreate={() => void goto(createHref)}
 				onaccountsignin={() => void goto(welcome)}
@@ -1169,7 +902,6 @@
 				oncurrencyselect={chooseCurrency}
 				onstorageclear={clearRow}
 				onprefevent={onPrefEvent}
-				agent={agentPanel}
 				onaccountselect={selectAccount}
 				onaccountcreate={() => void goto(createHref)}
 				onaccountsignin={() => void goto(welcome)}

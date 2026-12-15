@@ -11,12 +11,7 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildMobileState } from './fixtures';
-import type {
-	AgentPanelModel,
-	MobileSettingsStateId,
-	ServiceRowModel,
-	WalletKeysModel
-} from './model';
+import type { MobileSettingsStateId, ServiceRowModel, WalletKeysModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import SettingsHome from './SettingsHome.svelte';
 
@@ -355,26 +350,8 @@ describe('no usage statistics, and the Safe line, on the phone', () => {
 });
 
 // Spec 111 B18 (owner, 2026-12-07): Service endpoints is a calm summary, and
-// each service a pushed screen whose back is the summary. The AI agent has no
-// row of its own on the settings list.
+// each service a pushed screen whose back is the summary.
 describe('Service endpoints, a summary with a page per service (phone)', () => {
-	const AGENT: AgentPanelModel = {
-		title: 'AI agent',
-		enable: { id: 'settings-agent', title: 'Allow an AI agent', subtitle: '', on: false },
-		bridge: { id: 'agent-bridge', label: 'Bridge address', value: '' },
-		token: { id: 'agent-token', label: 'Client token', value: '', secret: true },
-		status: { tone: 'neutral', label: 'Off', dot: true },
-		link: {
-			connect: 'Connect with clientmcp.dev',
-			connectHint: 'Sign in with GitHub.',
-			reconnect: 'Reconnect',
-			disconnect: 'Disconnect',
-			ownBridge: 'Use your own bridge',
-			ownOpen: false
-		},
-		wallets: { title: 'Wallets the agent may use', hint: '', rows: [] }
-	};
-
 	const SERVICES: ServiceRowModel[] = [
 		{
 			id: 'signing',
@@ -382,12 +359,11 @@ describe('Service endpoints, a summary with a page per service (phone)', () => {
 			value: 'SignThis · signthis.getvela.app',
 			dot: 'warn',
 			dotLabel: 'No SignThis here can sign for example.com.'
-		},
-		{ id: 'agent', title: 'AI agent', value: 'Not connected' }
+		}
 	];
 	const show = () =>
 		render(SettingsHome, {
-			props: { model: buildMobileState('st1b', m, IDENTICON), agent: AGENT, services: SERVICES }
+			props: { model: buildMobileState('st1b', m, IDENTICON), services: SERVICES }
 		});
 
 	it('a row opens its screen, and back is the summary', async () => {
@@ -395,7 +371,7 @@ describe('Service endpoints, a summary with a page per service (phone)', () => {
 		await tick();
 		expect(screen.component.open('endpoints')).toBe(true);
 		await tick();
-		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(3);
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(2);
 		expect(screen.container.querySelectorAll('.scroll input')).toHaveLength(0);
 		// The warning dot says what it means.
 		expect(
@@ -404,27 +380,21 @@ describe('Service endpoints, a summary with a page per service (phone)', () => {
 				?.getAttribute('aria-label')
 		).toBe('No SignThis here can sign for example.com.');
 		screen.container
-			.querySelector<HTMLElement>('[data-testid="service-row"][data-service="agent"]')
+			.querySelector<HTMLElement>('[data-testid="service-row"][data-service="relay"]')
 			?.click();
 		await tick();
-		expect(screen.container.textContent).toContain('Allow an AI agent');
+		expect(screen.container.querySelector('[data-testid="service-relay-url"]')).not.toBeNull();
 		screen.container.querySelector<HTMLElement>('header button.back')?.click();
 		await tick();
-		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(3);
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(2);
 		await screen.unmount();
 	});
 
-	it('opens the AI agent’s own screen for "agent"', async () => {
+	it('has no AI-agent screen (spec 111 D17)', async () => {
 		const screen = show();
 		await tick();
-		const rows = [...screen.container.querySelectorAll('.scroll .row .title')].map((t) =>
-			t.textContent?.trim()
-		);
-		expect(rows).not.toContain('AI agent');
-		expect(screen.component.open('agent')).toBe(true);
-		await tick();
-		expect(screen.container.textContent).toContain('Allow an AI agent');
-		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(0);
+		expect(screen.component.open('agent')).toBe(false);
+		expect(screen.component.open('service-agent')).toBe(false);
 		await screen.unmount();
 	});
 });

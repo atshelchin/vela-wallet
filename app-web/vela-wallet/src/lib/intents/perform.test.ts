@@ -1,10 +1,6 @@
 /**
- * Doing an intent, where the shell decides (spec 103): where an agent's
- * change is shown — a site it opened is in the browser's own tab, so the
- * page the person is on stays (agent-12); a whole page already open goes
- * back to its top, nothing left over it (agent-13); the page the person is
- * on is not navigated to again — and a cleared history leaves the feed
- * showing none of it (agent-23).
+ * Doing an intent, where the shell decides (spec 103): a cleared history
+ * leaves the feed showing none of it, and a language is the page's own URL.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,10 +10,7 @@ const seams = vi.hoisted(() => ({
 	match: vi.fn(async (path: string) => (path.includes('.html') ? null : { id: path }))
 }));
 vi.mock('$app/navigation', () => ({ goto: seams.goto }));
-vi.mock('$app/paths', () => ({
-	resolve: (route: string, params: { locale: string }) => route.replace('[locale]', params.locale),
-	match: seams.match
-}));
+vi.mock('$app/paths', () => ({ match: seams.match }));
 vi.mock('#lib/services/preferences.svelte.ts', async (original) => ({
 	...(await original<typeof import('#lib/services/preferences.svelte.ts')>()),
 	preferences: { setLanguage: vi.fn() }
@@ -38,8 +31,7 @@ vi.mock('#lib/wallet/core/feed.svelte.ts', () => ({
 	}
 }));
 
-const { perform, show } = await import('./perform');
-const { screenDesk } = await import('#lib/flows/screen-desk.svelte.ts');
+const { perform } = await import('./perform');
 
 function at(pathname: string, search = '') {
 	vi.stubGlobal('location', { pathname, search, assign: vi.fn() });
@@ -50,36 +42,13 @@ beforeEach(() => {
 	vi.unstubAllGlobals();
 });
 
-describe('show', () => {
-	it('takes a page already open back to its top, without a new history step', async () => {
-		at('/en/wallet');
-		const present = vi.fn(() => null);
-		const detach = screenDesk.attach(['home'], present);
-		try {
-			expect(await show({ type: 'home' })).toBeNull();
-			expect(present).toHaveBeenCalledWith({ type: 'home' });
-			expect(seams.goto).not.toHaveBeenCalled();
-		} finally {
-			detach();
-		}
-	});
-
-	it('goes to the page when it is elsewhere, and waits for nothing it does not draw', async () => {
-		at('/en/settings');
-		expect(await show({ type: 'home' })).toBeNull();
-		expect(seams.goto).toHaveBeenCalledWith('/en/wallet');
-	});
-});
-
 describe('clearing the transaction history', () => {
 	it('has the feed read its cleared store again, so nothing cleared still shows', async () => {
 		const world = {} as Parameters<typeof perform>[1];
-		expect(
-			await perform({ type: 'clear_storage_item', item: 'transactions' }, world, 0, 'agent')
-		).toBeNull();
+		expect(await perform({ type: 'clear_storage_item', item: 'transactions' }, world)).toBeNull();
 		expect(cleared.items).toEqual(['transactions']);
 		expect(cleared.history).toBe(1);
-		await perform({ type: 'clear_storage_item', item: 'rates' }, world, 0, 'agent');
+		await perform({ type: 'clear_storage_item', item: 'rates' }, world);
 		expect(cleared.history).toBe(1);
 	});
 });
@@ -88,9 +57,7 @@ describe('choosing a language', () => {
 	const choose = (value: string) =>
 		perform(
 			{ type: 'set_preference', preference: { kind: 'language', value } },
-			{} as Parameters<typeof perform>[1],
-			0,
-			'agent'
+			{} as Parameters<typeof perform>[1]
 		);
 
 	it('goes to this very page in the chosen locale, through the router', async () => {

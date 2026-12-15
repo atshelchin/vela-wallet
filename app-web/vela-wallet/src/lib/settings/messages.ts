@@ -43,59 +43,6 @@ export interface SettingsMessages {
 		switch: string;
 	};
 	feedback: { title: string; subtitle: string };
-	/** "AI agent" — a remote agent using the wallet through a ClientMCP bridge (spec 103). */
-	agent: Record<
-		| 'title'
-		| 'subtitle'
-		| 'enable'
-		| 'bridge'
-		| 'bridgeHint'
-		| 'bridgeInvalid'
-		| 'token'
-		| 'tokenHint'
-		| 'endpoint'
-		| 'endpointHint'
-		| 'statusOff'
-		| 'statusConnecting'
-		| 'statusOnline'
-		| 'statusOffline'
-		| 'statusRefused'
-		| 'statusElsewhere'
-		| 'useHere'
-		| 'lastAction'
-		| 'lastDone'
-		| 'lastRefused'
-		| 'lastWaiting'
-		// Spec 106: connecting with clientmcp.dev.
-		| 'connect'
-		| 'connectHint'
-		| 'connecting'
-		| 'connectedAs'
-		| 'connectAgent'
-		| 'connectAgentHint'
-		| 'reconnect'
-		| 'disconnect'
-		| 'ownBridge'
-		| 'linkRefused'
-		| 'linkUnavailable'
-		| 'linkExpired'
-		| 'linkNotOurs'
-		| 'linkNetwork'
-		| 'linkFailed'
-		| 'linkReturn'
-		| 'agentAddress'
-		| 'agentAddressHint'
-		| 'show'
-		| 'hide'
-		| 'copy'
-		| 'copied'
-		| 'share'
-		| 'clientId'
-		| 'wallets'
-		| 'walletsHint'
-		| 'walletsNone',
-		string
-	>;
 	appearance: {
 		themeTitle: string;
 		themeLight: string;
@@ -638,13 +585,7 @@ export const SIGNTHIS_SETTINGS_KEYS = [
 ] as const;
 
 /** Spec 111 B18: `settings.services.*` — Service endpoints' own words. */
-export const SERVICES_KEYS = [
-	'change',
-	'reset',
-	'notConnected',
-	'agentConnectedOne',
-	'agentConnected'
-] as const;
+export const SERVICES_KEYS = ['change', 'reset'] as const;
 
 export type SignThisSettingsWords = Record<(typeof SIGNTHIS_SETTINGS_KEYS)[number], string>;
 
@@ -757,54 +698,6 @@ export const SETTINGS_KEYS = [
 	'settings.account.switch',
 	'settings.feedback.title',
 	'settings.feedback.subtitle',
-	'settings.agent.title',
-	'settings.agent.subtitle',
-	'settings.agent.enable',
-	'settings.agent.bridge',
-	'settings.agent.bridgeHint',
-	'settings.agent.bridgeInvalid',
-	'settings.agent.token',
-	'settings.agent.tokenHint',
-	'settings.agent.endpoint',
-	'settings.agent.endpointHint',
-	'settings.agent.statusOff',
-	'settings.agent.statusConnecting',
-	'settings.agent.statusOnline',
-	'settings.agent.statusOffline',
-	'settings.agent.statusRefused',
-	'settings.agent.statusElsewhere',
-	'settings.agent.useHere',
-	'settings.agent.lastAction',
-	'settings.agent.lastDone',
-	'settings.agent.lastRefused',
-	'settings.agent.lastWaiting',
-	'settings.agent.connect',
-	'settings.agent.connectHint',
-	'settings.agent.connecting',
-	'settings.agent.connectedAs',
-	'settings.agent.connectAgent',
-	'settings.agent.connectAgentHint',
-	'settings.agent.reconnect',
-	'settings.agent.disconnect',
-	'settings.agent.ownBridge',
-	'settings.agent.linkRefused',
-	'settings.agent.linkUnavailable',
-	'settings.agent.linkExpired',
-	'settings.agent.linkNotOurs',
-	'settings.agent.linkNetwork',
-	'settings.agent.linkFailed',
-	'settings.agent.linkReturn',
-	'settings.agent.agentAddress',
-	'settings.agent.agentAddressHint',
-	'settings.agent.show',
-	'settings.agent.hide',
-	'settings.agent.copy',
-	'settings.agent.copied',
-	'settings.agent.share',
-	'settings.agent.clientId',
-	'settings.agent.wallets',
-	'settings.agent.walletsHint',
-	'settings.agent.walletsNone',
 	'settings.appearance.themeTitle',
 	'settings.appearance.themeLight',
 	'settings.appearance.themeDark',

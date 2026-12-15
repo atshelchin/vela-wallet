@@ -14,7 +14,7 @@
  *    builds both when the confirm is pressed, from what the sheet shows);
  * 3. what only the wallet can know: the simulation's verdict, the warnings
  *    of clear signing, a fee the balance does not cover (the fee row's own
- *    warning), and the agent's opinion beside it;
+ *    warning);
  * 4. one button that opens the signing page.
  *
  * It does not hold the field-by-field reading — the parties, the rows, the

@@ -1,19 +1,16 @@
 /**
  * Doing an intent (spec 103): the calls the UI itself makes — the same
- * resident, the same event, the same service — so a person's tap and an
- * agent's request reach the rule that owns them by one road.
+ * resident, the same event, the same service — so every tap reaches the rule
+ * that owns it by one road.
  *
  * Resolves with why it was refused, or `null` once every call was made. Seeing
  * the change land is the caller's (`rules.ts` → `verdict`).
  */
 import { goto } from '$app/navigation';
-import { match, resolve } from '$app/paths';
+import { match } from '$app/paths';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
-import { agentSettings } from '#lib/agent/settings.svelte.ts';
 import type { IntentAction } from '#lib/core/generated/IntentAction.ts';
-import type { IntentActor } from '#lib/core/generated/IntentActor.ts';
 import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
-import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
 import { revokeAll } from '#lib/dapp/connections.ts';
 import { localeOfPath, SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
 import { i18nSystemLanguage } from '#lib/core/kernels.ts';
@@ -33,29 +30,17 @@ import {
 import { session } from '#lib/session/core/session.svelte.ts';
 import { currency } from '#lib/settings/core/currency.svelte.ts';
 import { feeTierPreference } from '#lib/settings/core/fee-tier.svelte.ts';
-import type { IntentOperation } from '#lib/core/generated/IntentOperation.ts';
 import type { IntentReason } from '#lib/core/generated/IntentReason.ts';
-import { screenDesk } from '#lib/flows/screen-desk.svelte.ts';
 import { balance } from '#lib/wallet/core/balance.svelte.ts';
 import { feed } from '#lib/wallet/core/feed.svelte.ts';
 import * as networks from './networks';
-import { addToken } from './tokens';
-import { transfers } from './transfers.svelte';
 import type { World } from './world';
 
 /**
  * What doing it came to: `null` (done — the change is for the caller to see),
- * why it was refused (in words, or with a code), or the operation it started.
+ * or why it was refused (in words, or with a code).
  */
-export type Performed =
-	| null
-	| string
-	| IntentReason
-	/** `closed`: the finished transfer whose receipt this draft closed. */
-	| { operation: IntentOperation; closed: string | null };
-
-const started = (result: IntentOperation | IntentReason): Performed =>
-	'code' in result ? result : { operation: result, closed: transfers.closedFor(result.id) };
+export type Performed = null | string | IntentReason;
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -67,31 +52,6 @@ function currentLocale(): Locale {
 /** The session indexes its wallets its own way: read from it, by address. */
 function indexOf(world: World, address: string): number | null {
 	return world.session?.accounts.find((row) => same(row.account.address, address))?.index ?? null;
-}
-
-/** The route a screen is drawn on. */
-function routeOf(screen: IntentScreen): '/[locale]/wallet' | '/[locale]/settings' {
-	switch (screen.type) {
-		case 'home':
-		case 'asset':
-		case 'activity':
-		case 'receive':
-			return '/[locale]/wallet';
-		case 'settings':
-			return '/[locale]/settings';
-	}
-}
-
-/**
- * Go to the screen's page, then open the screen there as its own row would —
- * the page's presenter (`screenDesk`) — unless the page itself is the screen.
- */
-export async function show(screen: IntentScreen): Promise<string | null> {
-	const page = resolve(routeOf(screen), { locale: currentLocale() });
-	// Already there: no new history step under the page's own.
-	if (location.pathname !== page) await goto(page);
-	const whole = screen.type === 'home' || (screen.type === 'settings' && screen.page === null);
-	return whole ? screenDesk.top(screen) : screenDesk.present(screen);
 }
 
 /**
@@ -146,21 +106,8 @@ async function setPreference(preference: IntentPreference): Promise<void> {
 	}
 }
 
-/** Keep the connection in step with what was just configured. */
-async function syncAgent(): Promise<void> {
-	const { agentBridge } = await import('#lib/agent/bridge.svelte.ts');
-	agentBridge.sync();
-}
-
-export async function perform(
-	action: IntentAction,
-	world: World,
-	nowMs: number,
-	actor: IntentActor = 'person'
-): Promise<Performed> {
+export async function perform(action: IntentAction, world: World): Promise<Performed> {
 	switch (action.type) {
-		case 'show':
-			return show(action.screen);
 		case 'switch_account':
 		case 'remove_wallet': {
 			const index = indexOf(world, action.address);
@@ -181,31 +128,12 @@ export async function perform(
 				return null;
 			}
 			await clearStorageItem(action.item as Exclude<StorageItemId, 'dapps'>);
-			// So is the feed: it reads its cleared store again (agent-23).
+			// So is the feed: it reads its cleared store again.
 			if (action.item === 'transactions') feed.historyCleared();
 			return null;
 		case 'clear_caches':
 			await clearAllCaches();
 			return null;
-		case 'configure_agent':
-			agentSettings.set({
-				...(action.wallets !== undefined && { wallets: action.wallets }),
-				...(action.enabled !== null && { enabled: action.enabled }),
-				...(action.bridge_url !== null && { url: action.bridge_url.trim() }),
-				...(action.client_token !== null && { token: action.client_token.trim() })
-			});
-			await syncAgent();
-			return null;
-		case 'prepare_transfer':
-			return started(await transfers.prepare(action, actor));
-		case 'submit_transfer':
-			return started(transfers.submit(action.operation, actor, action.review ?? null));
-		case 'cancel_transfer':
-			return transfers.cancel(action.operation);
-		case 'prepare_batch_transfer':
-			return started(await transfers.prepareBatch(action, actor));
-		case 'add_token':
-			return addToken(action.chain_id, action.address);
 		case 'delete_activity':
 			// History's "Delete record": the feed tombstones it and drops the row.
 			feed.deleteRecord(action.id);
@@ -233,16 +161,8 @@ export async function perform(
 				rpc_url: action.rpc_url,
 				...(action.explorer_url === undefined ? {} : { explorer_url: action.explorer_url })
 			});
-		case 'set_network_endpoint':
-			return networks.setNetworkEndpoint(action.chain_id, action.field, action.url);
-		case 'set_only_my_node':
-			return networks.setOnlyMyNode(action.chain_id, action.on);
 		case 'remove_network':
 			await networks.removeNetwork(action.chain_id);
-			return null;
-
-		case 'set_service_endpoint':
-			await networks.setServiceEndpoint(action.field, action.url);
 			return null;
 		case 'reset_service_endpoints':
 			await networks.resetServiceEndpoints();

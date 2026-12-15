@@ -1,5 +1,4 @@
 <script lang="ts">
-	import AgentAdviceCard from './AgentAdviceCard.svelte';
 	import BlockList from './BlockList.svelte';
 	import FeeRow from './FeeRow.svelte';
 	import SignerRow from './SignerRow.svelte';
@@ -80,13 +79,6 @@
 	<BlockList blocks={model.blocks} {onchip} {oncustom} {onmessageunread} {onrecheck} />
 </div>
 
-{#if model.advice}
-	<!-- The AI agent's opinion: its own card, under Vela's lines, over the fee. -->
-	<div class="advice">
-		<AgentAdviceCard card={model.advice} />
-	</div>
-{/if}
-
 <!-- The short sheet of a message keeps nothing under its line but the
 	     button, which a pinned host draws in its own foot. -->
 {#if model.signthis === undefined || model.fee.kind !== 'hidden' || !pinned}
@@ -126,10 +118,6 @@
 		flex-direction: column;
 		gap: var(--space-xl);
 		padding-block: var(--space-xl);
-	}
-
-	.advice {
-		padding-bottom: var(--space-xl);
 	}
 
 	.footer {

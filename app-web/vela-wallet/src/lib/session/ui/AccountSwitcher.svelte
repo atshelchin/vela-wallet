@@ -79,7 +79,7 @@
 	function select(position: number): void {
 		const row = view.accounts[position];
 		if (row !== undefined)
-			void intents.invoke('person', { type: 'switch_account', address: row.account.address });
+			void intents.invoke({ type: 'switch_account', address: row.account.address });
 		onclose();
 	}
 
@@ -91,7 +91,7 @@
 	function remove(position: number): void {
 		const row = view.accounts[position];
 		if (row !== undefined)
-			void intents.invoke('person', { type: 'remove_wallet', address: row.account.address });
+			void intents.invoke({ type: 'remove_wallet', address: row.account.address });
 		onclose();
 	}
 </script>

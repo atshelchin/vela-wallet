@@ -87,12 +87,12 @@ test('an old Elume link opens Service endpoints, and an old build’s Elume cred
 		window.localStorage.setItem('vela.elume.site', 'https://elume.example.test');
 	});
 	await page.goto('/en/settings?service=elume');
-	// The summary, with the three services the wallet has.
+	// The summary, with the two services the wallet has.
 	const rows = page.locator('[data-testid="service-row"]');
-	await expect(rows).toHaveCount(3);
+	await expect(rows).toHaveCount(2);
 	expect(
 		await rows.evaluateAll((all) => all.map((row) => row.getAttribute('data-service')))
-	).toEqual(['relay', 'signing', 'agent']);
+	).toEqual(['relay', 'signing']);
 	await expect(page).not.toHaveURL(/service=/);
 	await expect
 		.poll(() =>
@@ -101,6 +101,35 @@ test('an old Elume link opens Service endpoints, and an old build’s Elume cred
 					window.localStorage.getItem(key)
 				)
 			)
+		)
+		.toEqual([null, null, null]);
+});
+
+test('an old AI-agent link opens Service endpoints, and an old build’s agent settings are deleted (D17)', async ({
+	page
+}) => {
+	// What an older build kept for its AI-agent connection, written once.
+	await page.addInitScript(() => {
+		if (window.sessionStorage.getItem('e2e.agentSeeded') !== null) return;
+		window.sessionStorage.setItem('e2e.agentSeeded', '1');
+		window.localStorage.setItem('vela.agent', '{"enabled":true,"url":"wss://bridge.example.test"}');
+		window.localStorage.setItem('vela.agent.installation', 'installation');
+		window.sessionStorage.setItem('vela.agent.link', '{"verifier":"x"}');
+	});
+	await page.goto('/en/settings?service=agent');
+	const rows = page.locator('[data-testid="service-row"]');
+	await expect(rows).toHaveCount(2);
+	expect(
+		await rows.evaluateAll((all) => all.map((row) => row.getAttribute('data-service')))
+	).toEqual(['relay', 'signing']);
+	await expect(page).not.toHaveURL(/service=/);
+	await expect
+		.poll(() =>
+			page.evaluate(() => [
+				window.localStorage.getItem('vela.agent'),
+				window.localStorage.getItem('vela.agent.installation'),
+				window.sessionStorage.getItem('vela.agent.link')
+			])
 		)
 		.toEqual([null, null, null]);
 });

@@ -1121,12 +1121,6 @@ export interface SendConfirmModel {
 	maxNote?: string;
 	/** r4a-2: the coin is one nobody vouches for — its contract, and a lookalike's warning. */
 	provenance?: ProvenanceView;
-	/**
-	 * "Drafted by your AI agent": the person's AI agent put this transfer on
-	 * the review (spec 103). Said on the review itself — on a phone the agent's
-	 * bar has room for its name only.
-	 */
-	drafted?: string;
 	facts: FactRowModel[];
 	/** SD3b's recipient list / SD3c's asset list, as a second card. */
 	breakdown?: BreakdownRowModel[];

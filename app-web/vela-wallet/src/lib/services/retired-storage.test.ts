@@ -13,20 +13,26 @@ vi.mock('./storage', () => ({
 	removeItem: async (key: string) => void kv.delete(key)
 }));
 
-const local = new Map<string, string>();
-Object.defineProperty(globalThis, 'localStorage', {
-	configurable: true,
-	value: {
-		get length() {
-			return local.size;
-		},
-		key: (i: number) => [...local.keys()][i] ?? null,
-		getItem: (k: string) => local.get(k) ?? null,
-		setItem: (k: string, v: string) => void local.set(k, v),
-		removeItem: (k: string) => void local.delete(k),
-		clear: () => local.clear()
-	}
-});
+/** A Web Storage over a map, for `localStorage` and `sessionStorage`. */
+function webStorage(name: 'localStorage' | 'sessionStorage'): Map<string, string> {
+	const map = new Map<string, string>();
+	Object.defineProperty(globalThis, name, {
+		configurable: true,
+		value: {
+			get length() {
+				return map.size;
+			},
+			key: (i: number) => [...map.keys()][i] ?? null,
+			getItem: (k: string) => map.get(k) ?? null,
+			setItem: (k: string, v: string) => void map.set(k, v),
+			removeItem: (k: string) => void map.delete(k),
+			clear: () => map.clear()
+		}
+	});
+	return map;
+}
+const local = webStorage('localStorage');
+const session = webStorage('sessionStorage');
 
 import { storageIsRetiredKey } from '#lib/core/kernels.ts';
 import { purgeRetiredStorage } from './retired-storage';
@@ -34,6 +40,7 @@ import { purgeRetiredStorage } from './retired-storage';
 beforeEach(() => {
 	kv.clear();
 	local.clear();
+	session.clear();
 });
 
 describe('retired storage', () => {
@@ -63,6 +70,23 @@ describe('retired storage', () => {
 			'vela.elume.site'
 		]);
 		expect([...local.keys()]).toEqual(['vela.signthis.endpoints']);
+	});
+
+	it('deletes the AI agent’s settings, installation id and pending sign-in (D17)', async () => {
+		local.set('vela.agent', '{"enabled":true,"url":"wss://bridge.example/connect"}');
+		local.set('vela.agent.installation', 'abc');
+		session.set('vela.agent.link', '{"verifier":"x"}');
+		session.set('vela.other', '1');
+		local.set('vela.accounts', '[1]');
+
+		const deleted = await purgeRetiredStorage();
+		expect([...deleted].sort()).toEqual([
+			'vela.agent',
+			'vela.agent.installation',
+			'vela.agent.link'
+		]);
+		expect([...local.keys()]).toEqual(['vela.accounts']);
+		expect([...session.keys()]).toEqual(['vela.other']);
 	});
 
 	it('deletes them, and the retired rate caches, from both stores — and nothing else', async () => {

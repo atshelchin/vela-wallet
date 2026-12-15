@@ -203,15 +203,7 @@ describe('old locale URLs (spec 111 D7): redirected, never a 404', () => {
 	});
 
 	it('leaves every other path alone', () => {
-		for (const path of [
-			'/',
-			'/en',
-			'/zh/wallet',
-			'/pay',
-			'/dapp',
-			'/clientmcp',
-			'/vela_core_bg.x.wasm'
-		])
+		for (const path of ['/', '/en', '/zh/wallet', '/pay', '/dapp', '/vela_core_bg.x.wasm'])
 			expect(removedLocaleTarget(path)).toBeNull();
 	});
 });
@@ -247,7 +239,7 @@ describe('a pinned language, honoured by the locale page (set-12)', () => {
 		expect(pinnedLocaleTarget('/zh/wallet', null)).toBeNull();
 		expect(pinnedLocaleTarget('/zh/wallet', 'auto')).toBeNull();
 		expect(pinnedLocaleTarget('/zh/wallet', 'ZH')).toBeNull();
-		expect(pinnedLocaleTarget('/clientmcp', 'zh')).toBeNull();
+		expect(pinnedLocaleTarget('/pay', 'zh')).toBeNull();
 		expect(pinnedLocaleTarget('/', 'zh')).toBeNull();
 	});
 
@@ -286,7 +278,7 @@ describe('a pinned language, honoured by the locale page (set-12)', () => {
 			['https://getvela.app/zh/wallet', 'auto'],
 			['https://getvela.app/zh/wallet', 'zh'],
 			['https://getvela.app/en/wallet', 'de'],
-			['https://getvela.app/clientmcp', 'zh']
+			['https://getvela.app/pay', 'zh']
 		];
 		for (const [href, pinned] of cases) {
 			const url = new URL(href);

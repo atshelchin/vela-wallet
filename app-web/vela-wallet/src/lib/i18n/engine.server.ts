@@ -29,7 +29,6 @@ import { INTRO_KEYS } from '#lib/intro/slides.ts';
 import { FEE_REASON_KEYS, WALLET_FLOW_KEYS, type WalletFlowMessages } from '#lib/flows/messages.ts';
 import type { RequestMessages } from '#lib/dapp/messages.ts';
 import { CONNECT_KEYS, type ConnectMessages } from '#lib/connect/messages.ts';
-import type { AgentMessages } from '#lib/agent/messages.ts';
 import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
 import {
 	CERTAIN_KEYS,
@@ -337,56 +336,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			switch: k('settings.account.switch')
 		},
 		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
-		agent: {
-			title: k('settings.agent.title'),
-			subtitle: k('settings.agent.subtitle'),
-			enable: k('settings.agent.enable'),
-			bridge: k('settings.agent.bridge'),
-			bridgeHint: k('settings.agent.bridgeHint'),
-			bridgeInvalid: k('settings.agent.bridgeInvalid'),
-			token: k('settings.agent.token'),
-			tokenHint: k('settings.agent.tokenHint'),
-			endpoint: k('settings.agent.endpoint'),
-			endpointHint: k('settings.agent.endpointHint'),
-			statusOff: k('settings.agent.statusOff'),
-			statusConnecting: k('settings.agent.statusConnecting'),
-			statusOnline: k('settings.agent.statusOnline'),
-			statusOffline: k('settings.agent.statusOffline'),
-			statusRefused: k('settings.agent.statusRefused'),
-			statusElsewhere: k('settings.agent.statusElsewhere'),
-			useHere: k('settings.agent.useHere'),
-			lastAction: k('settings.agent.lastAction'),
-			lastDone: k('settings.agent.lastDone'),
-			lastRefused: k('settings.agent.lastRefused'),
-			lastWaiting: k('settings.agent.lastWaiting'),
-			connect: k('settings.agent.connect'),
-			connectHint: k('settings.agent.connectHint'),
-			connecting: k('settings.agent.connecting'),
-			connectedAs: k('settings.agent.connectedAs'),
-			connectAgent: k('settings.agent.connectAgent'),
-			connectAgentHint: k('settings.agent.connectAgentHint'),
-			reconnect: k('settings.agent.reconnect'),
-			disconnect: k('settings.agent.disconnect'),
-			ownBridge: k('settings.agent.ownBridge'),
-			linkRefused: k('settings.agent.linkRefused'),
-			linkUnavailable: k('settings.agent.linkUnavailable'),
-			linkExpired: k('settings.agent.linkExpired'),
-			linkNotOurs: k('settings.agent.linkNotOurs'),
-			linkNetwork: k('settings.agent.linkNetwork'),
-			linkFailed: k('settings.agent.linkFailed'),
-			linkReturn: k('settings.agent.linkReturn'),
-			agentAddress: k('settings.agent.agentAddress'),
-			agentAddressHint: k('settings.agent.agentAddressHint'),
-			show: k('settings.agent.show'),
-			hide: k('settings.agent.hide'),
-			copy: k('settings.agent.copy'),
-			copied: k('settings.agent.copied'),
-			share: k('settings.agent.share'),
-			clientId: k('settings.agent.clientId'),
-			wallets: k('settings.agent.wallets'),
-			walletsHint: k('settings.agent.walletsHint'),
-			walletsNone: k('settings.agent.walletsNone')
-		},
 		appearance: {
 			themeTitle: k('settings.appearance.themeTitle'),
 			themeLight: k('settings.appearance.themeLight'),
@@ -823,109 +772,6 @@ export function resolveNetworkSpaceMessages(locale: Locale): NetworkSpaceMessage
 	};
 }
 
-/** The agent's layer over every page (spec 103). Keys by action `type`. */
-export function resolveAgentMessages(locale: Locale): AgentMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	const action = (name: string) => k(`settings.agent.action.${name}`);
-	const detail = (name: string) => k(`settings.agent.detail.${name}`);
-	return {
-		title: k('settings.agent.title'),
-		connected: k('settings.agent.statusOnline'),
-		elsewhere: k('settings.agent.statusElsewhere'),
-		useHere: k('settings.agent.useHere'),
-		approveTitle: k('settings.agent.approveTitle'),
-		approveHint: k('settings.agent.approveHint'),
-		approveLine: k('settings.agent.approveLine'),
-		approveAction: k('settings.agent.approveAction'),
-		pair: k('settings.agent.detailPair'),
-		allow: k('settings.agent.allow'),
-		deny: k('settings.agent.deny'),
-		stop: k('settings.agent.stop'),
-		showBalance: k('home.a11yShowBalance'),
-		hideBalance: k('home.a11yHideBalance'),
-		on: k('settings.agent.statusOn'),
-		off: k('settings.agent.statusOff'),
-		chain: k('settings.agent.chain'),
-		// As Settings names them, so the request and the page it changes agree.
-		preferences: {
-			theme: k('settings.appearance.themeTitle'),
-			language: k('language.title'),
-			text_scale: k('settings.appearance.textScale'),
-			number_format: k('settings.localization.numberTitle'),
-			date_format: k('settings.localization.dateTitle'),
-			time_format: k('settings.localization.timeTitle'),
-			currency: k('settings.localization.currencyTitle'),
-			// The send confirm's own word: the speed is chosen there (spec 111 B17).
-			fee_speed: k('send.feeSpeedLabel')
-		},
-		values: {
-			'theme.system': k('settings.appearance.themeAuto'),
-			'theme.light': k('settings.appearance.themeLight'),
-			'theme.dark': k('settings.appearance.themeDark'),
-			'language.auto': k('language.followSystem'),
-			'number_format.auto': k('settings.formatNote.system'),
-			'number_format.indian': k('settings.formatNote.indian'),
-			'date_format.auto': k('settings.formatNote.system'),
-			'time_format.auto': k('settings.formatNote.system'),
-			'time_format.h24': k('settings.formatNote.h24'),
-			'time_format.h12': k('settings.formatNote.h12'),
-			'fee_speed.fast': k('send.gasTier.fast'),
-			'fee_speed.standard': k('send.gasTier.standard'),
-			'fee_speed.slow': k('send.gasTier.slow')
-		},
-		storage: {
-			transactions: k('settings.storage.itemTransactions'),
-			custom: k('settings.storage.itemCustom'),
-			balances: k('settings.storage.itemBalances'),
-			scan: k('settings.storage.itemScan'),
-			dapps: k('settings.storage.itemDapps')
-		},
-		services: {
-			bundler_service: detail('bundlerService')
-		},
-		fields: { rpc: detail('rpc'), explorer: detail('explorer') },
-		// The switch's own name on the network's page, so the two agree.
-		onlyMine: k('settingsModals.network.onlyMine'),
-		actions: {
-			show: action('show'),
-			switch_account: action('switchAccount'),
-			set_preference: action('setPreference'),
-			remove_wallet: action('removeWallet'),
-			sign_out: action('signOut'),
-			clear_storage_item: action('clearStorageItem'),
-			clear_caches: action('clearCaches'),
-			prepare_transfer: action('prepareTransfer'),
-			submit_transfer: action('submitTransfer'),
-			cancel_transfer: action('cancelTransfer'),
-			prepare_batch_transfer: action('prepareBatchTransfer'),
-			add_token: action('addToken'),
-			delete_activity: action('deleteActivity'),
-			set_balance_privacy: action('setBalancePrivacy'),
-			set_network_space: action('setNetworkSpace'),
-			refresh_balances: action('refreshBalances'),
-			add_network: action('addNetwork'),
-			set_network_endpoint: action('setNetworkEndpoint'),
-			set_only_my_node: action('setOnlyMyNode'),
-			remove_network: action('removeNetwork'),
-
-			set_service_endpoint: action('setServiceEndpoint'),
-			reset_service_endpoints: action('resetServiceEndpoints'),
-			open_site: action('openSite'),
-			browse: action('browse'),
-			close_tab: action('closeTab'),
-			close_all_tabs: action('closeAllTabs'),
-			set_site_favorite: action('setSiteFavorite'),
-			clear_recent_sites: action('clearRecentSites'),
-			forget_site: action('forgetSite'),
-			disconnect_site: action('disconnectSite'),
-			set_site_network: action('setSiteNetwork'),
-			reject_dapp_request: action('rejectDappRequest'),
-			ask_person_dapp_request: action('askPersonDappRequest')
-		}
-	};
-}
-
 /** The serializable strings the signing sheet renders (spec 022 §5). */
 /**
  * The corpus keys `fee_policy::failure_reason_key` answers with (spec 082
@@ -1237,19 +1083,6 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 			CERTAIN_KEYS.map((key) => [key, k(`componentsUi.signing.certain.${key}`)])
 		) as SigningMessages['certain'],
 		terms: Object.fromEntries(CLEAR_TERMS.map((term) => [term, k(`componentsUi.signing.${term}`)])),
-		// Spec 103: the AI agent's opinion, in its own card.
-		agentAdvice: {
-			title: k('componentsUi.signing.agentAdvice.title'),
-			looksFine: k('componentsUi.signing.agentAdvice.looksFine'),
-			caution: k('componentsUi.signing.agentAdvice.caution'),
-			danger: k('componentsUi.signing.agentAdvice.danger'),
-			unsure: k('componentsUi.signing.agentAdvice.unsure'),
-			sources: k('componentsUi.signing.agentAdvice.sources'),
-			footer: k('componentsUi.signing.agentAdvice.footer'),
-			stale: k('componentsUi.signing.agentAdvice.stale'),
-			feeWhenGiven: k('componentsUi.signing.agentAdvice.feeWhenGiven'),
-			feeChanged: k('componentsUi.signing.agentAdvice.feeChanged')
-		},
 		// Spec 077: the send receipt's own words, for the landing this sheet
 		// draws once a transaction is submitted.
 		receipt: {

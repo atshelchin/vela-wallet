@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * ST12 / DST6, spec 111 B18 — Service endpoints, as a calm summary: one
-	 * row per service the wallet leans on (the relay, signing, the AI agent),
+	 * row per service the wallet leans on (the relay, signing),
 	 * each saying in one line what it is set to and how it is, with a chevron
 	 * to its own page. Nothing is expanded and nothing here is an input: every
 	 * field lives on its service's page.
@@ -14,7 +14,7 @@
 
 	interface Props {
 		panel: EndpointsModel;
-		/** Signing and the AI agent — the route's (absent in the gallery). */
+		/** Signing — the route's (absent in the gallery). */
 		services?: ServiceRowModel[];
 		onopen?: (id: ServiceId) => void;
 		onreset?: () => void;

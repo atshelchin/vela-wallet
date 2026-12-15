@@ -22,15 +22,4 @@ export type SettingsPrefEvent =
 	| { kind: 'currency'; id: string }
 	| { kind: 'number-format'; id: string }
 	| { kind: 'date-format'; id: string }
-	| { kind: 'time-format'; id: string }
-	/** Spec 103: the AI agent — on/off, the bridge's address, the wallet's token. */
-	| { kind: 'agent'; on: boolean }
-	| { kind: 'agent-url'; value: string }
-	| { kind: 'agent-token'; value: string }
-	/** Spec 106: connect (or reconnect) with clientmcp.dev; disconnect from it. */
-	| { kind: 'agent-link' }
-	| { kind: 'agent-unlink' }
-	/** Another tab has the agent: answer it here instead. */
-	| { kind: 'agent-use-here' }
-	/** Spec 107 E8: one wallet the agent may use, on or off. */
-	| { kind: 'agent-wallet'; address: string; on: boolean };
+	| { kind: 'time-format'; id: string };

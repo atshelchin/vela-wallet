@@ -15,8 +15,6 @@
 	import ParallelSpaceBadge from '#lib/dev/ParallelSpaceBadge.svelte';
 	import ReportToastHost from '#lib/settings/ui/ReportToastHost.svelte';
 	import { parallelFlagSet } from '#lib/dev/parallel-flag.svelte.ts';
-	import { agentSettings } from '#lib/agent/settings.svelte.ts';
-	import type { AgentMessages } from '#lib/agent/messages.ts';
 	import NetworkSpaceLayer from '#lib/network-space/NetworkSpaceLayer.svelte';
 	import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
@@ -101,28 +99,6 @@
 		if (updated.current && to?.url && !willUnload) location.href = to.url.href;
 	});
 
-	// --- The AI agent (spec 103) ----------------------------------------------
-	//
-	// Behind its switch and a dynamic import, like the console below: a wallet
-	// that never turned it on never loads it. Turned on — here or in Settings
-	// — the bridge dials and its layer (the bar, the requests to approve)
-	// comes up over every page.
-	let agent = $state<{
-		bridge: (typeof import('#lib/agent/bridge.svelte.ts'))['agentBridge'];
-		Layer: (typeof import('#lib/agent/AgentLayer.svelte'))['default'];
-	} | null>(null);
-	$effect(() => {
-		if (!agentSettings.enabled || agent !== null) return;
-		void Promise.all([
-			import('#lib/agent/bridge.svelte.ts'),
-			import('#lib/agent/AgentLayer.svelte')
-		]).then(([bridge, layer]) => {
-			bridge.agentBridge.sync();
-			agent = { bridge: bridge.agentBridge, Layer: layer.default };
-		});
-	});
-	const agentMessages = $derived((page.data as { agent?: AgentMessages } | undefined)?.agent);
-
 	// The mainnet and testnet spaces (spec 105): the stored one, read through
 	// the core once a screen has loaded it — never loaded for it, since this
 	// runs on Welcome too (`budgets.e2e.ts`); its bar and its switch over
@@ -188,8 +164,6 @@
 			reload: () => location.reload()
 		});
 
-		// The AI agent bridge (spec 103): read its switch; the effect below loads it.
-		agentSettings.boot();
 		// The dev/e2e console (spec 025) is a DYNAMIC import behind its gate:
 		// a static one would drag the core's JS glue into the first-paint
 		// chunk of every page, Welcome included.
@@ -254,14 +228,6 @@
 	<!-- A bug report whose sheet was closed mid-send says how it ended here,
 	     on whatever page the person went on to (078). -->
 	<ReportToastHost />
-
-	{#if agent !== null && agentMessages !== undefined}
-		<agent.Layer
-			messages={agentMessages}
-			status={agent.bridge.status}
-			onusehere={() => agent?.bridge.useHere()}
-		/>
-	{/if}
 
 	{#if launching}
 		<LaunchAnimation

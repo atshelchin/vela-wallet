@@ -59,8 +59,6 @@
 	import type { HoldPhase } from '#lib/ui/hold-confirm.ts';
 	import { SpeedControl } from '#lib/flows/core/speed-control.svelte.ts';
 	import { onMount, untrack } from 'svelte';
-	import { adviceStanding, openReview, sheetBeside } from '#lib/agent/advice.svelte.ts';
-	import { adviceCard } from '#lib/agent/advisor.ts';
 	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
 	import {
 		openSignThisInPress,
@@ -749,31 +747,6 @@
 	let unreadFor = $state<string | null>(null);
 
 	/**
-	 * Spec 103: what this sheet holds beside the request — its simulation and
-	 * its fee — for the agent's `vela_review`, and for the digest an opinion
-	 * is bound to. Published for the request on the sheet, and for no other.
-	 */
-	$effect(() => {
-		const request = signView.request;
-		const id = request && signView.surface !== 'hidden' ? request.id : null;
-		const sim = id !== null && checked?.requestId === id ? checked.sim : null;
-		const onChain = request?.kind === 'transaction' || request?.kind === 'batch';
-		// A figure for another chain is a previous request's, not this one's.
-		const fee =
-			id !== null && (!feeShown.fee || feeShown.fee.chain_id === request?.chain_id)
-				? feeShown
-				: null;
-		untrack(() =>
-			sheetBeside.publish({
-				requestId: id,
-				sim,
-				simPending: id !== null && onChain && sim === null,
-				fee
-			})
-		);
-	});
-
-	/**
 	 * Round 7 (S4): the request whose signature went to the signing page. The
 	 * hand-off ends the moment the page answers, a beat before the core leaves
 	 * `awaiting_signature`: kept for that request, so the sheet never says
@@ -827,26 +800,11 @@
 	});
 
 	/**
-	 * The sheet, with the AI agent's opinion on this request beside it
-	 * (spec 103, `vela_advise`) — its own card, set here and never by the
-	 * blocks. Drawn as current only while the review it was given for is the
-	 * one on the sheet (its digest) and the fee is still the one it was given
-	 * for, within the core's band; otherwise greyed, as given for an earlier
-	 * version or another fee. Nothing else of the model reads it.
-	 */
-	const advised = $derived.by(() => {
-		const sheet = built;
-		const held = sheetBeside.advice;
-		if (!sheet || !held || held.requestId !== signView.request?.id) return sheet;
-		const standing = adviceStanding(held.advice, openReview());
-		return { ...sheet, advice: adviceCard(held.advice, standing, messages.agentAdvice) };
-	});
-	/**
 	 * Spec 110 step 3: on SignThis, the short sheet — the form only; a status
 	 * stays whole.
 	 */
 	const model = $derived.by(() => {
-		const sheet = advised;
+		const sheet = built;
 		const words = messages.signthis;
 		// D1: the account has no readable record here — said in its own words.
 		if (

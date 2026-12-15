@@ -25,11 +25,11 @@
     "test:core": "cd ../rust && cargo test -p vela-core --features crux,i18n-all"
   },
   "dependencies": {
-    "@noble/curves": "^2.4.0",
+    "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.4.0",
     "i18next": "^26.7.2",
     "identicons-esm": "1.0.1",
-    "viem": "2.54.6",
+    "viem": "2.58.10",
     "yaml": "2.9.1"
   },
   "overrides": {

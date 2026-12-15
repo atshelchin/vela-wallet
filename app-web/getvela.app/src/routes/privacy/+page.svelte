@@ -198,8 +198,7 @@
 				or share it. This is the website only: the web wallet loads no analytics and sends none.
 			</li>
 			<li>
-				<strong>Fonts:</strong> pages load fonts from Google Fonts, so Google receives your IP address
-				when you visit.
+				<strong>Fonts:</strong> the site loads no web fonts; it uses your device's own fonts.
 			</li>
 			<li>
 				<strong>Registry page:</strong> reads the registry contract from your browser through public Gnosis

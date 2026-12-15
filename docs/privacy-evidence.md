@@ -173,8 +173,8 @@ prefilled and sends nothing. What they write is public, under GitHub's terms.
 
 Nothing the wallet counts or logs in memory is sent anywhere: there is no bug reporter (§3).
 
-The **website** `getvela.app` loads Rybbit from `tj.appsdata.org` and Google Fonts; both are
-disclosed in the published policy. That is the site, not the wallet.
+The **website** `getvela.app` loads Rybbit from `tj.appsdata.org`, disclosed in the published policy,
+and no web fonts (`font-src 'none'`, `src/lib/security-headers.ts`). That is the site, not the wallet.
 
 ---
 

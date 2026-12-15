@@ -27,11 +27,11 @@ import type { ShellResult } from '../generated/ShellResult';
 
 const WEB = 'https://signthis.getvela.app';
 const EXT = 'chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl';
-const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
+const H = '0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6';
 const hexOf = (bytes: Uint8Array | ArrayBuffer) =>
 	Buffer.from(new Uint8Array(bytes)).toString('hex');
 
-/** A stored `getvela.app` account whose venue is the default (Vela's own). */
+/** A stored `signthis.getvela.app` account whose venue is the default (Vela's own). */
 const ACCOUNT = {
 	id: '5afa0001',
 	name: 'Spending',
@@ -46,7 +46,7 @@ const ACCOUNT = {
 			transports: 'hybrid,internal'
 		}
 	],
-	signing_domain: 'getvela.app',
+	signing_domain: 'signthis.getvela.app',
 	signing_venue: { type: 'in_vela' },
 	sign_in_key: { credential_id: '5afa0001', method: 'platform', transports: 'internal' }
 };
@@ -159,10 +159,14 @@ function browser(initial: Extension = 'accepted') {
 
 /** A sign-in's answer, as SignThis writes it from `origin`. */
 async function signInAnswer(requestText: string, key: CryptoKey, origin: string) {
-	const request = JSON.parse(requestText) as { id: string; params: { expect: string } };
+	const request = JSON.parse(requestText) as {
+		id: string;
+		rpId: string;
+		params: { expect: string };
+	};
 	const expect = Buffer.from(request.params.expect.slice(2), 'hex');
 	const auth = Buffer.concat([
-		createHash('sha256').update('getvela.app').digest(),
+		createHash('sha256').update(request.rpId).digest(),
 		Buffer.from([0x05, 0, 0, 0, 1])
 	]);
 	const client = Buffer.from(
@@ -194,7 +198,7 @@ async function signInAnswer(requestText: string, key: CryptoKey, origin: string)
 		v: 1,
 		id: request.id,
 		requestHash: '0x' + createHash('sha256').update(requestText, 'utf8').digest('hex'),
-		signer: { version: '0x' + H, rpId: 'getvela.app' },
+		signer: { version: '0x' + H, rpId: request.rpId },
 		result: {
 			challenge: request.params.expect,
 			assertion: {
@@ -455,5 +459,63 @@ describe('a ceremony with no account may go through the SignThis extension (D16)
 		expect(b.deps.open).toHaveBeenCalledWith(`${EXT}/sign.html#ch=post`);
 		await answer(b, EXT);
 		expect(((await running) as { type: string }).type).toBe('passkey_authenticated');
+	});
+});
+
+describe('spec 114 (C4): an older passkey of getvela.app signs in through the extension only', () => {
+	it('the sign-in card offers it; the extension opens, asked for getvela.app; the core takes its answer', async () => {
+		const b = browser('accepted');
+		setSignThisCeremonyDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		const run = flow();
+		const running = run(SIGN_IN);
+		await vi.waitFor(() => expect(signThisCeremony.extension).not.toBeNull());
+		expect(signThisCeremony.current?.useLegacy).toBeTypeOf('function');
+		signThisCeremony.current?.useLegacy?.();
+		expect(b.deps.open).toHaveBeenCalledWith(`${EXT}/sign.html#ch=post`);
+		await vi.waitFor(() => {
+			b.from({ signthis: 'ready', v: 1 }, EXT);
+			expect(b.lastRequest()).not.toBe('');
+		});
+		expect((JSON.parse(b.lastRequest()) as { rpId: string }).rpId).toBe('getvela.app');
+		const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+			'sign'
+		]);
+		b.from(
+			{ signthis: 'response', response: await signInAnswer(b.lastRequest(), pair.privateKey, EXT) },
+			EXT
+		);
+		const result = (await running) as { type: string };
+		expect(result.type).toBe('passkey_authenticated');
+		expect(passkeyAsks).toBe(0);
+	});
+
+	it('no extension here: the card says where those keys sign, and nothing opens', async () => {
+		const b = browser('absent');
+		setSignThisCeremonyDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		const run = flow();
+		void run(SIGN_IN);
+		await vi.waitFor(() => expect(signThisCeremony.current?.useLegacy).toBeTypeOf('function'));
+		signThisCeremony.current?.useLegacy?.();
+		expect(signThisCeremony.legacyBlocked).toBe(true);
+		expect(b.deps.open).not.toHaveBeenCalled();
+		signThisCeremony.current?.cancel();
+	});
+
+	it('a creation card offers no older passkey', async () => {
+		const b = browser('accepted');
+		setSignThisCeremonyDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		const run = flow();
+		void run({
+			type: 'register_passkey',
+			name: 'Ann',
+			exclude_credential_ids: [],
+			method: 'platform'
+		} as ShellOperation);
+		await vi.waitFor(() => expect(signThisCeremony.current).not.toBeNull());
+		expect(signThisCeremony.current?.useLegacy).toBeUndefined();
+		signThisCeremony.current?.cancel();
 	});
 });

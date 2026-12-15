@@ -1811,7 +1811,10 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 		offerUse: 'Use the extension',
 		offerKeep: 'Keep the web page',
 		accountNotHere:
-			"This account isn't on this device, or its record can't be read here. Nothing was signed."
+			"This account isn't on this device, or its record can't be read here. Nothing was signed.",
+		legacyNeedsExtension:
+			'This wallet uses an older passkey. It signs only in the SignThis extension for Chrome on a computer. Open Vela there to move it to a new passkey.',
+		ceremonyLegacy: 'Older passkey for getvela.app? Use the SignThis extension'
 	};
 	const ready = { phase: 'ready' as const, failure: null };
 	const short = (m: SigningModel, door: Parameters<typeof shortSheet>[1] = ready) =>

@@ -44,11 +44,15 @@
 		untrack(() => checkAllEndpoints());
 	});
 
-	const rows = $derived(signThisEndpointStore.rows(account?.domain ?? 'getvela.app'));
+	const rows = $derived(signThisEndpointStore.rows(account?.domain ?? 'signthis.getvela.app'));
+	/** Spec 114 (C4): a legacy `getvela.app` wallet signs in the extension only. */
+	const legacy = $derived(account?.domain === 'getvela.app');
 	const usesExtension = $derived(
 		account?.venue.type === 'signthis' && account.venue.channel === 'extension'
 	);
-	const noneCompatible = $derived(account !== null && !rows.some((row) => row.compatible));
+	const noneCompatible = $derived(
+		account !== null && !legacy && !rows.some((row) => row.compatible)
+	);
 
 	let opened = $state<string | null>(null);
 	let adding = $state(false);
@@ -106,7 +110,11 @@
 		</div>
 	{/if}
 
-	{#if account !== null && account.domain === 'getvela.app' && (signThisExtension || usesExtension)}
+	{#if legacy}
+		<div data-testid="signthis-legacy">
+			<Callout callout={{ tone: 'warning', text: words.legacyNeedsExtension }} />
+		</div>
+	{:else if account !== null && account.domain === 'signthis.getvela.app' && (signThisExtension || usesExtension)}
 		<SwitchRow
 			row={{ id: 'signthis-extension', title: words.useExtension, subtitle: '', on: usesExtension }}
 			divider={false}

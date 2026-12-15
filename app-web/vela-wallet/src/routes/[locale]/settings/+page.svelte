@@ -29,6 +29,7 @@
 	import CoreWaiting from '#lib/ui/CoreWaiting.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { keyChange, keyChangeDoor } from '#lib/keys/key-change-deps.ts';
+	import { signThisDoor } from '#lib/signing/signthis-handoff.svelte.ts';
 	import { keyNameFits } from '#lib/keys/new-key.ts';
 	import { withKeyChange } from '#lib/settings/key-change-model.ts';
 	import { storedUnreadable } from '#lib/onboarding/core/storage.ts';
@@ -508,7 +509,7 @@
 	const services = $derived.by((): ServiceRowModel[] => {
 		const s = m.signthis;
 		void signThisEndpointStore.version;
-		const domain = activeAccount?.signing_domain ?? 'getvela.app';
+		const domain = activeAccount?.signing_domain ?? 'signthis.getvela.app';
 		const rows = signThisEndpointStore.rows(domain);
 		const using = rows.find((row) => row.in_use) ?? rows.find((row) => row.default) ?? rows[0];
 		let signing: ServiceRowModel = {
@@ -516,6 +517,11 @@
 			title: s.title,
 			value: using === undefined ? 'SignThis' : `SignThis · ${using.host}`
 		};
+		// Spec 114 (C4): a legacy getvela.app wallet signs in SignThis's
+		// extension only — no web endpoint is meant to serve it.
+		if (activeAccount && domain === 'getvela.app') {
+			return [{ ...signing, value: 'SignThis', dot: 'warn', dotLabel: s.legacyNeedsExtension }];
+		}
 		if (activeAccount) {
 			const able = rows.filter((row) => row.compatible);
 			// Each able endpoint's check, in a word: pending until it lands.
@@ -533,11 +539,14 @@
 		return [signing];
 	});
 
-	/** P2-10: the signing domain, for an account whose passkeys are not `getvela.app`'s. */
+	/**
+	 * P2-10: the signing domain, for an account whose passkeys are not Vela's
+	 * (`signthis.getvela.app`, or the legacy `getvela.app`, spec 114).
+	 */
 	const customDomain = $derived.by(() => {
 		if (!activeAccount) return undefined;
 		const domain = activeAccount.signing_domain;
-		return domain === 'getvela.app' ? undefined : domain;
+		return domain === 'getvela.app' || domain === 'signthis.getvela.app' ? undefined : domain;
 	});
 
 	/**
@@ -568,6 +577,7 @@
 			words: m.keys.change,
 			keyN: m.keys.keyN,
 			door: keyChangeDoor(keyChange.address),
+			doorExtensionNeeded: signThisDoor.failure === 'extension_needed',
 			nameFits: keyNameFits
 		})
 	);

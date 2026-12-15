@@ -227,7 +227,9 @@ function signThisChannelFor(operation: PageCeremony, flow: CeremonyFlow): SignTh
  */
 function routeOf(_operation: PageCeremony, flow?: CeremonyFlow) {
 	if (Passkey.hasPasskeyOverride()) return null;
-	return ceremonyRouteHere(flow?.channel ?? 'web');
+	// Spec 114: a new key's ceremony unless the person chose the legacy
+	// line (`getvela.app`, the extension only).
+	return ceremonyRouteHere(flow?.channel ?? 'web', flow?.rpId);
 }
 
 /**

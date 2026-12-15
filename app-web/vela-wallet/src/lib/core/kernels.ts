@@ -780,13 +780,21 @@ export function signingRoute(
 	account: unknown,
 	method: string,
 	shellRpId: string,
-	endpointsRaw: string | null
+	endpointsRaw: string | null,
+	/**
+	 * Spec 114 (C2): the rpId of the keys asked, when it is not the account's
+	 * own (a network not updated since a migration answers to the founding
+	 * keys') — `accountRpIdOfSigners`. A legacy `getvela.app` key routes to
+	 * SignThis's extension only (C4).
+	 */
+	rpId?: string | null
 ): SigningRoute | null {
 	const route = wasm.signingRoute(
 		JSON.stringify(account),
 		method,
 		shellRpId,
-		endpointsRaw ?? undefined
+		endpointsRaw ?? undefined,
+		rpId ?? undefined
 	);
 	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
 }
@@ -799,10 +807,16 @@ export function signingRoute(
 export function ceremonyRoute(
 	shellRpId: string,
 	endpointsRaw: string | null,
-	channel: SignThisChannel
+	channel: SignThisChannel,
+	/**
+	 * Spec 114: the rpId of the keys the ceremony is for — absent: a new
+	 * key's (`signthis.getvela.app`); a legacy `getvela.app` key's ceremony
+	 * runs in SignThis's extension, whatever `channel` says (C4).
+	 */
+	rpId?: string | null
 ): SigningRoute {
 	return JSON.parse(
-		wasm.ceremonyRoute(shellRpId, endpointsRaw ?? undefined, channel)
+		wasm.ceremonyRoute(shellRpId, endpointsRaw ?? undefined, channel, rpId ?? undefined)
 	) as SigningRoute;
 }
 
@@ -818,7 +832,7 @@ export interface SignatureRequestArgs {
 	keyRoute?: unknown;
 	userOp?: Record<string, string> | null;
 	calls?: { to: string; value: string; data: string }[];
-	/** The account's signing domain: the request's `rpId` (absent: `getvela.app`). */
+	/** The rpId of the keys asked: the request's `rpId` (absent: `signthis.getvela.app`). */
 	rpId?: string | null;
 }
 
@@ -886,7 +900,10 @@ export function signThisReadPasteAnswer(text: string): { answer: string; id: str
 
 /** The deployments this build accepts an answer from (`signthis::pins`). */
 export interface SignThisPins {
+	/** Spec 114 (C1): the rpId of every new passkey, `signthis.getvela.app`. */
 	rpId: string;
+	/** Spec 114 (C4): the legacy rpId, `getvela.app` — extension only. */
+	legacyRpId: string;
 	webOrigin: string;
 	launchVersion: string;
 	webVersions: string[];
@@ -1015,7 +1032,7 @@ export function signThisCeremonyRequest(
 		walletName: string;
 		nowMs: number;
 		nonceHex: string;
-		/** The rpId the ceremony is for (absent: `getvela.app`). */
+		/** The rpId the ceremony is for (absent: `signthis.getvela.app`, spec 114 C1). */
 		rpId?: string | null;
 	},
 	idHex: string

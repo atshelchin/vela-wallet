@@ -27,7 +27,12 @@ import type {
 	RecordPhase,
 	StepFailure
 } from '#lib/keys/key-change.svelte.ts';
-import { RECORD_CHAIN_ID, updateCalls } from '#lib/keys/key-change.svelte.ts';
+import {
+	isLegacyRecord,
+	LEGACY_RP_ID,
+	RECORD_CHAIN_ID,
+	updateCalls
+} from '#lib/keys/key-change.svelte.ts';
 import { fill } from '#lib/wallet/messages.ts';
 import type { KeyChangeWords } from './messages';
 import type { WalletKeyRowModel, WalletKeysModel } from './model';
@@ -48,6 +53,10 @@ export interface DraftView {
 	title: string;
 	/** The key a remove or a replace is about. */
 	subject?: string;
+	/** Spec 114: what a move to new passkeys does, said before it starts. */
+	body?: string;
+	/** Spec 114: "New passkey k of n" while a move makes them. */
+	progress?: string;
 	/** The new key's name (add, replace), and its label. */
 	name?: string;
 	nameLabel?: string;
@@ -101,7 +110,14 @@ export interface KeyChangeView {
 	/** Reading the record, or it could not be read (`retry`). */
 	status?: { text: string; retry?: string };
 	/** The block's own actions; absent while none is offered. */
-	actions?: { add?: string; threshold?: string };
+	actions?: { add?: string; threshold?: string; migrate?: string };
+	/**
+	 * Spec 114: the wallet's passkeys are legacy `getvela.app` ones — what
+	 * that means, and (no extension here) where they sign.
+	 */
+	legacy?: { title: string; body: string; locked: string; noExtension?: string };
+	/** Spec 114 (O3): after a move — keep the older passkey, and why. */
+	keepOld?: string;
 	draft?: DraftView;
 	review?: ReviewView;
 	/** Changed on Ethereum. */
@@ -170,6 +186,9 @@ export function failureText(
 /** The refusal's sentence, by the core's `reason_key`. */
 export function refusalText(reasonKey: string | null, words: KeyChangeWords): string | undefined {
 	if (reasonKey === null) return undefined;
+	// A refusal of the screen's own (spec 114: a move needs the founding set).
+	const own = /^settingsModals\.keys\.change\.(\w+)$/.exec(reasonKey)?.[1];
+	if (own !== undefined && own in words) return (words as Record<string, unknown>)[own] as string;
 	return (
 		(words.refused as Record<string, string>)[reasonKey] ??
 		words.refused['keyChange.refused.noChange']
@@ -339,8 +358,16 @@ export function reviewLines(
 				});
 			case 'threshold':
 				return fill(words.reviewThreshold, { m, n, from });
+			case 'migrate':
+				return '';
 		}
 	})();
+	if (draft.type === 'migrate') {
+		return [
+			fill(words.migrateReview, { m, n }),
+			fill(words.migrateSigned, { m: plan.signatures_needed })
+		];
+	}
 	return [head, fill(words.onEthereum, { m: plan.signatures_needed })];
 }
 
@@ -363,6 +390,8 @@ export function withKeyChange(
 		words: KeyChangeWords;
 		keyN: string;
 		door: DoorPhase;
+		/** Spec 114 (C4): the door failed because no extension is here for a legacy key. */
+		doorExtensionNeeded?: boolean;
 		nameFits: (name: string) => boolean;
 	}
 ): WalletKeysModel {
@@ -391,14 +420,28 @@ export function withKeyChange(
 	if (!(m === 1 && n === 1)) view.needed = fill(words.needed, { m, n });
 	const stage = state.stage;
 	const idle = (stage.type === 'none' || stage.type === 'changed') && !state.busy;
+	// Spec 114: a legacy wallet adds or replaces no key (C2) — it moves.
+	const legacy = isLegacyRecord(record);
 	const rows = ownerRows(model.rows, record, account, words, input.keyN, {
 		remove: idle,
-		replace: idle
+		replace: idle && !legacy
 	});
 	const nameOf = (owner: string) =>
 		rows.find((row) => row.owner?.owner === owner.toLowerCase())?.name ?? shortAddress(owner);
+	if (legacy) {
+		view.legacy = {
+			title: words.legacyTitle,
+			body: words.legacyBody,
+			locked: words.legacyLocked,
+			...(input.doorExtensionNeeded ? { noExtension: words.legacyNoExtension } : {})
+		};
+	} else if ((record.founding_rp_id ?? '').toLowerCase() === LEGACY_RP_ID) {
+		view.keepOld = words.keepOld;
+	}
 	if (idle) {
-		view.actions = { add: words.add, ...(n > 1 ? { threshold: words.changeNeeded } : {}) };
+		view.actions = legacy
+			? { migrate: words.migrate, ...(n > 1 ? { threshold: words.changeNeeded } : {}) }
+			: { add: words.add, ...(n > 1 ? { threshold: words.changeNeeded } : {}) };
 	}
 
 	if (stage.type === 'draft' || stage.type === 'creating') {
@@ -460,13 +503,32 @@ export function withKeyChange(
 					canSubmit: !working
 				};
 				break;
+			case 'migrate':
+				view.draft = {
+					...base,
+					kind: 'migrate',
+					title: words.migrate,
+					body: words.migrateBody,
+					...(working && stage.type === 'creating'
+						? {
+								progress: fill(words.migrateCreating, {
+									n: Math.min((stage.made ?? 0) + 1, stage.total ?? draft.count),
+									total: stage.total ?? draft.count
+								})
+							}
+						: {}),
+					submit: words.migrate,
+					opensSignThis: door !== 'none',
+					canSubmit: !doorShut && !working
+				};
+				break;
 		}
 	}
 
 	if (stage.type === 'review') {
 		view.review = {
 			lines: reviewLines(stage.draft, stage.plan, m, nameOf, words),
-			confirm: words.confirm,
+			confirm: stage.draft.type === 'migrate' ? words.migrateConfirm : words.confirm,
 			cancel: words.cancel,
 			signing: stage.signing,
 			disabled: doorShut && !stage.signing,
@@ -474,7 +536,7 @@ export function withKeyChange(
 		};
 	}
 
-	if (stage.type === 'changed') view.done = words.done;
+	if (stage.type === 'changed') view.done = stage.migrated ? words.migrated : words.done;
 
 	// The networks follow Ethereum only while no change of it is in flight.
 	const locked = stage.type === 'creating' || (stage.type === 'review' && stage.signing);

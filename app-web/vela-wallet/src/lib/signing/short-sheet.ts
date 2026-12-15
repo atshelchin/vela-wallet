@@ -78,6 +78,8 @@ export function doorFailureText(failure: SignThisDoorFailure | null, m: SignThis
 			return m.slow;
 		case 'blocked':
 			return m.blocked;
+		case 'extension_needed':
+			return m.legacyNeedsExtension;
 		default:
 			return m.unreachable;
 	}

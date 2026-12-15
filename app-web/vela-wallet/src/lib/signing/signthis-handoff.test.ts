@@ -106,7 +106,7 @@ afterEach(() => {
 });
 
 const ORIGIN = 'https://signthis.getvela.app';
-const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
+const H = '0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6';
 const CHAIN = 5042002;
 const ADDRESS = '0x2222222222222222222222222222222222222222';
 const hexOf = (bytes: Uint8Array | ArrayBuffer) =>
@@ -126,8 +126,8 @@ function der(raw: Uint8Array): Uint8Array {
 	return new Uint8Array([0x30, r.length + s.length, ...r, ...s]);
 }
 
-/** An account with a real P-256 key on `domain` (`getvela.app` by default), whose venue is `venue`. */
-async function account(venue: unknown = { type: 'in_vela' }, domain = 'getvela.app') {
+/** An account with a real P-256 key on `domain` (`signthis.getvela.app` by default, spec 114), whose venue is `venue`. */
+async function account(venue: unknown = { type: 'in_vela' }, domain = 'signthis.getvela.app') {
 	const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
 		'sign',
 		'verify'
@@ -163,7 +163,7 @@ interface Answering {
 	origin?: string;
 	version?: string;
 	uv?: boolean;
-	/** The rpId the authenticator and the page signed for; absent: `getvela.app`. */
+	/** The rpId the authenticator and the page signed for; absent: `signthis.getvela.app`. */
 	rpId?: string;
 }
 
@@ -176,7 +176,7 @@ async function answerTo(requestText: string, a: Answering): Promise<string> {
 	const expect = a.challenge ?? Buffer.from(request.params.expect.slice(2), 'hex');
 	const auth = Buffer.concat([
 		createHash('sha256')
-			.update(a.rpId ?? 'getvela.app')
+			.update(a.rpId ?? 'signthis.getvela.app')
 			.digest(),
 		Buffer.from([a.uv === false ? 0x01 : 0x05, 0, 0, 0, 1])
 	]);
@@ -196,7 +196,7 @@ async function answerTo(requestText: string, a: Answering): Promise<string> {
 		v: 1,
 		id: request.id,
 		requestHash: '0x' + createHash('sha256').update(requestText, 'utf8').digest('hex'),
-		signer: { version: '0x' + (a.version ?? H), rpId: a.rpId ?? 'getvela.app' },
+		signer: { version: '0x' + (a.version ?? H), rpId: a.rpId ?? 'signthis.getvela.app' },
 		result: {
 			challenge: '0x' + hexOf(expect),
 			assertion: {
@@ -218,7 +218,7 @@ function failureTo(requestText: string, code: string, reason = ''): string {
 		v: 1,
 		id: request.id,
 		requestHash: '0x' + createHash('sha256').update(requestText, 'utf8').digest('hex'),
-		signer: { version: '0x' + H, rpId: 'getvela.app' },
+		signer: { version: '0x' + H, rpId: 'signthis.getvela.app' },
 		error: { code, reason }
 	});
 }
@@ -403,7 +403,8 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 		localStorage.setItem(ENDPOINTS_KEY, 'ok' in added ? added.ok : '');
 		const { keys, pair, credentialId } = await account(
 			{ type: 'page', url: 'https://sign.example.com/' },
-			'example.com'
+			// SIGNTHIS-PROTOCOL-002 §4.1: an endpoint serves its own host name.
+			'sign.example.com'
 		);
 		expect(
 			routeHere(JSON.parse(localStorage.getItem('vela.accounts')!)[0], 'personal_sign')
@@ -426,7 +427,7 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 		await vi.waitFor(() => expect(signThisSession.current).not.toBeNull());
 		b.from({ signthis: 'ready', v: 1 }, own);
 		// The request names the account's own rpId.
-		expect(JSON.parse(b.requestText()).rpId).toBe('example.com');
+		expect(JSON.parse(b.requestText()).rpId).toBe('sign.example.com');
 		// An answer from Vela's own deployment is not from the window opened: ignored.
 		b.from(
 			{
@@ -434,7 +435,7 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 				response: await answerTo(b.requestText(), {
 					key: pair.privateKey,
 					credentialId,
-					rpId: 'example.com'
+					rpId: 'sign.example.com'
 				})
 			},
 			ORIGIN
@@ -445,7 +446,7 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 				response: await answerTo(b.requestText(), {
 					key: pair.privateKey,
 					credentialId,
-					rpId: 'example.com',
+					rpId: 'sign.example.com',
 					origin: own
 				})
 			},
@@ -456,7 +457,7 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 	});
 
 	it('a custom-domain account no SignThis here can sign for is refused with the reason', async () => {
-		const { keys } = await account({ type: 'in_vela' }, 'sign.example.com');
+		const { keys } = await account({ type: 'in_vela' }, 'other.example.com');
 		const b = browser();
 		setSignThisDeps(b.deps);
 		const asks = personalSign();
@@ -469,7 +470,7 @@ describe('the route: every getvela.app account signs on SignThis, nothing stored
 		expect(error).toBeInstanceOf(VenueBlockedError);
 		expect((error as VenueBlockedError).block).toEqual({
 			type: 'no_sign_this',
-			domain: 'sign.example.com'
+			domain: 'other.example.com'
 		});
 		expect(b.fetched).toHaveLength(0);
 		expect(passkeyAsks).toBe(0);
@@ -657,7 +658,7 @@ describe('the channel (CHANNELS §2)', () => {
 			claims?: Record<string, string>;
 		};
 		expect(request.id).toMatch(/^0x[0-9a-f]{32}$/);
-		expect(request.rpId).toBe('getvela.app');
+		expect(request.rpId).toBe('signthis.getvela.app');
 		expect(request.method).toBe('get');
 		expect(request.params.expect).toBe('0x' + hexOf(asks.challenge));
 		expect(request.claims?.site).toBe('https://app.example');
@@ -1090,6 +1091,69 @@ describe('the extension (D13, S6): found by its hash, opened only when the core 
 		expect(assertion.clientDataJSONHex).toContain(
 			Buffer.from(`"origin":"${EXTENSION}"`).toString('hex')
 		);
+		expect(passkeyAsks).toBe(0);
+	});
+
+	it('spec 114 C4: a legacy getvela.app key signs in the extension, whatever its record says, for getvela.app', async () => {
+		const { keys, pair, credentialId } = await account(
+			{ type: 'signthis', channel: 'web' },
+			'getvela.app'
+		);
+		const b = browser({ extension: 'the page' });
+		setSignThisDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		await prepareSignThisFor(ADDRESS, 'personal_sign');
+		expect(b.fetched.map((f) => f.url)).toEqual([`${EXTENSION}/sign.html`]);
+		expect(signThisDoor.channel).toBe('extension');
+		expect(openSignThisInPress(b.deps)).toBe(true);
+		const asks = personalSign();
+		const pending = signChallenge(asks.challenge, {
+			account: ADDRESS,
+			keys,
+			credentials: [],
+			request: asks.request
+		});
+		pending.catch(() => {});
+		await vi.waitFor(() => expect(signThisSession.current).not.toBeNull());
+		b.from({ signthis: 'ready', v: 1 }, EXTENSION);
+		// Named explicitly: the extension holds a list of rpIds.
+		expect(JSON.parse(b.requestText()).rpId).toBe('getvela.app');
+		b.from(
+			{
+				signthis: 'response',
+				response: await answerTo(b.requestText(), {
+					key: pair.privateKey,
+					credentialId,
+					origin: EXTENSION,
+					rpId: 'getvela.app'
+				})
+			},
+			EXTENSION
+		);
+		await expect(pending).resolves.toMatchObject({ credentialId });
+		expect(passkeyAsks).toBe(0);
+	});
+
+	it('spec 114 C4: a legacy key with no extension here — nothing opens, no web page is checked', async () => {
+		const { keys } = await account({ type: 'signthis', channel: 'web' }, 'getvela.app');
+		const b = browser();
+		setSignThisDeps(b.deps);
+		setSignThisDefaultDeps(b.deps);
+		await prepareSignThisFor(ADDRESS, 'personal_sign');
+		expect(b.fetched.map((f) => f.url)).toEqual([`${EXTENSION}/sign.html`]);
+		expect(signThisDoor.phase).toBe('failed');
+		expect(signThisDoor.failure).toBe('extension_needed');
+		expect(openSignThisInPress(b.deps)).toBe(false);
+		const asks = personalSign();
+		const error = await signChallenge(asks.challenge, {
+			account: ADDRESS,
+			keys,
+			credentials: [],
+			request: asks.request
+		}).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(PageSignFailedError);
+		expect(b.fetched.every((f) => f.url.startsWith(EXTENSION))).toBe(true);
+		expect(b.deps.open).not.toHaveBeenCalled();
 		expect(passkeyAsks).toBe(0);
 	});
 

@@ -61,7 +61,14 @@ import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 import { AskerGoneError } from '#lib/signing/core/sign-types.ts';
 import { PageHandoffError } from './page-handoff.svelte';
 import { handOffToSignThis, signThisSession, type SignThisDeps } from './signthis-handoff.svelte';
-import { backToWebPage, routeHere, signsForVelaHere } from './signthis-route';
+import {
+	backToWebPage,
+	isLegacyRpId,
+	routeHere,
+	signatureRpId,
+	signsForVelaHere
+} from './signthis-route';
+import type { Account } from '#lib/core/generated/Account.ts';
 import { clearAccountNotHere, markAccountNotHere } from './account-not-here.svelte';
 
 export interface ChallengeSigner {
@@ -186,6 +193,17 @@ export class AccountNotHereError extends Error {
 	}
 }
 
+/**
+ * How the stored `record` signs on `chainId` (`signingPlan`), its `domain`
+ * the rpId of the keys asked there (spec 114 C2: the account's own, or the
+ * founding keys' on a network not updated since a migration).
+ */
+function planFor(record: Account, chainId: number | undefined): ReturnType<typeof signingPlan> {
+	const plan = signingPlan(record);
+	if (plan === null) return null;
+	return { ...plan, domain: signatureRpId(record, chainId) };
+}
+
 /** The kinds the page decodes from an assembled operation (`SignatureKind::{UserOperation, Batch}`). */
 const OPERATION_METHODS = new Set(['', 'eth_sendTransaction', 'wallet_sendCalls']);
 
@@ -204,7 +222,8 @@ export async function signChallenge(
 		(account) => account.address.toLowerCase() === signer.account.toLowerCase()
 	);
 	// The STORED record, read by the core: it migrates one from before 102.
-	const plan = record === undefined ? null : signingPlan(record);
+	// Spec 114 (C2): asked of the keys of this network's rpId.
+	const plan = record === undefined ? null : planFor(record, signer.request.chainId);
 	clearAccountNotHere();
 	if (record === undefined || plan === null) {
 		// D1: on getvela.app nothing signs outside SignThis — and SignThis
@@ -219,7 +238,7 @@ export async function signChallenge(
 	// Spec 111 B18: the core's rule (`signingRoute`) — SignThis always, but
 	// on a development host's own passkeys. A method it routes nowhere is
 	// never signed.
-	const route = routeHere(record, signer.request.method);
+	const route = routeHere(record, signer.request.method, plan.domain);
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
 	if (route?.type === 'signthis') {
 		// A web endpoint (the one the route names), or the SignThis extension
@@ -300,7 +319,9 @@ async function signOnSignThis(
 	const stored = loadAccounts().find(
 		(a) => a.address.toLowerCase() === signer.account.toLowerCase()
 	);
-	const here = stored === undefined ? null : routeHere(stored, method);
+	const here = stored === undefined ? null : routeHere(stored, method, plan.domain);
+	// Spec 114 (C4): a legacy key signs in SignThis's extension or not at all.
+	const legacy = isLegacyRpId(plan.domain);
 	try {
 		return await handOffToSignThis<Assertion>(
 			{
@@ -309,7 +330,10 @@ async function signOnSignThis(
 				keyLabel: plan.key_label,
 				channel: here?.type === 'signthis' ? here.channel : 'web',
 				endpoint: here?.type === 'signthis' ? (here.endpoint ?? undefined) : undefined,
-				onUnusable: () => backToWebPage(signer.account),
+				onUnusable: () => {
+					if (!legacy) backToWebPage(signer.account);
+				},
+				extensionOnly: legacy,
 				build: (idHex) => {
 					const kept = signThisSignatureRequest(
 						{
@@ -430,13 +454,13 @@ export async function signChallengeCollected(
 	const record = loadAccounts().find(
 		(account) => account.address.toLowerCase() === signer.account.toLowerCase()
 	);
-	const plan = record === undefined ? null : signingPlan(record);
+	const plan = record === undefined ? null : planFor(record, signer.request.chainId);
 	if (record === undefined || plan === null) {
 		markAccountNotHere(signer.account);
 		throw new AccountNotHereError();
 	}
 	clearAccountNotHere();
-	const route = routeHere(record, signer.request.method);
+	const route = routeHere(record, signer.request.method, plan.domain);
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
 	const onSignThis = route?.type === 'signthis';
 	if (!onSignThis && (route === null || signsForVelaHere())) {

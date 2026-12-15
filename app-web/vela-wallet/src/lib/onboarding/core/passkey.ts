@@ -18,6 +18,9 @@ import type { PasskeyErrorFacts } from '../generated/PasskeyErrorFacts';
 /** The native relying party, shared by the extension. See `relyingPartyId`. */
 const RELYING_PARTY_NATIVE = 'getvela.app';
 
+/** Spec 114 (C1): the rpId of every new passkey — SignThis's own host. */
+const SIGNTHIS_RP_ID = 'signthis.getvela.app';
+
 /**
  * WebAuthn caps `user.id` at 64 bytes ("The user handle... MUST NOT exceed 64
  * bytes"). `encodeUserHandle` appends '\0' plus a 36-char uuid (37 bytes), so
@@ -141,6 +144,11 @@ export function relyingPartyId(): string {
 	const host = window.location.hostname;
 	if (host === 'localhost' || host === '127.0.0.1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
 		return host;
+	}
+	// Spec 114: SignThis's host is the rpId of every new passkey, never folded
+	// into getvela.app (the wallet itself is never served there).
+	if (host === SIGNTHIS_RP_ID || host.endsWith('.' + SIGNTHIS_RP_ID)) {
+		return SIGNTHIS_RP_ID;
 	}
 	if (host === RELYING_PARTY_NATIVE || host.endsWith('.' + RELYING_PARTY_NATIVE)) {
 		return RELYING_PARTY_NATIVE;

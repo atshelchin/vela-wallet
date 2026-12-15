@@ -21,6 +21,11 @@
 	 * flow. Not found: no line, nothing said. The extension refused because
 	 * it signs for another domain: the card says so, and the button opens it
 	 * again.
+	 *
+	 * Spec 114 (C4): on a sign-in card of a flow not decided yet, a second
+	 * quiet line for an older passkey of `getvela.app` — it signs in the
+	 * extension only. With no extension the wallet accepts, the card says so
+	 * and nothing opens.
 	 */
 	interface Props {
 		m: SignThisMessages;
@@ -42,6 +47,7 @@
 	const extensionLine = $derived(
 		waiting?.useExtension !== undefined && signThisCeremony.extension !== null
 	);
+	const legacyLine = $derived(waiting?.useLegacy !== undefined);
 </script>
 
 {#snippet foot()}
@@ -68,6 +74,19 @@
 				data-testid="signthis-ceremony-extension"
 				onclick={() => waiting?.useExtension?.()}>{m.offerUse}</button
 			>
+		{/if}
+		{#if legacyLine}
+			<button
+				type="button"
+				class="extension"
+				data-testid="signthis-ceremony-legacy"
+				onclick={() => waiting?.useLegacy?.()}>{m.ceremonyLegacy}</button
+			>
+		{/if}
+		{#if signThisCeremony.legacyBlocked}
+			<p class="refusal" role="alert" data-testid="signthis-ceremony-legacy-blocked">
+				{m.legacyNeedsExtension}
+			</p>
 		{/if}
 	</div>
 {/snippet}

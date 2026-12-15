@@ -489,7 +489,10 @@ export const BALANCE_STATUS_KEYS = [
  * is the core's (`venueBlockLine`). `venue.test.ts` holds this list to the
  * core.
  */
-export const VENUE_BLOCK_KEYS = ['settings.signthis.noEndpoint'] as const;
+export const VENUE_BLOCK_KEYS = [
+	'settings.signthis.noEndpoint',
+	'settings.signthis.legacyNeedsExtension'
+] as const;
 
 /** Spec 111 B18: the leaves of `settings.signthis` (Service endpoints → Signing). */
 export const SIGNTHIS_SETTINGS_KEYS = [
@@ -513,6 +516,7 @@ export const SIGNTHIS_SETTINGS_KEYS = [
 	'incompatible',
 	'inUse',
 	'noEndpoint',
+	'legacyNeedsExtension',
 	'verifiedMark',
 	'unreachableMark',
 	'notReleaseMark',
@@ -558,7 +562,19 @@ export const KEY_CHANGE_KEYS = [
 	'foundingSign',
 	'updated',
 	'failed',
-	'unpayable'
+	'unpayable',
+	'legacyTitle',
+	'legacyBody',
+	'migrate',
+	'migrateBody',
+	'migrateCreating',
+	'migrateReview',
+	'migrateSigned',
+	'migrateConfirm',
+	'migrated',
+	'keepOld',
+	'legacyLocked',
+	'legacyNoExtension'
 ] as const;
 
 /** Spec 112 (K11): every refusal the core names for a key change (`reason_key`). */
@@ -571,7 +587,9 @@ export const KEY_CHANGE_REFUSED_KEYS = [
 	'keyChange.refused.thresholdTooHigh',
 	'keyChange.refused.tooManyKeys',
 	'keyChange.refused.tooFewKeys',
-	'keyChange.refused.noChange'
+	'keyChange.refused.noChange',
+	'keyChange.refused.mixedRpIds',
+	'keyChange.refused.rpIdUnknown'
 ] as const;
 
 export type KeyChangeWords = Record<(typeof KEY_CHANGE_KEYS)[number], string> & {

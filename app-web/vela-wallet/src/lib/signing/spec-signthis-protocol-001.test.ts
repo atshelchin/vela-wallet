@@ -49,7 +49,8 @@ describe('every request the core builds is a SIGNTHIS-PROTOCOL-001 request', () 
 		for (const c of [...cases('requests.json'), ...cases('ceremonies.json')]) {
 			const request = JSON.parse(c.request!);
 			expect(request.v).toBe(1);
-			expect(request.rpId).toBe('getvela.app');
+			// Spec 114 (C1): every new key's rpId.
+			expect(request.rpId).toBe('signthis.getvela.app');
 		}
 	});
 });

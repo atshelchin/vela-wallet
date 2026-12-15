@@ -216,7 +216,13 @@ export type SignThisDoorFailure =
 	/** The check did not finish in time (`CHECK_MS`). */
 	| 'slow'
 	/** The browser blocked the window the press opened. */
-	| 'blocked';
+	| 'blocked'
+	/**
+	 * Spec 114 (C4): a legacy `getvela.app` key signs only in SignThis's
+	 * extension, and no extension Vela accepts is in this browser. No web
+	 * page is checked in its place.
+	 */
+	| 'extension_needed';
 
 export type SignThisDoorPhase = 'idle' | 'checking' | 'ready' | 'failed';
 
@@ -260,6 +266,12 @@ export interface SignThisDoorAsk {
 	 * account back on the web.
 	 */
 	onUnusable?: (why: SignThisDoorNotice) => void;
+	/**
+	 * Spec 114 (C4): the extension or nothing — for a legacy `getvela.app`
+	 * key. Gone or not accepted, the door fails (`extension_needed`) and no
+	 * web page is checked or opened.
+	 */
+	extensionOnly?: boolean;
 }
 
 /** The SignThis page's check for the sheet on screen. */
@@ -313,6 +325,7 @@ export function prepareSignThis(
 				if (asked === 'extension') {
 					const extension = await checkSignThisExtension(deps);
 					if (extension.launch !== null) return { channel: 'extension' as const, extension };
+					if (ask.extensionOnly) return { channel: 'none' as const };
 					return {
 						channel: 'web' as const,
 						unusable: extension.found,
@@ -331,6 +344,13 @@ export function prepareSignThis(
 		if (checked === null) {
 			door.phase = 'failed';
 			door.failure = 'slow';
+			return;
+		}
+		if (checked.channel === 'none') {
+			door.channel = 'extension';
+			door.endpoint = null;
+			door.phase = 'failed';
+			door.failure = 'extension_needed';
 			return;
 		}
 		if (checked.channel === 'extension') {
@@ -582,6 +602,8 @@ export interface SignThisHandoffInput<T> {
 	endpoint?: string;
 	/** Told when the chosen extension cannot be used (the web page is used instead). */
 	onUnusable?: SignThisDoorAsk['onUnusable'];
+	/** Spec 114 (C4): a legacy key — the extension or nothing ({@link SignThisDoorAsk.extensionOnly}). */
+	extensionOnly?: boolean;
 	/** Tell the asker the request is still being answered (the extension's request claim). */
 	keepAlive?: () => Promise<boolean>;
 }
@@ -710,7 +732,8 @@ export async function handOffToSignThis<T>(
 		await prepareSignThis(deps, false, {
 			channel: asked,
 			endpoint: input.endpoint,
-			onUnusable: input.onUnusable
+			onUnusable: input.onUnusable,
+			extensionOnly: input.extensionOnly
 		});
 		if (finished) return done;
 		const launch = signThisDoor.phase === 'ready' ? signThisDoor.launch : null;

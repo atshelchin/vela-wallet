@@ -17,6 +17,7 @@ beforeAll(() => loadCore());
 const actions = (): KeyChangeActions => ({
 	startAdd: vi.fn(),
 	startThreshold: vi.fn(),
+	startMigrate: vi.fn(),
 	startRemove: vi.fn(),
 	startReplace: vi.fn(),
 	setName: vi.fn(),

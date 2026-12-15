@@ -3,6 +3,8 @@
 	export interface KeyChangeActions {
 		startAdd(): void;
 		startThreshold(): void;
+		/** Spec 114: a legacy wallet's move to new passkeys. */
+		startMigrate(): void;
 		startRemove(owner: string): void;
 		startReplace(owner: string): void;
 		setName(name: string): void;
@@ -34,6 +36,11 @@
 	 *
 	 * A button that opens SignThis does so in its own press: the actions are
 	 * called synchronously from the click.
+	 *
+	 * Spec 114: a wallet of legacy `getvela.app` passkeys says so, offers
+	 * "Move to new passkeys" in place of "Add key", and — no extension here —
+	 * where those keys sign. After a move, one line says to keep the older
+	 * passkey and why (O3).
 	 */
 	import Button from '#lib/ui/Button.svelte';
 	import type { KeyChangeView } from '../key-change-model';
@@ -62,8 +69,29 @@
 		</p>
 	{/if}
 
+	{#if view.legacy}
+		<div class="box" data-testid="key-legacy">
+			<h3 class="title">{view.legacy.title}</h3>
+			<p class="line muted">{view.legacy.body}</p>
+			<p class="line muted">{view.legacy.locked}</p>
+			{#if view.legacy.noExtension}
+				<p class="line refusal" role="alert" data-testid="key-legacy-no-extension">
+					{view.legacy.noExtension}
+				</p>
+			{/if}
+		</div>
+	{/if}
+
 	{#if view.actions}
 		<div class="actions">
+			{#if view.actions.migrate}
+				<Button
+					variant="primary"
+					shape="rounded"
+					testid="key-migrate"
+					onclick={() => actions.startMigrate()}>{view.actions.migrate}</Button
+				>
+			{/if}
 			{#if view.actions.add}
 				<Button
 					variant="secondary"
@@ -87,6 +115,10 @@
 		<p class="line done" role="status" data-testid="key-change-done">{view.done}</p>
 	{/if}
 
+	{#if view.keepOld}
+		<p class="line muted" data-testid="key-keep-old">{view.keepOld}</p>
+	{/if}
+
 	{#if view.draft}
 		{@const draft = view.draft}
 		<form
@@ -100,6 +132,14 @@
 			<h3 class="title">
 				{draft.title}{#if draft.subject}<span class="subject">«{draft.subject}»</span>{/if}
 			</h3>
+			{#if draft.body}
+				<p class="line muted">{draft.body}</p>
+			{/if}
+			{#if draft.progress}
+				<p class="line muted" aria-live="polite" data-testid="key-migrate-progress">
+					{draft.progress}
+				</p>
+			{/if}
 			{#if draft.name !== undefined}
 				<label class="field">
 					<span class="label">{draft.nameLabel}</span>

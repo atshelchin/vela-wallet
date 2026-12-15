@@ -642,11 +642,26 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 					'keyChange.refused.thresholdTooHigh': k('keyChange.refused.thresholdTooHigh'),
 					'keyChange.refused.tooManyKeys': k('keyChange.refused.tooManyKeys'),
 					'keyChange.refused.tooFewKeys': k('keyChange.refused.tooFewKeys'),
-					'keyChange.refused.noChange': k('keyChange.refused.noChange')
+					'keyChange.refused.noChange': k('keyChange.refused.noChange'),
+					'keyChange.refused.mixedRpIds': k('keyChange.refused.mixedRpIds'),
+					'keyChange.refused.rpIdUnknown': k('keyChange.refused.rpIdUnknown')
 				},
 				// A step that did not land (spec 112).
 				failed: k('settingsModals.keys.change.failed'),
-				unpayable: k('settingsModals.keys.change.unpayable')
+				unpayable: k('settingsModals.keys.change.unpayable'),
+				// Spec 114: legacy passkeys, and the move to new ones.
+				legacyTitle: k('settingsModals.keys.change.legacyTitle'),
+				legacyBody: k('settingsModals.keys.change.legacyBody'),
+				migrate: k('settingsModals.keys.change.migrate'),
+				migrateBody: k('settingsModals.keys.change.migrateBody'),
+				migrateCreating: k('settingsModals.keys.change.migrateCreating'),
+				migrateReview: k('settingsModals.keys.change.migrateReview'),
+				migrateSigned: k('settingsModals.keys.change.migrateSigned'),
+				migrateConfirm: k('settingsModals.keys.change.migrateConfirm'),
+				migrated: k('settingsModals.keys.change.migrated'),
+				keepOld: k('settingsModals.keys.change.keepOld'),
+				legacyLocked: k('settingsModals.keys.change.legacyLocked'),
+				legacyNoExtension: k('settingsModals.keys.change.legacyNoExtension')
 			}
 		},
 		relayer: {

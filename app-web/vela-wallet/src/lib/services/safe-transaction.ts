@@ -53,8 +53,13 @@ import {
 	userOpValidityWindow,
 	initCodeForAccount
 } from '#lib/core/kernels.ts';
-import { dummySignature, userOpValidityWindowFor } from '#lib/core/keys.ts';
-import { ensureSigners, signersKept } from './signers';
+import {
+	accountRpIdOfSigners,
+	dummySignature,
+	userOpValidityWindowFor,
+	type OwnerSet
+} from '#lib/core/keys.ts';
+import { ensureSigners, signersKept, storedAccount } from './signers';
 import { rpcCall } from './rpc-adapter';
 import { maybeDeliveredOf, PoolFailedError } from './rpc-pool';
 import { refusedByThisBuild } from './production-guard';
@@ -2864,6 +2869,49 @@ function abiEncodeWebAuthnSig(
 	);
 }
 
+/** SHA-256 of each Vela rpId: a dummy's `authenticatorData` starts with the real one's. */
+const RP_ID_HASH: Record<string, string> = {
+	'getvela.app': 'a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df349',
+	'signthis.getvela.app': '45c357b658579644b1acfe1ee3c54c723c8dd85cf64847059004eacba0fe284b'
+};
+
+/** SignThis's origins, as `clientDataJSON` writes them (the extension's is the longer). */
+const SIGNTHIS_WEB_ORIGIN = 'https://signthis.getvela.app';
+const SIGNTHIS_EXTENSION_ORIGIN = 'chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl';
+
+/**
+ * Spec 114: the rpId and the origin a signature by `account` will carry —
+ * the keys' rpId (the account's, or on a network not updated since a move,
+ * the founding keys'), and the SignThis it signs in (a legacy key: the
+ * extension, C4). A legacy account that signs plainly keeps the historical
+ * dummy byte for byte (`getvela.app`, `https://getvela.app`).
+ */
+function dummyShape(
+	account: string | undefined,
+	signers: OwnerSet | null
+): { rpId: string; origin: string } | null {
+	const stored = account === undefined ? undefined : storedAccount(account);
+	if (stored === undefined) return null;
+	let rpId = stored.signing_domain;
+	if (signers !== null) {
+		try {
+			rpId = accountRpIdOfSigners(stored, signers) ?? rpId;
+		} catch {
+			/* the account's own */
+		}
+	}
+	if (RP_ID_HASH[rpId] === undefined) return null;
+	if (rpId === 'getvela.app') {
+		return signers === null ? null : { rpId, origin: SIGNTHIS_EXTENSION_ORIGIN };
+	}
+	const venue = stored.signing_venue as { type: string; channel?: string } | undefined;
+	const origin =
+		venue?.type === 'signthis' && venue.channel === 'extension'
+			? SIGNTHIS_EXTENSION_ORIGIN
+			: SIGNTHIS_WEB_ORIGIN;
+	return { rpId, origin };
+}
+
 /** Build a dummy signature for gas estimation. */
 function buildDummySignature(account?: string, chainId?: number): Uint8Array {
 	// Spec 112 (B6): m parts for an account whose signers on this network the
@@ -2871,13 +2919,14 @@ function buildDummySignature(account?: string, chainId?: number): Uint8Array {
 	// account that signs plainly keeps the historical dummy byte for byte.
 	const signers =
 		account !== undefined && chainId !== undefined ? signersKept(account, chainId) : null;
+	const shape = dummyShape(account, signers);
 	if (signers !== null) {
 		return fromHex(
 			stripHexPrefix(
 				dummySignature({
 					signers,
-					rpId: 'getvela.app',
-					clientDataFields: '"origin":"https://getvela.app","crossOrigin":false',
+					rpId: shape?.rpId ?? 'getvela.app',
+					clientDataFields: `"origin":"${shape?.origin ?? 'https://getvela.app'}","crossOrigin":false`,
 					forOperation: true
 				})
 			)
@@ -2888,9 +2937,9 @@ function buildDummySignature(account?: string, chainId?: number): Uint8Array {
 	// placed 0x01 inside rpIdHash and left the flags byte at zero, so a bundler
 	// that parses the WebAuthn envelope could reject it before simulation.
 	const fakeAuthData = new Uint8Array(37);
-	fakeAuthData.set(fromHex('a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df349'));
+	fakeAuthData.set(fromHex(RP_ID_HASH[shape?.rpId ?? 'getvela.app']));
 	fakeAuthData[32] = 0x05; // user present | user verified
-	const fakeClientFields = '"origin":"https://getvela.app","crossOrigin":false';
+	const fakeClientFields = `"origin":"${shape?.origin ?? 'https://getvela.app'}","crossOrigin":false`;
 	const fakeR = new Uint8Array(32);
 	fakeR[31] = 0x01;
 	const fakeS = new Uint8Array(32);

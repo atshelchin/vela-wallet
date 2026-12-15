@@ -43,11 +43,13 @@ import {
 test.setTimeout(180_000);
 
 /** The release the web launches (`signthis::pins::WEB_LAUNCH`). */
-const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
+const H = '0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6';
 const SIGN_HTML = readFileSync(join(import.meta.dirname, 'fixtures', 'signthis', H, 'sign.html'));
 /** The same page with one byte more: not a release. */
 const MODIFIED = Buffer.concat([SIGN_HTML, Buffer.from(' ')]);
 const OFFICIAL = 'https://signthis.getvela.app';
+/** Spec 114 (C1): the rpId of every new Vela passkey. */
+const NEW_RP = 'signthis.getvela.app';
 
 const EXAMPLES = join(import.meta.dirname, '..', '..', '..', 'docs', 'vela-connect', 'examples');
 let DAPP = '';
@@ -160,10 +162,10 @@ async function pinAndCount(context: BrowserContext): Promise<void> {
 	});
 }
 
-/** A `getvela.app` wallet, signed in, its networks on the stub. */
+/** A `signthis.getvela.app` wallet (spec 114: every new one), signed in, its networks on the stub. */
 async function enterWallet(context: BrowserContext): Promise<Page> {
 	const wallet = await context.newPage();
-	await seedSignedIn(wallet, undefined, { activated: true });
+	await seedSignedIn(wallet, undefined, { activated: true, signingDomain: NEW_RP });
 	await wallet.goto('/en/wallet');
 	await seedNetworkOverrides(
 		wallet,
@@ -265,7 +267,7 @@ test.describe('SignThis endpoints (spec 111 B18)', () => {
 			'https://signthis.example.com': SIGN_HTML,
 			'https://signthis.modified.example': MODIFIED
 		});
-		await seedSignedIn(page);
+		await seedSignedIn(page, undefined, { signingDomain: NEW_RP });
 		await page.goto('/en/settings');
 		await page
 			.locator('nav.settings-nav')
@@ -297,8 +299,8 @@ test.describe('SignThis endpoints (spec 111 B18)', () => {
 		await expect(own.getByTestId('signthis-endpoint-mark')).toHaveText(
 			en('settings.signthis.verifiedMark')
 		);
-		// Verified, and still it cannot sign for a getvela.app wallet: its host
-		// is not under getvela.app.
+		// Verified, and still it cannot sign for a signthis.getvela.app wallet: an
+		// endpoint serves only the rpId that is its host name (SIGNTHIS-PROTOCOL-002).
 		await own.getByRole('button').first().click();
 		await expect(own.getByTestId('signthis-endpoint-compat')).toHaveAttribute(
 			'data-compatible',
@@ -361,7 +363,8 @@ test.describe('SignThis endpoints (spec 111 B18)', () => {
 						public_key_hex: '04' + 'cd'.repeat(64),
 						created_at_iso: '2026-01-01T00:00:00.000Z',
 						keys: [],
-						signing_domain: 'example.com',
+						// An endpoint serves the rpId that is its host name (SIGNTHIS-PROTOCOL-002).
+						signing_domain: 'signthis.example.com',
 						signing_venue: { type: 'page' }
 					}
 				])
@@ -375,12 +378,12 @@ test.describe('SignThis endpoints (spec 111 B18)', () => {
 		await page.getByRole('button', { name: 'Advanced' }).click();
 		await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).first().click();
 
-		// No SignThis here can sign for example.com: the summary says so, quietly.
+		// No SignThis here can sign for signthis.example.com: the summary says so, quietly.
 		const signingRow = page.locator('[data-testid="service-row"][data-service="signing"]');
 		const dot = signingRow.getByTestId('service-row-dot');
 		await expect(dot).toHaveAttribute(
 			'aria-label',
-			en('settings.signthis.noEndpoint').replaceAll('{{domain}}', 'example.com')
+			en('settings.signthis.noEndpoint').replaceAll('{{domain}}', 'signthis.example.com')
 		);
 		await signingRow.click();
 		await expect(page.getByTestId('signthis-no-endpoint')).toBeVisible();
@@ -407,5 +410,35 @@ test.describe('SignThis endpoints (spec 111 B18)', () => {
 		await expect(dot).toHaveCount(0);
 		// The retired trusted page's list is gone from the device.
 		expect(await page.evaluate(() => localStorage.getItem('vela.signingPages'))).toBeNull();
+	});
+
+	test('spec 114 C4: a legacy getvela.app wallet has no web endpoint — the summary says where it signs', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await denyOffOrigin(page);
+		await serveSignThis(page, { [OFFICIAL]: SIGN_HTML });
+		await seedSignedIn(page);
+		await page.goto('/en/settings');
+		await page
+			.locator('nav.settings-nav')
+			.getByRole('button', { name: en('settings.advanced.endpointsTitle') })
+			.click();
+		const signingRow = page.locator('[data-testid="service-row"][data-service="signing"]');
+		await expect(signingRow.getByTestId('service-row-dot')).toHaveAttribute(
+			'aria-label',
+			en('settings.signthis.legacyNeedsExtension')
+		);
+		await signingRow.click();
+		await expect(page.getByTestId('signthis-legacy')).toContainText(
+			en('settings.signthis.legacyNeedsExtension')
+		);
+		// Vela's own endpoint cannot sign for it (C4).
+		const official = page.locator(`[data-testid="signthis-endpoint"][data-origin="${OFFICIAL}"]`);
+		await official.getByRole('button').first().click();
+		await expect(official.getByTestId('signthis-endpoint-compat')).toHaveAttribute(
+			'data-compatible',
+			'false'
+		);
 	});
 });

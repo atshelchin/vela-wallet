@@ -404,7 +404,13 @@
 		if (id === null || !onSignThis) return;
 		const request = untrack(() => signView.request);
 		untrack(
-			() => void prepareSignThisFor(request?.signer_address ?? view.address, request?.method ?? '')
+			() =>
+				void prepareSignThisFor(
+					request?.signer_address ?? view.address,
+					request?.method ?? '',
+					false,
+					request?.chain_id
+				)
 		);
 	});
 	/**
@@ -945,7 +951,8 @@
 			void prepareSignThisFor(
 				signView.request?.signer_address ?? view.address,
 				signView.request?.method ?? '',
-				true
+				true,
+				signView.request?.chain_id
 			)}
 		onconfirmphase={onConfirmPhase}
 		onchip={guardChip}

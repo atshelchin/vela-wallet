@@ -9,7 +9,13 @@ import type { Account } from '#lib/core/generated/Account.ts';
 import type { AccountRecord } from '#lib/core/generated/AccountRecord.ts';
 import type { NetworkPlan } from '#lib/core/generated/NetworkPlan.ts';
 import type { KeyChangeOutcome } from '#lib/core/keys.ts';
-import { KeyChangeController, PROBE_KEY, widens, type KeyChangeDeps } from './key-change.svelte';
+import {
+	changeOf,
+	KeyChangeController,
+	PROBE_KEY,
+	widens,
+	type KeyChangeDeps
+} from './key-change.svelte';
 
 const K0 = `04${'a1'.repeat(64)}`;
 const K1 = `04${'b2'.repeat(64)}`;
@@ -93,6 +99,9 @@ function harness(over: Partial<KeyChangeDeps> = {}) {
 			return {};
 		}),
 		learn: vi.fn(),
+		annotate: vi.fn((_address: string, record: AccountRecord) => record),
+		storeFounding: vi.fn(),
+		learnMigration: vi.fn(),
 		failureOf: vi.fn(() => 'failed' as const),
 		...over
 	};
@@ -148,7 +157,7 @@ describe('a change, made on Ethereum first', () => {
 		await flush();
 		expect(deps.learn).toHaveBeenCalledWith(ADDRESS, PLAN.resulting, null);
 		// m raised: the founding keys still answer where it is not deployed (K7).
-		expect(controller.stage).toEqual({ type: 'changed', widens: true });
+		expect(controller.stage).toEqual({ type: 'changed', widens: true, migrated: false });
 	});
 
 	it('opens nothing and signs nothing when SignThis did not open', async () => {
@@ -197,7 +206,8 @@ describe('a change, made on Ethereum first', () => {
 		expect(vi.mocked(deps.build).mock.calls[0][1]).toEqual({
 			type: 'add_key',
 			key: PROBE_KEY,
-			threshold: 1
+			threshold: 1,
+			rp_id: 'signthis.getvela.app'
 		});
 		expect(deps.openInPress).not.toHaveBeenCalled();
 		expect(deps.createKey).not.toHaveBeenCalled();
@@ -218,7 +228,8 @@ describe('a change, made on Ethereum first', () => {
 		expect(vi.mocked(deps.build).mock.calls.at(-1)?.[1]).toEqual({
 			type: 'add_key',
 			key: NEW,
-			threshold: 1
+			threshold: 1,
+			rp_id: 'signthis.getvela.app'
 		});
 		expect(controller.stage.type).toBe('review');
 		controller.confirm();
@@ -321,5 +332,84 @@ describe('widens (K7)', () => {
 			}
 		};
 		expect(widens({ type: 'remove', owner: '0xcc', threshold: 1 }, added)).toBe(false);
+	});
+});
+
+describe('spec 114: a legacy wallet moves to new passkeys', () => {
+	const LEGACY = { ...RECORD, rp_id: 'getvela.app', founding_rp_id: 'getvela.app' };
+
+	it('adds no key; makes as many new passkeys as it signs with, in one press, then one change', async () => {
+		const { deps, controller, order } = harness({
+			readRecord: vi.fn(async () => ({
+				outcome: { type: 'record' as const, record: LEGACY },
+				record: LEGACY
+			}))
+		});
+		controller.open(ACCOUNT);
+		await flush();
+		await flush();
+		expect(controller.legacy).toBe(true);
+		controller.startMigrate();
+		const stage = controller.stage;
+		expect(stage.type === 'draft' && stage.draft).toEqual({
+			type: 'migrate',
+			count: RECORD.current.owners.length,
+			threshold: RECORD.current.threshold
+		});
+		controller.submitDraft();
+		// The window opened in the press, held for every key and its proof.
+		expect(deps.openInPress).toHaveBeenCalledWith(2 * RECORD.current.owners.length);
+		await flush();
+		await flush();
+		expect(deps.createKey).toHaveBeenCalledTimes(RECORD.current.owners.length);
+		expect(deps.storeFounding).toHaveBeenCalled();
+		const built = (deps.build as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
+		expect(built).toMatchObject({
+			type: 'migrate_rp_id',
+			rp_id: 'signthis.getvela.app',
+			threshold: RECORD.current.threshold
+		});
+		expect(controller.stage.type).toBe('review');
+		controller.confirm();
+		await flush();
+		expect(order).toContain('submit');
+		expect(deps.learnMigration).toHaveBeenCalledWith(
+			ADDRESS.toLowerCase(),
+			PLAN.resulting,
+			expect.any(Array),
+			'signthis.getvela.app'
+		);
+		expect(deps.learn).not.toHaveBeenCalled();
+		const after = controller.stage;
+		expect(after.type === 'changed' && after.migrated).toBe(true);
+	});
+
+	it('refuses to move without the founding set: nothing is made', async () => {
+		const unread = { ...LEGACY, founding: null };
+		const { deps, controller } = harness({
+			readRecord: vi.fn(async () => ({
+				outcome: { type: 'record' as const, record: unread },
+				record: unread
+			}))
+		});
+		controller.open(ACCOUNT);
+		await flush();
+		await flush();
+		controller.startMigrate();
+		controller.submitDraft();
+		expect(deps.openInPress).not.toHaveBeenCalled();
+		const stage = controller.stage;
+		expect(stage.type === 'draft' && stage.refusal).toBe(
+			'settingsModals.keys.change.foundingUnread'
+		);
+	});
+
+	it('a new key names the new rpId', () => {
+		expect(changeOf({ type: 'add', name: 'x', threshold: 1 }, '04aa')).toEqual({
+			type: 'add_key',
+			key: '04aa',
+			threshold: 1,
+			rp_id: 'signthis.getvela.app'
+		});
 	});
 });

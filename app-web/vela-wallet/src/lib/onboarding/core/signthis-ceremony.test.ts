@@ -26,7 +26,7 @@ import { setSignThisCeremonyDeps, signThisCeremony } from './signthis-ceremony.s
 import type { ShellOperation } from '../generated/ShellOperation';
 
 const ORIGIN = 'https://signthis.getvela.app';
-const H = '624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f';
+const H = '0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6';
 const hexOf = (bytes: Uint8Array | ArrayBuffer) =>
 	Buffer.from(new Uint8Array(bytes)).toString('hex');
 
@@ -111,7 +111,7 @@ async function signInAnswer(
 	const request = JSON.parse(requestText) as { id: string; params: { expect: string } };
 	const expect = Buffer.from(request.params.expect.slice(2), 'hex');
 	const auth = Buffer.concat([
-		createHash('sha256').update('getvela.app').digest(),
+		createHash('sha256').update('signthis.getvela.app').digest(),
 		Buffer.from([0x05, 0, 0, 0, 1])
 	]);
 	const client = Buffer.from(
@@ -143,7 +143,7 @@ async function signInAnswer(
 		v: 1,
 		id: request.id,
 		requestHash: '0x' + createHash('sha256').update(requestText, 'utf8').digest('hex'),
-		signer: { version: '0x' + H, rpId: 'getvela.app' },
+		signer: { version: '0x' + H, rpId: 'signthis.getvela.app' },
 		result: {
 			challenge: request.params.expect,
 			assertion: {
@@ -201,7 +201,8 @@ describe('a getvela.app ceremony on the web goes to SignThis', () => {
 			params: { challenge: { text?: string }; credentials?: unknown };
 		};
 		expect(request.method).toBe('get');
-		expect(request.rpId).toBe('getvela.app');
+		// Spec 114 (C1): a new key's rpId, always named.
+		expect(request.rpId).toBe('signthis.getvela.app');
 		expect(request.params.credentials).toBeUndefined();
 		const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
 			'sign'

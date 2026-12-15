@@ -115,7 +115,9 @@ export const SIGNTHIS_KEYS = [
 	'offer',
 	'offerUse',
 	'offerKeep',
-	'accountNotHere'
+	'accountNotHere',
+	'legacyNeedsExtension',
+	'ceremonyLegacy'
 ] as const;
 
 /**

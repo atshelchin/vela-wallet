@@ -99,7 +99,7 @@ export interface SendLiveInputs {
 	 */
 	signthis?: {
 		state: 'checking' | 'ready' | 'failed';
-		failure: 'unreachable' | 'not_accepted' | 'slow' | 'blocked' | null;
+		failure: 'unreachable' | 'not_accepted' | 'slow' | 'blocked' | 'extension_needed' | null;
 		/** The page's own code for the last refusal (`wrong_rp`: the extension signs for another domain). */
 		refusal?: string | null;
 		/** The chosen extension could not be used, and the web page opens instead. */

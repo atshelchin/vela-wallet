@@ -8,7 +8,9 @@
  * load, so it is never the place a person confirms; every account goes to the
  * SignThis endpoint that can sign for its domain (the person's default when
  * it can, else the first that can), or the SignThis extension the person
- * chose for a `getvela.app` account (spec 110 D13).
+ * chose for a Vela account (spec 110 D13). Spec 114 (C4): a legacy
+ * `getvela.app` key signs only in SignThis's extension — never on a web page,
+ * and nothing falls back to one; every new key is `signthis.getvela.app`'s.
  *
  * A development host or preview (the web wallet where its own passkeys are
  * not `getvela.app`'s) signs in the wallet for its own passkeys, as before; a
@@ -28,19 +30,64 @@ import { relyingPartyId } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 import { parallelActive } from '#lib/dev/parallel-flag.svelte.ts';
 import type { SignThisChannel } from '#lib/core/kernels.ts';
+import { accountRpIdOfSigners } from '#lib/core/keys.ts';
+import { signersKept } from '#lib/services/signers.ts';
 import { prepareSignThis } from './signthis-handoff.svelte';
 import { signThisEndpointStore } from './signthis-endpoints.svelte';
 
-/** Where a request of `method` by the stored `account` goes from here. */
-export function routeHere(account: unknown, method: string): SigningRoute | null {
-	if (parallelActive()) return signingRoute(account, method, 'localhost', null);
-	return signingRoute(account, method, relyingPartyId(), signThisEndpointStore.raw());
+/** Spec 114 (C4): the legacy rpId, whose keys sign only in SignThis's extension. */
+export const LEGACY_RP_ID = 'getvela.app';
+
+/** Spec 114 (C1): the rpId of every new passkey. */
+export const NEW_RP_ID = 'signthis.getvela.app';
+
+/** Is `rpId` the legacy `getvela.app`? */
+export function isLegacyRpId(rpId: string | null | undefined): boolean {
+	return (rpId ?? '').trim().toLowerCase() === LEGACY_RP_ID;
 }
 
-/** Where a key ceremony runs here, for a flow whose person chose `channel`. */
-export function ceremonyRouteHere(channel: SignThisChannel = 'web'): SigningRoute {
+/**
+ * Where a request of `method` by the stored `account` goes from here —
+ * `rpId`: the keys asked, when not the account's own (spec 114 C2).
+ */
+export function routeHere(
+	account: unknown,
+	method: string,
+	rpId?: string | null
+): SigningRoute | null {
+	if (parallelActive()) return signingRoute(account, method, 'localhost', null);
+	return signingRoute(account, method, relyingPartyId(), signThisEndpointStore.raw(), rpId);
+}
+
+/**
+ * Spec 114 (C2): the rpId of the keys a signature by `account` on `chainId`
+ * is asked of — the account's own, or, on a network not updated since a
+ * migration, the founding keys' (read with the network's owners, kept a
+ * minute: `signersKept`).
+ */
+export function signatureRpId(
+	account: { address: string; signing_domain: string },
+	chainId: number | undefined
+): string {
+	const signers = chainId === undefined ? null : signersKept(account.address, chainId);
+	if (signers === null) return account.signing_domain;
+	try {
+		return accountRpIdOfSigners(account, signers) ?? account.signing_domain;
+	} catch {
+		return account.signing_domain;
+	}
+}
+
+/**
+ * Where a key ceremony runs here, for a flow whose person chose `channel`,
+ * for keys of `rpId` (absent: a new key's).
+ */
+export function ceremonyRouteHere(
+	channel: SignThisChannel = 'web',
+	rpId?: string | null
+): SigningRoute {
 	if (parallelActive()) return { type: 'in_vela' };
-	return ceremonyRoute(relyingPartyId(), signThisEndpointStore.raw(), channel);
+	return ceremonyRoute(relyingPartyId(), signThisEndpointStore.raw(), channel, rpId);
 }
 
 /**
@@ -69,13 +116,15 @@ export function storedAccount(address: string | null | undefined) {
  */
 export function signThisTargetHere(
 	address: string | null | undefined,
-	method: string
-): { channel: SignThisChannel; endpoint: string | null } | null {
+	method: string,
+	chainId?: number
+): { channel: SignThisChannel; endpoint: string | null; legacy: boolean } | null {
 	const record = storedAccount(address);
 	if (record === undefined) return null;
-	const route = routeHere(record, method);
+	const rpId = signatureRpId(record, chainId);
+	const route = routeHere(record, method, rpId);
 	return route?.type === 'signthis'
-		? { channel: route.channel, endpoint: route.endpoint ?? null }
+		? { channel: route.channel, endpoint: route.endpoint ?? null, legacy: isLegacyRpId(rpId) }
 		: null;
 }
 
@@ -113,14 +162,17 @@ export function backToWebPage(address: string): void {
 export function prepareSignThisFor(
 	address: string | null | undefined,
 	method: string,
-	again = false
+	again = false,
+	chainId?: number
 ): Promise<void> {
-	const target = signThisTargetHere(address, method);
+	const target = signThisTargetHere(address, method, chainId);
 	return prepareSignThis(undefined, again, {
 		channel: target?.channel ?? 'web',
 		endpoint: target?.endpoint ?? undefined,
+		// Spec 114 (C4): a legacy key has no web page to go back to.
+		extensionOnly: target?.legacy ?? false,
 		onUnusable: () => {
-			if (address) backToWebPage(address);
+			if (address && !target?.legacy) backToWebPage(address);
 		}
 	});
 }

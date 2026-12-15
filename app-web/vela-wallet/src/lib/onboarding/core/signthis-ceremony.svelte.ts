@@ -39,6 +39,13 @@
  * and the person's press on the button is what opens the web page. An
  * extension that refuses because it signs for another domain (`wrong_rp`)
  * keeps the card up with that sentence and the button to open it again.
+ *
+ * **Legacy passkeys** (spec 114 C1, C4). Every ceremony names its rpId: a new
+ * key's, `signthis.getvela.app`, unless the person takes the sign-in card's
+ * second quiet line — an older passkey of `getvela.app` — which runs the
+ * flow in SignThis's extension, for `getvela.app`, and nowhere else. With no
+ * extension the wallet accepts, the card says where those keys sign, and
+ * nothing opens. No passkey is created under `getvela.app` again.
  */
 import {
 	signThisAcceptCreate,
@@ -83,12 +90,24 @@ export type CeremonyLine = 'create' | 'sign_in' | 'confirm';
 export interface CeremonyFlow {
 	/** `null` until the flow's first press that opens SignThis; then fixed. */
 	channel: SignThisChannel | null;
+	/**
+	 * Spec 114: the rpId of the keys the flow asks — `null` for a new key's
+	 * (`signthis.getvela.app`), `getvela.app` once the person took the
+	 * legacy line (then the extension only).
+	 */
+	rpId: string | null;
 }
 
 /** A flow not decided yet. */
 export function newCeremonyFlow(): CeremonyFlow {
-	return { channel: null };
+	return { channel: null, rpId: null };
 }
+
+/** Spec 114 (C1): the rpId every new passkey is made under. */
+const NEW_RP_ID = 'signthis.getvela.app';
+
+/** Spec 114 (C4): the legacy rpId, asked only in SignThis's extension. */
+const LEGACY_RP_ID = 'getvela.app';
 
 /** The ceremony waiting for the person's press. */
 export interface WaitingCeremony {
@@ -102,6 +121,14 @@ export interface WaitingCeremony {
 	 * {@link Ceremonies.extension} holds an accepted extension.
 	 */
 	useExtension?: () => void;
+	/**
+	 * Spec 114 (C4): inside the person's press on the sign-in card's second
+	 * quiet line — an older `getvela.app` passkey: the flow moves to the
+	 * extension, for `getvela.app`. Only on a sign-in card of a flow not
+	 * decided yet. With no extension the wallet accepts, nothing opens and
+	 * {@link Ceremonies.legacyBlocked} says why.
+	 */
+	useLegacy?: () => void;
 	/** The person closed the sheet: nothing is asked, the ceremony is cancelled. */
 	cancel: () => void;
 	/** "Try again" on a failed check. */
@@ -123,6 +150,12 @@ class Ceremonies {
 	 * (a flow already decided), not found, or not accepted: no line.
 	 */
 	extension = $state.raw<CheckedExtension | null>(null);
+	/**
+	 * Spec 114 (C4): the person asked for an older passkey and no extension
+	 * the wallet accepts is in this browser — the card says where those keys
+	 * sign (desktop Chrome with SignThis's extension).
+	 */
+	legacyBlocked = $state(false);
 }
 
 /** The ceremony the sheet shows now, if any. */
@@ -200,8 +233,12 @@ function waitForPress(
 	// gone). Gone or no longer accepted, the door checks the web page instead
 	// and says why; the flow stays as it is until the person presses (no
 	// `onUnusable`).
-	void prepareSignThis(deps, channel === 'extension', { channel });
+	void prepareSignThis(deps, channel === 'extension', {
+		channel,
+		extensionOnly: flow?.rpId === LEGACY_RP_ID
+	});
 	const offer = flow !== undefined && flow.channel === null;
+	signThisCeremony.legacyBlocked = false;
 	if (offer) lookForExtension();
 	else {
 		looks += 1;
@@ -253,8 +290,35 @@ function waitForPress(
 						}
 					}
 				: undefined,
+			useLegacy:
+				offer && operation.type === 'authenticate_passkey'
+					? () => {
+							if (flow === undefined) return;
+							const found = signThisCeremony.extension;
+							if (found === null) {
+								// No extension here: legacy keys sign nowhere else (C4).
+								signThisCeremony.legacyBlocked = true;
+								return;
+							}
+							flow.channel = 'extension';
+							flow.rpId = LEGACY_RP_ID;
+							signThisCeremony.extension = null;
+							if (openCheckedExtensionInPress(found, deps, requests)) {
+								end();
+								resolve();
+								return;
+							}
+							if (signThisDoor.phase !== 'failed') {
+								void prepareSignThis(deps, true, { channel: 'extension', extensionOnly: true });
+							}
+						}
+					: undefined,
 			cancel: abort,
-			recheck: () => void prepareSignThis(deps, true, { channel: flow?.channel ?? channel })
+			recheck: () =>
+				void prepareSignThis(deps, true, {
+					channel: flow?.channel ?? channel,
+					extensionOnly: flow?.rpId === LEGACY_RP_ID
+				})
 		};
 		if (signal?.aborted) return abort();
 		signal?.addEventListener('abort', abort, { once: true });
@@ -262,7 +326,7 @@ function waitForPress(
 	});
 }
 
-/** The extension refused the request: it signs for another domain than `getvela.app`. */
+/** The extension refused the request: it does not sign for the request's rpId. */
 function wrongRp(error: unknown): boolean {
 	return (
 		error instanceof PageHandoffError &&
@@ -290,7 +354,7 @@ function failure(error: unknown): unknown {
 			return new PasskeyError(
 				'other',
 				signThisSession.lastRefusal === 'wrong_rp'
-					? 'SignThis signs for another domain than getvela.app'
+					? "SignThis doesn't sign for this passkey's domain"
 					: `SignThis refused this request (${signThisSession.lastRefusal ?? 'refused'})`
 			);
 		default:
@@ -334,7 +398,7 @@ export async function ceremonyOnSignThis(
 			refusal
 		);
 		try {
-			return await handOff(operation, options);
+			return await handOff(operation, { ...options, rpId: options.flow?.rpId ?? NEW_RP_ID });
 		} catch (error) {
 			releaseSignThisWindow();
 			// The extension signs for another domain: nothing was signed, and the
@@ -351,7 +415,7 @@ export async function ceremonyOnSignThis(
 /** One request of `operation` on the SignThis the press opened, as the core accepted its answer. */
 async function handOff(
 	operation: PageCeremony,
-	options: { walletName: string; signal?: AbortSignal }
+	options: { walletName: string; signal?: AbortSignal; rpId: string }
 ): Promise<
 	{ type: 'registered'; registration: Registration } | { type: 'asserted'; assertion: Assertion }
 > {
@@ -361,7 +425,10 @@ async function handOff(
 				operation,
 				walletName: options.walletName || 'Vela',
 				nowMs: Date.now(),
-				nonceHex: randomHex(8)
+				nonceHex: randomHex(8),
+				// Always named (spec 114): SignThis's extension holds a list of
+				// rpIds and takes the first for a request that names none.
+				rpId: options.rpId
 			},
 			idHex
 		);

@@ -14,6 +14,14 @@
  * A step that signs opens SignThis IN the person's press — the browser opens
  * a window only inside one — so every method a button calls to sign starts,
  * before anything is awaited, with {@link KeyChangeDeps.openInPress}.
+ *
+ * **Spec 114: legacy passkeys.** The record carries both sets' rpIds
+ * (`accountAnnotateRecord`): a wallet of `getvela.app` keys adds or replaces
+ * none (C2: never mixed) — it moves to new passkeys instead, in ONE change
+ * on Ethereum that replaces every legacy key and keeps m (C3), signed by the
+ * legacy keys in SignThis's extension (C4). Its founding set is stored first
+ * (after the move Ethereum's owners no longer derive it); then every other
+ * network follows, signed by the legacy keys it still answers to.
  */
 import type { Account } from '#lib/core/generated/Account.ts';
 import type { AccountKey } from '#lib/core/generated/AccountKey.ts';
@@ -54,7 +62,20 @@ export type KeyDraft =
 	| { type: 'add'; name: string; threshold: number }
 	| { type: 'remove'; owner: string; threshold: number }
 	| { type: 'replace'; owner: string; name: string }
-	| { type: 'threshold'; threshold: number };
+	| { type: 'threshold'; threshold: number }
+	/** Spec 114 (C3): `count` new passkeys replace every legacy one, m = `threshold`. */
+	| { type: 'migrate'; count: number; threshold: number };
+
+/** Spec 114 (C1): the rpId of every new passkey. */
+export const NEW_RP_ID = 'signthis.getvela.app';
+
+/** Spec 114 (C4): the legacy rpId. */
+export const LEGACY_RP_ID = 'getvela.app';
+
+/** Is the record's current set of legacy `getvela.app` keys? */
+export function isLegacyRecord(record: AccountRecord): boolean {
+	return (record.rp_id ?? '').toLowerCase() === LEGACY_RP_ID;
+}
 
 /**
  * Why a step did not land: it did not go through (nothing changed there — a
@@ -66,19 +87,21 @@ export type ChangeStage =
 	| { type: 'none' }
 	/** `refusal`: the core's `reason_key` for the draft as it stands, or the last failure. */
 	| { type: 'draft'; draft: KeyDraft; refusal: string | null; failure: StepFailure | null }
-	/** The new passkey is being made on SignThis. */
-	| { type: 'creating'; draft: KeyDraft }
+	/** The new passkey is being made on SignThis (`made` of `total` for a move). */
+	| { type: 'creating'; draft: KeyDraft; made?: number; total?: number }
 	| {
 			type: 'review';
 			draft: KeyDraft;
 			plan: KeyChangePlan;
 			/** The passkey made for an add or a replace — stored once the change lands. */
 			added: AccountKey | null;
+			/** Spec 114: the passkeys made for a move to new passkeys. */
+			addedKeys?: AccountKey[];
 			signing: boolean;
 			failure: StepFailure | null;
 	  }
 	/** Changed on Ethereum. `widens`: the founding keys still control an undeployed network (K7). */
-	| { type: 'changed'; widens: boolean };
+	| { type: 'changed'; widens: boolean; migrated?: boolean };
 
 export type NetworksPhase =
 	{ type: 'idle' } | { type: 'reading' } | { type: 'plans'; plans: NetworkPlan[] };
@@ -96,6 +119,16 @@ export interface KeyChangeDeps {
 	/** Is the account saved to Ethereum? (`readActivation`, cached once active). */
 	activation(address: string): Promise<'active' | 'not_active' | 'unknown'>;
 	readRecord(address: string): Promise<{ outcome: RecordOutcome; record: AccountRecord | null }>;
+	/**
+	 * Spec 114 (C2, C3): the record with what this device knows — both sets'
+	 * rpIds, and the stored founding set when Ethereum's owners no longer
+	 * derive it (`accountAnnotateRecord`).
+	 */
+	annotate(address: string, record: AccountRecord): AccountRecord;
+	/** Spec 114 (C3): keep the record's founding set on the stored account, before a move. */
+	storeFounding(address: string, record: AccountRecord): void;
+	/** Spec 114 (C3): keep the move on the stored account (`accountAfterMigration`). */
+	learnMigration(address: string, resulting: OwnerSet, added: AccountKey[], rpId: string): void;
 	readOwners(address: string, chainId: number): Promise<NetworkReading>;
 	build(record: AccountRecord, change: KeyChange): KeyChangeOutcome;
 	plan(record: AccountRecord, networks: NetworkInput[]): UpdatePlanOutcome;
@@ -120,6 +153,8 @@ export interface KeyChangeDeps {
 		account: Account;
 		label: string;
 		/** The window the press opened is already held. */
+		/** More keys follow in the same window (a move to new passkeys): keep it. */
+		keepWindow?: boolean;
 	}): Promise<AccountKey>;
 	/** Sign and submit `calls` on `chainId`; resolves once the transaction landed. */
 	submit(address: string, chainId: number, calls: SelfCall[]): Promise<unknown>;
@@ -160,20 +195,28 @@ export function widens(draft: KeyDraft, record: AccountRecord): boolean {
 			return draft.threshold > m || isFounding(draft.owner);
 		case 'replace':
 			return isFounding(draft.owner);
+		case 'migrate':
+			return true;
 	}
 }
 
-/** The core's change for a draft, with `key` for an add or a replace. */
-export function changeOf(draft: KeyDraft, key: string): KeyChange {
+/**
+ * The core's change for a draft, with `key` for an add or a replace — a new
+ * passkey is always `signthis.getvela.app`'s (spec 114 C1), and the core
+ * refuses it for a wallet of another rpId (C2) — and `keys` for a move.
+ */
+export function changeOf(draft: KeyDraft, key: string, keys: string[] = []): KeyChange {
 	switch (draft.type) {
 		case 'add':
-			return { type: 'add_key', key, threshold: draft.threshold };
+			return { type: 'add_key', key, threshold: draft.threshold, rp_id: NEW_RP_ID };
 		case 'remove':
 			return { type: 'remove_key', owner: draft.owner, threshold: draft.threshold };
 		case 'replace':
-			return { type: 'replace_key', owner: draft.owner, key };
+			return { type: 'replace_key', owner: draft.owner, key, rp_id: NEW_RP_ID };
 		case 'threshold':
 			return { type: 'change_threshold', threshold: draft.threshold };
+		case 'migrate':
+			return { type: 'migrate_rp_id', keys, threshold: draft.threshold, rp_id: NEW_RP_ID };
 	}
 }
 
@@ -248,7 +291,7 @@ export class KeyChangeController {
 			.catch(() => ({ outcome: { type: 'unreadable' } as RecordOutcome, record: null }));
 		if (!current()) return;
 		if (read.record !== null) {
-			this.record = { type: 'record', record: read.record };
+			this.record = { type: 'record', record: this.deps.annotate(address, read.record) };
 			await this.#readNetworks(generation);
 			return;
 		}
@@ -325,6 +368,24 @@ export class KeyChangeController {
 		this.#begin({ type: 'threshold', threshold: this.#m });
 	}
 
+	/** Spec 114: is the wallet's current set of legacy `getvela.app` passkeys? */
+	get legacy(): boolean {
+		return this.record.type === 'record' && isLegacyRecord(this.record.record);
+	}
+
+	/**
+	 * Spec 114 (C3): "Move to new passkeys" — as many new passkeys as the
+	 * keys Vela signs with now, the same signatures needed.
+	 */
+	startMigrate(): void {
+		if (this.record.type !== 'record' || !this.legacy) return;
+		const signable = this.record.record.current.owners.filter(
+			(o) => o.kind !== 'other' && o.key
+		).length;
+		const count = Math.max(1, signable);
+		this.#begin({ type: 'migrate', count, threshold: Math.min(this.#m, count) });
+	}
+
 	/** The draft's key name, as typed. */
 	setName(name: string): void {
 		const stage = this.stage;
@@ -364,6 +425,10 @@ export class KeyChangeController {
 		if (stage.type !== 'draft' || this.record.type !== 'record' || this.#account === null) return;
 		const record = this.record.record;
 		const draft = stage.draft;
+		if (draft.type === 'migrate') {
+			this.#submitMigrate(record, draft);
+			return;
+		}
 		if (draft.type === 'remove' || draft.type === 'threshold') {
 			this.#review(record, draft, changeOf(draft, ''), null);
 			return;
@@ -398,6 +463,71 @@ export class KeyChangeController {
 		);
 	}
 
+	/**
+	 * Spec 114 (C3), in the press: the founding set must be known (after the
+	 * move Ethereum's owners no longer derive it); the new passkeys are made
+	 * one after another in the window the press opened (each, then its
+	 * proof); then the core builds the one change.
+	 */
+	#submitMigrate(record: AccountRecord, draft: Extract<KeyDraft, { type: 'migrate' }>): void {
+		const stage = this.stage;
+		if (stage.type !== 'draft' || this.#account === null || this.address === null) return;
+		if (record.founding == null) {
+			this.stage = {
+				...stage,
+				refusal: 'settingsModals.keys.change.foundingUnread',
+				failure: null
+			};
+			return;
+		}
+		const total = draft.count;
+		if (!this.#opened(2 * total)) return;
+		const account = this.#account;
+		const address = this.address;
+		this.stage = { type: 'creating', draft, made: 0, total };
+		void (async () => {
+			const made: AccountKey[] = [];
+			for (let i = 0; i < total; i++) {
+				const label = total === 1 ? account.name : `${account.name} ${i + 1}`;
+				made.push(await this.deps.createKey({ account, label, keepWindow: i < total - 1 }));
+				if (this.stage.type === 'creating') this.stage = { ...this.stage, made: i + 1 };
+			}
+			return made;
+		})().then(
+			(made) => {
+				if (this.stage.type !== 'creating' || this.record.type !== 'record') return;
+				const current = this.record.record;
+				// Kept before anything is signed: networks not yet updated answer
+				// to the founding keys, which only this device then knows.
+				this.deps.storeFounding(address, current);
+				const change = changeOf(
+					draft,
+					'',
+					made.map((k) => k.public_key_hex)
+				);
+				const built = this.deps.build(current, change);
+				if (built.type === 'refused') {
+					this.stage = { type: 'draft', draft, refusal: built.reason_key, failure: null };
+					return;
+				}
+				this.stage = {
+					type: 'review',
+					draft,
+					plan: built.plan,
+					added: null,
+					addedKeys: made,
+					signing: false,
+					failure: null
+				};
+				this.deps.prepareDoor(address);
+			},
+			(error: unknown) => {
+				if (this.stage.type !== 'creating') return;
+				this.stage = { type: 'draft', draft, refusal: null, failure: this.deps.failureOf(error) };
+			}
+		);
+	}
+
 	#review(
 		record: AccountRecord,
 		draft: KeyDraft,
@@ -426,8 +556,18 @@ export class KeyChangeController {
 		void this.deps.submit(address, RECORD_CHAIN_ID, stage.plan.calls).then(
 			() => {
 				if (this.address !== address) return;
-				this.deps.learn(address, stage.plan.resulting, stage.added);
-				this.stage = { type: 'changed', widens: widens(stage.draft, record) };
+				const migrated = stage.draft.type === 'migrate';
+				if (migrated) {
+					this.deps.learnMigration(
+						address,
+						stage.plan.resulting,
+						stage.addedKeys ?? [],
+						stage.plan.resulting_rp_id ?? NEW_RP_ID
+					);
+				} else {
+					this.deps.learn(address, stage.plan.resulting, stage.added);
+				}
+				this.stage = { type: 'changed', widens: widens(stage.draft, record), migrated };
 				this.runs = {};
 				this.guided = false;
 				void this.#load(true);

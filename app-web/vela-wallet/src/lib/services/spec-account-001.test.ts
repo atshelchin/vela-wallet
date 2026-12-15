@@ -158,8 +158,12 @@ describe('the WebAuthn options are the specified ones', () => {
 
 	const w = parameters.webauthn;
 
-	it('the relying party on getvela.app is the specified one', () => {
-		expect(relyingPartyId()).toBe(w.rpIdDefault);
+	it('the relying party on wallet.getvela.app is the legacy one; every new passkey is signthis.getvela.app (spec 114)', () => {
+		// The wallet's own host is under getvela.app — the legacy keys' rpId —
+		// and asks the browser nothing for it (spec 113); new keys are
+		// SignThis's own host's.
+		expect(w.legacyRpIds).toContain(relyingPartyId());
+		expect(w.rpId).toBe('signthis.getvela.app');
 	});
 
 	/*

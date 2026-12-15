@@ -4,11 +4,15 @@
  */
 import type { Account } from '#lib/core/generated/Account.ts';
 import {
+	accountAfterMigration,
+	accountAnnotateRecord,
 	accountThreshold,
 	accountWithCurrent,
+	accountWithRecord,
 	keyChangeBuild,
 	networkUpdatePlan
 } from '#lib/core/keys.ts';
+import { forgetSigners } from '#lib/services/signers.ts';
 import { PasskeyError } from '#lib/onboarding/core/passkey.ts';
 import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 import { readAccountRecord } from '#lib/services/account-record.ts';
@@ -57,6 +61,24 @@ export function failureOf(error: unknown): StepFailure | null {
 export const browserKeyChangeDeps: KeyChangeDeps = {
 	activation: (address) => readActivation(address),
 	readRecord: (address) => readAccountRecord(address),
+	annotate: (address, record) => {
+		const stored = storedAccount(address);
+		return stored === undefined ? record : accountAnnotateRecord(stored, record);
+	},
+	storeFounding: (address, record) => {
+		const stored = storedAccount(address);
+		if (stored === undefined || record.founding == null) return;
+		const next = accountWithRecord(stored, record);
+		if (next !== null) session.accountKeysKnown(address, next);
+	},
+	learnMigration: (address, resulting, added, rpId) => {
+		const stored = storedAccount(address);
+		if (stored === undefined) return;
+		const next = accountAfterMigration(stored, resulting, added, rpId);
+		if (next !== null) session.accountKeysKnown(address, next);
+		// Every network's owners are read again, for the new keys' rpId.
+		forgetSigners(address);
+	},
 	readOwners: (address, chainId) => readNetworkOwners(address, chainId),
 	build: (record, change) => keyChangeBuild(record, change),
 	plan: (record, networks) => networkUpdatePlan(record, networks),
@@ -76,8 +98,9 @@ export const browserKeyChangeDeps: KeyChangeDeps = {
 		try {
 			return await createAccountKey(input);
 		} finally {
-			// A window the press held for a key that was never asked for.
-			if (signThisWindowHeld()) releaseSignThisWindow();
+			// A window the press held for a key that was never asked for —
+			// unless more keys follow in it (a move to new passkeys).
+			if (!input.keepWindow && signThisWindowHeld()) releaseSignThisWindow();
 		}
 	},
 	submit: async (address, chainId, calls) => {

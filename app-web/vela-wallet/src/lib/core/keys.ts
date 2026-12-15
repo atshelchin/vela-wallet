@@ -80,6 +80,45 @@ export function accountWithCurrent(
 	return out === undefined ? null : (JSON.parse(out) as Account);
 }
 
+/**
+ * Spec 114 (C3): the stored account once its migration to keys of `rpId`
+ * confirmed on Ethereum — the founding set keeps its rpId, the first new key
+ * signs from now on.
+ */
+export function accountAfterMigration(
+	account: Account,
+	resulting: OwnerSet,
+	added: AccountKey[],
+	rpId: string
+): Account | null {
+	const out = wasm.accountAfterMigration(
+		JSON.stringify(account),
+		JSON.stringify(resulting),
+		JSON.stringify(added),
+		rpId
+	);
+	return out === undefined ? null : (JSON.parse(out) as Account);
+}
+
+/** Spec 114 (C2): the rpId a request to `signers` names for this account. */
+export function accountRpIdOfSigners(account: Account | object, signers: OwnerSet): string | null {
+	return wasm.accountRpIdOfSigners(JSON.stringify(account), JSON.stringify(signers)) ?? null;
+}
+
+/**
+ * Spec 114 (C2, C3): Ethereum's record with what this device knows — both
+ * sets' rpIds, and the stored founding set when the record could not read one
+ * (it must make the address). What a key change and a network plan are built
+ * from.
+ */
+export function accountAnnotateRecord(
+	account: Account | object,
+	record: AccountRecord
+): AccountRecord {
+	const out = wasm.accountAnnotateRecord(JSON.stringify(account), JSON.stringify(record));
+	return out === undefined ? record : (JSON.parse(out) as AccountRecord);
+}
+
 export function accountWithDeploymentBlock(account: Account, block: number): Account | null {
 	const out = wasm.accountWithDeploymentBlock(JSON.stringify(account), block);
 	return out === undefined ? null : (JSON.parse(out) as Account);

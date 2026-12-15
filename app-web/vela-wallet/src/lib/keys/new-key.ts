@@ -107,8 +107,13 @@ function randomHex(n: number): string {
 	return hex(crypto.getRandomValues(new Uint8Array(n)));
 }
 
+/** Spec 114 (C1): the rpId every new passkey is made under. */
+export const NEW_RP_ID = 'signthis.getvela.app';
+
 /**
- * A new passkey for `account`, called `label`, proved to sign. On SignThis
+ * A new passkey for `account`, called `label`, proved to sign — always
+ * under `signthis.getvela.app` (spec 114 C1): a legacy wallet takes one only
+ * in its move to new passkeys (C2: never mixed). On SignThis
  * the window must already be held for two requests (opened in the press).
  * Throws as a ceremony does — the person's no, or why not — and
  * {@link KeyProofError} for a key that does not prove itself.
@@ -129,7 +134,9 @@ export async function createAccountKey(input: {
 					walletName: account.name || 'Vela',
 					nowMs: Date.now(),
 					nonceHex: randomHex(8),
-					rpId: account.signing_domain || null
+					// Spec 114 (C1): every new passkey is signthis.getvela.app's,
+					// named explicitly (the extension holds a list of rpIds).
+					rpId: NEW_RP_ID
 				},
 				idHex
 			);

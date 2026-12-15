@@ -1,7 +1,6 @@
 # 112 — An account's keys can change, and its threshold can be more than one
 
-**Status:** owner-approved direction (2026-12-15); design decisions below are best practice under the core
-principle, recorded before the build. Branch `feat/slim-vela`.
+**Status:** owner-approved (2026-12-15), design included ("可以，按这个方案开始做"). Branch `feat/slim-vela`.
 
 ## The ask (owner, 2026-12-15)
 
@@ -20,6 +19,8 @@ principle, recorded before the build. Branch `feat/slim-vela`.
 |---|---|
 | D1 | (2026-12-15) **Threshold m of n, default 1.** Chosen at creation, 1 ≤ m ≤ n ≤ 7. |
 | D2 | (2026-12-15) **Owners and threshold can be changed** by the account itself, signed by m of its current keys — the delivery of principle 4.6. |
+| D3 | (2026-12-15) **Every change of owners or threshold is made on Ethereum mainnet first**; every other network follows it (K5, K6). A standing principle, like the save to Ethereum (spec 111 D16). |
+| D4 | (2026-12-15) **The web wallet creates m-of-n wallets and signs with them** (collecting m signatures), not only the core and the specification. |
 
 ## Best-practice decisions
 

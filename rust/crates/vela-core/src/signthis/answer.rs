@@ -193,15 +193,16 @@ pub fn accept(
         return Err(AnswerError::WrongKind);
     }
     let assertion = get_assertion(request, answer)?;
-    let key = keys
-        .iter()
-        .find(|key| {
-            key.credential_id
-                .trim_start_matches("0x")
-                .eq_ignore_ascii_case(&assertion.credential_id_hex)
-        })
-        .ok_or(AnswerError::ForeignKey)?;
-    let point = from_hex(&key.public_key_hex)
+    let id_of = |key: &WalletKey| key.credential_id.trim().trim_start_matches("0x").to_owned();
+    let named = keys.iter().find(|key| {
+        let id = id_of(key);
+        !id.is_empty() && id.eq_ignore_ascii_case(&assertion.credential_id_hex)
+    });
+    let key_hex = match named {
+        Some(key) => key.public_key_hex.clone(),
+        None => unnamed_key(request, &assertion, keys)?,
+    };
+    let point = from_hex(&key_hex)
         .map_err(|_| AnswerError::Malformed("the account's key is not hex".into()))?;
     let verifying = VerifyingKey::from_sec1_bytes(&point)
         .map_err(|_| AnswerError::Malformed("the account's key is not a P-256 point".into()))?;
@@ -218,7 +219,45 @@ pub fn accept(
         signature_der: signature.to_der().as_bytes().to_vec(),
         authenticator_data: assertion.authenticator_data,
         client_data_json: assertion.client_data_json,
+        public_key_hex: crate::safe_config::normalized_key(&key_hex),
     })
+}
+
+/// Spec 112 (B12): rule 8 for a key the account holds but this device knows
+/// by its public key only — added on another device, never seen signing
+/// here (`keys` lists it with no credential id). The request named no
+/// credentials (it could not name this one); the signature's own key,
+/// recovered from it as sign-in recovers a key (spec 111 B14), must be
+/// exactly one such key. Anything else is [`AnswerError::ForeignKey`].
+fn unnamed_key(
+    request: &SignThisRequest,
+    assertion: &Discovered,
+    keys: &[WalletKey],
+) -> Result<String, AnswerError> {
+    let unnamed: Vec<String> = keys
+        .iter()
+        .filter(|key| key.credential_id.trim().trim_start_matches("0x").is_empty())
+        .map(|key| crate::safe_config::normalized_key(&key.public_key_hex))
+        .collect();
+    if unnamed.is_empty() || !request.credentials.is_empty() {
+        return Err(AnswerError::ForeignKey);
+    }
+    let candidates = webauthn::recover_candidates(&crate::types::WebAuthnAssertion {
+        authenticator_data: assertion.authenticator_data.clone(),
+        client_data_json: assertion.client_data_json.clone(),
+        signature_der: assertion.signature_der.clone(),
+    })
+    .map_err(|_| AnswerError::BadSignature)?;
+    let mut hits: Vec<String> = candidates
+        .iter()
+        .map(|c| crate::safe_config::normalized_key(c))
+        .filter(|c| unnamed.contains(c))
+        .collect();
+    hits.dedup();
+    match hits.as_slice() {
+        [one] => Ok(one.clone()),
+        _ => Err(AnswerError::ForeignKey),
+    }
 }
 
 /// [`accept`] for a shell that signs `digest` with the answer (B1): refused

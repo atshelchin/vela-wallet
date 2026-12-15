@@ -1108,6 +1108,121 @@ pub fn record_step(
     }))
 }
 
+// ---------------------------------------------------------------------------
+// The deployment block, found (spec 112 B13)
+// ---------------------------------------------------------------------------
+
+/// No Vela account has code at or before this Ethereum block: Safe v1.4.1's
+/// SafeProxyFactory, which every Vela account is created by, was deployed
+/// after it. The search checks it rather than trusting it.
+pub const DEPLOYMENT_SEARCH_FLOOR: u64 = 16_000_000;
+
+/// The reads [`deployment_block_step`] can take at most: the head, the floor
+/// and ⌈log₂(head − floor)⌉ probes — 30 covers a head past 1 billion.
+pub const DEPLOYMENT_SEARCH_MAX_ROUNDS: u32 = 40;
+
+/// One step of [`deployment_block_step`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum DeploymentBlockStep {
+    Ask {
+        requests: Vec<LookupRequest>,
+    },
+    /// The first block with the account's code, or `None`: a read went
+    /// unanswered or was refused (a node without archive state), or the
+    /// answers do not bracket one block.
+    Done {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        block: Option<u64>,
+    },
+}
+
+fn hex_quantity(body: Option<&str>) -> Option<u64> {
+    let hex = body?.trim().strip_prefix("0x")?;
+    if hex.is_empty() || hex.len() > 16 {
+        return None;
+    }
+    u64::from_str_radix(hex, 16).ok()
+}
+
+/// Spec 112 (B13): the block on Ethereum the account at `address` was
+/// deployed in — where its `SafeSetup` is read when the founding set cannot be
+/// derived (B1) — found by bisecting `eth_getCode(address, block)` between
+/// [`DEPLOYMENT_SEARCH_FLOOR`] (no code) and the head (code). One read per
+/// round, each the transcript's next; an unanswered or refused read ends the
+/// search with no block, never a guess. Public nodes that keep no old state
+/// refuse such reads: the caller then says the founding set cannot be read
+/// right now.
+#[must_use]
+pub fn deployment_block_step(address: &str, answers: &[LookupAnswer]) -> DeploymentBlockStep {
+    let none = DeploymentBlockStep::Done { block: None };
+    let Some(account) = normalized_address(address) else {
+        return none;
+    };
+    let answer = |id: &str| answers.iter().find(|a| a.id == id);
+    let ask = |request: LookupRequest| DeploymentBlockStep::Ask {
+        requests: vec![request],
+    };
+    let probe = |block: u64| LookupRequest::GetCodeAt {
+        id: format!("code@{block}"),
+        chain_id: CONFIG_CHAIN_ID,
+        address: account.clone(),
+        block,
+    };
+    // Does `block` hold code? `Err` = no answer: the search ends.
+    let code_at = |block: u64| -> Option<Result<bool, ()>> {
+        let a = answer(&format!("code@{block}"))?;
+        if a.outcome != LookupOutcome::Ok {
+            return Some(Err(()));
+        }
+        Some(has_code(a.body.as_deref()).ok_or(()))
+    };
+    let Some(head) = answer("head") else {
+        return ask(LookupRequest::BlockNumber {
+            id: "head".to_owned(),
+            chain_id: CONFIG_CHAIN_ID,
+        });
+    };
+    let Some(head) = (head.outcome == LookupOutcome::Ok)
+        .then(|| hex_quantity(head.body.as_deref()))
+        .flatten()
+    else {
+        return none;
+    };
+    if head <= DEPLOYMENT_SEARCH_FLOOR {
+        return none;
+    }
+    match code_at(head) {
+        None => return ask(probe(head)),
+        Some(Ok(true)) => {}
+        Some(_) => return none,
+    }
+    match code_at(DEPLOYMENT_SEARCH_FLOOR) {
+        None => return ask(probe(DEPLOYMENT_SEARCH_FLOOR)),
+        Some(Ok(false)) => {}
+        Some(_) => return none,
+    }
+    let (mut lo, mut hi) = (DEPLOYMENT_SEARCH_FLOOR, head);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        match code_at(mid) {
+            None => return ask(probe(mid)),
+            Some(Ok(true)) => hi = mid,
+            Some(Ok(false)) => lo = mid,
+            Some(Err(())) => return none,
+        }
+    }
+    DeploymentBlockStep::Done { block: Some(hi) }
+}
+
+/// [`deployment_block_step`] over JSON, for the bindings.
+#[must_use]
+pub fn deployment_block_step_json(address: &str, answers_json: &str) -> String {
+    let answers: Vec<LookupAnswer> = serde_json::from_str(answers_json).unwrap_or_default();
+    serde_json::to_string(&deployment_block_step(address, &answers))
+        .unwrap_or_else(|_| r#"{"type":"done"}"#.to_owned())
+}
+
 /// [`record_step`] over JSON, for the bindings: `answers_json` is a
 /// `LookupAnswer[]`; the answer is `{type: "ask", requests}` |
 /// `{type: "done", outcome}`.
@@ -1344,6 +1459,9 @@ mod tests {
         move |request| match request {
             LookupRequest::GetCode { id, .. } => ok(id, "0x6080"),
             LookupRequest::GetLogs { id, .. } => ok(id, &c.setup_logs),
+            LookupRequest::BlockNumber { .. } | LookupRequest::GetCodeAt { .. } => {
+                unreachable!("not a record read")
+            }
             LookupRequest::EthCall { id, to, data, .. } => match id.as_str() {
                 OWNERS_ID => ok(id, &owners_result(&c.owners)),
                 THRESHOLD_ID => ok(id, &uint_result(c.threshold)),
@@ -1664,7 +1782,9 @@ mod tests {
                             | LookupRequest::EthCall { chain_id, .. } => {
                                 assert_eq!(*chain_id, 8453);
                             }
-                            LookupRequest::GetLogs { .. } => unreachable!(),
+                            LookupRequest::GetLogs { .. }
+                            | LookupRequest::BlockNumber { .. }
+                            | LookupRequest::GetCodeAt { .. } => unreachable!(),
                         }
                         answers.push(oracle(&c)(r));
                     }

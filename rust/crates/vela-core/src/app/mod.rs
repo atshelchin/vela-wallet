@@ -276,6 +276,33 @@ pub struct Account {
     /// reads `false`, and `false` is not written.
     #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
     pub activated: bool,
+    /// Spec 112: the keys and m the address was made from — what every
+    /// network where the account is not deployed answers to (K6, K7).
+    /// `None` when this device has not read it (a sign-in whose record could
+    /// not name it, B1); a record written before spec 112 reads as its keys
+    /// with m = 1, which every account made before then was.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub founding: Option<StoredFounding>,
+    /// Spec 112: the owners and m on Ethereum as this device last read or
+    /// made them — `None` while they are still the founding set. Ethereum
+    /// decides (K3); this is what the device knows without asking.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub current: Option<crate::safe_config::OwnerSet>,
+    /// Spec 112: the Ethereum block the account was deployed in, when known
+    /// (its own deploying operation's receipt, or found by
+    /// [`crate::safe_config::deployment_block_step`]) — where `SafeSetup` is
+    /// read when the founding set cannot be derived (B1).
+    #[cfg_attr(feature = "bindings", ts(optional = nullable, type = "number"))]
+    pub deployment_block: Option<u64>,
+}
+
+/// Spec 112: the founding set as an account stores it — keys in founding
+/// order (key 0 first), uncompressed `04‖x‖y` lowercase hex, and m.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct StoredFounding {
+    pub keys: Vec<String>,
+    pub threshold: u32,
 }
 
 /// Spec 111: the stored account with its activation cached — `activated`
@@ -287,6 +314,119 @@ pub fn account_with_activation_json(account_json: &str, activation: &str) -> Opt
     let mut account: Account = serde_json::from_str(account_json).ok()?;
     if activation::activation_of_wire(activation).is_active() {
         account.activated = true;
+    }
+    serde_json::to_string(&account).ok()
+}
+
+/// Spec 112: what a stored account says about its keys, for the shells —
+/// m, whether it signs as before m-of-n (nothing read first), its founding
+/// set and current set as known here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct AccountKeysState {
+    pub threshold: u32,
+    pub signs_plainly: bool,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub founding: Option<StoredFounding>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub current: Option<crate::safe_config::OwnerSet>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable, type = "number"))]
+    pub deployment_block: Option<u64>,
+}
+
+/// Spec 112: [`AccountKeysState`] of a stored account's JSON — `None` for a
+/// record this build cannot read.
+#[must_use]
+pub fn account_keys_state_json(account_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    serde_json::to_string(&AccountKeysState {
+        threshold: account.threshold(),
+        signs_plainly: account.signs_plainly(),
+        founding: account.founding.clone(),
+        current: account.current.clone(),
+        deployment_block: account.deployment_block,
+    })
+    .ok()
+}
+
+/// Spec 112: [`Account::signers_for`] over JSON — the `OwnerSet` that checks
+/// a signature on a network read as `reading_json` (a `NetworkReading`), or
+/// `None`.
+#[must_use]
+pub fn account_signers_json(account_json: &str, reading_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let reading: crate::safe_config::NetworkReading = serde_json::from_str(reading_json).ok()?;
+    serde_json::to_string(&account.signers_for(&reading)?).ok()
+}
+
+/// Spec 112: [`Account::with_record`] over JSON (`record_json` an
+/// `AccountRecord` for this account's address) — `None` for a record this
+/// build cannot read or one for another address.
+#[must_use]
+pub fn account_with_record_json(account_json: &str, record_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let record: crate::safe_config::AccountRecord = serde_json::from_str(record_json).ok()?;
+    if !record.address.eq_ignore_ascii_case(account.address.trim()) {
+        return None;
+    }
+    serde_json::to_string(&account.with_record(&record)).ok()
+}
+
+/// Spec 112: [`Account::with_current`] over JSON — `resulting_json` the key
+/// change's resulting `OwnerSet`, `added_json` the `AccountKey` it added (or
+/// empty).
+#[must_use]
+pub fn account_with_current_json(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: Option<&str>,
+) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let resulting: crate::safe_config::OwnerSet = serde_json::from_str(resulting_json).ok()?;
+    let added = match added_json.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(json) => Some(serde_json::from_str::<AccountKey>(json).ok()?),
+        None => None,
+    };
+    serde_json::to_string(&account.with_current(&resulting, added)).ok()
+}
+
+/// Spec 112 (B18): does the assertion (`Assertion` JSON) verify under
+/// `public_key_hex`, in a form Safe's verifier accepts? The proof a key added
+/// on the Keys screen gives before the change is built — the same rule a key
+/// made at creation passes.
+#[must_use]
+pub fn assertion_signed_by_json(assertion_json: &str, public_key_hex: &str) -> bool {
+    serde_json::from_str::<Assertion>(assertion_json)
+        .is_ok_and(|a| create_wallet::signed_by(&a, public_key_hex))
+}
+
+/// Spec 112: the stored account with the block it was deployed in on
+/// Ethereum — `None` for a record this build cannot read.
+#[must_use]
+pub fn account_with_deployment_block_json(account_json: &str, block: u64) -> Option<String> {
+    let mut account: Account = serde_json::from_str(account_json).ok()?;
+    account.deployment_block = Some(block);
+    serde_json::to_string(&account).ok()
+}
+
+/// Spec 112 (B12): the stored account with `credential_id` learned for the
+/// key `public_key_hex` — a key added on another device, first seen signing
+/// here. Unchanged when the key is not listed or already has an id.
+#[must_use]
+pub fn account_with_credential_json(
+    account_json: &str,
+    public_key_hex: &str,
+    credential_id: &str,
+) -> Option<String> {
+    let mut account: Account = serde_json::from_str(account_json).ok()?;
+    let wanted = crate::safe_config::normalized_key(public_key_hex);
+    if !credential_id.trim().is_empty() && !account.matches_credential(credential_id) {
+        if let Some(key) = account.keys.iter_mut().find(|k| {
+            k.credential_id.is_empty()
+                && crate::safe_config::normalized_key(&k.public_key_hex) == wanted
+        }) {
+            key.credential_id = credential_id.trim().to_owned();
+        }
     }
     serde_json::to_string(&account).ok()
 }
@@ -530,7 +670,251 @@ impl Account {
     /// Does this credential belong to the wallet — as the legacy sole key or
     /// as any founding member?
     pub(crate) fn matches_credential(&self, credential_id: &str) -> bool {
-        self.id == credential_id || self.keys.iter().any(|k| k.credential_id == credential_id)
+        !credential_id.is_empty()
+            && (self.id == credential_id
+                || self.keys.iter().any(|k| k.credential_id == credential_id))
+    }
+
+    /// Spec 112: m on Ethereum as this device knows it — the current set's,
+    /// else the founding set's, else 1.
+    #[must_use]
+    pub fn threshold(&self) -> u32 {
+        self.current
+            .as_ref()
+            .map(|set| set.threshold)
+            .or_else(|| self.founding.as_ref().map(|f| f.threshold))
+            .unwrap_or(1)
+            .max(1)
+    }
+
+    /// Spec 112: the account signs exactly as every account did before
+    /// m-of-n — one key, the founding owners everywhere — so nothing about
+    /// its owners is read before it signs: m = 1 and its keys never changed
+    /// as far as this device knows.
+    #[must_use]
+    pub fn signs_plainly(&self) -> bool {
+        self.current.is_none() && self.founding.as_ref().is_some_and(|f| f.threshold == 1)
+    }
+
+    /// Spec 112: the founding set as the record walk names it.
+    #[must_use]
+    pub fn founding_set(&self) -> Option<crate::safe_config::FoundingSet> {
+        self.founding
+            .as_ref()
+            .map(|f| crate::safe_config::FoundingSet {
+                keys: f.keys.clone(),
+                threshold: f.threshold,
+                source: crate::safe_config::FoundingSource::Derived,
+            })
+    }
+
+    /// Spec 112 (K6, K9): the owners that check a signature on a network as
+    /// `reading` found it — that network's owners, each resolved to a key
+    /// this account knows (key 0 for the shared signer, a stored key whose
+    /// signer proxy it is, else an owner Vela cannot sign with), or, where
+    /// the account is not deployed, the founding set. `None` when that cannot
+    /// be said: a reading that is not an answer, or an undeployed network and
+    /// a founding set this device has not read.
+    #[must_use]
+    pub fn signers_for(
+        &self,
+        reading: &crate::safe_config::NetworkReading,
+    ) -> Option<crate::safe_config::OwnerSet> {
+        use crate::safe_config::{NetworkReading, Owner, OwnerKind, OwnerSet};
+        match reading {
+            NetworkReading::NotDeployed => self
+                .founding_set()
+                .map(|f| crate::safe_keys::founding_signers(&f)),
+            NetworkReading::Deployed { owners, threshold } => {
+                let mut known: Vec<String> = self
+                    .key_hexes()
+                    .iter()
+                    .map(|k| crate::safe_config::normalized_key(k))
+                    .collect();
+                for key in self.founding.iter().flat_map(|f| f.keys.iter()) {
+                    if !known.contains(key) {
+                        known.push(key.clone());
+                    }
+                }
+                let key0 = known.first().cloned();
+                let shared = safe::WEBAUTHN_SIGNER.to_ascii_lowercase();
+                let owners = owners
+                    .iter()
+                    .map(|address| {
+                        let address = address.to_ascii_lowercase();
+                        if address == shared {
+                            return Owner {
+                                address,
+                                kind: OwnerKind::SharedSigner,
+                                key: key0.clone(),
+                            };
+                        }
+                        let key = known.iter().find(|k| {
+                            crate::safe_config::proxy_of_key(k).as_deref() == Some(address.as_str())
+                        });
+                        match key {
+                            Some(key) => Owner {
+                                address,
+                                kind: OwnerKind::SignerProxy,
+                                key: Some(key.clone()),
+                            },
+                            None => Owner {
+                                address,
+                                kind: OwnerKind::Other,
+                                key: None,
+                            },
+                        }
+                    })
+                    .collect();
+                Some(OwnerSet {
+                    owners,
+                    threshold: *threshold,
+                })
+            }
+            NetworkReading::Unreadable | NetworkReading::NotASafe => None,
+        }
+    }
+
+    /// Spec 112 (K3): this account as Ethereum's record has it — the
+    /// founding set when the record names it, the current set (`None` again
+    /// once it is the founding set), and every current key Vela can sign
+    /// with that the stored list does not hold yet, added after the founding
+    /// keys with no credential id (this device has not seen it sign; a
+    /// signature by it is found by its key, B12). An added key that is no
+    /// longer an owner leaves the list; key 0 and the founding keys never do.
+    #[must_use]
+    pub fn with_record(mut self, record: &crate::safe_config::AccountRecord) -> Self {
+        if let Some(founding) = &record.founding {
+            self.founding = Some(StoredFounding {
+                keys: founding.keys.clone(),
+                threshold: founding.threshold,
+            });
+        }
+        let unchanged = record.unchanged() == Some(true);
+        self.current = (!unchanged).then(|| record.current.clone());
+        let current = record.current.clone();
+        self.apply_current_keys(&current);
+        self
+    }
+
+    /// Spec 112: this account once a key change confirmed on Ethereum —
+    /// `resulting` is the plan's current set, and `added` the key it added
+    /// (with the credential id and name this device made it with).
+    #[must_use]
+    pub fn with_current(
+        mut self,
+        resulting: &crate::safe_config::OwnerSet,
+        added: Option<AccountKey>,
+    ) -> Self {
+        let founding_owners = self.founding.as_ref().and_then(|f| {
+            crate::safe_config::founding_owner_addresses(&f.keys).map(|a| (a, f.threshold))
+        });
+        let unchanged = founding_owners.is_some_and(|(mut then, m)| {
+            let mut now = resulting.addresses();
+            now.sort();
+            then.sort();
+            now == then && m == resulting.threshold
+        });
+        self.current = (!unchanged).then(|| resulting.clone());
+        if let Some(added) = added {
+            let key = crate::safe_config::normalized_key(&added.public_key_hex);
+            if !self
+                .keys
+                .iter()
+                .any(|k| crate::safe_config::normalized_key(&k.public_key_hex) == key)
+            {
+                if self.keys.is_empty() {
+                    self.keys = self.legacy_key_row();
+                }
+                self.keys.push(AccountKey {
+                    public_key_hex: key,
+                    ..added
+                });
+            }
+        }
+        self.apply_current_keys(resulting);
+        self
+    }
+
+    /// A legacy one-key record's sole key as a row, so a list can grow.
+    fn legacy_key_row(&self) -> Vec<AccountKey> {
+        vec![AccountKey {
+            credential_id: self.id.clone(),
+            public_key_hex: self.public_key_hex.clone(),
+            name: self.name.clone(),
+            transports: String::new(),
+            signer_origin: None,
+        }]
+    }
+
+    /// The stored list follows `current`: a current key it lacks is added,
+    /// an added key no longer current is dropped; founding keys stay.
+    fn apply_current_keys(&mut self, current: &crate::safe_config::OwnerSet) {
+        let norm = crate::safe_config::normalized_key;
+        // A founding set this device has not read: nothing is dropped, since
+        // any stored key may be one of it.
+        let Some(founding) = self.founding.as_ref().map(|f| f.keys.clone()) else {
+            let missing: Vec<String> = current
+                .signable()
+                .iter()
+                .filter_map(|o| o.key.clone())
+                .filter(|k| !self.key_hexes().iter().any(|h| norm(h) == *k))
+                .collect();
+            if !missing.is_empty() && self.keys.is_empty() {
+                self.keys = self.legacy_key_row();
+            }
+            for key in missing {
+                self.keys.push(AccountKey {
+                    credential_id: String::new(),
+                    public_key_hex: key,
+                    name: String::new(),
+                    transports: String::new(),
+                    signer_origin: None,
+                });
+            }
+            return;
+        };
+        let current_keys: Vec<String> = current
+            .signable()
+            .iter()
+            .filter_map(|o| o.key.clone())
+            .collect();
+        let missing: Vec<String> = current_keys
+            .iter()
+            .filter(|k| !self.key_hexes().iter().any(|h| norm(h) == **k))
+            .cloned()
+            .collect();
+        if missing.is_empty()
+            && self.keys.iter().enumerate().all(|(i, k)| {
+                let k = norm(&k.public_key_hex);
+                i == 0 || founding.contains(&k) || current_keys.contains(&k)
+            })
+        {
+            return;
+        }
+        if self.keys.is_empty() {
+            self.keys = self.legacy_key_row();
+        }
+        let keep: Vec<AccountKey> = self
+            .keys
+            .iter()
+            .enumerate()
+            .filter(|(i, k)| {
+                let k = norm(&k.public_key_hex);
+                *i == 0 || founding.contains(&k) || current_keys.contains(&k)
+            })
+            .map(|(_, k)| k.clone())
+            .collect();
+        self.keys = keep;
+        for key in missing {
+            self.keys.push(AccountKey {
+                credential_id: String::new(),
+                public_key_hex: key,
+                name: String::new(),
+                transports: String::new(),
+                signer_origin: None,
+            });
+        }
     }
 }
 
@@ -626,6 +1010,15 @@ impl<'de> Deserialize<'de> for Account {
             /// Spec 111. Read loosely: anything but `true` is "not known".
             #[serde(default)]
             activated: Option<serde_json::Value>,
+            /// Spec 112. Absent beside an absent `current`: a record from
+            /// before m-of-n — its keys, m = 1. One this build cannot read is
+            /// not known (`None`), never guessed.
+            #[serde(default)]
+            founding: Option<serde_json::Value>,
+            #[serde(default)]
+            current: Option<serde_json::Value>,
+            #[serde(default)]
+            deployment_block: Option<serde_json::Value>,
         }
         let w = Wire::deserialize(d)?;
         let identity = match w.identity {
@@ -651,6 +1044,28 @@ impl<'de> Deserialize<'de> for Account {
             signing_venue: crate::signing_venue::SigningVenue::InVela,
             identity,
             activated: w.activated.and_then(|v| v.as_bool()).unwrap_or(false),
+            founding: None,
+            current: w
+                .current
+                .and_then(|raw| serde_json::from_value::<crate::safe_config::OwnerSet>(raw).ok())
+                .filter(|set| set.threshold >= 1),
+            deployment_block: w.deployment_block.and_then(|v| v.as_u64()),
+        };
+        account.founding = match w.founding {
+            Some(raw) => serde_json::from_value::<StoredFounding>(raw)
+                .ok()
+                .filter(|f| !f.keys.is_empty() && f.threshold >= 1),
+            // Spec 112 migration: every account stored before m-of-n was made
+            // from exactly its keys with m = 1, and its keys could not change.
+            None if account.current.is_none() => Some(StoredFounding {
+                keys: account
+                    .key_hexes()
+                    .iter()
+                    .map(|k| crate::safe_config::normalized_key(k))
+                    .collect(),
+                threshold: 1,
+            }),
+            None => None,
         };
         let stored = w
             .signing_venue
@@ -886,6 +1301,12 @@ impl Serialize for Account {
             identity: crate::registry_resolve::Identity,
             #[serde(skip_serializing_if = "std::ops::Not::not")]
             activated: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            founding: Option<&'a StoredFounding>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            current: Option<&'a crate::safe_config::OwnerSet>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            deployment_block: Option<u64>,
         }
         let copy = self
             .sign_in_key
@@ -909,6 +1330,9 @@ impl Serialize for Account {
             signed_in_with: copy,
             identity: self.identity,
             activated: self.activated,
+            founding: self.founding.as_ref(),
+            current: self.current.as_ref(),
+            deployment_block: self.deployment_block,
         }
         .serialize(s)
     }
@@ -1258,13 +1682,18 @@ pub(crate) fn public_key_hex_from_attestation(
 /// The counterfactual Safe address for a founding key set — the wallet's
 /// identity. Byte-identical to `safe::compute_safe_address` for a single key (the release-gated
 /// `compute_safe_address_multi` N=1 equivalence); `keys[0]` is the pinned
-/// shared-signer key, the rest are canonically ordered inside.
-pub(crate) fn address_from_public_key_hexes(hexes: &[String]) -> Result<String, CoreError> {
+/// shared-signer key, the rest are canonically ordered inside. Spec 112 (K2):
+/// with threshold `threshold` (m), which the address commits to; m = 1 is
+/// every address made before.
+pub(crate) fn address_from_public_key_hexes_m(
+    hexes: &[String],
+    threshold: u32,
+) -> Result<String, CoreError> {
     let keys = hexes
         .iter()
         .map(|hex| safe::parse_public_key(hex))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(safe::compute_safe_address_multi(&keys)?.address)
+    Ok(safe::compute_safe_address_m_of_n(&keys, threshold as usize)?.address)
 }
 
 impl Assertion {
@@ -1410,6 +1839,12 @@ mod tests {
             signing_venue: crate::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
             activated: false,
+            founding: Some(StoredFounding {
+                keys: vec!["04ab".to_owned(), "04ab".to_owned()],
+                threshold: 1,
+            }),
+            current: None,
+            deployment_block: None,
         }
     }
 

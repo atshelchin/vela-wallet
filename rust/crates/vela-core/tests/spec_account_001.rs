@@ -1053,6 +1053,9 @@ fn record_case(label: &str, address: &str, block: Option<u64>, chain: &ChainStat
                             json!({"method": "eth_getCode", "params": [address, "latest"]}),
                             code.clone(),
                         ),
+                        LookupRequest::BlockNumber { .. } | LookupRequest::GetCodeAt { .. } => {
+                            unreachable!("the record walk never searches for the block")
+                        }
                         LookupRequest::GetLogs {
                             address,
                             topics,

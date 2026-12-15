@@ -288,6 +288,9 @@ pub struct Verified {
     pub signature_der: Vec<u8>,
     pub authenticator_data: Vec<u8>,
     pub client_data_json: Vec<u8>,
+    /// The key it verified under, uncompressed `04‖x‖y` hex (spec 112: the
+    /// m-of-n collection counts signatures by key).
+    pub public_key_hex: String,
 }
 
 /// The bytes a signature of `request` must be over — computed by THE CORE

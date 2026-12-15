@@ -125,6 +125,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     vela_core::signing_venue::SigningPlan::export_all(&config)?;
     // Spec 112: the account record, m signatures, key changes, the update plan.
     vela_core::safe_config::RecordOutcome::export_all(&config)?;
+    vela_core::app::AccountKeysState::export_all(&config)?;
+    vela_core::app::StoredFounding::export_all(&config)?;
     vela_core::safe_config::NetworkReading::export_all(&config)?;
     vela_core::safe_keys::SignatureRequest::export_all(&config)?;
     vela_core::safe_keys::SignatureProgress::export_all(&config)?;

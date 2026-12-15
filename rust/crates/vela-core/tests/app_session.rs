@@ -934,6 +934,13 @@ fn an_expo_era_record_restores_the_session() {
         signing_venue: vela_core::signing_venue::SigningVenue::InVela,
         identity: Default::default(),
         activated: false,
+        // Spec 112: a record from before m-of-n reads as its keys, m = 1.
+        founding: Some(vela_core::app::StoredFounding {
+            keys: vec!["04ab".to_owned()],
+            threshold: 1,
+        }),
+        current: None,
+        deployment_block: None,
     };
     let json = serde_json::to_string(&Res::AccountsLoaded {
         accounts: vec![stored.clone()],
@@ -1174,4 +1181,81 @@ fn a_venue_that_cannot_reach_the_keys_is_refused() {
         matches!(ops.as_slice(), [Op::SaveAccount { .. }]),
         "{ops:?}"
     );
+}
+
+/// Spec 112: what was learned of an account's keys replaces only its keys
+/// state — saved once, nothing else of the record touched, and a list that
+/// would move key 0 refused.
+#[test]
+fn keys_learned_replace_only_the_keys_state() {
+    let mut sut = restored(vec![multi("m1", "Duo", ADDR_B)], 0);
+    let stored = sut.view().accounts[0].account.clone();
+    let mut learned = stored.clone();
+    learned.name = "Someone else".to_owned();
+    learned.current = Some(vela_core::safe_config::OwnerSet {
+        owners: Vec::new(),
+        threshold: 2,
+    });
+    learned.deployment_block = Some(21_000_000);
+    let ops = sut.dispatch(Event::AccountKeysKnown {
+        address: stored.address.clone(),
+        account: Box::new(learned.clone()),
+    });
+    let [Op::SaveAccount { account }] = ops.as_slice() else {
+        panic!("saved: {ops:?}");
+    };
+    assert_eq!(account.name, stored.name, "only the keys state");
+    assert_eq!(account.threshold(), 2);
+    assert_eq!(account.deployment_block, Some(21_000_000));
+    assert!(sut
+        .dispatch(Event::AccountKeysKnown {
+            address: stored.address.clone(),
+            account: Box::new(learned.clone()),
+        })
+        .is_empty());
+    let mut moved = learned;
+    moved.keys.reverse();
+    moved.public_key_hex = moved.keys[0].public_key_hex.clone();
+    assert!(sut
+        .dispatch(Event::AccountKeysKnown {
+            address: stored.address,
+            account: Box::new(moved),
+        })
+        .is_empty());
+}
+
+/// Spec 112: invariant ② derives from the FOUNDING set and its m — a 2-of-2
+/// account and one with a key added since keep their addresses on restore.
+#[test]
+fn an_m_of_n_address_is_not_rewritten_on_restore() {
+    let mut duo = multi("m2", "Duo", ADDR_B);
+    let founding: Vec<String> = duo
+        .keys
+        .iter()
+        .map(|k| vela_core::safe_config::normalized_key(&k.public_key_hex))
+        .collect();
+    let parsed: Vec<_> = founding
+        .iter()
+        .map(|k| vela_core::safe::parse_public_key(k).unwrap())
+        .collect();
+    let two_of_two = vela_core::safe::compute_safe_address_m_of_n(&parsed, 2)
+        .unwrap()
+        .address;
+    duo.address = two_of_two.clone();
+    duo.founding = Some(vela_core::app::StoredFounding {
+        keys: founding,
+        threshold: 2,
+    });
+    let mut grown = duo.clone();
+    grown.keys.push(AccountKey {
+        credential_id: "added".to_owned(),
+        public_key_hex: format!("04{}", "11".repeat(64)),
+        name: "Laptop".to_owned(),
+        transports: String::new(),
+        signer_origin: None,
+    });
+    let sut = restored(vec![duo], 0);
+    assert_eq!(sut.view().accounts[0].account.address, two_of_two);
+    let sut = restored(vec![grown], 0);
+    assert_eq!(sut.view().accounts[0].account.address, two_of_two);
 }

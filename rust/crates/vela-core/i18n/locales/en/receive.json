@@ -44,6 +44,10 @@
     "beforeActivation": {
       "notActive": "Until this wallet is saved to Ethereum, receive on Ethereum only.",
       "othersLocked": "Opens once saved to Ethereum"
+    },
+    "notInStep": {
+      "title": "Not in step with Ethereum",
+      "body": "This network still has keys Ethereum no longer lists. Update it in Settings → Keys before receiving here."
     }
   }
 }

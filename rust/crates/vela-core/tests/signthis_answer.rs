@@ -699,3 +699,34 @@ fn an_answer_is_held_to_the_endpoint_the_request_was_handed_to() {
         AnswerError::WrongSignerRpId
     );
 }
+
+/// Spec 112 (B12): a key the account holds but this device knows by its
+/// public key only (added on another device) answers a request that named no
+/// credentials; its key is the one the signature recovers to, never searched
+/// among the named ones — and only when exactly one unnamed key matches.
+#[test]
+fn rule_8_an_unnamed_key_is_found_by_its_signature_only_when_no_credentials_were_named() {
+    let mut request = transaction();
+    request.credentials.clear();
+    let mut unnamed = wallet_key(9);
+    let expected = vela_core::safe_config::normalized_key(&unnamed.public_key_hex);
+    unnamed.credential_id = String::new();
+    let mut keys = keys();
+    keys.push(unnamed.clone());
+    let answer = Answer::to(&request, 9).get();
+    let verified = accept(&request, &answer, &keys).expect("found by its signature");
+    assert_eq!(verified.public_key_hex, expected);
+    // Not among the unnamed keys: foreign, as before.
+    let named_only = self::keys();
+    assert_eq!(
+        accept(&request, &answer, &named_only).expect_err("refused"),
+        AnswerError::ForeignKey
+    );
+    // A named key still answers by its credential id.
+    let by_id = Answer::to(&request, 8).get();
+    let verified = accept(&request, &by_id, &keys).expect("named");
+    assert_eq!(
+        verified.public_key_hex,
+        vela_core::safe_config::normalized_key(&wallet_key(8).public_key_hex)
+    );
+}

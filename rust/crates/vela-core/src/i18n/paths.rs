@@ -3,12 +3,12 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1295 paths = 1205 leaf + 90 branch. Repeated per locale these key bytes
-//! would cost 72148 bytes; interned once they cost 37676.
+//! 1349 paths = 1255 leaf + 94 branch. Repeated per locale these key bytes
+//! would cost 75666 bytes; interned once they cost 39531.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1295] = [
+pub(crate) static PATHS: [&str; 1349] = [
     "about",
     "about.footer",
     "about.linkGitHub",
@@ -391,6 +391,17 @@ pub(crate) static PATHS: [&str; 1295] = [
     "componentsUi.signing.loading",
     "componentsUi.signing.maybeSent",
     "componentsUi.signing.messageIntent",
+    "componentsUi.signing.multi",
+    "componentsUi.signing.multi.answerRefused",
+    "componentsUi.signing.multi.copyRequest",
+    "componentsUi.signing.multi.deadline",
+    "componentsUi.signing.multi.foundingSigns",
+    "componentsUi.signing.multi.nextKey",
+    "componentsUi.signing.multi.otherDevice",
+    "componentsUi.signing.multi.otherDeviceBody",
+    "componentsUi.signing.multi.pasteAnswer",
+    "componentsUi.signing.multi.progress",
+    "componentsUi.signing.multi.startOver",
     "componentsUi.signing.newKeyOnLabel",
     "componentsUi.signing.noNetworkFee",
     "componentsUi.signing.notSentBody",
@@ -788,6 +799,11 @@ pub(crate) static PATHS: [&str; 1295] = [
     "onboarding.create.taskDeriveAddress",
     "onboarding.create.taskVerifyKey",
     "onboarding.create.technicalDetails",
+    "onboarding.create.threshold",
+    "onboarding.create.threshold.anyOne",
+    "onboarding.create.threshold.label",
+    "onboarding.create.threshold.note",
+    "onboarding.create.threshold.several",
     "onboarding.intro",
     "onboarding.intro.chainsBody",
     "onboarding.intro.chainsTitle",
@@ -881,6 +897,9 @@ pub(crate) static PATHS: [&str; 1295] = [
     "receive.listeningForDeposits",
     "receive.networkDetail",
     "receive.networksLine",
+    "receive.notInStep",
+    "receive.notInStep.body",
+    "receive.notInStep.title",
     "receive.pay",
     "receive.pay.home",
     "receive.pay.invalidAmount",
@@ -1257,6 +1276,41 @@ pub(crate) static PATHS: [&str; 1295] = [
     "settingsModals.health.urlRefused",
     "settingsModals.keys",
     "settingsModals.keys.attestation",
+    "settingsModals.keys.change",
+    "settingsModals.keys.change.add",
+    "settingsModals.keys.change.added",
+    "settingsModals.keys.change.cancel",
+    "settingsModals.keys.change.changeNeeded",
+    "settingsModals.keys.change.closed",
+    "settingsModals.keys.change.confirm",
+    "settingsModals.keys.change.done",
+    "settingsModals.keys.change.failed",
+    "settingsModals.keys.change.founding",
+    "settingsModals.keys.change.foundingSign",
+    "settingsModals.keys.change.foundingUnread",
+    "settingsModals.keys.change.inStep",
+    "settingsModals.keys.change.keyName",
+    "settingsModals.keys.change.needed",
+    "settingsModals.keys.change.needsUpdate",
+    "settingsModals.keys.change.networks",
+    "settingsModals.keys.change.notDeployed",
+    "settingsModals.keys.change.onEthereum",
+    "settingsModals.keys.change.otherKind",
+    "settingsModals.keys.change.reading",
+    "settingsModals.keys.change.remove",
+    "settingsModals.keys.change.replace",
+    "settingsModals.keys.change.retry",
+    "settingsModals.keys.change.reviewAdd",
+    "settingsModals.keys.change.reviewRemove",
+    "settingsModals.keys.change.reviewReplace",
+    "settingsModals.keys.change.reviewThreshold",
+    "settingsModals.keys.change.unknown",
+    "settingsModals.keys.change.unpayable",
+    "settingsModals.keys.change.unreadable",
+    "settingsModals.keys.change.update",
+    "settingsModals.keys.change.updateAll",
+    "settingsModals.keys.change.updateAllBody",
+    "settingsModals.keys.change.updated",
     "settingsModals.keys.credential",
     "settingsModals.keys.fromDevice",
     "settingsModals.keys.keyN",
@@ -1310,22 +1364,22 @@ pub(crate) static PATHS: [&str; 1295] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 162] = [
+pub(crate) static IS_BRANCH: [u8; 169] = [
     0x01, 0x06, 0x81, 0x08, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x0a, 0x64, 0x00, 0x10, 0x00,
     0x38, 0x92, 0x48, 0x00, 0x00, 0x10, 0x48, 0x28, 0x10, 0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x00,
-    0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x80, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x01, 0x00, 0x80, 0x00, 0x60, 0x00, 0x02, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x60,
-    0x00, 0x81, 0x00, 0x00, 0x0c, 0x00, 0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x08, 0x20, 0x00, 0x00, 0x09, 0x20, 0x00, 0x00, 0x08, 0x81, 0x91, 0x00, 0x01, 0x48, 0x40,
-    0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x04, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x09, 0x81, 0x20, 0x04, 0x08, 0x84, 0x04, 0x08, 0x00, 0x00,
-    0x20, 0x00, 0x00, 0xc0, 0x20, 0x00, 0x01, 0x00, 0x00, 0x80, 0x00, 0x42, 0x00, 0x02, 0x00, 0x04,
-    0x01, 0x00,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40,
+    0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x08, 0x00, 0x00, 0x04, 0x00, 0x03, 0x10, 0x08, 0x00, 0x08, 0x00, 0x08, 0x00, 0x00, 0x00,
+    0x00, 0x03, 0x08, 0x04, 0x00, 0x60, 0x00, 0x08, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x40, 0x08, 0x20, 0x00, 0x00, 0x09, 0x20, 0x00, 0x00, 0x08, 0x81, 0x91, 0x00, 0x09,
+    0x40, 0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x20, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4c, 0x08, 0x04, 0x21, 0x40, 0x20, 0x24, 0x40,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x06, 0x01, 0x08, 0x00, 0x00, 0x00, 0x04, 0x10, 0x0a, 0x00,
+    0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x41, 0x00, 0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1295;
+pub(crate) const N_PATHS: usize = 1349;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

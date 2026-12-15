@@ -131,7 +131,13 @@
       "taskVerifyKey": "Verifying the passkey's public key",
       "technicalDetails": "Technical details",
       "nameCounter": "{{used}}/{{limit}}",
-      "nameDuplicate": "You already have a wallet named “{{name}}” on this device."
+      "nameDuplicate": "You already have a wallet named “{{name}}” on this device.",
+      "threshold": {
+        "label": "Signatures needed",
+        "anyOne": "Any 1 of {{n}} keys can approve",
+        "several": "{{m}} of {{n}} keys must approve",
+        "note": "Part of the address. It can change once the wallet is saved to Ethereum."
+      }
     },
     "login": {
       "alertNotSupportedTitle": "Not Supported",

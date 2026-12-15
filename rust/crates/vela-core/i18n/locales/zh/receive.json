@@ -44,6 +44,10 @@
     "beforeActivation": {
       "notActive": "保存到以太坊之前，请只在以太坊上收款。",
       "othersLocked": "保存到以太坊后开放"
+    },
+    "notInStep": {
+      "title": "与以太坊不同步",
+      "body": "这个网络上仍有以太坊已不再列出的密钥。请先在 设置 → 钥匙 中更新，再在这里收款。"
     }
   }
 }

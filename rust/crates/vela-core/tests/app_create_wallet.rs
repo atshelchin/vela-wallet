@@ -1464,3 +1464,78 @@ fn a_security_key_that_cannot_register_is_not_blamed_on_biometrics() {
         }
     );
 }
+
+// ---------------------------------------------------------------------------
+// Spec 112: Signatures needed (m of n)
+// ---------------------------------------------------------------------------
+
+/// D1: the control appears from the second key on, 1 by default, bounded by
+/// the keys there are.
+#[test]
+fn signatures_needed_is_offered_from_the_second_key_and_defaults_to_one() {
+    let sut = registered("Ann");
+    assert!(!sut.view().threshold_shown, "one key: nothing to choose");
+    assert_eq!(sut.view().threshold, 1);
+    let sut = two_keys("Ann");
+    let view = sut.view();
+    assert!(view.threshold_shown);
+    assert_eq!((view.threshold, view.threshold_max), (1, 2));
+}
+
+/// K2: the address commits to m; the saved account records m and the
+/// founding set it was made from.
+#[test]
+fn a_two_of_two_wallet_is_saved_with_m_and_its_founding_set() {
+    let mut sut = two_keys("Ann");
+    sut.dispatch(Event::ThresholdChanged { threshold: 2 });
+    assert_eq!(sut.view().threshold, 2);
+    let account = finish(&mut sut);
+    let keys = [
+        vela_core::safe::parse_public_key(&support::expected_public_key_hex()).unwrap(),
+        vela_core::safe::parse_public_key(&support::test_public_key_hex(&key2())).unwrap(),
+    ];
+    let two_of_two = vela_core::safe::compute_safe_address_m_of_n(&keys, 2)
+        .unwrap()
+        .address;
+    assert_eq!(account.address, two_of_two);
+    assert_ne!(
+        account.address,
+        expected_multi_address(),
+        "m is in the address"
+    );
+    let founding = account
+        .founding
+        .clone()
+        .expect("the founding set is recorded");
+    assert_eq!(founding.threshold, 2);
+    assert_eq!(founding.keys.len(), 2);
+    assert_eq!(account.threshold(), 2);
+    assert!(
+        !account.signs_plainly(),
+        "m > 1 reads the owners before signing"
+    );
+}
+
+/// A choice outside 1…n is refused; removing a key takes m down with it.
+#[test]
+fn signatures_needed_stays_within_the_keys() {
+    let mut sut = two_keys("Ann");
+    sut.dispatch(Event::ThresholdChanged { threshold: 3 });
+    assert_eq!(sut.view().threshold, 1, "3 of 2 is refused");
+    sut.dispatch(Event::ThresholdChanged { threshold: 0 });
+    assert_eq!(sut.view().threshold, 1);
+    sut.dispatch(Event::ThresholdChanged { threshold: 2 });
+    sut.dispatch(Event::RemoveKey { index: 1 });
+    assert_eq!(sut.view().threshold, 1, "one key left: m is 1");
+    assert!(!sut.view().threshold_shown);
+}
+
+/// m = 1 is every wallet made before spec 112, byte for byte.
+#[test]
+fn one_of_two_keeps_the_address_every_two_key_wallet_had() {
+    let mut sut = two_keys("Ann");
+    let account = finish(&mut sut);
+    assert_eq!(account.address, expected_multi_address());
+    assert_eq!(account.founding.as_ref().map(|f| f.threshold), Some(1));
+    assert!(account.signs_plainly());
+}

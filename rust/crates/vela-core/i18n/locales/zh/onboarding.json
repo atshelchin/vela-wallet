@@ -131,7 +131,13 @@
       "taskVerifyKey": "校验通行密钥公钥",
       "technicalDetails": "技术详情",
       "nameCounter": "{{used}}/{{limit}}",
-      "nameDuplicate": "这台设备上已有名为“{{name}}”的钱包。"
+      "nameDuplicate": "这台设备上已有名为“{{name}}”的钱包。",
+      "threshold": {
+        "label": "所需签名数",
+        "anyOne": "{{n}} 把密钥中任意 1 把即可批准",
+        "several": "{{n}} 把密钥中需要 {{m}} 把一起批准",
+        "note": "它是地址的一部分。钱包保存到以太坊后可以更改。"
+      }
     },
     "login": {
       "alertNotSupportedTitle": "不支持",

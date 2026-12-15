@@ -310,6 +310,18 @@
         "offerUse": "Use the extension",
         "offerKeep": "Keep the web page",
         "accountNotHere": "This account isn't on this device, or its record can't be read here. Nothing was signed."
+      },
+      "multi": {
+        "progress": "{{k}} of {{m}} signed",
+        "nextKey": "Sign with another key",
+        "deadline": "Valid until {{time}}",
+        "otherDevice": "Key on another device",
+        "otherDeviceBody": "Copy this request, paste it into SignThis on that device, then paste its answer here.",
+        "copyRequest": "Copy request",
+        "pasteAnswer": "Paste answer",
+        "answerRefused": "That answer isn’t a signature of this request by a key still needed.",
+        "startOver": "Start over",
+        "foundingSigns": "Not yet updated on this network: the keys the wallet was created with sign here."
       }
     },
     "currency": {

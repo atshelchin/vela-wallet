@@ -26,6 +26,21 @@
 //! 6. on the second fork, the update plan's `NeedsDeployAndUpdate` operation — the founding
 //!    initCode and the self-calls, signed by founding keys 1 and 2 — then the network reads in
 //!    step.
+//!
+//! And the web wallet's journey (spec 112 phase 2), through the stored account the wallet keeps
+//! (`app::Account`: its founding set, `signers_for`, `with_current`, `with_record`) when
+//! `VELA_FORK_RPC_BASE` names a local fork of Base (`--chain-id 8453`):
+//!
+//! ```text
+//! anvil --fork-url <Base RPC> --port 18547 --hardfork osaka --chain-id 8453
+//! VELA_FORK_RPC=… VELA_FORK_RPC_BASE=http://127.0.0.1:18547 \
+//!   cargo test -p vela-core --features crux --test fork_m_of_n wallet_journey -- --nocapture
+//! ```
+//!
+//! create 2-of-3 → save to Ethereum (2 signatures) → send on Base (deployed there by the
+//! founding set) → add a key → remove a founding key (each on Ethereum, signed by the current
+//! keys) → the deployment block found by bisecting `eth_getCode` (B13) → the record with the
+//! founding set from `SafeSetup` → update Base (its owners → Ethereum's), then in step.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -107,6 +122,10 @@ fn rpc(url: &str, method: &str, params: Value) -> Value {
 fn perform(url: &str, request: &LookupRequest) -> LookupAnswer {
     let (method, params) = match request {
         LookupRequest::GetCode { address, .. } => ("eth_getCode", json!([address, "latest"])),
+        LookupRequest::GetCodeAt { address, block, .. } => {
+            ("eth_getCode", json!([address, format!("0x{block:x}")]))
+        }
+        LookupRequest::BlockNumber { .. } => ("eth_blockNumber", json!([])),
         LookupRequest::EthCall { to, data, .. } => {
             ("eth_call", json!([{"to": to, "data": data}, "latest"]))
         }
@@ -596,5 +615,248 @@ fn an_m_of_n_account_changes_its_keys_on_a_fork() {
     println!(
         "6. chain 137 (a second fork): deployed from the founding set and updated in one operation, signed by founding keys 1 and 2: tx {} — now in step",
         receipt["transactionHash"].as_str().unwrap()
+    );
+}
+
+fn block_of(receipt: &Value) -> u64 {
+    u64::from_str_radix(
+        receipt["blockNumber"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("0x"),
+        16,
+    )
+    .unwrap()
+}
+
+fn tx_of(receipt: &Value) -> String {
+    receipt["transactionHash"].as_str().unwrap().to_owned()
+}
+
+/// Indices into `keys` of the signable owners in `set`, in the order given.
+fn indices_of(
+    keys: &[(SigningKey, P256PublicKey, String)],
+    set: &safe_config::OwnerSet,
+) -> Vec<usize> {
+    set.signable()
+        .iter()
+        .filter_map(|o| {
+            let key = o.key.as_deref()?;
+            keys.iter()
+                .position(|k| safe_config::normalized_key(&k.2) == key)
+        })
+        .collect()
+}
+
+#[test]
+fn wallet_journey_on_ethereum_and_base() {
+    use vela_core::app::{Account, AccountKey, StoredFounding};
+    let (Some(eth), Some(base)) = (fork("VELA_FORK_RPC"), fork("VELA_FORK_RPC_BASE")) else {
+        eprintln!("VELA_FORK_RPC / VELA_FORK_RPC_BASE not set: skipped");
+        return;
+    };
+    let keys = test_keys();
+    // 1. Create: keys 5, 6, 7 (founding order: key 5 is key 0), 2 of 3.
+    let founding_idx = [4usize, 5, 6];
+    let founding_keys: Vec<String> = founding_idx
+        .iter()
+        .map(|&i| safe_config::normalized_key(&keys[i].2))
+        .collect();
+    let parsed: Vec<P256PublicKey> = founding_idx.iter().map(|&i| keys[i].1.clone()).collect();
+    let address = safe::compute_safe_address_m_of_n(&parsed, 2)
+        .unwrap()
+        .address;
+    let row = |i: usize, name: &str| AccountKey {
+        credential_id: format!("cred-{i}"),
+        public_key_hex: safe_config::normalized_key(&keys[i].2),
+        name: name.to_owned(),
+        transports: "internal".to_owned(),
+        signer_origin: None,
+    };
+    let mut account: Account = serde_json::from_value(json!({
+        "id": "cred-4", "name": "Trio", "address": address,
+        "public_key_hex": founding_keys[0], "created_at_iso": "2026-12-15T00:00:00.000Z",
+        "keys": [row(4, "Trio"), row(5, "Phone"), row(6, "Key")],
+        "signing_domain": "getvela.app", "signing_venue": {"type": "signthis", "channel": "web"},
+        "founding": StoredFounding { keys: founding_keys.clone(), threshold: 2 },
+    }))
+    .unwrap();
+    assert!(!account.signs_plainly());
+    println!("1. created 2-of-3 {address}");
+
+    // 2. Save to Ethereum: the founding initCode, signed by 2 founding keys.
+    for url in [&eth, &base] {
+        rpc(
+            url,
+            "anvil_setBalance",
+            json!([address, "0xde0b6b3a7640000"]),
+        );
+    }
+    let founding = account.founding_set().unwrap();
+    let init = safe_keys::founding_init_code(&address, &founding).unwrap();
+    let reading = read_network(&eth, &address, 1);
+    assert_eq!(reading, NetworkReading::NotDeployed);
+    let signers = account.signers_for(&reading).unwrap();
+    assert_eq!(signers.threshold, 2);
+    let mut save = op_for(&address, "0x0".into(), init.clone(), &[ping()]);
+    let p = sign(&mut save, 1, &keys, &[4, 6], &signers);
+    assert_eq!((p.collected, p.threshold), (2, 2));
+    let receipt = handle_ops(&eth, &save).expect("saved to Ethereum");
+    assert!(op_event(&receipt).0);
+    let deploy_block = block_of(&receipt);
+    println!(
+        "2. saved to Ethereum, signed by 2 of 3: tx {} (block {deploy_block})",
+        tx_of(&receipt)
+    );
+
+    // 3. Send on Base: not deployed there — the founding set deploys it, 2 founding keys sign.
+    let reading = read_network(&base, &address, 8453);
+    assert_eq!(reading, NetworkReading::NotDeployed);
+    let signers = account.signers_for(&reading).unwrap();
+    let mut send = op_for(&address, "0x0".into(), init, &[ping()]);
+    sign(&mut send, 8453, &keys, &[5, 6], &signers);
+    let receipt = handle_ops(&base, &send).expect("a send on Base");
+    assert!(op_event(&receipt).0);
+    println!(
+        "3. sent on Base (deployed by the founding set), signed by keys 6 and 7: tx {}",
+        tx_of(&receipt)
+    );
+
+    // 4. Add a key on Ethereum (key 4), m stays 2 — signed by 2 of the current keys.
+    let record = read_record(&eth, &address, None);
+    account = account.with_record(&record);
+    let plan = safe_keys::build_key_change(
+        &record,
+        &KeyChange::AddKey {
+            key: keys[3].2.clone(),
+            threshold: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(plan.signatures_needed, 2);
+    assert!(safe_keys::own_key_change(&address, &plan.calls));
+    let batch: Vec<MultiSendCall> = plan
+        .calls
+        .iter()
+        .map(|c| c.to_multi_send().unwrap())
+        .collect();
+    let mut add = op_for(&address, nonce(&eth, &address), Vec::new(), &batch);
+    let signers = account
+        .signers_for(&read_network(&eth, &address, 1))
+        .unwrap();
+    sign(&mut add, 1, &keys, &[4, 5], &signers);
+    let receipt = handle_ops(&eth, &add).expect("add a key");
+    assert!(op_event(&receipt).0);
+    account = account.with_current(&plan.resulting, Some(row(3, "Laptop")));
+    assert_eq!(account.keys.len(), 4);
+    println!(
+        "4. added key 4 on Ethereum (2 of 4), signed by keys 5 and 6: tx {}",
+        tx_of(&receipt)
+    );
+
+    // 5. Remove founding key 6 (its proxy), m stays 2 — the stored account's signers sign.
+    let record = read_record(&eth, &address, None);
+    let removed = safe_config::proxy_of_key(&keys[5].2).unwrap();
+    let plan = safe_keys::build_key_change(
+        &record,
+        &KeyChange::RemoveKey {
+            owner: removed.clone(),
+            threshold: 2,
+        },
+    )
+    .unwrap();
+    let batch: Vec<MultiSendCall> = plan
+        .calls
+        .iter()
+        .map(|c| c.to_multi_send().unwrap())
+        .collect();
+    let mut remove = op_for(&address, nonce(&eth, &address), Vec::new(), &batch);
+    let signers = account
+        .signers_for(&read_network(&eth, &address, 1))
+        .unwrap();
+    sign(&mut remove, 1, &keys, &[3, 6], &signers);
+    let receipt = handle_ops(&eth, &remove).expect("remove a founding key");
+    assert!(op_event(&receipt).0);
+    account = account.with_current(&plan.resulting, None);
+    assert!(!account.signs_plainly());
+    assert_eq!(
+        account.keys.len(),
+        4,
+        "a founding key stays listed: it still deploys the account elsewhere"
+    );
+    println!(
+        "5. removed founding key 6 on Ethereum, signed by keys 4 and 7: tx {}",
+        tx_of(&receipt)
+    );
+
+    // 6. A new device: the founding set is no longer derivable; the deployment block is found.
+    let record = read_record(&eth, &address, None);
+    assert_eq!(record.founding, None);
+    let mut answers = Vec::new();
+    let mut found = None;
+    for _ in 0..safe_config::DEPLOYMENT_SEARCH_MAX_ROUNDS {
+        match safe_config::deployment_block_step(&address, &answers) {
+            safe_config::DeploymentBlockStep::Ask { requests } => {
+                for r in &requests {
+                    answers.push(perform(&eth, r));
+                }
+            }
+            safe_config::DeploymentBlockStep::Done { block } => {
+                found = Some(block);
+                break;
+            }
+        }
+    }
+    let found = found.expect("the search ends");
+    match found {
+        Some(block) => {
+            assert_eq!(block, deploy_block);
+            println!("6. deployment block found by bisecting eth_getCode in {} reads: {block}", answers.len());
+        }
+        None => println!(
+            "6. deployment block not found ({} reads: the fork's upstream refused an old-state read) — founding_unread, as the wallet says",
+            answers.len()
+        ),
+    }
+    let record = read_record(&eth, &address, Some(found.unwrap_or(deploy_block)));
+    let f = record.founding.clone().expect("founding from SafeSetup");
+    assert_eq!((f.threshold, f.keys.len()), (2, 3));
+    account = account.with_record(&record);
+    assert_eq!(account.founding.as_ref().map(|f| f.threshold), Some(2));
+
+    // 7. Update Base: its owners are still the founding set; signed by 2 of Base's keys.
+    let reading = read_network(&base, &address, 8453);
+    let plans = safe_keys::plan_updates(
+        Some(&record),
+        &[NetworkInput {
+            chain_id: 8453,
+            reading: reading.clone(),
+        }],
+    )
+    .unwrap();
+    let NetworkPlan::NeedsUpdate { calls, signers, .. } = &plans[0] else {
+        panic!("{:?}", plans[0]);
+    };
+    assert!(safe_keys::own_key_change(&address, calls));
+    assert_eq!(account.signers_for(&reading).as_ref(), Some(signers));
+    let batch: Vec<MultiSendCall> = calls.iter().map(|c| c.to_multi_send().unwrap()).collect();
+    let mut update = op_for(&address, nonce(&base, &address), Vec::new(), &batch);
+    let who = indices_of(&keys, signers);
+    let p = sign(&mut update, 8453, &keys, &who[..2], signers);
+    assert!(p.signature.is_some());
+    let receipt = handle_ops(&base, &update).expect("update Base");
+    assert!(op_event(&receipt).0);
+    let plans = safe_keys::plan_updates(
+        Some(&record),
+        &[NetworkInput {
+            chain_id: 8453,
+            reading: read_network(&base, &address, 8453),
+        }],
+    )
+    .unwrap();
+    assert_eq!(plans, vec![NetworkPlan::InStep { chain_id: 8453 }]);
+    println!(
+        "7. Base updated to Ethereum's keys, signed by 2 of Base's keys: tx {} — in step",
+        tx_of(&receipt)
     );
 }

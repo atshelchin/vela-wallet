@@ -673,6 +673,91 @@ pub fn account_with_activation(account_json: &str, activation: &str) -> Option<S
     vela_core::app::account_with_activation_json(account_json, activation)
 }
 
+/// Spec 112: what a stored account says about its keys — `{threshold,
+/// signs_plainly, founding, current, deployment_block}`
+/// (`AccountKeysState`). `undefined` for a record this build cannot read.
+#[wasm_bindgen(js_name = accountKeysState)]
+#[must_use]
+pub fn account_keys_state(account_json: &str) -> Option<String> {
+    vela_core::app::account_keys_state_json(account_json)
+}
+
+/// Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
+/// account on a network read as `reading_json` (`NetworkReading`, from
+/// `networkOwnersStep`) — that network's owners resolved to the account's
+/// keys, or the founding set where it is not deployed. `undefined` when that
+/// cannot be said.
+#[wasm_bindgen(js_name = accountSigners)]
+#[must_use]
+pub fn account_signers(account_json: &str, reading_json: &str) -> Option<String> {
+    vela_core::app::account_signers_json(account_json, reading_json)
+}
+
+/// Spec 112 (K3): the stored account as Ethereum's record (`AccountRecord`)
+/// has it — founding set, current set, and the current keys it lacked.
+/// `undefined` for a record this build cannot read or another address.
+#[wasm_bindgen(js_name = accountWithRecord)]
+#[must_use]
+pub fn account_with_record(account_json: &str, record_json: &str) -> Option<String> {
+    vela_core::app::account_with_record_json(account_json, record_json)
+}
+
+/// Spec 112: the stored account once a key change confirmed on Ethereum —
+/// `resulting_json` the plan's `resulting` set, `added_json` the
+/// `AccountKey` it added (empty: none).
+#[wasm_bindgen(js_name = accountWithCurrent)]
+#[must_use]
+pub fn account_with_current(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: Option<String>,
+) -> Option<String> {
+    vela_core::app::account_with_current_json(account_json, resulting_json, added_json.as_deref())
+}
+
+/// Spec 112 (B18): does `assertion_json` (`{credential_id,
+/// signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
+/// under `public_key_hex`, as Safe's verifier would accept it? The proof a
+/// new key gives on the Keys screen, as at creation.
+#[wasm_bindgen(js_name = assertionSignedBy)]
+#[must_use]
+pub fn assertion_signed_by(assertion_json: &str, public_key_hex: &str) -> bool {
+    vela_core::app::assertion_signed_by_json(assertion_json, public_key_hex)
+}
+
+/// Spec 112: the stored account with the Ethereum block it was deployed in.
+#[wasm_bindgen(js_name = accountWithDeploymentBlock)]
+#[must_use]
+pub fn account_with_deployment_block(account_json: &str, block: f64) -> Option<String> {
+    if !block.is_finite() || block < 0.0 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    vela_core::app::account_with_deployment_block_json(account_json, block as u64)
+}
+
+/// Spec 112 (B12): the stored account with the credential id of a key added
+/// on another device, learned from its first signature here.
+#[wasm_bindgen(js_name = accountWithCredential)]
+#[must_use]
+pub fn account_with_credential(
+    account_json: &str,
+    public_key_hex: &str,
+    credential_id: &str,
+) -> Option<String> {
+    vela_core::app::account_with_credential_json(account_json, public_key_hex, credential_id)
+}
+
+/// Spec 112 (B13): the Ethereum block the account was deployed in, found by
+/// bisecting `eth_getCode` — the next read (`{type: "ask", requests}`, one
+/// `block_number` or `get_code_at`) or `{type: "done", block?}` (absent: not
+/// found — a read refused or unanswered).
+#[wasm_bindgen(js_name = deploymentBlockStep)]
+#[must_use]
+pub fn deployment_block_step(address: &str, answers_json: &str) -> String {
+    vela_core::safe_config::deployment_block_step_json(address, answers_json)
+}
+
 /// §37 (review 1-7): re-check an unconfirmed account on the chain alone —
 /// `ask` with `eth_call`s to perform, or `done` with its `identity`. See
 /// `vela_core::registry_resolve::confirm_step`.

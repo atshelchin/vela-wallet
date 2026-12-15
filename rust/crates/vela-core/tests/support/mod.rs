@@ -288,6 +288,9 @@ pub fn account(id: &str, name: &str, address: &str) -> Account {
         signing_venue: vela_core::signing_venue::SigningVenue::InVela,
         identity: Default::default(),
         activated: false,
+        founding: None,
+        current: None,
+        deployment_block: None,
     }
 }
 

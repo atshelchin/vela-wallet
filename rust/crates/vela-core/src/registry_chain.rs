@@ -90,6 +90,18 @@ pub enum LookupRequest {
         from_block: u64,
         to_block: u64,
     },
+    /// `eth_blockNumber` on `chain_id` (spec 112: the deployment block
+    /// search's upper end). The answer's body is the hex quantity.
+    BlockNumber { id: String, chain_id: u32 },
+    /// `eth_getCode(address, block)` on `chain_id`, the block as a number
+    /// (spec 112: the deployment block search — a node that keeps no state
+    /// that old answers with an error, `not_found`). The body is the code hex.
+    GetCodeAt {
+        id: String,
+        chain_id: u32,
+        address: String,
+        block: u64,
+    },
 }
 
 impl LookupRequest {
@@ -97,7 +109,11 @@ impl LookupRequest {
     #[must_use]
     pub fn id(&self) -> &str {
         match self {
-            Self::EthCall { id, .. } | Self::GetCode { id, .. } | Self::GetLogs { id, .. } => id,
+            Self::EthCall { id, .. }
+            | Self::GetCode { id, .. }
+            | Self::GetLogs { id, .. }
+            | Self::BlockNumber { id, .. }
+            | Self::GetCodeAt { id, .. } => id,
         }
     }
 }

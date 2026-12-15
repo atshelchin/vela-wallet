@@ -253,6 +253,17 @@ pub enum Event {
         address: String,
         activation: super::activation::Activation,
     },
+    /// Spec 112: what the shell learned of the account at `address`'s keys —
+    /// its record on Ethereum, a key change that confirmed there, the block it
+    /// was deployed in, or a key's credential id first seen signing here —
+    /// as the core already folded it into the record (`account`, by
+    /// `accountWithRecord` / `accountWithCurrent` / …). Only the keys-state
+    /// fields are taken (`keys`, `founding`, `current`, `deployment_block`);
+    /// the record is re-saved when they changed. Keyed by address (⑨).
+    AccountKeysKnown {
+        address: String,
+        account: Box<super::Account>,
+    },
     /// Internal: an effect resolved. `attempt` is captured by the core when
     /// the request is made; a result carrying an older attempt belongs to a
     /// superseded run and is dropped.
@@ -449,6 +460,9 @@ impl App for Session {
                 address,
                 activation,
             } => activation_known(model, &address, activation),
+            Event::AccountKeysKnown { address, account } => {
+                account_keys_known(model, &address, &account)
+            }
             Event::ShellCompleted { attempt, result } => {
                 if attempt != model.attempt {
                     // A superseded run — most importantly, a restore that
@@ -530,6 +544,44 @@ fn activation_known(
         return Command::done();
     }
     account.activated = true;
+    let account = account.clone();
+    requests(model, vec![SessionOperation::SaveAccount { account }])
+}
+
+/// Spec 112: the keys-state fields of `learned` onto the stored account at
+/// `address` — nothing else of it (a rename or a venue chosen meanwhile
+/// stays), and a key list only when it keeps key 0 where it was.
+fn account_keys_known(
+    model: &mut Model,
+    address: &str,
+    learned: &super::Account,
+) -> Command<SessionEffect, Event> {
+    if !learned.address.eq_ignore_ascii_case(address) {
+        return Command::done();
+    }
+    let Some(account) = model
+        .accounts
+        .iter_mut()
+        .find(|account| account.address.eq_ignore_ascii_case(address))
+    else {
+        return Command::done();
+    };
+    let key0 = |a: &super::Account| {
+        a.key_hexes()
+            .first()
+            .map(|k| crate::safe_config::normalized_key(k))
+    };
+    if key0(account) != key0(learned) {
+        return Command::done();
+    }
+    let before = account.clone();
+    account.keys.clone_from(&learned.keys);
+    account.founding.clone_from(&learned.founding);
+    account.current.clone_from(&learned.current);
+    account.deployment_block = learned.deployment_block.or(account.deployment_block);
+    if *account == before {
+        return Command::done();
+    }
     let account = account.clone();
     requests(model, vec![SessionOperation::SaveAccount { account }])
 }
@@ -805,8 +857,18 @@ fn try_finish_restore(model: &mut Model) -> Command<SessionEffect, Event> {
         // (single-key) Safe and would rewrite a correct multi-key address.
         // For legacy accounts key_hexes() is the sole scalar key and the
         // multi derivation is byte-identical to the old single-key one.
-        let key_hexes = account.key_hexes();
-        if let Ok(correct) = super::address_from_public_key_hexes(&key_hexes) {
+        //
+        // Spec 112: from the FOUNDING set and its m — the address commits to
+        // both, and a key added since is not part of it. A record from before
+        // m-of-n reads as its keys with m = 1 (the derivation above, byte for
+        // byte); one whose founding set this device has not read is left as
+        // it is (its address came from Ethereum's record).
+        let (keys, threshold) = match (&account.founding, &account.current) {
+            (Some(founding), _) => (founding.keys.clone(), founding.threshold),
+            (None, None) => (account.key_hexes(), 1),
+            (None, Some(_)) => continue,
+        };
+        if let Ok(correct) = super::address_from_public_key_hexes_m(&keys, threshold) {
             if account.address != correct {
                 account.address = correct;
                 writes.push(SessionOperation::SaveAccount {

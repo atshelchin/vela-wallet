@@ -448,6 +448,10 @@
   "beforeActivation": {
    "notActive": "Until this wallet is saved to Ethereum, receive on Ethereum only.",
    "othersLocked": "Opens once saved to Ethereum"
+  },
+  "notInStep": {
+   "title": "Not in step with Ethereum",
+   "body": "This network still has keys Ethereum no longer lists. Update it in Settings → Keys before receiving here."
   }
  },
  "assets": {
@@ -679,7 +683,13 @@
    "taskVerifyKey": "Verifying the passkey's public key",
    "technicalDetails": "Technical details",
    "nameCounter": "{{used}}/{{limit}}",
-   "nameDuplicate": "You already have a wallet named “{{name}}” on this device."
+   "nameDuplicate": "You already have a wallet named “{{name}}” on this device.",
+   "threshold": {
+    "label": "Signatures needed",
+    "anyOne": "Any 1 of {{n}} keys can approve",
+    "several": "{{m}} of {{n}} keys must approve",
+    "note": "Part of the address. It can change once the wallet is saved to Ethereum."
+   }
   },
   "login": {
    "alertNotSupportedTitle": "Not Supported",
@@ -1142,6 +1152,18 @@
     "offerUse": "Use the extension",
     "offerKeep": "Keep the web page",
     "accountNotHere": "This account isn't on this device, or its record can't be read here. Nothing was signed."
+   },
+   "multi": {
+    "progress": "{{k}} of {{m}} signed",
+    "nextKey": "Sign with another key",
+    "deadline": "Valid until {{time}}",
+    "otherDevice": "Key on another device",
+    "otherDeviceBody": "Copy this request, paste it into SignThis on that device, then paste its answer here.",
+    "copyRequest": "Copy request",
+    "pasteAnswer": "Paste answer",
+    "answerRefused": "That answer isn’t a signature of this request by a key still needed.",
+    "startOver": "Start over",
+    "foundingSigns": "Not yet updated on this network: the keys the wallet was created with sign here."
    }
   },
   "currency": {
@@ -1368,7 +1390,43 @@
    "transport": "Transport",
    "attestation": "Attestation",
    "userVerified": "Verify to use",
-   "signsHere": "Signed in"
+   "signsHere": "Signed in",
+   "change": {
+    "needed": "Signatures needed: {{m}} of {{n}}",
+    "founding": "Founding key",
+    "added": "Added later",
+    "otherKind": "A key Vela can’t sign with here",
+    "closed": "Keys can change once this wallet is saved to Ethereum.",
+    "add": "Add key",
+    "remove": "Remove",
+    "replace": "Replace",
+    "changeNeeded": "Change signatures needed",
+    "keyName": "Key name",
+    "reviewAdd": "Add key «{{name}}» · Signatures needed: {{m}} of {{n}}",
+    "reviewRemove": "Remove key «{{name}}» · Signatures needed: {{m}} of {{n}}",
+    "reviewReplace": "Replace key «{{old}}» with «{{name}}» · Signatures needed: {{m}} of {{n}}",
+    "reviewThreshold": "Signatures needed: {{m}} of {{n}} (now {{from}})",
+    "onEthereum": "Made on Ethereum first, signed by {{m}} of the current keys.",
+    "confirm": "Change on Ethereum",
+    "cancel": "Cancel",
+    "done": "Changed on Ethereum.",
+    "reading": "Reading this wallet’s keys on Ethereum…",
+    "unreadable": "Can’t read this wallet’s keys on Ethereum right now.",
+    "foundingUnread": "Can’t read this wallet’s founding keys from Ethereum right now.",
+    "retry": "Try again",
+    "networks": "Networks",
+    "inStep": "In step",
+    "needsUpdate": "Needs updating",
+    "notDeployed": "Not deployed",
+    "unknown": "Can’t read right now",
+    "update": "Update",
+    "updateAll": "Update every network",
+    "updateAllBody": "Where the wallet isn’t deployed, the founding keys still control it until that network is updated.",
+    "foundingSign": "Not deployed here yet: the founding keys sign this update.",
+    "updated": "Updated",
+    "failed": "The change didn’t go through. Nothing changed on this network.",
+    "unpayable": "No coin on this network covers the fee."
+   }
   }
  },
  "keyChange": {

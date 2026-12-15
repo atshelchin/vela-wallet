@@ -863,8 +863,11 @@ fn ask_next(model: &mut Model) -> Command<Effect, Event> {
             chain_id, address, ..
         } => (chain_id, ChainRead::GetCode { address }),
         // Sign-in reads the record without a deployment block, so its walk
-        // never asks for logs; were it to, nobody answered.
-        LookupRequest::GetLogs { id, .. } => {
+        // never asks for logs (nor searches for the block); were it to,
+        // nobody answered.
+        LookupRequest::GetLogs { id, .. }
+        | LookupRequest::BlockNumber { id, .. }
+        | LookupRequest::GetCodeAt { id, .. } => {
             model.asking.remove(0);
             model.answers.push(LookupAnswer {
                 id,
@@ -982,6 +985,10 @@ fn account_of(
     created_at_iso: String,
     activated: bool,
 ) -> Account {
+    let founding_keys: Vec<String> = keys
+        .iter()
+        .map(|key| crate::safe_config::normalized_key(&key.public_key_hex))
+        .collect();
     Account {
         // The id names the credential this device knows — the one that
         // signed; the chain does not know the others' credential ids.
@@ -1005,6 +1012,15 @@ fn account_of(
         signing_venue: crate::signing_venue::SigningVenue::InVela,
         identity: crate::registry_resolve::Identity::Confirmed,
         activated,
+        // Spec 112: a wallet found by its keys before it is saved, or one the
+        // legacy registry recorded, was made from exactly these keys with
+        // m = 1 — callers that know better say so.
+        founding: Some(super::StoredFounding {
+            keys: founding_keys,
+            threshold: 1,
+        }),
+        current: None,
+        deployment_block: None,
     }
 }
 
@@ -1042,7 +1058,7 @@ fn account_from_record(
             key_for(assertion, index == signing, key, String::new(), name)
         })
         .collect();
-    Some(account_of(
+    let mut account = account_of(
         model,
         assertion,
         address,
@@ -1050,7 +1066,11 @@ fn account_from_record(
         wallet_name,
         String::new(),
         true,
-    ))
+    );
+    // Spec 112 (K3): the founding set only as the record names it (B1: a
+    // sign-in reads no deployment block), and the current set.
+    account.founding = None;
+    Some(account.with_record(record))
 }
 
 /// A one-key wallet not yet active: its address is its key's own Safe.
@@ -1249,7 +1269,7 @@ fn recovered_account(
         })
         .collect();
     let assertion = model.collected[signer].assertion.clone();
-    account_of(
+    let mut account = account_of(
         model,
         &assertion,
         address,
@@ -1257,7 +1277,12 @@ fn recovered_account(
         wallet_name,
         String::new(),
         false,
-    )
+    );
+    // B9: the m the address was found with.
+    if let Some(founding) = account.founding.as_mut() {
+        founding.threshold = found.threshold.max(1);
+    }
+    account
 }
 
 // ---------------------------------------------------------------------------

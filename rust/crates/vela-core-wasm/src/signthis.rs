@@ -432,6 +432,7 @@ pub fn signthis_accept(args_json: &str) -> Result<String, JsValue> {
         "signatureHex": hex(&verified.signature_der),
         "authenticatorDataHex": hex(&verified.authenticator_data),
         "clientDataJSONHex": hex(&verified.client_data_json),
+        "publicKeyHex": verified.public_key_hex,
     })
     .to_string())
 }

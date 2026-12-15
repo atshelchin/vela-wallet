@@ -1718,10 +1718,17 @@ for (let i = 1; i < PATHS.length; i++) {
 //   {Title, Body}`; + the `keyChange` and `keyChange.refused` branches and
 //   their 9 reasons (the core's key-change checks, K11): 1295 paths, 1205
 //   leaves, 90 branches.
-if (PATHS.length !== 1295) fail(`expected 1295 paths (1205 leaf + 90 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1205) fail(`expected 1205 leaf paths, got ${leafSet.size}`);
+// Spec 112 phase 2 (2026-12-15, the web creates, signs with and changes m of
+//   n): + `onboarding.create.threshold` (4: "Signatures needed"), +
+//   `componentsUi.signing.multi` (10: k of m, the deadline, a key on another
+//   device), + `settingsModals.keys.change` (32: m of n, add / remove /
+//   replace / threshold, the review, the networks and their update), +
+//   `receive.notInStep` (2), + `…keys.change.{failed, unpayable}` (2): 1349
+//   paths, 1255 leaves, 94 branches.
+if (PATHS.length !== 1349) fail(`expected 1349 paths (1255 leaf + 94 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1255) fail(`expected 1255 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 90) fail(`expected 90 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

@@ -310,6 +310,18 @@
         "offerUse": "用扩展",
         "offerKeep": "继续用网页版",
         "accountNotHere": "此账户不在这台设备上，或这里无法读取它的记录。没有签名任何内容。"
+      },
+      "multi": {
+        "progress": "已签 {{k}} / {{m}}",
+        "nextKey": "用另一把密钥签名",
+        "deadline": "{{time}} 前有效",
+        "otherDevice": "密钥在另一台设备上",
+        "otherDeviceBody": "复制这个请求，在那台设备的 SignThis 里粘贴，再把它的回答粘贴到这里。",
+        "copyRequest": "复制请求",
+        "pasteAnswer": "粘贴回答",
+        "answerRefused": "这个回答不是仍需的密钥对本请求的签名。",
+        "startOver": "重新开始",
+        "foundingSigns": "这个网络还没更新：由创建钱包时的密钥在这里签名。"
       }
     },
     "currency": {

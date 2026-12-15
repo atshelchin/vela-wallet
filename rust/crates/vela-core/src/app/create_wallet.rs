@@ -132,7 +132,12 @@ pub enum Event {
     ConfirmKey {
         index: usize,
     },
-    /// Done adding keys — derive the address from the FULL set and save.
+    /// Spec 112 (D1): how many of the keys must approve (m), 1 ≤ m ≤ n.
+    /// Shown from the second key on; clamped to the keys there are.
+    ThresholdChanged {
+        threshold: u32,
+    },
+    /// Done adding keys — derive the address from the FULL set and m, and save.
     FinishKeys,
     /// Abandon the drafted passkeys and start from a clean form.
     StartOver,
@@ -214,6 +219,8 @@ pub struct PreparedKey {
 pub struct Prepared {
     pub keys: Vec<PreparedKey>,
     pub address: String,
+    /// m, 1 ≤ m ≤ n (spec 112 D1).
+    pub threshold: u32,
     pub created_at_iso: String,
     /// The domain the keys were minted for, and where the wallet confirms —
     /// settled before the first key.
@@ -257,6 +264,16 @@ impl Prepared {
             signing_venue: self.signing_venue.clone(),
             identity: Default::default(),
             activated: false,
+            founding: Some(super::StoredFounding {
+                keys: self
+                    .keys
+                    .iter()
+                    .map(|key| crate::safe_config::normalized_key(&key.public_key_hex))
+                    .collect(),
+                threshold: self.threshold.max(1),
+            }),
+            current: None,
+            deployment_block: None,
         }
     }
 }
@@ -304,6 +321,9 @@ pub struct Model {
     registering_method: KeyMethod,
     /// Which draft the in-flight verification belongs to.
     signing_index: Option<usize>,
+    /// Spec 112 (D1): the m the person chose — 0 is "not chosen", read as 1.
+    /// Clamped to the keys drafted ([`effective_threshold`]).
+    threshold: u32,
     prepared: Option<Prepared>,
     stage: Stage,
     status: Option<StatusKey>,
@@ -470,6 +490,15 @@ pub struct CreateView {
     #[cfg_attr(feature = "bindings", ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sole_key_note: Option<String>,
+    /// Spec 112 (D1): "Signatures needed" — m, 1 by default.
+    #[serde(default)]
+    pub threshold: u32,
+    /// The control is drawn: two or more keys, on the key list.
+    #[serde(default)]
+    pub threshold_shown: bool,
+    /// Its upper bound: the keys drafted (n).
+    #[serde(default)]
+    pub threshold_max: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -507,6 +536,17 @@ impl App for CreateWallet {
             Event::RemoveKey { index } => remove_key(model, index),
             Event::KeyNameChanged { index, name } => key_name_changed(model, index, name),
             Event::ConfirmKey { index } => confirm_key(model, index),
+            Event::ThresholdChanged { threshold } => {
+                if model.stage != Stage::AddKeys
+                    || model.drafts.len() < 2
+                    || threshold < 1
+                    || threshold as usize > model.drafts.len()
+                {
+                    return Command::done();
+                }
+                model.threshold = threshold;
+                render()
+            }
             Event::FinishKeys => finish_keys(model),
             Event::StartOver => start_over(model),
             Event::EnterWallet => enter_wallet(model),
@@ -647,6 +687,13 @@ impl App for CreateWallet {
                 && !needs_second_key(&model.drafts),
             needs_second_key: needs_second_key(&model.drafts),
             sole_key_note: sole_key_note(&model.drafts).map(str::to_owned),
+            threshold: effective_threshold(model),
+            threshold_shown: model.drafts.len() >= 2
+                && matches!(
+                    model.stage,
+                    Stage::AddKeys | Stage::Registering | Stage::SigningKey
+                ),
+            threshold_max: u32::try_from(model.drafts.len()).unwrap_or(u32::MAX),
         }
     }
 }
@@ -850,7 +897,7 @@ fn begin_verify(model: &mut Model, index: usize) -> Command<Effect, Event> {
 /// Does `assertion` verify under `public_key_hex`? ECDSA recovery yields the
 /// (at most two) keys a signature verifies under; the key is one of them
 /// exactly when it does.
-fn signed_by(assertion: &Assertion, public_key_hex: &str) -> bool {
+pub(crate) fn signed_by(assertion: &Assertion, public_key_hex: &str) -> bool {
     let want = crate::safe_config::normalized_key(public_key_hex);
     assertion
         .to_core()
@@ -908,7 +955,8 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     let hexes: Vec<String> = keys.iter().map(|key| key.public_key_hex.clone()).collect();
     // Also rejects duplicate keys — two providers returning the same
     // credential material would otherwise mint an undeployable address.
-    let address = match super::address_from_public_key_hexes(&hexes) {
+    let threshold = effective_threshold(model);
+    let address = match super::address_from_public_key_hexes_m(&hexes, threshold) {
         Ok(address) => address,
         Err(error) => return fail_to_add_keys(model, PromptKind::create_failed(error.to_string())),
     };
@@ -920,11 +968,19 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     model.prepared = Some(Prepared {
         keys,
         address,
+        threshold,
         created_at_iso,
         signing_domain,
         signing_venue,
     });
     save_account(model)
+}
+
+/// Spec 112 (D1): m as it stands — the person's choice, 1 by default, never
+/// more than the keys drafted (a key removed after choosing takes m down).
+fn effective_threshold(model: &Model) -> u32 {
+    let n = u32::try_from(model.drafts.len()).unwrap_or(u32::MAX).max(1);
+    model.threshold.clamp(1, n)
 }
 
 /// Is a passkey prompt up — the only in-flight work a person may abandon
@@ -959,6 +1015,7 @@ fn start_over(model: &mut Model) -> Command<Effect, Event> {
         handle.abort();
     }
     model.drafts.clear();
+    model.threshold = 0;
     model.registering_label = String::new();
     model.signing_index = None;
     model.prepared = None;

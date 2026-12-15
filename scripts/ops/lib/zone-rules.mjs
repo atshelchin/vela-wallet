@@ -229,3 +229,16 @@ export function zoneDecision(guard, request, { firewall = true, transform = true
 	}
 	return { blocked: null, set };
 }
+
+/**
+ * Spec 114: the names (hosts or DNS wildcards) at or under the signing host other than the
+ * signing host itself. A page on `x.signthis.getvela.app` may use rpId `signthis.getvela.app` —
+ * the rpId of every new passkey — as the browser's origin rule allows a host under its rpId; no
+ * zone header can tell such a page from SignThis. So no such name may exist.
+ */
+export function namesUnderSigningHost(names, signingHost) {
+	const host = signingHost.toLowerCase();
+	return [...new Set(names.map((n) => n.toLowerCase().replace(/\.$/, '')))]
+		.filter((n) => n !== host && n.endsWith('.' + host))
+		.sort();
+}

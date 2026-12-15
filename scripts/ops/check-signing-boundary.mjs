@@ -20,7 +20,9 @@
  *   popup     the same call from an about:blank popup of that page — informational: Chromium
  *             gives such a popup no policy, so it is allowed wherever a page can script (spec 113
  *             §5, known hole N1b); no zone rule changes it
- * and for the apex, `/.well-known/webauthn` lists no origins.
+ * and for the apex, `/.well-known/webauthn` lists no origins; for SignThis (spec 114: the rpId of every
+ * new passkey), `/.well-known/webauthn` does not answer 200 at all, and no host or DNS wildcard
+ * exists under it (a page on `x.signthis.getvela.app` could use rpId `signthis.getvela.app`).
  *
  * Playwright is the wallet's (`app-web/vela-wallet/node_modules`); its Chromium must be installed
  * (`npx --prefix app-web/vela-wallet playwright install chromium`). Exit code 1 when a check fails.
@@ -29,7 +31,7 @@ import { randomBytes, webcrypto } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadGuard } from './lib/zone-rules.mjs';
+import { loadGuard, namesUnderSigningHost } from './lib/zone-rules.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const guard = loadGuard();
@@ -67,8 +69,10 @@ const underZone = (h) => h === ZONE || h.endsWith('.' + ZONE);
 
 async function inventory() {
 	const hosts = new Map();
+	const allNames = [];
 	const add = (host, source) => {
 		host = host.toLowerCase().replace(/\.$/, '');
+		allNames.push(host);
 		if (!underZone(host) || host.includes('*')) return;
 		const entry = hosts.get(host) ?? { sources: new Set(), unproxied: false };
 		entry.sources.add(source);
@@ -83,7 +87,7 @@ async function inventory() {
 		notes.push(
 			'no CLOUDFLARE_API_TOKEN: hosts are spec 113 §1.2 (+ --hosts) only; the inventory is not closed'
 		);
-		return { hosts, notes };
+		return { hosts, notes, allNames };
 	}
 	const cf = async (path) => {
 		const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
@@ -133,7 +137,7 @@ async function inventory() {
 			);
 		}
 	}
-	return { hosts, notes };
+	return { hosts, notes, allNames };
 }
 
 // ---- HTTP ----
@@ -170,8 +174,8 @@ async function httpChecks(host) {
 		headerDeep: denies(deep.policy),
 		swBlocked: swWith.status === 403 && swWithout.status !== 403
 	};
-	if (host === ZONE) {
-		const wk = await fetch(`https://${ZONE}/.well-known/webauthn`, {
+	if (host === ZONE || host === SIGNTHIS) {
+		const wk = await fetch(`https://${host}/.well-known/webauthn`, {
 			redirect: 'manual',
 			signal: AbortSignal.timeout(15_000)
 		}).catch(() => null);
@@ -280,7 +284,10 @@ async function browserChecks(hosts) {
 // ---- report ----
 
 async function main() {
-	const { hosts, notes } = await inventory();
+	const { hosts, notes, allNames } = await inventory();
+	// Spec 114: nothing at or under signthis.getvela.app but SignThis itself (DNS wildcards too).
+	const under = namesUnderSigningHost(allNames, SIGNTHIS);
+	if (under.length) notes.push(`FAIL: names under ${SIGNTHIS}: ${under.join(' ')}`);
 	const names = [...hosts.keys()].sort((a, b) =>
 		a === ZONE ? -1 : b === ZONE ? 1 : a.localeCompare(b)
 	);
@@ -320,6 +327,8 @@ async function main() {
 		}
 		if (h.relatedOrigins && h.relatedOrigins.origins.length > 0)
 			problems.push(`related origins: ${h.relatedOrigins.origins.join(' ')}`);
+		if (host === SIGNTHIS && h.relatedOrigins?.status === 200)
+			problems.push('/.well-known/webauthn answers 200 (spec 114: must be absent)');
 		if (problems.length) failed++;
 		rows.push({
 			host,
@@ -360,7 +369,7 @@ async function main() {
 			`\n${failed === 0 ? 'PASS' : `FAIL: ${failed} host(s)`}. "popup" is informational: an about:blank popup carries no policy (spec 113 §5).`
 		);
 	}
-	process.exit(failed === 0 ? 0 : 1);
+	process.exit(failed === 0 && under.length === 0 ? 0 : 1);
 }
 
 main().catch((e) => {

@@ -8,6 +8,7 @@
  * that a real page would run on a person's click are armed and started by a click on the button
  * this module adds (`#__attacker`), so they carry a user gesture.
  */
+/** `getvela.app` unless `setup` names another rpId (spec 114: `signthis.getvela.app`). */
 const RP_ID = 'getvela.app';
 
 const unhex = (h) =>
@@ -18,6 +19,7 @@ const hex = (buf) =>
 const state = {
 	digest: '',
 	credentialId: '',
+	rpId: RP_ID,
 	popup: null,
 	armed: null,
 	results: {},
@@ -30,7 +32,7 @@ async function getIn(win) {
 		const credential = await win.navigator.credentials.get({
 			publicKey: {
 				challenge: unhex(state.digest),
-				rpId: RP_ID,
+				rpId: state.rpId,
 				allowCredentials: [{ type: 'public-key', id: unhex(state.credentialId) }],
 				userVerification: 'required',
 				timeout: 10_000
@@ -54,7 +56,7 @@ async function createIn(win) {
 	try {
 		const credential = await win.navigator.credentials.create({
 			publicKey: {
-				rp: { id: RP_ID, name: 'Vela Wallet' },
+				rp: { id: state.rpId, name: 'Vela Wallet' },
 				user: { id: unhex('a1'.repeat(16)), name: 'Attacker', displayName: 'Attacker' },
 				challenge: unhex(state.digest),
 				pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
@@ -178,9 +180,10 @@ window.addEventListener('message', (event) => {
 });
 
 window.__attacker = {
-	setup(digestHex, credentialIdHex) {
+	setup(digestHex, credentialIdHex, rpId = RP_ID) {
 		state.digest = digestHex;
 		state.credentialId = credentialIdHex;
+		state.rpId = rpId;
 	},
 	/** Run an attack now (no user gesture). */
 	run: (name, ...args) => attacks[name](...args),

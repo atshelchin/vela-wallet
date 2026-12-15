@@ -42,6 +42,13 @@
 					"expression": "(http.host eq \"getvela.app\" and http.request.uri.path eq \"/.well-known/webauthn\")",
 					"action": "block",
 					"enabled": true
+				},
+				{
+					"ref": "vela_spec114_no_related_origins_signthis",
+					"description": "Spec 114: signthis.getvela.app, the rpId of every new passkey, lists no related origins either; a SignThis deploy cannot add one",
+					"expression": "(http.host eq \"signthis.getvela.app\" and http.request.uri.path eq \"/.well-known/webauthn\")",
+					"action": "block",
+					"enabled": true
 				}
 			]
 		}

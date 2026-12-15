@@ -79,7 +79,7 @@ export function makeCertificate(): Certificate {
 				'-subj',
 				`/CN=${ZONE}`,
 				'-addext',
-				`subjectAltName=DNS:${ZONE},DNS:*.${ZONE},DNS:${ATTACKER_SITE}`
+				`subjectAltName=DNS:${ZONE},DNS:*.${ZONE},DNS:*.${SIGNTHIS_HOST},DNS:${ATTACKER_SITE}`
 			],
 			{ stdio: 'ignore' }
 		);

@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 14 December 2026</p>
+	<p class="updated">Last updated: 15 December 2026</p>
 
 	<section>
 		<h2>Who we are</h2>
@@ -183,25 +183,8 @@
 	<section>
 		<h2>Bug reports</h2>
 		<p>
-			When you send feedback from the apps, the report goes to our bug-report service (<code
-				>getvela.app/api/bug-report</code
-			>), which files it as a <strong>public</strong> issue in our GitHub repository. A report contains
-			what you type, the device details the form shows you before you send — app version, system, language,
-			the names of networks the app couldn't reach and, where the app records them, recent error messages
-			— and any screenshots you attach. Wallet addresses and web addresses in those device details are
-			replaced before the issue is filed, and a report never includes your keys.
-		</p>
-		<p>
-			<strong>Screenshots are public.</strong> The app re-encodes each one on your device first, which
-			removes location and other photo metadata; our service then stores it on Cloudflare R2 and shows
-			it in the issue, where anyone can see it — crop out anything you'd rather keep private. We keep
-			reports and screenshots until we delete them; ask in an issue and we will.
-		</p>
-		<p>
-			The service uses your IP address, held only in memory, to limit how many reports can be sent;
-			it is not stored or passed to GitHub. If the service can't file a report, the app opens a
-			pre-filled GitHub form in your browser instead, and nothing is sent until you submit it there
-			yourself.
+			The web wallet sends no bug or crash reports. To reach us, you open a GitHub issue yourself:
+			it is public, and GitHub's terms apply.
 		</p>
 	</section>
 

@@ -3,19 +3,11 @@
  * starts and imported from `$app/env/private`. None is public: nothing here
  * reaches a browser.
  *
- * Every variable is optional. An unset secret reads as `''`, which the route
- * that needs it answers as "not configured" rather than failing to start.
+ * The site has none today: the bug report endpoint and its GitHub token went
+ * with spec 111 D18. Every variable added here must be optional; an unset
+ * secret reads as `''`, which the route that needs it answers as "not
+ * configured" rather than failing to start.
  */
 import { defineEnvVars } from '@sveltejs/kit/env';
 
-export const variables = defineEnvVars({
-	GITHUB_BUG_TOKEN: {
-		description:
-			'GitHub token that files bug reports (`wrangler secret put`). Unset: `/api/bug-report` answers not_configured.',
-		schema: (value) => value ?? ''
-	},
-	GITHUB_BUG_REPO: {
-		description: 'owner/name of the repository bug reports are filed in.',
-		schema: (value) => value ?? 'atshelchin/vela-wallet'
-	}
-});
+export const variables = defineEnvVars({});

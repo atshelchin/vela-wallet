@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Delete your data</h1>
-	<p class="updated">Last updated: 14 December 2026</p>
+	<p class="updated">Last updated: 15 December 2026</p>
 
 	<section>
 		<p>
@@ -93,11 +93,6 @@
 				retried, then deleted. The relay's logs record your address and each transaction's hash and are
 				kept as long as our hosting provider, Cloudflare, keeps them.
 			</li>
-			<li>
-				<strong>Bug reports</strong> you send from the app (Settings → Send feedback) — filed as
-				<strong>public</strong> issues in our GitHub repository, with any screenshots stored on Cloudflare
-				R2. Kept until we delete them; ask and we will.
-			</li>
 		</ul>
 		<p>
 			If you point the apps at your own relay (see the
@@ -143,10 +138,7 @@
 		</p>
 		<ul>
 			<li>your <strong>wallet address</strong>, for relay records;</li>
-			<li>
-				the <strong>issue link</strong>, for a bug report and its screenshots (wallet addresses are
-				removed from a report's device details, so we can't find one by address).
-			</li>
+			<li>the <strong>issue link</strong>, for a GitHub issue you opened and want deleted.</li>
 		</ul>
 		<p>
 			Nothing else is needed, and we will delete it. Issues are public: an issue that names your

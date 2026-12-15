@@ -7,10 +7,5 @@
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
-	},
-	// Bug-report screenshots (`/api/bug-report`). The bucket was made for the
-	// download mirror (spec 065, A5), retired with the last download (spec 111
-	// D15). A binding to a bucket that does not exist fails `wrangler deploy` —
-	// so the bucket comes first, always.
-	"r2_buckets": [{ "binding": "DOWNLOADS", "bucket_name": "vela-downloads" }]
+	}
 }

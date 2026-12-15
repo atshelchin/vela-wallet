@@ -1,8 +1,8 @@
 /**
  * §35 (review 1-1): getvela.app's headers are one list. The static assets'
  * `_headers` `/*` block is exactly `SITE_HEADERS`; the Worker's responses get
- * the same from `applySiteHeaders`, which keeps a response's own CSP. And the
- * privacy page says the wallet collects no usage statistics (spec 111 D10).
+ * the same from `applySiteHeaders`. And the privacy page says the wallet
+ * collects no usage statistics (spec 111 D10) and sends no reports (D18).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -35,14 +35,12 @@ describe('getvela.app headers', () => {
 		expect(SITE_HEADERS['X-Content-Type-Options']).toBe('nosniff');
 	});
 
-	it("keeps a response's own CSP and adds the framing rule to it", () => {
-		const own = new Headers({ 'Content-Security-Policy': "default-src 'none'" });
-		applySiteHeaders(own);
-		expect(own.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'");
-		expect(own.get('X-Frame-Options')).toBe('DENY');
+	it('applySiteHeaders sets the one list', () => {
 		const bare = new Headers();
 		applySiteHeaders(bare);
-		expect(bare.get('Content-Security-Policy')).toBe("frame-ancestors 'none'; font-src 'none'");
+		expect(Object.fromEntries(bare)).toEqual(
+			Object.fromEntries(Object.entries(SITE_HEADERS).map(([k, v]) => [k.toLowerCase(), v]))
+		);
 	});
 });
 
@@ -58,5 +56,11 @@ describe('the privacy page', () => {
 		expect(page).not.toContain('Share anonymous usage statistics');
 		expect(page).not.toContain('only if you turn them on');
 		expect(page).not.toContain('tj.appsdata.org/api/track');
+	});
+
+	it('says the wallet sends no reports (spec 111 D18)', () => {
+		expect(page).toContain('The web wallet sends no bug or crash reports');
+		expect(page).not.toMatch(/\/api\/bug/);
+		expect(page).not.toContain('Cloudflare R2');
 	});
 });

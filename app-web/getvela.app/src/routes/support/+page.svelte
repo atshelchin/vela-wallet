@@ -45,16 +45,11 @@
 		<h2>Report a problem</h2>
 		<ul>
 			<li>
-				<strong>In the app:</strong> Settings → <strong>Send feedback</strong>. Describe what
-				happened; the form shows the device details it adds before you send. Reports, and any
-				screenshots you attach, become <strong>public</strong> issues on GitHub, so leave out anything
-				you'd rather keep private.
-			</li>
-			<li>
 				<strong>On GitHub:</strong> open an issue at
 				<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
 					>github.com/atshelchin/vela-wallet/issues</a
-				>.
+				>. The wallet sends no reports itself. Issues are public, so leave out anything you'd rather
+				keep private.
 			</li>
 		</ul>
 	</section>

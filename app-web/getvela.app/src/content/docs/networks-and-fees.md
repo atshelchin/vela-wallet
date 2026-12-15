@@ -185,7 +185,7 @@ the treasury's address with a button to copy it (and, in the web wallet, a QR
 code), how much it has against how much it needs, and in which coin:
 
 - On a network Vela's relay serves, the relay's operator (Vela) needs to top it
-  up; you can report it. If you can't wait, you can **optionally** send a small
+  up. If you can't wait, you can **optionally** send a small
   amount of the native coin to the treasury yourself. That contribution is
   **non-refundable** and does **not** pay for your own transaction.
 - On a network you added, funding the relay is up to whoever runs it — which may
@@ -203,7 +203,7 @@ version of Vela had one, and it no longer exists.
 A relay can only serve a network it can read. When it can't, the send stops at
 **Continue** and says so — funding would not help.
 
-- On a network Vela ships, that is the operator's to fix; you can report it.
+- On a network Vela ships, that is the operator's to fix.
 - On a network you added, the relay reads it through the RPC address you set for
   it, so that address has to be a public `https` one. A node on your own computer
   or local network (`localhost`, `192.168.…`) can only be served by a relay

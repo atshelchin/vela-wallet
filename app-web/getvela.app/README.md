@@ -1,10 +1,11 @@
 # getvela.app
 
-The Vela Wallet website and its small API: the landing page, docs, blog and
-notes in English and Simplified Chinese, the browser extension's download
-and its release feed (no app store, no phone or desktop apps — spec 111 D8/D9), the read-only on-chain wallet registry,
-and the endpoint the apps use to file bug reports. It
-is a SvelteKit 3 app that runs as one Cloudflare Worker, `getvela`.
+The Vela Wallet website: the landing page, docs, blog and notes in English
+and Simplified Chinese, the read-only on-chain wallet registry, and the
+answers to the retired apps' old download and update links (no app store, no
+phone, desktop or extension app — spec 111 D8/D9/D15). It has no API: the
+bug report endpoint went with spec 111 D18. It is a SvelteKit 3 app that runs
+as one Cloudflare Worker, `getvela`.
 
 This is not the wallet itself. The web wallet is `app-web/vela-wallet`, served
 at wallet.getvela.app, and it is deployed separately. Deploying this site never
@@ -47,17 +48,15 @@ files:
 
 The rest is rendered by the Worker on each request:
 
-| Path                                               | What it does                                                                                                                                                                                    |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/registry`                                        | Lists the wallets recorded on chain. It reads the chain from the browser; the Worker only renders the page.                                                                                     |
-| `/privacy`, `/terms`, `/support`, `/delete`        | Legal and support pages.                                                                                                                                                                        |
-| `/download/extension`                              | Serves the latest release's extension zip from the R2 mirror, filling it from GitHub Releases on the first request. The retired desktop ids (`/download/macos-arm64`, …) 308 to `/get-started`. |
-| `/extension/latest.json`                           | The extension's own release feed: `{version, tag, download, page}`, or 503 when unknown. Read by the extension's "new version available" notice.                                                |
-| `/desktop/releases/*`                              | 410 Gone (JSON): the discontinued desktop app's updater feed address; no feed was ever published there.                                                                                         |
-| `/pay`                                             | Redirects payment links to `https://wallet.getvela.app/pay`.                                                                                                                                    |
-| `/.well-known/security.txt`                        | Where to report a security issue.                                                                                                                                                               |
-| `/api/downloads`                                   | The latest release's version and files.                                                                                                                                                         |
-| `/api/bug-report`, `/api/bug-report/attachments/*` | Files a GitHub issue from the apps; screenshots go to R2.                                                                                                                                       |
+| Path                                        | What it does                                                                                                                                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/registry`                                 | Lists the wallets recorded on chain. It reads the chain from the browser; the Worker only renders the page.                                          |
+| `/privacy`, `/terms`, `/support`, `/delete` | Legal and support pages.                                                                                                                             |
+| `/download/*`                               | 308 for the retired download links: `/download/extension` to `/docs/vela-extension`, the desktop ids (`/download/macos-arm64`, …) to `/get-started`. |
+| `/extension/latest.json`                    | 410 Gone (JSON): the retired extension's release feed (spec 111 D15).                                                                                |
+| `/desktop/releases/*`                       | 410 Gone (JSON): the discontinued desktop app's updater feed address; no feed was ever published there.                                              |
+| `/pay`                                      | Redirects payment links to `https://wallet.getvela.app/pay`.                                                                                         |
+| `/.well-known/security.txt`                 | Where to report a security issue.                                                                                                                    |
 
 `src/hooks.server.ts` adds the security headers to every Worker response. For
 static files the same headers come from `_headers`, and
@@ -76,7 +75,6 @@ src/
     components/        shared Svelte components
     i18n/              locales, URL rules and UI strings (messages/en.ts is the source)
     evm/               the site's own EVM client, ABI coding and the wasm loader
-    server/            code that only runs in the Worker (downloads, bug reports, tokens)
     content/           reading notes and building the social-preview card list
   env.ts               the Worker's secrets and variables (see Configuration)
   params.ts            the `locale` route matcher
@@ -87,7 +85,7 @@ e2e/                   Playwright tests, run against a production build in the l
 static/                icons, manifest, robots.txt
 _headers               headers for static files
 vite.config.ts         Vite and SvelteKit config, mdsvex, notes index, OG images
-wrangler.jsonc         the Worker: name, assets and the R2 binding
+wrangler.jsonc         the Worker: name and assets
 ```
 
 The `.md` files in `src/content` are compiled as Svelte components by
@@ -126,31 +124,17 @@ routing, locales or anything the Worker renders.
 
 ## Configuration
 
-The site needs no configuration to build or run. Every variable is optional,
-declared once in `src/env.ts` and read through `$app/env/private`. None of them
-reach the browser.
-
-| Variable           | Used by           | When it is not set                                                     |
-| ------------------ | ----------------- | ---------------------------------------------------------------------- |
-| `GITHUB_BUG_TOKEN` | `/api/bug-report` | Answers `not_configured`. The apps then open a prefilled GitHub issue. |
-| `GITHUB_BUG_REPO`  | `/api/bug-report` | `atshelchin/vela-wallet`.                                              |
-
-Where to put them:
-
-- `bun run dev`: a `.env` file in this folder.
-- `bun run preview` and e2e: a `.dev.vars` file in this folder.
-- production: `bunx wrangler secret put <NAME>`.
-
-`.env` and `.dev.vars` are git-ignored. Only create them to test the real
-GitHub call; the "not configured" answer is a path worth
-testing too.
+The site needs no configuration to build or run, and today it reads no
+variables or secrets. If one is ever added, declare it in `src/env.ts`, read it
+through `$app/env/private`, and keep it optional. Locally it goes in a `.env`
+file (`bun run dev`) or `.dev.vars` (`bun run preview`, e2e), both
+git-ignored; in production, `bunx wrangler secret put <NAME>`.
 
 ### Cloudflare bindings
 
-The one binding is the R2 bucket `vela-downloads`, bound as `DOWNLOADS`. It is
-the download mirror, and it also stores bug-report screenshots. Server code
-reads it with `import { env, waitUntil } from 'cloudflare:workers'`. In
-`bun run dev` that module is backed by a local, empty bucket.
+The Worker has no bindings beyond its static assets. The R2 bucket it once
+used, for the download mirror and then bug report screenshots, is no longer
+bound (spec 111 D18).
 
 The types for `cloudflare:workers` are written by hand in
 `src/cloudflare-workers.d.ts`. Do not generate them with `wrangler types`: its
@@ -174,14 +158,12 @@ Worker (`bunx wrangler login`).
 2. Run the checks: `bun install --frozen-lockfile && bun run check && bun run lint`.
 3. Deploy: `bun run deploy`. It runs the unit tests, builds, and runs
    `wrangler deploy`. It stops if a test fails.
-4. If a secret is new or has been rotated, set it: `bunx wrangler secret put GITHUB_BUG_TOKEN`.
-5. Check the live site:
+4. Check the live site:
 
    ```sh
    curl -sI https://getvela.app/ | head -1                          # 200
    curl -sI https://getvela.app/registry | head -1                  # 200
-   curl -s https://getvela.app/api/downloads | head -c 300          # current version
-   curl -s https://getvela.app/extension/latest.json                # the extension's feed
+   curl -s https://getvela.app/extension/latest.json                # 410, the retired feed
    ```
 
    Then open `/registry` in a browser and check that wallets load.
@@ -192,9 +174,6 @@ The project-wide runbook is `docs/project-takeover/05-deployment-runbook.md`.
 
 ## Things that are easy to get wrong
 
-- **POSTs to the API must send a JSON `Content-Type`.** SvelteKit 3 rejects a
-  cross-origin POST that has no `Content-Type` or a form content type, with 403. All of the apps send `application/json`; keep it that way in new
-  clients.
 - **Server code must not compute anything from `import.meta.url` at import
   time.** In the Worker it is not a URL, and the error takes down every page
   that imports the module. `src/lib/evm/wasm.ts` resolves its wasm URL only

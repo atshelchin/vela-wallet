@@ -1,0 +1,49 @@
+{
+	"$comment": [
+		"Spec 113, option B (owner, 2026-12-15): the controls of the zone getvela.app that live outside every Worker deploy under it.",
+		"Applied by scripts/ops/zone-guard.mjs (--plan, then --apply with CLOUDFLARE_API_TOKEN), checked by scripts/ops/check-signing-boundary.mjs. Read docs/ops/signing-boundary.md first.",
+		"phases.<phase>.rules are Cloudflare Rulesets API rule bodies, sent as written. Each carries a ref: zone-guard.mjs adds or updates exactly these rules in the phase entrypoint and leaves every other rule there as it is.",
+		"The hermetic suite (app-web/vela-wallet/e2e/signing-boundary.e2e.ts) emulates the zone from this file (scripts/ops/lib/zone-rules.mjs): a change here is tested there."
+	],
+	"zone": "getvela.app",
+	"signing_host": "signthis.getvela.app",
+	"phases": {
+		"http_response_headers_transform": {
+			"rules": [
+				{
+					"ref": "vela_spec113_passkeys_signthis_only",
+					"description": "Spec 113: no page under getvela.app but SignThis may use its passkeys (Permissions-Policy, the wallet list with passkeys denied)",
+					"expression": "(http.host ne \"signthis.getvela.app\")",
+					"action": "rewrite",
+					"action_parameters": {
+						"headers": {
+							"Permissions-Policy": {
+								"operation": "set",
+								"value": "publickey-credentials-get=(), publickey-credentials-create=(), camera=(self), clipboard-write=(self), web-share=(self), screen-wake-lock=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=()"
+							}
+						}
+					},
+					"enabled": true
+				}
+			]
+		},
+		"http_request_firewall_custom": {
+			"rules": [
+				{
+					"ref": "vela_spec113_no_service_worker",
+					"description": "Spec 113: no service worker on getvela.app but SignThis (one could serve pages without the zone header)",
+					"expression": "(http.host ne \"signthis.getvela.app\" and any(http.request.headers[\"service-worker\"][*] eq \"script\"))",
+					"action": "block",
+					"enabled": true
+				},
+				{
+					"ref": "vela_spec113_no_related_origins",
+					"description": "Spec 113: getvela.app lists no related origins (WebAuthn Related Origin Requests); a site deploy cannot add one",
+					"expression": "(http.host eq \"getvela.app\" and http.request.uri.path eq \"/.well-known/webauthn\")",
+					"action": "block",
+					"enabled": true
+				}
+			]
+		}
+	}
+}

@@ -36,6 +36,16 @@
 				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
 				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
 			}
+		},
+		{
+			"date": "2026-12-15",
+			"kind": "clarification",
+			"note": "Amendment 3 (Vela spec 114, owner decisions O2 and the extension). CHANNELS \u00a72.1: a postMessage requester that is not a site of the rpId is stated as a plain line (\"Request from <origin>.\"), not a caution; the other channels keep theirs. DEPLOY \u00a72 (with \u00a71.3, SPEC \u00a71 and \u00a76, CHANNELS \u00a75): the extension holds a list of rpIds (by default getvela.app and signthis.getvela.app), each with its own exact host permission; a request is signed for its rpId when that is in the list, for the first when it names none, and answered wrong_rp / rp_id_differs otherwise; native messaging's ready states the first. Erratum in DEPLOY \u00a72: a wildcard host permission covering the rpId (https://*.getvela.app/*) does count in Chromium 159; what Chrome accepts is stated exactly, and the page asks only for exact patterns. No request or answer changes meaning; nothing v1 accepted is refused (an extension of one rpId is a list of one).",
+			"sha256": {
+				"services/signthis/SPEC.md": "8bc9b530dbf21b40a7eb4a8ea67cd2010a058625f3f83b78fd3ada533e4ca6b8",
+				"services/signthis/CHANNELS.md": "2fd029371ad23454a7667724ce5db668287c501401f3bf34a48cd8cda74cb083",
+				"services/signthis/DEPLOY.md": "ec36ef5eecc2f98abb2937ca4843195cdb6dda61889b622fdb2033d01f9c49fb"
+			}
 		}
 	]
 }

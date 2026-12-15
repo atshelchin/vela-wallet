@@ -87,17 +87,17 @@ The page keeps no list of requesters. It states who asks, as a fact, from what t
 | Channel and requester | Above the slip |
 | --- | --- |
 | postMessage, from an `https` origin whose host is the rpId or a name under it, label by label | Nothing: such a site could ask those keys to sign without the page ([DEPLOY.md](DEPLOY.md) §2) |
-| postMessage, from any other origin (another site, an `http` origin, a browser extension) | One line: the request comes from that origin, which is not a site of the rpId; for `chrome-extension://…`, that it comes from a browser extension |
+| postMessage, from any other origin (another site, an `http` origin, a browser extension) | One plain line: the request comes from that origin ("Request from https://wallet.example."); for `chrome-extension://…`, that it is a browser extension. A fact the browser verified, not a caution |
 | URL | One line: anyone can make such a link; the answer goes to the app that opens `signthis-<a>://` links. For a link without `a`, that it names no app |
 | Camera (§3.3) | One line: anyone can show this page a code; the answer is shown as a code, for whoever films it |
 | Paste (§4) | One line: anyone can give you text to paste; the answer is shown here, for you to copy |
 | Native messaging (§5) | One line: any program on this computer can register as `dev.signthis.<a>`; the answer goes back to it |
 
-- The line is a statement, drawn as a caution. It is not an item of the acknowledgement (SPEC §4), and it does not say that the request is honest or dishonest: a site of the rpId may relay a request it did not write (SPEC §1, `claims`), and another origin may be honest.
+- The line is a statement. For postMessage it is drawn as a plain line: the browser verified the origin, and a wallet on one site may honestly ask for the passkeys of another (a wallet at `wallet.example` asking for those of `signthis.example`). For every other channel it is drawn as a caution: anyone can make a link, show a code, give a text or register a host. It is not an item of the acknowledgement (SPEC §4), and it does not say that the request is honest or dishonest: a site of the rpId may relay a request it did not write (SPEC §1, `claims`), and another origin may be honest.
 - The origin is shown as the browser reports it, as always (§2).
 - On the camera and paste channels nothing tells the page who made the request. The page names the channel, never a requester; what the request says of itself (`claims`, such as `requester`) is shown as a claim under the slip, as on every channel (SPEC §4).
 - During development on `localhost`, the same rule is applied to the host name: an origin whose host is `localhost` is a site of the rpId `localhost`, over `http` too.
-- In the Chrome extension the rpId is the person's setting ([DEPLOY.md](DEPLOY.md) §2), and the rule is the same.
+- In the Chrome extension the rpIds are the person's setting ([DEPLOY.md](DEPLOY.md) §2), and the rule is the same for the rpId a request is signed for.
 
 ## 3. Lumen Code
 
@@ -195,7 +195,7 @@ For a requester on another device that can show a Lumen Code and film one, such 
 
 The page, opened with no request:
 
-1. **Offers to scan** when the browser has a camera: "Scan a request" is the main button of the screen without a request; in the Chrome extension, of its settings once Chrome lets it use the rpId. Only the person's click opens the camera.
+1. **Offers to scan** when the browser has a camera: "Scan a request" is the main button of the screen without a request; in the Chrome extension, of its settings once Chrome lets it use every rpId of the setting. Only the person's click opens the camera.
 2. **Films** and judges each complete file:
 
    | The file | The page |
@@ -276,7 +276,7 @@ The fragment holds `ch=native` and `a`, and nothing else. With an `a` outside it
 { signthis: "bye" }
 ```
 
-- `version` is the page's `signer.version` (SPEC §6), a label. `rpId` is the extension's setting ([DEPLOY.md](DEPLOY.md) §2), `""` when it cannot be read. A host whose app does not accept that version or that rpId sends only `bye`, and its app tells the person why: the request never reaches a page the app would refuse.
+- `version` is the page's `signer.version` (SPEC §6), a label. `rpId` is the first rpId of the extension's setting ([DEPLOY.md](DEPLOY.md) §2), the one a request that names none is signed for; `""` when the setting cannot be read. A request may name any other rpId of the setting. A host whose app does not accept that version or that rpId sends only `bye`, and its app tells the person why: the request never reaches a page the app would refuse.
 - The host sends nothing before `ready`, and a request only when its app has one waiting for this connection. Anyone can open the page with this fragment, and Chrome then starts the host; a connection the app is not waiting for gets `bye`.
 - The request travels as a string so that `requestHash` is defined over exact bytes: the UTF-8 of that string.
 - A `request` has exactly these two members, `request` a string; any other is answered `malformed` / `bad_message`. A message whose `signthis` is not a string, or is another word, is ignored.
@@ -296,4 +296,4 @@ The fragment holds `ch=native` and `a`, and nothing else. With an `a` outside it
 | The person closes the page | Chrome closes the connection and the host reads the end of its input. No answer |
 
 - Who asks: the program Chrome started for `dev.signthis.<app>`. Which program that is, the page cannot check: any program the person runs can install a host of that name. The page states the name, unverified, and that the answer goes back to it (§2.1).
-- A request for an rpId other than the extension's is answered `wrong_rp` on the connection, as any answer is.
+- A request for an rpId that is not one of the extension's is answered `wrong_rp` on the connection, as any answer is.

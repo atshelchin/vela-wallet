@@ -28,7 +28,7 @@ Status: v1, published on 14 December 2026 as **SIGNTHIS-PROTOCOL-001**. This doc
 | `v` | yes | `1` |
 | `id` | yes | 16 random bytes, new for every request |
 | `method` | yes | `create` or `get` |
-| `rpId` | no | The rpId to sign for. On the web: the page's host name, or a domain the host is under; absent, the host name ([DEPLOY.md](DEPLOY.md) §2). In the Chrome extension: the rpId the person set. Any other is answered `wrong_rp` |
+| `rpId` | no | The rpId to sign for. On the web: the page's host name, or a domain the host is under; absent, the host name ([DEPLOY.md](DEPLOY.md) §2). In the Chrome extension: one of the rpIds the person set; absent, the first of them. Any other is answered `wrong_rp` |
 | `params` | yes | §2, §3 |
 | `claims` | no | Free-form statements by the requester, at most 32 keys, e.g. `{"requester": "Example Wallet"}`. Shown as claims; values that are not strings are shown as compact JSON |
 
@@ -141,7 +141,7 @@ The contract that verifies the signature decides which challenge is valid. The p
 **The first screen** holds only what the decision needs:
 
 1. **Who asks** — a fact when the browser verified it, a claim otherwise — and where the answer goes when that is somewhere else. When the rpId is not the page's host name, whose passkeys sign: for `get` on a line of its own here, for `create` as the passkey's site in the card.
-2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read. Before them, one line when the page saw that something changed it (§4.4), then one line about who asks when the request does not come from a site of the rpId, or comes by a link ([CHANNELS.md](CHANNELS.md) §2.1). These two lines are statements and ask for no acknowledgement.
+2. **Warnings**: a dangerous call, an account creation, an opaque value, a call the page cannot read. Before them, one line when the page saw that something changed it (§4.4), then one line about who asks when the request does not come from a site of the rpId, or comes by a link ([CHANNELS.md](CHANNELS.md) §2.1): a plain line for an origin the browser verified, a caution otherwise. These two lines are statements and ask for no acknowledgement.
 3. **What is signed**, in one card: a headline that names the action, the value that matters most set large (the amount sent, who may spend, the passkey's site, the text), and the other values that matter, each with its label. The page looks through the wrappers it recognises (`SafeMessage`, `SafeOp`, `SafeTx`) and shows what is inside: each call, a message as text, typed data with its fields. Small print at the card's foot gives the account, the chain and the expiry; for a `SafeOp`, also the highest network fee. When a token or the chain's coin leaves the account itself, the account is given as where it comes from. An account creation (§5) comes first. For `create`, the card gives the passkey's site, the name the requester suggests (marked as its suggestion) and what the challenge is.
 4. **What the requester says**, on a line of its own under the card, marked as not checked; and where it plainly contradicts what is signed, that difference (§4.3).
 5. **The fingerprint**, a way to an explainer (§4.1), and the two buttons.
@@ -292,7 +292,7 @@ Delegatecall targets the page accepts. With the setup calls above, these are the
   "result": { } }
 ```
 
-On failure `result` is replaced by `"error": { "code": "…", "reason": "…" }`. `signer.version` is the page's version hash ([DEPLOY.md](DEPLOY.md)); it is a label, not proof. `signer.rpId` is the rpId the page used: the request's when the page accepted it (§1), otherwise the host name on the web and the setting in the extension.
+On failure `result` is replaced by `"error": { "code": "…", "reason": "…" }`. `signer.version` is the page's version hash ([DEPLOY.md](DEPLOY.md)); it is a label, not proof. `signer.rpId` is the rpId the page used: the request's when the page accepted it (§1), otherwise the host name on the web and the first rpId of its setting in the extension.
 
 `create` result:
 
@@ -319,7 +319,7 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 | `refused` | A rule of §5. `reason` names it |
 | `malformed` | The request cannot be evaluated: it does not parse, has an unknown field, a value does not fit its type, or a limit is exceeded |
 | `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available; a channel this deployment does not have (`no_native_messaging`, [CHANNELS.md](CHANNELS.md) §5) |
-| `wrong_rp` | The request's `rpId` is not one the page may sign for (`rp_id_differs`): on the web, neither the host name nor a domain the host is under; in the extension, not its setting. Or none is configured (`no_rp_id`), or the extension may not use it (`no_host_permission`) ([DEPLOY.md](DEPLOY.md) §2) |
+| `wrong_rp` | The request's `rpId` is not one the page may sign for (`rp_id_differs`): on the web, neither the host name nor a domain the host is under; in the extension, not one of its rpIds. Or none is configured (`no_rp_id`), or the extension may not use it (`no_host_permission`) ([DEPLOY.md](DEPLOY.md) §2) |
 | `not_discoverable` | `create` produced a credential that is not discoverable |
 | `failed` | Any other WebAuthn error; `reason` is the platform's text |
 

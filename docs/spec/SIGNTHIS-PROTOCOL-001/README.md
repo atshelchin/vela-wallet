@@ -110,7 +110,7 @@ The releases a Vela build accepts today (`rust/crates/vela-core/src/signthis/pin
 | --- | --- | --- |
 | Vela's web deployment | `https://signthis.getvela.app` | `getvela.app` (the host is under it) |
 | A person's own web deployment | `https://<its host>` | its host, or a domain the host is under (DEPLOY §2) |
-| SignThis's Chrome extension | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl` (the id derives from `services/signthis/extension.pub`, DEPLOY §1.3) | the rpId set in it (`getvela.app` by default), with Chrome's host permission for it |
+| SignThis's Chrome extension | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl` (the id derives from `services/signthis/extension.pub`, DEPLOY §1.3) | the rpIds set in it (`getvela.app` and `signthis.getvela.app` by default; releases before amendment 3 held one, `getvela.app` by default), each with Chrome's host permission for it |
 
 `https://signthis.dev` is SignThis's demonstration and is never accepted for a Vela account.
 
@@ -298,3 +298,13 @@ files that has no such entry. Nothing published is rewritten.
   checks without numbers of their own and points to §4.3 (`normative.json`, revision 3). EXAMPLES.md
   (informative) is no longer a draft, and its example 2 is the MultiSend form the Vela relay
   requires. No request or answer changes meaning.
+- **2026-12-15, amendment 3** (Vela spec 114). CHANNELS §2.1: a postMessage requester that is not
+  a site of the rpId is stated as a plain line ("Request from https://wallet.getvela.app."), not a
+  caution: the browser verified it, and a wallet on one host may honestly ask for the passkeys of
+  another. DEPLOY §2: the extension holds a list of rpIds, `getvela.app` and
+  `signthis.getvela.app` by default, each with its own exact host permission; a request names one of
+  them (none: the first), any other is `wrong_rp` / `rp_id_differs`; CHANNELS §5's `ready` states the
+  first. Erratum: a wildcard host permission that covers the rpId (`https://*.getvela.app/*`) does
+  count in Chromium 159; DEPLOY §2 now says exactly what Chrome accepts, and the page asks only for
+  exact patterns (`normative.json`, revision 4). No request or answer changes meaning, and nothing
+  v1 accepted is refused: an extension that kept one rpId is a list of one.

@@ -4,7 +4,7 @@ Part of SIGNTHIS-PROTOCOL-001 ([SPEC.md](SPEC.md), status).
 
 How the signing page's bytes are published so that they can be checked, which rpId a deployment uses, and what the whole design does and does not protect. The protocol itself is in [SPEC.md](SPEC.md).
 
-**Use your own domain.** signthis.dev is a demonstration. A passkey belongs to its rpId, and whoever controls that domain can serve a page that asks those keys to sign. Your passkeys are in your own hands only under a domain you control: deploy the page there (§1.2), or install the Chrome extension (§1.3) and set that domain as its rpId (§2).
+**Use your own domain.** signthis.dev is a demonstration. A passkey belongs to its rpId, and whoever controls that domain can serve a page that asks those keys to sign. Your passkeys are in your own hands only under a domain you control: deploy the page there (§1.2), or install the Chrome extension (§1.3) and add that domain to its rpIds (§2).
 
 ## 1. Publishing and integrity
 
@@ -65,8 +65,8 @@ Its `manifest.json` (Manifest V3) asks for as little as it can:
 
 | Key | Value | Why |
 | --- | --- | --- |
-| `permissions` | `storage` | Keeps the rpId (`chrome.storage.local`). Shows no install warning |
-| `optional_host_permissions` | `https://*/*` | Lets the page ask, on a click, for the one `https://<rpId>/*` Chrome requires (§2). Nothing is granted at install |
+| `permissions` | `storage` | Keeps the rpIds (`chrome.storage.local`). Shows no install warning |
+| `optional_host_permissions` | `https://*/*` | Lets the page ask, on a click, for the exact `https://<rpId>/*` of each of its rpIds (§2). Nothing is granted at install |
 | `optional_permissions` | `nativeMessaging` | Lets the page talk to a desktop app's host ([CHANNELS.md](CHANNELS.md) §5), asked for on a click the first time an app uses it. Nothing is granted at install |
 | `web_accessible_resources` | `sign.html`, for every site | A requester opens it (CHANNELS.md). Its script and stylesheet need not be listed |
 | `content_security_policy.extension_pages` | The policy of §1.1 plus `frame-ancestors 'none'` | No site can frame the page |
@@ -98,12 +98,12 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 1. `bun run build:extension`, or unpack a release zip.
 2. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `dist/extension`.
-3. Click the toolbar icon. `sign.html` opens in a tab and shows the rpId: `getvela.app` until you set another (§2).
-4. Choose "Allow getvela.app", or set a domain you control. Chrome then asks to let the extension "Read and change your data on" that domain. This is how Chrome words the permission it requires before an extension may use that domain's passkeys: the page makes no network request (its policy forbids it) and the package has no script that could read a site.
+3. Click the toolbar icon. `sign.html` opens in a tab and shows the rpIds: `getvela.app` and `signthis.getvela.app` until you change them (§2).
+4. Choose "Allow getvela.app, signthis.getvela.app", or add a domain you control. Chrome then asks to let the extension "Read and change your data on" those domains. This is how Chrome words the permission it requires before an extension may use that domain's passkeys: the page makes no network request (its policy forbids it) and the package has no script that could read a site.
 
 **The Chrome Web Store.** SignThis is not published there: a release is installed from a folder, under the id above. (A store item would have the id of the store's key instead.)
 
-**What the person is asked.** Installing asks for nothing. The first use asks for the host permission of the rpId. Filming an AirKeys reply or a request asks for the camera ("SignThis wants to use available cameras"). The first request from a desktop app asks to let the extension "Communicate with cooperating native applications".
+**What the person is asked.** Installing asks for nothing. The first use asks for the host permissions of the rpIds. Filming an AirKeys reply or a request asks for the camera ("SignThis wants to use available cameras"). The first request from a desktop app asks to let the extension "Communicate with cooperating native applications".
 
 **A desktop app's host** ([CHANNELS.md](CHANNELS.md) §5). An app that sends requests by native messaging installs one host manifest, named after its tag:
 
@@ -159,7 +159,7 @@ Wrangler resolves the paths of a configuration from the folder it is in, so `dep
 | Deployment | rpId | `clientDataJSON.origin` |
 | --- | --- | --- |
 | Web | The request's `rpId` when the host is that domain or a name under it; without one, the host name | `https://<host>` |
-| Chrome extension | `getvela.app`, or a domain the person sets in the extension | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl` (§1.3) |
+| Chrome extension | One of the extension's rpIds, a list the person sets: `getvela.app` and `signthis.getvela.app` until they change it. The request's `rpId` when it is in the list; without one, the first of the list | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl` (§1.3) |
 
 - **On the web, the request names the rpId.** WebAuthn lets a page use its own host name or a registrable suffix of it: `https://signthis.getvela.app` may sign with the passkeys of `getvela.app`. The page signs for the request's `rpId` when its host is that domain or a name under it, label by label: `signthis.getvela.app` and `getvela.app` are under `getvela.app`; `evilgetvela.app` and `getvela.app.evil` are not. A request without `rpId` is signed for the host name.
 - An rpId other than the host name must be a domain: written exactly, in lowercase, two labels or more of letters a–z, digits and inner hyphens (an internationalised name in its `xn--` form), not an IP address, and not a special-use name (`localhost`, `.local`, `.test`, `.example`, `.invalid`, `.onion`, `.internal`, `.arpa`). An rpId that is not a domain, or that the host is not under, is answered `wrong_rp` / `rp_id_differs` before anything is shown. Whether it is a public suffix (`co.uk`) cannot be told without the Public Suffix List, which the page does not carry: the browser refuses the ceremony.
@@ -167,11 +167,12 @@ Wrangler resolves the paths of a configuration from the folder it is in, so `dep
 - Whenever the rpId is not the page's host name, the first screen says whose passkeys sign (SPEC §4).
 - `clientDataJSON.origin` stays the page's own origin, `https://signthis.getvela.app`, not the rpId. A requester accepts that origin (SPEC §6).
 - What it implies: every page on that domain, and on every name under it, can ask the same keys to sign (below); and moving the page to another rpId moves it to another set of keys.
-- `getvela.app` is Vela Wallet's domain, where its passkeys live. With this default a Vela user signs with the passkeys they already have.
-- Chrome lets an extension page use a web rpId only while the extension holds host permission for exactly `https://<rpId>` (Chrome 122 and later). A permission for a subdomain or for a parent domain does not count; an IP address or a public suffix is never accepted.
-- The page asks for the permission on a click: when the person allows the rpId in use, when they set another, or when a request arrives and the permission is missing. Declining that request answers `wrong_rp` / `no_host_permission`.
-- In the extension, a request whose `rpId` differs from the extension's is answered `wrong_rp` / `rp_id_differs`, before anything is asked. A setting that cannot be read is no rpId: `wrong_rp` / `no_rp_id`. There the page never takes an rpId from a request and never falls back to the default on its own.
-- Changing the rpId is deliberate: the person types the domain, sees the change from one to the other, and confirms. The new rpId is stored only once Chrome grants its permission; the permission of the old one is given back.
+- `getvela.app` and `signthis.getvela.app` are Vela Wallet's domains, where its passkeys live. With this default a Vela user signs with the passkeys they already have, of either domain.
+- Chrome lets an extension page use a web rpId only while the extension holds a host permission whose match pattern covers `https://<rpId>/` (Chrome 122 and later). The exact pattern `https://<rpId>/*` does; so does a wildcard pattern that covers the host, such as `https://*.getvela.app/*`, which covers `getvela.app` itself and every name under it. A pattern for a parent domain alone (`https://getvela.app/*` for `signthis.getvela.app`) or for a name under the rpId alone does not. An IP address or a public suffix is never accepted. Measured in Chromium 159 (Vela spec 114). The page asks only for exact patterns, one per rpId: a wildcard would also cover every other host under that domain, now and later.
+- The page asks for the permissions on a click: when the person allows the rpIds in use (those not yet allowed, in one Chrome prompt), when they add one, or when a request arrives and its rpId's permission is missing. Declining that request answers `wrong_rp` / `no_host_permission`.
+- In the extension, a request whose `rpId` is not one of the extension's is answered `wrong_rp` / `rp_id_differs`, before anything is asked. A setting that cannot be read is no rpId: `wrong_rp` / `no_rp_id`. There the page signs only for an rpId of the list, never one a request brings, and never falls back to the default on its own.
+- Changing the rpIds is deliberate: the person types a domain, sees it, and confirms; it is added only once Chrome grants its permission, and no other rpId's permission is touched. Removing one is confirmed too, and gives its permission back. The list is never empty.
+- An extension that kept one rpId (an earlier release) keeps it: that one is its list.
 - The domain needs to serve nothing, and need not even resolve: Chrome checks only the extension's permission. `/.well-known/webauthn`, `assetlinks.json` and `apple-app-site-association` play no part.
 - A passkey belongs to its rpId. **Another rpId is another set of keys.** AirKeys is the exception: its key comes from the phrase and the nickname, so it is the same under every rpId ([AirKeys PROTOCOL §9.1](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)).
 - Under one rpId, a web deployment and an extension use the same keys.
@@ -186,7 +187,7 @@ Wrangler resolves the paths of a configuration from the folder it is in, so `dep
 | Domain taken over | None | The new owner can serve any page and ask the keys of that rpId to sign, also when the person uses the extension. **For a high-value account, use an rpId on a domain you control** |
 | Shown ≠ signed | The page builds the challenge from the values it shows (SPEC §4) | — |
 | Shown but not understood | Opaque marks and recognised shapes (SPEC §4) | A shape the page does not recognise is shown in full but not explained. An opaque value is marked, not decoded. The person may ask an explainer (SPEC §4.1) |
-| A phishing site uses the real page | The page shows the signed content and the verified origin, and says when that origin is not a site of the rpId, or when the request came by a link, which anyone can make ([CHANNELS.md](CHANNELS.md) §2.1) | A person can still approve a clearly shown malicious transaction |
+| A phishing site uses the real page | The page shows the signed content and the verified origin, states where the request comes from when that origin is not a site of the rpId, and cautions when the request came by a link, which anyone can make ([CHANNELS.md](CHANNELS.md) §2.1) | A person can still approve a clearly shown malicious transaction |
 | The page copied to another host | It signs only for that host and the domains it is under (§2): a copy cannot reach the keys of a domain it is not on | — |
 | Another app registers the same `signthis-<app>` scheme | The requester verifies every answer | It can intercept an answer (the requester waits forever). It cannot forge one |
 | Data exfiltration from an injected page | The CSP is inside the hashed bytes | — |

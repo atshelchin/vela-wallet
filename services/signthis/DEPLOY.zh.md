@@ -6,7 +6,7 @@ SIGNTHIS-PROTOCOL-001 的一部分（见 [SPEC.zh.md](SPEC.zh.md) 的状态说�
 
 签名页的字节怎样发布才能被核对、部署用哪个 rpId、整套设计保护什么和不保护什么。协议本身见 [SPEC.zh.md](SPEC.zh.md)。
 
-**用你自己的域名。** signthis.dev 只是演示。passkey 属于它的 rpId，谁控制那个域名，谁就能放一个页面，让这些钥匙签名。只有在你控制的域名下，passkey 才真正握在你自己手里：把页面部署在那里（第 1.2 节），或者安装 Chrome 扩展（第 1.3 节），把那个域名设为它的 rpId（第 2 节）。
+**用你自己的域名。** signthis.dev 只是演示。passkey 属于它的 rpId，谁控制那个域名，谁就能放一个页面，让这些钥匙签名。只有在你控制的域名下，passkey 才真正握在你自己手里：把页面部署在那里（第 1.2 节），或者安装 Chrome 扩展（第 1.3 节），把那个域名加入它的 rpId（第 2 节）。
 
 ## 1. 发布与完整性
 
@@ -67,8 +67,8 @@ sign.<sha256>.css
 
 | 键 | 值 | 为什么 |
 | --- | --- | --- |
-| `permissions` | `storage` | 保存 rpId（`chrome.storage.local`）。安装时没有警告 |
-| `optional_host_permissions` | `https://*/*` | 让页面能在一次点击里，申请 Chrome 要求的那一个 `https://<rpId>/*`（第 2 节）。安装时什么也不授予 |
+| `permissions` | `storage` | 保存 rpId 列表（`chrome.storage.local`）。安装时没有警告 |
+| `optional_host_permissions` | `https://*/*` | 让页面能在一次点击里，为它的每个 rpId 申请正好的 `https://<rpId>/*`（第 2 节）。安装时什么也不授予 |
 | `optional_permissions` | `nativeMessaging` | 让页面能和桌面 App 的宿主通信（[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节），在某个 App 第一次使用时经一次点击申请。安装时什么也不授予 |
 | `web_accessible_resources` | `sign.html`，对所有站点 | 请求方要打开它（见 CHANNELS.zh.md）。脚本和样式表不必列出 |
 | `content_security_policy.extension_pages` | 第 1.1 节的策略，加上 `frame-ancestors 'none'` | 任何站点都不能用框架嵌入它 |
@@ -100,12 +100,12 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 1. 运行 `bun run build:extension`，或解开一个发布版的 zip。
 2. 打开 `chrome://extensions`，打开「开发者模式」，选「加载已解压的扩展程序」，选中 `dist/extension`。
-3. 点工具栏图标。`sign.html` 在标签页里打开，显示 rpId：在你设置别的之前是 `getvela.app`（第 2 节）。
-4. 选「允许 getvela.app」，或者设一个你控制的域名。Chrome 随后会请你允许扩展「读取和更改你在该域名上的数据」。这是 Chrome 对它所要求的权限的说法，有了它扩展才能使用那个域名的 passkey：页面不发出任何网络请求（它的策略禁止），扩展包里也没有能读取网站的脚本。
+3. 点工具栏图标。`sign.html` 在标签页里打开，显示 rpId：在你更改之前是 `getvela.app` 和 `signthis.getvela.app`（第 2 节）。
+4. 选「允许 getvela.app, signthis.getvela.app」，或者加一个你控制的域名。Chrome 随后会请你允许扩展「读取和更改你在这些域名上的数据」。这是 Chrome 对它所要求的权限的说法，有了它扩展才能使用那个域名的 passkey：页面不发出任何网络请求（它的策略禁止），扩展包里也没有能读取网站的脚本。
 
 **Chrome 应用商店。** SignThis 不在那里发布：发布版从文件夹安装，ID 就是上面那个。（商店里的条目会用商店密钥对应的 ID。）
 
-**会问使用者什么。** 安装时什么也不问。第一次使用时申请 rpId 的主机权限。拍 AirKeys 的答复或拍请求时申请摄像头（「SignThis 想要使用可用的摄像头」）。桌面 App 的第一个请求会申请让扩展「与协作的本机应用通信」（英文界面：「Communicate with cooperating native applications」）。
+**会问使用者什么。** 安装时什么也不问。第一次使用时申请各 rpId 的主机权限。拍 AirKeys 的答复或拍请求时申请摄像头（「SignThis 想要使用可用的摄像头」）。桌面 App 的第一个请求会申请让扩展「与协作的本机应用通信」（英文界面：「Communicate with cooperating native applications」）。
 
 **桌面 App 的宿主**（[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节）。用本地消息发送请求的 App 安装一个宿主清单，以它的标签命名：
 
@@ -161,7 +161,7 @@ Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deploy
 | 部署 | rpId | `clientDataJSON.origin` |
 | --- | --- | --- |
 | 网页 | 主机就是请求的 `rpId` 或在它之下时，用请求的 `rpId`；请求没有写，则是主机名 | `https://<主机名>` |
-| Chrome 扩展 | `getvela.app`，或使用者在扩展里设置的域名 | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`（第 1.3 节） |
+| Chrome 扩展 | 扩展的 rpId 之一，这是使用者设置的一个列表：在使用者更改之前是 `getvela.app` 和 `signthis.getvela.app`。请求的 `rpId` 在列表里时用它；请求没有写，则是列表中的第一个 | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`（第 1.3 节） |
 
 - **在网页上，由请求指明 rpId。** WebAuthn 允许页面使用自己的主机名，或它的一个可注册后缀：`https://signthis.getvela.app` 可以用 `getvela.app` 的 passkey 签名。主机是请求的 `rpId` 本身或它之下的名字时，页面就为这个 `rpId` 签名，按标签逐段比较：`signthis.getvela.app` 和 `getvela.app` 在 `getvela.app` 之下；`evilgetvela.app` 和 `getvela.app.evil` 不在。没有 `rpId` 的请求，为主机名签名。
 - 不是主机名的 rpId 必须是一个域名：写得完全准确、全小写，两段或更多段，由字母 a–z、数字和中间的连字符组成（国际化域名用 `xn--` 形式），不是 IP 地址，也不是特殊用途的名字（`localhost`、`.local`、`.test`、`.example`、`.invalid`、`.onion`、`.internal`、`.arpa`）。不是域名的 rpId，或主机不在其下的 rpId，在显示任何东西之前就答复 `wrong_rp` / `rp_id_differs`。它是不是公共后缀（如 `co.uk`），不查公共后缀列表就无法判断，而页面不带这份列表：那种情况下浏览器会拒绝仪式。
@@ -169,11 +169,12 @@ Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deploy
 - 只要 rpId 不是页面的主机名，第一屏就会说明是谁的 passkey 在签名（SPEC 第 4 节）。
 - `clientDataJSON.origin` 仍是页面自己的来源 `https://signthis.getvela.app`，而不是 rpId。请求方接受的是这个来源（SPEC 第 6 节）。
 - 这意味着：这个域名及其下任何名字上的每个页面，都能让同一批钥匙签名（见下文）；把页面换到另一个 rpId，就是换到另一套钥匙。
-- `getvela.app` 是 Vela Wallet 的域名，它的 passkey 都在这个域名下。有了这个默认值，Vela 用户可以直接用已有的 passkey 签名。
-- 只有扩展持有正好 `https://<rpId>` 的主机权限时，Chrome 才让扩展页面使用网页 rpId（Chrome 122 起）。子域名或上级域名的权限都不算；IP 地址和公共后缀永远不被接受。
-- 页面在一次点击里申请这个权限：使用者允许当前 rpId 时、设置另一个 rpId 时，或请求到达而权限缺失时。对这个请求选择拒绝，答复 `wrong_rp` / `no_host_permission`。
-- 在扩展里，请求里的 `rpId` 与扩展的不同，答复 `wrong_rp` / `rp_id_differs`，在申请任何东西之前。读不出的设置等于没有 rpId：`wrong_rp` / `no_rp_id`。在那里页面从不采用请求里的 rpId，也从不自行退回默认值。
-- 更换 rpId 是一个刻意的动作：使用者输入域名，看到从哪个换到哪个，再确认。Chrome 授予新 rpId 的权限之后才保存它；旧 rpId 的权限随即交还。
+- `getvela.app` 和 `signthis.getvela.app` 是 Vela Wallet 的域名，它的 passkey 都在这两个域名下。有了这个默认值，Vela 用户可以直接用已有的 passkey 签名，无论属于哪个域名。
+- 只有扩展持有的某个主机权限的匹配模式覆盖 `https://<rpId>/` 时，Chrome 才让扩展页面使用网页 rpId（Chrome 122 起）。正好的 `https://<rpId>/*` 覆盖它；覆盖该主机的通配模式也覆盖它，例如 `https://*.getvela.app/*`，它覆盖 `getvela.app` 本身及其下的每个名字。只有上级域名的模式（对 `signthis.getvela.app` 而言的 `https://getvela.app/*`），或只有 rpId 之下某个名字的模式，都不覆盖它。IP 地址和公共后缀永远不被接受。在 Chromium 159 上测得（Vela spec 114）。页面只申请正好的模式，每个 rpId 一个：通配模式还会覆盖那个域名下现在和将来的每台其他主机。
+- 页面在一次点击里申请这些权限：使用者允许在用的 rpId 时（尚未允许的那些，在一次 Chrome 提示里）、加入一个 rpId 时，或请求到达而它的 rpId 缺少权限时。对这个请求选择拒绝，答复 `wrong_rp` / `no_host_permission`。
+- 在扩展里，请求里的 `rpId` 不是扩展的 rpId 之一，答复 `wrong_rp` / `rp_id_differs`，在申请任何东西之前。读不出的设置等于没有 rpId：`wrong_rp` / `no_rp_id`。在那里页面只为列表中的 rpId 签名，从不采用请求带来的 rpId，也从不自行退回默认值。
+- 更改 rpId 是刻意的动作：使用者输入一个域名，看清它，再确认；Chrome 授予它的权限之后才加入，其他 rpId 的权限都不动。移除一个也要确认，并交还它的权限。列表永远不为空。
+- 只保存了一个 rpId 的扩展（较早的版本）保留它：列表就是这一个。
 - 这个域名不需要提供任何内容，甚至不需要能解析：Chrome 只看扩展有没有权限。`/.well-known/webauthn`、`assetlinks.json` 和 `apple-app-site-association` 都不起作用。
 - passkey 属于它的 rpId。**换一个 rpId 就是另一套钥匙。** AirKeys 是例外：它的密钥来自助记词和昵称，在任何 rpId 下都相同（见 [AirKeys PROTOCOL 第 9.1 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)）。
 - 同一个 rpId 下，网页部署和扩展使用同一批钥匙。
@@ -188,7 +189,7 @@ Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deploy
 | 域名被接管 | 无 | 新的持有者可以放任何页面，并让该 rpId 下的钥匙签名，使用者用扩展时也一样。**高价值账户应当把 rpId 设在自己控制的域名上** |
 | 所见非所签 | 页面用它显示的值来组装挑战码（SPEC 第 4 节） | — |
 | 看见了但看不懂 | 不透明标记和认得的形状（SPEC 第 4 节） | 页面不认得的形状会完整显示，但没有解释。不透明的值会被标出，不会被解码。使用者可以请解释器来解释（SPEC 第 4.1 节） |
-| 钓鱼站使用真页面 | 页面显示被签内容和核实过的来源，并在这个来源不是该 rpId 的网站时、或请求经由任何人都能做出的链接而来时说明这一点（[CHANNELS.zh.md](CHANNELS.zh.md) 第 2.1 节） | 人仍然可能批准一笔显示得很清楚的恶意交易 |
+| 钓鱼站使用真页面 | 页面显示被签内容和核实过的来源；这个来源不是该 rpId 的网站时，说明请求来自哪里；请求经由任何人都能做出的链接而来时，给出提醒（[CHANNELS.zh.md](CHANNELS.zh.md) 第 2.1 节） | 人仍然可能批准一笔显示得很清楚的恶意交易 |
 | 页面被复制到别的主机 | 它只为那台主机及其所在的域名签名（第 2 节）：副本用不到它不在其下的域名的钥匙 | — |
 | 另一个 App 注册了同样的 `signthis-<app>` scheme | 请求方验证每一个答复 | 它能截走答复（请求方永远等不到），不能伪造答复 |
 | 被注入的页面外泄数据 | CSP 在被哈希的字节里 | — |

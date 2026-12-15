@@ -701,6 +701,13 @@ export function abiEncodeBytes32(data: Uint8Array): Uint8Array;
 export function abiEncodeUint256(value_hex: string): Uint8Array;
 
 /**
+ * Spec 112: what a stored account says about its keys — `{threshold,
+ * signs_plainly, founding, current, deployment_block}`
+ * (`AccountKeysState`). `undefined` for a record this build cannot read.
+ */
+export function accountKeysState(account_json: string): string | undefined;
+
+/**
  * **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
  * safe_config::record_step`): the next reads on chain 1 through the RPC
  * pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
@@ -718,6 +725,15 @@ export function abiEncodeUint256(value_hex: string): Uint8Array;
 export function accountRecordStep(address: string, deployment_block: number | null | undefined, answers_json: string): string;
 
 /**
+ * Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
+ * account on a network read as `reading_json` (`NetworkReading`, from
+ * `networkOwnersStep`) — that network's owners resolved to the account's
+ * keys, or the founding set where it is not deployed. `undefined` when that
+ * cannot be said.
+ */
+export function accountSigners(account_json: string, reading_json: string): string | undefined;
+
+/**
  * Spec 111: the stored account with its activation cached — `activated: true`
  * when `activation` is `active`, unchanged otherwise. `undefined` for a
  * record this build cannot read.
@@ -725,10 +741,35 @@ export function accountRecordStep(address: string, deployment_block: number | nu
 export function accountWithActivation(account_json: string, activation: string): string | undefined;
 
 /**
+ * Spec 112 (B12): the stored account with the credential id of a key added
+ * on another device, learned from its first signature here.
+ */
+export function accountWithCredential(account_json: string, public_key_hex: string, credential_id: string): string | undefined;
+
+/**
+ * Spec 112: the stored account once a key change confirmed on Ethereum —
+ * `resulting_json` the plan's `resulting` set, `added_json` the
+ * `AccountKey` it added (empty: none).
+ */
+export function accountWithCurrent(account_json: string, resulting_json: string, added_json?: string | null): string | undefined;
+
+/**
+ * Spec 112: the stored account with the Ethereum block it was deployed in.
+ */
+export function accountWithDeploymentBlock(account_json: string, block: number): string | undefined;
+
+/**
  * §37: the stored account with `identity` (`confirmed` | `unconfirmed` |
  * `refuted`) — what a confirm step found — and nothing else changed.
  */
 export function accountWithIdentity(account_json: string, identity: string): string | undefined;
+
+/**
+ * Spec 112 (K3): the stored account as Ethereum's record (`AccountRecord`)
+ * has it — founding set, current set, and the current keys it lacked.
+ * `undefined` for a record this build cannot read or another address.
+ */
+export function accountWithRecord(account_json: string, record_json: string): string | undefined;
 
 /**
  * The home card while the wallet is not active on Ethereum, or while its
@@ -815,6 +856,14 @@ export function amountTextCaret(raw: string, clean: string, caret: number): numb
  * with no reading as one figure (spec 073; `l10n::amount_text`).
  */
 export function amountTextClean(raw: string, number: string, previous?: string | null, pasted?: boolean | null): string | undefined;
+
+/**
+ * Spec 112 (B18): does `assertion_json` (`{credential_id,
+ * signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
+ * under `public_key_hex`, as Safe's verifier would accept it? The proof a
+ * new key gives on the Keys screen, as at creation.
+ */
+export function assertionSignedBy(assertion_json: string, public_key_hex: string): boolean;
 
 /**
  * R22 (review 1-5): a site's signature digest (before the `SafeMessage`
@@ -1053,6 +1102,14 @@ export function dappRpcCapabilities(params_json: string, granted_json: string, c
 export function dappRpcClassify(method: string): string;
 
 export function decodeCalldata(sig: string, calldata: Uint8Array): AbiValue;
+
+/**
+ * Spec 112 (B13): the Ethereum block the account was deployed in, found by
+ * bisecting `eth_getCode` — the next read (`{type: "ask", requests}`, one
+ * `block_number` or `get_code_at`) or `{type: "done", block?}` (absent: not
+ * found — a read refused or unanswered).
+ */
+export function deploymentBlockStep(address: string, answers_json: string): string;
 
 export function derSignatureToRawLowS(der: Uint8Array): Uint8Array;
 
@@ -2355,9 +2412,15 @@ export interface InitOutput {
     readonly abiEncodeAddress: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeBytes32: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeUint256: (a: number, b: number) => [number, number, number, number];
+    readonly accountKeysState: (a: number, b: number) => [number, number];
     readonly accountRecordStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountSigners: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountWithActivation: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountWithCredential: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountWithCurrent: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountWithDeploymentBlock: (a: number, b: number, c: number) => [number, number];
     readonly accountWithIdentity: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountWithRecord: (a: number, b: number, c: number, d: number) => [number, number];
     readonly activateCard: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly activationCall: (a: number, b: number) => [number, number];
     readonly activationFromAnswer: (a: number, b: number) => [number, number];
@@ -2378,6 +2441,7 @@ export interface InitOutput {
     readonly approvalguardcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly approvalguardcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly approvalguardcore_view: (a: number) => [number, number, number, number];
+    readonly assertionSignedBy: (a: number, b: number, c: number, d: number) => number;
     readonly attestDappMessageHash: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly attestDappSafeOpHash: (a: number, b: number, c: number, d: number, e: bigint) => [number, number, number, number];
     readonly attestReviewedSafeOpHash: (a: number, b: number, c: number, d: number, e: bigint) => [number, number, number, number];
@@ -2446,6 +2510,7 @@ export interface InitOutput {
     readonly dappsessioncore_skip_unchanged_views: (a: number, b: number) => void;
     readonly dappsessioncore_view: (a: number) => [number, number, number, number];
     readonly decodeCalldata: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly deploymentBlockStep: (a: number, b: number, c: number, d: number) => [number, number];
     readonly derSignatureToRawLowS: (a: number, b: number) => [number, number, number, number];
     readonly displayRateFromRoundData: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly displaycurrencycore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];

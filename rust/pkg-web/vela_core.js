@@ -2760,6 +2760,25 @@ export function abiEncodeUint256(value_hex) {
 }
 
 /**
+ * Spec 112: what a stored account says about its keys — `{threshold,
+ * signs_plainly, founding, current, deployment_block}`
+ * (`AccountKeysState`). `undefined` for a record this build cannot read.
+ * @param {string} account_json
+ * @returns {string | undefined}
+ */
+export function accountKeysState(account_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.accountKeysState(ptr0, len0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
  * **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
  * safe_config::record_step`): the next reads on chain 1 through the RPC
  * pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
@@ -2796,6 +2815,30 @@ export function accountRecordStep(address, deployment_block, answers_json) {
 }
 
 /**
+ * Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
+ * account on a network read as `reading_json` (`NetworkReading`, from
+ * `networkOwnersStep`) — that network's owners resolved to the account's
+ * keys, or the founding set where it is not deployed. `undefined` when that
+ * cannot be said.
+ * @param {string} account_json
+ * @param {string} reading_json
+ * @returns {string | undefined}
+ */
+export function accountSigners(account_json, reading_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(reading_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountSigners(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
  * Spec 111: the stored account with its activation cached — `activated: true`
  * when `activation` is `active`, unchanged otherwise. `undefined` for a
  * record this build cannot read.
@@ -2818,6 +2861,73 @@ export function accountWithActivation(account_json, activation) {
 }
 
 /**
+ * Spec 112 (B12): the stored account with the credential id of a key added
+ * on another device, learned from its first signature here.
+ * @param {string} account_json
+ * @param {string} public_key_hex
+ * @param {string} credential_id
+ * @returns {string | undefined}
+ */
+export function accountWithCredential(account_json, public_key_hex, credential_id) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(credential_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithCredential(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * Spec 112: the stored account once a key change confirmed on Ethereum —
+ * `resulting_json` the plan's `resulting` set, `added_json` the
+ * `AccountKey` it added (empty: none).
+ * @param {string} account_json
+ * @param {string} resulting_json
+ * @param {string | null} [added_json]
+ * @returns {string | undefined}
+ */
+export function accountWithCurrent(account_json, resulting_json, added_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(resulting_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    var ptr2 = isLikeNone(added_json) ? 0 : passStringToWasm0(added_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len2 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithCurrent(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * Spec 112: the stored account with the Ethereum block it was deployed in.
+ * @param {string} account_json
+ * @param {number} block
+ * @returns {string | undefined}
+ */
+export function accountWithDeploymentBlock(account_json, block) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithDeploymentBlock(ptr0, len0, block);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
  * §37: the stored account with `identity` (`confirmed` | `unconfirmed` |
  * `refuted`) — what a confirm step found — and nothing else changed.
  * @param {string} account_json
@@ -2830,6 +2940,28 @@ export function accountWithIdentity(account_json, identity) {
     const ptr1 = passStringToWasm0(identity, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len1 = WASM_VECTOR_LEN;
     const ret = wasm.accountWithIdentity(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * Spec 112 (K3): the stored account as Ethereum's record (`AccountRecord`)
+ * has it — founding set, current set, and the current keys it lacked.
+ * `undefined` for a record this build cannot read or another address.
+ * @param {string} account_json
+ * @param {string} record_json
+ * @returns {string | undefined}
+ */
+export function accountWithRecord(account_json, record_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(record_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithRecord(ptr0, len0, ptr1, len1);
     let v3;
     if (ret[0] !== 0) {
         v3 = getStringFromWasm0(ret[0], ret[1]).slice();
@@ -3080,6 +3212,24 @@ export function amountTextClean(raw, number, previous, pasted) {
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
     return v4;
+}
+
+/**
+ * Spec 112 (B18): does `assertion_json` (`{credential_id,
+ * signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
+ * under `public_key_hex`, as Safe's verifier would accept it? The proof a
+ * new key gives on the Keys screen, as at creation.
+ * @param {string} assertion_json
+ * @param {string} public_key_hex
+ * @returns {boolean}
+ */
+export function assertionSignedBy(assertion_json, public_key_hex) {
+    const ptr0 = passStringToWasm0(assertion_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.assertionSignedBy(ptr0, len0, ptr1, len1);
+    return ret !== 0;
 }
 
 /**
@@ -3890,6 +4040,32 @@ export function decodeCalldata(sig, calldata) {
         throw takeFromExternrefTable0(ret[1]);
     }
     return takeFromExternrefTable0(ret[0]);
+}
+
+/**
+ * Spec 112 (B13): the Ethereum block the account was deployed in, found by
+ * bisecting `eth_getCode` — the next read (`{type: "ask", requests}`, one
+ * `block_number` or `get_code_at`) or `{type: "done", block?}` (absent: not
+ * found — a read refused or unanswered).
+ * @param {string} address
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function deploymentBlockStep(address, answers_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.deploymentBlockStep(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 
 /**

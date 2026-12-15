@@ -98,5 +98,18 @@
       "userVerified": "Verify to use",
       "signsHere": "Signed in"
     }
+  },
+  "keyChange": {
+    "refused": {
+      "notSavedOnEthereum": "Save this account to Ethereum first. Keys change on Ethereum first, then on other networks.",
+      "invalidKey": "That isn't a passkey's public key.",
+      "keyAlreadyAdded": "That key is already one of this account's keys.",
+      "notAnOwner": "That isn't one of this account's keys.",
+      "thresholdTooLow": "At least 1 signature is needed.",
+      "thresholdTooHigh": "The signatures needed can't be more than the keys.",
+      "tooManyKeys": "An account has at most 7 keys.",
+      "tooFewKeys": "Fewer keys Vela can sign with would remain than the signatures needed.",
+      "noChange": "That changes nothing."
+    }
   }
 }

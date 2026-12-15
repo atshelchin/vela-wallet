@@ -77,6 +77,19 @@ pub enum LookupRequest {
         chain_id: u32,
         address: String,
     },
+    /// `eth_getLogs({address, topics, fromBlock, toBlock})` on `chain_id`,
+    /// the blocks as numbers (spec 112: the account record's `SafeSetup`,
+    /// read at the one block the account was deployed in — public RPCs refuse
+    /// wide ranges, so the walk never asks for one). The answer's body is the
+    /// node's `result` array as JSON text.
+    GetLogs {
+        id: String,
+        chain_id: u32,
+        address: String,
+        topics: Vec<String>,
+        from_block: u64,
+        to_block: u64,
+    },
 }
 
 impl LookupRequest {
@@ -84,7 +97,7 @@ impl LookupRequest {
     #[must_use]
     pub fn id(&self) -> &str {
         match self {
-            Self::EthCall { id, .. } | Self::GetCode { id, .. } => id,
+            Self::EthCall { id, .. } | Self::GetCode { id, .. } | Self::GetLogs { id, .. } => id,
         }
     }
 }

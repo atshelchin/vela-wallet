@@ -123,6 +123,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     IntentPreferences::export_all(&config)?;
     // The JSON the signing doors answer in (`signingPlan`, `signingRoute`).
     vela_core::signing_venue::SigningPlan::export_all(&config)?;
+    // Spec 112: the account record, m signatures, key changes, the update plan.
+    vela_core::safe_config::RecordOutcome::export_all(&config)?;
+    vela_core::safe_config::NetworkReading::export_all(&config)?;
+    vela_core::safe_keys::SignatureRequest::export_all(&config)?;
+    vela_core::safe_keys::SignatureProgress::export_all(&config)?;
+    vela_core::safe_keys::KeyChange::export_all(&config)?;
+    vela_core::safe_keys::KeyChangeRefusal::export_all(&config)?;
+    vela_core::safe_keys::KeyChangePlan::export_all(&config)?;
+    vela_core::safe_keys::NetworkInput::export_all(&config)?;
+    vela_core::safe_keys::NetworkPlan::export_all(&config)?;
+    vela_core::safe_keys::PlanRefusal::export_all(&config)?;
     vela_core::signing_venue::KeyLabel::export_all(&config)?;
     vela_core::signing_venue::SigningRoute::export_all(&config)?;
     vela_core::signing_venue::SignatureKind::export_all(&config)?;

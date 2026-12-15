@@ -1712,10 +1712,16 @@ for (let i = 1; i < PATHS.length; i++) {
 //   relay stops' `operatorLead`s no longer say "telling them" (value only);
 //   + `about.linkIssues` (About's plain link to GitHub issues): 1286 paths,
 //   1198 leaves, 88 branches.
-if (PATHS.length !== 1286) fail(`expected 1286 paths (1198 leaf + 88 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1198) fail(`expected 1198 leaf paths, got ${leafSet.size}`);
+// Spec 112 (2026-12-15, keys can change, m of n): − `onboarding.login.refused.
+//   {keysChanged, foreignOwner}{Title, Body}` (a changed key set and an owner
+//   Vela can't sign with are no longer refusals), + `…refused.notVelaSetup
+//   {Title, Body}`; + the `keyChange` and `keyChange.refused` branches and
+//   their 9 reasons (the core's key-change checks, K11): 1295 paths, 1205
+//   leaves, 90 branches.
+if (PATHS.length !== 1295) fail(`expected 1295 paths (1205 leaf + 90 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1205) fail(`expected 1205 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 88) fail(`expected 88 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 90) fail(`expected 90 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

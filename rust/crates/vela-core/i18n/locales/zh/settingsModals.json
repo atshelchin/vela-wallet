@@ -98,5 +98,18 @@
       "userVerified": "使用时需验证",
       "signsHere": "当前登录"
     }
+  },
+  "keyChange": {
+    "refused": {
+      "notSavedOnEthereum": "请先把这个账户保存到以太坊。密钥先在以太坊上更改，再更改其他网络。",
+      "invalidKey": "这不是通行密钥的公钥。",
+      "keyAlreadyAdded": "这个密钥已经是该账户的密钥。",
+      "notAnOwner": "这不是该账户的密钥。",
+      "thresholdTooLow": "至少需要 1 个签名。",
+      "thresholdTooHigh": "所需签名数不能多于密钥数。",
+      "tooManyKeys": "一个账户最多 7 个密钥。",
+      "tooFewKeys": "剩下的、Vela 能用来签名的密钥会少于所需签名数。",
+      "noChange": "这不会改变任何内容。"
+    }
   }
 }

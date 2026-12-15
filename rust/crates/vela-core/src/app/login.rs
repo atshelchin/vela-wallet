@@ -88,7 +88,9 @@ use crate::registry_chain::{
     legacy_by_key_step, legacy_step, FoundWallet, LegacyByKeyOutcome, LegacyByKeyStep,
     LegacyOutcome, LegacyStep, LegacyWallet, LookupAnswer, LookupOutcome, LookupRequest,
 };
-use crate::safe_config::{key_set_step, normalized_key, KeySetOutcome, KeySetRefusal, KeySetStep};
+use crate::safe_config::{
+    normalized_key, record_step, AccountRecord, KeySetRefusal, RecordOutcome, RecordStep,
+};
 use crate::webauthn;
 
 #[cfg(feature = "bindings")]
@@ -175,7 +177,7 @@ pub enum Stage {
 /// Which walk the reads in flight belong to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Walk {
-    /// The key set on Ethereum (`safe_config::key_set_step`).
+    /// The account's record on Ethereum (`safe_config::record_step`).
     #[default]
     KeySet,
     /// The legacy registry on Gnosis (`registry_chain::legacy_step`).
@@ -188,8 +190,8 @@ enum Walk {
 /// What the chain said about the address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Chain {
-    /// Ethereum holds the Safe: its verified key set.
-    Active(Vec<String>),
+    /// Ethereum holds the Safe: its record (spec 112 K3).
+    Active(Box<AccountRecord>),
     /// No Safe on Ethereum.
     NotDeployed,
 }
@@ -530,13 +532,15 @@ fn advance(model: &mut Model) -> Command<Effect, Event> {
     };
     match model.chain.clone() {
         None => begin_walk(model, Walk::KeySet),
-        Some(Chain::Active(keys)) => match account_from_keys(model, &assertion, &keys, &address) {
-            Some(account) => begin_save(model, account),
-            None => idle_with_prompt(
-                model,
-                PromptKind::sign_in_refused(SignInRefusal::NotOneOfKeys, None),
-            ),
-        },
+        Some(Chain::Active(record)) => {
+            match account_from_record(model, &assertion, &record, &address) {
+                Some(account) => begin_save(model, account),
+                None => idle_with_prompt(
+                    model,
+                    PromptKind::sign_in_refused(SignInRefusal::NotOneOfKeys, None),
+                ),
+            }
+        }
         Some(Chain::NotDeployed) => {
             // The wallet the registry named by key: saved as it is recorded.
             if let Some((_, wallet)) = model
@@ -751,28 +755,29 @@ fn step_walk(model: &mut Model) -> Command<Effect, Event> {
         return Command::done();
     };
     match model.walk {
-        Walk::KeySet => match key_set_step(&address, &model.answers) {
-            KeySetStep::Ask { requests } => {
+        Walk::KeySet => match record_step(&address, None, &model.answers) {
+            RecordStep::Ask { requests } => {
                 model.asking = requests;
                 ask_next(model)
             }
-            KeySetStep::Done { outcome } => match outcome {
-                KeySetOutcome::Keys { keys } => {
-                    model.chain = Some(Chain::Active(keys));
+            RecordStep::Done { outcome } => match outcome {
+                RecordOutcome::Record { record } => {
+                    model.chain = Some(Chain::Active(Box::new(record)));
                     advance(model)
                 }
-                KeySetOutcome::NotDeployed => {
+                RecordOutcome::NotDeployed => {
                     model.chain = Some(Chain::NotDeployed);
                     advance(model)
                 }
-                KeySetOutcome::Unreadable => chain_unreachable(model),
-                KeySetOutcome::Refused { reason, owner } => {
+                RecordOutcome::Unreadable => chain_unreachable(model),
+                RecordOutcome::Refused { reason } => {
                     let refusal = match reason {
                         KeySetRefusal::NotASafe => SignInRefusal::NotAWallet,
-                        KeySetRefusal::ForeignOwner => SignInRefusal::ForeignOwner,
-                        KeySetRefusal::KeysChanged => SignInRefusal::KeysChanged,
+                        KeySetRefusal::NotVelaSetup | KeySetRefusal::FoundingMismatch => {
+                            SignInRefusal::NotVelaSetup
+                        }
                     };
-                    idle_with_prompt(model, PromptKind::sign_in_refused(refusal, owner))
+                    idle_with_prompt(model, PromptKind::sign_in_refused(refusal, None))
                 }
             },
         },
@@ -857,6 +862,17 @@ fn ask_next(model: &mut Model) -> Command<Effect, Event> {
         LookupRequest::GetCode {
             chain_id, address, ..
         } => (chain_id, ChainRead::GetCode { address }),
+        // Sign-in reads the record without a deployment block, so its walk
+        // never asks for logs; were it to, nobody answered.
+        LookupRequest::GetLogs { id, .. } => {
+            model.asking.remove(0);
+            model.answers.push(LookupAnswer {
+                id,
+                outcome: LookupOutcome::Failed,
+                body: None,
+            });
+            return ask_next(model);
+        }
     };
     model.stage = Stage::Reading;
     request(model, ShellOperation::ReadChain { chain_id, read })
@@ -994,14 +1010,21 @@ fn account_of(
 
 /// The account for an ACTIVE wallet whose verified key set is `keys` — when the
 /// assertion verifies under one of them; `None` when it does not.
-fn account_from_keys(
+/// Spec 112 (K13): the account the passkey signs in to — only when its key is
+/// one of the current keys on Ethereum that Vela can sign with. The stored
+/// list is [`AccountRecord::key_list`]: key 0 first (the shared signer's),
+/// then the rest of the founding set, then keys added since.
+fn account_from_record(
     model: &Model,
     assertion: &Assertion,
-    keys: &[String],
+    record: &AccountRecord,
     address: &str,
 ) -> Option<Account> {
     let candidates = candidates_of(assertion);
-    let signing = keys.iter().position(|key| candidates.contains(key))?;
+    let keys = record.key_list();
+    let signing = keys
+        .iter()
+        .position(|key| candidates.contains(key) && record.is_current_key(key))?;
     let (wallet_name, own_label) = names_of(assertion, signing == 0);
     let rows = keys
         .iter()

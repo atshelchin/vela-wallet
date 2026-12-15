@@ -27,7 +27,9 @@ use vela_core::primitives;
 use vela_core::registry_chain::{self, REGISTRY, REGISTRY_CHAIN};
 use vela_core::safe::{self, WEBAUTHN_SIGNER};
 use vela_core::safe_config::{
-    GET_OWNERS_SELECTOR, PROXY_CONFIGURATION_SELECTOR, SHARED_SIGNER_CONFIGURATION_SELECTOR,
+    get_modules_data, get_storage_at_data, FALLBACK_HANDLER_SLOT, GET_OWNERS_SELECTOR,
+    GET_THRESHOLD_SELECTOR, GUARD_SLOT, PROXY_CONFIGURATION_SELECTOR,
+    SHARED_SIGNER_CONFIGURATION_SELECTOR,
 };
 
 const CRED: &str = "c0ffee01";
@@ -118,6 +120,33 @@ impl Chain {
         let mut owners = vec![WEBAUTHN_SIGNER.to_owned()];
         owners.extend(keys[1..].iter().map(|k| proxy_of(k)));
         self.set_call(1, &address, GET_OWNERS_SELECTOR, ok(owners_result(&owners)));
+        self.set_threshold(&address, 1);
+        let storage = |word: &str| ok(format!("0x{:064x}{:064x}{:0>64}", 32, 32, word));
+        self.set_call(
+            1,
+            &address,
+            &get_storage_at_data("0x0"),
+            storage(&safe::SAFE_SINGLETON[2..].to_ascii_lowercase()),
+        );
+        self.set_call(1, &address, &get_storage_at_data(GUARD_SLOT), storage("0"));
+        self.set_call(
+            1,
+            &address,
+            &get_storage_at_data(FALLBACK_HANDLER_SLOT),
+            storage(&safe::SAFE_4337_MODULE[2..].to_ascii_lowercase()),
+        );
+        self.set_call(
+            1,
+            &address,
+            &get_modules_data(),
+            ok(format!(
+                "0x{:064x}{:064x}{:064x}{:0>64}",
+                64,
+                1,
+                1,
+                safe::SAFE_4337_MODULE[2..].to_ascii_lowercase()
+            )),
+        );
         self.set_call(
             1,
             WEBAUTHN_SIGNER,
@@ -135,6 +164,20 @@ impl Chain {
                 ok(config_result(key)),
             );
         }
+    }
+
+    fn set_threshold(&mut self, address: &str, threshold: u64) {
+        self.set_call(
+            1,
+            address,
+            GET_THRESHOLD_SELECTOR,
+            ok(format!("0x{threshold:064x}")),
+        );
+    }
+
+    /// The Safe's owners on Ethereum, as `getOwners()` answers them now.
+    fn set_owners(&mut self, address: &str, owners: &[String]) {
+        self.set_call(1, address, GET_OWNERS_SELECTOR, ok(owners_result(owners)));
     }
 
     /// The honest Safe `keys` derive; returns its address.
@@ -469,46 +512,89 @@ fn an_address_for_a_held_wallet_still_opens_it() {
 // (1) Address first: Ethereum is read before any passkey prompt
 // ---------------------------------------------------------------------------
 
-/// Keys on Ethereum that no longer make the address: refused, no prompt.
+/// Spec 112 (K13): keys changed on Ethereum are the record, not a refusal —
+/// a key added since creation signs in, a removed one does not.
 #[test]
-fn keys_changed_outside_vela_are_refused_before_any_prompt() {
-    let (a, b) = (support::test_key(3), support::test_key(4));
+fn sign_in_reads_the_current_keys() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
+    );
     let mut chain = Chain::default();
-    let address = support::address_of_keys(&[pk(&a)]);
-    // The one-key Safe now has a second owner, added outside Vela.
-    chain.put_safe_at(&address, &[pk(&a), pk(&b)]);
+    let address = chain.put_safe(&[pk(&a), pk(&b)]);
+    // C added, B removed, on Ethereum.
+    chain.set_call(
+        1,
+        &proxy_of(&pk(&c)),
+        PROXY_CONFIGURATION_SELECTOR,
+        ok(config_result(&pk(&c))),
+    );
+    chain.set_owners(&address, &[proxy_of(&pk(&c)), WEBAUTHN_SIGNER.to_owned()]);
+    // C, added since, signs in.
     let mut sut = Sut::new();
-    let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
-    let next = drive(&mut sut, &mut chain, next);
-    assert_eq!(refused(&next), SignInRefusal::KeysChanged);
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&c, CRED, "Cat"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.keys[0].public_key_hex, pk(&a), "key 0 first");
+    assert!(account.keys.iter().any(|k| k.public_key_hex == pk(&c)));
     assert!(chain.log.iter().all(|(id, _)| *id == 1), "Ethereum only");
-    assert!(!sut.view().busy);
+    // B, removed, does not.
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&b, CRED2, "Bob"),
+        vec![],
+    );
+    assert_eq!(refused(&next), SignInRefusal::NotOneOfKeys);
 }
 
-/// An owner that is neither the passkey signer nor its proxy is named.
+/// An owner Vela cannot sign with is counted, never a refusal (K12): a key
+/// Vela can sign with still signs in.
 #[test]
-fn a_foreign_owner_is_refused_and_named() {
+fn an_owner_vela_cannot_sign_with_does_not_block_sign_in() {
     let a = support::test_key(3);
     let mut chain = Chain::default();
     let address = chain.put_safe(&[pk(&a)]);
     let stranger = "0x1111111111111111111111111111111111111111";
+    chain.set_owners(&address, &[WEBAUTHN_SIGNER.to_owned(), stranger.to_owned()]);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&a, CRED, "Ann"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert_eq!(account.keys.len(), 1);
+}
+
+/// A Safe with a guard is not one Vela set up.
+#[test]
+fn a_safe_vela_did_not_set_up_is_refused_before_any_prompt() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
     chain.set_call(
         1,
         &address,
-        GET_OWNERS_SELECTOR,
-        ok(owners_result(&[
-            WEBAUTHN_SIGNER.to_owned(),
-            stranger.to_owned(),
-        ])),
+        &get_storage_at_data(GUARD_SLOT),
+        ok(format!("0x{:064x}{:064x}{:0>64}", 32, 32, "22")),
     );
     let mut sut = Sut::new();
     let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
     let next = drive(&mut sut, &mut chain, next);
-    assert_eq!(refused(&next), SignInRefusal::ForeignOwner);
-    assert!(matches!(
-        prompt(&next),
-        PromptKind::SignInRefused { owner: Some(owner), .. } if owner == stranger
-    ));
+    assert_eq!(refused(&next), SignInRefusal::NotVelaSetup);
+    assert!(!sut.view().busy);
 }
 
 /// Code that does not answer as a Safe: not a wallet.
@@ -1860,15 +1946,14 @@ fn a_new_wallet_is_saved_naming_its_sign_in_key() {
 /// The refusal travels with its corpus keys; the retry prompt is a bare tag.
 #[test]
 fn the_new_prompts_wire_shape() {
-    let refused = PromptKind::sign_in_refused(SignInRefusal::ForeignOwner, Some("0x11".to_owned()));
+    let refused = PromptKind::sign_in_refused(SignInRefusal::NotVelaSetup, None);
     let wire = serde_json::to_value(&refused).expect("serializes");
     assert_eq!(wire["type"], "sign_in_refused");
-    assert_eq!(wire["refusal"], "foreign_owner");
+    assert_eq!(wire["refusal"], "not_vela_setup");
     assert_eq!(
         wire["title_key"],
-        "onboarding.login.refused.foreignOwnerTitle"
+        "onboarding.login.refused.notVelaSetupTitle"
     );
-    assert_eq!(wire["owner"], "0x11");
     let wire = serde_json::to_value(PromptKind::sign_in_refused(
         SignInRefusal::MultiKeyNotActive,
         None,
@@ -1932,8 +2017,7 @@ fn every_sign_in_word_is_in_the_corpus() {
     for refusal in [
         SignInRefusal::InvalidAddress,
         SignInRefusal::NotAWallet,
-        SignInRefusal::KeysChanged,
-        SignInRefusal::ForeignOwner,
+        SignInRefusal::NotVelaSetup,
         SignInRefusal::NotOneOfKeys,
         SignInRefusal::MultiKeyNotActive,
         SignInRefusal::KeyAlreadyUsed,

@@ -1047,7 +1047,8 @@ pub enum PromptKind {
     /// Spec 111 (B11): sign-in refused, and why — the chain and the passkey
     /// are the proof, and one of them did not hold. Nothing was saved.
     /// `title_key` / `body_key` are the corpus keys the sheet says it in;
-    /// `owner` names the owner a [`SignInRefusal::ForeignOwner`] is about.
+    /// `owner` is kept on the wire for older shells; no refusal names one
+    /// since spec 112 (an owner Vela cannot sign with is counted, K12).
     SignInRefused {
         refusal: SignInRefusal,
         title_key: String,
@@ -1078,13 +1079,12 @@ pub enum SignInRefusal {
     InvalidAddress,
     /// The address holds code that is not a Safe.
     NotAWallet,
-    /// The Safe's keys on Ethereum no longer make its address: they were
-    /// changed outside Vela.
-    KeysChanged,
-    /// An owner of the Safe is neither the passkey signer nor one of its
-    /// per-key proxies — a key Vela cannot sign with.
-    ForeignOwner,
-    /// The passkey that signed is not one of the wallet's keys.
+    /// A Safe, but not one Vela set up: another module, guard, fallback
+    /// handler or singleton, no passkey key 0, or a founding record that does
+    /// not make its address (spec 112: changed keys are not a refusal).
+    NotVelaSetup,
+    /// The passkey that signed is not one of the account's current keys on
+    /// Ethereum (spec 112 K13: a removed key does not sign in).
     NotOneOfKeys,
     /// No Safe on Ethereum, the passkeys used do not make the address (alone
     /// or together — spec 111 B14's key collection, stopped or at its bound),
@@ -1109,13 +1109,9 @@ impl SignInRefusal {
                 "onboarding.login.refused.notAWalletTitle",
                 "onboarding.login.refused.notAWalletBody",
             ),
-            Self::KeysChanged => (
-                "onboarding.login.refused.keysChangedTitle",
-                "onboarding.login.refused.keysChangedBody",
-            ),
-            Self::ForeignOwner => (
-                "onboarding.login.refused.foreignOwnerTitle",
-                "onboarding.login.refused.foreignOwnerBody",
+            Self::NotVelaSetup => (
+                "onboarding.login.refused.notVelaSetupTitle",
+                "onboarding.login.refused.notVelaSetupBody",
             ),
             Self::NotOneOfKeys => (
                 "onboarding.login.refused.notOneOfKeysTitle",

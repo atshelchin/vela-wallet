@@ -316,23 +316,51 @@ fn assemble_init_code(setup_data: &[u8], salt_nonce: &[u8]) -> Result<Vec<u8>, C
 /// Spec 111 (B10): the `initCode` for the account at `account`, from its key
 /// set — refused unless those keys derive `account`. On a network other than
 /// Ethereum the keys are the ones read from Ethereum
-/// ([`crate::safe_config::key_set_step`]); a set that makes another address is
+/// ([`crate::safe_config::record_step`]); a set that makes another address is
 /// never deployed (it would be a different, unreachable Safe), whatever the
 /// caller believed.
 ///
+/// Spec 112: the keys may hold keys added after creation, and the account's
+/// m may be more than 1 — the founding set inside them (`keys[0]` as key 0, a
+/// subset of the rest, and its m) is found by
+/// [`crate::safe_config::founding_of`], and that is what is deployed (K6).
+///
 /// # Errors
-/// [`CoreError::InvalidAddress`] when the keys do not make `account`; the
-/// key errors of [`build_init_code_for_keys`].
+/// [`CoreError::InvalidAddress`] when no founding set in the keys makes
+/// `account`; the key errors of [`build_init_code_for_keys`].
 pub fn init_code_for_account(
     account: &str,
     public_key_hexes: &[String],
 ) -> Result<Vec<u8>, CoreError> {
-    if !crate::safe_config::keys_make_address(public_key_hexes, account) {
+    let founding = crate::safe_config::founding_of(public_key_hexes, account).ok_or_else(|| {
+        CoreError::InvalidAddress("these keys do not make this account".to_owned())
+    })?;
+    build_init_code_m_of_n(account, &founding.keys, founding.threshold as usize)
+}
+
+/// Spec 112 (K2, K6): the `initCode` of `keys` (founding order, key 0 first)
+/// with threshold `threshold` — refused unless it makes `account`. m = 1 is
+/// [`build_init_code_for_keys`] byte for byte.
+///
+/// # Errors
+/// [`CoreError::InvalidAddress`] when the set does not make `account`; the
+/// key and threshold errors of `safe::compute_safe_address_m_of_n`.
+pub fn build_init_code_m_of_n(
+    account: &str,
+    public_key_hexes: &[String],
+    threshold: usize,
+) -> Result<Vec<u8>, CoreError> {
+    let keys = public_key_hexes
+        .iter()
+        .map(|hex| parse_public_key(hex))
+        .collect::<Result<Vec<_>, _>>()?;
+    let info = crate::safe::compute_safe_address_m_of_n(&keys, threshold)?;
+    if !info.address.eq_ignore_ascii_case(account.trim()) {
         return Err(CoreError::InvalidAddress(
             "these keys do not make this account".to_owned(),
         ));
     }
-    build_init_code_for_keys(public_key_hexes)
+    assemble_init_code(&info.setup_data, &info.salt_nonce)
 }
 
 /// InitCode for a founding key set. One key is byte-identical to the
@@ -587,7 +615,7 @@ fn require_word(name: &str, bytes: &[u8]) -> Result<(), CoreError> {
 }
 
 /// `abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)`.
-fn abi_encode_webauthn_sig(
+pub(crate) fn abi_encode_webauthn_sig(
     authenticator_data: &[u8],
     client_data_fields: &str,
     r: &[u8],
@@ -1759,30 +1787,14 @@ pub fn erc6492_wrap(
     account: &str,
 ) -> Result<Vec<u8>, CoreError> {
     let hexes: Vec<String> = keys.iter().map(|k| k.public_key_hex.clone()).collect();
-    let derived = match hexes.as_slice() {
-        [] => {
-            return Err(CoreError::InvalidPublicKey(
-                "a wallet has at least one founding key".to_owned(),
-            ))
-        }
-        [only] => {
-            let key = parse_public_key(only)?;
-            compute_safe_address(&key.x, &key.y)?.address
-        }
-        many => {
-            let parsed = many
-                .iter()
-                .map(|hex| parse_public_key(hex))
-                .collect::<Result<Vec<_>, _>>()?;
-            compute_safe_address_multi(&parsed)?.address
-        }
-    };
-    if !derived.eq_ignore_ascii_case(account.trim()) {
-        return Err(CoreError::InvalidAddress(
-            "these keys do not make this account".to_owned(),
+    if hexes.is_empty() {
+        return Err(CoreError::InvalidPublicKey(
+            "a wallet has at least one founding key".to_owned(),
         ));
     }
-    let init_code = build_init_code_for_keys(&hexes)?;
+    // Spec 112: the founding set (and its m) inside the keys — what a
+    // verifier's simulation deploys, and so whose keys must have signed.
+    let init_code = init_code_for_account(account, &hexes)?;
     let (factory, calldata) = init_code.split_at(20);
     let tail = |len: usize| 32 + len + pad_to_word(len).len();
     let mut out = Vec::with_capacity(96 + tail(calldata.len()) + tail(signature.len()) + 32);

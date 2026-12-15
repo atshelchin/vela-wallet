@@ -717,12 +717,10 @@
     "invalidAddressBody": "钱包地址以 0x 开头，后面是 40 位字母和数字。",
     "notAWalletTitle": "不是 Vela 钱包",
     "notAWalletBody": "以太坊上这个地址是一个合约，但不是 Vela 钱包。没有保存任何内容。",
-    "keysChangedTitle": "这个钱包的密钥已在 Vela 之外被更改",
-    "keysChangedBody": "以太坊上记录的这个钱包的密钥已经推导不出它的地址，Vela 无法确认由哪些密钥控制它。没有保存任何内容。",
-    "foreignOwnerTitle": "这个钱包有一个 Vela 无法代为签名的所有者",
-    "foreignOwnerBody": "这个钱包在以太坊上的某个所有者不是通行密钥，而是普通地址或其他类型的签名者。Vela 只打开由通行密钥控制的钱包。没有保存任何内容。",
-    "notOneOfKeysTitle": "这个通行密钥不是该钱包的密钥",
-    "notOneOfKeysBody": "你使用的通行密钥不控制这个地址的钱包。请检查地址，或用另一个通行密钥登录。没有保存任何内容。",
+    "notVelaSetupTitle": "不是 Vela 设置的账户",
+    "notVelaSetupBody": "这是一个 Safe，但它的模块、守卫或创建时的密钥不是 Vela 设置的。没有保存任何内容。",
+    "notOneOfKeysTitle": "这个通行密钥不是该账户的密钥",
+    "notOneOfKeysBody": "以太坊上没有把这个通行密钥列为该账户当前的密钥。请检查地址，或用另一个通行密钥登录。没有保存任何内容。",
     "multiKeyNotActiveTitle": "这些通行密钥得不到这个地址",
     "multiKeyNotActiveBody": "你使用的通行密钥合起来得不到这个地址。请用齐钱包的每一个通行密钥，或在已有该钱包的设备上把它保存到以太坊。",
     "keyAlreadyUsedTitle": "已经用过",
@@ -1371,6 +1369,19 @@
    "attestation": "认证声明",
    "userVerified": "使用时需验证",
    "signsHere": "当前登录"
+  }
+ },
+ "keyChange": {
+  "refused": {
+   "notSavedOnEthereum": "请先把这个账户保存到以太坊。密钥先在以太坊上更改，再更改其他网络。",
+   "invalidKey": "这不是通行密钥的公钥。",
+   "keyAlreadyAdded": "这个密钥已经是该账户的密钥。",
+   "notAnOwner": "这不是该账户的密钥。",
+   "thresholdTooLow": "至少需要 1 个签名。",
+   "thresholdTooHigh": "所需签名数不能多于密钥数。",
+   "tooManyKeys": "一个账户最多 7 个密钥。",
+   "tooFewKeys": "剩下的、Vela 能用来签名的密钥会少于所需签名数。",
+   "noChange": "这不会改变任何内容。"
   }
  }
 }

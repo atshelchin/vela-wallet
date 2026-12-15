@@ -38,7 +38,12 @@
 	"account": {
 		"minKeys": 1,
 		"maxKeys": 7,
-		"threshold": 1,
+		"threshold": {
+			"min": 1,
+			"max": 7,
+			"default": 1,
+			"rule": "1 <= m <= n <= 7, chosen at creation; Safe.setup's _threshold = m, so the address commits to m (m = 1: every address made before m-of-n, unchanged)"
+		},
 		"fallbackHandler": "Safe4337Module",
 		"modules": [
 			"Safe4337Module"
@@ -57,7 +62,23 @@
 		"signerProxyCreationCode": "0x610100346100ad57601f6101b538819003918201601f19168301916001600160401b038311848410176100b2578084926080946040528339810103126100ad578051906001600160a01b03821682036100ad5760208101516040820151606090920151926001600160b01b03841684036100ad5760805260a05260c05260e05260405160ec90816100c98239608051816082015260a05181604d015260c051816027015260e0518160010152f35b600080fd5b634e487b7160e01b600052604160045260246000fdfe7f000000000000000000000000000000000000000000000000000000000000000060b63601527f000000000000000000000000000000000000000000000000000000000000000060a03601527f000000000000000000000000000000000000000000000000000000000000000036608001523660006080376000806056360160807f00000000000000000000000000000000000000000000000000000000000000005af43d600060803e60b1573d6080fd5b3d6080f3fea26469706673582212201660515548d15702d720bbc046b457ca85e941a4559ab9f9518488e4c82e5ee964736f6c634300081a0033",
 		"signerProxyCreationCodeSource": "SafeWebAuthnSignerFactory's runtime code, bytes [0x675, 0x675 + 437)",
 		"signerProxySalt": "0x0000000000000000000000000000000000000000000000000000000000000000",
-		"configChainId": 1
+		"configChainId": 1,
+		"record": {
+			"safeSetupEvent": "SafeSetup(address indexed initiator, address[] owners, uint256 threshold, address initializer, address fallbackHandler)",
+			"safeSetupTopic": "0x141df868a6331af528e38c83b7aa03edc19be66e37ae67f9285bf4f8e3c6a1a8",
+			"guardSlot": "0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8",
+			"fallbackHandlerSlot": "0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5",
+			"sentinel": "0x0000000000000000000000000000000000000001",
+			"foundingSet": "key 0 from SafeWebAuthnSharedSigner.getConfiguration(account) (never written after setup); the other founding keys and m: a subset of the current signer proxies' keys and an m that derive the address, else the SafeSetup event at the deployment block, each owner's key read from its proxy; either MUST derive the address",
+			"currentSet": "getOwners() (linked-list order) and getThreshold() on chain 1, each owner resolved: the shared signer -> key 0; a proxy whose getConfiguration() under 0x100 makes its own address -> its key; anything else -> an owner Vela can't sign with (counted, never signed with)"
+		},
+		"keyChange": {
+			"chainFirst": 1,
+			"calls": "CALL only (operation 0), value 0: to the account itself (addOwnerWithThreshold, removeOwner, swapOwner, changeThreshold) and to SafeWebAuthnSignerFactory (createSigner) for a new key's proxy; never the shared signer, never DELEGATECALL",
+			"checks": "after the change: 1 <= m <= n <= 7, and at least m owners Vela can sign with",
+			"prevOwner": "the owner before it in getOwners() order, the sentinel 0x…01 for the first; addOwnerWithThreshold puts the new owner first",
+			"networkDiff": "from a network's owners to Ethereum's current set: each missing owner added (its proxy created first), in reverse of the target order, with the network's threshold; then each extra owner removed in list order with min(threshold, owners left); then changeThreshold if m still differs"
+		}
 	},
 	"selectors": {
 		"setup(address[],uint256,address,bytes,address,address,uint256,address)": "0xb63e800d",
@@ -73,7 +94,14 @@
 		"getNonce(address,uint192)": "0x35567e1a",
 		"transfer(address,uint256)": "0xa9059cbb",
 		"proxyCreationCode()": "0x53e5d935",
-		"isValidSignature(bytes32,bytes)": "0x1626ba7e"
+		"isValidSignature(bytes32,bytes)": "0x1626ba7e",
+		"getThreshold()": "0xe75235b8",
+		"getStorageAt(uint256,uint256)": "0x5624b25b",
+		"getModulesPaginated(address,uint256)": "0xcc2f8452",
+		"addOwnerWithThreshold(address,uint256)": "0x0d582f13",
+		"removeOwner(address,address,uint256)": "0xf8dc5dd9",
+		"swapOwner(address,address,address)": "0xe318b52b",
+		"changeThreshold(uint256)": "0x694e80c3"
 	},
 	"userOperation": {
 		"safeOpType": "SafeOp(address safe,uint256 nonce,bytes initCode,bytes callData,uint128 verificationGasLimit,uint128 callGasLimit,uint256 preVerificationGas,uint128 maxPriorityFeePerGas,uint128 maxFeePerGas,bytes paymasterAndData,uint48 validAfter,uint48 validUntil,address entryPoint)",
@@ -83,7 +111,8 @@
 		"nonceKey": 0,
 		"validAfter": 0,
 		"lifetimeSeconds": 1800,
-		"signatureLayout": "validAfter(6) || validUntil(6) || r(32)=verifier || s(32)=65 || v(1)=0 || len(32) || abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)",
+		"multiSignatureLifetimeMaxSeconds": 86400,
+		"signatureLayout": "validAfter(6) || validUntil(6) || m static parts sorted by verifier ascending, each r(32)=verifier || s(32)=offset of its dynamic part from the first static part (65*m for the first) || v(1)=0 || then the m dynamic parts in the same order, each len(32) || abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s); m = 1: s = 65",
 		"userOperationEventTopic": "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
 		"accountDeployedTopic": "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
 		"inBandFee": "maxFeePerGas = maxPriorityFeePerGas = 0; the fee is one CALL leg of the MultiSend batch to the relay quote recipient (native value, or ERC-20 transfer)"

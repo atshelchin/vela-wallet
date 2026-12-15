@@ -169,7 +169,33 @@ fn the_code_uses_the_specified_parameters() {
         p["account"]["maxKeys"].as_u64(),
         Some(safe::MAX_MULTI_KEYS as u64)
     );
-    assert_eq!(p["account"]["threshold"].as_u64(), Some(1));
+    // Spec 112: m of n, 1 ≤ m ≤ n ≤ 7, default 1.
+    assert_eq!(p["account"]["threshold"]["min"].as_u64(), Some(1));
+    assert_eq!(
+        p["account"]["threshold"]["max"].as_u64(),
+        Some(safe::MAX_MULTI_KEYS as u64)
+    );
+    assert_eq!(p["account"]["threshold"]["default"].as_u64(), Some(1));
+    assert!(safe::check_threshold(1, 1).is_ok());
+    assert!(safe::check_threshold(0, 1).is_err());
+    assert!(safe::check_threshold(2, 1).is_err());
+    assert!(safe::check_threshold(7, 8).is_err());
+    // The record and the key changes (A.10).
+    let r = &p["account"]["record"];
+    assert_eq!(r["safeSetupTopic"], safe_config::SAFE_SETUP_TOPIC);
+    assert_eq!(
+        hex(&keccak256(
+            b"SafeSetup(address,address[],uint256,address,address)"
+        )),
+        safe_config::SAFE_SETUP_TOPIC
+    );
+    assert_eq!(r["guardSlot"], safe_config::GUARD_SLOT);
+    assert_eq!(r["fallbackHandlerSlot"], safe_config::FALLBACK_HANDLER_SLOT);
+    assert_eq!(r["sentinel"], safe_config::SENTINEL);
+    assert_eq!(
+        p["account"]["keyChange"]["chainFirst"].as_u64(),
+        Some(u64::from(safe_config::CONFIG_CHAIN_ID))
+    );
     assert_eq!(
         p["account"]["configChainId"].as_u64(),
         Some(u64::from(safe_config::CONFIG_CHAIN_ID))
@@ -190,6 +216,38 @@ fn the_code_uses_the_specified_parameters() {
     }
     let sel = |s: &str| str_of(&p["selectors"], s).to_owned();
     assert_eq!(safe_config::GET_OWNERS_SELECTOR, sel("getOwners()"));
+    assert_eq!(safe_config::GET_THRESHOLD_SELECTOR, sel("getThreshold()"));
+    assert_eq!(
+        safe_config::GET_STORAGE_AT_SELECTOR,
+        sel("getStorageAt(uint256,uint256)")
+    );
+    assert_eq!(
+        safe_config::GET_MODULES_SELECTOR,
+        sel("getModulesPaginated(address,uint256)")
+    );
+    {
+        use vela_core::safe_keys as k;
+        assert_eq!(
+            k::ADD_OWNER_SELECTOR,
+            sel("addOwnerWithThreshold(address,uint256)")
+        );
+        assert_eq!(
+            k::REMOVE_OWNER_SELECTOR,
+            sel("removeOwner(address,address,uint256)")
+        );
+        assert_eq!(
+            k::SWAP_OWNER_SELECTOR,
+            sel("swapOwner(address,address,address)")
+        );
+        assert_eq!(
+            k::CHANGE_THRESHOLD_SELECTOR,
+            sel("changeThreshold(uint256)")
+        );
+        assert_eq!(
+            k::CREATE_SIGNER_SELECTOR,
+            sel("createSigner(uint256,uint256,uint176)")
+        );
+    }
     assert_eq!(
         safe_config::SHARED_SIGNER_CONFIGURATION_SELECTOR,
         sel("getConfiguration(address)")
@@ -209,6 +267,10 @@ fn the_code_uses_the_specified_parameters() {
         (0, 1_000 + user_op::SAFE_OP_LIFETIME_SECS)
     );
     assert_eq!(p["userOperation"]["validAfter"].as_u64(), Some(0));
+    assert_eq!(
+        p["userOperation"]["multiSignatureLifetimeMaxSeconds"].as_u64(),
+        Some(vela_core::safe_keys::MULTI_SIGNATURE_LIFETIME_MAX_SECS)
+    );
     assert_eq!(
         str_of(&p, "userOperation.userOperationEventTopic"),
         user_op::USER_OPERATION_EVENT_TOPIC
@@ -906,7 +968,15 @@ fn generate() -> Value {
         ),
     );
     out.insert("walkthrough".into(), walkthrough(&keys));
-    out.insert("keySet".into(), key_set_vectors(&keys));
+    let m_of_n = m_of_n_vectors(&keys);
+    let changes = key_change_vectors(&keys, &m_of_n);
+    out.insert("record".into(), record_vectors(&keys, &changes["final"]));
+    out.insert(
+        "networkUpdate".into(),
+        network_update_vectors(&keys, &m_of_n, &changes),
+    );
+    out.insert("mOfN".into(), m_of_n);
+    out.insert("keyChange".into(), changes);
     Value::Object(out)
 }
 
@@ -938,38 +1008,83 @@ fn configuration_result(k: &P256PublicKey, verifiers: &str) -> String {
     hex(&out)
 }
 
-/// One key-set walk over chain 1's answers, driven by the core's own `safe_config::key_set_step`:
+/// What chain 1 answers for one account, as a record walk reads it.
+struct ChainState<'a> {
+    owners: &'a [String],
+    threshold: u64,
+    /// `getConfiguration` answers: the shared signer's (for the account) under the shared signer's
+    /// address, each proxy's under its own.
+    configurations: &'a [(String, String)],
+    /// The `SafeSetup` logs at the deployment block, when the walk asks for them.
+    setup_logs: Option<Value>,
+}
+
+/// `getStorageAt(slot, 1)`'s `bytes` answer holding `word`.
+fn storage_answer(word: &[u8]) -> String {
+    let mut out = abi_encode_uint256("0x20").unwrap();
+    out.extend(abi_encode_uint256("0x20").unwrap());
+    out.extend(word);
+    hex(&out)
+}
+
+/// One record walk over chain 1's answers, driven by the core's own `safe_config::record_step`:
 /// the reads it asked for, in order, each with its answer, and its verdict.
-fn key_set_case(
-    label: &str,
-    address: &str,
-    owners: &[String],
-    configurations: &[(String, String)],
-) -> Value {
+fn record_case(label: &str, address: &str, block: Option<u64>, chain: &ChainState) -> Value {
     use registry_chain::{LookupAnswer, LookupOutcome, LookupRequest};
     let mut owners_result = abi_encode_uint256("0x20").unwrap();
-    owners_result.extend(abi_encode_uint256(&format!("0x{:x}", owners.len())).unwrap());
-    for owner in owners {
+    owners_result.extend(abi_encode_uint256(&format!("0x{:x}", chain.owners.len())).unwrap());
+    for owner in chain.owners {
         owners_result.extend(abi_encode_address(owner).unwrap());
     }
+    let mut modules = abi_encode_uint256("0x40").unwrap();
+    modules.extend(abi_encode_address(safe_config::SENTINEL).unwrap());
+    modules.extend(abi_encode_uint256("0x1").unwrap());
+    modules.extend(abi_encode_address(safe::SAFE_4337_MODULE).unwrap());
     let code = format!("0x{}", bare(&safe::safe_proxy_runtime_code().unwrap()));
     let mut answers: Vec<LookupAnswer> = Vec::new();
     let mut reads: Vec<Value> = Vec::new();
     let outcome = loop {
-        match safe_config::key_set_step(address, &answers) {
-            safe_config::KeySetStep::Done { outcome } => break outcome,
-            safe_config::KeySetStep::Ask { requests } => {
+        match safe_config::record_step(address, block, &answers) {
+            safe_config::RecordStep::Done { outcome } => break outcome,
+            safe_config::RecordStep::Ask { requests } => {
                 for request in requests {
                     let (read, body) = match &request {
                         LookupRequest::GetCode { address, .. } => (
                             json!({"method": "eth_getCode", "params": [address, "latest"]}),
                             code.clone(),
                         ),
+                        LookupRequest::GetLogs {
+                            address,
+                            topics,
+                            from_block,
+                            to_block,
+                            ..
+                        } => (
+                            json!({"method": "eth_getLogs", "params": [{
+                                "address": address, "topics": topics,
+                                "fromBlock": format!("0x{from_block:x}"), "toBlock": format!("0x{to_block:x}"),
+                            }]}),
+                            chain.setup_logs.clone().unwrap_or(json!([])).to_string(),
+                        ),
                         LookupRequest::EthCall { to, data, .. } => {
+                            let storage =
+                                |slot: &str| data == &safe_config::get_storage_at_data(slot);
                             let body = if data == safe_config::GET_OWNERS_SELECTOR {
                                 hex(&owners_result)
+                            } else if data == safe_config::GET_THRESHOLD_SELECTOR {
+                                hex(&abi_encode_uint256(&format!("0x{:x}", chain.threshold))
+                                    .unwrap())
+                            } else if storage("0x0") {
+                                storage_answer(&abi_encode_address(safe::SAFE_SINGLETON).unwrap())
+                            } else if storage(safe_config::GUARD_SLOT) {
+                                storage_answer(&[0u8; 32])
+                            } else if storage(safe_config::FALLBACK_HANDLER_SLOT) {
+                                storage_answer(&abi_encode_address(safe::SAFE_4337_MODULE).unwrap())
+                            } else if data == &safe_config::get_modules_data() {
+                                hex(&modules)
                             } else {
-                                configurations
+                                chain
+                                    .configurations
                                     .iter()
                                     .find(|(owner, _)| same_address(owner, to))
                                     .map(|(_, result)| result.clone())
@@ -982,7 +1097,10 @@ fn key_set_case(
                         }
                     };
                     let mut read = read;
-                    read["result"] = json!(body);
+                    read["result"] = match serde_json::from_str::<Value>(&body) {
+                        Ok(logs @ Value::Array(_)) => logs,
+                        _ => json!(body),
+                    };
                     reads.push(read);
                     answers.push(LookupAnswer {
                         id: request.id().to_owned(),
@@ -993,14 +1111,38 @@ fn key_set_case(
             }
         }
     };
-    json!({"label": label, "address": address, "reads": reads, "outcome": outcome})
+    let mut case = json!({"label": label, "address": address, "reads": reads, "outcome": outcome});
+    if let Some(block) = block {
+        case["deploymentBlock"] = json!(block);
+    }
+    case
 }
 
-/// A.9 item 1 and A.13.10 step 2: the 3-key account of `addresses` (keys 1, 2, 3) read back from
-/// Ethereum — as deployed, then with key 0's verifiers word changed, then with a further owner
-/// replaced by the factory's proxy for the same key under another verifiers word. Only the first
-/// is a Vela key set.
-fn key_set_vectors(keys: &[(SigningKey, P256PublicKey)]) -> Value {
+/// The `SafeSetup` log an account emits at its deployment, as `eth_getLogs` returns it.
+fn safe_setup_log(address: &str, owners: &[String], threshold: u64, block: u64) -> Value {
+    let mut data = abi_encode_uint256("0x80").unwrap();
+    data.extend(abi_encode_uint256(&format!("0x{threshold:x}")).unwrap());
+    data.extend(abi_encode_address(safe::MULTI_SEND).unwrap());
+    data.extend(abi_encode_address(safe::SAFE_4337_MODULE).unwrap());
+    data.extend(abi_encode_uint256(&format!("0x{:x}", owners.len())).unwrap());
+    for owner in owners {
+        data.extend(abi_encode_address(owner).unwrap());
+    }
+    json!([{
+        "address": address.to_ascii_lowercase(),
+        "topics": [safe_config::SAFE_SETUP_TOPIC, hex(&abi_encode_address(safe::SAFE_PROXY_FACTORY).unwrap())],
+        "data": hex(&data),
+        "blockNumber": format!("0x{block:x}"),
+        "removed": false,
+    }])
+}
+
+/// A.9 item 1, A.10 and A.13.10 step 2: accounts read back from Ethereum. The 3-key account of
+/// `addresses` (keys 1, 2, 3; m = 1) as deployed; with key 0's verifiers word changed (refused: not
+/// Vela's setup); with a further owner replaced by the factory's proxy for the same key under
+/// another verifiers word (counted, never signed with — K12); and the 2-of-3 account of `mOfN` after
+/// the key changes of `keyChange`, its founding set read from its `SafeSetup` at the deployment block.
+fn record_vectors(keys: &[(SigningKey, P256PublicKey)], changed: &Value) -> Value {
     let pks: Vec<P256PublicKey> = keys[..3].iter().map(|(_, pk)| pk.clone()).collect();
     let ordered = founding_order(&pks);
     let address = safe::compute_safe_address_multi(&pks).unwrap().address;
@@ -1022,20 +1164,26 @@ fn key_set_vectors(keys: &[(SigningKey, P256PublicKey)]) -> Value {
     let owners: Vec<String> = std::iter::once(shared.clone())
         .chain(proxies.iter().cloned())
         .collect();
+    let state = |owners, configurations| ChainState {
+        owners,
+        threshold: 1,
+        configurations,
+        setup_logs: None,
+    };
 
-    let honest = key_set_case(
-        "as deployed: every verifiers word is 0x100 — the key set, key 0 first",
+    let honest = record_case(
+        "as deployed: every verifiers word is 0x100 — the record, founding set derived from it",
         &address,
-        &owners,
-        &honest_configs,
+        None,
+        &state(&owners, &honest_configs),
     );
     let mut shared_changed = honest_configs.clone();
     shared_changed[0].1 = configuration_result(&ordered[0], FOREIGN_VERIFIERS);
-    let shared_case = key_set_case(
-        "key 0's configuration, read through the shared signer, carries another verifiers word: refused",
+    let shared_case = record_case(
+        "key 0's configuration, read through the shared signer, carries another verifiers word: refused, not Vela's setup",
         &address,
-        &owners,
-        &shared_changed,
+        None,
+        &state(&owners, &shared_changed),
     );
     let swapped = signer_proxy_with(&ordered[1], FOREIGN_VERIFIERS);
     let mut swapped_owners = owners.clone();
@@ -1045,24 +1193,515 @@ fn key_set_vectors(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         swapped.clone(),
         configuration_result(&ordered[1], FOREIGN_VERIFIERS),
     );
-    let proxy_case = key_set_case(
-        "a further owner is the factory's proxy for the same key under another verifiers word (getSigner(x, y, 0x…dead)): refused, that owner named",
+    let proxy_case = record_case(
+        "a further owner is the factory's proxy for the same key under another verifiers word (getSigner(x, y, 0x…dead)): an owner Vela can't sign with, counted, never signed with; the founding set cannot be derived without the deployment block",
         &address,
-        &swapped_owners,
-        &swapped_configs,
+        None,
+        &state(&swapped_owners, &swapped_configs),
+    );
+
+    // The 2-of-3 account after its key changes on Ethereum.
+    let m_address = changed["address"].as_str().unwrap().to_owned();
+    let current: Vec<String> = changed["owners"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o.as_str().unwrap().to_owned())
+        .collect();
+    let mut configs: Vec<(String, String)> =
+        vec![(shared.clone(), configuration_result(&pks[0], pinned))];
+    for (_, k) in keys {
+        configs.push((
+            safe::compute_webauthn_signer_address(&k.x, &k.y).unwrap(),
+            configuration_result(k, pinned),
+        ));
+    }
+    let founders: Vec<String> = std::iter::once(shared.clone())
+        .chain(proxies.iter().cloned())
+        .collect();
+    let block = 24_000_000u64;
+    let changed_state = ChainState {
+        owners: &current,
+        threshold: changed["threshold"].as_u64().unwrap(),
+        configurations: &configs,
+        setup_logs: Some(safe_setup_log(&m_address, &founders, 2, block)),
+    };
+    let changed_case = record_case(
+        "the 2-of-3 account after keyChange (key 2 removed, keys 4 and 5 added, m = 3): the current set from getOwners and getThreshold; the founding set (keys 1, 2, 3, m = 2) from its SafeSetup at the deployment block, which makes the address",
+        &m_address,
+        Some(block),
+        &changed_state,
+    );
+    let no_block = record_case(
+        "the same account without the deployment block: the current set, the founding set unread",
+        &m_address,
+        None,
+        &changed_state,
     );
     for (case, expect) in [
-        (&honest, "keys"),
+        (&honest, "record"),
         (&shared_case, "refused"),
-        (&proxy_case, "refused"),
+        (&proxy_case, "record"),
+        (&changed_case, "record"),
+        (&no_block, "record"),
     ] {
         assert_eq!(case["outcome"]["type"], expect, "{}", case["label"]);
     }
+    assert_eq!(
+        changed_case["outcome"]["record"]["founding"]["source"],
+        "setup_event"
+    );
+    assert!(no_block["outcome"]["record"]["founding"].is_null());
     json!({
-        "label": "VELA-ACCOUNT-001 A.9 item 1, A.13.10 step 2: the keys read on Ethereum (chain 1), driven by the core's key_set_step. Every configuration's verifiers word MUST be 0x100; a key under any other is not a Vela key, even when (x, y) derive the address",
+        "label": "VELA-ACCOUNT-001 A.9 item 1, A.10, A.13.10 step 2: the account's record read on Ethereum (chain 1), driven by the core's record_step. Every configuration's verifiers word MUST be 0x100; an owner under any other word, or of any other kind, is one Vela can't sign with",
         "pinnedVerifiers": "0x0000000000000000000000000000000000000000000000000000000000000100",
         "foreignVerifiers": FOREIGN_VERIFIERS,
-        "cases": [honest, shared_case, proxy_case],
+        "safeSetupTopic": safe_config::SAFE_SETUP_TOPIC,
+        "cases": [honest, shared_case, proxy_case, changed_case, no_block],
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Spec 112 — m of n, key changes, the update of other networks (A.3, A.5, A.7, A.10)
+// ---------------------------------------------------------------------------
+
+const M_ORIGIN: &str = "https://signthis.getvela.app";
+const M_VALID_UNTIL: u64 = 4_102_444_800;
+
+/// An assertion vector as `safe_keys::signature_progress` takes it.
+fn collected(a: &Value, k: &P256PublicKey) -> vela_core::safe_keys::CollectedAssertion {
+    vela_core::safe_keys::CollectedAssertion {
+        public_key_hex: bare(&key_hex(k)),
+        authenticator_data: a["authenticatorData"].as_str().unwrap().to_owned(),
+        client_data_json: hex(a["clientDataJSON"].as_str().unwrap().as_bytes()),
+        signature_der: a["signatureDer"].as_str().unwrap().to_owned(),
+    }
+}
+
+/// Signatures by `signers_idx` (indexes into the test keys) over `challenge`, collected one by one
+/// by the core against `signers`: each assertion, each step's progress, and the final signature.
+fn collect(
+    keys: &[(SigningKey, P256PublicKey)],
+    signers_idx: &[usize],
+    challenge: &[u8],
+    signers: &safe_config::OwnerSet,
+    use_: vela_core::safe_keys::SignatureUse,
+) -> (Vec<Value>, Vec<Value>, String) {
+    let mut assertions = Vec::new();
+    let mut collected_so_far = Vec::new();
+    let mut steps = Vec::new();
+    let mut signature = String::new();
+    for (n, &i) in signers_idx.iter().enumerate() {
+        let a = assertion(&keys[i].0, challenge, "getvela.app", M_ORIGIN, 0);
+        collected_so_far.push(collected(&a, &keys[i].1));
+        let progress =
+            vela_core::safe_keys::signature_progress(&vela_core::safe_keys::SignatureRequest {
+                use_,
+                challenge: hex(challenge),
+                signers: signers.clone(),
+                assertions: collected_so_far.clone(),
+            })
+            .unwrap();
+        assert!(progress.refused.is_empty());
+        let mut a = a;
+        a["label"] = json!(format!("key {}", i + 1));
+        a["verifier"] =
+            json!(vela_core::safe_keys::verifier_of(signers, &bare(&key_hex(&keys[i].1))).unwrap());
+        assertions.push(a);
+        steps.push(json!({
+            "after": n + 1,
+            "collected": progress.collected,
+            "threshold": progress.threshold,
+            "missingKeys": progress.missing_keys.iter().map(|k| format!("0x{k}")).collect::<Vec<_>>(),
+        }));
+        if let Some(sig) = progress.signature {
+            signature = sig;
+        }
+    }
+    (assertions, steps, signature)
+}
+
+fn owner_set_json(set: &safe_config::OwnerSet) -> Value {
+    json!({
+        "owners": set.owners.iter().map(|o| json!({
+            "address": o.address,
+            "kind": o.kind,
+            "key": o.key.as_ref().map(|k| format!("0x{k}")),
+        })).collect::<Vec<_>>(),
+        "threshold": set.threshold,
+    })
+}
+
+/// A.5 / A.7: the 2-of-3 account of test keys 1, 2, 3 — its address, its first operation on
+/// Ethereum signed by keys 1 and 3 (the shared signer and a proxy), a message signed by keys 1
+/// and 2 (EIP-1271, and ERC-6492 while undeployed), and the estimation dummy.
+fn m_of_n_vectors(keys: &[(SigningKey, P256PublicKey)]) -> Value {
+    let pubs: Vec<P256PublicKey> = keys.iter().map(|(_, k)| k.clone()).collect();
+    let three = &pubs[..3];
+    let info = safe::compute_safe_address_m_of_n(three, 2).unwrap();
+    let hexes: Vec<String> = three.iter().map(key_hex).collect();
+    let init_code = user_op::build_init_code_m_of_n(&info.address, &hexes, 2).unwrap();
+    let mut salt_input = keccak256(&info.setup_data);
+    salt_input.extend_from_slice(&info.salt_nonce);
+    let ordered = founding_order(three);
+    let founding = safe_config::FoundingSet {
+        keys: ordered.iter().map(|k| bare(&key_hex(k))).collect(),
+        threshold: 2,
+        source: safe_config::FoundingSource::Derived,
+    };
+    let signers = vela_core::safe_keys::founding_signers(&founding);
+    // The m = 1 account of the same keys is another address (K2).
+    let one = safe::compute_safe_address_multi(three).unwrap();
+    assert_ne!(one.address, info.address);
+
+    let calls = user_op::in_band_batch(
+        &[MultiSendCall {
+            to: "0x1111111111111111111111111111111111111111".into(),
+            value_hex: "0x38d7ea4c68000".into(),
+            data: Vec::new(),
+        }],
+        None,
+        "0x2222222222222222222222222222222222222222",
+        200_000_000_000_000,
+    )
+    .unwrap();
+    let mut op = UserOperation {
+        sender: info.address.clone(),
+        nonce: "0x0".into(),
+        init_code: init_code.clone(),
+        call_data: user_op::build_native_call_data(&calls, true).unwrap(),
+        verification_gas_limit: 2_000_000,
+        call_gas_limit: 100_000,
+        pre_verification_gas: 60_000,
+        max_fee_per_gas: 0,
+        max_priority_fee_per_gas: 0,
+        paymaster_and_data: Vec::new(),
+        valid_after: 0,
+        valid_until: M_VALID_UNTIL,
+        signature: Vec::new(),
+    };
+    let safe_op_hash = user_op::signable_safe_op_hash(&op, 1).unwrap();
+    let (op_assertions, op_steps, op_signature) = collect(
+        keys,
+        &[2, 0],
+        &safe_op_hash,
+        &signers,
+        vela_core::safe_keys::SignatureUse::UserOperation {
+            valid_after: 0,
+            valid_until: M_VALID_UNTIL,
+        },
+    );
+    op.signature = primitives::from_hex(&bare(&op_signature)).unwrap();
+
+    let original = keccak256(b"VELA-ACCOUNT-001 m-of-n");
+    let message_hash = user_op::compute_safe_message_hash(&original, 1, &info.address).unwrap();
+    let (msg_assertions, _, msg_signature) = collect(
+        keys,
+        &[0, 1],
+        &message_hash,
+        &signers,
+        vela_core::safe_keys::SignatureUse::Message,
+    );
+    let wallet_keys: Vec<user_op::WalletKey> = ordered
+        .iter()
+        .enumerate()
+        .map(|(i, k)| user_op::WalletKey {
+            credential_id: format!("0x{:02x}", i + 1),
+            public_key_hex: key_hex(k),
+        })
+        .collect();
+    let wrapped = user_op::erc6492_wrap(
+        &primitives::from_hex(&bare(&msg_signature)).unwrap(),
+        &wallet_keys,
+        &info.address,
+    )
+    .unwrap();
+
+    let fields = format!("\"origin\":\"{M_ORIGIN}\",\"crossOrigin\":false");
+    let verifiers = vela_core::safe_keys::dummy_verifiers(&signers);
+    let dummy =
+        vela_core::safe_keys::dummy_signature(&verifiers, "getvela.app", &fields, true).unwrap();
+    json!({
+        "label": "spec 112: the 2-of-3 account of keys 1, 2, 3 (m = 2): the address commits to m",
+        "threshold": 2,
+        "keysAsGiven": hexes,
+        "foundingOrder": ordered.iter().map(key_hex).collect::<Vec<_>>(),
+        "saltNonce": hex(&info.salt_nonce),
+        "setupData": hex(&info.setup_data),
+        "setupDataKeccak": hex(&keccak256(&info.setup_data)),
+        "create2Salt": hex(&keccak256(&salt_input)),
+        "initCode": hex(&init_code),
+        "address": info.address,
+        "addressWithThreshold1": one.address,
+        "owners": owner_set_json(&signers),
+        "userOperation": {
+            "label": "its first operation on Ethereum (deploys it), in-band fee in ETH, signed by keys 3 and 1",
+            "chainId": 1,
+            "sender": op.sender,
+            "nonce": op.nonce,
+            "initCode": hex(&op.init_code),
+            "callData": hex(&op.call_data),
+            "verificationGasLimit": op.verification_gas_limit.to_string(),
+            "callGasLimit": op.call_gas_limit.to_string(),
+            "preVerificationGas": op.pre_verification_gas.to_string(),
+            "maxFeePerGas": "0",
+            "maxPriorityFeePerGas": "0",
+            "paymasterAndData": "0x",
+            "validAfter": 0,
+            "validUntil": M_VALID_UNTIL,
+            "safeOpHash": hex(&safe_op_hash),
+            "assertions": op_assertions,
+            "progress": op_steps,
+            "signature": op_signature,
+            "userOpHash": user_op::user_op_hash(&op, 1).unwrap(),
+        },
+        "message": {
+            "label": "a message on Ethereum signed by keys 1 and 2: EIP-1271, and ERC-6492 while the account has no code",
+            "chainId": 1,
+            "originalHash": hex(&original),
+            "safeMessageHash": hex(&message_hash),
+            "assertions": msg_assertions,
+            "eip1271Signature": msg_signature,
+            "erc6492Signature": hex(&wrapped),
+        },
+        "dummySignature": {
+            "rpId": "getvela.app",
+            "clientDataFields": fields,
+            "verifiers": verifiers,
+            "signature": hex(&dummy),
+        },
+    })
+}
+
+/// A.10: key changes on Ethereum, one after another, from the 2-of-3 account as deployed: add key 4
+/// (m stays 2), remove founding key 2 (its prevOwner from the list), replace key 3 by key 5, raise m
+/// to 3 — and changes the checks refuse.
+fn key_change_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> Value {
+    use vela_core::safe_keys::{build_key_change, KeyChange};
+    let pubs: Vec<P256PublicKey> = keys.iter().map(|(_, k)| k.clone()).collect();
+    let ordered = founding_order(&pubs[..3]);
+    let address = m_of_n["address"].as_str().unwrap().to_ascii_lowercase();
+    let founding = safe_config::FoundingSet {
+        keys: ordered.iter().map(|k| bare(&key_hex(k))).collect(),
+        threshold: 2,
+        source: safe_config::FoundingSource::Derived,
+    };
+    let mut record = safe_config::AccountRecord {
+        address: address.clone(),
+        key0: bare(&key_hex(&ordered[0])),
+        current: vela_core::safe_keys::founding_signers(&founding),
+        founding: Some(founding),
+    };
+    let proxy = |k: &P256PublicKey| {
+        safe::compute_webauthn_signer_address(&k.x, &k.y)
+            .unwrap()
+            .to_ascii_lowercase()
+    };
+    let k = |i: usize| bare(&key_hex(&pubs[i]));
+    let steps = [
+        (
+            "add key 4, m stays 2",
+            KeyChange::AddKey {
+                key: k(3),
+                threshold: 2,
+            },
+        ),
+        (
+            "remove key 2 (a founding key), m stays 2",
+            KeyChange::RemoveKey {
+                owner: proxy(&pubs[1]),
+                threshold: 2,
+            },
+        ),
+        (
+            "replace key 3 by key 5, in its place",
+            KeyChange::ReplaceKey {
+                owner: proxy(&pubs[2]),
+                key: k(4),
+            },
+        ),
+        ("raise m to 3", KeyChange::ChangeThreshold { threshold: 3 }),
+    ];
+    let mut changes = Vec::new();
+    for (label, change) in steps {
+        let plan = build_key_change(&record, &change).unwrap();
+        assert!(vela_core::safe_keys::own_key_change(&address, &plan.calls));
+        let batch: Vec<MultiSendCall> = plan
+            .calls
+            .iter()
+            .map(|c| c.to_multi_send().unwrap())
+            .collect();
+        changes.push(json!({
+            "label": label,
+            "before": owner_set_json(&record.current),
+            "change": change,
+            "signaturesNeeded": plan.signatures_needed,
+            "calls": plan.calls,
+            "callData": hex(&user_op::build_multi_send_execute_call_data(&batch).unwrap()),
+            "after": owner_set_json(&plan.resulting),
+        }));
+        record.current = plan.resulting;
+    }
+    let refusals: Vec<Value> = [
+        ("m above the keys", KeyChange::ChangeThreshold { threshold: 4 }),
+        ("m of 0", KeyChange::ChangeThreshold { threshold: 0 }),
+        ("a key that is already one", KeyChange::AddKey { key: k(0), threshold: 3 }),
+        ("an address that is not an owner", KeyChange::RemoveKey { owner: proxy(&pubs[1]), threshold: 2 }),
+        ("a removal that leaves fewer keys than m", KeyChange::RemoveKey { owner: proxy(&pubs[3]), threshold: 3 }),
+    ]
+    .into_iter()
+    .map(|(label, change)| {
+        let refused = build_key_change(&record, &change).unwrap_err();
+        json!({"label": label, "change": change, "refused": refused, "reasonKey": refused.reason_key()})
+    })
+    .collect();
+    json!({
+        "label": "spec 112 (A.10): changes of keys and threshold, built for Ethereum first, from the 2-of-3 account of mOfN as deployed; each applies to the set the previous one left",
+        "address": address,
+        "changes": changes,
+        "refusals": refusals,
+        "final": {
+            "address": address,
+            "owners": record.current.addresses(),
+            "threshold": record.current.threshold,
+            "set": owner_set_json(&record.current),
+        },
+    })
+}
+
+/// A.10: every other network follows Ethereum. After `keyChange`, Base holds the account as
+/// deployed (the founding set) and needs updating; Polygon does not hold it and needs deploying
+/// from the founding set and updating in one operation, signed by founding keys 1 and 2 — key 2
+/// was removed on Ethereum, and until this operation it still controls Polygon (K7).
+fn network_update_vectors(
+    keys: &[(SigningKey, P256PublicKey)],
+    m_of_n: &Value,
+    changes: &Value,
+) -> Value {
+    use vela_core::safe_keys::{plan_updates, NetworkInput, NetworkPlan};
+    let pubs: Vec<P256PublicKey> = keys.iter().map(|(_, k)| k.clone()).collect();
+    let ordered = founding_order(&pubs[..3]);
+    let address = m_of_n["address"].as_str().unwrap().to_ascii_lowercase();
+    let founding = safe_config::FoundingSet {
+        keys: ordered.iter().map(|k| bare(&key_hex(k))).collect(),
+        threshold: 2,
+        source: safe_config::FoundingSource::SetupEvent,
+    };
+    let founders = vela_core::safe_keys::founding_signers(&founding);
+    let last = changes["changes"].as_array().unwrap().last().unwrap();
+    let current: safe_config::OwnerSet = {
+        let set = &last["after"];
+        safe_config::OwnerSet {
+            owners: set["owners"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|o| safe_config::Owner {
+                    address: o["address"].as_str().unwrap().to_owned(),
+                    kind: serde_json::from_value(o["kind"].clone()).unwrap(),
+                    key: o["key"].as_str().map(bare),
+                })
+                .collect(),
+            threshold: u32::try_from(set["threshold"].as_u64().unwrap()).unwrap(),
+        }
+    };
+    let record = safe_config::AccountRecord {
+        address: address.clone(),
+        key0: bare(&key_hex(&ordered[0])),
+        current: current.clone(),
+        founding: Some(founding.clone()),
+    };
+    let networks = vec![
+        NetworkInput {
+            chain_id: 8453,
+            reading: safe_config::NetworkReading::Deployed {
+                owners: founders.addresses(),
+                threshold: 2,
+            },
+        },
+        NetworkInput {
+            chain_id: 137,
+            reading: safe_config::NetworkReading::NotDeployed,
+        },
+        NetworkInput {
+            chain_id: 42161,
+            reading: safe_config::NetworkReading::Deployed {
+                owners: current.addresses(),
+                threshold: current.threshold,
+            },
+        },
+    ];
+    let plans = plan_updates(Some(&record), &networks).unwrap();
+    let NetworkPlan::NeedsDeployAndUpdate {
+        init_code, calls, ..
+    } = &plans[1]
+    else {
+        panic!("Polygon: {:?}", plans[1]);
+    };
+    assert_eq!(init_code, m_of_n["initCode"].as_str().unwrap());
+    // The operation on Polygon: the founding initCode, the self-calls, then the fee leg.
+    let mut batch: Vec<MultiSendCall> = calls.iter().map(|c| c.to_multi_send().unwrap()).collect();
+    batch.push(MultiSendCall {
+        to: "0x2222222222222222222222222222222222222222".into(),
+        value_hex: "0x5af3107a4000".into(),
+        data: Vec::new(),
+    });
+    let mut op = UserOperation {
+        sender: m_of_n["address"].as_str().unwrap().to_owned(),
+        nonce: "0x0".into(),
+        init_code: primitives::from_hex(&bare(init_code)).unwrap(),
+        call_data: user_op::build_multi_send_execute_call_data(&batch).unwrap(),
+        verification_gas_limit: 2_000_000,
+        call_gas_limit: 600_000,
+        pre_verification_gas: 80_000,
+        max_fee_per_gas: 0,
+        max_priority_fee_per_gas: 0,
+        paymaster_and_data: Vec::new(),
+        valid_after: 0,
+        valid_until: M_VALID_UNTIL,
+        signature: Vec::new(),
+    };
+    let safe_op_hash = user_op::signable_safe_op_hash(&op, 137).unwrap();
+    let (assertions, steps, signature) = collect(
+        keys,
+        &[0, 1],
+        &safe_op_hash,
+        &founders,
+        vela_core::safe_keys::SignatureUse::UserOperation {
+            valid_after: 0,
+            valid_until: M_VALID_UNTIL,
+        },
+    );
+    op.signature = primitives::from_hex(&bare(&signature)).unwrap();
+    json!({
+        "label": "spec 112 (A.10): after keyChange, each other network follows Ethereum — Base (deployed with the founding set) needs updating, Polygon (not deployed) needs deploying and updating, Arbitrum is in step",
+        "record": {
+            "current": owner_set_json(&current),
+            "founding": {"keys": founding.keys.iter().map(|k| format!("0x{k}")).collect::<Vec<_>>(), "threshold": 2},
+        },
+        "networks": networks,
+        "plans": plans,
+        "polygonOperation": {
+            "label": "Polygon: the founding initCode and the self-calls in one operation, signed by founding keys 1 and 2 (m = 2 founding)",
+            "chainId": 137,
+            "sender": op.sender,
+            "nonce": op.nonce,
+            "initCode": hex(&op.init_code),
+            "callData": hex(&op.call_data),
+            "verificationGasLimit": op.verification_gas_limit.to_string(),
+            "callGasLimit": op.call_gas_limit.to_string(),
+            "preVerificationGas": op.pre_verification_gas.to_string(),
+            "maxFeePerGas": "0",
+            "maxPriorityFeePerGas": "0",
+            "paymasterAndData": "0x",
+            "validAfter": 0,
+            "validUntil": M_VALID_UNTIL,
+            "safeOpHash": hex(&safe_op_hash),
+            "assertions": assertions,
+            "progress": steps,
+            "signature": signature,
+            "userOpHash": user_op::user_op_hash(&op, 137).unwrap(),
+        },
     })
 }
 

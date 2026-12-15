@@ -46,6 +46,8 @@ pub mod registry_metadata;
 pub mod registry_resolve;
 pub mod safe;
 pub mod safe_config;
+/// Spec 112: m signatures, key changes, the update of other networks.
+pub mod safe_keys;
 /// Every production service default, and the rule that a test build never
 /// writes to one.
 pub mod service_defaults;

@@ -27,7 +27,10 @@
 	 *   — those wait for the features that measure them.
 	 */
 	import CoreWaiting from '#lib/ui/CoreWaiting.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { keyChange, keyChangeDoor } from '#lib/keys/key-change-deps.ts';
+	import { keyNameFits } from '#lib/keys/new-key.ts';
+	import { withKeyChange } from '#lib/settings/key-change-model.ts';
 	import { storedUnreadable } from '#lib/onboarding/core/storage.ts';
 	import { replaceUrl } from '#lib/ui/history.ts';
 	import { goto } from '$app/navigation';
@@ -210,6 +213,16 @@
 		return () => {
 			cancelled = true;
 		};
+	});
+
+	/**
+	 * Spec 112: the active wallet's record on Ethereum — its current keys and
+	 * m, the changes, every network's state — read once per wallet the page
+	 * meets (`keyChange`). Untracked: opening reads the controller's own state.
+	 */
+	$effect(() => {
+		const account = session.view.accounts[session.view.active_index]?.account;
+		if (account) untrack(() => keyChange.open(account));
 	});
 
 	/**
@@ -547,6 +560,18 @@
 			: { current: networkSpace.current, words: networkSpace.words }
 	);
 
+	/** The keys block, with the record and its changes drawn in (spec 112). */
+	const keysModel = $derived(
+		withKeyChange(walletKeysModel(walletKeys, m, customDomain), {
+			state: keyChange,
+			account: session.view.accounts[session.view.active_index]?.account,
+			words: m.keys.change,
+			keyN: m.keys.keyN,
+			door: keyChangeDoor(keyChange.address),
+			nameFits: keyNameFits
+		})
+	);
+
 	/** Fixture base → identity overlay → live network sections (research D7). */
 	const liveHome = $derived.by(() => {
 		if (identity === null) return data.home;
@@ -567,7 +592,7 @@
 		model = withLivePreferences(model, m, languageValue, data.locale, systemLocale);
 		model = {
 			...model,
-			keys: walletKeysModel(walletKeys, m, customDomain)
+			keys: keysModel
 		};
 		return {
 			...model,
@@ -601,7 +626,7 @@
 			...model,
 			account: {
 				...model.account,
-				keys: walletKeysModel(walletKeys, m, customDomain)
+				keys: keysModel
 			}
 		};
 		return withLivePreferencesDesktop(model, m, languageValue, data.locale, systemLocale);

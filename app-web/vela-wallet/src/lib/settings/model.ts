@@ -836,6 +836,12 @@ export interface WalletKeysModel {
 	domain?: string;
 	rows: WalletKeyRowModel[];
 	copy: { action: string; done: string };
+	/**
+	 * Spec 112: the Keys screen's changes — "Signatures needed", the actions
+	 * (closed until the wallet is saved to Ethereum), the change's review and
+	 * every network's state. Absent where nothing about changes is drawn.
+	 */
+	change?: import('./key-change-model').KeyChangeView;
 }
 
 export interface WalletKeyPillModel {
@@ -877,6 +883,15 @@ export interface WalletKeyRowModel {
 	details: { label: string; value: string; mono: boolean; copy: boolean }[];
 	/** The row in the create flow's shape — what `PasskeyProviderMark` draws from. */
 	key: import('#lib/onboarding/generated/CreateKeyRow.ts').CreateKeyRow;
+	/** Spec 112: the key itself (`04‖x‖y` hex) — how a row is matched to an owner on Ethereum. */
+	publicKeyHex?: string;
+	/**
+	 * Spec 112: the row is an owner on Ethereum — founding or added later, and
+	 * what can be done with it. Absent until the record is read.
+	 */
+	owner?: import('./key-change-model').KeyOwnerLine;
+	/** Spec 112 (K12): an owner Vela can't sign with here — no passkey mark. */
+	other?: boolean;
 }
 
 export interface SettingsDesktopModel {

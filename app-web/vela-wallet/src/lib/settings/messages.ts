@@ -405,6 +405,11 @@ export interface SettingsMessages {
 		signsHere: string;
 		copy: string;
 		copied: string;
+		/**
+		 * Spec 112: the Keys screen's changes — add, remove, replace, the
+		 * signatures needed, and every other network following Ethereum.
+		 */
+		change: KeyChangeWords;
 	};
 	relayer: {
 		title: string;
@@ -514,6 +519,65 @@ export const SIGNTHIS_SETTINGS_KEYS = [
 	'useExtension',
 	'keysOn'
 ] as const;
+
+/**
+ * Spec 112: the leaves of `settingsModals.keys.change` — the Keys screen's
+ * changes and the per-network update (K5–K7, K11).
+ */
+export const KEY_CHANGE_KEYS = [
+	'needed',
+	'founding',
+	'added',
+	'otherKind',
+	'closed',
+	'add',
+	'remove',
+	'replace',
+	'changeNeeded',
+	'keyName',
+	'reviewAdd',
+	'reviewRemove',
+	'reviewReplace',
+	'reviewThreshold',
+	'onEthereum',
+	'confirm',
+	'cancel',
+	'done',
+	'reading',
+	'unreadable',
+	'foundingUnread',
+	'retry',
+	'networks',
+	'inStep',
+	'needsUpdate',
+	'notDeployed',
+	'unknown',
+	'update',
+	'updateAll',
+	'updateAllBody',
+	'foundingSign',
+	'updated',
+	'failed',
+	'unpayable'
+] as const;
+
+/** Spec 112 (K11): every refusal the core names for a key change (`reason_key`). */
+export const KEY_CHANGE_REFUSED_KEYS = [
+	'keyChange.refused.notSavedOnEthereum',
+	'keyChange.refused.invalidKey',
+	'keyChange.refused.keyAlreadyAdded',
+	'keyChange.refused.notAnOwner',
+	'keyChange.refused.thresholdTooLow',
+	'keyChange.refused.thresholdTooHigh',
+	'keyChange.refused.tooManyKeys',
+	'keyChange.refused.tooFewKeys',
+	'keyChange.refused.noChange'
+] as const;
+
+export type KeyChangeWords = Record<(typeof KEY_CHANGE_KEYS)[number], string> & {
+	/** By the core's `reason_key`. */
+	refused: Record<(typeof KEY_CHANGE_REFUSED_KEYS)[number], string>;
+};
 
 /** Spec 111 B18: `settings.services.*` — Service endpoints' own words. */
 export const SERVICES_KEYS = ['change', 'reset'] as const;
@@ -680,6 +744,8 @@ export const SETTINGS_KEYS = [
 	'settingsModals.keys.attestation',
 	'settingsModals.keys.userVerified',
 	'settingsModals.keys.signsHere',
+	...KEY_CHANGE_KEYS.map((leaf) => `settingsModals.keys.change.${leaf}`),
+	...KEY_CHANGE_REFUSED_KEYS,
 	'componentsUi.signing.copyValue',
 	'receive.copied',
 	'onboarding.create.keySyncedBadge',

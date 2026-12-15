@@ -1,0 +1,501 @@
+/**
+ * Spec 112 (K5–K7, K11): the Keys screen's changes — add a key, remove one,
+ * replace one, change the signatures needed — made on Ethereum first, and
+ * every other network brought in step after.
+ *
+ * This holds what the screen stands on (the record read from Ethereum, the
+ * change being drafted or reviewed, each network's plan) and runs the steps.
+ * Every judgement is the core's: the record (`readAccountRecord`), whether a
+ * change is allowed and its calls (`keyChangeBuild`), what each network needs
+ * (`networkUpdatePlan`). The services behind it are injected
+ * ({@link KeyChangeDeps}, `key-change-deps.ts` for the browser's), so the
+ * steps are tested without a chain.
+ *
+ * A step that signs opens SignThis IN the person's press — the browser opens
+ * a window only inside one — so every method a button calls to sign starts,
+ * before anything is awaited, with {@link KeyChangeDeps.openInPress}.
+ */
+import type { Account } from '#lib/core/generated/Account.ts';
+import type { AccountKey } from '#lib/core/generated/AccountKey.ts';
+import type { AccountRecord } from '#lib/core/generated/AccountRecord.ts';
+import type { KeyChange } from '#lib/core/generated/KeyChange.ts';
+import type { KeyChangePlan } from '#lib/core/generated/KeyChangePlan.ts';
+import type { NetworkInput } from '#lib/core/generated/NetworkInput.ts';
+import type { NetworkPlan } from '#lib/core/generated/NetworkPlan.ts';
+import type { NetworkReading } from '#lib/core/generated/NetworkReading.ts';
+import type { OwnerSet } from '#lib/core/generated/OwnerSet.ts';
+import type { RecordOutcome } from '#lib/core/generated/RecordOutcome.ts';
+import type { SelfCall } from '#lib/core/generated/SelfCall.ts';
+import type { KeyChangeOutcome, UpdatePlanOutcome } from '#lib/core/keys.ts';
+
+/** Ethereum: the record, where every change is made first (K3, K5). */
+export const RECORD_CHAIN_ID = 1;
+
+/**
+ * A P-256 public key that is no one's (the curve's generator): what an add or
+ * a replace is checked with BEFORE a passkey is made, so a change the core
+ * would refuse anyway (too many keys, the signatures needed) does not leave
+ * an orphan passkey in the person's vault.
+ */
+export const PROBE_KEY =
+	'046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
+
+/** What the record on Ethereum says, as far as it was read. */
+export type RecordPhase =
+	| { type: 'idle' }
+	/** Not saved to Ethereum: keys change only once it is (K5). */
+	| { type: 'closed' }
+	| { type: 'reading' }
+	| { type: 'unreadable' }
+	| { type: 'record'; record: AccountRecord };
+
+/** The change the person is drafting. */
+export type KeyDraft =
+	| { type: 'add'; name: string; threshold: number }
+	| { type: 'remove'; owner: string; threshold: number }
+	| { type: 'replace'; owner: string; name: string }
+	| { type: 'threshold'; threshold: number };
+
+/**
+ * Why a step did not land: it did not go through (nothing changed there — a
+ * new key that did not prove it signs included), or no coin covers its fee.
+ */
+export type StepFailure = 'failed' | 'unpayable';
+
+export type ChangeStage =
+	| { type: 'none' }
+	/** `refusal`: the core's `reason_key` for the draft as it stands, or the last failure. */
+	| { type: 'draft'; draft: KeyDraft; refusal: string | null; failure: StepFailure | null }
+	/** The new passkey is being made on SignThis. */
+	| { type: 'creating'; draft: KeyDraft }
+	| {
+			type: 'review';
+			draft: KeyDraft;
+			plan: KeyChangePlan;
+			/** The passkey made for an add or a replace — stored once the change lands. */
+			added: AccountKey | null;
+			signing: boolean;
+			failure: StepFailure | null;
+	  }
+	/** Changed on Ethereum. `widens`: the founding keys still control an undeployed network (K7). */
+	| { type: 'changed'; widens: boolean };
+
+export type NetworksPhase =
+	{ type: 'idle' } | { type: 'reading' } | { type: 'plans'; plans: NetworkPlan[] };
+
+/** A network's update, once pressed. */
+export type NetworkRun = 'updating' | 'updated' | StepFailure;
+
+/** A network the account is used on. */
+export interface UsedNetwork {
+	chainId: number;
+	name: string;
+}
+
+export interface KeyChangeDeps {
+	/** Is the account saved to Ethereum? (`readActivation`, cached once active). */
+	activation(address: string): Promise<'active' | 'not_active' | 'unknown'>;
+	readRecord(address: string): Promise<{ outcome: RecordOutcome; record: AccountRecord | null }>;
+	readOwners(address: string, chainId: number): Promise<NetworkReading>;
+	build(record: AccountRecord, change: KeyChange): KeyChangeOutcome;
+	plan(record: AccountRecord, networks: NetworkInput[]): UpdatePlanOutcome;
+	/** The networks the account is used on, Ethereum included or not. */
+	networks(): UsedNetwork[];
+	/** m as this device knows it, before the record is read. */
+	threshold(account: Account): number;
+	/** Does this account sign on SignThis from here (its window opened in the press)? */
+	signsOnSignThis(address: string): boolean;
+	/** Start (or `again`: redo) the SignThis page's check for this account. */
+	prepareDoor(address: string, again?: boolean): void;
+	/**
+	 * Inside the press: open the checked SignThis window, held for `requests`
+	 * requests (a new key and its proof are two). `false`: nothing opened.
+	 */
+	openInPress(requests?: number): boolean;
+	/**
+	 * Make a new passkey for the account (on SignThis when it signs there),
+	 * proved to sign under the key it was made with; throws otherwise.
+	 */
+	createKey(input: {
+		account: Account;
+		label: string;
+		/** The window the press opened is already held. */
+	}): Promise<AccountKey>;
+	/** Sign and submit `calls` on `chainId`; resolves once the transaction landed. */
+	submit(address: string, chainId: number, calls: SelfCall[]): Promise<unknown>;
+	/** Keep the set the change made on the stored account (`accountWithCurrent`). */
+	learn(address: string, resulting: OwnerSet, added: AccountKey | null): void;
+	/** A failure, as what the screen says — `null` for the person's own no. */
+	failureOf(error: unknown): StepFailure | null;
+}
+
+const same = (a: string | undefined | null, b: string | undefined | null) =>
+	(a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+
+/** The calls of a network's plan that brings it in step, when it needs any. */
+export function updateCalls(plan: NetworkPlan): SelfCall[] | null {
+	return plan.type === 'needs_update' || plan.type === 'needs_deploy_and_update'
+		? plan.calls
+		: null;
+}
+
+/**
+ * Does `draft` leave the founding keys or m stronger than the current set on
+ * a network where the account is not deployed (K7)? A founding key removed or
+ * replaced, or m raised. With the founding set unread, it is said to.
+ */
+export function widens(draft: KeyDraft, record: AccountRecord): boolean {
+	const m = record.current.threshold;
+	const founding = record.founding?.keys;
+	const isFounding = (owner: string) => {
+		if (founding == null) return true;
+		const key = record.current.owners.find((o) => same(o.address, owner))?.key;
+		return key !== undefined && founding.some((k) => same(k, key));
+	};
+	switch (draft.type) {
+		case 'add':
+		case 'threshold':
+			return draft.threshold > m;
+		case 'remove':
+			return draft.threshold > m || isFounding(draft.owner);
+		case 'replace':
+			return isFounding(draft.owner);
+	}
+}
+
+/** The core's change for a draft, with `key` for an add or a replace. */
+export function changeOf(draft: KeyDraft, key: string): KeyChange {
+	switch (draft.type) {
+		case 'add':
+			return { type: 'add_key', key, threshold: draft.threshold };
+		case 'remove':
+			return { type: 'remove_key', owner: draft.owner, threshold: draft.threshold };
+		case 'replace':
+			return { type: 'replace_key', owner: draft.owner, key };
+		case 'threshold':
+			return { type: 'change_threshold', threshold: draft.threshold };
+	}
+}
+
+/** Refusals a probe key earns that the real one would not. */
+const PROBE_ONLY = new Set(['keyChange.refused.invalidKey', 'keyChange.refused.keyAlreadyAdded']);
+
+export class KeyChangeController {
+	/** The account the screen is about (lowercase), `null` before one is opened. */
+	address = $state<string | null>(null);
+	record = $state.raw<RecordPhase>({ type: 'idle' });
+	/** m as the device knows it — the "Signatures needed" line before the record is read. */
+	deviceThreshold = $state(1);
+	stage = $state.raw<ChangeStage>({ type: 'none' });
+	networks = $state.raw<NetworksPhase>({ type: 'idle' });
+	names = $state.raw<Record<number, string>>({});
+	runs = $state<Record<number, NetworkRun>>({});
+	/** The person chose "Update every network": one press per network follows. */
+	guided = $state(false);
+
+	#account: Account | null = null;
+	#inputs: NetworkInput[] = [];
+	#generation = 0;
+
+	private readonly deps: KeyChangeDeps;
+
+	constructor(deps: KeyChangeDeps) {
+		this.deps = deps;
+	}
+
+	/** The screen meets `account`: read its record (once per account). */
+	open(account: Account): void {
+		const address = account.address.toLowerCase();
+		this.#account = account;
+		if (this.address === address && this.record.type !== 'idle') {
+			// Saved to Ethereum since it was found closed: the record can be read now.
+			if (this.record.type === 'closed' && account.activated === true) void this.#load(true);
+			return;
+		}
+		this.address = address;
+		this.deviceThreshold = this.deps.threshold(account);
+		this.stage = { type: 'none' };
+		this.networks = { type: 'idle' };
+		this.runs = {};
+		this.guided = false;
+		this.#inputs = [];
+		void this.#load(account.activated === true);
+	}
+
+	/** Read the record (and the networks) again: the person's "Try again". */
+	retry(): void {
+		if (this.#account === null) return;
+		void this.#load(this.#account.activated === true);
+	}
+
+	async #load(knownActive: boolean): Promise<void> {
+		const address = this.address;
+		if (address === null) return;
+		const generation = ++this.#generation;
+		const current = () => generation === this.#generation && this.address === address;
+		// A record already read stays drawn while it is read again.
+		if (this.record.type !== 'record') this.record = { type: 'reading' };
+		if (!knownActive) {
+			const activation = await this.deps.activation(address).catch(() => 'unknown' as const);
+			if (!current()) return;
+			if (activation !== 'active') {
+				this.record = { type: activation === 'not_active' ? 'closed' : 'unreadable' };
+				return;
+			}
+		}
+		const read = await this.deps
+			.readRecord(address)
+			.catch(() => ({ outcome: { type: 'unreadable' } as RecordOutcome, record: null }));
+		if (!current()) return;
+		if (read.record !== null) {
+			this.record = { type: 'record', record: read.record };
+			await this.#readNetworks(generation);
+			return;
+		}
+		this.record = { type: read.outcome.type === 'not_deployed' ? 'closed' : 'unreadable' };
+	}
+
+	async #readNetworks(generation: number): Promise<void> {
+		const address = this.address;
+		if (address === null) return;
+		const all = this.deps.networks();
+		this.names = Object.fromEntries(all.map((n) => [n.chainId, n.name]));
+		const used = all.filter((n) => n.chainId !== RECORD_CHAIN_ID);
+		this.networks = { type: 'reading' };
+		const inputs = await Promise.all(
+			used.map(async (n): Promise<NetworkInput> => ({
+				chain_id: n.chainId,
+				reading: await this.deps
+					.readOwners(address, n.chainId)
+					.catch((): NetworkReading => ({ type: 'unreadable' }))
+			}))
+		);
+		if (generation !== this.#generation || this.address !== address) return;
+		this.#inputs = inputs;
+		this.#replan();
+	}
+
+	#replan(): void {
+		if (this.record.type !== 'record') return;
+		const out = this.deps.plan(this.record.record, this.#inputs);
+		this.networks = out.type === 'plans' ? { type: 'plans', plans: out.plans } : { type: 'idle' };
+	}
+
+	get #m(): number {
+		return this.record.type === 'record' ? this.record.record.current.threshold : 1;
+	}
+
+	get #n(): number {
+		return this.record.type === 'record' ? this.record.record.current.owners.length : 0;
+	}
+
+	/** A change is in flight, or a network is being updated: nothing else starts. */
+	get busy(): boolean {
+		const stage = this.stage;
+		return (
+			stage.type === 'creating' ||
+			(stage.type === 'review' && stage.signing) ||
+			Object.values(this.runs).includes('updating')
+		);
+	}
+
+	#begin(draft: KeyDraft): void {
+		if (this.record.type !== 'record' || this.busy) return;
+		this.stage = { type: 'draft', draft, refusal: null, failure: null };
+		if (this.address !== null) this.deps.prepareDoor(this.address);
+	}
+
+	startAdd(): void {
+		this.#begin({ type: 'add', name: '', threshold: this.#m });
+	}
+
+	startRemove(owner: string): void {
+		this.#begin({
+			type: 'remove',
+			owner,
+			threshold: Math.max(1, Math.min(this.#m, this.#n - 1))
+		});
+	}
+
+	startReplace(owner: string): void {
+		this.#begin({ type: 'replace', owner, name: '' });
+	}
+
+	startThreshold(): void {
+		this.#begin({ type: 'threshold', threshold: this.#m });
+	}
+
+	/** The draft's key name, as typed. */
+	setName(name: string): void {
+		const stage = this.stage;
+		if (stage.type !== 'draft') return;
+		if (stage.draft.type !== 'add' && stage.draft.type !== 'replace') return;
+		this.stage = { ...stage, draft: { ...stage.draft, name }, refusal: null, failure: null };
+	}
+
+	/** The draft's signatures needed, as chosen. */
+	setThreshold(threshold: number): void {
+		const stage = this.stage;
+		if (stage.type !== 'draft' || stage.draft.type === 'replace') return;
+		this.stage = { ...stage, draft: { ...stage.draft, threshold }, refusal: null, failure: null };
+	}
+
+	/** Leave the draft or the review: nothing is sent. */
+	cancel(): void {
+		const stage = this.stage;
+		if (stage.type === 'creating' || (stage.type === 'review' && stage.signing)) return;
+		this.stage = { type: 'none' };
+	}
+
+	/** Does a press of this account's on SignThis need its window opened first? */
+	#opened(requests = 1): boolean {
+		const address = this.address;
+		if (address === null) return false;
+		return !this.deps.signsOnSignThis(address) || this.deps.openInPress(requests);
+	}
+
+	/**
+	 * The draft's own button — in the press. An add or a replace makes the new
+	 * passkey first (on SignThis, opened here); then the core builds the
+	 * change, and its review follows, or its refusal.
+	 */
+	submitDraft(): void {
+		const stage = this.stage;
+		if (stage.type !== 'draft' || this.record.type !== 'record' || this.#account === null) return;
+		const record = this.record.record;
+		const draft = stage.draft;
+		if (draft.type === 'remove' || draft.type === 'threshold') {
+			this.#review(record, draft, changeOf(draft, ''), null);
+			return;
+		}
+		const label = draft.name.trim();
+		if (label === '') return;
+		// What the core would refuse of any key, before a passkey is made.
+		const probe = this.deps.build(record, changeOf(draft, PROBE_KEY));
+		if (probe.type === 'refused' && !PROBE_ONLY.has(probe.reason_key)) {
+			this.stage = { ...stage, refusal: probe.reason_key, failure: null };
+			return;
+		}
+		// One press, one window, two requests: the new key, then its proof.
+		if (!this.#opened(2)) return;
+		const account = this.#account;
+		this.stage = { type: 'creating', draft };
+		void this.deps.createKey({ account, label }).then(
+			(added) => {
+				if (this.stage.type !== 'creating' || this.record.type !== 'record') return;
+				this.#review(this.record.record, draft, changeOf(draft, added.public_key_hex), added);
+			},
+			(error: unknown) => {
+				if (this.stage.type !== 'creating') return;
+				const failure = this.deps.failureOf(error);
+				this.stage = {
+					type: 'draft',
+					draft,
+					refusal: null,
+					failure
+				};
+			}
+		);
+	}
+
+	#review(
+		record: AccountRecord,
+		draft: KeyDraft,
+		change: KeyChange,
+		added: AccountKey | null
+	): void {
+		const built = this.deps.build(record, change);
+		if (built.type === 'refused') {
+			this.stage = { type: 'draft', draft, refusal: built.reason_key, failure: null };
+			return;
+		}
+		this.stage = { type: 'review', draft, plan: built.plan, added, signing: false, failure: null };
+		if (this.address !== null) this.deps.prepareDoor(this.address);
+	}
+
+	/** "Change on Ethereum" — in the press: sign the change on chain 1 (K5). */
+	confirm(): void {
+		const stage = this.stage;
+		const address = this.address;
+		if (stage.type !== 'review' || stage.signing || address === null) return;
+		if (this.record.type !== 'record') return;
+		const record = this.record.record;
+		if (!this.#opened()) return;
+		const review = { ...stage, signing: true, failure: null };
+		this.stage = review;
+		void this.deps.submit(address, RECORD_CHAIN_ID, stage.plan.calls).then(
+			() => {
+				if (this.address !== address) return;
+				this.deps.learn(address, stage.plan.resulting, stage.added);
+				this.stage = { type: 'changed', widens: widens(stage.draft, record) };
+				this.runs = {};
+				this.guided = false;
+				void this.#load(true);
+			},
+			(error: unknown) => {
+				if (this.stage !== review) return;
+				this.stage = { ...stage, signing: false, failure: this.deps.failureOf(error) };
+			}
+		);
+	}
+
+	/** The plan of `chainId`, when it is one an Update brings in step. */
+	#updatable(chainId: number): SelfCall[] | null {
+		if (this.networks.type !== 'plans') return null;
+		const plan = this.networks.plans.find((p) => p.chain_id === chainId);
+		return plan === undefined ? null : updateCalls(plan);
+	}
+
+	/** A network's Update — in the press: the self-calls its plan names, signed there. */
+	update(chainId: number): void {
+		const address = this.address;
+		const calls = this.#updatable(chainId);
+		if (address === null || calls === null || this.busy) return;
+		if (this.runs[chainId] === 'updated') return;
+		if (!this.#opened()) return;
+		this.runs[chainId] = 'updating';
+		const generation = this.#generation;
+		void this.deps.submit(address, chainId, calls).then(
+			async () => {
+				if (this.address !== address) return;
+				this.runs[chainId] = 'updated';
+				const reading = await this.deps
+					.readOwners(address, chainId)
+					.catch((): NetworkReading => ({ type: 'unreadable' }));
+				if (generation !== this.#generation || this.address !== address) return;
+				this.#inputs = this.#inputs.map((input) =>
+					input.chain_id === chainId ? { chain_id: chainId, reading } : input
+				);
+				this.#replan();
+			},
+			(error: unknown) => {
+				if (this.address !== address) return;
+				const failure = this.deps.failureOf(error);
+				if (failure === null) delete this.runs[chainId];
+				else this.runs[chainId] = failure;
+			}
+		);
+	}
+
+	/** The next network "Update every network" brings in step, in the list's order. */
+	get nextGuided(): number | null {
+		if (this.networks.type !== 'plans') return null;
+		const next = this.networks.plans.find(
+			(p) => updateCalls(p) !== null && this.runs[p.chain_id] !== 'updated'
+		);
+		return next?.chain_id ?? null;
+	}
+
+	/** "Update every network" — one press per network, each signed on its own. */
+	updateNext(): void {
+		const next = this.nextGuided;
+		if (next === null) return;
+		this.guided = true;
+		this.update(next);
+	}
+
+	/** SignThis's check failed: check it again (the person's "Try again"). */
+	recheckDoor(): void {
+		if (this.address !== null) this.deps.prepareDoor(this.address, true);
+	}
+}

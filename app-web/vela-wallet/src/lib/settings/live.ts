@@ -1864,6 +1864,7 @@ export function walletKeysModel(
 			last
 		]),
 		details: keyDetails(key, m),
+		publicKeyHex: key.public_key_hex,
 		// The row as the create flow's components expect it. `method` here is
 		// already the authenticator's REPORT (`wallet_keys::method_of`), so it
 		// is also this row's `kind` — the field the mark is drawn from. And

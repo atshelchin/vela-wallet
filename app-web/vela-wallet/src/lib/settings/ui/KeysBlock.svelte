@@ -30,12 +30,19 @@
 	import { providerLabel } from '#lib/onboarding/core/passkey-directory.svelte.ts';
 	import { isDarkTheme } from '#lib/theme.svelte.ts';
 	import type { WalletKeysModel } from '../model';
+	import KeyChangePanel, { type KeyChangeActions } from './KeyChangePanel.svelte';
+	import { keyChange } from '#lib/keys/key-change-deps.ts';
 
 	interface Props {
 		model: WalletKeysModel;
+		/**
+		 * Spec 112: what the change's buttons ask — the Keys screen's
+		 * controller; drawn only while the model carries `change`.
+		 */
+		actions?: KeyChangeActions;
 	}
 
-	let { model }: Props = $props();
+	let { model, actions = keyChange }: Props = $props();
 
 	/** A space the template cannot trim (vis-21): a block drops the whitespace it starts with. */
 	const SPACE = ' ';
@@ -65,6 +72,10 @@
 			{#if model.count !== ''}<span class="count">{model.count}</span>{/if}
 		</h2>
 		{#if model.subtitle}<p class="subtitle">{model.subtitle}</p>{/if}
+		<!-- Spec 112: m of n — never for one key that alone signs. -->
+		{#if model.change?.needed}<p class="subtitle needed" data-testid="keys-needed">
+				{model.change.needed}
+			</p>{/if}
 	</header>
 
 	{#if model.loading}
@@ -98,7 +109,8 @@
 							the registry said "Security key". Until then, their room.
 						-->
 						<span class="mark-slot" class:quiet={model.asking}>
-							{#if !model.asking}
+							<!-- An owner Vela can't sign with is no passkey: no mark (K12). -->
+							{#if !model.asking && !row.other}
 								<PasskeyProviderMark key={row.key} label={holder} glyphFallback />
 							{/if}
 						</span>
@@ -170,6 +182,36 @@
 						<div class="row summary">{@render summary()}</div>
 					{/if}
 
+					{#if row.owner}
+						<!-- Spec 112: founding or added later, and what can be done with it. -->
+						<div class="owner" data-testid="key-owner">
+							{#if row.owner.origin}<span class="origin">{row.owner.origin}</span>{/if}
+							{#if model.change && (row.owner.remove || row.owner.replace)}
+								{@const owner = row.owner.owner}
+								<span class="owner-actions">
+									{#if row.owner.replace}
+										<button
+											type="button"
+											class="owner-action"
+											data-testid="key-replace"
+											onclick={() => actions.startReplace(owner)}
+											>{model.change.rowWords.replace}</button
+										>
+									{/if}
+									{#if row.owner.remove}
+										<button
+											type="button"
+											class="owner-action"
+											data-testid="key-remove"
+											onclick={() => actions.startRemove(owner)}
+											>{model.change.rowWords.remove}</button
+										>
+									{/if}
+								</span>
+							{/if}
+						</div>
+					{/if}
+
 					{#if expandable && isOpen}
 						<dl class="details">
 							{#each row.details as detail (detail.label)}
@@ -195,6 +237,9 @@
 		<!-- Spec 102: a wallet on its own signing domain says so once — its keys
 		     answer only on that domain's page. -->
 		{#if model.domain}<p class="note domain">{model.domain}</p>{/if}
+	{/if}
+	{#if model.change}
+		<KeyChangePanel view={model.change} {actions} />
 	{/if}
 </section>
 
@@ -239,6 +284,35 @@
 
 	.note {
 		padding-block: var(--space-md);
+	}
+
+	/* Spec 112: a row's place on Ethereum, under it, with its own actions. */
+	.owner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm) var(--space-lg);
+		padding-inline-start: calc(var(--icon-2xl) + var(--space-lg));
+		padding-bottom: var(--space-md);
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+	}
+
+	.owner-actions {
+		display: flex;
+		gap: var(--space-lg);
+		margin-inline-start: auto;
+	}
+
+	.owner-action {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--color-fg-base);
+		font-family: var(--font-ui);
+		font-size: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 
 	ul {

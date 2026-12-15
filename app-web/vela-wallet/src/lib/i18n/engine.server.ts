@@ -37,6 +37,8 @@ import {
 	SIM_WILL_FAIL_KEY,
 	SIM_WILL_FAIL_REASON_KEY,
 	SIGNTHIS_KEYS,
+	MULTI_SIGN_KEYS,
+	type MultiSignMessages,
 	type SignThisMessages,
 	type SigningMessages
 } from '#lib/signing/messages.ts';
@@ -596,7 +598,56 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			userVerified: k('settingsModals.keys.userVerified'),
 			signsHere: k('settingsModals.keys.signsHere'),
 			copy: k('componentsUi.signing.copyValue'),
-			copied: k('receive.copied')
+			copied: k('receive.copied'),
+			change: {
+				needed: k('settingsModals.keys.change.needed'),
+				founding: k('settingsModals.keys.change.founding'),
+				added: k('settingsModals.keys.change.added'),
+				otherKind: k('settingsModals.keys.change.otherKind'),
+				closed: k('settingsModals.keys.change.closed'),
+				add: k('settingsModals.keys.change.add'),
+				remove: k('settingsModals.keys.change.remove'),
+				replace: k('settingsModals.keys.change.replace'),
+				changeNeeded: k('settingsModals.keys.change.changeNeeded'),
+				keyName: k('settingsModals.keys.change.keyName'),
+				reviewAdd: k('settingsModals.keys.change.reviewAdd'),
+				reviewRemove: k('settingsModals.keys.change.reviewRemove'),
+				reviewReplace: k('settingsModals.keys.change.reviewReplace'),
+				reviewThreshold: k('settingsModals.keys.change.reviewThreshold'),
+				onEthereum: k('settingsModals.keys.change.onEthereum'),
+				confirm: k('settingsModals.keys.change.confirm'),
+				cancel: k('settingsModals.keys.change.cancel'),
+				done: k('settingsModals.keys.change.done'),
+				reading: k('settingsModals.keys.change.reading'),
+				unreadable: k('settingsModals.keys.change.unreadable'),
+				foundingUnread: k('settingsModals.keys.change.foundingUnread'),
+				retry: k('settingsModals.keys.change.retry'),
+				networks: k('settingsModals.keys.change.networks'),
+				inStep: k('settingsModals.keys.change.inStep'),
+				needsUpdate: k('settingsModals.keys.change.needsUpdate'),
+				notDeployed: k('settingsModals.keys.change.notDeployed'),
+				unknown: k('settingsModals.keys.change.unknown'),
+				update: k('settingsModals.keys.change.update'),
+				updateAll: k('settingsModals.keys.change.updateAll'),
+				updateAllBody: k('settingsModals.keys.change.updateAllBody'),
+				foundingSign: k('settingsModals.keys.change.foundingSign'),
+				updated: k('settingsModals.keys.change.updated'),
+				// By the core's `reason_key` (spec 112 K11).
+				refused: {
+					'keyChange.refused.notSavedOnEthereum': k('keyChange.refused.notSavedOnEthereum'),
+					'keyChange.refused.invalidKey': k('keyChange.refused.invalidKey'),
+					'keyChange.refused.keyAlreadyAdded': k('keyChange.refused.keyAlreadyAdded'),
+					'keyChange.refused.notAnOwner': k('keyChange.refused.notAnOwner'),
+					'keyChange.refused.thresholdTooLow': k('keyChange.refused.thresholdTooLow'),
+					'keyChange.refused.thresholdTooHigh': k('keyChange.refused.thresholdTooHigh'),
+					'keyChange.refused.tooManyKeys': k('keyChange.refused.tooManyKeys'),
+					'keyChange.refused.tooFewKeys': k('keyChange.refused.tooFewKeys'),
+					'keyChange.refused.noChange': k('keyChange.refused.noChange')
+				},
+				// A step that did not land (spec 112).
+				failed: k('settingsModals.keys.change.failed'),
+				unpayable: k('settingsModals.keys.change.unpayable')
+			}
 		},
 		relayer: {
 			title: k('componentsUi.treasuryBootstrap.title'),
@@ -1097,7 +1148,11 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		expiredValue: k('componentsUi.signing.expiredValue'),
 		sentToTokenContract: k('componentsUi.signing.sendingToTokenContract'),
 		// Spec 110 step 3: the short sheet of an account that signs on SignThis.
-		signthis: resolveSignThisMessages(locale)
+		signthis: resolveSignThisMessages(locale),
+		// Spec 112 (K9): a signature collected key by key.
+		multi: Object.fromEntries(
+			MULTI_SIGN_KEYS.map((leaf) => [leaf, k(`componentsUi.signing.multi.${leaf}`)])
+		) as MultiSignMessages
 	};
 }
 

@@ -2,7 +2,8 @@
  * §35 (review 1-1): what wallet.getvela.app tells the browser about itself —
  * one list, read by the build's CSP (`vite.config.ts`, SvelteKit `kit.csp`),
  * the Worker (`hooks.server.ts`, for the responses it renders) and the
- * static assets' `_headers` (pinned to this list by `security-headers.test.ts`).
+ * static assets' `_headers` (pinned to this list by `security-headers.test.ts`),
+ * whose host rule denies passkeys under `getvela.app` (spec 113).
  *
  * The wallet holds the passkey ceremony for every getvela.app account, so a
  * script it did not ship, a page that frames it, or a feature it never uses
@@ -21,10 +22,12 @@
  *   prerendered HTML; styles cannot run code.
  * - **No framing**: `frame-ancestors 'none'` (a header — a `<meta>` CSP
  *   cannot carry it) and `X-Frame-Options: DENY` for browsers before CSP 2.
- * - **Permissions-Policy**: only what the wallet uses, for itself — passkeys
- *   (`publickey-credentials-get` / `-create`), the camera (QR), the clipboard
- *   (copy), sharing and the screen wake lock (the connect page); everything
- *   else off, for every frame.
+ * - **Permissions-Policy**: only what the wallet uses, for itself — the
+ *   camera (QR), the clipboard (copy), sharing and the screen wake lock (the
+ *   connect page); everything else off, for every frame. Passkeys
+ *   (`publickey-credentials-get` / `-create`) for itself only where they are
+ *   its own (a development host, a preview, a self-hosted wallet); under
+ *   `getvela.app` they are denied — SignThis makes and uses those (spec 113).
  * - **`Referrer-Policy: no-referrer`**, **`X-Content-Type-Options: nosniff`**.
  * - **No `Cross-Origin-Opener-Policy: same-origin`**: the signing page is a
  *   window the wallet opens and answers by `postMessage` (`page-handoff`),
@@ -69,10 +72,8 @@ export const CSP_DIRECTIVES = {
  */
 export const FRAME_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 
-/** `Permissions-Policy`: the wallet's own features for itself, the rest off. */
-export const PERMISSIONS_POLICY = [
-	'publickey-credentials-get=(self)',
-	'publickey-credentials-create=(self)',
+/** Every feature but passkeys: the camera, clipboard, share and wake lock for itself, the rest off. */
+const OTHER_FEATURES = [
 	'camera=(self)',
 	'clipboard-write=(self)',
 	'web-share=(self)',
@@ -90,7 +91,45 @@ export const PERMISSIONS_POLICY = [
 	'gyroscope=()',
 	'magnetometer=()',
 	'browsing-topics=()'
+];
+
+/**
+ * `Permissions-Policy` where the wallet's passkeys are its own (a development
+ * host, a preview, a self-hosted wallet): passkeys for itself, as every
+ * other feature it uses.
+ */
+export const PERMISSIONS_POLICY = [
+	'publickey-credentials-get=(self)',
+	'publickey-credentials-create=(self)',
+	...OTHER_FEATURES
 ].join(', ');
+
+/**
+ * Spec 113 (option B): the signing domain. Its passkeys are made and used on
+ * SignThis only (`signthis.getvela.app`, or the SignThis extension), never by
+ * a page of the wallet.
+ */
+export const SIGNING_DOMAIN = 'getvela.app';
+
+/**
+ * `Permissions-Policy` when the wallet is served under {@link SIGNING_DOMAIN}:
+ * passkeys denied to every document of the response, the rest as
+ * {@link PERMISSIONS_POLICY}. The zone's transform rule sets the same value on
+ * every host but SignThis (`infra/cloudflare/getvela-zone-guard.json`, pinned
+ * to this by `security-headers.test.ts`) — the control that holds when the
+ * wallet's own deploy does not; this one is defence in depth.
+ */
+export const SIGNING_DOMAIN_PERMISSIONS_POLICY = [
+	'publickey-credentials-get=()',
+	'publickey-credentials-create=()',
+	...OTHER_FEATURES
+].join(', ');
+
+/** Is `hostname` the signing domain or a name under it? */
+export function underSigningDomain(hostname: string): boolean {
+	const host = hostname.toLowerCase().replace(/\.$/, '');
+	return host === SIGNING_DOMAIN || host.endsWith('.' + SIGNING_DOMAIN);
+}
 
 /** Every header the wallet sends, on every response. */
 export const WALLET_HEADERS: Readonly<Record<string, string>> = {
@@ -102,14 +141,25 @@ export const WALLET_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Put {@link WALLET_HEADERS} on a response. A CSP the response already has
- * (kit's, for a page the Worker renders — it carries `frame-ancestors` too)
- * is kept, with {@link FRAME_CSP} appended when it lacks `frame-ancestors`.
- * A response whose headers are immutable is rebuilt around the same body.
+ * The headers for a response served to `hostname`: {@link WALLET_HEADERS},
+ * with passkeys denied under the signing domain (spec 113).
  */
-export function withWalletHeaders(response: Response): Response {
+export function walletHeadersFor(hostname: string): Readonly<Record<string, string>> {
+	return underSigningDomain(hostname)
+		? { ...WALLET_HEADERS, 'Permissions-Policy': SIGNING_DOMAIN_PERMISSIONS_POLICY }
+		: WALLET_HEADERS;
+}
+
+/**
+ * Put the wallet's headers for `hostname` ({@link walletHeadersFor}) on a
+ * response. A CSP the response already has (kit's, for a page the Worker
+ * renders — it carries `frame-ancestors` too) is kept, with
+ * {@link FRAME_CSP} appended when it lacks `frame-ancestors`. A response
+ * whose headers are immutable is rebuilt around the same body.
+ */
+export function withWalletHeaders(response: Response, hostname: string): Response {
 	const apply = (headers: Headers) => {
-		for (const [name, value] of Object.entries(WALLET_HEADERS)) {
+		for (const [name, value] of Object.entries(walletHeadersFor(hostname))) {
 			if (name === 'Content-Security-Policy') {
 				const existing = headers.get(name);
 				if (!existing) headers.set(name, value);

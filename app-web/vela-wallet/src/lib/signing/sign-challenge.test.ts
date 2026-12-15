@@ -60,7 +60,9 @@ class MemoryStorage implements Storage {
 beforeEach(() => {
 	setParallelActive(true);
 	asked = [];
-	const location = { protocol: 'https:', hostname: 'getvela.app' };
+	// A development host: the wallet's own passkey call never asks for
+	// `getvela.app` (spec 113, `directCeremonyRefused`).
+	const location = { protocol: 'http:', hostname: 'localhost' };
 	vi.stubGlobal('localStorage', new MemoryStorage());
 	vi.stubGlobal('location', location);
 	vi.stubGlobal('window', { location, PublicKeyCredential: function () {} });

@@ -19,7 +19,8 @@ import { withWalletHeaders } from '#lib/security-headers.ts';
  * URL string, still no wasm in the Worker.
  *
  * And §35's headers (`#lib/security-headers.ts`) on every response the Worker
- * renders — the prerendered pages and assets carry them from `_headers`.
+ * renders, for the host it is served to (passkeys denied under `getvela.app`,
+ * spec 113) — the prerendered pages and assets carry them from `_headers`.
  *
  * And spec 111 D7: a page of a locale Vela no longer ships (`/ja/wallet`,
  * `/zh-TW/pay?…`) is not prerendered any more, so it reaches this Worker —
@@ -37,7 +38,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 					location: `${moved}${event.url.search}`,
 					'cache-control': 'public, max-age=3600'
 				}
-			})
+			}),
+			event.url.hostname
 		);
 	}
 	const locale = toLocale(event.params.locale ?? '') ?? FALLBACK_LOCALE;
@@ -48,5 +50,5 @@ export const handle: Handle = async ({ event, resolve }) => {
 				.replace('%dir%', textDirectionOf(locale))
 				.replace('%vela.corePreload%', corePreloadTag(event.route.id))
 	});
-	return withWalletHeaders(response);
+	return withWalletHeaders(response, event.url.hostname);
 };

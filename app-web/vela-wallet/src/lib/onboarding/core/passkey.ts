@@ -151,6 +151,31 @@ export function relyingPartyId(): string {
 	return host;
 }
 
+/**
+ * Spec 113 (option B, 2026-12-15): the wallet's own WebAuthn calls never ask
+ * for the signing domain. Every ceremony for `getvela.app` — creation, the
+ * "who are you?" sign-in, every signature, spec 112's add-key proof — runs on
+ * SignThis (`ceremonyRoute`, `signingRoute`); the direct calls below are for
+ * a development host's or a self-hosted wallet's own rpId only. A route that
+ * reached one for `getvela.app` (or a name under it) is refused here, before
+ * `navigator.credentials`, whatever the caller. Defence in depth: a
+ * compromised build is not bound by this; the zone's Permissions-Policy and
+ * SignThis are what the person relies on (`docs/ops/signing-boundary.md`).
+ */
+export function directCeremonyRefused(rpId: string = relyingPartyId()): boolean {
+	return rpId === RELYING_PARTY_NATIVE || rpId.endsWith('.' + RELYING_PARTY_NATIVE);
+}
+
+/** The marker of {@link directCeremonyRefused}'s refusal (a detail, never a sentence). */
+export const SIGNTHIS_ONLY = 'vela:signthis-only';
+
+/** The rpId for a direct ceremony, or the refusal for the signing domain. */
+function directRpId(): string {
+	const rpId = relyingPartyId();
+	if (directCeremonyRefused(rpId)) throw new PasskeyError('other', SIGNTHIS_ONLY);
+	return rpId;
+}
+
 export function passkeySupported(): boolean {
 	return typeof window !== 'undefined' && !!window.PublicKeyCredential;
 }
@@ -197,6 +222,7 @@ export async function register(
 	method?: KeyMethod
 ): Promise<Registration> {
 	assertSupported();
+	const rpId = directRpId();
 	const { attachment } = methodRouting(method);
 	pendingCreate?.abort();
 	const controller = new AbortController();
@@ -205,7 +231,7 @@ export async function register(
 		const credential = (await navigator.credentials.create({
 			signal: controller.signal,
 			publicKey: {
-				rp: { id: relyingPartyId(), name: 'Vela Wallet' },
+				rp: { id: rpId, name: 'Vela Wallet' },
 				user: {
 					id: new TextEncoder().encode(encodeUserHandle(name)),
 					name,
@@ -350,13 +376,14 @@ function watchForDeadSelector(controller: AbortController): () => void {
  */
 export async function authenticate(method?: KeyMethod): Promise<Assertion> {
 	assertSupported();
+	const rpId = directRpId();
 	const controller = new AbortController();
 	const stopWatching = watchForDeadSelector(controller);
 	try {
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: crypto.getRandomValues(new Uint8Array(32)),
-				rpId: relyingPartyId(),
+				rpId,
 				userVerification: 'required',
 				...hintsFor(method)
 			},
@@ -471,6 +498,7 @@ async function signWithAnyOnce(
 			credentials.map((c) => c.id)
 		);
 	assertSupported();
+	const rpId = directRpId();
 	pendingSign?.abort();
 	const controller = new AbortController();
 	pendingSign = controller;
@@ -479,7 +507,7 @@ async function signWithAnyOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: relyingPartyId(),
+				rpId,
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...(credentials.length > 0
@@ -539,6 +567,7 @@ async function signOnce(
 ): Promise<Assertion> {
 	if (override) return override.sign(challengeHex, [credentialId]);
 	assertSupported();
+	const rpId = directRpId();
 	pendingSign?.abort();
 	const controller = new AbortController();
 	pendingSign = controller;
@@ -552,7 +581,7 @@ async function signOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: relyingPartyId(),
+				rpId,
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...hintsFor(method),

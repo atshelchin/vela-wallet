@@ -6,7 +6,8 @@
  * itself is checked here against the same files: the contract addresses it
  * builds with, the user operation signature it assembles (the 12-byte window
  * prefix is added in TypeScript), the SafeOp and SafeMessage hashes, and the
- * WebAuthn options every passkey ceremony of its own asks the browser for.
+ * WebAuthn options every passkey ceremony of its own asks the browser for
+ * (a self-hosted wallet's; for `getvela.app` it asks none, spec 113).
  * A value that differs from the specification fails here.
  */
 import '#lib/i18n/wasm-init.server.ts';
@@ -33,10 +34,13 @@ import {
 } from './safe-transaction';
 import {
 	MAX_USER_NAME_BYTES,
+	SIGNTHIS_ONLY,
 	authenticate,
 	encodeUserHandle,
 	register,
-	relyingPartyId
+	relyingPartyId,
+	sign,
+	signWithAny
 } from '#lib/onboarding/core/passkey.ts';
 
 const SPEC = join(import.meta.dirname, '../../../../../docs/spec/VELA-ACCOUNT-001');
@@ -130,6 +134,12 @@ type Asked = {
 
 describe('the WebAuthn options are the specified ones', () => {
 	let asked: Asked[] = [];
+	/** The page's host: `getvela.app`'s, or a self-hosted wallet's own. */
+	function at(hostname: string): void {
+		const location = { protocol: 'https:', hostname };
+		vi.stubGlobal('location', location);
+		vi.stubGlobal('window', { location, PublicKeyCredential: function () {} });
+	}
 	beforeEach(() => {
 		asked = [];
 		const location = { protocol: 'https:', hostname: 'getvela.app' };
@@ -152,10 +162,30 @@ describe('the WebAuthn options are the specified ones', () => {
 		expect(relyingPartyId()).toBe(w.rpIdDefault);
 	});
 
+	/*
+	 * Spec 113: for `getvela.app` the wallet asks the browser nothing — SignThis
+	 * makes and uses those passkeys (SIGNTHIS-PROTOCOL-001 §2, the same options).
+	 * The wallet's own ceremonies are a self-hosted wallet's, for its own rpId,
+	 * and ask what the specification asks.
+	 */
+	it('for getvela.app the wallet asks the browser nothing: every direct ceremony is refused', async () => {
+		const refusals = await Promise.all([
+			register('Ann', []).catch((e: Error) => e.message),
+			authenticate().catch((e: Error) => e.message),
+			sign('00'.repeat(32), 'aa01').catch((e: Error) => e.message),
+			signWithAny('00'.repeat(32), [{ id: 'aa01' }]).catch((e: Error) => e.message)
+		]);
+		expect(refusals).toEqual([SIGNTHIS_ONLY, SIGNTHIS_ONLY, SIGNTHIS_ONLY, SIGNTHIS_ONLY]);
+		at('wallet.getvela.app');
+		await expect(authenticate()).rejects.toThrow(SIGNTHIS_ONLY);
+		expect(asked).toEqual([]);
+	});
+
 	it('creating a passkey: ES256 only, discoverable, user verification, direct attestation', async () => {
+		at('wallet.example.org');
 		await register('Ann', []).catch(() => {});
 		const created = asked.at(-1);
-		expect(created?.rp?.id).toBe(w.rpIdDefault);
+		expect(created?.rp?.id).toBe('wallet.example.org');
 		expect(created?.pubKeyCredParams).toEqual(w.pubKeyCredParams);
 		expect(created?.authenticatorSelection).toMatchObject({
 			residentKey: w.residentKey,
@@ -170,10 +200,11 @@ describe('the WebAuthn options are the specified ones', () => {
 		);
 	});
 
-	it('signing in: user verification required, for the specified relying party', async () => {
+	it("signing in: user verification required, for the page's own relying party", async () => {
+		at('wallet.example.org');
 		await authenticate().catch(() => {});
 		expect(asked.at(-1)).toMatchObject({
-			rpId: w.rpIdDefault,
+			rpId: 'wallet.example.org',
 			userVerification: w.userVerification
 		});
 	});

@@ -172,7 +172,7 @@ Checked on every change:
 | --- | --- | --- |
 | `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895` | `d405c34` | SIGNTHIS-PROTOCOL-001 |
 | `624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f` | `25768ce` | SIGNTHIS-PROTOCOL-001 |
-| `0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6` | (the commit `releases.json` names) | SIGNTHIS-PROTOCOL-002 |
+| `0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6` | `3fca791` | SIGNTHIS-PROTOCOL-002 |
 
 Which of them a Vela build accepts is the core's list (`rust/crates/vela-core/src/signthis/pins.rs`;
 `docs/spec/VELA-ACCOUNT-001/parameters.json`, `services`).

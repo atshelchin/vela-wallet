@@ -299,7 +299,14 @@ describe("_headers and releases.json", () => {
     const entry = list.releases.find((r) => r.H === first.H)!;
     expect(entry.files).toEqual(["sign.html", first.js, first.css]);
     expect(entry.revoked).toBe(false);
-    expect(Object.keys(entry).sort()).toEqual(["H", "commit", "date", "dirty", "files", "revoked"]);
+    expect(Object.keys(entry).sort()).toEqual(["H", "commit", "date", "dirty", "files", "protocol", "revoked"]);
+    // This source implements SIGNTHIS-PROTOCOL-002 (DEPLOY.md §1.2): a release listed without
+    // `protocol` implements -001, and every release from the first -002 one on names it.
+    expect(entry.protocol).toBe("SIGNTHIS-PROTOCOL-002");
+    const repo = (JSON.parse(readFileSync(join(import.meta.dir, "releases.json"), "utf8")) as { releases: Record<string, unknown>[] }).releases;
+    const first002 = repo.findIndex((r) => r.protocol === "SIGNTHIS-PROTOCOL-002");
+    expect(first002).toBeGreaterThan(-1);
+    for (const [i, r] of repo.entries()) expect([r.H, r.protocol ?? "SIGNTHIS-PROTOCOL-001"]).toEqual([r.H, i < first002 ? "SIGNTHIS-PROTOCOL-001" : "SIGNTHIS-PROTOCOL-002"]);
   });
 });
 

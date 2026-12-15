@@ -23,6 +23,19 @@
       "dirty": false,
       "date": "2026-11-29T23:30:40+08:00",
       "revoked": false
+    },
+    {
+      "H": "0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
+      "files": [
+        "sign.html",
+        "sign.17cd769b7a38a38366b7fca36c6f37f59b61df7d87794564aa300f011306f4d5.js",
+        "sign.09cd31b28ab1f28a17c7fed3b548d63a67e58aeb3b79835846526bc23d7d8cfd.css"
+      ],
+      "commit": "3fca7917e9414ce51969c85f388018f92c259eaa",
+      "dirty": false,
+      "date": "2026-12-15T16:15:58+08:00",
+      "revoked": false,
+      "protocol": "SIGNTHIS-PROTOCOL-002"
     }
   ]
 }

@@ -50,7 +50,12 @@ export interface Release {
   dirty: boolean;
   date: string | null;
   revoked: boolean;
+  /** The protocol identifier the release implements (DEPLOY.md §1.2); absent: SIGNTHIS-PROTOCOL-001. */
+  protocol?: string;
 }
+
+/** What this source implements, written into a new release's entry (DEPLOY.md §1.2). */
+export const PROTOCOL = "SIGNTHIS-PROTOCOL-002";
 
 export interface BuildResult {
   H: string;
@@ -188,7 +193,7 @@ export async function buildFiles(options: BuildOptions = {}): Promise<BuildResul
     files.set(`${dir}${css}`, cssBytes);
   }
   const source = sourceInfo();
-  files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false })));
+  files.set("releases.json", encoder.encode(releases({ H, files: ["sign.html", js, css], ...source, revoked: false, protocol: PROTOCOL })));
   files.set("_headers", encoder.encode(headers(options.site !== false)));
   if (options.site !== false) {
     // The page must be served at exactly …/sign.html (DEPLOY.md §1.2), so the host is set not to

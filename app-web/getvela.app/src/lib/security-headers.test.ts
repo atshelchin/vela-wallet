@@ -4,7 +4,7 @@
  * the same from `applySiteHeaders`. And the privacy page says the wallet
  * collects no usage statistics (spec 111 D10) and sends no reports (D18).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SITE_HEADERS, applySiteHeaders } from './security-headers';
 
@@ -41,6 +41,15 @@ describe('getvela.app headers', () => {
 		expect(Object.fromEntries(bare)).toEqual(
 			Object.fromEntries(Object.entries(SITE_HEADERS).map(([k, v]) => [k.toLowerCase(), v]))
 		);
+	});
+
+	it('serves no Related Origins list for the passkeys (spec 113 N2)', () => {
+		// `https://getvela.app/.well-known/webauthn` would let the origins it
+		// lists use getvela.app's passkeys. The site has no such route or file;
+		// the zone blocks the path as well (infra/cloudflare/getvela-zone-guard.json).
+		for (const path of ['../routes/.well-known/webauthn', '../../static/.well-known/webauthn']) {
+			expect(existsSync(new URL(path, import.meta.url)), path).toBe(false);
+		}
 	});
 });
 

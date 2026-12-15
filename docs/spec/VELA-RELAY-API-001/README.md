@@ -117,6 +117,12 @@ method can answer, are in `openrpc.json`. Rules that a schema cannot say are her
   most 4,096 gas; its `verificationGasLimit` is 1.5 × the validation it measured, where 256 bytes
   more hashing costs a few hundred gas. A client MUST NOT submit a signature more than 256 bytes
   longer than its estimate's dummy: it estimates again with a dummy of that length.
+- **m signatures.** An account whose threshold m is more than 1 estimates with m dummy parts, in
+  the real signature's m-part encoding (VELA-ACCOUNT-001 A.7). A dummy verifies nothing, and Safe
+  stops at the first signature that fails, so the simulation measures one signature's check; the
+  relay reads m from the dummy (the first part's `s` is `65·m`) and adds **25,000 gas** of
+  validation for each further signature, to `verificationGasLimit` (before its 1.5 ×) and to
+  `settlementGas` alike (measured on a fork of Ethereum: about 20,000–23,000 each).
 - **The estimate's state.** The relay simulates with the sender's native balance set to a large
   value, whatever the client sends, so an amount of the coin never makes an estimate fail; an
   amount of a token the sender does not hold does (`-32500`, its revert reason in `data`). The

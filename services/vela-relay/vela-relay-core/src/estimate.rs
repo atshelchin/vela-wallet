@@ -42,6 +42,43 @@ const TRANSACTION_BASE_GAS: u128 = 21_000;
 /// calldata than the real one (Vela's costs 3,060 gas against a real 3,792).
 const ENTRY_POINT_OVERHEAD_GAS: u128 = 10_000;
 
+/// What each further owner's signature adds to an operation's validation
+/// (VELA-ACCOUNT-001 A.7, spec 112: a Vela account's threshold m may be more
+/// than 1, and its operation then carries m WebAuthn signatures).
+///
+/// `simulateValidation` cannot measure it: a dummy signature verifies
+/// nothing, and Safe's `checkNSignatures` reverts at the first signature that
+/// fails, so only the first verifier's check is ever simulated. Measured on a
+/// fork of Ethereum mainnet (2026-12-15, `vela-core` `tests/fork_m_of_n.rs`):
+/// the same one-call operation of a deployed Vela account used 226,228 /
+/// 248,897 / 269,069 gas signed by 1 / 2 / 3 keys — 22,669 and 20,172 more per
+/// signature, its calldata included (EIP-7951 P256VERIFY, 6,900 gas; RIP-7212
+/// on the L2s is cheaper). 25,000 covers both.
+pub const FURTHER_SIGNATURE_VALIDATION_GAS: u128 = 25_000;
+
+/// The number of contract signatures in a Safe4337Module operation
+/// signature: `validAfter(6) ‖ validUntil(6) ‖` m static parts of 65 bytes,
+/// the first of which (`v` = 0) points past all m — its `s` is `65·m`. 1 for
+/// anything else (an ECDSA signature, a malformed one): the estimate is then
+/// what it always was.
+#[must_use]
+pub fn contract_signature_count(signature: &[u8]) -> u128 {
+    const WINDOW: usize = 12;
+    let Some(part) = signature.get(WINDOW..WINDOW + 65) else {
+        return 1;
+    };
+    if part[64] != 0 || part[32..48].iter().any(|b| *b != 0) {
+        return 1;
+    }
+    let s = u128::from_be_bytes(part[48..64].try_into().unwrap_or([0; 16]));
+    if s < 65 || s % 65 != 0 {
+        return 1;
+    }
+    // A Safe holds at most a few owners; an absurd count is not a reason to
+    // price an estimate at millions of gas.
+    (s / 65).min(16)
+}
+
 const ENTRY_POINT_SIMULATIONS_BYTECODE: &str =
     include_str!("entry_point_simulations_v07_bytecode.txt");
 
@@ -215,7 +252,12 @@ pub fn finish(
     call_gas: CallGasSource,
     terms: &crate::cost::BillingTerms,
 ) -> Result<EstimateOutcome, RpcError> {
-    let pre_op_gas = parse_validation_pre_op_gas(validation_value)?;
+    // The validation measured covers one signature's check; each further one
+    // is added (FURTHER_SIGNATURE_VALIDATION_GAS), to the limit and to the
+    // settlement gas alike.
+    let further = contract_signature_count(&plan.operation.signature).saturating_sub(1);
+    let pre_op_gas = parse_validation_pre_op_gas(validation_value)?
+        .saturating_add(further.saturating_mul(FURTHER_SIGNATURE_VALIDATION_GAS));
     let undeployed = !plan.operation.init_code.is_empty();
     let call_data_gas = calldata_gas(&plan.operation.call_data);
 
@@ -1122,6 +1164,68 @@ mod tests {
             limit(MAINNET_VALIDATION_UNDEPLOYED),
             format!("0x{:x}", 618_293)
         );
+    }
+
+    /// `VELA_DUMMY_SIGNATURE` as m parts: the window, m static parts pointing
+    /// past all of them, the same dynamic part m times (spec 112, A.7).
+    fn dummy_of(m: usize) -> String {
+        let one = hex::decode(&VELA_DUMMY_SIGNATURE[2..]).unwrap();
+        let (window, part) = one.split_at(12);
+        let dynamic = &part[65..];
+        let mut out = window.to_vec();
+        for i in 0..m {
+            let mut verifier = part[..32].to_vec();
+            verifier[31] = verifier[31].wrapping_add(u8::try_from(i).unwrap());
+            out.extend(verifier);
+            out.extend(super::uint256_word((65 * m + i * dynamic.len()) as u128));
+            out.push(0);
+        }
+        for _ in 0..m {
+            out.extend(dynamic);
+        }
+        format!("0x{}", hex::encode(out))
+    }
+
+    #[test]
+    fn each_further_signature_adds_its_validation() {
+        assert_eq!(
+            super::contract_signature_count(&hex::decode(&VELA_DUMMY_SIGNATURE[2..]).unwrap()),
+            1
+        );
+        for m in 1..=3 {
+            assert_eq!(
+                super::contract_signature_count(&hex::decode(&dummy_of(m)[2..]).unwrap()),
+                m as u128
+            );
+        }
+        // Not a contract signature, or too short: one, as before.
+        assert_eq!(super::contract_signature_count(&[0u8; 20]), 1);
+        let mut ecdsa = vec![0u8; 12 + 65];
+        ecdsa[12 + 64] = 27;
+        assert_eq!(super::contract_signature_count(&ecdsa), 1);
+
+        let limit = |signature: String| {
+            let mut operation = operation_with_fees(None, None, None);
+            if let EstimatableUserOperation::V0_7(op) = &mut operation {
+                op.signature = Some(signature);
+            }
+            let plan = super::plan(1, operation, ENTRY_POINT, None).unwrap();
+            quantity_of(
+                &super::finish(
+                    &plan,
+                    &json!(MAINNET_VALIDATION_UNDEPLOYED),
+                    super::CallGasSource::NotNeeded,
+                    &crate::cost::BillingTerms::default(),
+                )
+                .unwrap()
+                .estimate
+                .verification_gas_limit,
+            )
+        };
+        // 1.5 × (412,195 + (m − 1) × 25,000).
+        assert_eq!(limit(dummy_of(1)), 618_293);
+        assert_eq!(limit(dummy_of(2)), 655_793);
+        assert_eq!(limit(dummy_of(3)), 693_293);
     }
 
     /// The callData of the 2026-10-02 Ethereum send (tx 0x7132ee31…, Safe

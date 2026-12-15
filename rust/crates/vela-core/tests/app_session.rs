@@ -1273,11 +1273,10 @@ fn a_move_to_new_passkeys_is_learned() {
         }],
         threshold: 1,
     };
-    let learned = stored.clone().after_migration(
-        &resulting,
-        vec![new_key.clone()],
-        "signthis.getvela.app",
-    );
+    let learned =
+        stored
+            .clone()
+            .after_migration(&resulting, vec![new_key.clone()], "signthis.getvela.app");
     assert_eq!(
         learned.founding.as_ref().and_then(|f| f.rp_id.as_deref()),
         Some("getvela.app")
@@ -1293,7 +1292,10 @@ fn a_move_to_new_passkeys_is_learned() {
     assert!(!account.is_legacy());
     assert_eq!(account.founding_rp_id(), "getvela.app");
     assert_eq!(
-        account.sign_in_key.as_ref().map(|k| k.credential_id.as_str()),
+        account
+            .sign_in_key
+            .as_ref()
+            .map(|k| k.credential_id.as_str()),
         Some("new-1")
     );
     assert_eq!(account.rp_id_of_signers(&resulting), "signthis.getvela.app");

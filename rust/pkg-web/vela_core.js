@@ -2760,6 +2760,59 @@ export function abiEncodeUint256(value_hex) {
 }
 
 /**
+ * Spec 114 (C3): the stored account once its migration to keys of `rp_id`
+ * confirmed on Ethereum — `resulting_json` the plan's `resulting` set,
+ * `added_json` the `AccountKey[]` made for it (the first signs from now on).
+ * The founding set keeps its rpId. `undefined` for a record this build
+ * cannot read.
+ * @param {string} account_json
+ * @param {string} resulting_json
+ * @param {string} added_json
+ * @param {string} rp_id
+ * @returns {string | undefined}
+ */
+export function accountAfterMigration(account_json, resulting_json, added_json, rp_id) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(resulting_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(added_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ret = wasm.accountAfterMigration(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    let v5;
+    if (ret[0] !== 0) {
+        v5 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v5;
+}
+
+/**
+ * Spec 114 (C2, C3): Ethereum's record (`AccountRecord`) with what this
+ * device knows — both sets' rpIds, and the stored founding set when the
+ * record could not read one and it makes the address. What a key change
+ * and a network plan are built from.
+ * @param {string} account_json
+ * @param {string} record_json
+ * @returns {string | undefined}
+ */
+export function accountAnnotateRecord(account_json, record_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(record_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountAnnotateRecord(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
  * Spec 112: what a stored account says about its keys — `{threshold,
  * signs_plainly, founding, current, deployment_block}`
  * (`AccountKeysState`). `undefined` for a record this build cannot read.
@@ -2812,6 +2865,28 @@ export function accountRecordStep(address, deployment_block, answers_json) {
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
+}
+
+/**
+ * Spec 114 (C2): the rpId a request to `signers_json` (an `OwnerSet`, from
+ * `accountSigners`) names for the stored account — its own, or the
+ * founding keys' on a network not updated since a migration.
+ * @param {string} account_json
+ * @param {string} signers_json
+ * @returns {string | undefined}
+ */
+export function accountRpIdOfSigners(account_json, signers_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(signers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountRpIdOfSigners(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
 }
 
 /**
@@ -3478,17 +3553,20 @@ export function canonicalizeSignature(sig) {
 
 /**
  * Spec 111 B18 — where a key ceremony runs
- * (`signing_venue::ceremony_route`) for a flow whose person chose `channel`
- * (`'web'` | `'extension'`: SignThis's extension, by its line on the first
- * card). A `SigningRoute`.
+ * (`signing_venue::ceremony_route_for`) for a flow whose person chose
+ * `channel` (`'web'` | `'extension'`: SignThis's extension, by its line on
+ * the first card), for keys of `rp_id` (`undefined`: a new key's,
+ * `signthis.getvela.app`; a legacy `getvela.app` key's ceremony runs in the
+ * extension, spec 114 C4). A `SigningRoute`.
  * @param {string} shell_rp_id
  * @param {string | null | undefined} endpoints_raw
  * @param {string} channel
+ * @param {string | null} [rp_id]
  * @returns {string}
  */
-export function ceremonyRoute(shell_rp_id, endpoints_raw, channel) {
-    let deferred4_0;
-    let deferred4_1;
+export function ceremonyRoute(shell_rp_id, endpoints_raw, channel, rp_id) {
+    let deferred5_0;
+    let deferred5_1;
     try {
         const ptr0 = passStringToWasm0(shell_rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
@@ -3496,12 +3574,14 @@ export function ceremonyRoute(shell_rp_id, endpoints_raw, channel) {
         var len1 = WASM_VECTOR_LEN;
         const ptr2 = passStringToWasm0(channel, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.ceremonyRoute(ptr0, len0, ptr1, len1, ptr2, len2);
-        deferred4_0 = ret[0];
-        deferred4_1 = ret[1];
+        var ptr3 = isLikeNone(rp_id) ? 0 : passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len3 = WASM_VECTOR_LEN;
+        const ret = wasm.ceremonyRoute(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        deferred5_0 = ret[0];
+        deferred5_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
     }
 }
 
@@ -7077,7 +7157,7 @@ export function signThisPasteRequestText(kept_json) {
 
 /**
  * The deployments this build accepts an answer from, as JSON: `{rpId,
- * webOrigin, launchVersion, webVersions,
+ * legacyRpId, webOrigin, launchVersion, webVersions,
  * extensionId, extensionOrigin, extensionPage, extensionVersions,
  * newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
  * paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
@@ -7270,17 +7350,21 @@ export function signingPlan(account_json) {
  * Spec 111 B18 — where a request of `method` by the stored account goes
  * (`signing_venue::signing_route`): `{type: 'signthis', channel, endpoint?}`,
  * `{type: 'blocked', block}`, or `{type: 'in_vela'}` on a development host
- * whose own passkeys are not `getvela.app`'s. The web wallet confirms only
- * in SignThis. `method` is the JSON-RPC method (`""` for the wallet's own
- * send). `null` for a record this build cannot read or a method nothing
- * signs (`eth_sign`) — refuse it.
+ * (off Vela's hosts). The web wallet confirms only in SignThis; a legacy
+ * `getvela.app` key only in SignThis's extension (spec 114 C4). `method` is
+ * the JSON-RPC method (`""` for the wallet's own send). `rp_id`: the rpId
+ * of the keys asked when it is not the account's own (spec 114 C2, a
+ * network not yet updated since a migration — `accountRpIdOfSigners`).
+ * `null` for a record this build cannot read or a method nothing signs
+ * (`eth_sign`) — refuse it.
  * @param {string} account_json
  * @param {string} method
  * @param {string} shell_rp_id
  * @param {string | null} [endpoints_raw]
+ * @param {string | null} [rp_id]
  * @returns {string | undefined}
  */
-export function signingRoute(account_json, method, shell_rp_id, endpoints_raw) {
+export function signingRoute(account_json, method, shell_rp_id, endpoints_raw, rp_id) {
     const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -7289,13 +7373,15 @@ export function signingRoute(account_json, method, shell_rp_id, endpoints_raw) {
     const len2 = WASM_VECTOR_LEN;
     var ptr3 = isLikeNone(endpoints_raw) ? 0 : passStringToWasm0(endpoints_raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len3 = WASM_VECTOR_LEN;
-    const ret = wasm.signingRoute(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-    let v5;
+    var ptr4 = isLikeNone(rp_id) ? 0 : passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len4 = WASM_VECTOR_LEN;
+    const ret = wasm.signingRoute(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+    let v6;
     if (ret[0] !== 0) {
-        v5 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v6 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v5;
+    return v6;
 }
 
 /**

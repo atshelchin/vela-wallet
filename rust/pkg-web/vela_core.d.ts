@@ -701,6 +701,23 @@ export function abiEncodeBytes32(data: Uint8Array): Uint8Array;
 export function abiEncodeUint256(value_hex: string): Uint8Array;
 
 /**
+ * Spec 114 (C3): the stored account once its migration to keys of `rp_id`
+ * confirmed on Ethereum — `resulting_json` the plan's `resulting` set,
+ * `added_json` the `AccountKey[]` made for it (the first signs from now on).
+ * The founding set keeps its rpId. `undefined` for a record this build
+ * cannot read.
+ */
+export function accountAfterMigration(account_json: string, resulting_json: string, added_json: string, rp_id: string): string | undefined;
+
+/**
+ * Spec 114 (C2, C3): Ethereum's record (`AccountRecord`) with what this
+ * device knows — both sets' rpIds, and the stored founding set when the
+ * record could not read one and it makes the address. What a key change
+ * and a network plan are built from.
+ */
+export function accountAnnotateRecord(account_json: string, record_json: string): string | undefined;
+
+/**
  * Spec 112: what a stored account says about its keys — `{threshold,
  * signs_plainly, founding, current, deployment_block}`
  * (`AccountKeysState`). `undefined` for a record this build cannot read.
@@ -723,6 +740,13 @@ export function accountKeysState(account_json: string): string | undefined;
  * error is `outcome: "not_found"`, no answer `"failed"`).
  */
 export function accountRecordStep(address: string, deployment_block: number | null | undefined, answers_json: string): string;
+
+/**
+ * Spec 114 (C2): the rpId a request to `signers_json` (an `OwnerSet`, from
+ * `accountSigners`) names for the stored account — its own, or the
+ * founding keys' on a network not updated since a migration.
+ */
+export function accountRpIdOfSigners(account_json: string, signers_json: string): string | undefined;
 
 /**
  * Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
@@ -950,11 +974,13 @@ export function canonicalizeSignature(sig: string): string;
 
 /**
  * Spec 111 B18 — where a key ceremony runs
- * (`signing_venue::ceremony_route`) for a flow whose person chose `channel`
- * (`'web'` | `'extension'`: SignThis's extension, by its line on the first
- * card). A `SigningRoute`.
+ * (`signing_venue::ceremony_route_for`) for a flow whose person chose
+ * `channel` (`'web'` | `'extension'`: SignThis's extension, by its line on
+ * the first card), for keys of `rp_id` (`undefined`: a new key's,
+ * `signthis.getvela.app`; a legacy `getvela.app` key's ceremony runs in the
+ * extension, spec 114 C4). A `SigningRoute`.
  */
-export function ceremonyRoute(shell_rp_id: string, endpoints_raw: string | null | undefined, channel: string): string;
+export function ceremonyRoute(shell_rp_id: string, endpoints_raw: string | null | undefined, channel: string, rp_id?: string | null): string;
 
 /**
  * A network's bundled logo, `logos/chains/eip155-{chainId}.png`
@@ -2005,7 +2031,7 @@ export function signThisPasteRequestText(kept_json: string): string;
 
 /**
  * The deployments this build accepts an answer from, as JSON: `{rpId,
- * webOrigin, launchVersion, webVersions,
+ * legacyRpId, webOrigin, launchVersion, webVersions,
  * extensionId, extensionOrigin, extensionPage, extensionVersions,
  * newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
  * paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
@@ -2074,12 +2100,15 @@ export function signingPlan(account_json: string): string | undefined;
  * Spec 111 B18 — where a request of `method` by the stored account goes
  * (`signing_venue::signing_route`): `{type: 'signthis', channel, endpoint?}`,
  * `{type: 'blocked', block}`, or `{type: 'in_vela'}` on a development host
- * whose own passkeys are not `getvela.app`'s. The web wallet confirms only
- * in SignThis. `method` is the JSON-RPC method (`""` for the wallet's own
- * send). `null` for a record this build cannot read or a method nothing
- * signs (`eth_sign`) — refuse it.
+ * (off Vela's hosts). The web wallet confirms only in SignThis; a legacy
+ * `getvela.app` key only in SignThis's extension (spec 114 C4). `method` is
+ * the JSON-RPC method (`""` for the wallet's own send). `rp_id`: the rpId
+ * of the keys asked when it is not the account's own (spec 114 C2, a
+ * network not yet updated since a migration — `accountRpIdOfSigners`).
+ * `null` for a record this build cannot read or a method nothing signs
+ * (`eth_sign`) — refuse it.
  */
-export function signingRoute(account_json: string, method: string, shell_rp_id: string, endpoints_raw?: string | null): string | undefined;
+export function signingRoute(account_json: string, method: string, shell_rp_id: string, endpoints_raw?: string | null, rp_id?: string | null): string | undefined;
 
 /**
  * What the pool's `eth_simulateV1` answer means for `user` (the signing
@@ -2412,8 +2441,11 @@ export interface InitOutput {
     readonly abiEncodeAddress: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeBytes32: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeUint256: (a: number, b: number) => [number, number, number, number];
+    readonly accountAfterMigration: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly accountAnnotateRecord: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountKeysState: (a: number, b: number) => [number, number];
     readonly accountRecordStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountRpIdOfSigners: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountSigners: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountWithActivation: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountWithCredential: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
@@ -2464,7 +2496,7 @@ export interface InitOutput {
     readonly builtinRpcUrls: (a: number) => [number, number];
     readonly bundlerQuoteCacheable: (a: number, b: number) => number;
     readonly canonicalizeSignature: (a: number, b: number) => [number, number, number, number];
-    readonly ceremonyRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly ceremonyRoute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly chainLogoAsset: (a: number) => [number, number];
     readonly chainMark: (a: number, b: number, c: number) => any;
     readonly checksumAddress: (a: number, b: number) => [number, number, number, number];
@@ -2730,7 +2762,7 @@ export interface InitOutput {
     readonly signatureProgress: (a: number, b: number) => [number, number];
     readonly signedAmountText: (a: number, b: number, c: number) => [number, number];
     readonly signingPlan: (a: number, b: number) => [number, number];
-    readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly signrequestcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly signrequestcore_new: () => number;
     readonly signrequestcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];

@@ -240,21 +240,21 @@ describe('address-first sign-in prompts', () => {
 		});
 	});
 
-	it('a foreign owner is named under the reason, so the person sees what holds the wallet', async () => {
+	it('an owner a refusal names is shown under the reason', async () => {
 		const { promptCopy } = await import('./copy');
 		const t = (key: string) => key;
 		const owner = '0x1111111111111111111111111111111111111111';
 		const copy = promptCopy(
 			{
 				type: 'sign_in_refused',
-				refusal: 'foreign_owner',
-				title_key: 'onboarding.login.refused.foreignOwnerTitle',
-				body_key: 'onboarding.login.refused.foreignOwnerBody',
+				refusal: 'not_vela_setup',
+				title_key: 'onboarding.login.refused.notVelaSetupTitle',
+				body_key: 'onboarding.login.refused.notVelaSetupBody',
 				owner
 			},
 			t
 		);
-		expect(copy.message).toBe(`onboarding.login.refused.foreignOwnerBody\n${owner}`);
+		expect(copy.message).toBe(`onboarding.login.refused.notVelaSetupBody\n${owner}`);
 		expect(copy.confirm).toBeUndefined();
 	});
 

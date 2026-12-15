@@ -424,13 +424,12 @@ export const PROMPT_FIXTURES: { code: string; label: string; kind: PromptKind }[
 	},
 	{
 		code: 'E11',
-		label: 'Sign-in refused — an owner Vela cannot sign for',
+		label: 'Sign-in refused — not set up by Vela',
 		kind: {
 			type: 'sign_in_refused',
-			refusal: 'foreign_owner',
-			title_key: 'onboarding.login.refused.foreignOwnerTitle',
-			body_key: 'onboarding.login.refused.foreignOwnerBody',
-			owner: '0x1111111111111111111111111111111111111111'
+			refusal: 'not_vela_setup',
+			title_key: 'onboarding.login.refused.notVelaSetupTitle',
+			body_key: 'onboarding.login.refused.notVelaSetupBody'
 		}
 	},
 	{

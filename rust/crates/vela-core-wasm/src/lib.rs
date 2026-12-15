@@ -508,20 +508,118 @@ pub fn passkey_provider_icon_data_uri(aaguid: &str, dark: bool) -> Option<String
     vela_core::passkey::provider_icon_data_uri(aaguid, dark)
 }
 
-/// **A wallet's key set, read from Ethereum** (spec 111 B10, `vela_core::
-/// safe_config::key_set_step`): the next read (`eth_getCode`, `getOwners()`,
-/// each owner's `getConfiguration`) on chain 1 through the RPC pool, or the
-/// verdict — `{type:"done", outcome}` with `outcome` one of `{type:"keys",
-/// keys}` (verified: they derive `address`; shared signer's key first),
-/// `{type:"not_deployed"}`, `{type:"unreadable"}` or `{type:"refused",
-/// reason: "not_a_safe"|"foreign_owner"|"keys_changed", owner?}`.
+/// **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
+/// safe_config::record_step`): the next reads on chain 1 through the RPC
+/// pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
+/// `getStorageAt` slots, `getModulesPaginated`, key 0's `getConfiguration`;
+/// each further owner's `getConfiguration()`; with `deployment_block`, an
+/// `eth_getLogs` of `SafeSetup` at that one block — `{type: "get_logs",
+/// address, topics, from_block, to_block}`, its answer's `body` the logs
+/// array as JSON text), or the verdict: `{type: "done", outcome}` with
+/// `outcome` one of `{type: "record", record: AccountRecord}`,
+/// `{type: "not_deployed"}`, `{type: "unreadable"}`, `{type: "refused",
+/// reason: "not_a_safe"|"not_vela_setup"|"founding_mismatch"}`.
 /// `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
-/// error is `outcome: "not_found"`, no answer `"failed"`). Every network but
-/// Ethereum builds its `initCode` from these keys.
-#[wasm_bindgen(js_name = keySetStep)]
+/// error is `outcome: "not_found"`, no answer `"failed"`).
+#[wasm_bindgen(js_name = accountRecordStep)]
 #[must_use]
-pub fn key_set_step(address: &str, answers_json: &str) -> String {
-    vela_core::safe_config::key_set_step_json(address, answers_json)
+pub fn account_record_step(
+    address: &str,
+    deployment_block: Option<f64>,
+    answers_json: &str,
+) -> String {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let block = deployment_block
+        .filter(|b| b.is_finite() && *b >= 0.0)
+        .map(|b| b as u64);
+    vela_core::safe_config::record_step_json(address, block, answers_json)
+}
+
+/// Spec 112 (K6): what `chain_id` holds for the account — the next reads
+/// (`eth_getCode`, then `getOwners()` + `getThreshold()`) or `{type: "done",
+/// reading}`, `reading` one of `{type: "not_deployed"}`, `{type: "deployed",
+/// owners, threshold}`, `{type: "unreadable"}`, `{type: "not_a_safe"}`.
+#[wasm_bindgen(js_name = networkOwnersStep)]
+#[must_use]
+pub fn network_owners_step(address: &str, chain_id: u32, answers_json: &str) -> String {
+    vela_core::safe_config::network_step_json(address, chain_id, answers_json)
+}
+
+/// Spec 112 (K2): the m-of-n account of `keys_json` (`["04…", …]`, key 0
+/// first) — `{address, saltNonce, setupData, initCode}`. m = 1 is every
+/// account made so far.
+#[wasm_bindgen(js_name = mOfNAccount)]
+pub fn m_of_n_account(keys_json: &str, threshold: u32) -> JsResult<String> {
+    vela_core::safe_keys::m_of_n_account_json(keys_json, threshold).map_err(err)
+}
+
+/// Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
+/// (`{use: {type: "user_operation", valid_after, valid_until} | {type:
+/// "message"}, challenge, signers: OwnerSet, assertions:
+/// CollectedAssertion[]}`); `{type: "progress", progress:
+/// SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
+/// `missing_keys` — what the next SignThis request's `credentials` lists —,
+/// `signature` once k = m, `refused`) or `{type: "error", message}`.
+#[wasm_bindgen(js_name = signatureProgress)]
+#[must_use]
+pub fn signature_progress(request_json: &str) -> String {
+    vela_core::safe_keys::signature_progress_json(request_json)
+}
+
+/// Spec 112: the gas-estimation dummy for m signatures — `input_json`
+/// `{signers: OwnerSet, rpId, clientDataFields, forOperation}`; `0x` hex.
+#[wasm_bindgen(js_name = dummySignature)]
+pub fn dummy_signature(input_json: &str) -> JsResult<String> {
+    vela_core::safe_keys::dummy_signature_json(input_json).map_err(err)
+}
+
+/// Spec 112 (K4, K11): a key change on Ethereum — `input_json` `{record:
+/// AccountRecord | null, change: KeyChange}`; `{type: "plan", plan:
+/// KeyChangePlan}` | `{type: "refused", reason, reason_key}` | `{type:
+/// "error", message}`.
+#[wasm_bindgen(js_name = keyChangeBuild)]
+#[must_use]
+pub fn key_change_build(input_json: &str) -> String {
+    vela_core::safe_keys::key_change_json(input_json)
+}
+
+/// Spec 112 (K11): are `calls_json` (`SelfCall[]`, the batch before its fee
+/// leg) exactly a key change of `account`? The Keys screen's send path asks
+/// before submitting.
+#[wasm_bindgen(js_name = ownKeyChange)]
+#[must_use]
+pub fn own_key_change(account: &str, calls_json: &str) -> bool {
+    vela_core::safe_keys::own_key_change_json(account, calls_json)
+}
+
+/// Spec 112 (K5–K7): per network, what following Ethereum takes —
+/// `input_json` `{record: AccountRecord | null, networks: [{chain_id,
+/// reading}]}`; `{type: "plans", plans: NetworkPlan[]}` | `{type:
+/// "refused", reason: "not_saved_on_ethereum"}` | `{type: "error", message}`.
+#[wasm_bindgen(js_name = networkUpdatePlan)]
+#[must_use]
+pub fn network_update_plan(input_json: &str) -> String {
+    vela_core::safe_keys::plan_updates_json(input_json)
+}
+
+/// Spec 112 (K10): `[validAfter, validUntil]` for an account of threshold
+/// `threshold` stamped at `now_ms`: m = 1 → now + 1800 s; m > 1 → now +
+/// `lifetime_secs` (default and at most 86,400).
+#[wasm_bindgen(js_name = userOpValidityWindowFor)]
+pub fn user_op_validity_window_for(
+    now_ms: f64,
+    threshold: u32,
+    lifetime_secs: Option<f64>,
+) -> JsResult<Vec<f64>> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let lifetime = lifetime_secs
+        .filter(|l| l.is_finite() && *l >= 0.0)
+        .map(|l| l as u64);
+    let (after, until) =
+        vela_core::safe_keys::validity_window_for(now_ms, threshold, lifetime).map_err(err)?;
+    #[allow(clippy::cast_precision_loss)]
+    let pair = vec![after as f64, until as f64];
+    Ok(pair)
 }
 
 /// Spec 111 B3: what a described network still lacks, field by field, as
@@ -554,9 +652,9 @@ pub fn network_describe_form() -> String {
 }
 
 /// Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
-/// its key set (`key_hexes_json`: `["04…", …]`, the shared signer's key
-/// first — on a network other than Ethereum, the keys `keySetStep` read from
-/// Ethereum). Refused when the keys do not make `account`.
+/// its key set (`key_hexes_json`: `["04…", …]`, key 0 first). Spec 112: the
+/// founding set inside the keys (key 0, a subset of the rest, and its m) that
+/// makes `account` is what is deployed. Refused when none does.
 #[wasm_bindgen(js_name = initCodeForAccount)]
 pub fn init_code_for_account(account: &str, key_hexes_json: &str) -> JsResult<String> {
     let keys: Vec<String> = serde_json::from_str(key_hexes_json)

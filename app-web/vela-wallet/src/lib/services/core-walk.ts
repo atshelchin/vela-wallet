@@ -1,7 +1,7 @@
 /**
  * The shell's half of a core "walk" — WEB.
  *
- * The core's walks (`wallet_keys`, `name_verify`, `key_set_step`) are pure
+ * The core's walks (`wallet_keys`, `name_verify`, `record_step`) are pure
  * functions of a transcript: the core says what to read, the shell reads it,
  * appends the answer and asks again. They speak the same request/answer types
  * (`registry_chain::LookupRequest`), so they are carried by this one
@@ -14,7 +14,16 @@ import { poolRpcCall } from './rpc-pool';
 /** `registry_chain::LookupRequest`, as it crosses the boundary. */
 export type WalkRequest =
 	| { type: 'eth_call'; id: string; chain_id: number; to: string; data: string }
-	| { type: 'get_code'; id: string; chain_id: number; address: string };
+	| { type: 'get_code'; id: string; chain_id: number; address: string }
+	| {
+			type: 'get_logs';
+			id: string;
+			chain_id: number;
+			address: string;
+			topics: string[];
+			from_block: number;
+			to_block: number;
+	  };
 
 /** `registry_lookup::LookupAnswer`. `not_found` is the other side SAYING no;
  *  `failed` is nobody saying anything — the core's caching rule hangs on it. */
@@ -43,6 +52,26 @@ export async function performWalkRequest(request: WalkRequest): Promise<WalkAnsw
 			// one; only an RPC error or a missing result is a silence.
 			return response.error == null && typeof response.result === 'string'
 				? { id, outcome: 'ok', body: response.result }
+				: failed(id);
+		}
+		if (request.type === 'get_logs') {
+			// Spec 112: the account record's `SafeSetup`, at one block. The answer's
+			// body is the logs array as JSON text.
+			const response = await poolRpcCall(
+				'eth_getLogs',
+				[
+					{
+						address: request.address,
+						topics: request.topics,
+						fromBlock: `0x${request.from_block.toString(16)}`,
+						toBlock: `0x${request.to_block.toString(16)}`
+					}
+				],
+				request.chain_id
+			);
+			if (response.error != null) return { id, outcome: 'not_found', body: null };
+			return Array.isArray(response.result)
+				? { id, outcome: 'ok', body: JSON.stringify(response.result) }
 				: failed(id);
 		}
 		const response = await poolRpcCall(

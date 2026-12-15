@@ -4,4 +4,4 @@
  * Why an address-first sign-in was refused (spec 111, "Signing in on a new
  * device").
  */
-export type SignInRefusal = "invalid_address" | "not_a_wallet" | "keys_changed" | "foreign_owner" | "not_one_of_keys" | "multi_key_not_active" | "key_already_used";
+export type SignInRefusal = "invalid_address" | "not_a_wallet" | "not_vela_setup" | "not_one_of_keys" | "multi_key_not_active" | "key_already_used";

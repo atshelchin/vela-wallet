@@ -58,7 +58,7 @@ Its passkeys belong to the rpId `localhost`. There is one Ethereum RPC here, not
 ones. The forks' gas price is anvil's, far above Base's own, so a fee on the Base fork is far
 larger than the same operation's on Base (A.13.6, step 9, has the message to send Alice about it). A fork reads state from
 its upstream the first time it is touched, so the relay's first reads of a new account can answer
-`-32000 … temporarily unavailable` (A.13.12).
+`-32000 … temporarily unavailable` (A.13.14).
 
 Alice is a command. To give her a link and get her answer back, as if she opened it, confirmed and
 pasted the answer to you:

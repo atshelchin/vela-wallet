@@ -60,3 +60,50 @@
 - Changing modules, guard, fallback handler or the Safe singleton: still refused.
 - Owners of other people as a shared-custody product (the removed multisig, spec 111): m-of-n here is one
   account's keys; a key on another person's device works through the same link, nothing more.
+
+## Build notes
+
+Decisions made while building phase 1 (core, specification, relay), beyond K1–K15:
+
+- **B1 — Founding set without a log when it can be.** Key 0 is always readable (the shared signer's
+  configuration in the account's storage, never rewritten, K4); when every founding signer proxy is
+  still an owner, key 0 + a subset of the current proxies' keys + some m derives the address, which
+  proves the founding set with no log (`safe_config::derive_founding`). Only otherwise is `SafeSetup`
+  read, and only at **one given block** (the deploying transaction's: the wallet's own deploying
+  operation, an agent's `savedOnEthereum`): public Ethereum RPCs refuse wide `eth_getLogs` ranges
+  (2026-12-15: drpc 100 blocks, nodies 50, mevblocker 10,000). Without that block the founding set is
+  *unread* (`founding: null`), and a network where the account is not deployed is planned as
+  `founding_unread`, never guessed.
+- **B2 — Sign-in by the current set, founding set not required.** A founding set proves only that
+  the address is Vela-shaped; anyone can found an account with someone else's public key, so it adds
+  nothing to "is this passkey one of the current keys" (K13). Sign-in refuses `not_a_wallet` and
+  `not_vela_setup` (another module, guard, fallback handler, singleton, no key 0, or a `SafeSetup`
+  that does not make the address); `keys_changed` and `foreign_owner` are gone (K3, K12).
+- **B3 — The record checks the setup.** With owners free to change, keys that derive the address no
+  longer imply the founding setup, so the walk reads the singleton, guard and fallback-handler slots
+  (`getStorageAt`) and `getModulesPaginated` — one round with the owners — and refuses anything but
+  A.3's (spec 112's own "still refused").
+- **B4 — The stored key list.** A signed-in account stores key 0 first, the rest of the founding set,
+  then keys added since (`AccountRecord::key_list`), so the verifier rule (index 0 is the shared
+  signer's) holds for every key. `init_code_for_account` and ERC-6492 deploy the founding subset and
+  m found inside such a list (`safe_config::founding_of`), so an undeployed network still gets the
+  founding set (K6). Phase 2 adds the account's m to the stored record.
+- **B5 — The update diff, stated so others can reproduce it** (`parameters.json` →
+  `account.keyChange.networkDiff`): missing owners added first (proxy created before each), in
+  reverse of the target order, with the network's threshold; extra owners removed in list order with
+  min(threshold, owners left); `changeThreshold` last if m still differs.
+- **B6 — The dummy for m.** m signable verifiers, the shared signer first when it is one;
+  the relay adds **25,000 gas** per further signature to the measured validation (measured on a
+  fork: 20,172–22,669), since Safe stops at the first failing dummy (VELA-RELAY-API-001 §3).
+- **B7 — Validity window, m > 1.** Default = the maximum, 86,400 s, when the caller names none.
+- **B8 — The wallet's own key change, recognised.** `safe_keys::own_key_change` vouches that a batch
+  is exactly a key change (CALLs to the account with the four owner selectors, `createSigner` on the
+  factory); the dApp guard is unchanged and refuses all of them from a site.
+- **B9 — Not-yet-active wallets.** B14's key recovery searches m too (m = 1 first), so a not-yet-saved
+  m > 1 wallet can be added on a new device from its passkeys.
+- **B10 — Whitepaper numbering.** A.13 gains A.13.12 (m of n) and A.13.13 (change keys) before the
+  error table; the old A.13.12–14 are now A.13.14–16 (references updated).
+- **B11 — wasm API for phase 2:** `accountRecordStep`, `networkOwnersStep`, `mOfNAccount`,
+  `signatureProgress`, `dummySignature`, `keyChangeBuild`, `ownKeyChange`, `networkUpdatePlan`,
+  `userOpValidityWindowFor`; `initCodeForAccount` and `messageSignature` keep their signatures and
+  now deploy the founding set and m. `keySetStep` is replaced by `accountRecordStep`.

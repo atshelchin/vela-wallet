@@ -86,7 +86,7 @@ public RPCs, which rate-limit a fork's bursts. A fork fetches state from its ups
 it is touched, which can outlast the relay's per-read deadline (5 s by default,
 `VELA_RELAY_UPSTREAM_RPC_TIMEOUT_MS`; it was a fixed 1 s): the relay then answers `-32000 …
 temporarily unavailable` and rests that RPC for 30 s. `up` warms the forks; an account new to the
-fork may still meet it once, and a client retries it as A.13.12 says. The forks' gas price is
+fork may still meet it once, and a client retries it as A.13.14 says. The forks' gas price is
 anvil's (about 1 gwei of priority fee), so fees here are higher than on Base itself — on Base,
 where the relay bills the gas limit (VELA-RELAY-API-001 §4.2), some hundred times higher.
 
@@ -107,7 +107,7 @@ everything down:
 5. `user-sign` on the modified origin: the page still signs and still calls itself the release, and
    its answer is refused by rule 5;
 6. `user-sign --decline` gives a `user_rejected` answer;
-7. the whitepaper's worked example (A.13.14; `vectors.json` → `walkthrough`) executes as it is: its
+7. the whitepaper's worked example (A.13.16; `vectors.json` → `walkthrough`) executes as it is: its
    Ethereum operation deploys the account — one `eth_getLogs` then finds its `AccountDeployed` and
    successful `UserOperationEvent` in one transaction (A.13.9 step 3; `VELA_PRINT_DEPLOY_LOGS=1`
    prints them, as the example's `confirm` records a run's) — after which its message signature verifies on chain

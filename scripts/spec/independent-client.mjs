@@ -19,7 +19,10 @@
  *   node scripts/spec/independent-client.mjs [vectors]
  *     Offline, no network, a few seconds: recompute every value in vectors.json
  *     from the rules alone and print OK/FAIL per item. Exit 1 on any mismatch.
- *     Suitable for CI.
+ *     Suitable for CI. Since spec 112 that includes the m-of-n account (address
+ *     with m, m sorted signatures, ERC-6492, the dummy), the account's record
+ *     read on Ethereum, key changes (Safe's linked list, prevOwner) and the
+ *     update of other networks — each from parameters.json and Safe's own rules.
  *
  *   node scripts/spec/independent-client.mjs anvil
  *     Starts `anvil --fork-url <Ethereum public RPC>` (scripts/chain-rpcs.json
@@ -157,6 +160,13 @@ const ABI = parseAbi([
 	'function executeUserOp(address to, uint256 value, bytes data, uint8 operation)',
 	'function getOwners() view returns (address[])',
 	'function getThreshold() view returns (uint256)',
+	'function getStorageAt(uint256 offset, uint256 length) view returns (bytes)',
+	'function getModulesPaginated(address start, uint256 pageSize) view returns (address[] array, address next)',
+	'function addOwnerWithThreshold(address owner, uint256 _threshold)',
+	'function removeOwner(address prevOwner, address owner, uint256 _threshold)',
+	'function swapOwner(address prevOwner, address oldOwner, address newOwner)',
+	'function changeThreshold(uint256 _threshold)',
+	'event SafeSetup(address indexed initiator, address[] owners, uint256 threshold, address initializer, address fallbackHandler)',
 	'function isModuleEnabled(address module) view returns (bool)',
 	'function getConfiguration(address account) view returns ((uint256 x, uint256 y, uint176 verifiers) signer)',
 	'function getNonce(address sender, uint192 key) view returns (uint256)',
@@ -220,7 +230,7 @@ function signerProxy(pub) {
 	});
 }
 
-function setupData(order) {
+function setupData(order, m = 1) {
 	const [k0, ...extra] = order;
 	const { x: x0, y: y0 } = splitKey(k0);
 	const txs = [
@@ -238,7 +248,7 @@ function setupData(order) {
 	];
 	return encodeFunctionData({
 		abi: ABI, functionName: 'setup',
-		args: [[C.SafeWebAuthnSharedSigner, ...extra.map(signerProxy)], 1n, C.MultiSend, multiSendCall(txs),
+		args: [[C.SafeWebAuthnSharedSigner, ...extra.map(signerProxy)], BigInt(m), C.MultiSend, multiSendCall(txs),
 			C.Safe4337Module, ZERO, 0n, ZERO]
 	});
 }
@@ -247,11 +257,13 @@ const PROXY_INIT_CODE_HASH = keccak256(concat([
 	SAFE_PROXY_CREATION_CODE, encodeAbiParameters(parseAbiParameters('address'), [C.SafeL2])
 ]));
 
-/** Everything about an account, from its keys (key 0 first). */
-function deriveAccount(keys) {
+/** Everything about an account, from its keys (key 0 first) and its threshold m (A.3, A.5). */
+function deriveAccount(keys, m = 1) {
 	const order = foundingOrder(keys);
+	const t = params.account.threshold;
+	if (!(m >= t.min && m <= order.length && m <= t.max)) throw new Error(`threshold ${m} of ${order.length}: 1 <= m <= n <= 7`);
 	const nonce = saltNonce(order);
-	const setup = setupData(order);
+	const setup = setupData(order, m);
 	const create2Salt = keccak256(concat([keccak256(setup), nonce]));
 	const address = getContractAddress({
 		opcode: 'CREATE2', from: C.SafeProxyFactory, salt: create2Salt, bytecodeHash: PROXY_INIT_CODE_HASH
@@ -359,6 +371,22 @@ function contractSignature(verifier, a) {
 	const data = encodeAbiParameters(parseAbiParameters('bytes, string, uint256, uint256'),
 		[a.authenticatorData, a.clientDataFields, hexToBigInt(a.r), hexToBigInt(a.s)]);
 	return concat([pad(verifier), pad(toHex(65)), '0x00', pad(toHex(size(data))), data]);
+}
+
+/** m contract signatures (A.7): static parts sorted by verifier ascending, each s = the offset of
+ *  its dynamic part, then the dynamic parts in that order. `parts`: [{ verifier, a }]. */
+function contractSignatures(parts) {
+	const sorted = [...parts].sort((p, q) => (hexToBigInt(p.verifier) < hexToBigInt(q.verifier) ? -1 : 1));
+	const datas = sorted.map((p) => encodeAbiParameters(parseAbiParameters('bytes, string, uint256, uint256'),
+		[p.a.authenticatorData, p.a.clientDataFields, hexToBigInt(p.a.r), hexToBigInt(p.a.s)]));
+	let offset = 65 * sorted.length;
+	const statics = [], dynamics = [];
+	sorted.forEach((p, i) => {
+		statics.push(pad(p.verifier), pad(toHex(offset)), '0x00');
+		dynamics.push(pad(toHex(size(datas[i]))), datas[i]);
+		offset += 32 + size(datas[i]);
+	});
+	return concat([...statics, ...dynamics]);
 }
 
 const userOpSignature = (validAfter, validUntil, contractSig) =>
@@ -637,38 +665,219 @@ function runWalkthrough(v, check) {
 }
 
 /**
- * A.9 item 1 / A.13.10 step 2 over recorded chain-1 answers (`reads`: method, params, result):
- * code; getOwners(); each owner's configuration — the shared signer's getConfiguration(account),
- * any other owner's own getConfiguration(). Every verifiers word MUST be 0x100; a further owner MUST
- * be getSigner(x, y, 0x100); key 0 is the shared signer's, the rest sorted by x‖y; they MUST derive
- * the address. Returns { keys } or { refused, owner? }.
+ * A.9 item 1, A.10, A.13.10 step 2 over recorded chain-1 answers (`reads`: method, params,
+ * result): the account's record. Code; getOwners(), getThreshold(); the singleton, guard and
+ * fallback-handler slots and the modules MUST be Vela's setup; key 0 from the shared signer's
+ * getConfiguration(account), verifiers 0x100; each further owner's getConfiguration(): a signer
+ * proxy when its key under 0x100 makes its address, else an owner Vela can't sign with. The founding
+ * set: key 0 and a subset of the current proxies' keys with some m that derive the address, else the
+ * SafeSetup log at the deployment block, its owners resolved and its threshold, which MUST derive it.
+ * Returns the core's shape: { type: 'record', record } or { type: 'refused', reason }.
  */
-function walkKeySet(address, reads) {
+function walkRecord(address, reads, block) {
 	const call = (to, data) => reads.find((r) => r.method === 'eth_call' && lower(r.params[0].to) === lower(to) && lower(r.params[0].data) === lower(data))?.result;
+	const self = (fn, args) => call(address, encodeFunctionData({ abi: ABI, functionName: fn, args }));
 	const code = reads.find((r) => r.method === 'eth_getCode' && lower(r.params[0]) === lower(address))?.result;
-	if (!code || /^0x0*$/.test(code)) return { refused: 'not_deployed' };
-	const owners = decodeFunctionResult({ abi: ABI, functionName: 'getOwners', data: call(address, encodeFunctionData({ abi: ABI, functionName: 'getOwners' })) });
-	let key0 = null;
-	const others = [];
-	for (const owner of owners) {
-		const shared = lower(owner) === lower(C.SafeWebAuthnSharedSigner);
-		const data = shared ? encodeFunctionData({ abi: ABI, functionName: 'getConfiguration', args: [address] }) : '0x6bd50cef';
-		const out = call(owner, data);
-		if (!out || size(out) < 96) return shared ? { refused: 'keys_changed' } : { refused: 'foreign_owner', owner: lower(owner) };
-		const [x, y, verifiers] = decodeAbiParameters(parseAbiParameters('uint256, uint256, uint176'), out);
-		const pub = concat(['0x04', pad(toHex(x)), pad(toHex(y))]);
-		if (shared) {
-			if (verifiers !== VERIFIERS || key0) return { refused: 'keys_changed' };
-			key0 = pub;
-		} else {
-			if (verifiers !== VERIFIERS || lower(signerProxy(pub)) !== lower(owner)) return { refused: 'foreign_owner', owner: lower(owner) };
-			others.push(pub);
+	if (!code || /^0x0*$/.test(code)) return { type: 'not_deployed' };
+	const out = (fn, data) => decodeFunctionResult({ abi: ABI, functionName: fn, data });
+	const owners = out('getOwners', self('getOwners')).map(lower);
+	const threshold = Number(out('getThreshold', self('getThreshold')));
+	const R = params.account.record;
+	const slot = (s) => out('getStorageAt', self('getStorageAt', [hexToBigInt(s), 1n]));
+	const asAddress = (word) => lower(getAddress(`0x${word.slice(26)}`));
+	const modules = out('getModulesPaginated', self('getModulesPaginated', [R.sentinel, 10n]))[0];
+	if (asAddress(slot('0x0')) !== lower(C.SafeL2) || hexToBigInt(slot(R.guardSlot)) !== 0n
+		|| asAddress(slot(R.fallbackHandlerSlot)) !== lower(C.Safe4337Module)
+		|| modules.length !== 1 || lower(modules[0]) !== lower(C.Safe4337Module))
+		return { type: 'refused', reason: 'not_vela_setup' };
+	const config = (to, data) => {
+		const o = call(to, data);
+		if (!o || size(o) < 96) return null;
+		const [x, y, verifiers] = decodeAbiParameters(parseAbiParameters('uint256, uint256, uint176'), o);
+		return { pub: lower(concat(['0x04', pad(toHex(x)), pad(toHex(y))])), verifiers };
+	};
+	const k0 = config(C.SafeWebAuthnSharedSigner, encodeFunctionData({ abi: ABI, functionName: 'getConfiguration', args: [address] }));
+	if (!k0 || k0.verifiers !== VERIFIERS || hexToBigInt(k0.pub) === 4n << 512n) return { type: 'refused', reason: 'not_vela_setup' };
+	const proxyKey = (owner) => {
+		const c = config(owner, '0x6bd50cef');
+		return c && c.verifiers === VERIFIERS && lower(signerProxy(c.pub)) === lower(owner) ? c.pub : null;
+	};
+	const current = owners.map((o) => {
+		if (o === lower(C.SafeWebAuthnSharedSigner)) return { address: o, kind: 'shared_signer', key: k0.pub };
+		const key = proxyKey(o);
+		return key ? { address: o, kind: 'signer_proxy', key } : { address: o, kind: 'other' };
+	});
+	const proxies = current.filter((o) => o.kind === 'signer_proxy').map((o) => o.key);
+	let founding = null;
+	if (proxies.length < params.account.maxKeys) {
+		const subsets = [...Array(1 << proxies.length).keys()].sort((a, b) => bitCount(b) - bitCount(a));
+		for (const mask of subsets) {
+			const rest = proxies.filter((_, i) => mask & (1 << i));
+			for (let m = 1; m <= rest.length + 1 && !founding; m++)
+				if (lower(deriveAccount([k0.pub, ...rest], m).address) === lower(address))
+					founding = { keys: foundingOrder([k0.pub, ...rest]), threshold: m, source: 'derived' };
+			if (founding) break;
 		}
 	}
-	if (!key0) return { refused: 'keys_changed' };
-	const keys = [key0, ...others].map(lower);
-	if (lower(deriveAccount(keys).address) !== lower(address)) return { refused: 'keys_changed' };
-	return { keys: foundingOrder(keys).map(lower) };
+	if (!founding && block !== undefined) {
+		const logs = reads.find((r) => r.method === 'eth_getLogs')?.result ?? [];
+		const log = logs.find((l) => lower(l.address) === lower(address) && lower(l.topics[0]) === lower(R.safeSetupTopic) && !l.removed);
+		if (log) {
+			if (keccak256(toHex('SafeSetup(address,address[],uint256,address,address)')) !== R.safeSetupTopic) throw new Error('safeSetupTopic');
+			const ev = decodeEventLog({ abi: ABI, eventName: 'SafeSetup', topics: log.topics, data: log.data }).args;
+			const founders = ev.owners.map(lower);
+			if (founders[0] !== lower(C.SafeWebAuthnSharedSigner)) return { type: 'refused', reason: 'founding_mismatch' };
+			const keys = [k0.pub, ...founders.slice(1).map(proxyKey)];
+			if (keys.some((k) => !k)) return { type: 'refused', reason: 'founding_mismatch' };
+			const m = Number(ev.threshold);
+			let ok = false;
+			try { ok = lower(deriveAccount(keys, m).address) === lower(address); } catch { ok = false; }
+			if (!ok) return { type: 'refused', reason: 'founding_mismatch' };
+			founding = { keys: foundingOrder(keys), threshold: m, source: 'setup_event' };
+		}
+	}
+	return { type: 'record', record: { address: lower(address), key0: k0.pub, current: { owners: current, threshold }, founding } };
+}
+
+const bitCount = (n) => n.toString(2).replace(/0/g, '').length;
+/** The core writes keys without 0x; this client with it. Compare in one form. */
+const keyForm = (k) => (k ? lower(k.startsWith('0x') ? k : `0x${k}`) : k);
+function normRecord(o) {
+	if (o.type === 'refused') return { type: 'refused', reason: o.reason };
+	if (o.type !== 'record') return { type: o.type };
+	const r = o.record;
+	return { type: 'record', record: {
+		address: lower(r.address), key0: keyForm(r.key0),
+		current: { owners: r.current.owners.map((x) => ({ address: lower(x.address), kind: x.kind, ...(x.key ? { key: keyForm(x.key) } : {}) })), threshold: r.current.threshold },
+		founding: r.founding ? { keys: r.founding.keys.map(keyForm), threshold: r.founding.threshold, source: r.founding.source } : null
+	} };
+}
+
+// --- A.10: changing keys, written from parameters.json keyChange and Safe's OwnerManager ---------
+
+const SENTINEL = params.account.record.sentinel;
+const selfCall = (to, fn, args) => ({ to: lower(to), data: encodeFunctionData({ abi: ABI, functionName: fn, args }) });
+const createSigner = (pub) => { const { x, y } = splitKey(pub); return selfCall(C.SafeWebAuthnSignerFactory, 'createSigner', [hexToBigInt(x), hexToBigInt(y), VERIFIERS]); };
+const ownerOfKey = (pub) => ({ address: lower(signerProxy(pub)), kind: 'signer_proxy', key: lower(pub) });
+
+/** The owner list as Safe's linked list; each call changes it as the contract would. */
+function ownerList(account, set) {
+	const L = { owners: set.owners.map((o) => ({ ...o })), threshold: set.threshold, calls: [] };
+	const prev = (a) => { const i = L.owners.findIndex((o) => o.address === a); return i === 0 ? SENTINEL : L.owners[i - 1].address; };
+	L.add = (o, t) => {
+		if (o.kind === 'signer_proxy') L.calls.push(createSigner(o.key));
+		L.calls.push(selfCall(account, 'addOwnerWithThreshold', [getAddress(o.address), BigInt(t)]));
+		L.owners.unshift(o); L.threshold = t;
+	};
+	L.remove = (a, t) => {
+		L.calls.push(selfCall(account, 'removeOwner', [getAddress(prev(a)), getAddress(a), BigInt(t)]));
+		L.owners = L.owners.filter((o) => o.address !== a); L.threshold = t;
+	};
+	L.swap = (a, o) => {
+		L.calls.push(createSigner(o.key));
+		L.calls.push(selfCall(account, 'swapOwner', [getAddress(prev(a)), getAddress(a), getAddress(o.address)]));
+		L.owners = L.owners.map((x) => (x.address === a ? o : x));
+	};
+	L.change = (t) => { L.calls.push(selfCall(account, 'changeThreshold', [BigInt(t)])); L.threshold = t; };
+	return L;
+}
+
+/** One change (A.10), or the reason it is refused. */
+function keyChange(account, before, change) {
+	const n = before.owners.length;
+	const isKey = (k) => { try { return !!p256.Point.fromHex(k.slice(2)); } catch { return false; } };
+	const L = ownerList(lower(account), before);
+	const named = (a) => before.owners.some((o) => o.address === lower(a));
+	const fresh = (k) => {
+		if (!isKey(k)) return 'invalid_key';
+		const o = ownerOfKey(k);
+		if (before.owners.some((x) => x.address === o.address || x.key === o.key)) return 'key_already_added';
+		return o;
+	};
+	if (change.type === 'add_key') {
+		const o = fresh(keyForm(change.key));
+		if (typeof o === 'string') return { refused: o };
+		if (change.threshold < 1) return { refused: 'threshold_too_low' };
+		if (n + 1 > params.account.maxKeys) return { refused: 'too_many_keys' };
+		if (change.threshold > n + 1) return { refused: 'threshold_too_high' };
+		L.add(o, change.threshold);
+	} else if (change.type === 'remove_key') {
+		if (!named(change.owner)) return { refused: 'not_an_owner' };
+		if (change.threshold < 1) return { refused: 'threshold_too_low' };
+		if (change.threshold > n - 1) return { refused: 'threshold_too_high' };
+		L.remove(lower(change.owner), change.threshold);
+	} else if (change.type === 'replace_key') {
+		if (!named(change.owner)) return { refused: 'not_an_owner' };
+		const o = fresh(keyForm(change.key));
+		if (typeof o === 'string') return { refused: o };
+		L.swap(lower(change.owner), o);
+	} else {
+		if (change.threshold === before.threshold) return { refused: 'no_change' };
+		if (change.threshold < 1) return { refused: 'threshold_too_low' };
+		if (change.threshold > n) return { refused: 'threshold_too_high' };
+		L.change(change.threshold);
+	}
+	if (L.owners.filter((o) => o.kind !== 'other').length < L.threshold) return { refused: 'too_few_keys' };
+	return { calls: L.calls, after: { owners: L.owners, threshold: L.threshold } };
+}
+
+/** A network's owners to the target set: parameters.json keyChange.networkDiff. */
+function networkDiff(account, from, to) {
+	const L = ownerList(lower(account), from);
+	for (const o of [...to.owners].reverse()) if (!L.owners.some((x) => x.address === o.address)) L.add(o, L.threshold);
+	for (const a of L.owners.filter((x) => !to.owners.some((o) => o.address === x.address)).map((x) => x.address))
+		L.remove(a, Math.max(1, Math.min(L.threshold, L.owners.length - 1)));
+	if (L.threshold !== to.threshold) L.change(to.threshold);
+	return L.calls;
+}
+
+const normSet = (set) => ({ owners: set.owners.map((o) => ({ address: lower(o.address), kind: o.kind, ...(o.key ? { key: keyForm(o.key) } : {}) })), threshold: set.threshold });
+const normCalls = (calls) => calls.map((c) => ({ to: lower(c.to), data: lower(c.data) }));
+
+/** A dummy for estimation (A.13.6): one part per verifier, authenticatorData SHA-256(rpId) ‖ 05 ‖
+ *  00000000, the given clientDataFields, r = s = 1, the zero window in front. */
+function dummySignature(verifiers, rpId, clientDataFields) {
+	const a = { authenticatorData: concat([bytesToHex(sha256(utf8(rpId))), '0x05', '0x00000000']), clientDataFields, r: pad('0x01'), s: pad('0x01') };
+	return userOpSignature(0, 0, contractSignatures(verifiers.map((verifier) => ({ verifier, a }))));
+}
+
+/** The MultiSend calls packed in an executeUserOp(MultiSend, 0, multiSend(packed), 1). */
+function batchCalls(callDataHex) {
+	const ex = decodeFunctionData({ abi: ABI, data: callDataHex });
+	const packed = decodeFunctionData({ abi: ABI, data: ex.args[2] }).args[0].slice(2);
+	const out = []; let i = 0;
+	const at = (n) => { const s = '0x' + packed.slice(i, i + 2 * n); i += 2 * n; return s; };
+	while (i < packed.length) {
+		const operation = Number(at(1)); const to = getAddress(at(20)); const value = hexToBigInt(at(32));
+		const len = Number(hexToBigInt(at(32))); const data = len ? at(len) : '0x';
+		out.push({ operation, to, value, data });
+	}
+	return out;
+}
+
+/** An m-of-n operation of the vectors, recomputed: hash, each assertion, the signature, userOpHash. */
+function checkMOfNOperation(L, u, signersByKey, privOf, check) {
+	const op = {
+		sender: u.sender, nonce: BigInt(u.nonce), factory: size(u.initCode) ? u.initCode.slice(0, 42) : undefined,
+		factoryData: size(u.initCode) ? `0x${u.initCode.slice(42)}` : undefined, callData: u.callData,
+		verificationGasLimit: BigInt(u.verificationGasLimit), callGasLimit: BigInt(u.callGasLimit),
+		preVerificationGas: BigInt(u.preVerificationGas), maxPriorityFeePerGas: BigInt(u.maxPriorityFeePerGas),
+		maxFeePerGas: BigInt(u.maxFeePerGas), paymasterAndData: u.paymasterAndData, validAfter: u.validAfter, validUntil: u.validUntil
+	};
+	const h = safeOpHash(op, u.chainId);
+	check(`${L} safeOpHash`, h, u.safeOpHash);
+	check(`${L} callData (rebuilt)`, callData(batchCalls(u.callData).map(({ to, value, data }) => ({ to, value, data }))), u.callData);
+	const parts = u.assertions.map((as) => {
+		const pub = Object.keys(signersByKey).find((k) => lower(signersByKey[k]) === lower(as.verifier));
+		const a = webauthnAssert(privOf[pub], h, { rpId: as.rpId, clientDataFields: as.clientDataFields });
+		check(`${L} ${as.label}: signatureDer (RFC 6979)`, a.signatureDer, as.signatureDer);
+		check(`${L} ${as.label}: verifier`, signersByKey[pub], as.verifier);
+		return { verifier: signersByKey[pub], a };
+	});
+	const sig = userOpSignature(op.validAfter, op.validUntil, contractSignatures(parts));
+	check(`${L} signature (${parts.length} parts, sorted by verifier)`, sig, u.signature);
+	check(`${L} userOpHash`, userOpHash({ ...op, signature: sig }, u.chainId), u.userOpHash);
+	return op;
 }
 
 // ---------------------------------------------------------------------------
@@ -802,13 +1011,105 @@ function runVectors() {
 	// walkthrough — the whitepaper's A.13 worked example, recomputed from A.13's steps.
 	runWalkthrough(v, check);
 
-	// keySet — A.9 item 1, A.13.10 step 2: the keys read on Ethereum, walked from the rules alone.
-	check('keySet: pinned verifiers word = parameters.json p256Verifiers', String(hexToBigInt(v.keySet.pinnedVerifiers)), String(VERIFIERS));
-	for (const c of v.keySet.cases) {
-		const verdict = walkKeySet(c.address, c.reads);
-		const expect = c.outcome.type === 'keys' ? { keys: c.outcome.keys.map((k) => lower(k.startsWith('0x') ? k : `0x${k}`)) }
-			: { refused: c.outcome.reason, ...(c.outcome.owner ? { owner: lower(c.outcome.owner) } : {}) };
-		check(`keySet: ${c.label}`, JSON.stringify(verdict), JSON.stringify(expect));
+	// record — A.9 item 1, A.10, A.13.10 step 2: the account's record on Ethereum, from the rules alone.
+	check('record: pinned verifiers word = parameters.json p256Verifiers', String(hexToBigInt(v.record.pinnedVerifiers)), String(VERIFIERS));
+	check('record: SafeSetup topic = keccak256 of the event', keccak256(toHex('SafeSetup(address,address[],uint256,address,address)')), v.record.safeSetupTopic);
+	for (const c of v.record.cases)
+		check(`record: ${c.label}`, JSON.stringify(normRecord(walkRecord(c.address, c.reads, c.deploymentBlock))), JSON.stringify(normRecord(c.outcome)));
+
+	// mOfN — A.3, A.5, A.7: the 2-of-3 account, its first operation, a message, the dummy.
+	{
+		const m = v.mOfN;
+		const a = deriveAccount(m.keysAsGiven, m.threshold);
+		const L = 'mOfN';
+		check(`${L} foundingOrder`, a.order, m.foundingOrder.map(lower));
+		check(`${L} saltNonce (the keys alone)`, a.saltNonce, m.saltNonce);
+		check(`${L} setupData (_threshold = 2)`, a.setupData, m.setupData);
+		check(`${L} setupDataKeccak`, a.setupDataKeccak, m.setupDataKeccak);
+		check(`${L} create2Salt`, a.create2Salt, m.create2Salt);
+		check(`${L} initCode`, a.initCode, m.initCode);
+		check(`${L} address`, a.address, m.address);
+		check(`${L} the same keys with m = 1 are another address`, deriveAccount(m.keysAsGiven, 1).address, m.addressWithThreshold1);
+		check(`${L} owners`, JSON.stringify(normSet({ owners: a.order.map((k, i) => (i === 0 ? { address: lower(C.SafeWebAuthnSharedSigner), kind: 'shared_signer', key: k } : ownerOfKey(k))), threshold: 2 })), JSON.stringify(normSet(m.owners)));
+		const signersByKey = Object.fromEntries(a.order.map((k) => [k, lower(a.verifierOf(k))]));
+		checkMOfNOperation(`${L}.userOperation`, m.userOperation, signersByKey, privOf, check);
+		check(`${L}.userOperation progress: 1 of 2, then 2 of 2`, m.userOperation.progress.map((p) => `${p.collected}/${p.threshold}`).join(','), '1/2,2/2');
+		const mm = m.message;
+		const mh = safeMessageHash(a.address, mm.chainId, mm.originalHash);
+		check(`${L}.message safeMessageHash`, mh, mm.safeMessageHash);
+		const parts = mm.assertions.map((as) => {
+			const pub = a.order.find((k) => lower(signersByKey[k]) === lower(as.verifier));
+			return { verifier: signersByKey[pub], a: webauthnAssert(privOf[pub], mh, { rpId: as.rpId, clientDataFields: as.clientDataFields }) };
+		});
+		const sig1271 = contractSignatures(parts);
+		check(`${L}.message EIP-1271 signature (2 parts)`, sig1271, mm.eip1271Signature);
+		check(`${L}.message ERC-6492 envelope`, concat([encodeAbiParameters(parseAbiParameters('address, bytes, bytes'),
+			[a.factory, a.factoryData, sig1271]), `0x${'6492'.repeat(16)}`]), mm.erc6492Signature);
+		const d = m.dummySignature;
+		check(`${L} dummy: the shared signer and the next key`, d.verifiers.map(lower), [lower(C.SafeWebAuthnSharedSigner), lower(signerProxy(a.order[1]))]);
+		check(`${L} dummy signature`, dummySignature(d.verifiers, d.rpId, d.clientDataFields), d.signature);
+	}
+
+	// keyChange — A.10: each change from the set the last one left; the refusals.
+	{
+		const k = v.keyChange;
+		for (const c of k.changes) {
+			const got = keyChange(k.address, normSet(c.before), c.change);
+			check(`keyChange "${c.label}" calls`, JSON.stringify(normCalls(got.calls ?? [])), JSON.stringify(normCalls(c.calls)));
+			check(`keyChange "${c.label}" leaves`, JSON.stringify(got.after ? normSet(got.after) : got), JSON.stringify(normSet(c.after)));
+			check(`keyChange "${c.label}" signatures needed (m before)`, c.signaturesNeeded, c.before.threshold);
+			// Always the MultiSend form (A.7), even for one call.
+			check(`keyChange "${c.label}" batch callData`, encodeFunctionData({ abi: ABI, functionName: 'executeUserOp',
+				args: [C.MultiSend, 0n, multiSendCall(c.calls.map((x) => ({ operation: 0, to: getAddress(x.to), data: x.data }))), 1] }), c.callData);
+			check(`keyChange "${c.label}" CALLs only, to the account or the signer factory`,
+				batchCalls(c.callData).every((x) => x.operation === 0 && [lower(k.address), lower(C.SafeWebAuthnSignerFactory)].includes(lower(x.to))), true);
+		}
+		const last = normSet(k.changes.at(-1).after);
+		for (const r of k.refusals)
+			check(`keyChange refused: ${r.label}`, keyChange(k.address, last, r.change).refused, r.refused);
+	}
+
+	// networkUpdate — A.10: every other network follows Ethereum.
+	{
+		const nu = v.networkUpdate;
+		const target = normSet(nu.record.current);
+		const founding = deriveAccount(nu.record.founding.keys, nu.record.founding.threshold);
+		const foundingSet = normSet({ owners: founding.order.map((key, i) => (i === 0 ? { address: lower(C.SafeWebAuthnSharedSigner), kind: 'shared_signer', key } : ownerOfKey(key))), threshold: nu.record.founding.threshold });
+		const known = [...founding.order, ...target.owners.filter((o) => o.key).map((o) => o.key)];
+		const resolve = (owners, threshold) => ({ owners: owners.map((a) => {
+			const ad = lower(a);
+			if (ad === lower(C.SafeWebAuthnSharedSigner)) return { address: ad, kind: 'shared_signer', key: founding.order[0] };
+			const key = known.find((k) => lower(signerProxy(k)) === ad);
+			return key ? { address: ad, kind: 'signer_proxy', key } : { address: ad, kind: 'other' };
+		}), threshold });
+		const same = (a, b) => JSON.stringify([...a].map(lower).sort()) === JSON.stringify([...b].map(lower).sort());
+		nu.networks.forEach((n, i) => {
+			const plan = nu.plans[i];
+			const L = `networkUpdate chain ${n.chain_id}`;
+			if (n.reading.type === 'deployed') {
+				if (same(n.reading.owners, target.owners.map((o) => o.address)) && n.reading.threshold === target.threshold) {
+					check(`${L}: in step`, plan.type, 'in_step');
+				} else {
+					const from = resolve(n.reading.owners, n.reading.threshold);
+					check(`${L}: needs updating`, plan.type, 'needs_update');
+					check(`${L}: the self-calls`, JSON.stringify(normCalls(networkDiff(founding.address, from, target))), JSON.stringify(normCalls(plan.calls)));
+					check(`${L}: signed by that network's own keys and m`, JSON.stringify(normSet(plan.signers)), JSON.stringify(normSet(from)));
+				}
+			} else {
+				check(`${L}: needs deploying and updating`, plan.type, 'needs_deploy_and_update');
+				check(`${L}: the founding initCode`, plan.init_code, founding.initCode);
+				check(`${L}: the self-calls from the founding set`, JSON.stringify(normCalls(networkDiff(founding.address, foundingSet, target))), JSON.stringify(normCalls(plan.calls)));
+				check(`${L}: signed by m founding keys`, JSON.stringify(normSet(plan.signers)), JSON.stringify(foundingSet));
+			}
+		});
+		const po = nu.polygonOperation;
+		check('networkUpdate polygonOperation initCode = the founding initCode', po.initCode, founding.initCode);
+		const calls = batchCalls(po.callData);
+		const deployPlan = nu.plans.find((p) => p.type === 'needs_deploy_and_update');
+		check('networkUpdate polygonOperation calls = the plan, then the fee leg',
+			JSON.stringify(normCalls(calls.slice(0, -1).map((c) => ({ to: c.to, data: c.data })))), JSON.stringify(normCalls(deployPlan.calls)));
+		const signersByKey = Object.fromEntries(founding.order.map((k) => [k, lower(founding.verifierOf(k))]));
+		checkMOfNOperation('networkUpdate polygonOperation', po, signersByKey, privOf, check);
 	}
 
 	// safeMessage

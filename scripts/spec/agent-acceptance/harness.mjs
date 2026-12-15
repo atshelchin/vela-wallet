@@ -423,7 +423,7 @@ async function replayOperations(w, out) {
 			out.push({ ok: sameTx && BigInt(`0x${uoe.data.slice(2 + 64, 2 + 128)}`) === 1n,
 				label: `A.13 example: eth_getLogs finds its UserOperationEvent (success) and AccountDeployed in one transaction, ${uoe?.transactionHash?.slice(0, 10)}…` });
 			if (process.env.VELA_PRINT_DEPLOY_LOGS) err(JSON.stringify({ logs, gasUsed: receipt.gasUsed }, null, 1));
-			// The example's message (A.13.11, A.13.14) verifies on chain now that the account has code there.
+			// The example's message (A.13.11, A.13.16) verifies on chain now that the account has code there.
 			const m = w.message;
 			const answer = await rpc(url, 'eth_call', m.isValidSignature.params);
 			out.push({ ok: answer === m.isValidSignature.result, label: `A.13 example: the message signature verifies on Ethereum (isValidSignature → ${answer?.slice(0, 10)})` });

@@ -433,7 +433,7 @@ operation on Ethereum, fee in ETH); the gas prices are Ethereum at block 26,149,
 `minimumAmount` is `$0.01` at $3000.12, rounded up: 3,333,200,005,334 wei. The `recipient` is the
 answering deployment's own (§4.3: from its configuration); this one is what Vela's relay at
 `https://vela-relay-cf.getvela.app` answered on 14 December 2026, the same as in VELA-ACCOUNT-001
-A.13.14. It is an example, not a value to pay to: a client pays the recipient its own quote names.
+A.13.16. It is an example, not a value to pay to: a client pays the recipient its own quote names.
 
 **The submission** — `eth_sendUserOperation [op, entryPoint, "standard"]` with the vector operation
 (`openrpc.json`, example `first-operation-on-ethereum`) is answered with its userOpHash,

@@ -912,32 +912,6 @@ export function checksumAddress(address_hex: string): string;
  */
 export function classifyRelayRejection(message: string): string;
 
-/**
- * A new installation ID from 16 random bytes.
- */
-export function clientmcpInstallationId(random: Uint8Array): string;
-
-/**
- * The site's answer: the bridge address and client token, or why not.
- */
-export function clientmcpLinkAccept(status: number, body: string): string;
-
-/**
- * Starts a sign-in: the pending sign-in to keep, with the page to open.
- * `random` is at least 64 bytes from `crypto.getRandomValues`.
- */
-export function clientmcpLinkBegin(site: string, redirect_uri: string, label: string, installation: string, random: Uint8Array, now_ms: number): string;
-
-/**
- * The one request that trades the code: `{url, body}`, POSTed as JSON.
- */
-export function clientmcpLinkExchange(pending_json: string, code: string): string;
-
-/**
- * The code in the address the browser came back to, if it is this sign-in's.
- */
-export function clientmcpLinkReturned(pending_json: string, url: string, now_ms: number): string;
-
 export function computeSafeAddress(x: Uint8Array, y: Uint8Array): SafeAddressInfo;
 
 /**
@@ -1313,74 +1287,19 @@ export function incomingScanWindows(ask_json: string): string;
 export function initCodeForAccount(account: string, key_hexes_json: string): string;
 
 /**
- * `vela_advise`: the agent's opinion, sanitized and bound to a review digest.
- */
-export function intentAdvice(input_json: string): string;
-
-/**
- * How an opinion on the sheet stands now — its digest, and the fee it was
- * given for against the fee on screen.
- */
-export function intentAdviceStanding(input_json: string): string;
-
-/**
- * Why an agent may not read what `vela_review` (`operation` absent) or
- * `vela_wait` (`operation`) would answer: a reason's JSON, or `null`.
- */
-export function intentAgentReads(world_json: string, operation?: string | null): string;
-
-/**
- * `vela_state`: the wallet as an agent reads it.
- */
-export function intentAgentState(world_json: string, page: string, approvals_json: string, activity_json: string): string;
-
-/**
- * What an agent's request changes, for its approval: the network, URL or
- * record the action's name does not say (a JSON string, or `null`).
- */
-export function intentApprovalDetail(action_json: string): string;
-
-/**
- * What an agent's request changes, for its approval, with what the wallet
- * knows around it (`world_json`, as for `intentExamine`).
- */
-export function intentApprovalDetailIn(action_json: string, world_json: string): string;
-
-/**
  * What was true when the call began.
  */
 export function intentBaseline(action_json: string, world_json: string): string;
 
 /**
- * Every action, with how much it matters and who may ask for it.
+ * Whether the action's input is well formed: `null`, or why it is refused.
  */
-export function intentCatalog(): string;
-
-/**
- * Whether `actor` may ask for the action, and whether its input is well formed.
- */
-export function intentCheck(actor: string, action_json: string, grants_json: string): string;
+export function intentCheck(action_json: string): string;
 
 /**
  * Does what the action names exist, and is it already so?
  */
 export function intentExamine(action_json: string, world_json: string): string;
-
-/**
- * Where a transfer stands now.
- */
-export function intentOperationProgress(progress_json: string, send_json: string, ceremony_json: string, tracker_json: string): string;
-
-/**
- * `vela_review`: what the person is being asked to sign.
- */
-export function intentReview(input_json: string): string;
-
-/**
- * Where the action's change is seen: the screen to open once an agent's
- * request is done (a screen's JSON, or `null`).
- */
-export function intentShows(action_json: string): string;
 
 /**
  * Has the change held? `{ verdict, baseline }`.
@@ -2425,11 +2344,6 @@ export interface InitOutput {
     readonly clearsigningcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly clearsigningcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly clearsigningcore_view: (a: number) => [number, number, number, number];
-    readonly clientmcpInstallationId: (a: number, b: number) => [number, number];
-    readonly clientmcpLinkAccept: (a: number, b: number, c: number) => [number, number];
-    readonly clientmcpLinkBegin: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
-    readonly clientmcpLinkExchange: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly clientmcpLinkReturned: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly computeSafeAddress: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly computeSafeAddressMulti: (a: number, b: number) => [number, number, number];
     readonly computeSelector: (a: number, b: number) => [number, number, number, number];
@@ -2548,19 +2462,9 @@ export interface InitOutput {
     readonly incomingScanPlan: (a: number, b: number) => [number, number];
     readonly incomingScanWindows: (a: number, b: number) => [number, number];
     readonly initCodeForAccount: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly intentAdvice: (a: number, b: number) => [number, number];
-    readonly intentAdviceStanding: (a: number, b: number) => [number, number];
-    readonly intentAgentReads: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly intentAgentState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
-    readonly intentApprovalDetail: (a: number, b: number) => [number, number];
-    readonly intentApprovalDetailIn: (a: number, b: number, c: number, d: number) => [number, number];
     readonly intentBaseline: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly intentCatalog: () => [number, number];
-    readonly intentCheck: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly intentCheck: (a: number, b: number) => [number, number];
     readonly intentExamine: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly intentOperationProgress: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
-    readonly intentReview: (a: number, b: number) => [number, number];
-    readonly intentShows: (a: number, b: number) => [number, number];
     readonly intentVerdict: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly intentWorldNeeds: (a: number, b: number) => [number, number];
     readonly isLocalhostHttp: (a: number, b: number) => number;

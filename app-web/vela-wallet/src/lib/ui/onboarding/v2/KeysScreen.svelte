@@ -68,6 +68,16 @@
 		onSignThis?: boolean;
 		onCancel?: () => void;
 		/**
+		 * Spec 112 (D1): the core's `CreateView.threshold` ("Signatures
+		 * needed", m), whether the control is drawn (`threshold_shown`: two or
+		 * more keys) and its bound (`threshold_max`, n). Nothing is decided
+		 * here: the core clamps and refuses.
+		 */
+		threshold?: number;
+		thresholdShown?: boolean;
+		thresholdMax?: number;
+		onThreshold?: (m: number) => void;
+		/**
 		 * The core's status line (`CreateView.status`), in words: a passkey that
 		 * was not made says so here, on the screen it returns to — never a
 		 * highlighted button and nothing else (r4a onboarding note).
@@ -95,6 +105,10 @@
 		canCancel = false,
 		onSignThis = false,
 		onCancel,
+		threshold = 1,
+		thresholdShown = false,
+		thresholdMax = 1,
+		onThreshold,
 		statusText
 	}: Props = $props();
 
@@ -224,6 +238,47 @@
 		</ul>
 	</div>
 
+	{#if thresholdShown}
+		<!--
+			Spec 112 (D1): how many of the keys must approve. 1 by default — any
+			one key, as every wallet before; the address commits to it.
+		-->
+		<div class="threshold" data-testid="create-threshold">
+			<div class="threshold-head">
+				<span class="label" id="threshold-label"
+					>{strings('onboarding.create.threshold.label')}</span
+				>
+				<div class="stepper" role="group" aria-labelledby="threshold-label">
+					<button
+						type="button"
+						class="step"
+						disabled={busy || threshold <= 1}
+						aria-label="−"
+						data-testid="create-threshold-down"
+						onclick={() => onThreshold?.(threshold - 1)}>−</button
+					>
+					<output class="value" aria-live="polite" data-testid="create-threshold-value"
+						>{threshold}</output
+					>
+					<button
+						type="button"
+						class="step"
+						disabled={busy || threshold >= thresholdMax}
+						aria-label="+"
+						data-testid="create-threshold-up"
+						onclick={() => onThreshold?.(threshold + 1)}>+</button
+					>
+				</div>
+			</div>
+			<p class="threshold-line" data-testid="create-threshold-line">
+				{threshold <= 1
+					? strings('onboarding.create.threshold.anyOne', { n: thresholdMax })
+					: strings('onboarding.create.threshold.several', { m: threshold, n: thresholdMax })}
+			</p>
+			<p class="threshold-note">{strings('onboarding.create.threshold.note')}</p>
+		</div>
+	{/if}
+
 	<!--
 		ONE add affordance (issue 475): the core's heading over the three
 		places. With no key yet it is a plain heading and the places stand open
@@ -284,6 +339,62 @@
 </section>
 
 <style>
+	.threshold {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+
+	.threshold-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.stepper {
+		display: flex;
+		align-items: center;
+		gap: var(--space-md);
+	}
+
+	.step {
+		width: var(--space-4xl);
+		height: var(--space-4xl);
+		border: var(--border-hairline) solid var(--color-border-strong);
+		border-radius: var(--radius-full);
+		background: var(--color-bg-raised);
+		color: var(--color-fg-base);
+		font-family: var(--font-ui);
+		font-size: var(--text-lg);
+		cursor: pointer;
+	}
+
+	.step:disabled {
+		color: var(--color-fg-muted);
+		cursor: default;
+	}
+
+	.value {
+		min-width: var(--space-xl);
+		color: var(--color-fg-base);
+		font-family: var(--font-mono);
+		font-size: calc(var(--text-lg) * var(--text-scale, 1));
+		text-align: center;
+	}
+
+	.threshold-line {
+		margin: 0;
+		color: var(--color-fg-base);
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+	}
+
+	.threshold-note {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		line-height: var(--leading-normal);
+	}
+
 	.waiting {
 		margin: 0;
 		color: var(--color-fg-muted);

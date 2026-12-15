@@ -849,6 +849,12 @@ export interface SignThisKept {
 	 * The core takes an answer only from that origin; absent is Vela's own.
 	 */
 	endpoint?: string;
+	/**
+	 * The request was given to the person by hand (pasted on another device,
+	 * CHANNELS §4): its answer is held to whichever pinned deployment its
+	 * signed origin names.
+	 */
+	byHand?: boolean;
 }
 
 /** Which SignThis: a web endpoint, or the SignThis extension (`SignThisChannel`). */
@@ -860,8 +866,22 @@ function sentRequest(kept: SignThisKept) {
 		kind: kept.kind,
 		request: kept.request,
 		channel: kept.channel ?? 'web',
-		endpoint: (kept.channel ?? 'web') === 'web' ? kept.endpoint : undefined
+		endpoint: (kept.channel ?? 'web') === 'web' ? kept.endpoint : undefined,
+		byHand: kept.byHand === true
 	};
+}
+
+/** The paste text of a kept request (CHANNELS §4). */
+export function signThisPasteRequestText(kept: SignThisKept): string {
+	return wasm.signThisPasteRequestText(JSON.stringify(sentRequest(kept)));
+}
+
+/**
+ * A pasted text, read strictly: `{answer, id}`; throws `not_an_answer` |
+ * `unreadable`.
+ */
+export function signThisReadPasteAnswer(text: string): { answer: string; id: string } {
+	return JSON.parse(wasm.signThisReadPasteAnswer(text)) as { answer: string; id: string };
 }
 
 /** The deployments this build accepts an answer from (`signthis::pins`). */

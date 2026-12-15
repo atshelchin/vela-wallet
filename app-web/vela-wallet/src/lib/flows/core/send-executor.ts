@@ -52,6 +52,7 @@ import {
 	PageDeclinedError,
 	PageSignFailedError,
 	signChallenge,
+	signChallengeCollected,
 	VenueBlockedError
 } from '#lib/signing/sign-challenge.ts';
 import { addCustomNetworkByChainId } from '#lib/services/add-network.svelte.ts';
@@ -70,6 +71,7 @@ import {
 	type SubmitResult
 } from '#lib/services/safe-transaction.ts';
 import { findAccountByAddress, findAccountByCredentialId } from '#lib/services/accounts.ts';
+import { collectionFor } from '#lib/services/signers.ts';
 import { deleteTransactions, saveTransactions, updateTransactions } from '#lib/services/records.ts';
 import {
 	noteSubmitFacts,
@@ -605,6 +607,23 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 						// The passkey sheet is opening — the core moves to 'signing' here,
 						// exactly where `setTxStatus('signing')` sat.
 						ports.signingStarted();
+						// Spec 112: an account that does not sign plainly collects the
+						// signatures its owners on this network need, key by key.
+						const collection = collectionFor(
+							op.account,
+							op.chain_id,
+							toSign ? { userOp: toSign.userOp } : null
+						);
+						if (collection !== null && toSign) {
+							const collected = await signChallengeCollected(challenge, signer, toSign, collection);
+							return {
+								signature: fromHex(collected.signatureHex),
+								authenticatorData: fromHex(collected.authenticatorDataHex),
+								clientDataJSON: fromHex(collected.clientDataJSONHex),
+								credentialId: collected.credentialId,
+								encodedSignature: collected.encodedSignature
+							};
+						}
 						// The operation rides along: an account that reviews and signs on
 						// its trusted page is handed it there (R7).
 						const assertion = await signChallenge(challenge, signer, toSign);

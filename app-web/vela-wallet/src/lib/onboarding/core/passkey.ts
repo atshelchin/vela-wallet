@@ -96,6 +96,11 @@ export type Assertion = {
 	clientDataJSONHex: string;
 	authenticatorAttachment: string;
 	userIdHex?: string;
+	/**
+	 * Spec 112: the key it verified under (SignThis's accept names it), so a
+	 * signature collected key by key is counted by key.
+	 */
+	publicKeyHex?: string;
 };
 
 /**

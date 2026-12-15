@@ -53,6 +53,8 @@ import {
 	userOpValidityWindow,
 	initCodeForAccount
 } from '#lib/core/kernels.ts';
+import { dummySignature, userOpValidityWindowFor } from '#lib/core/keys.ts';
+import { ensureSigners, signersKept } from './signers';
 import { rpcCall } from './rpc-adapter';
 import { maybeDeliveredOf, PoolFailedError } from './rpc-pool';
 import { refusedByThisBuild } from './production-guard';
@@ -130,8 +132,19 @@ export interface UserOperation {
  * core's rule (`userOpValidityWindow`): validAfter 0, validUntil now + 30
  * minutes. Every attempt stamps again, so a re-sign has its own window.
  */
-export function stampValidity(userOp: UserOperation, nowMs: number = Date.now()): void {
-	const { validAfter, validUntil } = userOpValidityWindow(nowMs);
+export function stampValidity(
+	userOp: UserOperation,
+	nowMs: number = Date.now(),
+	chainId?: number
+): void {
+	// Spec 112 (K10): an account whose signers there need more than one
+	// signature gets the longer window (up to a day, the deadline shown);
+	// every other account the 30 minutes it always had.
+	const signers = chainId === undefined ? null : signersKept(userOp.sender, chainId);
+	const { validAfter, validUntil } =
+		signers !== null && signers.threshold > 1
+			? userOpValidityWindowFor(nowMs, signers.threshold)
+			: userOpValidityWindow(nowMs);
 	userOp.validAfter = validAfter;
 	userOp.validUntil = validUntil;
 }
@@ -222,6 +235,12 @@ export type SignFn = ((
 	/** Which credential produced the assertion — a multi-key wallet's signer
 	 *  identity. Absent ⇒ the wallet's first (shared-signer) key. */
 	credentialId?: string;
+	/**
+	 * Spec 112: the whole `signature` (window and m parts, `0x` hex) when it
+	 * was collected key by key — used as it is. Absent: the one assertion
+	 * above is encoded as it always was.
+	 */
+	encodedSignature?: string;
 }>) & { beforePost?: BeforePost; beforeSign?: BeforeSign };
 
 /**
@@ -882,6 +901,8 @@ async function estimateTempoFee(
 	batchCalls?: { to: string; value?: string; data?: string }[],
 	feeToken: string = TEMPO_DEFAULT_FEE_TOKEN
 ): Promise<TransactionFeeEstimate> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(from, chainId);
 	const [deployed, { gasPrice }, info] = await Promise.all([
 		isDeployed(from, chainId),
 		getGasPrices(chainId),
@@ -933,7 +954,7 @@ async function estimateTempoFee(
 				maxFeePerGas: 0n,
 				maxPriorityFeePerGas: 0n,
 				paymasterAndData: new Uint8Array(0),
-				signature: buildDummySignature()
+				signature: buildDummySignature(from, chainId)
 			};
 			const est = await estimateGas(dummyOp, chainId);
 			expectedGas = bigintMax(
@@ -1003,6 +1024,8 @@ export async function estimateTransactionFee(
 	// its full key set — a single key would derive the WRONG initCode.
 	publicKeyHex?: WalletSigner
 ): Promise<TransactionFeeEstimate> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(from, chainId);
 	// Tempo pays gas in a stablecoin, not the native coin — separate model. Forward the tx so a
 	// dApp contract call is quoted off its REAL gas, not a transfer-sized default. The visible
 	// fee asset remains a normal ERC-20; only Tempo's outer transaction envelope differs.
@@ -1137,7 +1160,7 @@ export async function estimateTransactionFee(
 		// A Safe that does not exist yet has nonce 0 and its real initCode. A
 		// deployed Safe carries its current EntryPoint nonce.
 		const verificationGas = deployed ? VERIFICATION_GAS_DEPLOYED : VERIFICATION_GAS_UNDEPLOYED;
-		const dummySig = buildDummySignature();
+		const dummySig = buildDummySignature(from, chainId);
 		const dummyOp: UserOperation = {
 			sender: from,
 			nonce: estimateAccount.nonce,
@@ -1695,6 +1718,8 @@ async function runUserOpGasSimulation(params: {
 	calls: { to: string; value: string; data: string }[];
 	publicKeyHex?: WalletSigner;
 }): Promise<UserOpGasSimulation> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(params.account, params.chainId);
 	const { chainId, account, deployed, calls, publicKeyHex } = params;
 
 	let nonce: string;
@@ -1739,7 +1764,7 @@ async function runUserOpGasSimulation(params: {
 				maxFeePerGas: 0n,
 				maxPriorityFeePerGas: 0n,
 				paymasterAndData: new Uint8Array(0),
-				signature: buildDummySignature()
+				signature: buildDummySignature(account, chainId)
 			},
 			chainId
 		);
@@ -1928,6 +1953,8 @@ async function sendUserOpTempo(
 	quotedFee?: QuotedInBandFee,
 	review: OperationReview | null = null
 ): Promise<SubmitResult> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(safeAddress, chainId);
 	await verifyChainReady(chainId);
 
 	// The reimbursement recipient: the bundler's per-Safe EOA (which pays the outer
@@ -1987,7 +2014,7 @@ async function sendUserOpTempo(
 		maxFeePerGas: 0n, // Tempo: zero native gas accounting (avoids AA21)
 		maxPriorityFeePerGas: 0n,
 		paymasterAndData: new Uint8Array(0),
-		signature: buildDummySignature()
+		signature: buildDummySignature(safeAddress, chainId)
 	};
 
 	// The bundler's own un-padded estimate (verification + call + preVerification) tracks the
@@ -2059,7 +2086,7 @@ async function sendUserOpTempo(
 	// stablecoin to charge for the outer 0x76. The core rebuilds the batch from the
 	// calls and the reimbursement it was shown and attests the hash first (spec 028
 	// Phase 8); an assertion over any other challenge is discarded.
-	stampValidity(userOp); // §35: just before the hash
+	stampValidity(userOp, Date.now(), chainId); // §35: just before the hash
 	const safeOpHash = attestedSafeOpHash(
 		userOp,
 		chainId,
@@ -2073,19 +2100,7 @@ async function sendUserOpTempo(
 	);
 	const assertion = await signFn(safeOpHash, operationToSign(userOp, innerCalls));
 	assertChallengeSigned(assertion.clientDataJSON, safeOpHash);
-	const rawSig = derSignatureToRaw(assertion.signature);
-	if (!rawSig) {
-		throw new Error('Failed to create signature: DER to raw conversion failed');
-	}
-	const clientDataFields = extractClientDataFields(assertion.clientDataJSON);
-	userOp.signature = buildUserOpSignature(
-		{ validAfter: userOp.validAfter ?? 0n, validUntil: userOp.validUntil ?? 0n },
-		assertion.authenticatorData,
-		clientDataFields,
-		rawSig.slice(0, 32),
-		rawSig.slice(32),
-		signerAddressFor(publicKeyHex, assertion.credentialId ?? null)
-	);
+	userOp.signature = assembledSignature(userOp, assertion, publicKeyHex);
 
 	return submitSigned(
 		userOp,
@@ -2134,6 +2149,8 @@ export async function estimateInBandBasisGas(
 	gasFeeToken: string | null,
 	chainId: number
 ): Promise<bigint> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(safeAddress, chainId);
 	// A nonce failure is not permission to simulate as nonce 0.
 	const nonce = await getNonce(safeAddress, chainId);
 	const userOp: UserOperation = {
@@ -2152,7 +2169,7 @@ export async function estimateInBandBasisGas(
 		maxFeePerGas: 0n,
 		maxPriorityFeePerGas: 0n,
 		paymasterAndData: new Uint8Array(0),
-		signature: buildDummySignature()
+		signature: buildDummySignature(safeAddress, chainId)
 	};
 	const est = await estimateGas(userOp, chainId);
 	return est.verificationGasLimit + est.callGasLimit + est.preVerificationGas;
@@ -2187,6 +2204,8 @@ async function sendUserOpInBand(
 	/** The gas the confirmed fee was priced on (`PreparedInBandGas`). */
 	prepared: PreparedInBandGas | null = null
 ): Promise<SubmitResult> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(safeAddress, chainId);
 	await verifyChainReady(chainId);
 
 	_gasPriceCache.delete(chainId);
@@ -2233,7 +2252,7 @@ async function sendUserOpInBand(
 		maxFeePerGas: 0n, // in-band: zero native gas accounting (prefund no-op)
 		maxPriorityFeePerGas: 0n,
 		paymasterAndData: new Uint8Array(0),
-		signature: buildDummySignature()
+		signature: buildDummySignature(safeAddress, chainId)
 	};
 
 	// A batch carrying a real contract call (not just transfers) can burn far more than the
@@ -2351,7 +2370,7 @@ async function sendUserOpInBand(
 	// is Tempo-envelope-specific; the generic outer tx is a native raw tx. The core
 	// rebuilds the batch from the calls and the displayed fee and attests the hash
 	// first (spec 028 Phase 8); an assertion over any other challenge is discarded.
-	stampValidity(userOp); // §35: just before the hash
+	stampValidity(userOp, Date.now(), chainId); // §35: just before the hash
 	const safeOpHash = attestedSafeOpHash(
 		userOp,
 		chainId,
@@ -2365,19 +2384,7 @@ async function sendUserOpInBand(
 	);
 	const assertion = await signFn(safeOpHash, operationToSign(userOp, innerCalls));
 	assertChallengeSigned(assertion.clientDataJSON, safeOpHash);
-	const rawSig = derSignatureToRaw(assertion.signature);
-	if (!rawSig) {
-		throw new Error('Failed to create signature: DER to raw conversion failed');
-	}
-	const clientDataFields = extractClientDataFields(assertion.clientDataJSON);
-	userOp.signature = buildUserOpSignature(
-		{ validAfter: userOp.validAfter ?? 0n, validUntil: userOp.validUntil ?? 0n },
-		assertion.authenticatorData,
-		clientDataFields,
-		rawSig.slice(0, 32),
-		rawSig.slice(32),
-		signerAddressFor(publicKeyHex, assertion.credentialId ?? null)
-	);
+	userOp.signature = assembledSignature(userOp, assertion, publicKeyHex);
 
 	return submitSigned(userOp, chainId, safeAddress, undefined, quotedFee?.tier, signFn.beforePost);
 }
@@ -2743,6 +2750,33 @@ export function buildUserOpSignature(
 }
 
 /**
+ * The operation's `signature` from what the sign function returned: the
+ * core's m-part encoding when the signature was collected key by key (spec
+ * 112, `signatureProgress` checked each part and put them together), else
+ * the one assertion encoded as it always was.
+ */
+function assembledSignature(
+	userOp: UserOperation,
+	assertion: Awaited<ReturnType<SignFn>>,
+	publicKeyHex: WalletSigner
+): Uint8Array {
+	if (assertion.encodedSignature) return fromHex(stripHexPrefix(assertion.encodedSignature));
+	const rawSig = derSignatureToRaw(assertion.signature);
+	if (!rawSig) {
+		throw new Error('Failed to create signature: DER to raw conversion failed');
+	}
+	const clientDataFields = extractClientDataFields(assertion.clientDataJSON);
+	return buildUserOpSignature(
+		{ validAfter: userOp.validAfter ?? 0n, validUntil: userOp.validUntil ?? 0n },
+		assertion.authenticatorData,
+		clientDataFields,
+		rawSig.slice(0, 32),
+		rawSig.slice(32),
+		signerAddressFor(publicKeyHex, assertion.credentialId ?? null)
+	);
+}
+
+/**
  * Build contract signature for EIP-1271 isValidSignature (dApp signing context).
  *
  * Same as buildUserOpSignature but WITHOUT the 12-byte validity padding,
@@ -2831,7 +2865,24 @@ function abiEncodeWebAuthnSig(
 }
 
 /** Build a dummy signature for gas estimation. */
-function buildDummySignature(): Uint8Array {
+function buildDummySignature(account?: string, chainId?: number): Uint8Array {
+	// Spec 112 (B6): m parts for an account whose signers on this network the
+	// signing will read — the verifiers of m keys that can sign there. An
+	// account that signs plainly keeps the historical dummy byte for byte.
+	const signers =
+		account !== undefined && chainId !== undefined ? signersKept(account, chainId) : null;
+	if (signers !== null) {
+		return fromHex(
+			stripHexPrefix(
+				dummySignature({
+					signers,
+					rpId: 'getvela.app',
+					clientDataFields: '"origin":"https://getvela.app","crossOrigin":false',
+					forOperation: true
+				})
+			)
+		);
+	}
 	// Match a real assertion's 37-byte shape exactly:
 	// rpIdHash(32) | flags(UP|UV) | signatureCounter(4). The previous sentinel
 	// placed 0x01 inside rpIdHash and left the flags byte at zero, so a bundler

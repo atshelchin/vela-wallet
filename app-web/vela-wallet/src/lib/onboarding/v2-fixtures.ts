@@ -122,6 +122,10 @@ function base(
 		address: null,
 		can_go_back: true,
 		keys: [],
+		// Spec 112: "Signatures needed" — 1, drawn from the second key on.
+		threshold: 1,
+		threshold_shown: false,
+		threshold_max: 0,
 		can_add_key: false,
 		can_finish: false,
 		needs_second_key: false,

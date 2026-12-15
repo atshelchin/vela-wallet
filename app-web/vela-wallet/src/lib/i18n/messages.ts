@@ -156,7 +156,12 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.methodHybridSignInBody',
 	'onboarding.create.methodHybridUnavailable',
 	'onboarding.create.methodSecurityKeyTitle',
-	'onboarding.create.methodSecurityKeyBody'
+	'onboarding.create.methodSecurityKeyBody',
+	// Spec 112 (D1): "Signatures needed", from the second key on.
+	'onboarding.create.threshold.label',
+	'onboarding.create.threshold.anyOne',
+	'onboarding.create.threshold.several',
+	'onboarding.create.threshold.note'
 ] as const;
 
 /** The progress, retry and done screens (spec 019). */

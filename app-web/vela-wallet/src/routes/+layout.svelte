@@ -14,6 +14,8 @@
 	import { invalidateAllPools } from '#lib/services/rpc-pool.ts';
 	import ParallelSpaceBadge from '#lib/dev/ParallelSpaceBadge.svelte';
 	import NoticeToastHost from '#lib/ui/NoticeToastHost.svelte';
+	import { multiSign } from '#lib/signing/multi-sign.svelte.ts';
+	import type { SigningMessages } from '#lib/signing/messages.ts';
 	import { parallelFlagSet } from '#lib/dev/parallel-flag.svelte.ts';
 	import NetworkSpaceLayer from '#lib/network-space/NetworkSpaceLayer.svelte';
 	import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
@@ -69,6 +71,11 @@
 		document.documentElement.lang = known;
 		document.documentElement.dir = textDirectionOf(known);
 	});
+
+	/** Spec 112: the words of the key-by-key sheet, from the page that signs (wallet, dApp, settings). */
+	const multiSignWords = $derived(
+		(page.data as { signingMessages?: SigningMessages } | undefined)?.signingMessages?.multi ?? null
+	);
 
 	const parallelHref = $derived(resolve('/[locale]/parallel', { locale }));
 
@@ -228,6 +235,12 @@
 	<!-- The app's notice (a node of the person's that stopped answering) is
 	     said here, on whatever page the person went on to. -->
 	<NoticeToastHost />
+	<!-- Spec 112 (K9): a signature that needs more than one key, wherever it was asked. -->
+	{#if multiSign.current && multiSignWords}
+		{#await import('#lib/signing/ui/MultiSignSheet.svelte') then { default: MultiSignSheet }}
+			<MultiSignSheet view={multiSign.current} messages={multiSignWords} />
+		{/await}
+	{/if}
 
 	{#if launching}
 		<LaunchAnimation

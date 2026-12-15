@@ -305,6 +305,10 @@
 			canCancel={view.can_cancel}
 			onSignThis={keysOnSignThis}
 			onCancel={() => send({ type: 'cancel_pending' })}
+			threshold={view.threshold}
+			thresholdShown={view.threshold_shown}
+			thresholdMax={view.threshold_max}
+			onThreshold={(threshold) => send({ type: 'threshold_changed', threshold })}
 			{statusText}
 		/>
 	{:else if screen === 'progress'}

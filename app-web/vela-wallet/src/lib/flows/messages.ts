@@ -87,6 +87,9 @@ export const WALLET_FLOW_KEYS = [
 	'receive.unconfirmed.checking',
 	'receive.refuted.title',
 	'receive.refuted.body',
+	// Spec 112 (K7): a network not in step with Ethereum's record of the keys.
+	'receive.notInStep.title',
+	'receive.notInStep.body',
 	// Spec 111 B14: Receive before the wallet is saved to Ethereum — Ethereum
 	// only (the owner's words, `pre_activation`'s keys), the other networks'
 	// "opens once saved to Ethereum", and the storage line. The gate's "can't

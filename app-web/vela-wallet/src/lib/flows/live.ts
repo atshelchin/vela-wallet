@@ -167,6 +167,11 @@ export interface FlowsLiveInputs {
 	 * Receive as ever.
 	 */
 	receiveScope?: { pre: PreActivation };
+	/**
+	 * Spec 112 (K7): whether the network Receive shows is out of step with
+	 * Ethereum's record (`receive-step.svelte.ts`). Absent or `false`: nothing said.
+	 */
+	receiveNotInStep?: (chainId: number) => boolean;
 }
 
 /**
@@ -188,6 +193,22 @@ export function receiveNoticeOf(
 	const lines = [word(pre.receive_line_key)];
 	if (pre.storage_key) lines.push(word(pre.storage_key));
 	return { title: word(pre.receive_title_key), lines: lines.filter((l) => l !== '') };
+}
+
+/**
+ * Spec 112 (K7): the short warning on a network not in step with Ethereum's
+ * record. `undefined` when it is (or nothing can be said).
+ */
+export function notInStepNoticeOf(
+	chainId: number,
+	inputs: Pick<FlowsLiveInputs, 'receiveNotInStep' | 'fm'>
+): ReceiveNoticeModel | undefined {
+	const fm = inputs.fm as Record<string, string> | undefined;
+	if (fm === undefined || inputs.receiveNotInStep?.(chainId) !== true) return undefined;
+	return {
+		title: fm['receive.notInStep.title'] ?? '',
+		lines: [fm['receive.notInStep.body'] ?? ''].filter((line) => line !== '')
+	};
 }
 
 /**
@@ -453,7 +474,7 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 	// Ethereum — its words in the code's place (a held token's code, or the
 	// sidebar's filter, can name another chain).
 	const scope = inputs.receiveScope;
-	const notice = receiveNoticeOf(scope, inputs.fm);
+	const notice = receiveNoticeOf(scope, inputs.fm) ?? notInStepNoticeOf(chainId, inputs);
 	if (scope !== undefined && notice !== undefined && chainId !== scope.pre.receive_chain_id) {
 		const {
 			code: _code,

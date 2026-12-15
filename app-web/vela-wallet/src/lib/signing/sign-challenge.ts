@@ -35,10 +35,23 @@
 import {
 	signingPlan,
 	signThisAccept,
+	signThisPasteRequestText,
+	signThisReadPasteAnswer,
 	signThisSignatureRequest,
 	toHex,
-	type SignerKey
+	type SignerKey,
+	type SignThisKept
 } from '#lib/core/kernels.ts';
+import {
+	accountWithCredential,
+	signatureProgress,
+	type OwnerSet,
+	type SignatureProgress
+} from '#lib/core/keys.ts';
+import type { CollectedAssertion } from '#lib/core/generated/CollectedAssertion.ts';
+import type { SignatureUse } from '#lib/core/generated/SignatureUse.ts';
+import { session } from '#lib/session/core/session.svelte.ts';
+import { multiSign, type MultiSignView } from './multi-sign.svelte';
 import type { KeyMethod } from '#lib/core/generated/KeyMethod.ts';
 import type { PageFailure } from '#lib/core/generated/PageFailure.ts';
 import type { KeyRoute } from '#lib/core/generated/KeyRoute.ts';
@@ -270,7 +283,14 @@ async function signOnSignThis(
 	signer: ChallengeSigner,
 	name: string,
 	plan: NonNullable<ReturnType<typeof signingPlan>>,
-	operation: OperationForPage | undefined
+	operation: OperationForPage | undefined,
+	/**
+	 * Spec 112: one key of several — the credentials this request names (the
+	 * keys still missing that this device knows by id; none when one of them
+	 * it knows by its public key only), and whether the sign-in key's route
+	 * applies (it is among them). Absent: the request as it always was.
+	 */
+	only?: { credentialIdsHex: string[]; useKeyRoute: boolean }
 ): Promise<Assertion> {
 	const { method, params, origin, chainId } = signer.request;
 	if (OPERATION_METHODS.has(method) && operation === undefined) {
@@ -299,8 +319,8 @@ async function signOnSignThis(
 							chainId,
 							account: signer.account,
 							accountName: name,
-							credentialIdsHex: signer.keys.map((k) => k.credentialId),
-							keyRoute: plan.key ?? undefined,
+							credentialIdsHex: only?.credentialIdsHex ?? signer.keys.map((k) => k.credentialId),
+							keyRoute: only && !only.useKeyRoute ? undefined : (plan.key ?? undefined),
 							userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
 							calls: OPERATION_METHODS.has(method) ? operation?.calls : [],
 							rpId: plan.domain,
@@ -357,4 +377,246 @@ function signAsBefore(challenge: Uint8Array, signer: ChallengeSigner): Promise<A
 export function cancelChallenge(): void {
 	cancelSign();
 	if (signThisSession.current?.kind === 'signature') signThisSession.current.cancel();
+}
+
+// ---------------------------------------------------------------------------
+// Spec 112: m signatures, one key at a time
+// ---------------------------------------------------------------------------
+
+/** What a signature collected key by key is for, and who checks it. */
+export interface Collection {
+	/** `user_operation` (its window) or `safe_message`. */
+	use: SignatureUse;
+	/** The owners and m that check it on the operation's network (or the founding set where undeployed). */
+	signers: OwnerSet;
+	/** Not yet updated on that network: the founding keys sign (K6). */
+	foundingSigns: boolean;
+}
+
+/** The person chose "Start over" while signatures were being collected. */
+export class CollectionAbandonedError extends PageDeclinedError {
+	constructor() {
+		super();
+		this.name = 'CollectionAbandonedError';
+	}
+}
+
+const strip0x = (hex: string) => (hex.startsWith('0x') ? hex.slice(2) : hex);
+const norm = (key: string) => {
+	const body = strip0x(key.trim()).toLowerCase();
+	return body.length === 128 ? `04${body}` : body;
+};
+
+/**
+ * Sign `challenge` with m of `collection.signers`' keys, one SignThis request
+ * per key — each naming the keys still missing — and return the first
+ * assertion with the whole signature the core put together
+ * (`encodedSignature`: the window and the m parts, or the EIP-1271 parts).
+ *
+ * The first key is asked exactly as a one-key signature is (the press that
+ * confirmed opened its window). While more are needed the sheet shows "k of m
+ * signed" and waits for the person: another key here (SignThis opens in that
+ * press), a key on another device (the request as text, its answer pasted
+ * back, CHANNELS §4), or Start over. Every answer is checked by SignThis's
+ * rules 1–8 (`signThisAccept`) and then by `signatureProgress` against the
+ * keys of THIS network; one that does not count says so and is not used.
+ */
+export async function signChallengeCollected(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	operation: OperationForPage | undefined,
+	collection: Collection
+): Promise<Assertion & { encodedSignature: string }> {
+	const record = loadAccounts().find(
+		(account) => account.address.toLowerCase() === signer.account.toLowerCase()
+	);
+	const plan = record === undefined ? null : signingPlan(record);
+	if (record === undefined || plan === null) {
+		markAccountNotHere(signer.account);
+		throw new AccountNotHereError();
+	}
+	clearAccountNotHere();
+	const route = routeHere(record, signer.request.method);
+	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
+	const onSignThis = route?.type === 'signthis';
+	if (!onSignThis && (route === null || signsForVelaHere())) {
+		throw new PageSignFailedError('unsupported', route?.type ?? signer.request.method);
+	}
+	// Every key this device holds for the account, by id where it knows one:
+	// a key added on another device is known by its public key only, and
+	// SignThis's accept finds it by its signature (B12).
+	const rows =
+		record.keys.length > 0
+			? record.keys.map((k) => ({ credentialId: k.credential_id, publicKeyHex: k.public_key_hex }))
+			: [{ credentialId: record.id, publicKeyHex: record.public_key_hex }];
+	const keys = rows.map((row) => ({ ...row, publicKeyHex: norm(row.publicKeyHex) }));
+	const idOf = (key: string) => keys.find((k) => k.publicKeyHex === key)?.credentialId ?? '';
+	const challengeHex = toHex(challenge);
+	const assertions: CollectedAssertion[] = [];
+	let first: Assertion | null = null;
+	let progress: SignatureProgress = signatureProgress({
+		use: collection.use,
+		challenge: challengeHex,
+		signers: collection.signers,
+		assertions
+	});
+	const deadlineMs =
+		collection.use.type === 'user_operation' && collection.signers.threshold > 1
+			? collection.use.valid_until * 1000
+			: null;
+	const view = (over: Partial<MultiSignView> = {}): MultiSignView => ({
+		threshold: progress.threshold,
+		collected: progress.collected,
+		deadlineMs,
+		busy: false,
+		notice: null,
+		requestText: multiSign.current?.requestText ?? null,
+		foundingSigns: collection.foundingSigns,
+		onSignThis,
+		...over
+	});
+	/** The request for the keys still missing, as SignThis names them. */
+	const missing = () => {
+		const ids = progress.missing_keys.map(idOf);
+		const unnamed = ids.some((id) => id === '');
+		const signInKey = plan.key?.credential_id ?? '';
+		return {
+			credentialIdsHex: unnamed ? [] : ids,
+			useKeyRoute:
+				assertions.length === 0 && signInKey !== '' && ids.includes(signInKey) && !unnamed
+		};
+	};
+	/** Count one accepted answer; `false` when the core did not. */
+	const count = (assertion: Assertion): boolean => {
+		const key = assertion.publicKeyHex
+			? norm(assertion.publicKeyHex)
+			: (keys.find((k) => k.credentialId.toLowerCase() === assertion.credentialId.toLowerCase())
+					?.publicKeyHex ?? '');
+		if (key === '') return false;
+		const next = [
+			...assertions,
+			{
+				public_key_hex: key,
+				authenticator_data: assertion.authenticatorDataHex,
+				client_data_json: assertion.clientDataJSONHex,
+				signature_der: assertion.signatureHex
+			}
+		];
+		const after = signatureProgress({
+			use: collection.use,
+			challenge: challengeHex,
+			signers: collection.signers,
+			assertions: next
+		});
+		if (after.refused.some((r) => r.index === next.length - 1)) return false;
+		assertions.push(next[next.length - 1]);
+		progress = after;
+		first ??= assertion;
+		learnCredential(signer.account, key, assertion.credentialId);
+		return true;
+	};
+	const askHere = (): Promise<Assertion> => {
+		const only = missing();
+		if (onSignThis) {
+			return signOnSignThis(challenge, signer, record.name, plan, operation, only);
+		}
+		// A development host's own passkeys (the parallel space).
+		const allowed = only.credentialIdsHex.map((id) => ({ id }));
+		return signWithAny(challengeHex, allowed);
+	};
+
+	try {
+		// The first key: as a one-key signature is asked, in the press that
+		// confirmed. Its refusal is the flow's, as it always was.
+		const answer = await askHere();
+		if (!count(answer)) throw new PageSignFailedError('unverified', 'not_a_signer');
+		while (progress.signature === undefined) {
+			multiSign.current = view();
+			const action = await multiSign.wait();
+			if (action.type === 'cancel') throw new CollectionAbandonedError();
+			if (action.type === 'request_text') {
+				multiSign.current = view({
+					requestText: byHandText(challenge, signer, record.name, plan, operation, missing())
+				});
+				continue;
+			}
+			multiSign.current = view({ busy: true });
+			let accepted: boolean;
+			try {
+				const next =
+					action.type === 'paste' ? acceptPasted(action.text, keys, challengeHex) : await askHere();
+				accepted = count(next);
+			} catch (error) {
+				// The window closed, the page refused, or a pasted text did not
+				// check out: nothing counted, and the person chooses again.
+				if (error instanceof AskerGoneError) throw error;
+				accepted = false;
+			}
+			if (!accepted) multiSign.current = view({ notice: 'refused' });
+		}
+		const signature = progress.signature;
+		if (first === null || signature === undefined) throw new Error('nothing signed');
+		return { ...(first as Assertion), encodedSignature: signature };
+	} finally {
+		multiSign.end();
+	}
+}
+
+/** The kept request given by hand, for the answer that comes back pasted. */
+let handKept: SignThisKept | null = null;
+
+/** The request for the keys still missing, as text for another device (CHANNELS §4). */
+function byHandText(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	name: string,
+	plan: NonNullable<ReturnType<typeof signingPlan>>,
+	operation: OperationForPage | undefined,
+	only: { credentialIdsHex: string[] }
+): string {
+	const { method, params, origin, chainId } = signer.request;
+	const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+		b.toString(16).padStart(2, '0')
+	).join('');
+	const kept = signThisSignatureRequest(
+		{
+			method,
+			params,
+			origin,
+			chainId,
+			account: signer.account,
+			accountName: name,
+			credentialIdsHex: only.credentialIdsHex,
+			keyRoute: undefined,
+			userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
+			calls: OPERATION_METHODS.has(method) ? operation?.calls : [],
+			rpId: plan.domain,
+			digestHex: toHex(challenge)
+		},
+		id
+	);
+	handKept = { ...kept, byHand: true };
+	return signThisPasteRequestText(handKept);
+}
+
+/** A pasted answer to the request given by hand, checked as any SignThis answer is. */
+function acceptPasted(
+	text: string,
+	keys: { credentialId: string; publicKeyHex: string }[],
+	digestHex: string
+): Assertion {
+	if (handKept === null) throw new Error('no request given by hand');
+	const { answer } = signThisReadPasteAnswer(text);
+	return signThisAccept({ request: handKept, answer, keys, digestHex });
+}
+
+/** A key first seen signing here: its credential id is kept on the record (B12). */
+function learnCredential(account: string, publicKeyHex: string, credentialId: string): void {
+	if (!credentialId) return;
+	const record = loadAccounts().find((a) => a.address.toLowerCase() === account.toLowerCase());
+	if (record === undefined) return;
+	const known = record.keys.find((k) => norm(k.public_key_hex) === publicKeyHex);
+	if (known === undefined || known.credential_id !== '') return;
+	const next = accountWithCredential(record, publicKeyHex, credentialId);
+	if (next !== null) session.accountKeysKnown(account, next);
 }

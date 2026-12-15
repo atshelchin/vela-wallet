@@ -20,6 +20,7 @@ import { onActivationLearned } from '#lib/services/activation.ts';
 import { durableStorage } from '#lib/services/durable-storage.svelte.ts';
 
 import type { Activation } from '../generated/Activation';
+import type { Account } from '#lib/core/generated/Account.ts';
 import type { CompletionMode } from '../generated/CompletionMode';
 import type { SessionEvent } from '../generated/SessionEvent';
 import type { SigningVenue } from '../generated/SigningVenue';
@@ -225,6 +226,16 @@ class Session {
 	 */
 	activationKnown(address: string, activation: Activation): void {
 		this.#loop?.dispatch({ type: 'activation_known', address, activation });
+	}
+
+	/**
+	 * Spec 112: what was learned of `address`'s keys — the record as the core
+	 * folded it in (`accountWithRecord`, `accountWithCurrent`, …). The core
+	 * takes only the keys state from it and re-saves the record when it
+	 * changed; a rename or a venue chosen meanwhile stays.
+	 */
+	accountKeysKnown(address: string, account: Account): void {
+		this.#loop?.dispatch({ type: 'account_keys_known', address, account });
 	}
 }
 

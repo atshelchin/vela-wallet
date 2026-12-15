@@ -80,4 +80,16 @@ needs_second_key: boolean,
  * nothing: such a key says it is backed up, so the second-key gate is
  * already open; this says what that rests on.
  */
-sole_key_note?: string, };
+sole_key_note?: string, 
+/**
+ * Spec 112 (D1): "Signatures needed" — m, 1 by default.
+ */
+threshold: number, 
+/**
+ * The control is drawn: two or more keys, on the key list.
+ */
+threshold_shown: boolean, 
+/**
+ * Its upper bound: the keys drafted (n).
+ */
+threshold_max: number, };

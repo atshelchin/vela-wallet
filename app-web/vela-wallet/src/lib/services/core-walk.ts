@@ -23,7 +23,9 @@ export type WalkRequest =
 			topics: string[];
 			from_block: number;
 			to_block: number;
-	  };
+	  }
+	| { type: 'block_number'; id: string; chain_id: number }
+	| { type: 'get_code_at'; id: string; chain_id: number; address: string; block: number };
 
 /** `registry_lookup::LookupAnswer`. `not_found` is the other side SAYING no;
  *  `failed` is nobody saying anything — the core's caching rule hangs on it. */
@@ -74,9 +76,22 @@ export async function performWalkRequest(request: WalkRequest): Promise<WalkAnsw
 				? { id, outcome: 'ok', body: JSON.stringify(response.result) }
 				: failed(id);
 		}
+		if (request.type === 'block_number') {
+			// Spec 112 (B13): the head, the deployment search's upper end.
+			const response = await poolRpcCall('eth_blockNumber', [], request.chain_id);
+			return response.error == null && typeof response.result === 'string'
+				? { id, outcome: 'ok', body: response.result }
+				: failed(id);
+		}
+		// `get_code_at` (spec 112 B13: the deployment search, an archive read —
+		// a node without old state answers with an error, `not_found`) or
+		// `get_code` at the head.
 		const response = await poolRpcCall(
 			'eth_getCode',
-			[request.address, 'latest'],
+			[
+				request.address,
+				request.type === 'get_code_at' ? `0x${request.block.toString(16)}` : 'latest'
+			],
 			request.chain_id
 		);
 		// `0x` (no code) is an answer; a JSON-RPC error is the node saying no
@@ -96,10 +111,12 @@ export async function performWalkRequest(request: WalkRequest): Promise<WalkAnsw
  * or `null` if the core never finished (a contract bug, not a network state).
  */
 export async function runWalk<Done extends { type: 'done' }>(
-	step: (answersJson: string) => string
+	step: (answersJson: string) => string,
+	/** At most this many rounds (the deployment search bisects: up to 40). */
+	maxRounds = MAX_ROUNDS
 ): Promise<Done | null> {
 	const answers: WalkAnswer[] = [];
-	for (let round = 0; round < MAX_ROUNDS; round++) {
+	for (let round = 0; round < maxRounds; round++) {
 		const next = JSON.parse(step(JSON.stringify(answers))) as
 			{ type: 'ask'; requests: WalkRequest[] } | Done;
 		if (next.type === 'done') return next;

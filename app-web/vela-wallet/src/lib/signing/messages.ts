@@ -125,9 +125,26 @@ export const SIGNTHIS_KEYS = [
  */
 export type SignThisMessages = Record<(typeof SIGNTHIS_KEYS)[number], string>;
 
+/** Spec 112 (K9): the leaves of `componentsUi.signing.multi` — k of m, collected key by key. */
+export const MULTI_SIGN_KEYS = [
+	'progress',
+	'nextKey',
+	'deadline',
+	'otherDevice',
+	'otherDeviceBody',
+	'copyRequest',
+	'pasteAnswer',
+	'answerRefused',
+	'startOver',
+	'foundingSigns'
+] as const;
+export type MultiSignMessages = Record<(typeof MULTI_SIGN_KEYS)[number], string>;
+
 export interface SigningMessages {
 	/** Spec 110 step 3: the short sheet's words. Absent in fixtures that draw none. */
 	signthis?: SignThisMessages;
+	/** Spec 112: the words of a signature collected key by key. Absent in fixtures that draw none. */
+	multi?: MultiSignMessages;
 	panelTitle: string;
 	signingAccount: string;
 	advancedToggle: string;

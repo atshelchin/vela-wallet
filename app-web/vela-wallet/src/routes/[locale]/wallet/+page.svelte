@@ -90,6 +90,7 @@
 		type WalletIdentity
 	} from '#lib/wallet/identity.ts';
 	import { receiveIdentity } from '#lib/onboarding/core/receive-identity.svelte.ts';
+	import { receiveStep } from '#lib/flows/receive-step.svelte.ts';
 	import FlowsMobile from '#lib/flows/FlowsMobile.svelte';
 	import FlowsPanel from '#lib/flows/FlowsPanel.svelte';
 	import ScanSurface from '#lib/flows/ui/ScanSurface.svelte';
@@ -1922,6 +1923,8 @@
 		// testnet space lists no Ethereum and its coins carry no value.
 		receiveScope:
 			preActivationView && !networkSpace.testnet ? { pre: preActivationView } : undefined,
+		// Spec 112 (K7): a network still answering to keys Ethereum no longer lists.
+		receiveNotInStep: (chainId: number) => receiveStep.notInStep(identity?.address, chainId),
 		emptyCopy: data.flows.t4.base.kind === 'assets' ? data.flows.t4.base.model.empty : undefined,
 		send: sendInputs,
 		batch: batchInputs,

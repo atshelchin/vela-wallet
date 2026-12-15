@@ -1,17 +1,17 @@
 ---
 title: 'Decide your keys before you create the wallet'
 nav: 'Decide your keys first'
-description: "A Vela wallet's keys are chosen when you create it and can't be added, removed or replaced later. Decide which keys you want before you start."
+description: "Choose a Vela wallet's keys, and how many must sign, before you create it. They stay fixed until the wallet is saved to Ethereum."
 facts:
   - 'Keys per wallet | 1 to 7'
-  - 'Who can sign | Any one key'
-  - 'Add or remove keys later | Not possible'
-checked: '2026-10-09'
-commit: '8e70878dd'
+  - 'Who can sign | Any one key, unless you require more'
+  - 'Add or remove keys later | After the save to Ethereum'
+checked: '2026-12-15'
+commit: '44859dde4'
 sources:
-  - specs/080-site-content-accuracy/claim-ledger.md#L12-L13
-  - specs/080-site-content-accuracy/claim-ledger.md#L34
-  - rust/crates/vela-core/src/app/create_wallet.rs#L894-L899
+  - specs/112-keys-and-threshold/spec.md#L20-L22
+  - specs/112-keys-and-threshold/spec.md#L33-L35
+  - app-web/getvela.app/src/content/docs/whitepaper.md#L550-L579
 docs: signers
 related:
   - principles/three-reasons-not-to-use-vela
@@ -21,9 +21,12 @@ featured: true
 draft: true
 ---
 
-A wallet can have up to seven keys. You choose them when you create the wallet, and any one of them
-can sign on its own. Because the wallet address is calculated from the keys, the set can't change
-afterwards. [Signers & security keys](/docs/signers) explains why.
+A wallet can have up to seven keys, and you choose how many of them must sign: one by default, so
+any one key signs on its own. The wallet address is calculated from the keys and that number, so
+they stay as you created them until the wallet is saved to Ethereum.
+
+After that, Settings → Keys can add, remove or replace a key, or change the number — on Ethereum
+first, then on each other network you use. [Signers & security keys](/docs/signers) explains how.
 
 Before you create a wallet, think about these questions.
 
@@ -35,8 +38,9 @@ key doesn't sync, Vela asks you to add a second one.
 **What if you lose your Apple or Google account?** If all your keys sync through one account, losing
 that account means losing the keys. A hardware security key stored somewhere safe still works.
 
-**Who else could use each key?** Any one key can sign on its own, so each extra key is another way
-into the wallet, including for someone who finds it.
+**Who else could use each key?** With one signature needed, any one key can sign on its own, so
+each extra key is another way into the wallet, including for someone who finds it. Requiring two or
+more closes that, but if fewer keys remain than the number required, the wallet can't sign.
 
 ## A common setup
 
@@ -49,6 +53,7 @@ keys and keep them in different places.
 
 ## If a key is compromised
 
-Keys can't be removed. If a key might be in someone else's hands, create a new wallet and move your
-funds to it. The old address can still be spent by that key on every network, including funds sent
-to it later.
+If a key might be in someone else's hands, remove it in Settings → Keys, then update every network
+you use. Until a network is updated, that key may still sign there: where the wallet isn't deployed
+yet, the keys it was created with control it, a removed one included. Receive warns you on a network
+that isn't updated.

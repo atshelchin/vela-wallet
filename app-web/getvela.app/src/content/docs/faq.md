@@ -22,15 +22,17 @@ type. See [how passkeys work](/docs/passkeys).
 
 A device that supports passkeys (a recent phone or computer with Face ID,
 fingerprint or Windows Hello), or two hardware security keys. No email, no
-account, no starting balance. You can create the wallet with up to seven keys; they can't
-be added later. See [create your wallet](/docs/create-wallet).
+account, no starting balance. You can create the wallet with up to seven keys, and
+add, remove or replace keys once it is saved to Ethereum. See
+[create your wallet](/docs/create-wallet).
 
 ## What happens if I lose my phone?
 
 Sign in on a new device with any other key: the same passkey synced through
 iCloud Keychain or Google Password Manager, another phone, or your security key.
 If the phone held your only key and that key wasn't synced, the wallet can't be
-recovered. See [recovery & sign-in](/docs/recovery).
+recovered. A wallet left with fewer keys than the signatures it needs can't sign
+either. See [recovery & sign-in](/docs/recovery).
 
 ## Which networks and tokens are supported?
 

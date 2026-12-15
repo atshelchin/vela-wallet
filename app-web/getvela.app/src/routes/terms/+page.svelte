@@ -55,9 +55,12 @@
 			<li>Blockchain transactions cannot be reversed, cancelled or modified once submitted.</li>
 		</ul>
 		<p>
-			Creating a wallet publishes a permanent public record to a smart contract on the Gnosis
-			blockchain, including your public keys, wallet name, key labels and wallet address. It cannot
-			be edited or deleted. The <a href={resolve('privacy')}>Privacy Policy</a> lists everything it contains.
+			Creating a wallet publishes nothing. Saving it to Ethereum deploys it there, and the
+			deployment is a permanent public record of your public keys, the signatures your wallet needs
+			and its address; a later change of keys is recorded the same way. It cannot be deleted.
+			Wallets created before December 2026 also have a record in a registry contract on Gnosis
+			Chain, which includes their wallet name and key labels. Everything these records contain is
+			listed in the <a href={resolve('privacy')}>Privacy Policy</a>.
 		</p>
 	</section>
 

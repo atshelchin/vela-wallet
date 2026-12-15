@@ -107,3 +107,52 @@ Decisions made while building phase 1 (core, specification, relay), beyond K1–
   `signatureProgress`, `dummySignature`, `keyChangeBuild`, `ownKeyChange`, `networkUpdatePlan`,
   `userOpValidityWindowFor`; `initCodeForAccount` and `messageSignature` keep their signatures and
   now deploy the founding set and m. `keySetStep` is replaced by `accountRecordStep`.
+
+Decisions made while building phase 2 (the web wallet, D4):
+
+- **B12 — A key this device knows by its public key only.** A key added on another device reaches
+  this device through the record (K3) with no credential id. SignThis's rule 8 for it: the request
+  names no credentials (it cannot name this one), and the answer's key is the one its signature
+  recovers to (as sign-in finds a key, spec 111 B14) — accepted only when exactly one such key
+  matches, never searched among the keys known by id (`signthis::answer::accept`). The credential id
+  is then kept on the record (`account_with_credential_json`).
+- **B13 — The deployment block on a new device**, best first: (a) the stored account's
+  `deployment_block`, once found; (b) the receipts of the wallet's own operations on chain 1 (a
+  wrong block costs nothing: no `SafeSetup` there leaves the founding set unread); (c) a bisection
+  of `eth_getCode(address, block)` between block 16,000,000 (before Safe v1.4.1's factory, checked
+  not assumed) and the head on the wallet's Ethereum RPCs, ~25 reads, in the core
+  (`safe_config::deployment_block_step`, `LookupRequest::{BlockNumber, GetCodeAt}`). A node
+  without archive state refuses and the search ends with nothing: `founding_unread`, said as "Can't
+  read this wallet's founding keys from Ethereum right now" with Try again. Chosen over a log scan
+  because public RPCs refuse wide `eth_getLogs` ranges (B1) while archive `eth_getCode` is widely
+  served, and over an index service because no service is a trust premise.
+- **B14 — What the stored account records.** `founding: {keys, threshold}` (the set and m the
+  address was made from), `current: OwnerSet | null` (Ethereum's owners and m as last read or made;
+  `null` while they are the founding set) and `deployment_block`. A record from before m-of-n has
+  neither `founding` nor `current` and reads as its keys with m = 1 — every account made before was —
+  and is written back with `founding`; an older build ignores the new fields. A `current` without
+  `founding` is a founding set not yet read, never guessed. The key list keeps key 0 first and every
+  founding key (they still deploy the account elsewhere), and follows the current set for keys
+  added since. What the shells learn reaches the record through the session
+  (`AccountKeysKnown`), which takes only these fields — a rename or a venue chosen meanwhile stays.
+- **B15 — Who signs, read only when it can differ.** An account that *signs plainly* (m = 1 and
+  `current` null) reads nothing new before it signs: its estimate, window and signature are byte
+  for byte what they were. Any other account reads the operation's network (`network_step`) and the
+  core resolves its owners to the account's keys (`Account::signers_for`; undeployed: the founding
+  set); the estimate's dummy, the window and the signature all use that one owner set, kept a
+  minute. Every such signature goes through `signature_progress`, m = 1 included, so a removed key
+  is refused (`not_a_signer`) before anything is sent.
+- **B16 — A key on another device.** The web has no URL channel back (spec 111 D8/D9), so a key on
+  another device is reached by Paste (CHANNELS §4): the request for the keys still missing as text,
+  pasted into SignThis there, and its answer pasted back, accepted `byHand` — held to whichever
+  pinned deployment its signed origin names. Each answer, whatever the channel, must pass rules 1–8
+  and then count under that network's keys; one that does not is said and not used. Owner
+  (2026-12-15): Paste is enough for now; a camera / QR channel (CHANNELS §3.3) can come later.
+- **B18 — A key added on the Keys screen proves it signs** (as creation does) before the change is
+  built: its passkey is made on SignThis, then asked once for a signature that must verify under the
+  attested key. The change is priced as a send is (in band; the network's coin if it covers the
+  fee, else a stablecoin the relay takes; a relay quote above 3× the wallet's own reading of the
+  chain refused), right before signing.
+- **B17 — Receive's warning** is asked only for an account whose record changed (`current`), and is
+  the core's plan against the record as stored: a network that needs an update, or is not deployed
+  while the founding set is not the current one.
